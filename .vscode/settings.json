@@ -1,0 +1,20 @@
+{
+    "go.formatTool": "gofmt",
+    "go.useLanguageServer": true,
+    "editor.formatOnSave": true,
+    "[go]": {
+        "editor.defaultFormatter": "golang.go",
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+            "source.organizeImports": "explicit"
+        }
+    },
+    "go.alternateTools": {
+        "gofmt": "golines"
+    },
+    "go.formatFlags": [
+        "-m",
+        "100",
+        "-w"
+    ]
+}

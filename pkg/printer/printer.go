@@ -9,7 +9,15 @@ import (
 )
 
 // PrintTreeStructure 以树形图格式打印某个节点的树结构
-func PrintTreeStructure(node *tree_sitter.Node, sourceCode string, prefix string, isLast bool, outputFile string, compressText bool, maxWords int) {
+func PrintTreeStructure(
+	node *tree_sitter.Node,
+	sourceCode string,
+	prefix string,
+	isLast bool,
+	outputFile string,
+	compressText bool,
+	maxWords int,
+) {
 	// 获取节点文本
 	nodeText := ""
 	if node != nil {
@@ -60,7 +68,15 @@ func PrintTreeStructure(node *tree_sitter.Node, sourceCode string, prefix string
 	for i := 0; i < childCount; i++ {
 		child := node.Child(uint(i))
 		if child != nil {
-			PrintTreeStructure(child, sourceCode, newPrefix, i == childCount-1, outputFile, compressText, maxWords)
+			PrintTreeStructure(
+				child,
+				sourceCode,
+				newPrefix,
+				i == childCount-1,
+				outputFile,
+				compressText,
+				maxWords,
+			)
 		}
 	}
 }

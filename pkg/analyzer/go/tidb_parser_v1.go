@@ -161,7 +161,7 @@ func (a *GoCodeAnalyzer) GetNodeTypeStatistics() NodeStatistics {
 }
 
 // PrintNodeTypeStatistics 打印节点类型统计信息，并可选择保存到JSON文件
-func (a *GoCodeAnalyzer) PrintNodeTypeStatistics(saveJSON bool) {
+func (a *GoCodeAnalyzer) PrintNodeTypeStatistics(saveJSON bool, outputPath ...string) {
 	stats := a.GetNodeTypeStatistics()
 
 	fmt.Println("\n节点类型统计:")
@@ -175,10 +175,17 @@ func (a *GoCodeAnalyzer) PrintNodeTypeStatistics(saveJSON bool) {
 	fmt.Printf("总节点数: %d\n", stats.TotalNodes)
 
 	if saveJSON {
-		// 生成输出文件名
-		baseName := filepath.Base(a.FilePath)
-		fileName := strings.TrimSuffix(baseName, filepath.Ext(baseName))
-		outputPath := fileName + "_node_stats.json"
+		// 确定输出路径
+		jsonOutputPath := ""
+		if len(outputPath) > 0 && outputPath[0] != "" {
+			// 使用提供的输出路径
+			jsonOutputPath = outputPath[0]
+		} else {
+			// 生成默认输出文件名
+			baseName := filepath.Base(a.FilePath)
+			fileName := strings.TrimSuffix(baseName, filepath.Ext(baseName))
+			jsonOutputPath = fileName + "_node_stats.json"
+		}
 
 		// 写入JSON文件
 		jsonData, err := json.MarshalIndent(stats, "", "  ")
@@ -187,13 +194,22 @@ func (a *GoCodeAnalyzer) PrintNodeTypeStatistics(saveJSON bool) {
 			return
 		}
 
-		err = os.WriteFile(outputPath, jsonData, 0644)
+		// 确保输出目录存在
+		outputDir := filepath.Dir(jsonOutputPath)
+		if outputDir != "." && outputDir != "" {
+			if err := os.MkdirAll(outputDir, 0755); err != nil {
+				fmt.Printf("创建输出目录失败: %v\n", err)
+				return
+			}
+		}
+
+		err = os.WriteFile(jsonOutputPath, jsonData, 0644)
 		if err != nil {
 			fmt.Printf("保存JSON文件失败: %v\n", err)
 			return
 		}
 
-		fmt.Printf("\n节点统计信息已保存到: %s\n", outputPath)
+		fmt.Printf("\n节点统计信息已保存到: %s\n", jsonOutputPath)
 	}
 }
 
@@ -303,7 +319,10 @@ func (a *GoCodeAnalyzer) ParseStructFields(structNode *tree_sitter.Node) []Struc
 }
 
 // extractFieldDeclarations 提取类型声明中的字段声明、包标识符和类型标识符
-func extractFieldDeclarations(analyzer *GoCodeAnalyzer, typeDeclarationNode *tree_sitter.Node) []FieldInfo {
+func extractFieldDeclarations(
+	analyzer *GoCodeAnalyzer,
+	typeDeclarationNode *tree_sitter.Node,
+) []FieldInfo {
 	var results []FieldInfo
 
 	// 查找类型标识符节点
@@ -313,7 +332,10 @@ func extractFieldDeclarations(analyzer *GoCodeAnalyzer, typeDeclarationNode *tre
 	}
 
 	// 查找类型定义节点（结构体、接口等）
-	typeDefNode := findChildByKinds(typeDeclarationNode, []string{"struct_type", "interface_type", "qualified_type"})
+	typeDefNode := findChildByKinds(
+		typeDeclarationNode,
+		[]string{"struct_type", "interface_type", "qualified_type"},
+	)
 	if typeDefNode == nil || typeDefNode.Kind() != "struct_type" {
 		return results
 	}

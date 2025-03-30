@@ -26,20 +26,38 @@ func main() {
 	}
 
 	// 打印树结构
-	if err := os.Remove("root_node.txt"); err == nil || os.IsNotExist(err) {
-		printer.PrintTreeStructure(analyzer.RootNode, analyzer.SourceCode, "", true, "root_node.txt", true, 10)
+	if err := os.Remove("data/output/tree_from_root_node.txt"); err == nil || os.IsNotExist(err) {
+		printer.PrintTreeStructure(
+			analyzer.RootNode,
+			analyzer.SourceCode,
+			"",
+			true,
+			"data/output/tree_from_root_node.txt",
+			true,
+			10,
+		)
 	}
 
 	// 打印节点类型统计
-	analyzer.PrintNodeTypeStatistics(true)
-
+	if err := os.Remove("data/output/node_type_statistics.txt"); err == nil || os.IsNotExist(err) {
+		analyzer.PrintNodeTypeStatistics(true, "data/output/node_type_statistics.txt")
+	}
 	// 获取类型声明节点
 	typeDeclarationNodes := analyzer.GetNodesByType("type_declaration")
 	fmt.Println(len(typeDeclarationNodes))
 
 	if len(typeDeclarationNodes) > 0 {
-		if err := os.Remove("type_declaration_node[0].txt"); err == nil || os.IsNotExist(err) {
-			printer.PrintTreeStructure(typeDeclarationNodes[0], analyzer.SourceCode, "", true, "type_declaration_node[0].txt", true, 10)
+		if err := os.Remove("data/output/tree_type_declaration_node[0].txt"); err == nil ||
+			os.IsNotExist(err) {
+			printer.PrintTreeStructure(
+				typeDeclarationNodes[0],
+				analyzer.SourceCode,
+				"",
+				true,
+				"data/output/tree_type_declaration_node[0].txt",
+				true,
+				10,
+			)
 		}
 	}
 }
