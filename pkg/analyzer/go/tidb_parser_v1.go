@@ -1,9 +1,8 @@
-package main
+package goscalpel
 
 import (
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
 	"os"
 	"path/filepath"
 	"sort"
@@ -44,6 +43,12 @@ type FunctionInfo struct {
 	Comment      string          `json:"comment"`
 }
 
+type FieldInfo struct {
+	FieldIdentifier   string `json:"field_identifier"`
+	PackageIdentifier string `json:"package_identifier"`
+	TypeIdentifier    string `json:"type_identifier"`
+}
+
 // NodeTypeStats 表示节点类型统计信息
 type NodeTypeStats struct {
 	Count      int     `json:"count"`
@@ -58,15 +63,15 @@ type NodeStatistics struct {
 
 // GoCodeAnalyzer 是 Go 代码分析器
 type GoCodeAnalyzer struct {
-	FilePath        string
-	SourceCode      string
-	Parser          *tree_sitter.Parser
-	Tree            *tree_sitter.Tree
-	RootNode        *tree_sitter.Node
-	NodeTypeStats   map[string]int
-	Structs         map[string]*StructInfo
-	Methods         map[string][]FunctionInfo
-	StandaloneFuncs []FunctionInfo
+	FilePath        string                    `json:"file_path"`
+	SourceCode      string                    `json:"source_code"`
+	Parser          *tree_sitter.Parser       `json:"parser"`
+	Tree            *tree_sitter.Tree         `json:"tree"`
+	RootNode        *tree_sitter.Node         `json:"root_node"`
+	NodeTypeStats   map[string]int            `json:"node_type_stats"`
+	Structs         map[string]*StructInfo    `json:"structs"`
+	Methods         map[string][]FunctionInfo `json:"methods"`
+	StandaloneFuncs []FunctionInfo            `json:"standalone_funcs"`
 }
 
 // NewGoCodeAnalyzer 创建一个新的 Go 代码分析器
@@ -182,7 +187,7 @@ func (a *GoCodeAnalyzer) PrintNodeTypeStatistics(saveJSON bool) {
 			return
 		}
 
-		err = ioutil.WriteFile(outputPath, jsonData, 0644)
+		err = os.WriteFile(outputPath, jsonData, 0644)
 		if err != nil {
 			fmt.Printf("保存JSON文件失败: %v\n", err)
 			return
@@ -297,96 +302,114 @@ func (a *GoCodeAnalyzer) ParseStructFields(structNode *tree_sitter.Node) []Struc
 	return fields
 }
 
-// PrintTreeStructure 以树形图格式打印某个节点的树结构
-func PrintTreeStructure(node *tree_sitter.Node, sourceCode string, prefix string, isLast bool, outputFile string, compressText bool, maxWords int) {
-	// 获取节点文本
-	nodeText := ""
-	if node != nil {
-		start, end := node.StartByte(), node.EndByte()
-		if start < uint(len(sourceCode)) && end <= uint(len(sourceCode)) {
-			nodeText = sourceCode[start:end]
+// extractFieldDeclarations 提取类型声明中的字段声明、包标识符和类型标识符
+func extractFieldDeclarations(analyzer *GoCodeAnalyzer, typeDeclarationNode *tree_sitter.Node) []FieldInfo {
+	var results []FieldInfo
+
+	// 查找类型标识符节点
+	typeIdentifierNode := findChildByKind(typeDeclarationNode, "type_identifier")
+	if typeIdentifierNode == nil {
+		return results
+	}
+
+	// 查找类型定义节点（结构体、接口等）
+	typeDefNode := findChildByKinds(typeDeclarationNode, []string{"struct_type", "interface_type", "qualified_type"})
+	if typeDefNode == nil || typeDefNode.Kind() != "struct_type" {
+		return results
+	}
+
+	// 查找字段声明列表
+	fieldDeclList := findChildByKind(typeDefNode, "field_declaration_list")
+	if fieldDeclList == nil {
+		return results
+	}
+
+	// 遍历所有字段声明
+	for i := 0; i < int(fieldDeclList.ChildCount()); i++ {
+		fieldDecl := fieldDeclList.Child(uint(i))
+		if fieldDecl == nil || fieldDecl.Kind() != "field_declaration" {
+			continue
 		}
+
+		// 处理每个字段声明
+		results = append(results, processFieldDeclaration(analyzer, fieldDecl)...)
 	}
 
-	// 如果启用压缩，先进行文本压缩处理
-	if compressText {
-		// 移除多余的空白字符并分割成单词
-		words := strings.Fields(nodeText)
-		// 如果设置了 maxWords，则限制单词数量
-		if maxWords > 0 && len(words) > maxWords {
-			nodeText = strings.Join(words[:maxWords], " ") + "..."
-		} else {
-			nodeText = strings.Join(words, " ")
-		}
-	}
-
-	line := prefix
-	if isLast {
-		line += "└── "
-	} else {
-		line += "├── "
-	}
-	line += fmt.Sprintf("%s: [%s]", node.Kind(), nodeText)
-
-	fmt.Println(line)
-
-	if outputFile != "" {
-		f, err := os.OpenFile(outputFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-		if err == nil {
-			defer f.Close()
-			f.WriteString(line + "\n")
-		}
-	}
-
-	newPrefix := prefix
-	if isLast {
-		newPrefix += "    "
-	} else {
-		newPrefix += "│   "
-	}
-
-	childCount := int(node.ChildCount())
-	for i := 0; i < childCount; i++ {
-		child := node.Child(uint(i))
-		if child != nil {
-			PrintTreeStructure(child, sourceCode, newPrefix, i == childCount-1, outputFile, compressText, maxWords)
-		}
-	}
+	return results
 }
 
-func main() {
-	if len(os.Args) < 3 {
-		fmt.Println("用法: go run tidb_hash_join_parser_v1.go -- <go_file_path> [output_json_path]")
-		os.Exit(1)
-	}
-
-	filePath := os.Args[2]
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		fmt.Printf("错误: 文件 '%s' 不存在\n", filePath)
-		os.Exit(1)
-	}
-
-	analyzer, err := NewGoCodeAnalyzer(filePath)
-	if err != nil {
-		fmt.Printf("创建分析器失败: %v\n", err)
-		os.Exit(1)
-	}
-
-	// 打印树结构
-	if err := os.Remove("root_node.txt"); err == nil || os.IsNotExist(err) {
-		PrintTreeStructure(analyzer.RootNode, analyzer.SourceCode, "", true, "root_node.txt", true, 10)
-	}
-
-	// 打印节点类型统计
-	analyzer.PrintNodeTypeStatistics(true)
-
-	// 获取类型声明节点
-	typeDeclarationNodes := analyzer.GetNodesByType("type_declaration")
-	fmt.Println(len(typeDeclarationNodes))
-
-	if len(typeDeclarationNodes) > 0 {
-		if err := os.Remove("type_declaration_node[0].txt"); err == nil || os.IsNotExist(err) {
-			PrintTreeStructure(typeDeclarationNodes[0], analyzer.SourceCode, "", true, "type_declaration_node[0].txt", true, 10)
+// 查找指定类型的第一个子节点
+func findChildByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
+	for i := 0; i < int(node.ChildCount()); i++ {
+		child := node.Child(uint(i))
+		if child != nil && child.Kind() == kind {
+			return child
 		}
 	}
+	return nil
+}
+
+// 查找多种可能类型的第一个子节点
+func findChildByKinds(node *tree_sitter.Node, kinds []string) *tree_sitter.Node {
+	for i := 0; i < int(node.ChildCount()); i++ {
+		child := node.Child(uint(i))
+		if child == nil {
+			continue
+		}
+
+		for _, kind := range kinds {
+			if child.Kind() == kind {
+				return child
+			}
+		}
+	}
+	return nil
+}
+
+// 处理单个字段声明，返回所有字段信息
+func processFieldDeclaration(analyzer *GoCodeAnalyzer, fieldDecl *tree_sitter.Node) []FieldInfo {
+	var results []FieldInfo
+
+	// 查找所有字段标识符
+	var fieldIdentifiers []*tree_sitter.Node
+	for j := 0; j < int(fieldDecl.ChildCount()); j++ {
+		node := fieldDecl.Child(uint(j))
+		if node != nil && node.Kind() == "field_identifier" {
+			fieldIdentifiers = append(fieldIdentifiers, node)
+		}
+	}
+
+	// 查找类型信息
+	var typeIdent, packageIdent string
+
+	// 先查找直接的类型标识符
+	typeIdentNode := findChildByKind(fieldDecl, "type_identifier")
+	if typeIdentNode != nil {
+		typeIdent = analyzer.GetNodeText(typeIdentNode)
+	}
+
+	// 查找限定类型（包含包标识符）
+	qualTypeNode := findChildByKind(fieldDecl, "qualified_type")
+	if qualTypeNode != nil {
+		pkgIdentNode := findChildByKind(qualTypeNode, "package_identifier")
+		if pkgIdentNode != nil {
+			packageIdent = analyzer.GetNodeText(pkgIdentNode)
+		}
+
+		qualTypeIdentNode := findChildByKind(qualTypeNode, "type_identifier")
+		if qualTypeIdentNode != nil {
+			typeIdent = analyzer.GetNodeText(qualTypeIdentNode)
+		}
+	}
+
+	// 为每个字段标识符创建一个 FieldInfo
+	for _, fieldIdentNode := range fieldIdentifiers {
+		results = append(results, FieldInfo{
+			FieldIdentifier:   analyzer.GetNodeText(fieldIdentNode),
+			PackageIdentifier: packageIdent,
+			TypeIdentifier:    typeIdent,
+		})
+	}
+
+	return results
 }
