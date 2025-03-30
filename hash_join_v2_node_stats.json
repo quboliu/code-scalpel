@@ -1,0 +1,513 @@
+{
+  "total_nodes": 13812,
+  "type_stats": {
+    "!": {
+      "count": 24,
+      "percentage": 0.1737619461337967
+    },
+    "!=": {
+      "count": 85,
+      "percentage": 0.6154068925571967
+    },
+    "\"": {
+      "count": 90,
+      "percentage": 0.6516072980017376
+    },
+    "\u0026": {
+      "count": 31,
+      "percentage": 0.22444251375615407
+    },
+    "\u0026\u0026": {
+      "count": 19,
+      "percentage": 0.13756154068925572
+    },
+    "(": {
+      "count": 646,
+      "percentage": 4.677092383434695
+    },
+    ")": {
+      "count": 646,
+      "percentage": 4.677092383434695
+    },
+    "*": {
+      "count": 163,
+      "percentage": 1.1801332174920358
+    },
+    "+": {
+      "count": 9,
+      "percentage": 0.06516072980017376
+    },
+    "++": {
+      "count": 14,
+      "percentage": 0.10136113524471474
+    },
+    "+=": {
+      "count": 21,
+      "percentage": 0.1520417028670721
+    },
+    ",": {
+      "count": 333,
+      "percentage": 2.410947002606429
+    },
+    "-": {
+      "count": 11,
+      "percentage": 0.07964089197799015
+    },
+    ".": {
+      "count": 979,
+      "percentage": 7.088039386041125
+    },
+    "...": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "/": {
+      "count": 4,
+      "percentage": 0.028960324355632783
+    },
+    ":": {
+      "count": 34,
+      "percentage": 0.24616275702287865
+    },
+    ":=": {
+      "count": 165,
+      "percentage": 1.1946133796698521
+    },
+    ";": {
+      "count": 33,
+      "percentage": 0.23892267593397049
+    },
+    "\u003c": {
+      "count": 21,
+      "percentage": 0.1520417028670721
+    },
+    "\u003c-": {
+      "count": 53,
+      "percentage": 0.3837242977121344
+    },
+    "\u003c\u003c=": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "=": {
+      "count": 122,
+      "percentage": 0.8832898928467999
+    },
+    "==": {
+      "count": 13,
+      "percentage": 0.09412105415580654
+    },
+    "\u003e": {
+      "count": 6,
+      "percentage": 0.043440486533449174
+    },
+    "\u003e\u003e": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "[": {
+      "count": 107,
+      "percentage": 0.774688676513177
+    },
+    "]": {
+      "count": 107,
+      "percentage": 0.774688676513177
+    },
+    "argument_list": {
+      "count": 456,
+      "percentage": 3.301476976542137
+    },
+    "assignment_statement": {
+      "count": 136,
+      "percentage": 0.9846510280915146
+    },
+    "binary_expression": {
+      "count": 173,
+      "percentage": 1.252534028381118
+    },
+    "block": {
+      "count": 291,
+      "percentage": 2.106863596872285
+    },
+    "break": {
+      "count": 10,
+      "percentage": 0.07240081088908196
+    },
+    "break_statement": {
+      "count": 10,
+      "percentage": 0.07240081088908196
+    },
+    "call_expression": {
+      "count": 456,
+      "percentage": 3.301476976542137
+    },
+    "case": {
+      "count": 16,
+      "percentage": 0.11584129742253113
+    },
+    "chan": {
+      "count": 43,
+      "percentage": 0.31132348682305244
+    },
+    "channel_type": {
+      "count": 43,
+      "percentage": 0.31132348682305244
+    },
+    "comment": {
+      "count": 207,
+      "percentage": 1.4986967854039965
+    },
+    "communication_case": {
+      "count": 12,
+      "percentage": 0.08688097306689835
+    },
+    "composite_literal": {
+      "count": 22,
+      "percentage": 0.1592817839559803
+    },
+    "const": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "const_declaration": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "const_spec": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "continue": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "continue_statement": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "default": {
+      "count": 2,
+      "percentage": 0.014480162177816391
+    },
+    "default_case": {
+      "count": 2,
+      "percentage": 0.014480162177816391
+    },
+    "defer": {
+      "count": 15,
+      "percentage": 0.10860121633362295
+    },
+    "defer_statement": {
+      "count": 15,
+      "percentage": 0.10860121633362295
+    },
+    "else": {
+      "count": 10,
+      "percentage": 0.07240081088908196
+    },
+    "expression_case": {
+      "count": 4,
+      "percentage": 0.028960324355632783
+    },
+    "expression_list": {
+      "count": 656,
+      "percentage": 4.749493194323776
+    },
+    "expression_statement": {
+      "count": 149,
+      "percentage": 1.0787720822473212
+    },
+    "expression_switch_statement": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "false": {
+      "count": 21,
+      "percentage": 0.1520417028670721
+    },
+    "field_declaration": {
+      "count": 52,
+      "percentage": 0.3764842166232262
+    },
+    "field_declaration_list": {
+      "count": 29,
+      "percentage": 0.20996235157833767
+    },
+    "field_identifier": {
+      "count": 1008,
+      "percentage": 7.298001737619461
+    },
+    "float_literal": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "for": {
+      "count": 45,
+      "percentage": 0.3258036490008688
+    },
+    "for_clause": {
+      "count": 14,
+      "percentage": 0.10136113524471474
+    },
+    "for_statement": {
+      "count": 45,
+      "percentage": 0.3258036490008688
+    },
+    "func": {
+      "count": 105,
+      "percentage": 0.7602085143353605
+    },
+    "func_literal": {
+      "count": 30,
+      "percentage": 0.2172024326672459
+    },
+    "function_declaration": {
+      "count": 9,
+      "percentage": 0.06516072980017376
+    },
+    "generic_type": {
+      "count": 11,
+      "percentage": 0.07964089197799015
+    },
+    "go": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "go_statement": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "identifier": {
+      "count": 1757,
+      "percentage": 12.7208224732117
+    },
+    "if": {
+      "count": 135,
+      "percentage": 0.9774109470026064
+    },
+    "if_statement": {
+      "count": 135,
+      "percentage": 0.9774109470026064
+    },
+    "import": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "import_declaration": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "import_spec": {
+      "count": 25,
+      "percentage": 0.1810020272227049
+    },
+    "import_spec_list": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "inc_statement": {
+      "count": 14,
+      "percentage": 0.10136113524471474
+    },
+    "index_expression": {
+      "count": 53,
+      "percentage": 0.3837242977121344
+    },
+    "int_literal": {
+      "count": 100,
+      "percentage": 0.7240081088908196
+    },
+    "interpreted_string_literal": {
+      "count": 45,
+      "percentage": 0.3258036490008688
+    },
+    "interpreted_string_literal_content": {
+      "count": 45,
+      "percentage": 0.3258036490008688
+    },
+    "keyed_element": {
+      "count": 16,
+      "percentage": 0.11584129742253113
+    },
+    "literal_element": {
+      "count": 34,
+      "percentage": 0.24616275702287865
+    },
+    "literal_value": {
+      "count": 22,
+      "percentage": 0.1592817839559803
+    },
+    "method_declaration": {
+      "count": 66,
+      "percentage": 0.47784535186794097
+    },
+    "nil": {
+      "count": 119,
+      "percentage": 0.8615696495800753
+    },
+    "package": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "package_clause": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "package_identifier": {
+      "count": 83,
+      "percentage": 0.6009267303793803
+    },
+    "parameter_declaration": {
+      "count": 213,
+      "percentage": 1.5421372719374458
+    },
+    "parameter_list": {
+      "count": 181,
+      "percentage": 1.3104546770923835
+    },
+    "parenthesized_expression": {
+      "count": 4,
+      "percentage": 0.028960324355632783
+    },
+    "pointer_type": {
+      "count": 153,
+      "percentage": 1.107732406602954
+    },
+    "qualified_type": {
+      "count": 82,
+      "percentage": 0.593686649290472
+    },
+    "range": {
+      "count": 26,
+      "percentage": 0.1882421083116131
+    },
+    "range_clause": {
+      "count": 26,
+      "percentage": 0.1882421083116131
+    },
+    "receive_statement": {
+      "count": 9,
+      "percentage": 0.06516072980017376
+    },
+    "return": {
+      "count": 94,
+      "percentage": 0.6805676223573703
+    },
+    "return_statement": {
+      "count": 94,
+      "percentage": 0.6805676223573703
+    },
+    "select": {
+      "count": 6,
+      "percentage": 0.043440486533449174
+    },
+    "select_statement": {
+      "count": 6,
+      "percentage": 0.043440486533449174
+    },
+    "selector_expression": {
+      "count": 895,
+      "percentage": 6.479872574572836
+    },
+    "send_statement": {
+      "count": 36,
+      "percentage": 0.26064291920069504
+    },
+    "short_var_declaration": {
+      "count": 139,
+      "percentage": 1.0063712713582391
+    },
+    "slice_type": {
+      "count": 32,
+      "percentage": 0.23168259484506226
+    },
+    "source_file": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "struct": {
+      "count": 29,
+      "percentage": 0.20996235157833767
+    },
+    "struct_type": {
+      "count": 29,
+      "percentage": 0.20996235157833767
+    },
+    "switch": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "true": {
+      "count": 23,
+      "percentage": 0.1665218650448885
+    },
+    "type": {
+      "count": 7,
+      "percentage": 0.05068056762235737
+    },
+    "type_arguments": {
+      "count": 11,
+      "percentage": 0.07964089197799015
+    },
+    "type_assertion_expression": {
+      "count": 2,
+      "percentage": 0.014480162177816391
+    },
+    "type_declaration": {
+      "count": 7,
+      "percentage": 0.05068056762235737
+    },
+    "type_elem": {
+      "count": 11,
+      "percentage": 0.07964089197799015
+    },
+    "type_identifier": {
+      "count": 365,
+      "percentage": 2.6426295974514917
+    },
+    "type_instantiation_expression": {
+      "count": 11,
+      "percentage": 0.07964089197799015
+    },
+    "type_spec": {
+      "count": 7,
+      "percentage": 0.05068056762235737
+    },
+    "unary_expression": {
+      "count": 79,
+      "percentage": 0.5719664060237475
+    },
+    "var": {
+      "count": 8,
+      "percentage": 0.057920648711265565
+    },
+    "var_declaration": {
+      "count": 8,
+      "percentage": 0.057920648711265565
+    },
+    "var_spec": {
+      "count": 11,
+      "percentage": 0.07964089197799015
+    },
+    "var_spec_list": {
+      "count": 2,
+      "percentage": 0.014480162177816391
+    },
+    "variadic_argument": {
+      "count": 1,
+      "percentage": 0.007240081088908196
+    },
+    "{": {
+      "count": 349,
+      "percentage": 2.52678830002896
+    },
+    "||": {
+      "count": 6,
+      "percentage": 0.043440486533449174
+    },
+    "}": {
+      "count": 349,
+      "percentage": 2.52678830002896
+    }
+  }
+}
