@@ -1,11 +1,34 @@
-### 用法样例
+# Code Scalpel
+
+代码分析工具，用于精确解析和分析源代码结构。
+
+## 快速开始
+
+### 安装
+
+```bash
+# 克隆仓库
+git clone https://github.com/yourusername/code-scalpel.git
+cd code-scalpel
+
+# 安装依赖
+go mod download
+```
+
+### 用法示例
+
+```bash
 go run cmd/scalpel/main.go -- /Users/quboliu/JieziSpace/CodingRoom/codestudylab/tidb/pkg/executor/join/hash_join_v2.go
+```
 
-### 相关链接
-https://pkg.go.dev/github.com/tree-sitter/go-tree-sitter@v0.25.0
-https://pkg.go.dev/github.com/tree-sitter/tree-sitter-go@v0.23.4/bindings/go
+## 相关资源
 
-### 文件结构
+- [go-tree-sitter 文档](https://pkg.go.dev/github.com/tree-sitter/go-tree-sitter@v0.25.0)
+- [tree-sitter-go 文档](https://pkg.go.dev/github.com/tree-sitter/tree-sitter-go@v0.23.4/bindings/go)
+
+## 项目结构
+
+```
 /Users/quboliu/JieziSpace/code-scalpel/
 ├── cmd/                           # 命令行工具入口
 │   └── scalpel/                   # 主命令
@@ -44,15 +67,38 @@ https://pkg.go.dev/github.com/tree-sitter/tree-sitter-go@v0.23.4/bindings/go
 ├── README.md                      # 项目说明
 ├── go.mod                         # 模块定义
 └── go.sum                         # 依赖校验
+```
 
-### 一些命令
+## 常用命令
 
-用于罗列所有包的路径
-```sh
+### 列出所有包路径
+
+```bash
 go list ./...
 ```
 
-不仅显示所有的包路径，还会显示每个包的名称
-```sh
+### 显示包路径及名称
+
+```bash
 go list -f '{{.ImportPath}} {{.Name}}' ./...
 ```
+
+## 开发指南
+
+### 代码风格
+
+本项目遵循 [Go 官方代码规范](https://golang.org/doc/effective_go)。
+
+### 贡献流程
+
+1. Fork 本仓库
+2. 创建功能分支 (`git checkout -b feature/amazing-feature`)
+3. 提交更改 (`git commit -m 'Add some amazing feature'`)
+4. 推送到分支 (`git push origin feature/amazing-feature`)
+5. 创建 Pull Request
+
+## 许可证
+
+版权所有@quboliu。保留所有权利。
+
+本软件及其相关文档为私有和保密资料，其所有权属于版权所有者。未经版权所有者明确的书面许可，不得以任何形式或通过任何手段复制、分发、传播、转载、修改、改编或以其他方式使用本软件的任何部分。
