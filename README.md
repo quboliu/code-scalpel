@@ -83,6 +83,15 @@ go list ./...
 go list -f '{{.ImportPath}} {{.Name}}' ./...
 ```
 
+### 为某个文件生成测试文件
+```bash
+gotests -all -w tidb_parser_v1.go
+```
+### 格式化行长度太长的代码
+```bash
+golines -m 80 -w /Users/quboliu/JieziSpace/code-scalpel/pkg/analyzer/go/
+```
+
 ## 开发指南
 
 ### 代码风格
