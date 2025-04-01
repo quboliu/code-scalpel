@@ -92,6 +92,23 @@ gotests -all -w tidb_parser_v1.go
 golines -m 80 -w /Users/quboliu/JieziSpace/code-scalpel/pkg/analyzer/go/
 ```
 
+### go test的两个典型用法
+1. 运行所有测试
+```bash
+go test ./...
+```
+
+2. 运行特定函数的测试
+```bash
+go test -run TestGoCodeAnalyzer_countNodeTypes ./pkg/analyzer/go
+```
+
+3. 运行特定的包
+需要指定包所在的路径
+```bash
+go test ./pkg/analyzer/go
+```
+
 ## 开发指南
 
 ### 代码风格
@@ -105,6 +122,29 @@ golines -m 80 -w /Users/quboliu/JieziSpace/code-scalpel/pkg/analyzer/go/
 3. 提交更改 (`git commit -m 'Add some amazing feature'`)
 4. 推送到分支 (`git push origin feature/amazing-feature`)
 5. 创建 Pull Request
+
+### VS Code 调试配置
+
+要在 VS Code 中调试带参数的程序，需要配置 `.vscode/launch.json` 文件：
+
+```json
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Launch Scalpel",
+            "type": "go",
+            "request": "launch",
+            "mode": "auto",
+            "program": "${workspaceFolder}/cmd/scalpel/main.go",
+            "args": [
+                "--",
+                "/path/to/your/file.go"
+            ]
+        }
+    ]
+}
+```
 
 ## 许可证
 

@@ -319,7 +319,8 @@ func (a *GoCodeAnalyzer) ParseStructFields(structNode *tree_sitter.Node) []Struc
 }
 
 // extractFieldDeclarations 提取类型声明中的字段声明、包标识符和类型标识符
-func extractFieldDeclarations(
+// 注意，这个里面只是传递进来一个节点。
+func ExtractFieldDeclarations(
 	analyzer *GoCodeAnalyzer,
 	typeDeclarationNode *tree_sitter.Node,
 ) []FieldInfo {
@@ -354,7 +355,7 @@ func extractFieldDeclarations(
 		}
 
 		// 处理每个字段声明
-		results = append(results, processFieldDeclaration(analyzer, fieldDecl)...)
+		results = append(results, ProcessFieldDeclaration(analyzer, fieldDecl)...)
 	}
 
 	return results
@@ -368,6 +369,26 @@ func findChildByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
 			return child
 		}
 	}
+	return nil
+}
+
+// FindDescendantByKind 递归查找指定类型的第一个子孙节点
+func FindDescendantByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
+	// 先检查直接子节点
+	if found := findChildByKind(node, kind); found != nil {
+		return found
+	}
+
+	// 如果直接子节点中没有找到，则递归检查每个子节点的子孙节点
+	for i := 0; i < int(node.ChildCount()); i++ {
+		child := node.Child(uint(i))
+		if child != nil {
+			if found := FindDescendantByKind(child, kind); found != nil {
+				return found
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -389,9 +410,9 @@ func findChildByKinds(node *tree_sitter.Node, kinds []string) *tree_sitter.Node 
 }
 
 // 处理单个字段声明，返回所有字段信息
-func processFieldDeclaration(analyzer *GoCodeAnalyzer, fieldDecl *tree_sitter.Node) []FieldInfo {
+// 这个是用来处理一个"field_declaration"节点的。
+func ProcessFieldDeclaration(analyzer *GoCodeAnalyzer, fieldDecl *tree_sitter.Node) []FieldInfo {
 	var results []FieldInfo
-
 	// 查找所有字段标识符
 	var fieldIdentifiers []*tree_sitter.Node
 	for j := 0; j < int(fieldDecl.ChildCount()); j++ {
@@ -404,24 +425,16 @@ func processFieldDeclaration(analyzer *GoCodeAnalyzer, fieldDecl *tree_sitter.No
 	// 查找类型信息
 	var typeIdent, packageIdent string
 
-	// 先查找直接的类型标识符
-	typeIdentNode := findChildByKind(fieldDecl, "type_identifier")
+	// 查找类型标识符
+	typeIdentNode := FindDescendantByKind(fieldDecl, "type_identifier")
 	if typeIdentNode != nil {
 		typeIdent = analyzer.GetNodeText(typeIdentNode)
 	}
 
-	// 查找限定类型（包含包标识符）
-	qualTypeNode := findChildByKind(fieldDecl, "qualified_type")
-	if qualTypeNode != nil {
-		pkgIdentNode := findChildByKind(qualTypeNode, "package_identifier")
-		if pkgIdentNode != nil {
-			packageIdent = analyzer.GetNodeText(pkgIdentNode)
-		}
-
-		qualTypeIdentNode := findChildByKind(qualTypeNode, "type_identifier")
-		if qualTypeIdentNode != nil {
-			typeIdent = analyzer.GetNodeText(qualTypeIdentNode)
-		}
+	// 查找包标识符
+	packageIdentNode := FindDescendantByKind(fieldDecl, "package_identifier")
+	if packageIdentNode != nil {
+		packageIdent = analyzer.GetNodeText(packageIdentNode)
 	}
 
 	// 为每个字段标识符创建一个 FieldInfo
