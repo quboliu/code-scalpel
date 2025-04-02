@@ -12,35 +12,107 @@ import (
 	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
 )
 
-// StructField 表示结构体字段
-type StructField struct {
-	Name     string `json:"name"`
-	TypeName string `json:"type_name"`
-	Comment  string `json:"comment"`
+// ParameterDeclarationInfo 表示参数声明信息
+type ParameterDeclarationInfo struct {
+	Text           string `json:"text"` // Text和Identifier这些节点提取物有本质的区别。
+	Identifier     string `json:"identifier"`
+	TypeIdentifier string `json:"type_identifier"`
 }
 
-// StructInfo 表示结构体信息
-// type StructInfo struct {
-// 	Name    string         `json:"name"`
-// 	Fields  []StructField  `json:"fields"`
-// 	Methods []FunctionInfo `json:"methods"`
-// 	Comment string         `json:"comment"`
-// }
-
-// FunctionParam 表示函数参数
-type FunctionParam struct {
-	Name     string `json:"name"`
-	TypeName string `json:"type_name"`
+// 注意，这里是Extract，是提取，不是Get。我老是搞混Extract和Get的区别。
+// TODO: 这边没有考虑那种，var a, b int，就类似这种情形，后面可以补充上。
+// TODO: 注意这边的返回值，是指针。因为如果不是指针的话就不能返回nil。
+// 这边其实是一个很值得注意的点。
+func ExtractParameterDeclarationInfo(analyzer *GoCodeScalpel, parameterDecl *tree_sitter.Node) *ParameterDeclarationInfo {
+	identNode := FindDescendantsByKind(parameterDecl, "identifier")
+	typeIdentNode := FindDescendantsByKind(parameterDecl, "type_identifier")
+	if len(identNode) != 1 || len(typeIdentNode) != 1 {
+		// 这边还有没有更加高级一点的报错声明。
+		fmt.Printf("参数声明格式错误: 标识符数量=%d, 类型标识符数量=%d (期望各为1)\n",
+			len(identNode), len(typeIdentNode))
+		return nil
+	}
+	return &ParameterDeclarationInfo{
+		Text:           analyzer.GetNodeText(parameterDecl),
+		Identifier:     analyzer.GetNodeText(identNode[0]),
+		TypeIdentifier: analyzer.GetNodeText(typeIdentNode[0]),
+	}
 }
 
-// FunctionInfo 表示函数信息
-type FunctionInfo struct {
-	Name         string          `json:"name"`
-	ReceiverType string          `json:"receiver_type,omitempty"`
-	Params       []FunctionParam `json:"params"`
-	ReturnTypes  []string        `json:"return_types"`
-	Signature    string          `json:"signature"`
-	Comment      string          `json:"comment"`
+// MethodDeclarationInfo 统一表示函数声明信息, 因为在Tree里面，无论是方法还是函数都用method_declaration来表示。
+// TODO: 这边的所有字段名字开头都要大写, 说是因为后面的那个json标签。
+type MethodDeclarationInfo struct {
+	MethodSignature string                     `json:"method_signature"` // 方法的完整签名
+	FieldIdentifier string                     `json:"field_identifier"`
+	ParameterList   []ParameterDeclarationInfo `json:"parameter_list"` // 用来存储真正的参数
+	ReturnList      []ParameterDeclarationInfo `json:"return_list"`    // 用来存储真正的返回值
+}
+
+// 整个这个代码中还没有用到panic, 不知道panic怎么用。
+func ExtractMethodDeclarationInfo(analyzer *GoCodeScalpel, methodDecl *tree_sitter.Node) *MethodDeclarationInfo {
+	// 函数名本身很简单, 就是一个FieldIdentifier的儿子节点
+	// ParameterList: 要么是第二个ParameterList, 要么就不是, 这边也是需要做愚蠢但又必要的判断。算是很“业务”的一段代码。
+	// 返回值有三种情况，要么是倒数第一个 ParameterList, 要么是唯一一个儿子节点type_identifier，要么就是没有。
+	var result *MethodDeclarationInfo
+	AllParameterList := FindDescendantsByKind(methodDecl, "parameter_list")
+
+	// 查找方法标识符节点, 不要学python那样，觉得写一长串觉得很屌, 没用的，错误出理，代码可读性都很差。
+	// fieldIdentifiersText := analyzer.GetNodeText(FindFirstDescendantByKind(methodDecl, "field_identifier"))
+	fieldIdentNode := FindFirstDescendantByKind(methodDecl, "field_identifier")
+	if fieldIdentNode == nil {
+		fmt.Printf("警告: 未找到方法标识符\n")
+		return nil
+	}
+	fieldIdentifier := analyzer.GetNodeText(fieldIdentNode)
+	lengthofparalist := len(AllParameterList)
+
+	// 获取方法声明的完整文本
+	methodText := analyzer.GetNodeText(methodDecl)
+
+	// 查找第一个 { 的位置
+	braceIndex := strings.Index(methodText, "{")
+	if braceIndex == -1 {
+		fmt.Printf("警告: 方法声明中未找到 '{' 字符: %s\n", methodText)
+		return nil
+	}
+
+	// 获取方法签名（第一个 { 之前的所有内容）
+	methodSignature := strings.TrimSpace(methodText[:braceIndex])
+	// TODO: 注意, 第一个参数列表中的参数很重要的, 它的作用就是找到对应的结构体，然后组成一个MethodList。
+	if lengthofparalist == 0 || lengthofparalist > 3 {
+		fmt.Printf("警告: 方法声明中参数列表数量错误: %s\n", methodSignature)
+		return nil
+	} else if lengthofparalist == 1 {
+		// 只有一个ParameterList, 那么没有入参,也没有返回值
+		result = &MethodDeclarationInfo{
+			MethodSignature: methodSignature,
+			FieldIdentifier: fieldIdentifier,
+			ParameterList:   []ParameterDeclarationInfo{}, // 没有入参
+			ReturnList:      []ParameterDeclarationInfo{}, // 也没有返回值
+		}
+	} else if lengthofparalist == 2 {
+		// 第二个到底是入参还是返回值呢。
+		result = &MethodDeclarationInfo{
+			MethodSignature: methodSignature,
+			FieldIdentifier: fieldIdentifier,
+			ParameterList:   []ParameterDeclarationInfo{}, // 没有入参
+			ReturnList:      []ParameterDeclarationInfo{}, // 也没有返回值
+		}
+	} else if lengthofparalist == 3 {
+		result = &MethodDeclarationInfo{
+			MethodSignature: methodSignature,
+			FieldIdentifier: fieldIdentifier,
+			ParameterList:   []ParameterDeclarationInfo{}, // 没有入参
+			ReturnList:      []ParameterDeclarationInfo{}, // 也没有返回值
+		}
+	}
+	return result
+}
+
+type FunctionDeclarationInfo struct {
+	Identifier    string                     `json:"identifier"`
+	ParameterList []ParameterDeclarationInfo `json:"parameter_list"` // 用来存储真正的参数
+	ReturnList    []ParameterDeclarationInfo `json:"return_list"`    // 用来存储真正的返回值
 }
 
 // Declaration
@@ -53,9 +125,9 @@ type FieldDeclarationInfo struct {
 
 // 一个type 主要有三种基本结构组成, 标识符, Field字段名, 方法名
 type TypeDeclarationInfo struct {
-	TypeIdentifier           string                 `json:"type_identifier"`
-	FieldDeclarationInfoList []FieldDeclarationInfo `json:"field_info_list"`
-	MethodInfoList           []FunctionInfo         `json:"method_info_list"`
+	TypeIdentifier           string                  `json:"type_identifier"`
+	FieldDeclarationInfoList []FieldDeclarationInfo  `json:"field_info_list"`
+	MethodInfoList           []MethodDeclarationInfo `json:"method_info_list"`
 }
 
 // NodeTypeStats 表示节点类型统计信息
@@ -78,9 +150,6 @@ type GoCodeScalpel struct {
 	Tree          *tree_sitter.Tree   `json:"tree"`
 	RootNode      *tree_sitter.Node   `json:"root_node"`
 	NodeTypeStats map[string]int      `json:"node_type_stats"`
-	// Structs         map[string]*StructInfo    `json:"structs"`
-	// Methods         map[string][]FunctionInfo `json:"methods"`
-	// StandaloneFuncs []FunctionInfo            `json:"standalone_funcs"`
 }
 
 // NewGoCodeScalpel 创建一个新的 Go 代码分析器
@@ -89,7 +158,7 @@ func NewGoCodeScalpel(filePath string) (*GoCodeScalpel, error) {
 		FilePath:      filePath,
 		NodeTypeStats: make(map[string]int),
 		// Structs:       make(map[string]*StructInfo),
-		// Methods:       make(map[string][]FunctionInfo),
+		// Methods:       make(map[string][]MethodDeclarationInfo),
 	}
 
 	// 设置解析器
@@ -206,6 +275,7 @@ func (a *GoCodeScalpel) PrintNodeTypeStatistics(saveJSON bool, outputPath ...str
 		// 确保输出目录存在
 		outputDir := filepath.Dir(jsonOutputPath)
 		if outputDir != "." && outputDir != "" {
+			// 这边的这个err有一个变量遮蔽的问题，但是我觉得这个其实不算是个问题。
 			if err := os.MkdirAll(outputDir, 0755); err != nil {
 				fmt.Printf("创建输出目录失败: %v\n", err)
 				return
@@ -258,73 +328,6 @@ func (a *GoCodeScalpel) FindNodesByType(nodeType string) []*tree_sitter.Node {
 // GetNodesByType 获取源文件中指定类型的所有原始节点列表
 func (a *GoCodeScalpel) GetNodesByType(nodeType string) []*tree_sitter.Node {
 	return a.FindNodesByType(nodeType)
-}
-
-// ParseStructFields 解析结构体字段
-func (a *GoCodeScalpel) ParseStructFields(structNode *tree_sitter.Node) []StructField {
-	fields := []StructField{}
-
-	// 查找结构体字段声明列表
-	var fieldDeclList *tree_sitter.Node
-	for i := 0; i < int(structNode.ChildCount()); i++ {
-		child := structNode.Child(uint(i))
-		if child != nil && child.Kind() == "field_declaration_list" {
-			fieldDeclList = child
-			break
-		}
-	}
-
-	if fieldDeclList == nil {
-		return fields
-	}
-
-	// 遍历字段声明
-	for i := 0; i < int(fieldDeclList.ChildCount()); i++ {
-		child := fieldDeclList.Child(uint(i))
-		if child != nil && child.Kind() == "field_declaration" {
-			fieldName := ""
-			fieldType := ""
-			fieldComment := ""
-
-			// 查找字段名称
-			for j := 0; j < int(child.ChildCount()); j++ {
-				nameNode := child.Child(uint(j))
-				if nameNode != nil && nameNode.Kind() == "field_identifier" {
-					fieldName = a.GetNodeText(nameNode)
-					break
-				}
-			}
-
-			// 查找字段类型
-			for j := 0; j < int(child.ChildCount()); j++ {
-				typeNode := child.Child(uint(j))
-				if typeNode != nil && (typeNode.Kind() == "type_identifier" ||
-					typeNode.Kind() == "pointer_type" ||
-					typeNode.Kind() == "array_type" ||
-					typeNode.Kind() == "qualified_type") {
-					fieldType = a.GetNodeText(typeNode)
-					break
-				}
-			}
-
-			// 查找字段注释
-			for j := 0; j < int(child.ChildCount()); j++ {
-				commentNode := child.Child(uint(j))
-				if commentNode != nil && commentNode.Kind() == "comment" {
-					fieldComment = a.GetNodeText(commentNode)
-					break
-				}
-			}
-
-			fields = append(fields, StructField{
-				Name:     fieldName,
-				TypeName: fieldType,
-				Comment:  fieldComment,
-			})
-		}
-	}
-
-	return fields
 }
 
 // 查找指定类型的第一个子节点
@@ -431,7 +434,7 @@ func ExtractFieldDeclarationInfo(analyzer *GoCodeScalpel, fieldDecl *tree_sitter
 // 这个函数是针对一个typeDeclaration类型的节点，然后把它的内容提取出来, 返回的必然是一个TypeDeclarationInfo
 func ExtractTypeDeclarationInfo(analyzer *GoCodeScalpel, typeDecl *tree_sitter.Node) TypeDeclarationInfo {
 	var FieldDeclarationInfoList []FieldDeclarationInfo
-	// var MethodInfoList []FunctionInfo
+	// var MethodInfoList []MethodDeclarationInfo
 	var TypeIdentifier string
 
 	// 这个第一个type_identifier一定是typeDeclaration的identifier。
