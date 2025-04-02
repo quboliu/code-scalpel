@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	goscalpel "scalpel/pkg/analyzer/go"
+	gopersist "scalpel/pkg/persist/go"
 )
 
 func main() {
@@ -25,7 +26,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	analyzer, err := goscalpel.NewGoCodeAnalyzer(filePath)
+	analyzer, err := goscalpel.NewGoCodeScalpel(filePath)
 	if err != nil {
 		fmt.Printf("创建分析器失败: %v\n", err)
 		os.Exit(1)
@@ -50,12 +51,20 @@ func main() {
 	// }
 	// 获取类型声明节点
 	// 这个获取到的是平面的, 因为它这个数是嵌套，可能identifier嵌套idnetifier的。
-	fieldDeclarationNodes := analyzer.GetNodesByType("field_declaration")
-	// fmt.Println(len(typeDeclarationNodes))
-	field_declaration_info := goscalpel.ProcessFieldDeclaration(analyzer, fieldDeclarationNodes[0])
-	fmt.Println(analyzer.GetNodeText(fieldDeclarationNodes[0]))
-	fmt.Printf("%+v\n", field_declaration_info) // 这个field_declaration_info是一个结构体数组, 不要忘了对其进行拆包。
+	// 测试field_declaration的提取:
+	/*
+	* fieldDeclarationNodes := analyzer.GetNodesByType("field_declaration")
+	* field_declaration_info := goscalpel.ExtractFieldDeclarationInfo(analyzer, fieldDeclarationNodes[0])
+	* fmt.Println(analyzer.GetNodeText(fieldDeclarationNodes[0]))
+	* fmt.Printf("%+v\n", field_declaration_info) // 这个field_declaration_info是一个结构体数组, 不要忘了对其进行拆包。
+	 */
 
+	// 测试type_declaration的提取:
+	typeDeclarationNodes := analyzer.GetNodesByType("type_declaration")
+	type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(analyzer, typeDeclarationNodes[0])
+	// fmt.Println(analyzer.GetNodeText(typeDeclarationNodes[0]))
+	// fmt.Printf("%+v\n", type_declaration_info) // 这个type_declaration_info是一个结构体数组, 不要忘了对其进行拆包。
+	gopersist.PrettyPrint(type_declaration_info, "    ")
 	// // 测试一下GetNodeText函数
 	// fmt.Println("测试一下GetNodeText函数")
 	// fmt.Println(analyzer.GetNodeText(typeDeclarationNodes[0]))

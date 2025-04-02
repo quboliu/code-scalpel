@@ -13,6 +13,9 @@ TOOLS = \
     github.com/cweill/gotests/gotests \
     github.com/swaggo/swag/cmd/swag \
 	github.com/vakenbolt/go-test-report
+	github.com/go-chi/docgen@latest
+	golang.org/x/tools/cmd/godoc@latest
+
 
 # 项目相关变量
 PROJECT_NAME = code-scalpel

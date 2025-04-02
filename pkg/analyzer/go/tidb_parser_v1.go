@@ -20,12 +20,12 @@ type StructField struct {
 }
 
 // StructInfo 表示结构体信息
-type StructInfo struct {
-	Name    string         `json:"name"`
-	Fields  []StructField  `json:"fields"`
-	Methods []FunctionInfo `json:"methods"`
-	Comment string         `json:"comment"`
-}
+// type StructInfo struct {
+// 	Name    string         `json:"name"`
+// 	Fields  []StructField  `json:"fields"`
+// 	Methods []FunctionInfo `json:"methods"`
+// 	Comment string         `json:"comment"`
+// }
 
 // FunctionParam 表示函数参数
 type FunctionParam struct {
@@ -43,10 +43,19 @@ type FunctionInfo struct {
 	Comment      string          `json:"comment"`
 }
 
-type FieldInfo struct {
+// Declaration
+type FieldDeclarationInfo struct {
+	Text              string `json:"text"`
 	FieldIdentifier   string `json:"field_identifier"`
 	PackageIdentifier string `json:"package_identifier"`
 	TypeIdentifier    string `json:"type_identifier"`
+}
+
+// 一个type 主要有三种基本结构组成, 标识符, Field字段名, 方法名
+type TypeDeclarationInfo struct {
+	TypeIdentifier           string                 `json:"type_identifier"`
+	FieldDeclarationInfoList []FieldDeclarationInfo `json:"field_info_list"`
+	MethodInfoList           []FunctionInfo         `json:"method_info_list"`
 }
 
 // NodeTypeStats 表示节点类型统计信息
@@ -61,26 +70,26 @@ type NodeStatistics struct {
 	TypeStats  map[string]NodeTypeStats `json:"type_stats"`
 }
 
-// GoCodeAnalyzer 是 Go 代码分析器
-type GoCodeAnalyzer struct {
-	FilePath        string                    `json:"file_path"`
-	SourceCode      string                    `json:"source_code"`
-	Parser          *tree_sitter.Parser       `json:"parser"`
-	Tree            *tree_sitter.Tree         `json:"tree"`
-	RootNode        *tree_sitter.Node         `json:"root_node"`
-	NodeTypeStats   map[string]int            `json:"node_type_stats"`
-	Structs         map[string]*StructInfo    `json:"structs"`
-	Methods         map[string][]FunctionInfo `json:"methods"`
-	StandaloneFuncs []FunctionInfo            `json:"standalone_funcs"`
+// GoCodeScalpel 是 Go 代码分析器
+type GoCodeScalpel struct {
+	FilePath      string              `json:"file_path"`
+	SourceCode    string              `json:"source_code"`
+	Parser        *tree_sitter.Parser `json:"parser"`
+	Tree          *tree_sitter.Tree   `json:"tree"`
+	RootNode      *tree_sitter.Node   `json:"root_node"`
+	NodeTypeStats map[string]int      `json:"node_type_stats"`
+	// Structs         map[string]*StructInfo    `json:"structs"`
+	// Methods         map[string][]FunctionInfo `json:"methods"`
+	// StandaloneFuncs []FunctionInfo            `json:"standalone_funcs"`
 }
 
-// NewGoCodeAnalyzer 创建一个新的 Go 代码分析器
-func NewGoCodeAnalyzer(filePath string) (*GoCodeAnalyzer, error) {
-	analyzer := &GoCodeAnalyzer{
+// NewGoCodeScalpel 创建一个新的 Go 代码分析器
+func NewGoCodeScalpel(filePath string) (*GoCodeScalpel, error) {
+	analyzer := &GoCodeScalpel{
 		FilePath:      filePath,
 		NodeTypeStats: make(map[string]int),
-		Structs:       make(map[string]*StructInfo),
-		Methods:       make(map[string][]FunctionInfo),
+		// Structs:       make(map[string]*StructInfo),
+		// Methods:       make(map[string][]FunctionInfo),
 	}
 
 	// 设置解析器
@@ -109,7 +118,7 @@ func NewGoCodeAnalyzer(filePath string) (*GoCodeAnalyzer, error) {
 }
 
 // countNodeTypes 统计AST中所有类型的节点数量
-func (a *GoCodeAnalyzer) countNodeTypes() {
+func (a *GoCodeScalpel) countNodeTypes() {
 	// 函数是一等公民 Note: 这里不是不需要返回值类型作为函数类型的一部分，而是这个函数正好没有。
 	// 如果有返回值，是这种形式: var traverse func(*tree_sitter.Node) int
 	var traverse func(*tree_sitter.Node)
@@ -128,7 +137,7 @@ func (a *GoCodeAnalyzer) countNodeTypes() {
 }
 
 // GetNodeTypeStatistics 获取节点类型统计的详细信息
-func (a *GoCodeAnalyzer) GetNodeTypeStatistics() NodeStatistics {
+func (a *GoCodeScalpel) GetNodeTypeStatistics() NodeStatistics {
 	totalNodes := 0
 	for _, count := range a.NodeTypeStats {
 		totalNodes += count
@@ -161,7 +170,7 @@ func (a *GoCodeAnalyzer) GetNodeTypeStatistics() NodeStatistics {
 }
 
 // PrintNodeTypeStatistics 打印节点类型统计信息，并可选择保存到JSON文件
-func (a *GoCodeAnalyzer) PrintNodeTypeStatistics(saveJSON bool, outputPath ...string) {
+func (a *GoCodeScalpel) PrintNodeTypeStatistics(saveJSON bool, outputPath ...string) {
 	stats := a.GetNodeTypeStatistics()
 
 	fmt.Println("\n节点类型统计:")
@@ -214,12 +223,12 @@ func (a *GoCodeAnalyzer) PrintNodeTypeStatistics(saveJSON bool, outputPath ...st
 }
 
 // GetNodeText 获取节点的文本内容
-func (a *GoCodeAnalyzer) GetNodeText(node *tree_sitter.Node) string {
+func (a *GoCodeScalpel) GetNodeText(node *tree_sitter.Node) string {
 	return a.SourceCode[node.StartByte():node.EndByte()]
 }
 
 // FindNodesByType 查找指定类型的所有节点
-func (a *GoCodeAnalyzer) FindNodesByType(nodeType string) []*tree_sitter.Node {
+func (a *GoCodeScalpel) FindNodesByType(nodeType string) []*tree_sitter.Node {
 	var result []*tree_sitter.Node
 
 	var traverse func(*tree_sitter.Node)
@@ -247,12 +256,12 @@ func (a *GoCodeAnalyzer) FindNodesByType(nodeType string) []*tree_sitter.Node {
 }
 
 // GetNodesByType 获取源文件中指定类型的所有原始节点列表
-func (a *GoCodeAnalyzer) GetNodesByType(nodeType string) []*tree_sitter.Node {
+func (a *GoCodeScalpel) GetNodesByType(nodeType string) []*tree_sitter.Node {
 	return a.FindNodesByType(nodeType)
 }
 
 // ParseStructFields 解析结构体字段
-func (a *GoCodeAnalyzer) ParseStructFields(structNode *tree_sitter.Node) []StructField {
+func (a *GoCodeScalpel) ParseStructFields(structNode *tree_sitter.Node) []StructField {
 	fields := []StructField{}
 
 	// 查找结构体字段声明列表
@@ -318,49 +327,6 @@ func (a *GoCodeAnalyzer) ParseStructFields(structNode *tree_sitter.Node) []Struc
 	return fields
 }
 
-// extractFieldDeclarations 提取类型声明中的字段声明、包标识符和类型标识符
-// 注意，这个里面只是传递进来一个节点。
-func ExtractFieldDeclarations(
-	analyzer *GoCodeAnalyzer,
-	typeDeclarationNode *tree_sitter.Node,
-) []FieldInfo {
-	var results []FieldInfo
-
-	// 查找类型标识符节点
-	typeIdentifierNode := findChildByKind(typeDeclarationNode, "type_identifier")
-	if typeIdentifierNode == nil {
-		return results
-	}
-
-	// 查找类型定义节点（结构体、接口等）
-	typeDefNode := findChildByKinds(
-		typeDeclarationNode,
-		[]string{"struct_type", "interface_type", "qualified_type"},
-	)
-	if typeDefNode == nil || typeDefNode.Kind() != "struct_type" {
-		return results
-	}
-
-	// 查找字段声明列表
-	fieldDeclList := findChildByKind(typeDefNode, "field_declaration_list")
-	if fieldDeclList == nil {
-		return results
-	}
-
-	// 遍历所有字段声明
-	for i := 0; i < int(fieldDeclList.ChildCount()); i++ {
-		fieldDecl := fieldDeclList.Child(uint(i))
-		if fieldDecl == nil || fieldDecl.Kind() != "field_declaration" {
-			continue
-		}
-
-		// 处理每个字段声明
-		results = append(results, ProcessFieldDeclaration(analyzer, fieldDecl)...)
-	}
-
-	return results
-}
-
 // 查找指定类型的第一个子节点
 func findChildByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
 	for i := 0; i < int(node.ChildCount()); i++ {
@@ -372,8 +338,8 @@ func findChildByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
 	return nil
 }
 
-// FindDescendantByKind 递归查找指定类型的第一个子孙节点
-func FindDescendantByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
+// FindFirstDescendantByKind 递归查找指定类型的第一个子孙节点
+func FindFirstDescendantByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
 	// 先检查直接子节点
 	if found := findChildByKind(node, kind); found != nil {
 		return found
@@ -383,7 +349,7 @@ func FindDescendantByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node
 	for i := 0; i < int(node.ChildCount()); i++ {
 		child := node.Child(uint(i))
 		if child != nil {
-			if found := FindDescendantByKind(child, kind); found != nil {
+			if found := FindFirstDescendantByKind(child, kind); found != nil {
 				return found
 			}
 		}
@@ -392,54 +358,67 @@ func FindDescendantByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node
 	return nil
 }
 
-// 查找多种可能类型的第一个子节点
-func findChildByKinds(node *tree_sitter.Node, kinds []string) *tree_sitter.Node {
-	for i := 0; i < int(node.ChildCount()); i++ {
-		child := node.Child(uint(i))
-		if child == nil {
-			continue
+func FindDescendantsByKind(node *tree_sitter.Node, kind string) []*tree_sitter.Node {
+	var results []*tree_sitter.Node
+
+	var traverse func(*tree_sitter.Node) // 这种闭包函数的有点是
+	traverse = func(n *tree_sitter.Node) {
+		// 检查当前节点本身是否可以匹配
+		if n.Kind() == kind {
+			results = append(results, n)
 		}
 
-		for _, kind := range kinds {
-			if child.Kind() == kind {
-				return child
+		// 递归检查所有子节点
+		for i := 0; i < int(n.ChildCount()); i++ {
+			child := n.Child(uint(i))
+			if child != nil {
+				traverse(child)
 			}
 		}
 	}
-	return nil
+
+	traverse(node)
+	return results
 }
+
+// 查找多种可能类型的第一个子节点
 
 // 处理单个字段声明，返回所有字段信息
 // 这个是用来处理一个"field_declaration"节点的。
-func ProcessFieldDeclaration(analyzer *GoCodeAnalyzer, fieldDecl *tree_sitter.Node) []FieldInfo {
-	var results []FieldInfo
-	// 查找所有字段标识符
-	var fieldIdentifiers []*tree_sitter.Node
-	for j := 0; j < int(fieldDecl.ChildCount()); j++ {
-		node := fieldDecl.Child(uint(j))
-		if node != nil && node.Kind() == "field_identifier" {
-			fieldIdentifiers = append(fieldIdentifiers, node)
-		}
-	}
+func ExtractFieldDeclarationInfo(analyzer *GoCodeScalpel, fieldDecl *tree_sitter.Node) []FieldDeclarationInfo {
+	// 这段代码就可以优化一下，变成FindDescendantsByKind
+	var results []FieldDeclarationInfo
+
+	// 抽象了一下实现, 把它提取到如下的实现。
+	fieldIdentifiers := FindDescendantsByKind(fieldDecl, "field_identifier")
+
+	// var fieldIdentifiers []*tree_sitter.Node
+	// for j := 0; j < int(fieldDecl.ChildCount()); j++ {
+	// 	node := fieldDecl.Child(uint(j))
+	// 	if node != nil && node.Kind() == "field_identifier" {
+	// 		fieldIdentifiers = append(fieldIdentifiers, node)
+	// 	}
+	// }
 
 	// 查找类型信息
 	var typeIdent, packageIdent string
 
 	// 查找类型标识符
-	typeIdentNode := FindDescendantByKind(fieldDecl, "type_identifier")
+	typeIdentNode := FindFirstDescendantByKind(fieldDecl, "type_identifier")
 	if typeIdentNode != nil {
 		typeIdent = analyzer.GetNodeText(typeIdentNode)
 	}
 
 	// 查找包标识符
-	packageIdentNode := FindDescendantByKind(fieldDecl, "package_identifier")
+	packageIdentNode := FindFirstDescendantByKind(fieldDecl, "package_identifier")
 	if packageIdentNode != nil {
 		packageIdent = analyzer.GetNodeText(packageIdentNode)
 	}
 
-	// 为每个字段标识符创建一个 FieldInfo
+	// 为每个字段标识符创建一个 FieldDeclarationInfo
 	for _, fieldIdentNode := range fieldIdentifiers {
-		results = append(results, FieldInfo{
+		results = append(results, FieldDeclarationInfo{
+			Text:              analyzer.GetNodeText(fieldDecl),
 			FieldIdentifier:   analyzer.GetNodeText(fieldIdentNode),
 			PackageIdentifier: packageIdent,
 			TypeIdentifier:    typeIdent,
@@ -447,4 +426,29 @@ func ProcessFieldDeclaration(analyzer *GoCodeAnalyzer, fieldDecl *tree_sitter.No
 	}
 
 	return results
+}
+
+// 这个函数是针对一个typeDeclaration类型的节点，然后把它的内容提取出来, 返回的必然是一个TypeDeclarationInfo
+func ExtractTypeDeclarationInfo(analyzer *GoCodeScalpel, typeDecl *tree_sitter.Node) TypeDeclarationInfo {
+	var FieldDeclarationInfoList []FieldDeclarationInfo
+	// var MethodInfoList []FunctionInfo
+	var TypeIdentifier string
+
+	// 这个第一个type_identifier一定是typeDeclaration的identifier。
+	// 而非下面那些FieldDeclaration的identifier。
+	typeIdentNode := FindFirstDescendantByKind(typeDecl, "type_identifier")
+	if typeIdentNode != nil {
+		TypeIdentifier = analyzer.GetNodeText(typeIdentNode)
+	}
+	// 然后找到所有的FieldDeclarationNode
+
+	FieldDeclNodes := FindDescendantsByKind(typeDecl, "field_declaration")
+	for _, fieldDeclNode := range FieldDeclNodes {
+		// 注意这边的展开操作符。
+		FieldDeclarationInfoList = append(FieldDeclarationInfoList, ExtractFieldDeclarationInfo(analyzer, fieldDeclNode)...)
+	}
+	return TypeDeclarationInfo{ // 那个字段如果不写, 那么那个字段就是默认为空。
+		TypeIdentifier:           TypeIdentifier,
+		FieldDeclarationInfoList: FieldDeclarationInfoList,
+	}
 }
