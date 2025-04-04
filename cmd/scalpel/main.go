@@ -8,79 +8,153 @@
 package main
 
 import (
+	"flag"
 	"fmt"
+	"log/slog"
 	"os"
+	"path/filepath"
 	goscalpel "scalpel/pkg/analyzer/go"
 	gopersist "scalpel/pkg/persist/go"
+	printer "scalpel/pkg/printer"
+	"time"
 )
 
-func main() {
-	if len(os.Args) < 3 {
-		fmt.Println("用法: go run tidb_hash_join_parser_v1.go -- <go_file_path> [output_json_path]")
+func setupLogger() *os.File {
+	// 创建日志目录
+	logDir := "logs"
+	if err := os.MkdirAll(logDir, 0755); err != nil {
+		fmt.Printf("创建日志目录失败: %v\n", err)
 		os.Exit(1)
 	}
 
-	filePath := os.Args[2]
+	// 创建日志文件，使用时间戳命名
+	timestamp := time.Now().Format("2006-01-02_15-04-05")
+	logPath := filepath.Join(logDir, fmt.Sprintf("scalpel_%s.log", timestamp))
+	logFile, err := os.Create(logPath)
+	if err != nil {
+		fmt.Printf("创建日志文件失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	// 配置slog
+	opts := &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+	}
+	handler := slog.NewJSONHandler(logFile, opts)
+	logger := slog.New(handler)
+	slog.SetDefault(logger)
+
+	fmt.Printf("日志将输出到: %s\n", logPath)
+	return logFile
+}
+
+func main() {
+	// 设置日志
+	logFile := setupLogger()
+	defer logFile.Close()
+
+	slog.Info("程序启动")
+
+	// 解析命令行参数
+	printTree := flag.Bool("tree", false, "打印语法树结构")
+	printStats := flag.Bool("stats", false, "打印节点类型统计")
+	testField := flag.Bool("field", false, "测试field_declaration提取")
+	testType := flag.Bool("type", false, "测试type_declaration提取")
+
+	flag.Parse()
+	args := flag.Args() // 获取所有的参数
+	if len(args) < 1 {
+		slog.Error("缺少必要的文件路径参数")
+		fmt.Println("用法: scalpel [选项] <go_file_path>")
+		fmt.Println("选项:")
+		flag.PrintDefaults()
+		os.Exit(1)
+	}
+
+	filePath := args[0] // 第一个参数是go文件路径。 TODO: 这个0就很有意思，建议去了解一下标志参数和非标志参数。但是也不用太深入。
+	slog.Info("解析命令行参数", "filePath", filePath, "printTree", *printTree,
+		"printStats", *printStats, "testField", *testField, "testType", *testType)
+
+	// 检查文件是否存在
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		slog.Error("文件不存在", "filePath", filePath, "error", err)
 		fmt.Printf("错误: 文件 '%s' 不存在\n", filePath)
 		os.Exit(1)
 	}
 
+	// 创建分析器
+	slog.Info("开始创建代码分析器", "filePath", filePath)
 	analyzer, err := goscalpel.NewGoCodeScalpel(filePath)
 	if err != nil {
+		slog.Error("创建分析器失败", "error", err)
 		fmt.Printf("创建分析器失败: %v\n", err)
 		os.Exit(1)
 	}
+	slog.Info("代码分析器创建成功")
 
-	// 打印树结构
-	// if err := os.Remove("data/output/tree_from_root_node.txt"); err == nil || os.IsNotExist(err) {
-	// 	printer.PrintTreeStructure(
-	// 		analyzer.RootNode,
-	// 		analyzer.SourceCode,
-	// 		"",
-	// 		true,
-	// 		"data/output/tree_from_root_node.txt",
-	// 		true,
-	// 		10,
-	// 	)
-	// }
+	noFlagsSet := !(*printTree || *printStats || *testField || *testType)
 
-	// 打印节点类型统计
-	// if err := os.Remove("data/output/node_type_statistics.txt"); err == nil || os.IsNotExist(err) {
-	// 	analyzer.PrintNodeTypeStatistics(true, "data/output/node_type_statistics.txt")
-	// }
-	// 获取类型声明节点
-	// 这个获取到的是平面的, 因为它这个数是嵌套，可能identifier嵌套idnetifier的。
-	// 测试field_declaration的提取:
-	/*
-	* fieldDeclarationNodes := analyzer.GetNodesByType("field_declaration")
-	* field_declaration_info := goscalpel.ExtractFieldDeclarationInfo(analyzer, fieldDeclarationNodes[0])
-	* fmt.Println(analyzer.GetNodeText(fieldDeclarationNodes[0]))
-	* fmt.Printf("%+v\n", field_declaration_info) // 这个field_declaration_info是一个结构体数组, 不要忘了对其进行拆包。
-	 */
+	tree_file_path := "data/output/tree_from_root_node.txt"
+	if *printTree || noFlagsSet {
+		slog.Info("开始打印语法树结构", "outputPath", tree_file_path)
+		fmt.Println("\n === 开始打印语法树结构 === ")
+		if err := os.Remove(tree_file_path); err == nil || os.IsNotExist(err) {
+			printer.PrintTreeStructure(
+				analyzer.RootNode,
+				analyzer.SourceCode,
+				"",
+				true,
+				tree_file_path,
+				true,
+				10,
+			)
+			slog.Info("语法树结构打印完成")
+		} else {
+			slog.Error("删除旧的语法树文件失败", "error", err)
+		}
+	}
 
-	// 测试type_declaration的提取:
-	typeDeclarationNodes := analyzer.GetNodesByType("type_declaration")
-	type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(analyzer, typeDeclarationNodes[0])
-	// fmt.Println(analyzer.GetNodeText(typeDeclarationNodes[0]))
-	// fmt.Printf("%+v\n", type_declaration_info) // 这个type_declaration_info是一个结构体数组, 不要忘了对其进行拆包。
-	gopersist.PrettyPrint(type_declaration_info, "    ")
-	// // 测试一下GetNodeText函数
-	// fmt.Println("测试一下GetNodeText函数")
-	// fmt.Println(analyzer.GetNodeText(typeDeclarationNodes[0]))
+	statistics_file_path := "data/output/node_type_statistics.txt"
+	if *printStats || noFlagsSet {
+		slog.Info("开始打印节点类型统计", "outputPath", statistics_file_path)
+		fmt.Println("\n === 开始打印节点类型统计 === ")
+		analyzer.PrintNodeTypeStatistics(true, statistics_file_path)
+		slog.Info("节点类型统计打印完成")
+	}
 
-	// if len(typeDeclarationNodes) > 0 {
-	// 	if err := os.Remove("data/output/tree_type_declaration_node[0].txt"); err == nil ||
-	// 		os.IsNotExist(err) {
-	// 		printer.PrintTreeStructure(
-	// 			typeDeclarationNodes[0],
-	// 			analyzer.SourceCode,
-	// 			"",
-	// 			true,
-	// 			"data/output/tree_type_declaration_node[0].txt",
-	// 			true,
-	// 			10,
-	// 		)
-	// 	}
-	// }
+	if *testField || noFlagsSet {
+		slog.Info("开始测试field_declaration提取")
+		fmt.Println("\n === 开始测试field_declaration提取 === ")
+		fieldDeclarationNodes := analyzer.GetNodesByType("field_declaration")
+		if len(fieldDeclarationNodes) > 0 {
+			field_declaration_info := goscalpel.ExtractFieldDeclarationInfo(analyzer, fieldDeclarationNodes[0])
+			fmt.Println("打印第一个field_declaration节点的原始信息:")
+			gopersist.PrettyPrint(fieldDeclarationNodes[0], "    ")
+			fmt.Println("打印第一个field_declaration节点的提取信息:")
+			gopersist.PrettyPrint(field_declaration_info, "    ")
+			slog.Info("field_declaration提取完成", "nodeCount", len(fieldDeclarationNodes))
+		} else {
+			slog.Warn("未找到field_declaration节点")
+			fmt.Println("未找到field_declaration节点")
+		}
+	}
+
+	if *testType || noFlagsSet {
+		slog.Info("开始测试type_declaration提取")
+		fmt.Println("\n === 开始测试type_declaration提取 === ")
+		typeDeclarationNodes := analyzer.GetNodesByType("type_declaration")
+		if len(typeDeclarationNodes) > 0 {
+			type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(analyzer, typeDeclarationNodes[0])
+			fmt.Println("打印第一个type_declaration节点的原始信息:")
+			gopersist.PrettyPrint(typeDeclarationNodes[0], "    ")
+			fmt.Println("打印第一个type_declaration节点的提取信息:")
+			gopersist.PrettyPrint(type_declaration_info, "    ")
+			slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes))
+		} else {
+			slog.Warn("未找到type_declaration节点")
+			fmt.Println("未找到type_declaration节点")
+		}
+	}
+
+	slog.Info("程序执行完成")
 }
