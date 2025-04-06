@@ -9,6 +9,7 @@ import (
 )
 
 // PrintTreeStructure 以树形图格式打印某个节点的树结构
+// TODO: 这个函数传参有点复杂了，可以再优化一下。
 func PrintTreeStructure(
 	node *tree_sitter.Node,
 	sourceCode string,

@@ -56,12 +56,26 @@ func main() {
 	slog.Info("程序启动")
 
 	// 解析命令行参数
-	printTree := flag.Bool("tree", false, "打印语法树结构")
-	printStats := flag.Bool("stats", false, "打印节点类型统计")
-	testField := flag.Bool("field", false, "测试field_declaration提取")
-	testType := flag.Bool("type", false, "测试type_declaration提取")
+	flags := map[string]*bool{
+		"printTree":  flag.Bool("tree", false, "打印语法树结构"),
+		"printStats": flag.Bool("stats", false, "打印节点类型统计"),
+		"testField":  flag.Bool("field", false, "测试field_declaration提取"),
+		"testType":   flag.Bool("type", false, "测试type_declaration提取"),
+		"testMethod": flag.Bool("method", false, "测试method_declaration提取"),
+	}
 
 	flag.Parse()
+
+	noFlagsSet := true
+	for _, v := range flags {
+		// noFlagsSet = noFlagsSet && !*v
+		// 这里确实是对计算的一种优化。
+		if *v {
+			noFlagsSet = false
+			break
+		}
+	}
+
 	args := flag.Args() // 获取所有的参数
 	if len(args) < 1 {
 		slog.Error("缺少必要的文件路径参数")
@@ -72,9 +86,13 @@ func main() {
 	}
 
 	filePath := args[0] // 第一个参数是go文件路径。 TODO: 这个0就很有意思，建议去了解一下标志参数和非标志参数。但是也不用太深入。
-	slog.Info("解析命令行参数", "filePath", filePath, "printTree", *printTree,
-		"printStats", *printStats, "testField", *testField, "testType", *testType)
-
+	// slog.Info("解析命令行参数", "filePath", filePath, "printTree", *printTree,
+	// 	"printStats", *printStats, "testField", *testField, "testType", *testType)
+	logParams := []interface{}{"filePath", filePath} // TODO: 在go语言中，[]interface是不是要尽量少用。
+	for name, value := range flags {
+		logParams = append(logParams, name, *value) // TODO: append可以一下子添加多个元素吗。
+	}
+	slog.Info("解析命令行参数", logParams...)
 	// 检查文件是否存在
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		slog.Error("文件不存在", "filePath", filePath, "error", err)
@@ -92,10 +110,8 @@ func main() {
 	}
 	slog.Info("代码分析器创建成功")
 
-	noFlagsSet := !(*printTree || *printStats || *testField || *testType)
-
 	tree_file_path := "_output/tree_from_root_node.txt"
-	if *printTree || noFlagsSet {
+	if *flags["printTree"] || noFlagsSet {
 		slog.Info("开始打印语法树结构", "outputPath", tree_file_path)
 		fmt.Println("\n === 开始打印语法树结构 === ")
 		if err := os.Remove(tree_file_path); err == nil || os.IsNotExist(err) {
@@ -115,21 +131,19 @@ func main() {
 	}
 
 	statistics_file_path := "_output/node_type_statistics.txt"
-	if *printStats || noFlagsSet {
+	if *flags["printStats"] || noFlagsSet {
 		slog.Info("开始打印节点类型统计", "outputPath", statistics_file_path)
 		fmt.Println("\n === 开始打印节点类型统计 === ")
 		goSurgeon.PrintNodeTypeStatistics(true, statistics_file_path)
 		slog.Info("节点类型统计打印完成")
 	}
 
-	if *testField || noFlagsSet {
+	if *flags["testField"] || noFlagsSet {
 		slog.Info("开始测试field_declaration提取")
 		fmt.Println("\n === 开始测试field_declaration提取 === ")
 		fieldDeclarationNodes := goSurgeon.GetNodesByType("field_declaration")
 		if len(fieldDeclarationNodes) > 0 {
 			field_declaration_info := goscalpel.ExtractFieldDeclarationInfo(goSurgeon, fieldDeclarationNodes[0])
-			fmt.Println("打印第一个field_declaration节点的原始信息:")
-			gopersist.PrettyPrint(fieldDeclarationNodes[0], "    ")
 			fmt.Println("打印第一个field_declaration节点的提取信息:")
 			gopersist.PrettyPrint(field_declaration_info, "    ")
 			slog.Info("field_declaration提取完成", "nodeCount", len(fieldDeclarationNodes))
@@ -139,16 +153,17 @@ func main() {
 		}
 	}
 
-	if *testType || noFlagsSet {
+	if *flags["testType"] || noFlagsSet {
 		slog.Info("开始测试type_declaration提取")
 		fmt.Println("\n === 开始测试type_declaration提取 === ")
 		typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
 		if len(typeDeclarationNodes) > 0 {
-			type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, typeDeclarationNodes[0])
-			fmt.Println("打印第一个type_declaration节点的原始信息:")
-			gopersist.PrettyPrint(typeDeclarationNodes[0], "    ")
-			fmt.Println("打印第一个type_declaration节点的提取信息:")
-			gopersist.PrettyPrint(type_declaration_info, "    ")
+			fmt.Printf("共找到 %d 个type_declaration节点\n", len(typeDeclarationNodes))
+			for i, node := range typeDeclarationNodes {
+				type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, node)
+				fmt.Printf("\n打印第 %d 个type_declaration节点的提取信息:\n", i+1)
+				gopersist.PrettyPrint(type_declaration_info, "    ")
+			}
 			slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes))
 		} else {
 			slog.Warn("未找到type_declaration节点")
@@ -156,5 +171,21 @@ func main() {
 		}
 	}
 
+	if *flags["testMethod"] || noFlagsSet {
+		slog.Info("开始测试method_declaration提取")
+		fmt.Println("\n === 开始测试method_declaration提取 === ")
+		methodDeclarationNodes := goSurgeon.GetNodesByType("method_declaration")
+		if len(methodDeclarationNodes) > 0 { // 这个外循环有点多此一举了。
+			for i := 0; i < len(methodDeclarationNodes); i++ {
+				method_declaration_info := goscalpel.ExtractMethodDeclarationInfo(goSurgeon, methodDeclarationNodes[i])
+				fmt.Println("打印第一个method_declaration节点的提取信息:")
+				gopersist.PrettyPrint(method_declaration_info, "    ")
+			}
+			slog.Info("method_declaration提取完成", "nodeCount", len(methodDeclarationNodes))
+		} else {
+			slog.Warn("未找到method_declaration节点")
+			fmt.Println("未找到method_declaration节点")
+		}
+	}
 	slog.Info("程序执行完成")
 }

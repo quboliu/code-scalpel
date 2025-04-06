@@ -10,7 +10,10 @@ type TypeDeclarationInfo struct {
 }
 
 // 这个函数是针对一个typeDeclaration类型的节点，然后把它的内容提取出来, 返回的必然是一个TypeDeclarationInfo
-func ExtractTypeDeclarationInfo(analyzer *GoCodeScalpel, typeDecl *tree_sitter.Node) TypeDeclarationInfo {
+func ExtractTypeDeclarationInfo(
+	analyzer *GoCodeScalpel,
+	typeDecl *tree_sitter.Node,
+) TypeDeclarationInfo {
 	var FieldDeclarationInfoList []FieldDeclarationInfo
 	// var MethodInfoList []MethodDeclarationInfo
 	var TypeIdentifier string
@@ -26,7 +29,9 @@ func ExtractTypeDeclarationInfo(analyzer *GoCodeScalpel, typeDecl *tree_sitter.N
 	FieldDeclNodes := FindDescendantsByKind(typeDecl, "field_declaration")
 	for _, fieldDeclNode := range FieldDeclNodes {
 		// 注意这边的展开操作符。
-		FieldDeclarationInfoList = append(FieldDeclarationInfoList, ExtractFieldDeclarationInfo(analyzer, fieldDeclNode)...)
+		FieldDeclarationInfoList = append(
+			FieldDeclarationInfoList,
+			ExtractFieldDeclarationInfo(analyzer, fieldDeclNode)...)
 	}
 	return TypeDeclarationInfo{ // 那个字段如果不写, 那么那个字段就是默认为空。
 		TypeIdentifier:           TypeIdentifier,

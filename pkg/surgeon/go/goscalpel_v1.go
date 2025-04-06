@@ -33,7 +33,9 @@ func NewGoCodeScalpel(filePath string) (*GoCodeScalpel, error) {
 
 	// 设置解析器
 	analyzer.Parser = tree_sitter.NewParser()
-	analyzer.Parser.SetLanguage(tree_sitter.NewLanguage(tree_sitter_go.Language()))
+	analyzer.Parser.SetLanguage(
+		tree_sitter.NewLanguage(tree_sitter_go.Language()),
+	)
 
 	// 读取文件
 	sourceCode, err := os.ReadFile(filePath)
@@ -109,14 +111,22 @@ func (a *GoCodeScalpel) GetNodeTypeStatistics() NodeStatistics {
 }
 
 // PrintNodeTypeStatistics 打印节点类型统计信息，并可选择保存到JSON文件
-func (a *GoCodeScalpel) PrintNodeTypeStatistics(saveJSON bool, outputPath ...string) {
+func (a *GoCodeScalpel) PrintNodeTypeStatistics(
+	saveJSON bool,
+	outputPath ...string,
+) {
 	stats := a.GetNodeTypeStatistics()
 
 	fmt.Println("\n节点类型统计:")
 	fmt.Println(strings.Repeat("-", 40))
 
 	for nodeType, info := range stats.TypeStats {
-		fmt.Printf("%-30s %6d (%5.1f%%)\n", nodeType, info.Count, info.Percentage)
+		fmt.Printf(
+			"%-30s %6d (%5.1f%%)\n",
+			nodeType,
+			info.Count,
+			info.Percentage,
+		)
 	}
 
 	fmt.Println(strings.Repeat("-", 40))
@@ -146,8 +156,8 @@ func (a *GoCodeScalpel) PrintNodeTypeStatistics(saveJSON bool, outputPath ...str
 		outputDir := filepath.Dir(jsonOutputPath)
 		if outputDir != "." && outputDir != "" {
 			// 这边的这个err有一个变量遮蔽的问题，但是我觉得这个其实不算是个问题。
-			if err := os.MkdirAll(outputDir, 0755); err != nil {
-				fmt.Printf("创建输出目录失败: %v\n", err)
+			if mkdirErr := os.MkdirAll(outputDir, 0755); mkdirErr != nil {
+				fmt.Printf("创建输出目录失败: %v\n", mkdirErr)
 				return
 			}
 		}
@@ -163,8 +173,31 @@ func (a *GoCodeScalpel) PrintNodeTypeStatistics(saveJSON bool, outputPath ...str
 }
 
 // GetNodeText 获取节点的文本内容
+// 如果节点为nil或者位置信息无效，将返回空字符串并记录错误
 func (a *GoCodeScalpel) GetNodeText(node *tree_sitter.Node) string {
-	return a.SourceCode[node.StartByte():node.EndByte()]
+	if node == nil {
+		fmt.Printf("警告: 尝试获取nil节点的文本内容\n")
+		return ""
+	}
+
+	startByte := node.StartByte()
+	endByte := node.EndByte()
+
+	// 检查位置信息是否有效
+	if startByte < 0 || endByte < 0 || startByte > endByte {
+		fmt.Printf("警告: 节点位置信息无效 [类型: %s, 起始位置: %d, 结束位置: %d]\n",
+			node.Kind(), startByte, endByte)
+		return ""
+	}
+
+	// 检查位置是否超出源代码范围
+	if uint(len(a.SourceCode)) < endByte {
+		fmt.Printf("警告: 节点位置超出源代码范围 [类型: %s, 结束位置: %d, 源码长度: %d]\n",
+			node.Kind(), endByte, len(a.SourceCode))
+		return ""
+	}
+
+	return a.SourceCode[startByte:endByte]
 }
 
 // FindNodesByType 查找指定类型的所有节点

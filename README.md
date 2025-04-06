@@ -5,6 +5,11 @@
 ## 快速开始
 
 ### TODO
+- [ ] 方法, 结构体, 函数，是可以启3个goroutine去做的。然后，结构体的最终完成是要等待方法协程的完成。这里面就有一个通信等待的问题。或者说对于每个结构体，我都去启动一个协程去收集方法，然后在提交给对应的结构体协程的同时，也提交给主协成去做总的方法的汇总(这个动作好像意义不大)。   
+那实际上就是：   
+结构体一个协程，然后结构体自己去启动孙协程来收集方法  
+函数一个协程  
+import语句一个协程
 - [ ] 完善单元测试
 - [ ] 形成代码关系图, 让代码由一维编程二维，然后拿去给大模型
 - [ ] 根据解析成的代码元数据，利用d2lang, mermaid, plantuml, graphviz, markmap等工具，生成代码的静态可视化图。
@@ -33,6 +38,7 @@ go mod download
 ```bash
 go run cmd/scalpel/main.go -- testdata/hash_join_v2.go
 go run cmd/scalpel/main.go -type testdata/hash_join_v2.go
+go run cmd/scalpel/main.go -method testdata/hash_join_v2.go
 ```
 
 ## 相关资源

@@ -12,7 +12,10 @@ type FieldDeclarationInfo struct {
 
 // 处理单个字段声明，返回所有字段信息
 // 这个是用来处理一个"field_declaration"节点的。
-func ExtractFieldDeclarationInfo(analyzer *GoCodeScalpel, fieldDecl *tree_sitter.Node) []FieldDeclarationInfo {
+func ExtractFieldDeclarationInfo(
+	analyzer *GoCodeScalpel,
+	fieldDecl *tree_sitter.Node,
+) []FieldDeclarationInfo {
 	// 这段代码就可以优化一下，变成FindDescendantsByKind
 	var results []FieldDeclarationInfo
 
@@ -37,7 +40,10 @@ func ExtractFieldDeclarationInfo(analyzer *GoCodeScalpel, fieldDecl *tree_sitter
 	}
 
 	// 查找包标识符
-	packageIdentNode := FindFirstDescendantByKind(fieldDecl, "package_identifier")
+	packageIdentNode := FindFirstDescendantByKind(
+		fieldDecl,
+		"package_identifier",
+	)
 	if packageIdentNode != nil {
 		packageIdent = analyzer.GetNodeText(packageIdentNode)
 	}

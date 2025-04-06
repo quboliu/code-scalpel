@@ -3,7 +3,10 @@ package goscalpel
 import tree_sitter "github.com/tree-sitter/go-tree-sitter"
 
 // 查找指定类型的第一个子节点
-func findFirstChildByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
+func findFirstChildByKind(
+	node *tree_sitter.Node,
+	kind string,
+) *tree_sitter.Node {
 	for i := 0; i < int(node.ChildCount()); i++ {
 		child := node.Child(uint(i))
 		if child != nil && child.Kind() == kind {
@@ -13,7 +16,10 @@ func findFirstChildByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node
 	return nil
 }
 
-func findChildrenByKind(node *tree_sitter.Node, kind string) []*tree_sitter.Node {
+func findChildrenByKind(
+	node *tree_sitter.Node,
+	kind string,
+) []*tree_sitter.Node {
 	var results []*tree_sitter.Node // 用来存储结果
 	// 定义一个广度优先遍历, 广度优先遍历不需要递归。
 	// var queque []*tree_sitter.Node // 用切片当队列。
@@ -35,7 +41,10 @@ func findChildrenByKind(node *tree_sitter.Node, kind string) []*tree_sitter.Node
 }
 
 // FindFirstDescendantByKind 递归查找指定类型的第一个子孙节点
-func FindFirstDescendantByKind(node *tree_sitter.Node, kind string) *tree_sitter.Node {
+func FindFirstDescendantByKind(
+	node *tree_sitter.Node,
+	kind string,
+) *tree_sitter.Node {
 	// 先检查直接子节点
 	if found := findFirstChildByKind(node, kind); found != nil {
 		return found
@@ -53,7 +62,11 @@ func FindFirstDescendantByKind(node *tree_sitter.Node, kind string) *tree_sitter
 
 	return nil
 }
-func FindDescendantsByKind(node *tree_sitter.Node, kind string) []*tree_sitter.Node {
+
+func FindDescendantsByKind(
+	node *tree_sitter.Node,
+	kind string,
+) []*tree_sitter.Node {
 	var results []*tree_sitter.Node
 	// 这边用的是深度优先遍历。
 	var traverse func(*tree_sitter.Node) // 这种闭包函数的有点是
