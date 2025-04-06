@@ -1,0 +1,201 @@
+package goscalpel
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	tree_sitter "github.com/tree-sitter/go-tree-sitter"
+	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
+)
+
+// GoCodeScalpel 是 Go 代码分析器
+type GoCodeScalpel struct {
+	FilePath      string              `json:"file_path"`
+	SourceCode    string              `json:"source_code"`
+	Parser        *tree_sitter.Parser `json:"parser"`
+	Tree          *tree_sitter.Tree   `json:"tree"`
+	RootNode      *tree_sitter.Node   `json:"root_node"`
+	NodeTypeStats map[string]int      `json:"node_type_stats"`
+}
+
+// NewGoCodeScalpel 创建一个新的 Go 代码分析器
+func NewGoCodeScalpel(filePath string) (*GoCodeScalpel, error) {
+	analyzer := &GoCodeScalpel{
+		FilePath:      filePath,
+		NodeTypeStats: make(map[string]int),
+		// Structs:       make(map[string]*StructInfo),
+		// Methods:       make(map[string][]MethodDeclarationInfo),
+	}
+
+	// 设置解析器
+	analyzer.Parser = tree_sitter.NewParser()
+	analyzer.Parser.SetLanguage(tree_sitter.NewLanguage(tree_sitter_go.Language()))
+
+	// 读取文件
+	sourceCode, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("读取文件失败: %v", err)
+	}
+	analyzer.SourceCode = string(sourceCode)
+
+	// 解析代码 - 使用 ParseCtx 替代已弃用的 Parse 方法
+	readCallback := func(offset int, position tree_sitter.Point) []byte {
+		return sourceCode[offset:]
+	}
+
+	analyzer.Tree = analyzer.Parser.ParseWithOptions(readCallback, nil, nil)
+	analyzer.RootNode = analyzer.Tree.RootNode()
+
+	// 统计节点类型
+	analyzer.countNodeTypes()
+
+	return analyzer, nil
+}
+
+// countNodeTypes 统计AST中所有类型的节点数量
+func (a *GoCodeScalpel) countNodeTypes() {
+	// 函数是一等公民 Note: 这里不是不需要返回值类型作为函数类型的一部分，而是这个函数正好没有。
+	// 如果有返回值，是这种形式: var traverse func(*tree_sitter.Node) int
+	var traverse func(*tree_sitter.Node)
+	traverse = func(node *tree_sitter.Node) { // Note: Go语言中的闭包用法。这个也要学会并掌握。
+		nodeType := node.Kind()
+		a.NodeTypeStats[nodeType]++
+
+		for i := 0; i < int(node.ChildCount()); i++ {
+			child := node.Child(uint(i))
+			if child != nil {
+				traverse(child)
+			}
+		}
+	}
+	traverse(a.RootNode)
+}
+
+// GetNodeTypeStatistics 获取节点类型统计的详细信息
+func (a *GoCodeScalpel) GetNodeTypeStatistics() NodeStatistics {
+	totalNodes := 0
+	for _, count := range a.NodeTypeStats {
+		totalNodes += count
+	}
+
+	stats := make(map[string]NodeTypeStats)
+
+	// 将节点类型按数量排序
+	var nodeTypes []string
+	for nodeType := range a.NodeTypeStats {
+		nodeTypes = append(nodeTypes, nodeType)
+	}
+
+	sort.Slice(nodeTypes, func(i, j int) bool {
+		return a.NodeTypeStats[nodeTypes[i]] > a.NodeTypeStats[nodeTypes[j]]
+	})
+
+	for _, nodeType := range nodeTypes {
+		count := a.NodeTypeStats[nodeType]
+		stats[nodeType] = NodeTypeStats{
+			Count:      count,
+			Percentage: float64(count) / float64(totalNodes) * 100,
+		}
+	}
+
+	return NodeStatistics{
+		TotalNodes: totalNodes,
+		TypeStats:  stats,
+	}
+}
+
+// PrintNodeTypeStatistics 打印节点类型统计信息，并可选择保存到JSON文件
+func (a *GoCodeScalpel) PrintNodeTypeStatistics(saveJSON bool, outputPath ...string) {
+	stats := a.GetNodeTypeStatistics()
+
+	fmt.Println("\n节点类型统计:")
+	fmt.Println(strings.Repeat("-", 40))
+
+	for nodeType, info := range stats.TypeStats {
+		fmt.Printf("%-30s %6d (%5.1f%%)\n", nodeType, info.Count, info.Percentage)
+	}
+
+	fmt.Println(strings.Repeat("-", 40))
+	fmt.Printf("总节点数: %d\n", stats.TotalNodes)
+
+	if saveJSON {
+		// 确定输出路径
+		jsonOutputPath := ""
+		if len(outputPath) > 0 && outputPath[0] != "" {
+			// 使用提供的输出路径
+			jsonOutputPath = outputPath[0]
+		} else {
+			// 生成默认输出文件名
+			baseName := filepath.Base(a.FilePath)
+			fileName := strings.TrimSuffix(baseName, filepath.Ext(baseName))
+			jsonOutputPath = fileName + "_node_stats.json"
+		}
+
+		// 写入JSON文件
+		jsonData, err := json.MarshalIndent(stats, "", "  ")
+		if err != nil {
+			fmt.Printf("生成JSON失败: %v\n", err)
+			return
+		}
+
+		// 确保输出目录存在
+		outputDir := filepath.Dir(jsonOutputPath)
+		if outputDir != "." && outputDir != "" {
+			// 这边的这个err有一个变量遮蔽的问题，但是我觉得这个其实不算是个问题。
+			if err := os.MkdirAll(outputDir, 0755); err != nil {
+				fmt.Printf("创建输出目录失败: %v\n", err)
+				return
+			}
+		}
+
+		err = os.WriteFile(jsonOutputPath, jsonData, 0644)
+		if err != nil {
+			fmt.Printf("保存JSON文件失败: %v\n", err)
+			return
+		}
+
+		fmt.Printf("\n节点统计信息已保存到: %s\n", jsonOutputPath)
+	}
+}
+
+// GetNodeText 获取节点的文本内容
+func (a *GoCodeScalpel) GetNodeText(node *tree_sitter.Node) string {
+	return a.SourceCode[node.StartByte():node.EndByte()]
+}
+
+// FindNodesByType 查找指定类型的所有节点
+func (a *GoCodeScalpel) FindNodesByType(nodeType string) []*tree_sitter.Node {
+	var result []*tree_sitter.Node
+
+	var traverse func(*tree_sitter.Node)
+	traverse = func(node *tree_sitter.Node) {
+		if node.Kind() == nodeType {
+			result = append(result, node)
+		}
+
+		for i := 0; i < int(node.ChildCount()); i++ {
+			child := node.Child(uint(i))
+			if child != nil {
+				traverse(child)
+			}
+		}
+	}
+
+	traverse(a.RootNode)
+
+	// 按照节点在源码中的起始位置排序
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].StartByte() < result[j].StartByte()
+	})
+
+	return result
+}
+
+// GetNodesByType 获取源文件中指定类型的所有原始节点列表
+func (a *GoCodeScalpel) GetNodesByType(nodeType string) []*tree_sitter.Node {
+	return a.FindNodesByType(nodeType)
+}

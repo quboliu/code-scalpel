@@ -13,15 +13,15 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	goscalpel "scalpel/pkg/analyzer/go"
 	gopersist "scalpel/pkg/persist/go"
 	printer "scalpel/pkg/printer"
+	goscalpel "scalpel/pkg/surgeon/go"
 	"time"
 )
 
 func setupLogger() *os.File {
 	// 创建日志目录
-	logDir := "logs"
+	logDir := "_output/logs"
 	if err := os.MkdirAll(logDir, 0755); err != nil {
 		fmt.Printf("创建日志目录失败: %v\n", err)
 		os.Exit(1)
@@ -84,7 +84,7 @@ func main() {
 
 	// 创建分析器
 	slog.Info("开始创建代码分析器", "filePath", filePath)
-	analyzer, err := goscalpel.NewGoCodeScalpel(filePath)
+	goSurgeon, err := goscalpel.NewGoCodeScalpel(filePath)
 	if err != nil {
 		slog.Error("创建分析器失败", "error", err)
 		fmt.Printf("创建分析器失败: %v\n", err)
@@ -94,14 +94,14 @@ func main() {
 
 	noFlagsSet := !(*printTree || *printStats || *testField || *testType)
 
-	tree_file_path := "data/output/tree_from_root_node.txt"
+	tree_file_path := "_output/tree_from_root_node.txt"
 	if *printTree || noFlagsSet {
 		slog.Info("开始打印语法树结构", "outputPath", tree_file_path)
 		fmt.Println("\n === 开始打印语法树结构 === ")
 		if err := os.Remove(tree_file_path); err == nil || os.IsNotExist(err) {
 			printer.PrintTreeStructure(
-				analyzer.RootNode,
-				analyzer.SourceCode,
+				goSurgeon.RootNode,
+				goSurgeon.SourceCode,
 				"",
 				true,
 				tree_file_path,
@@ -114,20 +114,20 @@ func main() {
 		}
 	}
 
-	statistics_file_path := "data/output/node_type_statistics.txt"
+	statistics_file_path := "_output/node_type_statistics.txt"
 	if *printStats || noFlagsSet {
 		slog.Info("开始打印节点类型统计", "outputPath", statistics_file_path)
 		fmt.Println("\n === 开始打印节点类型统计 === ")
-		analyzer.PrintNodeTypeStatistics(true, statistics_file_path)
+		goSurgeon.PrintNodeTypeStatistics(true, statistics_file_path)
 		slog.Info("节点类型统计打印完成")
 	}
 
 	if *testField || noFlagsSet {
 		slog.Info("开始测试field_declaration提取")
 		fmt.Println("\n === 开始测试field_declaration提取 === ")
-		fieldDeclarationNodes := analyzer.GetNodesByType("field_declaration")
+		fieldDeclarationNodes := goSurgeon.GetNodesByType("field_declaration")
 		if len(fieldDeclarationNodes) > 0 {
-			field_declaration_info := goscalpel.ExtractFieldDeclarationInfo(analyzer, fieldDeclarationNodes[0])
+			field_declaration_info := goscalpel.ExtractFieldDeclarationInfo(goSurgeon, fieldDeclarationNodes[0])
 			fmt.Println("打印第一个field_declaration节点的原始信息:")
 			gopersist.PrettyPrint(fieldDeclarationNodes[0], "    ")
 			fmt.Println("打印第一个field_declaration节点的提取信息:")
@@ -142,9 +142,9 @@ func main() {
 	if *testType || noFlagsSet {
 		slog.Info("开始测试type_declaration提取")
 		fmt.Println("\n === 开始测试type_declaration提取 === ")
-		typeDeclarationNodes := analyzer.GetNodesByType("type_declaration")
+		typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
 		if len(typeDeclarationNodes) > 0 {
-			type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(analyzer, typeDeclarationNodes[0])
+			type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, typeDeclarationNodes[0])
 			fmt.Println("打印第一个type_declaration节点的原始信息:")
 			gopersist.PrettyPrint(typeDeclarationNodes[0], "    ")
 			fmt.Println("打印第一个type_declaration节点的提取信息:")

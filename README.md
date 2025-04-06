@@ -31,7 +31,8 @@ go mod download
 ### 用法示例
 
 ```bash
-go run cmd/scalpel/main.go -- /Users/quboliu/JieziSpace/CodingRoom/codestudylab/tidb/pkg/executor/join/hash_join_v2.go
+go run cmd/scalpel/main.go -- testdata/hash_join_v2.go
+go run cmd/scalpel/main.go -type testdata/hash_join_v2.go
 ```
 
 ## 相关资源
