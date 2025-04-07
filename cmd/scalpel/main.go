@@ -176,11 +176,15 @@ func main() {
 		fmt.Println("\n === 开始测试method_declaration提取 === ")
 		methodDeclarationNodes := goSurgeon.GetNodesByType("method_declaration")
 		if len(methodDeclarationNodes) > 0 { // 这个外循环有点多此一举了。
+			var method_declaration_info_list []*goscalpel.MethodDeclarationInfo
 			for i := 0; i < len(methodDeclarationNodes); i++ {
 				method_declaration_info := goscalpel.ExtractMethodDeclarationInfo(goSurgeon, methodDeclarationNodes[i])
-				fmt.Println("打印第一个method_declaration节点的提取信息:")
-				gopersist.PrettyPrint(method_declaration_info, "    ")
+				method_declaration_info_list = append(method_declaration_info_list, method_declaration_info)
+				// fmt.Println("打印第一个method_declaration节点的提取信息:")
+				// gopersist.PrettyPrint(method_declaration_info, "    ")
 			}
+			gopersist.WriteToJSONFile(method_declaration_info_list, "_output/methods.json", "", 0)
+			gopersist.WriteToCSVFile(method_declaration_info_list, "_output/methods.csv", true)
 			slog.Info("method_declaration提取完成", "nodeCount", len(methodDeclarationNodes))
 		} else {
 			slog.Warn("未找到method_declaration节点")

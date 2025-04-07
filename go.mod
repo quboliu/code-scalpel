@@ -7,4 +7,7 @@ require (
 	github.com/tree-sitter/tree-sitter-go v0.23.4
 )
 
-require github.com/mattn/go-pointer v0.0.1 // indirect
+require (
+	github.com/mattn/go-pointer v0.0.1 // indirect
+	github.com/pdfcrowd/pdfcrowd-go v0.0.0-20241129103230-6e9d7daae9be // indirect
+)

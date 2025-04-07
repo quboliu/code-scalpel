@@ -78,6 +78,18 @@ go run cmd/scalpel/main.go -method testdata/hash_join_v2.go
 
 ## 常用命令
 
+### markmap支持
+
+#### 安装markmap
+```sh
+npm install -g markmap-cli
+which markmap
+```
+#### 使用markmap
+```sh
+marmap target.md
+```
+
 ### 包管理
 
 ```bash
