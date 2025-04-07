@@ -16,6 +16,8 @@ import (
 	gopersist "scalpel/pkg/persist/go"
 	printer "scalpel/pkg/printer"
 	goscalpel "scalpel/pkg/surgeon/go"
+	"strings"
+	"sync"
 	"time"
 )
 
@@ -44,6 +46,7 @@ func setupLogger() *os.File {
 	logger := slog.New(handler)
 	slog.SetDefault(logger)
 
+	slog.Info("日志系统初始化完成", "logPath", logPath)
 	fmt.Printf("日志将输出到: %s\n", logPath)
 	return logFile
 }
@@ -65,16 +68,16 @@ func main() {
 	}
 
 	flag.Parse()
+	slog.Debug("命令行参数解析完成")
 
 	noFlagsSet := true
 	for _, v := range flags {
-		// noFlagsSet = noFlagsSet && !*v
-		// 这里确实是对计算的一种优化。
 		if *v {
 			noFlagsSet = false
 			break
 		}
 	}
+	slog.Debug("标志状态检查", "noFlagsSet", noFlagsSet)
 
 	args := flag.Args() // 获取所有的参数
 	if len(args) < 1 {
@@ -85,9 +88,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	filePath := args[0] // 第一个参数是go文件路径。 TODO: 这个0就很有意思，建议去了解一下标志参数和非标志参数。但是也不用太深入。
-	// slog.Info("解析命令行参数", "filePath", filePath, "printTree", *printTree,
-	// 	"printStats", *printStats, "testField", *testField, "testType", *testType)
+	filePath := args[0]                              // 第一个参数是go文件路径。 TODO: 这个0就很有意思，建议去了解一下标志参数和非标志参数。但是也不用太深入。
 	logParams := []interface{}{"filePath", filePath} // TODO: 在go语言中，[]interface是不是要尽量少用。
 	for name, value := range flags {
 		logParams = append(logParams, name, *value) // TODO: append可以一下子添加多个元素吗。
@@ -99,7 +100,17 @@ func main() {
 		fmt.Printf("错误: 文件 '%s' 不存在\n", filePath)
 		os.Exit(1)
 	}
-
+	// 根据输入文件路径创建对应的输出目录
+	baseFileName := filepath.Base(filePath)
+	// 将文件名中的.符号替换为_符号
+	sanitizedFileName := strings.ReplaceAll(baseFileName, ".", "_")
+	outputDir := filepath.Join("_output", sanitizedFileName)
+	if err := os.MkdirAll(outputDir, 0755); err != nil {
+		slog.Error("创建输出目录失败", "error", err)
+		fmt.Printf("创建输出目录失败: %v\n", err)
+		os.Exit(1)
+	}
+	slog.Info("创建输出目录成功", "outputDir", outputDir)
 	// 创建分析器
 	slog.Info("开始创建代码分析器", "filePath", filePath)
 	goSurgeon, err := goscalpel.NewGoCodeScalpel(filePath)
@@ -108,12 +119,13 @@ func main() {
 		fmt.Printf("创建分析器失败: %v\n", err)
 		os.Exit(1)
 	}
-	slog.Info("代码分析器创建成功")
+	slog.Info("代码分析器创建成功", "rootNodeType", goSurgeon.RootNode.Kind())
 
-	tree_file_path := "_output/tree_from_root_node.txt"
+	goSurgeon.SetOutputDir(outputDir)
+	tree_file_path := filepath.Join(goSurgeon.OutputDir, "tree_from_root_node.txt")
 	if *flags["printTree"] || noFlagsSet {
-		slog.Info("开始打印语法树结构", "outputPath", tree_file_path)
-		fmt.Println("\n === 开始打印语法树结构 === ")
+		slog.Info("开始处理语法树结构", "outputPath", tree_file_path)
+		fmt.Println("\n === 开始处理语法树结构 === ")
 		if err := os.Remove(tree_file_path); err == nil || os.IsNotExist(err) {
 			printer.PrintTreeStructure(
 				goSurgeon.RootNode,
@@ -130,66 +142,116 @@ func main() {
 		}
 	}
 
-	statistics_file_path := "_output/node_type_statistics.txt"
+	statistics_file_path := filepath.Join(goSurgeon.OutputDir, "node_type_statistics.txt")
 	if *flags["printStats"] || noFlagsSet {
-		slog.Info("开始打印节点类型统计", "outputPath", statistics_file_path)
-		fmt.Println("\n === 开始打印节点类型统计 === ")
-		goSurgeon.PrintNodeTypeStatistics(true, statistics_file_path)
-		slog.Info("节点类型统计打印完成")
+		slog.Info("开始进行节点类型统计", "outputPath", statistics_file_path)
+		fmt.Println("\n === 开始进行节点类型统计 === ")
+		goSurgeon.PrintNodeTypeStatistics(true, false, statistics_file_path)
+		slog.Info("节点类型统计完成")
 	}
 
 	if *flags["testField"] || noFlagsSet {
 		slog.Info("开始测试field_declaration提取")
 		fmt.Println("\n === 开始测试field_declaration提取 === ")
 		fieldDeclarationNodes := goSurgeon.GetNodesByType("field_declaration")
+		slog.Debug("获取field_declaration节点", "count", len(fieldDeclarationNodes))
 		if len(fieldDeclarationNodes) > 0 {
 			field_declaration_info := goscalpel.ExtractFieldDeclarationInfo(goSurgeon, fieldDeclarationNodes[0])
 			fmt.Println("打印第一个field_declaration节点的提取信息:")
 			gopersist.PrettyPrint(field_declaration_info, "    ")
-			slog.Info("field_declaration提取完成", "nodeCount", len(fieldDeclarationNodes))
+			slog.Info("field_declaration提取完成", "nodeCount", len(fieldDeclarationNodes), "firstNodeInfo", field_declaration_info[0].Text)
 		} else {
 			slog.Warn("未找到field_declaration节点")
 			fmt.Println("未找到field_declaration节点")
 		}
 	}
 
-	if *flags["testType"] || noFlagsSet {
-		slog.Info("开始测试type_declaration提取")
-		fmt.Println("\n === 开始测试type_declaration提取 === ")
-		typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
-		if len(typeDeclarationNodes) > 0 {
-			fmt.Printf("共找到 %d 个type_declaration节点\n", len(typeDeclarationNodes))
-			for i, node := range typeDeclarationNodes {
-				type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, node)
-				fmt.Printf("\n打印第 %d 个type_declaration节点的提取信息:\n", i+1)
-				gopersist.PrettyPrint(type_declaration_info, "    ")
-			}
-			slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes))
-		} else {
-			slog.Warn("未找到type_declaration节点")
-			fmt.Println("未找到type_declaration节点")
-		}
-	}
+	var wg sync.WaitGroup
+	methodsChan := make(chan map[string][]goscalpel.MethodDeclarationInfo, 1)
+	slog.Debug("创建方法信息通道")
 
 	if *flags["testMethod"] || noFlagsSet {
-		slog.Info("开始测试method_declaration提取")
-		fmt.Println("\n === 开始测试method_declaration提取 === ")
-		methodDeclarationNodes := goSurgeon.GetNodesByType("method_declaration")
-		if len(methodDeclarationNodes) > 0 { // 这个外循环有点多此一举了。
-			var method_declaration_info_list []*goscalpel.MethodDeclarationInfo
-			for i := 0; i < len(methodDeclarationNodes); i++ {
-				method_declaration_info := goscalpel.ExtractMethodDeclarationInfo(goSurgeon, methodDeclarationNodes[i])
-				method_declaration_info_list = append(method_declaration_info_list, method_declaration_info)
-				// fmt.Println("打印第一个method_declaration节点的提取信息:")
-				// gopersist.PrettyPrint(method_declaration_info, "    ")
+		wg.Add(1)
+		slog.Debug("启动method_declaration提取协程")
+		go func() {
+			defer wg.Done()
+			slog.Info("开始测试method_declaration提取")
+			fmt.Println("\n === 开始测试method_declaration提取 === ")
+			methodDeclarationNodes := goSurgeon.GetNodesByType("method_declaration")
+			slog.Debug("获取method_declaration节点", "count", len(methodDeclarationNodes))
+			if len(methodDeclarationNodes) > 0 {
+				var method_declaration_info_list []*goscalpel.MethodDeclarationInfo
+				for i := 0; i < len(methodDeclarationNodes); i++ {
+					slog.Debug("提取方法信息", "index", i)
+					method_declaration_info := goscalpel.ExtractMethodDeclarationInfo(goSurgeon, methodDeclarationNodes[i])
+					method_declaration_info_list = append(method_declaration_info_list, method_declaration_info)
+				}
+				method_declaration_info_mapper := goscalpel.GroupMethodsByReceiver(method_declaration_info_list)
+				slog.Debug("方法按接收器分组完成", "receiverCount", len(method_declaration_info_mapper))
+
+				gopersist.WriteToJSONFile(method_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "methods.json"), "", 0)
+				gopersist.WriteToJSONFile(method_declaration_info_mapper, filepath.Join(goSurgeon.OutputDir, "methods_grouped.csv"), "", 0)
+				slog.Debug("方法信息已写入文件", "jsonPath", "methods.json", "groupedPath", filepath.Join(goSurgeon.OutputDir, "methods_grouped.csv"))
+
+				methodsChan <- method_declaration_info_mapper
+				slog.Info("method_declaration提取完成", "nodeCount", len(methodDeclarationNodes), "methodCount", len(method_declaration_info_list))
+			} else {
+				slog.Warn("未找到method_declaration节点")
+				fmt.Println("未找到method_declaration节点")
+				methodsChan <- map[string][]goscalpel.MethodDeclarationInfo{}
+				slog.Debug("发送空方法映射")
 			}
-			gopersist.WriteToJSONFile(method_declaration_info_list, "_output/methods.json", "", 0)
-			gopersist.WriteToCSVFile(method_declaration_info_list, "_output/methods.csv", true)
-			slog.Info("method_declaration提取完成", "nodeCount", len(methodDeclarationNodes))
-		} else {
-			slog.Warn("未找到method_declaration节点")
-			fmt.Println("未找到method_declaration节点")
-		}
+		}()
+	} else {
+		// 如果不执行testMethod, 发送空切片
+		methodsChan <- map[string][]goscalpel.MethodDeclarationInfo{}
+		slog.Debug("跳过method_declaration提取，发送空方法映射")
 	}
-	slog.Info("程序执行完成")
+
+	if *flags["testType"] || noFlagsSet {
+		wg.Add(1)
+		slog.Debug("启动type_declaration提取协程")
+		go func() {
+			defer wg.Done()
+			slog.Info("开始测试type_declaration提取")
+			fmt.Println("\n === 开始测试type_declaration提取 === ")
+			typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
+			slog.Debug("获取type_declaration节点", "count", len(typeDeclarationNodes))
+			if len(typeDeclarationNodes) > 0 {
+				fmt.Printf("共找到 %d 个type_declaration节点\n", len(typeDeclarationNodes))
+				var type_declaration_info_list []goscalpel.TypeDeclarationInfo
+
+				slog.Debug("等待方法信息...")
+				method_declaration_info_mapper := <-methodsChan
+				slog.Debug("接收到方法信息", "receiverCount", len(method_declaration_info_mapper))
+
+				for i, node := range typeDeclarationNodes {
+					slog.Debug("提取类型信息", "index", i)
+					type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, node)
+					goSurgeon.BuildStructWithMethod(&type_declaration_info, method_declaration_info_mapper)
+					slog.Debug("关联方法到类型", "typeIdentifier", type_declaration_info.TypeIdentifier, "methodCount", len(type_declaration_info.MethodInfoList))
+					type_declaration_info_list = append(type_declaration_info_list, type_declaration_info)
+				}
+
+				gopersist.WriteToJSONFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
+				slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
+				slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
+			} else {
+				slog.Warn("未找到type_declaration节点")
+				fmt.Println("未找到type_declaration节点")
+				// 消费通道中的消息，避免阻塞
+				<-methodsChan
+				slog.Debug("消费方法信息通道")
+			}
+		}()
+	} else {
+		go func() {
+			<-methodsChan
+			slog.Debug("跳过type_declaration提取, 消费方法信息通道")
+		}()
+	}
+
+	slog.Debug("等待所有协程完成")
+	wg.Wait()
+	slog.Info("程序执行完成", "status", "success")
 }

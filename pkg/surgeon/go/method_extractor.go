@@ -129,7 +129,7 @@ func ExtractFunctionsDeclarationInfo(
 		}
 
 		// 检查是否有单一返回值类型（非参数列表形式）
-		typeIdentNode := findFirstChildByKind(funcDecl, "type_identifier")
+		typeIdentNode := FindFirstChildByKind(funcDecl, "type_identifier")
 		if typeIdentNode != nil {
 			returnList = []ParameterDeclarationInfo{
 				{
@@ -194,7 +194,7 @@ func ExtractMethodDeclarationInfo(
 	var hasNamedReturns bool
 
 	// 获取所有参数列表节点
-	allParameterList := FindDescendantsByKind(methodDecl, "parameter_list")
+	allParameterList := FindChildrenByKind(methodDecl, "parameter_list") // 这个一定要从儿子那边找，因为函数体中也有可能存在parameter_list，不过那个属于孙子节点。
 	lengthOfParaList := len(allParameterList)
 
 	// 查找方法标识符节点
@@ -237,44 +237,10 @@ func ExtractMethodDeclarationInfo(
 		}
 	}
 
-e	// 检查参数列表数量
-	if lengthOfParaList == 0 {
-		fmt.Printf("警告: 方法声明中未找到参数列表: %s\n", methodSignature)
+	// 检查参数列表数量
+	if lengthOfParaList == 0 || lengthOfParaList > 3 {
+		fmt.Printf("警告: 方法声明中参数列表数量异常: %s\n", methodSignature)
 		return nil
-	}
-
-	// 处理函数类型参数和返回值的特殊情况
-	// 函数类型可能包含额外的参数列表，需要特殊处理
-	if lengthOfParaList > 3 {
-		// 检查是否包含函数类型
-		if strings.Contains(methodSignature, "func(") {
-			// 重新分析参数列表
-			receiverList, paramList, returnList := analyzeParameterLists(analyzer, allParameterList, methodSignature)
-			
-			// 提取接收器类型
-			receiverTypeIdentifier, isPointerReceiver = extractReceiverInfo(analyzer, receiverList)
-			
-			// 提取参数列表
-			parameterList = extractParameters(analyzer, paramList)
-			
-			// 提取返回值列表
-			returnList = extractReturnValues(analyzer, returnList, methodSignature)
-			
-			result = &MethodDeclarationInfo{
-				FunctionDeclarationInfo: FunctionDeclarationInfo{
-					MethodSignature: methodSignature,
-					FieldIdentifier: fieldIdentifier,
-					ParameterList:   parameterList,
-					ReturnList:      returnList,
-					IsVariadic:      isVariadic,
-					HasNamedReturns: hasNamedReturns,
-				},
-				ReceiverTypeIdentifier: receiverTypeIdentifier,
-				IsPointerReceiver:      isPointerReceiver,
-			}
-			
-			return result
-		}
 	}
 
 	// 提取接收器类型
@@ -311,7 +277,7 @@ e	// 检查参数列表数量
 		}
 	} else if lengthOfParaList == 2 {
 		// 接收器 + 参数或返回值
-		typeIdentNode := findFirstChildByKind(methodDecl, "type_identifier")
+		typeIdentNode := FindFirstChildByKind(methodDecl, "type_identifier")
 
 		// 检查第二个参数列表是参数还是返回值
 		if typeIdentNode != nil || !strings.Contains(methodSignature, "()") {
@@ -395,156 +361,29 @@ e	// 检查参数列表数量
 	return result
 }
 
-// 新增辅助函数
+// GroupMethodsByReceiver 根据接收器类型将方法分组
+// 参数:
+//   - methods: 方法声明信息切片
+//
+// 返回值:
+//   - map[string][]*MethodDeclarationInfo: 以接收器类型为键，方法列表为值的映射
+func GroupMethodsByReceiver(methods []*MethodDeclarationInfo) map[string][]MethodDeclarationInfo {
+	result := make(map[string][]MethodDeclarationInfo)
 
-// analyzeParameterLists 分析复杂方法的参数列表
-func analyzeParameterLists(
-	analyzer *GoCodeScalpel,
-	allLists []*tree_sitter.Node,
-	signature string,
-) (receiverList, paramList, returnList []*tree_sitter.Node) {
-	// 第一个参数列表总是接收器
-	receiverList = []*tree_sitter.Node{allLists[0]}
-	
-	// 查找方法参数的开始和结束位置
-	methodNameEnd := strings.Index(signature, "(")
-	if methodNameEnd == -1 {
-		return
-	}
-	
-	// 找到接收器后的第一个左括号位置
-	firstParamStart := signature[methodNameEnd:]
-	
-	// 计算括号的嵌套层级，找到真正的参数列表
-	var paramListNode *tree_sitter.Node
-	var returnListNode *tree_sitter.Node
-	
-	// 从第二个参数列表开始分析
-	for i := 1; i < len(allLists); i++ {
-		listText := analyzer.GetNodeText(allLists[i])
-		
-		// 如果还没找到参数列表，且当前列表不是函数类型的一部分
-		if paramListNode == nil && !isPartOfFunctionType(listText, signature, allLists[i], analyzer) {
-			paramListNode = allLists[i]
-			paramList = []*tree_sitter.Node{paramListNode}
-		} else if paramListNode != nil && returnListNode == nil && !isPartOfFunctionType(listText, signature, allLists[i], analyzer) {
-			// 如果已找到参数列表，但还没找到返回值列表
-			returnListNode = allLists[i]
-			returnList = []*tree_sitter.Node{returnListNode}
+	for _, method := range methods {
+		if method == nil {
+			continue
 		}
-	}
-	
-	return
-}
 
-// isPartOfFunctionType 判断参数列表是否是函数类型的一部分
-func isPartOfFunctionType(listText, signature string, node *tree_sitter.Node, analyzer *GoCodeScalpel) bool {
-	// 检查父节点是否为函数类型
-	parent := node.Parent()
-	if parent != nil && (parent.Kind() == "function_type" || strings.Contains(parent.Kind(), "func")) {
-		return true
-	}
-	
-	// 检查节点文本是否在函数类型声明中
-	nodeStart := node.StartByte()
-	nodeText := analyzer.GetNodeText(node)
-	
-	// 在签名中查找 "func(" 的位置
-	funcTypePos := strings.Index(signature, "func(")
-	if funcTypePos == -1 {
-		return false
-	}
-	
-	// 检查节点是否在函数类型声明的范围内
-	return nodeStart > uint32(funcTypePos)
-}
+		receiverType := method.ReceiverTypeIdentifier
+		if receiverType == "" {
+			// 如果接收器类型为空，归类到"unknown"
+			receiverType = "unknown"
+		}
 
-// extractReceiverInfo 提取接收器信息
-func extractReceiverInfo(analyzer *GoCodeScalpel, receiverList []*tree_sitter.Node) (string, bool) {
-	if len(receiverList) == 0 {
-		return "", false
+		// 将方法添加到对应接收器类型的列表中
+		result[receiverType] = append(result[receiverType], *method)
 	}
-	
-	receiverListNode := receiverList[0]
-	receiverDeclNode := FindFirstDescendantByKind(receiverListNode, "parameter_declaration")
-	if receiverDeclNode == nil {
-		return "", false
-	}
-	
-	receiverInfo := ExtractParameterDeclarationInfo(analyzer, receiverDeclNode)
-	receiverTypeIdentifier := receiverInfo.TypeIdentifier
-	
-	// 检查是否是指针接收器
-	isPointerReceiver := strings.Contains(analyzer.GetNodeText(receiverDeclNode), "*")
-	if isPointerReceiver {
-		// 如果是指针类型，去掉*号
-		receiverTypeIdentifier = strings.TrimPrefix(receiverTypeIdentifier, "*")
-	}
-	
-	return receiverTypeIdentifier, isPointerReceiver
-}
 
-// extractParameters 提取参数列表
-func extractParameters(analyzer *GoCodeScalpel, paramList []*tree_sitter.Node) []ParameterDeclarationInfo {
-	var parameterList []ParameterDeclarationInfo
-	
-	if len(paramList) == 0 {
-		return parameterList
-	}
-	
-	paramListNode := paramList[0]
-	for i := uint(0); i < paramListNode.ChildCount(); i++ {
-		child := paramListNode.Child(i)
-		if child != nil && child.Kind() == "parameter_declaration" {
-			parameterList = append(parameterList, *ExtractParameterDeclarationInfo(analyzer, child))
-		}
-	}
-	
-	return parameterList
-}
-
-// extractReturnValues 提取返回值列表
-func extractReturnValues(analyzer *GoCodeScalpel, returnList []*tree_sitter.Node, methodSignature string) []ParameterDeclarationInfo {
-	var returnValueList []ParameterDeclarationInfo
-	
-	// 如果有明确的返回值列表节点
-	if len(returnList) > 0 {
-		returnListNode := returnList[0]
-		for i := uint(0); i < returnListNode.ChildCount(); i++ {
-			child := returnListNode.Child(i)
-			if child != nil && child.Kind() == "parameter_declaration" {
-				returnValueList = append(returnValueList, *ExtractParameterDeclarationInfo(analyzer, child))
-			}
-		}
-		return returnValueList
-	}
-	
-	// 检查是否有函数类型返回值
-	if strings.Contains(methodSignature, ") func(") {
-		// 提取函数返回值类型
-		returnStart := strings.LastIndex(methodSignature, ") ")
-		if returnStart != -1 {
-			returnType := strings.TrimSpace(methodSignature[returnStart+2:])
-			returnValueList = append(returnValueList, ParameterDeclarationInfo{
-				Text:           returnType,
-				TypeIdentifier: returnType,
-			})
-		}
-	}
-	
-	// 检查是否有单一返回值类型
-	if len(returnValueList) == 0 {
-		lastParenPos := strings.LastIndex(methodSignature, ")")
-		if lastParenPos != -1 && lastParenPos < len(methodSignature)-1 {
-			returnType := strings.TrimSpace(methodSignature[lastParenPos+1:])
-			if returnType != "" && returnType != "{" {
-				returnValueList = append(returnValueList, ParameterDeclarationInfo{
-					Text:           returnType,
-					TypeIdentifier: returnType,
-				})
-			}
-		}
-	}
-	
-	return returnValueList
+	return result
 }

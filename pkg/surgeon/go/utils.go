@@ -3,7 +3,7 @@ package goscalpel
 import tree_sitter "github.com/tree-sitter/go-tree-sitter"
 
 // 查找指定类型的第一个子节点
-func findFirstChildByKind(
+func FindFirstChildByKind(
 	node *tree_sitter.Node,
 	kind string,
 ) *tree_sitter.Node {
@@ -16,29 +16,44 @@ func findFirstChildByKind(
 	return nil
 }
 
-func findChildrenByKind(
+func FindChildrenByKind(
 	node *tree_sitter.Node,
 	kind string,
 ) []*tree_sitter.Node {
-	var results []*tree_sitter.Node // 用来存储结果
-	// 定义一个广度优先遍历, 广度优先遍历不需要递归。
-	// var queque []*tree_sitter.Node // 用切片当队列。
-	// 当然了，用channel当队列，肯定是有问题的。
-	var queque chan *tree_sitter.Node          // 用channel当队列。不用interface{}, 因为不会出现别的类型。
-	queque = make(chan *tree_sitter.Node, 100) // TODO: 可以不设置容量吗。
-	queque <- node                             // 把当前的根节点压入队列
-	for len(queque) > 0 {
-		current := <-queque
-		// current节点本地的kind已经不需要看了。需要看的是它的子节点的类型，并把子节点压入队列。
-		for i := uint(0); i < current.ChildCount(); i++ {
-			if current.Child(i).Kind() == kind {
-				results = append(results, current.Child(i))
-			}
-			queque <- current.Child(i)
+	var results []*tree_sitter.Node
+	for i := 0; i < int(node.ChildCount()); i++ {
+		child := node.Child(uint(i))
+		if child != nil && child.Kind() == kind {
+			results = append(results, child)
 		}
 	}
 	return results
 }
+
+// 我这个代码的实现有问题。这个从逻辑上就有问题，这个实现的是踏马的子孙节点，而不是儿子节点了。
+// func FindChildrenByKind(
+// 	node *tree_sitter.Node,
+// 	kind string,
+// ) []*tree_sitter.Node {
+// 	var results []*tree_sitter.Node // 用来存储结果
+// 	// 定义一个广度优先遍历, 广度优先遍历不需要递归。
+// 	// var queque []*tree_sitter.Node // 用切片当队列。
+// 	// 当然了，用channel当队列，肯定是有问题的。
+// 	var queque chan *tree_sitter.Node          // 用channel当队列。不用interface{}, 因为不会出现别的类型。
+// 	queque = make(chan *tree_sitter.Node, 100) // TODO: 可以不设置容量吗。
+// 	queque <- node                             // 把当前的根节点压入队列
+// 	for len(queque) > 0 {
+// 		current := <-queque
+// 		// current节点本地的kind已经不需要看了。需要看的是它的子节点的类型，并把子节点压入队列。
+// 		for i := uint(0); i < current.ChildCount(); i++ {
+// 			if current.Child(i).Kind() == kind {
+// 				results = append(results, current.Child(i))
+// 			}
+// 			queque <- current.Child(i)
+// 		}
+// 	}
+// 	return results
+// }
 
 // FindFirstDescendantByKind 递归查找指定类型的第一个子孙节点
 func FindFirstDescendantByKind(
@@ -46,7 +61,7 @@ func FindFirstDescendantByKind(
 	kind string,
 ) *tree_sitter.Node {
 	// 先检查直接子节点
-	if found := findFirstChildByKind(node, kind); found != nil {
+	if found := FindFirstChildByKind(node, kind); found != nil {
 		return found
 	}
 

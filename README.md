@@ -39,6 +39,7 @@ go run cmd/scalpel/main.go -method testdata/hash_join_v2.go
 - 实现多协程并行分析多个文件和导入包，提高性能
 - 优化整体错误处理
 - 为多种语言（Go、C、Python、Java、C++等）应用工厂模式设计
+- method_declaration提取有部分边界条件没有处理到。
 
 ## 相关资源
 

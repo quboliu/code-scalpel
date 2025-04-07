@@ -20,6 +20,7 @@ type GoCodeScalpel struct {
 	Tree          *tree_sitter.Tree   `json:"tree"`
 	RootNode      *tree_sitter.Node   `json:"root_node"`
 	NodeTypeStats map[string]int      `json:"node_type_stats"`
+	OutputDir     string
 }
 
 // NewGoCodeScalpel 创建一个新的 Go 代码分析器
@@ -56,6 +57,10 @@ func NewGoCodeScalpel(filePath string) (*GoCodeScalpel, error) {
 	analyzer.countNodeTypes()
 
 	return analyzer, nil
+}
+
+func (a *GoCodeScalpel) SetOutputDir(outputDir string) {
+	a.OutputDir = outputDir
 }
 
 // countNodeTypes 统计AST中所有类型的节点数量
@@ -113,23 +118,25 @@ func (a *GoCodeScalpel) GetNodeTypeStatistics() NodeStatistics {
 // PrintNodeTypeStatistics 打印节点类型统计信息，并可选择保存到JSON文件
 func (a *GoCodeScalpel) PrintNodeTypeStatistics(
 	saveJSON bool,
+	console bool,
 	outputPath ...string,
 ) {
 	stats := a.GetNodeTypeStatistics()
 
-	fmt.Println("\n节点类型统计:")
-	fmt.Println(strings.Repeat("-", 40))
-
-	for nodeType, info := range stats.TypeStats {
-		fmt.Printf(
-			"%-30s %6d (%5.1f%%)\n",
-			nodeType,
-			info.Count,
-			info.Percentage,
-		)
+	// fmt.Println("\n节点类型统计:")
+	// fmt.Println(strings.Repeat("-", 40))
+	if console {
+		for nodeType, info := range stats.TypeStats {
+			fmt.Printf(
+				"%-30s %6d (%5.1f%%)\n",
+				nodeType,
+				info.Count,
+				info.Percentage,
+			)
+		}
 	}
 
-	fmt.Println(strings.Repeat("-", 40))
+	// fmt.Println(strings.Repeat("-", 40))
 	fmt.Printf("总节点数: %d\n", stats.TotalNodes)
 
 	if saveJSON {
@@ -231,4 +238,9 @@ func (a *GoCodeScalpel) FindNodesByType(nodeType string) []*tree_sitter.Node {
 // GetNodesByType 获取源文件中指定类型的所有原始节点列表
 func (a *GoCodeScalpel) GetNodesByType(nodeType string) []*tree_sitter.Node {
 	return a.FindNodesByType(nodeType)
+}
+
+// TODO: 继续实现, 把这个功能放到这里，目前来说是最合理的。
+func (a *GoCodeScalpel) BuildStructWithMethod(typeInfo *TypeDeclarationInfo, methodsByReceiver map[string][]MethodDeclarationInfo) {
+	typeInfo.SetMethods(methodsByReceiver[typeInfo.TypeIdentifier])
 }

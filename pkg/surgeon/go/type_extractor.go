@@ -9,6 +9,12 @@ type TypeDeclarationInfo struct {
 	MethodInfoList           []MethodDeclarationInfo `json:"method_info_list"`
 }
 
+// 提供一个包内函数，用于设置MethodInfoList, 参数就很简单的接受一个[]MethodDeclarationInfo就行。
+// SetMethods 设置类型声明的方法列表
+func (t *TypeDeclarationInfo) SetMethods(methods []MethodDeclarationInfo) {
+	t.MethodInfoList = methods
+}
+
 // 这个函数是针对一个typeDeclaration类型的节点，然后把它的内容提取出来, 返回的必然是一个TypeDeclarationInfo
 func ExtractTypeDeclarationInfo(
 	analyzer *GoCodeScalpel,
@@ -36,5 +42,13 @@ func ExtractTypeDeclarationInfo(
 	return TypeDeclarationInfo{ // 那个字段如果不写, 那么那个字段就是默认为空。
 		TypeIdentifier:           TypeIdentifier,
 		FieldDeclarationInfoList: FieldDeclarationInfoList,
+		MethodInfoList:           nil, //
 	}
 }
+
+// 实现一下这个并发编程, 并且可以选择并发，也可以选择不并发。
+// 就是method_extractor和type_extractor可以是并发的，然后由于type_extractor需要用到method_extractor的结果来获取MethodInfoList。
+// 所以type_extractor需要等待method_extractor的结果。
+// 所以type_extractor需要一个channel来传递method_extractor的结果。
+// 但是method_extractor和type_extractor又不是完全耦合的，如果没有执行method_extractor的话。
+// 那么MethodInfoList可以是空。

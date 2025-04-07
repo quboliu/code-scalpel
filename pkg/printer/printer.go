@@ -48,7 +48,8 @@ func PrintTreeStructure(
 	}
 	line += fmt.Sprintf("%s: [%s]", node.Kind(), nodeText)
 
-	fmt.Println(line)
+	// 不在控制台输出了。
+	// fmt.Println(line)
 
 	if outputFile != "" {
 		f, err := os.OpenFile(outputFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
