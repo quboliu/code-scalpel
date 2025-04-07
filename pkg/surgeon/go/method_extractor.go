@@ -9,8 +9,8 @@ import (
 
 // FunctionDeclarationInfo 表示函数声明的基本信息
 type FunctionDeclarationInfo struct {
-	MethodSignature string                     `json:"method_signature" csv:"method_signature" yaml:"method_signature"`    // 函数的完整签名
-	FieldIdentifier string                     `json:"field_identifier" csv:"field_identifier" yaml:"field_identifier"`    // 函数名
+	Signature       string                     `json:"signature" csv:"signature" yaml:"signature"`                         // 函数的完整签名
+	Identifier      string                     `json:"identifier" csv:"identifier" yaml:"identifier"`                      // 函数名
 	ParameterList   []ParameterDeclarationInfo `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"`          // 参数列表
 	ReturnList      []ParameterDeclarationInfo `json:"return_list" csv:"return_list" yaml:"return_list"`                   // 返回值列表
 	IsVariadic      bool                       `json:"is_variadic" csv:"is_variadic" yaml:"is_variadic"`                   // 是否包含可变参数
@@ -25,7 +25,7 @@ type MethodDeclarationInfo struct {
 }
 
 // ExtractFunctionsDeclarationInfo 提取函数声明信息
-func ExtractFunctionsDeclarationInfo(
+func ExtractFunctionDeclarationInfo(
 	analyzer *GoCodeScalpel,
 	funcDecl *tree_sitter.Node,
 ) *FunctionDeclarationInfo {
@@ -36,11 +36,11 @@ func ExtractFunctionsDeclarationInfo(
 	var hasNamedReturns bool
 
 	// 获取所有参数列表节点
-	allParameterList := FindDescendantsByKind(funcDecl, "parameter_list")
+	allParameterList := FindChildrenByKind(funcDecl, "parameter_list")
 	lengthOfParaList := len(allParameterList)
 
-	// 查找函数标识符节点
-	fieldIdentNode := FindFirstDescendantByKind(funcDecl, "field_identifier")
+	// 查找函数标识符节点, 这个是Function和Method不同的地方。
+	fieldIdentNode := FindFirstDescendantByKind(funcDecl, "identifier")
 	if fieldIdentNode == nil {
 		fmt.Printf("警告: 未找到函数标识符\n")
 		return nil
@@ -89,8 +89,8 @@ func ExtractFunctionsDeclarationInfo(
 	if lengthOfParaList == 0 {
 		// 没有参数列表，创建空的结果
 		result = &FunctionDeclarationInfo{
-			MethodSignature: methodSignature,
-			FieldIdentifier: fieldIdentifier,
+			Signature:       methodSignature,
+			Identifier:      fieldIdentifier,
 			ParameterList:   []ParameterDeclarationInfo{},
 			ReturnList:      []ParameterDeclarationInfo{},
 			IsVariadic:      isVariadic,
@@ -140,8 +140,8 @@ func ExtractFunctionsDeclarationInfo(
 		}
 
 		result = &FunctionDeclarationInfo{
-			MethodSignature: methodSignature,
-			FieldIdentifier: fieldIdentifier,
+			Signature:       methodSignature,
+			Identifier:      fieldIdentifier,
 			ParameterList:   parameterList,
 			ReturnList:      returnList,
 			IsVariadic:      isVariadic,
@@ -168,8 +168,8 @@ func ExtractFunctionsDeclarationInfo(
 		}
 
 		result = &FunctionDeclarationInfo{
-			MethodSignature: methodSignature,
-			FieldIdentifier: fieldIdentifier,
+			Signature:       methodSignature,
+			Identifier:      fieldIdentifier,
 			ParameterList:   parameterList,
 			ReturnList:      returnList,
 			IsVariadic:      isVariadic,
@@ -265,8 +265,8 @@ func ExtractMethodDeclarationInfo(
 		// 只有接收器，没有参数和返回值
 		result = &MethodDeclarationInfo{
 			FunctionDeclarationInfo: FunctionDeclarationInfo{
-				MethodSignature: methodSignature,
-				FieldIdentifier: fieldIdentifier,
+				Signature:       methodSignature,
+				Identifier:      fieldIdentifier,
 				ParameterList:   []ParameterDeclarationInfo{},
 				ReturnList:      []ParameterDeclarationInfo{},
 				IsVariadic:      isVariadic,
@@ -314,8 +314,8 @@ func ExtractMethodDeclarationInfo(
 
 		result = &MethodDeclarationInfo{
 			FunctionDeclarationInfo: FunctionDeclarationInfo{
-				MethodSignature: methodSignature,
-				FieldIdentifier: fieldIdentifier,
+				Signature:       methodSignature,
+				Identifier:      fieldIdentifier,
 				ParameterList:   parameterList,
 				ReturnList:      returnList,
 				IsVariadic:      isVariadic,
@@ -346,8 +346,8 @@ func ExtractMethodDeclarationInfo(
 
 		result = &MethodDeclarationInfo{
 			FunctionDeclarationInfo: FunctionDeclarationInfo{
-				MethodSignature: methodSignature,
-				FieldIdentifier: fieldIdentifier,
+				Signature:       methodSignature,
+				Identifier:      fieldIdentifier,
 				ParameterList:   parameterList,
 				ReturnList:      returnList,
 				IsVariadic:      isVariadic,

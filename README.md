@@ -39,7 +39,7 @@ go run cmd/scalpel/main.go -method testdata/hash_join_v2.go
 - 实现多协程并行分析多个文件和导入包，提高性能
 - 优化整体错误处理
 - 为多种语言（Go、C、Python、Java、C++等）应用工厂模式设计
-- method_declaration提取有部分边界条件没有处理到。
+- method_declaration中返回值的提取，是有问题，现在只考虑了parameter_list(以参数列表形式返回)和type_identifier(go中的简单类型, 譬如int, string, float这些)。复杂一些的返回值需要一一适配。并且在设计的时候要低耦合，延展性好，并且能够很好的迁移到c语言，java语言, python语言等其他语言上，还是比较考验我对go代码的设计和掌握的。但是目前我的困境在于，优秀代码看的太少。
 
 ## 相关资源
 

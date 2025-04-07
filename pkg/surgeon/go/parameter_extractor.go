@@ -109,14 +109,31 @@ func ExtractParameterDeclarationInfo(
 	// 4. 通道类型
 	chanTypes := FindDescendantsByKind(parameterDecl, "channel_type")
 	if len(chanTypes) > 0 {
+		// 处理通道类型
+		// 首先检查是否有类型标识符
 		chanTypeIdents := FindDescendantsByKind(chanTypes[0], "type_identifier")
 		if len(chanTypeIdents) > 0 {
 			typeIdentifier = analyzer.GetNodeText(chanTypeIdents[0])
-			return &ParameterDeclarationInfo{
-				Text:           text,
-				Identifier:     identifier,
-				TypeIdentifier: typeIdentifier,
+		} else {
+			// 检查是否是 chan struct{} 类型
+			structTypes := FindDescendantsByKind(chanTypes[0], "struct_type")
+			if len(structTypes) > 0 {
+				typeIdentifier = "struct{}"
+			} else {
+				// 其他通道类型，尝试获取完整的通道类型文本
+				chanTypeText := analyzer.GetNodeText(chanTypes[0])
+				// 移除 "chan " 前缀
+				if len(chanTypeText) > 5 {
+					typeIdentifier = chanTypeText[5:]
+				} else {
+					typeIdentifier = "chan"
+				}
 			}
+		}
+		return &ParameterDeclarationInfo{
+			Text:           text,
+			Identifier:     identifier,
+			TypeIdentifier: typeIdentifier,
 		}
 	}
 

@@ -60,11 +60,12 @@ func main() {
 
 	// 解析命令行参数
 	flags := map[string]*bool{
-		"printTree":  flag.Bool("tree", false, "打印语法树结构"),
-		"printStats": flag.Bool("stats", false, "打印节点类型统计"),
-		"testField":  flag.Bool("field", false, "测试field_declaration提取"),
-		"testType":   flag.Bool("type", false, "测试type_declaration提取"),
-		"testMethod": flag.Bool("method", false, "测试method_declaration提取"),
+		"printTree":    flag.Bool("tree", false, "打印语法树结构"),
+		"printStats":   flag.Bool("stats", false, "打印节点类型统计"),
+		"testField":    flag.Bool("field", false, "测试field_declaration提取"),
+		"testType":     flag.Bool("type", false, "测试type_declaration提取"),
+		"testMethod":   flag.Bool("method", false, "测试method_declaration提取"),
+		"testFunction": flag.Bool("function", false, "测试function_declaration提取"),
 	}
 
 	flag.Parse()
@@ -134,7 +135,7 @@ func main() {
 				true,
 				tree_file_path,
 				true,
-				10,
+				30, // 最大文本长度
 			)
 			slog.Info("语法树结构打印完成")
 		} else {
@@ -169,6 +170,35 @@ func main() {
 	var wg sync.WaitGroup
 	methodsChan := make(chan map[string][]goscalpel.MethodDeclarationInfo, 1)
 	slog.Debug("创建方法信息通道")
+
+	if *flags["testFunction"] || noFlagsSet {
+		wg.Add(1)
+		slog.Debug("启动function_declaration提取协程")
+		go func() {
+			defer wg.Done()
+			slog.Info("开始测试function_declaration提取")
+			fmt.Println("\n === 开始测试function_declaration提取 === ")
+			functionDeclarationNodes := goSurgeon.GetNodesByType("function_declaration")
+			slog.Debug("获取method_declaration节点", "count", len(functionDeclarationNodes))
+			if len(functionDeclarationNodes) > 0 {
+				var function_declaration_info_list []*goscalpel.FunctionDeclarationInfo
+				for i := 0; i < len(functionDeclarationNodes); i++ {
+					slog.Debug("提取方法信息", "index", i)
+					function_declaration_info := goscalpel.ExtractFunctionDeclarationInfo(goSurgeon, functionDeclarationNodes[i])
+					function_declaration_info_list = append(function_declaration_info_list, function_declaration_info)
+				}
+				gopersist.WriteToJSONFile(function_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "functions.json"), "", 0)
+				slog.Info("method_declaration提取完成", "nodeCount", len(functionDeclarationNodes), "methodCount", len(function_declaration_info_list))
+			} else {
+				slog.Warn("未找到method_declaration节点")
+				fmt.Println("未找到method_declaration节点")
+			}
+		}()
+	} else {
+		// 如果不执行testMethod, 发送空切片
+		methodsChan <- map[string][]goscalpel.MethodDeclarationInfo{}
+		slog.Debug("跳过method_declaration提取，发送空方法映射")
+	}
 
 	if *flags["testMethod"] || noFlagsSet {
 		wg.Add(1)
