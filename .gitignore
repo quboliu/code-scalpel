@@ -24,6 +24,8 @@
 /data/output/*
 !/data/output/.gitkeep
 
+# 结果数据
+/_output/*
 # 特定文件类型
 *.log
 *.out
