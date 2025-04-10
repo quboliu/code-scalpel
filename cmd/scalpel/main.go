@@ -188,6 +188,8 @@ func main() {
 					function_declaration_info_list = append(function_declaration_info_list, function_declaration_info)
 				}
 				gopersist.WriteToJSONFile(function_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "functions.json"), "", 0)
+				gopersist.WriteToYAMLFile(function_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "functions.yaml"), 2, 0)
+
 				slog.Info("method_declaration提取完成", "nodeCount", len(functionDeclarationNodes), "methodCount", len(function_declaration_info_list))
 			} else {
 				slog.Warn("未找到method_declaration节点")
@@ -220,7 +222,8 @@ func main() {
 				slog.Debug("方法按接收器分组完成", "receiverCount", len(method_declaration_info_mapper))
 
 				gopersist.WriteToJSONFile(method_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "methods.json"), "", 0)
-				gopersist.WriteToJSONFile(method_declaration_info_mapper, filepath.Join(goSurgeon.OutputDir, "methods_grouped.csv"), "", 0)
+				gopersist.WriteToJSONFile(method_declaration_info_mapper, filepath.Join(goSurgeon.OutputDir, "methods_grouped.json"), "", 0)
+				gopersist.WriteToYAMLFile(method_declaration_info_mapper, filepath.Join(goSurgeon.OutputDir, "methods_grouped.yaml"), 2, 0)
 				slog.Debug("方法信息已写入文件", "jsonPath", "methods.json", "groupedPath", filepath.Join(goSurgeon.OutputDir, "methods_grouped.csv"))
 
 				methodsChan <- method_declaration_info_mapper
@@ -264,6 +267,7 @@ func main() {
 				}
 
 				gopersist.WriteToJSONFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
+				gopersist.WriteToYAMLFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
 				slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
 				slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
 			} else {
