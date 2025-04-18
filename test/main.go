@@ -10,8 +10,8 @@ import (
 	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
 )
 
-const query_version string = "method_v12"
-const toml_path string = "../querystrings/method_declaration.toml"
+const query_version string = "method_v0"
+const toml_path string = "../querystrings/function_declaration.toml"
 const target_path = "./testdata.go.data3"
 
 func queryFunctionCalls() {
