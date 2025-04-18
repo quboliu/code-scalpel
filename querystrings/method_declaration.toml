@@ -1,5 +1,69 @@
 # Query for Go method declarations
 
+method_v12 = """
+; v_10版本达成了匹配一次的成就, 但是无法解决罗列x,y int的罗列问题, 需要进一步解决。
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+    parameters: (
+    (parameter_list
+        (
+          (parameter_declaration ; 鼓掌, 独立解决了这个匹配问题。
+            ((identifier) ","?)+ @param.name ; Capture ALL name identifiers
+            (type_identifier)@param.type             ; Capture the associated type
+          )
+        ","?
+        )* @param.decl
+      )
+
+        ; 可选捕获一次变参
+        (
+          (variadic_parameter_declaration
+             name: (identifier)?      @param.name.variadic
+             type: (_)                @param.type.variadic
+          )
+        )?                            @param.decl.variadic
+    )? @params
+
+  ; --- Results ---
+  result: 
+  (
+    [
+      ; Case 1: 显式 parameter_list，允许多个参数
+      (parameter_list
+        (
+          (parameter_declaration ; 鼓掌, 独立解决了这个匹配问题。
+            ((identifier) ","?)+ @result.name ; Capture ALL name identifiers
+            (type_identifier)@result.type             ; Capture the associated type
+          )
+        ","?
+        )* @result.decl
+      )
+
+      ; Case 2: 仅匹配不在 parameter_list 下的单个类型
+      ;(_
+      ;  (#not-has-ancestor? parameter_list)
+      ;) @result.type @result.decl
+    ]
+  )? @results
+
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body ; Optionally capture the body block
+
+) @method.signature
+"""
+
 method_v11 = """
 ; v_10版本达成了匹配一次的成就, 但是无法解决罗列x,y int的罗列问题, 需要进一步解决。
 (method_declaration
