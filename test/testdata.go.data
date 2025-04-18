@@ -1,0 +1,46 @@
+func (htc *hashTableContext) getPartitionMemoryUsage(partID int) int64 {
+	totalMemoryUsage := int64(0)
+	for _, tables := range htc.rowTables { // 我们不关心workerID, 只是关心每个workerID所对应的那些表。
+		if tables != nil && tables[partID] != nil { // 累加每个worker中对应的partID的表。
+			totalMemoryUsage += tables[partID].getTotalUsedBytesInSegments()
+		}
+	}
+
+	return totalMemoryUsage
+}
+
+// 一个segment对应一行, 这个函数应该就是获取该workerID对应的partitionID的部分的哪些数据行。
+func (htc *hashTableContext) getSegmentsInRowTable(workerID, partitionID int) []*rowTableSegment {
+	if htc.rowTables[workerID] != nil && htc.rowTables[workerID][partitionID] != nil {
+		return htc.rowTables[workerID][partitionID].getSegments() // 每个 segment 存储实际的行数据
+		// TODO: 这个地方核心的还是getSegments()方法和其上面对应的结构体设计。
+	}
+
+	return nil
+}
+
+// 这个函数的核心是获取所有workerID对应的所有partitionID的所有segment的内存使用量。
+// TODO: 这个计算出来的内存用量和Inner表的大小有什么关系吗。
+func (htc *hashTableContext) getAllSegmentsMemoryUsageInRowTable() int64 {
+	totalMemoryUsage := int64(0)
+	for _, tables := range htc.rowTables {
+		for _, table := range tables {
+			if table != nil {
+				totalMemoryUsage += table.getTotalMemoryUsage()
+			}
+		}
+	}
+	return totalMemoryUsage
+}
+
+// 这个函数的核心是清理所有workerID对应的所有partitionID的所有segment的内存使用量。
+// 这个和上面的htc.rowTables = nil，这个清理的粒度是不一样的。
+func (htc *hashTableContext) clearAllSegmentsInRowTable() {
+	for _, tables := range htc.rowTables {
+		for _, table := range tables {
+			if table != nil {
+				table.clearSegments() // TODO: 还是要看一眼这个Segments的实现。
+			}
+		}
+	}
+}
