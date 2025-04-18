@@ -1,0 +1,99 @@
+package main
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"time"
+)
+
+// 基础类型作为接收器不合法，所以我们定义一些 struct 类型作为接收器
+type A struct{}
+type B struct{}
+type C struct{}
+type D struct{}
+type E struct{}
+type F struct{}
+type G struct{}
+type H struct{}
+type I struct{}
+type J struct{}
+type K struct{}
+type L struct{}
+type M struct{}
+type N struct{}
+type O struct{}
+type P struct{}
+type Q struct{}
+type R struct{}
+type S struct{}
+type T struct{}
+type U struct{}
+type V struct{}
+type W struct{}
+type X struct{}
+type Y struct{}
+type Z struct{}
+
+// ========== 各种参数类型的方法 ==========
+
+func (a A) HandleBasic(i int, s string, f float64, b bool) {}
+
+func (b *B) HandlePointers(pi *int, ps *string, pf **float64) {}
+
+func (c C) HandleSlices(si []int, ss []string, sp []*float64) {}
+
+func (d *D) HandleArrays(ai [3]int, as [2]string) {}
+
+func (e E) HandleMaps(m1 map[string]int, m2 map[int]map[string]float64) {}
+
+func (f *F) HandleChannels(ch1 chan int, ch2 <-chan string, ch3 chan<- bool) {}
+
+func (g G) HandleFuncs(fn1 func(), fn2 func(int) string) {}
+
+func (h *H) HandleVariadic(x int, values ...string) {}
+
+func (i I) HandleInterfaces(x interface{}, r io.Reader, w io.Writer) {}
+
+func (j *J) HandleNested(a map[string][]*func() error) {}
+
+func (k K) HandleMultiReturns(a int) (string, bool, error) { return "", false, nil }
+
+func (l *L) HandleHighOrder(f func(int) func(string) bool) {}
+
+func (m M) HandleContext(ctx context.Context, cancel context.CancelFunc) {}
+
+func (n *N) HandleStdLib(h http.Handler, r io.Reader) {}
+
+type MyStruct struct {
+	ID   int
+	Name string
+}
+type Config struct {
+	Timeout time.Duration
+}
+func (o O) HandleStructs(s MyStruct, c Config) {}
+
+func (p *P) HandleStructPointers(sp *MyStruct, cp *[]*Config) {}
+
+func (q Q) HandleComplexCombo(a []map[string][]map[int]*float64) {}
+
+func (r *R) HandleFuncReturn() func() int {
+	return func() int { return 0 }
+}
+
+func (s S) HandleFuncInputOutput(f func(int) (bool, error)) {}
+
+func (t *T) HandleEmbeddedFuncSlice(fs ...func() error) {}
+
+func (u U) HandleAnonymousStruct(x struct{ A int }, y interface{}) {}
+
+func (v *V) HandleNamedReturn(a, b string) (x, y int, err error) { return }
+
+func (w W) HandleChanSlice(m map[string]chan<- float64) {}
+
+func (x *X) HandleInterfaceSlice(a []io.Reader, b []error) {}
+
+func (y Y) HandleFuncMap(fnMap map[string]func(a int) error) {}
+
+func (z *Z) HandleAll(a *int, b []string, c map[int][]float64, d chan string, e func() error) {}

@@ -1,0 +1,52 @@
+method_v4 = """
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+  parameters: (parameter_list . ; Anchor inside the parameter list
+    [
+      (parameter_declaration
+        name: (identifier) @param.name ; Capture each name identifier if present
+        type: (_) @param.type           ; Capture the type node
+      ) @param.decl ; Capture the whole standard parameter declaration node
+
+      ; Option 2: Variadic Parameter
+      (variadic_parameter_declaration
+        name: (identifier)? @param.name.variadic ; Capture optional variadic name
+        type: (_) @param.type.variadic         ; Capture variadic type
+      ) @param.decl.variadic ; Capture the whole variadic parameter declaration node
+
+    ]* 
+  )? @params ; Capture the optional parameter list node itself
+
+  ; --- Results ---
+  result: (
+    [ ; Choice for result structure
+      ; Case 1: Result is a parameter list '()', '(int)', '(a int)', '(int, error)'
+      (parameter_list . ; Anchor inside the list
+        [ ; Choice for items within the result list
+          (parameter_declaration
+            name: (identifier) @result.name ; Capture name(s) IF PRESENT
+            type: (_) @result.type          ; Capture type
+          ) @result.decl ; Capture the whole declaration node for this result slot
+        ]* ; <<<< Repeat the choice zero or more times for siblings
+      )
+
+      ; Case 2: Result is a single type node 'string', '*MyType', '[]string' etc.
+      (_) @result.type @result.decl ; Capture the type node itself as type and declaration
+    ]
+  )? @results ; Capture the overall result container (parameter_list or single type node)
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body ; Optionally capture the body block
+
+) @method.signature

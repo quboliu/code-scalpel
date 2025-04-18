@@ -1,0 +1,677 @@
+# Query for Go method declarations
+
+method_v11 = """
+; v_10版本达成了匹配一次的成就, 但是无法解决罗列x,y int的罗列问题, 需要进一步解决。
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+    parameters: (
+    parameter_list
+      ; 普通参数：重复捕获，每个参数后可选逗号
+      (
+        (parameter_declaration
+           name: (identifier)*       @param.name
+           type: (_)                @param.type
+        )
+        ","?                        ; 匹配分隔逗号
+      )*                            @param.decl
+
+      ; 可选捕获一次变参
+      (
+        (variadic_parameter_declaration
+           name: (identifier)?      @param.name.variadic
+           type: (_)                @param.type.variadic
+        )
+      )?                            @param.decl.variadic
+    )? @params
+
+  ; --- Results ---
+  result: 
+  (
+    [
+      ; Case 1: 显式 parameter_list，允许多个参数
+      (parameter_list
+        (
+          (parameter_declaration ; 鼓掌, 独立解决了这个匹配问题。
+            ((identifier) ","?)+ @result.name ; Capture ALL name identifiers
+            (type_identifier)@result.type             ; Capture the associated type
+          )
+        ","?
+        )* @result.decl
+      )
+
+      ; Case 2: 仅匹配不在 parameter_list 下的单个类型
+      ;(_
+      ;  (#not-has-ancestor? parameter_list)
+      ;) @result.type @result.decl
+    ]
+  )? @results
+
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body ; Optionally capture the body block
+
+) @method.signature
+"""
+
+method_v10 = """
+; v_10版本达成了匹配一次的成就, 但是无法解决罗列x,y int的罗列问题, 需要进一步解决。
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+    parameters: (
+    parameter_list
+      ; 普通参数：重复捕获，每个参数后可选逗号
+      (
+        (parameter_declaration
+           name: (identifier)*       @param.name
+           type: (_)                @param.type
+        )
+        ","?                        ; 匹配分隔逗号
+      )*                            @param.decl
+
+      ; 可选捕获一次变参
+      (
+        (variadic_parameter_declaration
+           name: (identifier)?      @param.name.variadic
+           type: (_)                @param.type.variadic
+        )
+      )?                            @param.decl.variadic
+    )? @params
+
+  ; --- Results ---
+  result: (
+    [
+      ; Case 1: 显式 parameter_list，允许多个参数
+      (parameter_list
+        ((parameter_declaration
+          name: (identifier)*       @result.name ; 在S表达式中, 就是这么排列的, 多个name并排。
+          type: (_)                @result.type
+        )
+        ","?
+      )* @result.decl)
+
+      ; Case 2: 仅匹配不在 parameter_list 下的单个类型
+      ;(_
+      ;  (#not-has-ancestor? parameter_list)
+      ;) @result.type @result.decl
+    ]
+  )? @results
+
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body ; Optionally capture the body block
+
+) @method.signature
+"""
+
+method_v9 = """
+; v_9版本可以较好的解决参数多匹配问题, 这个也只是能够匹配简单的情形, 复杂的还没有试过, 试一下看看。
+; 果然，这个版本无法解决这个匹配问题: func (v *V) HandleNamedReturn(a, b string) (x, y int, err error) { return }
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+    parameters: (
+    parameter_list
+      ; 普通参数：重复捕获，每个参数后可选逗号
+      (
+        (parameter_declaration
+           name: (identifier)       @param.name
+           type: (_)                @param.type
+        )
+        ","?                        ; 匹配分隔逗号
+      )*                            @param.decl
+
+      ; 可选捕获一次变参
+      (
+        (variadic_parameter_declaration
+           name: (identifier)?      @param.name.variadic
+           type: (_)                @param.type.variadic
+        )
+      )?                            @param.decl.variadic
+    )? @params
+
+  ; --- Results ---
+  result: (
+    [
+      ; Case 1: 显式 parameter_list，允许多个参数
+      (parameter_list
+        ((parameter_declaration
+          name: (identifier)       @result.name
+          type: (_)                @result.type
+        )
+        ","?
+      )* @result.decl)
+
+      ; Case 2: 仅匹配不在 parameter_list 下的单个类型
+      ;(_
+      ;  (#not-has-ancestor? parameter_list)
+      ;) @result.type @result.decl
+    ]
+  )? @results
+
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body ; Optionally capture the body block
+
+) @method.signature
+"""
+
+method_v8 = """
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+  parameters: (parameter_list 
+    (parameter_declaration
+    name: (identifier) @param.name
+    type: (_) @param.type)
+    (#match? @param.name "^.+$") @param.decl
+
+    (variadic_parameter_declaration
+      name: (identifier)? @param.name.variadic
+      type: (_) @param.type.variadic
+    )? @param.decl.variadic
+  )? @params
+
+  ; --- Results ---
+  result: (
+    [ ; Choice for result structure
+      ; Case 1: Result is a parameter list '()', '(int)', '(a int)', '(int, error)'
+      (parameter_list
+        (parameter_declaration
+          name: (identifier) @result.name
+          type: (_) @result.type
+        )* @result.decl
+      )
+
+      ; Case 2: Result is a single type node 'string', '*MyType', '[]string' etc.
+      (_) @result.type @result.decl ; Capture the type node itself as type and declaration
+    ]
+  )? @results
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body ; Optionally capture the body block
+
+) @method.signature
+"""
+method_v7 = """
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+  parameters: (parameter_list 
+    (parameter_declaration
+      name: (identifier) @param.name
+      type: (_) @param.type
+    )@param.decl1
+    (parameter_declaration
+      name: (identifier) @param.name
+      type: (_) @param.type
+    )@param.decl2
+    (parameter_declaration
+      name: (identifier) @param.name
+      type: (_) @param.type
+    )@param.decl3
+    (parameter_declaration
+      name: (identifier) @param.name
+      type: (_) @param.type
+    )@param.decl4
+    
+    (variadic_parameter_declaration
+      name: (identifier)? @param.name.variadic
+      type: (_) @param.type.variadic
+    )* @param.decl.variadic
+  )? @params
+
+  ; --- Results ---
+  result: (
+    [ ; Choice for result structure
+      ; Case 1: Result is a parameter list '()', '(int)', '(a int)', '(int, error)'
+      (parameter_list
+        (parameter_declaration
+          name: (identifier) @result.name
+          type: (_) @result.type
+        )* @result.decl
+      )
+
+      ; Case 2: Result is a single type node 'string', '*MyType', '[]string' etc.
+      (_) @result.type @result.decl ; Capture the type node itself as type and declaration
+    ]
+  )? @results
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body ; Optionally capture the body block
+
+) @method.signature
+"""
+method_v6 = """
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+  parameters: (parameter_list)? @params
+
+  ; Capture all parameter declarations individually
+  (#match? @params ".*")  ; Only process if we have parameters
+  .
+  (parameter_list
+    (parameter_declaration
+      name: (identifier) @param.name
+      type: (_) @param.type
+    ) @param.decl
+  )?
+
+  ; Capture variadic parameters separately
+  (#match? @params ".*")  ; Only process if we have parameters
+  .
+  (parameter_list
+    (variadic_parameter_declaration
+      name: (identifier)? @param.name.variadic
+      type: (_) @param.type.variadic
+    ) @param.decl.variadic
+  )?
+
+  ; --- Results ---
+  result: (
+    [ ; Choice for result structure
+      ; Case 1: Result is a parameter list '()', '(int)', '(a int)', '(int, error)'
+      (parameter_list)
+
+      ; Case 2: Result is a single type node 'string', '*MyType', '[]string' etc.
+      (_) @result.type @result.decl
+    ]
+  )? @results
+
+  ; Capture all result declarations individually
+  (#match? @results ".*")  ; Only process if we have results
+  .
+  (parameter_list
+    (parameter_declaration
+      name: (identifier) @result.name
+      type: (_) @result.type
+    ) @result.decl
+  )?
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body
+) @method.signature
+"""
+
+method_v5 = """
+(method_declaration
+  ; --- 接收器 ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- 方法名 ---
+  name: (field_identifier) @method.name
+
+  ; --- 参数 ---
+  parameters: (parameter_list ; 匹配参数列表节点本身
+    ; 在参数列表节点内部，查找所有匹配的参数声明，忽略中间的逗号等节点
+
+    ; 匹配标准的参数声明 (parameter_declaration)
+    (parameter_declaration
+      name: (identifier) @param.name ; 捕获每一个参数名 (如果存在)
+      type: (_) @param.type           ; 捕获参数类型
+    ) @param.decl ; 捕获整个标准参数声明节点
+
+    ; 匹配可变参数声明 (variadic_parameter_declaration)
+    (variadic_parameter_declaration
+      name: (identifier)? @param.name.variadic ; 捕获可选的参数名
+      type: (_) @param.type.variadic         ; 捕获参数类型
+    ) @param.decl.variadic ; 捕获整个可变参数声明节点
+
+    ; 注意：这里不再使用 '.' 锚点和外部的 '*' 重复。
+    ; 查询引擎现在会自由地在 parameter_list 节点下查找所有匹配上述两种声明的节点。
+  )? @params ; 捕获可选的参数列表节点本身
+
+  ; --- 返回值 ---
+  result: (
+    [ ; 选择返回值的结构
+      ; 情况1: 返回值是一个参数列表 (parameter_list)
+      (parameter_list ; 匹配参数列表节点
+        ; 在参数列表节点内部，查找所有匹配的参数声明，忽略逗号
+        (parameter_declaration
+          name: (identifier) @result.name ; 捕获返回值的名称 (如果存在)
+          type: (_) @result.type          ; 捕获返回值类型
+        ) @result.decl ; 捕获整个返回值声明节点
+        ; 同样地，这里也不需要 '.' 和 '*' 了
+      )
+
+      ; 情况2: 返回值是单个类型节点 (如 string, *MyType, []string 等)
+      (_) @result.type @result.decl ; 直接捕获该类型节点
+    ]
+  )? @results ; 捕获整个结果部分 (parameter_list 或单个类型节点)
+
+  ; --- 方法体 (可选) ---
+  body: (block)? @method.body ; 可选地捕获方法体
+
+) @method.signature ; 捕获整个方法声明
+"""
+
+method_v4 = """
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+  parameters: (parameter_list . ; Anchor inside the parameter list
+    [ ; Start the choice block for items within the list
+      ; Option 1: Standard Parameter (handles named, unnamed, multi-name)
+      (parameter_declaration
+        name: (identifier) @param.name ; Capture each name identifier if present
+        type: (_) @param.type           ; Capture the type node
+      ) @param.decl ; Capture the whole standard parameter declaration node
+
+      ; Option 2: Variadic Parameter
+      (variadic_parameter_declaration
+        name: (identifier)? @param.name.variadic ; Capture optional variadic name
+        type: (_) @param.type.variadic         ; Capture variadic type
+      ) @param.decl.variadic ; Capture the whole variadic parameter declaration node
+
+    ]* ; <<<< Repeat the choice block zero or more times for siblings
+  )? @params ; Capture the optional parameter list node itself
+
+  ; --- Results ---
+  result: (
+    [ ; Choice for result structure
+      ; Case 1: Result is a parameter list '()', '(int)', '(a int)', '(int, error)'
+      (parameter_list . ; Anchor inside the list
+        [ ; Choice for items within the result list
+          (parameter_declaration
+            name: (identifier) @result.name ; Capture name(s) IF PRESENT
+            type: (_) @result.type          ; Capture type
+          ) @result.decl ; Capture the whole declaration node for this result slot
+        ]* ; <<<< Repeat the choice zero or more times for siblings
+      )
+
+      ; Case 2: Result is a single type node 'string', '*MyType', '[]string' etc.
+      (_) @result.type @result.decl ; Capture the type node itself as type and declaration
+    ]
+  )? @results ; Capture the overall result container (parameter_list or single type node)
+
+  ; --- Body (Optional) ---
+  body: (block)? @method.body ; Optionally capture the body block
+
+) @method.signature
+"""
+
+method_v3 = """
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+  parameters: (parameter_list .
+    ( ; Start group for repetition
+      [ ; Choice between standard declaration and variadic declaration
+        ; Standard Parameter (handles named 'a string', 'a, b string', and unnamed 'string')
+        (parameter_declaration
+          ; Match EACH 'name:' field if present. For 'a, b string', this matches twice.
+          ; For 'ctx context.Context', it matches once. For 'string', it doesn't match.
+          name: (identifier) @param.name
+          ; Always match the type
+          type: (_) @param.type
+        ) @param.decl ; Capture the whole parameter_declaration node
+
+        ; Variadic Parameter
+        (variadic_parameter_declaration
+          ; Match optional name
+          name: (identifier)? @param.name.variadic
+          ; Match type
+          type: (_) @param.type.variadic
+        ) @param.decl.variadic ; Capture the whole variadic_parameter_declaration node
+      ]
+    )* ; Match zero or more parameters (standard or variadic)
+  )? @params
+
+  ; --- Results ---
+  result: (
+    [
+      ; Case 1: Result is a parameter list '()', '(int)', '(a int)', '(int, error)'
+      (parameter_list .
+        (parameter_declaration
+          name: (identifier) @result.name ; Capture name(s) IF PRESENT
+          type: (_) @result.type          ; Capture type
+        ) @result.decl ; Capture declaration node
+      )*
+
+      ; Case 2: Result is a single type node 'string', '*MyType', '[]string' etc.
+      (_) @result.type @result.decl ; Capture the type node itself
+    ]
+  )? @results
+
+  ; --- Body (Optional) ---
+  ; body: (block)? @method.body
+
+) @method.signature
+"""
+
+method_v2 = """
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+  parameters: (parameter_list .
+    ( ; Start group for repetition
+      [ ; Use a choice [...] to match different kinds of parameters
+        ; Standard parameter with name(s) and type
+        (parameter_declaration
+          name: (identifier) @param.name ; Capture each name
+          type: (_) @param.type           ; Capture the type
+        ) @param.decl
+
+        ; Standard parameter with only type (e.g., 'func(string)')
+        (parameter_declaration
+          ; No 'name:' field matched here
+          type: (_) @param.type.unnamed ; Use different capture if needed
+        ) @param.decl.unnamed
+
+        ; Variadic parameter
+        (variadic_parameter_declaration
+          name: (identifier)? @param.name.variadic
+          type: (_) @param.type.variadic
+        ) @param.decl.variadic
+      ]
+    )* ; Zero or more parameters
+  )? @params
+
+  ; --- Results ---
+  ; The 'result' field can contain either a parameter_list (for multiple/named results)
+  ; or a single type node (for a single unnamed result). Match either case.
+  result: (
+    [
+      ; Case 1: Result is a parameter list '()', '(int)', '(a int)', '(int, error)'
+      (parameter_list . ; Anchor inside the list if non-empty
+        (parameter_declaration ; Match each declaration within the list
+          name: (identifier) @result.name ; Capture name(s) IF PRESENT for this slot
+          type: (_) @result.type          ; Capture the type node for this slot
+        ) @result.decl ; Capture the whole parameter_declaration node for this result slot
+      )* ; Zero or more parameter_declarations in the list
+
+      ; Case 2: Result is a single type node 'string', '*MyType', '[]string', 'map[string]int' etc.
+      ; Capture the type node itself directly. This node represents the single result type.
+      ; Use '_' to match any node type here (type_identifier, pointer_type, slice_type, map_type, qualified_type etc.)
+      (_) @result.type @result.decl ; Capture the type node AS the type AND treat it as the 'declaration' slot.
+                                     ; Note: @result.name will not be captured in this case.
+    ]
+  )? @results ; Capture the overall result container node (the parameter_list or the single type node) if results exist
+
+  ; --- Body (Optional) ---
+  ; body: (block)? @method.body
+
+) @method.signature
+"""
+
+method_v1 = """
+(method_declaration
+  ; --- Receiver ---
+  receiver: (parameter_list
+    (parameter_declaration
+      name: (identifier)? @receiver.name
+      type: (_) @receiver.type
+    )
+  )? @receiver
+
+  ; --- Method Name ---
+  name: (field_identifier) @method.name
+
+  ; --- Parameters ---
+  parameters: (parameter_list .
+    ( ; Start group for repetition
+      [ ; Use a choice [...] to match different kinds of parameters
+        ; Standard parameter with name(s) and type
+        (parameter_declaration ; Match the node
+          name: (identifier) @param.name ; Capture each name
+          type: (_) @param.type           ; Capture the type
+        ) @param.decl ; << CAPTURE MOVED HERE
+
+        ; Standard parameter with only type (e.g., 'func(string)')
+        (parameter_declaration ; Match the node
+          ; No 'name:' field is expected/matched here
+          type: (_) @param.type.unnamed ; Use different capture if needed
+        ) @param.decl.unnamed ; << CAPTURE MOVED HERE (use distinct name)
+
+        ; Variadic parameter
+        (variadic_parameter_declaration ; Match the node
+          name: (identifier)? @param.name.variadic ; Optional name
+          type: (_) @param.type.variadic         ; Capture the type
+        ) @param.decl.variadic ; << CAPTURE MOVED HERE (use distinct name)
+
+      ] ; End choice
+    )* ; Zero or more parameters
+  )? @params
+
+  ; --- Results ---
+  result: (parameter_list .
+     ( ; Start group for repetition
+       ; Match parameter declarations within the result list
+       (parameter_declaration ; Match the node
+         name: (identifier) @result.name ; Capture each name, if present
+         type: (_) @result.type          ; Capture the type
+       ) @result.decl ; << CAPTURE MOVED HERE
+     )* ; Zero or more results
+  )? @results
+
+  ; --- Body (Optional) ---
+  ; body: (block)? @method.body
+
+) @method.signature
+"""
+
+method_v0 = """
+(method_declaration
+  receiver: (parameter_list
+    (parameter_declaration
+    name: (identifier)? @receiver.name
+    type: [ ;这个type的模式还有带补充, 不只指针这一种模式。
+      (pointer_type
+      (type_identifier) @receiver.type)
+      (type_identifier) @receiver.type
+    ]
+    )
+  )? @receiver
+  name: (field_identifier) @method.name
+  parameters: (parameter_list ;TODO:这里面还需要一种, 就是func A(a,b,c int) int 这种参数列表类型, 会比较麻烦。
+    (parameter_declaration
+    name: (identifier)? @param.name
+    type: (_) @param.type
+    )*
+  )? @params
+  result: (parameter_list
+    (parameter_declaration
+    name: (identifier)? @result.name
+    type: (_) @result.type
+    )*
+  )? @results
+  ; body field is optional, not explicitly matched here for broader compatibility
+) @method.signature
+"""

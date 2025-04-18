@@ -1,0 +1,2 @@
+// func (a A) HandleBasic(i int, s string, f float64, b bool) (e int, fs string, g float64) {}
+func (v *V) HandleNamedReturn(a, b string) (x, y int, err error) { return }
