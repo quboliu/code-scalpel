@@ -43,8 +43,8 @@ method_v12 = """
       (parameter_list
         (
           (parameter_declaration ; 鼓掌, 独立解决了这个匹配问题。
-            ((identifier) ","?)+ @result.name ; Capture ALL name identifiers
-            (type_identifier)@result.type             ; Capture the associated type
+            name: ((identifier) ","?)+ @result.name ; Capture ALL name identifiers
+            type: (_)@result.type             ; Capture the associated type
           )
         ","?
         )* @result.decl

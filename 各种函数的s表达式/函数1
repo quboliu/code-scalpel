@@ -1,0 +1,32 @@
+(source_file
+  (method_declaration
+    receiver: (
+      parameter_list
+        (parameter_declaration
+          name: (identifier)
+          type: (type_identifier)
+        )
+    )
+    name: (field_identifier)
+    parameters: (
+      parameter_list
+        (parameter_declaration
+          name: (identifier)
+          type: (type_identifier)
+        )
+        (parameter_declaration
+          name: (identifier)
+          type: (type_identifier)
+        )
+        (parameter_declaration
+          name: (identifier)
+          type: (type_identifier)
+        )
+        (parameter_declaration
+          name: (identifier)
+          type: (type_identifier)
+        )
+    )
+    body: (block)
+  )
+)
