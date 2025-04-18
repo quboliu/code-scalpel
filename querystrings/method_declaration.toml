@@ -19,8 +19,8 @@ method_v12 = """
     (parameter_list
         (
           (parameter_declaration ; 鼓掌, 独立解决了这个匹配问题。
-            ((identifier) ","?)+ @param.name ; Capture ALL name identifiers
-            (type_identifier)@param.type             ; Capture the associated type
+            name: ((identifier) ","?)+ @param.name ; Capture ALL name identifiers
+            type: (_)@param.type             ; Capture the associated type
           )
         ","?
         )* @param.decl
