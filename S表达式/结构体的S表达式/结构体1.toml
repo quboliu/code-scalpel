@@ -1,0 +1,27 @@
+(source_file
+  (type_declaration
+    (type_spec
+      name: (type_identifier)
+      type: (struct_type
+        (field_declaration_list
+          (field_declaration
+            name: (field_identifier)
+            type: (slice_type
+              element: (slice_type
+                element: (pointer_type
+                  (type_identifier)))))
+          (field_declaration
+            name: (field_identifier)
+            type: (pointer_type
+              (type_identifier)))
+          (field_declaration
+            name: (field_identifier)
+            type: (pointer_type
+              (type_identifier)))
+          (field_declaration
+            name: (field_identifier)
+            type: (pointer_type
+              (qualified_type
+                package: (package_identifier)
+                name: (type_identifier))))))))
+  (MISSING "source_file_token1"))

@@ -1,5 +1,5 @@
-method_v0 = """
-; v_10版本达成了匹配一次的成就, 但是无法解决罗列x,y int的罗列问题, 需要进一步解决。
+function_v0 = """
+; 根据method_v12版本改的, 
 (function_declaration
   ; --- Function Name ---
   name: (identifier) @method.name
@@ -17,12 +17,12 @@ method_v0 = """
       )
 
         ; 可选捕获一次变参
-        (
+      (
           (variadic_parameter_declaration
              name: (identifier)?      @param.name.variadic
              type: (_)                @param.type.variadic
           )
-        )?                            @param.decl.variadic
+      )?                            @param.decl.variadic
     )? @params
 
   ; --- Results ---

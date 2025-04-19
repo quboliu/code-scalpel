@@ -1,0 +1,231 @@
+struct_v5 = """
+(type_declaration
+  (type_spec
+    name: (type_identifier) @struct.type_identifier
+    type: ; 这种写法有个缺陷就是, 但凡中途有一个字段匹配不上, 后面的字段就不匹配了。
+    (struct_type
+      (field_declaration_list
+        (
+          (field_declaration
+            name: (field_identifier)? @field.identifier ;name也不一定有, 只要打了这个问号, 有没有name也无所谓, 千万不要再name前面加括号，那就是语法问题了。
+            type: (
+              ; -------------匹配----------------
+              (slice_type
+                element: (slice_type
+                    element: (pointer_type
+                    (type_identifier) @field.type_name)))?
+              (pointer_type
+                (type_identifier)? @field.type_name
+              )?
+              ; -------------匹配----------------
+              (type_identifier)? @field.type_name
+              ; -------------匹配----------------
+              (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                package: (package_identifier) @field.type_package_name
+                name: (type_identifier) @field.type_name
+              )?
+              ; -------------匹配----------------
+              (pointer_type
+                (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                    package: (package_identifier) @field.type_package_name
+                    name: (type_identifier) @field.type_name
+                )?
+              )?
+            ) @field.type_full
+          )
+        )* @field.declaration
+      ) @struct-full
+    )
+  )
+)
+"""
+struct_v4 = """
+(type_declaration
+  (type_spec
+    name: (type_identifier) @struct.type_identifier
+    type: ; 这种写法有个缺陷就是, 但凡又一个匹配不上, 后面就不匹配了。
+    (struct_type
+      (field_declaration_list
+        (
+          (field_declaration
+            name: (field_identifier) @field.identifier
+            type: (
+              ; -------------匹配----------------
+              (slice_type
+                element: (slice_type
+                    element: (pointer_type
+                    (type_identifier) @field.type_name)))?
+              (pointer_type
+                (type_identifier)? @field.type_name
+              )?
+              ; -------------匹配----------------
+              (type_identifier)? @field.type_name
+              ; -------------匹配----------------
+              (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                package: (package_identifier) @field.type_package_name
+                name: (type_identifier) @field.type_name
+              )?
+              ; -------------匹配----------------
+              (pointer_type
+                (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                    package: (package_identifier) @field.type_package_name
+                    name: (type_identifier) @field.type_name
+                )?
+              )?
+            ) @field.type_full
+          )
+        )* @field.declaration
+      ) @struct-full
+    )
+  )
+)
+"""
+struct_v3 = """
+; 这种类型, 从逻辑上是最简单的, 但是它会造成多种匹配。
+; 我不知道有没有优化的方法，现在我反正不喜欢用这种列表的方法。
+(type_declaration
+  (type_spec
+    name: (type_identifier) @struct.type_identifier
+    type: 
+    (struct_type
+      (field_declaration_list
+        (
+          (field_declaration
+            name: (field_identifier) @field.identifier
+            type: [
+              ; 基本类型
+              (type_identifier) @field.type_name
+              
+              ; 包限定类型
+              (qualified_type
+                package: (package_identifier) @field.package_name
+                name: (type_identifier) @field.type_name
+              )
+              
+              ; 指针类型
+              (pointer_type
+                [
+                  (type_identifier) @field.type_name
+                  (qualified_type
+                    package: (package_identifier) @field.package_name
+                    name: (type_identifier) @field.type_name
+                  )
+                ]
+              )
+              
+              ; 切片类型和其他复杂类型
+              (_) @field.complex_type
+            ] @field.type_full
+          )
+        )* @field.declaration
+      ) @struct-full
+    )
+  )
+)
+"""
+struct_v2 = """
+(type_declaration
+  (type_spec
+    name: (type_identifier) @struct.type_identifier
+    type: 
+    (struct_type
+      (field_declaration_list
+        (
+          (field_declaration
+            name: (field_identifier) @field.identifier
+            type: (
+              (type_identifier)? @field.type_name
+              (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                package: (package_identifier) @field.type_package_name
+                name: (type_identifier) @field.type_name
+              )?
+            ) @field.type_full
+          )
+        )* @field.declaration
+      ) @struct-full
+    )
+  )
+)
+"""
+struct_v1 = """
+(type_declaration
+  (type_spec
+    name: (type_identifier) @struct.type_identifier
+    type: (struct_type
+      (field_declaration_list
+        (field_declaration
+          name: (field_identifier) @field.identifier
+          type: (
+            ;(type_identifier)? @field.type_name
+            (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                package: (package_identifier) @field.type_package_name
+                name: (type_identifier) @field.type_name
+            )?
+          ) @field.type_full
+        )* @field.declaration
+      )
+    ) @struct-full
+  )
+)
+"""
+struct_v0 = """
+; 这种类型的问题在于，对一个结构体产生了多个匹配，这个是不允许的。
+(type_declaration
+  (type_spec
+    name: (type_identifier) @struct.type_identifier
+    type: (struct_type
+      (field_declaration_list
+        (field_declaration
+          name: (field_identifier) @field.identifier
+          type: [
+            ; 基本类型
+            (type_identifier) @field.type_identifier
+            
+            ; 包限定类型
+            (qualified_type
+              package: (package_identifier) @field.package_identifier
+              name: (type_identifier) @field.type_identifier
+            )
+            
+            ; 指针类型
+            (pointer_type
+              [
+                (type_identifier) @field.type_identifier
+                (qualified_type
+                  package: (package_identifier) @field.package_identifier
+                  name: (type_identifier) @field.type_identifier
+                )
+              ]
+            )
+            
+            ; 切片类型
+            (slice_type
+              element: (_) @field.element_type
+            )
+            
+            ; 数组类型
+            (array_type
+              element: (_) @field.element_type
+            )
+            
+            ; 映射类型
+            (map_type
+              key: (_) @field.key_type
+              value: (_) @field.value_type
+            )
+            
+            ; 接口类型
+            (interface_type)
+            
+            ; 函数类型
+            (function_type)
+            
+            ; 通道类型
+            (channel_type)
+          ]
+        ) @field.declaration
+      )
+    )
+  )
+)
+"""
