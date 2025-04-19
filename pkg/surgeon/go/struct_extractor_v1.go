@@ -1,6 +1,8 @@
 package goscalpel
 
-import tree_sitter "github.com/tree-sitter/go-tree-sitter"
+import (
+	tree_sitter "github.com/tree-sitter/go-tree-sitter"
+)
 
 // 一个type 主要有三种基本结构组成, 标识符, Field字段名, 方法
 type TypeDeclarationInfo struct {

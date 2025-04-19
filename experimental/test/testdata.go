@@ -157,14 +157,14 @@ import (
 // }
 
 // // 结构体20：带有同步原语的结构体
-type SafeCounter struct {
-	Mu    sync.Mutex
-	Count int
-	RWMu  sync.RWMutex
-	Data  map[string]int
-	Once  sync.Once
-	WG    sync.WaitGroup
-}
+// type SafeCounter struct {
+// 	Mu    sync.Mutex
+// 	Count int
+// 	RWMu  sync.RWMutex
+// 	Data  map[string]int
+// 	Once  sync.Once
+// 	WG    sync.WaitGroup
+// }
 
 // // 结构体21：带有上下文和取消函数的结构体
 // type Task struct {
@@ -187,9 +187,9 @@ type SafeCounter struct {
 
 // // 结构体5：嵌入式结构体
 // struct_v5解决了这个问题
-// type Customer struct {
-// 	ID      int
-// 	Name    string
-// 	Email   string
-// 	Address // 嵌入式结构体
-// }
+type Customer struct {
+	ID, Rank       int
+	Name           string
+	Email1, Email2 string
+	Address        // 嵌入式结构体
+}

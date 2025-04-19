@@ -1,3 +1,45 @@
+struct_v6 = """
+; v6版本解决了a, b int 这种问题。
+(type_declaration
+  (type_spec
+    name: (type_identifier) @struct.type_identifier
+    type: ; 这种写法有个缺陷就是, 但凡中途有一个字段匹配不上, 后面的字段就不匹配了。
+    (struct_type
+      (field_declaration_list
+        (
+          (field_declaration
+            name: ((field_identifier) ","?)* @field.identifier ;name也不一定有, 只要打了这个问号, 有没有name也无所谓, 千万不要再name前面加括号，那就是语法问题了。
+            type: (
+              ; -------------匹配----------------
+              (slice_type
+                element: (slice_type
+                    element: (pointer_type
+                    (type_identifier) @field.type_name)))?
+              (pointer_type
+                (type_identifier)? @field.type_name
+              )?
+              ; -------------匹配----------------
+              (type_identifier)? @field.type_name
+              ; -------------匹配----------------
+              (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                package: (package_identifier) @field.type_package_name
+                name: (type_identifier) @field.type_name
+              )?
+              ; -------------匹配----------------
+              (pointer_type
+                (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                    package: (package_identifier) @field.type_package_name
+                    name: (type_identifier) @field.type_name
+                )?
+              )?
+            ) @field.type_full
+          )
+        )* @field.declaration
+      ) @struct-full
+    )
+  )
+)
+"""
 struct_v5 = """
 (type_declaration
   (type_spec

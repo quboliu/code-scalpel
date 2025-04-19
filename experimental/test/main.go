@@ -10,9 +10,9 @@ import (
 	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
 )
 
-const toml_path string = "../querystrings/imports.toml"
-const query_version string = "import_v3"
-const target_path = "./test_import.go"
+const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/pkg/surgeon/go/querystrings/struct_declaration.toml"
+const query_version string = "struct_v6"
+const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
 
 func queryFunctionCalls() {
 	Parser := tree_sitter.NewParser()
@@ -79,7 +79,8 @@ func queryFunctionCalls() {
 
 	// 获取捕获名称，以便后续打印更有意义的信息（可选）
 	captureNames := query.CaptureNames() // 假设 Query 类型有 CaptureNames() 方法
-
+	// NOTE: 我理解就是按照所有的@的从上到下的顺序来的, 形成一个列表，然后去重, 形成的这个index。
+	fmt.Printf("看一眼所有的captureNames, 它的index是什么逻辑: %v\n", captureNames)
 	// 2. 迭代 Matches
 	//    注意：根据你使用的库版本，可能是 match := matchesIter.Next()
 	//    或者 match, exists := matchesIter.NextMatch()
@@ -93,6 +94,7 @@ func queryFunctionCalls() {
 
 		// 3. 处理当前 Match 内的所有 Captures
 		capturesInThisMatch := match.Captures // 获取这个匹配的所有捕获
+		fmt.Println("看一眼match.PatternIndex是啥: ", match.PatternIndex)
 		fmt.Printf("Number of captures in this match: %d\n", len(capturesInThisMatch))
 		fmt.Println("Nodes captured in this match:")
 

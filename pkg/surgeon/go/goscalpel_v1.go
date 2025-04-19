@@ -14,13 +14,14 @@ import (
 
 // GoCodeScalpel 是 Go 代码分析器
 type GoCodeScalpel struct {
-	FilePath      string              `json:"file_path"`
-	SourceCode    string              `json:"source_code"`
-	Parser        *tree_sitter.Parser `json:"parser"`
-	Tree          *tree_sitter.Tree   `json:"tree"`
-	RootNode      *tree_sitter.Node   `json:"root_node"`
-	NodeTypeStats map[string]int      `json:"node_type_stats"`
-	OutputDir     string
+	FilePath      string                `json:"file_path"`
+	SourceCode    []byte                `json:"source_code"`
+	Parser        *tree_sitter.Parser   `json:"parser"`
+	Tree          *tree_sitter.Tree     `json:"tree"`
+	RootNode      *tree_sitter.Node     `json:"root_node"`
+	NodeTypeStats map[string]int        `json:"node_type_stats"`
+	OutputDir     string                `json:"output_dir"`
+	Language      *tree_sitter.Language `json:"language"`
 }
 
 // NewGoCodeScalpel 创建一个新的 Go 代码分析器
@@ -43,7 +44,8 @@ func NewGoCodeScalpel(filePath string) (*GoCodeScalpel, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取文件失败: %v", err)
 	}
-	analyzer.SourceCode = string(sourceCode)
+	// TODO: 这个sourceCode是[]byte类型的切片, 想要string的话自己去转。
+	analyzer.SourceCode = sourceCode
 
 	// 解析代码 - 使用 ParseCtx 替代已弃用的 Parse 方法
 	readCallback := func(offset int, position tree_sitter.Point) []byte {
@@ -204,7 +206,7 @@ func (a *GoCodeScalpel) GetNodeText(node *tree_sitter.Node) string {
 		return ""
 	}
 
-	return a.SourceCode[startByte:endByte]
+	return string(a.SourceCode)[startByte:endByte]
 }
 
 // FindNodesByType 查找指定类型的所有节点
