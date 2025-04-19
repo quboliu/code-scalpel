@@ -1,5 +1,53 @@
+struct_v7 = """
+; v6版本解决了a, b int 这种问题。
+(type_declaration
+  (type_spec
+    name: (type_identifier) @struct.type_identifier
+    type: ; 这种写法有个缺陷就是, 但凡中途有一个字段匹配不上, 后面的字段就不匹配了。
+    (struct_type
+      (field_declaration_list
+        (
+          (
+            (comment)*
+            (field_declaration
+            name: ((field_identifier) ","?)* @field.identifier ;name也不一定有, 只要打了这个问号, 有没有name也无所谓, 千万不要再name前面加括号，那就是语法问题了。
+            type: (
+              ; -------------匹配----------------
+              (slice_type
+                element: (slice_type
+                    element: (pointer_type
+                    (type_identifier) @field.type_name)))?
+              (pointer_type
+                (type_identifier)? @field.type_name
+              )?
+              ; -------------匹配----------------
+              (type_identifier)? @field.type_name
+              ; -------------匹配----------------
+              (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                package: (package_identifier) @field.type_package_name
+                name: (type_identifier) @field.type_name
+              )?
+              ; -------------匹配----------------
+              (pointer_type
+                (qualified_type ; 就是在匹配的时候，一定要满足这个层级关系是吧。
+                    package: (package_identifier) @field.type_package_name
+                    name: (type_identifier) @field.type_name
+                )?
+              )?
+            ) @field.type_full
+          (comment)*
+          ))*
+        )@field.declaration
+      ) @struct-full
+    )
+  )
+)
+"""
 struct_v6 = """
 ; v6版本解决了a, b int 这种问题。
+; 这种方案是大失败的, 因为我没有料到, comment穿插的问题。
+; 想要这种方法奏效, 只能再走一步预处理, 那就是把sourceCode中的所有comment去掉，再去处理, 但是这个工作量就太那啥了，值不值得做，需要商榷了。
+; 试到这里, 不想试了, 这个项目要废弃了, 这个太蠢了。
 (type_declaration
   (type_spec
     name: (type_identifier) @struct.type_identifier

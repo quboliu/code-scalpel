@@ -1,0 +1,161 @@
+- typeidentifier: hashTableContext
+  fielddeclarationinfolist:
+    - text: rowTables [][]*rowTable
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: ""
+  methodinfolist: []
+- typeidentifier: HashJoinCtxV2
+  fielddeclarationinfolist:
+    - text: hashJoinCtxBase
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: hashJoinCtxBase
+    - text: partitionNumber     uint
+      fieldidentifier: partitionNumber
+      packageidentifier: ""
+      typeidentifier: uint
+    - text: partitionMaskOffset int
+      fieldidentifier: partitionMaskOffset
+      packageidentifier: ""
+      typeidentifier: int
+    - text: ProbeKeyTypes       []*types.FieldType
+      fieldidentifier: ProbeKeyTypes
+      packageidentifier: ""
+      typeidentifier: ""
+    - text: BuildKeyTypes       []*types.FieldType
+      fieldidentifier: BuildKeyTypes
+      packageidentifier: ""
+      typeidentifier: ""
+    - text: stats               *hashJoinRuntimeStatsV2
+      fieldidentifier: stats
+      packageidentifier: ""
+      typeidentifier: hashJoinRuntimeStatsV2
+    - text: RightAsBuildSide               bool
+      fieldidentifier: RightAsBuildSide
+      packageidentifier: ""
+      typeidentifier: bool
+    - text: BuildFilter                    expression.CNFExprs
+      fieldidentifier: BuildFilter
+      packageidentifier: expression
+      typeidentifier: CNFExprs
+    - text: ProbeFilter                    expression.CNFExprs
+      fieldidentifier: ProbeFilter
+      packageidentifier: expression
+      typeidentifier: CNFExprs
+    - text: OtherCondition                 expression.CNFExprs
+      fieldidentifier: OtherCondition
+      packageidentifier: expression
+      typeidentifier: CNFExprs
+    - text: hashTableContext               *hashTableContext
+      fieldidentifier: hashTableContext
+      packageidentifier: ""
+      typeidentifier: hashTableContext
+    - text: hashTableMeta                  *joinTableMeta
+      fieldidentifier: hashTableMeta
+      packageidentifier: ""
+      typeidentifier: joinTableMeta
+    - text: needScanRowTableAfterProbeDone bool
+      fieldidentifier: needScanRowTableAfterProbeDone
+      packageidentifier: ""
+      typeidentifier: bool
+    - text: LUsed, RUsed                                 []int
+      fieldidentifier: LUsed
+      packageidentifier: ""
+      typeidentifier: ""
+    - text: LUsed, RUsed                                 []int
+      fieldidentifier: RUsed
+      packageidentifier: ""
+      typeidentifier: ""
+    - text: LUsedInOtherCondition, RUsedInOtherCondition []int
+      fieldidentifier: LUsedInOtherCondition
+      packageidentifier: ""
+      typeidentifier: ""
+    - text: LUsedInOtherCondition, RUsedInOtherCondition []int
+      fieldidentifier: RUsedInOtherCondition
+      packageidentifier: ""
+      typeidentifier: ""
+    - text: maxSpillRound int
+      fieldidentifier: maxSpillRound
+      packageidentifier: ""
+      typeidentifier: int
+    - text: spillHelper   *hashJoinSpillHelper
+      fieldidentifier: spillHelper
+      packageidentifier: ""
+      typeidentifier: hashJoinSpillHelper
+    - text: spillAction   *hashJoinSpillAction
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: ""
+  methodinfolist: []
+- typeidentifier: ProbeSideTupleFetcherV2
+  fielddeclarationinfolist:
+    - text: probeSideTupleFetcherBase
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: probeSideTupleFetcherBase
+    - text: '*HashJoinCtxV2'
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: HashJoinCtxV2
+    - text: canSkipProbeIfHashTableIsEmpty bool
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: ""
+  methodinfolist: []
+- typeidentifier: ProbeWorkerV2
+  fielddeclarationinfolist:
+    - text: probeWorkerBase
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: probeWorkerBase
+    - text: HashJoinCtx *HashJoinCtxV2
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: ""
+  methodinfolist: []
+- typeidentifier: BuildWorkerV2
+  fielddeclarationinfolist:
+    - text: buildWorkerBase
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: buildWorkerBase
+    - text: HashJoinCtx    *HashJoinCtxV2
+      fieldidentifier: HashJoinCtx
+      packageidentifier: ""
+      typeidentifier: HashJoinCtxV2
+    - text: BuildTypes     []*types.FieldType
+      fieldidentifier: BuildTypes
+      packageidentifier: ""
+      typeidentifier: ""
+    - text: HasNullableKey bool
+      fieldidentifier: HasNullableKey
+      packageidentifier: ""
+      typeidentifier: bool
+    - text: WorkerID       uint
+      fieldidentifier: WorkerID
+      packageidentifier: ""
+      typeidentifier: uint
+    - text: builder        *rowTableBuilder
+      fieldidentifier: builder
+      packageidentifier: ""
+      typeidentifier: rowTableBuilder
+    - text: restoredChkBuf *chunk.Chunk
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: ""
+  methodinfolist: []
+- typeidentifier: HashJoinV2Exec
+  fielddeclarationinfolist:
+    - text: exec.BaseExecutor
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: ""
+  methodinfolist: []
+- typeidentifier: buildTask
+  fielddeclarationinfolist:
+    - text: partitionIdx int
+      fieldidentifier: ""
+      packageidentifier: ""
+      typeidentifier: ""
+  methodinfolist: []

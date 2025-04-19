@@ -10,6 +10,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -19,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/BurntSushi/toml"
 )
 
 func setupLogger() *os.File {
@@ -63,7 +66,8 @@ func main() {
 		"printTree":    flag.Bool("tree", false, "打印语法树结构"),
 		"printStats":   flag.Bool("stats", false, "打印节点类型统计"),
 		"testField":    flag.Bool("field", false, "测试field_declaration提取"),
-		"testType":     flag.Bool("type", false, "测试type_declaration提取"),
+		"testType":     flag.Bool("type", false, "测试type_declaration提取"), // 其实也是适配的struct
+		"testStruct":   flag.Bool("struct", false, "测试struct_declaration提取"),
 		"testMethod":   flag.Bool("method", false, "测试method_declaration提取"),
 		"testFunction": flag.Bool("function", false, "测试function_declaration提取"),
 	}
@@ -130,7 +134,7 @@ func main() {
 		if err := os.Remove(tree_file_path); err == nil || os.IsNotExist(err) {
 			printer.PrintTreeStructure(
 				goSurgeon.RootNode,
-				goSurgeon.SourceCode,
+				string(goSurgeon.SourceCode),
 				"",
 				true,
 				tree_file_path,
@@ -168,7 +172,7 @@ func main() {
 	}
 
 	var wg sync.WaitGroup
-	methodsChan := make(chan map[string][]goscalpel.MethodDeclarationInfo, 1)
+	methodsChan := make(chan map[string][]goscalpel.MethodDeclarationInfo, 1) // 这个的长度只有1, 所以如果发两次, 就是会阻塞住。
 	slog.Debug("创建方法信息通道")
 
 	if *flags["testFunction"] || noFlagsSet {
@@ -196,11 +200,7 @@ func main() {
 				fmt.Println("未找到method_declaration节点")
 			}
 		}()
-	} else {
-		// 如果不执行testMethod, 发送空切片
-		methodsChan <- map[string][]goscalpel.MethodDeclarationInfo{}
-		slog.Debug("跳过method_declaration提取，发送空方法映射")
-	}
+	} // function是没有必要, 因为function不和struct绑定。
 
 	if *flags["testMethod"] || noFlagsSet {
 		wg.Add(1)
@@ -241,42 +241,83 @@ func main() {
 		slog.Debug("跳过method_declaration提取，发送空方法映射")
 	}
 
-	if *flags["testType"] || noFlagsSet {
+	// if *flags["testType"] || noFlagsSet {
+	// 	wg.Add(1)
+	// 	slog.Debug("启动type_declaration提取协程")
+	// 	go func() {
+	// 		defer wg.Done()
+	// 		slog.Info("开始测试type_declaration提取")
+	// 		fmt.Println("\n === 开始测试type_declaration提取 === ")
+	// 		typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
+	// 		slog.Debug("获取type_declaration节点", "count", len(typeDeclarationNodes))
+	// 		if len(typeDeclarationNodes) > 0 {
+	// 			fmt.Printf("共找到 %d 个type_declaration节点\n", len(typeDeclarationNodes))
+	// 			var type_declaration_info_list []goscalpel.TypeDeclarationInfo
+
+	// 			slog.Debug("等待方法信息...")
+	// 			method_declaration_info_mapper := <-methodsChan
+	// 			slog.Debug("接收到方法信息", "receiverCount", len(method_declaration_info_mapper))
+
+	// 			for i, node := range typeDeclarationNodes {
+	// 				slog.Debug("提取类型信息", "index", i)
+	// 				type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, node)
+	// 				goSurgeon.BuildStructWithMethod(&type_declaration_info, method_declaration_info_mapper)
+	// 				slog.Debug("关联方法到类型", "typeIdentifier", type_declaration_info.TypeIdentifier, "methodCount", len(type_declaration_info.MethodInfoList))
+	// 				type_declaration_info_list = append(type_declaration_info_list, type_declaration_info)
+	// 			}
+
+	// 			gopersist.WriteToJSONFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
+	// 			gopersist.WriteToYAMLFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
+	// 			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
+	// 			slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
+	// 		} else {
+	// 			slog.Warn("未找到type_declaration节点")
+	// 			fmt.Println("未找到type_declaration节点")
+	// 			// 消费通道中的消息，避免阻塞
+	// 			<-methodsChan
+	// 			slog.Debug("消费方法信息通道")
+	// 		}
+	// 	}()
+	// } else {
+	// 	go func() {
+	// 		<-methodsChan
+	// 		slog.Debug("跳过type_declaration提取, 消费方法信息通道")
+	// 	}()
+	// }
+
+	if *flags["testStruct"] || noFlagsSet {
 		wg.Add(1)
-		slog.Debug("启动type_declaration提取协程")
+		slog.Debug("启动struct_declaration提取协程")
 		go func() {
 			defer wg.Done()
-			slog.Info("开始测试type_declaration提取")
-			fmt.Println("\n === 开始测试type_declaration提取 === ")
-			typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
-			slog.Debug("获取type_declaration节点", "count", len(typeDeclarationNodes))
-			if len(typeDeclarationNodes) > 0 {
-				fmt.Printf("共找到 %d 个type_declaration节点\n", len(typeDeclarationNodes))
-				var type_declaration_info_list []goscalpel.TypeDeclarationInfo
+			slog.Info("开始测试struct_declaration提取")
 
-				slog.Debug("等待方法信息...")
-				method_declaration_info_mapper := <-methodsChan
-				slog.Debug("接收到方法信息", "receiverCount", len(method_declaration_info_mapper))
+			// TODO: 这三个变量后面可以考虑再优雅一点。
+			const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/pkg/surgeon/go/querystrings/struct_declaration.toml"
+			const query_version string = "struct_v6"
+			const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
 
-				for i, node := range typeDeclarationNodes {
-					slog.Debug("提取类型信息", "index", i)
-					type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, node)
-					goSurgeon.BuildStructWithMethod(&type_declaration_info, method_declaration_info_mapper)
-					slog.Debug("关联方法到类型", "typeIdentifier", type_declaration_info.TypeIdentifier, "methodCount", len(type_declaration_info.MethodInfoList))
-					type_declaration_info_list = append(type_declaration_info_list, type_declaration_info)
-				}
-
-				gopersist.WriteToJSONFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
-				gopersist.WriteToYAMLFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
-				slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
-				slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
-			} else {
-				slog.Warn("未找到type_declaration节点")
-				fmt.Println("未找到type_declaration节点")
-				// 消费通道中的消息，避免阻塞
-				<-methodsChan
-				slog.Debug("消费方法信息通道")
+			tomlFilePath := toml_path
+			tomlBytes, err := os.ReadFile(tomlFilePath)
+			if err != nil {
+				// 如果文件读取失败，记录致命错误并退出
+				log.Fatalf("Error reading TOML file '%s': %v", tomlFilePath, err)
 			}
+			var queries map[string]string
+			if err := toml.Unmarshal(tomlBytes, &queries); err != nil {
+				// 如果解析失败，记录致命错误并退出
+				log.Fatalf("Error unmarshalling TOML data from '%s': %v", tomlFilePath, err)
+			}
+			queryString := queries[query_version]
+			structInfos := goscalpel.ExtractStructDeclarationInfo(queryString, goSurgeon)
+
+			// ----- 下面的是老的旧的逻辑
+
+			gopersist.WriteToJSONFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
+			gopersist.WriteToYAMLFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
+			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
+			// slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
+			<-methodsChan
 		}()
 	} else {
 		go func() {

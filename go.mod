@@ -8,4 +8,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-require github.com/mattn/go-pointer v0.0.1 // indirect
+require (
+	github.com/BurntSushi/toml v1.5.0 // indirect
+	github.com/mattn/go-pointer v0.0.1 // indirect
+)

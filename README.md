@@ -21,6 +21,7 @@ go mod download
 go run cmd/scalpel/main.go -- testdata/hash_join_v2.go
 go run cmd/scalpel/main.go -type testdata/hash_join_v2.go
 go run cmd/scalpel/main.go -method testdata/hash_join_v2.go
+go run cmd/scalpel/main.go -struct testdata/hash_join_v2.go
 ```
 
 ## 待办事项

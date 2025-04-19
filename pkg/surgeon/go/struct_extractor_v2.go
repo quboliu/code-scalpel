@@ -36,8 +36,8 @@ func (t *TypeDeclarationInfo) SetMethods_v2(methods []MethodDeclarationInfo) {
 func ExtractStructDeclarationInfo(
 	queryString string,
 	gocodeScalpel *GoCodeScalpel, // TODO: 为什么这样换行写的时候，屁股一定要加一个逗号?这是什么语法。
-) *StructDeclarationInfo_v2 {
-
+) []*StructDeclarationInfo_v2 {
+	// TODO: 这个代码不对, 这个单独的函数只是负责处理一个单独的结构体, 如果想要处理结构列表, 应该还要再拆出来一个函数。
 	query, qerr := tree_sitter.NewQuery(gocodeScalpel.Language, queryString)
 	if qerr != nil {
 		log.Fatalf("创建query失败: %v", qerr)
@@ -55,14 +55,20 @@ func ExtractStructDeclarationInfo(
 		log.Println("没有找到匹配的节点")
 		return nil
 	}
-	// 在这里的路逻辑，一个qm就应该对应一个typeDeclaration
-
+	ans := make([]*StructDeclarationInfo_v2, 0) // 这个到底是不是0, 需要讲究一下。
 	// 下面这个逻辑只是为了调试输出, 其实没啥用。
 	for qm != nil {
-		pattern_index, capturesInqm := qm.PatternIndex, qm.Captures
-		fmt.Println("pattern_index: ", pattern_index)
-		// 首先要明确, captureName是我们在query中用@符号标注起来的部分。
-		// 下面这个i是当前match中的capture的索引, 每一个capture表示一个captureName的结果,一个captureName有多个captre与之对应。
+		struct_info, err := match2info_v2(captureNames, qm, gocodeScalpel.SourceCode)
+		if err != nil {
+			log.Fatalf("出问题了, %v", err)
+			return nil
+		}
+		ans = append(ans, struct_info)
+		// pattern_index, capturesInqm := qm.PatternIndex, qm.Captures
+		// fmt.Println("pattern_index: ", pattern_index)
+		// // 首先要明确, captureName是我们在query中用@符号标注起来的部分。
+		// // 下面这个i是当前match中的capture的索引, 每一个capture表示一个captureName的结果,一个captureName有多个captre与之对应。
+		capturesInqm := qm.Captures
 		for i, capture := range capturesInqm {
 			// 这个index,就表示当前这个capture是对应于哪个captureName, 一个capture对应一个节点。
 			// 那么这个逻辑就理的很清晰了。
@@ -82,8 +88,12 @@ func ExtractStructDeclarationInfo(
 				node.Utf8Text(gocodeScalpel.SourceCode), // 节点内容
 			)
 		}
-		qm = qms.Next()
+		qm = qms.Next() // 这个Next我没有测试过, 但是我估计是类似一个迭代器一样，只能走一遍。
 	}
+
+	// v2是重构过的, 说是重构，其实也就是把函数拆分了一下而已。
+
+	return ans
 }
 
 // 这个做填充的时候，有一个核心的逻辑就是，"它那个填充是按照顺序的"。
@@ -96,12 +106,226 @@ func ExtractStructDeclarationInfo(
 	@
 
 */
-func match2info(queryNames []string, qm *tree_sitter.QueryMatch) *StructDeclarationInfo_v2 {
+
+// 一次只处理一个结构体。一个qm也只能代表一个结构体。
+// 虽然可能会存在一个query上的bug，就是同一个结构体解析出来了多个差异很小的多个qm。
+// 这个原始代码是我自己写的, 但是我觉得肯定是有问题的, 我让ai优化一下。
+func match2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode []byte) (*StructDeclarationInfo_v2, error) {
 	// 这个name就是querystring中把@符号去掉之后的全部文本, 包含那个点符号
 	capturesInqm := qm.Captures // 一个Captures对应一套queryNames
-	// TODO: queryMatch类型里面有一个NodesForCaptureIndex()的方法, 记得用一下。
-	var name2index map[string]int
+	// TODO: queryMatch类型里面有一个NodesForCaptureIndex()的方法, 记得用一下。这个方法就是返回每个@xxx的模式匹配了多少个节点。
+	// var name2index map[string]int // 只是声明了, 但是没有初始化，是我目前比较常翻的一个问题。
+	name2queryindex := make(map[string]int)
 	for i, capName := range queryNames {
-		name2index[capName] = i
+		name2queryindex[capName] = i
 	}
+	// TODO: 有空研究一下go语言中的append的各种操作逻辑。
+	name2captureindexes := make(map[string][]int) // nil的一维切片也可以安全的使用append。
+	// 这个里面的有序性是很重要的, 一定是要有序的。
+	for i, capture := range capturesInqm {
+		name := queryNames[capture.Index]
+		name2captureindexes[name] = append(name2captureindexes[name], i)
+	}
+
+	// 先创建一个空的结构体信息
+	structInfo := &StructDeclarationInfo_v2{
+		FieldDeclarationInfoList: []FieldDeclarationInfo{},
+		MethodInfoList:           []MethodDeclarationInfo{}, // String那种简单类型声明即使初始化。
+	}
+
+	// 首先提取结构体的名称，这个是唯一的
+	structTypeIdentNodes := qm.NodesForCaptureIndex(uint(name2queryindex["struct.type_identifier"]))
+	if len(structTypeIdentNodes) != 1 {
+		log.Fatalf("结构体名称不唯一, 存在问题: %v", structTypeIdentNodes)
+	}
+	structInfo.TypeIdentifier = structTypeIdentNodes[0].Utf8Text(sourceCode)
+
+	// 提取所有的field.declaration, 这个也是比较那啥的。
+	fieldDeclarations := qm.NodesForCaptureIndex(uint(name2queryindex["field.declaration"]))
+	decIndex := name2captureindexes["field.declaration"]
+	if len(decIndex) != len(fieldDeclarations) {
+		log.Fatalf("计算有误, fieldDeclarations的个数是: %d, 而decIndex的个数却是%d\n",
+			len(fieldDeclarations),
+			len(decIndex),
+		)
+	}
+
+	for i, fieldDec := range fieldDeclarations {
+		idxs := decIndex[i]               // 当前要处理的Declaration的索引
+		idxe := decIndex[len(decIndex)-1] // 最后一个要处理的Declaration的索引
+		if i+1 < len(decIndex) {
+			idxe = decIndex[i+1]
+		}
+
+		// NOTE: 这个设计成数组, 主要是为了解决 a, b int 这种声明情况, 统一用数组来进行处理。
+		var field_type_package string
+		var field_type string
+		var field_identifiers []string
+		for j := idxs + 1; j < idxe; j++ {
+			// 在这个范围内, 只可能存在一个类型
+			capture := capturesInqm[j]
+			qn := queryNames[capture.Index]
+			switch qn {
+			case "field.identifier":
+				{
+					field_identifiers = append(field_identifiers, capture.Node.Utf8Text(sourceCode))
+				}
+			case "field.type_name":
+				{
+					field_type = capture.Node.Utf8Text(sourceCode)
+				}
+			case "field.type_package_name":
+				{
+					field_type_package = capture.Node.Utf8Text(sourceCode)
+				}
+			}
+		}
+		// field_info_list := []FieldDeclarationInfo{}
+		field_info := FieldDeclarationInfo{
+			Text:              fieldDec.Utf8Text(sourceCode),
+			PackageIdentifier: field_type_package,
+			TypeIdentifier:    field_type,
+		}
+		if len(field_identifiers) <= 1 { // 嵌入式字段或者普通的字段声明
+			// 创建一个字段类型就可以了。
+			fi := field_info
+			if len(field_identifiers) == 1 {
+				field_info.FieldIdentifier = field_identifiers[0]
+			}
+			structInfo.FieldDeclarationInfoList = append(structInfo.FieldDeclarationInfoList, fi) // 这是最普遍的情况
+		} else {
+			for k := 0; k < len(field_identifiers); k++ {
+				fi := field_info
+				fi.FieldIdentifier = field_identifiers[i]
+				structInfo.FieldDeclarationInfoList = append(structInfo.FieldDeclarationInfoList, fi)
+			}
+		}
+
+	}
+	return structInfo, nil
+}
+
+func match2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode []byte) (*StructDeclarationInfo_v2, error) {
+	name2queryindex := make(map[string]int, len(queryNames)) // TODO: 这边我记得小白说过有性能优化。
+	// 创建名称到查询索引的映射
+	for i, capName := range queryNames {
+		name2queryindex[capName] = i
+	}
+
+	// 创建名称到捕获索引的映射
+	capturesInqm := qm.Captures
+	name2captureindexes := make(map[string][]int, len(capturesInqm)) // 不写第二个参数是不合法的?
+	for i, capture := range capturesInqm {
+		name := queryNames[capture.Index]
+		name2captureindexes[name] = append(name2captureindexes[name], i)
+	}
+
+	// 创建空的结构体信息
+	structInfo := &StructDeclarationInfo_v2{
+		FieldDeclarationInfoList: make([]FieldDeclarationInfo, 0),
+		MethodInfoList:           make([]MethodDeclarationInfo, 0),
+	}
+
+	// 提取结构体名称
+	structTypeIdentifier := "struct.type_identifier"
+	structTypeIdentNodes := qm.NodesForCaptureIndex(uint(name2queryindex[structTypeIdentifier]))
+	if len(structTypeIdentNodes) != 1 {
+		return nil, fmt.Errorf("结构体名称异常: 期望1个，实际发现%d个", len(structTypeIdentNodes))
+	}
+	structInfo.TypeIdentifier = structTypeIdentNodes[0].Utf8Text(sourceCode)
+
+	// 提取所有的字段声明
+	fieldDeclaration := "field.declaration"
+	fieldDeclarations := qm.NodesForCaptureIndex(uint(name2queryindex[fieldDeclaration]))
+	decIndex := name2captureindexes[fieldDeclaration]
+
+	if len(decIndex) != len(fieldDeclarations) {
+		return nil, fmt.Errorf("字段数量不匹配: 声明节点%d个，索引%d个",
+			len(fieldDeclarations),
+			len(decIndex),
+		)
+	}
+	// 详细处理每一个字段声明
+	if err := processFieldDeclarations(structInfo, capturesInqm, queryNames, decIndex, fieldDeclarations, sourceCode); err != nil {
+		return nil, err
+	}
+
+	return structInfo, nil
+}
+
+// processFieldDeclarations 处理所有字段声明
+func processFieldDeclarations(structInfo *StructDeclarationInfo_v2,
+	capturesInqm []tree_sitter.QueryCapture,
+	queryNames []string,
+	decIndex []int,
+	fieldDeclarations []tree_sitter.Node,
+	sourceCode []byte) error {
+
+	for i, fieldDec := range fieldDeclarations {
+		// 确定当前字段声明的索引范围
+		idxStart := decIndex[i]
+		// idxEnd := decIndex[len(decIndex)-1] // 这个默认值设置的有问题
+		idxEnd := len(capturesInqm) // 反正是遍历类型, 所以拿这个兜底不会有大问题, 这个没有-1是因为idx的遍历逻辑。
+		if i+1 < len(decIndex) {
+			idxEnd = decIndex[i+1]
+		}
+
+		// 解析字段信息
+		fieldInfo, identifiers, err := parseFieldInfo(capturesInqm, queryNames, idxStart, idxEnd, sourceCode)
+		if err != nil {
+			return err
+		}
+
+		fieldInfo.Text = fieldDec.Utf8Text(sourceCode)
+
+		// 根据标识符数量处理字段
+		if len(identifiers) <= 1 {
+			// 嵌入式字段或单个字段声明
+			if len(identifiers) == 1 {
+				fieldInfo.FieldIdentifier = identifiers[0]
+			}
+			structInfo.FieldDeclarationInfoList = append(structInfo.FieldDeclarationInfoList, fieldInfo)
+		} else {
+			// 多字段声明 (a, b int 这种情况)
+			for _, identifier := range identifiers {
+				fieldCopy := fieldInfo
+				fieldCopy.FieldIdentifier = identifier
+				structInfo.FieldDeclarationInfoList = append(structInfo.FieldDeclarationInfoList, fieldCopy)
+			}
+		}
+	}
+
+	return nil
+}
+
+// parseFieldInfo 从捕获中解析字段类型信息
+func parseFieldInfo(
+	capturesInqm []tree_sitter.QueryCapture,
+	queryNames []string,
+	idxStart int,
+	idxEnd int,
+	sourceCode []byte) (FieldDeclarationInfo, []string, error) {
+
+	var fieldTypePackage string
+	var fieldType string
+	var fieldIdentifiers []string
+
+	for j := idxStart + 1; j < idxEnd; j++ {
+		capture := capturesInqm[j]
+		queryName := queryNames[capture.Index]
+
+		switch queryName {
+		case "field.identifier":
+			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
+		case "field.type_name":
+			fieldType = capture.Node.Utf8Text(sourceCode)
+		case "field.type_package_name":
+			fieldTypePackage = capture.Node.Utf8Text(sourceCode)
+		}
+	}
+
+	return FieldDeclarationInfo{
+		PackageIdentifier: fieldTypePackage,
+		TypeIdentifier:    fieldType,
+	}, fieldIdentifiers, nil
 }

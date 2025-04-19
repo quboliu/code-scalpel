@@ -11,8 +11,8 @@
             "mode": "auto",
             "program": "${workspaceFolder}/cmd/scalpel/main.go",
             "args": [
-                "--",
-                "/Users/quboliu/JieziSpace/CodingRoom/codestudylab/tidb/pkg/executor/join/hash_join_v2.go"
+                "-struct",
+                "/Users/quboliu/JieziSpace/code-scalpel/testdata/hash_join_v2.go"
             ]
         },
         {

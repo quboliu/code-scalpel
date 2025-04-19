@@ -38,6 +38,7 @@ func NewGoCodeScalpel(filePath string) (*GoCodeScalpel, error) {
 	analyzer.Parser.SetLanguage(
 		tree_sitter.NewLanguage(tree_sitter_go.Language()),
 	)
+	analyzer.Language = analyzer.Parser.Language()
 
 	// 读取文件
 	sourceCode, err := os.ReadFile(filePath)

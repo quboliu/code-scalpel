@@ -11,8 +11,10 @@ import (
 )
 
 const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/pkg/surgeon/go/querystrings/struct_declaration.toml"
-const query_version string = "struct_v6"
-const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
+const query_version string = "struct_v7"
+
+// const target_path = "/Users/quboliu/JieziSpace/code-scalpel/testdata/hash_join_v2.go"
+const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/hash_join_struct.go"
 
 func queryFunctionCalls() {
 	Parser := tree_sitter.NewParser()
@@ -100,6 +102,12 @@ func queryFunctionCalls() {
 
 		// 4. 遍历当前 Match 的所有 Capture
 		for i, capture := range capturesInThisMatch {
+			// fmt.Print("===========================看看这个NodesForCaptureIndex()方法是干啥用的=======================================\n")
+			// nodes := match.NodesForCaptureIndex(uint(capture.Index))
+			// for _, n := range nodes {
+			// 	fmt.Println(n.Kind(), "*******", n.Utf8Text(sourceCode))
+			// }
+			// fmt.Println("==================================================================\n")
 			node := capture.Node
 			// 获取捕获名称（如果需要）
 			captureName := "unknown"

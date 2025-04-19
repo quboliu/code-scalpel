@@ -1,0 +1,254 @@
+[
+    {
+        "type_identifier": "hashTableContext",
+        "field_info_list": [
+            {
+                "text": "rowTables [][]*rowTable",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": ""
+            }
+        ],
+        "method_info_list": []
+    },
+    {
+        "type_identifier": "HashJoinCtxV2",
+        "field_info_list": [
+            {
+                "text": "hashJoinCtxBase",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": "hashJoinCtxBase"
+            },
+            {
+                "text": "partitionNumber     uint",
+                "field_identifier": "partitionNumber",
+                "package_identifier": "",
+                "type_identifier": "uint"
+            },
+            {
+                "text": "partitionMaskOffset int",
+                "field_identifier": "partitionMaskOffset",
+                "package_identifier": "",
+                "type_identifier": "int"
+            },
+            {
+                "text": "ProbeKeyTypes       []*types.FieldType",
+                "field_identifier": "ProbeKeyTypes",
+                "package_identifier": "",
+                "type_identifier": ""
+            },
+            {
+                "text": "BuildKeyTypes       []*types.FieldType",
+                "field_identifier": "BuildKeyTypes",
+                "package_identifier": "",
+                "type_identifier": ""
+            },
+            {
+                "text": "stats               *hashJoinRuntimeStatsV2",
+                "field_identifier": "stats",
+                "package_identifier": "",
+                "type_identifier": "hashJoinRuntimeStatsV2"
+            },
+            {
+                "text": "RightAsBuildSide               bool",
+                "field_identifier": "RightAsBuildSide",
+                "package_identifier": "",
+                "type_identifier": "bool"
+            },
+            {
+                "text": "BuildFilter                    expression.CNFExprs",
+                "field_identifier": "BuildFilter",
+                "package_identifier": "expression",
+                "type_identifier": "CNFExprs"
+            },
+            {
+                "text": "ProbeFilter                    expression.CNFExprs",
+                "field_identifier": "ProbeFilter",
+                "package_identifier": "expression",
+                "type_identifier": "CNFExprs"
+            },
+            {
+                "text": "OtherCondition                 expression.CNFExprs",
+                "field_identifier": "OtherCondition",
+                "package_identifier": "expression",
+                "type_identifier": "CNFExprs"
+            },
+            {
+                "text": "hashTableContext               *hashTableContext",
+                "field_identifier": "hashTableContext",
+                "package_identifier": "",
+                "type_identifier": "hashTableContext"
+            },
+            {
+                "text": "hashTableMeta                  *joinTableMeta",
+                "field_identifier": "hashTableMeta",
+                "package_identifier": "",
+                "type_identifier": "joinTableMeta"
+            },
+            {
+                "text": "needScanRowTableAfterProbeDone bool",
+                "field_identifier": "needScanRowTableAfterProbeDone",
+                "package_identifier": "",
+                "type_identifier": "bool"
+            },
+            {
+                "text": "LUsed, RUsed                                 []int",
+                "field_identifier": "LUsed",
+                "package_identifier": "",
+                "type_identifier": ""
+            },
+            {
+                "text": "LUsed, RUsed                                 []int",
+                "field_identifier": "RUsed",
+                "package_identifier": "",
+                "type_identifier": ""
+            },
+            {
+                "text": "LUsedInOtherCondition, RUsedInOtherCondition []int",
+                "field_identifier": "LUsedInOtherCondition",
+                "package_identifier": "",
+                "type_identifier": ""
+            },
+            {
+                "text": "LUsedInOtherCondition, RUsedInOtherCondition []int",
+                "field_identifier": "RUsedInOtherCondition",
+                "package_identifier": "",
+                "type_identifier": ""
+            },
+            {
+                "text": "maxSpillRound int",
+                "field_identifier": "maxSpillRound",
+                "package_identifier": "",
+                "type_identifier": "int"
+            },
+            {
+                "text": "spillHelper   *hashJoinSpillHelper",
+                "field_identifier": "spillHelper",
+                "package_identifier": "",
+                "type_identifier": "hashJoinSpillHelper"
+            },
+            {
+                "text": "spillAction   *hashJoinSpillAction",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": ""
+            }
+        ],
+        "method_info_list": []
+    },
+    {
+        "type_identifier": "ProbeSideTupleFetcherV2",
+        "field_info_list": [
+            {
+                "text": "probeSideTupleFetcherBase",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": "probeSideTupleFetcherBase"
+            },
+            {
+                "text": "*HashJoinCtxV2",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": "HashJoinCtxV2"
+            },
+            {
+                "text": "canSkipProbeIfHashTableIsEmpty bool",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": ""
+            }
+        ],
+        "method_info_list": []
+    },
+    {
+        "type_identifier": "ProbeWorkerV2",
+        "field_info_list": [
+            {
+                "text": "probeWorkerBase",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": "probeWorkerBase"
+            },
+            {
+                "text": "HashJoinCtx *HashJoinCtxV2",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": ""
+            }
+        ],
+        "method_info_list": []
+    },
+    {
+        "type_identifier": "BuildWorkerV2",
+        "field_info_list": [
+            {
+                "text": "buildWorkerBase",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": "buildWorkerBase"
+            },
+            {
+                "text": "HashJoinCtx    *HashJoinCtxV2",
+                "field_identifier": "HashJoinCtx",
+                "package_identifier": "",
+                "type_identifier": "HashJoinCtxV2"
+            },
+            {
+                "text": "BuildTypes     []*types.FieldType",
+                "field_identifier": "BuildTypes",
+                "package_identifier": "",
+                "type_identifier": ""
+            },
+            {
+                "text": "HasNullableKey bool",
+                "field_identifier": "HasNullableKey",
+                "package_identifier": "",
+                "type_identifier": "bool"
+            },
+            {
+                "text": "WorkerID       uint",
+                "field_identifier": "WorkerID",
+                "package_identifier": "",
+                "type_identifier": "uint"
+            },
+            {
+                "text": "builder        *rowTableBuilder",
+                "field_identifier": "builder",
+                "package_identifier": "",
+                "type_identifier": "rowTableBuilder"
+            },
+            {
+                "text": "restoredChkBuf *chunk.Chunk",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": ""
+            }
+        ],
+        "method_info_list": []
+    },
+    {
+        "type_identifier": "HashJoinV2Exec",
+        "field_info_list": [
+            {
+                "text": "exec.BaseExecutor",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": ""
+            }
+        ],
+        "method_info_list": []
+    },
+    {
+        "type_identifier": "buildTask",
+        "field_info_list": [
+            {
+                "text": "partitionIdx int",
+                "field_identifier": "",
+                "package_identifier": "",
+                "type_identifier": ""
+            }
+        ],
+        "method_info_list": []
+    }
+]
