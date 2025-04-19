@@ -10,9 +10,9 @@ import (
 	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
 )
 
-const toml_path string = "../querystrings/struct_declaration.toml"
-const query_version string = "struct_v5"
-const target_path = "./testdata.go"
+const toml_path string = "../querystrings/imports.toml"
+const query_version string = "import_v3"
+const target_path = "./test_import.go"
 
 func queryFunctionCalls() {
 	Parser := tree_sitter.NewParser()

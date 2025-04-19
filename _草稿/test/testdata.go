@@ -1,12 +1,14 @@
 // package main
 
-// import (
-// 	"context"
-// 	"io"
-// 	"net/http"
-// 	"sync"
-// 	"time"
-// )
+import (
+	"context"
+	"io"
+	"net/http"
+	"sync"
+	"time"
+)
+
+// import "context"
 
 // // 结构体1：哈希表上下文
 // type hashTableContext struct {
@@ -155,14 +157,14 @@
 // }
 
 // // 结构体20：带有同步原语的结构体
-// type SafeCounter struct {
-// 	Mu    sync.Mutex
-// 	Count int
-// 	RWMu  sync.RWMutex
-// 	Data  map[string]int
-// 	Once  sync.Once
-// 	WG    sync.WaitGroup
-// }
+type SafeCounter struct {
+	Mu    sync.Mutex
+	Count int
+	RWMu  sync.RWMutex
+	Data  map[string]int
+	Once  sync.Once
+	WG    sync.WaitGroup
+}
 
 // // 结构体21：带有上下文和取消函数的结构体
 // type Task struct {
@@ -184,9 +186,10 @@
 // }
 
 // // 结构体5：嵌入式结构体
-type Customer struct {
-	ID      int
-	Name    string
-	Email   string
-	Address // 嵌入式结构体
-}
+// struct_v5解决了这个问题
+// type Customer struct {
+// 	ID      int
+// 	Name    string
+// 	Email   string
+// 	Address // 嵌入式结构体
+// }
