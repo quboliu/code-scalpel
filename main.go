@@ -8,6 +8,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -173,6 +174,8 @@ func main() {
 
 	var wg sync.WaitGroup
 	methodsChan := make(chan map[string][]goscalpel.MethodDeclarationInfo, 1) // 这个的长度只有1, 所以如果发两次, 就是会阻塞住。
+	methodsCtx, methodsCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer methodsCancel()
 	slog.Debug("创建方法信息通道")
 
 	if *flags["testFunction"] || noFlagsSet {
@@ -241,49 +244,70 @@ func main() {
 		slog.Debug("跳过method_declaration提取，发送空方法映射")
 	}
 
-	// if *flags["testType"] || noFlagsSet {
-	// 	wg.Add(1)
-	// 	slog.Debug("启动type_declaration提取协程")
-	// 	go func() {
-	// 		defer wg.Done()
-	// 		slog.Info("开始测试type_declaration提取")
-	// 		fmt.Println("\n === 开始测试type_declaration提取 === ")
-	// 		typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
-	// 		slog.Debug("获取type_declaration节点", "count", len(typeDeclarationNodes))
-	// 		if len(typeDeclarationNodes) > 0 {
-	// 			fmt.Printf("共找到 %d 个type_declaration节点\n", len(typeDeclarationNodes))
-	// 			var type_declaration_info_list []goscalpel.TypeDeclarationInfo
+	if *flags["testType"] || noFlagsSet {
+		wg.Add(1)
+		slog.Debug("启动type_declaration提取协程")
+		go func() {
+			defer wg.Done()
+			slog.Info("开始测试type_declaration提取")
+			fmt.Println("\n === 开始测试type_declaration提取 === ")
+			typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
+			slog.Debug("获取type_declaration节点", "count", len(typeDeclarationNodes))
+			if len(typeDeclarationNodes) > 0 {
+				fmt.Printf("共找到 %d 个type_declaration节点\n", len(typeDeclarationNodes))
+				var type_declaration_info_list []goscalpel.TypeDeclarationInfo
 
-	// 			slog.Debug("等待方法信息...")
-	// 			method_declaration_info_mapper := <-methodsChan
-	// 			slog.Debug("接收到方法信息", "receiverCount", len(method_declaration_info_mapper))
+				slog.Debug("等待方法信息...")
 
-	// 			for i, node := range typeDeclarationNodes {
-	// 				slog.Debug("提取类型信息", "index", i)
-	// 				type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, node)
-	// 				goSurgeon.BuildStructWithMethod(&type_declaration_info, method_declaration_info_mapper)
-	// 				slog.Debug("关联方法到类型", "typeIdentifier", type_declaration_info.TypeIdentifier, "methodCount", len(type_declaration_info.MethodInfoList))
-	// 				type_declaration_info_list = append(type_declaration_info_list, type_declaration_info)
-	// 			}
+				var method_declaration_info_mapper map[string][]goscalpel.MethodDeclarationInfo
+				select {
+				case method_declaration_info_mapper = <-methodsChan:
+					slog.Debug("消费方法信息通道")
+				case <-methodsCtx.Done():
+					slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
+				default:
+					slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
+				}
+				slog.Debug("接收到方法信息", "receiverCount", len(method_declaration_info_mapper))
 
-	// 			gopersist.WriteToJSONFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
-	// 			gopersist.WriteToYAMLFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
-	// 			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
-	// 			slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
-	// 		} else {
-	// 			slog.Warn("未找到type_declaration节点")
-	// 			fmt.Println("未找到type_declaration节点")
-	// 			// 消费通道中的消息，避免阻塞
-	// 			<-methodsChan
-	// 			slog.Debug("消费方法信息通道")
-	// 		}
-	// 	}()
-	// } else {
-	// 	go func() {
-	// 		<-methodsChan
-	// 		slog.Debug("跳过type_declaration提取, 消费方法信息通道")
-	// 	}()
-	// }
+				for i, node := range typeDeclarationNodes {
+					slog.Debug("提取类型信息", "index", i)
+					type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, node)
+					goSurgeon.BuildStructWithMethod(&type_declaration_info, method_declaration_info_mapper)
+					slog.Debug("关联方法到类型", "typeIdentifier", type_declaration_info.TypeIdentifier, "methodCount", len(type_declaration_info.MethodInfoList))
+					type_declaration_info_list = append(type_declaration_info_list, type_declaration_info)
+				}
+
+				gopersist.WriteToJSONFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
+				gopersist.WriteToYAMLFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
+				slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
+				slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
+			} else {
+				slog.Warn("未找到type_declaration节点")
+				fmt.Println("未找到type_declaration节点")
+				// 消费通道中的消息，避免阻塞
+				select {
+				case <-methodsChan:
+					slog.Debug("消费方法信息通道")
+				case <-methodsCtx.Done():
+					slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
+				default:
+					slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
+				}
+			}
+		}()
+	} else {
+		go func() {
+			select {
+			case <-methodsChan:
+				slog.Debug("跳过type_declaration提取, 消费方法信息通道")
+			case <-methodsCtx.Done():
+				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
+			default:
+				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
+			}
+		}()
+	}
 
 	if *flags["testStruct"] || noFlagsSet {
 		wg.Add(1)
@@ -317,12 +341,25 @@ func main() {
 			gopersist.WriteToYAMLFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
 			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
 			// slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
-			<-methodsChan
+			select {
+			case <-methodsChan:
+				slog.Debug("跳过type_declaration提取, 消费方法信息通道")
+			case <-methodsCtx.Done():
+				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
+			default:
+				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
+			}
 		}()
 	} else {
 		go func() {
-			<-methodsChan
-			slog.Debug("跳过type_declaration提取, 消费方法信息通道")
+			select {
+			case <-methodsChan:
+				slog.Debug("跳过type_declaration提取, 消费方法信息通道")
+			case <-methodsCtx.Done():
+				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
+			default:
+				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
+			}
 		}()
 	}
 
