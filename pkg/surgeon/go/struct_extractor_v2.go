@@ -41,6 +41,7 @@ func ExtractStructDeclarationInfo(
 	query, qerr := tree_sitter.NewQuery(gocodeScalpel.Language, queryString)
 	if qerr != nil {
 		log.Fatalf("创建query失败: %v", qerr)
+		return nil
 	}
 	defer query.Close()                  // 这个是官方文档中特意叮嘱的。
 	captureNames := query.CaptureNames() // 这个是捕获到的名称, 也是我真正想要的东西的锚点，算是一个标记。
@@ -58,7 +59,7 @@ func ExtractStructDeclarationInfo(
 	ans := make([]*StructDeclarationInfo_v2, 0) // 这个到底是不是0, 需要讲究一下。
 	// 下面这个逻辑只是为了调试输出, 其实没啥用。
 	for qm != nil {
-		struct_info, err := match2info_v2(captureNames, qm, gocodeScalpel.SourceCode)
+		struct_info, err := structmatch2info_v2(captureNames, qm, gocodeScalpel.SourceCode)
 		if err != nil {
 			log.Fatalf("出问题了, %v", err)
 			return nil
@@ -110,7 +111,7 @@ func ExtractStructDeclarationInfo(
 // 一次只处理一个结构体。一个qm也只能代表一个结构体。
 // 虽然可能会存在一个query上的bug，就是同一个结构体解析出来了多个差异很小的多个qm。
 // 这个原始代码是我自己写的, 但是我觉得肯定是有问题的, 我让ai优化一下。
-func match2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode []byte) (*StructDeclarationInfo_v2, error) {
+func structmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode []byte) (*StructDeclarationInfo_v2, error) {
 	// 这个name就是querystring中把@符号去掉之后的全部文本, 包含那个点符号
 	capturesInqm := qm.Captures // 一个Captures对应一套queryNames
 	// TODO: queryMatch类型里面有一个NodesForCaptureIndex()的方法, 记得用一下。这个方法就是返回每个@xxx的模式匹配了多少个节点。
@@ -205,7 +206,7 @@ func match2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode [
 	return structInfo, nil
 }
 
-func match2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode []byte) (*StructDeclarationInfo_v2, error) {
+func structmatch2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode []byte) (*StructDeclarationInfo_v2, error) {
 	name2queryindex := make(map[string]int, len(queryNames)) // TODO: 这边我记得小白说过有性能优化。
 	// 创建名称到查询索引的映射
 	for i, capName := range queryNames {
