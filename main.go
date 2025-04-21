@@ -293,8 +293,8 @@ func main() {
 			slog.Info("开始测试struct_declaration提取")
 
 			// TODO: 这三个变量后面可以考虑再优雅一点。
-			const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/pkg/surgeon/go/querystrings/struct_declaration.toml"
-			const query_version string = "struct_v6"
+			const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/query/go/struct_declaration.toml"
+			const query_version string = "struct_v12"
 			const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
 
 			tomlFilePath := toml_path

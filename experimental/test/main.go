@@ -10,10 +10,11 @@ import (
 	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
 )
 
-const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/pkg/surgeon/go/querystrings/struct_declaration.toml"
-const query_version string = "struct_v7"
+const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/query/go/struct_declaration.toml"
+const query_version string = "struct_v12"
 
 // const target_path = "/Users/quboliu/JieziSpace/code-scalpel/testdata/hash_join_v2.go"
+
 const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/hash_join_struct.go"
 
 func queryFunctionCalls() {

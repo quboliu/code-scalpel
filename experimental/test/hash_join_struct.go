@@ -1,54 +1,54 @@
-// 这个是哈希表的上下文
-type hashTableContext struct {
-	// rowTables is used during split partition stage, each buildWorker has
-	// its own rowTable
-	// rowTables[workerID][partitionID]是一个案例。
-	// TODO: rowTables 存储的是 原始表的行数据 ，但通过哈希函数进行了分区存储。我没听懂什么叫做通过哈希函数进行分区存储。
-	// 二维数组，每个build worker有自己的一组行表（rowTable）
-	// 第一维：worker编号，第二维：分区编号
-	rowTables [][]*rowTable // 这是一个恶心的注释
+// HashJoinCtxV2 is the hash join ctx used in hash join v2
+type HashJoinCtxV2 struct {
+	hashJoinCtxBase
+	partitionNumber     uint
+	partitionMaskOffset int
+	ProbeKeyTypes       []*types.FieldType
+	BuildKeyTypes       []*types.FieldType
+	stats               *hashJoinRuntimeStatsV2
 
-	// 哈希表主体结构，存储最终构建好的哈希表, TODO: 是全表还是每个worker自己的表。AI说是存储最终构建好的哈希表。
-	hashTable *hashTableV2
+	RightAsBuildSide               bool
+	BuildFilter                    expression.CNFExprs
+	ProbeFilter                    expression.CNFExprs
+	OtherCondition                 expression.CNFExprs
+	hashTableContext               *hashTableContext
+	hashTableMeta                  *joinTableMeta
+	needScanRowTableAfterProbeDone bool
 
-	// 标签指针辅助工具，用于快速解码哈希表中的tagged pointer
-	// 管理tagged pointer的编码/解码逻辑
-	// 通过bit位标记实现内存压缩存储
-	// 用于快速定位哈希表的条目
-	// TODO: 具体怎么用还有待考察
-	tagHelper *tagPtrHelper
+	LUsed, RUsed                                 []int
+	LUsedInOtherCondition, RUsedInOtherCondition []int
 
-	// 内存跟踪器，用于监控哈希表内存使用
-	// 精确统计哈希表内存消耗
-	// 与TiDB全局内存管理联动
-	// 触发spill到磁盘的内存阈值判断
-	// 这个spill的中文含义是溢写，回写。
-	memoryTracker *memory.Tracker
+	maxSpillRound int
+	spillHelper   *hashJoinSpillHelper
+	spillAction   *hashJoinSpillAction
 }
 
-// // HashJoinCtxV2 is the hash join ctx used in hash join v2
-// type HashJoinCtxV2 struct {
-// 	hashJoinCtxBase
-// 	partitionNumber     uint
-// 	partitionMaskOffset int
-// 	ProbeKeyTypes       []*types.FieldType
-// 	BuildKeyTypes       []*types.FieldType
-// 	stats               *hashJoinRuntimeStatsV2
+// 这个是哈希表的上下文
+// type hashTableContext struct {
+// 	// rowTables is used during split partition stage, each buildWorker has
+// 	// its own rowTable
+// 	// rowTables[workerID][partitionID]是一个案例。
+// 	// TODO: rowTables 存储的是 原始表的行数据 ，但通过哈希函数进行了分区存储。我没听懂什么叫做通过哈希函数进行分区存储。
+// 	// 二维数组，每个build worker有自己的一组行表（rowTable）
+// 	// 第一维：worker编号，第二维：分区编号
+// 	rowTables [][]*rowTable // 这是一个恶心的注释
 
-// 	RightAsBuildSide               bool
-// 	BuildFilter                    expression.CNFExprs
-// 	ProbeFilter                    expression.CNFExprs
-// 	OtherCondition                 expression.CNFExprs
-// 	hashTableContext               *hashTableContext
-// 	hashTableMeta                  *joinTableMeta
-// 	needScanRowTableAfterProbeDone bool
+// 	// 哈希表主体结构，存储最终构建好的哈希表, TODO: 是全表还是每个worker自己的表。AI说是存储最终构建好的哈希表。
+// 	hashTable *hashTableV2
 
-// 	LUsed, RUsed                                 []int
-// 	LUsedInOtherCondition, RUsedInOtherCondition []int
+// 	// 标签指针辅助工具，用于快速解码哈希表中的tagged pointer
+// 	// 管理tagged pointer的编码/解码逻辑
+// 	// 通过bit位标记实现内存压缩存储
+// 	// 用于快速定位哈希表的条目
+// 	// TODO: 具体怎么用还有待考察
+// 	tagHelper *tagPtrHelper
 
-// 	maxSpillRound int
-// 	spillHelper   *hashJoinSpillHelper
-// 	spillAction   *hashJoinSpillAction
+// 	// 内存跟踪器，用于监控哈希表内存使用
+// 	// 精确统计哈希表内存消耗
+// 	// 与TiDB全局内存管理联动
+// 	// 触发spill到磁盘的内存阈值判断
+// 	// 这个spill的中文含义是溢写，回写。
+// 	memoryTracker *memory.Tracker
 // }
 
 // // ProbeSideTupleFetcherV2 reads tuples from ProbeSideExec and send them to ProbeWorkers.
