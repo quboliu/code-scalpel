@@ -344,6 +344,35 @@ func main() {
 			methodsChan <- method_declaration_info_mapper
 		}()
 	}
+	if *flags["testFunction"] || noFlagsSet {
+		wg.Add(1)
+		slog.Debug("启动function_declaration提取协程")
+		go func() {
+			defer wg.Done()
+			slog.Info("开始测试method_declaration提取。")
+
+			toml_path := "/Users/quboliu/JieziSpace/code-scalpel/query/go/function_declaration.toml"
+			query_version := "function_v1"
+			// target_path := "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
+
+			tomlFilePath := toml_path
+			tomlBytes, err := os.ReadFile(tomlFilePath)
+			if err != nil {
+				log.Fatalf("Error reading TOML file '%s': %v", tomlFilePath, err)
+			}
+			var queries map[string]string
+			if terr := toml.Unmarshal(tomlBytes, &queries); terr != nil {
+				// 如果解析失败，记录致命错误并退出
+				log.Fatalf("Error unmarshalling TOML data from '%s': %v", tomlFilePath, err)
+			}
+			queryString := queries[query_version]
+			functionInfos, err := goscalpel.ExtractFunctionDeclarationInfo_v2(queryString, goSurgeon)
+
+			gopersist.WriteToJSONFile(functionInfos, filepath.Join(goSurgeon.OutputDir, "functions.json"), "", 0)
+			gopersist.WriteToYAMLFile(functionInfos, filepath.Join(goSurgeon.OutputDir, "functions.yaml"), 2, 0)
+			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "functions.json"))
+		}()
+	}
 
 	if *flags["testStruct"] || noFlagsSet {
 		wg.Add(1)
