@@ -236,6 +236,7 @@ func structmatch2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, source
 	structInfo.TypeIdentifier = structTypeIdentNodes[0].Utf8Text(sourceCode)
 
 	// 提取所有的字段声明
+	// TODO: 这边也是要修改的。所以, 我觉得这个函数也是直接复制吧，没有必要共享代码。
 	fieldDeclaration := "field.declaration"
 	fieldDeclarations := qm.NodesForCaptureIndex(uint(name2queryindex[fieldDeclaration]))
 	decIndex := name2captureindexes[fieldDeclaration]
@@ -247,7 +248,7 @@ func structmatch2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, source
 		)
 	}
 	// 详细处理每一个字段声明
-	if err := processFieldDeclarations(structInfo, capturesInqm, queryNames, decIndex, fieldDeclarations, sourceCode); err != nil {
+	if err := processStructFieldDeclarations(&structInfo.FieldDeclarationInfoList, capturesInqm, queryNames, decIndex, fieldDeclarations, sourceCode); err != nil {
 		return nil, err
 	}
 
@@ -255,7 +256,7 @@ func structmatch2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, source
 }
 
 // processFieldDeclarations 处理所有字段声明
-func processFieldDeclarations(structInfo *StructDeclarationInfo_v2,
+func processStructFieldDeclarations(FieldDeclarationInfoList *[]FieldDeclarationInfo,
 	capturesInqm []tree_sitter.QueryCapture,
 	queryNames []string,
 	decIndex []int,
@@ -272,7 +273,7 @@ func processFieldDeclarations(structInfo *StructDeclarationInfo_v2,
 		}
 
 		// 解析字段信息
-		fieldInfo, identifiers, err := parseFieldInfo(capturesInqm, queryNames, idxStart, idxEnd, sourceCode)
+		fieldInfo, identifiers, err := parseStructFieldInfo(capturesInqm, queryNames, idxStart, idxEnd, sourceCode)
 		if err != nil {
 			return err
 		}
@@ -285,13 +286,13 @@ func processFieldDeclarations(structInfo *StructDeclarationInfo_v2,
 			if len(identifiers) == 1 {
 				fieldInfo.FieldIdentifier = identifiers[0]
 			}
-			structInfo.FieldDeclarationInfoList = append(structInfo.FieldDeclarationInfoList, fieldInfo)
+			*FieldDeclarationInfoList = append(*FieldDeclarationInfoList, fieldInfo)
 		} else {
 			// 多字段声明 (a, b int 这种情况)
 			for _, identifier := range identifiers {
 				fieldCopy := fieldInfo
 				fieldCopy.FieldIdentifier = identifier
-				structInfo.FieldDeclarationInfoList = append(structInfo.FieldDeclarationInfoList, fieldCopy)
+				*FieldDeclarationInfoList = append(*FieldDeclarationInfoList, fieldCopy)
 			}
 		}
 	}
@@ -300,7 +301,8 @@ func processFieldDeclarations(structInfo *StructDeclarationInfo_v2,
 }
 
 // parseFieldInfo 从捕获中解析字段类型信息
-func parseFieldInfo(
+
+func parseStructFieldInfo(
 	capturesInqm []tree_sitter.QueryCapture,
 	queryNames []string,
 	idxStart int,
@@ -315,6 +317,10 @@ func parseFieldInfo(
 		capture := capturesInqm[j]
 		queryName := queryNames[capture.Index]
 
+		// TODO: 下面的case中还需要针对method和function来做具体的处理。
+		// 所以, 这个函数也是建议重新写吧, 不要共享代码了。
+		// 但是, 其实也可以增加一点复杂的逻辑来增强它处理的范围, 我觉得也是可以的。
+		// 没必要, 还是重写吧。TODO: 就这么决定了。
 		switch queryName {
 		case "field.identifier":
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))

@@ -23,18 +23,18 @@ method_v13 = """
             (parameter_declaration ; 鼓掌, 独立解决了这个匹配问题。
               name: ((identifier) ","?)* @param.name ; Capture ALL name identifiers
               type: (_)                  @param.type  ; Capture the associated type
-            )
+            )@param.decl
           ","?
           (comment)*
-          )                             @param.decl
+          )
           ( ; ===================匹配 "messages ...string, v ...T 这种类型的" ===================
             (variadic_parameter_declaration
               name: (identifier)?       @param.name.variadic
               type: (_)                 @param.type.variadic
-            )
+            )@param.decl
             ","?
             (comment)*
-          )                             @param.decl
+          )
         ]*
       )?
     )@params
