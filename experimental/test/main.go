@@ -10,12 +10,12 @@ import (
 	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
 )
 
-const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/query/go/method_declaration.toml"
-const query_version string = "method_v13"
+const toml_path string = "/Users/quboliu/JieziSpace/code-scalpel/query/go/call_expression.toml"
+const query_version string = "function_call_v0"
 
 // const target_path = "/Users/quboliu/JieziSpace/code-scalpel/testdata/hash_join_v2.go"
 
-const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testmethod.go"
+const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/test_call.go"
 
 func queryFunctionCalls() {
 	Parser := tree_sitter.NewParser()

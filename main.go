@@ -173,8 +173,11 @@ func main() {
 	}
 
 	var wg sync.WaitGroup
-	methodsChan := make(chan map[string][]goscalpel.MethodDeclarationInfo_v2, 1) // 这个的长度只有1, 所以如果发两次, 就是会阻塞住。
+	// methodsChan := make(chan map[string][]goscalpel.MethodDeclarationInfo_v2, 1) // 这个的长度只有1, 所以如果发两次, 就是会阻塞住。
+	methodsSigChan := make(chan map[string][]string, 1)
+
 	methodsCtx, methodsCancel := context.WithTimeout(context.Background(), 30*time.Second)
+
 	defer methodsCancel()
 	slog.Debug("创建方法信息通道")
 
@@ -340,8 +343,11 @@ func main() {
 			gopersist.WriteToYAMLFile(methodInfos, filepath.Join(goSurgeon.OutputDir, "methods.yaml"), 2, 0)
 			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "methods.json"))
 
-			method_declaration_info_mapper := goscalpel.GroupMethodsByReceiver_v2(methodInfos)
-			methodsChan <- method_declaration_info_mapper
+			// method_declaration_info_mapper := goscalpel.GroupMethodsByReceiver_v2(methodInfos)
+			method_signature_info_mapper := goscalpel.GroupMethodsByReceiver_v3(methodInfos)
+
+			// methodsChan <- method_declaration_info_mapper
+			methodsSigChan <- method_signature_info_mapper
 		}()
 	}
 	if *flags["testFunction"] || noFlagsSet {
@@ -400,25 +406,38 @@ func main() {
 			queryString := queries[query_version]
 			structInfos := goscalpel.ExtractStructDeclarationInfo(queryString, goSurgeon)
 
-			// ----- 下面的是老的旧的逻辑
-
-			gopersist.WriteToJSONFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
-			gopersist.WriteToYAMLFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
-			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
-			// slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
+			var method_declaration_info_mapper map[string][]string
 			select {
-			case <-methodsChan:
-				slog.Debug("跳过type_declaration提取, 消费方法信息通道")
+			case method_declaration_info_mapper = <-methodsSigChan:
+				fmt.Println("已经接收到了方法的提取结果")
+				slog.Debug("i am struct, wait for method done.")
 			case <-methodsCtx.Done():
 				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
 			default:
 				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
 			}
+			// fmt.Println("接收到所有的方法信息, 总共: ", len(method_declaration_info_mapper))
+			// slog.Debug("接收到方法信息", "receiverCount", len(method_declaration_info_mapper))
+			// fmt.Println("已经接收method_declaration_info_mapper, 每个结构的方法个数如下: ")
+			// for key, value := range method_declaration_info_mapper {
+			// 	fmt.Printf("类型: %s, 方法个数: %d\n", key, len(value))
+			// }
+
+			for _, structInfo := range structInfos {
+				// slog.Debug("为该类型提取方法信息", "index", i)
+				fmt.Println("为该类型提取方法信息, 类型: ", structInfo.TypeIdentifier)
+				goSurgeon.BuildStructWithMethod_v3(structInfo, &method_declaration_info_mapper)
+			}
+
+			gopersist.WriteToJSONFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
+			gopersist.WriteToYAMLFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
+			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
+			// slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
 		}()
 	} else {
 		go func() {
 			select {
-			case <-methodsChan:
+			case <-methodsSigChan:
 				slog.Debug("跳过type_declaration提取, 消费方法信息通道")
 			case <-methodsCtx.Done():
 				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())

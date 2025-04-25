@@ -5,16 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
 type MethodDeclarationInfo_v2 struct {
-	Signature     string                 `json:"signature" csv:"signature" yaml:"signature"`                // 函数的完整签名
-	Identifier    string                 `json:"identifier" csv:"identifier" yaml:"identifier"`             // 函数名
-	ParameterList []FieldDeclarationInfo `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"` // 参数列表
-	ResultList    []FieldDeclarationInfo `json:"return_list" csv:"return_list" yaml:"return_list"`          // 返回值列表
-	Receiver      FieldDeclarationInfo   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 方法的接受者的标识符和类型。
+	Signature     string                    `json:"signature" csv:"signature" yaml:"signature"`                // 函数的完整签名
+	Identifier    string                    `json:"identifier" csv:"identifier" yaml:"identifier"`             // 函数名
+	ParameterList []FieldDeclarationInfo_v2 `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"` // 参数列表
+	ResultList    []FieldDeclarationInfo_v2 `json:"return_list" csv:"return_list" yaml:"return_list"`          // 返回值列表
+	Receiver      FieldDeclarationInfo_v2   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 方法的接受者的标识符和类型。
 }
 
 func ExtractMethodDeclarationInfo_v2(
@@ -51,24 +52,65 @@ func ExtractMethodDeclarationInfo_v2(
 	return ans, nil
 }
 
+// 这个是把完整的函数提取内容进行分组。
 func GroupMethodsByReceiver_v2(methods []*MethodDeclarationInfo_v2) map[string][]MethodDeclarationInfo_v2 {
 	result := make(map[string][]MethodDeclarationInfo_v2)
-
+	fmt.Printf("开始对所有的方法进行分组, 总共有%d个方法\n", len(methods))
 	for _, method := range methods {
 		if method == nil {
 			continue
 		}
-
+		struct_type := ""
 		receiver := method.Receiver
 		if receiver.TypeIdentifier == "" {
 			// 如果接收器类型为空，归类到"unknown"
-			receiver.TypeIdentifier = "unknown"
+			struct_type = "unknown"
+		}
+		// if []rune()[0] == []rune("*")[0] { // 太丑了这个
+		if strings.HasPrefix(receiver.TypeIdentifier, "*") {
+			struct_type = string(receiver.TypeIdentifier[1:]) // 这个大多数是没有问题的, 但是还是有健壮性问题
+			// runes := []rune(receiver.TypeIdentifier)
+			// struct_type = string(runes[1:])
 		}
 
 		// 将方法添加到对应接收器类型的列表中
-		result[receiver.TypeIdentifier] = append(result[receiver.TypeIdentifier], *method)
+		result[struct_type] = append(result[struct_type], *method)
 	}
+	fmt.Println("已经装配完成, 每个结构的方法个数如下: ")
+	for key, value := range result {
+		fmt.Printf("类型: %s, 方法个数: %d\n", key, len(value))
+	}
+	return result
+}
 
+// 这个只组织函数签名的提取。
+func GroupMethodsByReceiver_v3(methods []*MethodDeclarationInfo_v2) map[string][]string {
+	result := make(map[string][]string)
+	fmt.Printf("开始对所有的方法进行分组, 总共有%d个方法\n", len(methods))
+	for _, method := range methods {
+		if method == nil {
+			continue
+		}
+		struct_type := ""
+		receiver := method.Receiver
+		if receiver.TypeIdentifier == "" {
+			// 如果接收器类型为空，归类到"unknown"
+			struct_type = "unknown"
+		}
+		// if []rune()[0] == []rune("*")[0] { // 太丑了这个
+		if strings.HasPrefix(receiver.TypeIdentifier, "*") {
+			struct_type = string(receiver.TypeIdentifier[1:]) // 这个大多数是没有问题的, 但是还是有健壮性问题
+			// runes := []rune(receiver.TypeIdentifier)
+			// struct_type = string(runes[1:])
+		}
+
+		// 将方法添加到对应接收器类型的列表中
+		result[struct_type] = append(result[struct_type], (*method).Signature)
+	}
+	fmt.Println("已经装配完成, 每个结构的方法个数如下: ")
+	for key, value := range result {
+		fmt.Printf("类型: %s, 方法个数: %d\n", key, len(value))
+	}
 	return result
 }
 
@@ -91,8 +133,8 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 
 	// 创建空的结构体信息
 	methodInfo := &MethodDeclarationInfo_v2{
-		ParameterList: make([]FieldDeclarationInfo, 0),
-		ResultList:    make([]FieldDeclarationInfo, 0),
+		ParameterList: make([]FieldDeclarationInfo_v2, 0),
+		ResultList:    make([]FieldDeclarationInfo_v2, 0),
 	}
 
 	// 提取函数名称
@@ -102,10 +144,10 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 		return nil, fmt.Errorf("结构体名称异常, 期望1个, 实际发现%d个", len(methodNameNodes))
 	}
 	methodInfo.Identifier = methodNameNodes[0].Utf8Text(sourceCode)
-	fmt.Println("当前正在处理的函数是: ", methodInfo.Identifier)
+	// fmt.Println("当前正在处理的函数是: ", methodInfo.Identifier)
 
 	// 提取函数签名
-	fmt.Println("正在提取函数签名")
+	// fmt.Println("正在提取函数签名")
 	methodall := "method.all"
 	methodbody := "method.body"
 	methodallNodes := qm.NodesForCaptureIndex(uint(name2queryindex[methodall]))
@@ -131,14 +173,14 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 	receivertype := "receiver.type"
 	receiverNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex[receivername]))
 	receiverTypeNodes := qm.NodesForCaptureIndex(uint(name2queryindex[receivertype]))
-	var reciever FieldDeclarationInfo
+	var reciever FieldDeclarationInfo_v2
 	if len(receiverNameNodes) != 1 {
 		fmt.Printf("receiver未写接收者变量名, len(receiverNameNodes) = %d\n",
 			len(receiverNameNodes))
 		// 未写变量名不是致命错误。
 		// log.Fatalf("receiver未写接收者变量名, len(receiverNameNodes) = %d",
 		// 	len(receiverNameNodes))
-		reciever = FieldDeclarationInfo{ // 有空也可以补充一个receiver_declaration的内容作为结构体的Text内容。
+		reciever = FieldDeclarationInfo_v2{ // 有空也可以补充一个receiver_declaration的内容作为结构体的Text内容。
 			// FieldIdentifier: receiverNameNodes[0].Utf8Text(sourceCode),
 			TypeIdentifier: receiverTypeNodes[0].Utf8Text(sourceCode),
 		}
@@ -147,12 +189,12 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 			len(receiverTypeNodes))
 		log.Fatalf("receiver未写接收者类型名, len(receiverNameNodes) = %d\n",
 			len(receiverTypeNodes))
-		reciever = FieldDeclarationInfo{ // 有空也可以补充一个receiver_declaration的内容作为结构体的Text内容。
+		reciever = FieldDeclarationInfo_v2{ // 有空也可以补充一个receiver_declaration的内容作为结构体的Text内容。
 			FieldIdentifier: receiverNameNodes[0].Utf8Text(sourceCode),
 			// TypeIdentifier:  receiverTypeNodes[0].Utf8Text(sourceCode),
 		}
 	} else {
-		reciever = FieldDeclarationInfo{ // 有空也可以补充一个receiver_declaration的内容作为结构体的Text内容。
+		reciever = FieldDeclarationInfo_v2{ // 有空也可以补充一个receiver_declaration的内容作为结构体的Text内容。
 			FieldIdentifier: receiverNameNodes[0].Utf8Text(sourceCode),
 			TypeIdentifier:  receiverTypeNodes[0].Utf8Text(sourceCode),
 		}
@@ -212,7 +254,7 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 }
 
 // processFieldDeclarations 处理所有字段声明
-func processMethodFieldDeclarations(FieldDeclarationInfoList *[]FieldDeclarationInfo,
+func processMethodFieldDeclarations(FieldDeclarationInfoList *[]FieldDeclarationInfo_v2,
 	capturesInqm []tree_sitter.QueryCapture,
 	queryNames []string,
 	decIndex []int,
@@ -264,7 +306,7 @@ func parseMethodFieldInfo(
 	queryNames []string,
 	idxStart int,
 	idxEnd int,
-	sourceCode []byte) (FieldDeclarationInfo, []string, error) {
+	sourceCode []byte) (FieldDeclarationInfo_v2, []string, error) {
 
 	var fieldTypePackage string
 	var fieldType string
@@ -295,7 +337,7 @@ func parseMethodFieldInfo(
 		}
 	}
 
-	return FieldDeclarationInfo{
+	return FieldDeclarationInfo_v2{
 		PackageIdentifier: fieldTypePackage,
 		TypeIdentifier:    fieldType,
 	}, fieldIdentifiers, nil

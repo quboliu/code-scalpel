@@ -247,3 +247,24 @@ func (a *GoCodeScalpel) GetNodesByType(nodeType string) []*tree_sitter.Node {
 func (a *GoCodeScalpel) BuildStructWithMethod(typeInfo *TypeDeclarationInfo, methodsByReceiver map[string][]MethodDeclarationInfo) {
 	typeInfo.SetMethods(methodsByReceiver[typeInfo.TypeIdentifier])
 }
+
+// TODO: 继续实现, 把这个功能放到这里，目前来说是最合理的。
+//
+//	func (a *GoCodeScalpel) BuildStructWithMethod_v2(structInfo *StructDeclarationInfo_v2, methodsByReceiver *map[string][]MethodDeclarationInfo_v2) {
+//		// fmt.Println("已经接收methodsByReceiver, 每个结构的方法个数如下: ")
+//		// for key, value := range *methodsByReceiver {
+//		// 	fmt.Printf("类型: %s, 方法个数: %d\n", key, len(value))
+//		// }
+//		// 这个mapper传到这边也都还是有值的啊。
+//		fmt.Println("莫非罪魁祸首是它, len((*methodsByReceiver)[structInfo.TypeIdentifier])", len((*methodsByReceiver)[structInfo.TypeIdentifier]))
+//		structInfo.SetMethods_v3((*methodsByReceiver)[structInfo.TypeIdentifier])
+//	}
+func (a *GoCodeScalpel) BuildStructWithMethod_v3(structInfo *StructDeclarationInfo_v2, methodsByReceiver *map[string][]string) {
+	// fmt.Println("已经接收methodsByReceiver, 每个结构的方法个数如下: ")
+	// for key, value := range *methodsByReceiver {
+	// 	fmt.Printf("类型: %s, 方法个数: %d\n", key, len(value))
+	// }
+	// 这个mapper传到这边也都还是有值的啊。
+	fmt.Println("莫非罪魁祸首是它, len((*methodsByReceiver)[structInfo.TypeIdentifier])", len((*methodsByReceiver)[structInfo.TypeIdentifier]))
+	structInfo.SetMethods_v3((*methodsByReceiver)[structInfo.TypeIdentifier])
+}

@@ -10,11 +10,11 @@ import (
 )
 
 type FunctionDeclarationInfo_v2 struct {
-	Signature     string                 `json:"signature" csv:"signature" yaml:"signature"`                // 函数的完整签名
-	Identifier    string                 `json:"identifier" csv:"identifier" yaml:"identifier"`             // 函数名
-	ParameterList []FieldDeclarationInfo `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"` // 参数列表
-	ResultList    []FieldDeclarationInfo `json:"return_list" csv:"return_list" yaml:"return_list"`          // 返回值列表
-	// Receiver      FieldDeclarationInfo   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 方法的接受者的标识符和类型。
+	Signature     string                    `json:"signature" csv:"signature" yaml:"signature"`                // 函数的完整签名
+	Identifier    string                    `json:"identifier" csv:"identifier" yaml:"identifier"`             // 函数名
+	ParameterList []FieldDeclarationInfo_v2 `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"` // 参数列表
+	ResultList    []FieldDeclarationInfo_v2 `json:"return_list" csv:"return_list" yaml:"return_list"`          // 返回值列表
+	// Receiver      FieldDeclarationInfo_v2   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 方法的接受者的标识符和类型。
 }
 
 func ExtractFunctionDeclarationInfo_v2(
@@ -70,8 +70,8 @@ func functionmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sour
 
 	// 创建空的结构体信息
 	functionInfo := &FunctionDeclarationInfo_v2{
-		ParameterList: make([]FieldDeclarationInfo, 0),
-		ResultList:    make([]FieldDeclarationInfo, 0),
+		ParameterList: make([]FieldDeclarationInfo_v2, 0),
+		ResultList:    make([]FieldDeclarationInfo_v2, 0),
 	}
 
 	// 提取函数名称
@@ -158,7 +158,7 @@ func functionmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sour
 }
 
 // processFieldDeclarations 处理所有字段声明
-func processFunctionFieldDeclarations(FieldDeclarationInfoList *[]FieldDeclarationInfo,
+func processFunctionFieldDeclarations(FieldDeclarationInfoList *[]FieldDeclarationInfo_v2,
 	capturesInqm []tree_sitter.QueryCapture,
 	queryNames []string,
 	decIndex []int,
@@ -210,7 +210,7 @@ func parseFunctionFieldInfo(
 	queryNames []string,
 	idxStart int,
 	idxEnd int,
-	sourceCode []byte) (FieldDeclarationInfo, []string, error) {
+	sourceCode []byte) (FieldDeclarationInfo_v2, []string, error) {
 
 	var fieldTypePackage string
 	var fieldType string
@@ -241,7 +241,7 @@ func parseFunctionFieldInfo(
 		}
 	}
 
-	return FieldDeclarationInfo{
+	return FieldDeclarationInfo_v2{
 		PackageIdentifier: fieldTypePackage,
 		TypeIdentifier:    fieldType,
 	}, fieldIdentifiers, nil

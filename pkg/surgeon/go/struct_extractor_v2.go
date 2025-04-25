@@ -19,15 +19,25 @@ type FieldDeclarationInfo_v2 struct {
 	TypeIdentifier    string `json:"type_identifier"`
 }
 type StructDeclarationInfo_v2 struct {
-	TypeIdentifier           string                  `json:"type_identifier"`
-	FieldDeclarationInfoList []FieldDeclarationInfo  `json:"field_info_list"`
-	MethodInfoList           []MethodDeclarationInfo `json:"method_info_list"`
+	TypeIdentifier           string                    `json:"type_identifier"`
+	FieldDeclarationInfoList []FieldDeclarationInfo_v2 `json:"field_info_list"`
+	MethodInfoList           []string                  `json:"method_info_list"` // TODO: 靠, 根源在这儿。
 }
 
 // 提供一个包内函数，用于设置MethodInfoList, 参数就很简单的接受一个[]MethodDeclarationInfo就行。
 // SetMethods 设置类型声明的方法列表
 // 有v2也可以正好说明有同名变量。没什么好说的。
-func (t *TypeDeclarationInfo) SetMethods_v2(methods []MethodDeclarationInfo) {
+//
+//	func (t *StructDeclarationInfo_v2) SetMethods_v2(methods []MethodDeclarationInfo_v2) {
+//		// 一传到这里面就是空, 太奇怪了。
+//		fmt.Printf("正在为类型%v设置方法集\n", t.TypeIdentifier)
+//		fmt.Printf("类型%v有%d个方法\n", t.TypeIdentifier, len(methods))
+//		t.MethodInfoList = methods
+//	}
+func (t *StructDeclarationInfo_v2) SetMethods_v3(methods []string) {
+	// 一传到这里面就是空, 太奇怪了。
+	fmt.Printf("正在为类型%v设置方法集\n", t.TypeIdentifier)
+	fmt.Printf("类型%v有%d个方法\n", t.TypeIdentifier, len(methods))
 	t.MethodInfoList = methods
 }
 
@@ -69,26 +79,26 @@ func ExtractStructDeclarationInfo(
 		// fmt.Println("pattern_index: ", pattern_index)
 		// // 首先要明确, captureName是我们在query中用@符号标注起来的部分。
 		// // 下面这个i是当前match中的capture的索引, 每一个capture表示一个captureName的结果,一个captureName有多个captre与之对应。
-		capturesInqm := qm.Captures
-		for i, capture := range capturesInqm {
-			// 这个index,就表示当前这个capture是对应于哪个captureName, 一个capture对应一个节点。
-			// 那么这个逻辑就理的很清晰了。
-			index, node := capture.Index, capture.Node // 一个capture就这俩属性。
-			capName := "unknown"
-			if int(index) < len(captureNames) {
-				capName = captureNames[index] // 也就是说capture.Index是和query里面的是对应的。
-			}
-			// 下面就是字段映射环节。
-			// 由于它这个匹配的逻辑的问题, captureNames中有的字段, 在实际的Captures中不一定存在。
-			fmt.Printf(
-				"  Capture %d (Name: @%s, Index: %d, Kind: %s): %s\n",
-				i,                                       // 捕获在当前 Match 列表中的序号
-				capName,                                 // 捕获的名称 (来自查询)
-				capture.Index,                           // 捕获在查询定义中的全局索引
-				node.Kind(),                             // 节点类型
-				node.Utf8Text(gocodeScalpel.SourceCode), // 节点内容
-			)
-		}
+		// capturesInqm := qm.Captures
+		// for i, capture := range capturesInqm {
+		// 	// 这个index,就表示当前这个capture是对应于哪个captureName, 一个capture对应一个节点。
+		// 	// 那么这个逻辑就理的很清晰了。
+		// 	index, node := capture.Index, capture.Node // 一个capture就这俩属性。
+		// 	capName := "unknown"
+		// 	if int(index) < len(captureNames) {
+		// 		capName = captureNames[index] // 也就是说capture.Index是和query里面的是对应的。
+		// 	}
+		// 	// 下面就是字段映射环节。
+		// 	// 由于它这个匹配的逻辑的问题, captureNames中有的字段, 在实际的Captures中不一定存在。
+		// 	fmt.Printf(
+		// 		"  Capture %d (Name: @%s, Index: %d, Kind: %s): %s\n",
+		// 		i,                                       // 捕获在当前 Match 列表中的序号
+		// 		capName,                                 // 捕获的名称 (来自查询)
+		// 		capture.Index,                           // 捕获在查询定义中的全局索引
+		// 		node.Kind(),                             // 节点类型
+		// 		node.Utf8Text(gocodeScalpel.SourceCode), // 节点内容
+		// 	)
+		// }
 		qm = qms.Next() // 这个Next我没有测试过, 但是我估计是类似一个迭代器一样，只能走一遍。
 	}
 
@@ -129,9 +139,10 @@ func structmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 	}
 
 	// 先创建一个空的结构体信息
+	// TODO: 这个v2的管理方式是真的乱，后面不允许这个搞了。
 	structInfo := &StructDeclarationInfo_v2{
-		FieldDeclarationInfoList: []FieldDeclarationInfo{},
-		MethodInfoList:           []MethodDeclarationInfo{}, // String那种简单类型声明即使初始化。
+		FieldDeclarationInfoList: []FieldDeclarationInfo_v2{},
+		MethodInfoList:           []string{}, // String那种简单类型声明即使初始化。
 	}
 
 	// 首先提取结构体的名称，这个是唯一的
@@ -182,7 +193,7 @@ func structmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 			}
 		}
 		// field_info_list := []FieldDeclarationInfo{}
-		field_info := FieldDeclarationInfo{
+		field_info := FieldDeclarationInfo_v2{
 			Text:              fieldDec.Utf8Text(sourceCode),
 			PackageIdentifier: field_type_package,
 			TypeIdentifier:    field_type,
@@ -223,8 +234,8 @@ func structmatch2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, source
 
 	// 创建空的结构体信息
 	structInfo := &StructDeclarationInfo_v2{
-		FieldDeclarationInfoList: make([]FieldDeclarationInfo, 0),
-		MethodInfoList:           make([]MethodDeclarationInfo, 0),
+		FieldDeclarationInfoList: make([]FieldDeclarationInfo_v2, 0),
+		MethodInfoList:           make([]string, 0),
 	}
 
 	// 提取结构体名称
@@ -256,7 +267,7 @@ func structmatch2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, source
 }
 
 // processFieldDeclarations 处理所有字段声明
-func processStructFieldDeclarations(FieldDeclarationInfoList *[]FieldDeclarationInfo,
+func processStructFieldDeclarations(FieldDeclarationInfoList *[]FieldDeclarationInfo_v2,
 	capturesInqm []tree_sitter.QueryCapture,
 	queryNames []string,
 	decIndex []int,
@@ -307,7 +318,7 @@ func parseStructFieldInfo(
 	queryNames []string,
 	idxStart int,
 	idxEnd int,
-	sourceCode []byte) (FieldDeclarationInfo, []string, error) {
+	sourceCode []byte) (FieldDeclarationInfo_v2, []string, error) {
 
 	var fieldTypePackage string
 	var fieldType string
@@ -331,7 +342,7 @@ func parseStructFieldInfo(
 		}
 	}
 
-	return FieldDeclarationInfo{
+	return FieldDeclarationInfo_v2{
 		PackageIdentifier: fieldTypePackage,
 		TypeIdentifier:    fieldType,
 	}, fieldIdentifiers, nil
