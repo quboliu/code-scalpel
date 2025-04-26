@@ -1,0 +1,2 @@
+go run main.go -struct -function -method /Users/quboliu/JieziSpace/code-scalpel/testdata/call_test.go
+go run main.go -struct -function -method /Users/quboliu/JieziSpace/code-scalpel/testdata/hash_join_v2.go

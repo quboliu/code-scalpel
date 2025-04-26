@@ -15,7 +15,7 @@ const query_version string = "function_call_v0"
 
 // const target_path = "/Users/quboliu/JieziSpace/code-scalpel/testdata/hash_join_v2.go"
 
-const target_path = "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/test_call.go"
+const target_path = "/Users/quboliu/JieziSpace/code-scalpel/testdata/call_test.go"
 
 func queryFunctionCalls() {
 	Parser := tree_sitter.NewParser()

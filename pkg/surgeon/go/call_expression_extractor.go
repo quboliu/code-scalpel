@@ -16,11 +16,13 @@ import (
 
 // TODO: Go语言中，定义一个类型，当有别的非内置类型的时候，成员变量到底是用指针类型好，还是普通的类型呢。
 type CallExpressionInfo struct {
-	Text          string            `json:"text"`           // @call.expression
-	MethodName    string            `json:"method_name"`    // @call.method_name
-	Arguments     string            `json:"arguments"`      // @call.arguments, 我靠，这个语法这么严谨，连个空格都不能有。
-	StartPosition tree_sitter.Point `json:"start_position"` // 函数的起始位置
-	Caller        *tree_sitter.Node `json:"caller"`         // 调用者的节点
+	Text          string            `json:"text" yaml:"text"`                     // @call.expression
+	MethodName    string            `json:"method_name" yaml:"method_name"`       // @call.method_name
+	Arguments     string            `json:"arguments" yaml:"arguments"`           // @call.arguments, 我靠，这个语法这么严谨，连个空格都不能有。
+	StartPosition tree_sitter.Point `json:"start_position" yaml:"start_position"` // 函数的起始位置
+	// 这个Caller到底该怎么存储呢。
+	Caller           *tree_sitter.Node `json:"-" yaml:"-"` // 调用者的节点, 就不导出为json和yaml了。
+	CallerIdentifier string            `json:"caller_identifier" yaml:"caller_identifier"`
 }
 
 // 这个方法会不会有随着函数调用完成p被释放的问题？
@@ -32,9 +34,16 @@ func GetCaller(callee *tree_sitter.Node) (*tree_sitter.Node, error) {
 	// 这儿的error没用到, 主要是我不知道获取爹的时候会得到哪些错误。
 	p := callee.Parent()
 	if p != nil {
-		for p != nil && p.Kind() != "call_expression" {
+		for p != nil && (p.Kind() != "function_declaration" && p.Kind() != "method_declaration") {
+			fmt.Println("看看p是什么:", p.Kind())
 			p = p.Parent()
 		}
+	}
+	// fmt.Println("看看p是什么:", p.Kind())
+	// gopersist.WriteToJSONFile(&p, filepath.Join("./", "p.json"), "", 0)
+	// TODO: 这个地方, 我觉得应该是要判断一下, 这个p是不是nil, 如果是nil的话, 就返回一个错误。
+	if p == nil {
+		return p, errors.New("something went wrong")
 	}
 	return p, nil
 }
@@ -91,17 +100,39 @@ func callmatch2info(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode 
 
 	// 提取函数名称
 	ExpressionNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.expression"]))
-	MethodNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.method_name"]))
+	MethodNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.function_name"]))
 	ArgumentsNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.arguments"]))
+	RecieverNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.receiver"]))
 
-	if len(ExpressionNodes) != 1 || len(MethodNameNodes) != 1 || len(ArgumentsNodes) != 1 {
+	// 参数列表可能是没有的, 这个是正确的。
+	if len(ExpressionNodes) != 1 || len(MethodNameNodes) != 1 {
 		return nil, fmt.Errorf("结构体名称异常, 期望1个, 实际发现ExpressionNodes %d个 MethodNameNodes %d个 ArgumentsNodes %d 个",
 			len(ExpressionNodes), len(MethodNameNodes), len(ArgumentsNodes))
 	}
 	CallInfo.Text = ExpressionNodes[0].Utf8Text(sourceCode)
 	CallInfo.MethodName = MethodNameNodes[0].Utf8Text(sourceCode)
+
+	if len(RecieverNodes) != 0 {
+		CallInfo.MethodName = RecieverNodes[0].Utf8Text(sourceCode) + "." + CallInfo.MethodName
+	}
 	CallInfo.Arguments = ArgumentsNodes[0].Utf8Text(sourceCode)
 	CallInfo.StartPosition = ExpressionNodes[0].StartPosition()
+	// TODO: 下面这行代码不够健壮, 有问题出来了。
 	CallInfo.Caller, _ = GetCaller(&ExpressionNodes[0])
+	// TODO: 看清楚了, 这个是FiledName, 不是NodeKind, 不要用错了, 这个方法好啊, 是个好方法。
+	var IdentChildNode *tree_sitter.Node
+	if CallInfo.Caller != nil {
+		IdentChildNode = CallInfo.Caller.ChildByFieldName("name")
+	}
+	if IdentChildNode == nil {
+		return nil, fmt.Errorf("没有找到identifier")
+	} else {
+		CallInfo.CallerIdentifier = IdentChildNode.Utf8Text(sourceCode)
+	}
 	return CallInfo, nil
 }
+
+// TODO: 写一个函数, 给出调用三元组, 然后把结果写到csv文件中去。
+// 还可以再写一个模块, 就是绘制三元组的图关系, 可以简单一点, 没有关系的,  这个活儿让AI去做。
+
+// Language, SourceCode, Node。有这三个东西, 把那个函数再封装一下, 模块化一下。

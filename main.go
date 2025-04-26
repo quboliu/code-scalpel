@@ -15,8 +15,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	printer "scalpel/pkg/artist"
 	gopersist "scalpel/pkg/persist/go"
-	printer "scalpel/pkg/printer"
 	goscalpel "scalpel/pkg/surgeon/go"
 	"strings"
 	"sync"
@@ -208,112 +208,6 @@ func main() {
 		}()
 	} // function是没有必要, 因为function不和struct绑定。
 
-	// 旧版本的testMethod
-	// if *flags["testMethod"] || noFlagsSet {
-	// 	wg.Add(1)
-	// 	slog.Debug("启动method_declaration提取协程")
-	// 	go func() {
-	// 		defer wg.Done()
-	// 		slog.Info("开始测试method_declaration提取")
-	// 		fmt.Println("\n === 开始测试method_declaration提取 === ")
-	// 		methodDeclarationNodes := goSurgeon.GetNodesByType("method_declaration")
-	// 		slog.Debug("获取method_declaration节点", "count", len(methodDeclarationNodes))
-	// 		if len(methodDeclarationNodes) > 0 {
-	// 			var method_declaration_info_list []*goscalpel.MethodDeclarationInfo
-	// 			for i := 0; i < len(methodDeclarationNodes); i++ {
-	// 				slog.Debug("提取方法信息", "index", i)
-	// 				method_declaration_info := goscalpel.ExtractMethodDeclarationInfo(goSurgeon, methodDeclarationNodes[i])
-	// 				method_declaration_info_list = append(method_declaration_info_list, method_declaration_info)
-	// 			}
-	// 			method_declaration_info_mapper := goscalpel.GroupMethodsByReceiver(method_declaration_info_list)
-	// 			slog.Debug("方法按接收器分组完成", "receiverCount", len(method_declaration_info_mapper))
-
-	// 			gopersist.WriteToJSONFile(method_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "methods.json"), "", 0)
-	// 			gopersist.WriteToJSONFile(method_declaration_info_mapper, filepath.Join(goSurgeon.OutputDir, "methods_grouped.json"), "", 0)
-	// 			gopersist.WriteToYAMLFile(method_declaration_info_mapper, filepath.Join(goSurgeon.OutputDir, "methods_grouped.yaml"), 2, 0)
-	// 			slog.Debug("方法信息已写入文件", "jsonPath", "methods.json", "groupedPath", filepath.Join(goSurgeon.OutputDir, "methods_grouped.csv"))
-
-	// 			methodsChan <- method_declaration_info_mapper
-	// 			slog.Info("method_declaration提取完成", "nodeCount", len(methodDeclarationNodes), "methodCount", len(method_declaration_info_list))
-	// 		} else {
-	// 			slog.Warn("未找到method_declaration节点")
-	// 			fmt.Println("未找到method_declaration节点")
-	// 			methodsChan <- map[string][]goscalpel.MethodDeclarationInfo{}
-	// 			slog.Debug("发送空方法映射")
-	// 		}
-	// 	}()
-	// } else {
-	// 	// 如果不执行testMethod, 发送空切片
-	// 	methodsChan <- map[string][]goscalpel.MethodDeclarationInfo{}
-	// 	slog.Debug("跳过method_declaration提取，发送空方法映射")
-	// }
-
-	// 旧版本的testType
-	// if *flags["testType"] || noFlagsSet {
-	// 	wg.Add(1)
-	// 	slog.Debug("启动type_declaration提取协程")
-	// 	go func() {
-	// 		defer wg.Done()
-	// 		slog.Info("开始测试type_declaration提取")
-	// 		fmt.Println("\n === 开始测试type_declaration提取 === ")
-	// 		typeDeclarationNodes := goSurgeon.GetNodesByType("type_declaration")
-	// 		slog.Debug("获取type_declaration节点", "count", len(typeDeclarationNodes))
-	// 		if len(typeDeclarationNodes) > 0 {
-	// 			fmt.Printf("共找到 %d 个type_declaration节点\n", len(typeDeclarationNodes))
-	// 			var type_declaration_info_list []goscalpel.TypeDeclarationInfo
-
-	// 			slog.Debug("等待方法信息...")
-
-	// 			var method_declaration_info_mapper map[string][]goscalpel.MethodDeclarationInfo
-	// 			select {
-	// 			case method_declaration_info_mapper = <-methodsChan:
-	// 				slog.Debug("消费方法信息通道")
-	// 			case <-methodsCtx.Done():
-	// 				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
-	// 			default:
-	// 				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
-	// 			}
-	// 			slog.Debug("接收到方法信息", "receiverCount", len(method_declaration_info_mapper))
-
-	// 			for i, node := range typeDeclarationNodes {
-	// 				slog.Debug("提取类型信息", "index", i)
-	// 				type_declaration_info := goscalpel.ExtractTypeDeclarationInfo(goSurgeon, node)
-	// 				goSurgeon.BuildStructWithMethod(&type_declaration_info, method_declaration_info_mapper)
-	// 				slog.Debug("关联方法到类型", "typeIdentifier", type_declaration_info.TypeIdentifier, "methodCount", len(type_declaration_info.MethodInfoList))
-	// 				type_declaration_info_list = append(type_declaration_info_list, type_declaration_info)
-	// 			}
-
-	// 			gopersist.WriteToJSONFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
-	// 			gopersist.WriteToYAMLFile(type_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
-	// 			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
-	// 			slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
-	// 		} else {
-	// 			slog.Warn("未找到type_declaration节点")
-	// 			fmt.Println("未找到type_declaration节点")
-	// 			// 消费通道中的消息，避免阻塞
-	// 			select {
-	// 			case <-methodsChan:
-	// 				slog.Debug("消费方法信息通道")
-	// 			case <-methodsCtx.Done():
-	// 				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
-	// 			default:
-	// 				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
-	// 			}
-	// 		}
-	// 	}()
-	// } else {
-	// 	go func() {
-	// 		select {
-	// 		case <-methodsChan:
-	// 			slog.Debug("跳过type_declaration提取, 消费方法信息通道")
-	// 		case <-methodsCtx.Done():
-	// 			slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
-	// 		default:
-	// 			slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
-	// 		}
-	// 	}()
-	// }
-
 	// 新版本的testMethod
 	if *flags["testMethod"] || noFlagsSet {
 		wg.Add(1)
@@ -416,12 +310,6 @@ func main() {
 			default:
 				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
 			}
-			// fmt.Println("接收到所有的方法信息, 总共: ", len(method_declaration_info_mapper))
-			// slog.Debug("接收到方法信息", "receiverCount", len(method_declaration_info_mapper))
-			// fmt.Println("已经接收method_declaration_info_mapper, 每个结构的方法个数如下: ")
-			// for key, value := range method_declaration_info_mapper {
-			// 	fmt.Printf("类型: %s, 方法个数: %d\n", key, len(value))
-			// }
 
 			for _, structInfo := range structInfos {
 				// slog.Debug("为该类型提取方法信息", "index", i)
@@ -448,5 +336,34 @@ func main() {
 	}
 	slog.Debug("等待所有协程完成")
 	wg.Wait()
+	fmt.Println("提取所有的函数调用。")
+	{
+		slog.Info("开始测试call expression(函数调用)的提取。")
+
+		// 从这儿开始
+		toml_path := "/Users/quboliu/JieziSpace/code-scalpel/query/go/call_expression.toml"
+		query_version := "function_call_v0"
+
+		tomlFilePath := toml_path
+		tomlBytes, err := os.ReadFile(tomlFilePath)
+
+		if err != nil {
+			log.Fatal("Error reading TOML file '%s': %v", tomlFilePath, err)
+		}
+
+		var queries map[string]string
+		if terr := toml.Unmarshal(tomlBytes, &queries); terr != nil {
+			log.Fatalf("Error unmarshalling TOML data from '%s': %v", tomlFilePath, err)
+		}
+		queryString := queries[query_version]
+		// TODO: 到这里结束，很明显封装成一个函数, 等后面重构的时候再说吧，现在先把功能写出来。
+
+		callInfos, err := goscalpel.ExtractCallExpressionInfoInfo(queryString, goSurgeon)
+
+		gopersist.WriteToJSONFile(callInfos, filepath.Join(goSurgeon.OutputDir, "calls.json"), "", 0)
+		gopersist.WriteToYAMLFile(callInfos, filepath.Join(goSurgeon.OutputDir, "calls.yaml"), 2, 0)
+
+		slog.Info("call expression的结果信息已写入文件中。", "Path", goSurgeon.OutputDir)
+	}
 	slog.Info("程序执行完成", "status", "success")
 }
