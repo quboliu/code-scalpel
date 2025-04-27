@@ -244,9 +244,9 @@ func (a *GoCodeScalpel) GetNodesByType(nodeType string) []*tree_sitter.Node {
 }
 
 // TODO: 继续实现, 把这个功能放到这里，目前来说是最合理的。
-func (a *GoCodeScalpel) BuildStructWithMethod(typeInfo *TypeDeclarationInfo, methodsByReceiver map[string][]MethodDeclarationInfo) {
-	typeInfo.SetMethods(methodsByReceiver[typeInfo.TypeIdentifier])
-}
+// func (a *GoCodeScalpel) BuildStructWithMethod(typeInfo *TypeDeclarationInfo_v2, methodsByReceiver map[string][]MethodDeclarationInfo) {
+// 	typeInfo.SetMethods(methodsByReceiver[typeInfo.TypeIdentifier])
+// }
 
 // TODO: 继续实现, 把这个功能放到这里，目前来说是最合理的。
 //

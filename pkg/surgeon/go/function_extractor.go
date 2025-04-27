@@ -14,7 +14,7 @@ type FunctionDeclarationInfo_v2 struct {
 	Identifier    string                    `json:"identifier" csv:"identifier" yaml:"identifier"`             // 函数名
 	ParameterList []FieldDeclarationInfo_v2 `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"` // 参数列表
 	ResultList    []FieldDeclarationInfo_v2 `json:"return_list" csv:"return_list" yaml:"return_list"`          // 返回值列表
-	// Receiver      FieldDeclarationInfo_v2   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 方法的接受者的标识符和类型。
+	// Receiver      FieldDeclarationInfo_v2   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 函数的接受者的标识符和类型。
 }
 
 func ExtractFunctionDeclarationInfo_v2(

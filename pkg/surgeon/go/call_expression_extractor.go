@@ -123,11 +123,15 @@ func callmatch2info(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode 
 	var IdentChildNode *tree_sitter.Node
 	if CallInfo.Caller != nil {
 		IdentChildNode = CallInfo.Caller.ChildByFieldName("name")
-	}
-	if IdentChildNode == nil {
-		return nil, fmt.Errorf("没有找到identifier")
+		if IdentChildNode == nil {
+			fmt.Println("处理这条调用的时候出问题了，", CallInfo.Text)
+			fmt.Println("Node的Setup是: ", CallInfo.Caller.ToSexp())
+			return nil, fmt.Errorf("没有找到identifier")
+		} else {
+			CallInfo.CallerIdentifier = IdentChildNode.Utf8Text(sourceCode)
+		}
 	} else {
-		CallInfo.CallerIdentifier = IdentChildNode.Utf8Text(sourceCode)
+		CallInfo.CallerIdentifier = "sourceFile"
 	}
 	return CallInfo, nil
 }

@@ -26,3 +26,11 @@
 用go并发以及并行的实现广度优先。不对不对，这个其实是一个并发的队列，其实一个简单的并发的队列。我靠，手写并发队列,这是一个考点。
 15. [ ] d2lang是无论如何都要接入进来的，美观程度，功能性目前在我看来都是一流的。
 16. [ ] 这个项目的最终呈现结果之一，应该是一个markdown的报告, 就是一个图+文并茂的markdown文档, 代码底层有tree_sitter, 绘图有d2lang, 三元组, json等等。
+17. [ ] 在处理调用的时候，对于这种调用 "var Canceled = errors.New("context canceled")", 目前只能拿到
+errors.New("context canceled"), 但是我觉得最好还是可以拿到"var Canceled = errors.New("context canceled")"这个整个statement。
+这个部分是作为p——三元组中的“谓语”中很有价值。
+18. [ ] 新增一个功能，就是全文扫描，提取所有的Comment, 然后翻译所有的Comment。
+翻译的结果有两个，一个是单独提取出来的Comment内容单独一个文件(中英对照), 一个是把Comment插入到原来的位置。
+在每一Comment节点的文本中的后面添加对应的翻译的中文的内容。然后重新生成新的源文件。
+19. [ ] 换句话说，既然翻译可以做，那么其实，对每条statement以及function这些的定义的注释也是可以加上的。
+这个也可以实现，实现逻辑和18是一致的。

@@ -181,33 +181,6 @@ func main() {
 	defer methodsCancel()
 	slog.Debug("创建方法信息通道")
 
-	if *flags["testFunction"] || noFlagsSet {
-		wg.Add(1)
-		slog.Debug("启动function_declaration提取协程")
-		go func() {
-			defer wg.Done()
-			slog.Info("开始测试function_declaration提取")
-			fmt.Println("\n === 开始测试function_declaration提取 === ")
-			functionDeclarationNodes := goSurgeon.GetNodesByType("function_declaration")
-			slog.Debug("获取method_declaration节点", "count", len(functionDeclarationNodes))
-			if len(functionDeclarationNodes) > 0 {
-				var function_declaration_info_list []*goscalpel.FunctionDeclarationInfo
-				for i := 0; i < len(functionDeclarationNodes); i++ {
-					slog.Debug("提取方法信息", "index", i)
-					function_declaration_info := goscalpel.ExtractFunctionDeclarationInfo(goSurgeon, functionDeclarationNodes[i])
-					function_declaration_info_list = append(function_declaration_info_list, function_declaration_info)
-				}
-				gopersist.WriteToJSONFile(function_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "functions.json"), "", 0)
-				gopersist.WriteToYAMLFile(function_declaration_info_list, filepath.Join(goSurgeon.OutputDir, "functions.yaml"), 2, 0)
-
-				slog.Info("method_declaration提取完成", "nodeCount", len(functionDeclarationNodes), "methodCount", len(function_declaration_info_list))
-			} else {
-				slog.Warn("未找到method_declaration节点")
-				fmt.Println("未找到method_declaration节点")
-			}
-		}()
-	} // function是没有必要, 因为function不和struct绑定。
-
 	// 新版本的testMethod
 	if *flags["testMethod"] || noFlagsSet {
 		wg.Add(1)
@@ -358,7 +331,7 @@ func main() {
 		queryString := queries[query_version]
 		// TODO: 到这里结束，很明显封装成一个函数, 等后面重构的时候再说吧，现在先把功能写出来。
 
-		callInfos, err := goscalpel.ExtractCallExpressionInfoInfo(queryString, goSurgeon)
+		callInfos, _ := goscalpel.ExtractCallExpressionInfoInfo(queryString, goSurgeon)
 
 		gopersist.WriteToJSONFile(callInfos, filepath.Join(goSurgeon.OutputDir, "calls.json"), "", 0)
 		gopersist.WriteToYAMLFile(callInfos, filepath.Join(goSurgeon.OutputDir, "calls.yaml"), 2, 0)

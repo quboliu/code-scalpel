@@ -11,8 +11,8 @@ import (
 )
 
 type MethodDeclarationInfo_v2 struct {
-	Signature     string                    `json:"signature" csv:"signature" yaml:"signature"`                // 函数的完整签名
-	Identifier    string                    `json:"identifier" csv:"identifier" yaml:"identifier"`             // 函数名
+	Signature     string                    `json:"signature" csv:"signature" yaml:"signature"`                // 方法的完整签名
+	Identifier    string                    `json:"identifier" csv:"identifier" yaml:"identifier"`             // 方法名
 	ParameterList []FieldDeclarationInfo_v2 `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"` // 参数列表
 	ResultList    []FieldDeclarationInfo_v2 `json:"return_list" csv:"return_list" yaml:"return_list"`          // 返回值列表
 	Receiver      FieldDeclarationInfo_v2   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 方法的接受者的标识符和类型。
@@ -52,7 +52,7 @@ func ExtractMethodDeclarationInfo_v2(
 	return ans, nil
 }
 
-// 这个是把完整的函数提取内容进行分组。
+// 这个是把完整的方法提取内容进行分组。
 func GroupMethodsByReceiver_v2(methods []*MethodDeclarationInfo_v2) map[string][]MethodDeclarationInfo_v2 {
 	result := make(map[string][]MethodDeclarationInfo_v2)
 	fmt.Printf("开始对所有的方法进行分组, 总共有%d个方法\n", len(methods))
@@ -83,7 +83,7 @@ func GroupMethodsByReceiver_v2(methods []*MethodDeclarationInfo_v2) map[string][
 	return result
 }
 
-// 这个只组织函数签名的提取。
+// 这个只组织方法签名的提取。
 func GroupMethodsByReceiver_v3(methods []*MethodDeclarationInfo_v2) map[string][]string {
 	result := make(map[string][]string)
 	fmt.Printf("开始对所有的方法进行分组, 总共有%d个方法\n", len(methods))
@@ -137,17 +137,17 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 		ResultList:    make([]FieldDeclarationInfo_v2, 0),
 	}
 
-	// 提取函数名称
+	// 提取方法名称
 	methodCaptureName := "method.name"
 	methodNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex[methodCaptureName]))
 	if len(methodNameNodes) != 1 {
 		return nil, fmt.Errorf("结构体名称异常, 期望1个, 实际发现%d个", len(methodNameNodes))
 	}
 	methodInfo.Identifier = methodNameNodes[0].Utf8Text(sourceCode)
-	// fmt.Println("当前正在处理的函数是: ", methodInfo.Identifier)
+	// fmt.Println("当前正在处理的方法是: ", methodInfo.Identifier)
 
-	// 提取函数签名
-	// fmt.Println("正在提取函数签名")
+	// 提取方法签名
+	// fmt.Println("正在提取方法签名")
 	methodall := "method.all"
 	methodbody := "method.body"
 	methodallNodes := qm.NodesForCaptureIndex(uint(name2queryindex[methodall]))
@@ -201,7 +201,7 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 	}
 	methodInfo.Receiver = reciever
 
-	// 提取函数参数列表, 也统一类似结构体一样处理吧。
+	// 提取方法参数列表, 也统一类似结构体一样处理吧。
 	param_decl := "param.decl"
 	paramDeclNodes := qm.NodesForCaptureIndex(uint(name2queryindex[param_decl]))
 	decIndex := name2captureindexes[param_decl]
@@ -212,7 +212,7 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 
 	// 这边有一个判0的逻辑应该
 	if len(decIndex) == 0 {
-		log.Println("该函数没有参数列表")
+		log.Println("该方法没有参数列表")
 	} else {
 		if err := processMethodFieldDeclarations(
 			&methodInfo.ParameterList,
@@ -235,7 +235,7 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 		return nil, fmt.Errorf("result字段数量不匹配, 索引%d个, 节点有%d个", len(decIndex), len(paramDeclNodes))
 	}
 	if len(decIndex) == 0 {
-		log.Println("该函数没有返回值列表")
+		log.Println("该方法没有返回值列表")
 	} else {
 		if err := processMethodFieldDeclarations(
 			&methodInfo.ResultList,
@@ -323,8 +323,8 @@ func parseMethodFieldInfo(
 			fieldType = capture.Node.Utf8Text(sourceCode)
 		case "field.type_package_name":
 			fieldTypePackage = capture.Node.Utf8Text(sourceCode)
-		// 上面三个是结构体解析的遗产, 后面可以精简一下, 这个函数共享出去?
-		// 下面两个是处理函数参数的, 在函数参数的处理中, 我们没有去处理包名。
+		// 上面三个是结构体解析的遗产, 后面可以精简一下, 这个方法共享出去?
+		// 下面两个是处理方法参数的, 在方法参数的处理中, 我们没有去处理包名。
 		case "param.name":
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
 		case "param.type":
