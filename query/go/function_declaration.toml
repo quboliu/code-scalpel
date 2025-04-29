@@ -36,19 +36,26 @@ function_v1 = """
       (comment)*
       ; Case 1: 显式 parameter_list，允许多个参数
       (parameter_list
-        (
+        [
+          (
+            (comment)*
+            (parameter_declaration ; 鼓掌, 独立解决了这个匹配问题。
+              name: ((identifier) ","?)* @result.name ; Capture ALL name identifiers
+              ; type: (_)@result.type             ; Capture the associated type
+              type: ((_) ","?)* @result.type
+            )@result.decl
+          ","?
           (comment)*
-          (parameter_declaration ; 鼓掌, 独立解决了这个匹配问题。
-            name: ((identifier) ","?)* @result.name ; Capture ALL name identifiers
-            type: (_)@result.type             ; Capture the associated type
-          )?@result.decl
-        ","?
-        (comment)*
-        )*
+          )
+        ]*
       )
 
       ; Case 2: 仅匹配不在 parameter_list 下的单个类型
       (type_identifier) @result.type @result.decl
+
+      ; Case 3: 没有parameter_list, *v 这种类型。
+      (pointer_type
+        (type_identifier) @result.type) @result.decl
       
     ]*
   )? @results ; 在s表达式树中, result这个字段本身确实不一定有。

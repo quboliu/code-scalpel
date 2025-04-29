@@ -62,6 +62,10 @@ method_v14 = """
 
       ; Case 2: 仅匹配不在 parameter_list 下的单个类型
       (type_identifier) @result.type @result.decl
+
+      ; Case 3: 没有parameter_list, *v 这种类型。
+      (pointer_type
+        (type_identifier) @result.type) @result.decl
       
     ]*
   )? @results ; 在s表达式树中, result这个字段本身确实不一定有。
