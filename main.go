@@ -189,9 +189,9 @@ func main() {
 			defer wg.Done()
 			slog.Info("开始测试method_declaration提取。")
 
-			toml_path := "/Users/quboliu/JieziSpace/code-scalpel/query/go/method_declaration.toml"
+			toml_path := "query/go/method_declaration.toml"
 			query_version := "method_v14"
-			// target_path := "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
+			// target_path := "experimental/test/testdata.go"
 
 			tomlFilePath := toml_path
 			tomlBytes, err := os.ReadFile(tomlFilePath)
@@ -224,9 +224,9 @@ func main() {
 			defer wg.Done()
 			slog.Info("开始测试method_declaration提取。")
 
-			toml_path := "/Users/quboliu/JieziSpace/code-scalpel/query/go/function_declaration.toml"
+			toml_path := "query/go/function_declaration.toml"
 			query_version := "function_v1"
-			// target_path := "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
+			// target_path := "experimental/test/testdata.go"
 
 			tomlFilePath := toml_path
 			tomlBytes, err := os.ReadFile(tomlFilePath)
@@ -255,9 +255,9 @@ func main() {
 			slog.Info("开始测试struct_declaration提取")
 
 			// TODO: 这三个变量后面可以考虑再优雅一点。
-			toml_path := "/Users/quboliu/JieziSpace/code-scalpel/query/go/struct_declaration.toml"
+			toml_path := "query/go/struct_declaration.toml"
 			query_version := "struct_v12"
-			// target_path := "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
+			// target_path := "experimental/test/testdata.go"
 
 			tomlFilePath := toml_path
 			tomlBytes, err := os.ReadFile(tomlFilePath)
@@ -314,7 +314,7 @@ func main() {
 		slog.Info("开始测试call expression(函数调用)的提取。")
 
 		// 从这儿开始
-		toml_path := "/Users/quboliu/JieziSpace/code-scalpel/query/go/call_expression.toml"
+		toml_path := "query/go/call_expression.toml"
 		query_version := "function_call_v0"
 
 		tomlFilePath := toml_path

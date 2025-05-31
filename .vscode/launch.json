@@ -12,7 +12,7 @@
             "program": "${workspaceFolder}/main.go",
             "args": [
                 "-struct",
-                "/Users/quboliu/JieziSpace/code-scalpel/testdata/hash_join_v2.go"
+                "testdata/hash_join_v2.go"
             ]
         },
         {
@@ -23,7 +23,7 @@
             "program": "${workspaceFolder}/main.go",
             "args": [
                 "-method",
-                "/Users/quboliu/JieziSpace/code-scalpel/testdata/hash_join_v2.go"
+                "testdata/hash_join_v2.go"
             ]
         },
         {
