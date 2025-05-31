@@ -190,7 +190,7 @@ func main() {
 			slog.Info("开始测试method_declaration提取。")
 
 			toml_path := "/Users/quboliu/JieziSpace/code-scalpel/query/go/method_declaration.toml"
-			query_version := "method_v13"
+			query_version := "method_v14"
 			// target_path := "/Users/quboliu/JieziSpace/code-scalpel/experimental/test/testdata.go"
 
 			tomlFilePath := toml_path

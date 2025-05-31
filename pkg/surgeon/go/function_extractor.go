@@ -12,6 +12,7 @@ import (
 type FunctionDeclarationInfo_v2 struct {
 	Signature     string                    `json:"signature" csv:"signature" yaml:"signature"`                // 函数的完整签名
 	Identifier    string                    `json:"identifier" csv:"identifier" yaml:"identifier"`             // 函数名
+	Explication   string                    `json:"explication" csv:"explication" yaml:"explication"`          // 函数的功能说明
 	ParameterList []FieldDeclarationInfo_v2 `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"` // 参数列表
 	ResultList    []FieldDeclarationInfo_v2 `json:"return_list" csv:"return_list" yaml:"return_list"`          // 返回值列表
 	// Receiver      FieldDeclarationInfo_v2   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 函数的接受者的标识符和类型。

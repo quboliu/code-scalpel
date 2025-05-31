@@ -13,6 +13,7 @@ import (
 type MethodDeclarationInfo_v2 struct {
 	Signature     string                    `json:"signature" csv:"signature" yaml:"signature"`                // 方法的完整签名
 	Identifier    string                    `json:"identifier" csv:"identifier" yaml:"identifier"`             // 方法名
+	Explication   string                    `json:"explication" csv:"explication" yaml:"explication"`          // 方法的功能说明
 	ParameterList []FieldDeclarationInfo_v2 `json:"parameter_list" csv:"parameter_list" yaml:"parameter_list"` // 参数列表
 	ResultList    []FieldDeclarationInfo_v2 `json:"return_list" csv:"return_list" yaml:"return_list"`          // 返回值列表
 	Receiver      FieldDeclarationInfo_v2   `json:"receiver_type" csv:"receiver_type" yaml:"receiver_type"`    // 方法的接受者的标识符和类型。
@@ -49,6 +50,7 @@ func ExtractMethodDeclarationInfo_v2(
 		ans = append(ans, method_info)
 		qm = qms.Next()
 	}
+	fmt.Printf("总共提取了%d个方法。\n", len(ans))
 	return ans, nil
 }
 
@@ -249,7 +251,6 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 			// return nil, err
 		}
 	}
-
 	return methodInfo, nil
 }
 

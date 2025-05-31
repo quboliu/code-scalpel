@@ -35,7 +35,7 @@ func GetCaller(callee *tree_sitter.Node) (*tree_sitter.Node, error) {
 	p := callee.Parent()
 	if p != nil {
 		for p != nil && (p.Kind() != "function_declaration" && p.Kind() != "method_declaration") {
-			fmt.Println("看看p是什么:", p.Kind())
+			// fmt.Println("看看p是什么:", p.Kind())
 			p = p.Parent()
 		}
 	}
