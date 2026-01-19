@@ -21,8 +21,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/BurntSushi/toml"
 )
 
 func setupLogger() *os.File {
@@ -189,21 +187,13 @@ func main() {
 			defer wg.Done()
 			slog.Info("开始测试method_declaration提取。")
 
-			toml_path := "query/go/method_declaration.toml"
-			query_version := "method_v14"
-			// target_path := "experimental/test/testdata.go"
-
-			tomlFilePath := toml_path
-			tomlBytes, err := os.ReadFile(tomlFilePath)
+			scmPath := "query/go/method_declaration.scm"
+			scmBytes, err := os.ReadFile(scmPath)
 			if err != nil {
-				log.Fatalf("Error reading TOML file '%s': %v", tomlFilePath, err)
+				log.Fatalf("Error reading SCM file '%s': %v", scmPath, err)
 			}
-			var queries map[string]string
-			if terr := toml.Unmarshal(tomlBytes, &queries); terr != nil {
-				// 如果解析失败，记录致命错误并退出
-				log.Fatalf("Error unmarshalling TOML data from '%s': %v", tomlFilePath, err)
-			}
-			queryString := queries[query_version]
+			queryString := string(scmBytes)
+
 			methodInfos, err := goscalpel.ExtractMethodDeclarationInfo_v2(queryString, goSurgeon)
 
 			gopersist.WriteToJSONFile(methodInfos, filepath.Join(goSurgeon.OutputDir, "methods.json"), "", 0)
@@ -224,21 +214,13 @@ func main() {
 			defer wg.Done()
 			slog.Info("开始测试method_declaration提取。")
 
-			toml_path := "query/go/function_declaration.toml"
-			query_version := "function_v1"
-			// target_path := "experimental/test/testdata.go"
-
-			tomlFilePath := toml_path
-			tomlBytes, err := os.ReadFile(tomlFilePath)
+			scmPath := "query/go/function_declaration.scm"
+			scmBytes, err := os.ReadFile(scmPath)
 			if err != nil {
-				log.Fatalf("Error reading TOML file '%s': %v", tomlFilePath, err)
+				log.Fatalf("Error reading SCM file '%s': %v", scmPath, err)
 			}
-			var queries map[string]string
-			if terr := toml.Unmarshal(tomlBytes, &queries); terr != nil {
-				// 如果解析失败，记录致命错误并退出
-				log.Fatalf("Error unmarshalling TOML data from '%s': %v", tomlFilePath, err)
-			}
-			queryString := queries[query_version]
+			queryString := string(scmBytes)
+			
 			functionInfos, err := goscalpel.ExtractFunctionDeclarationInfo_v2(queryString, goSurgeon)
 
 			gopersist.WriteToJSONFile(functionInfos, filepath.Join(goSurgeon.OutputDir, "functions.json"), "", 0)
@@ -255,22 +237,14 @@ func main() {
 			slog.Info("开始测试struct_declaration提取")
 
 			// TODO: 这三个变量后面可以考虑再优雅一点。
-			toml_path := "query/go/struct_declaration.toml"
-			query_version := "struct_v12"
-			// target_path := "experimental/test/testdata.go"
-
-			tomlFilePath := toml_path
-			tomlBytes, err := os.ReadFile(tomlFilePath)
+			scmPath := "query/go/struct_declaration.scm"
+			scmBytes, err := os.ReadFile(scmPath)
 			if err != nil {
 				// 如果文件读取失败，记录致命错误并退出
-				log.Fatalf("Error reading TOML file '%s': %v", tomlFilePath, err)
+				log.Fatalf("Error reading SCM file '%s': %v", scmPath, err)
 			}
-			var queries map[string]string
-			if err := toml.Unmarshal(tomlBytes, &queries); err != nil {
-				// 如果解析失败，记录致命错误并退出
-				log.Fatalf("Error unmarshalling TOML data from '%s': %v", tomlFilePath, err)
-			}
-			queryString := queries[query_version]
+			queryString := string(scmBytes)
+			
 			structInfos := goscalpel.ExtractStructDeclarationInfo(queryString, goSurgeon)
 
 			var method_declaration_info_mapper map[string][]string
@@ -314,21 +288,14 @@ func main() {
 		slog.Info("开始测试call expression(函数调用)的提取。")
 
 		// 从这儿开始
-		toml_path := "query/go/call_expression.toml"
-		query_version := "function_call_v0"
-
-		tomlFilePath := toml_path
-		tomlBytes, err := os.ReadFile(tomlFilePath)
+		scmPath := "query/go/call_expression.scm"
+		scmBytes, err := os.ReadFile(scmPath)
 
 		if err != nil {
-			log.Fatal("Error reading TOML file '%s': %v", tomlFilePath, err)
+			log.Fatal("Error reading SCM file '%s': %v", scmPath, err)
 		}
 
-		var queries map[string]string
-		if terr := toml.Unmarshal(tomlBytes, &queries); terr != nil {
-			log.Fatalf("Error unmarshalling TOML data from '%s': %v", tomlFilePath, err)
-		}
-		queryString := queries[query_version]
+		queryString := string(scmBytes)
 		// TODO: 到这里结束，很明显封装成一个函数, 等后面重构的时候再说吧，现在先把功能写出来。
 
 		callInfos, _ := goscalpel.ExtractCallExpressionInfoInfo(queryString, goSurgeon)

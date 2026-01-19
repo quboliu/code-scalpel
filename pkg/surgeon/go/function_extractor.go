@@ -76,7 +76,7 @@ func functionmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sour
 	}
 
 	// 提取函数名称
-	functionCaptureName := "function.name"
+	functionCaptureName := CaptureFunctionName
 	functionNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex[functionCaptureName]))
 	if len(functionNameNodes) != 1 {
 		return nil, fmt.Errorf("结构体名称异常, 期望1个, 实际发现%d个", len(functionNameNodes))
@@ -86,8 +86,8 @@ func functionmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sour
 
 	// 提取函数签名
 	fmt.Println("正在提取函数签名")
-	functionall := "function.all"
-	functionbody := "function.body"
+	functionall := CaptureFunctionAll
+	functionbody := CaptureFunctionBody
 	functionallNodes := qm.NodesForCaptureIndex(uint(name2queryindex[functionall]))
 	functionbodyNodes := qm.NodesForCaptureIndex(uint(name2queryindex[functionbody]))
 	if len(functionallNodes) != 1 {
@@ -107,7 +107,7 @@ func functionmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sour
 	functionInfo.Signature = sig
 
 	// 提取函数参数列表, 也统一类似结构体一样处理吧。
-	param_decl := "param.decl"
+	param_decl := CaptureParamDecl
 	paramDeclNodes := qm.NodesForCaptureIndex(uint(name2queryindex[param_decl]))
 	decIndex := name2captureindexes[param_decl]
 
@@ -132,7 +132,7 @@ func functionmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, sour
 		}
 	}
 
-	result_decl := "result.decl"
+	result_decl := CaptureResultDecl
 	resultDeclNodes := qm.NodesForCaptureIndex(uint(name2queryindex[result_decl]))
 	decIndex = name2captureindexes[result_decl] // 变量复用
 
@@ -222,22 +222,22 @@ func parseFunctionFieldInfo(
 		queryName := queryNames[capture.Index]
 
 		switch queryName {
-		case "field.identifier":
+		case CaptureFieldIdentifier:
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
-		case "field.type_name":
+		case CaptureFieldTypeName:
 			fieldType = capture.Node.Utf8Text(sourceCode)
-		case "field.type_package_name":
+		case CaptureFieldTypePackageName:
 			fieldTypePackage = capture.Node.Utf8Text(sourceCode)
 		// 上面三个是结构体解析的遗产, 后面可以精简一下, 这个函数共享出去?
 		// 下面两个是处理函数参数的, 在函数参数的处理中, 我们没有去处理包名。
-		case "param.name":
+		case CaptureParamName:
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
-		case "param.type":
+		case CaptureParamType:
 			fieldType = capture.Node.Utf8Text(sourceCode)
 			// 下面两个是处理返回值类型的。
-		case "result.name":
+		case CaptureResultName:
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
-		case "result.type":
+		case CaptureResultType:
 			fieldType = capture.Node.Utf8Text(sourceCode)
 		}
 	}

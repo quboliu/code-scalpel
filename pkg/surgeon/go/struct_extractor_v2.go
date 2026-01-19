@@ -239,7 +239,7 @@ func structmatch2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, source
 	}
 
 	// 提取结构体名称
-	structTypeIdentifier := "struct.type_identifier"
+	structTypeIdentifier := CaptureStructTypeIdentifier
 	structTypeIdentNodes := qm.NodesForCaptureIndex(uint(name2queryindex[structTypeIdentifier]))
 	if len(structTypeIdentNodes) != 1 {
 		return nil, fmt.Errorf("结构体名称异常: 期望1个，实际发现%d个", len(structTypeIdentNodes))
@@ -248,7 +248,7 @@ func structmatch2info_v2(queryNames []string, qm *tree_sitter.QueryMatch, source
 
 	// 提取所有的字段声明
 	// TODO: 这边也是要修改的。所以, 我觉得这个函数也是直接复制吧，没有必要共享代码。
-	fieldDeclaration := "field.declaration"
+	fieldDeclaration := CaptureFieldDeclaration
 	fieldDeclarations := qm.NodesForCaptureIndex(uint(name2queryindex[fieldDeclaration]))
 	decIndex := name2captureindexes[fieldDeclaration]
 
@@ -333,11 +333,11 @@ func parseStructFieldInfo(
 		// 但是, 其实也可以增加一点复杂的逻辑来增强它处理的范围, 我觉得也是可以的。
 		// 没必要, 还是重写吧。TODO: 就这么决定了。
 		switch queryName {
-		case "field.identifier":
+		case CaptureFieldIdentifier:
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
-		case "field.type_name":
+		case CaptureFieldTypeName:
 			fieldType = capture.Node.Utf8Text(sourceCode)
-		case "field.type_package_name":
+		case CaptureFieldTypePackageName:
 			fieldTypePackage = capture.Node.Utf8Text(sourceCode)
 		}
 	}

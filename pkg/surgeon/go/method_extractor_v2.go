@@ -140,7 +140,7 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 	}
 
 	// 提取方法名称
-	methodCaptureName := "method.name"
+	methodCaptureName := CaptureMethodName
 	methodNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex[methodCaptureName]))
 	if len(methodNameNodes) != 1 {
 		return nil, fmt.Errorf("结构体名称异常, 期望1个, 实际发现%d个", len(methodNameNodes))
@@ -150,8 +150,8 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 
 	// 提取方法签名
 	// fmt.Println("正在提取方法签名")
-	methodall := "method.all"
-	methodbody := "method.body"
+	methodall := CaptureMethodAll
+	methodbody := CaptureMethodBody
 	methodallNodes := qm.NodesForCaptureIndex(uint(name2queryindex[methodall]))
 	methodbodyNodes := qm.NodesForCaptureIndex(uint(name2queryindex[methodbody]))
 	if len(methodallNodes) != 1 {
@@ -171,8 +171,8 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 	methodInfo.Signature = sig
 
 	// 提取Receiver, 肯定是有Receiver, 且有且仅有一个Receiver。
-	receivername := "receiver.name"
-	receivertype := "receiver.type"
+	receivername := CaptureReceiverName
+	receivertype := CaptureReceiverType
 	receiverNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex[receivername]))
 	receiverTypeNodes := qm.NodesForCaptureIndex(uint(name2queryindex[receivertype]))
 	var reciever FieldDeclarationInfo_v2
@@ -204,7 +204,7 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 	methodInfo.Receiver = reciever
 
 	// 提取方法参数列表, 也统一类似结构体一样处理吧。
-	param_decl := "param.decl"
+	param_decl := CaptureParamDecl
 	paramDeclNodes := qm.NodesForCaptureIndex(uint(name2queryindex[param_decl]))
 	decIndex := name2captureindexes[param_decl]
 
@@ -229,7 +229,7 @@ func methodmatch2info_v1(queryNames []string, qm *tree_sitter.QueryMatch, source
 		}
 	}
 
-	result_decl := "result.decl"
+	result_decl := CaptureResultDecl
 	resultDeclNodes := qm.NodesForCaptureIndex(uint(name2queryindex[result_decl]))
 	decIndex = name2captureindexes[result_decl] // 变量复用
 
@@ -318,22 +318,22 @@ func parseMethodFieldInfo(
 		queryName := queryNames[capture.Index]
 
 		switch queryName {
-		case "field.identifier":
+		case CaptureFieldIdentifier:
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
-		case "field.type_name":
+		case CaptureFieldTypeName:
 			fieldType = capture.Node.Utf8Text(sourceCode)
-		case "field.type_package_name":
+		case CaptureFieldTypePackageName:
 			fieldTypePackage = capture.Node.Utf8Text(sourceCode)
 		// 上面三个是结构体解析的遗产, 后面可以精简一下, 这个方法共享出去?
 		// 下面两个是处理方法参数的, 在方法参数的处理中, 我们没有去处理包名。
-		case "param.name":
+		case CaptureParamName:
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
-		case "param.type":
+		case CaptureParamType:
 			fieldType = capture.Node.Utf8Text(sourceCode)
 			// 下面两个是处理返回值类型的。
-		case "result.name":
+		case CaptureResultName:
 			fieldIdentifiers = append(fieldIdentifiers, capture.Node.Utf8Text(sourceCode))
-		case "result.type":
+		case CaptureResultType:
 			fieldType = capture.Node.Utf8Text(sourceCode)
 		}
 	}

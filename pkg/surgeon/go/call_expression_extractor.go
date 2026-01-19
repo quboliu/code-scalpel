@@ -99,10 +99,10 @@ func callmatch2info(queryNames []string, qm *tree_sitter.QueryMatch, sourceCode 
 	CallInfo := &CallExpressionInfo{}
 
 	// 提取函数名称
-	ExpressionNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.expression"]))
-	MethodNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.function_name"]))
-	ArgumentsNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.arguments"]))
-	RecieverNodes := qm.NodesForCaptureIndex(uint(name2queryindex["call.receiver"]))
+	ExpressionNodes := qm.NodesForCaptureIndex(uint(name2queryindex[CaptureCallExpression]))
+	MethodNameNodes := qm.NodesForCaptureIndex(uint(name2queryindex[CaptureCallFunctionName]))
+	ArgumentsNodes := qm.NodesForCaptureIndex(uint(name2queryindex[CaptureCallArguments]))
+	RecieverNodes := qm.NodesForCaptureIndex(uint(name2queryindex[CaptureCallReceiver]))
 
 	// 参数列表可能是没有的, 这个是正确的。
 	if len(ExpressionNodes) != 1 || len(MethodNameNodes) != 1 {
