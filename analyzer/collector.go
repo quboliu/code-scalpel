@@ -1,0 +1,280 @@
+package analyzer
+
+import (
+	"go/token"
+	"go/types"
+
+	"golang.org/x/tools/go/callgraph"
+	"golang.org/x/tools/go/packages"
+	"golang.org/x/tools/go/ssa"
+)
+
+// AnalysisResult contains the complete analysis results
+type AnalysisResult struct {
+	Packages   []*PackageInfo
+	CallGraph  *CallGraphInfo
+	Statistics Statistics
+}
+
+// PackageInfo contains information about a single package
+type PackageInfo struct {
+	PkgPath    string
+	Name       string
+	Files      []string
+	Structs    []TypeInfo
+	Interfaces []TypeInfo
+	Functions  []FunctionInfo
+}
+
+// TypeInfo contains information about a type
+type TypeInfo struct {
+	Name     string
+	PkgPath  string
+	Position string
+	Methods  []FunctionInfo
+}
+
+// FunctionInfo contains information about a function
+type FunctionInfo struct {
+	Name      string
+	Signature string
+	Position  string
+	Receiver  string // For methods
+}
+
+// CallGraphInfo contains call graph information
+type CallGraphInfo struct {
+	Nodes []CallGraphNode
+	Edges []CallGraphEdge
+}
+
+// CallGraphNode represents a node in the call graph
+type CallGraphNode struct {
+	ID       int
+	Function string
+	Package  string
+}
+
+// CallGraphEdge represents an edge in the call graph
+type CallGraphEdge struct {
+	From     int
+	To       int
+	Position string
+}
+
+// Statistics contains overall analysis statistics
+type Statistics struct {
+	NumPackages   int
+	NumStructs    int
+	NumInterfaces int
+	NumFunctions  int
+	NumCallEdges  int
+}
+
+// Collector collects analysis data from packages, SSA, and call graph
+type Collector struct {
+	pkgs []*packages.Package
+	prog *ssa.Program
+	cg   *callgraph.Graph
+	fset *token.FileSet
+}
+
+// NewCollector creates a new data collector
+func NewCollector(pkgs []*packages.Package, prog *ssa.Program, cg *callgraph.Graph) *Collector {
+	// Extract file set from the first package
+	var fset *token.FileSet
+	if len(pkgs) > 0 {
+		fset = pkgs[0].Fset
+	} else {
+		fset = token.NewFileSet()
+	}
+
+	return &Collector{
+		pkgs: pkgs,
+		prog: prog,
+		cg:   cg,
+		fset: fset,
+	}
+}
+
+// Collect performs data collection and returns the analysis result
+func (c *Collector) Collect() *AnalysisResult {
+	result := &AnalysisResult{
+		Packages: make([]*PackageInfo, 0),
+	}
+
+	// Collect package information
+	for _, pkg := range c.pkgs {
+		pkgInfo := c.collectPackageInfo(pkg)
+		result.Packages = append(result.Packages, pkgInfo)
+	}
+
+	// Collect call graph information
+	if c.cg != nil {
+		result.CallGraph = c.collectCallGraphInfo()
+	}
+
+	// Calculate statistics
+	result.Statistics = c.calculateStatistics(result)
+
+	return result
+}
+
+// collectPackageInfo collects information from a single package
+func (c *Collector) collectPackageInfo(pkg *packages.Package) *PackageInfo {
+	pkgInfo := &PackageInfo{
+		PkgPath:    pkg.PkgPath,
+		Name:       pkg.Name,
+		Files:      pkg.CompiledGoFiles,
+		Structs:    make([]TypeInfo, 0),
+		Interfaces: make([]TypeInfo, 0),
+		Functions:  make([]FunctionInfo, 0),
+	}
+
+	// Iterate through the package scope
+	scope := pkg.Types.Scope()
+	for _, name := range scope.Names() {
+		obj := scope.Lookup(name)
+
+		switch obj := obj.(type) {
+		case *types.TypeName:
+			named := obj.Type().(*types.Named)
+			switch underlying := named.Underlying().(type) {
+			case *types.Struct:
+				typeInfo := c.collectTypeInfo(obj, named)
+				pkgInfo.Structs = append(pkgInfo.Structs, typeInfo)
+			case *types.Interface:
+				typeInfo := c.collectTypeInfo(obj, named)
+				pkgInfo.Interfaces = append(pkgInfo.Interfaces, typeInfo)
+			default:
+				_ = underlying
+			}
+		case *types.Func:
+			funcInfo := c.collectFunctionInfo(obj)
+			pkgInfo.Functions = append(pkgInfo.Functions, funcInfo)
+		}
+	}
+
+	return pkgInfo
+}
+
+// collectTypeInfo collects information about a type
+func (c *Collector) collectTypeInfo(obj *types.TypeName, named *types.Named) TypeInfo {
+	position := ""
+	if obj.Pos().IsValid() {
+		position = c.fset.Position(obj.Pos()).String()
+	}
+
+	typeInfo := TypeInfo{
+		Name:     obj.Name(),
+		PkgPath:  obj.Pkg().Path(),
+		Position: position,
+		Methods:  make([]FunctionInfo, 0),
+	}
+
+	// Collect methods
+	for i := 0; i < named.NumMethods(); i++ {
+		method := named.Method(i)
+		methodInfo := c.collectFunctionInfo(method)
+		typeInfo.Methods = append(typeInfo.Methods, methodInfo)
+	}
+
+	return typeInfo
+}
+
+// collectFunctionInfo collects information about a function
+func (c *Collector) collectFunctionInfo(fn *types.Func) FunctionInfo {
+	sig := fn.Type().(*types.Signature)
+	receiver := ""
+	if sig.Recv() != nil {
+		receiver = sig.Recv().Type().String()
+	}
+
+	position := ""
+	if fn.Pos().IsValid() {
+		position = c.fset.Position(fn.Pos()).String()
+	}
+
+	return FunctionInfo{
+		Name:      fn.Name(),
+		Signature: sig.String(),
+		Position:  position,
+		Receiver:  receiver,
+	}
+}
+
+// collectCallGraphInfo collects call graph information
+func (c *Collector) collectCallGraphInfo() *CallGraphInfo {
+	cgInfo := &CallGraphInfo{
+		Nodes: make([]CallGraphNode, 0),
+		Edges: make([]CallGraphEdge, 0),
+	}
+
+	// Map call graph nodes to IDs
+	nodeIDs := make(map[*callgraph.Node]int)
+	nodeID := 0
+
+	// Collect nodes
+	for fn := range c.cg.Nodes {
+		if fn == nil {
+			continue
+		}
+
+		node := c.cg.Nodes[fn]
+		nodeIDs[node] = nodeID
+
+		pkg := ""
+		if fn.Pkg != nil && fn.Pkg.Pkg != nil {
+			pkg = fn.Pkg.Pkg.Path()
+		}
+
+		cgInfo.Nodes = append(cgInfo.Nodes, CallGraphNode{
+			ID:       nodeID,
+			Function: fn.String(),
+			Package:  pkg,
+		})
+		nodeID++
+	}
+
+	// Collect edges
+	for fn := range c.cg.Nodes {
+		node := c.cg.Nodes[fn]
+		fromID := nodeIDs[node]
+
+		for _, edge := range node.Out {
+			toID := nodeIDs[edge.Callee]
+
+			position := ""
+			if edge.Pos().IsValid() {
+				position = c.fset.Position(edge.Pos()).String()
+			}
+
+			cgInfo.Edges = append(cgInfo.Edges, CallGraphEdge{
+				From:     fromID,
+				To:       toID,
+				Position: position,
+			})
+		}
+	}
+
+	return cgInfo
+}
+
+// calculateStatistics calculates analysis statistics
+func (c *Collector) calculateStatistics(result *AnalysisResult) Statistics {
+	stats := Statistics{
+		NumPackages: len(result.Packages),
+	}
+
+	for _, pkg := range result.Packages {
+		stats.NumStructs += len(pkg.Structs)
+		stats.NumInterfaces += len(pkg.Interfaces)
+		stats.NumFunctions += len(pkg.Functions)
+	}
+
+	if result.CallGraph != nil {
+		stats.NumCallEdges = len(result.CallGraph.Edges)
+	}
+
+	return stats
+}
