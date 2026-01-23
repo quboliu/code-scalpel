@@ -1,36 +1,7 @@
-# 二进制文件
-/bin/*
-!/bin/.gitkeep
-
-# 构建文件
-/build/*
-!/build/.gitkeep
-
-# 发布文件
-/dist/*
-!/dist/.gitkeep
-
-# 临时文件
-/tmp/*
-!/tmp/.gitkeep
-
-# 日志文件
-/logs/*
-!/logs/.gitkeep
-
-# 数据文件
-/data/cache/*
-!/data/cache/.gitkeep
-/data/output/*
-!/data/output/.gitkeep
-
-# 结果数据
-/_output/*
-# 特定文件类型
-*.log
-*.out
-*.exe
-*.test
-*.prof
-
-.DS_Store
+sample_output.json
+sample_callgraph.*
+callgraph_*.dot
+test_output*
+sample_project/
+callgraph_by_package/
+callgraph_split/

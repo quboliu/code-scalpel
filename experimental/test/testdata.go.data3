@@ -1,4 +1,0 @@
-// func HandleBasic(i int, s string, f float64, b bool) (e int, fs string, g float64) {}
-// func HandleNamedReturn(a, b, c string, f int) (x, y int, err error) { return }
-func HandleAll(a *int, b []string, c map[int][]float64, d chan string, e func() error) (x, y int, err error){}
-// func HandleFuncMap(fnMap map[string]func(a int) error) {}

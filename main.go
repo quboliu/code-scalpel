@@ -1,309 +1,161 @@
-/*
- * @Author: quboliu
- * @Date: 2023-03-14 11:03:09
- * @LastEditors: quboliu
- * @LastEditTime: 2023-03-14 11:03:14
- * @Description: TODO: 这个地方有个问题，就是涉及到复杂的对象的时候，它那个单测要怎么测，要怎么写呢。
- */
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
-	"log"
-	"log/slog"
 	"os"
-	"path/filepath"
-	printer "scalpel/pkg/artist"
-	gopersist "scalpel/pkg/persist/go"
-	goscalpel "scalpel/pkg/surgeon/go"
-	"strings"
-	"sync"
-	"time"
+
+	"github.com/quboliu/code-scalpel/backend/analyzer"
+	"github.com/quboliu/code-scalpel/backend/formatter"
 )
 
-func setupLogger() *os.File {
-	// 创建日志目录
-	logDir := "_output/logs"
-	if err := os.MkdirAll(logDir, 0755); err != nil {
-		fmt.Printf("创建日志目录失败: %v\n", err)
-		os.Exit(1)
-	}
-
-	// 创建日志文件，使用时间戳命名
-	timestamp := time.Now().Format("2006-01-02_15-04-05")
-	logPath := filepath.Join(logDir, fmt.Sprintf("scalpel_%s.log", timestamp))
-	logFile, err := os.Create(logPath)
-	if err != nil {
-		fmt.Printf("创建日志文件失败: %v\n", err)
-		os.Exit(1)
-	}
-
-	// 配置slog
-	opts := &slog.HandlerOptions{
-		Level: slog.LevelDebug,
-	}
-	handler := slog.NewJSONHandler(logFile, opts)
-	logger := slog.New(handler)
-	slog.SetDefault(logger)
-
-	slog.Info("日志系统初始化完成", "logPath", logPath)
-	fmt.Printf("日志将输出到: %s\n", logPath)
-	return logFile
-}
-
 func main() {
-	// 设置日志
-	logFile := setupLogger()
-	defer logFile.Close()
+	// Command line flags
+	dir := flag.String("dir", ".", "Target directory to analyze")
+	pattern := flag.String("pattern", "./...", "Package pattern to load")
+	format := flag.String("format", "text", `Output format:
+    text            - Human-readable summary
+    json            - Complete analysis result in JSON
+    json-cg         - Call graph only in JSON
+    csv             - Call graph as CSV (Caller,Callee,CallSite,...)
+    triple-csv      - Standard triples CSV (Subject,Predicate,Object)
+    cytoscape       - Cytoscape.js compatible JSON
+    rdf             - Call graph as RDF/Turtle triples
+    digraph         - Call graph for golang.org/x/tools/cmd/digraph
+    template        - Call graph in human-readable template
+    dot             - Call graph as Graphviz DOT
+    dot-by-package  - Split DOT by package
+    dot-depth       - Depth-filtered DOT`)
+	output := flag.String("output", "", "Output file (default: stdout)")
+	algorithm := flag.String("algorithm", "cha", "Call graph algorithm: cha, rta, static")
+	indent := flag.Bool("indent", true, "Indent JSON output")
 
-	slog.Info("程序启动")
+	// Call graph split options
+	splitDir := flag.String("split-dir", "callgraph_split", "Directory for split call graph files")
+	maxDepth := flag.Int("max-depth", 3, "Maximum depth for depth-filtered call graph")
+	entryPoint := flag.String("entry", "", "Entry point pattern for depth-filtered call graph")
 
-	// 解析命令行参数
-	flags := map[string]*bool{
-		"printTree":    flag.Bool("tree", false, "打印语法树结构"),
-		"printStats":   flag.Bool("stats", false, "打印节点类型统计"),
-		"testField":    flag.Bool("field", false, "测试field_declaration提取"),
-		"testType":     flag.Bool("type", false, "测试type_declaration提取"), // 其实也是适配的struct
-		"testStruct":   flag.Bool("struct", false, "测试struct_declaration提取"),
-		"testMethod":   flag.Bool("method", false, "测试method_declaration提取"),
-		"testFunction": flag.Bool("function", false, "测试function_declaration提取"),
-	}
+	// Template format options
+	templateMaxFuncs := flag.Int("template-max-funcs", 20, "Max functions to show in template format (-1 for all)")
+	templateMaxCalls := flag.Int("template-max-calls", 10, "Max calls per function in template format (-1 for all)")
 
 	flag.Parse()
-	slog.Debug("命令行参数解析完成")
 
-	noFlagsSet := true
-	for _, v := range flags {
-		if *v {
-			noFlagsSet = false
-			break
-		}
-	}
-	slog.Debug("标志状态检查", "noFlagsSet", noFlagsSet)
-
-	args := flag.Args() // 获取所有的参数
-	if len(args) < 1 {
-		slog.Error("缺少必要的文件路径参数")
-		fmt.Println("用法: scalpel [选项] <go_file_path>")
-		fmt.Println("选项:")
-		flag.PrintDefaults()
-		os.Exit(1)
-	}
-
-	filePath := args[0]                              // 第一个参数是go文件路径。 TODO: 这个0就很有意思，建议去了解一下标志参数和非标志参数。但是也不用太深入。
-	logParams := []interface{}{"filePath", filePath} // TODO: 在go语言中，[]interface是不是要尽量少用。
-	for name, value := range flags {
-		logParams = append(logParams, name, *value) // TODO: append可以一下子添加多个元素吗。
-	}
-	slog.Info("解析命令行参数", logParams...)
-	// 检查文件是否存在
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		slog.Error("文件不存在", "filePath", filePath, "error", err)
-		fmt.Printf("错误: 文件 '%s' 不存在\n", filePath)
-		os.Exit(1)
-	}
-	// 根据输入文件路径创建对应的输出目录
-	baseFileName := filepath.Base(filePath)
-	// 将文件名中的.符号替换为_符号
-	sanitizedFileName := strings.ReplaceAll(baseFileName, ".", "_")
-	outputDir := filepath.Join("_output", sanitizedFileName)
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
-		slog.Error("创建输出目录失败", "error", err)
-		fmt.Printf("创建输出目录失败: %v\n", err)
-		os.Exit(1)
-	}
-	slog.Info("创建输出目录成功", "outputDir", outputDir)
-	// 创建分析器
-	slog.Info("开始创建代码分析器", "filePath", filePath)
-	goSurgeon, err := goscalpel.NewGoCodeScalpel(filePath)
+	// Run analysis
+	result, err := runAnalysis(*dir, *pattern, *algorithm)
 	if err != nil {
-		slog.Error("创建分析器失败", "error", err)
-		fmt.Printf("创建分析器失败: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Analysis failed: %v\n", err)
 		os.Exit(1)
 	}
-	slog.Info("代码分析器创建成功", "rootNodeType", goSurgeon.RootNode.Kind())
 
-	goSurgeon.SetOutputDir(outputDir)
-	tree_file_path := filepath.Join(goSurgeon.OutputDir, "tree_from_root_node.txt")
-	if *flags["printTree"] || noFlagsSet {
-		slog.Info("开始处理语法树结构", "outputPath", tree_file_path)
-		fmt.Println("\n === 开始处理语法树结构 === ")
-		if err := os.Remove(tree_file_path); err == nil || os.IsNotExist(err) {
-			printer.PrintTreeStructure(
-				goSurgeon.RootNode,
-				string(goSurgeon.SourceCode),
-				"",
-				true,
-				tree_file_path,
-				true,
-				30, // 最大文本长度
-			)
-			slog.Info("语法树结构打印完成")
-		} else {
-			slog.Error("删除旧的语法树文件失败", "error", err)
+	// Format output
+	if err := formatOutput(result, *format, *output, *indent, *splitDir, *maxDepth, *entryPoint, *templateMaxFuncs, *templateMaxCalls); err != nil {
+		fmt.Fprintf(os.Stderr, "Formatting failed: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// runAnalysis performs the complete analysis
+func runAnalysis(dir, pattern, algorithm string) (*analyzer.AnalysisResult, error) {
+	fmt.Fprintf(os.Stderr, "Loading packages from %s with pattern %s...\n", dir, pattern)
+
+	// Load packages
+	pkgs, err := analyzer.LoadPackages(analyzer.LoadConfig{
+		Dir:     dir,
+		Pattern: pattern,
+		Tests:   false,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to load packages: %w", err)
+	}
+	fmt.Fprintf(os.Stderr, "Loaded %d package(s)\n", len(pkgs))
+
+	// Build SSA
+	fmt.Fprintf(os.Stderr, "Building SSA...\n")
+	prog, err := analyzer.BuildSSA(pkgs, analyzer.DefaultSSAConfig())
+	if err != nil {
+		return nil, fmt.Errorf("failed to build SSA: %w", err)
+	}
+	fmt.Fprintf(os.Stderr, "SSA built successfully\n")
+
+	// Build call graph
+	fmt.Fprintf(os.Stderr, "Building call graph using %s algorithm...\n", algorithm)
+	var algo analyzer.CallGraphAlgorithm
+	switch algorithm {
+	case "cha":
+		algo = analyzer.AlgorithmCHA
+	case "rta":
+		algo = analyzer.AlgorithmRTA
+	case "static":
+		algo = analyzer.AlgorithmStatic
+	default:
+		return nil, fmt.Errorf("unknown algorithm: %s", algorithm)
+	}
+
+	cg, err := analyzer.BuildCallGraph(prog, algo)
+	if err != nil {
+		return nil, fmt.Errorf("failed to build call graph: %w", err)
+	}
+	fmt.Fprintf(os.Stderr, "Call graph built with %d nodes\n", len(cg.Nodes))
+
+	// Collect analysis data
+	fmt.Fprintf(os.Stderr, "Collecting analysis data...\n")
+	collector := analyzer.NewCollector(pkgs, prog, cg)
+	result := collector.Collect()
+	fmt.Fprintf(os.Stderr, "Analysis complete!\n\n")
+
+	return result, nil
+}
+
+// formatOutput formats and writes the analysis result
+func formatOutput(result *analyzer.AnalysisResult, format, output string, indent bool, splitDir string, maxDepth int, entryPoint string, templateMaxFuncs, templateMaxCalls int) error {
+	var f formatter.Formatter
+
+	switch format {
+	case "json":
+		f = &formatter.JSONFormatter{Indent: indent}
+	case "text":
+		f = &formatter.TextFormatter{}
+	case "json-cg":
+		f = &formatter.CallGraphJSONFormatter{Indent: indent}
+	case "csv":
+		f = &formatter.CSVFormatter{}
+	case "triple-csv":
+		f = &formatter.TripleCSVFormatter{}
+	case "cytoscape":
+		f = &formatter.CytoscapeFormatter{Indent: indent}
+	case "rdf":
+		f = &formatter.RDFFormatter{}
+	case "digraph":
+		f = &formatter.DigraphFormatter{}
+	case "template":
+		f = &formatter.TemplateFormatter{
+			MaxFunctions:        templateMaxFuncs,
+			MaxCallsPerFunction: templateMaxCalls,
 		}
+	case "dot":
+		f = &formatter.DOTFormatter{}
+	case "dot-by-package":
+		f = &formatter.DOTSplitByPackageFormatter{OutputDir: splitDir}
+	case "dot-depth":
+		f = &formatter.DOTDepthFilterFormatter{MaxDepth: maxDepth, EntryPoint: entryPoint}
+	default:
+		return fmt.Errorf("unknown format: %s", format)
 	}
 
-	statistics_file_path := filepath.Join(goSurgeon.OutputDir, "node_type_statistics.txt")
-	if *flags["printStats"] || noFlagsSet {
-		slog.Info("开始进行节点类型统计", "outputPath", statistics_file_path)
-		fmt.Println("\n === 开始进行节点类型统计 === ")
-		goSurgeon.PrintNodeTypeStatistics(true, false, statistics_file_path)
-		slog.Info("节点类型统计完成")
-	}
-
-	if *flags["testField"] || noFlagsSet {
-		slog.Info("开始测试field_declaration提取")
-		fmt.Println("\n === 开始测试field_declaration提取 === ")
-		fieldDeclarationNodes := goSurgeon.GetNodesByType("field_declaration")
-		slog.Debug("获取field_declaration节点", "count", len(fieldDeclarationNodes))
-		if len(fieldDeclarationNodes) > 0 {
-			field_declaration_info := goscalpel.ExtractFieldDeclarationInfo(goSurgeon, fieldDeclarationNodes[0])
-			fmt.Println("打印第一个field_declaration节点的提取信息:")
-			gopersist.PrettyPrint(field_declaration_info, "    ")
-			slog.Info("field_declaration提取完成", "nodeCount", len(fieldDeclarationNodes), "firstNodeInfo", field_declaration_info[0].Text)
-		} else {
-			slog.Warn("未找到field_declaration节点")
-			fmt.Println("未找到field_declaration节点")
-		}
-	}
-
-	var wg sync.WaitGroup
-	// methodsChan := make(chan map[string][]goscalpel.MethodDeclarationInfo_v2, 1) // 这个的长度只有1, 所以如果发两次, 就是会阻塞住。
-	methodsSigChan := make(chan map[string][]string, 1)
-
-	methodsCtx, methodsCancel := context.WithTimeout(context.Background(), 30*time.Second)
-
-	defer methodsCancel()
-	slog.Debug("创建方法信息通道")
-
-	// 新版本的testMethod
-	if *flags["testMethod"] || noFlagsSet {
-		wg.Add(1)
-		slog.Debug("启动method_declaration提取协程")
-		go func() {
-			defer wg.Done()
-			slog.Info("开始测试method_declaration提取。")
-
-			scmPath := "query/go/method_declaration.scm"
-			scmBytes, err := os.ReadFile(scmPath)
-			if err != nil {
-				log.Fatalf("Error reading SCM file '%s': %v", scmPath, err)
-			}
-			queryString := string(scmBytes)
-
-			methodInfos, err := goscalpel.ExtractMethodDeclarationInfo_v2(queryString, goSurgeon)
-
-			gopersist.WriteToJSONFile(methodInfos, filepath.Join(goSurgeon.OutputDir, "methods.json"), "", 0)
-			gopersist.WriteToYAMLFile(methodInfos, filepath.Join(goSurgeon.OutputDir, "methods.yaml"), 2, 0)
-			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "methods.json"))
-
-			// method_declaration_info_mapper := goscalpel.GroupMethodsByReceiver_v2(methodInfos)
-			method_signature_info_mapper := goscalpel.GroupMethodsByReceiver_v3(methodInfos)
-
-			// methodsChan <- method_declaration_info_mapper
-			methodsSigChan <- method_signature_info_mapper
-		}()
-	}
-	if *flags["testFunction"] || noFlagsSet {
-		wg.Add(1)
-		slog.Debug("启动function_declaration提取协程")
-		go func() {
-			defer wg.Done()
-			slog.Info("开始测试method_declaration提取。")
-
-			scmPath := "query/go/function_declaration.scm"
-			scmBytes, err := os.ReadFile(scmPath)
-			if err != nil {
-				log.Fatalf("Error reading SCM file '%s': %v", scmPath, err)
-			}
-			queryString := string(scmBytes)
-			
-			functionInfos, err := goscalpel.ExtractFunctionDeclarationInfo_v2(queryString, goSurgeon)
-
-			gopersist.WriteToJSONFile(functionInfos, filepath.Join(goSurgeon.OutputDir, "functions.json"), "", 0)
-			gopersist.WriteToYAMLFile(functionInfos, filepath.Join(goSurgeon.OutputDir, "functions.yaml"), 2, 0)
-			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "functions.json"))
-		}()
-	}
-
-	if *flags["testStruct"] || noFlagsSet {
-		wg.Add(1)
-		slog.Debug("启动struct_declaration提取协程")
-		go func() {
-			defer wg.Done()
-			slog.Info("开始测试struct_declaration提取")
-
-			// TODO: 这三个变量后面可以考虑再优雅一点。
-			scmPath := "query/go/struct_declaration.scm"
-			scmBytes, err := os.ReadFile(scmPath)
-			if err != nil {
-				// 如果文件读取失败，记录致命错误并退出
-				log.Fatalf("Error reading SCM file '%s': %v", scmPath, err)
-			}
-			queryString := string(scmBytes)
-			
-			structInfos := goscalpel.ExtractStructDeclarationInfo(queryString, goSurgeon)
-
-			var method_declaration_info_mapper map[string][]string
-			select {
-			case method_declaration_info_mapper = <-methodsSigChan:
-				fmt.Println("已经接收到了方法的提取结果")
-				slog.Debug("i am struct, wait for method done.")
-			case <-methodsCtx.Done():
-				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
-			default:
-				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
-			}
-
-			for _, structInfo := range structInfos {
-				// slog.Debug("为该类型提取方法信息", "index", i)
-				fmt.Println("为该类型提取方法信息, 类型: ", structInfo.TypeIdentifier)
-				goSurgeon.BuildStructWithMethod_v3(structInfo, &method_declaration_info_mapper)
-			}
-
-			gopersist.WriteToJSONFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.json"), "", 0)
-			gopersist.WriteToYAMLFile(structInfos, filepath.Join(goSurgeon.OutputDir, "structs.yaml"), 2, 0)
-			slog.Debug("类型信息已写入文件", "jsonPath", filepath.Join(goSurgeon.OutputDir, "structs.json"))
-			// slog.Info("type_declaration提取完成", "nodeCount", len(typeDeclarationNodes), "typeCount", len(type_declaration_info_list))
-		}()
+	// Determine output writer
+	var w *os.File
+	if output == "" {
+		w = os.Stdout
 	} else {
-		go func() {
-			select {
-			case <-methodsSigChan:
-				slog.Debug("跳过type_declaration提取, 消费方法信息通道")
-			case <-methodsCtx.Done():
-				slog.Warn("消费方法信息通道超时", "error", methodsCtx.Err())
-			default:
-				slog.Warn("methodsChan已经被消费过了, 或者根本没有设置, 没什么好说的。")
-			}
-		}()
-	}
-	slog.Debug("等待所有协程完成")
-	wg.Wait()
-	fmt.Println("提取所有的函数调用。")
-	{
-		slog.Info("开始测试call expression(函数调用)的提取。")
-
-		// 从这儿开始
-		scmPath := "query/go/call_expression.scm"
-		scmBytes, err := os.ReadFile(scmPath)
-
+		var err error
+		w, err = os.Create(output)
 		if err != nil {
-			log.Fatal("Error reading SCM file '%s': %v", scmPath, err)
+			return fmt.Errorf("failed to create output file: %w", err)
 		}
-
-		queryString := string(scmBytes)
-		// TODO: 到这里结束，很明显封装成一个函数, 等后面重构的时候再说吧，现在先把功能写出来。
-
-		callInfos, _ := goscalpel.ExtractCallExpressionInfoInfo(queryString, goSurgeon)
-
-		gopersist.WriteToJSONFile(callInfos, filepath.Join(goSurgeon.OutputDir, "calls.json"), "", 0)
-		gopersist.WriteToYAMLFile(callInfos, filepath.Join(goSurgeon.OutputDir, "calls.yaml"), 2, 0)
-
-		slog.Info("call expression的结果信息已写入文件中。", "Path", goSurgeon.OutputDir)
+		defer w.Close()
 	}
-	slog.Info("程序执行完成", "status", "success")
+
+	// Format and write
+	return f.Format(result, w)
 }
