@@ -1,0 +1,146 @@
+// Package api provides the HTTP router and handlers for the Core API.
+package api
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
+	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
+)
+
+// Router holds all the dependencies for the API router.
+type Router struct {
+	db          *gorm.DB
+	cfg         *config.Config
+	neo4jClient *neo4jClient.Client
+	s3Client    *s3Client.Client
+}
+
+// NewRouter creates a new Router with all dependencies.
+func NewRouter(db *gorm.DB, cfg *config.Config, neo4j *neo4jClient.Client, s3 *s3Client.Client) *Router {
+	return &Router{
+		db:          db,
+		cfg:         cfg,
+		neo4jClient: neo4j,
+		s3Client:    s3,
+	}
+}
+
+// Setup creates and configures the Gin engine with all routes.
+func (r *Router) Setup() *gin.Engine {
+	// Set Gin mode based on environment
+	if r.cfg.Server.Environment == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
+	engine := gin.New()
+
+	// Global middleware
+	engine.Use(gin.Recovery())
+	engine.Use(middleware.Logger())
+	engine.Use(middleware.Metrics()) // Prometheus metrics
+	engine.Use(middleware.CORS(middleware.DefaultCORSConfig()))
+
+	// Set build info metric
+	metrics.SetBuildInfo("1.0.0", "api-server")
+
+	// Health check endpoints
+	engine.GET("/health", r.healthCheck)
+	engine.GET("/ready", r.readinessCheck)
+
+	// Prometheus metrics endpoint
+	engine.GET("/metrics", gin.WrapH(promhttp.Handler()))
+
+	// API v1 routes
+	v1 := engine.Group("/api/v1")
+	r.registerV1Routes(v1)
+
+	return engine
+}
+
+// registerV1Routes registers all v1 API routes.
+func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
+	// Auth middleware
+	authMiddleware := middleware.Auth(r.cfg.JWT)
+
+	// Create services
+	authService := auth.NewService(r.db, r.cfg.JWT)
+	projectService := project.NewService(r.db)
+	jobService := job.NewService(r.db)
+	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO)
+	graphService := graph.NewService(r.db, r.neo4jClient)
+
+	// Create handlers
+	authHandler := auth.NewHandler(authService)
+	projectHandler := project.NewHandler(projectService)
+	jobHandler := job.NewHandler(jobService)
+	uploadHandler := upload.NewHandler(uploadService)
+	graphHandler := graph.NewHandler(graphService)
+
+	// Register routes
+	authHandler.RegisterRoutes(rg, authMiddleware)
+	projectHandler.RegisterRoutes(rg, authMiddleware)
+	jobHandler.RegisterRoutes(rg, authMiddleware)
+	jobHandler.RegisterProjectRoutes(rg, authMiddleware)
+	uploadHandler.RegisterRoutes(rg, authMiddleware)
+	graphHandler.RegisterRoutes(rg, authMiddleware)
+}
+
+// healthCheck returns the health status of the server.
+func (r *Router) healthCheck(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"status":  "healthy",
+		"service": "code-scalpel-api",
+	})
+}
+
+// readinessCheck returns the readiness status including database connectivity.
+func (r *Router) readinessCheck(c *gin.Context) {
+	// Check PostgreSQL
+	sqlDB, err := r.db.DB()
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"status": "not ready",
+			"error":  "database connection error",
+		})
+		return
+	}
+
+	if err := sqlDB.Ping(); err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"status": "not ready",
+			"error":  "database ping failed",
+		})
+		return
+	}
+
+	// Check Neo4j
+	if r.neo4jClient != nil {
+		if err := r.neo4jClient.Ping(c.Request.Context()); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"status": "not ready",
+				"error":  "neo4j connection error",
+			})
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status":   "ready",
+		"service":  "code-scalpel-api",
+		"database": "connected",
+		"neo4j":    "connected",
+	})
+}

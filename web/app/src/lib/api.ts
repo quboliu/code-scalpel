@@ -1,0 +1,203 @@
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+
+// Types
+export interface User {
+    id: string;
+    email: string;
+    display_name: string;
+}
+
+export interface AuthResponse {
+    token: string;
+    user: User;
+}
+
+export interface Project {
+    id: string;
+    owner_id: string;
+    name: string;
+    description: string;
+    visibility: 'public' | 'private';
+    source_type: 'git_url' | 'zip_upload';
+    source_url?: string;
+    language?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface Job {
+    id: string;
+    project_id: string;
+    status: 'pending' | 'processing' | 'success' | 'failed' | 'timeout';
+    language: string;
+    progress: number;
+    error_message?: string;
+    started_at?: string;
+    completed_at?: string;
+    created_at: string;
+}
+
+export interface GraphNode {
+    id: string;
+    type: string;
+    name: string;
+    properties?: Record<string, unknown>;
+}
+
+export interface GraphEdge {
+    source: string;
+    target: string;
+    type: string;
+    properties?: Record<string, unknown>;
+}
+
+export interface GraphData {
+    nodes: GraphNode[];
+    edges: GraphEdge[];
+    total_nodes: number;
+    total_edges: number;
+}
+
+export interface UploadUrlResponse {
+    upload_url: string;
+    object_key: string;
+    expires_in: number;
+}
+
+// API Error
+export class ApiError extends Error {
+    constructor(public status: number, message: string) {
+        super(message);
+        this.name = 'ApiError';
+    }
+}
+
+// Helper function for API calls
+async function fetchApi<T>(
+    endpoint: string,
+    options: RequestInit = {}
+): Promise<T> {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+
+    const headers: HeadersInit = {
+        'Content-Type': 'application/json',
+        ...options.headers,
+    };
+
+    if (token) {
+        (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${API_BASE}${endpoint}`, {
+        ...options,
+        headers,
+    });
+
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+        throw new ApiError(response.status, error.error || 'Request failed');
+    }
+
+    // Handle 204 No Content
+    if (response.status === 204) {
+        return {} as T;
+    }
+
+    return response.json();
+}
+
+// API Client
+export const api = {
+    auth: {
+        register: (data: { email: string; password: string; display_name: string }) =>
+            fetchApi<AuthResponse>('/api/v1/auth/register', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        login: (data: { email: string; password: string }) =>
+            fetchApi<AuthResponse>('/api/v1/auth/login', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        me: () => fetchApi<User>('/api/v1/auth/me'),
+    },
+
+    projects: {
+        list: (params?: { page?: number; page_size?: number; include_public?: boolean }) => {
+            const searchParams = new URLSearchParams();
+            if (params?.page) searchParams.set('page', String(params.page));
+            if (params?.page_size) searchParams.set('page_size', String(params.page_size));
+            if (params?.include_public) searchParams.set('include_public', 'true');
+            const query = searchParams.toString();
+            return fetchApi<{ projects: Project[]; total: number }>(`/api/v1/projects${query ? `?${query}` : ''}`);
+        },
+
+        get: (id: string) => fetchApi<Project>(`/api/v1/projects/${id}`),
+
+        create: (data: { name: string; description?: string; visibility: string; source_type: string; language?: string }) =>
+            fetchApi<Project>('/api/v1/projects', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        update: (id: string, data: { name?: string; description?: string; visibility?: string }) =>
+            fetchApi<Project>(`/api/v1/projects/${id}`, {
+                method: 'PUT',
+                body: JSON.stringify(data),
+            }),
+
+        delete: (id: string) =>
+            fetchApi<void>(`/api/v1/projects/${id}`, {
+                method: 'DELETE',
+            }),
+    },
+
+    upload: {
+        getUrl: (projectId: string) =>
+            fetchApi<UploadUrlResponse>(`/api/v1/projects/${projectId}/upload-url`, {
+                method: 'POST',
+            }),
+
+        confirm: (projectId: string, objectKey: string) =>
+            fetchApi<{ success: boolean }>(`/api/v1/projects/${projectId}/upload-complete`, {
+                method: 'POST',
+                body: JSON.stringify({ object_key: objectKey }),
+            }),
+
+        // Direct upload to S3 (bypasses our API)
+        uploadToS3: async (uploadUrl: string, file: File) => {
+            const response = await fetch(uploadUrl, {
+                method: 'PUT',
+                body: file,
+                headers: {
+                    'Content-Type': 'application/zip',
+                },
+            });
+            if (!response.ok) {
+                throw new ApiError(response.status, 'Upload failed');
+            }
+        },
+    },
+
+    jobs: {
+        create: (projectId: string, language: string) =>
+            fetchApi<Job>(`/api/v1/projects/${projectId}/analyze`, {
+                method: 'POST',
+                body: JSON.stringify({ language }),
+            }),
+
+        list: (projectId: string) =>
+            fetchApi<{ jobs: Job[]; total: number }>(`/api/v1/projects/${projectId}/jobs`),
+
+        get: (jobId: string) => fetchApi<Job>(`/api/v1/jobs/${jobId}`),
+    },
+
+    graph: {
+        get: (projectId: string, maxNodes = 500) =>
+            fetchApi<GraphData>(`/api/v1/projects/${projectId}/graph?max_nodes=${maxNodes}`),
+    },
+};
+
+export default api;

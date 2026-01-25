@@ -1,0 +1,150 @@
+package project
+
+import (
+	"errors"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+var (
+	ErrProjectNotFound = errors.New("project not found")
+	ErrNotAuthorized   = errors.New("not authorized to access this project")
+)
+
+// Service handles project business logic.
+type Service struct {
+	db *gorm.DB
+}
+
+// NewService creates a new project service.
+func NewService(db *gorm.DB) *Service {
+	return &Service{db: db}
+}
+
+// Create creates a new project.
+func (s *Service) Create(ownerID uuid.UUID, req CreateProjectRequest) (*models.Project, error) {
+	project := models.Project{
+		OwnerID:     ownerID,
+		Name:        req.Name,
+		Description: req.Description,
+		Visibility:  models.Visibility(req.Visibility),
+		SourceType:  models.SourceType(req.SourceType),
+		SourceURL:   req.SourceURL,
+		Language:    req.Language,
+	}
+
+	if err := s.db.Create(&project).Error; err != nil {
+		return nil, err
+	}
+
+	return &project, nil
+}
+
+// GetByID retrieves a project by ID.
+func (s *Service) GetByID(projectID, userID uuid.UUID) (*models.Project, error) {
+	var project models.Project
+	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProjectNotFound
+		}
+		return nil, err
+	}
+
+	// Check access: user must be owner or project must be public
+	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
+		return nil, ErrNotAuthorized
+	}
+
+	return &project, nil
+}
+
+// List retrieves projects for a user.
+func (s *Service) List(userID uuid.UUID, page, pageSize int, includePublic bool) ([]models.Project, int64, error) {
+	var projects []models.Project
+	var total int64
+
+	query := s.db.Model(&models.Project{})
+
+	if includePublic {
+		// Show user's projects and all public projects
+		query = query.Where("owner_id = ? OR visibility = ?", userID, models.VisibilityPublic)
+	} else {
+		// Show only user's projects
+		query = query.Where("owner_id = ?", userID)
+	}
+
+	// Get total count
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// Get paginated results
+	offset := (page - 1) * pageSize
+	if err := query.Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&projects).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return projects, total, nil
+}
+
+// Update updates a project.
+func (s *Service) Update(projectID, userID uuid.UUID, req UpdateProjectRequest) (*models.Project, error) {
+	var project models.Project
+	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProjectNotFound
+		}
+		return nil, err
+	}
+
+	// Check ownership
+	if project.OwnerID != userID {
+		return nil, ErrNotAuthorized
+	}
+
+	// Apply updates
+	updates := make(map[string]interface{})
+	if req.Name != nil {
+		updates["name"] = *req.Name
+	}
+	if req.Description != nil {
+		updates["description"] = *req.Description
+	}
+	if req.Visibility != nil {
+		updates["visibility"] = *req.Visibility
+	}
+
+	if len(updates) > 0 {
+		if err := s.db.Model(&project).Updates(updates).Error; err != nil {
+			return nil, err
+		}
+	}
+
+	// Reload project
+	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+		return nil, err
+	}
+
+	return &project, nil
+}
+
+// Delete soft-deletes a project.
+func (s *Service) Delete(projectID, userID uuid.UUID) error {
+	var project models.Project
+	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrProjectNotFound
+		}
+		return err
+	}
+
+	// Check ownership
+	if project.OwnerID != userID {
+		return ErrNotAuthorized
+	}
+
+	return s.db.Delete(&project).Error
+}

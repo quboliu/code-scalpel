@@ -1,0 +1,29 @@
+# Dockerfile for Code Scalpel Generic Worker
+# Supports multi-language analysis using tree-sitter.
+
+# Stage 1: Builder
+FROM golang:1.23-bookworm AS builder
+
+WORKDIR /app
+
+# Copy dependency definitions
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy source code
+COPY . .
+
+# Build Worker binary
+RUN go build -o /app/worker ./cmd/worker/main.go
+
+# Stage 2: Runtime
+# Using golang image to ensure we have some basic build tools if needed
+FROM golang:1.23-bookworm
+
+WORKDIR /app
+
+# Copy binary from builder
+COPY --from=builder /app/worker /usr/local/bin/worker
+
+# Set entrypoint
+CMD ["worker"]
