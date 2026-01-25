@@ -10,6 +10,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
@@ -81,6 +82,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	jobService := job.NewService(r.db)
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO)
 	graphService := graph.NewService(r.db, r.neo4jClient)
+	filesService := files.NewService(r.db, r.s3Client)
 
 	// Create handlers
 	authHandler := auth.NewHandler(authService)
@@ -88,6 +90,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	jobHandler := job.NewHandler(jobService)
 	uploadHandler := upload.NewHandler(uploadService)
 	graphHandler := graph.NewHandler(graphService)
+	filesHandler := files.NewHandler(filesService)
 
 	// Register routes
 	authHandler.RegisterRoutes(rg, authMiddleware)
@@ -96,6 +99,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	jobHandler.RegisterProjectRoutes(rg, authMiddleware)
 	uploadHandler.RegisterRoutes(rg, authMiddleware)
 	graphHandler.RegisterRoutes(rg, authMiddleware)
+	filesHandler.RegisterRoutes(rg, authMiddleware)
 }
 
 // healthCheck returns the health status of the server.

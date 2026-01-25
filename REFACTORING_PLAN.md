@@ -2291,7 +2291,7 @@ gantt
 /
 ├── cmd/
 │   ├── server/           # Core API 入口
-│   ├── worker-go/        # Go 分析 Worker 入口
+│   ├── worker/           # 多语言分析 Worker 入口
 │   └── cli/              # 保留原 CLI 功能（可选）
 ├── pkg/
 │   ├── analyzer/
@@ -2347,8 +2347,8 @@ gantt
 **目标**: 将各组件打包为可独立部署的容器
 
 **产出**:
-- `deployments/docker/Dockerfile.api` - Core API 镜像
-- `deployments/docker/Dockerfile.worker-go` - Go Worker 镜像
+- `deployments/docker/Dockerfile.server` - Core API 镜像
+- `deployments/docker/Dockerfile.worker` - 多语言 Worker 镜像
 - `docker-compose.yml` - 本地开发环境编排
 - `.github/workflows/build.yml` - CI 镜像构建
 
@@ -2463,8 +2463,7 @@ gantt
 **目标**: 扩展分析能力到 Java 和 Python
 
 **产出**:
-- `worker-java` 容器镜像
-- `worker-python` 容器镜像
+- 多语言 `worker` 容器镜像 (LANGUAGE=java/python/...)
 - 语言自动检测逻辑
 - 任务路由到对应 Worker
 

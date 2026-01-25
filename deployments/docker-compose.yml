@@ -271,22 +271,6 @@ services:
       - codescalpel
     restart: unless-stopped
 
-  worker-java:
-    build:
-      context: ..
-      dockerfile: deployments/docker/Dockerfile.worker-java
-    image: code-scalpel-worker-java:latest
-    container_name: codescalpel-worker-java
-    volumes:
-      - ../..:/workspace:ro
-    environment:
-      - TARGET_DIR=/workspace/testdata/java
-    working_dir: /workspace
-    networks:
-      - codescalpel
-    profiles:
-      - workers
-
   # ===== CLI Tool =====
 
   cli:

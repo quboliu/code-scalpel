@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import {
     ArrowLeft, Play, Upload, GitBranch, Clock, CheckCircle,
-    XCircle, Loader2, Eye
+    XCircle, Loader2, Eye, FolderOpen
 } from 'lucide-react'
 import { api, type Job } from '@/lib/api'
 import { Button } from '@/components/ui/button'
@@ -106,7 +106,7 @@ export default function ProjectDetailPage() {
             </div>
 
             {/* Action Cards */}
-            <div className="grid gap-6 md:grid-cols-3 mb-8">
+            <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4 mb-8">
                 {/* Upload */}
                 <Card>
                     <CardContent className="p-6">
@@ -173,6 +173,26 @@ export default function ProjectDetailPage() {
                             >
                                 <Eye className="h-4 w-4 mr-2" />
                                 View Graph
+                            </Button>
+                        </Link>
+                    </CardContent>
+                </Card>
+
+                {/* File Browser */}
+                <Card>
+                    <CardContent className="p-6">
+                        <div className="flex items-center space-x-3 mb-4">
+                            <div className="p-2 bg-amber-100 rounded-lg">
+                                <FolderOpen className="h-5 w-5 text-amber-600" />
+                            </div>
+                            <h3 className="font-semibold">File Browser</h3>
+                        </div>
+                        <p className="text-sm text-gray-600 mb-4">
+                            Browse your uploaded repository like GitHub
+                        </p>
+                        <Link href={`/projects/${projectId}/files`}>
+                            <Button variant="outline" className="w-full">
+                                Browse Files
                             </Button>
                         </Link>
                     </CardContent>

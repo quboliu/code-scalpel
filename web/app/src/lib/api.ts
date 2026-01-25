@@ -58,6 +58,29 @@ export interface GraphData {
     total_edges: number;
 }
 
+export interface FileNode {
+    name: string;
+    path: string;
+    type: 'file' | 'dir';
+    size?: number;
+    children?: FileNode[];
+}
+
+export interface FileTreeResponse {
+    root: FileNode;
+    total_files: number;
+    total_dirs: number;
+}
+
+export interface FileContentResponse {
+    path: string;
+    content: string;
+    encoding: 'utf-8' | 'base64';
+    size: number;
+    truncated: boolean;
+    is_binary: boolean;
+}
+
 export interface UploadUrlResponse {
     upload_url: string;
     object_key: string;
@@ -197,6 +220,16 @@ export const api = {
     graph: {
         get: (projectId: string, maxNodes = 500) =>
             fetchApi<GraphData>(`/api/v1/projects/${projectId}/graph?max_nodes=${maxNodes}`),
+    },
+
+    files: {
+        tree: (projectId: string) =>
+            fetchApi<FileTreeResponse>(`/api/v1/projects/${projectId}/files/tree`),
+
+        content: (projectId: string, filePath: string) =>
+            fetchApi<FileContentResponse>(
+                `/api/v1/projects/${projectId}/files/content?path=${encodeURIComponent(filePath)}`
+            ),
     },
 };
 
