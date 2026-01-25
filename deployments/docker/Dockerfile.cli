@@ -1,0 +1,33 @@
+# Dockerfile for Code Scalpel CLI
+# Used for running the CLI tool in a containerized environment
+
+# Stage 1: Builder
+FROM golang:1.22-bookworm AS builder
+
+WORKDIR /app
+
+# Copy dependency definitions
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy source code
+COPY . .
+
+# Build CLI binary
+RUN go build -o /app/code-scalpel ./cmd/cli/main.go
+
+# Stage 2: Runtime
+# Using debian:bookworm-slim because tree-sitter bindings use CGO/glibc
+FROM debian:bookworm-slim
+
+WORKDIR /app
+
+# Install basic dependencies (ca-certificates for HTTPS)
+RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
+
+# Copy binary from builder
+COPY --from=builder /app/code-scalpel /usr/local/bin/code-scalpel
+
+# Set entrypoint
+ENTRYPOINT ["code-scalpel"]
+CMD ["-help"]

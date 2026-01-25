@@ -1,0 +1,187 @@
+// Package queue provides a PostgreSQL-based task queue using the SKIP LOCKED pattern.
+package queue
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+var (
+	ErrNoJobsAvailable = errors.New("no jobs available")
+	ErrJobNotFound     = errors.New("job not found")
+)
+
+const (
+	// MaxAttempts is the maximum number of retry attempts for a job
+	MaxAttempts = 3
+	// LockTimeout is the duration after which a locked job is considered stale
+	LockTimeout = 10 * time.Minute
+)
+
+// Queue provides a PostgreSQL-based task queue using SKIP LOCKED.
+type Queue struct {
+	db *gorm.DB
+}
+
+// New creates a new Queue instance.
+func New(db *gorm.DB) *Queue {
+	return &Queue{db: db}
+}
+
+// Dequeue attempts to claim a pending job for the specified language.
+// It uses SELECT ... FOR UPDATE SKIP LOCKED to safely claim jobs in concurrent environments.
+func (q *Queue) Dequeue(ctx context.Context, language string) (*models.Job, error) {
+	var job models.Job
+
+	err := q.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Find a pending job that hasn't exceeded max attempts
+		// Use FOR UPDATE SKIP LOCKED to avoid blocking
+		query := `
+			SELECT * FROM jobs
+			WHERE status = 'pending'
+			AND language = ?
+			AND attempts < ?
+			ORDER BY created_at ASC
+			LIMIT 1
+			FOR UPDATE SKIP LOCKED
+		`
+
+		if err := tx.Raw(query, language, MaxAttempts).Scan(&job).Error; err != nil {
+			return err
+		}
+
+		if job.ID.String() == "00000000-0000-0000-0000-000000000000" {
+			return ErrNoJobsAvailable
+		}
+
+		// Lock the job
+		now := time.Now()
+		updates := map[string]interface{}{
+			"status":     models.JobStatusProcessing,
+			"locked_at":  now,
+			"started_at": now,
+			"attempts":   gorm.Expr("attempts + 1"),
+		}
+
+		if err := tx.Model(&job).Updates(updates).Error; err != nil {
+			return err
+		}
+
+		// Reload to get updated values
+		return tx.First(&job, "id = ?", job.ID).Error
+	})
+
+	if err != nil {
+		if errors.Is(err, ErrNoJobsAvailable) {
+			return nil, nil // No jobs available is not an error condition
+		}
+		return nil, fmt.Errorf("failed to dequeue job: %w", err)
+	}
+
+	return &job, nil
+}
+
+// UpdateStatus updates the status of a job.
+func (q *Queue) UpdateStatus(ctx context.Context, jobID string, status models.JobStatus, errorMsg string) error {
+	updates := map[string]interface{}{
+		"status":    status,
+		"locked_at": nil,
+	}
+
+	if status == models.JobStatusSuccess || status == models.JobStatusFailed {
+		now := time.Now()
+		updates["completed_at"] = now
+	}
+
+	if errorMsg != "" {
+		updates["error_message"] = errorMsg
+	}
+
+	result := q.db.WithContext(ctx).Model(&models.Job{}).
+		Where("id = ?", jobID).
+		Updates(updates)
+
+	if result.Error != nil {
+		return fmt.Errorf("failed to update job status: %w", result.Error)
+	}
+
+	if result.RowsAffected == 0 {
+		return ErrJobNotFound
+	}
+
+	return nil
+}
+
+// UpdateProgress updates the progress percentage of a job.
+func (q *Queue) UpdateProgress(ctx context.Context, jobID string, progress int) error {
+	result := q.db.WithContext(ctx).Model(&models.Job{}).
+		Where("id = ?", jobID).
+		Update("progress", progress)
+
+	if result.Error != nil {
+		return fmt.Errorf("failed to update job progress: %w", result.Error)
+	}
+
+	return nil
+}
+
+// Heartbeat updates the locked_at timestamp to prevent timeout.
+func (q *Queue) Heartbeat(ctx context.Context, jobID string) error {
+	result := q.db.WithContext(ctx).Model(&models.Job{}).
+		Where("id = ?", jobID).
+		Update("locked_at", time.Now())
+
+	if result.Error != nil {
+		return fmt.Errorf("failed to update heartbeat: %w", result.Error)
+	}
+
+	return nil
+}
+
+// RecoverStaleJobs finds jobs that have been locked for too long and resets them to pending.
+func (q *Queue) RecoverStaleJobs(ctx context.Context) (int, error) {
+	staleTime := time.Now().Add(-LockTimeout)
+
+	result := q.db.WithContext(ctx).Model(&models.Job{}).
+		Where("status = ?", models.JobStatusProcessing).
+		Where("locked_at < ?", staleTime).
+		Where("attempts < ?", MaxAttempts).
+		Updates(map[string]interface{}{
+			"status":    models.JobStatusPending,
+			"locked_at": nil,
+		})
+
+	if result.Error != nil {
+		return 0, fmt.Errorf("failed to recover stale jobs: %w", result.Error)
+	}
+
+	return int(result.RowsAffected), nil
+}
+
+// MarkFailed marks a job as failed after all retries are exhausted.
+func (q *Queue) MarkFailed(ctx context.Context, jobID string, errorMsg string) error {
+	return q.UpdateStatus(ctx, jobID, models.JobStatusFailed, errorMsg)
+}
+
+// MarkSuccess marks a job as successfully completed.
+func (q *Queue) MarkSuccess(ctx context.Context, jobID string) error {
+	return q.UpdateStatus(ctx, jobID, models.JobStatusSuccess, "")
+}
+
+// GetJob retrieves a job by ID.
+func (q *Queue) GetJob(ctx context.Context, jobID string) (*models.Job, error) {
+	var job models.Job
+	if err := q.db.WithContext(ctx).First(&job, "id = ?", jobID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrJobNotFound
+		}
+		return nil, err
+	}
+	return &job, nil
+}

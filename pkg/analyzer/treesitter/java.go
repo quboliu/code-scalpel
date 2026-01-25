@@ -1,0 +1,189 @@
+package treesitter
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+
+	sitter "github.com/tree-sitter/go-tree-sitter"
+	tree_sitter_java "github.com/tree-sitter/tree-sitter-java/bindings/go"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
+	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
+)
+
+// JavaAnalyzer analyzes Java source code using tree-sitter.
+type JavaAnalyzer struct {
+	BaseAnalyzer
+}
+
+// NewJavaAnalyzer creates a new Java analyzer.
+func NewJavaAnalyzer() *JavaAnalyzer {
+	lang := tree_sitter_java.Language()
+	return &JavaAnalyzer{
+		BaseAnalyzer: BaseAnalyzer{
+			language:   analyzer.LanguageJava,
+			extensions: []string{".java"},
+			parser:     NewParser(sitter.NewLanguage(lang)),
+		},
+	}
+}
+
+// Analyze performs Java code analysis.
+func (a *JavaAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
+	files, err := WalkFiles(rootDir, a.extensions)
+	if err != nil {
+		return nil, fmt.Errorf("failed to walk files: %w", err)
+	}
+
+	result := &irv1.AnalysisResult{
+		Language: a.language,
+		Nodes:    make([]*irv1.Node, 0),
+		Edges:    make([]*irv1.Edge, 0),
+	}
+
+	for _, file := range files {
+		tree, content, err := a.parser.ParseFile(ctx, file)
+		if err != nil {
+			continue
+		}
+
+		relPath, _ := filepath.Rel(rootDir, file)
+		a.extractNodes(tree.RootNode(), content, relPath, result)
+		tree.Close()
+	}
+
+	return result, nil
+}
+
+func (a *JavaAnalyzer) extractNodes(root *sitter.Node, content []byte, file string, result *irv1.AnalysisResult) {
+	// Extract package
+	var pkgName string
+	pkgDecl := FindChildByType(root, "package_declaration")
+	if pkgDecl != nil {
+		scopedIdent := FindChildByType(pkgDecl, "scoped_identifier")
+		if scopedIdent != nil {
+			pkgName = GetNodeText(scopedIdent, content)
+		}
+	}
+
+	// Extract classes
+	a.extractClasses(root, content, file, pkgName, result)
+}
+
+func (a *JavaAnalyzer) extractClasses(node *sitter.Node, content []byte, file, pkgName string, result *irv1.AnalysisResult) {
+	for i := uint(0); i < node.ChildCount(); i++ {
+		child := node.Child(i)
+		if child == nil {
+			continue
+		}
+
+		switch child.Kind() {
+		case "class_declaration":
+			a.extractClass(child, content, file, pkgName, result)
+		case "interface_declaration":
+			a.extractInterface(child, content, file, pkgName, result)
+		case "enum_declaration":
+			a.extractEnum(child, content, file, pkgName, result)
+		}
+	}
+}
+
+func (a *JavaAnalyzer) extractClass(node *sitter.Node, content []byte, file, pkgName string, result *irv1.AnalysisResult) {
+	nameNode := FindChildByType(node, "identifier")
+	if nameNode == nil {
+		return
+	}
+
+	name := GetNodeText(nameNode, content)
+	qualifiedName := name
+	if pkgName != "" {
+		qualifiedName = fmt.Sprintf("%s.%s", pkgName, name)
+	}
+
+	id := generateID("class", qualifiedName)
+	startLine := int32(node.StartPosition().Row + 1)
+	endLine := int32(node.EndPosition().Row + 1)
+
+	classNode := CreateNode(irv1.NodeType_NODE_TYPE_CLASS, id, name, qualifiedName, file, startLine, endLine)
+	result.Nodes = append(result.Nodes, classNode)
+
+	// Extract methods
+	body := FindChildByType(node, "class_body")
+	if body != nil {
+		a.extractMethods(body, content, file, qualifiedName, classNode.Id, result)
+	}
+}
+
+func (a *JavaAnalyzer) extractInterface(node *sitter.Node, content []byte, file, pkgName string, result *irv1.AnalysisResult) {
+	nameNode := FindChildByType(node, "identifier")
+	if nameNode == nil {
+		return
+	}
+
+	name := GetNodeText(nameNode, content)
+	qualifiedName := name
+	if pkgName != "" {
+		qualifiedName = fmt.Sprintf("%s.%s", pkgName, name)
+	}
+
+	id := generateID("interface", qualifiedName)
+	startLine := int32(node.StartPosition().Row + 1)
+	endLine := int32(node.EndPosition().Row + 1)
+
+	interfaceNode := CreateNode(irv1.NodeType_NODE_TYPE_INTERFACE, id, name, qualifiedName, file, startLine, endLine)
+	result.Nodes = append(result.Nodes, interfaceNode)
+}
+
+func (a *JavaAnalyzer) extractEnum(node *sitter.Node, content []byte, file, pkgName string, result *irv1.AnalysisResult) {
+	nameNode := FindChildByType(node, "identifier")
+	if nameNode == nil {
+		return
+	}
+
+	name := GetNodeText(nameNode, content)
+	qualifiedName := name
+	if pkgName != "" {
+		qualifiedName = fmt.Sprintf("%s.%s", pkgName, name)
+	}
+
+	id := generateID("enum", qualifiedName)
+	startLine := int32(node.StartPosition().Row + 1)
+	endLine := int32(node.EndPosition().Row + 1)
+
+	enumNode := CreateNode(irv1.NodeType_NODE_TYPE_ENUM, id, name, qualifiedName, file, startLine, endLine)
+	result.Nodes = append(result.Nodes, enumNode)
+}
+
+func (a *JavaAnalyzer) extractMethods(body *sitter.Node, content []byte, file, className, classID string, result *irv1.AnalysisResult) {
+	for i := uint(0); i < body.ChildCount(); i++ {
+		child := body.Child(i)
+		if child == nil {
+			continue
+		}
+
+		if child.Kind() == "method_declaration" || child.Kind() == "constructor_declaration" {
+			nameNode := FindChildByType(child, "identifier")
+			if nameNode == nil {
+				continue
+			}
+
+			name := GetNodeText(nameNode, content)
+			qualifiedName := fmt.Sprintf("%s.%s", className, name)
+			id := generateID("method", qualifiedName)
+
+			startLine := int32(child.StartPosition().Row + 1)
+			endLine := int32(child.EndPosition().Row + 1)
+
+			methodNode := CreateNode(irv1.NodeType_NODE_TYPE_METHOD, id, name, qualifiedName, file, startLine, endLine)
+			result.Nodes = append(result.Nodes, methodNode)
+
+			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, classID, id)
+			result.Edges = append(result.Edges, edge)
+		}
+	}
+}
+
+func init() {
+	analyzer.Register(NewJavaAnalyzer())
+}

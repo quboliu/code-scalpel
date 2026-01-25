@@ -1,0 +1,33 @@
+# Dockerfile for Code Scalpel Go Worker
+# Analyzes Go source code. Requires Go toolchain for go/packages.
+
+# Stage 1: Builder
+FROM golang:1.22-bookworm AS builder
+
+WORKDIR /app
+
+# Copy dependency definitions
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy source code
+COPY . .
+
+# Build Worker binary
+RUN go build -o /app/worker-go ./cmd/worker-go/main.go
+
+# Stage 2: Runtime
+# Must use golang image because the analyzer (golang.org/x/tools/go/packages)
+# relies on the "go" command being available in the path to load packages.
+FROM golang:1.22-bookworm
+
+WORKDIR /app
+
+# Copy binary from builder
+COPY --from=builder /app/worker-go /usr/local/bin/worker-go
+
+# Environment variables
+ENV TARGET_DIR=""
+
+# Set entrypoint
+CMD ["worker-go"]
