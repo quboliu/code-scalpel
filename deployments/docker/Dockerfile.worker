@@ -2,9 +2,12 @@
 # Supports multi-language analysis using tree-sitter.
 
 # Stage 1: Builder
-FROM golang:1.23-bookworm AS builder
+FROM golang:1.25.5-bookworm AS builder
 
 WORKDIR /app
+
+# Avoid module proxy flakiness during container builds
+ENV GOPROXY=https://proxy.golang.org,https://goproxy.cn,https://goproxy.io GOSUMDB=off
 
 # Copy dependency definitions
 COPY go.mod go.sum ./
@@ -18,7 +21,7 @@ RUN go build -o /app/worker ./cmd/worker/main.go
 
 # Stage 2: Runtime
 # Using golang image to ensure we have some basic build tools if needed
-FROM golang:1.23-bookworm
+FROM golang:1.25.5-bookworm
 
 WORKDIR /app
 

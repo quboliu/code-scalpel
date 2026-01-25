@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
@@ -72,7 +73,7 @@ func (c *Client) GetProjectGraph(ctx context.Context, projectID string, maxNodes
 		nodesQuery := `
 			MATCH (n)
 			WHERE n.project_id = $projectId
-			RETURN n
+			RETURN n, elementId(n) AS eid
 			LIMIT $maxNodes
 		`
 		nodesResult, err := tx.Run(ctx, nodesQuery, map[string]any{
@@ -84,11 +85,15 @@ func (c *Client) GetProjectGraph(ctx context.Context, projectID string, maxNodes
 		}
 
 		nodes := make([]Node, 0)
+		nodeIDs := make([]string, 0)
 		for nodesResult.Next(ctx) {
 			record := nodesResult.Record()
 			nodeVal, _ := record.Get("n")
+			eid, _ := record.Get("eid")
 			if node, ok := nodeVal.(neo4j.Node); ok {
-				nodes = append(nodes, mapNeo4jNode(node))
+				id := fmt.Sprintf("%v", eid)
+				nodes = append(nodes, mapNeo4jNodeWithID(node, id))
+				nodeIDs = append(nodeIDs, id)
 			}
 		}
 
@@ -100,12 +105,14 @@ func (c *Client) GetProjectGraph(ctx context.Context, projectID string, maxNodes
 		edgesQuery := `
 			MATCH (a)-[r]->(b)
 			WHERE a.project_id = $projectId AND b.project_id = $projectId
-			RETURN a.id AS source, b.id AS target, type(r) AS type, properties(r) AS properties
+				AND elementId(a) IN $nodeIds AND elementId(b) IN $nodeIds
+			RETURN elementId(a) AS source, elementId(b) AS target, type(r) AS type, properties(r) AS properties
 			LIMIT $maxEdges
 		`
 		edgesResult, err := tx.Run(ctx, edgesQuery, map[string]any{
 			"projectId": projectID,
 			"maxEdges":  maxNodes * 3, // Approximate edge count
+			"nodeIds":   nodeIDs,
 		})
 		if err != nil {
 			return nil, err
@@ -199,6 +206,14 @@ func mapNeo4jNode(n neo4j.Node) Node {
 		Name:       name,
 		Properties: props,
 	}
+}
+
+func mapNeo4jNodeWithID(n neo4j.Node, idOverride string) Node {
+	node := mapNeo4jNode(n)
+	if strings.TrimSpace(idOverride) != "" {
+		node.ID = idOverride
+	}
+	return node
 }
 
 // GraphData represents graph query results.

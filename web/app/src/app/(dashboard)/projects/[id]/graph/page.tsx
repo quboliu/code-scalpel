@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -14,6 +14,8 @@ export default function GraphPage() {
     const projectId = params.id as string
     const containerRef = useRef<HTMLDivElement>(null)
     const graphRef = useRef<any>(null)
+    const renderAttemptsRef = useRef(0)
+    const [renderError, setRenderError] = useState<string | null>(null)
 
     const { data: project } = useQuery({
         queryKey: ['project', projectId],
@@ -45,15 +47,18 @@ export default function GraphPage() {
                 },
             }))
 
-            const edges = graphData.edges.map((edge, index) => ({
-                id: `edge-${index}`,
-                source: edge.source,
-                target: edge.target,
-                data: {
-                    type: edge.type,
-                    ...edge.properties,
-                },
-            }))
+            const nodeIds = new Set(nodes.map((n) => n.id))
+            const edges = graphData.edges
+                .filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target))
+                .map((edge, index) => ({
+                    id: `edge-${index}`,
+                    source: edge.source,
+                    target: edge.target,
+                    data: {
+                        type: edge.type,
+                        ...edge.properties,
+                    },
+                }))
 
             // Node color by type
             const nodeColors: Record<string, string> = {
@@ -66,62 +71,83 @@ export default function GraphPage() {
                 Unknown: '#9ca3af',
             }
 
-            const graph = new Graph({
-                container: containerRef.current!,
-                width: containerRef.current!.offsetWidth,
-                height: containerRef.current!.offsetHeight,
-                data: { nodes, edges },
-                layout: {
-                    type: 'dagre',
-                    rankdir: 'TB',
-                    nodesep: 60,
-                    ranksep: 80,
-                },
-                node: {
-                    style: {
-                        size: 40,
-                        labelText: (d: any) => d.data?.label || d.id,
-                        labelPlacement: 'bottom',
-                        labelFontSize: 10,
-                        fill: (d: any) => nodeColors[d.data?.type] || nodeColors.Unknown,
-                        stroke: '#fff',
-                        lineWidth: 2,
-                    },
-                },
-                edge: {
-                    style: {
-                        stroke: '#cbd5e1',
-                        lineWidth: 1,
-                        endArrow: true,
-                    },
-                },
-                behaviors: [
-                    'drag-canvas',
-                    'zoom-canvas',
-                    'drag-element',
-                    'click-select',
-                ],
-                autoFit: 'view',
-                padding: 40,
-            })
-
-            graph.render()
-            graphRef.current = graph
-
-            // Handle window resize
-            const handleResize = () => {
-                if (containerRef.current && graphRef.current) {
-                    graphRef.current.setSize(
-                        containerRef.current.offsetWidth,
-                        containerRef.current.offsetHeight
-                    )
+            const renderGraph = () => {
+                if (!containerRef.current) return
+                const { width, height } = containerRef.current.getBoundingClientRect()
+                if (width === 0 || height === 0) {
+                    renderAttemptsRef.current += 1
+                    if (renderAttemptsRef.current < 5) {
+                        setTimeout(renderGraph, 100)
+                    }
+                    return
                 }
-            }
-            window.addEventListener('resize', handleResize)
 
-            return () => {
-                window.removeEventListener('resize', handleResize)
+                renderAttemptsRef.current = 0
+                setRenderError(null)
+
+                const graph = new Graph({
+                    container: containerRef.current!,
+                    width,
+                    height,
+                    data: { nodes, edges },
+                    layout: {
+                        type: 'dagre',
+                        rankdir: 'TB',
+                        nodesep: 60,
+                        ranksep: 80,
+                    },
+                    node: {
+                        style: {
+                            size: 40,
+                            labelText: (d: any) => d.data?.label || d.id,
+                            labelPlacement: 'bottom',
+                            labelFontSize: 10,
+                            fill: (d: any) => nodeColors[d.data?.type] || nodeColors.Unknown,
+                            stroke: '#fff',
+                            lineWidth: 2,
+                        },
+                    },
+                    edge: {
+                        style: {
+                            stroke: '#cbd5e1',
+                            lineWidth: 1,
+                            endArrow: true,
+                        },
+                    },
+                    behaviors: [
+                        'drag-canvas',
+                        'zoom-canvas',
+                        'drag-element',
+                        'click-select',
+                    ],
+                    autoFit: 'view',
+                    padding: 40,
+                })
+
+                graph.render()
+                graphRef.current = graph
+
+                // Handle window resize
+                const handleResize = () => {
+                    if (containerRef.current && graphRef.current) {
+                        graphRef.current.setSize(
+                            containerRef.current.offsetWidth,
+                            containerRef.current.offsetHeight
+                        )
+                    }
+                }
+                window.addEventListener('resize', handleResize)
             }
+
+            try {
+                renderGraph()
+            } catch (err) {
+                setRenderError('Graph render failed. Please refresh the page.')
+                // eslint-disable-next-line no-console
+                console.error(err)
+            }
+
+            return () => {}
         })
 
         return () => {
@@ -214,6 +240,10 @@ export default function GraphPage() {
                     ) : graphData?.nodes.length === 0 ? (
                         <div className="flex items-center justify-center h-[600px] text-gray-500">
                             No graph data available. Run analysis first.
+                        </div>
+                    ) : renderError ? (
+                        <div className="flex items-center justify-center h-[600px] text-red-600">
+                            {renderError}
                         </div>
                     ) : (
                         <div

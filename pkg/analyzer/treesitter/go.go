@@ -64,25 +64,34 @@ func (a *GoAnalyzer) extractNodes(root *sitter.Node, content []byte, file string
 	// Extract package
 	pkgClause := FindChildByType(root, "package_clause")
 	var pkgName string
+	pkgDir := filepath.Dir(file)
+	if pkgDir == "" {
+		pkgDir = "."
+	}
 	var pkgNode *irv1.Node
 
 	if pkgClause != nil {
 		pkgIdent := FindChildByType(pkgClause, "package_identifier")
 		if pkgIdent != nil {
 			pkgName = GetNodeText(pkgIdent, content)
-			if existing, ok := packages[pkgName]; ok {
+			pkgKey := fmt.Sprintf("%s@%s", pkgName, pkgDir)
+			if existing, ok := packages[pkgKey]; ok {
 				pkgNode = existing
 			} else {
-				pkgID := generateID("pkg", pkgName)
-				pkgNode = CreateNode(irv1.NodeType_NODE_TYPE_PACKAGE, pkgID, pkgName, pkgName, file, 1, 1)
-				packages[pkgName] = pkgNode
+				pkgID := generateID("pkg", pkgKey)
+				pkgNode = CreateNode(irv1.NodeType_NODE_TYPE_PACKAGE, pkgID, pkgName, pkgKey, file, 1, 1)
+				packages[pkgKey] = pkgNode
 				result.Nodes = append(result.Nodes, pkgNode)
 			}
 		}
 	}
 
 	// Extract functions and methods
-	a.extractDeclarations(root, content, file, pkgName, pkgNode, result)
+	pkgKey := pkgName
+	if pkgName != "" {
+		pkgKey = fmt.Sprintf("%s@%s", pkgName, pkgDir)
+	}
+	a.extractDeclarations(root, content, file, pkgKey, pkgNode, result)
 }
 
 func (a *GoAnalyzer) extractDeclarations(node *sitter.Node, content []byte, file, pkgName string, pkgNode *irv1.Node, result *irv1.AnalysisResult) {

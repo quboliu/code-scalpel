@@ -2,6 +2,8 @@
 package config
 
 import (
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/caarlos0/env/v10"
@@ -13,6 +15,7 @@ type Config struct {
 	Database DatabaseConfig
 	Neo4j    Neo4jConfig
 	MinIO    MinIOConfig
+	S3       S3Config
 	JWT      JWTConfig
 	Sandbox  SandboxConfig
 	Worker   WorkerConfig
@@ -60,11 +63,26 @@ type Neo4jConfig struct {
 // MinIOConfig holds MinIO/S3 connection configuration.
 type MinIOConfig struct {
 	Endpoint        string        `env:"MINIO_ENDPOINT" envDefault:"localhost:9000"`
+	PublicEndpoint  string        `env:"MINIO_PUBLIC_ENDPOINT" envDefault:""`
 	AccessKey       string        `env:"MINIO_ACCESS_KEY" envDefault:"minioadmin"`
 	SecretKey       string        `env:"MINIO_SECRET_KEY" envDefault:"minioadmin"`
 	Bucket          string        `env:"MINIO_BUCKET" envDefault:"codescalpel"`
 	UseSSL          bool          `env:"MINIO_USE_SSL" envDefault:"false"`
+	Region          string        `env:"MINIO_REGION" envDefault:""`
+	PathStyle       bool          `env:"MINIO_PATH_STYLE" envDefault:"false"`
 	PresignedExpiry time.Duration `env:"MINIO_PRESIGNED_EXPIRY" envDefault:"1h"`
+}
+
+// S3Config holds S3-compatible storage configuration (preferred when set).
+type S3Config struct {
+	Endpoint  string `env:"S3_ENDPOINT" envDefault:""`
+	Bucket    string `env:"S3_BUCKET" envDefault:""`
+	AccessKey string `env:"S3_ACCESS_KEY" envDefault:""`
+	SecretKey string `env:"S3_SECRET_KEY" envDefault:""`
+	Region    string `env:"S3_REGION" envDefault:""`
+	Prefix    string `env:"S3_PREFIX" envDefault:""`
+	PathStyle bool   `env:"S3_PATH_STYLE" envDefault:"false"`
+	Insecure  bool   `env:"S3_INSECURE" envDefault:"false"`
 }
 
 // JWTConfig holds JWT authentication configuration.
@@ -94,6 +112,7 @@ func Load() (*Config, error) {
 	if err := env.Parse(cfg); err != nil {
 		return nil, err
 	}
+	applyS3Overrides(cfg)
 	return cfg, nil
 }
 
@@ -104,6 +123,53 @@ func MustLoad() *Config {
 		panic("failed to load config: " + err.Error())
 	}
 	return cfg
+}
+
+func applyS3Overrides(cfg *Config) {
+	if strings.TrimSpace(cfg.S3.Endpoint) == "" {
+		return
+	}
+
+	endpoint, useSSL := parseEndpoint(cfg.S3.Endpoint, !cfg.S3.Insecure)
+
+	cfg.MinIO.Endpoint = endpoint
+	cfg.MinIO.PublicEndpoint = cfg.S3.Endpoint
+	cfg.MinIO.AccessKey = cfg.S3.AccessKey
+	cfg.MinIO.SecretKey = cfg.S3.SecretKey
+	cfg.MinIO.Bucket = cfg.S3.Bucket
+	cfg.MinIO.UseSSL = useSSL
+	cfg.MinIO.Region = cfg.S3.Region
+	cfg.MinIO.PathStyle = cfg.S3.PathStyle
+}
+
+func parseEndpoint(endpoint string, defaultSecure bool) (string, bool) {
+	ep := strings.TrimSpace(endpoint)
+	if ep == "" {
+		return endpoint, defaultSecure
+	}
+
+	if !strings.Contains(ep, "://") {
+		return ep, defaultSecure
+	}
+
+	u, err := url.Parse(ep)
+	if err != nil {
+		return endpoint, defaultSecure
+	}
+
+	host := u.Host
+	if host == "" {
+		host = u.Path
+	}
+
+	secure := defaultSecure
+	if u.Scheme == "https" {
+		secure = true
+	} else if u.Scheme == "http" {
+		secure = false
+	}
+
+	return host, secure
 }
 
 // itoa converts int to string without importing strconv.

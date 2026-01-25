@@ -272,7 +272,7 @@ func (w *Worker) downloadSource(ctx context.Context, job *models.Job) (string, f
 	}
 
 	// Determine the object key for the uploaded source
-	objectKey := fmt.Sprintf("projects/%s/source.zip", job.ProjectID)
+	objectKey := s3.GenerateProjectSourcePath(job.ProjectID.String())
 
 	// Download from S3
 	zipPath := fmt.Sprintf("%s/source.zip", tempDir)

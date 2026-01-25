@@ -2,9 +2,12 @@
 # Analyzes Go source code. Requires Go toolchain for go/packages.
 
 # Stage 1: Builder
-FROM golang:1.22-bookworm AS builder
+FROM golang:1.25.5-bookworm AS builder
 
 WORKDIR /app
+
+# Avoid module proxy flakiness during container builds
+ENV GOPROXY=https://proxy.golang.org,https://goproxy.cn,https://goproxy.io GOSUMDB=off
 
 # Copy dependency definitions
 COPY go.mod go.sum ./
@@ -19,7 +22,7 @@ RUN go build -o /app/worker-go ./cmd/worker-go/main.go
 # Stage 2: Runtime
 # Must use golang image because the analyzer (golang.org/x/tools/go/packages)
 # relies on the "go" command being available in the path to load packages.
-FROM golang:1.22-bookworm
+FROM golang:1.25.5-bookworm
 
 WORKDIR /app
 
