@@ -29,17 +29,14 @@
 
 ### Dockerfiles
 - [x] 创建 `deployments/docker/Dockerfile.cli` - CLI 工具
-- [x] 创建 `deployments/docker/Dockerfile.worker-go` - Go 分析 Worker (含 Go 工具链)
-- [x] 创建 `deployments/docker/Dockerfile.worker-java` - Java 分析 Worker (基于 Debian)
+- [x] 创建 `deployments/docker/Dockerfile.worker` - 多语言分析 Worker
 
 ### Worker 服务化
-- [x] 改造 `cmd/worker-go` 支持 `TARGET_DIR` 环境变量
-- [x] 改造 `cmd/worker-java` 支持 `TARGET_DIR` 环境变量
 - [x] 验证 Worker 本地运行正常
 
 ### 编排
 - [x] 创建 `deployments/docker-compose.yml`
-- [x] 定义 `cli`, `worker-go`, `worker-java` 服务
+- [x] 定义 `cli`, `worker` 运行服务
 - [x] 配置 volume 挂载和环境变量
 
 ---
@@ -119,8 +116,7 @@
 
 ### Worker 服务化
 - [x] `pkg/worker/worker.go` - 轮询任务处理
-- [x] `pkg/worker/analyzer_go.go` - Go 分析器
-- [x] `cmd/worker-go/main.go` - 服务入口
+- [x] `cmd/worker/main.go` - 多语言 Worker 入口
 
 ### 端到端验证 ✅
 - [x] 完整流程: 注册 → 登录 → 创建项目 → 上传 → 分析 → 查看图
@@ -200,4 +196,3 @@
 ## 后续规划
 - **M10**: 语义补全 (调用关系分析)
 - **M11**: 向量化 + RAG
-

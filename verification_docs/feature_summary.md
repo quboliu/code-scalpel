@@ -79,8 +79,7 @@ dot -Tpng callgraph.dot -o callgraph.png
 
 | Worker | 二进制文件 | 功能 |
 |--------|-----------|------|
-| Go Worker | `bin/worker-go` | 执行 Go 代码分析任务 |
-| Java Worker | `bin/worker-java` | 执行 Java 代码分析任务 |
+| Multi-language Worker | `bin/worker` | 执行 Go/Java/Rust 等代码分析任务 |
 
 ---
 
@@ -110,8 +109,7 @@ code-scalpel/
 ├── cmd/                    # 入口程序
 │   ├── cli/               # CLI 工具
 │   ├── server/            # API 服务器
-│   ├── worker-go/         # Go 分析 Worker
-│   └── worker-java/       # Java 分析 Worker
+│   └── worker/            # 多语言分析 Worker
 ├── pkg/                   # 公共包
 │   ├── analyzer/          # 代码分析器
 │   │   ├── golang/       # Go 分析器
@@ -126,8 +124,10 @@ code-scalpel/
 ├── deployments/          # 部署配置
 │   └── docker-compose.yml
 ├── web/                  # 前端应用
-├── sample_project/       # Go 测试项目
-└── testdata/             # 测试数据
+├── example/              # 示例与测试数据
+│   ├── sample_project/   # Go 测试项目
+│   ├── testdata/         # 测试数据
+│   └── output/           # 测试输出
     └── java/             # Java 测试文件
 ```
 

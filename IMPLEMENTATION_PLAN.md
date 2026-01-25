@@ -48,9 +48,7 @@ code-scalpel/
 │   │   └── main.go
 │   ├── server/                   # Core API 服务器 (placeholder)
 │   │   └── main.go
-│   ├── worker-go/                # Go 分析 Worker (placeholder)
-│   │   └── main.go
-│   └── worker-java/              # Java 分析 Worker (placeholder)
+│   └── worker/                   # 多语言分析 Worker
 │       └── main.go
 ├── pkg/                          # 公共可导入包
 │   ├── analyzer/                 # 分析器（按语言分组）
@@ -254,24 +252,13 @@ func main() {
 }
 ```
 
-#### [NEW] cmd/worker-go/main.go
+#### [NEW] cmd/worker/main.go
 ```go
-// Placeholder for Go Analysis Worker
+// Placeholder for Multi-language Analysis Worker
 package main
 
 func main() {
-    // TODO: Implement Go Worker (M3)
-    panic("not implemented")
-}
-```
-
-#### [NEW] cmd/worker-java/main.go
-```go
-// Placeholder for Java Analysis Worker
-package main
-
-func main() {
-    // TODO: Implement Java Worker (M3)
+    // TODO: Implement Worker (M3)
     panic("not implemented")
 }
 ```

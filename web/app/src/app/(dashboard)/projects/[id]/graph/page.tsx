@@ -4,281 +4,889 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { api } from '@/lib/api'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import styles from './graph.module.css'
+
+type KGNode = {
+    id: string
+    label: string
+    displayLabel: string
+    package: string
+    type?: string
+    raw?: Record<string, unknown>
+}
+
+type KGEdge = {
+    source: string
+    target: string
+    label: string
+}
+
+type GraphPayload = {
+    nodes: KGNode[]
+    edges: KGEdge[]
+}
+
+type GraphState = {
+    allNodes: KGNode[]
+    allEdges: KGEdge[]
+    visibleNodes: Set<string>
+    expandedNodes: Set<string>
+    nodeMap: Map<string, KGNode>
+    edgesBySource: Map<string, KGEdge[]>
+    edgesByTarget: Map<string, KGEdge[]>
+    packages: Set<string>
+    packageColorMap: Record<string, string>
+}
+
+const PACKAGE_COLORS = [
+    '#4f46e5', '#0891b2', '#059669', '#d97706', '#dc2626',
+    '#7c3aed', '#db2777', '#2563eb', '#16a34a', '#ea580c',
+    '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444',
+]
+
+const createGraphState = (): GraphState => ({
+    allNodes: [],
+    allEdges: [],
+    visibleNodes: new Set(),
+    expandedNodes: new Set(),
+    nodeMap: new Map(),
+    edgesBySource: new Map(),
+    edgesByTarget: new Map(),
+    packages: new Set(),
+    packageColorMap: {},
+})
+
+const extractPackage = (name: string): string => {
+    if (!name) return 'unknown'
+    const match = name.match(/^\(\*?([^.)]+)/)
+    if (match) return match[1]
+    const parts = name.split('.')
+    if (parts.length > 1) return parts[0]
+    return 'unknown'
+}
+
+const derivePackage = (label: string, nodeType?: string, props?: Record<string, unknown>): string => {
+    if (props && typeof props.package === 'string' && props.package.trim()) {
+        return props.package.trim()
+    }
+    if (props && typeof props.qualified_name === 'string' && props.qualified_name.trim()) {
+        const qualified = props.qualified_name.trim()
+        const atIndex = qualified.indexOf('@')
+        if (atIndex >= 0) {
+            const afterAt = qualified.slice(atIndex + 1)
+            const lastDot = afterAt.lastIndexOf('.')
+            if (lastDot > 0) {
+                return afterAt.slice(0, lastDot)
+            }
+            return afterAt
+        }
+        const lastDot = qualified.lastIndexOf('.')
+        if (lastDot > 0) {
+            return qualified.slice(0, lastDot)
+        }
+    }
+    if (nodeType === 'Package' && label) {
+        return label
+    }
+    return extractPackage(label)
+}
+
+const deriveDisplayLabel = (
+    label: string,
+    nodeType?: string,
+    props?: Record<string, unknown>
+): string => {
+    const name = typeof props?.name === 'string' && props.name.trim() ? props.name.trim() : label
+    if (nodeType === 'Package') {
+        const qualified = typeof props?.qualified_name === 'string' ? props.qualified_name : ''
+        if (qualified && qualified.includes('@')) {
+            const afterAt = qualified.split('@')[1]
+            return afterAt || name
+        }
+        return name
+    }
+    if (nodeType === 'Function' || nodeType === 'Method') {
+        return name
+    }
+    if (nodeType === 'Struct' || nodeType === 'Interface') {
+        return name
+    }
+    if (typeof props?.qualified_name === 'string') {
+        const qualified = props.qualified_name
+        const lastDot = qualified.lastIndexOf('.')
+        if (lastDot > 0) {
+            return qualified.slice(lastDot + 1)
+        }
+    }
+    return name
+}
+
+const shortenLabel = (label: string): string => {
+    if (!label) return ''
+    if (label.length > 20) {
+        const parts = label.split('.')
+        if (parts.length > 1) {
+            return `...${parts[parts.length - 1].slice(0, 15)}`
+        }
+        return `${label.slice(0, 17)}...`
+    }
+    return label
+}
 
 export default function GraphPage() {
     const params = useParams()
     const projectId = params.id as string
     const containerRef = useRef<HTMLDivElement>(null)
     const graphRef = useRef<any>(null)
-    const renderAttemptsRef = useRef(0)
-    const [renderError, setRenderError] = useState<string | null>(null)
+    const resizeHandlerRef = useRef<(() => void) | null>(null)
+    const pendingDataRef = useRef<GraphPayload | null>(null)
+    const stopLayoutTimerRef = useRef<number | null>(null)
+    const lastFocusedNodeRef = useRef<string | null>(null)
+    const graphStateRef = useRef<GraphState>(createGraphState())
+    const selectedPackageRef = useRef('')
+    const maxDepthRef = useRef(2)
+
+    const [searchQuery, setSearchQuery] = useState('')
+    const [searchResults, setSearchResults] = useState<KGNode[]>([])
+    const [dataVersion, setDataVersion] = useState(0)
+    const [packageOptions, setPackageOptions] = useState<string[]>([])
+    const [selectedPackage, setSelectedPackage] = useState('')
+    const [maxDepth, setMaxDepth] = useState(2)
+    const [stats, setStats] = useState({ totalNodes: 0, totalEdges: 0, visibleNodes: 0 })
+    const [detail, setDetail] = useState<{
+        node: KGNode
+        outEdges: KGEdge[]
+        inEdges: KGEdge[]
+    } | null>(null)
+    const [graphReady, setGraphReady] = useState(false)
 
     const { data: project } = useQuery({
         queryKey: ['project', projectId],
         queryFn: () => api.projects.get(projectId),
     })
 
-    const { data: graphData, isLoading, error } = useQuery({
+    const {
+        data: graphData,
+        isLoading,
+        error,
+    } = useQuery({
         queryKey: ['graph', projectId],
-        queryFn: () => api.graph.get(projectId, 500),
+        queryFn: () => api.graph.get(projectId, 800),
     })
 
     useEffect(() => {
-        if (!containerRef.current || !graphData || graphData.nodes.length === 0) return
+        selectedPackageRef.current = selectedPackage
+    }, [selectedPackage])
 
-        // Dynamically import G6 to avoid SSR issues
-        import('@antv/g6').then(({ Graph }) => {
-            // Destroy existing graph
-            if (graphRef.current) {
-                graphRef.current.destroy()
+    useEffect(() => {
+        maxDepthRef.current = maxDepth
+    }, [maxDepth])
+
+    useEffect(() => {
+        if (!searchQuery || searchQuery.length < 2) {
+            setSearchResults([])
+            return
+        }
+        const lowerQuery = searchQuery.toLowerCase()
+        const selected = selectedPackageRef.current
+        const results = graphStateRef.current.allNodes
+            .filter((node) => node.label.toLowerCase().includes(lowerQuery))
+            .filter((node) => !selected || node.package === selected)
+            .slice(0, 20)
+        setSearchResults(results)
+    }, [searchQuery, dataVersion])
+
+    const updateStats = () => {
+        const state = graphStateRef.current
+        setStats({
+            totalNodes: state.allNodes.length,
+            totalEdges: state.allEdges.length,
+            visibleNodes: state.visibleNodes.size,
+        })
+    }
+
+    const scheduleStopLayout = () => {
+        if (stopLayoutTimerRef.current) {
+            window.clearTimeout(stopLayoutTimerRef.current)
+        }
+        stopLayoutTimerRef.current = window.setTimeout(() => {
+            const graph = graphRef.current
+            if (!graph) return
+            if (typeof graph.stopLayout === 'function') {
+                graph.stopLayout()
             }
+            const controller = graph.getLayoutController?.()
+            if (controller && typeof controller.stop === 'function') {
+                controller.stop()
+            }
+        }, 1200)
+    }
 
-            // Transform data for G6
-            const nodes = graphData.nodes.map((node) => ({
-                id: node.id,
+    const renderVisibleGraph = () => {
+        if (!graphRef.current) return
+        const state = graphStateRef.current
+        const nodes = [] as any[]
+        const edges = [] as any[]
+
+        state.visibleNodes.forEach((nodeId) => {
+            const node = state.nodeMap.get(nodeId)
+            if (!node) return
+            const isExpanded = state.expandedNodes.has(nodeId)
+            const color = state.packageColorMap[node.package] || PACKAGE_COLORS[0]
+            nodes.push({
+                id: nodeId,
                 data: {
-                    label: node.name || node.id,
+                    label: node.displayLabel,
+                    package: node.package,
                     type: node.type,
-                    ...node.properties,
                 },
-            }))
+                style: {
+                    fill: color,
+                    stroke: isExpanded ? '#10b981' : '#fff',
+                    lineWidth: isExpanded ? 3 : 2,
+                    labelText: shortenLabel(node.displayLabel),
+                },
+            })
+        })
 
-            const nodeIds = new Set(nodes.map((n) => n.id))
-            const edges = graphData.edges
-                .filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target))
-                .map((edge, index) => ({
-                    id: `edge-${index}`,
+        state.allEdges.forEach((edge) => {
+            if (state.visibleNodes.has(edge.source) && state.visibleNodes.has(edge.target)) {
+                edges.push({
+                    id: `${edge.source}-${edge.target}`,
                     source: edge.source,
                     target: edge.target,
-                    data: {
-                        type: edge.type,
-                        ...edge.properties,
-                    },
-                }))
-
-            // Node color by type
-            const nodeColors: Record<string, string> = {
-                Package: '#10b981',
-                Function: '#3b82f6',
-                Struct: '#f59e0b',
-                Interface: '#8b5cf6',
-                Method: '#06b6d4',
-                File: '#6b7280',
-                Unknown: '#9ca3af',
+                    data: { label: edge.label },
+                })
             }
+        })
 
-            const renderGraph = () => {
-                if (!containerRef.current) return
-                const { width, height } = containerRef.current.getBoundingClientRect()
-                if (width === 0 || height === 0) {
-                    renderAttemptsRef.current += 1
-                    if (renderAttemptsRef.current < 5) {
-                        setTimeout(renderGraph, 100)
-                    }
-                    return
+        graphRef.current.setData({ nodes, edges })
+        graphRef.current.render()
+        scheduleStopLayout()
+        updateStats()
+        setGraphReady(true)
+    }
+
+    const expandNode = (nodeId: string, depth = 1) => {
+        if (depth <= 0) return
+        const state = graphStateRef.current
+        state.expandedNodes.add(nodeId)
+        state.visibleNodes.add(nodeId)
+
+        const outEdges = state.edgesBySource.get(nodeId) || []
+        const inEdges = state.edgesByTarget.get(nodeId) || []
+        const selected = selectedPackageRef.current
+
+        outEdges.forEach((edge) => {
+            const targetNode = state.nodeMap.get(edge.target)
+            if (targetNode && (!selected || targetNode.package === selected)) {
+                state.visibleNodes.add(edge.target)
+                if (depth > 1 && !state.expandedNodes.has(edge.target)) {
+                    expandNode(edge.target, depth - 1)
                 }
+            }
+        })
 
-                renderAttemptsRef.current = 0
-                setRenderError(null)
+        inEdges.forEach((edge) => {
+            const sourceNode = state.nodeMap.get(edge.source)
+            if (sourceNode && (!selected || sourceNode.package === selected)) {
+                state.visibleNodes.add(edge.source)
+                if (depth > 1 && !state.expandedNodes.has(edge.source)) {
+                    expandNode(edge.source, depth - 1)
+                }
+            }
+        })
+    }
 
-                const graph = new Graph({
-                    container: containerRef.current!,
-                    width,
-                    height,
-                    data: { nodes, edges },
-                    layout: {
-                        type: 'dagre',
-                        rankdir: 'TB',
-                        nodesep: 60,
-                        ranksep: 80,
+    const isReachableWithout = (nodeId: string, excludeId: string) => {
+        const state = graphStateRef.current
+        let reachable = false
+        state.expandedNodes.forEach((expandedId) => {
+            if (reachable || expandedId === excludeId) return
+            const outEdges = state.edgesBySource.get(expandedId) || []
+            if (outEdges.some((edge) => edge.target === nodeId)) {
+                reachable = true
+            }
+        })
+        return reachable
+    }
+
+    const collectDescendants = (nodeId: string, result: Set<string>) => {
+        const state = graphStateRef.current
+        const outEdges = state.edgesBySource.get(nodeId) || []
+        outEdges.forEach((edge) => {
+            if (!result.has(edge.target) && state.visibleNodes.has(edge.target)) {
+                result.add(edge.target)
+                collectDescendants(edge.target, result)
+            }
+        })
+    }
+
+    const collapseNode = (nodeId: string) => {
+        const state = graphStateRef.current
+        state.expandedNodes.delete(nodeId)
+
+        const outEdges = state.edgesBySource.get(nodeId) || []
+        const nodesToRemove = new Set<string>()
+
+        outEdges.forEach((edge) => {
+            const targetId = edge.target
+            if (!isReachableWithout(targetId, nodeId)) {
+                nodesToRemove.add(targetId)
+                collectDescendants(targetId, nodesToRemove)
+            }
+        })
+
+        nodesToRemove.forEach((id) => {
+            state.visibleNodes.delete(id)
+            state.expandedNodes.delete(id)
+        })
+
+        renderVisibleGraph()
+    }
+
+    const showNode = (nodeId: string, expand = true) => {
+        const state = graphStateRef.current
+        if (!state.nodeMap.has(nodeId)) return
+
+        lastFocusedNodeRef.current = nodeId
+        state.visibleNodes.add(nodeId)
+        if (expand) {
+            expandNode(nodeId, maxDepthRef.current)
+        }
+
+        renderVisibleGraph()
+
+        setTimeout(() => {
+            if (graphRef.current) {
+                graphRef.current.focusElement(nodeId, { animation: true })
+            }
+        }, 100)
+    }
+
+    const showTopNodes = (count: number) => {
+        const state = graphStateRef.current
+        const selected = selectedPackageRef.current
+        const candidateNodes = selected
+            ? state.allNodes.filter((node) => node.package === selected)
+            : state.allNodes
+        const degrees = new Map<string, number>()
+
+        candidateNodes.forEach((node) => {
+            const outDegree = (state.edgesBySource.get(node.id) || []).length
+            const inDegree = (state.edgesByTarget.get(node.id) || []).length
+            degrees.set(node.id, outDegree + inDegree)
+        })
+
+        const sorted = Array.from(degrees.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, count)
+
+        state.visibleNodes.clear()
+        sorted.forEach(([nodeId]) => {
+            state.visibleNodes.add(nodeId)
+        })
+
+        renderVisibleGraph()
+    }
+
+    const showNodeDetail = (nodeId: string) => {
+        const state = graphStateRef.current
+        const node = state.nodeMap.get(nodeId)
+        if (!node) return
+        const outEdges = state.edgesBySource.get(nodeId) || []
+        const inEdges = state.edgesByTarget.get(nodeId) || []
+        setDetail({ node, outEdges, inEdges })
+    }
+
+    const hideNodeDetail = () => {
+        setDetail(null)
+    }
+
+    const applyGraphData = (payload: GraphPayload) => {
+        const state = graphStateRef.current
+        state.allNodes = payload.nodes
+        state.allEdges = payload.edges
+        state.visibleNodes.clear()
+        state.expandedNodes.clear()
+        state.nodeMap.clear()
+        state.edgesBySource.clear()
+        state.edgesByTarget.clear()
+        state.packages.clear()
+        state.packageColorMap = {}
+
+        let colorIndex = 0
+        payload.nodes.forEach((node) => {
+            state.nodeMap.set(node.id, node)
+            if (!state.packages.has(node.package)) {
+                state.packages.add(node.package)
+                state.packageColorMap[node.package] = PACKAGE_COLORS[colorIndex % PACKAGE_COLORS.length]
+                colorIndex += 1
+            }
+        })
+
+        payload.edges.forEach((edge) => {
+            if (!state.edgesBySource.has(edge.source)) {
+                state.edgesBySource.set(edge.source, [])
+            }
+            state.edgesBySource.get(edge.source)?.push(edge)
+
+            if (!state.edgesByTarget.has(edge.target)) {
+                state.edgesByTarget.set(edge.target, [])
+            }
+            state.edgesByTarget.get(edge.target)?.push(edge)
+        })
+
+        setPackageOptions(Array.from(state.packages).sort())
+        setDataVersion((version) => version + 1)
+        updateStats()
+        showTopNodes(20)
+    }
+
+    const handleNodeClick = (e: any) => {
+        const nodeId = e?.target?.id || e?.item?.id
+        if (!nodeId) return
+        const state = graphStateRef.current
+        lastFocusedNodeRef.current = nodeId
+        if (state.expandedNodes.has(nodeId)) {
+            collapseNode(nodeId)
+        } else {
+            expandNode(nodeId, maxDepthRef.current)
+            renderVisibleGraph()
+        }
+        showNodeDetail(nodeId)
+    }
+
+    const handleNodeDblClick = (e: any) => {
+        const nodeId = e?.target?.id || e?.item?.id
+        if (!nodeId) return
+        const state = graphStateRef.current
+        lastFocusedNodeRef.current = nodeId
+        state.visibleNodes.clear()
+        state.expandedNodes.clear()
+        showNode(nodeId, true)
+    }
+
+    const handleCanvasClick = () => {
+        hideNodeDetail()
+    }
+
+    useEffect(() => {
+        let mounted = true
+        const initGraph = async () => {
+            if (!containerRef.current || graphRef.current) return
+            const { Graph } = await import('@antv/g6')
+            if (!mounted || !containerRef.current) return
+
+            const width = containerRef.current.clientWidth || 800
+            const height = containerRef.current.clientHeight || 600
+
+            const graph = new Graph({
+                container: containerRef.current,
+                width,
+                height,
+                autoFit: 'view',
+                behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element'],
+                layout: {
+                    type: 'force',
+                    preventOverlap: true,
+                    nodeSize: 40,
+                    linkDistance: 100,
+                    maxIteration: 300,
+                    minMovement: 0.5,
+                    damping: 0.9,
+                    gravity: 10,
+                },
+                node: {
+                    style: {
+                        size: 32,
+                        fill: '#4f46e5',
+                        stroke: '#fff',
+                        lineWidth: 2,
+                        labelText: (d: any) => shortenLabel(d.data?.label || d.id),
+                        labelPlacement: 'bottom',
+                        labelFontSize: 10,
+                        labelFill: '#374151',
                     },
-                    node: {
-                        style: {
-                            size: 40,
-                            labelText: (d: any) => d.data?.label || d.id,
-                            labelPlacement: 'bottom',
-                            labelFontSize: 10,
-                            fill: (d: any) => nodeColors[d.data?.type] || nodeColors.Unknown,
-                            stroke: '#fff',
+                    state: {
+                        hover: {
+                            fill: '#6366f1',
+                            shadowColor: '#4f46e5',
+                            shadowBlur: 10,
+                        },
+                        selected: {
+                            fill: '#4338ca',
+                            stroke: '#312e81',
+                            lineWidth: 3,
+                        },
+                        expanded: {
+                            stroke: '#10b981',
+                            lineWidth: 3,
+                        },
+                    },
+                },
+                edge: {
+                    style: {
+                        stroke: '#d1d5db',
+                        lineWidth: 1,
+                        endArrow: true,
+                    },
+                    state: {
+                        highlight: {
+                            stroke: '#4f46e5',
                             lineWidth: 2,
                         },
                     },
-                    edge: {
-                        style: {
-                            stroke: '#cbd5e1',
-                            lineWidth: 1,
-                            endArrow: true,
-                        },
-                    },
-                    behaviors: [
-                        'drag-canvas',
-                        'zoom-canvas',
-                        'drag-element',
-                        'click-select',
-                    ],
-                    autoFit: 'view',
-                    padding: 40,
-                })
+                },
+            })
 
-                graph.render()
-                graphRef.current = graph
+            graph.on('node:click', handleNodeClick)
+            graph.on('node:dblclick', handleNodeDblClick)
+            graph.on('canvas:click', handleCanvasClick)
 
-                // Handle window resize
-                const handleResize = () => {
-                    if (containerRef.current && graphRef.current) {
-                        graphRef.current.setSize(
-                            containerRef.current.offsetWidth,
-                            containerRef.current.offsetHeight
-                        )
-                    }
-                }
-                window.addEventListener('resize', handleResize)
+            graphRef.current = graph
+
+            if (pendingDataRef.current) {
+                applyGraphData(pendingDataRef.current)
+                pendingDataRef.current = null
             }
 
-            try {
-                renderGraph()
-            } catch (err) {
-                setRenderError('Graph render failed. Please refresh the page.')
-                // eslint-disable-next-line no-console
-                console.error(err)
+            const handleResize = () => {
+                if (!containerRef.current || !graphRef.current) return
+                graphRef.current.setSize([
+                    containerRef.current.clientWidth,
+                    containerRef.current.clientHeight,
+                ])
             }
 
-            return () => {}
-        })
+            resizeHandlerRef.current = handleResize
+            window.addEventListener('resize', handleResize)
+        }
+
+        initGraph()
 
         return () => {
+            mounted = false
+            if (resizeHandlerRef.current) {
+                window.removeEventListener('resize', resizeHandlerRef.current)
+            }
+            if (stopLayoutTimerRef.current) {
+                window.clearTimeout(stopLayoutTimerRef.current)
+                stopLayoutTimerRef.current = null
+            }
             if (graphRef.current) {
                 graphRef.current.destroy()
                 graphRef.current = null
             }
         }
+    }, [])
+
+    useEffect(() => {
+        if (!graphData || graphData.nodes.length === 0) {
+            setGraphReady(false)
+            return
+        }
+
+        const nodes: KGNode[] = graphData.nodes.map((node) => {
+            const properties = node.properties || {}
+            const fullLabel =
+                (typeof properties.qualified_name === 'string' && properties.qualified_name.trim()) ||
+                node.name ||
+                node.id
+            const pkg = derivePackage(fullLabel, node.type, properties)
+            const displayLabel = deriveDisplayLabel(fullLabel, node.type, { ...properties, name: node.name })
+            return {
+                id: node.id,
+                label: fullLabel,
+                displayLabel: displayLabel || fullLabel,
+                package: pkg || 'unknown',
+                type: node.type,
+                raw: properties,
+            }
+        })
+
+        const nodeIds = new Set(nodes.map((node) => node.id))
+        const edges: KGEdge[] = graphData.edges
+            .filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target))
+            .map((edge) => ({
+                source: edge.source,
+                target: edge.target,
+                label: edge.type || 'calls',
+            }))
+
+        const payload = { nodes, edges }
+        if (graphRef.current) {
+            applyGraphData(payload)
+        } else {
+            pendingDataRef.current = payload
+        }
     }, [graphData])
 
-    const handleZoomIn = () => {
-        if (graphRef.current) {
-            graphRef.current.zoomTo(graphRef.current.getZoom() * 1.2)
-        }
+    useEffect(() => {
+        if (!graphReady) return
+        const state = graphStateRef.current
+        state.visibleNodes.clear()
+        state.expandedNodes.clear()
+        showTopNodes(20)
+    }, [selectedPackage, graphReady])
+
+    useEffect(() => {
+        if (!graphReady) return
+        const nodeId = lastFocusedNodeRef.current
+        if (!nodeId) return
+        const state = graphStateRef.current
+        state.visibleNodes.clear()
+        state.expandedNodes.clear()
+        showNode(nodeId, true)
+    }, [maxDepth, graphReady])
+
+    const handleReset = () => {
+        const state = graphStateRef.current
+        state.visibleNodes.clear()
+        state.expandedNodes.clear()
+        showTopNodes(20)
+        hideNodeDetail()
     }
 
-    const handleZoomOut = () => {
-        if (graphRef.current) {
-            graphRef.current.zoomTo(graphRef.current.getZoom() * 0.8)
+    const handleSearch = () => {
+        if (!searchQuery || searchQuery.length < 2) {
+            setSearchResults([])
+            return
         }
+        const lowerQuery = searchQuery.toLowerCase()
+        const selected = selectedPackageRef.current
+        const results = graphStateRef.current.allNodes
+            .filter((node) => node.label.toLowerCase().includes(lowerQuery))
+            .filter((node) => !selected || node.package === selected)
+            .slice(0, 20)
+        setSearchResults(results)
     }
 
-    const handleFitView = () => {
-        if (graphRef.current) {
-            graphRef.current.fitView()
-        }
+    const getNodeLabel = (nodeId: string) => {
+        const node = graphStateRef.current.nodeMap.get(nodeId)
+        return node?.label || nodeId
     }
+
+    const emptyTitle = isLoading
+        ? '加载中...'
+        : error
+            ? '加载失败'
+            : graphData?.nodes.length === 0
+                ? '暂无图谱数据'
+                : '准备展示知识图谱'
+
+    const emptyHint = isLoading
+        ? '正在读取图数据'
+        : error
+            ? '请稍后重试或刷新页面'
+            : graphData?.nodes.length === 0
+                ? '请先运行分析任务'
+                : '单击节点可展开关系'
 
     return (
-        <div>
-            {/* Back Link */}
-            <div className="mb-6">
+        <div className={styles.page}>
+            <div className={styles.backLink}>
                 <Link
                     href={`/projects/${projectId}`}
-                    className="text-sm text-gray-600 hover:text-gray-900 flex items-center"
+                    className={styles.backLinkAnchor}
                 >
-                    <ArrowLeft className="h-4 w-4 mr-1" />
+                    <ArrowLeft className={styles.backIcon} />
                     Back to Project
                 </Link>
             </div>
 
-            {/* Header */}
-            <div className="flex justify-between items-center mb-6">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Knowledge Graph</h1>
-                    <p className="text-gray-600">{project?.name}</p>
-                </div>
-                <div className="flex items-center space-x-2">
-                    <Button variant="outline" size="sm" onClick={handleZoomOut}>
-                        <ZoomOut className="h-4 w-4" />
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleZoomIn}>
-                        <ZoomIn className="h-4 w-4" />
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleFitView}>
-                        <Maximize2 className="h-4 w-4" />
-                    </Button>
+            <div className={styles.appContainer}>
+                <header className={styles.header}>
+                    <div>
+                        <h1>📊 Knowledge Graph Visualizer</h1>
+                        <p className={styles.subtitle}>{project?.name || projectId}</p>
+                    </div>
+                    <div className={styles.headerActions}>
+                        <span className={styles.fileName}>数据来源：项目分析结果</span>
+                    </div>
+                </header>
+
+                <div className={styles.mainContent}>
+                    <aside className={styles.controlPanel}>
+                        <section className={styles.controlSection}>
+                            <h3>🔍 搜索节点</h3>
+                            <input
+                                type="text"
+                                placeholder="输入函数名..."
+                                className={styles.searchInput}
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                            />
+                            <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleSearch}>
+                                搜索
+                            </button>
+                            {searchResults.length > 0 && (
+                                <div className={styles.searchResults}>
+                                    {searchResults.map((node) => (
+                                        <div
+                                            key={node.id}
+                                            className={styles.searchResultItem}
+                                            onClick={() => {
+                                                graphStateRef.current.visibleNodes.clear()
+                                                graphStateRef.current.expandedNodes.clear()
+                                                showNode(node.id, true)
+                                                setSearchQuery('')
+                                                setSearchResults([])
+                                            }}
+                                        >
+                                            {node.label}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+
+                        <section className={styles.controlSection}>
+                            <h3>📦 包过滤</h3>
+                            <select
+                                className={styles.selectInput}
+                                value={selectedPackage}
+                                onChange={(e) => setSelectedPackage(e.target.value)}
+                            >
+                                <option value="">全部包</option>
+                                {packageOptions.map((pkg) => (
+                                    <option key={pkg} value={pkg}>
+                                        {pkg}
+                                    </option>
+                                ))}
+                            </select>
+                        </section>
+
+                        <section className={styles.controlSection}>
+                            <h3>🎯 展开层级</h3>
+                            <div className={styles.rangeContainer}>
+                                <input
+                                    type="range"
+                                    min={1}
+                                    max={5}
+                                    value={maxDepth}
+                                    className={styles.rangeInput}
+                                    onChange={(e) => setMaxDepth(Number(e.target.value))}
+                                />
+                                <span className={styles.rangeValue}>{maxDepth} 层</span>
+                            </div>
+                        </section>
+
+                        <section className={styles.controlSection}>
+                            <h3>📝 操作说明</h3>
+                            <ul className={styles.instructions}>
+                                <li>🖱️ 单击节点：展开/收起子节点</li>
+                                <li>🔍 双击节点：以该节点为中心展开</li>
+                                <li>🎡 滚轮：缩放视图</li>
+                                <li>✋ 拖拽：移动视图或节点</li>
+                            </ul>
+                        </section>
+
+                        <section className={styles.controlSection}>
+                            <h3>📊 统计信息</h3>
+                            <div className={styles.stats}>
+                                <div className={styles.statItem}>
+                                    <span className={styles.statLabel}>节点总数</span>
+                                    <span className={styles.statValue}>{stats.totalNodes}</span>
+                                </div>
+                                <div className={styles.statItem}>
+                                    <span className={styles.statLabel}>边总数</span>
+                                    <span className={styles.statValue}>{stats.totalEdges}</span>
+                                </div>
+                                <div className={styles.statItem}>
+                                    <span className={styles.statLabel}>显示节点</span>
+                                    <span className={styles.statValue}>{stats.visibleNodes}</span>
+                                </div>
+                            </div>
+                        </section>
+
+                        <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={handleReset}>
+                            🔄 重置视图
+                        </button>
+                    </aside>
+
+                    <main className={styles.graphContainer}>
+                        <div ref={containerRef} className={styles.graphCanvas} />
+                        {!graphReady && (
+                            <div className={styles.emptyState}>
+                                <div className={styles.emptyIcon}>📂</div>
+                                <h2>{emptyTitle}</h2>
+                                <p>{emptyHint}</p>
+                                {!isLoading && !error && graphData?.nodes.length === 0 && (
+                                    <p className={styles.hint}>上传并分析代码后即可查看</p>
+                                )}
+                            </div>
+                        )}
+                    </main>
+
+                    <aside className={`${styles.nodeDetail} ${detail ? '' : styles.hidden}`}>
+                        <button className={styles.closeBtn} onClick={hideNodeDetail}>
+                            ✕
+                        </button>
+                        <h3>{detail?.node.displayLabel || '节点详情'}</h3>
+                        {detail && (
+                            <div>
+                                {detail.node.label !== detail.node.displayLabel && (
+                                    <div className={styles.detailRow}>
+                                        <span className={styles.detailLabel}>全名</span>
+                                        <span className={styles.detailValue}>{detail.node.label}</span>
+                                    </div>
+                                )}
+                                <div className={styles.detailRow}>
+                                    <span className={styles.detailLabel}>Package</span>
+                                    <span className={styles.detailValue}>{detail.node.package}</span>
+                                </div>
+                                <div className={styles.detailRow}>
+                                    <span className={styles.detailLabel}>类型</span>
+                                    <span className={styles.detailValue}>{detail.node.type || '未知'}</span>
+                                </div>
+                                <div className={styles.detailRow}>
+                                    <span className={styles.detailLabel}>调用</span>
+                                    <span className={styles.detailValue}>{detail.outEdges.length} 个</span>
+                                </div>
+                                <div className={styles.detailRow}>
+                                    <span className={styles.detailLabel}>被调用</span>
+                                    <span className={styles.detailValue}>{detail.inEdges.length} 次</span>
+                                </div>
+
+                                {detail.outEdges.length > 0 && (
+                                    <div className={styles.connectionsList}>
+                                        <h4>📤 调用 ({detail.outEdges.length})</h4>
+                                        {detail.outEdges.slice(0, 10).map((edge) => (
+                                            <div
+                                                key={`${edge.source}-${edge.target}`}
+                                                className={styles.connectionItem}
+                                                onClick={() => showNode(edge.target, true)}
+                                            >
+                                                <span className={styles.connectionArrow}>→</span>
+                                                {shortenLabel(getNodeLabel(edge.target))}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {detail.inEdges.length > 0 && (
+                                    <div className={styles.connectionsList}>
+                                        <h4>📥 被调用 ({detail.inEdges.length})</h4>
+                                        {detail.inEdges.slice(0, 10).map((edge) => (
+                                            <div
+                                                key={`${edge.source}-${edge.target}`}
+                                                className={styles.connectionItem}
+                                                onClick={() => showNode(edge.source, true)}
+                                            >
+                                                <span className={styles.connectionArrow}>←</span>
+                                                {shortenLabel(getNodeLabel(edge.source))}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </aside>
                 </div>
             </div>
-
-            {/* Stats */}
-            {graphData && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                    <Card>
-                        <CardContent className="p-4 text-center">
-                            <p className="text-2xl font-bold text-primary-600">{graphData.total_nodes}</p>
-                            <p className="text-sm text-gray-500">Nodes</p>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardContent className="p-4 text-center">
-                            <p className="text-2xl font-bold text-primary-600">{graphData.total_edges}</p>
-                            <p className="text-sm text-gray-500">Edges</p>
-                        </CardContent>
-                    </Card>
-                </div>
-            )}
-
-            {/* Graph Container */}
-            <Card>
-                <CardContent className="p-0">
-                    {isLoading ? (
-                        <div className="flex items-center justify-center h-[600px]">
-                            <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
-                        </div>
-                    ) : error ? (
-                        <div className="flex items-center justify-center h-[600px] text-red-600">
-                            Failed to load graph data
-                        </div>
-                    ) : graphData?.nodes.length === 0 ? (
-                        <div className="flex items-center justify-center h-[600px] text-gray-500">
-                            No graph data available. Run analysis first.
-                        </div>
-                    ) : renderError ? (
-                        <div className="flex items-center justify-center h-[600px] text-red-600">
-                            {renderError}
-                        </div>
-                    ) : (
-                        <div
-                            ref={containerRef}
-                            className="w-full h-[600px] bg-gray-50"
-                        />
-                    )}
-                </CardContent>
-            </Card>
-
-            {/* Legend */}
-            <Card className="mt-6">
-                <CardHeader>
-                    <CardTitle className="text-sm">Node Types</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="flex flex-wrap gap-4">
-                        {[
-                            { type: 'Package', color: '#10b981' },
-                            { type: 'Function', color: '#3b82f6' },
-                            { type: 'Struct', color: '#f59e0b' },
-                            { type: 'Interface', color: '#8b5cf6' },
-                            { type: 'Method', color: '#06b6d4' },
-                        ].map(({ type, color }) => (
-                            <div key={type} className="flex items-center space-x-2">
-                                <div
-                                    className="w-4 h-4 rounded-full"
-                                    style={{ backgroundColor: color }}
-                                />
-                                <span className="text-sm text-gray-700">{type}</span>
-                            </div>
-                        ))}
-                    </div>
-                </CardContent>
-            </Card>
         </div>
     )
 }

@@ -1,7 +1,7 @@
 # Code Scalpel Makefile
 # Build and development tasks for the static analysis platform
 
-.PHONY: all build build-cli build-server build-worker-go build-worker-java test lint clean help
+.PHONY: all build build-cli build-server build-worker test lint clean help
 .PHONY: run-server docker-up docker-down docker-logs migrate
 
 # Variables
@@ -17,7 +17,7 @@ BIN_DIR = bin
 all: build
 
 # Build all binaries
-build: build-cli build-server build-worker-go build-worker-java
+build: build-cli build-server build-worker
 	@echo "All binaries built successfully"
 
 # Build CLI tool
@@ -32,17 +32,11 @@ build-server:
 	@mkdir -p $(BIN_DIR)
 	go build $(LDFLAGS) -o $(BIN_DIR)/server ./cmd/server
 
-# Build Go worker
-build-worker-go:
-	@echo "Building Go Worker..."
+# Build multi-language worker
+build-worker:
+	@echo "Building Worker..."
 	@mkdir -p $(BIN_DIR)
-	go build $(LDFLAGS) -o $(BIN_DIR)/worker-go ./cmd/worker-go
-
-# Build Java worker
-build-worker-java:
-	@echo "Building Java Worker..."
-	@mkdir -p $(BIN_DIR)
-	go build $(LDFLAGS) -o $(BIN_DIR)/worker-java ./cmd/worker-java
+	go build $(LDFLAGS) -o $(BIN_DIR)/worker ./cmd/worker
 
 # Run tests
 test:
@@ -95,11 +89,11 @@ docker-build:
 # ===== Quick analysis commands =====
 analyze-go:
 	@echo "Analyzing Go sample project..."
-	go run ./cmd/cli -lang=go -dir=./sample_project -pattern=./... -format=text
+	go run ./cmd/cli -lang=go -dir=./example/sample_project -pattern=./... -format=text
 
 analyze-java:
 	@echo "Analyzing Java test data..."
-	go run ./cmd/cli -lang=java -dir=./testdata/java -format=text
+	go run ./cmd/cli -lang=java -dir=./example/testdata/java -format=text
 
 # Development server (web visualizer)
 serve-visualizer:
@@ -138,4 +132,3 @@ help:
 	@echo ""
 	@echo "  make deps           - Install dependencies"
 	@echo "  make help           - Show this help"
-

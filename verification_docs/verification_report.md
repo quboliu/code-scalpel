@@ -28,10 +28,10 @@
 
 **测试命令**:
 ```bash
-go run ./cmd/cli -lang=go -dir=./sample_project -pattern="./..." -format=<format>
+go run ./cmd/cli -lang=go -dir=./example/sample_project -pattern="./..." -format=<format>
 ```
 
-**测试项目**: `sample_project/` (gopkg.in/yaml.v3 项目复制)
+**测试项目**: `example/sample_project/` (gopkg.in/yaml.v3 项目复制)
 
 **分析结果**:
 - 包数量: 1
@@ -75,10 +75,10 @@ Edges by Type:
 
 **测试命令**:
 ```bash
-go run ./cmd/cli -lang=java -dir=./testdata/java -format=<format>
+go run ./cmd/cli -lang=java -dir=./example/testdata/java -format=<format>
 ```
 
-**测试项目**: `testdata/java/Sample.java`
+**测试项目**: `example/testdata/java/Sample.java`
 
 **分析结果**:
 - 包数量: 1 (com.example)
@@ -121,8 +121,7 @@ Edges by Type:
 |-----------|---------|------|------|
 | `bin/code-scalpel` | ✅ 成功 | 11MB | ad15342-dirty |
 | `bin/server` | ✅ 成功 | 39MB | ad15342-dirty |
-| `bin/worker-go` | ✅ 成功 | 27MB | ad15342-dirty |
-| `bin/worker-java` | ✅ 成功 | 8.1MB | ad15342-dirty |
+| `bin/worker` | ✅ 成功 | 27MB | ad15342-dirty |
 
 **版本验证**:
 ```bash
@@ -162,7 +161,7 @@ code-scalpel version ad15342-dirty
         {
           "Name": "Decoder",
           "PkgPath": "gopkg.in/yaml.v3",
-          "Position": ".../sample_project/yaml.go:93:6",
+          "Position": ".../example/sample_project/yaml.go:93:6",
           "Methods": [...]
         }
       ]
@@ -218,7 +217,7 @@ syscall.recvmsg,syscall.Syscall,.../zsyscall_linux_arm64.go:1497:22,syscall,sysc
 - 服务端未进行运行时验证 (需 Docker 环境)
 
 ### 📁 生成的输出文件
-所有测试输出文件位于 `verification_docs/output/`:
+所有测试输出文件位于 `example/output/`:
 - `go_result.json` (6.7MB)
 - `callgraph.csv` (5.2MB)  
 - `cytoscape.json` (9.9MB)
