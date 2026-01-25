@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -52,9 +51,8 @@ func (s *Service) GetUploadURL(ctx context.Context, projectID, userID uuid.UUID)
 		return nil, ErrNotAuthorized
 	}
 
-	// Generate unique object key using timestamp
-	timestamp := time.Now().Format("20060102-150405")
-	objectKey := s3.GenerateSourcePath(projectID.String(), timestamp)
+	// Use a stable object key for the latest source upload
+	objectKey := s3.GenerateProjectSourcePath(projectID.String())
 
 	// Get presigned upload URL
 	uploadURL, err := s.s3Client.GetPresignedUploadURL(ctx, objectKey)

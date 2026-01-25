@@ -5,7 +5,7 @@ import "github.com/quboliu/code-scalpel/backend/internal/models"
 
 // CreateJobRequest represents a request to create an analysis job.
 type CreateJobRequest struct {
-	Language string `json:"language" binding:"required,oneof=go java python"`
+	Language string `json:"language" binding:"required,oneof=go java python c cpp rust"`
 }
 
 // JobResponse represents a job in API responses.

@@ -151,6 +151,7 @@ export default function NewProjectPage() {
                             >
                                 <option value="go">Go</option>
                                 <option value="java">Java</option>
+                                <option value="rust">Rust</option>
                                 <option value="python">Python (coming soon)</option>
                             </select>
                         </div>

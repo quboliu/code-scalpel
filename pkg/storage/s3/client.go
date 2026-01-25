@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -18,22 +19,48 @@ import (
 // Client wraps the MinIO client with application-specific methods.
 type Client struct {
 	client          *minio.Client
+	presignClient   *minio.Client
 	bucket          string
 	presignedExpiry time.Duration
 }
 
 // NewClient creates a new S3/MinIO client.
 func NewClient(cfg config.MinIOConfig) (*Client, error) {
-	client, err := minio.New(cfg.Endpoint, &minio.Options{
+	options := &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
 		Secure: cfg.UseSSL,
-	})
+		Region: cfg.Region,
+	}
+	if cfg.PathStyle {
+		options.BucketLookup = minio.BucketLookupPath
+	}
+
+	client, err := minio.New(cfg.Endpoint, options)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create MinIO client: %w", err)
 	}
 
+	presignClient := client
+	if strings.TrimSpace(cfg.PublicEndpoint) != "" {
+		presignEndpoint, presignSecure := parseEndpoint(cfg.PublicEndpoint, cfg.UseSSL)
+		presignOptions := &minio.Options{
+			Creds:  credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
+			Secure: presignSecure,
+			Region: cfg.Region,
+		}
+		if cfg.PathStyle {
+			presignOptions.BucketLookup = minio.BucketLookupPath
+		}
+		pc, err := minio.New(presignEndpoint, presignOptions)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create MinIO presign client: %w", err)
+		}
+		presignClient = pc
+	}
+
 	return &Client{
 		client:          client,
+		presignClient:   presignClient,
 		bucket:          cfg.Bucket,
 		presignedExpiry: cfg.PresignedExpiry,
 	}, nil
@@ -59,7 +86,7 @@ func (c *Client) EnsureBucket(ctx context.Context) error {
 
 // GetPresignedUploadURL generates a presigned URL for uploading an object.
 func (c *Client) GetPresignedUploadURL(ctx context.Context, objectKey string) (string, error) {
-	presignedURL, err := c.client.PresignedPutObject(ctx, c.bucket, objectKey, c.presignedExpiry)
+	presignedURL, err := c.presignClient.PresignedPutObject(ctx, c.bucket, objectKey, c.presignedExpiry)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate presigned upload URL: %w", err)
 	}
@@ -69,11 +96,41 @@ func (c *Client) GetPresignedUploadURL(ctx context.Context, objectKey string) (s
 // GetPresignedDownloadURL generates a presigned URL for downloading an object.
 func (c *Client) GetPresignedDownloadURL(ctx context.Context, objectKey string) (string, error) {
 	reqParams := make(url.Values)
-	presignedURL, err := c.client.PresignedGetObject(ctx, c.bucket, objectKey, c.presignedExpiry, reqParams)
+	presignedURL, err := c.presignClient.PresignedGetObject(ctx, c.bucket, objectKey, c.presignedExpiry, reqParams)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate presigned download URL: %w", err)
 	}
 	return presignedURL.String(), nil
+}
+
+func parseEndpoint(endpoint string, defaultSecure bool) (string, bool) {
+	ep := strings.TrimSpace(endpoint)
+	if ep == "" {
+		return endpoint, defaultSecure
+	}
+
+	if !strings.Contains(ep, "://") {
+		return ep, defaultSecure
+	}
+
+	u, err := url.Parse(ep)
+	if err != nil {
+		return endpoint, defaultSecure
+	}
+
+	host := u.Host
+	if host == "" {
+		host = u.Path
+	}
+
+	secure := defaultSecure
+	if u.Scheme == "https" {
+		secure = true
+	} else if u.Scheme == "http" {
+		secure = false
+	}
+
+	return host, secure
 }
 
 // ObjectExists checks if an object exists.
@@ -135,6 +192,11 @@ func (c *Client) Bucket() string {
 // GenerateSourcePath generates the S3 path for project source code.
 func GenerateSourcePath(projectID, commitHash string) string {
 	return fmt.Sprintf("sources/%s/%s.zip", projectID, commitHash)
+}
+
+// GenerateProjectSourcePath generates the S3 path for the latest uploaded source archive.
+func GenerateProjectSourcePath(projectID string) string {
+	return fmt.Sprintf("projects/%s/source.zip", projectID)
 }
 
 // GenerateArtifactPath generates the S3 path for analysis artifacts.

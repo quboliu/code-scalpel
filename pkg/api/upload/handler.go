@@ -2,6 +2,7 @@ package upload
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -55,6 +56,7 @@ func (h *Handler) GetUploadURL(c *gin.Context) {
 			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
 			return
 		}
+		slog.Error("Failed to generate upload URL", "error", err)
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to generate upload URL"})
 		return
 	}
