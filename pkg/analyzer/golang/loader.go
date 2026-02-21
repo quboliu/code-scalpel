@@ -4,6 +4,7 @@
 package golang
 
 import (
+	"context"
 	"fmt"
 
 	"golang.org/x/tools/go/packages"
@@ -11,6 +12,7 @@ import (
 
 // LoadConfig configures the package loading behavior
 type LoadConfig struct {
+	Context context.Context
 	Dir     string
 	Pattern string
 	Tests   bool
@@ -30,9 +32,10 @@ func LoadPackages(cfg LoadConfig) ([]*packages.Package, error) {
 
 	// Create packages.Config
 	pkgConfig := &packages.Config{
-		Mode:  mode,
-		Dir:   cfg.Dir,
-		Tests: cfg.Tests,
+		Mode:    mode,
+		Dir:     cfg.Dir,
+		Tests:   cfg.Tests,
+		Context: cfg.Context,
 	}
 
 	// Load packages

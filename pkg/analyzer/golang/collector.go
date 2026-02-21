@@ -53,6 +53,8 @@ type CallGraphNode struct {
 	ID       int
 	Function string
 	Package  string
+	Name     string
+	Receiver string
 }
 
 // CallGraphEdge represents an edge in the call graph
@@ -138,8 +140,8 @@ func (c *Collector) collectPackageInfo(pkg *packages.Package) *PackageInfo {
 
 		switch obj := obj.(type) {
 		case *types.TypeName:
-			named := obj.Type().(*types.Named)
-			switch underlying := named.Underlying().(type) {
+			named, underlying := resolveNamedType(obj.Type())
+			switch underlying.(type) {
 			case *types.Struct:
 				typeInfo := c.collectTypeInfo(obj, named)
 				pkgInfo.Structs = append(pkgInfo.Structs, typeInfo)
@@ -172,11 +174,13 @@ func (c *Collector) collectTypeInfo(obj *types.TypeName, named *types.Named) Typ
 		Methods:  make([]FunctionInfo, 0),
 	}
 
-	// Collect methods
-	for i := 0; i < named.NumMethods(); i++ {
-		method := named.Method(i)
-		methodInfo := c.collectFunctionInfo(method)
-		typeInfo.Methods = append(typeInfo.Methods, methodInfo)
+	// Collect methods when available (aliases may not have a named type)
+	if named != nil {
+		for i := 0; i < named.NumMethods(); i++ {
+			method := named.Method(i)
+			methodInfo := c.collectFunctionInfo(method)
+			typeInfo.Methods = append(typeInfo.Methods, methodInfo)
+		}
 	}
 
 	return typeInfo
@@ -228,10 +232,22 @@ func (c *Collector) collectCallGraphInfo() *CallGraphInfo {
 			pkg = fn.Pkg.Pkg.Path()
 		}
 
+		name := ""
+		if fn != nil {
+			name = fn.Name()
+		}
+
+		receiver := ""
+		if fn != nil && fn.Signature != nil && fn.Signature.Recv() != nil {
+			receiver = fn.Signature.Recv().Type().String()
+		}
+
 		cgInfo.Nodes = append(cgInfo.Nodes, CallGraphNode{
 			ID:       nodeID,
 			Function: fn.String(),
 			Package:  pkg,
+			Name:     name,
+			Receiver: receiver,
 		})
 		nodeID++
 	}
@@ -277,4 +293,19 @@ func (c *Collector) calculateStatistics(result *AnalysisResult) Statistics {
 	}
 
 	return stats
+}
+
+func resolveNamedType(t types.Type) (*types.Named, types.Type) {
+	switch tt := t.(type) {
+	case *types.Named:
+		return tt, tt.Underlying()
+	case *types.Alias:
+		unaliased := types.Unalias(tt)
+		if named, ok := unaliased.(*types.Named); ok {
+			return named, named.Underlying()
+		}
+		return nil, unaliased.Underlying()
+	default:
+		return nil, t.Underlying()
+	}
 }
