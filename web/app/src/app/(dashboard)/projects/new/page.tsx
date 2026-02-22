@@ -3,12 +3,12 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import Link from 'next/link'
+import { ArrowLeft, CircleHelp, Globe, Lock, Sparkles } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ArrowLeft } from 'lucide-react'
-import Link from 'next/link'
 
 export default function NewProjectPage() {
     const router = useRouter()
@@ -49,126 +49,152 @@ export default function NewProjectPage() {
     }
 
     return (
-        <div className="max-w-2xl mx-auto">
-            <div className="mb-6">
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
+            <div className="mb-4">
                 <Link
                     href="/projects"
-                    className="text-sm text-gray-600 hover:text-gray-900 flex items-center"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-slate-500 hover:text-slate-700"
                 >
-                    <ArrowLeft className="h-4 w-4 mr-1" />
+                    <ArrowLeft className="h-3.5 w-3.5" />
                     Back to Projects
                 </Link>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Create New Project</CardTitle>
-                    <CardDescription>
-                        Set up a new code analysis project
-                    </CardDescription>
-                </CardHeader>
-                <form onSubmit={handleSubmit}>
-                    <CardContent className="space-y-6">
-                        {error && (
-                            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-md text-sm">
-                                {error}
-                            </div>
-                        )}
+            <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+                <Card>
+                    <CardHeader>
+                        <p className="app-kicker">Project Setup</p>
+                        <CardTitle>Create a New Analysis Project</CardTitle>
+                        <CardDescription>Define repository metadata and runtime preferences.</CardDescription>
+                    </CardHeader>
+                    <form onSubmit={handleSubmit}>
+                        <CardContent className="space-y-5">
+                            {error && (
+                                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                                    {error}
+                                </div>
+                            )}
 
-                        <Input
-                            label="Project Name"
-                            placeholder="My Awesome Project"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            required
-                        />
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                Description
-                            </label>
-                            <textarea
-                                className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                                rows={3}
-                                placeholder="Describe your project..."
-                                value={description}
-                                onChange={(e) => setDescription(e.target.value)}
+                            <Input
+                                label="Project Name"
+                                placeholder="payments-service"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                required
                             />
-                        </div>
 
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Visibility
-                            </label>
-                            <div className="flex space-x-4">
-                                <label className="flex items-center">
-                                    <input
-                                        type="radio"
-                                        name="visibility"
-                                        value="private"
-                                        checked={visibility === 'private'}
-                                        onChange={(e) => setVisibility(e.target.value as 'private')}
-                                        className="h-4 w-4 text-primary-600 focus:ring-primary-500"
-                                    />
-                                    <span className="ml-2 text-sm text-gray-700">Private</span>
+                            <div>
+                                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                    Description
                                 </label>
-                                <label className="flex items-center">
-                                    <input
-                                        type="radio"
-                                        name="visibility"
-                                        value="public"
-                                        checked={visibility === 'public'}
-                                        onChange={(e) => setVisibility(e.target.value as 'public')}
-                                        className="h-4 w-4 text-primary-600 focus:ring-primary-500"
-                                    />
-                                    <span className="ml-2 text-sm text-gray-700">Public</span>
-                                </label>
+                                <textarea
+                                    className="min-h-[104px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-primary-600 focus:ring-2 focus:ring-primary-200"
+                                    placeholder="Scope, architecture intent, and analysis objective"
+                                    value={description}
+                                    onChange={(e) => setDescription(e.target.value)}
+                                />
                             </div>
-                        </div>
 
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Source Type
-                            </label>
-                            <select
-                                className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                                value={sourceType}
-                                onChange={(e) => setSourceType(e.target.value as 'zip_upload')}
-                            >
-                                <option value="zip_upload">Upload ZIP file</option>
-                                <option value="git_url">Git URL (coming soon)</option>
-                            </select>
-                        </div>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div>
+                                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Visibility</p>
+                                    <div className="space-y-2">
+                                        <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                                            <input
+                                                type="radio"
+                                                name="visibility"
+                                                value="private"
+                                                checked={visibility === 'private'}
+                                                onChange={(e) => setVisibility(e.target.value as 'private')}
+                                                className="h-4 w-4"
+                                            />
+                                            <Lock className="h-4 w-4 text-slate-500" />
+                                            Private
+                                        </label>
+                                        <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                                            <input
+                                                type="radio"
+                                                name="visibility"
+                                                value="public"
+                                                checked={visibility === 'public'}
+                                                onChange={(e) => setVisibility(e.target.value as 'public')}
+                                                className="h-4 w-4"
+                                            />
+                                            <Globe className="h-4 w-4 text-slate-500" />
+                                            Public
+                                        </label>
+                                    </div>
+                                </div>
 
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Language
-                            </label>
-                            <select
-                                className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                                value={language}
-                                onChange={(e) => setLanguage(e.target.value)}
-                            >
-                                <option value="go">Go</option>
-                                <option value="java">Java</option>
-                                <option value="rust">Rust</option>
-                                <option value="python">Python (coming soon)</option>
-                            </select>
-                        </div>
+                                <div>
+                                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Source Type</p>
+                                    <select
+                                        className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-200"
+                                        value={sourceType}
+                                        onChange={(e) => setSourceType(e.target.value as 'zip_upload')}
+                                    >
+                                        <option value="zip_upload">ZIP Upload</option>
+                                        <option value="git_url">Git URL (planned)</option>
+                                    </select>
 
-                        <div className="flex justify-end space-x-3 pt-4">
-                            <Link href="/projects">
-                                <Button type="button" variant="outline">
-                                    Cancel
+                                    <p className="mb-2 mt-4 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Primary Language</p>
+                                    <select
+                                        className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-200"
+                                        value={language}
+                                        onChange={(e) => setLanguage(e.target.value)}
+                                    >
+                                        <option value="go">Go</option>
+                                        <option value="java">Java</option>
+                                        <option value="rust">Rust</option>
+                                        <option value="python">Python</option>
+                                        <option value="cpp">C++</option>
+                                        <option value="c">C</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap justify-end gap-2 pt-2">
+                                <Link href="/projects">
+                                    <Button type="button" variant="outline">
+                                        Cancel
+                                    </Button>
+                                </Link>
+                                <Button type="submit" isLoading={createMutation.isPending}>
+                                    Create Project
                                 </Button>
-                            </Link>
-                            <Button type="submit" isLoading={createMutation.isPending}>
-                                Create Project
-                            </Button>
+                            </div>
+                        </CardContent>
+                    </form>
+                </Card>
+
+                <Card className="h-fit border-slate-300 bg-slate-50">
+                    <CardHeader>
+                        <CardTitle className="text-base">Configuration Notes</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-sm text-slate-700">
+                        <div className="rounded-xl border border-slate-200 bg-white p-3">
+                            <p className="font-semibold text-slate-900">Upload Workflow</p>
+                            <p className="mt-1">Create project first, then upload ZIP and trigger analysis jobs from the project page.</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white p-3">
+                            <p className="font-semibold text-slate-900">Language Selection</p>
+                            <p className="mt-1">Language determines which worker runtime will process the source archive.</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white p-3">
+                            <p className="font-semibold text-slate-900">Visibility</p>
+                            <p className="mt-1">Private projects stay owner-scoped; public projects can be shared for read access.</p>
+                        </div>
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+                            <CircleHelp className="h-3.5 w-3.5" />
+                            You can edit metadata later
+                        </div>
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-semibold text-primary-800">
+                            <Sparkles className="h-3.5 w-3.5" />
+                            Recommended: start with private visibility
                         </div>
                     </CardContent>
-                </form>
-            </Card>
+                </Card>
+            </div>
         </div>
     )
 }

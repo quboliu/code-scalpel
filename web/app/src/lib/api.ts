@@ -1,4 +1,8 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+const RAW_API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+const NORMALIZED_API_BASE = RAW_API_BASE.replace(/\/+$/, '');
+const API_BASE = NORMALIZED_API_BASE.endsWith('/api/v1')
+    ? NORMALIZED_API_BASE
+    : `${NORMALIZED_API_BASE}/api/v1`;
 
 // Types
 export interface User {
@@ -133,18 +137,18 @@ async function fetchApi<T>(
 export const api = {
     auth: {
         register: (data: { email: string; password: string; display_name: string }) =>
-            fetchApi<AuthResponse>('/api/v1/auth/register', {
+            fetchApi<AuthResponse>('/auth/register', {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
 
         login: (data: { email: string; password: string }) =>
-            fetchApi<AuthResponse>('/api/v1/auth/login', {
+            fetchApi<AuthResponse>('/auth/login', {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
 
-        me: () => fetchApi<User>('/api/v1/auth/me'),
+        me: () => fetchApi<User>('/auth/me'),
     },
 
     projects: {
@@ -154,37 +158,37 @@ export const api = {
             if (params?.page_size) searchParams.set('page_size', String(params.page_size));
             if (params?.include_public) searchParams.set('include_public', 'true');
             const query = searchParams.toString();
-            return fetchApi<{ projects: Project[]; total: number }>(`/api/v1/projects${query ? `?${query}` : ''}`);
+            return fetchApi<{ projects: Project[]; total: number }>(`/projects${query ? `?${query}` : ''}`);
         },
 
-        get: (id: string) => fetchApi<Project>(`/api/v1/projects/${id}`),
+        get: (id: string) => fetchApi<Project>(`/projects/${id}`),
 
         create: (data: { name: string; description?: string; visibility: string; source_type: string; language?: string }) =>
-            fetchApi<Project>('/api/v1/projects', {
+            fetchApi<Project>('/projects', {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
 
         update: (id: string, data: { name?: string; description?: string; visibility?: string }) =>
-            fetchApi<Project>(`/api/v1/projects/${id}`, {
+            fetchApi<Project>(`/projects/${id}`, {
                 method: 'PUT',
                 body: JSON.stringify(data),
             }),
 
         delete: (id: string) =>
-            fetchApi<void>(`/api/v1/projects/${id}`, {
+            fetchApi<void>(`/projects/${id}`, {
                 method: 'DELETE',
             }),
     },
 
     upload: {
         getUrl: (projectId: string) =>
-            fetchApi<UploadUrlResponse>(`/api/v1/projects/${projectId}/upload-url`, {
+            fetchApi<UploadUrlResponse>(`/projects/${projectId}/upload-url`, {
                 method: 'POST',
             }),
 
         confirm: (projectId: string, objectKey: string) =>
-            fetchApi<{ success: boolean }>(`/api/v1/projects/${projectId}/upload-complete`, {
+            fetchApi<{ success: boolean }>(`/projects/${projectId}/upload-complete`, {
                 method: 'POST',
                 body: JSON.stringify({ object_key: objectKey }),
             }),
@@ -206,29 +210,29 @@ export const api = {
 
     jobs: {
         create: (projectId: string, language: string) =>
-            fetchApi<Job>(`/api/v1/projects/${projectId}/analyze`, {
+            fetchApi<Job>(`/projects/${projectId}/analyze`, {
                 method: 'POST',
                 body: JSON.stringify({ language }),
             }),
 
         list: (projectId: string) =>
-            fetchApi<{ jobs: Job[]; total: number }>(`/api/v1/projects/${projectId}/jobs`),
+            fetchApi<{ jobs: Job[]; total: number }>(`/projects/${projectId}/jobs`),
 
-        get: (jobId: string) => fetchApi<Job>(`/api/v1/jobs/${jobId}`),
+        get: (jobId: string) => fetchApi<Job>(`/jobs/${jobId}`),
     },
 
     graph: {
         get: (projectId: string, maxNodes = 500) =>
-            fetchApi<GraphData>(`/api/v1/projects/${projectId}/graph?max_nodes=${maxNodes}`),
+            fetchApi<GraphData>(`/projects/${projectId}/graph?max_nodes=${maxNodes}`),
     },
 
     files: {
         tree: (projectId: string) =>
-            fetchApi<FileTreeResponse>(`/api/v1/projects/${projectId}/files/tree`),
+            fetchApi<FileTreeResponse>(`/projects/${projectId}/files/tree`),
 
         content: (projectId: string, filePath: string) =>
             fetchApi<FileContentResponse>(
-                `/api/v1/projects/${projectId}/files/content?path=${encodeURIComponent(filePath)}`
+                `/projects/${projectId}/files/content?path=${encodeURIComponent(filePath)}`
             ),
     },
 };

@@ -670,20 +670,20 @@ export default function GraphPage() {
     }
 
     const emptyTitle = isLoading
-        ? '加载中...'
+        ? 'Loading graph data'
         : error
-            ? '加载失败'
+            ? 'Unable to load graph'
             : graphData?.nodes.length === 0
-                ? '暂无图谱数据'
-                : '准备展示知识图谱'
+                ? 'No graph data yet'
+                : 'Preparing graph view'
 
     const emptyHint = isLoading
-        ? '正在读取图数据'
+        ? 'Fetching nodes and edges'
         : error
-            ? '请稍后重试或刷新页面'
+            ? 'Please retry after analysis is complete'
             : graphData?.nodes.length === 0
-                ? '请先运行分析任务'
-                : '单击节点可展开关系'
+                ? 'Run an analysis job first'
+                : 'Click a node to expand connected relations'
 
     return (
         <div className={styles.page}>
@@ -700,27 +700,27 @@ export default function GraphPage() {
             <div className={styles.appContainer}>
                 <header className={styles.header}>
                     <div>
-                        <h1>📊 Knowledge Graph Visualizer</h1>
+                        <h1>Knowledge Graph Explorer</h1>
                         <p className={styles.subtitle}>{project?.name || projectId}</p>
                     </div>
                     <div className={styles.headerActions}>
-                        <span className={styles.fileName}>数据来源：项目分析结果</span>
+                        <span className={styles.fileName}>Data source: latest analysis result</span>
                     </div>
                 </header>
 
                 <div className={styles.mainContent}>
                     <aside className={styles.controlPanel}>
                         <section className={styles.controlSection}>
-                            <h3>🔍 搜索节点</h3>
+                            <h3>Node Search</h3>
                             <input
                                 type="text"
-                                placeholder="输入函数名..."
+                                placeholder="Search by function or symbol"
                                 className={styles.searchInput}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                             />
                             <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleSearch}>
-                                搜索
+                                Search
                             </button>
                             {searchResults.length > 0 && (
                                 <div className={styles.searchResults}>
@@ -744,13 +744,13 @@ export default function GraphPage() {
                         </section>
 
                         <section className={styles.controlSection}>
-                            <h3>📦 包过滤</h3>
+                            <h3>Package Filter</h3>
                             <select
                                 className={styles.selectInput}
                                 value={selectedPackage}
                                 onChange={(e) => setSelectedPackage(e.target.value)}
                             >
-                                <option value="">全部包</option>
+                                <option value="">All packages</option>
                                 {packageOptions.map((pkg) => (
                                     <option key={pkg} value={pkg}>
                                         {pkg}
@@ -760,7 +760,7 @@ export default function GraphPage() {
                         </section>
 
                         <section className={styles.controlSection}>
-                            <h3>🎯 展开层级</h3>
+                            <h3>Expansion Depth</h3>
                             <div className={styles.rangeContainer}>
                                 <input
                                     type="range"
@@ -770,40 +770,40 @@ export default function GraphPage() {
                                     className={styles.rangeInput}
                                     onChange={(e) => setMaxDepth(Number(e.target.value))}
                                 />
-                                <span className={styles.rangeValue}>{maxDepth} 层</span>
+                                <span className={styles.rangeValue}>{maxDepth}</span>
                             </div>
                         </section>
 
                         <section className={styles.controlSection}>
-                            <h3>📝 操作说明</h3>
+                            <h3>Controls</h3>
                             <ul className={styles.instructions}>
-                                <li>🖱️ 单击节点：展开/收起子节点</li>
-                                <li>🔍 双击节点：以该节点为中心展开</li>
-                                <li>🎡 滚轮：缩放视图</li>
-                                <li>✋ 拖拽：移动视图或节点</li>
+                                <li>Single click: expand or collapse node relations</li>
+                                <li>Double click: center and expand selected node</li>
+                                <li>Mouse wheel: zoom canvas</li>
+                                <li>Drag: move canvas or individual nodes</li>
                             </ul>
                         </section>
 
                         <section className={styles.controlSection}>
-                            <h3>📊 统计信息</h3>
+                            <h3>Metrics</h3>
                             <div className={styles.stats}>
                                 <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>节点总数</span>
+                                    <span className={styles.statLabel}>Total nodes</span>
                                     <span className={styles.statValue}>{stats.totalNodes}</span>
                                 </div>
                                 <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>边总数</span>
+                                    <span className={styles.statLabel}>Total edges</span>
                                     <span className={styles.statValue}>{stats.totalEdges}</span>
                                 </div>
                                 <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>显示节点</span>
+                                    <span className={styles.statLabel}>Visible nodes</span>
                                     <span className={styles.statValue}>{stats.visibleNodes}</span>
                                 </div>
                             </div>
                         </section>
 
                         <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={handleReset}>
-                            🔄 重置视图
+                            Reset View
                         </button>
                     </aside>
 
@@ -811,11 +811,11 @@ export default function GraphPage() {
                         <div ref={containerRef} className={styles.graphCanvas} />
                         {!graphReady && (
                             <div className={styles.emptyState}>
-                                <div className={styles.emptyIcon}>📂</div>
+                                <div className={styles.emptyIcon}>◌</div>
                                 <h2>{emptyTitle}</h2>
                                 <p>{emptyHint}</p>
                                 {!isLoading && !error && graphData?.nodes.length === 0 && (
-                                    <p className={styles.hint}>上传并分析代码后即可查看</p>
+                                    <p className={styles.hint}>Upload source and run analysis to generate graph data.</p>
                                 )}
                             </div>
                         )}
@@ -839,21 +839,21 @@ export default function GraphPage() {
                                     <span className={styles.detailValue}>{detail.node.package}</span>
                                 </div>
                                 <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>类型</span>
-                                    <span className={styles.detailValue}>{detail.node.type || '未知'}</span>
+                                    <span className={styles.detailLabel}>Type</span>
+                                    <span className={styles.detailValue}>{detail.node.type || 'unknown'}</span>
                                 </div>
                                 <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>调用</span>
-                                    <span className={styles.detailValue}>{detail.outEdges.length} 个</span>
+                                    <span className={styles.detailLabel}>Calls</span>
+                                    <span className={styles.detailValue}>{detail.outEdges.length}</span>
                                 </div>
                                 <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>被调用</span>
-                                    <span className={styles.detailValue}>{detail.inEdges.length} 次</span>
+                                    <span className={styles.detailLabel}>Called By</span>
+                                    <span className={styles.detailValue}>{detail.inEdges.length}</span>
                                 </div>
 
                                 {detail.outEdges.length > 0 && (
                                     <div className={styles.connectionsList}>
-                                        <h4>📤 调用 ({detail.outEdges.length})</h4>
+                                        <h4>Outgoing ({detail.outEdges.length})</h4>
                                         {detail.outEdges.slice(0, 10).map((edge) => (
                                             <div
                                                 key={`${edge.source}-${edge.target}`}
@@ -869,7 +869,7 @@ export default function GraphPage() {
 
                                 {detail.inEdges.length > 0 && (
                                     <div className={styles.connectionsList}>
-                                        <h4>📥 被调用 ({detail.inEdges.length})</h4>
+                                        <h4>Incoming ({detail.inEdges.length})</h4>
                                         {detail.inEdges.slice(0, 10).map((edge) => (
                                             <div
                                                 key={`${edge.source}-${edge.target}`}
