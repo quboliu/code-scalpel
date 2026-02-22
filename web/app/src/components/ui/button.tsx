@@ -10,20 +10,20 @@ export interface ButtonProps
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ({ className, variant = 'primary', size = 'md', isLoading, children, disabled, ...props }, ref) => {
-        const baseStyles = 'inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50'
+        const baseStyles = 'inline-flex items-center justify-center rounded-xl font-semibold tracking-tight transition-all duration-200 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-55'
 
         const variants = {
-            primary: 'bg-primary-600 text-white hover:bg-primary-700 shadow-sm',
-            secondary: 'bg-gray-100 text-gray-900 hover:bg-gray-200',
-            outline: 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
-            ghost: 'text-gray-700 hover:bg-gray-100',
-            destructive: 'bg-red-600 text-white hover:bg-red-700',
+            primary: 'bg-primary-600 text-white shadow-sm hover:bg-primary-700 hover:-translate-y-0.5 focus-visible:shadow-[0_0_0_3px_rgba(0,127,134,0.22)]',
+            secondary: 'bg-slate-100 text-slate-800 hover:bg-slate-200 focus-visible:shadow-[0_0_0_3px_rgba(148,163,184,0.25)]',
+            outline: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:shadow-[0_0_0_3px_rgba(148,163,184,0.2)]',
+            ghost: 'text-slate-700 hover:bg-slate-100 focus-visible:shadow-[0_0_0_3px_rgba(148,163,184,0.2)]',
+            destructive: 'bg-red-600 text-white hover:bg-red-700 focus-visible:shadow-[0_0_0_3px_rgba(220,38,38,0.24)]',
         }
 
         const sizes = {
-            sm: 'h-8 px-3 text-sm',
+            sm: 'h-8 px-3 text-xs',
             md: 'h-10 px-4 text-sm',
-            lg: 'h-12 px-6 text-base',
+            lg: 'h-12 px-6 text-sm',
         }
 
         return (

@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
-import { ArrowLeft, Upload, FileArchive, CheckCircle, AlertCircle } from 'lucide-react'
+import { ArrowLeft, AlertTriangle, CheckCircle2, FileArchive, UploadCloud } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -33,15 +33,12 @@ export default function UploadPage() {
             setStep('uploading')
             setProgress(10)
 
-            // Step 1: Get presigned URL
             const { upload_url, object_key } = await api.upload.getUrl(projectId)
-            setProgress(30)
+            setProgress(35)
 
-            // Step 2: Upload to S3
             await api.upload.uploadToS3(upload_url, selectedFile)
-            setProgress(70)
+            setProgress(78)
 
-            // Step 3: Confirm upload
             setStep('confirming')
             await api.upload.confirm(projectId, object_key)
             setProgress(100)
@@ -57,27 +54,27 @@ export default function UploadPage() {
             if (err instanceof ApiError) {
                 setErrorMessage(err.message)
             } else {
-                setErrorMessage('Upload failed. Please try again.')
+                setErrorMessage('Upload failed. Please retry.')
             }
         },
     })
 
     const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
         const selectedFile = e.target.files?.[0]
-        if (selectedFile) {
-            // Validate file type
-            if (!selectedFile.name.endsWith('.zip')) {
-                setErrorMessage('Please select a ZIP file')
-                return
-            }
-            // Validate file size (max 100MB)
-            if (selectedFile.size > 100 * 1024 * 1024) {
-                setErrorMessage('File size must be less than 100MB')
-                return
-            }
-            setFile(selectedFile)
-            setErrorMessage('')
+        if (!selectedFile) return
+
+        if (!selectedFile.name.endsWith('.zip')) {
+            setErrorMessage('Please select a .zip file')
+            return
         }
+
+        if (selectedFile.size > 100 * 1024 * 1024) {
+            setErrorMessage('File size must be under 100MB')
+            return
+        }
+
+        setFile(selectedFile)
+        setErrorMessage('')
     }
 
     const handleUpload = () => {
@@ -97,137 +94,111 @@ export default function UploadPage() {
     }
 
     return (
-        <div className="max-w-2xl mx-auto">
-            {/* Back Link */}
-            <div className="mb-6">
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
+            <div className="mb-4">
                 <Link
                     href={`/projects/${projectId}`}
-                    className="text-sm text-gray-600 hover:text-gray-900 flex items-center"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-slate-500 hover:text-slate-700"
                 >
-                    <ArrowLeft className="h-4 w-4 mr-1" />
+                    <ArrowLeft className="h-3.5 w-3.5" />
                     Back to Project
                 </Link>
             </div>
 
             <Card>
                 <CardHeader>
-                    <CardTitle>Upload Source Code</CardTitle>
+                    <p className="app-kicker">Source Archive</p>
+                    <CardTitle>Upload Repository ZIP</CardTitle>
                     <CardDescription>
-                        Upload a ZIP file containing your {project?.language?.toUpperCase() || 'code'} project
+                        Project: <span className="font-semibold text-slate-800">{project?.name || projectId}</span> · language runtime: {project?.language || 'n/a'}
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
                     {step === 'select' && (
-                        <div className="space-y-6">
-                            {/* Drop Zone */}
-                            <div
-                                className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-primary-500 transition-colors"
+                        <div className="space-y-4">
+                            <button
+                                type="button"
+                                className="w-full rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center transition hover:border-primary-400 hover:bg-primary-50"
                                 onClick={() => fileInputRef.current?.click()}
                             >
                                 <input
                                     ref={fileInputRef}
                                     type="file"
                                     accept=".zip"
-                                    onChange={handleFileSelect}
                                     className="hidden"
+                                    onChange={handleFileSelect}
                                 />
                                 {file ? (
-                                    <div className="flex items-center justify-center space-x-3">
-                                        <FileArchive className="h-8 w-8 text-primary-600" />
-                                        <div className="text-left">
-                                            <p className="font-medium text-gray-900">{file.name}</p>
-                                            <p className="text-sm text-gray-500">
-                                                {(file.size / 1024 / 1024).toFixed(2)} MB
-                                            </p>
-                                        </div>
+                                    <div className="inline-flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3">
+                                        <FileArchive className="h-6 w-6 text-primary-700" />
+                                        <span className="text-left">
+                                            <span className="block text-sm font-bold text-slate-900">{file.name}</span>
+                                            <span className="block text-xs text-slate-500">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
+                                        </span>
                                     </div>
                                 ) : (
                                     <>
-                                        <Upload className="h-10 w-10 text-gray-400 mx-auto mb-4" />
-                                        <p className="text-gray-600 mb-2">
-                                            Click to select a ZIP file
-                                        </p>
-                                        <p className="text-sm text-gray-400">
-                                            Maximum file size: 100MB
-                                        </p>
+                                        <UploadCloud className="mx-auto h-10 w-10 text-slate-500" />
+                                        <p className="mt-2 text-sm font-semibold text-slate-700">Click to choose ZIP file</p>
+                                        <p className="mt-1 text-xs text-slate-500">Max size: 100MB</p>
                                     </>
                                 )}
-                            </div>
+                            </button>
 
                             {errorMessage && (
-                                <div className="flex items-center space-x-2 text-red-600 text-sm">
-                                    <AlertCircle className="h-4 w-4" />
-                                    <span>{errorMessage}</span>
+                                <div className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                                    <AlertTriangle className="h-4 w-4" />
+                                    {errorMessage}
                                 </div>
                             )}
 
-                            <div className="flex justify-end space-x-3">
+                            <div className="flex flex-wrap justify-end gap-2">
                                 <Link href={`/projects/${projectId}`}>
                                     <Button variant="outline">Cancel</Button>
                                 </Link>
                                 <Button onClick={handleUpload} disabled={!file}>
-                                    <Upload className="h-4 w-4 mr-2" />
-                                    Upload
+                                    Start Upload
                                 </Button>
                             </div>
                         </div>
                     )}
 
                     {(step === 'uploading' || step === 'confirming') && (
-                        <div className="space-y-6 text-center py-8">
-                            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
-                            <div>
-                                <p className="text-lg font-medium text-gray-900">
-                                    {step === 'uploading' ? 'Uploading...' : 'Confirming...'}
-                                </p>
-                                <p className="text-sm text-gray-500 mt-1">
-                                    Please don&apos;t close this page
-                                </p>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2">
+                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center">
+                            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-b-2 border-primary-600" />
+                            <p className="mt-3 text-lg font-bold text-slate-900">
+                                {step === 'uploading' ? 'Uploading archive...' : 'Confirming source object...'}
+                            </p>
+                            <p className="mt-1 text-sm text-slate-600">Please keep this page open.</p>
+                            <div className="mx-auto mt-4 h-2 max-w-lg rounded-full bg-slate-200">
                                 <div
-                                    className="bg-primary-600 h-2 rounded-full transition-all duration-300"
+                                    className="h-2 rounded-full bg-primary-600 transition-all duration-500"
                                     style={{ width: `${progress}%` }}
                                 />
                             </div>
+                            <p className="mt-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{progress}% complete</p>
                         </div>
                     )}
 
                     {step === 'success' && (
-                        <div className="space-y-6 text-center py-8">
-                            <CheckCircle className="h-16 w-16 text-green-500 mx-auto" />
-                            <div>
-                                <p className="text-lg font-medium text-gray-900">
-                                    Upload Successful!
-                                </p>
-                                <p className="text-sm text-gray-500 mt-1">
-                                    Your code has been uploaded and is ready for analysis
-                                </p>
-                            </div>
-                            <div className="flex justify-center space-x-3">
-                                <Button variant="outline" onClick={handleReset}>
-                                    Upload Another
-                                </Button>
-                                <Button onClick={() => router.push(`/projects/${projectId}`)}>
-                                    Go to Project
-                                </Button>
+                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center">
+                            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-700" />
+                            <p className="mt-3 text-lg font-bold text-slate-900">Upload completed successfully</p>
+                            <p className="mt-1 text-sm text-slate-600">You can now run analysis jobs on this project.</p>
+                            <div className="mt-4 flex flex-wrap justify-center gap-2">
+                                <Button variant="outline" onClick={handleReset}>Upload Another</Button>
+                                <Button onClick={() => router.push(`/projects/${projectId}`)}>Back to Project</Button>
                             </div>
                         </div>
                     )}
 
                     {step === 'error' && (
-                        <div className="space-y-6 text-center py-8">
-                            <AlertCircle className="h-16 w-16 text-red-500 mx-auto" />
-                            <div>
-                                <p className="text-lg font-medium text-gray-900">
-                                    Upload Failed
-                                </p>
-                                <p className="text-sm text-red-600 mt-1">
-                                    {errorMessage}
-                                </p>
-                            </div>
-                            <Button variant="outline" onClick={handleReset}>
-                                Try Again
+                        <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
+                            <AlertTriangle className="mx-auto h-12 w-12 text-red-700" />
+                            <p className="mt-3 text-lg font-bold text-slate-900">Upload failed</p>
+                            <p className="mt-1 text-sm font-semibold text-red-700">{errorMessage}</p>
+                            <Button variant="outline" onClick={handleReset} className="mt-4">
+                                Retry
                             </Button>
                         </div>
                     )}

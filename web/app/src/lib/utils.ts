@@ -18,14 +18,14 @@ export function formatDate(dateString: string): string {
 export function getStatusColor(status: string): string {
     switch (status) {
         case 'success':
-            return 'text-green-600 bg-green-100'
+            return 'text-emerald-700 bg-emerald-100'
         case 'failed':
         case 'timeout':
-            return 'text-red-600 bg-red-100'
+            return 'text-red-700 bg-red-100'
         case 'processing':
-            return 'text-blue-600 bg-blue-100'
+            return 'text-cyan-700 bg-cyan-100'
         case 'pending':
         default:
-            return 'text-yellow-600 bg-yellow-100'
+            return 'text-amber-700 bg-amber-100'
     }
 }

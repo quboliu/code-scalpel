@@ -4,10 +4,9 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, FileText, Folder, ChevronDown, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, FileText, Folder, Search } from 'lucide-react'
 import { api, type FileNode } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 
 function nodeMatchesFilter(node: FileNode, filter: string): boolean {
@@ -52,16 +51,12 @@ export default function FileBrowserPage() {
     })
 
     useEffect(() => {
-        if (!treeData?.root) return
-        if (treeData.root.children && treeData.root.children.length > 0) {
-            const next = new Set<string>()
-            treeData.root.children.forEach((child) => {
-                if (child.type === 'dir') {
-                    next.add(child.path)
-                }
-            })
-            setExpanded(next)
-        }
+        if (!treeData?.root?.children) return
+        const next = new Set<string>()
+        treeData.root.children.forEach((child) => {
+            if (child.type === 'dir') next.add(child.path)
+        })
+        setExpanded(next)
     }, [treeData])
 
     const visibleRoot = useMemo(() => {
@@ -70,13 +65,11 @@ export default function FileBrowserPage() {
 
         const filterNode = (node: FileNode): FileNode | null => {
             if (!nodeMatchesFilter(node, filter)) return null
-            if (node.children && node.children.length > 0) {
-                const filteredChildren = node.children
-                    .map(filterNode)
-                    .filter((child): child is FileNode => child !== null)
-                return { ...node, children: filteredChildren }
-            }
-            return node
+            if (!node.children?.length) return node
+            const filteredChildren = node.children
+                .map(filterNode)
+                .filter((child): child is FileNode => child !== null)
+            return { ...node, children: filteredChildren }
         }
 
         return filterNode(treeData.root)
@@ -85,11 +78,8 @@ export default function FileBrowserPage() {
     const toggleExpand = (path: string) => {
         setExpanded((prev) => {
             const next = new Set(prev)
-            if (next.has(path)) {
-                next.delete(path)
-            } else {
-                next.add(path)
-            }
+            if (next.has(path)) next.delete(path)
+            else next.add(path)
             return next
         })
     }
@@ -98,140 +88,125 @@ export default function FileBrowserPage() {
         if (!nodeMatchesFilter(node, filter)) return null
         const isDir = node.type === 'dir'
         const isExpanded = filter ? true : expanded.has(node.path)
-        const indent = { paddingLeft: `${depth * 16}px` }
 
         return (
             <div key={node.path || `${node.name}-${depth}`}>
-                <div
-                    className={`flex items-center gap-2 py-1.5 rounded-md cursor-pointer ${
-                        selectedPath === node.path ? 'bg-primary-50 text-primary-700' : 'hover:bg-gray-50'
+                <button
+                    type="button"
+                    className={`flex w-full items-center gap-2 rounded-lg py-1.5 text-left text-sm ${
+                        selectedPath === node.path ? 'bg-primary-100 text-primary-800' : 'hover:bg-slate-100'
                     }`}
-                    style={indent}
+                    style={{ paddingLeft: `${depth * 14 + 8}px` }}
                     onClick={() => {
-                        if (isDir) {
-                            toggleExpand(node.path)
-                        } else {
-                            setSelectedPath(node.path)
-                        }
+                        if (isDir) toggleExpand(node.path)
+                        else setSelectedPath(node.path)
                     }}
                 >
                     {isDir ? (
-                        isExpanded ? (
-                            <ChevronDown className="h-4 w-4 text-gray-500" />
-                        ) : (
-                            <ChevronRight className="h-4 w-4 text-gray-500" />
-                        )
+                        isExpanded ? <ChevronDown className="h-4 w-4 text-slate-500" /> : <ChevronRight className="h-4 w-4 text-slate-500" />
                     ) : (
                         <span className="w-4" />
                     )}
-                    {isDir ? (
-                        <Folder className="h-4 w-4 text-amber-500" />
-                    ) : (
-                        <FileText className="h-4 w-4 text-gray-500" />
-                    )}
-                    <span className="text-sm truncate">{node.name}</span>
-                </div>
-                {isDir && isExpanded && node.children && node.children.length > 0 && (
-                    <div>
-                        {node.children.map((child) => renderNode(child, depth + 1))}
-                    </div>
-                )}
+                    {isDir ? <Folder className="h-4 w-4 text-amber-600" /> : <FileText className="h-4 w-4 text-slate-500" />}
+                    <span className="truncate">{node.name}</span>
+                </button>
+
+                {isDir && isExpanded && node.children?.length ? (
+                    <div>{node.children.map((child) => renderNode(child, depth + 1))}</div>
+                ) : null}
             </div>
         )
     }
 
     return (
-        <div>
-            <div className="mb-6">
-                <Link
-                    href={`/projects/${projectId}`}
-                    className="text-sm text-gray-600 hover:text-gray-900 flex items-center"
-                >
-                    <ArrowLeft className="h-4 w-4 mr-1" />
-                    Back to Project
-                </Link>
-            </div>
-
-            <div className="mb-6 flex items-center justify-between">
+        <div className="flex flex-1 flex-col">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">File Browser</h1>
-                    <p className="text-sm text-gray-600 mt-1">
-                        {project?.name ? `Browse ${project.name} source files` : 'Browse uploaded source files'}
-                    </p>
+                    <Link
+                        href={`/projects/${projectId}`}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-slate-500 hover:text-slate-700"
+                    >
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                        Back to Project
+                    </Link>
+                    <h1 className="app-title mt-2">Repository Files</h1>
+                    <p className="app-subtitle mt-1">{project?.name ? `Browse source tree for ${project.name}` : 'Browse source files'}</p>
                 </div>
                 <Link href={`/projects/${projectId}/graph`}>
-                    <Button variant="outline">View Graph</Button>
+                    <Button variant="outline">Open Graph</Button>
                 </Link>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-                <Card className="h-full">
+            <div className="grid flex-1 gap-3 lg:grid-cols-[330px_minmax(0,1fr)]">
+                <Card className="min-h-[520px]">
                     <CardHeader className="pb-3">
-                        <CardTitle className="text-base">Repository</CardTitle>
-                        <div className="mt-3">
-                            <Input
+                        <CardTitle className="text-base">Tree</CardTitle>
+                        <label className="mt-2 flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2">
+                            <Search className="h-4 w-4 text-slate-500" />
+                            <input
+                                type="text"
+                                className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
                                 placeholder="Filter files"
                                 value={filter}
                                 onChange={(e) => setFilter(e.target.value)}
                             />
-                        </div>
-                        {treeData && (
-                            <p className="text-xs text-gray-500 mt-2">
-                                {treeData.total_files} files · {treeData.total_dirs} folders
+                        </label>
+                        {treeData ? (
+                            <p className="text-xs text-slate-500">
+                                {treeData.total_files} files · {treeData.total_dirs} directories
                             </p>
-                        )}
+                        ) : null}
                     </CardHeader>
                     <CardContent className="pt-0">
                         {treeLoading ? (
-                            <p className="text-sm text-gray-500">Loading files…</p>
+                            <p className="text-sm text-slate-500">Loading repository tree...</p>
                         ) : treeError ? (
-                            <p className="text-sm text-red-600">Failed to load files</p>
-                        ) : visibleRoot?.children && visibleRoot.children.length > 0 ? (
-                            <div className="max-h-[70vh] overflow-auto pr-2">
+                            <p className="text-sm font-semibold text-red-700">Failed to load repository tree.</p>
+                        ) : visibleRoot?.children?.length ? (
+                            <div className="max-h-[70vh] overflow-auto pr-1">
                                 {visibleRoot.children.map((child) => renderNode(child, 0))}
                             </div>
                         ) : (
-                            <p className="text-sm text-gray-500">No files found.</p>
+                            <p className="text-sm text-slate-500">No files available.</p>
                         )}
                     </CardContent>
                 </Card>
 
-                <Card className="h-full">
+                <Card className="min-h-[520px]">
                     <CardHeader>
                         <CardTitle className="text-base">File Preview</CardTitle>
-                        {selectedPath && (
-                            <p className="text-xs text-gray-500 mt-1">{selectedPath}</p>
-                        )}
+                        <p className="mono truncate text-xs text-slate-500">{selectedPath || 'Select a file from the tree'}</p>
                     </CardHeader>
                     <CardContent>
                         {!selectedPath ? (
-                            <div className="text-sm text-gray-500">
-                                Select a file from the tree to preview its contents.
+                            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">
+                                Pick a file to inspect content and metadata.
                             </div>
                         ) : contentLoading ? (
-                            <p className="text-sm text-gray-500">Loading content…</p>
+                            <p className="text-sm text-slate-500">Loading file content...</p>
                         ) : contentError ? (
-                            <p className="text-sm text-red-600">Failed to load file content</p>
+                            <p className="text-sm font-semibold text-red-700">Failed to load file content.</p>
                         ) : contentData ? (
                             <div>
-                                <div className="text-xs text-gray-500 mb-3 flex flex-wrap gap-3">
-                                    <span>Size: {contentData.size} bytes</span>
-                                    <span>Encoding: {contentData.encoding}</span>
-                                    {contentData.truncated && <span>Preview truncated</span>}
-                                    {contentData.is_binary && <span>Binary file</span>}
+                                <div className="mb-3 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
+                                    <span>size: {contentData.size} bytes</span>
+                                    <span>encoding: {contentData.encoding}</span>
+                                    {contentData.truncated && <span className="text-amber-700">truncated preview</span>}
+                                    {contentData.is_binary && <span className="text-slate-700">binary</span>}
                                 </div>
+
                                 {contentData.is_binary ? (
-                                    <div className="text-sm text-gray-500">
-                                        This file is binary and cannot be previewed.
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
+                                        Binary file cannot be rendered as text.
                                     </div>
                                 ) : (
-                                    <pre className="text-xs whitespace-pre-wrap bg-gray-900 text-gray-100 rounded-lg p-4 max-h-[70vh] overflow-auto">
+                                    <pre className="mono max-h-[70vh] overflow-auto rounded-xl border border-slate-300 bg-slate-950 p-4 text-[12px] leading-5 text-slate-100">
                                         {contentData.content}
                                     </pre>
                                 )}
                             </div>
                         ) : (
-                            <p className="text-sm text-gray-500">No content available.</p>
+                            <p className="text-sm text-slate-500">No content available.</p>
                         )}
                     </CardContent>
                 </Card>
