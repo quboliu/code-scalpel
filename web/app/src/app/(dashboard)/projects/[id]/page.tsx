@@ -20,6 +20,7 @@ import { api, type Job } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDate, getStatusColor } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 
 function getStatusIcon(status: string) {
     switch (status) {
@@ -36,6 +37,7 @@ function getStatusIcon(status: string) {
 }
 
 export default function ProjectDetailPage() {
+    const { t, locale } = useI18n()
     const params = useParams()
     const projectId = params.id as string
     const queryClient = useQueryClient()
@@ -86,7 +88,7 @@ export default function ProjectDetailPage() {
     }
 
     if (!project) {
-        return <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">Project not found.</div>
+        return <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">{t('projectOverview.notFound')}</div>
     }
 
     return (
@@ -97,29 +99,29 @@ export default function ProjectDetailPage() {
                     className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-slate-500 hover:text-slate-700"
                 >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    Back to Projects
+                    {t('common.backToProjects')}
                 </Link>
             </div>
 
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <p className="app-kicker">Project Overview</p>
+                    <p className="app-kicker">{t('projectOverview.kicker')}</p>
                     <h1 className="app-title mt-1">{project.name}</h1>
-                    <p className="app-subtitle mt-1 max-w-3xl">{project.description || 'No description provided.'}</p>
+                    <p className="app-subtitle mt-1 max-w-3xl">{project.description || t('projectOverview.noDescription')}</p>
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs font-semibold uppercase">
-                    <span className="rounded-full bg-primary-100 px-3 py-1 text-primary-800">{project.language || 'n/a'}</span>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{project.visibility}</span>
+                    <span className="rounded-full bg-primary-100 px-3 py-1 text-primary-800">{project.language || t('common.notAvailable')}</span>
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{project.visibility === 'private' ? t('newProject.private') : t('newProject.public')}</span>
                     <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-700">{project.source_type}</span>
                 </div>
             </div>
 
             <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {[
-                    { label: 'Successful Jobs', value: stats.success },
-                    { label: 'Running/Pending', value: stats.running },
-                    { label: 'Failed/Timeout', value: stats.failed },
-                    { label: 'Total Jobs', value: jobs.length },
+                    { label: t('projectOverview.successJobs'), value: stats.success },
+                    { label: t('projectOverview.runningJobs'), value: stats.running },
+                    { label: t('projectOverview.failedJobs'), value: stats.failed },
+                    { label: t('projectOverview.totalJobs'), value: jobs.length },
                 ].map((item) => (
                     <Card key={item.label}>
                         <CardContent className="p-4">
@@ -135,11 +137,11 @@ export default function ProjectDetailPage() {
                     <CardContent className="p-4">
                         <div className="flex items-center gap-2">
                             <UploadCloud className="h-5 w-5 text-primary-700" />
-                            <p className="font-bold text-slate-900">Upload Source</p>
+                            <p className="font-bold text-slate-900">{t('projectOverview.uploadSource')}</p>
                         </div>
-                        <p className="mt-1.5 text-sm text-slate-600">Upload repository ZIP and update source snapshot.</p>
+                        <p className="mt-1.5 text-sm text-slate-600">{t('projectOverview.uploadSourceDesc')}</p>
                         <Link href={`/projects/${projectId}/upload`} className="mt-3 inline-block">
-                            <Button variant="outline" size="sm" className="w-full">Open Upload</Button>
+                            <Button variant="outline" size="sm" className="w-full">{t('projectOverview.openUpload')}</Button>
                         </Link>
                     </CardContent>
                 </Card>
@@ -148,9 +150,9 @@ export default function ProjectDetailPage() {
                     <CardContent className="p-4">
                         <div className="flex items-center gap-2">
                             <Play className="h-5 w-5 text-emerald-700" />
-                            <p className="font-bold text-slate-900">Run Analysis</p>
+                            <p className="font-bold text-slate-900">{t('projectOverview.runAnalysis')}</p>
                         </div>
-                        <p className="mt-1.5 text-sm text-slate-600">Dispatch a new job to the {project.language || 'selected'} worker runtime.</p>
+                        <p className="mt-1.5 text-sm text-slate-600">{t('projectOverview.runAnalysisDesc', { language: project.language || t('common.notAvailable') })}</p>
                         {analyzeError && <p className="mt-2 text-xs font-semibold text-red-700">{analyzeError}</p>}
                         <Button
                             size="sm"
@@ -158,7 +160,7 @@ export default function ProjectDetailPage() {
                             onClick={() => analyzeMutation.mutate()}
                             isLoading={analyzeMutation.isPending}
                         >
-                            Trigger Job
+                            {t('projectOverview.triggerJob')}
                         </Button>
                     </CardContent>
                 </Card>
@@ -167,12 +169,12 @@ export default function ProjectDetailPage() {
                     <CardContent className="p-4">
                         <div className="flex items-center gap-2">
                             <GitBranch className="h-5 w-5 text-cyan-700" />
-                            <p className="font-bold text-slate-900">Graph View</p>
+                            <p className="font-bold text-slate-900">{t('projectOverview.graphView')}</p>
                         </div>
-                        <p className="mt-1.5 text-sm text-slate-600">Inspect semantic graph and dependency topology.</p>
+                        <p className="mt-1.5 text-sm text-slate-600">{t('projectOverview.graphViewDesc')}</p>
                         <Link href={`/projects/${projectId}/graph`} className="mt-3 inline-block w-full">
                             <Button size="sm" variant={stats.success > 0 ? 'primary' : 'outline'} className="w-full" disabled={stats.success === 0}>
-                                Open Graph
+                                {t('common.openGraph')}
                             </Button>
                         </Link>
                     </CardContent>
@@ -182,12 +184,12 @@ export default function ProjectDetailPage() {
                     <CardContent className="p-4">
                         <div className="flex items-center gap-2">
                             <FileCode2 className="h-5 w-5 text-amber-700" />
-                            <p className="font-bold text-slate-900">File Browser</p>
+                            <p className="font-bold text-slate-900">{t('projectOverview.fileBrowser')}</p>
                         </div>
-                        <p className="mt-1.5 text-sm text-slate-600">Explore uploaded source tree and inspect files.</p>
+                        <p className="mt-1.5 text-sm text-slate-600">{t('projectOverview.fileBrowserDesc')}</p>
                         <Link href={`/projects/${projectId}/files`} className="mt-3 inline-block w-full">
                             <Button size="sm" variant="outline" className="w-full">
-                                Browse Files
+                                {t('projectOverview.browseFiles')}
                             </Button>
                         </Link>
                     </CardContent>
@@ -199,7 +201,7 @@ export default function ProjectDetailPage() {
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
                             <Activity className="h-4.5 w-4.5 text-primary-700" />
-                            Analysis Job Timeline
+                            {t('projectOverview.timeline')}
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
@@ -209,7 +211,7 @@ export default function ProjectDetailPage() {
                             </div>
                         ) : jobs.length === 0 ? (
                             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">
-                                No jobs yet. Upload source and trigger analysis.
+                                {t('projectOverview.noJobs')}
                             </div>
                         ) : (
                             <div className="space-y-2">
@@ -228,12 +230,12 @@ export default function ProjectDetailPage() {
                                                     {job.language}
                                                 </span>
                                             </div>
-                                            <span className="text-xs text-slate-500">{formatDate(job.created_at)}</span>
+                                            <span className="text-xs text-slate-500">{formatDate(job.created_at, locale)}</span>
                                         </div>
 
                                         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                                            <span className="mono">job: {job.id.slice(0, 8)}...</span>
-                                            {job.status === 'processing' && <span>progress: {job.progress}%</span>}
+                                            <span className="mono">{t('projectOverview.jobPrefix')}: {job.id.slice(0, 8)}...</span>
+                                            {job.status === 'processing' && <span>{t('projectOverview.progress')}: {job.progress}%</span>}
                                             {job.error_message && <span className="font-semibold text-red-700">{job.error_message}</span>}
                                         </div>
                                     </div>

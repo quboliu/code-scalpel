@@ -1,0 +1,9 @@
+.git
+.gitignore
+bin
+web/app/node_modules
+web/app/.next
+deployments/grafana
+example/output
+verification_docs
+*.log

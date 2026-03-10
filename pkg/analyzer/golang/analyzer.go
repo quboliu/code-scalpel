@@ -15,6 +15,8 @@ import (
 type SSAAnalyzer struct {
 	extensions []string
 	pattern    string
+	patterns   []string
+	env        []string
 	tests      bool
 	algorithm  CallGraphAlgorithm
 	version    string
@@ -43,7 +45,7 @@ func (a *SSAAnalyzer) SupportedExtensions() []string {
 
 // Analyze performs SSA + callgraph analysis and converts to IR.
 func (a *SSAAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
-	analysisRoot, err := resolveGoRoot(rootDir)
+	analysisRoot, patterns, env, err := resolveGoRoot(rootDir)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +54,9 @@ func (a *SSAAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 		Context: ctx,
 		Dir:     analysisRoot,
 		Pattern: a.pattern,
+		Patterns: choosePatterns(patterns, a.pattern),
 		Tests:   a.tests,
+		Env:     env,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to load packages: %w", err)
@@ -79,14 +83,29 @@ func (a *SSAAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 	return irResult, nil
 }
 
-func resolveGoRoot(rootDir string) (string, error) {
+func resolveGoRoot(rootDir string) (string, []string, []string, error) {
+	current := rootDir
+	for range 4 {
+		resolved, patterns, env, descended, err := resolveGoRootOnce(current)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		if !descended {
+			return resolved, patterns, env, nil
+		}
+		current = resolved
+	}
+	return current, nil, nil, nil
+}
+
+func resolveGoRootOnce(rootDir string) (string, []string, []string, bool, error) {
 	if hasGoMod(rootDir) {
-		return rootDir, nil
+		return rootDir, nil, nil, false, nil
 	}
 
 	entries, err := os.ReadDir(rootDir)
 	if err != nil {
-		return "", fmt.Errorf("failed to read directory: %w", err)
+		return "", nil, nil, false, fmt.Errorf("failed to read directory: %w", err)
 	}
 
 	var subdirs []string
@@ -105,8 +124,15 @@ func resolveGoRoot(rootDir string) (string, error) {
 		}
 	}
 
-	if goFiles == 0 && len(subdirs) == 1 && hasGoMod(subdirs[0]) {
-		return subdirs[0], nil
+	// Common ZIP exports wrap the repository in one top-level directory.
+	if goFiles == 0 && len(subdirs) == 1 {
+		return subdirs[0], nil, nil, true, nil
+	}
+
+	// The Go source tree keeps the main module under src/.
+	srcDir := filepath.Join(rootDir, "src")
+	if hasGoMod(srcDir) {
+		return srcDir, []string{"std", "cmd"}, []string{"GOROOT=" + rootDir}, false, nil
 	}
 
 	var firstModule string
@@ -121,10 +147,10 @@ func resolveGoRoot(rootDir string) (string, error) {
 	}
 
 	if firstModule != "" {
-		return firstModule, nil
+		return firstModule, nil, nil, false, nil
 	}
 
-	return rootDir, nil
+	return rootDir, nil, nil, false, nil
 }
 
 func hasGoMod(dir string) bool {
@@ -133,6 +159,13 @@ func hasGoMod(dir string) bool {
 		return false
 	}
 	return !info.IsDir()
+}
+
+func choosePatterns(patterns []string, fallback string) []string {
+	if len(patterns) > 0 {
+		return patterns
+	}
+	return []string{fallback}
 }
 
 func init() {

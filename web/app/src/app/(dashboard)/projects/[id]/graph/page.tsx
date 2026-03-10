@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import styles from './graph.module.css'
 
 type KGNode = {
@@ -136,6 +137,7 @@ const shortenLabel = (label: string): string => {
 }
 
 export default function GraphPage() {
+    const { t } = useI18n()
     const params = useParams()
     const projectId = params.id as string
     const containerRef = useRef<HTMLDivElement>(null)
@@ -670,20 +672,20 @@ export default function GraphPage() {
     }
 
     const emptyTitle = isLoading
-        ? 'Loading graph data'
+        ? t('graph.empty.loadingTitle')
         : error
-            ? 'Unable to load graph'
+            ? t('graph.empty.errorTitle')
             : graphData?.nodes.length === 0
-                ? 'No graph data yet'
-                : 'Preparing graph view'
+                ? t('graph.empty.noDataTitle')
+                : t('graph.empty.preparingTitle')
 
     const emptyHint = isLoading
-        ? 'Fetching nodes and edges'
+        ? t('graph.empty.loadingHint')
         : error
-            ? 'Please retry after analysis is complete'
+            ? t('graph.empty.errorHint')
             : graphData?.nodes.length === 0
-                ? 'Run an analysis job first'
-                : 'Click a node to expand connected relations'
+                ? t('graph.empty.noDataHint')
+                : t('graph.empty.preparingHint')
 
     return (
         <div className={styles.page}>
@@ -693,34 +695,34 @@ export default function GraphPage() {
                     className={styles.backLinkAnchor}
                 >
                     <ArrowLeft className={styles.backIcon} />
-                    Back to Project
+                    {t('common.backToProject')}
                 </Link>
             </div>
 
             <div className={styles.appContainer}>
                 <header className={styles.header}>
                     <div>
-                        <h1>Knowledge Graph Explorer</h1>
+                        <h1>{t('graph.title')}</h1>
                         <p className={styles.subtitle}>{project?.name || projectId}</p>
                     </div>
                     <div className={styles.headerActions}>
-                        <span className={styles.fileName}>Data source: latest analysis result</span>
+                        <span className={styles.fileName}>{t('graph.dataSource')}</span>
                     </div>
                 </header>
 
                 <div className={styles.mainContent}>
                     <aside className={styles.controlPanel}>
                         <section className={styles.controlSection}>
-                            <h3>Node Search</h3>
+                            <h3>{t('graph.nodeSearch')}</h3>
                             <input
                                 type="text"
-                                placeholder="Search by function or symbol"
+                                placeholder={t('graph.searchPlaceholder')}
                                 className={styles.searchInput}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                             />
                             <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleSearch}>
-                                Search
+                                {t('common.search')}
                             </button>
                             {searchResults.length > 0 && (
                                 <div className={styles.searchResults}>
@@ -744,13 +746,13 @@ export default function GraphPage() {
                         </section>
 
                         <section className={styles.controlSection}>
-                            <h3>Package Filter</h3>
+                            <h3>{t('graph.packageFilter')}</h3>
                             <select
                                 className={styles.selectInput}
                                 value={selectedPackage}
                                 onChange={(e) => setSelectedPackage(e.target.value)}
                             >
-                                <option value="">All packages</option>
+                                <option value="">{t('graph.allPackages')}</option>
                                 {packageOptions.map((pkg) => (
                                     <option key={pkg} value={pkg}>
                                         {pkg}
@@ -760,7 +762,7 @@ export default function GraphPage() {
                         </section>
 
                         <section className={styles.controlSection}>
-                            <h3>Expansion Depth</h3>
+                            <h3>{t('graph.expansionDepth')}</h3>
                             <div className={styles.rangeContainer}>
                                 <input
                                     type="range"
@@ -775,35 +777,35 @@ export default function GraphPage() {
                         </section>
 
                         <section className={styles.controlSection}>
-                            <h3>Controls</h3>
+                            <h3>{t('graph.controls')}</h3>
                             <ul className={styles.instructions}>
-                                <li>Single click: expand or collapse node relations</li>
-                                <li>Double click: center and expand selected node</li>
-                                <li>Mouse wheel: zoom canvas</li>
-                                <li>Drag: move canvas or individual nodes</li>
+                                <li>{t('graph.instructions.singleClick')}</li>
+                                <li>{t('graph.instructions.doubleClick')}</li>
+                                <li>{t('graph.instructions.zoom')}</li>
+                                <li>{t('graph.instructions.drag')}</li>
                             </ul>
                         </section>
 
                         <section className={styles.controlSection}>
-                            <h3>Metrics</h3>
+                            <h3>{t('graph.metrics')}</h3>
                             <div className={styles.stats}>
                                 <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>Total nodes</span>
+                                    <span className={styles.statLabel}>{t('graph.totalNodes')}</span>
                                     <span className={styles.statValue}>{stats.totalNodes}</span>
                                 </div>
                                 <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>Total edges</span>
+                                    <span className={styles.statLabel}>{t('graph.totalEdges')}</span>
                                     <span className={styles.statValue}>{stats.totalEdges}</span>
                                 </div>
                                 <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>Visible nodes</span>
+                                    <span className={styles.statLabel}>{t('graph.visibleNodes')}</span>
                                     <span className={styles.statValue}>{stats.visibleNodes}</span>
                                 </div>
                             </div>
                         </section>
 
                         <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={handleReset}>
-                            Reset View
+                            {t('graph.resetView')}
                         </button>
                     </aside>
 
@@ -815,7 +817,7 @@ export default function GraphPage() {
                                 <h2>{emptyTitle}</h2>
                                 <p>{emptyHint}</p>
                                 {!isLoading && !error && graphData?.nodes.length === 0 && (
-                                    <p className={styles.hint}>Upload source and run analysis to generate graph data.</p>
+                                    <p className={styles.hint}>{t('graph.empty.generateHint')}</p>
                                 )}
                             </div>
                         )}
@@ -825,35 +827,35 @@ export default function GraphPage() {
                         <button className={styles.closeBtn} onClick={hideNodeDetail}>
                             ✕
                         </button>
-                        <h3>{detail?.node.displayLabel || '节点详情'}</h3>
+                        <h3>{detail?.node.displayLabel || t('graph.detail.defaultTitle')}</h3>
                         {detail && (
                             <div>
                                 {detail.node.label !== detail.node.displayLabel && (
                                     <div className={styles.detailRow}>
-                                        <span className={styles.detailLabel}>全名</span>
+                                        <span className={styles.detailLabel}>{t('graph.detail.fullName')}</span>
                                         <span className={styles.detailValue}>{detail.node.label}</span>
                                     </div>
                                 )}
                                 <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>Package</span>
+                                    <span className={styles.detailLabel}>{t('graph.detail.package')}</span>
                                     <span className={styles.detailValue}>{detail.node.package}</span>
                                 </div>
                                 <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>Type</span>
-                                    <span className={styles.detailValue}>{detail.node.type || 'unknown'}</span>
+                                    <span className={styles.detailLabel}>{t('graph.detail.type')}</span>
+                                    <span className={styles.detailValue}>{detail.node.type || t('common.unknown')}</span>
                                 </div>
                                 <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>Calls</span>
+                                    <span className={styles.detailLabel}>{t('graph.detail.calls')}</span>
                                     <span className={styles.detailValue}>{detail.outEdges.length}</span>
                                 </div>
                                 <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>Called By</span>
+                                    <span className={styles.detailLabel}>{t('graph.detail.calledBy')}</span>
                                     <span className={styles.detailValue}>{detail.inEdges.length}</span>
                                 </div>
 
                                 {detail.outEdges.length > 0 && (
                                     <div className={styles.connectionsList}>
-                                        <h4>Outgoing ({detail.outEdges.length})</h4>
+                                        <h4>{t('graph.detail.outgoing', { count: detail.outEdges.length })}</h4>
                                         {detail.outEdges.slice(0, 10).map((edge) => (
                                             <div
                                                 key={`${edge.source}-${edge.target}`}
@@ -869,7 +871,7 @@ export default function GraphPage() {
 
                                 {detail.inEdges.length > 0 && (
                                     <div className={styles.connectionsList}>
-                                        <h4>Incoming ({detail.inEdges.length})</h4>
+                                        <h4>{t('graph.detail.incoming', { count: detail.inEdges.length })}</h4>
                                         {detail.inEdges.slice(0, 10).map((edge) => (
                                             <div
                                                 key={`${edge.source}-${edge.target}`}

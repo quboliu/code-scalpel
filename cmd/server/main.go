@@ -25,6 +25,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap"
 	"github.com/quboliu/code-scalpel/backend/pkg/api"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
@@ -63,6 +64,11 @@ func main() {
 		os.Exit(1)
 	}
 	slog.Info("Database migration completed")
+
+	if err := bootstrap.EnsureDemoUser(db, cfg.DemoUser); err != nil {
+		slog.Error("Failed to ensure demo user", "error", err)
+		os.Exit(1)
+	}
 
 	// Connect to Neo4j
 	neo4jClient, err := neo4j.NewClient(cfg.Neo4j)

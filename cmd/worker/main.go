@@ -74,6 +74,10 @@ func main() {
 	defer neo4j.Close(context.Background())
 	logger.Info("connected to Neo4j")
 
+	if err := neo4j.EnsureIndexes(context.Background()); err != nil {
+		logger.Warn("failed to ensure Neo4j indexes", "error", err)
+	}
+
 	// Connect to MinIO/S3
 	s3, err := s3client.NewClient(cfg.MinIO)
 	if err != nil {

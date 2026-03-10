@@ -17,7 +17,7 @@ const plexMono = IBM_Plex_Mono({
 })
 
 export const metadata: Metadata = {
-    title: 'Code Scalpel | Semantic Engineering Workspace',
+    title: 'Code Scalpel',
     description: 'Build semantic knowledge graphs from code repositories and explore architecture, dependencies, and call paths.',
 }
 

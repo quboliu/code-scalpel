@@ -9,8 +9,10 @@ import { api, ApiError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useI18n } from '@/lib/i18n'
 
 export default function NewProjectPage() {
+    const { t } = useI18n()
     const router = useRouter()
     const queryClient = useQueryClient()
     const [name, setName] = useState('')
@@ -37,7 +39,7 @@ export default function NewProjectPage() {
             if (err instanceof ApiError) {
                 setError(err.message)
             } else {
-                setError('Failed to create project')
+                setError(t('newProject.errorFallback'))
             }
         },
     })
@@ -56,16 +58,16 @@ export default function NewProjectPage() {
                     className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-slate-500 hover:text-slate-700"
                 >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    Back to Projects
+                    {t('common.backToProjects')}
                 </Link>
             </div>
 
             <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
                 <Card>
                     <CardHeader>
-                        <p className="app-kicker">Project Setup</p>
-                        <CardTitle>Create a New Analysis Project</CardTitle>
-                        <CardDescription>Define repository metadata and runtime preferences.</CardDescription>
+                        <p className="app-kicker">{t('newProject.kicker')}</p>
+                        <CardTitle>{t('newProject.title')}</CardTitle>
+                        <CardDescription>{t('newProject.description')}</CardDescription>
                     </CardHeader>
                     <form onSubmit={handleSubmit}>
                         <CardContent className="space-y-5">
@@ -76,8 +78,8 @@ export default function NewProjectPage() {
                             )}
 
                             <Input
-                                label="Project Name"
-                                placeholder="payments-service"
+                                label={t('newProject.name')}
+                                placeholder={t('newProject.namePlaceholder')}
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                                 required
@@ -85,11 +87,11 @@ export default function NewProjectPage() {
 
                             <div>
                                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-                                    Description
+                                    {t('newProject.descLabel')}
                                 </label>
                                 <textarea
                                     className="min-h-[104px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-primary-600 focus:ring-2 focus:ring-primary-200"
-                                    placeholder="Scope, architecture intent, and analysis objective"
+                                    placeholder={t('newProject.descPlaceholder')}
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
                                 />
@@ -97,7 +99,7 @@ export default function NewProjectPage() {
 
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div>
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Visibility</p>
+                                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t('newProject.visibility')}</p>
                                     <div className="space-y-2">
                                         <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm">
                                             <input
@@ -109,7 +111,7 @@ export default function NewProjectPage() {
                                                 className="h-4 w-4"
                                             />
                                             <Lock className="h-4 w-4 text-slate-500" />
-                                            Private
+                                            {t('newProject.private')}
                                         </label>
                                         <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm">
                                             <input
@@ -121,23 +123,23 @@ export default function NewProjectPage() {
                                                 className="h-4 w-4"
                                             />
                                             <Globe className="h-4 w-4 text-slate-500" />
-                                            Public
+                                            {t('newProject.public')}
                                         </label>
                                     </div>
                                 </div>
 
                                 <div>
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Source Type</p>
+                                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t('newProject.sourceType')}</p>
                                     <select
                                         className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-200"
                                         value={sourceType}
                                         onChange={(e) => setSourceType(e.target.value as 'zip_upload')}
                                     >
-                                        <option value="zip_upload">ZIP Upload</option>
-                                        <option value="git_url">Git URL (planned)</option>
+                                        <option value="zip_upload">{t('newProject.zipUpload')}</option>
+                                        <option value="git_url">{t('newProject.gitPlanned')}</option>
                                     </select>
 
-                                    <p className="mb-2 mt-4 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Primary Language</p>
+                                    <p className="mb-2 mt-4 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t('newProject.primaryLanguage')}</p>
                                     <select
                                         className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-200"
                                         value={language}
@@ -156,11 +158,11 @@ export default function NewProjectPage() {
                             <div className="flex flex-wrap justify-end gap-2 pt-2">
                                 <Link href="/projects">
                                     <Button type="button" variant="outline">
-                                        Cancel
+                                        {t('common.cancel')}
                                     </Button>
                                 </Link>
                                 <Button type="submit" isLoading={createMutation.isPending}>
-                                    Create Project
+                                    {t('newProject.create')}
                                 </Button>
                             </div>
                         </CardContent>
@@ -169,28 +171,28 @@ export default function NewProjectPage() {
 
                 <Card className="h-fit border-slate-300 bg-slate-50">
                     <CardHeader>
-                        <CardTitle className="text-base">Configuration Notes</CardTitle>
+                        <CardTitle className="text-base">{t('newProject.configNotes')}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3 text-sm text-slate-700">
                         <div className="rounded-xl border border-slate-200 bg-white p-3">
-                            <p className="font-semibold text-slate-900">Upload Workflow</p>
-                            <p className="mt-1">Create project first, then upload ZIP and trigger analysis jobs from the project page.</p>
+                            <p className="font-semibold text-slate-900">{t('newProject.note.upload.title')}</p>
+                            <p className="mt-1">{t('newProject.note.upload.desc')}</p>
                         </div>
                         <div className="rounded-xl border border-slate-200 bg-white p-3">
-                            <p className="font-semibold text-slate-900">Language Selection</p>
-                            <p className="mt-1">Language determines which worker runtime will process the source archive.</p>
+                            <p className="font-semibold text-slate-900">{t('newProject.note.language.title')}</p>
+                            <p className="mt-1">{t('newProject.note.language.desc')}</p>
                         </div>
                         <div className="rounded-xl border border-slate-200 bg-white p-3">
-                            <p className="font-semibold text-slate-900">Visibility</p>
-                            <p className="mt-1">Private projects stay owner-scoped; public projects can be shared for read access.</p>
+                            <p className="font-semibold text-slate-900">{t('newProject.note.visibility.title')}</p>
+                            <p className="mt-1">{t('newProject.note.visibility.desc')}</p>
                         </div>
                         <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
                             <CircleHelp className="h-3.5 w-3.5" />
-                            You can edit metadata later
+                            {t('newProject.editLater')}
                         </div>
                         <div className="inline-flex items-center gap-1.5 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-semibold text-primary-800">
                             <Sparkles className="h-3.5 w-3.5" />
-                            Recommended: start with private visibility
+                            {t('newProject.recommended')}
                         </div>
                     </CardContent>
                 </Card>

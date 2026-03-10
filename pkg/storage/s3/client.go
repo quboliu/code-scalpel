@@ -133,6 +133,7 @@ func parseEndpoint(endpoint string, defaultSecure bool) (string, bool) {
 	return host, secure
 }
 
+
 // ObjectExists checks if an object exists.
 func (c *Client) ObjectExists(ctx context.Context, objectKey string) (bool, error) {
 	_, err := c.client.StatObject(ctx, c.bucket, objectKey, minio.StatObjectOptions{})

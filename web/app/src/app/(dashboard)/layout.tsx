@@ -6,6 +6,8 @@ import { usePathname, useRouter } from 'next/navigation'
 import { BarChart3, FileCode2, FolderGit2, GitBranch, LogOut, PlusCircle, UploadCloud, User2 } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { Button } from '@/components/ui/button'
+import { LanguageToggle } from '@/components/ui/language-toggle'
+import { useI18n } from '@/lib/i18n'
 
 export default function DashboardLayout({
     children,
@@ -15,6 +17,7 @@ export default function DashboardLayout({
     const pathname = usePathname()
     const router = useRouter()
     const { user, isAuthenticated, logout, checkAuth } = useAuthStore()
+    const { t } = useI18n()
 
     useEffect(() => {
         checkAuth()
@@ -32,16 +35,16 @@ export default function DashboardLayout({
     }, [pathname])
 
     const navItems = [
-        { href: '/projects', label: 'Projects', icon: FolderGit2 },
-        { href: '/projects/new', label: 'New Project', icon: PlusCircle },
+        { href: '/projects', label: t('layout.projects'), icon: FolderGit2 },
+        { href: '/projects/new', label: t('layout.newProject'), icon: PlusCircle },
     ]
 
     const projectItems = projectIdFromPath
         ? [
-              { href: `/projects/${projectIdFromPath}`, label: 'Overview', icon: BarChart3 },
-              { href: `/projects/${projectIdFromPath}/upload`, label: 'Upload', icon: UploadCloud },
-              { href: `/projects/${projectIdFromPath}/graph`, label: 'Graph', icon: GitBranch },
-              { href: `/projects/${projectIdFromPath}/files`, label: 'Files', icon: FileCode2 },
+              { href: `/projects/${projectIdFromPath}`, label: t('layout.overview'), icon: BarChart3 },
+              { href: `/projects/${projectIdFromPath}/upload`, label: t('layout.upload'), icon: UploadCloud },
+              { href: `/projects/${projectIdFromPath}/graph`, label: t('layout.graph'), icon: GitBranch },
+              { href: `/projects/${projectIdFromPath}/files`, label: t('layout.files'), icon: FileCode2 },
           ]
         : []
 
@@ -67,10 +70,14 @@ export default function DashboardLayout({
                             <FolderGit2 className="h-4.5 w-4.5" />
                         </span>
                         <span>
-                            <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Workspace</span>
+                            <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t('layout.workspace')}</span>
                             <span className="block text-base font-extrabold text-slate-900">Code Scalpel</span>
                         </span>
                     </Link>
+                </div>
+
+                <div className="mt-4">
+                    <LanguageToggle />
                 </div>
 
                 <nav className="mt-4 space-y-1.5">
@@ -95,7 +102,7 @@ export default function DashboardLayout({
 
                 {projectItems.length > 0 && (
                     <div className="mt-5">
-                        <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500">Current Project</p>
+                        <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500">{t('layout.currentProject')}</p>
                         <nav className="mt-2 space-y-1.5">
                             {projectItems.map((item) => {
                                 const active = pathname === item.href
@@ -119,7 +126,7 @@ export default function DashboardLayout({
                 )}
 
                 <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Signed in as</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t('layout.signedInAs')}</p>
                     <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-slate-800">
                         <User2 className="h-4 w-4 text-slate-500" />
                         {user?.display_name || user?.email}
@@ -127,7 +134,7 @@ export default function DashboardLayout({
                     <p className="mt-1 truncate text-xs text-slate-500">{user?.email}</p>
                     <Button variant="outline" size="sm" onClick={handleLogout} className="mt-3 w-full">
                         <LogOut className="mr-1.5 h-3.5 w-3.5" />
-                        Log Out
+                        {t('layout.logOut')}
                     </Button>
                 </div>
             </aside>

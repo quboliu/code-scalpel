@@ -6,6 +6,7 @@ package golang
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -15,7 +16,9 @@ type LoadConfig struct {
 	Context context.Context
 	Dir     string
 	Pattern string
+	Patterns []string
 	Tests   bool
+	Env     []string
 }
 
 // LoadPackages loads Go packages from the specified directory
@@ -36,10 +39,15 @@ func LoadPackages(cfg LoadConfig) ([]*packages.Package, error) {
 		Dir:     cfg.Dir,
 		Tests:   cfg.Tests,
 		Context: cfg.Context,
+		Env:     append(os.Environ(), cfg.Env...),
 	}
 
 	// Load packages
-	pkgs, err := packages.Load(pkgConfig, cfg.Pattern)
+	patterns := cfg.Patterns
+	if len(patterns) == 0 {
+		patterns = []string{cfg.Pattern}
+	}
+	pkgs, err := packages.Load(pkgConfig, patterns...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load packages: %w", err)
 	}

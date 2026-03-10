@@ -159,6 +159,7 @@ func (c *Client) GetProjectGraph(ctx context.Context, projectID string, maxNodes
 // EnsureIndexes creates recommended indexes for the graph schema.
 func (c *Client) EnsureIndexes(ctx context.Context) error {
 	indexes := []string{
+		"CREATE INDEX idx_entity_project_id IF NOT EXISTS FOR (n:Entity) ON (n.project_id, n.id)",
 		"CREATE INDEX idx_package_project IF NOT EXISTS FOR (p:Package) ON (p.project_id)",
 		"CREATE INDEX idx_function_project IF NOT EXISTS FOR (f:Function) ON (f.project_id)",
 		"CREATE INDEX idx_struct_project IF NOT EXISTS FOR (s:Struct) ON (s.project_id)",

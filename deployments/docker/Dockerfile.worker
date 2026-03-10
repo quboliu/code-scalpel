@@ -6,8 +6,15 @@ FROM golang:1.25.5-bookworm AS builder
 
 WORKDIR /app
 
+ENV GOTOOLCHAIN=auto
+
 # Avoid module proxy flakiness during container builds
 ENV GOPROXY=https://proxy.golang.org,https://goproxy.cn,https://goproxy.io GOSUMDB=off
+
+RUN go install golang.org/dl/gotip@latest \
+    && /go/bin/gotip download \
+    && ln -sf /go/bin/gotip /go/bin/go \
+    && ln -sf /go/bin/gotip /usr/local/bin/go
 
 # Copy dependency definitions
 COPY go.mod go.sum ./
@@ -16,7 +23,7 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Build Worker binary
+# Build Worker binary with the same tip toolchain used at runtime.
 RUN go build -o /app/worker ./cmd/worker/main.go
 
 # Stage 2: Runtime
@@ -25,8 +32,17 @@ FROM golang:1.25.5-bookworm
 
 WORKDIR /app
 
+ENV GOTOOLCHAIN=auto
+
 # Copy binary from builder
 COPY --from=builder /app/worker /usr/local/bin/worker
+
+# Install the Go tip toolchain so analysis can handle repositories that
+# require a version newer than the base image's stable Go release.
+RUN go install golang.org/dl/gotip@latest \
+    && /go/bin/gotip download \
+    && ln -sf /go/bin/gotip /go/bin/go \
+    && ln -sf /go/bin/gotip /usr/local/bin/go
 
 # Set entrypoint
 CMD ["worker"]

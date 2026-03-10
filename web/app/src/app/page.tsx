@@ -1,32 +1,38 @@
+'use client'
+
 import Link from 'next/link'
 import { ArrowRight, Boxes, Braces, Database, GitBranch, Radar, ShieldCheck, Workflow } from 'lucide-react'
-
-const capabilities = [
-    {
-        title: 'Semantic Graph Engine',
-        desc: 'Build a navigable graph of packages, functions, methods, and call relations from large repositories.',
-        icon: GitBranch,
-    },
-    {
-        title: 'Polyglot Worker Runtime',
-        desc: 'Run language-specific analyzers in isolated workers while preserving a unified IR pipeline.',
-        icon: Workflow,
-    },
-    {
-        title: 'Repository Intelligence',
-        desc: 'Inspect graph structure, browse source files, and track analysis jobs from one workspace.',
-        icon: Radar,
-    },
-]
-
-const metrics = [
-    { label: 'Core Services', value: 'API + Worker + Graph + Object Storage' },
-    { label: 'Graph Store', value: 'Neo4j' },
-    { label: 'Task Queue Pattern', value: 'PostgreSQL SKIP LOCKED' },
-    { label: 'Frontend Stack', value: 'Next.js + React Query + G6' },
-]
+import { LanguageToggle } from '@/components/ui/language-toggle'
+import { useI18n } from '@/lib/i18n'
 
 export default function HomePage() {
+    const { t } = useI18n()
+
+    const capabilities = [
+        {
+            title: t('home.capabilities.graph.title'),
+            desc: t('home.capabilities.graph.desc'),
+            icon: GitBranch,
+        },
+        {
+            title: t('home.capabilities.worker.title'),
+            desc: t('home.capabilities.worker.desc'),
+            icon: Workflow,
+        },
+        {
+            title: t('home.capabilities.intelligence.title'),
+            desc: t('home.capabilities.intelligence.desc'),
+            icon: Radar,
+        },
+    ]
+
+    const metrics = [
+        { label: t('home.metrics.coreServices.label'), value: t('home.metrics.coreServices.value') },
+        { label: t('home.metrics.graphStore.label'), value: t('home.metrics.graphStore.value') },
+        { label: t('home.metrics.queuePattern.label'), value: t('home.metrics.queuePattern.value') },
+        { label: t('home.metrics.frontendStack.label'), value: t('home.metrics.frontendStack.value') },
+    ]
+
     return (
         <main className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-10">
             <section className="app-shell relative overflow-hidden p-7 sm:p-10">
@@ -35,35 +41,35 @@ export default function HomePage() {
 
                 <div className="relative grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
                     <div>
-                        <p className="app-kicker">Semantic Engineering Workspace</p>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="app-kicker">{t('home.kicker')}</p>
+                            <LanguageToggle />
+                        </div>
                         <h1 className="mt-2 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
                             Code Scalpel
-                            <span className="block text-primary-700">for Code Intelligence at Scale</span>
+                            <span className="block text-primary-700">{t('home.titleSuffix')}</span>
                         </h1>
-                        <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">
-                            Turn repositories into queryable knowledge graphs, inspect architecture drift,
-                            and operate analysis workflows with production-oriented tooling.
-                        </p>
+                        <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">{t('home.description')}</p>
 
                         <div className="mt-8 flex flex-wrap items-center gap-3">
                             <Link
                                 href="/register"
                                 className="inline-flex items-center gap-2 rounded-xl bg-primary-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary-700"
                             >
-                                Start Workspace
+                                {t('home.startWorkspace')}
                                 <ArrowRight className="h-4 w-4" />
                             </Link>
                             <Link
                                 href="/login"
                                 className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                             >
-                                Sign In
+                                {t('home.signIn')}
                             </Link>
                         </div>
                     </div>
 
                     <div className="app-card app-card-strong p-5">
-                        <p className="app-kicker">Platform Snapshot</p>
+                        <p className="app-kicker">{t('home.platformSnapshot')}</p>
                         <div className="mt-3 space-y-3">
                             {metrics.map((item) => (
                                 <div key={item.label} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
@@ -90,35 +96,35 @@ export default function HomePage() {
 
             <section className="mt-8 grid gap-4 lg:grid-cols-3">
                 <article className="app-card p-5 lg:col-span-2">
-                    <p className="app-kicker">Execution Flow</p>
+                    <p className="app-kicker">{t('home.executionFlow')}</p>
                     <div className="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                             <Boxes className="mb-1.5 h-4 w-4 text-primary-700" />
-                            Upload repository archive
+                            {t('home.flow.upload')}
                         </div>
                         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                             <Braces className="mb-1.5 h-4 w-4 text-primary-700" />
-                            Dispatch analysis jobs
+                            {t('home.flow.dispatch')}
                         </div>
                         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                             <Database className="mb-1.5 h-4 w-4 text-primary-700" />
-                            Persist semantic graph
+                            {t('home.flow.persist')}
                         </div>
                         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                             <ShieldCheck className="mb-1.5 h-4 w-4 text-primary-700" />
-                            Explore with controls
+                            {t('home.flow.explore')}
                         </div>
                     </div>
                 </article>
 
                 <article className="app-card p-5">
-                    <p className="app-kicker">Quick Entry</p>
+                    <p className="app-kicker">{t('home.quickEntry')}</p>
                     <div className="mt-3 space-y-2">
                         <Link href="/register" className="block rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
-                            Create an account
+                            {t('home.createAccount')}
                         </Link>
                         <Link href="/login" className="block rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
-                            Open dashboard
+                            {t('home.openDashboard')}
                         </Link>
                     </div>
                 </article>

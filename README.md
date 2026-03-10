@@ -101,6 +101,10 @@ sequenceDiagram
 
 ## 4) 页面与地址
 
+完整页面地址、默认管理员凭据和用途总表见：
+
+- [docs/access-pages.md](docs/access-pages.md)
+
 ### 4.1 业务页面（Web UI）
 
 默认 Web 地址：`http://localhost:3000`
@@ -117,19 +121,32 @@ sequenceDiagram
 /projects/:id/files       文件浏览 (File Browser)
 ```
 
+### 4.1.1 内置管理员账号
+
+本地通过 `docker compose -f deployments/docker-compose.yml up -d` 启动后，API Server 会自动确保以下管理员账号存在：
+
+- 邮箱: `admin@codescalpel.local`
+- 密码: `Admin123456!`
+
+说明：
+
+- 该账号由 `DEMO_USER_*` 环境变量控制，默认仅在当前 `docker-compose` 本地部署中启用。
+- 每次服务重启都会刷新该账号的密码和显示名，避免环境重建后凭据漂移。
+- 不建议在生产环境启用这组默认凭据。
+
 ### 4.2 管理与可视化页面（可登录/可访问）
 
 以下是项目中**所有可登录或可直接访问的管理页面**（来自 docker-compose 配置）：\n
 
 - **Code Scalpel Web**: `http://localhost:3000`  \n  作用：项目管理、上传、分析、图谱与文件浏览（需登录）。
 
-- **Neo4j Browser**: `http://localhost:7474`  \n  作用：图数据库管理与查询（默认账号 `neo4j` / `neo4jpassword`）。
+- **Neo4j Browser**: `http://localhost:7474`  \n  作用：图数据库管理与查询（默认账号 `neo4j` / `Admin123456!`）。
 
-- **MinIO Console**: `http://localhost:9001`  \n  作用：对象存储管理（默认账号 `minioadmin` / `minioadmin`）。\n  备注：如果你使用云对象存储，MinIO 可能不会用到。
+- **MinIO Console**: `http://localhost:9001`  \n  作用：对象存储管理（默认账号 `admin` / `Admin123456!`）。\n  备注：如果你使用云对象存储，MinIO 可能不会用到。
 
 - **Prometheus UI**: `http://localhost:9090`  \n  作用：监控数据查询与告警（默认无登录）。
 
-- **Grafana**: `http://localhost:3001`  \n  作用：监控仪表盘展示（默认账号 `admin` / `admin`）。
+- **Grafana**: `http://localhost:3001`  \n  作用：监控仪表盘展示（默认账号 `admin` / `Admin123456!`）。
 
 - **中间产物可视化控制台（静态）**: `http://localhost:8000`  \n  作用：加载 CSV/JSON/RDF 等中间产物并进行可视化检查。  \n  启动方式：在项目根目录执行 `make serve-visualizer`（或 `cd web/visualizer && python3 -m http.server 8000`）。
 
@@ -198,9 +215,40 @@ docker compose -f deployments/docker-compose.yml build
 docker compose -f deployments/docker-compose.yml up -d
 ```
 
+启动完成后可直接使用内置管理员账号登录：
+
+- 邮箱: `admin@codescalpel.local`
+- 密码: `Admin123456!`
+
 ---
 
-## 8) 配置说明（S3 / MinIO）
+## 9) CLI（覆盖 Web 核心操作）
+
+项目现在提供一套类似 `gh` 的平台 CLI，覆盖 Web 端核心操作：
+
+- 认证：登录 / 注册 / 查看当前用户 / 退出
+- 项目：创建 / 列表 / 查询 / 更新 / 删除
+- 上传：申请预签名地址 + 上传 ZIP + 确认上传
+- 分析：触发任务 / 查询任务
+- 浏览：图谱查询 / 文件树 / 文件内容
+
+CLI 文档见：
+
+- [docs/cli.md](docs/cli.md)
+
+快速示例：
+
+```bash
+make build-cli
+./bin/code-scalpel auth login --email admin@codescalpel.local --password Admin123456!
+./bin/code-scalpel projects list
+./bin/code-scalpel projects upload <project-id> --file ./source.zip
+./bin/code-scalpel projects analyze <project-id> --language go --wait
+```
+
+---
+
+## 10) 配置说明（S3 / MinIO）
 
 - 默认支持 **云对象存储** 或 **MinIO**
 - 配置放在 `.env`，优先使用 `S3_*`
@@ -221,14 +269,14 @@ S3_USE_SSL=true
 MINIO_ENDPOINT=minio:9000
 MINIO_PUBLIC_ENDPOINT=http://localhost:9000
 MINIO_BUCKET=codescalpel
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin
+MINIO_ACCESS_KEY=admin
+MINIO_SECRET_KEY=Admin123456!
 MINIO_USE_SSL=false
 ```
 
 ---
 
-## 9) 说明
+## 11) 说明
 
 - 图谱可视化采用 G6，并支持搜索、包过滤、节点展开、详情侧栏等功能。
 - Worker 通过 `LANGUAGE` 环境变量切换语言运行时。

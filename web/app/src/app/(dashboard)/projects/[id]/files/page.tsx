@@ -8,6 +8,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, FileText, Folder, Search } from '
 import { api, type FileNode } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 
 function nodeMatchesFilter(node: FileNode, filter: string): boolean {
     if (!filter) return true
@@ -20,6 +21,7 @@ function nodeMatchesFilter(node: FileNode, filter: string): boolean {
 }
 
 export default function FileBrowserPage() {
+    const { t } = useI18n()
     const params = useParams()
     const projectId = params.id as string
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -127,26 +129,26 @@ export default function FileBrowserPage() {
                         className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-slate-500 hover:text-slate-700"
                     >
                         <ArrowLeft className="h-3.5 w-3.5" />
-                        Back to Project
+                        {t('common.backToProject')}
                     </Link>
-                    <h1 className="app-title mt-2">Repository Files</h1>
-                    <p className="app-subtitle mt-1">{project?.name ? `Browse source tree for ${project.name}` : 'Browse source files'}</p>
+                    <h1 className="app-title mt-2">{t('files.title')}</h1>
+                    <p className="app-subtitle mt-1">{project?.name ? t('files.subtitleProject', { project: project.name }) : t('files.subtitleFallback')}</p>
                 </div>
                 <Link href={`/projects/${projectId}/graph`}>
-                    <Button variant="outline">Open Graph</Button>
+                    <Button variant="outline">{t('common.openGraph')}</Button>
                 </Link>
             </div>
 
             <div className="grid flex-1 gap-3 lg:grid-cols-[330px_minmax(0,1fr)]">
                 <Card className="min-h-[520px]">
                     <CardHeader className="pb-3">
-                        <CardTitle className="text-base">Tree</CardTitle>
+                        <CardTitle className="text-base">{t('files.tree')}</CardTitle>
                         <label className="mt-2 flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2">
                             <Search className="h-4 w-4 text-slate-500" />
                             <input
                                 type="text"
                                 className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
-                                placeholder="Filter files"
+                                placeholder={t('files.filterPlaceholder')}
                                 value={filter}
                                 onChange={(e) => setFilter(e.target.value)}
                             />
@@ -159,45 +161,45 @@ export default function FileBrowserPage() {
                     </CardHeader>
                     <CardContent className="pt-0">
                         {treeLoading ? (
-                            <p className="text-sm text-slate-500">Loading repository tree...</p>
+                            <p className="text-sm text-slate-500">{t('files.loadingTree')}</p>
                         ) : treeError ? (
-                            <p className="text-sm font-semibold text-red-700">Failed to load repository tree.</p>
+                            <p className="text-sm font-semibold text-red-700">{t('files.treeLoadError')}</p>
                         ) : visibleRoot?.children?.length ? (
                             <div className="max-h-[70vh] overflow-auto pr-1">
                                 {visibleRoot.children.map((child) => renderNode(child, 0))}
                             </div>
                         ) : (
-                            <p className="text-sm text-slate-500">No files available.</p>
+                            <p className="text-sm text-slate-500">{t('files.noFiles')}</p>
                         )}
                     </CardContent>
                 </Card>
 
                 <Card className="min-h-[520px]">
                     <CardHeader>
-                        <CardTitle className="text-base">File Preview</CardTitle>
-                        <p className="mono truncate text-xs text-slate-500">{selectedPath || 'Select a file from the tree'}</p>
+                        <CardTitle className="text-base">{t('files.preview')}</CardTitle>
+                        <p className="mono truncate text-xs text-slate-500">{selectedPath || t('files.selectHint')}</p>
                     </CardHeader>
                     <CardContent>
                         {!selectedPath ? (
                             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">
-                                Pick a file to inspect content and metadata.
+                                {t('files.pickFile')}
                             </div>
                         ) : contentLoading ? (
-                            <p className="text-sm text-slate-500">Loading file content...</p>
+                            <p className="text-sm text-slate-500">{t('files.loadingContent')}</p>
                         ) : contentError ? (
-                            <p className="text-sm font-semibold text-red-700">Failed to load file content.</p>
+                            <p className="text-sm font-semibold text-red-700">{t('files.contentLoadError')}</p>
                         ) : contentData ? (
                             <div>
                                 <div className="mb-3 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
-                                    <span>size: {contentData.size} bytes</span>
-                                    <span>encoding: {contentData.encoding}</span>
-                                    {contentData.truncated && <span className="text-amber-700">truncated preview</span>}
-                                    {contentData.is_binary && <span className="text-slate-700">binary</span>}
+                                    <span>{t('files.size')}: {contentData.size} bytes</span>
+                                    <span>{t('files.encoding')}: {contentData.encoding}</span>
+                                    {contentData.truncated && <span className="text-amber-700">{t('files.truncated')}</span>}
+                                    {contentData.is_binary && <span className="text-slate-700">{t('files.binary')}</span>}
                                 </div>
 
                                 {contentData.is_binary ? (
                                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
-                                        Binary file cannot be rendered as text.
+                                        {t('files.binaryHint')}
                                     </div>
                                 ) : (
                                     <pre className="mono max-h-[70vh] overflow-auto rounded-xl border border-slate-300 bg-slate-950 p-4 text-[12px] leading-5 text-slate-100">
@@ -206,7 +208,7 @@ export default function FileBrowserPage() {
                                 )}
                             </div>
                         ) : (
-                            <p className="text-sm text-slate-500">No content available.</p>
+                            <p className="text-sm text-slate-500">{t('files.noContent')}</p>
                         )}
                     </CardContent>
                 </Card>
