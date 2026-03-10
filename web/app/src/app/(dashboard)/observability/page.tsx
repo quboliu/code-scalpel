@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { Activity, AlertTriangle, ArrowUpRight, Database, Gauge, HardDriveDownload, LineChart, TimerReset } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowUpRight, Database, Gauge, HardDriveDownload, LineChart, TimerReset, Cpu } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,19 @@ function serviceTone(status: string): string {
             return 'bg-red-100 text-red-700'
         default:
             return 'bg-slate-100 text-slate-600'
+    }
+}
+
+function languageTone(language: string): string {
+    switch (language) {
+        case 'go':
+            return 'bg-cyan-100 text-cyan-800'
+        case 'java':
+            return 'bg-orange-100 text-orange-800'
+        case 'rust':
+            return 'bg-stone-200 text-stone-800'
+        default:
+            return 'bg-slate-100 text-slate-700'
     }
 }
 
@@ -202,6 +215,49 @@ export default function ObservabilityPage() {
                                 ))}
                             </div>
                         </div>
+                    </CardContent>
+                </Card>
+            </section>
+
+            <section className="mt-4">
+                <Card className="border-slate-200">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2">
+                            <Cpu className="h-4 w-4 text-primary-700" />
+                            {t('observability.workerPools')}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-3 lg:grid-cols-3">
+                        {data.worker_pools.map((pool) => (
+                            <div key={pool.language} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold uppercase ${languageTone(pool.language)}`}>
+                                        {pool.language}
+                                    </span>
+                                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${pool.available ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                                        {pool.available ? t('observability.available') : t('observability.unavailable')}
+                                    </span>
+                                </div>
+                                <div className="mt-4 grid grid-cols-2 gap-3">
+                                    <div className="rounded-xl bg-white p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.workerPool.size')}</p>
+                                        <p className="mt-1 text-2xl font-extrabold text-slate-900">{pool.available ? pool.pool_size.toFixed(0) : '--'}</p>
+                                    </div>
+                                    <div className="rounded-xl bg-white p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.workerPool.busy')}</p>
+                                        <p className="mt-1 text-2xl font-extrabold text-slate-900">{pool.available ? pool.busy.toFixed(0) : '--'}</p>
+                                    </div>
+                                    <div className="rounded-xl bg-white p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.workerPool.target')}</p>
+                                        <p className="mt-1 text-2xl font-extrabold text-slate-900">{pool.available ? pool.target.toFixed(0) : '--'}</p>
+                                    </div>
+                                    <div className="rounded-xl bg-white p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.workerPool.queueDepth')}</p>
+                                        <p className="mt-1 text-2xl font-extrabold text-slate-900">{pool.available ? pool.queue_depth.toFixed(0) : '--'}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
                     </CardContent>
                 </Card>
             </section>
