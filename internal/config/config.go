@@ -11,15 +11,16 @@ import (
 
 // Config holds all application configuration.
 type Config struct {
-	Server   ServerConfig
-	Database DatabaseConfig
-	Neo4j    Neo4jConfig
-	MinIO    MinIOConfig
-	S3       S3Config
-	JWT      JWTConfig
-	DemoUser DemoUserConfig
-	Sandbox  SandboxConfig
-	Worker   WorkerConfig
+	Server        ServerConfig
+	Database      DatabaseConfig
+	Neo4j         Neo4jConfig
+	MinIO         MinIOConfig
+	S3            S3Config
+	JWT           JWTConfig
+	DemoUser      DemoUserConfig
+	Sandbox       SandboxConfig
+	Worker        WorkerConfig
+	Observability ObservabilityConfig
 }
 
 // DemoUserConfig holds optional built-in bootstrap account settings.
@@ -32,7 +33,14 @@ type DemoUserConfig struct {
 
 // WorkerConfig holds worker configuration.
 type WorkerConfig struct {
-	Language string `env:"LANGUAGE" envDefault:"go"`
+	Language                   string        `env:"LANGUAGE" envDefault:"go"`
+	MetricsPort                int           `env:"WORKER_METRICS_PORT" envDefault:"9091"`
+	PoolMinWorkers             int           `env:"WORKER_POOL_MIN_WORKERS" envDefault:"1"`
+	PoolMaxWorkers             int           `env:"WORKER_POOL_MAX_WORKERS" envDefault:"4"`
+	PoolScaleInterval          time.Duration `env:"WORKER_POOL_SCALE_INTERVAL" envDefault:"5s"`
+	GraphWriteMaxConcurrency   int           `env:"GRAPH_WRITE_MAX_CONCURRENCY" envDefault:"1"`
+	GraphWriteLockNamespace    int64         `env:"GRAPH_WRITE_LOCK_NAMESPACE" envDefault:"42042"`
+	GraphWriteLockPollInterval time.Duration `env:"GRAPH_WRITE_LOCK_POLL_INTERVAL" envDefault:"1s"`
 }
 
 // ServerConfig holds HTTP server configuration.
@@ -113,6 +121,15 @@ type SandboxConfig struct {
 	FileLimit int `env:"SANDBOX_FILE_LIMIT" envDefault:"1024"`
 	// AnalysisTimeout is the max time for a single analysis
 	AnalysisTimeout time.Duration `env:"SANDBOX_TIMEOUT" envDefault:"5m"`
+}
+
+// ObservabilityConfig holds URLs used by the observability dashboard.
+type ObservabilityConfig struct {
+	PrometheusURL       string `env:"PROMETHEUS_URL" envDefault:"http://prometheus:9090"`
+	PrometheusPublicURL string `env:"PROMETHEUS_PUBLIC_URL" envDefault:"http://localhost:9090"`
+	GrafanaPublicURL    string `env:"GRAFANA_PUBLIC_URL" envDefault:"http://localhost:3001"`
+	Neo4jBrowserURL     string `env:"NEO4J_BROWSER_URL" envDefault:"http://localhost:7474"`
+	MinIOConsoleURL     string `env:"MINIO_CONSOLE_URL" envDefault:"http://localhost:9001"`
 }
 
 // Load loads configuration from environment variables.

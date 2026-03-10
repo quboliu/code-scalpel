@@ -91,6 +91,74 @@ export interface UploadUrlResponse {
     expires_in: number;
 }
 
+export interface ObservabilitySummary {
+    projects_total: number;
+    jobs_total: number;
+    pending_jobs: number;
+    processing_jobs: number;
+    success_jobs: number;
+    failed_jobs: number;
+    timeout_jobs: number;
+    stalled_jobs: number;
+    active_languages: number;
+}
+
+export interface ObservabilityServiceStatus {
+    key: string;
+    name: string;
+    status: 'up' | 'down' | 'degraded' | 'unknown';
+    detail?: string;
+    url?: string;
+}
+
+export interface ObservabilityMetric {
+    key: string;
+    label: string;
+    value: number;
+    unit: string;
+    query?: string;
+    available: boolean;
+}
+
+export interface ObservabilityJob {
+    id: string;
+    project_id: string;
+    project_name: string;
+    status: string;
+    language: string;
+    progress: number;
+    attempts: number;
+    error_message?: string;
+    created_at: string;
+    started_at?: string;
+    completed_at?: string;
+}
+
+export interface ObservabilityCount {
+    key: string;
+    count: number;
+}
+
+export interface ObservabilityLink {
+    label: string;
+    url: string;
+    description: string;
+}
+
+export interface ObservabilityOverview {
+    generated_at: string;
+    summary: ObservabilitySummary;
+    services: ObservabilityServiceStatus[];
+    metrics: ObservabilityMetric[];
+    jobs: {
+        by_status: ObservabilityCount[];
+        by_language: ObservabilityCount[];
+        recent: ObservabilityJob[];
+        stalled: ObservabilityJob[];
+    };
+    links: ObservabilityLink[];
+}
+
 // API Error
 export class ApiError extends Error {
     constructor(public status: number, message: string) {
@@ -234,6 +302,10 @@ export const api = {
             fetchApi<FileContentResponse>(
                 `/projects/${projectId}/files/content?path=${encodeURIComponent(filePath)}`
             ),
+    },
+
+    observability: {
+        get: () => fetchApi<ObservabilityOverview>('/observability/overview'),
     },
 };
 

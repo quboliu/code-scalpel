@@ -14,6 +14,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
@@ -75,28 +76,33 @@ func (r *Router) Setup() *gin.Engine {
 func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// Auth middleware
 	authMiddleware := middleware.Auth(r.cfg.JWT)
+	publicAuthRateLimit := middleware.NewRateLimiter("auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
+	overviewRateLimit := middleware.NewRateLimiter("observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()
 
 	// Create services
 	authService := auth.NewService(r.db, r.cfg.JWT)
 	projectService := project.NewService(r.db)
 	jobService := job.NewService(r.db)
-	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO)
+	observabilityService := observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
 	graphService := graph.NewService(r.db, r.neo4jClient)
 	filesService := files.NewService(r.db, r.s3Client)
+	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 
 	// Create handlers
 	authHandler := auth.NewHandler(authService)
 	projectHandler := project.NewHandler(projectService)
 	jobHandler := job.NewHandler(jobService)
+	observabilityHandler := observability.NewHandler(observabilityService)
 	uploadHandler := upload.NewHandler(uploadService)
 	graphHandler := graph.NewHandler(graphService)
 	filesHandler := files.NewHandler(filesService)
 
 	// Register routes
-	authHandler.RegisterRoutes(rg, authMiddleware)
+	authHandler.RegisterRoutes(rg, authMiddleware, publicAuthRateLimit)
 	projectHandler.RegisterRoutes(rg, authMiddleware)
 	jobHandler.RegisterRoutes(rg, authMiddleware)
 	jobHandler.RegisterProjectRoutes(rg, authMiddleware)
+	observabilityHandler.RegisterRoutes(rg, authMiddleware, overviewRateLimit)
 	uploadHandler.RegisterRoutes(rg, authMiddleware)
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)

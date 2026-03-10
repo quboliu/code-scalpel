@@ -8,11 +8,14 @@ import (
 	"math"
 	"os"
 	"os/signal"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
@@ -38,24 +41,43 @@ type Analyzer interface {
 
 // Worker processes analysis jobs from the task queue.
 type Worker struct {
-	queue    *queue.Queue
-	s3       *s3.Client
-	neo4j    *neo4jclient.Client
-	analyzer Analyzer
-	sandbox  sandbox.Sandbox
-	language string
-	logger   *slog.Logger
+	queue             *queue.Queue
+	s3                *s3.Client
+	neo4j             *neo4jclient.Client
+	analyzer          Analyzer
+	sandbox           sandbox.Sandbox
+	language          string
+	graphWriteLimiter *coordination.GraphWriteLimiter
+	poolMinWorkers    int
+	poolMaxWorkers    int
+	poolScaleInterval time.Duration
+	logger            *slog.Logger
+	poolMu            sync.Mutex
+	workers           map[int]*pooledWorker
+	nextWorkerID      int
+	busyWorkers       int64
+	wg                sync.WaitGroup
+}
+
+type pooledWorker struct {
+	id       int
+	stopCh   chan struct{}
+	stopping bool
 }
 
 // Config holds the worker configuration.
 type Config struct {
-	Queue         *queue.Queue
-	S3            *s3.Client
-	Neo4j         *neo4jclient.Client
-	Analyzer      Analyzer
-	SandboxConfig config.SandboxConfig
-	Language      string
-	Logger        *slog.Logger
+	Queue             *queue.Queue
+	S3                *s3.Client
+	Neo4j             *neo4jclient.Client
+	Analyzer          Analyzer
+	SandboxConfig     config.SandboxConfig
+	Language          string
+	GraphWriteLimiter *coordination.GraphWriteLimiter
+	PoolMinWorkers    int
+	PoolMaxWorkers    int
+	PoolScaleInterval time.Duration
+	Logger            *slog.Logger
 }
 
 // New creates a new Worker instance.
@@ -69,20 +91,42 @@ func New(cfg Config) *Worker {
 	sb := sandbox.MustNew(cfg.SandboxConfig)
 	logger.Info("sandbox initialized", "mode", sb.Mode())
 
+	poolMin := cfg.PoolMinWorkers
+	poolMax := cfg.PoolMaxWorkers
+	if poolMin < 1 {
+		poolMin = 1
+	}
+	if poolMax < poolMin {
+		poolMax = poolMin
+	}
+	scaleInterval := cfg.PoolScaleInterval
+	if scaleInterval <= 0 {
+		scaleInterval = 5 * time.Second
+	}
+
 	return &Worker{
-		queue:    cfg.Queue,
-		s3:       cfg.S3,
-		neo4j:    cfg.Neo4j,
-		analyzer: cfg.Analyzer,
-		sandbox:  sb,
-		language: cfg.Language,
-		logger:   logger,
+		queue:             cfg.Queue,
+		s3:                cfg.S3,
+		neo4j:             cfg.Neo4j,
+		analyzer:          cfg.Analyzer,
+		sandbox:           sb,
+		language:          cfg.Language,
+		graphWriteLimiter: cfg.GraphWriteLimiter,
+		poolMinWorkers:    poolMin,
+		poolMaxWorkers:    poolMax,
+		poolScaleInterval: scaleInterval,
+		logger:            logger,
+		workers:           make(map[int]*pooledWorker),
 	}
 }
 
 // Run starts the worker loop. It blocks until the context is cancelled.
 func (w *Worker) Run(ctx context.Context) error {
-	w.logger.Info("worker starting", "language", w.language)
+	w.logger.Info("worker starting",
+		"language", w.language,
+		"pool_min_workers", w.poolMinWorkers,
+		"pool_max_workers", w.poolMaxWorkers,
+		"pool_scale_interval", w.poolScaleInterval)
 
 	// Create a cancellable context for graceful shutdown
 	ctx, cancel := context.WithCancel(ctx)
@@ -99,25 +143,17 @@ func (w *Worker) Run(ctx context.Context) error {
 
 	// Start recovery goroutine
 	go w.runRecoveryLoop(ctx)
+	go w.runAutoScaleLoop(ctx)
 
-	// Main job processing loop
-	for {
-		select {
-		case <-ctx.Done():
-			w.logger.Info("worker shutting down")
-			return nil
-		default:
-			if err := w.processNextJob(ctx); err != nil {
-				w.logger.Error("error processing job", "error", err)
-			}
-			// Brief pause before next poll
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-time.After(PollInterval):
-			}
-		}
-	}
+	w.poolMu.Lock()
+	w.scaleToLocked(ctx, w.poolMinWorkers)
+	w.poolMu.Unlock()
+
+	<-ctx.Done()
+	w.logger.Info("worker shutting down", "language", w.language)
+	w.stopAllWorkers()
+	w.wg.Wait()
+	return nil
 }
 
 // runRecoveryLoop periodically recovers stale jobs.
@@ -141,22 +177,24 @@ func (w *Worker) runRecoveryLoop(ctx context.Context) {
 }
 
 // processNextJob attempts to claim and process a single job.
-func (w *Worker) processNextJob(ctx context.Context) error {
+func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	// Try to get a job
 	job, err := w.queue.Dequeue(ctx, w.language)
 	if err != nil {
-		return fmt.Errorf("failed to dequeue job: %w", err)
+		return false, fmt.Errorf("failed to dequeue job: %w", err)
 	}
 
 	if job == nil {
 		// No jobs available
-		return nil
+		return false, nil
 	}
 
 	// Track job metrics
 	start := time.Now()
 	metrics.JobsInProgress.Inc()
 	defer metrics.JobsInProgress.Dec()
+	w.adjustBusyWorkers(1)
+	defer w.adjustBusyWorkers(-1)
 
 	w.logger.Info("processing job",
 		"job_id", job.ID,
@@ -187,12 +225,12 @@ func (w *Worker) processNextJob(ctx context.Context) error {
 			metrics.JobRetries.WithLabelValues(w.language).Inc()
 			w.queue.UpdateStatus(ctx, job.ID.String(), models.JobStatusPending, err.Error())
 		}
-		return nil
+		return true, nil
 	}
 
 	// Mark as successful
 	if err := w.queue.MarkSuccess(ctx, job.ID.String()); err != nil {
-		return fmt.Errorf("failed to mark job as success: %w", err)
+		return true, fmt.Errorf("failed to mark job as success: %w", err)
 	}
 
 	// Record success metrics
@@ -200,7 +238,158 @@ func (w *Worker) processNextJob(ctx context.Context) error {
 	metrics.JobDuration.WithLabelValues(w.language).Observe(time.Since(start).Seconds())
 
 	w.logger.Info("job completed successfully", "job_id", job.ID)
-	return nil
+	return true, nil
+}
+
+func (w *Worker) runAutoScaleLoop(ctx context.Context) {
+	ticker := time.NewTicker(w.poolScaleInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			w.reconcilePool(ctx)
+		}
+	}
+}
+
+func (w *Worker) reconcilePool(ctx context.Context) {
+	pending, err := w.queue.PendingCount(ctx, w.language)
+	if err != nil {
+		w.logger.Warn("failed to read pending queue depth", "language", w.language, "error", err)
+		return
+	}
+
+	metrics.JobQueueDepth.WithLabelValues(w.language).Set(float64(pending))
+
+	busy := int(atomic.LoadInt64(&w.busyWorkers))
+	target := pending + busy
+	if target < w.poolMinWorkers {
+		target = w.poolMinWorkers
+	}
+	if target > w.poolMaxWorkers {
+		target = w.poolMaxWorkers
+	}
+	metrics.WorkerPoolTarget.WithLabelValues(w.language).Set(float64(target))
+
+	w.poolMu.Lock()
+	defer w.poolMu.Unlock()
+	w.scaleToLocked(ctx, target)
+}
+
+func (w *Worker) scaleToLocked(ctx context.Context, target int) {
+	effective := w.effectiveWorkerCountLocked()
+	switch {
+	case target > effective:
+		for i := 0; i < target-effective; i++ {
+			w.startWorkerLocked(ctx)
+		}
+	case target < effective:
+		w.markWorkersForStopLocked(effective - target)
+	}
+}
+
+func (w *Worker) startWorkerLocked(ctx context.Context) {
+	w.nextWorkerID++
+	pw := &pooledWorker{
+		id:     w.nextWorkerID,
+		stopCh: make(chan struct{}),
+	}
+	w.workers[pw.id] = pw
+	metrics.WorkerPoolSize.WithLabelValues(w.language).Set(float64(len(w.workers)))
+	w.wg.Add(1)
+	w.logger.Info("worker pool scaled up",
+		"language", w.language,
+		"worker_id", pw.id,
+		"pool_size", len(w.workers))
+	go w.workerLoop(ctx, pw)
+}
+
+func (w *Worker) markWorkersForStopLocked(count int) {
+	for _, pw := range w.workers {
+		if count == 0 {
+			return
+		}
+		if pw.stopping {
+			continue
+		}
+		pw.stopping = true
+		close(pw.stopCh)
+		count--
+		w.logger.Info("worker pool scaled down",
+			"language", w.language,
+			"worker_id", pw.id,
+			"target_pool_size", len(w.workers)-1)
+	}
+}
+
+func (w *Worker) stopAllWorkers() {
+	w.poolMu.Lock()
+	defer w.poolMu.Unlock()
+	for _, pw := range w.workers {
+		if pw.stopping {
+			continue
+		}
+		pw.stopping = true
+		close(pw.stopCh)
+	}
+}
+
+func (w *Worker) workerLoop(ctx context.Context, pw *pooledWorker) {
+	defer w.unregisterWorker(pw.id)
+	defer w.wg.Done()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-pw.stopCh:
+			return
+		default:
+		}
+
+		processed, err := w.processNextJob(ctx)
+		if err != nil {
+			w.logger.Error("error processing job", "language", w.language, "worker_id", pw.id, "error", err)
+		}
+
+		if processed {
+			continue
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-pw.stopCh:
+			return
+		case <-time.After(PollInterval):
+		}
+	}
+}
+
+func (w *Worker) unregisterWorker(workerID int) {
+	w.poolMu.Lock()
+	defer w.poolMu.Unlock()
+	delete(w.workers, workerID)
+	metrics.WorkerPoolSize.WithLabelValues(w.language).Set(float64(len(w.workers)))
+}
+
+func (w *Worker) effectiveWorkerCountLocked() int {
+	count := 0
+	for _, pw := range w.workers {
+		if pw.stopping {
+			continue
+		}
+		count++
+	}
+	return count
+}
+
+func (w *Worker) adjustBusyWorkers(delta int64) {
+	current := atomic.AddInt64(&w.busyWorkers, delta)
+	metrics.WorkerPoolBusy.WithLabelValues(w.language).Set(float64(current))
 }
 
 // runHeartbeat sends periodic heartbeats to prevent job timeout.
@@ -251,6 +440,45 @@ func (w *Worker) executeJob(ctx context.Context, job *models.Job) error {
 	w.queue.UpdateProgress(ctx, job.ID.String(), 70)
 
 	// Step 3: Store results in Neo4j
+	if w.graphWriteLimiter != nil {
+		waitStarted := time.Now()
+		w.logger.Info("waiting for graph write permit",
+			"job_id", job.ID,
+			"project_id", job.ProjectID,
+			"language", w.language)
+
+		permit, err := w.graphWriteLimiter.Acquire(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to acquire graph write permit: %w", err)
+		}
+
+		waitSeconds := time.Since(waitStarted).Seconds()
+		metrics.GraphWriteWaitDuration.WithLabelValues(w.language).Observe(waitSeconds)
+		metrics.GraphWriteSlotsHeld.WithLabelValues(w.language).Inc()
+		w.logger.Info("acquired graph write permit",
+			"job_id", job.ID,
+			"project_id", job.ProjectID,
+			"language", w.language,
+			"slot", permit.Slot(),
+			"wait_seconds", waitSeconds)
+		defer func() {
+			releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := permit.Release(releaseCtx); err != nil {
+				w.logger.Warn("failed to release graph write permit",
+					"job_id", job.ID,
+					"slot", permit.Slot(),
+					"error", err)
+			}
+			metrics.GraphWriteSlotsHeld.WithLabelValues(w.language).Dec()
+			w.logger.Info("released graph write permit",
+				"job_id", job.ID,
+				"project_id", job.ProjectID,
+				"language", w.language,
+				"slot", permit.Slot())
+		}()
+	}
+
 	if err := w.neo4j.WriteIRWithProgress(ctx, job.ProjectID.String(), result, func(progress neo4jclient.WriteProgress) {
 		w.queue.UpdateProgress(ctx, job.ID.String(), graphStageProgress(progress))
 	}); err != nil {

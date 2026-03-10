@@ -44,6 +44,17 @@ var (
 			Help:      "Number of HTTP requests currently being processed",
 		},
 	)
+
+	// HTTPRateLimitedTotal counts HTTP requests rejected by rate limiting.
+	HTTPRateLimitedTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "http",
+			Name:      "rate_limited_total",
+			Help:      "Total number of HTTP requests rejected by rate limiting",
+		},
+		[]string{"scope"},
+	)
 )
 
 // Worker Metrics
@@ -102,6 +113,39 @@ var (
 		},
 		[]string{"language"},
 	)
+
+	// WorkerPoolSize tracks the current worker pool size for a language.
+	WorkerPoolSize = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "worker",
+			Name:      "pool_size",
+			Help:      "Current worker pool size by language",
+		},
+		[]string{"language"},
+	)
+
+	// WorkerPoolBusy tracks the number of busy workers in a language pool.
+	WorkerPoolBusy = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "worker",
+			Name:      "pool_busy",
+			Help:      "Number of busy workers in the pool by language",
+		},
+		[]string{"language"},
+	)
+
+	// WorkerPoolTarget tracks the current autoscaler target size.
+	WorkerPoolTarget = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "worker",
+			Name:      "pool_target",
+			Help:      "Current autoscaler target worker pool size by language",
+		},
+		[]string{"language"},
+	)
 )
 
 // Graph Metrics
@@ -138,6 +182,29 @@ var (
 			Buckets:   []float64{0.01, 0.05, 0.1, 0.5, 1, 2, 5},
 		},
 		[]string{"operation"},
+	)
+
+	// GraphWriteWaitDuration measures how long workers wait for a Neo4j write slot.
+	GraphWriteWaitDuration = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "write_wait_duration_seconds",
+			Help:      "Time spent waiting for a graph write slot",
+			Buckets:   []float64{0.01, 0.1, 0.5, 1, 2, 5, 10, 30, 60},
+		},
+		[]string{"language"},
+	)
+
+	// GraphWriteSlotsHeld tracks the number of graph write slots held by this process.
+	GraphWriteSlotsHeld = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "write_slots_held",
+			Help:      "Number of graph write slots currently held by this process",
+		},
+		[]string{"language"},
 	)
 )
 
@@ -177,6 +244,28 @@ var (
 			Help:      "Build information",
 		},
 		[]string{"version", "component"},
+	)
+
+	// FilesCacheRequestsTotal counts file cache hits and misses by kind.
+	FilesCacheRequestsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "files",
+			Name:      "cache_requests_total",
+			Help:      "Total file cache requests by kind and result",
+		},
+		[]string{"kind", "result"},
+	)
+
+	// GraphCacheRequestsTotal counts graph cache hits and misses.
+	GraphCacheRequestsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "cache_requests_total",
+			Help:      "Total graph cache requests by result",
+		},
+		[]string{"result"},
 	)
 )
 

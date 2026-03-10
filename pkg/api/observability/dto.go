@@ -1,0 +1,79 @@
+package observability
+
+// OverviewResponse is the top-level observability response.
+type OverviewResponse struct {
+	GeneratedAt string             `json:"generated_at"`
+	Summary     Summary           `json:"summary"`
+	Services    []ServiceStatus   `json:"services"`
+	Metrics     []MetricSnapshot  `json:"metrics"`
+	Jobs        JobSection        `json:"jobs"`
+	Links       []QuickLink       `json:"links"`
+}
+
+// Summary contains top-level counters.
+type Summary struct {
+	ProjectsTotal    int64 `json:"projects_total"`
+	JobsTotal        int64 `json:"jobs_total"`
+	PendingJobs      int64 `json:"pending_jobs"`
+	ProcessingJobs   int64 `json:"processing_jobs"`
+	SuccessJobs      int64 `json:"success_jobs"`
+	FailedJobs       int64 `json:"failed_jobs"`
+	TimeoutJobs      int64 `json:"timeout_jobs"`
+	StalledJobs      int64 `json:"stalled_jobs"`
+	ActiveLanguages  int   `json:"active_languages"`
+}
+
+// ServiceStatus describes a dependency's health.
+type ServiceStatus struct {
+	Key     string `json:"key"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Detail  string `json:"detail,omitempty"`
+	URL     string `json:"url,omitempty"`
+}
+
+// MetricSnapshot stores a single derived metric.
+type MetricSnapshot struct {
+	Key       string  `json:"key"`
+	Label     string  `json:"label"`
+	Value     float64 `json:"value"`
+	Unit      string  `json:"unit"`
+	Query     string  `json:"query,omitempty"`
+	Available bool    `json:"available"`
+}
+
+// QuickLink is a useful observability entrypoint.
+type QuickLink struct {
+	Label       string `json:"label"`
+	URL         string `json:"url"`
+	Description string `json:"description"`
+}
+
+// JobSection groups recent and stalled jobs.
+type JobSection struct {
+	ByStatus   []StatusCount   `json:"by_status"`
+	ByLanguage []StatusCount   `json:"by_language"`
+	Recent     []ObservedJob   `json:"recent"`
+	Stalled    []ObservedJob   `json:"stalled"`
+}
+
+// StatusCount is a simple key/value count structure.
+type StatusCount struct {
+	Key   string `json:"key"`
+	Count int64  `json:"count"`
+}
+
+// ObservedJob is a job entry tuned for observability views.
+type ObservedJob struct {
+	ID           string  `json:"id"`
+	ProjectID    string  `json:"project_id"`
+	ProjectName  string  `json:"project_name"`
+	Status       string  `json:"status"`
+	Language     string  `json:"language"`
+	Progress     int     `json:"progress"`
+	Attempts     int     `json:"attempts"`
+	ErrorMessage string  `json:"error_message,omitempty"`
+	CreatedAt    string  `json:"created_at"`
+	StartedAt    *string `json:"started_at,omitempty"`
+	CompletedAt  *string `json:"completed_at,omitempty"`
+}

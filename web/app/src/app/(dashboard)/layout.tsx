@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { BarChart3, FileCode2, FolderGit2, GitBranch, LogOut, PlusCircle, UploadCloud, User2 } from 'lucide-react'
+import { ActivitySquare, BarChart3, FileCode2, FolderGit2, GitBranch, LogOut, PlusCircle, UploadCloud, User2 } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { Button } from '@/components/ui/button'
 import { LanguageToggle } from '@/components/ui/language-toggle'
@@ -37,6 +37,7 @@ export default function DashboardLayout({
     const navItems = [
         { href: '/projects', label: t('layout.projects'), icon: FolderGit2 },
         { href: '/projects/new', label: t('layout.newProject'), icon: PlusCircle },
+        { href: '/observability', label: t('layout.observability'), icon: ActivitySquare },
     ]
 
     const projectItems = projectIdFromPath

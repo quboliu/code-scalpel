@@ -131,11 +131,11 @@ func (h *Handler) Me(c *gin.Context) {
 }
 
 // RegisterRoutes registers authentication routes.
-func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc, publicRateLimit gin.HandlerFunc) {
 	auth := rg.Group("/auth")
 	{
-		auth.POST("/register", h.Register)
-		auth.POST("/login", h.Login)
+		auth.POST("/register", publicRateLimit, h.Register)
+		auth.POST("/login", publicRateLimit, h.Login)
 		auth.GET("/me", authMiddleware, h.Me)
 	}
 }

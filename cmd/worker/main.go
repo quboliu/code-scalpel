@@ -4,19 +4,24 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
-	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
+	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
+	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 	"github.com/quboliu/code-scalpel/backend/pkg/worker"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"gorm.io/gorm"
 )
 
 var version = "worker-v1"
@@ -95,18 +100,50 @@ func main() {
 	// Create task queue
 	taskQueue := queue.New(db)
 
+	sqlDB, err := db.DB()
+	if err != nil {
+		logger.Error("failed to get underlying PostgreSQL handle", "error", err)
+		os.Exit(1)
+	}
+
+	graphWriteLimiter := coordination.NewGraphWriteLimiter(
+		sqlDB,
+		cfg.Worker.GraphWriteLockNamespace,
+		cfg.Worker.GraphWriteMaxConcurrency,
+		cfg.Worker.GraphWriteLockPollInterval,
+	)
+
 	// Set build info metric
 	metrics.SetBuildInfo(version, fmt.Sprintf("worker-%s", lang))
 
+	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, db, neo4j, s3)
+	go func() {
+		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error("worker metrics server failed", "error", err)
+		}
+	}()
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := metricsServer.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("worker metrics server shutdown failed", "error", err)
+		}
+	}()
+	logger.Info("worker metrics server listening", "addr", metricsServer.Addr)
+
 	// Create and run worker
 	w := worker.New(worker.Config{
-		Queue:         taskQueue,
-		S3:            s3,
-		Neo4j:         neo4j,
-		Analyzer:      az,
-		SandboxConfig: cfg.Sandbox,
-		Language:      lang,
-		Logger:        logger,
+		Queue:             taskQueue,
+		S3:                s3,
+		Neo4j:             neo4j,
+		Analyzer:          az,
+		SandboxConfig:     cfg.Sandbox,
+		Language:          lang,
+		GraphWriteLimiter: graphWriteLimiter,
+		PoolMinWorkers:    cfg.Worker.PoolMinWorkers,
+		PoolMaxWorkers:    cfg.Worker.PoolMaxWorkers,
+		PoolScaleInterval: cfg.Worker.PoolScaleInterval,
+		Logger:            logger,
 	})
 
 	ctx := context.Background()
@@ -116,4 +153,42 @@ func main() {
 	}
 
 	fmt.Println("Worker shutdown complete")
+}
+
+func newWorkerMetricsServer(port int, db *gorm.DB, neo4j *neo4jclient.Client, s3 *s3client.Client) *http.Server {
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.Handler())
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"healthy","service":"code-scalpel-worker"}`))
+	})
+	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+
+		sqlDB, err := db.DB()
+		if err != nil || sqlDB.PingContext(ctx) != nil {
+			http.Error(w, `{"status":"not ready","error":"database unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+		if err := neo4j.Ping(ctx); err != nil {
+			http.Error(w, `{"status":"not ready","error":"neo4j unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+		if _, err := s3.BucketExists(ctx); err != nil {
+			http.Error(w, `{"status":"not ready","error":"storage unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ready","service":"code-scalpel-worker"}`))
+	})
+
+	return &http.Server{
+		Addr:              fmt.Sprintf(":%d", port),
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 }

@@ -11,16 +11,24 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 const maxPreviewBytes = 512 * 1024
+
+const (
+	filesCacheTTL             = 2 * time.Minute
+	filesCacheCleanupInterval = 5 * time.Minute
+)
 
 var (
 	ErrProjectNotFound   = errors.New("project not found")
@@ -34,10 +42,18 @@ var (
 type Service struct {
 	db *gorm.DB
 	s3 *s3Client.Client
+
+	mu            sync.Mutex
+	projectCache  map[uuid.UUID]*projectArchiveCache
+	lastCleanupAt time.Time
 }
 
 func NewService(db *gorm.DB, s3 *s3Client.Client) *Service {
-	return &Service{db: db, s3: s3}
+	return &Service{
+		db:           db,
+		s3:           s3,
+		projectCache: make(map[uuid.UUID]*projectArchiveCache),
+	}
 }
 
 func (s *Service) GetTree(ctx context.Context, projectID, userID uuid.UUID) (*FileTreeResponse, error) {
@@ -49,20 +65,17 @@ func (s *Service) GetTree(ctx context.Context, projectID, userID uuid.UUID) (*Fi
 		return nil, ErrUnsupportedSource
 	}
 
-	zipReader, cleanup, err := s.openProjectZip(ctx, projectID)
+	cacheEntry, archiveHit, err := s.getProjectArchive(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	defer cleanup()
-
-	index := buildZipIndex(zipReader.File)
-	root, fileCount, dirCount := buildTree(index)
-
-	return &FileTreeResponse{
-		Root:       root,
-		TotalFiles: fileCount,
-		TotalDirs:  dirCount,
-	}, nil
+	if archiveHit {
+		metrics.FilesCacheRequestsTotal.WithLabelValues("tree", "hit").Inc()
+	} else {
+		metrics.FilesCacheRequestsTotal.WithLabelValues("tree", "miss").Inc()
+	}
+	response := cacheEntry.treeResponse
+	return &response, nil
 }
 
 func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, filePath string) (*FileContentResponse, error) {
@@ -79,34 +92,70 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 		return nil, ErrInvalidPath
 	}
 
-	zipReader, cleanup, err := s.openProjectZip(ctx, projectID)
+	cacheEntry, _, err := s.getProjectArchive(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	defer cleanup()
 
-	index := buildZipIndex(zipReader.File)
-	entry, ok := index.files[cleanPath]
+	if resp, ok := cacheEntry.contentCache[cleanPath]; ok {
+		metrics.FilesCacheRequestsTotal.WithLabelValues("content", "hit").Inc()
+		cached := resp
+		return &cached, nil
+	}
+	metrics.FilesCacheRequestsTotal.WithLabelValues("content", "miss").Inc()
+
+	entry, ok := cacheEntry.index.files[cleanPath]
 	if !ok {
 		return nil, ErrFileNotFound
 	}
-	if entry.FileInfo().IsDir() {
+	if entry.IsDir {
 		return nil, ErrFileNotFound
 	}
 
-	content, encoding, truncated, isBinary, err := readZipFile(entry, maxPreviewBytes)
+	zipReader, err := zip.OpenReader(cacheEntry.zipPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open cached source archive: %w", err)
+	}
+	defer func() {
+		_ = zipReader.Close()
+	}()
+
+	if entry.Index < 0 || entry.Index >= len(zipReader.File) {
+		return nil, ErrFileNotFound
+	}
+
+	content, encoding, truncated, isBinary, err := readZipFile(zipReader.File[entry.Index], maxPreviewBytes)
 	if err != nil {
 		return nil, err
 	}
 
-	return &FileContentResponse{
+	response := FileContentResponse{
 		Path:      cleanPath,
 		Content:   content,
 		Encoding:  encoding,
-		Size:      int64(entry.UncompressedSize64),
+		Size:      entry.Size,
 		Truncated: truncated,
 		IsBinary:  isBinary,
-	}, nil
+	}
+
+	s.mu.Lock()
+	if current, ok := s.projectCache[projectID]; ok && current == cacheEntry && current.expiresAt.After(time.Now()) {
+		current.contentCache[cleanPath] = response
+	}
+	s.mu.Unlock()
+
+	return &response, nil
+}
+
+// InvalidateProject removes cached archive, tree, and content for a project.
+func (s *Service) InvalidateProject(projectID uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if entry, ok := s.projectCache[projectID]; ok {
+		delete(s.projectCache, projectID)
+		entry.cleanup()
+	}
 }
 
 func (s *Service) authorizeProject(projectID, userID uuid.UUID) (*models.Project, error) {
@@ -125,19 +174,19 @@ func (s *Service) authorizeProject(projectID, userID uuid.UUID) (*models.Project
 	return &project, nil
 }
 
-func (s *Service) openProjectZip(ctx context.Context, projectID uuid.UUID) (*zip.ReadCloser, func(), error) {
+func (s *Service) openProjectZip(ctx context.Context, projectID uuid.UUID) (*zip.ReadCloser, string, string, func(), error) {
 	objectKey := s3Client.GenerateProjectSourcePath(projectID.String())
 	exists, err := s.s3.ObjectExists(ctx, objectKey)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to check source archive: %w", err)
+		return nil, "", "", nil, fmt.Errorf("failed to check source archive: %w", err)
 	}
 	if !exists {
-		return nil, nil, ErrSourceNotFound
+		return nil, "", "", nil, ErrSourceNotFound
 	}
 
 	tempDir, err := os.MkdirTemp("", fmt.Sprintf("project-%s-", projectID))
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create temp dir: %w", err)
+		return nil, "", "", nil, fmt.Errorf("failed to create temp dir: %w", err)
 	}
 
 	cleanup := func() {
@@ -147,13 +196,13 @@ func (s *Service) openProjectZip(ctx context.Context, projectID uuid.UUID) (*zip
 	zipPath := path.Join(tempDir, "source.zip")
 	if err := s.s3.DownloadToFile(ctx, objectKey, zipPath); err != nil {
 		cleanup()
-		return nil, nil, fmt.Errorf("failed to download source archive: %w", err)
+		return nil, "", "", nil, fmt.Errorf("failed to download source archive: %w", err)
 	}
 
 	reader, err := zip.OpenReader(zipPath)
 	if err != nil {
 		cleanup()
-		return nil, nil, fmt.Errorf("failed to open source archive: %w", err)
+		return nil, "", "", nil, fmt.Errorf("failed to open source archive: %w", err)
 	}
 
 	cleanupWithClose := func() {
@@ -161,12 +210,19 @@ func (s *Service) openProjectZip(ctx context.Context, projectID uuid.UUID) (*zip
 		cleanup()
 	}
 
-	return reader, cleanupWithClose, nil
+	return reader, zipPath, tempDir, cleanupWithClose, nil
 }
 
 type zipIndex struct {
-	files map[string]*zip.File
+	files map[string]zipFileEntry
 	paths []zipEntry
+}
+
+type zipFileEntry struct {
+	Index   int
+	ZipName string
+	Size    int64
+	IsDir   bool
 }
 
 type zipEntry struct {
@@ -189,7 +245,7 @@ func buildZipIndex(files []*zip.File) zipIndex {
 	}
 
 	prefix := detectRootPrefix(pathsForPrefix)
-	index := zipIndex{files: make(map[string]*zip.File), paths: make([]zipEntry, 0, len(entries))}
+	index := zipIndex{files: make(map[string]zipFileEntry), paths: make([]zipEntry, 0, len(entries))}
 
 	for _, entry := range entries {
 		relPath := stripPrefix(entry.Path, prefix)
@@ -200,7 +256,7 @@ func buildZipIndex(files []*zip.File) zipIndex {
 		index.paths = append(index.paths, entry)
 	}
 
-	for _, f := range files {
+	for idx, f := range files {
 		name, ok := cleanZipName(f.Name)
 		if !ok {
 			continue
@@ -212,10 +268,97 @@ func buildZipIndex(files []*zip.File) zipIndex {
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		index.files[relPath] = f
+		index.files[relPath] = zipFileEntry{
+			Index:   idx,
+			ZipName: f.Name,
+			Size:    int64(f.UncompressedSize64),
+			IsDir:   false,
+		}
 	}
 
 	return index
+}
+
+type projectArchiveCache struct {
+	zipPath      string
+	tempDir      string
+	index        zipIndex
+	treeResponse FileTreeResponse
+	contentCache map[string]FileContentResponse
+	expiresAt    time.Time
+}
+
+func (e *projectArchiveCache) cleanup() {
+	if e == nil {
+		return
+	}
+	_ = os.RemoveAll(e.tempDir)
+}
+
+func (s *Service) getProjectArchive(ctx context.Context, projectID uuid.UUID) (*projectArchiveCache, bool, error) {
+	now := time.Now()
+
+	s.mu.Lock()
+	s.cleanupExpiredLocked(now)
+	if entry, ok := s.projectCache[projectID]; ok && entry.expiresAt.After(now) {
+		metrics.FilesCacheRequestsTotal.WithLabelValues("archive", "hit").Inc()
+		s.mu.Unlock()
+		return entry, true, nil
+	}
+	metrics.FilesCacheRequestsTotal.WithLabelValues("archive", "miss").Inc()
+	s.mu.Unlock()
+
+	entry, err := s.buildProjectArchive(ctx, projectID, now)
+	if err != nil {
+		return nil, false, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupExpiredLocked(time.Now())
+	if current, ok := s.projectCache[projectID]; ok && current.expiresAt.After(time.Now()) {
+		entry.cleanup()
+		metrics.FilesCacheRequestsTotal.WithLabelValues("archive", "hit").Inc()
+		return current, true, nil
+	}
+	s.projectCache[projectID] = entry
+	return entry, false, nil
+}
+
+func (s *Service) buildProjectArchive(ctx context.Context, projectID uuid.UUID, now time.Time) (*projectArchiveCache, error) {
+	zipReader, zipPath, tempDir, cleanup, err := s.openProjectZip(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	index := buildZipIndex(zipReader.File)
+	root, fileCount, dirCount := buildTree(index)
+	cacheEntry := &projectArchiveCache{
+		zipPath:      zipPath,
+		tempDir:      tempDir,
+		index:        index,
+		treeResponse: FileTreeResponse{Root: root, TotalFiles: fileCount, TotalDirs: dirCount},
+		contentCache: make(map[string]FileContentResponse),
+		expiresAt:    now.Add(filesCacheTTL),
+	}
+
+	_ = zipReader.Close()
+	_ = cleanup
+	return cacheEntry, nil
+}
+
+func (s *Service) cleanupExpiredLocked(now time.Time) {
+	if now.Sub(s.lastCleanupAt) < filesCacheCleanupInterval {
+		return
+	}
+	for projectID, entry := range s.projectCache {
+		if entry.expiresAt.After(now) {
+			continue
+		}
+		delete(s.projectCache, projectID)
+		entry.cleanup()
+	}
+	s.lastCleanupAt = now
 }
 
 func buildTree(index zipIndex) (FileNode, int, int) {

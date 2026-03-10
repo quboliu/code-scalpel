@@ -107,6 +107,11 @@ services:
       - MINIO_USE_SSL=false
       - JWT_SECRET=your-development-secret-key-change-in-production
       - JWT_EXPIRATION=24h
+      - PROMETHEUS_URL=http://prometheus:9090
+      - PROMETHEUS_PUBLIC_URL=http://localhost:9090
+      - GRAFANA_PUBLIC_URL=http://localhost:3001
+      - NEO4J_BROWSER_URL=http://localhost:7474
+      - MINIO_CONSOLE_URL=http://localhost:9001
       - DEMO_USER_ENABLED=true
       - DEMO_USER_EMAIL=admin@codescalpel.local
       - DEMO_USER_PASSWORD=Admin123456!
@@ -132,6 +137,11 @@ services:
     container_name: codescalpel-worker
     environment:
       - LANGUAGE=go
+      - WORKER_METRICS_PORT=9091
+      - WORKER_POOL_MIN_WORKERS=2
+      - WORKER_POOL_MAX_WORKERS=4
+      - WORKER_POOL_SCALE_INTERVAL=5s
+      - GRAPH_WRITE_MAX_CONCURRENCY=1
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -152,6 +162,8 @@ services:
       - SANDBOX_TIMEOUT=5m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
+    ports:
+      - "9091:9091"
     security_opt:
       - seccomp=./seccomp/worker-seccomp.json
     depends_on:
@@ -173,6 +185,11 @@ services:
     container_name: codescalpel-worker-java
     environment:
       - LANGUAGE=java
+      - WORKER_METRICS_PORT=9091
+      - WORKER_POOL_MIN_WORKERS=1
+      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_SCALE_INTERVAL=5s
+      - GRAPH_WRITE_MAX_CONCURRENCY=1
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -193,6 +210,8 @@ services:
       - SANDBOX_TIMEOUT=5m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
+    ports:
+      - "9092:9091"
     security_opt:
       - seccomp=./seccomp/worker-seccomp.json
     depends_on:
@@ -214,6 +233,11 @@ services:
     container_name: codescalpel-worker-rust
     environment:
       - LANGUAGE=rust
+      - WORKER_METRICS_PORT=9091
+      - WORKER_POOL_MIN_WORKERS=1
+      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_SCALE_INTERVAL=5s
+      - GRAPH_WRITE_MAX_CONCURRENCY=1
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -234,6 +258,8 @@ services:
       - SANDBOX_TIMEOUT=5m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
+    ports:
+      - "9093:9091"
     security_opt:
       - seccomp=./seccomp/worker-seccomp.json
     depends_on:

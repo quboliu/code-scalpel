@@ -115,6 +115,7 @@ sequenceDiagram
 /register                 注册
 /projects                 项目列表
 /projects/new             新建项目
+/observability            可观测中心
 /projects/:id             项目详情
 /projects/:id/upload      上传源码
 /projects/:id/graph       知识图谱

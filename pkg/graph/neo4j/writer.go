@@ -7,6 +7,7 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
 
@@ -125,8 +126,9 @@ func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.
 			CREATE (n:Entity:%s)
 			SET n = row
 		`, label)
-		if err := c.writeBatches(ctx, query, grouped[label], nodeBatchSize, func(done int) {
+		if err := c.writeBatches(ctx, query, grouped[label], nodeBatchSize, func(done int, rows int) {
 			completedBatches += done
+			metrics.GraphNodesWritten.WithLabelValues(label).Add(float64(rows))
 			emitWriteProgress(report, WriteProgress{
 				Stage:     WriteStageNodes,
 				Completed: completedBatches,
@@ -177,8 +179,9 @@ func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.
 			CREATE (source)-[r:%s]->(target)
 			SET r = row.props
 		`, relType)
-		if err := c.writeBatches(ctx, query, grouped[relType], edgeBatchSize, func(done int) {
+		if err := c.writeBatches(ctx, query, grouped[relType], edgeBatchSize, func(done int, rows int) {
 			completedBatches += done
+			metrics.GraphEdgesWritten.WithLabelValues(relType).Add(float64(rows))
 			emitWriteProgress(report, WriteProgress{
 				Stage:     WriteStageEdges,
 				Completed: completedBatches,
@@ -192,7 +195,7 @@ func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.
 	return nil
 }
 
-func (c *Client) writeBatches(ctx context.Context, query string, rows []map[string]any, batchSize int, onBatch func(int)) error {
+func (c *Client) writeBatches(ctx context.Context, query string, rows []map[string]any, batchSize int, onBatch func(int, int)) error {
 	for start := 0; start < len(rows); start += batchSize {
 		end := min(start+batchSize, len(rows))
 		batch := rows[start:end]
@@ -209,7 +212,7 @@ func (c *Client) writeBatches(ctx context.Context, query string, rows []map[stri
 			return err
 		}
 		if onBatch != nil {
-			onBatch(1)
+			onBatch(1, len(batch))
 		}
 	}
 	return nil
