@@ -120,6 +120,15 @@ export interface ObservabilityMetric {
     available: boolean;
 }
 
+export interface ObservabilityWorkerPool {
+    language: string;
+    pool_size: number;
+    busy: number;
+    target: number;
+    queue_depth: number;
+    available: boolean;
+}
+
 export interface ObservabilityJob {
     id: string;
     project_id: string;
@@ -150,6 +159,7 @@ export interface ObservabilityOverview {
     summary: ObservabilitySummary;
     services: ObservabilityServiceStatus[];
     metrics: ObservabilityMetric[];
+    worker_pools: ObservabilityWorkerPool[];
     jobs: {
         by_status: ObservabilityCount[];
         by_language: ObservabilityCount[];

@@ -58,12 +58,14 @@ func (s *Service) GetOverview(ctx context.Context, userID uuid.UUID) (*OverviewR
 
 	services := s.collectServiceStatuses(ctx)
 	metrics := s.collectMetricSnapshots(ctx)
+	workerPools := s.collectWorkerPools(ctx)
 
 	return &OverviewResponse{
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 		Summary:     summary,
 		Services:    services,
 		Metrics:     metrics,
+		WorkerPools: workerPools,
 		Jobs:        jobs,
 		Links: []QuickLink{
 			{
@@ -88,6 +90,29 @@ func (s *Service) GetOverview(ctx context.Context, userID uuid.UUID) (*OverviewR
 			},
 		},
 	}, nil
+}
+
+func (s *Service) collectWorkerPools(ctx context.Context) []WorkerPoolSnapshot {
+	languages := []string{"go", "java", "rust"}
+	result := make([]WorkerPoolSnapshot, 0, len(languages))
+
+	for _, language := range languages {
+		poolSize, okPool := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_size{language="%s"})`, language))
+		busy, okBusy := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_busy{language="%s"})`, language))
+		target, okTarget := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_target{language="%s"})`, language))
+		queueDepth, okQueue := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_job_queue_depth{language="%s"})`, language))
+
+		result = append(result, WorkerPoolSnapshot{
+			Language:   language,
+			PoolSize:   poolSize,
+			Busy:       busy,
+			Target:     target,
+			QueueDepth: queueDepth,
+			Available:  okPool && okBusy && okTarget && okQueue,
+		})
+	}
+
+	return result
 }
 
 func (s *Service) countProjects(ctx context.Context, userID uuid.UUID) (int64, error) {

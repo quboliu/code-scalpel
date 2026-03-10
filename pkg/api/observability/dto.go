@@ -2,34 +2,35 @@ package observability
 
 // OverviewResponse is the top-level observability response.
 type OverviewResponse struct {
-	GeneratedAt string             `json:"generated_at"`
-	Summary     Summary           `json:"summary"`
-	Services    []ServiceStatus   `json:"services"`
-	Metrics     []MetricSnapshot  `json:"metrics"`
-	Jobs        JobSection        `json:"jobs"`
-	Links       []QuickLink       `json:"links"`
+	GeneratedAt string               `json:"generated_at"`
+	Summary     Summary              `json:"summary"`
+	Services    []ServiceStatus      `json:"services"`
+	Metrics     []MetricSnapshot     `json:"metrics"`
+	WorkerPools []WorkerPoolSnapshot `json:"worker_pools"`
+	Jobs        JobSection           `json:"jobs"`
+	Links       []QuickLink          `json:"links"`
 }
 
 // Summary contains top-level counters.
 type Summary struct {
-	ProjectsTotal    int64 `json:"projects_total"`
-	JobsTotal        int64 `json:"jobs_total"`
-	PendingJobs      int64 `json:"pending_jobs"`
-	ProcessingJobs   int64 `json:"processing_jobs"`
-	SuccessJobs      int64 `json:"success_jobs"`
-	FailedJobs       int64 `json:"failed_jobs"`
-	TimeoutJobs      int64 `json:"timeout_jobs"`
-	StalledJobs      int64 `json:"stalled_jobs"`
-	ActiveLanguages  int   `json:"active_languages"`
+	ProjectsTotal   int64 `json:"projects_total"`
+	JobsTotal       int64 `json:"jobs_total"`
+	PendingJobs     int64 `json:"pending_jobs"`
+	ProcessingJobs  int64 `json:"processing_jobs"`
+	SuccessJobs     int64 `json:"success_jobs"`
+	FailedJobs      int64 `json:"failed_jobs"`
+	TimeoutJobs     int64 `json:"timeout_jobs"`
+	StalledJobs     int64 `json:"stalled_jobs"`
+	ActiveLanguages int   `json:"active_languages"`
 }
 
 // ServiceStatus describes a dependency's health.
 type ServiceStatus struct {
-	Key     string `json:"key"`
-	Name    string `json:"name"`
-	Status  string `json:"status"`
-	Detail  string `json:"detail,omitempty"`
-	URL     string `json:"url,omitempty"`
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+	URL    string `json:"url,omitempty"`
 }
 
 // MetricSnapshot stores a single derived metric.
@@ -42,6 +43,16 @@ type MetricSnapshot struct {
 	Available bool    `json:"available"`
 }
 
+// WorkerPoolSnapshot stores worker pool status for a single language.
+type WorkerPoolSnapshot struct {
+	Language   string  `json:"language"`
+	PoolSize   float64 `json:"pool_size"`
+	Busy       float64 `json:"busy"`
+	Target     float64 `json:"target"`
+	QueueDepth float64 `json:"queue_depth"`
+	Available  bool    `json:"available"`
+}
+
 // QuickLink is a useful observability entrypoint.
 type QuickLink struct {
 	Label       string `json:"label"`
@@ -51,10 +62,10 @@ type QuickLink struct {
 
 // JobSection groups recent and stalled jobs.
 type JobSection struct {
-	ByStatus   []StatusCount   `json:"by_status"`
-	ByLanguage []StatusCount   `json:"by_language"`
-	Recent     []ObservedJob   `json:"recent"`
-	Stalled    []ObservedJob   `json:"stalled"`
+	ByStatus   []StatusCount `json:"by_status"`
+	ByLanguage []StatusCount `json:"by_language"`
+	Recent     []ObservedJob `json:"recent"`
+	Stalled    []ObservedJob `json:"stalled"`
 }
 
 // StatusCount is a simple key/value count structure.
