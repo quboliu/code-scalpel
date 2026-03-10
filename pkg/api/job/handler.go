@@ -34,6 +34,7 @@ func NewHandler(service *Service) *Handler {
 // @Failure 401 {object} ErrorResponse
 // @Failure 403 {object} ErrorResponse
 // @Failure 409 {object} ActiveJobConflictResponse
+// @Failure 409 {object} SourceUnchangedConflictResponse
 // @Failure 404 {object} ErrorResponse
 // @Router /api/v1/projects/{id}/analyze [post]
 func (h *Handler) Create(c *gin.Context) {
@@ -73,6 +74,22 @@ func (h *Handler) Create(c *gin.Context) {
 			c.JSON(http.StatusConflict, ActiveJobConflictResponse{
 				Error:       "Active analysis job already exists for this project and language",
 				ExistingJob: ToResponse(&conflictErr.ExistingJob),
+			})
+			return
+		}
+		var unchangedErr *SourceUnchangedError
+		if errors.As(err, &unchangedErr) {
+			var lastJob *JobResponse
+			if unchangedErr.LastSuccessful != nil {
+				resp := ToResponse(unchangedErr.LastSuccessful)
+				lastJob = &resp
+			}
+			c.JSON(http.StatusConflict, SourceUnchangedConflictResponse{
+				Error:           "Source archive unchanged",
+				ErrorCode:       "source_unchanged",
+				Message:         "The uploaded source archive matches the last successful analysis. Confirm to run analysis again.",
+				CurrentSourceID: unchangedErr.CurrentSourceID,
+				LastSuccessful:  lastJob,
 			})
 			return
 		}

@@ -1,12 +1,15 @@
 package job
 
 import (
+	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 var (
@@ -14,6 +17,7 @@ var (
 	ErrProjectNotFound   = errors.New("project not found")
 	ErrNotAuthorized     = errors.New("not authorized to access this job")
 	ErrActiveJobConflict = errors.New("active job already exists for this project and language")
+	ErrSourceUnchanged   = errors.New("source archive has not changed since the last successful analysis")
 )
 
 // ActiveJobConflictError is returned when a project already has an active job
@@ -32,14 +36,32 @@ func (e *ActiveJobConflictError) Unwrap() error {
 	return ErrActiveJobConflict
 }
 
+// SourceUnchangedError is returned when the current source archive matches the
+// source fingerprint from the last successful analysis.
+type SourceUnchangedError struct {
+	CurrentSourceID string
+	LastSuccessful  *models.Job
+}
+
+// Error returns the conflict error string.
+func (e *SourceUnchangedError) Error() string {
+	return ErrSourceUnchanged.Error()
+}
+
+// Unwrap exposes the sentinel conflict error for errors.Is checks.
+func (e *SourceUnchangedError) Unwrap() error {
+	return ErrSourceUnchanged
+}
+
 // Service handles job business logic.
 type Service struct {
 	db *gorm.DB
+	s3 *s3.Client
 }
 
 // NewService creates a new job service.
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+func NewService(db *gorm.DB, s3Client *s3.Client) *Service {
+	return &Service{db: db, s3: s3Client}
 }
 
 // Create creates a new analysis job for a project.
@@ -73,10 +95,33 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 		return nil, err
 	}
 
+	sourceFingerprint := ""
+	if project.SourceType == models.SourceTypeZipUpload && s.s3 != nil {
+		fingerprint, err := s.currentSourceFingerprint(projectID)
+		if err != nil {
+			return nil, err
+		}
+		sourceFingerprint = fingerprint
+
+		if !req.Force {
+			latestSuccess, err := s.latestSuccessfulJob(projectID, req.Language)
+			if err != nil {
+				return nil, err
+			}
+			if latestSuccess != nil && latestSuccess.CommitHash != "" && latestSuccess.CommitHash == sourceFingerprint {
+				return nil, &SourceUnchangedError{
+					CurrentSourceID: sourceFingerprint,
+					LastSuccessful:  latestSuccess,
+				}
+			}
+		}
+	}
+
 	job := models.Job{
-		ProjectID: projectID,
-		Status:    models.JobStatusPending,
-		Language:  req.Language,
+		ProjectID:  projectID,
+		Status:     models.JobStatusPending,
+		Language:   req.Language,
+		CommitHash: sourceFingerprint,
 	}
 
 	if err := s.db.Create(&job).Error; err != nil {
@@ -84,6 +129,36 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 	}
 
 	return &job, nil
+}
+
+func (s *Service) latestSuccessfulJob(projectID uuid.UUID, language string) (*models.Job, error) {
+	var job models.Job
+	err := s.db.
+		Where("project_id = ? AND language = ? AND status = ? AND commit_hash <> ''", projectID, language, models.JobStatusSuccess).
+		Order("completed_at DESC NULLS LAST").
+		First(&job).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &job, nil
+}
+
+func (s *Service) currentSourceFingerprint(projectID uuid.UUID) (string, error) {
+	objectKey := s3.GenerateProjectSourcePath(projectID.String())
+	info, err := s.s3.StatObject(context.Background(), objectKey)
+	if err != nil {
+		return "", fmt.Errorf("failed to inspect current source archive: %w", err)
+	}
+
+	etag := info.ETag
+	if etag == "" {
+		etag = "no-etag"
+	}
+
+	return fmt.Sprintf("%s:%d", etag, info.Size), nil
 }
 
 // GetByID retrieves a job by ID.

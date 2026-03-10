@@ -84,7 +84,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// Create services
 	authService := auth.NewService(r.db, r.cfg.JWT)
 	projectService := project.NewService(r.db)
-	jobService := job.NewService(r.db)
+	jobService := job.NewService(r.db, r.s3Client)
 	observabilityService := observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
 	graphService := graph.NewService(r.db, r.neo4jClient, r.cfg.Graph)
 	r.graphSvc = graphService

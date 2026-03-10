@@ -41,6 +41,14 @@ export interface Job {
     created_at: string;
 }
 
+export interface SourceUnchangedConflict {
+    error: string;
+    error_code: 'source_unchanged';
+    message: string;
+    current_source_id: string;
+    last_successful_job?: Job;
+}
+
 export interface GraphNode {
     id: string;
     type: string;
@@ -141,10 +149,13 @@ export interface FileTreeResponse {
 }
 
 export interface FileContentResponse {
+    name: string;
+    extension: string;
     path: string;
     content: string;
     encoding: 'utf-8' | 'base64';
     size: number;
+    line_count: number;
     truncated: boolean;
     is_binary: boolean;
 }
@@ -235,7 +246,7 @@ export interface ObservabilityOverview {
 
 // API Error
 export class ApiError extends Error {
-    constructor(public status: number, message: string) {
+    constructor(public status: number, message: string, public body?: unknown) {
         super(message);
         this.name = 'ApiError';
     }
@@ -264,7 +275,7 @@ async function fetchApi<T>(
 
     if (!response.ok) {
         const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-        throw new ApiError(response.status, error.error || 'Request failed');
+        throw new ApiError(response.status, error.error || error.message || 'Request failed', error);
     }
 
     // Handle 204 No Content
@@ -351,10 +362,10 @@ export const api = {
     },
 
     jobs: {
-        create: (projectId: string, language: string) =>
+        create: (projectId: string, language: string, force = false) =>
             fetchApi<Job>(`/projects/${projectId}/analyze`, {
                 method: 'POST',
-                body: JSON.stringify({ language }),
+                body: JSON.stringify({ language, force }),
             }),
 
         list: (projectId: string) =>

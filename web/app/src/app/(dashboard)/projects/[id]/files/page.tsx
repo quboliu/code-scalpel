@@ -2,9 +2,20 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, ChevronRight, FileText, Folder, Search } from 'lucide-react'
+import {
+    ArrowLeft,
+    ChevronDown,
+    ChevronRight,
+    FileCode2,
+    FileText,
+    Folder,
+    FolderOpen,
+    Moon,
+    Search,
+    Sun,
+} from 'lucide-react'
 import { api, type FileNode } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -20,13 +31,97 @@ function nodeMatchesFilter(node: FileNode, filter: string): boolean {
     return false
 }
 
+function findFirstBrowsableFile(node: FileNode | null): string | null {
+    if (!node) return null
+    if (node.type === 'file') return node.path
+    for (const child of node.children || []) {
+        const found = findFirstBrowsableFile(child)
+        if (found) return found
+    }
+    return null
+}
+
+function collectAncestorPaths(filePath: string | null): string[] {
+    if (!filePath) return []
+    const parts = filePath.split('/').filter(Boolean)
+    const ancestors: string[] = []
+    let current = ''
+    for (let index = 0; index < parts.length - 1; index += 1) {
+        current = current ? `${current}/${parts[index]}` : parts[index]
+        ancestors.push(current)
+    }
+    return ancestors
+}
+
+function countVisibleNodes(node: FileNode | null): number {
+    if (!node) return 0
+    return 1 + (node.children || []).reduce((sum, child) => sum + countVisibleNodes(child), 0)
+}
+
+function humanizeBytes(size: number): string {
+    if (!Number.isFinite(size) || size < 1024) return `${size} B`
+    const units = ['KB', 'MB', 'GB']
+    let value = size
+    let unitIndex = -1
+    while (value >= 1024 && unitIndex < units.length - 1) {
+        value /= 1024
+        unitIndex += 1
+    }
+    return `${value.toFixed(value >= 10 || unitIndex === 0 ? 1 : 2)} ${units[unitIndex]}`
+}
+
+function splitLines(content: string): string[] {
+    if (!content) return []
+    const normalized = content.replace(/\r\n/g, '\n')
+    const lines = normalized.split('\n')
+    if (normalized.endsWith('\n')) {
+        lines.pop()
+    }
+    return lines
+}
+
+function extensionTone(extension: string): string {
+    switch (extension) {
+        case '.go':
+            return 'bg-cyan-100 text-cyan-800'
+        case '.ts':
+        case '.tsx':
+            return 'bg-sky-100 text-sky-800'
+        case '.js':
+        case '.jsx':
+            return 'bg-amber-100 text-amber-800'
+        case '.java':
+            return 'bg-orange-100 text-orange-800'
+        case '.rs':
+            return 'bg-stone-200 text-stone-800'
+        case '.py':
+            return 'bg-indigo-100 text-indigo-800'
+        case '.md':
+            return 'bg-emerald-100 text-emerald-800'
+        default:
+            return 'bg-slate-100 text-slate-700'
+    }
+}
+
+type CodeTheme = 'dark' | 'light'
+
 export default function FileBrowserPage() {
     const { t } = useI18n()
     const params = useParams()
+    const router = useRouter()
+    const searchParams = useSearchParams()
     const projectId = params.id as string
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
-    const [selectedPath, setSelectedPath] = useState<string | null>(null)
     const [filter, setFilter] = useState('')
+    const [codeTheme, setCodeTheme] = useState<CodeTheme>('dark')
+    const selectedPath = searchParams.get('path')
+
+    useEffect(() => {
+        const stored = typeof window !== 'undefined' ? window.localStorage.getItem('files.code-theme') : null
+        if (stored === 'dark' || stored === 'light') {
+            setCodeTheme(stored)
+        }
+    }, [])
 
     const { data: project } = useQuery({
         queryKey: ['project', projectId],
@@ -61,6 +156,23 @@ export default function FileBrowserPage() {
         setExpanded(next)
     }, [treeData])
 
+    useEffect(() => {
+        const defaultPath = findFirstBrowsableFile(treeData?.root || null)
+        if (!treeData?.root || selectedPath || !defaultPath) return
+        const params = new URLSearchParams(searchParams.toString())
+        params.set('path', defaultPath)
+        router.replace(`/projects/${projectId}/files?${params.toString()}`)
+    }, [projectId, router, searchParams, selectedPath, treeData])
+
+    useEffect(() => {
+        if (!selectedPath) return
+        setExpanded((prev) => {
+            const next = new Set(prev)
+            collectAncestorPaths(selectedPath).forEach((segment) => next.add(segment))
+            return next
+        })
+    }, [selectedPath])
+
     const visibleRoot = useMemo(() => {
         if (!treeData?.root) return null
         if (!filter) return treeData.root
@@ -77,6 +189,31 @@ export default function FileBrowserPage() {
         return filterNode(treeData.root)
     }, [treeData, filter])
 
+    const breadcrumbSegments = useMemo(() => {
+        if (!selectedPath) return []
+        return selectedPath.split('/').filter(Boolean)
+    }, [selectedPath])
+
+    const fileLines = useMemo(() => {
+        if (!contentData || contentData.is_binary) return []
+        return splitLines(contentData.content)
+    }, [contentData])
+
+    const visibleNodeCount = useMemo(() => countVisibleNodes(visibleRoot), [visibleRoot])
+    const totalLines = contentData?.line_count ?? 0
+    const codeSurfaceClass =
+        codeTheme === 'dark'
+            ? 'bg-[#0f1720] text-slate-100'
+            : 'bg-[#f8fafc] text-slate-900'
+    const lineNumberClass =
+        codeTheme === 'dark'
+            ? 'border-slate-800 bg-slate-950/70 text-slate-500'
+            : 'border-slate-200 bg-slate-100/90 text-slate-500'
+    const truncatedBannerClass =
+        codeTheme === 'dark'
+            ? 'border-slate-700 bg-amber-500/10 text-amber-200'
+            : 'border-amber-200 bg-amber-50 text-amber-700'
+
     const toggleExpand = (path: string) => {
         setExpanded((prev) => {
             const next = new Set(prev)
@@ -86,22 +223,37 @@ export default function FileBrowserPage() {
         })
     }
 
+    const updateSelectedPath = (nextPath: string) => {
+        const params = new URLSearchParams(searchParams.toString())
+        params.set('path', nextPath)
+        router.replace(`/projects/${projectId}/files?${params.toString()}`)
+    }
+
+    const toggleCodeTheme = () => {
+        const nextTheme: CodeTheme = codeTheme === 'dark' ? 'light' : 'dark'
+        setCodeTheme(nextTheme)
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem('files.code-theme', nextTheme)
+        }
+    }
+
     const renderNode = (node: FileNode, depth: number) => {
         if (!nodeMatchesFilter(node, filter)) return null
         const isDir = node.type === 'dir'
         const isExpanded = filter ? true : expanded.has(node.path)
+        const isSelected = selectedPath === node.path
 
         return (
             <div key={node.path || `${node.name}-${depth}`}>
                 <button
                     type="button"
                     className={`flex w-full items-center gap-2 rounded-lg py-1.5 text-left text-sm ${
-                        selectedPath === node.path ? 'bg-primary-100 text-primary-800' : 'hover:bg-slate-100'
+                        isSelected ? 'bg-primary-100 text-primary-800 shadow-sm' : 'hover:bg-slate-100'
                     }`}
                     style={{ paddingLeft: `${depth * 14 + 8}px` }}
                     onClick={() => {
                         if (isDir) toggleExpand(node.path)
-                        else setSelectedPath(node.path)
+                        else updateSelectedPath(node.path)
                     }}
                 >
                     {isDir ? (
@@ -109,8 +261,15 @@ export default function FileBrowserPage() {
                     ) : (
                         <span className="w-4" />
                     )}
-                    {isDir ? <Folder className="h-4 w-4 text-amber-600" /> : <FileText className="h-4 w-4 text-slate-500" />}
+                    {isDir ? (
+                        isExpanded ? <FolderOpen className="h-4 w-4 text-amber-600" /> : <Folder className="h-4 w-4 text-amber-600" />
+                    ) : (
+                        <FileText className="h-4 w-4 text-slate-500" />
+                    )}
                     <span className="truncate">{node.name}</span>
+                    {!isDir && typeof node.size === 'number' ? (
+                        <span className="ml-auto pr-2 text-[11px] text-slate-400">{humanizeBytes(node.size)}</span>
+                    ) : null}
                 </button>
 
                 {isDir && isExpanded && node.children?.length ? (
@@ -121,8 +280,8 @@ export default function FileBrowserPage() {
     }
 
     return (
-        <div className="flex flex-1 flex-col">
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-3">
                 <div>
                     <Link
                         href={`/projects/${projectId}`}
@@ -139,10 +298,17 @@ export default function FileBrowserPage() {
                 </Link>
             </div>
 
-            <div className="grid flex-1 gap-3 lg:grid-cols-[330px_minmax(0,1fr)]">
-                <Card className="min-h-[520px]">
+            <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[340px_minmax(0,1fr)]">
+                <Card className="flex min-h-0 flex-col overflow-hidden xl:sticky xl:top-0 xl:max-h-full">
                     <CardHeader className="pb-3">
-                        <CardTitle className="text-base">{t('files.tree')}</CardTitle>
+                        <div className="flex items-center justify-between gap-3">
+                            <CardTitle className="text-base">{t('files.tree')}</CardTitle>
+                            {treeData ? (
+                                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold uppercase text-slate-600">
+                                    {visibleNodeCount} {t('files.items')}
+                                </span>
+                            ) : null}
+                        </div>
                         <label className="mt-2 flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2">
                             <Search className="h-4 w-4 text-slate-500" />
                             <input
@@ -159,13 +325,13 @@ export default function FileBrowserPage() {
                             </p>
                         ) : null}
                     </CardHeader>
-                    <CardContent className="pt-0">
+                    <CardContent className="min-h-0 flex-1 overflow-hidden pt-0">
                         {treeLoading ? (
                             <p className="text-sm text-slate-500">{t('files.loadingTree')}</p>
                         ) : treeError ? (
                             <p className="text-sm font-semibold text-red-700">{t('files.treeLoadError')}</p>
                         ) : visibleRoot?.children?.length ? (
-                            <div className="max-h-[70vh] overflow-auto pr-1">
+                            <div className="h-full overflow-auto pr-1">
                                 {visibleRoot.children.map((child) => renderNode(child, 0))}
                             </div>
                         ) : (
@@ -174,41 +340,108 @@ export default function FileBrowserPage() {
                     </CardContent>
                 </Card>
 
-                <Card className="min-h-[520px]">
-                    <CardHeader>
-                        <CardTitle className="text-base">{t('files.preview')}</CardTitle>
-                        <p className="mono truncate text-xs text-slate-500">{selectedPath || t('files.selectHint')}</p>
+                <Card className="flex min-h-0 flex-col overflow-hidden">
+                    <CardHeader className="shrink-0 border-b border-slate-200 bg-slate-50/70 pb-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <CardTitle className="flex items-center gap-2 text-base">
+                                    <FileCode2 className="h-4.5 w-4.5 text-primary-700" />
+                                    {t('files.preview')}
+                                </CardTitle>
+                                <p className="mt-1 text-sm text-slate-500">{selectedPath || t('files.selectHint')}</p>
+                            </div>
+                            {contentData && !contentData.is_binary ? (
+                                <div className="flex flex-wrap gap-2 text-[11px] font-semibold uppercase">
+                                    {contentData.extension ? (
+                                        <span className={`rounded-full px-2.5 py-1 ${extensionTone(contentData.extension)}`}>
+                                            {contentData.extension.slice(1) || t('common.unknown')}
+                                        </span>
+                                    ) : null}
+                                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                                        {t('files.totalLinesCompact', { count: totalLines })}
+                                    </span>
+                                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                                        {humanizeBytes(contentData.size)}
+                                    </span>
+                                </div>
+                            ) : null}
+                        </div>
+
+                        {selectedPath ? (
+                            <div className="mt-3 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                                {breadcrumbSegments.map((segment, index) => {
+                                    const segmentPath = breadcrumbSegments.slice(0, index + 1).join('/')
+                                    const isLast = index === breadcrumbSegments.length - 1
+                                    return (
+                                        <div key={segmentPath} className="flex items-center gap-1">
+                                            {index > 0 ? <span>/</span> : null}
+                                            <span className={`mono rounded-md px-2 py-1 ${isLast ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-500'}`}>
+                                                {segment}
+                                            </span>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        ) : null}
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="min-h-0 flex-1 p-0">
                         {!selectedPath ? (
-                            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">
+                            <div className="m-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">
                                 {t('files.pickFile')}
                             </div>
                         ) : contentLoading ? (
-                            <p className="text-sm text-slate-500">{t('files.loadingContent')}</p>
+                            <div className="p-6 text-sm text-slate-500">{t('files.loadingContent')}</div>
                         ) : contentError ? (
-                            <p className="text-sm font-semibold text-red-700">{t('files.contentLoadError')}</p>
+                            <div className="p-6 text-sm font-semibold text-red-700">{t('files.contentLoadError')}</div>
                         ) : contentData ? (
-                            <div>
-                                <div className="mb-3 flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
-                                    <span>{t('files.size')}: {contentData.size} bytes</span>
+                            <div className="flex h-full min-h-0 flex-col">
+                                <div className="shrink-0 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-5 py-3 text-xs font-semibold text-slate-500">
+                                    <span>{t('files.size')}: {humanizeBytes(contentData.size)}</span>
                                     <span>{t('files.encoding')}: {contentData.encoding}</span>
-                                    {contentData.truncated && <span className="text-amber-700">{t('files.truncated')}</span>}
-                                    {contentData.is_binary && <span className="text-slate-700">{t('files.binary')}</span>}
+                                    {!contentData.is_binary ? <span>{t('files.totalLines')}: {totalLines}</span> : null}
+                                    {contentData.truncated ? <span className="text-amber-700">{t('files.truncated')}</span> : null}
+                                    {contentData.is_binary ? <span className="text-slate-700">{t('files.binary')}</span> : null}
+                                    <button
+                                        type="button"
+                                        onClick={toggleCodeTheme}
+                                        className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                    >
+                                        {codeTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                                        {codeTheme === 'dark' ? t('files.themeLight') : t('files.themeDark')}
+                                    </button>
                                 </div>
 
                                 {contentData.is_binary ? (
-                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
-                                        {t('files.binaryHint')}
+                                    <div className="m-6 rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
+                                        <p className="font-semibold text-slate-800">{t('files.binaryTitle')}</p>
+                                        <p className="mt-1">{t('files.binaryHint')}</p>
                                     </div>
                                 ) : (
-                                    <pre className="mono max-h-[70vh] overflow-auto rounded-xl border border-slate-300 bg-slate-950 p-4 text-[12px] leading-5 text-slate-100">
-                                        {contentData.content}
-                                    </pre>
+                                    <div className={`min-h-0 flex-1 overflow-auto ${codeSurfaceClass}`}>
+                                        {contentData.truncated ? (
+                                            <div className={`sticky top-0 z-10 border-b px-4 py-2 text-xs font-semibold backdrop-blur-sm ${truncatedBannerClass}`}>
+                                                {t('files.truncatedHint')}
+                                            </div>
+                                        ) : null}
+                                        <table className={`mono min-w-full border-separate border-spacing-0 text-[12px] leading-6 ${codeTheme === 'dark' ? 'text-slate-100' : 'text-slate-900'}`}>
+                                            <tbody>
+                                                {fileLines.map((line, index) => (
+                                                    <tr key={`${selectedPath}-${index + 1}`} className="align-top">
+                                                        <td className={`select-none border-r px-4 text-right ${lineNumberClass}`}>
+                                                            {index + 1}
+                                                        </td>
+                                                        <td className="w-full px-4">
+                                                            <pre className="whitespace-pre-wrap break-words">{line || ' '}</pre>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 )}
                             </div>
                         ) : (
-                            <p className="text-sm text-slate-500">{t('files.noContent')}</p>
+                            <div className="p-6 text-sm text-slate-500">{t('files.noContent')}</div>
                         )}
                     </CardContent>
                 </Card>

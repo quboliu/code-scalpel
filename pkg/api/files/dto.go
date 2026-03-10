@@ -15,10 +15,13 @@ type FileTreeResponse struct {
 }
 
 type FileContentResponse struct {
+	Name      string `json:"name"`
+	Extension string `json:"extension"`
 	Path      string `json:"path"`
 	Content   string `json:"content"`
 	Encoding  string `json:"encoding"` // utf-8 or base64
 	Size      int64  `json:"size"`
+	LineCount int    `json:"line_count"`
 	Truncated bool   `json:"truncated"`
 	IsBinary  bool   `json:"is_binary"`
 }

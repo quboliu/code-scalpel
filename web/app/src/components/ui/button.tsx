@@ -10,19 +10,25 @@ export interface ButtonProps
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ({ className, variant = 'primary', size = 'md', isLoading, children, disabled, ...props }, ref) => {
-        const baseStyles = 'inline-flex items-center justify-center rounded-xl font-semibold tracking-tight transition-all duration-200 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-55'
+        const baseStyles =
+            'inline-flex items-center justify-center rounded-full font-semibold tracking-[-0.01em] transition-all duration-200 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-55'
 
         const variants = {
-            primary: 'bg-primary-600 text-white shadow-sm hover:bg-primary-700 hover:-translate-y-0.5 focus-visible:shadow-[0_0_0_3px_rgba(0,127,134,0.22)]',
-            secondary: 'bg-slate-100 text-slate-800 hover:bg-slate-200 focus-visible:shadow-[0_0_0_3px_rgba(148,163,184,0.25)]',
-            outline: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:shadow-[0_0_0_3px_rgba(148,163,184,0.2)]',
-            ghost: 'text-slate-700 hover:bg-slate-100 focus-visible:shadow-[0_0_0_3px_rgba(148,163,184,0.2)]',
-            destructive: 'bg-red-600 text-white hover:bg-red-700 focus-visible:shadow-[0_0_0_3px_rgba(220,38,38,0.24)]',
+            primary:
+                'bg-slate-950 text-stone-50 shadow-[0_18px_34px_rgba(15,23,42,0.18)] hover:-translate-y-0.5 hover:bg-slate-800 focus-visible:shadow-[0_0_0_3px_rgba(15,23,42,0.18)]',
+            secondary:
+                'border border-[rgba(148,121,92,0.18)] bg-[var(--primary-soft)] text-[var(--primary-strong)] hover:-translate-y-0.5 hover:bg-[#ecd9bf] focus-visible:shadow-[0_0_0_3px_rgba(157,99,40,0.14)]',
+            outline:
+                'border border-[rgba(148,121,92,0.22)] bg-white/80 text-slate-700 hover:-translate-y-0.5 hover:bg-white focus-visible:shadow-[0_0_0_3px_rgba(157,99,40,0.14)]',
+            ghost:
+                'text-slate-700 hover:bg-white/70 focus-visible:shadow-[0_0_0_3px_rgba(157,99,40,0.14)]',
+            destructive:
+                'bg-red-700 text-white shadow-[0_12px_24px_rgba(185,28,28,0.2)] hover:-translate-y-0.5 hover:bg-red-800 focus-visible:shadow-[0_0_0_3px_rgba(220,38,38,0.24)]',
         }
 
         const sizes = {
-            sm: 'h-8 px-3 text-xs',
-            md: 'h-10 px-4 text-sm',
+            sm: 'h-9 px-3.5 text-xs',
+            md: 'h-11 px-5 text-sm',
             lg: 'h-12 px-6 text-sm',
         }
 
