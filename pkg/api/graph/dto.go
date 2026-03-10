@@ -13,6 +13,77 @@ type GraphResponse struct {
 	TotalEdges int          `json:"total_edges"`
 }
 
+// GraphInsightsResponse represents project-level graph insights.
+type GraphInsightsResponse struct {
+	Summary           GraphInsightsSummary `json:"summary"`
+	HotLibraries      []GraphHotspotItem   `json:"hot_libraries"`
+	HotPackages       []GraphHotspotItem   `json:"hot_packages"`
+	HotFiles          []GraphHotspotItem   `json:"hot_files"`
+	HotFunctions      []GraphHotspotItem   `json:"hot_functions"`
+	CrossPackageCalls []GraphCallPairItem `json:"cross_package_calls"`
+	EntryFunctions    []GraphHotspotItem  `json:"entry_functions"`
+	CyclicPackages    []GraphCycleItem    `json:"cyclic_packages"`
+}
+
+// GraphInsightsSummary stores coarse project-level counts.
+type GraphInsightsSummary struct {
+	Packages   int `json:"packages"`
+	Functions  int `json:"functions"`
+	Methods    int `json:"methods"`
+	Calls      int `json:"calls"`
+	References int `json:"references"`
+}
+
+// GraphHotspotItem is a ranked hotspot entry derived from graph data.
+type GraphHotspotItem struct {
+	ID            string `json:"id,omitempty"`
+	Name          string `json:"name"`
+	QualifiedName string `json:"qualified_name,omitempty"`
+	File          string `json:"file,omitempty"`
+	NodeType      string `json:"node_type,omitempty"`
+	EntityCount   int    `json:"entity_count"`
+	IncomingCalls int    `json:"incoming_calls"`
+	OutgoingCalls int    `json:"outgoing_calls"`
+	References    int    `json:"references"`
+	Score         int    `json:"score"`
+}
+
+// GraphCallPairItem represents a ranked cross-group call pair.
+type GraphCallPairItem struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+	Calls  int    `json:"calls"`
+	Score  int    `json:"score"`
+}
+
+// GraphCycleItem represents a bidirectional package dependency pair.
+type GraphCycleItem struct {
+	Left       string `json:"left"`
+	Right      string `json:"right"`
+	CallsLeft  int    `json:"calls_left"`
+	CallsRight int    `json:"calls_right"`
+	Score      int    `json:"score"`
+}
+
+// GraphInsightDrilldownResponse represents click-through insight detail.
+type GraphInsightDrilldownResponse struct {
+	Kind      string                `json:"kind"`
+	Title     string                `json:"title"`
+	Subtitle  string                `json:"subtitle,omitempty"`
+	Outgoing  []GraphDrilldownLink  `json:"outgoing"`
+	Incoming  []GraphDrilldownLink  `json:"incoming"`
+}
+
+// GraphDrilldownLink represents an incoming or outgoing related item.
+type GraphDrilldownLink struct {
+	ID            string `json:"id,omitempty"`
+	Name          string `json:"name"`
+	QualifiedName string `json:"qualified_name,omitempty"`
+	File          string `json:"file,omitempty"`
+	NodeType      string `json:"node_type,omitempty"`
+	Calls         int    `json:"calls"`
+}
+
 // ErrorResponse represents an error response.
 type ErrorResponse struct {
 	Error   string `json:"error"`

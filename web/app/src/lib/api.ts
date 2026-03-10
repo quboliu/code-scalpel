@@ -62,6 +62,70 @@ export interface GraphData {
     total_edges: number;
 }
 
+export interface GraphInsightsSummary {
+    packages: number;
+    functions: number;
+    methods: number;
+    calls: number;
+    references: number;
+}
+
+export interface GraphHotspotItem {
+    id?: string;
+    name: string;
+    qualified_name?: string;
+    file?: string;
+    node_type?: string;
+    entity_count: number;
+    incoming_calls: number;
+    outgoing_calls: number;
+    references: number;
+    score: number;
+}
+
+export interface GraphInsights {
+    summary: GraphInsightsSummary;
+    hot_libraries: GraphHotspotItem[];
+    hot_packages: GraphHotspotItem[];
+    hot_files: GraphHotspotItem[];
+    hot_functions: GraphHotspotItem[];
+    cross_package_calls: GraphCallPairItem[];
+    entry_functions: GraphHotspotItem[];
+    cyclic_packages: GraphCycleItem[];
+}
+
+export interface GraphCallPairItem {
+    source: string;
+    target: string;
+    calls: number;
+    score: number;
+}
+
+export interface GraphCycleItem {
+    left: string;
+    right: string;
+    calls_left: number;
+    calls_right: number;
+    score: number;
+}
+
+export interface GraphDrilldownLink {
+    id?: string;
+    name: string;
+    qualified_name?: string;
+    file?: string;
+    node_type?: string;
+    calls: number;
+}
+
+export interface GraphInsightDrilldown {
+    kind: string;
+    title: string;
+    subtitle?: string;
+    outgoing: GraphDrilldownLink[];
+    incoming: GraphDrilldownLink[];
+}
+
 export interface FileNode {
     name: string;
     path: string;
@@ -302,6 +366,16 @@ export const api = {
     graph: {
         get: (projectId: string, maxNodes = 500) =>
             fetchApi<GraphData>(`/projects/${projectId}/graph?max_nodes=${maxNodes}`),
+        insights: (projectId: string) =>
+            fetchApi<GraphInsights>(`/projects/${projectId}/graph/insights`),
+        drilldown: (projectId: string, params: { kind: string; id?: string; key?: string; target?: string }) => {
+            const search = new URLSearchParams();
+            search.set('kind', params.kind);
+            if (params.id) search.set('id', params.id);
+            if (params.key) search.set('key', params.key);
+            if (params.target) search.set('target', params.target);
+            return fetchApi<GraphInsightDrilldown>(`/projects/${projectId}/graph/insights/drilldown?${search.toString()}`);
+        },
     },
 
     files: {

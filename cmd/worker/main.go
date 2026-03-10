@@ -14,6 +14,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
+	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
@@ -112,6 +113,7 @@ func main() {
 		cfg.Worker.GraphWriteMaxConcurrency,
 		cfg.Worker.GraphWriteLockPollInterval,
 	)
+	insightsPrebuilder := graphapi.NewService(db, neo4j, cfg.Graph)
 
 	// Set build info metric
 	metrics.SetBuildInfo(version, fmt.Sprintf("worker-%s", lang))
@@ -133,17 +135,21 @@ func main() {
 
 	// Create and run worker
 	w := worker.New(worker.Config{
-		Queue:             taskQueue,
-		S3:                s3,
-		Neo4j:             neo4j,
-		Analyzer:          az,
-		SandboxConfig:     cfg.Sandbox,
-		Language:          lang,
-		GraphWriteLimiter: graphWriteLimiter,
-		PoolMinWorkers:    cfg.Worker.PoolMinWorkers,
-		PoolMaxWorkers:    cfg.Worker.PoolMaxWorkers,
-		PoolScaleInterval: cfg.Worker.PoolScaleInterval,
-		Logger:            logger,
+		Queue:                    taskQueue,
+		S3:                       s3,
+		Neo4j:                    neo4j,
+		Analyzer:                 az,
+		SandboxConfig:            cfg.Sandbox,
+		Language:                 lang,
+		GraphWriteLimiter:        graphWriteLimiter,
+		InsightsPrebuilder:       insightsPrebuilder,
+		InsightsBuildOnSuccess:   cfg.Graph.InsightsBuildOnSuccess,
+		InsightsBuildTimeout:     cfg.Graph.InsightsBuildTimeout,
+		InsightsBuildConcurrency: cfg.Graph.InsightsBuildConcurrency,
+		PoolMinWorkers:           cfg.Worker.PoolMinWorkers,
+		PoolMaxWorkers:           cfg.Worker.PoolMaxWorkers,
+		PoolScaleInterval:        cfg.Worker.PoolScaleInterval,
+		Logger:                   logger,
 	})
 
 	ctx := context.Background()

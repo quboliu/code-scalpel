@@ -206,6 +206,40 @@ var (
 		},
 		[]string{"language"},
 	)
+
+	// GraphInsightsBuildDuration measures graph insight snapshot build latency.
+	GraphInsightsBuildDuration = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "insights_build_duration_seconds",
+			Help:      "Graph insights snapshot build duration in seconds",
+			Buckets:   []float64{0.1, 0.5, 1, 2, 5, 10, 20, 30, 60},
+		},
+		[]string{"result"},
+	)
+
+	// GraphInsightsSnapshotRequests tracks where graph insights were served from.
+	GraphInsightsSnapshotRequests = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "insights_snapshot_requests_total",
+			Help:      "Graph insights requests by response source",
+		},
+		[]string{"source"},
+	)
+
+	// GraphInsightsPrebuildTotal tracks background prebuild outcomes.
+	GraphInsightsPrebuildTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "insights_prebuild_total",
+			Help:      "Graph insights background prebuild attempts by language and result",
+		},
+		[]string{"language", "result"},
+	)
 )
 
 // Storage Metrics

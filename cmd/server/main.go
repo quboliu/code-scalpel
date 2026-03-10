@@ -59,7 +59,7 @@ func main() {
 	}
 
 	// Auto-migrate database schema
-	if err := db.AutoMigrate(&models.User{}, &models.Project{}, &models.Job{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.Project{}, &models.Job{}, &models.GraphInsightSnapshot{}); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
 	}
@@ -105,6 +105,9 @@ func main() {
 	// Setup router
 	router := api.NewRouter(db, cfg, neo4jClient, s3Client)
 	engine := router.Setup()
+	appCtx, appCancel := context.WithCancel(context.Background())
+	defer appCancel()
+	router.StartBackgroundTasks(appCtx)
 
 	// Create HTTP server
 	server := &http.Server{
@@ -130,6 +133,7 @@ func main() {
 	<-quit
 
 	slog.Info("Shutting down server...")
+	appCancel()
 
 	// Graceful shutdown with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

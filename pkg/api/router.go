@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -28,6 +29,7 @@ type Router struct {
 	cfg         *config.Config
 	neo4jClient *neo4jClient.Client
 	s3Client    *s3Client.Client
+	graphSvc    *graph.Service
 }
 
 // NewRouter creates a new Router with all dependencies.
@@ -84,7 +86,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	projectService := project.NewService(r.db)
 	jobService := job.NewService(r.db)
 	observabilityService := observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
-	graphService := graph.NewService(r.db, r.neo4jClient)
+	graphService := graph.NewService(r.db, r.neo4jClient, r.cfg.Graph)
+	r.graphSvc = graphService
 	filesService := files.NewService(r.db, r.s3Client)
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 
@@ -106,6 +109,13 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	uploadHandler.RegisterRoutes(rg, authMiddleware)
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
+}
+
+// StartBackgroundTasks starts long-running API side background tasks.
+func (r *Router) StartBackgroundTasks(ctx context.Context) {
+	if r.graphSvc != nil {
+		r.graphSvc.StartBackgroundTasks(ctx)
+	}
 }
 
 // healthCheck returns the health status of the server.

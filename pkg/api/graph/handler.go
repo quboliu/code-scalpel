@@ -4,11 +4,13 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
 // Handler handles graph HTTP requests.
@@ -69,11 +71,86 @@ func (h *Handler) GetProjectGraph(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// GetProjectInsights handles retrieving graph-derived hotspot insights for a project.
+func (h *Handler) GetProjectInsights(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	resp, err := h.service.GetProjectInsights(c.Request.Context(), projectID, userID)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get graph insights"})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// GetInsightDrilldown handles retrieving incoming/outgoing drilldown for an insight item.
+func (h *Handler) GetInsightDrilldown(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	selector := neo4j.InsightSelector{
+		Kind:   strings.TrimSpace(c.Query("kind")),
+		ID:     strings.TrimSpace(c.Query("id")),
+		Key:    strings.TrimSpace(c.Query("key")),
+		Target: strings.TrimSpace(c.Query("target")),
+	}
+	if selector.Kind == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Missing drilldown kind"})
+		return
+	}
+
+	resp, err := h.service.GetInsightDrilldown(c.Request.Context(), projectID, userID, selector)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get graph insight drilldown"})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 // RegisterRoutes registers graph routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	projects := rg.Group("/projects")
 	projects.Use(authMiddleware)
 	{
+		projects.GET("/:id/graph/insights/drilldown", h.GetInsightDrilldown)
+		projects.GET("/:id/graph/insights", h.GetProjectInsights)
 		projects.GET("/:id/graph", h.GetProjectGraph)
 	}
 }
