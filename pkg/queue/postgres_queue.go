@@ -164,6 +164,21 @@ func (q *Queue) RecoverStaleJobs(ctx context.Context) (int, error) {
 	return int(result.RowsAffected), nil
 }
 
+// PendingCount returns the number of pending jobs for a language that are
+// still eligible for processing.
+func (q *Queue) PendingCount(ctx context.Context, language string) (int, error) {
+	var count int64
+	result := q.db.WithContext(ctx).Model(&models.Job{}).
+		Where("status = ?", models.JobStatusPending).
+		Where("language = ?", language).
+		Where("attempts < ?", MaxAttempts).
+		Count(&count)
+	if result.Error != nil {
+		return 0, fmt.Errorf("failed to count pending jobs: %w", result.Error)
+	}
+	return int(count), nil
+}
+
 // MarkFailed marks a job as failed after all retries are exhausted.
 func (q *Queue) MarkFailed(ctx context.Context, jobID string, errorMsg string) error {
 	return q.UpdateStatus(ctx, jobID, models.JobStatusFailed, errorMsg)

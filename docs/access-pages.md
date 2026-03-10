@@ -42,6 +42,7 @@
 | 注册页 | `http://localhost:3000/register` | 否 | 无 | 新建普通账号 |
 | 项目列表 | `http://localhost:3000/projects` | 是 | `admin@codescalpel.local / Admin123456!` | 查看、筛选和进入项目 |
 | 新建项目 | `http://localhost:3000/projects/new` | 是 | `admin@codescalpel.local / Admin123456!` | 创建新的分析项目 |
+| 可观测中心 | `http://localhost:3000/observability` | 是 | `admin@codescalpel.local / Admin123456!` | 聚合服务健康、任务分布、最近任务、疑似卡住任务和运维入口 |
 | 项目详情 | `http://localhost:3000/projects/:id` | 是 | `admin@codescalpel.local / Admin123456!` | 查看项目概览、任务统计和入口操作 |
 | 上传源码 | `http://localhost:3000/projects/:id/upload` | 是 | `admin@codescalpel.local / Admin123456!` | 上传 ZIP 源码包 |
 | 知识图谱 | `http://localhost:3000/projects/:id/graph` | 是 | `admin@codescalpel.local / Admin123456!` | 浏览分析生成的图谱数据 |
@@ -69,6 +70,12 @@
 | 健康检查 | `http://localhost:8080/health` | 否 | 无 | 进程健康状态 |
 | 就绪检查 | `http://localhost:8080/ready` | 否 | 无 | 检查 PostgreSQL 和 Neo4j 可用性 |
 | Metrics | `http://localhost:8080/metrics` | 否 | 无 | Prometheus 抓取指标 |
+| Go Worker Metrics | `http://localhost:9091/metrics` | 否 | 无 | Go worker Prometheus 指标 |
+| Go Worker Ready | `http://localhost:9091/ready` | 否 | 无 | Go worker 就绪检查 |
+| Java Worker Metrics | `http://localhost:9092/metrics` | 否 | 无 | Java worker Prometheus 指标 |
+| Java Worker Ready | `http://localhost:9092/ready` | 否 | 无 | Java worker 就绪检查 |
+| Rust Worker Metrics | `http://localhost:9093/metrics` | 否 | 无 | Rust worker Prometheus 指标 |
+| Rust Worker Ready | `http://localhost:9093/ready` | 否 | 无 | Rust worker 就绪检查 |
 
 ## 四、快速验证
 

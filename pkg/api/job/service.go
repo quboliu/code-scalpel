@@ -10,10 +10,27 @@ import (
 )
 
 var (
-	ErrJobNotFound     = errors.New("job not found")
-	ErrProjectNotFound = errors.New("project not found")
-	ErrNotAuthorized   = errors.New("not authorized to access this job")
+	ErrJobNotFound       = errors.New("job not found")
+	ErrProjectNotFound   = errors.New("project not found")
+	ErrNotAuthorized     = errors.New("not authorized to access this job")
+	ErrActiveJobConflict = errors.New("active job already exists for this project and language")
 )
+
+// ActiveJobConflictError is returned when a project already has an active job
+// for the requested language.
+type ActiveJobConflictError struct {
+	ExistingJob models.Job
+}
+
+// Error returns the conflict error string.
+func (e *ActiveJobConflictError) Error() string {
+	return ErrActiveJobConflict.Error()
+}
+
+// Unwrap exposes the sentinel conflict error for errors.Is checks.
+func (e *ActiveJobConflictError) Unwrap() error {
+	return ErrActiveJobConflict
+}
 
 // Service handles job business logic.
 type Service struct {
@@ -39,6 +56,21 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 	// Only owner can create jobs
 	if project.OwnerID != userID {
 		return nil, ErrNotAuthorized
+	}
+
+	var existingJob models.Job
+	err := s.db.
+		Where("project_id = ? AND language = ? AND status IN ?", projectID, req.Language, []models.JobStatus{
+			models.JobStatusPending,
+			models.JobStatusProcessing,
+		}).
+		Order("created_at DESC").
+		First(&existingJob).Error
+	if err == nil {
+		return nil, &ActiveJobConflictError{ExistingJob: existingJob}
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
 	}
 
 	job := models.Job{

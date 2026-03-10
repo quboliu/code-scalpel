@@ -21,17 +21,24 @@ var (
 
 // Service handles file upload business logic.
 type Service struct {
-	db       *gorm.DB
-	s3Client *s3.Client
-	cfg      config.MinIOConfig
+	db          *gorm.DB
+	s3Client    *s3.Client
+	cfg         config.MinIOConfig
+	invalidator ProjectCacheInvalidator
+}
+
+// ProjectCacheInvalidator invalidates project-level caches after upload changes.
+type ProjectCacheInvalidator interface {
+	InvalidateProject(projectID uuid.UUID)
 }
 
 // NewService creates a new upload service.
-func NewService(db *gorm.DB, s3Client *s3.Client, cfg config.MinIOConfig) *Service {
+func NewService(db *gorm.DB, s3Client *s3.Client, cfg config.MinIOConfig, invalidator ProjectCacheInvalidator) *Service {
 	return &Service{
-		db:       db,
-		s3Client: s3Client,
-		cfg:      cfg,
+		db:          db,
+		s3Client:    s3Client,
+		cfg:         cfg,
+		invalidator: invalidator,
 	}
 }
 
@@ -91,6 +98,10 @@ func (s *Service) ConfirmUpload(ctx context.Context, projectID, userID uuid.UUID
 
 	if !exists {
 		return nil, ErrObjectNotFound
+	}
+
+	if s.invalidator != nil {
+		s.invalidator.InvalidateProject(projectID)
 	}
 
 	return &UploadCompleteResponse{

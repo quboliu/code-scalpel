@@ -33,6 +33,7 @@ func NewHandler(service *Service) *Handler {
 // @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse
 // @Failure 403 {object} ErrorResponse
+// @Failure 409 {object} ActiveJobConflictResponse
 // @Failure 404 {object} ErrorResponse
 // @Router /api/v1/projects/{id}/analyze [post]
 func (h *Handler) Create(c *gin.Context) {
@@ -65,6 +66,14 @@ func (h *Handler) Create(c *gin.Context) {
 		}
 		if errors.Is(err, ErrNotAuthorized) {
 			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		var conflictErr *ActiveJobConflictError
+		if errors.As(err, &conflictErr) {
+			c.JSON(http.StatusConflict, ActiveJobConflictResponse{
+				Error:       "Active analysis job already exists for this project and language",
+				ExistingJob: ToResponse(&conflictErr.ExistingJob),
+			})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to create job"})

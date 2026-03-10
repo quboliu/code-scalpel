@@ -84,6 +84,11 @@ func (c *Client) EnsureBucket(ctx context.Context) error {
 	return nil
 }
 
+// BucketExists returns whether the configured bucket exists.
+func (c *Client) BucketExists(ctx context.Context) (bool, error) {
+	return c.client.BucketExists(ctx, c.bucket)
+}
+
 // GetPresignedUploadURL generates a presigned URL for uploading an object.
 func (c *Client) GetPresignedUploadURL(ctx context.Context, objectKey string) (string, error) {
 	presignedURL, err := c.presignClient.PresignedPutObject(ctx, c.bucket, objectKey, c.presignedExpiry)

@@ -30,6 +30,13 @@ type JobListResponse struct {
 	Total int64         `json:"total"`
 }
 
+// ActiveJobConflictResponse represents a conflict response when an active job
+// already exists for the same project and language.
+type ActiveJobConflictResponse struct {
+	Error       string      `json:"error"`
+	ExistingJob JobResponse `json:"existing_job"`
+}
+
 // ToResponse converts a Job model to a JobResponse.
 func ToResponse(j *models.Job) JobResponse {
 	resp := JobResponse{
