@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { Activity, AlertTriangle, ArrowUpRight, Database, Gauge, HardDriveDownload, LineChart, TimerReset, Cpu } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowUpRight, Cpu, Database, Gauge, HardDriveDownload, LineChart, TimerReset } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -68,57 +68,57 @@ export default function ObservabilityPage() {
     ]
 
     return (
-        <div className="flex flex-1 flex-col">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <p className="app-kicker">{t('observability.kicker')}</p>
-                    <h1 className="app-title mt-1">{t('observability.title')}</h1>
-                    <p className="app-subtitle mt-1">{t('observability.subtitle')}</p>
+        <div className="app-page">
+            <section className="app-hero-panel p-6 sm:p-7">
+                <div className="app-page-header">
+                    <div>
+                        <p className="app-kicker">{t('observability.kicker')}</p>
+                        <h1 className="app-title mt-2">{t('observability.title')}</h1>
+                        <p className="app-subtitle mt-2 max-w-3xl">{t('observability.subtitle')}</p>
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-slate-500">
+                        <span>{t('observability.lastUpdated', { date: formatDate(data.generated_at, locale) })}</span>
+                        <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching}>
+                            {t('observability.refresh')}
+                        </Button>
+                    </div>
                 </div>
-                <div className="flex items-center gap-2 text-sm text-slate-500">
-                    <span>{t('observability.lastUpdated', { date: formatDate(data.generated_at, locale) })}</span>
-                    <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching}>
-                        {t('observability.refresh')}
-                    </Button>
-                </div>
-            </div>
 
-            <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {summaryCards.map((item) => (
-                    <Card key={item.label} className="border-slate-200">
-                        <CardContent className="p-4">
+                <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    {summaryCards.map((item) => (
+                        <div key={item.label} className="app-stat-tile">
                             <div className="flex items-center justify-between gap-3">
                                 <div>
-                                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{item.label}</p>
-                                    <p className="mt-2 text-2xl font-extrabold text-slate-900">{item.value}</p>
+                                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{item.label}</p>
+                                    <p className="mt-3 text-3xl font-extrabold tracking-[-0.05em] text-slate-900">{item.value}</p>
                                 </div>
-                                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-primary-100 text-primary-700">
+                                <span className="inline-flex h-11 w-11 items-center justify-center rounded-[18px] bg-[var(--primary-soft)] text-[var(--primary-strong)]">
                                     <item.icon className="h-5 w-5" />
                                 </span>
                             </div>
-                        </CardContent>
-                    </Card>
-                ))}
+                        </div>
+                    ))}
+                </div>
             </section>
 
             <section className="mt-4 grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
-                <Card className="border-slate-200">
+                <Card>
                     <CardHeader className="pb-3">
                         <CardTitle>{t('observability.serviceHealth')}</CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-3 sm:grid-cols-2">
                         {data.services.map((service) => (
-                            <div key={service.key} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                            <div key={service.key} className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/74 p-4">
                                 <div className="flex items-center justify-between gap-2">
                                     <p className="text-sm font-bold text-slate-900">{service.name}</p>
-                                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${serviceTone(service.status)}`}>
+                                    <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${serviceTone(service.status)}`}>
                                         {service.status}
                                     </span>
                                 </div>
-                                <p className="mt-2 text-sm text-slate-600">{service.detail || t('common.notAvailable')}</p>
+                                <p className="mt-3 text-sm leading-6 text-slate-600">{service.detail || t('common.notAvailable')}</p>
                                 {service.url && (
                                     <a
-                                        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:text-primary-800"
+                                        className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:text-primary-800"
                                         href={service.url}
                                         target="_blank"
                                         rel="noreferrer"
@@ -132,7 +132,7 @@ export default function ObservabilityPage() {
                     </CardContent>
                 </Card>
 
-                <Card className="border-slate-200">
+                <Card>
                     <CardHeader className="pb-3">
                         <CardTitle>{t('observability.quickLinks')}</CardTitle>
                     </CardHeader>
@@ -143,12 +143,12 @@ export default function ObservabilityPage() {
                                 href={link.url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="rounded-2xl border border-slate-200 bg-slate-50 p-4 transition hover:border-primary-300 hover:bg-primary-50"
+                                className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-[rgba(243,229,211,0.28)] p-4 transition hover:border-[rgba(157,99,40,0.26)] hover:bg-[rgba(243,229,211,0.42)]"
                             >
                                 <div className="flex items-start justify-between gap-3">
                                     <div>
                                         <p className="text-sm font-bold text-slate-900">{link.label}</p>
-                                        <p className="mt-1 text-sm text-slate-600">{link.description}</p>
+                                        <p className="mt-2 text-sm leading-6 text-slate-600">{link.description}</p>
                                     </div>
                                     <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-400" />
                                 </div>
@@ -159,27 +159,27 @@ export default function ObservabilityPage() {
             </section>
 
             <section className="mt-4 grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
-                <Card className="border-slate-200">
+                <Card>
                     <CardHeader className="pb-3">
                         <CardTitle>{t('observability.metrics')}</CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-3 sm:grid-cols-2">
                         {data.metrics.map((metric) => (
-                            <div key={metric.key} className="rounded-2xl border border-slate-200 bg-white p-4">
+                            <div key={metric.key} className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/74 p-4">
                                 <div className="flex items-start justify-between gap-2">
                                     <div>
-                                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{metric.label}</p>
-                                        <p className="mt-2 text-2xl font-extrabold text-slate-900">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{metric.label}</p>
+                                        <p className="mt-3 text-3xl font-extrabold tracking-[-0.05em] text-slate-900">
                                             {metric.available ? metric.value.toFixed(metric.unit === 's' || metric.unit === 'req/s' ? 2 : 0) : '--'}
                                         </p>
                                         <p className="mt-1 text-xs text-slate-500">{metric.unit}</p>
                                     </div>
-                                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${metric.available ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                                    <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${metric.available ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                                         {metric.available ? t('observability.available') : t('observability.unavailable')}
                                     </span>
                                 </div>
                                 {metric.query && (
-                                    <p className="mt-3 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[11px] text-slate-500">
+                                    <p className="mt-4 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[11px] text-slate-500">
                                         {metric.query}
                                     </p>
                                 )}
@@ -188,28 +188,28 @@ export default function ObservabilityPage() {
                     </CardContent>
                 </Card>
 
-                <Card className="border-slate-200">
+                <Card>
                     <CardHeader className="pb-3">
                         <CardTitle>{t('observability.distribution')}</CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-4">
                         <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.byStatus')}</p>
+                            <p className="app-kicker">{t('observability.byStatus')}</p>
                             <div className="mt-3 grid gap-2">
                                 {data.jobs.by_status.map((item) => (
-                                    <div key={item.key} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(item.key)}`}>{item.key}</span>
+                                    <div key={item.key} className="flex items-center justify-between rounded-[18px] bg-[rgba(243,229,211,0.24)] px-3 py-3 text-sm">
+                                        <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${getStatusColor(item.key)}`}>{item.key}</span>
                                         <span className="font-bold text-slate-900">{item.count}</span>
                                     </div>
                                 ))}
                             </div>
                         </div>
                         <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.byLanguage')}</p>
+                            <p className="app-kicker">{t('observability.byLanguage')}</p>
                             <div className="mt-3 grid gap-2">
                                 {data.jobs.by_language.map((item) => (
-                                    <div key={item.key} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                                        <span className="rounded-full bg-primary-100 px-2.5 py-1 text-xs font-semibold uppercase text-primary-800">{item.key}</span>
+                                    <div key={item.key} className="flex items-center justify-between rounded-[18px] bg-[rgba(243,229,211,0.24)] px-3 py-3 text-sm">
+                                        <span className="rounded-full bg-primary-100 px-3 py-1.5 text-xs font-semibold uppercase text-primary-800">{item.key}</span>
                                         <span className="font-bold text-slate-900">{item.count}</span>
                                     </div>
                                 ))}
@@ -220,40 +220,40 @@ export default function ObservabilityPage() {
             </section>
 
             <section className="mt-4">
-                <Card className="border-slate-200">
+                <Card>
                     <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2">
-                            <Cpu className="h-4 w-4 text-primary-700" />
+                            <Cpu className="h-4 w-4 text-[var(--primary)]" />
                             {t('observability.workerPools')}
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-3 lg:grid-cols-3">
                         {data.worker_pools.map((pool) => (
-                            <div key={pool.language} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                            <div key={pool.language} className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/74 p-4">
                                 <div className="flex items-center justify-between gap-3">
-                                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold uppercase ${languageTone(pool.language)}`}>
+                                    <span className={`rounded-full px-3 py-1.5 text-xs font-semibold uppercase ${languageTone(pool.language)}`}>
                                         {pool.language}
                                     </span>
-                                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${pool.available ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                                    <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${pool.available ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                                         {pool.available ? t('observability.available') : t('observability.unavailable')}
                                     </span>
                                 </div>
                                 <div className="mt-4 grid grid-cols-2 gap-3">
-                                    <div className="rounded-xl bg-white p-3">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.workerPool.size')}</p>
-                                        <p className="mt-1 text-2xl font-extrabold text-slate-900">{pool.available ? pool.pool_size.toFixed(0) : '--'}</p>
+                                    <div className="rounded-[18px] bg-[rgba(243,229,211,0.26)] p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{t('observability.workerPool.size')}</p>
+                                        <p className="mt-2 text-2xl font-extrabold tracking-[-0.04em] text-slate-900">{pool.available ? pool.pool_size.toFixed(0) : '--'}</p>
                                     </div>
-                                    <div className="rounded-xl bg-white p-3">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.workerPool.busy')}</p>
-                                        <p className="mt-1 text-2xl font-extrabold text-slate-900">{pool.available ? pool.busy.toFixed(0) : '--'}</p>
+                                    <div className="rounded-[18px] bg-[rgba(243,229,211,0.26)] p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{t('observability.workerPool.busy')}</p>
+                                        <p className="mt-2 text-2xl font-extrabold tracking-[-0.04em] text-slate-900">{pool.available ? pool.busy.toFixed(0) : '--'}</p>
                                     </div>
-                                    <div className="rounded-xl bg-white p-3">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.workerPool.target')}</p>
-                                        <p className="mt-1 text-2xl font-extrabold text-slate-900">{pool.available ? pool.target.toFixed(0) : '--'}</p>
+                                    <div className="rounded-[18px] bg-[rgba(243,229,211,0.26)] p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{t('observability.workerPool.target')}</p>
+                                        <p className="mt-2 text-2xl font-extrabold tracking-[-0.04em] text-slate-900">{pool.available ? pool.target.toFixed(0) : '--'}</p>
                                     </div>
-                                    <div className="rounded-xl bg-white p-3">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('observability.workerPool.queueDepth')}</p>
-                                        <p className="mt-1 text-2xl font-extrabold text-slate-900">{pool.available ? pool.queue_depth.toFixed(0) : '--'}</p>
+                                    <div className="rounded-[18px] bg-[rgba(243,229,211,0.26)] p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{t('observability.workerPool.queueDepth')}</p>
+                                        <p className="mt-2 text-2xl font-extrabold tracking-[-0.04em] text-slate-900">{pool.available ? pool.queue_depth.toFixed(0) : '--'}</p>
                                     </div>
                                 </div>
                             </div>
@@ -263,7 +263,7 @@ export default function ObservabilityPage() {
             </section>
 
             <section className="mt-4 grid gap-4 xl:grid-cols-2">
-                <Card className="border-slate-200">
+                <Card>
                     <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2">
                             <AlertTriangle className="h-4 w-4 text-amber-600" />
@@ -272,24 +272,24 @@ export default function ObservabilityPage() {
                     </CardHeader>
                     <CardContent className="grid gap-3">
                         {data.jobs.stalled.length === 0 ? (
-                            <div className="rounded-2xl border border-dashed border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700">
+                            <div className="rounded-[24px] border border-dashed border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700">
                                 {t('observability.noStalled')}
                             </div>
                         ) : (
                             data.jobs.stalled.map((job) => (
                                 <Link key={job.id} href={`/projects/${job.project_id}`}>
-                                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 transition hover:border-amber-300">
+                                    <div className="rounded-[24px] border border-amber-200 bg-amber-50 p-4 transition hover:border-amber-300">
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="min-w-0">
                                                 <p className="truncate text-sm font-bold text-slate-900">{job.project_name || job.project_id}</p>
                                                 <p className="mt-1 font-mono text-xs text-slate-500">{job.id}</p>
                                             </div>
-                                            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(job.status)}`}>{job.status}</span>
+                                            <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${getStatusColor(job.status)}`}>{job.status}</span>
                                         </div>
                                         <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-slate-600">
-                                            <span className="rounded-full bg-white px-2.5 py-1">{job.language}</span>
-                                            <span className="rounded-full bg-white px-2.5 py-1">{t('observability.progress')}: {job.progress}%</span>
-                                            <span className="rounded-full bg-white px-2.5 py-1">{t('observability.attempts')}: {job.attempts}</span>
+                                            <span className="rounded-full bg-white px-3 py-1.5">{job.language}</span>
+                                            <span className="rounded-full bg-white px-3 py-1.5">{t('observability.progress')}: {job.progress}%</span>
+                                            <span className="rounded-full bg-white px-3 py-1.5">{t('observability.attempts')}: {job.attempts}</span>
                                         </div>
                                         {job.error_message && <p className="mt-3 text-sm text-amber-800">{job.error_message}</p>}
                                     </div>
@@ -299,27 +299,27 @@ export default function ObservabilityPage() {
                     </CardContent>
                 </Card>
 
-                <Card className="border-slate-200">
+                <Card>
                     <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2">
-                            <LineChart className="h-4 w-4 text-primary-700" />
+                            <LineChart className="h-4 w-4 text-[var(--primary)]" />
                             {t('observability.recentJobs')}
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-3">
                         {data.jobs.recent.map((job) => (
                             <Link key={job.id} href={`/projects/${job.project_id}`}>
-                                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 transition hover:border-primary-300">
+                                <div className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/74 p-4 transition hover:border-[rgba(157,99,40,0.26)]">
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="min-w-0">
                                             <p className="truncate text-sm font-bold text-slate-900">{job.project_name || job.project_id}</p>
                                             <p className="mt-1 font-mono text-xs text-slate-500">{job.id}</p>
                                         </div>
-                                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(job.status)}`}>{job.status}</span>
+                                        <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${getStatusColor(job.status)}`}>{job.status}</span>
                                     </div>
                                     <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-slate-600">
-                                        <span className="rounded-full bg-white px-2.5 py-1">{job.language}</span>
-                                        <span className="rounded-full bg-white px-2.5 py-1">{t('observability.progress')}: {job.progress}%</span>
+                                        <span className="rounded-full bg-[rgba(243,229,211,0.32)] px-3 py-1.5">{job.language}</span>
+                                        <span className="rounded-full bg-[rgba(243,229,211,0.32)] px-3 py-1.5">{t('observability.progress')}: {job.progress}%</span>
                                     </div>
                                     <p className="mt-3 text-xs text-slate-500">
                                         {t('observability.createdAt', { date: formatDate(job.created_at, locale) })}
@@ -331,12 +331,12 @@ export default function ObservabilityPage() {
                 </Card>
             </section>
 
-            <section className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <section className="mt-4 rounded-[28px] border border-[rgba(148,121,92,0.18)] bg-[rgba(243,229,211,0.28)] p-4">
                 <div className="flex items-start gap-3">
                     <HardDriveDownload className="mt-0.5 h-4 w-4 text-slate-500" />
                     <div className="text-sm text-slate-600">
                         <p className="font-semibold text-slate-800">{t('observability.noteTitle')}</p>
-                        <p className="mt-1">{t('observability.noteBody')}</p>
+                        <p className="mt-1 leading-7">{t('observability.noteBody')}</p>
                     </div>
                 </div>
             </section>

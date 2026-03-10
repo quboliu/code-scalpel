@@ -16,6 +16,13 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 )
 
+// ObjectInfo is the subset of object metadata needed by application logic.
+type ObjectInfo struct {
+	ETag         string
+	Size         int64
+	LastModified time.Time
+}
+
 // Client wraps the MinIO client with application-specific methods.
 type Client struct {
 	client          *minio.Client
@@ -150,6 +157,20 @@ func (c *Client) ObjectExists(ctx context.Context, objectKey string) (bool, erro
 		return false, err
 	}
 	return true, nil
+}
+
+// StatObject returns normalized object metadata for the given key.
+func (c *Client) StatObject(ctx context.Context, objectKey string) (*ObjectInfo, error) {
+	info, err := c.client.StatObject(ctx, c.bucket, objectKey, minio.StatObjectOptions{})
+	if err != nil {
+		return nil, err
+	}
+
+	return &ObjectInfo{
+		ETag:         strings.Trim(info.ETag, `"`),
+		Size:         info.Size,
+		LastModified: info.LastModified.UTC(),
+	}, nil
 }
 
 // Upload uploads data to S3.

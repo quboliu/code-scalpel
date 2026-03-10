@@ -5,3 +5,4 @@ test_output*
 sample_project/
 callgraph_by_package/
 callgraph_split/
+.tmp/

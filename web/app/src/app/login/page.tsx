@@ -40,30 +40,38 @@ export default function LoginPage() {
     }
 
     return (
-        <main className="mx-auto grid min-h-screen w-full max-w-7xl grid-cols-1 gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:px-10 lg:py-12">
-            <section className="app-shell hidden p-8 lg:block">
-                <div className="flex items-center justify-between gap-3">
-                    <p className="app-kicker">{t('login.heroKicker')}</p>
-                    <LanguageToggle />
+        <main className="mx-auto grid min-h-screen w-full max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[1.08fr_0.92fr] lg:px-10 lg:py-8">
+            <section className="app-hero-panel hidden p-8 lg:flex lg:flex-col lg:justify-between">
+                <div>
+                    <div className="flex items-center justify-between gap-3">
+                        <p className="app-kicker">{t('login.heroKicker')}</p>
+                        <LanguageToggle />
+                    </div>
+                    <h1 className="mt-5 max-w-2xl text-5xl font-extrabold tracking-[-0.06em] text-slate-950">{t('login.heroTitle')}</h1>
+                    <p className="mt-4 max-w-xl text-base leading-8 text-slate-600">{t('login.heroDescription')}</p>
                 </div>
-                <h1 className="mt-2 text-4xl font-extrabold tracking-tight text-slate-900">{t('login.heroTitle')}</h1>
-                <p className="mt-3 max-w-xl text-base leading-7 text-slate-600">{t('login.heroDescription')}</p>
-                <div className="mt-8 grid gap-3">
+
+                <div className="space-y-3">
                     {list('login.heroPoints').map((item) => (
-                        <div key={item} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-                            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary-700" />
-                            {item}
+                        <div key={item} className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/76 px-4 py-4 text-sm text-slate-700">
+                            <div className="flex items-start gap-3">
+                                <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary-strong)]">
+                                    <ShieldCheck className="h-4 w-4" />
+                                </span>
+                                <span className="leading-7">{item}</span>
+                            </div>
                         </div>
                     ))}
                 </div>
             </section>
 
             <section className="flex items-center">
-                <Card className="w-full border-slate-300 shadow-[0_16px_35px_rgba(16,42,57,0.12)]">
+                <Card className="w-full">
                     <CardHeader>
                         <div className="flex items-start justify-between gap-3">
                             <div>
-                                <CardTitle className="text-2xl">{t('login.title')}</CardTitle>
+                                <p className="app-kicker">{t('login.heroKicker')}</p>
+                                <CardTitle className="mt-2 text-[2rem]">{t('login.title')}</CardTitle>
                                 <CardDescription>{t('login.description')}</CardDescription>
                             </div>
                             <div className="lg:hidden">
@@ -78,7 +86,7 @@ export default function LoginPage() {
                                     {error}
                                 </div>
                             )}
-                            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                            <div className="rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                                 {t('login.prefillHint')}
                             </div>
                             <Input
@@ -111,7 +119,7 @@ export default function LoginPage() {
                                     {t('login.createAccount')}
                                 </Link>
                             </p>
-                            <Link href="/" className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 hover:text-slate-700">
+                            <Link href="/" className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 hover:text-slate-700">
                                 <Mail className="h-3.5 w-3.5" />
                                 {t('login.backToOverview')}
                             </Link>

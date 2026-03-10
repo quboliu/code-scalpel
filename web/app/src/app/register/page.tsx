@@ -49,22 +49,47 @@ export default function RegisterPage() {
     }
 
     return (
-        <main className="mx-auto grid min-h-screen w-full max-w-5xl items-center px-4 py-8 sm:px-6 lg:px-10">
-            <Card className="mx-auto w-full max-w-2xl border-slate-300 shadow-[0_16px_35px_rgba(16,42,57,0.12)]">
+        <main className="mx-auto grid min-h-screen w-full max-w-6xl items-center gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:px-10 lg:py-8">
+            <section className="app-hero-panel hidden h-full min-h-[640px] p-8 lg:flex lg:flex-col lg:justify-between">
+                <div>
+                    <div className="flex items-center justify-between gap-3">
+                        <p className="app-kicker">{t('register.kicker')}</p>
+                        <LanguageToggle />
+                    </div>
+                    <h1 className="mt-5 text-5xl font-extrabold tracking-[-0.06em] text-slate-950">{t('register.title')}</h1>
+                    <p className="mt-4 max-w-xl text-base leading-8 text-slate-600">{t('register.description')}</p>
+                </div>
+                <div className="space-y-3">
+                    <div className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/78 p-5">
+                        <p className="text-sm font-semibold text-slate-900">{t('register.jwtSession')}</p>
+                        <p className="mt-2 text-sm leading-7 text-slate-600">{t('login.heroDescription')}</p>
+                    </div>
+                    <div className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-[rgba(243,229,211,0.34)] p-5">
+                        <p className="text-sm font-semibold text-slate-900">{t('register.haveAccount')}</p>
+                        <Link href="/login" className="mt-3 inline-flex items-center rounded-full bg-slate-950 px-4 py-2 text-sm font-semibold text-white">
+                            {t('register.signIn')}
+                        </Link>
+                    </div>
+                </div>
+            </section>
+
+            <Card className="mx-auto w-full max-w-3xl">
                 <CardHeader>
                     <div className="flex items-start justify-between gap-3">
                         <div>
                             <p className="app-kicker">{t('register.kicker')}</p>
-                            <CardTitle className="text-2xl">{t('register.title')}</CardTitle>
+                            <CardTitle className="mt-2 text-[2rem]">{t('register.title')}</CardTitle>
                             <CardDescription>{t('register.description')}</CardDescription>
                         </div>
-                        <LanguageToggle />
+                        <div className="lg:hidden">
+                            <LanguageToggle />
+                        </div>
                     </div>
                 </CardHeader>
                 <form onSubmit={handleSubmit}>
                     <CardContent className="grid gap-4 sm:grid-cols-2">
                         {error && (
-                            <div className="sm:col-span-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                            <div className="sm:col-span-2 rounded-[20px] border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
                                 {error}
                             </div>
                         )}
@@ -122,7 +147,7 @@ export default function RegisterPage() {
                                 {t('register.signIn')}
                             </Link>
                         </div>
-                        <div className="inline-flex items-center gap-1 text-xs uppercase tracking-[0.09em] text-slate-500">
+                        <div className="inline-flex items-center gap-1 text-xs uppercase tracking-[0.12em] text-slate-500">
                             <KeyRound className="h-3.5 w-3.5" />
                             {t('register.jwtSession')}
                         </div>

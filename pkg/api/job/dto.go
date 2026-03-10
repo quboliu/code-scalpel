@@ -6,6 +6,7 @@ import "github.com/quboliu/code-scalpel/backend/internal/models"
 // CreateJobRequest represents a request to create an analysis job.
 type CreateJobRequest struct {
 	Language string `json:"language" binding:"required,oneof=go java python c cpp rust"`
+	Force    bool   `json:"force"`
 }
 
 // JobResponse represents a job in API responses.
@@ -35,6 +36,16 @@ type JobListResponse struct {
 type ActiveJobConflictResponse struct {
 	Error       string      `json:"error"`
 	ExistingJob JobResponse `json:"existing_job"`
+}
+
+// SourceUnchangedConflictResponse represents a conflict response when the
+// uploaded source archive matches the last successful analysis input.
+type SourceUnchangedConflictResponse struct {
+	Error           string       `json:"error"`
+	ErrorCode       string       `json:"error_code"`
+	Message         string       `json:"message"`
+	CurrentSourceID string       `json:"current_source_id"`
+	LastSuccessful  *JobResponse `json:"last_successful_job,omitempty"`
 }
 
 // ToResponse converts a Job model to a JobResponse.

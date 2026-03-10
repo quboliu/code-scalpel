@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -130,10 +131,13 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 	}
 
 	response := FileContentResponse{
+		Name:      filepath.Base(cleanPath),
+		Extension: strings.ToLower(path.Ext(cleanPath)),
 		Path:      cleanPath,
 		Content:   content,
 		Encoding:  encoding,
 		Size:      entry.Size,
+		LineCount: countLines(content, isBinary),
 		Truncated: truncated,
 		IsBinary:  isBinary,
 	}
@@ -554,4 +558,11 @@ func isBinaryContent(data []byte) bool {
 		}
 	}
 	return false
+}
+
+func countLines(content string, isBinary bool) int {
+	if isBinary || content == "" {
+		return 0
+	}
+	return strings.Count(content, "\n") + 1
 }
