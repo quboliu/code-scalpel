@@ -8,8 +8,10 @@ import { api, type Project } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatDate } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 
 export default function ProjectsPage() {
+    const { t, locale } = useI18n()
     const [query, setQuery] = useState('')
 
     const { data, isLoading, error } = useQuery({
@@ -53,9 +55,9 @@ export default function ProjectsPage() {
 
     if (error) {
         return (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700">
-                Failed to load projects.
-            </div>
+                <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700">
+                    {t('projects.failedToLoad')}
+                </div>
         )
     }
 
@@ -63,24 +65,24 @@ export default function ProjectsPage() {
         <div className="flex flex-1 flex-col">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <p className="app-kicker">Project Control Plane</p>
-                    <h1 className="app-title mt-1">Projects</h1>
-                    <p className="app-subtitle mt-1">Manage repository analysis and track graph generation workflows.</p>
+                    <p className="app-kicker">{t('projects.kicker')}</p>
+                    <h1 className="app-title mt-1">{t('projects.title')}</h1>
+                    <p className="app-subtitle mt-1">{t('projects.subtitle')}</p>
                 </div>
                 <Link href="/projects/new">
                     <Button>
                         <Plus className="mr-1.5 h-4 w-4" />
-                        New Project
+                        {t('layout.newProject')}
                     </Button>
                 </Link>
             </div>
 
             <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {[
-                    { label: 'Total Projects', value: stats.total },
-                    { label: 'Private', value: stats.privateCount },
-                    { label: 'Public', value: stats.publicCount },
-                    { label: 'Languages', value: stats.languages },
+                    { label: t('projects.stats.total'), value: stats.total },
+                    { label: t('projects.stats.private'), value: stats.privateCount },
+                    { label: t('projects.stats.public'), value: stats.publicCount },
+                    { label: t('projects.stats.languages'), value: stats.languages },
                 ].map((item) => (
                     <Card key={item.label} className="border-slate-200">
                         <CardContent className="p-4">
@@ -97,7 +99,7 @@ export default function ProjectsPage() {
                     <input
                         type="text"
                         className="w-full bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
-                        placeholder="Search by project name, description, or language"
+                        placeholder={t('projects.searchPlaceholder')}
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                     />
@@ -109,17 +111,17 @@ export default function ProjectsPage() {
                     <Card className="border-dashed border-slate-300 bg-slate-50">
                         <CardContent className="py-14 text-center">
                             <FolderOpen className="mx-auto h-10 w-10 text-slate-400" />
-                            <h2 className="mt-3 text-lg font-bold text-slate-900">No projects matched</h2>
+                            <h2 className="mt-3 text-lg font-bold text-slate-900">{t('projects.emptyMatched')}</h2>
                             <p className="mt-1 text-sm text-slate-600">
                                 {projects.length === 0
-                                    ? 'Create your first repository workspace to begin analysis.'
-                                    : 'Try adjusting your search query.'}
+                                    ? t('projects.emptyCreate')
+                                    : t('projects.emptyAdjust')}
                             </p>
                             {projects.length === 0 && (
                                 <Link href="/projects/new" className="mt-4 inline-block">
                                     <Button>
                                         <Plus className="mr-1.5 h-4 w-4" />
-                                        Create Project
+                                        {t('projects.createProject')}
                                     </Button>
                                 </Link>
                             )}
@@ -135,7 +137,7 @@ export default function ProjectsPage() {
                                             <div className="min-w-0 flex-1">
                                                 <p className="truncate text-base font-bold text-slate-900">{project.name}</p>
                                                 <p className="mt-1 line-clamp-2 text-sm text-slate-600">
-                                                    {project.description || 'No description'}
+                                                    {project.description || t('common.noDescription')}
                                                 </p>
                                             </div>
                                             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
@@ -148,18 +150,18 @@ export default function ProjectsPage() {
                                                 ) : (
                                                     <Globe className="h-3.5 w-3.5" />
                                                 )}
-                                                {project.visibility}
+                                                {project.visibility === 'private' ? t('newProject.private') : t('newProject.public')}
                                             </span>
                                             <span className="rounded-full bg-primary-100 px-2.5 py-1 uppercase text-primary-800">
-                                                {project.language || 'n/a'}
+                                                {project.language || t('common.notAvailable')}
                                             </span>
                                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-700">
                                                 <Activity className="h-3.5 w-3.5" />
-                                                Active
+                                                {t('projects.active')}
                                             </span>
                                         </div>
 
-                                        <p className="mt-3 text-xs text-slate-500">Updated {formatDate(project.updated_at)}</p>
+                                        <p className="mt-3 text-xs text-slate-500">{t('projects.updated', { date: formatDate(project.updated_at, locale) })}</p>
                                     </CardContent>
                                 </Card>
                             </Link>

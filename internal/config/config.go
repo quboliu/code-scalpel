@@ -17,8 +17,17 @@ type Config struct {
 	MinIO    MinIOConfig
 	S3       S3Config
 	JWT      JWTConfig
+	DemoUser DemoUserConfig
 	Sandbox  SandboxConfig
 	Worker   WorkerConfig
+}
+
+// DemoUserConfig holds optional built-in bootstrap account settings.
+type DemoUserConfig struct {
+	Enabled     bool   `env:"DEMO_USER_ENABLED" envDefault:"false"`
+	Email       string `env:"DEMO_USER_EMAIL" envDefault:"admin@codescalpel.local"`
+	Password    string `env:"DEMO_USER_PASSWORD" envDefault:"Admin123456!"`
+	DisplayName string `env:"DEMO_USER_DISPLAY_NAME" envDefault:"Platform Admin"`
 }
 
 // WorkerConfig holds worker configuration.
@@ -56,7 +65,7 @@ func (c DatabaseConfig) DSN() string {
 type Neo4jConfig struct {
 	URI      string `env:"NEO4J_URI" envDefault:"bolt://localhost:7687"`
 	Username string `env:"NEO4J_USERNAME" envDefault:"neo4j"`
-	Password string `env:"NEO4J_PASSWORD" envDefault:"neo4jpassword"`
+	Password string `env:"NEO4J_PASSWORD" envDefault:"Admin123456!"`
 	Database string `env:"NEO4J_DATABASE" envDefault:"neo4j"`
 }
 
@@ -64,11 +73,11 @@ type Neo4jConfig struct {
 type MinIOConfig struct {
 	Endpoint        string        `env:"MINIO_ENDPOINT" envDefault:"localhost:9000"`
 	PublicEndpoint  string        `env:"MINIO_PUBLIC_ENDPOINT" envDefault:""`
-	AccessKey       string        `env:"MINIO_ACCESS_KEY" envDefault:"minioadmin"`
-	SecretKey       string        `env:"MINIO_SECRET_KEY" envDefault:"minioadmin"`
+	AccessKey       string        `env:"MINIO_ACCESS_KEY" envDefault:"admin"`
+	SecretKey       string        `env:"MINIO_SECRET_KEY" envDefault:"Admin123456!"`
 	Bucket          string        `env:"MINIO_BUCKET" envDefault:"codescalpel"`
 	UseSSL          bool          `env:"MINIO_USE_SSL" envDefault:"false"`
-	Region          string        `env:"MINIO_REGION" envDefault:""`
+	Region          string        `env:"MINIO_REGION" envDefault:"us-east-1"`
 	PathStyle       bool          `env:"MINIO_PATH_STYLE" envDefault:"false"`
 	PresignedExpiry time.Duration `env:"MINIO_PRESIGNED_EXPIRY" envDefault:"1h"`
 }

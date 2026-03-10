@@ -16,8 +16,8 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Build CLI binary
-RUN go build -o /app/code-scalpel ./cmd/cli/main.go
+# Build the full CLI package so subcommands in sibling files are linked in.
+RUN go build -o /app/code-scalpel ./cmd/cli
 
 # Stage 2: Runtime
 # Using debian:bookworm-slim because tree-sitter bindings use CGO/glibc

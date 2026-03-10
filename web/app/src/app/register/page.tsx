@@ -9,8 +9,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { ApiError } from '@/lib/api'
+import { LanguageToggle } from '@/components/ui/language-toggle'
+import { useI18n } from '@/lib/i18n'
 
 export default function RegisterPage() {
+    const { t } = useI18n()
     const router = useRouter()
     const { register, isLoading } = useAuthStore()
     const [displayName, setDisplayName] = useState('')
@@ -24,12 +27,12 @@ export default function RegisterPage() {
         setError('')
 
         if (password !== confirmPassword) {
-            setError('Passwords do not match')
+            setError(t('register.error.passwordMismatch'))
             return
         }
 
         if (password.length < 8) {
-            setError('Password must be at least 8 characters')
+            setError(t('register.error.passwordLength'))
             return
         }
 
@@ -40,7 +43,7 @@ export default function RegisterPage() {
             if (err instanceof ApiError) {
                 setError(err.message)
             } else {
-                setError('Unable to create account. Please retry.')
+                setError(t('register.error.fallback'))
             }
         }
     }
@@ -49,9 +52,14 @@ export default function RegisterPage() {
         <main className="mx-auto grid min-h-screen w-full max-w-5xl items-center px-4 py-8 sm:px-6 lg:px-10">
             <Card className="mx-auto w-full max-w-2xl border-slate-300 shadow-[0_16px_35px_rgba(16,42,57,0.12)]">
                 <CardHeader>
-                    <p className="app-kicker">Workspace Access</p>
-                    <CardTitle className="text-2xl">Create Your Code Scalpel Account</CardTitle>
-                    <CardDescription>Provision your account and open the analysis dashboard.</CardDescription>
+                    <div className="flex items-start justify-between gap-3">
+                        <div>
+                            <p className="app-kicker">{t('register.kicker')}</p>
+                            <CardTitle className="text-2xl">{t('register.title')}</CardTitle>
+                            <CardDescription>{t('register.description')}</CardDescription>
+                        </div>
+                        <LanguageToggle />
+                    </div>
                 </CardHeader>
                 <form onSubmit={handleSubmit}>
                     <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -62,9 +70,9 @@ export default function RegisterPage() {
                         )}
                         <div className="sm:col-span-2">
                             <Input
-                                label="Display Name"
+                                label={t('register.displayName')}
                                 type="text"
-                                placeholder="Platform operator"
+                                placeholder={t('register.displayNamePlaceholder')}
                                 value={displayName}
                                 onChange={(e) => setDisplayName(e.target.value)}
                                 required
@@ -72,9 +80,9 @@ export default function RegisterPage() {
                         </div>
                         <div className="sm:col-span-2">
                             <Input
-                                label="Email"
+                                label={t('register.email')}
                                 type="email"
-                                placeholder="you@company.com"
+                                placeholder={t('register.emailPlaceholder')}
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 required
@@ -82,18 +90,18 @@ export default function RegisterPage() {
                             />
                         </div>
                         <Input
-                            label="Password"
+                            label={t('register.password')}
                             type="password"
-                            placeholder="At least 8 characters"
+                            placeholder={t('register.passwordPlaceholder')}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
                             autoComplete="new-password"
                         />
                         <Input
-                            label="Confirm Password"
+                            label={t('register.confirmPassword')}
                             type="password"
-                            placeholder="Repeat password"
+                            placeholder={t('register.confirmPasswordPlaceholder')}
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
                             required
@@ -103,20 +111,20 @@ export default function RegisterPage() {
                     <CardFooter className="flex flex-col gap-3">
                         <Button type="submit" className="w-full" isLoading={isLoading}>
                             <UserPlus2 className="mr-1.5 h-4 w-4" />
-                            Create Account
+                            {t('register.submit')}
                         </Button>
                         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-slate-600">
                             <span className="inline-flex items-center gap-1">
                                 <User2 className="h-3.5 w-3.5" />
-                                Already have an account?
+                                {t('register.haveAccount')}
                             </span>
                             <Link href="/login" className="font-semibold text-primary-700 hover:text-primary-800">
-                                Sign in
+                                {t('register.signIn')}
                             </Link>
                         </div>
                         <div className="inline-flex items-center gap-1 text-xs uppercase tracking-[0.09em] text-slate-500">
                             <KeyRound className="h-3.5 w-3.5" />
-                            JWT authenticated session
+                            {t('register.jwtSession')}
                         </div>
                     </CardFooter>
                 </form>

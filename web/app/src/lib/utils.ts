@@ -1,12 +1,13 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import type { Locale } from '@/lib/i18n'
 
 export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs))
 }
 
-export function formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString('en-US', {
+export function formatDate(dateString: string, locale: Locale = 'en'): string {
+    return new Date(dateString).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',

@@ -8,10 +8,12 @@ import { ArrowLeft, AlertTriangle, CheckCircle2, FileArchive, UploadCloud } from
 import { api, ApiError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useI18n } from '@/lib/i18n'
 
 type UploadStep = 'select' | 'uploading' | 'confirming' | 'success' | 'error'
 
 export default function UploadPage() {
+    const { t } = useI18n()
     const params = useParams()
     const router = useRouter()
     const queryClient = useQueryClient()
@@ -54,7 +56,7 @@ export default function UploadPage() {
             if (err instanceof ApiError) {
                 setErrorMessage(err.message)
             } else {
-                setErrorMessage('Upload failed. Please retry.')
+                setErrorMessage(t('upload.errorFallback'))
             }
         },
     })
@@ -64,12 +66,12 @@ export default function UploadPage() {
         if (!selectedFile) return
 
         if (!selectedFile.name.endsWith('.zip')) {
-            setErrorMessage('Please select a .zip file')
+            setErrorMessage(t('upload.selectZipError'))
             return
         }
 
         if (selectedFile.size > 100 * 1024 * 1024) {
-            setErrorMessage('File size must be under 100MB')
+            setErrorMessage(t('upload.sizeError'))
             return
         }
 
@@ -101,16 +103,16 @@ export default function UploadPage() {
                     className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-slate-500 hover:text-slate-700"
                 >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    Back to Project
+                    {t('common.backToProject')}
                 </Link>
             </div>
 
             <Card>
                 <CardHeader>
-                    <p className="app-kicker">Source Archive</p>
-                    <CardTitle>Upload Repository ZIP</CardTitle>
+                    <p className="app-kicker">{t('upload.kicker')}</p>
+                    <CardTitle>{t('upload.title')}</CardTitle>
                     <CardDescription>
-                        Project: <span className="font-semibold text-slate-800">{project?.name || projectId}</span> · language runtime: {project?.language || 'n/a'}
+                        {t('upload.projectLine', { project: project?.name || projectId, language: project?.language || t('common.notAvailable') })}
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -139,8 +141,8 @@ export default function UploadPage() {
                                 ) : (
                                     <>
                                         <UploadCloud className="mx-auto h-10 w-10 text-slate-500" />
-                                        <p className="mt-2 text-sm font-semibold text-slate-700">Click to choose ZIP file</p>
-                                        <p className="mt-1 text-xs text-slate-500">Max size: 100MB</p>
+                                        <p className="mt-2 text-sm font-semibold text-slate-700">{t('upload.chooseZip')}</p>
+                                        <p className="mt-1 text-xs text-slate-500">{t('upload.maxSize')}</p>
                                     </>
                                 )}
                             </button>
@@ -154,10 +156,10 @@ export default function UploadPage() {
 
                             <div className="flex flex-wrap justify-end gap-2">
                                 <Link href={`/projects/${projectId}`}>
-                                    <Button variant="outline">Cancel</Button>
+                                    <Button variant="outline">{t('common.cancel')}</Button>
                                 </Link>
                                 <Button onClick={handleUpload} disabled={!file}>
-                                    Start Upload
+                                    {t('upload.startUpload')}
                                 </Button>
                             </div>
                         </div>
@@ -167,27 +169,27 @@ export default function UploadPage() {
                         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center">
                             <div className="mx-auto h-10 w-10 animate-spin rounded-full border-b-2 border-primary-600" />
                             <p className="mt-3 text-lg font-bold text-slate-900">
-                                {step === 'uploading' ? 'Uploading archive...' : 'Confirming source object...'}
+                                {step === 'uploading' ? t('upload.uploading') : t('upload.confirming')}
                             </p>
-                            <p className="mt-1 text-sm text-slate-600">Please keep this page open.</p>
+                            <p className="mt-1 text-sm text-slate-600">{t('upload.keepOpen')}</p>
                             <div className="mx-auto mt-4 h-2 max-w-lg rounded-full bg-slate-200">
                                 <div
                                     className="h-2 rounded-full bg-primary-600 transition-all duration-500"
                                     style={{ width: `${progress}%` }}
                                 />
                             </div>
-                            <p className="mt-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{progress}% complete</p>
+                            <p className="mt-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t('upload.completePercent', { progress })}</p>
                         </div>
                     )}
 
                     {step === 'success' && (
                         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center">
                             <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-700" />
-                            <p className="mt-3 text-lg font-bold text-slate-900">Upload completed successfully</p>
-                            <p className="mt-1 text-sm text-slate-600">You can now run analysis jobs on this project.</p>
+                            <p className="mt-3 text-lg font-bold text-slate-900">{t('upload.success')}</p>
+                            <p className="mt-1 text-sm text-slate-600">{t('upload.successHint')}</p>
                             <div className="mt-4 flex flex-wrap justify-center gap-2">
-                                <Button variant="outline" onClick={handleReset}>Upload Another</Button>
-                                <Button onClick={() => router.push(`/projects/${projectId}`)}>Back to Project</Button>
+                                <Button variant="outline" onClick={handleReset}>{t('upload.uploadAnother')}</Button>
+                                <Button onClick={() => router.push(`/projects/${projectId}`)}>{t('common.backToProject')}</Button>
                             </div>
                         </div>
                     )}
@@ -195,10 +197,10 @@ export default function UploadPage() {
                     {step === 'error' && (
                         <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
                             <AlertTriangle className="mx-auto h-12 w-12 text-red-700" />
-                            <p className="mt-3 text-lg font-bold text-slate-900">Upload failed</p>
+                            <p className="mt-3 text-lg font-bold text-slate-900">{t('upload.uploadFailed')}</p>
                             <p className="mt-1 text-sm font-semibold text-red-700">{errorMessage}</p>
                             <Button variant="outline" onClick={handleReset} className="mt-4">
-                                Retry
+                                {t('common.retry')}
                             </Button>
                         </div>
                     )}

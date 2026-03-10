@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"os/signal"
 	"syscall"
@@ -250,13 +251,37 @@ func (w *Worker) executeJob(ctx context.Context, job *models.Job) error {
 	w.queue.UpdateProgress(ctx, job.ID.String(), 70)
 
 	// Step 3: Store results in Neo4j
-	if err := w.neo4j.WriteIR(ctx, job.ProjectID.String(), result); err != nil {
+	if err := w.neo4j.WriteIRWithProgress(ctx, job.ProjectID.String(), result, func(progress neo4jclient.WriteProgress) {
+		w.queue.UpdateProgress(ctx, job.ID.String(), graphStageProgress(progress))
+	}); err != nil {
 		return fmt.Errorf("failed to write to Neo4j: %w", err)
 	}
 
 	w.queue.UpdateProgress(ctx, job.ID.String(), 100)
 
 	return nil
+}
+
+func graphStageProgress(progress neo4jclient.WriteProgress) int {
+	switch progress.Stage {
+	case neo4jclient.WriteStageClear:
+		return interpolateProgress(progress.Completed, progress.Total, 71, 72)
+	case neo4jclient.WriteStageNodes:
+		return interpolateProgress(progress.Completed, progress.Total, 73, 84)
+	case neo4jclient.WriteStageEdges:
+		return interpolateProgress(progress.Completed, progress.Total, 85, 99)
+	default:
+		return 70
+	}
+}
+
+func interpolateProgress(completed, total, minValue, maxValue int) int {
+	if total <= 0 {
+		return minValue
+	}
+	ratio := float64(completed) / float64(total)
+	value := float64(minValue) + ratio*float64(maxValue-minValue)
+	return min(maxValue, max(minValue, int(math.Round(value))))
 }
 
 // downloadSource downloads the source code from S3 and extracts it.

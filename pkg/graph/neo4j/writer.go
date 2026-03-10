@@ -3,26 +3,51 @@ package neo4j
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
 
+const (
+	nodeBatchSize = 500
+	edgeBatchSize = 1000
+	clearBatchSize = 1000
+)
+
+type WriteStage string
+
+const (
+	WriteStageClear WriteStage = "clear"
+	WriteStageNodes WriteStage = "nodes"
+	WriteStageEdges WriteStage = "edges"
+)
+
+type WriteProgress struct {
+	Stage     WriteStage
+	Completed int
+	Total     int
+}
+
 // WriteIR writes the analysis result to Neo4j as a graph.
 func (c *Client) WriteIR(ctx context.Context, projectID string, result *irv1.AnalysisResult) error {
+	return c.WriteIRWithProgress(ctx, projectID, result, nil)
+}
+
+func (c *Client) WriteIRWithProgress(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
 	// Clear existing data for this project first
-	if err := c.ClearProject(ctx, projectID); err != nil {
+	if err := c.ClearProject(ctx, projectID, report); err != nil {
 		return fmt.Errorf("failed to clear project: %w", err)
 	}
 
 	// Write nodes
-	if err := c.WriteNodes(ctx, projectID, result); err != nil {
+	if err := c.WriteNodes(ctx, projectID, result, report); err != nil {
 		return fmt.Errorf("failed to write nodes: %w", err)
 	}
 
 	// Write edges
-	if err := c.WriteEdges(ctx, projectID, result); err != nil {
+	if err := c.WriteEdges(ctx, projectID, result, report); err != nil {
 		return fmt.Errorf("failed to write edges: %w", err)
 	}
 
@@ -30,100 +55,242 @@ func (c *Client) WriteIR(ctx context.Context, projectID string, result *irv1.Ana
 }
 
 // ClearProject removes all existing graph data for a project.
-func (c *Client) ClearProject(ctx context.Context, projectID string) error {
-	_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		// Delete all nodes and relationships for this project
-		query := `
-			MATCH (n)
-			WHERE n.project_id = $projectId
-			DETACH DELETE n
-		`
-		_, err := tx.Run(ctx, query, map[string]any{
-			"projectId": projectID,
+func (c *Client) ClearProject(ctx context.Context, projectID string, report func(WriteProgress)) error {
+	totalNodes, err := c.countProjectNodes(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if totalNodes == 0 {
+		emitWriteProgress(report, WriteProgress{Stage: WriteStageClear, Completed: 1, Total: 1})
+		return nil
+	}
+
+	totalBatches := batchCount(totalNodes, clearBatchSize)
+	completedBatches := 0
+	for {
+		deleted, err := c.deleteProjectBatch(ctx, projectID, clearBatchSize)
+		if err != nil {
+			return err
+		}
+		if deleted == 0 {
+			break
+		}
+		completedBatches++
+		emitWriteProgress(report, WriteProgress{
+			Stage:     WriteStageClear,
+			Completed: completedBatches,
+			Total:     totalBatches,
 		})
-		return nil, err
-	})
-	return err
+	}
+	return nil
 }
 
 // WriteNodes creates nodes in Neo4j from the IR result.
-func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.AnalysisResult) error {
-	_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		for _, node := range result.GetNodes() {
-			// Determine label based on node type
-			label := nodeTypeToLabel(node.GetType())
-
-			// Build properties
-			props := map[string]any{
-				"id":             node.GetId(),
-				"name":           node.GetName(),
-				"qualified_name": node.GetQualifiedName(),
-				"project_id":     projectID,
-			}
-
-			// Add location if available
-			if loc := node.GetLocation(); loc != nil {
-				props["file"] = loc.GetFilePath()
-				props["start_line"] = loc.GetStartLine()
-				props["end_line"] = loc.GetEndLine()
-			}
-
-			// Add custom properties
-			for k, v := range node.GetProperties() {
-				props[k] = v
-			}
-
-			// Create node with dynamic label
-			query := fmt.Sprintf(`
-				CREATE (n:%s $props)
-			`, label)
-
-			_, err := tx.Run(ctx, query, map[string]any{
-				"props": props,
-			})
-			if err != nil {
-				return nil, fmt.Errorf("failed to create node %s: %w", node.GetId(), err)
-			}
+func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
+	grouped := make(map[string][]map[string]any)
+	for _, node := range result.GetNodes() {
+		label := nodeTypeToLabel(node.GetType())
+		props := map[string]any{
+			"id":             node.GetId(),
+			"name":           node.GetName(),
+			"qualified_name": node.GetQualifiedName(),
+			"project_id":     projectID,
 		}
-		return nil, nil
-	})
-	return err
+		if loc := node.GetLocation(); loc != nil {
+			props["file"] = loc.GetFilePath()
+			props["start_line"] = loc.GetStartLine()
+			props["end_line"] = loc.GetEndLine()
+		}
+		for k, v := range node.GetProperties() {
+			props[k] = v
+		}
+		grouped[label] = append(grouped[label], props)
+	}
+
+	labels := make([]string, 0, len(grouped))
+	for label := range grouped {
+		labels = append(labels, label)
+	}
+	slices.Sort(labels)
+
+	totalBatches := 0
+	for _, label := range labels {
+		totalBatches += batchCount(len(grouped[label]), nodeBatchSize)
+	}
+	completedBatches := 0
+
+	for _, label := range labels {
+		query := fmt.Sprintf(`
+			UNWIND $rows AS row
+			CREATE (n:Entity:%s)
+			SET n = row
+		`, label)
+		if err := c.writeBatches(ctx, query, grouped[label], nodeBatchSize, func(done int) {
+			completedBatches += done
+			emitWriteProgress(report, WriteProgress{
+				Stage:     WriteStageNodes,
+				Completed: completedBatches,
+				Total:     totalBatches,
+			})
+		}); err != nil {
+			return fmt.Errorf("failed to write %s nodes: %w", label, err)
+		}
+	}
+
+	return nil
 }
 
 // WriteEdges creates relationships in Neo4j from the IR result.
-func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.AnalysisResult) error {
-	_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		for _, edge := range result.GetEdges() {
-			// Determine relationship type
-			relType := edgeTypeToRelType(edge.GetType())
-
-			// Build edge properties
-			props := make(map[string]any)
-			for k, v := range edge.GetProperties() {
-				props[k] = v
-			}
-
-			// Create relationship
-			query := fmt.Sprintf(`
-				MATCH (source {id: $sourceId, project_id: $projectId})
-				MATCH (target {id: $targetId, project_id: $projectId})
-				CREATE (source)-[r:%s $props]->(target)
-			`, relType)
-
-			_, err := tx.Run(ctx, query, map[string]any{
-				"sourceId":  edge.GetSourceId(),
-				"targetId":  edge.GetTargetId(),
-				"projectId": projectID,
-				"props":     props,
-			})
-			if err != nil {
-				// Log but continue - some edges might reference external entities
-				continue
-			}
+func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
+	grouped := make(map[string][]map[string]any)
+	for _, edge := range result.GetEdges() {
+		relType := edgeTypeToRelType(edge.GetType())
+		props := make(map[string]any, len(edge.GetProperties())+2)
+		for k, v := range edge.GetProperties() {
+			props[k] = v
 		}
-		return nil, nil
+		grouped[relType] = append(grouped[relType], map[string]any{
+			"source_id": edge.GetSourceId(),
+			"target_id": edge.GetTargetId(),
+			"props":     props,
+			"project_id": projectID,
+		})
+	}
+
+	relTypes := make([]string, 0, len(grouped))
+	for relType := range grouped {
+		relTypes = append(relTypes, relType)
+	}
+	slices.Sort(relTypes)
+
+	totalBatches := 0
+	for _, relType := range relTypes {
+		totalBatches += batchCount(len(grouped[relType]), edgeBatchSize)
+	}
+	completedBatches := 0
+
+	for _, relType := range relTypes {
+		query := fmt.Sprintf(`
+			UNWIND $rows AS row
+			MATCH (source:Entity {id: row.source_id, project_id: row.project_id})
+			MATCH (target:Entity {id: row.target_id, project_id: row.project_id})
+			CREATE (source)-[r:%s]->(target)
+			SET r = row.props
+		`, relType)
+		if err := c.writeBatches(ctx, query, grouped[relType], edgeBatchSize, func(done int) {
+			completedBatches += done
+			emitWriteProgress(report, WriteProgress{
+				Stage:     WriteStageEdges,
+				Completed: completedBatches,
+				Total:     totalBatches,
+			})
+		}); err != nil {
+			return fmt.Errorf("failed to write %s edges: %w", relType, err)
+		}
+	}
+
+	return nil
+}
+
+func (c *Client) writeBatches(ctx context.Context, query string, rows []map[string]any, batchSize int, onBatch func(int)) error {
+	for start := 0; start < len(rows); start += batchSize {
+		end := min(start+batchSize, len(rows))
+		batch := rows[start:end]
+
+		_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+			result, err := tx.Run(ctx, query, map[string]any{"rows": batch})
+			if err != nil {
+				return nil, err
+			}
+			_, err = result.Consume(ctx)
+			return nil, err
+		})
+		if err != nil {
+			return err
+		}
+		if onBatch != nil {
+			onBatch(1)
+		}
+	}
+	return nil
+}
+
+func batchCount(size, batchSize int) int {
+	if size == 0 {
+		return 0
+	}
+	return (size + batchSize - 1) / batchSize
+}
+
+func emitWriteProgress(report func(WriteProgress), progress WriteProgress) {
+	if report != nil {
+		report(progress)
+	}
+}
+
+func (c *Client) countProjectNodes(ctx context.Context, projectID string) (int, error) {
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (n)
+			WHERE n.project_id = $projectId
+			RETURN count(n) AS total
+		`, map[string]any{"projectId": projectID})
+		if err != nil {
+			return nil, err
+		}
+		record, err := cursor.Single(ctx)
+		if err != nil {
+			return nil, err
+		}
+		total, _ := record.Get("total")
+		switch v := total.(type) {
+		case int64:
+			return int(v), nil
+		case int:
+			return v, nil
+		default:
+			return 0, fmt.Errorf("unexpected count type %T", total)
+		}
 	})
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.(int), nil
+}
+
+func (c *Client) deleteProjectBatch(ctx context.Context, projectID string, limit int) (int, error) {
+	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (n)
+			WHERE n.project_id = $projectId
+			WITH n LIMIT $limit
+			DETACH DELETE n
+			RETURN count(*) AS deleted
+		`, map[string]any{
+			"projectId": projectID,
+			"limit":     limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+		record, err := cursor.Single(ctx)
+		if err != nil {
+			return nil, err
+		}
+		deleted, _ := record.Get("deleted")
+		switch v := deleted.(type) {
+		case int64:
+			return int(v), nil
+		case int:
+			return v, nil
+		default:
+			return 0, fmt.Errorf("unexpected deleted count type %T", deleted)
+		}
+	})
+	if err != nil {
+		return 0, err
+	}
+	return result.(int), nil
 }
 
 // nodeTypeToLabel converts a NodeType to a Neo4j label.
