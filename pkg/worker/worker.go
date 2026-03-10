@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
@@ -39,24 +40,33 @@ type Analyzer interface {
 	Analyze(ctx context.Context, targetDir string) (*irv1.AnalysisResult, error)
 }
 
+// InsightsPrebuilder builds graph insight snapshots for a project in background.
+type InsightsPrebuilder interface {
+	PrebuildProjectInsights(ctx context.Context, projectID uuid.UUID) error
+}
+
 // Worker processes analysis jobs from the task queue.
 type Worker struct {
-	queue             *queue.Queue
-	s3                *s3.Client
-	neo4j             *neo4jclient.Client
-	analyzer          Analyzer
-	sandbox           sandbox.Sandbox
-	language          string
-	graphWriteLimiter *coordination.GraphWriteLimiter
-	poolMinWorkers    int
-	poolMaxWorkers    int
-	poolScaleInterval time.Duration
-	logger            *slog.Logger
-	poolMu            sync.Mutex
-	workers           map[int]*pooledWorker
-	nextWorkerID      int
-	busyWorkers       int64
-	wg                sync.WaitGroup
+	queue                  *queue.Queue
+	s3                     *s3.Client
+	neo4j                  *neo4jclient.Client
+	analyzer               Analyzer
+	sandbox                sandbox.Sandbox
+	language               string
+	graphWriteLimiter      *coordination.GraphWriteLimiter
+	insightsPrebuilder     InsightsPrebuilder
+	insightsBuildOnSuccess bool
+	insightsBuildTimeout   time.Duration
+	insightsPrebuildSem    chan struct{}
+	poolMinWorkers         int
+	poolMaxWorkers         int
+	poolScaleInterval      time.Duration
+	logger                 *slog.Logger
+	poolMu                 sync.Mutex
+	workers                map[int]*pooledWorker
+	nextWorkerID           int
+	busyWorkers            int64
+	wg                     sync.WaitGroup
 }
 
 type pooledWorker struct {
@@ -67,17 +77,21 @@ type pooledWorker struct {
 
 // Config holds the worker configuration.
 type Config struct {
-	Queue             *queue.Queue
-	S3                *s3.Client
-	Neo4j             *neo4jclient.Client
-	Analyzer          Analyzer
-	SandboxConfig     config.SandboxConfig
-	Language          string
-	GraphWriteLimiter *coordination.GraphWriteLimiter
-	PoolMinWorkers    int
-	PoolMaxWorkers    int
-	PoolScaleInterval time.Duration
-	Logger            *slog.Logger
+	Queue                    *queue.Queue
+	S3                       *s3.Client
+	Neo4j                    *neo4jclient.Client
+	Analyzer                 Analyzer
+	SandboxConfig            config.SandboxConfig
+	Language                 string
+	GraphWriteLimiter        *coordination.GraphWriteLimiter
+	InsightsPrebuilder       InsightsPrebuilder
+	InsightsBuildOnSuccess   bool
+	InsightsBuildTimeout     time.Duration
+	InsightsBuildConcurrency int
+	PoolMinWorkers           int
+	PoolMaxWorkers           int
+	PoolScaleInterval        time.Duration
+	Logger                   *slog.Logger
 }
 
 // New creates a new Worker instance.
@@ -103,20 +117,32 @@ func New(cfg Config) *Worker {
 	if scaleInterval <= 0 {
 		scaleInterval = 5 * time.Second
 	}
+	insightsBuildTimeout := cfg.InsightsBuildTimeout
+	if insightsBuildTimeout <= 0 {
+		insightsBuildTimeout = 45 * time.Second
+	}
+	insightsBuildConcurrency := cfg.InsightsBuildConcurrency
+	if insightsBuildConcurrency < 1 {
+		insightsBuildConcurrency = 1
+	}
 
 	return &Worker{
-		queue:             cfg.Queue,
-		s3:                cfg.S3,
-		neo4j:             cfg.Neo4j,
-		analyzer:          cfg.Analyzer,
-		sandbox:           sb,
-		language:          cfg.Language,
-		graphWriteLimiter: cfg.GraphWriteLimiter,
-		poolMinWorkers:    poolMin,
-		poolMaxWorkers:    poolMax,
-		poolScaleInterval: scaleInterval,
-		logger:            logger,
-		workers:           make(map[int]*pooledWorker),
+		queue:                  cfg.Queue,
+		s3:                     cfg.S3,
+		neo4j:                  cfg.Neo4j,
+		analyzer:               cfg.Analyzer,
+		sandbox:                sb,
+		language:               cfg.Language,
+		graphWriteLimiter:      cfg.GraphWriteLimiter,
+		insightsPrebuilder:     cfg.InsightsPrebuilder,
+		insightsBuildOnSuccess: cfg.InsightsBuildOnSuccess,
+		insightsBuildTimeout:   insightsBuildTimeout,
+		insightsPrebuildSem:    make(chan struct{}, insightsBuildConcurrency),
+		poolMinWorkers:         poolMin,
+		poolMaxWorkers:         poolMax,
+		poolScaleInterval:      scaleInterval,
+		logger:                 logger,
+		workers:                make(map[int]*pooledWorker),
 	}
 }
 
@@ -232,6 +258,7 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	if err := w.queue.MarkSuccess(ctx, job.ID.String()); err != nil {
 		return true, fmt.Errorf("failed to mark job as success: %w", err)
 	}
+	w.triggerInsightsPrebuild(job)
 
 	// Record success metrics
 	metrics.JobsProcessedTotal.WithLabelValues("success", w.language).Inc()
@@ -239,6 +266,46 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 
 	w.logger.Info("job completed successfully", "job_id", job.ID)
 	return true, nil
+}
+
+func (w *Worker) triggerInsightsPrebuild(job *models.Job) {
+	if !w.insightsBuildOnSuccess || w.insightsPrebuilder == nil {
+		return
+	}
+
+	select {
+	case w.insightsPrebuildSem <- struct{}{}:
+	default:
+		metrics.GraphInsightsPrebuildTotal.WithLabelValues(w.language, "skipped").Inc()
+		w.logger.Info("skipping graph insights prebuild due to concurrency limit",
+			"job_id", job.ID,
+			"project_id", job.ProjectID,
+			"language", w.language)
+		return
+	}
+
+	go func(jobID, projectID uuid.UUID) {
+		defer func() { <-w.insightsPrebuildSem }()
+
+		ctx, cancel := context.WithTimeout(context.Background(), w.insightsBuildTimeout)
+		defer cancel()
+
+		if err := w.insightsPrebuilder.PrebuildProjectInsights(ctx, projectID); err != nil {
+			metrics.GraphInsightsPrebuildTotal.WithLabelValues(w.language, "error").Inc()
+			w.logger.Warn("graph insights prebuild failed",
+				"job_id", jobID,
+				"project_id", projectID,
+				"language", w.language,
+				"error", err)
+			return
+		}
+
+		metrics.GraphInsightsPrebuildTotal.WithLabelValues(w.language, "success").Inc()
+		w.logger.Info("graph insights prebuild completed",
+			"job_id", jobID,
+			"project_id", projectID,
+			"language", w.language)
+	}(job.ID, job.ProjectID)
 }
 
 func (w *Worker) runAutoScaleLoop(ctx context.Context) {

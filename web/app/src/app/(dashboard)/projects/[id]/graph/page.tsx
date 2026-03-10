@@ -29,6 +29,13 @@ type GraphPayload = {
     edges: KGEdge[]
 }
 
+type DrilldownRequest = {
+    kind: string
+    id?: string
+    key?: string
+    target?: string
+}
+
 type GraphState = {
     allNodes: KGNode[]
     allEdges: KGEdge[]
@@ -162,6 +169,7 @@ export default function GraphPage() {
         outEdges: KGEdge[]
         inEdges: KGEdge[]
     } | null>(null)
+    const [activeInsight, setActiveInsight] = useState<DrilldownRequest | null>(null)
     const [graphReady, setGraphReady] = useState(false)
 
     const { data: project } = useQuery({
@@ -176,6 +184,17 @@ export default function GraphPage() {
     } = useQuery({
         queryKey: ['graph', projectId],
         queryFn: () => api.graph.get(projectId, 800),
+    })
+
+    const { data: insightsData } = useQuery({
+        queryKey: ['graph-insights', projectId],
+        queryFn: () => api.graph.insights(projectId),
+    })
+
+    const { data: drilldownData, isLoading: drilldownLoading } = useQuery({
+        queryKey: ['graph-insight-drilldown', projectId, activeInsight?.kind, activeInsight?.id, activeInsight?.key, activeInsight?.target],
+        queryFn: () => api.graph.drilldown(projectId, activeInsight!),
+        enabled: !!activeInsight,
     })
 
     useEffect(() => {
@@ -400,11 +419,18 @@ export default function GraphPage() {
         if (!node) return
         const outEdges = state.edgesBySource.get(nodeId) || []
         const inEdges = state.edgesByTarget.get(nodeId) || []
+        setActiveInsight(null)
         setDetail({ node, outEdges, inEdges })
     }
 
     const hideNodeDetail = () => {
         setDetail(null)
+        setActiveInsight(null)
+    }
+
+    const openInsight = (request: DrilldownRequest) => {
+        setDetail(null)
+        setActiveInsight(request)
     }
 
     const applyGraphData = (payload: GraphPayload) => {
@@ -804,6 +830,216 @@ export default function GraphPage() {
                             </div>
                         </section>
 
+                        <section className={styles.controlSection}>
+                            <h3>{t('graph.insights.title')}</h3>
+                            {insightsData ? (
+                                <div className={styles.insightsPanel}>
+                                    <div className={styles.insightsSummaryGrid}>
+                                        <div className={styles.insightStat}>
+                                            <span className={styles.insightStatLabel}>{t('graph.insights.summary.packages')}</span>
+                                            <span className={styles.insightStatValue}>{insightsData.summary.packages}</span>
+                                        </div>
+                                        <div className={styles.insightStat}>
+                                            <span className={styles.insightStatLabel}>{t('graph.insights.summary.functions')}</span>
+                                            <span className={styles.insightStatValue}>{insightsData.summary.functions}</span>
+                                        </div>
+                                        <div className={styles.insightStat}>
+                                            <span className={styles.insightStatLabel}>{t('graph.insights.summary.methods')}</span>
+                                            <span className={styles.insightStatValue}>{insightsData.summary.methods}</span>
+                                        </div>
+                                        <div className={styles.insightStat}>
+                                            <span className={styles.insightStatLabel}>{t('graph.insights.summary.calls')}</span>
+                                            <span className={styles.insightStatValue}>{insightsData.summary.calls}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className={styles.insightGroup}>
+                                        <div className={styles.insightGroupHeader}>
+                                            <span>{t('graph.insights.hotLibraries')}</span>
+                                            <span>{t('graph.insights.score')}</span>
+                                        </div>
+                                        {insightsData.hot_libraries.map((item) => (
+                                            <button
+                                                key={`library-${item.name}`}
+                                                type="button"
+                                                className={styles.insightButton}
+                                                onClick={() => openInsight({ kind: 'library', key: item.name })}
+                                            >
+                                                <div className={styles.insightMain}>
+                                                    <span className={styles.insightName}>{item.name}</span>
+                                                    <span className={styles.insightMeta}>
+                                                        {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })} · {t('graph.insights.refsCompact', { count: item.references })}
+                                                    </span>
+                                                </div>
+                                                <span className={styles.insightScore}>{item.score}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className={styles.insightGroup}>
+                                        <div className={styles.insightGroupHeader}>
+                                            <span>{t('graph.insights.hotPackages')}</span>
+                                            <span>{t('graph.insights.score')}</span>
+                                        </div>
+                                        {insightsData.hot_packages.map((item) => (
+                                            <button
+                                                key={`package-${item.name}`}
+                                                type="button"
+                                                className={styles.insightButton}
+                                                onClick={() => {
+                                                    setSelectedPackage(item.qualified_name || item.name)
+                                                    openInsight({ kind: 'package', key: item.qualified_name || item.name })
+                                                }}
+                                            >
+                                                <div className={styles.insightMain}>
+                                                    <span className={styles.insightName}>{item.qualified_name || item.name}</span>
+                                                    <span className={styles.insightMeta}>
+                                                        {t('graph.insights.entitiesCompact', { count: item.entity_count })} · {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })}
+                                                    </span>
+                                                </div>
+                                                <span className={styles.insightScore}>{item.score}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className={styles.insightGroup}>
+                                        <div className={styles.insightGroupHeader}>
+                                            <span>{t('graph.insights.hotFiles')}</span>
+                                            <span>{t('graph.insights.score')}</span>
+                                        </div>
+                                        {insightsData.hot_files.map((item) => (
+                                            <button
+                                                key={`file-${item.name}`}
+                                                type="button"
+                                                className={styles.insightButton}
+                                                onClick={() => openInsight({ kind: 'file', key: item.file || item.name })}
+                                            >
+                                                <div className={styles.insightMain}>
+                                                    <span className={styles.insightName}>{item.file || item.name}</span>
+                                                    <span className={styles.insightMeta}>
+                                                        {t('graph.insights.entitiesCompact', { count: item.entity_count })} · {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })}
+                                                    </span>
+                                                </div>
+                                                <span className={styles.insightScore}>{item.score}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className={styles.insightGroup}>
+                                        <div className={styles.insightGroupHeader}>
+                                            <span>{t('graph.insights.hotFunctions')}</span>
+                                            <span>{t('graph.insights.score')}</span>
+                                        </div>
+                                        {insightsData.hot_functions.map((item) => (
+                                            <button
+                                                key={`function-${item.id || item.qualified_name || item.name}`}
+                                                type="button"
+                                                className={styles.insightButton}
+                                                onClick={() => {
+                                                    openInsight({ kind: 'function', id: item.id })
+                                                    if (item.id) {
+                                                        graphStateRef.current.visibleNodes.clear()
+                                                        graphStateRef.current.expandedNodes.clear()
+                                                        showNode(item.id, true)
+                                                    }
+                                                }}
+                                            >
+                                                <div className={styles.insightMain}>
+                                                    <span className={styles.insightName}>{item.qualified_name || item.name}</span>
+                                                    <span className={styles.insightMeta}>
+                                                        {t('graph.insights.incomingCallsCompact', { count: item.incoming_calls })} · {t('graph.insights.outgoingCallsCompact', { count: item.outgoing_calls })}
+                                                    </span>
+                                                </div>
+                                                <span className={styles.insightScore}>{item.score}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className={styles.insightGroup}>
+                                        <div className={styles.insightGroupHeader}>
+                                            <span>{t('graph.insights.entryFunctions')}</span>
+                                            <span>{t('graph.insights.score')}</span>
+                                        </div>
+                                        {insightsData.entry_functions.map((item) => (
+                                            <button
+                                                key={`entry-${item.id || item.qualified_name || item.name}`}
+                                                type="button"
+                                                className={styles.insightButton}
+                                                onClick={() => {
+                                                    openInsight({ kind: 'function', id: item.id })
+                                                    if (item.id) {
+                                                        graphStateRef.current.visibleNodes.clear()
+                                                        graphStateRef.current.expandedNodes.clear()
+                                                        showNode(item.id, true)
+                                                    }
+                                                }}
+                                            >
+                                                <div className={styles.insightMain}>
+                                                    <span className={styles.insightName}>{item.qualified_name || item.name}</span>
+                                                    <span className={styles.insightMeta}>
+                                                        {t('graph.insights.incomingCallsCompact', { count: item.incoming_calls })} · {t('graph.insights.outgoingCallsCompact', { count: item.outgoing_calls })}
+                                                    </span>
+                                                </div>
+                                                <span className={styles.insightScore}>{item.score}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className={styles.insightGroup}>
+                                        <div className={styles.insightGroupHeader}>
+                                            <span>{t('graph.insights.crossPackageCalls')}</span>
+                                            <span>{t('graph.insights.score')}</span>
+                                        </div>
+                                        {insightsData.cross_package_calls.map((item) => (
+                                            <button
+                                                key={`cross-${item.source}-${item.target}`}
+                                                type="button"
+                                                className={styles.insightButton}
+                                                onClick={() => openInsight({ kind: 'cross_package', key: item.source, target: item.target })}
+                                            >
+                                                <div className={styles.insightMain}>
+                                                    <span className={styles.insightName}>
+                                                        {item.source} {'->'} {item.target}
+                                                    </span>
+                                                    <span className={styles.insightMeta}>
+                                                        {t('graph.insights.callsCompact', { count: item.calls })}
+                                                    </span>
+                                                </div>
+                                                <span className={styles.insightScore}>{item.score}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className={styles.insightGroup}>
+                                        <div className={styles.insightGroupHeader}>
+                                            <span>{t('graph.insights.cyclicPackages')}</span>
+                                            <span>{t('graph.insights.score')}</span>
+                                        </div>
+                                        {insightsData.cyclic_packages.map((item) => (
+                                            <button
+                                                key={`cycle-${item.left}-${item.right}`}
+                                                type="button"
+                                                className={styles.insightButton}
+                                                onClick={() => openInsight({ kind: 'cycle', key: item.left, target: item.right })}
+                                            >
+                                                <div className={styles.insightMain}>
+                                                    <span className={styles.insightName}>
+                                                        {item.left} {'<->'} {item.right}
+                                                    </span>
+                                                    <span className={styles.insightMeta}>
+                                                        {t('graph.insights.cycleCompact', { left: item.calls_left, right: item.calls_right })}
+                                                    </span>
+                                                </div>
+                                                <span className={styles.insightScore}>{item.score}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className={styles.insightsLoading}>{t('graph.insights.loading')}</div>
+                            )}
+                        </section>
+
                         <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={handleReset}>
                             {t('graph.resetView')}
                         </button>
@@ -823,13 +1059,66 @@ export default function GraphPage() {
                         )}
                     </main>
 
-                    <aside className={`${styles.nodeDetail} ${detail ? '' : styles.hidden}`}>
+                    <aside className={`${styles.nodeDetail} ${detail || activeInsight ? '' : styles.hidden}`}>
                         <button className={styles.closeBtn} onClick={hideNodeDetail}>
                             ✕
                         </button>
-                        <h3>{detail?.node.displayLabel || t('graph.detail.defaultTitle')}</h3>
-                        {detail && (
+                        {activeInsight ? (
                             <div>
+                                <h3>{drilldownData?.title || t('graph.insights.drilldownLoading')}</h3>
+                                {drilldownData?.subtitle && (
+                                    <p className={styles.drilldownSubtitle}>{drilldownData.subtitle}</p>
+                                )}
+                                {drilldownLoading && (
+                                    <p className={styles.drilldownHint}>{t('graph.insights.drilldownLoading')}</p>
+                                )}
+                                {drilldownData && (
+                                    <div>
+                                        <div className={styles.connectionsList}>
+                                            <h4>{t('graph.insights.outgoingView')}</h4>
+                                            {drilldownData.outgoing.map((item) => (
+                                                <div
+                                                    key={`out-${item.id || item.qualified_name || item.name}`}
+                                                    className={styles.connectionItem}
+                                                    onClick={() => {
+                                                        if (item.id) {
+                                                            showNode(item.id, true)
+                                                            showNodeDetail(item.id)
+                                                        }
+                                                    }}
+                                                >
+                                                    <span className={styles.connectionArrow}>→</span>
+                                                    <span className={styles.connectionText}>{item.qualified_name || item.name}</span>
+                                                    <span className={styles.connectionCount}>{item.calls}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        <div className={styles.connectionsList}>
+                                            <h4>{t('graph.insights.incomingView')}</h4>
+                                            {drilldownData.incoming.map((item) => (
+                                                <div
+                                                    key={`in-${item.id || item.qualified_name || item.name}`}
+                                                    className={styles.connectionItem}
+                                                    onClick={() => {
+                                                        if (item.id) {
+                                                            showNode(item.id, true)
+                                                            showNodeDetail(item.id)
+                                                        }
+                                                    }}
+                                                >
+                                                    <span className={styles.connectionArrow}>←</span>
+                                                    <span className={styles.connectionText}>{item.qualified_name || item.name}</span>
+                                                    <span className={styles.connectionCount}>{item.calls}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ) : detail ? (
+                            <div>
+                                <h3>{detail.node.displayLabel || t('graph.detail.defaultTitle')}</h3>
                                 {detail.node.label !== detail.node.displayLabel && (
                                     <div className={styles.detailRow}>
                                         <span className={styles.detailLabel}>{t('graph.detail.fullName')}</span>
@@ -885,7 +1174,7 @@ export default function GraphPage() {
                                     </div>
                                 )}
                             </div>
-                        )}
+                        ) : null}
                     </aside>
                 </div>
             </div>

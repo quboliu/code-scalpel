@@ -2,14 +2,18 @@ package graph
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
@@ -22,44 +26,60 @@ var (
 
 // Service handles graph query business logic.
 type Service struct {
-	db          *gorm.DB
-	neo4jClient *neo4j.Client
-	mu          sync.Mutex
-	cache       map[string]graphCacheEntry
-	lastCleanup time.Time
+	db               *gorm.DB
+	neo4jClient      *neo4j.Client
+	mu               sync.Mutex
+	graphCache       map[string]graphCacheEntry
+	insightsCache    map[string]insightsCacheEntry
+	drilldownCache   map[string]drilldownCacheEntry
+	lastCacheCleanup time.Time
+	insightsTTL      time.Duration
+	prewarmEnabled   bool
+	prewarmInterval  time.Duration
+	prewarmProjects  int
+	snapshotGroup    singleflight.Group
 }
 
 // NewService creates a new graph service.
-func NewService(db *gorm.DB, neo4jClient *neo4j.Client) *Service {
+func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig) *Service {
+	ttl := cfg.InsightsCacheTTL
+	if ttl <= 0 {
+		ttl = 10 * time.Minute
+	}
+	prewarmInterval := cfg.InsightsPrewarmInterval
+	if prewarmInterval <= 0 {
+		prewarmInterval = 30 * time.Second
+	}
+	prewarmProjects := cfg.InsightsPrewarmProjects
+	if prewarmProjects < 1 {
+		prewarmProjects = 3
+	}
 	return &Service{
-		db:          db,
-		neo4jClient: neo4jClient,
-		cache:       make(map[string]graphCacheEntry),
+		db:              db,
+		neo4jClient:     neo4jClient,
+		graphCache:      make(map[string]graphCacheEntry),
+		insightsCache:   make(map[string]insightsCacheEntry),
+		drilldownCache:  make(map[string]drilldownCacheEntry),
+		insightsTTL:     ttl,
+		prewarmEnabled:  cfg.InsightsPrewarmEnabled,
+		prewarmInterval: prewarmInterval,
+		prewarmProjects: prewarmProjects,
 	}
 }
 
 // GetProjectGraph retrieves graph data for a project.
 func (s *Service) GetProjectGraph(ctx context.Context, projectID, userID uuid.UUID, maxNodes int) (*GraphResponse, error) {
-	// Verify project access
-	var project models.Project
-	if err := s.db.First(&project, "id = ?", projectID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrProjectNotFound
-		}
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
 
-	// Check access
-	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
-		return nil, ErrNotAuthorized
-	}
-
-	cacheKey, err := s.buildCacheKey(ctx, projectID, maxNodes)
+	version, err := s.buildProjectVersion(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
+	cacheKey := fmt.Sprintf("graph:%s:%d:%s", projectID.String(), maxNodes, version)
 
-	if cached, ok := s.getCached(cacheKey); ok {
+	if cached, ok := s.getCachedGraph(cacheKey); ok {
 		metrics.GraphCacheRequestsTotal.WithLabelValues("hit").Inc()
 		response := cached
 		return &response, nil
@@ -78,7 +98,107 @@ func (s *Service) GetProjectGraph(ctx context.Context, projectID, userID uuid.UU
 		TotalNodes: len(graphData.Nodes),
 		TotalEdges: len(graphData.Edges),
 	}
-	s.setCached(cacheKey, response)
+	s.setCachedGraph(cacheKey, response)
+	return &response, nil
+}
+
+// GetProjectInsights retrieves graph-derived hotspot insights for a project.
+func (s *Service) GetProjectInsights(ctx context.Context, projectID, userID uuid.UUID) (*GraphInsightsResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	version, err := s.buildProjectVersion(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return s.getProjectInsightsSnapshot(ctx, projectID, version)
+}
+
+// PrebuildProjectInsights ensures the latest successful version for a project
+// has a persisted insights snapshot without requiring a user request.
+func (s *Service) PrebuildProjectInsights(ctx context.Context, projectID uuid.UUID) error {
+	version, err := s.buildProjectVersion(ctx, projectID)
+	if err != nil || version == "none" {
+		return err
+	}
+	cacheKey := fmt.Sprintf("insights:%s:%s", projectID.String(), version)
+
+	if _, ok := s.getCachedInsights(cacheKey); ok {
+		return nil
+	}
+	if snapshot, ok, err := s.loadInsightSnapshot(ctx, projectID, version); err != nil {
+		return err
+	} else if ok {
+		s.setCachedInsights(cacheKey, snapshot)
+		return nil
+	}
+
+	_, err = s.buildInsightsSnapshot(ctx, projectID, version, cacheKey)
+	return err
+}
+
+// StartBackgroundTasks launches graph insights prewarm tasks.
+func (s *Service) StartBackgroundTasks(ctx context.Context) {
+	if !s.prewarmEnabled || s.neo4jClient == nil {
+		return
+	}
+	go s.runInsightsPrewarmLoop(ctx)
+}
+
+func (s *Service) getProjectInsightsSnapshot(ctx context.Context, projectID uuid.UUID, version string) (*GraphInsightsResponse, error) {
+	cacheKey := fmt.Sprintf("insights:%s:%s", projectID.String(), version)
+	if cached, ok := s.getCachedInsights(cacheKey); ok {
+		metrics.GraphInsightsSnapshotRequests.WithLabelValues("memory").Inc()
+		response := cached
+		return &response, nil
+	}
+
+	if snapshot, ok, err := s.loadInsightSnapshot(ctx, projectID, version); err != nil {
+		return nil, err
+	} else if ok {
+		metrics.GraphInsightsSnapshotRequests.WithLabelValues("database").Inc()
+		s.setCachedInsights(cacheKey, snapshot)
+		response := snapshot
+		return &response, nil
+	}
+
+	metrics.GraphInsightsSnapshotRequests.WithLabelValues("build").Inc()
+	built, err := s.buildInsightsSnapshot(ctx, projectID, version, cacheKey)
+	if err != nil {
+		return nil, err
+	}
+	return &built, nil
+}
+
+// GetInsightDrilldown retrieves incoming/outgoing detail for a clicked insight item.
+func (s *Service) GetInsightDrilldown(ctx context.Context, projectID, userID uuid.UUID, selector neo4j.InsightSelector) (*GraphInsightDrilldownResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	version, err := s.buildProjectVersion(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	cacheKey := fmt.Sprintf("drilldown:%s:%s:%s:%s:%s:%s", projectID.String(), version, selector.Kind, selector.ID, selector.Key, selector.Target)
+	if cached, ok := s.getCachedDrilldown(cacheKey); ok {
+		response := cached
+		return &response, nil
+	}
+
+	drilldown, err := s.neo4jClient.GetInsightDrilldown(ctx, projectID.String(), selector, 12)
+	if err != nil {
+		return nil, err
+	}
+	response := GraphInsightDrilldownResponse{
+		Kind:     drilldown.Kind,
+		Title:    drilldown.Title,
+		Subtitle: drilldown.Subtitle,
+		Outgoing: mapDrilldownLinks(drilldown.Outgoing),
+		Incoming: mapDrilldownLinks(drilldown.Incoming),
+	}
+	s.setCachedDrilldown(cacheKey, response)
 	return &response, nil
 }
 
@@ -92,7 +212,17 @@ type graphCacheEntry struct {
 	expiresAt time.Time
 }
 
-func (s *Service) buildCacheKey(ctx context.Context, projectID uuid.UUID, maxNodes int) (string, error) {
+type insightsCacheEntry struct {
+	response  GraphInsightsResponse
+	expiresAt time.Time
+}
+
+type drilldownCacheEntry struct {
+	response  GraphInsightDrilldownResponse
+	expiresAt time.Time
+}
+
+func (s *Service) buildProjectVersion(ctx context.Context, projectID uuid.UUID) (string, error) {
 	var latestSuccess models.Job
 	err := s.db.WithContext(ctx).
 		Where("project_id = ? AND status = ?", projectID, models.JobStatusSuccess).
@@ -108,41 +238,324 @@ func (s *Service) buildCacheKey(ctx context.Context, projectID uuid.UUID, maxNod
 		version = latestSuccess.CompletedAt.UTC().Format(time.RFC3339Nano)
 	}
 
-	return fmt.Sprintf("%s:%d:%s", projectID.String(), maxNodes, version), nil
+	return version, nil
 }
 
-func (s *Service) getCached(key string) (GraphResponse, bool) {
+func (s *Service) getCachedGraph(key string) (GraphResponse, bool) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cleanupExpiredLocked(now)
-	entry, ok := s.cache[key]
+	entry, ok := s.graphCache[key]
 	if !ok || !entry.expiresAt.After(now) {
 		return GraphResponse{}, false
 	}
 	return entry.response, true
 }
 
-func (s *Service) setCached(key string, response GraphResponse) {
+func (s *Service) setCachedGraph(key string, response GraphResponse) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cleanupExpiredLocked(now)
-	s.cache[key] = graphCacheEntry{
+	s.graphCache[key] = graphCacheEntry{
+		response:  response,
+		expiresAt: now.Add(graphCacheTTL),
+	}
+}
+
+func (s *Service) getCachedInsights(key string) (GraphInsightsResponse, bool) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupExpiredLocked(now)
+	entry, ok := s.insightsCache[key]
+	if !ok || !entry.expiresAt.After(now) {
+		return GraphInsightsResponse{}, false
+	}
+	return entry.response, true
+}
+
+func (s *Service) setCachedInsights(key string, response GraphInsightsResponse) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupExpiredLocked(now)
+	s.insightsCache[key] = insightsCacheEntry{
+		response:  response,
+		expiresAt: now.Add(s.insightsTTL),
+	}
+}
+
+func (s *Service) getCachedDrilldown(key string) (GraphInsightDrilldownResponse, bool) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupExpiredLocked(now)
+	entry, ok := s.drilldownCache[key]
+	if !ok || !entry.expiresAt.After(now) {
+		return GraphInsightDrilldownResponse{}, false
+	}
+	return entry.response, true
+}
+
+func (s *Service) setCachedDrilldown(key string, response GraphInsightDrilldownResponse) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupExpiredLocked(now)
+	s.drilldownCache[key] = drilldownCacheEntry{
 		response:  response,
 		expiresAt: now.Add(graphCacheTTL),
 	}
 }
 
 func (s *Service) cleanupExpiredLocked(now time.Time) {
-	if now.Sub(s.lastCleanup) < graphCacheCleanupInterval {
+	if now.Sub(s.lastCacheCleanup) < graphCacheCleanupInterval {
 		return
 	}
-	for key, entry := range s.cache {
+	for key, entry := range s.graphCache {
 		if entry.expiresAt.After(now) {
 			continue
 		}
-		delete(s.cache, key)
+		delete(s.graphCache, key)
 	}
-	s.lastCleanup = now
+	for key, entry := range s.insightsCache {
+		if entry.expiresAt.After(now) {
+			continue
+		}
+		delete(s.insightsCache, key)
+	}
+	for key, entry := range s.drilldownCache {
+		if entry.expiresAt.After(now) {
+			continue
+		}
+		delete(s.drilldownCache, key)
+	}
+	s.lastCacheCleanup = now
+}
+
+func (s *Service) loadAccessibleProject(ctx context.Context, projectID, userID uuid.UUID) (*models.Project, error) {
+	var project models.Project
+	if err := s.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProjectNotFound
+		}
+		return nil, err
+	}
+	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
+		return nil, ErrNotAuthorized
+	}
+	return &project, nil
+}
+
+func (s *Service) loadInsightSnapshot(ctx context.Context, projectID uuid.UUID, version string) (GraphInsightsResponse, bool, error) {
+	var snapshot models.GraphInsightSnapshot
+	err := s.db.WithContext(ctx).
+		Where("project_id = ? AND version = ?", projectID, version).
+		First(&snapshot).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return GraphInsightsResponse{}, false, nil
+		}
+		return GraphInsightsResponse{}, false, err
+	}
+	var response GraphInsightsResponse
+	if err := json.Unmarshal([]byte(snapshot.Payload), &response); err != nil {
+		return GraphInsightsResponse{}, false, err
+	}
+	return response, true, nil
+}
+
+func (s *Service) saveInsightSnapshot(ctx context.Context, projectID uuid.UUID, version string, response GraphInsightsResponse) error {
+	payload, err := json.Marshal(response)
+	if err != nil {
+		return err
+	}
+
+	snapshot := models.GraphInsightSnapshot{
+		ProjectID: projectID,
+		Version:   version,
+		Payload:   string(payload),
+		BuiltAt:   time.Now().UTC(),
+	}
+
+	return s.db.WithContext(ctx).
+		Where("project_id = ? AND version = ?", projectID, version).
+		Assign(snapshot).
+		FirstOrCreate(&snapshot).Error
+}
+
+func (s *Service) persistInsightSnapshot(projectID uuid.UUID, version string, response GraphInsightsResponse) error {
+	persistCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return s.saveInsightSnapshot(persistCtx, projectID, version, response)
+}
+
+func (s *Service) runInsightsPrewarmLoop(ctx context.Context) {
+	ticker := time.NewTicker(s.prewarmInterval)
+	defer ticker.Stop()
+
+	s.prewarmRecentProjects(ctx)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.prewarmRecentProjects(ctx)
+		}
+	}
+}
+
+func (s *Service) prewarmRecentProjects(ctx context.Context) {
+	projectIDs, err := s.listRecentSuccessfulProjects(ctx, s.prewarmProjects)
+	if err != nil {
+		slog.Warn("failed to list recent successful projects for graph insights prewarm", "error", err)
+		return
+	}
+	for _, projectID := range projectIDs {
+		version, err := s.buildProjectVersion(ctx, projectID)
+		if err != nil || version == "none" {
+			continue
+		}
+		if _, err := s.getProjectInsightsSnapshot(ctx, projectID, version); err != nil {
+			slog.Warn("graph insights prewarm failed", "project_id", projectID, "version", version, "error", err)
+		}
+	}
+}
+
+func (s *Service) listRecentSuccessfulProjects(ctx context.Context, limit int) ([]uuid.UUID, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	type row struct {
+		ProjectID uuid.UUID
+	}
+	rows := make([]row, 0, limit)
+	err := s.db.WithContext(ctx).
+		Model(&models.Job{}).
+		Select("project_id").
+		Where("status = ?", models.JobStatusSuccess).
+		Group("project_id").
+		Order("max(completed_at) DESC").
+		Limit(limit).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	result := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, row.ProjectID)
+	}
+	return result, nil
+}
+
+func (s *Service) buildInsightsSnapshot(ctx context.Context, projectID uuid.UUID, version string, cacheKey string) (GraphInsightsResponse, error) {
+	built, err, _ := s.snapshotGroup.Do(cacheKey, func() (any, error) {
+		if cached, ok := s.getCachedInsights(cacheKey); ok {
+			return cached, nil
+		}
+		if snapshot, ok, err := s.loadInsightSnapshot(ctx, projectID, version); err != nil {
+			return GraphInsightsResponse{}, err
+		} else if ok {
+			s.setCachedInsights(cacheKey, snapshot)
+			return snapshot, nil
+		}
+
+		start := time.Now()
+		insights, err := s.neo4jClient.GetProjectInsights(ctx, projectID.String(), 5)
+		if err != nil {
+			metrics.GraphInsightsBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
+			return GraphInsightsResponse{}, err
+		}
+
+		response := GraphInsightsResponse{
+			Summary: GraphInsightsSummary{
+				Packages:   insights.Summary.Packages,
+				Functions:  insights.Summary.Functions,
+				Methods:    insights.Summary.Methods,
+				Calls:      insights.Summary.Calls,
+				References: insights.Summary.References,
+			},
+			HotLibraries:      mapHotspotItems(insights.HotLibraries),
+			HotPackages:       mapHotspotItems(insights.HotPackages),
+			HotFiles:          mapHotspotItems(insights.HotFiles),
+			HotFunctions:      mapHotspotItems(insights.HotFunctions),
+			CrossPackageCalls: mapCallPairs(insights.CrossPackageCalls),
+			EntryFunctions:    mapHotspotItems(insights.EntryFunctions),
+			CyclicPackages:    mapCycles(insights.CyclicPackages),
+		}
+		if err := s.persistInsightSnapshot(projectID, version, response); err != nil {
+			slog.Warn("failed to persist graph insights snapshot", "project_id", projectID, "version", version, "error", err)
+		}
+		s.setCachedInsights(cacheKey, response)
+		metrics.GraphInsightsBuildDuration.WithLabelValues("success").Observe(time.Since(start).Seconds())
+		return response, nil
+	})
+	if err != nil {
+		return GraphInsightsResponse{}, err
+	}
+	return built.(GraphInsightsResponse), nil
+}
+
+func mapHotspotItems(items []neo4j.HotspotItem) []GraphHotspotItem {
+	result := make([]GraphHotspotItem, 0, len(items))
+	for _, item := range items {
+		result = append(result, GraphHotspotItem{
+			ID:            item.ID,
+			Name:          item.Name,
+			QualifiedName: item.QualifiedName,
+			File:          item.File,
+			NodeType:      item.NodeType,
+			EntityCount:   item.EntityCount,
+			IncomingCalls: item.IncomingCalls,
+			OutgoingCalls: item.OutgoingCalls,
+			References:    item.References,
+			Score:         item.Score,
+		})
+	}
+	return result
+}
+
+func mapCallPairs(items []neo4j.CallPairItem) []GraphCallPairItem {
+	result := make([]GraphCallPairItem, 0, len(items))
+	for _, item := range items {
+		result = append(result, GraphCallPairItem{
+			Source: item.Source,
+			Target: item.Target,
+			Calls:  item.Calls,
+			Score:  item.Score,
+		})
+	}
+	return result
+}
+
+func mapCycles(items []neo4j.CycleItem) []GraphCycleItem {
+	result := make([]GraphCycleItem, 0, len(items))
+	for _, item := range items {
+		result = append(result, GraphCycleItem{
+			Left:       item.Left,
+			Right:      item.Right,
+			CallsLeft:  item.CallsLeft,
+			CallsRight: item.CallsRight,
+			Score:      item.Score,
+		})
+	}
+	return result
+}
+
+func mapDrilldownLinks(items []neo4j.DrilldownLink) []GraphDrilldownLink {
+	result := make([]GraphDrilldownLink, 0, len(items))
+	for _, item := range items {
+		result = append(result, GraphDrilldownLink{
+			ID:            item.ID,
+			Name:          item.Name,
+			QualifiedName: item.QualifiedName,
+			File:          item.File,
+			NodeType:      item.NodeType,
+			Calls:         item.Calls,
+		})
+	}
+	return result
 }

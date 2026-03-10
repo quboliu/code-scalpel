@@ -230,6 +230,118 @@
     overflow-y: auto;
 }
 
+.insightsPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.insightsSummaryGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.insightStat {
+    border: 1px solid #d8e4eb;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffffff 0%, #f6fbfc 100%);
+    padding: 8px;
+}
+
+.insightStatLabel {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #688092;
+}
+
+.insightStatValue {
+    display: block;
+    margin-top: 4px;
+    font-size: 18px;
+    font-weight: 800;
+    color: #183244;
+}
+
+.insightGroup {
+    border-top: 1px dashed #d8e4eb;
+    padding-top: 8px;
+}
+
+.insightGroupHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #688092;
+}
+
+.insightItem,
+.insightButton {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 9px;
+    border: 1px solid #d8e4eb;
+    border-radius: 10px;
+    background: #fbfdfe;
+    margin-bottom: 6px;
+    text-align: left;
+}
+
+.insightButton {
+    cursor: pointer;
+}
+
+.insightButton:hover {
+    border-color: #98d4d8;
+    background: #eef9fa;
+}
+
+.insightMain {
+    min-width: 0;
+    flex: 1;
+}
+
+.insightName {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: #1f394a;
+    word-break: break-word;
+}
+
+.insightMeta {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: #678092;
+}
+
+.insightScore {
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: #e5f4f6;
+    color: #0c6b70;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 4px 8px;
+}
+
+.insightsLoading {
+    font-size: 12px;
+    color: #678092;
+}
+
 .searchResultItem {
     padding: 7px 9px;
     border: 1px solid #d5e1e8;
@@ -328,6 +440,18 @@
     word-break: break-all;
 }
 
+.drilldownSubtitle {
+    margin: -4px 0 10px;
+    font-size: 12px;
+    color: #61798b;
+}
+
+.drilldownHint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: #678092;
+}
+
 .detailRow {
     display: flex;
     gap: 8px;
@@ -377,6 +501,24 @@
 .connectionItem:hover {
     border-color: #8ed1d4;
     background: #ecf9fa;
+}
+
+.connectionText {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.connectionCount {
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: #e5f4f6;
+    color: #0c6b70;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 7px;
 }
 
 .connectionArrow {
