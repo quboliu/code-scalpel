@@ -169,23 +169,102 @@ async function runLoggedInScenario() {
     const html = await session.html()
     fs.writeFileSync(path.join(outputDir, 'logged-in-studio.html'), html)
 
+    const runDetail = await openRunDetail(session)
+    const artifactDetail = await openArtifactDetail(session)
+
     return {
       passed:
         finalUrl === studioUrl &&
         containsAny(bodyText, ['知识生成工作台', 'KNOWLEDGE GENERATION STUDIO']) &&
         containsAny(bodyText, ['Workspace Verification Template']) &&
-        containsAny(bodyText, ['修订链路', 'Revision Lineage']) &&
-        containsAny(bodyText, ['执行步骤快照', 'Workflow Snapshot']),
+        containsAny(bodyText, ['最近运行', 'Recent Runs']) &&
+        containsAny(bodyText, ['最近产物', 'Recent Artifacts']) &&
+        containsAny(bodyText, ['最近运行步骤', 'Latest Run Workflow']) &&
+        runDetail.passed &&
+        artifactDetail.passed,
       final_url: finalUrl,
       checks: {
         studio_visible: containsAny(bodyText, ['知识生成工作台', 'KNOWLEDGE GENERATION STUDIO']),
         template_visible: containsAny(bodyText, ['Workspace Verification Template']),
-        lineage_visible: containsAny(bodyText, ['修订链路', 'Revision Lineage']),
-        workflow_visible: containsAny(bodyText, ['执行步骤快照', 'Workflow Snapshot']),
+        recent_runs_visible: containsAny(bodyText, ['最近运行', 'Recent Runs']),
+        recent_artifacts_visible: containsAny(bodyText, ['最近产物', 'Recent Artifacts']),
+        workflow_visible: containsAny(bodyText, ['最近运行步骤', 'Latest Run Workflow']),
+        run_detail_visible: runDetail.passed,
+        artifact_detail_visible: artifactDetail.passed,
+      },
+      detail_pages: {
+        run_detail: runDetail,
+        artifact_detail: artifactDetail,
       },
     }
   } finally {
     await session.close()
+  }
+}
+
+async function openRunDetail(session) {
+  const runHref = await session.evaluate(`
+    (() => {
+      const link = [...document.querySelectorAll('a')].find((node) => {
+        const href = node.getAttribute('href') || ''
+        return href.includes('/studio/runs/')
+      })
+      return link ? link.getAttribute('href') : ''
+    })()
+  `)
+
+  if (!runHref) {
+    return { passed: false, reason: 'run detail link missing' }
+  }
+
+  await session.navigate(`${baseUrl}${runHref}`)
+  await sleep(4000)
+  const bodyText = await session.bodyText()
+  const finalUrl = await session.url()
+  fs.writeFileSync(path.join(outputDir, 'run-detail.html'), await session.html())
+
+  return {
+    passed:
+      finalUrl.includes('/studio/runs/') &&
+      containsAny(bodyText, ['运行详情', 'Run Detail']) &&
+      containsAny(bodyText, ['请求负载', 'Request Payload']) &&
+      containsAny(bodyText, ['执行步骤快照', 'Workflow Snapshot']),
+    final_url: finalUrl,
+  }
+}
+
+async function openArtifactDetail(session) {
+  await session.navigate(studioUrl)
+  await sleep(3000)
+  const artifactHref = await session.evaluate(`
+    (() => {
+      const link = [...document.querySelectorAll('a')].find((node) => {
+        const href = node.getAttribute('href') || ''
+        return href.includes('/studio/artifacts/')
+      })
+      return link ? link.getAttribute('href') : ''
+    })()
+  `)
+
+  if (!artifactHref) {
+    return { passed: false, reason: 'artifact detail link missing' }
+  }
+
+  await session.navigate(`${baseUrl}${artifactHref}`)
+  await sleep(4000)
+  const bodyText = await session.bodyText()
+  const finalUrl = await session.url()
+  fs.writeFileSync(path.join(outputDir, 'artifact-detail.html'), await session.html())
+
+  return {
+    passed:
+      finalUrl.includes('/studio/artifacts/') &&
+      containsAny(bodyText, ['产物详情', 'Artifact Detail']) &&
+      containsAny(bodyText, ['修订链路', 'Revision Lineage']) &&
+      containsAny(bodyText, ['内容', 'Content']) &&
+      containsAny(bodyText, ['报告', 'Report']) &&
+      containsAny(bodyText, ['活动', 'Activity']),
+    final_url: finalUrl,
   }
 }
 
