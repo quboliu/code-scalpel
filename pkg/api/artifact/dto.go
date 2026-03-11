@@ -53,6 +53,14 @@ type ArtifactListResponse struct {
 	PageSize  int                `json:"page_size"`
 }
 
+// ArtifactLineageResponse represents one ordered artifact lineage chain.
+type ArtifactLineageResponse struct {
+	SelectedArtifactID string             `json:"selected_artifact_id"`
+	RootArtifactID     string             `json:"root_artifact_id"`
+	Artifacts          []ArtifactResponse `json:"artifacts"`
+	Total              int                `json:"total"`
+}
+
 // ArtifactContentResponse returns artifact body content.
 type ArtifactContentResponse struct {
 	ArtifactID    string `json:"artifact_id"`
