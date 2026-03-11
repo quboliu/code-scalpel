@@ -1,8 +1,39 @@
 const RAW_API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
-const NORMALIZED_API_BASE = RAW_API_BASE.replace(/\/+$/, '');
-const API_BASE = NORMALIZED_API_BASE.endsWith('/api/v1')
-    ? NORMALIZED_API_BASE
-    : `${NORMALIZED_API_BASE}/api/v1`;
+
+function normalizeApiBase(input: string) {
+    const trimmed = input.replace(/\/+$/, '');
+    return trimmed.endsWith('/api/v1') ? trimmed : `${trimmed}/api/v1`;
+}
+
+function isLoopbackHost(hostname: string) {
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+}
+
+function resolveApiBase() {
+    const normalized = normalizeApiBase(RAW_API_BASE);
+
+    if (typeof window === 'undefined') {
+        return normalized;
+    }
+
+    try {
+        const configured = new URL(normalized);
+        const current = new URL(window.location.origin);
+
+        if (!isLoopbackHost(configured.hostname)) {
+            return normalized;
+        }
+
+        if (isLoopbackHost(current.hostname)) {
+            return normalized;
+        }
+
+        configured.hostname = current.hostname;
+        return configured.toString().replace(/\/+$/, '');
+    } catch {
+        return normalized;
+    }
+}
 
 // Types
 export interface User {
@@ -271,6 +302,17 @@ export interface GenerationRun {
     source_job?: GenerationSourceJobSummary;
 }
 
+export interface WorkflowStep {
+    key: string;
+    label: string;
+    status: 'running' | 'success' | 'failed' | 'skipped' | string;
+    started_at?: string;
+    completed_at?: string;
+    duration_ms: number;
+    error?: string;
+    meta?: Record<string, unknown>;
+}
+
 export interface ArtifactRunSummary {
     id: string;
     status: GenerationRun['status'];
@@ -310,6 +352,65 @@ export interface ArtifactContentResponse {
     storage: 'inline' | 's3';
     inline_content?: string;
     object_key?: string;
+}
+
+export interface ArtifactFeedback {
+    id: string;
+    generation_run_id: string;
+    artifact_id: string;
+    user_id: string;
+    user_display_name?: string;
+    rating?: number;
+    feedback_type: 'useful' | 'inaccurate' | 'incomplete' | 'broken_format' | 'needs_revision';
+    comment?: string;
+    created_at: string;
+}
+
+export interface ArtifactReportDataSource {
+    key: string;
+    label: string;
+    description?: string;
+}
+
+export interface ArtifactReportContextItem {
+    source_type: string;
+    source_key: string;
+    title?: string;
+    score?: number;
+    order_no: number;
+}
+
+export interface ArtifactReportEvidenceFile {
+    file_path: string;
+    title?: string;
+    reason?: string;
+    start_line?: number;
+    end_line?: number;
+    score?: number;
+    source_kinds?: string[];
+    excerpt?: string;
+    is_truncated?: boolean;
+}
+
+export interface ArtifactReportEvidenceCoverage {
+    enabled: boolean;
+    candidate_hits: number;
+    snippet_count: number;
+    files: ArtifactReportEvidenceFile[];
+}
+
+export interface ArtifactReportResponse {
+    artifact_id: string;
+    generation_run_id: string;
+    filename: string;
+    markdown: string;
+    data_sources: ArtifactReportDataSource[];
+    context_items: ArtifactReportContextItem[];
+    evidence_coverage: ArtifactReportEvidenceCoverage;
+    workflow_steps: WorkflowStep[];
+    generated_at: string;
+    parent_artifact_id?: string;
+    version_no: number;
 }
 
 export interface ObservabilitySummary {
@@ -446,7 +547,8 @@ async function fetchApi<T>(
         (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${API_BASE}${endpoint}`, {
+    const response = await fetch(`${resolveApiBase()}${endpoint}`, {
+        // keep base resolution browser-aware so LAN/IP access does not call browser-local localhost
         ...options,
         headers,
     });
@@ -462,6 +564,40 @@ async function fetchApi<T>(
     }
 
     return response.json();
+}
+
+// Helper function for binary API calls
+async function fetchApiBlob(
+    endpoint: string,
+    options: RequestInit = {}
+): Promise<{ blob: Blob; filename?: string; contentType?: string }> {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+
+    const headers: HeadersInit = {
+        ...options.headers,
+    };
+
+    if (token) {
+        (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${resolveApiBase()}${endpoint}`, {
+        ...options,
+        headers,
+    });
+
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+        throw new ApiError(response.status, error.error || error.message || 'Request failed', error);
+    }
+
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const filenameMatch = disposition.match(/filename="([^"]+)"/i);
+    return {
+        blob: await response.blob(),
+        filename: filenameMatch?.[1],
+        contentType: response.headers.get('Content-Type') || undefined,
+    };
 }
 
 // API Client
@@ -709,6 +845,34 @@ export const api = {
 
         getContent: (artifactId: string) =>
             fetchApi<ArtifactContentResponse>(`/artifacts/${artifactId}/content`),
+
+        download: (artifactId: string) =>
+            fetchApiBlob(`/artifacts/${artifactId}/download`),
+
+        getReport: (artifactId: string) =>
+            fetchApi<ArtifactReportResponse>(`/artifacts/${artifactId}/report`),
+
+        downloadReport: (artifactId: string) =>
+            fetchApiBlob(`/artifacts/${artifactId}/report/download`),
+
+        listFeedback: (artifactId: string) =>
+            fetchApi<{ feedback: ArtifactFeedback[]; total: number }>(`/artifacts/${artifactId}/feedback`),
+
+        createFeedback: (artifactId: string, data: {
+            feedback_type: ArtifactFeedback['feedback_type'];
+            rating?: number;
+            comment?: string;
+        }) =>
+            fetchApi<ArtifactFeedback>(`/artifacts/${artifactId}/feedback`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        createRevision: (artifactId: string, data?: { comment?: string }) =>
+            fetchApi<GenerationRun>(`/artifacts/${artifactId}/revisions`, {
+                method: 'POST',
+                body: JSON.stringify(data || {}),
+            }),
     },
 };
 

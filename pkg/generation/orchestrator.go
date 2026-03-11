@@ -15,6 +15,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 const (
@@ -31,63 +32,123 @@ type Orchestrator struct {
 	db       *gorm.DB
 	cfg      config.GenerationConfig
 	deepseek CompletionProvider
+	s3       *s3client.Client
 }
 
 // NewOrchestrator creates a new generation orchestrator.
-func NewOrchestrator(db *gorm.DB, cfg config.GenerationConfig) *Orchestrator {
+func NewOrchestrator(db *gorm.DB, cfg config.GenerationConfig, s3 *s3client.Client) *Orchestrator {
 	return &Orchestrator{
 		db:       db,
 		cfg:      cfg,
 		deepseek: NewDeepSeekClient(cfg),
+		s3:       s3,
 	}
 }
 
 // ExecuteRun executes a claimed generation run and persists context + artifact state.
-func (o *Orchestrator) ExecuteRun(ctx context.Context, runID uuid.UUID) error {
+func (o *Orchestrator) ExecuteRun(ctx context.Context, runID uuid.UUID) (runErr error) {
+	recorder := newWorkflowStepRecorder()
+	contextPlan := map[string]any{}
+	defer func() {
+		if runErr == nil || errors.Is(runErr, ErrRunCancelled) {
+			return
+		}
+		if persistErr := o.persistFailedRun(ctx, runID, recorder.BuildContextPlan(contextPlan), runErr); persistErr != nil {
+			runErr = errors.Join(runErr, fmt.Errorf("persist failed run workflow state: %w", persistErr))
+		}
+	}()
+
 	if err := o.ensureRunNotCancelled(ctx, runID); err != nil {
 		return err
 	}
 
+	recorder.Start("prepare_context", "Prepare Context", nil)
 	execData, err := o.loadExecutionData(ctx, runID)
 	if err != nil {
+		recorder.Fail(err, nil)
 		return err
 	}
 
 	requestConfig, err := parseJSONMap(execData.Run.RequestConfig)
 	if err != nil {
-		return fmt.Errorf("parse request config: %w", err)
+		err = fmt.Errorf("parse request config: %w", err)
+		recorder.Fail(err, nil)
+		return err
 	}
 
 	selection, err := o.resolveExecutionSelection(execData.Run)
 	if err != nil {
+		recorder.Fail(err, nil)
 		return err
 	}
 
 	insightSnapshot, insightVersion, err := o.loadInsightSnapshot(ctx, execData.Run.ProjectID, execData.SourceJob)
 	if err != nil {
+		recorder.Fail(err, nil)
 		return err
 	}
+	recorder.Complete(map[string]any{
+		"provider":                   selection.Provider,
+		"model_name":                 selection.Model,
+		"engine":                     selection.Engine,
+		"insight_snapshot_version":   insightVersion,
+		"insight_snapshot_available": insightSnapshot != nil,
+	})
 
-	contextItems, contextPlan, err := buildContextItems(execData, requestConfig, insightSnapshot, insightVersion, selection)
+	recorder.Start("retrieve_evidence", "Retrieve Evidence", nil)
+	evidence, err := buildEvidenceBundle(ctx, execData, insightSnapshot, o.s3)
 	if err != nil {
+		recorder.Fail(err, nil)
 		return err
 	}
+	recorder.Complete(map[string]any{
+		"candidate_hits": evidenceCandidateCount(evidence),
+		"snippet_count":  evidenceSnippetCount(evidence),
+		"enabled":        evidence != nil && !evidence.Empty(),
+		"error":          evidenceError(evidence),
+	})
 
-	rendered, err := o.generateArtifact(ctx, execData, requestConfig, insightSnapshot, insightVersion, selection)
+	contextItems, builtContextPlan, err := buildContextItems(execData, requestConfig, insightSnapshot, insightVersion, evidence, selection)
 	if err != nil {
+		recorder.Fail(err, nil)
 		return err
 	}
+	contextPlan = builtContextPlan
 
-	contextPlanJSON, err := marshalJSONString(contextPlan)
+	recorder.Start("generate_artifact", "Generate Artifact", map[string]any{
+		"provider": selection.Provider,
+		"engine":   selection.Engine,
+	})
+	rendered, err := o.generateArtifact(ctx, execData, requestConfig, insightSnapshot, insightVersion, evidence, selection)
 	if err != nil {
+		recorder.Fail(err, nil)
+		return err
+	}
+	recorder.Complete(map[string]any{
+		"title":          rendered.Title,
+		"content_length": len(strings.TrimSpace(rendered.Content)),
+		"preview_length": len(strings.TrimSpace(rendered.PreviewText)),
+		"deterministic":  selection.Deterministic,
+	})
+
+	recorder.Start("persist_artifact", "Persist Artifact", map[string]any{
+		"context_item_count": len(contextItems),
+	})
+	parentArtifactID, artifactVersionNo, err := o.resolveArtifactLineage(ctx, execData.Run.ProjectID, requestConfig)
+	if err != nil {
+		recorder.Fail(err, nil)
 		return err
 	}
 	renderedMetaJSON, err := marshalJSONString(rendered.Meta)
 	if err != nil {
+		recorder.Fail(err, nil)
 		return err
 	}
-
-	return o.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	persistMeta := map[string]any{
+		"context_item_count": len(contextItems),
+		"artifact_version":   artifactVersionNo,
+	}
+	err = o.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var lockedRun models.GenerationRun
 		if err := tx.
 			Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -106,29 +167,34 @@ func (o *Orchestrator) ExecuteRun(ctx context.Context, runID uuid.UUID) error {
 		}
 
 		artifact := models.GenerationArtifact{
-			GenerationRunID: execData.Run.ID,
-			ProjectID:       execData.Run.ProjectID,
-			ArtifactType:    "markdown",
-			Engine:          selection.Engine,
-			Title:           rendered.Title,
-			Summary:         rendered.Summary,
-			Status:          "draft",
-			InlineContent:   rendered.Content,
-			RenderedMeta:    renderedMetaJSON,
-			PreviewText:     rendered.PreviewText,
-			VersionNo:       1,
-			CreatedBy:       execData.Run.RequestedBy,
+			GenerationRunID:  execData.Run.ID,
+			ProjectID:        execData.Run.ProjectID,
+			ArtifactType:     "markdown",
+			Engine:           selection.Engine,
+			Title:            rendered.Title,
+			Summary:          rendered.Summary,
+			Status:           "draft",
+			InlineContent:    rendered.Content,
+			RenderedMeta:     renderedMetaJSON,
+			PreviewText:      rendered.PreviewText,
+			VersionNo:        artifactVersionNo,
+			ParentArtifactID: parentArtifactID,
+			CreatedBy:        execData.Run.RequestedBy,
 		}
 		if err := tx.Create(&artifact).Error; err != nil {
 			return err
 		}
 
 		now := time.Now().UTC()
+		finalContextPlanJSON, err := marshalJSONString(recorder.PreviewCompletedContextPlan(contextPlan, persistMeta))
+		if err != nil {
+			return err
+		}
 		updates := map[string]any{
 			"status":         statusSuccess,
 			"completed_at":   &now,
 			"error_message":  "",
-			"context_plan":   contextPlanJSON,
+			"context_plan":   finalContextPlanJSON,
 			"model_provider": selection.Provider,
 			"model_name":     selection.Model,
 		}
@@ -136,6 +202,58 @@ func (o *Orchestrator) ExecuteRun(ctx context.Context, runID uuid.UUID) error {
 			Where("id = ?", execData.Run.ID).
 			Updates(updates).Error
 	})
+	if err != nil {
+		recorder.Fail(err, nil)
+		return err
+	}
+	recorder.Complete(persistMeta)
+	return nil
+}
+
+func (o *Orchestrator) persistFailedRun(ctx context.Context, runID uuid.UUID, contextPlan map[string]any, runErr error) error {
+	contextPlanJSON, err := marshalJSONString(contextPlan)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	return o.db.WithContext(ctx).
+		Model(&models.GenerationRun{}).
+		Where("id = ?", runID).
+		Updates(map[string]any{
+			"status":        statusFailed,
+			"completed_at":  &now,
+			"error_message": truncateString(strings.TrimSpace(runErr.Error()), 1000),
+			"context_plan":  contextPlanJSON,
+		}).Error
+}
+
+func (o *Orchestrator) resolveArtifactLineage(ctx context.Context, projectID uuid.UUID, requestConfig map[string]any) (*uuid.UUID, int, error) {
+	rawParentID, ok := requestConfig["parent_artifact_id"]
+	if !ok {
+		return nil, 1, nil
+	}
+
+	parentIDText, ok := rawParentID.(string)
+	if !ok || strings.TrimSpace(parentIDText) == "" {
+		return nil, 1, nil
+	}
+
+	parentID, err := uuid.Parse(strings.TrimSpace(parentIDText))
+	if err != nil {
+		return nil, 0, fmt.Errorf("parse parent artifact id: %w", err)
+	}
+
+	var parent models.GenerationArtifact
+	if err := o.db.WithContext(ctx).
+		Select("id", "project_id", "version_no").
+		First(&parent, "id = ?", parentID).Error; err != nil {
+		return nil, 0, fmt.Errorf("load parent artifact: %w", err)
+	}
+	if parent.ProjectID != projectID {
+		return nil, 0, errors.New("parent artifact does not belong to the generation project")
+	}
+
+	return &parentID, parent.VersionNo + 1, nil
 }
 
 func (o *Orchestrator) ensureRunNotCancelled(ctx context.Context, runID uuid.UUID) error {
@@ -245,12 +363,12 @@ func (o *Orchestrator) resolveExecutionSelection(run models.GenerationRun) (exec
 	}
 }
 
-func (o *Orchestrator) generateArtifact(ctx context.Context, execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string, selection executionSelection) (*renderedArtifact, error) {
+func (o *Orchestrator) generateArtifact(ctx context.Context, execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string, evidence *evidenceBundle, selection executionSelection) (*renderedArtifact, error) {
 	if selection.Deterministic {
-		return renderDeterministicArtifact(execData, requestConfig, insights, insightVersion, selection)
+		return renderDeterministicArtifact(execData, requestConfig, insights, insightVersion, evidence, selection)
 	}
 
-	systemPrompt, userPrompt, promptMeta, err := buildDeepSeekPrompts(execData, requestConfig, insights, insightVersion)
+	systemPrompt, userPrompt, promptMeta, err := buildDeepSeekPrompts(execData, requestConfig, insights, insightVersion, evidence)
 	if err != nil {
 		return nil, err
 	}
@@ -280,6 +398,8 @@ func (o *Orchestrator) generateArtifact(ctx context.Context, execData *execution
 		"source_fingerprint":         execData.Run.SourceFingerprint,
 		"insight_snapshot_available": insights != nil,
 		"insight_snapshot_version":   insightVersion,
+		"retrieval_evidence_count":   len(evidence.Snippets),
+		"retrieval_evidence_enabled": evidence != nil && !evidence.Empty(),
 		"model_provider":             completion.Provider,
 		"model_name":                 completion.Model,
 		"finish_reason":              completion.FinishReason,

@@ -180,9 +180,16 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) {
 	}
 	logger.Info("connected to PostgreSQL")
 
+	s3, err := s3client.NewClient(cfg.MinIO)
+	if err != nil {
+		logger.Error("failed to create S3 client", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("connected to object storage")
+
 	metrics.SetBuildInfo(version, "worker-generation")
 
-	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, "code-scalpel-generation-worker", db, nil, nil)
+	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, "code-scalpel-generation-worker", db, nil, s3)
 	go func() {
 		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("worker metrics server failed", "error", err)
@@ -200,7 +207,7 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	processor := generationruntime.NewProcessor(db, cfg.Generation)
+	processor := generationruntime.NewProcessor(db, cfg.Generation, s3)
 	processor.Run(ctx)
 	logger.Info("generation worker shutdown complete")
 }

@@ -1,10 +1,16 @@
 .git
 .gitignore
+.github
+.tmp
 bin
+cli
+docs/change
+example
+tmp
+web
 web/app/node_modules
 web/app/.next
 deployments/grafana
-example/output
 verification_docs
 .api_key
 *.log

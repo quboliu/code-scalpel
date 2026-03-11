@@ -300,6 +300,11 @@ services:
       - DB_PASSWORD=postgres
       - DB_NAME=codescalpel
       - DB_SSLMODE=disable
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=admin
+      - MINIO_SECRET_KEY=Admin123456!
+      - MINIO_BUCKET=codescalpel
+      - MINIO_USE_SSL=false
       - GENERATION_EXECUTOR_MODE=${GENERATION_EXECUTOR_MODE:-worker}
       - GENERATION_DEFAULT_PROVIDER=${GENERATION_DEFAULT_PROVIDER:-auto}
       - GENERATION_DEFAULT_MODEL=${GENERATION_DEFAULT_MODEL:-deepseek-chat}
@@ -314,6 +319,8 @@ services:
       - "9094:9094"
     depends_on:
       postgres:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     networks:
       - codescalpel

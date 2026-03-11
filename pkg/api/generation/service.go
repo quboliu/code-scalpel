@@ -15,6 +15,7 @@ import (
 
 var (
 	ErrGenerationRunNotFound              = errors.New("generation run not found")
+	ErrGenerationArtifactNotFound         = errors.New("generation artifact not found")
 	ErrGenerationProjectNotFound          = errors.New("project not found")
 	ErrGenerationNotAuthorized            = errors.New("not authorized to access this generation run")
 	ErrGenerationRunNotCancellable        = errors.New("generation run is not cancellable")
@@ -260,6 +261,87 @@ func (s *Service) RetryRun(runID, userID uuid.UUID) (*models.GenerationRun, erro
 	return s.getRunWithRelations(cloned.ID)
 }
 
+// CreateRevisionRunFromArtifact clones an artifact's source run into a new pending revision run.
+func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, comment string) (*models.GenerationRun, error) {
+	var artifact models.GenerationArtifact
+	if err := s.db.First(&artifact, "id = ?", artifactID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrGenerationArtifactNotFound
+		}
+		return nil, err
+	}
+
+	project, err := s.findProjectForWrite(artifact.ProjectID, userID)
+	if err != nil {
+		if errors.Is(err, ErrGenerationProjectNotFound) {
+			return nil, ErrGenerationArtifactNotFound
+		}
+		return nil, err
+	}
+
+	run, err := s.getRunWithRelations(artifact.GenerationRunID)
+	if err != nil {
+		if errors.Is(err, ErrGenerationRunNotFound) {
+			return nil, ErrGenerationArtifactNotFound
+		}
+		return nil, err
+	}
+
+	template, err := s.findVisibleTemplate(run.TemplateID, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	templateVersion, err := s.findTemplateVersion(run.TemplateVersionID)
+	if err != nil {
+		return nil, err
+	}
+	if templateVersion.TemplateID != template.ID {
+		return nil, ErrGenerationTemplateVersionMismatch
+	}
+
+	if run.SourceJobID == nil {
+		return nil, ErrGenerationSourceJobRequired
+	}
+	sourceJobID := run.SourceJobID.String()
+	sourceJob, err := s.resolveSourceJob(project.ID, &sourceJobID)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(sourceJob.CommitHash) == "" {
+		return nil, ErrGenerationSourceFingerprintMissing
+	}
+
+	requestConfig, err := mergeRevisionRequestConfig(run.RequestConfig, artifact.ID, comment)
+	if err != nil {
+		return nil, err
+	}
+
+	cloned := models.GenerationRun{
+		ProjectID:         project.ID,
+		RequestedBy:       userID,
+		Mode:              run.Mode,
+		TargetKind:        run.TargetKind,
+		Status:            "pending",
+		TemplateID:        template.ID,
+		TemplateVersionID: templateVersion.ID,
+		SourceJobID:       &sourceJob.ID,
+		SourceFingerprint: strings.TrimSpace(sourceJob.CommitHash),
+		ModelProvider:     run.ModelProvider,
+		ModelName:         run.ModelName,
+		OutputLanguage:    run.OutputLanguage,
+		RequestConfig:     requestConfig,
+		ContextPlan:       "{}",
+		ErrorMessage:      "",
+	}
+
+	if err := s.db.Create(&cloned).Error; err != nil {
+		return nil, err
+	}
+
+	return s.getRunWithRelations(cloned.ID)
+}
+
 func (s *Service) getRunWithRelations(runID uuid.UUID) (*models.GenerationRun, error) {
 	var run models.GenerationRun
 	if err := s.db.
@@ -377,6 +459,28 @@ func normalizeJSON(raw json.RawMessage, fallback string) (string, error) {
 	}
 
 	return string(normalized), nil
+}
+
+func mergeRevisionRequestConfig(raw string, artifactID uuid.UUID, comment string) (string, error) {
+	payload := map[string]any{}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed != "" {
+		if err := json.Unmarshal([]byte(trimmed), &payload); err != nil {
+			return "", ErrInvalidJSONPayload
+		}
+	}
+
+	payload["parent_artifact_id"] = artifactID.String()
+	payload["revision_requested_from"] = "artifact"
+	if note := strings.TrimSpace(comment); note != "" {
+		payload["revision_comment"] = note
+	}
+
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return "", ErrInvalidJSONPayload
+	}
+	return string(encoded), nil
 }
 
 func (s *Service) resolveProviderDefaults(requestedProvider, requestedModel string) (string, string, error) {

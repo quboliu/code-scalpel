@@ -57,11 +57,11 @@ type renderedArtifact struct {
 	Meta        map[string]any
 }
 
-func buildContextItems(execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string, selection executionSelection) ([]models.GenerationContextItem, map[string]any, error) {
-	items := make([]models.GenerationContextItem, 0, 5)
+func buildContextItems(execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string, evidence *evidenceBundle, selection executionSelection) ([]models.GenerationContextItem, map[string]any, error) {
+	items := make([]models.GenerationContextItem, 0, 10)
 	orderNo := 10
 
-	appendItem := func(sourceType, sourceKey, title string, payload any) error {
+	appendItem := func(sourceType, sourceKey, title string, payload any, score *float64) error {
 		payloadJSON, err := marshalJSONString(payload)
 		if err != nil {
 			return err
@@ -71,6 +71,7 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 			SourceType:      sourceType,
 			SourceKey:       sourceKey,
 			Title:           title,
+			Score:           score,
 			Payload:         payloadJSON,
 			OrderNo:         orderNo,
 		})
@@ -78,7 +79,7 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 		return nil
 	}
 
-	if err := appendItem("request_config", "request_config", "Request Configuration", requestConfig); err != nil {
+	if err := appendItem("request_config", "request_config", "Request Configuration", requestConfig, nil); err != nil {
 		return nil, nil, err
 	}
 
@@ -89,13 +90,13 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 		"commit_hash":      execData.SourceJob.CommitHash,
 		"analyzer_version": execData.SourceJob.AnalyzerVersion,
 		"completed_at":     execData.SourceJob.CompletedAt,
-	}); err != nil {
+	}, nil); err != nil {
 		return nil, nil, err
 	}
 
 	insightAvailable := insights != nil
 	if insightAvailable {
-		if err := appendItem("graph_insights_summary", insightVersion, "Graph Insight Summary", insights.Summary); err != nil {
+		if err := appendItem("graph_insights_summary", insightVersion, "Graph Insight Summary", insights.Summary, nil); err != nil {
 			return nil, nil, err
 		}
 
@@ -105,8 +106,37 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 			"hot_functions":   limitHotspots(insights.HotFunctions, 5),
 			"entry_functions": limitHotspots(insights.EntryFunctions, 5),
 		}
-		if err := appendItem("graph_hotspots", insightVersion+":hotspots", "Graph Hotspots", hotspots); err != nil {
+		if err := appendItem("graph_hotspots", insightVersion+":hotspots", "Graph Hotspots", hotspots, nil); err != nil {
 			return nil, nil, err
+		}
+	}
+
+	if evidence != nil && (!evidence.Empty() || evidence.Error != "") {
+		bundlePayload := map[string]any{
+			"candidate_hits": evidence.CandidateHits,
+			"snippet_count":  len(evidence.Snippets),
+			"error":          evidence.Error,
+			"files":          evidence.promptPayload(),
+		}
+		if err := appendItem("retrieval_bundle", "retrieval_bundle", "Retrieved Evidence Bundle", bundlePayload, nil); err != nil {
+			return nil, nil, err
+		}
+		for _, snippet := range evidence.Snippets {
+			score := snippet.Score
+			payload := map[string]any{
+				"file_path":    snippet.FilePath,
+				"title":        snippet.Title,
+				"reason":       snippet.Reason,
+				"start_line":   snippet.StartLine,
+				"end_line":     snippet.EndLine,
+				"truncated":    snippet.Truncated,
+				"language":     snippet.Language,
+				"source_kinds": snippet.SourceKinds,
+				"excerpt":      snippet.Excerpt,
+			}
+			if err := appendItem("source_file_excerpt", snippet.FilePath, snippet.Title, payload, &score); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 
@@ -120,6 +150,10 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 		"source_fingerprint":         execData.Run.SourceFingerprint,
 		"insight_snapshot_available": insightAvailable,
 		"insight_snapshot_version":   insightVersion,
+		"retrieval_evidence_count":   evidenceSnippetCount(evidence),
+		"retrieval_candidate_hits":   evidenceCandidateCount(evidence),
+		"retrieval_evidence_enabled": evidence != nil && !evidence.Empty(),
+		"retrieval_error":            evidenceError(evidence),
 		"context_item_count":         len(items),
 		"model_provider":             selection.Provider,
 		"model_name":                 selection.Model,
@@ -128,7 +162,7 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 	return items, contextPlan, nil
 }
 
-func renderDeterministicArtifact(execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string, selection executionSelection) (*renderedArtifact, error) {
+func renderDeterministicArtifact(execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string, evidence *evidenceBundle, selection executionSelection) (*renderedArtifact, error) {
 	title, summary := buildArtifactIdentity(execData, requestConfig, true)
 	goal := strings.TrimSpace(asString(requestConfig["goal"]))
 	scopeNotes := strings.TrimSpace(asString(requestConfig["scope_notes"]))
@@ -216,9 +250,35 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 		builder.WriteString("No persisted graph insight snapshot was available for the selected source job version.\n\n")
 	}
 
+	builder.WriteString("## Retrieved Evidence\n\n")
+	if evidence == nil || (evidence.Empty() && evidence.Error == "") {
+		builder.WriteString("No bounded source-code evidence excerpts were retrieved for this run.\n\n")
+	} else {
+		builder.WriteString(fmt.Sprintf("- Candidate Hits Considered: `%d`\n", evidence.CandidateHits))
+		builder.WriteString(fmt.Sprintf("- Evidence Snippets Selected: `%d`\n\n", len(evidence.Snippets)))
+		if evidence.Error != "" {
+			builder.WriteString(fmt.Sprintf("- Retrieval Error: `%s`\n\n", evidence.Error))
+		}
+		for _, snippet := range evidence.Snippets {
+			builder.WriteString(fmt.Sprintf("### `%s`\n\n", snippet.FilePath))
+			if snippet.Reason != "" {
+				builder.WriteString(fmt.Sprintf("- Reason: %s\n", snippet.Reason))
+			}
+			builder.WriteString(fmt.Sprintf("- Lines: `%d-%d`\n", snippet.StartLine, snippet.EndLine))
+			builder.WriteString(fmt.Sprintf("- Score: `%.1f`\n\n", snippet.Score))
+			builder.WriteString("```")
+			if snippet.Language != "" {
+				builder.WriteString(snippet.Language)
+			}
+			builder.WriteString("\n")
+			builder.WriteString(snippet.Excerpt)
+			builder.WriteString("\n```\n\n")
+		}
+	}
+
 	builder.WriteString("## Execution Notes\n\n")
 	builder.WriteString("- DeepSeek was not used for this run, so the deterministic fallback renderer generated the artifact.\n")
-	builder.WriteString("- Output is based on persisted project metadata, template metadata, request config, and available graph insight snapshots.\n")
+	builder.WriteString("- Output is based on persisted project metadata, template metadata, request config, available graph insight snapshots, and bounded retrieved source excerpts.\n")
 	builder.WriteString("- Future provider-backed execution can replace or augment this fallback while preserving run/artifact provenance.\n")
 
 	content := builder.String()
@@ -242,6 +302,9 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 			"source_fingerprint":         execData.Run.SourceFingerprint,
 			"insight_snapshot_available": insights != nil,
 			"insight_snapshot_version":   insightVersion,
+			"retrieval_evidence_count":   evidenceSnippetCount(evidence),
+			"retrieval_evidence_enabled": evidence != nil && !evidence.Empty(),
+			"retrieval_error":            evidenceError(evidence),
 			"request_goal":               goal,
 			"model_provider":             selection.Provider,
 			"model_name":                 selection.Model,
@@ -337,6 +400,13 @@ func limitCycles(items []graphCycleItem, max int) []graphCycleItem {
 		return items
 	}
 	return items[:max]
+}
+
+func evidenceError(bundle *evidenceBundle) string {
+	if bundle == nil {
+		return ""
+	}
+	return strings.TrimSpace(bundle.Error)
 }
 
 func asString(value any) string {
