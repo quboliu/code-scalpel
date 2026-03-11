@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ActivitySquare, BarChart3, FileCode2, FolderGit2, GitBranch, LayoutTemplate, LogOut, PlusCircle, Sparkles, UploadCloud, User2 } from 'lucide-react'
@@ -18,16 +18,31 @@ export default function DashboardLayout({
     const router = useRouter()
     const { user, isAuthenticated, logout, checkAuth } = useAuthStore()
     const { t } = useI18n()
+    const [authResolved, setAuthResolved] = useState(false)
 
     useEffect(() => {
-        checkAuth()
+        let active = true
+
+        void (async () => {
+            try {
+                await checkAuth()
+            } finally {
+                if (active) {
+                    setAuthResolved(true)
+                }
+            }
+        })()
+
+        return () => {
+            active = false
+        }
     }, [checkAuth])
 
     useEffect(() => {
-        if (!isAuthenticated) {
+        if (authResolved && !isAuthenticated) {
             router.push('/login')
         }
-    }, [isAuthenticated, router])
+    }, [authResolved, isAuthenticated, router])
 
     const projectIdFromPath = useMemo(() => {
         const match = pathname.match(/\/projects\/([^/]+)/)
@@ -56,7 +71,7 @@ export default function DashboardLayout({
         router.push('/')
     }
 
-    if (!isAuthenticated) {
+    if (!authResolved || !isAuthenticated) {
         return (
             <div className="flex min-h-screen items-center justify-center">
                 <div className="h-9 w-9 animate-spin rounded-full border-b-2 border-primary-600" />
