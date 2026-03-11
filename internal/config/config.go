@@ -3,6 +3,7 @@ package config
 
 import (
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -21,7 +22,21 @@ type Config struct {
 	Sandbox       SandboxConfig
 	Worker        WorkerConfig
 	Graph         GraphConfig
+	Generation    GenerationConfig
 	Observability ObservabilityConfig
+}
+
+// GenerationConfig holds generation provider defaults and secret wiring.
+type GenerationConfig struct {
+	ExecutorMode        string        `env:"GENERATION_EXECUTOR_MODE" envDefault:"api"`
+	DefaultProvider     string        `env:"GENERATION_DEFAULT_PROVIDER" envDefault:"auto"`
+	DefaultModel        string        `env:"GENERATION_DEFAULT_MODEL" envDefault:"deepseek-chat"`
+	DeepSeekBaseURL     string        `env:"DEEPSEEK_BASE_URL" envDefault:"https://api.deepseek.com"`
+	DeepSeekAPIKey      string        `env:"DEEPSEEK_API_KEY" envDefault:""`
+	DeepSeekAPIKeyFile  string        `env:"DEEPSEEK_API_KEY_FILE" envDefault:".api_key"`
+	DeepSeekTimeout     time.Duration `env:"DEEPSEEK_TIMEOUT" envDefault:"90s"`
+	DeepSeekMaxTokens   int           `env:"DEEPSEEK_MAX_TOKENS" envDefault:"4000"`
+	DeepSeekTemperature float64       `env:"DEEPSEEK_TEMPERATURE" envDefault:"0.2"`
 }
 
 // GraphConfig holds graph query and snapshot tuning configuration.
@@ -46,6 +61,7 @@ type DemoUserConfig struct {
 
 // WorkerConfig holds worker configuration.
 type WorkerConfig struct {
+	Mode                       string        `env:"WORKER_MODE" envDefault:"analysis"`
 	Language                   string        `env:"LANGUAGE" envDefault:"go"`
 	MetricsPort                int           `env:"WORKER_METRICS_PORT" envDefault:"9091"`
 	PoolMinWorkers             int           `env:"WORKER_POOL_MIN_WORKERS" envDefault:"1"`
@@ -138,11 +154,13 @@ type SandboxConfig struct {
 
 // ObservabilityConfig holds URLs used by the observability dashboard.
 type ObservabilityConfig struct {
-	PrometheusURL       string `env:"PROMETHEUS_URL" envDefault:"http://prometheus:9090"`
-	PrometheusPublicURL string `env:"PROMETHEUS_PUBLIC_URL" envDefault:"http://localhost:9090"`
-	GrafanaPublicURL    string `env:"GRAFANA_PUBLIC_URL" envDefault:"http://localhost:3001"`
-	Neo4jBrowserURL     string `env:"NEO4J_BROWSER_URL" envDefault:"http://localhost:7474"`
-	MinIOConsoleURL     string `env:"MINIO_CONSOLE_URL" envDefault:"http://localhost:9001"`
+	PrometheusURL             string `env:"PROMETHEUS_URL" envDefault:"http://prometheus:9090"`
+	PrometheusPublicURL       string `env:"PROMETHEUS_PUBLIC_URL" envDefault:"http://localhost:9090"`
+	GrafanaPublicURL          string `env:"GRAFANA_PUBLIC_URL" envDefault:"http://localhost:3001"`
+	Neo4jBrowserURL           string `env:"NEO4J_BROWSER_URL" envDefault:"http://localhost:7474"`
+	MinIOConsoleURL           string `env:"MINIO_CONSOLE_URL" envDefault:"http://localhost:9001"`
+	GenerationWorkerURL       string `env:"GENERATION_WORKER_URL" envDefault:"http://generation-worker:9094"`
+	GenerationWorkerPublicURL string `env:"GENERATION_WORKER_PUBLIC_URL" envDefault:"http://localhost:9094"`
 }
 
 // Load loads configuration from environment variables.
@@ -152,6 +170,7 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	applyS3Overrides(cfg)
+	applyGenerationSecrets(cfg)
 	return cfg, nil
 }
 
@@ -179,6 +198,108 @@ func applyS3Overrides(cfg *Config) {
 	cfg.MinIO.UseSSL = useSSL
 	cfg.MinIO.Region = cfg.S3.Region
 	cfg.MinIO.PathStyle = cfg.S3.PathStyle
+}
+
+func applyGenerationSecrets(cfg *Config) {
+	if strings.TrimSpace(cfg.Generation.DeepSeekAPIKey) != "" {
+		return
+	}
+
+	keyFile := strings.TrimSpace(cfg.Generation.DeepSeekAPIKeyFile)
+	if keyFile == "" {
+		return
+	}
+
+	raw, err := os.ReadFile(keyFile)
+	if err != nil {
+		return
+	}
+
+	cfg.Generation.DeepSeekAPIKey = extractGenerationKey(string(raw))
+}
+
+func extractGenerationKey(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+
+	lines := strings.Split(trimmed, "\n")
+	for _, line := range lines {
+		value := strings.TrimSpace(line)
+		if value == "" || strings.HasPrefix(value, "#") {
+			continue
+		}
+
+		switch {
+		case strings.HasPrefix(value, "DEEPSEEK_API_KEY="):
+			return strings.Trim(strings.TrimPrefix(value, "DEEPSEEK_API_KEY="), "\"'")
+		case strings.HasPrefix(value, "DEEPSEEK="):
+			return strings.Trim(strings.TrimPrefix(value, "DEEPSEEK="), "\"'")
+		case !strings.Contains(value, "="):
+			return strings.Trim(value, "\"'")
+		}
+	}
+
+	return ""
+}
+
+// HasDeepSeekCredentials reports whether a usable DeepSeek key is configured.
+func (c GenerationConfig) HasDeepSeekCredentials() bool {
+	return strings.TrimSpace(c.DeepSeekAPIKey) != ""
+}
+
+// ResolveProvider returns the effective provider after applying defaults.
+func (c GenerationConfig) ResolveProvider(requested string) string {
+	provider := strings.ToLower(strings.TrimSpace(requested))
+	if provider != "" && provider != "auto" {
+		return provider
+	}
+
+	defaultProvider := strings.ToLower(strings.TrimSpace(c.DefaultProvider))
+	if defaultProvider == "" || defaultProvider == "auto" {
+		if c.HasDeepSeekCredentials() {
+			return "deepseek"
+		}
+		return "rule-based"
+	}
+
+	return defaultProvider
+}
+
+// DefaultModelFor returns the default model name for a resolved provider.
+func (c GenerationConfig) DefaultModelFor(provider string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "deepseek":
+		if model := strings.TrimSpace(c.DefaultModel); model != "" {
+			return model
+		}
+		return "deepseek-chat"
+	case "rule-based":
+		return "deterministic-markdown-v1"
+	default:
+		return ""
+	}
+}
+
+// RunsInAPI reports whether generation execution should be owned by the API process.
+func (c GenerationConfig) RunsInAPI() bool {
+	mode := strings.ToLower(strings.TrimSpace(c.ExecutorMode))
+	return mode == "" || mode == "api"
+}
+
+// RunsInWorker reports whether generation execution should be owned by a worker process.
+func (c GenerationConfig) RunsInWorker() bool {
+	return strings.EqualFold(strings.TrimSpace(c.ExecutorMode), "worker")
+}
+
+// NormalizedMode returns the normalized worker mode.
+func (c WorkerConfig) NormalizedMode() string {
+	mode := strings.ToLower(strings.TrimSpace(c.Mode))
+	if mode == "" {
+		return "analysis"
+	}
+	return mode
 }
 
 func parseEndpoint(endpoint string, defaultSecure bool) (string, bool) {

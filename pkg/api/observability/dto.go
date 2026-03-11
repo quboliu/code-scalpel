@@ -4,6 +4,7 @@ package observability
 type OverviewResponse struct {
 	GeneratedAt string               `json:"generated_at"`
 	Summary     Summary              `json:"summary"`
+	Generation  GenerationSection    `json:"generation"`
 	Services    []ServiceStatus      `json:"services"`
 	Metrics     []MetricSnapshot     `json:"metrics"`
 	WorkerPools []WorkerPoolSnapshot `json:"worker_pools"`
@@ -87,4 +88,40 @@ type ObservedJob struct {
 	CreatedAt    string  `json:"created_at"`
 	StartedAt    *string `json:"started_at,omitempty"`
 	CompletedAt  *string `json:"completed_at,omitempty"`
+}
+
+// GenerationSection groups generation-specific observability data.
+type GenerationSection struct {
+	Summary GenerationSummary       `json:"summary"`
+	Metrics []MetricSnapshot        `json:"metrics"`
+	Recent  []ObservedGenerationRun `json:"recent"`
+}
+
+// GenerationSummary contains generation lifecycle counters.
+type GenerationSummary struct {
+	RunsTotal      int64 `json:"runs_total"`
+	PendingRuns    int64 `json:"pending_runs"`
+	ActiveRuns     int64 `json:"active_runs"`
+	SuccessRuns    int64 `json:"success_runs"`
+	FailedRuns     int64 `json:"failed_runs"`
+	CancelledRuns  int64 `json:"cancelled_runs"`
+	ArtifactsTotal int64 `json:"artifacts_total"`
+}
+
+// ObservedGenerationRun is a generation entry tuned for observability views.
+type ObservedGenerationRun struct {
+	ID            string  `json:"id"`
+	ProjectID     string  `json:"project_id"`
+	ProjectName   string  `json:"project_name"`
+	Status        string  `json:"status"`
+	Mode          string  `json:"mode"`
+	TargetKind    string  `json:"target_kind"`
+	TemplateName  string  `json:"template_name"`
+	ModelProvider string  `json:"model_provider,omitempty"`
+	ModelName     string  `json:"model_name,omitempty"`
+	ArtifactCount int64   `json:"artifact_count"`
+	ErrorMessage  string  `json:"error_message,omitempty"`
+	CreatedAt     string  `json:"created_at"`
+	StartedAt     *string `json:"started_at,omitempty"`
+	CompletedAt   *string `json:"completed_at,omitempty"`
 }

@@ -10,14 +10,18 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
+	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/template"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
@@ -25,11 +29,12 @@ import (
 
 // Router holds all the dependencies for the API router.
 type Router struct {
-	db          *gorm.DB
-	cfg         *config.Config
-	neo4jClient *neo4jClient.Client
-	s3Client    *s3Client.Client
-	graphSvc    *graph.Service
+	db                  *gorm.DB
+	cfg                 *config.Config
+	neo4jClient         *neo4jClient.Client
+	s3Client            *s3Client.Client
+	graphSvc            *graph.Service
+	generationProcessor *generationruntime.Processor
 }
 
 // NewRouter creates a new Router with all dependencies.
@@ -90,6 +95,10 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	r.graphSvc = graphService
 	filesService := files.NewService(r.db, r.s3Client)
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
+	templateService := template.NewService(r.db)
+	generationService := generation.NewService(r.db, r.cfg.Generation)
+	artifactService := artifactapi.NewService(r.db)
+	r.generationProcessor = generationruntime.NewProcessor(r.db, r.cfg.Generation)
 
 	// Create handlers
 	authHandler := auth.NewHandler(authService)
@@ -99,6 +108,9 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	uploadHandler := upload.NewHandler(uploadService)
 	graphHandler := graph.NewHandler(graphService)
 	filesHandler := files.NewHandler(filesService)
+	templateHandler := template.NewHandler(templateService)
+	generationHandler := generation.NewHandler(generationService)
+	artifactHandler := artifactapi.NewHandler(artifactService)
 
 	// Register routes
 	authHandler.RegisterRoutes(rg, authMiddleware, publicAuthRateLimit)
@@ -109,12 +121,18 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	uploadHandler.RegisterRoutes(rg, authMiddleware)
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
+	templateHandler.RegisterRoutes(rg, authMiddleware)
+	generationHandler.RegisterRoutes(rg, authMiddleware)
+	artifactHandler.RegisterRoutes(rg, authMiddleware)
 }
 
 // StartBackgroundTasks starts long-running API side background tasks.
 func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	if r.graphSvc != nil {
 		r.graphSvc.StartBackgroundTasks(ctx)
+	}
+	if r.generationProcessor != nil && r.cfg.Generation.RunsInAPI() {
+		r.generationProcessor.Start(ctx)
 	}
 }
 

@@ -14,6 +14,7 @@ import {
     GitBranch,
     Loader2,
     Play,
+    Sparkles,
     UploadCloud,
     XCircle,
 } from 'lucide-react'
@@ -160,7 +161,7 @@ export default function ProjectDetailPage() {
                 </div>
             </section>
 
-            <section className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <section className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                 <Card>
                     <CardContent className="p-5">
                         <div className="inline-flex h-11 w-11 items-center justify-center rounded-[18px] bg-[var(--primary-soft)] text-[var(--primary-strong)]">
@@ -219,6 +220,21 @@ export default function ProjectDetailPage() {
                         <Link href={`/projects/${projectId}/files`} className="mt-4 inline-block w-full">
                             <Button size="sm" variant="outline" className="w-full">
                                 {t('projectOverview.browseFiles')}
+                            </Button>
+                        </Link>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardContent className="p-5">
+                        <div className="inline-flex h-11 w-11 items-center justify-center rounded-[18px] bg-fuchsia-100 text-fuchsia-700">
+                            <Sparkles className="h-5 w-5" />
+                        </div>
+                        <p className="mt-4 text-lg font-bold tracking-[-0.03em] text-slate-900">{t('projectOverview.studio')}</p>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">{t('projectOverview.studioDesc')}</p>
+                        <Link href={`/projects/${projectId}/studio`} className="mt-4 inline-block w-full">
+                            <Button size="sm" variant="outline" className="w-full">
+                                {t('projectOverview.openStudio')}
                             </Button>
                         </Link>
                     </CardContent>

@@ -26,3 +26,8 @@ scrape_configs:
     static_configs:
       - targets: ['worker-rust-runtime:9091']
     metrics_path: /metrics
+
+  - job_name: 'worker-generation'
+    static_configs:
+      - targets: ['generation-worker:9094']
+    metrics_path: /metrics

@@ -166,6 +166,152 @@ export interface UploadUrlResponse {
     expires_in: number;
 }
 
+export interface TemplateCategory {
+    id: string;
+    kind: 'document' | 'diagram';
+    name: string;
+    slug: string;
+    parent_id?: string;
+    sort_order: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface TemplateCategorySummary {
+    id: string;
+    kind: 'document' | 'diagram';
+    name: string;
+    slug: string;
+}
+
+export interface TemplateVersionSummary {
+    id: string;
+    version_no: number;
+    title?: string;
+    is_default: boolean;
+    created_at: string;
+}
+
+export interface Template {
+    id: string;
+    kind: 'document' | 'diagram';
+    engine: 'markdown' | 'mermaid';
+    category?: TemplateCategorySummary;
+    owner_id?: string;
+    name: string;
+    slug: string;
+    summary?: string;
+    tags: string[];
+    status: 'draft' | 'active' | 'archived';
+    visibility: 'private' | 'public' | 'system';
+    latest_version_no: number;
+    default_version?: TemplateVersionSummary;
+    latest_version?: TemplateVersionSummary;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface TemplateVersion {
+    id: string;
+    template_id: string;
+    version_no: number;
+    title?: string;
+    system_prompt: string;
+    instruction_prompt: string;
+    content_schema: unknown;
+    template_body: string;
+    theme_config: unknown;
+    validation_rules: unknown;
+    is_default: boolean;
+    created_by?: string;
+    created_at: string;
+}
+
+export interface GenerationTemplateSummary {
+    id: string;
+    name: string;
+    slug: string;
+    kind: 'document' | 'diagram';
+    engine: 'markdown' | 'mermaid';
+    version_id: string;
+    version_no: number;
+    version_title?: string;
+}
+
+export interface GenerationSourceJobSummary {
+    id: string;
+    status: 'pending' | 'processing' | 'success' | 'failed' | 'timeout';
+    language: string;
+    commit_hash?: string;
+    completed_at?: string;
+}
+
+export interface GenerationRun {
+    id: string;
+    project_id: string;
+    requested_by: string;
+    mode: 'document' | 'diagram';
+    target_kind: string;
+    status: 'pending' | 'planning' | 'running' | 'validating' | 'success' | 'failed' | 'cancelled';
+    template_id: string;
+    template_version_id: string;
+    source_job_id?: string;
+    source_fingerprint: string;
+    model_provider?: string;
+    model_name?: string;
+    output_language: 'zh' | 'en';
+    request_config: unknown;
+    context_plan: unknown;
+    error_message?: string;
+    started_at?: string;
+    completed_at?: string;
+    created_at: string;
+    updated_at: string;
+    template?: GenerationTemplateSummary;
+    source_job?: GenerationSourceJobSummary;
+}
+
+export interface ArtifactRunSummary {
+    id: string;
+    status: GenerationRun['status'];
+    mode: GenerationRun['mode'];
+    target_kind: string;
+    template_id: string;
+    template_name: string;
+    template_slug: string;
+    template_version_id: string;
+    template_version_no: number;
+    template_title?: string;
+    completed_at?: string;
+}
+
+export interface Artifact {
+    id: string;
+    generation_run_id: string;
+    project_id: string;
+    artifact_type: string;
+    engine: string;
+    title: string;
+    summary?: string;
+    status: string;
+    object_key?: string;
+    preview_text?: string;
+    rendered_meta: unknown;
+    version_no: number;
+    parent_artifact_id?: string;
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+    run?: ArtifactRunSummary;
+}
+
+export interface ArtifactContentResponse {
+    artifact_id: string;
+    storage: 'inline' | 's3';
+    inline_content?: string;
+    object_key?: string;
+}
+
 export interface ObservabilitySummary {
     projects_total: number;
     jobs_total: number;
@@ -176,6 +322,16 @@ export interface ObservabilitySummary {
     timeout_jobs: number;
     stalled_jobs: number;
     active_languages: number;
+}
+
+export interface ObservabilityGenerationSummary {
+    runs_total: number;
+    pending_runs: number;
+    active_runs: number;
+    success_runs: number;
+    failed_runs: number;
+    cancelled_runs: number;
+    artifacts_total: number;
 }
 
 export interface ObservabilityServiceStatus {
@@ -218,6 +374,23 @@ export interface ObservabilityJob {
     completed_at?: string;
 }
 
+export interface ObservabilityGenerationRun {
+    id: string;
+    project_id: string;
+    project_name: string;
+    status: string;
+    mode: string;
+    target_kind: string;
+    template_name: string;
+    model_provider?: string;
+    model_name?: string;
+    artifact_count: number;
+    error_message?: string;
+    created_at: string;
+    started_at?: string;
+    completed_at?: string;
+}
+
 export interface ObservabilityCount {
     key: string;
     count: number;
@@ -232,6 +405,11 @@ export interface ObservabilityLink {
 export interface ObservabilityOverview {
     generated_at: string;
     summary: ObservabilitySummary;
+    generation: {
+        summary: ObservabilityGenerationSummary;
+        metrics: ObservabilityMetric[];
+        recent: ObservabilityGenerationRun[];
+    };
     services: ObservabilityServiceStatus[];
     metrics: ObservabilityMetric[];
     worker_pools: ObservabilityWorkerPool[];
@@ -401,6 +579,136 @@ export const api = {
 
     observability: {
         get: () => fetchApi<ObservabilityOverview>('/observability/overview'),
+    },
+
+    templates: {
+        categories: (kind?: 'document' | 'diagram') => {
+            const query = kind ? `?kind=${kind}` : '';
+            return fetchApi<{ categories: TemplateCategory[]; total: number }>(`/template-categories${query}`);
+        },
+
+        list: (params?: {
+            kind?: 'document' | 'diagram';
+            engine?: 'markdown' | 'mermaid';
+            category_id?: string;
+            status?: 'draft' | 'active' | 'archived';
+            page?: number;
+            page_size?: number;
+        }) => {
+            const searchParams = new URLSearchParams();
+            if (params?.kind) searchParams.set('kind', params.kind);
+            if (params?.engine) searchParams.set('engine', params.engine);
+            if (params?.category_id) searchParams.set('category_id', params.category_id);
+            if (params?.status) searchParams.set('status', params.status);
+            if (params?.page) searchParams.set('page', String(params.page));
+            if (params?.page_size) searchParams.set('page_size', String(params.page_size));
+            const query = searchParams.toString();
+            return fetchApi<{ templates: Template[]; total: number; page: number; page_size: number }>(
+                `/templates${query ? `?${query}` : ''}`
+            );
+        },
+
+        get: (templateId: string) => fetchApi<Template>(`/templates/${templateId}`),
+
+        create: (data: {
+            kind: 'document' | 'diagram';
+            engine: 'markdown' | 'mermaid';
+            category_id?: string;
+            name: string;
+            slug: string;
+            summary?: string;
+            tags?: string[];
+            status?: 'draft' | 'active' | 'archived';
+            visibility: 'private' | 'public';
+        }) =>
+            fetchApi<Template>('/templates', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        update: (templateId: string, data: {
+            category_id?: string;
+            name?: string;
+            summary?: string;
+            tags?: string[];
+            status?: 'draft' | 'active' | 'archived';
+            visibility?: 'private' | 'public';
+        }) =>
+            fetchApi<Template>(`/templates/${templateId}`, {
+                method: 'PUT',
+                body: JSON.stringify(data),
+            }),
+
+        versions: (templateId: string) =>
+            fetchApi<{ versions: TemplateVersion[]; total: number }>(`/templates/${templateId}/versions`),
+
+        getVersion: (templateId: string, versionId: string) =>
+            fetchApi<TemplateVersion>(`/templates/${templateId}/versions/${versionId}`),
+
+        createVersion: (templateId: string, data: {
+            title?: string;
+            system_prompt?: string;
+            instruction_prompt?: string;
+            content_schema?: unknown;
+            template_body: string;
+            theme_config?: unknown;
+            validation_rules?: unknown;
+            is_default?: boolean;
+        }) =>
+            fetchApi<TemplateVersion>(`/templates/${templateId}/versions`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+    },
+
+    generation: {
+        create: (projectId: string, data: {
+            mode: 'document' | 'diagram';
+            target_kind: string;
+            template_id: string;
+            template_version_id: string;
+            source_job_id?: string;
+            output_language?: 'zh' | 'en';
+            model_provider?: string;
+            model_name?: string;
+            request_config?: unknown;
+        }) =>
+            fetchApi<GenerationRun>(`/projects/${projectId}/generation/runs`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        list: (projectId: string) =>
+            fetchApi<{ runs: GenerationRun[]; total: number }>(`/projects/${projectId}/generation/runs`),
+
+        get: (runId: string) => fetchApi<GenerationRun>(`/generation/runs/${runId}`),
+
+        cancel: (runId: string) =>
+            fetchApi<GenerationRun>(`/generation/runs/${runId}/cancel`, {
+                method: 'POST',
+            }),
+
+        retry: (runId: string) =>
+            fetchApi<GenerationRun>(`/generation/runs/${runId}/retry`, {
+                method: 'POST',
+            }),
+    },
+
+    artifacts: {
+        list: (projectId: string, params?: { page?: number; page_size?: number }) => {
+            const searchParams = new URLSearchParams();
+            if (params?.page) searchParams.set('page', String(params.page));
+            if (params?.page_size) searchParams.set('page_size', String(params.page_size));
+            const query = searchParams.toString();
+            return fetchApi<{ artifacts: Artifact[]; total: number; page: number; page_size: number }>(
+                `/projects/${projectId}/artifacts${query ? `?${query}` : ''}`
+            );
+        },
+
+        get: (artifactId: string) => fetchApi<Artifact>(`/artifacts/${artifactId}`),
+
+        getContent: (artifactId: string) =>
+            fetchApi<ArtifactContentResponse>(`/artifacts/${artifactId}/content`),
     },
 };
 

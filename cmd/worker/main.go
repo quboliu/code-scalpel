@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
@@ -16,6 +18,7 @@ import (
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
@@ -39,6 +42,12 @@ func main() {
 	if err != nil {
 		logger.Error("failed to load configuration", "error", err)
 		os.Exit(1)
+	}
+
+	mode := cfg.Worker.NormalizedMode()
+	if mode == "generation" {
+		runGenerationWorker(cfg, logger)
+		return
 	}
 
 	// Determine language from config or env
@@ -118,7 +127,7 @@ func main() {
 	// Set build info metric
 	metrics.SetBuildInfo(version, fmt.Sprintf("worker-%s", lang))
 
-	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, db, neo4j, s3)
+	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, "code-scalpel-worker", db, neo4j, s3)
 	go func() {
 		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("worker metrics server failed", "error", err)
@@ -161,13 +170,48 @@ func main() {
 	fmt.Println("Worker shutdown complete")
 }
 
-func newWorkerMetricsServer(port int, db *gorm.DB, neo4j *neo4jclient.Client, s3 *s3client.Client) *http.Server {
+func runGenerationWorker(cfg *config.Config, logger *slog.Logger) {
+	logger.Info("starting generation worker", "version", version)
+
+	db, err := database.Connect(cfg.Database)
+	if err != nil {
+		logger.Error("failed to connect to PostgreSQL", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("connected to PostgreSQL")
+
+	metrics.SetBuildInfo(version, "worker-generation")
+
+	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, "code-scalpel-generation-worker", db, nil, nil)
+	go func() {
+		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error("worker metrics server failed", "error", err)
+		}
+	}()
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := metricsServer.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("worker metrics server shutdown failed", "error", err)
+		}
+	}()
+	logger.Info("worker metrics server listening", "addr", metricsServer.Addr)
+
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	processor := generationruntime.NewProcessor(db, cfg.Generation)
+	processor.Run(ctx)
+	logger.Info("generation worker shutdown complete")
+}
+
+func newWorkerMetricsServer(port int, serviceName string, db *gorm.DB, neo4j *neo4jclient.Client, s3 *s3client.Client) *http.Server {
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.Handler())
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"healthy","service":"code-scalpel-worker"}`))
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"status":"healthy","service":"%s"}`, serviceName)))
 	})
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -178,18 +222,20 @@ func newWorkerMetricsServer(port int, db *gorm.DB, neo4j *neo4jclient.Client, s3
 			http.Error(w, `{"status":"not ready","error":"database unavailable"}`, http.StatusServiceUnavailable)
 			return
 		}
-		if err := neo4j.Ping(ctx); err != nil {
+		if neo4j != nil && neo4j.Ping(ctx) != nil {
 			http.Error(w, `{"status":"not ready","error":"neo4j unavailable"}`, http.StatusServiceUnavailable)
 			return
 		}
-		if _, err := s3.BucketExists(ctx); err != nil {
-			http.Error(w, `{"status":"not ready","error":"storage unavailable"}`, http.StatusServiceUnavailable)
-			return
+		if s3 != nil {
+			if _, err := s3.BucketExists(ctx); err != nil {
+				http.Error(w, `{"status":"not ready","error":"storage unavailable"}`, http.StatusServiceUnavailable)
+				return
+			}
 		}
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ready","service":"code-scalpel-worker"}`))
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"status":"ready","service":"%s"}`, serviceName)))
 	})
 
 	return &http.Server{

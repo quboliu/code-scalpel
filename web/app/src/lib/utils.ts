@@ -23,6 +23,8 @@ export function getStatusColor(status: string): string {
         case 'failed':
         case 'timeout':
             return 'text-red-700 bg-red-100'
+        case 'cancelled':
+            return 'text-slate-700 bg-slate-200'
         case 'processing':
             return 'text-cyan-700 bg-cyan-100'
         case 'pending':

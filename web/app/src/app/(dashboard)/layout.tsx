@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ActivitySquare, BarChart3, FileCode2, FolderGit2, GitBranch, LogOut, PlusCircle, UploadCloud, User2 } from 'lucide-react'
+import { ActivitySquare, BarChart3, FileCode2, FolderGit2, GitBranch, LayoutTemplate, LogOut, PlusCircle, Sparkles, UploadCloud, User2 } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { Button } from '@/components/ui/button'
 import { LanguageToggle } from '@/components/ui/language-toggle'
@@ -37,6 +37,7 @@ export default function DashboardLayout({
     const navItems = [
         { href: '/projects', label: t('layout.projects'), icon: FolderGit2 },
         { href: '/projects/new', label: t('layout.newProject'), icon: PlusCircle },
+        { href: '/templates', label: t('layout.templates'), icon: LayoutTemplate },
         { href: '/observability', label: t('layout.observability'), icon: ActivitySquare },
     ]
 
@@ -46,6 +47,7 @@ export default function DashboardLayout({
               { href: `/projects/${projectIdFromPath}/upload`, label: t('layout.upload'), icon: UploadCloud },
               { href: `/projects/${projectIdFromPath}/graph`, label: t('layout.graph'), icon: GitBranch },
               { href: `/projects/${projectIdFromPath}/files`, label: t('layout.files'), icon: FileCode2 },
+              { href: `/projects/${projectIdFromPath}/studio`, label: t('layout.studio'), icon: Sparkles },
           ]
         : []
 

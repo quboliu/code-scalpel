@@ -59,7 +59,19 @@ func main() {
 	}
 
 	// Auto-migrate database schema
-	if err := db.AutoMigrate(&models.User{}, &models.Project{}, &models.Job{}, &models.GraphInsightSnapshot{}); err != nil {
+	if err := db.AutoMigrate(
+		&models.User{},
+		&models.Project{},
+		&models.Job{},
+		&models.GraphInsightSnapshot{},
+		&models.TemplateCategory{},
+		&models.Template{},
+		&models.TemplateVersion{},
+		&models.GenerationRun{},
+		&models.GenerationContextItem{},
+		&models.GenerationArtifact{},
+		&models.GenerationFeedback{},
+	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
 	}

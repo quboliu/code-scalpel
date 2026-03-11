@@ -1,0 +1,102 @@
+package generation
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string) (string, string, map[string]any, error) {
+	goal := strings.TrimSpace(asString(requestConfig["goal"]))
+	scopeNotes := strings.TrimSpace(asString(requestConfig["scope_notes"]))
+
+	promptContext := map[string]any{
+		"project": map[string]any{
+			"id":          execData.Project.ID,
+			"name":        execData.Project.Name,
+			"description": execData.Project.Description,
+			"language":    execData.Project.Language,
+			"visibility":  execData.Project.Visibility,
+		},
+		"generation_request": map[string]any{
+			"mode":               execData.Run.Mode,
+			"target_kind":        execData.Run.TargetKind,
+			"output_language":    execData.Run.OutputLanguage,
+			"goal":               goal,
+			"scope_notes":        scopeNotes,
+			"source_fingerprint": execData.Run.SourceFingerprint,
+		},
+		"template": map[string]any{
+			"name":               execData.Template.Name,
+			"slug":               execData.Template.Slug,
+			"kind":               execData.Template.Kind,
+			"engine":             execData.Template.Engine,
+			"version_no":         execData.Version.VersionNo,
+			"title":              execData.Version.Title,
+			"system_prompt":      truncateString(execData.Version.SystemPrompt, 2400),
+			"instruction_prompt": truncateString(execData.Version.InstructionPrompt, 3200),
+			"template_body":      truncateString(execData.Version.TemplateBody, 5000),
+		},
+		"source_analysis_job": map[string]any{
+			"id":               execData.SourceJob.ID,
+			"language":         execData.SourceJob.Language,
+			"commit_hash":      execData.SourceJob.CommitHash,
+			"analyzer_version": execData.SourceJob.AnalyzerVersion,
+			"completed_at":     execData.SourceJob.CompletedAt,
+		},
+	}
+
+	if insights != nil {
+		promptContext["graph_insights"] = map[string]any{
+			"version":         insightVersion,
+			"summary":         insights.Summary,
+			"hot_packages":    limitHotspots(insights.HotPackages, 5),
+			"hot_files":       limitHotspots(insights.HotFiles, 5),
+			"hot_functions":   limitHotspots(insights.HotFunctions, 5),
+			"cross_calls":     limitCallPairs(insights.CrossPackageCalls, 5),
+			"cyclic_packages": limitCycles(insights.CyclicPackages, 3),
+		}
+	} else {
+		promptContext["graph_insights"] = "No persisted graph insight snapshot is available for the selected source job version."
+	}
+
+	contextJSON, err := json.MarshalIndent(promptContext, "", "  ")
+	if err != nil {
+		return "", "", nil, err
+	}
+
+	systemParts := []string{
+		"You generate high-signal software knowledge artifacts for Code Scalpel.",
+		"Return markdown only. Do not wrap the output in code fences.",
+		fmt.Sprintf("Primary output language: %s.", outputLanguageName(execData.Run.OutputLanguage)),
+		"Use only the provided project, template, request, and graph context. If context is missing, state the limitation explicitly.",
+	}
+	if trimmed := strings.TrimSpace(execData.Version.SystemPrompt); trimmed != "" {
+		systemParts = append(systemParts, "Template system guidance:\n"+trimmed)
+	}
+
+	userParts := []string{
+		"Generate a markdown artifact for the following request.",
+		"Follow the template intent, but adapt it to the supplied repository context.",
+		"Prefer a concise, audit-friendly structure with clear headings and concrete observations.",
+		"Prompt context JSON:",
+		string(contextJSON),
+	}
+
+	promptMeta := map[string]any{
+		"prompt_mode":           "deepseek-chat",
+		"system_prompt_excerpt": truncateString(strings.Join(systemParts, "\n\n"), 400),
+		"user_prompt_excerpt":   truncateString(strings.Join(userParts, "\n\n"), 600),
+	}
+
+	return strings.Join(systemParts, "\n\n"), strings.Join(userParts, "\n\n"), promptMeta, nil
+}
+
+func outputLanguageName(code string) string {
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "en":
+		return "English"
+	default:
+		return "Chinese"
+	}
+}

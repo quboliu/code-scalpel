@@ -6,4 +6,5 @@ web/app/.next
 deployments/grafana
 example/output
 verification_docs
+.api_key
 *.log

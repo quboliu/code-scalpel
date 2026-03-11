@@ -6,3 +6,5 @@ sample_project/
 callgraph_by_package/
 callgraph_split/
 .tmp/
+.api_key
+.env

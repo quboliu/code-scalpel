@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { Activity, AlertTriangle, ArrowUpRight, Cpu, Database, Gauge, HardDriveDownload, LineChart, TimerReset } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowUpRight, Bot, Cpu, Database, Gauge, HardDriveDownload, LineChart, TimerReset } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -65,6 +65,12 @@ export default function ObservabilityPage() {
         { label: t('observability.summary.jobs'), value: data.summary.jobs_total, icon: Activity },
         { label: t('observability.summary.processing'), value: data.summary.processing_jobs, icon: Gauge },
         { label: t('observability.summary.stalled'), value: data.summary.stalled_jobs, icon: TimerReset },
+    ]
+    const generationSummaryCards = [
+        { label: t('observability.summary.generationRuns'), value: data.generation.summary.runs_total, icon: Bot },
+        { label: t('observability.summary.generationActive'), value: data.generation.summary.active_runs, icon: Activity },
+        { label: t('observability.summary.generationPending'), value: data.generation.summary.pending_runs, icon: Gauge },
+        { label: t('observability.summary.generationArtifacts'), value: data.generation.summary.artifacts_total, icon: LineChart },
     ]
 
     return (
@@ -154,6 +160,99 @@ export default function ObservabilityPage() {
                                 </div>
                             </a>
                         ))}
+                    </CardContent>
+                </Card>
+            </section>
+
+            <section className="mt-4 grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2">
+                            <Bot className="h-4 w-4 text-[var(--primary)]" />
+                            {t('observability.generation')}
+                        </CardTitle>
+                        <p className="text-sm text-slate-500">{t('observability.generationDescription')}</p>
+                    </CardHeader>
+                    <CardContent className="grid gap-4">
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                            {generationSummaryCards.map((item) => (
+                                <div key={item.label} className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/74 p-4">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{item.label}</p>
+                                            <p className="mt-3 text-3xl font-extrabold tracking-[-0.05em] text-slate-900">{item.value}</p>
+                                        </div>
+                                        <span className="inline-flex h-11 w-11 items-center justify-center rounded-[18px] bg-[var(--primary-soft)] text-[var(--primary-strong)]">
+                                            <item.icon className="h-5 w-5" />
+                                        </span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        <div>
+                            <p className="app-kicker">{t('observability.generationMetrics')}</p>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                {data.generation.metrics.map((metric) => (
+                                    <div key={metric.key} className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-[rgba(243,229,211,0.24)] p-4">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div>
+                                                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{metric.label}</p>
+                                                <p className="mt-3 text-3xl font-extrabold tracking-[-0.05em] text-slate-900">
+                                                    {metric.available ? metric.value.toFixed(metric.unit === 's' || metric.unit === 'req/s' ? 2 : 0) : '--'}
+                                                </p>
+                                                <p className="mt-1 text-xs text-slate-500">{metric.unit}</p>
+                                            </div>
+                                            <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${metric.available ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                                                {metric.available ? t('observability.available') : t('observability.unavailable')}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle>{t('observability.recentGenerationRuns')}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-3">
+                        {data.generation.recent.length === 0 ? (
+                            <div className="rounded-[24px] border border-dashed border-slate-200 bg-slate-50 p-4 text-sm font-semibold text-slate-600">
+                                {t('observability.noGenerationRuns')}
+                            </div>
+                        ) : (
+                            data.generation.recent.map((run) => (
+                                <Link key={run.id} href={`/projects/${run.project_id}/studio`}>
+                                    <div className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/74 p-4 transition hover:border-[rgba(157,99,40,0.26)]">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="truncate text-sm font-bold text-slate-900">{run.project_name || run.project_id}</p>
+                                                <p className="mt-1 font-mono text-xs text-slate-500">{run.id}</p>
+                                            </div>
+                                            <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${getStatusColor(run.status)}`}>{run.status}</span>
+                                        </div>
+                                        <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-slate-600">
+                                            <span className="rounded-full bg-[rgba(243,229,211,0.32)] px-3 py-1.5">{t('observability.generationMode')}: {run.mode}</span>
+                                            <span className="rounded-full bg-[rgba(243,229,211,0.32)] px-3 py-1.5">{t('observability.generationTarget')}: {run.target_kind}</span>
+                                            <span className="rounded-full bg-[rgba(243,229,211,0.32)] px-3 py-1.5">{t('observability.generationArtifacts')}: {run.artifact_count}</span>
+                                        </div>
+                                        <div className="mt-3 grid gap-2 text-sm text-slate-600">
+                                            <p><span className="font-semibold text-slate-800">{t('observability.generationTemplate')}:</span> {run.template_name || t('common.unknown')}</p>
+                                            <p><span className="font-semibold text-slate-800">{t('observability.generationProvider')}:</span> {run.model_provider || t('common.unknown')}</p>
+                                            <p><span className="font-semibold text-slate-800">{t('observability.generationModel')}:</span> {run.model_name || t('common.unknown')}</p>
+                                        </div>
+                                        <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500">
+                                            <span>{t('observability.createdAt', { date: formatDate(run.created_at, locale) })}</span>
+                                            {run.completed_at && <span>{t('observability.completedAt', { date: formatDate(run.completed_at, locale) })}</span>}
+                                        </div>
+                                        {run.error_message && <p className="mt-3 text-sm text-red-700">{run.error_message}</p>}
+                                    </div>
+                                </Link>
+                            ))
+                        )}
                     </CardContent>
                 </Card>
             </section>
