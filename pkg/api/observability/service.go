@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -49,6 +50,10 @@ func (s *Service) GetOverview(ctx context.Context, userID uuid.UUID) (*OverviewR
 	if err != nil {
 		return nil, err
 	}
+	generation, err := s.collectGenerationData(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 
 	projectsTotal, err := s.countProjects(ctx, userID)
 	if err != nil {
@@ -63,6 +68,7 @@ func (s *Service) GetOverview(ctx context.Context, userID uuid.UUID) (*OverviewR
 	return &OverviewResponse{
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 		Summary:     summary,
+		Generation:  generation,
 		Services:    services,
 		Metrics:     metrics,
 		WorkerPools: workerPools,
@@ -113,6 +119,71 @@ func (s *Service) collectWorkerPools(ctx context.Context) []WorkerPoolSnapshot {
 	}
 
 	return result
+}
+
+func (s *Service) collectGenerationData(ctx context.Context, userID uuid.UUID) (GenerationSection, error) {
+	var runs []models.GenerationRun
+	err := s.db.WithContext(ctx).
+		Model(&models.GenerationRun{}).
+		Joins("JOIN projects ON projects.id = generation_runs.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Preload("Project").
+		Preload("Template").
+		Order("generation_runs.created_at DESC").
+		Find(&runs).Error
+	if err != nil {
+		return GenerationSection{}, err
+	}
+
+	summary := GenerationSummary{
+		RunsTotal: int64(len(runs)),
+	}
+	recent := make([]ObservedGenerationRun, 0, min(10, len(runs)))
+	recentIDs := make([]uuid.UUID, 0, min(10, len(runs)))
+
+	for idx := range runs {
+		run := runs[idx]
+		switch run.Status {
+		case "pending":
+			summary.PendingRuns++
+		case "planning", "running", "validating":
+			summary.ActiveRuns++
+		case "success":
+			summary.SuccessRuns++
+		case "failed":
+			summary.FailedRuns++
+		case "cancelled":
+			summary.CancelledRuns++
+		}
+
+		if len(recentIDs) < 10 {
+			recentIDs = append(recentIDs, run.ID)
+		}
+	}
+
+	artifactCounts, err := s.countArtifactsByRunIDs(ctx, recentIDs)
+	if err != nil {
+		return GenerationSection{}, err
+	}
+
+	for idx := range runs {
+		if len(recent) >= 10 {
+			break
+		}
+		recent = append(recent, toObservedGenerationRun(runs[idx], artifactCounts[runs[idx].ID]))
+	}
+
+	artifactsTotal, err := s.countArtifacts(ctx, userID)
+	if err != nil {
+		return GenerationSection{}, err
+	}
+	summary.ArtifactsTotal = artifactsTotal
+
+	return GenerationSection{
+		Summary: summary,
+		Metrics: s.collectGenerationMetricSnapshots(ctx),
+		Recent:  recent,
+	}, nil
 }
 
 func (s *Service) countProjects(ctx context.Context, userID uuid.UUID) (int64, error) {
@@ -214,6 +285,32 @@ func toObservedJob(job models.Job) ObservedJob {
 	return observed
 }
 
+func toObservedGenerationRun(run models.GenerationRun, artifactCount int64) ObservedGenerationRun {
+	observed := ObservedGenerationRun{
+		ID:            run.ID.String(),
+		ProjectID:     run.ProjectID.String(),
+		ProjectName:   run.Project.Name,
+		Status:        run.Status,
+		Mode:          run.Mode,
+		TargetKind:    run.TargetKind,
+		TemplateName:  run.Template.Name,
+		ModelProvider: run.ModelProvider,
+		ModelName:     run.ModelName,
+		ArtifactCount: artifactCount,
+		ErrorMessage:  run.ErrorMessage,
+		CreatedAt:     run.CreatedAt.UTC().Format(time.RFC3339),
+	}
+	if run.StartedAt != nil {
+		started := run.StartedAt.UTC().Format(time.RFC3339)
+		observed.StartedAt = &started
+	}
+	if run.CompletedAt != nil {
+		completed := run.CompletedAt.UTC().Format(time.RFC3339)
+		observed.CompletedAt = &completed
+	}
+	return observed
+}
+
 func mapCounts(values map[string]int64) []StatusCount {
 	result := make([]StatusCount, 0, len(values))
 	for key, count := range values {
@@ -237,6 +334,7 @@ func (s *Service) collectServiceStatuses(ctx context.Context) []ServiceStatus {
 	statuses = append(statuses, s.checkNeo4j(ctx))
 	statuses = append(statuses, s.checkMinIO(ctx))
 	statuses = append(statuses, s.checkPrometheus(ctx))
+	statuses = append(statuses, s.checkGenerationWorker(ctx))
 
 	return statuses
 }
@@ -277,22 +375,11 @@ func (s *Service) checkMinIO(ctx context.Context) ServiceStatus {
 }
 
 func (s *Service) checkPrometheus(ctx context.Context) ServiceStatus {
-	if strings.TrimSpace(s.cfg.PrometheusURL) == "" {
-		return ServiceStatus{Key: "prometheus", Name: "Prometheus", Status: "unknown", Detail: "URL not configured", URL: s.cfg.PrometheusPublicURL}
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.cfg.PrometheusURL, "/")+"/-/ready", nil)
-	if err != nil {
-		return ServiceStatus{Key: "prometheus", Name: "Prometheus", Status: "down", Detail: err.Error(), URL: s.cfg.PrometheusPublicURL}
-	}
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
-		return ServiceStatus{Key: "prometheus", Name: "Prometheus", Status: "down", Detail: err.Error(), URL: s.cfg.PrometheusPublicURL}
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return ServiceStatus{Key: "prometheus", Name: "Prometheus", Status: "degraded", Detail: resp.Status, URL: s.cfg.PrometheusPublicURL}
-	}
-	return ServiceStatus{Key: "prometheus", Name: "Prometheus", Status: "up", Detail: "Metrics backend ready", URL: s.cfg.PrometheusPublicURL}
+	return s.checkHTTPService(ctx, "prometheus", "Prometheus", s.cfg.PrometheusURL, s.cfg.PrometheusPublicURL, "/-/ready", "Metrics backend ready")
+}
+
+func (s *Service) checkGenerationWorker(ctx context.Context) ServiceStatus {
+	return s.checkHTTPService(ctx, "generation_worker", "Generation Worker", s.cfg.GenerationWorkerURL, s.cfg.GenerationWorkerPublicURL, "/ready", "Generation executor ready")
 }
 
 func (s *Service) collectMetricSnapshots(ctx context.Context) []MetricSnapshot {
@@ -315,6 +402,85 @@ func (s *Service) collectMetricSnapshots(ctx context.Context) []MetricSnapshot {
 	}
 
 	return queries
+}
+
+func (s *Service) collectGenerationMetricSnapshots(ctx context.Context) []MetricSnapshot {
+	queries := []MetricSnapshot{
+		{Key: "generation_in_progress", Label: "Generation runs in progress", Unit: "runs", Query: "sum(codescalpel_generation_runs_in_progress)"},
+		{Key: "generation_queue_depth", Label: "Generation queue depth", Unit: "runs", Query: "sum(codescalpel_generation_run_queue_depth)"},
+		{Key: "generation_success_1h", Label: "Successful generation runs (1h)", Unit: "runs", Query: "sum(increase(codescalpel_generation_runs_processed_total{status=\"success\"}[1h]))"},
+		{Key: "generation_failed_1h", Label: "Failed generation runs (1h)", Unit: "runs", Query: "sum(increase(codescalpel_generation_runs_processed_total{status=\"failed\"}[1h]))"},
+		{Key: "generation_p95", Label: "Generation p95 latency", Unit: "s", Query: "histogram_quantile(0.95, sum(rate(codescalpel_generation_run_duration_seconds_bucket[5m])) by (le))"},
+	}
+
+	for idx := range queries {
+		value, available := s.queryPrometheusScalar(ctx, queries[idx].Query)
+		queries[idx].Value = value
+		queries[idx].Available = available
+	}
+
+	return queries
+}
+
+func (s *Service) countArtifacts(ctx context.Context, userID uuid.UUID) (int64, error) {
+	var total int64
+	err := s.db.WithContext(ctx).
+		Model(&models.GenerationArtifact{}).
+		Joins("JOIN projects ON projects.id = generation_artifacts.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Count(&total).Error
+	if err != nil {
+		return 0, err
+	}
+	return total, nil
+}
+
+func (s *Service) countArtifactsByRunIDs(ctx context.Context, runIDs []uuid.UUID) (map[uuid.UUID]int64, error) {
+	counts := make(map[uuid.UUID]int64, len(runIDs))
+	if len(runIDs) == 0 {
+		return counts, nil
+	}
+
+	var rows []struct {
+		GenerationRunID uuid.UUID `gorm:"column:generation_run_id"`
+		Count           int64     `gorm:"column:count"`
+	}
+	err := s.db.WithContext(ctx).
+		Model(&models.GenerationArtifact{}).
+		Select("generation_run_id, COUNT(*) AS count").
+		Where("generation_run_id IN ?", runIDs).
+		Group("generation_run_id").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		counts[row.GenerationRunID] = row.Count
+	}
+	return counts, nil
+}
+
+func (s *Service) checkHTTPService(ctx context.Context, key, name, baseURL, publicURL, readyPath, successDetail string) ServiceStatus {
+	if strings.TrimSpace(baseURL) == "" {
+		return ServiceStatus{Key: key, Name: name, Status: "unknown", Detail: "URL not configured", URL: publicURL}
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+readyPath, nil)
+	if err != nil {
+		return ServiceStatus{Key: key, Name: name, Status: "down", Detail: err.Error(), URL: publicURL}
+	}
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return ServiceStatus{Key: key, Name: name, Status: "down", Detail: err.Error(), URL: publicURL}
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return ServiceStatus{Key: key, Name: name, Status: "degraded", Detail: resp.Status, URL: publicURL}
+	}
+	return ServiceStatus{Key: key, Name: name, Status: "up", Detail: successDetail, URL: publicURL}
 }
 
 func (s *Service) queryPrometheusScalar(ctx context.Context, expr string) (float64, bool) {
@@ -358,6 +524,9 @@ func (s *Service) queryPrometheusScalar(ctx context.Context, expr string) (float
 	raw := fmt.Sprintf("%v", promResp.Data.Result[0].Value[1])
 	var value float64
 	if _, err := fmt.Sscanf(raw, "%f", &value); err != nil {
+		return 0, false
+	}
+	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return 0, false
 	}
 	return value, true

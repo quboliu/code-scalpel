@@ -148,6 +148,52 @@ var (
 	)
 )
 
+// Generation Metrics
+var (
+	// GenerationRunsProcessedTotal counts completed generation runs.
+	GenerationRunsProcessedTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "generation",
+			Name:      "runs_processed_total",
+			Help:      "Total number of generation runs processed",
+		},
+		[]string{"status", "provider"},
+	)
+
+	// GenerationRunDuration measures generation run processing time.
+	GenerationRunDuration = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "generation",
+			Name:      "run_duration_seconds",
+			Help:      "Generation run processing duration in seconds",
+			Buckets:   []float64{1, 5, 10, 30, 60, 120, 300, 600},
+		},
+		[]string{"provider"},
+	)
+
+	// GenerationRunsInProgress tracks the number of generation runs currently being processed.
+	GenerationRunsInProgress = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "generation",
+			Name:      "runs_in_progress",
+			Help:      "Number of generation runs currently being processed",
+		},
+	)
+
+	// GenerationRunQueueDepth tracks the number of pending generation runs.
+	GenerationRunQueueDepth = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "generation",
+			Name:      "run_queue_depth",
+			Help:      "Number of pending generation runs in the queue",
+		},
+	)
+)
+
 // Graph Metrics
 var (
 	// GraphNodesWritten counts nodes written to Neo4j.
