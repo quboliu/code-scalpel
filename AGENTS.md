@@ -163,6 +163,48 @@
 
 ---
 
+## Git 提交与推送规则
+
+- 在任务已经完成最小闭环、对应验证已经执行、且提交范围清晰独立时，应主动执行 `git commit`
+- 在远端可达、当前分支推送不会混入无关改动、且用户未明确要求暂不推送时，应在 commit 后主动执行 `git push`
+- 如果工作区存在与本任务无关的脏文件、无法安全拆分提交，必须明确说明原因，不得把无关改动混入本次提交
+- 不得为了满足“及时提交”而跳过分析、设计、验证或闭环文档
+
+### Commit Message 格式
+
+Git commit message 必须使用以下格式：
+
+```text
+<type>(<scope>): <summary>
+
+task: <task-id>
+```
+
+约束：
+
+- `type` 仅可使用：`feat`、`fix`、`refactor`、`docs`、`test`、`chore`
+- `scope` 应填写本次任务涉及的模块或主题，例如 `artifact`、`studio`、`agents`
+- `summary` 必须简洁明确，说明本次提交核心变更
+- `task-id` 必须对应 `docs/change/<task-id>/`
+
+示例：
+
+```text
+docs(agents): add git workflow and chinese document rules
+
+task: agents-md-rules-update-20260311
+```
+
+---
+
+## 文档语言规则
+
+- 所有需要落盘保存到仓库中的文档必须使用中文
+- 包括但不限于需求分析、现状分析、方案设计、验证说明、修改说明、闭环说明、compass、handoff、计划、总结
+- 如引用英文原文，必须以中文说明为主，英文仅作为必要补充，不得整篇使用英文
+
+---
+
 ## 高风险改动附加要求
 以下改动视为高风险：
 
