@@ -11,6 +11,7 @@ import {
     Download,
     Eye,
     FileText,
+    GitBranch,
     Layers3,
     Loader2,
     MessageSquareText,
@@ -409,6 +410,13 @@ export default function ProjectStudioPage() {
         enabled: Boolean(selectedArtifact?.id),
     })
 
+    const artifactLineageQuery = useQuery({
+        queryKey: ['artifact-lineage', selectedArtifact?.id],
+        queryFn: () => api.artifacts.getLineage(selectedArtifact!.id),
+        refetchInterval: 10000,
+        enabled: Boolean(selectedArtifact?.id),
+    })
+
     const createRunMutation = useMutation({
         mutationFn: () => {
             if (!selectedTemplate || !previewVersionId) {
@@ -614,12 +622,19 @@ export default function ProjectStudioPage() {
     const selectedArtifactContent = artifactContentQuery.data?.inline_content
     const selectedArtifactFeedback = artifactFeedbackQuery.data?.feedback || []
     const selectedArtifactReport = artifactReportQuery.data
+    const selectedArtifactLineage = artifactLineageQuery.data?.artifacts || (selectedArtifact ? [selectedArtifact] : [])
     const latestRunWorkflow = summarizeWorkflowSteps(parseWorkflowSteps(latestRun?.context_plan))
     const selectedArtifactWorkflow = summarizeWorkflowSteps(selectedArtifactReport?.workflow_steps || [])
     const selectedArtifactEvidence = selectedArtifactReport?.evidence_coverage
     const canCreateRun = Boolean(selectedTemplate && previewVersionId && goal.trim())
     const artifactCount = artifacts.length
     const feedbackCount = selectedArtifactFeedback.length
+    const lineageCount = selectedArtifactLineage.length
+    const selectedArtifactLineageIndex = selectedArtifact
+        ? selectedArtifactLineage.findIndex((artifact) => artifact.id === selectedArtifact.id)
+        : -1
+    const selectedArtifactLineagePosition =
+        selectedArtifactLineageIndex >= 0 ? `${selectedArtifactLineageIndex + 1}/${lineageCount}` : t('common.notAvailable')
 
     return (
         <div className="app-page gap-4">
@@ -856,7 +871,7 @@ export default function ProjectStudioPage() {
                 </div>
 
                 <div className="space-y-4">
-                    <div className="grid gap-4 lg:grid-cols-5">
+                    <div className="grid gap-4 lg:grid-cols-3 xl:grid-cols-6">
                         <SummaryTile
                             kicker={t('studio.summaryLatestRun')}
                             value={latestRun ? getTranslatedRunStatus(t, latestRun.status) : t('studio.noRuns')}
@@ -872,8 +887,14 @@ export default function ProjectStudioPage() {
                         <SummaryTile
                             kicker={t('studio.summarySelectedArtifact')}
                             value={selectedArtifact ? `v${selectedArtifact.version_no}` : t('common.notAvailable')}
-                            detail={selectedArtifact?.parent_artifact_id ? t('studio.revisionBadge') : t('studio.summaryPrimaryArtifact')}
+                            detail={selectedArtifact ? t('studio.summaryLineageDetail', { position: selectedArtifactLineagePosition }) : t('studio.summaryPrimaryArtifact')}
                             icon={<FileText className="h-4 w-4" />}
+                        />
+                        <SummaryTile
+                            kicker={t('studio.lineageTitle')}
+                            value={String(lineageCount)}
+                            detail={selectedArtifact ? t('studio.lineagePositionBadge', { position: selectedArtifactLineagePosition }) : t('studio.noArtifacts')}
+                            icon={<GitBranch className="h-4 w-4" />}
                         />
                         <SummaryTile
                             kicker={t('studio.summaryFeedback')}
@@ -953,6 +974,7 @@ export default function ProjectStudioPage() {
                                                     <span className="app-badge">{selectedArtifact.engine}</span>
                                                     <span className="app-badge">{selectedArtifact.artifact_type}</span>
                                                     <span className="app-badge">v{selectedArtifact.version_no}</span>
+                                                    {lineageCount > 1 ? <span className="app-badge">{t('studio.lineageCountBadge', { count: lineageCount })}</span> : null}
                                                 </div>
                                             </div>
 
@@ -985,13 +1007,63 @@ export default function ProjectStudioPage() {
 
                                             {workspaceTab === 'overview' ? (
                                                 <div className="mt-5 space-y-4">
+                                                    <div className="rounded-[22px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-5">
+                                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                                            <div>
+                                                                <p className="text-lg font-bold tracking-[-0.03em] text-slate-900">{t('studio.lineageTitle')}</p>
+                                                                <p className="mt-1 text-sm leading-6 text-slate-600">{t('studio.lineageDescription')}</p>
+                                                            </div>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                <span className="app-badge">{t('studio.lineageCountBadge', { count: lineageCount })}</span>
+                                                                <span className="app-badge">{t('studio.lineagePositionBadge', { position: selectedArtifactLineagePosition })}</span>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                                                            {selectedArtifactLineage.map((artifact, index) => {
+                                                                const isActive = artifact.id === selectedArtifact.id
+                                                                const isRoot = index === 0
+                                                                const isLatest = index === selectedArtifactLineage.length - 1
+                                                                return (
+                                                                    <button
+                                                                        key={`lineage-${artifact.id}`}
+                                                                        type="button"
+                                                                        onClick={() => setSelectedArtifactId(artifact.id)}
+                                                                        className={[
+                                                                            'rounded-[18px] border p-4 text-left transition',
+                                                                            isActive
+                                                                                ? 'border-[rgba(110,79,44,0.34)] bg-[rgba(255,248,240,0.92)] shadow-[0_12px_24px_rgba(21,33,42,0.08)]'
+                                                                                : 'border-[rgba(148,121,92,0.18)] bg-[rgba(255,255,255,0.7)] hover:bg-[rgba(255,252,247,0.92)]',
+                                                                        ].join(' ')}
+                                                                    >
+                                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                                <span className="app-badge">v{artifact.version_no}</span>
+                                                                                {artifact.parent_artifact_id ? <span className="app-badge">{t('studio.revisionBadge')}</span> : null}
+                                                                                {isRoot ? <span className="app-badge">{t('studio.lineageRootBadge')}</span> : null}
+                                                                                {isLatest ? <span className="app-badge">{t('studio.lineageLatestBadge')}</span> : null}
+                                                                                {isActive ? <span className="app-badge">{t('studio.lineageCurrentBadge')}</span> : null}
+                                                                            </div>
+                                                                            <span className="text-xs text-slate-500">{formatDate(artifact.created_at, locale)}</span>
+                                                                        </div>
+                                                                        <p className="mt-3 text-sm font-semibold text-slate-900">{artifact.title}</p>
+                                                                        <p className="mt-1 line-clamp-2 text-sm leading-6 text-slate-600">
+                                                                            {artifact.summary || artifact.preview_text || artifact.id}
+                                                                        </p>
+                                                                    </button>
+                                                                )
+                                                            })}
+                                                        </div>
+                                                    </div>
+
                                                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                                                         {[
                                                             { label: t('studio.artifactRun'), value: selectedArtifact.run?.id || t('common.notAvailable') },
                                                             { label: t('studio.artifactCreatedAt'), value: formatDate(selectedArtifact.created_at, locale) },
                                                             { label: t('studio.artifactStorage'), value: artifactContentQuery.data?.storage || 'inline' },
                                                             { label: t('studio.artifactVersionNo'), value: `v${selectedArtifact.version_no}` },
-                                                            { label: t('studio.artifactParent'), value: selectedArtifact.parent_artifact_id || t('common.notAvailable') },
+                                                            { label: t('studio.artifactParent'), value: selectedArtifact.parent_artifact_id || t('studio.lineageRootValue') },
+                                                            { label: t('studio.lineagePath'), value: selectedArtifactLineagePosition },
                                                             { label: t('studio.artifactEngine'), value: selectedArtifact.engine },
                                                         ].map((item) => (
                                                             <div key={item.label} className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-4">

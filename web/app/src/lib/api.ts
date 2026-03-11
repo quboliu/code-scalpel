@@ -347,6 +347,13 @@ export interface Artifact {
     run?: ArtifactRunSummary;
 }
 
+export interface ArtifactLineageResponse {
+    selected_artifact_id: string;
+    root_artifact_id: string;
+    artifacts: Artifact[];
+    total: number;
+}
+
 export interface ArtifactContentResponse {
     artifact_id: string;
     storage: 'inline' | 's3';
@@ -842,6 +849,9 @@ export const api = {
         },
 
         get: (artifactId: string) => fetchApi<Artifact>(`/artifacts/${artifactId}`),
+
+        getLineage: (artifactId: string) =>
+            fetchApi<ArtifactLineageResponse>(`/artifacts/${artifactId}/lineage`),
 
         getContent: (artifactId: string) =>
             fetchApi<ArtifactContentResponse>(`/artifacts/${artifactId}/content`),

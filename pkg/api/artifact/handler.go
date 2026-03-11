@@ -105,6 +105,46 @@ func (h *Handler) GetArtifact(c *gin.Context) {
 	c.JSON(http.StatusOK, ToArtifactResponse(artifact))
 }
 
+// GetArtifactLineage handles ordered artifact lineage retrieval.
+func (h *Handler) GetArtifactLineage(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	artifactID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid artifact ID"})
+		return
+	}
+
+	artifacts, rootArtifactID, err := h.service.GetLineage(artifactID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get artifact lineage"})
+		}
+		return
+	}
+
+	responses := make([]ArtifactResponse, len(artifacts))
+	for i := range artifacts {
+		responses[i] = ToArtifactResponse(&artifacts[i])
+	}
+
+	c.JSON(http.StatusOK, ArtifactLineageResponse{
+		SelectedArtifactID: artifactID.String(),
+		RootArtifactID:     rootArtifactID.String(),
+		Artifacts:          responses,
+		Total:              len(responses),
+	})
+}
+
 // GetArtifactContent handles artifact content retrieval.
 func (h *Handler) GetArtifactContent(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
@@ -368,6 +408,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	artifacts.Use(authMiddleware)
 	{
 		artifacts.GET("/:id", h.GetArtifact)
+		artifacts.GET("/:id/lineage", h.GetArtifactLineage)
 		artifacts.GET("/:id/content", h.GetArtifactContent)
 		artifacts.GET("/:id/download", h.DownloadArtifact)
 		artifacts.GET("/:id/report", h.GetArtifactReport)

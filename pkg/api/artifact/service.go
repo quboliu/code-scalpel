@@ -94,6 +94,88 @@ func (s *Service) GetArtifact(artifactID, userID uuid.UUID) (*models.GenerationA
 	return artifact, nil
 }
 
+// GetLineage returns the ordered lineage chain for one artifact.
+func (s *Service) GetLineage(artifactID, userID uuid.UUID) ([]models.GenerationArtifact, uuid.UUID, error) {
+	artifact, err := s.getArtifactWithRelations(artifactID)
+	if err != nil {
+		return nil, uuid.Nil, err
+	}
+
+	if _, err := s.findProjectForRead(artifact.ProjectID, userID); err != nil {
+		if errors.Is(err, ErrArtifactProjectNotFound) {
+			return nil, uuid.Nil, ErrArtifactNotFound
+		}
+		return nil, uuid.Nil, err
+	}
+
+	type lineageIDRow struct {
+		ID uuid.UUID `gorm:"column:id"`
+	}
+
+	const lineageQuery = `
+WITH RECURSIVE ancestors AS (
+    SELECT id, parent_artifact_id, version_no, created_at
+    FROM generation_artifacts
+    WHERE id = ?
+    UNION ALL
+    SELECT parent.id, parent.parent_artifact_id, parent.version_no, parent.created_at
+    FROM generation_artifacts AS parent
+    JOIN ancestors ON ancestors.parent_artifact_id = parent.id
+),
+root AS (
+    SELECT id
+    FROM ancestors
+    WHERE parent_artifact_id IS NULL
+    ORDER BY version_no ASC, created_at ASC
+    LIMIT 1
+),
+lineage AS (
+    SELECT ga.id, ga.parent_artifact_id, ga.version_no, ga.created_at
+    FROM generation_artifacts AS ga
+    JOIN root ON ga.id = root.id
+    UNION ALL
+    SELECT child.id, child.parent_artifact_id, child.version_no, child.created_at
+    FROM generation_artifacts AS child
+    JOIN lineage ON child.parent_artifact_id = lineage.id
+)
+SELECT id
+FROM lineage
+ORDER BY version_no ASC, created_at ASC
+`
+
+	var rows []lineageIDRow
+	if err := s.db.Raw(lineageQuery, artifact.ID).Scan(&rows).Error; err != nil {
+		return nil, uuid.Nil, err
+	}
+	if len(rows) == 0 {
+		return []models.GenerationArtifact{*artifact}, artifact.ID, nil
+	}
+
+	orderedIDs := make([]uuid.UUID, 0, len(rows))
+	indexByID := make(map[uuid.UUID]int, len(rows))
+	for i := range rows {
+		orderedIDs = append(orderedIDs, rows[i].ID)
+		indexByID[rows[i].ID] = i
+	}
+
+	var artifacts []models.GenerationArtifact
+	if err := s.db.
+		Preload("GenerationRun").
+		Preload("GenerationRun.Template").
+		Preload("GenerationRun.TemplateVersion").
+		Preload("GenerationRun.SourceJob").
+		Where("id IN ?", orderedIDs).
+		Find(&artifacts).Error; err != nil {
+		return nil, uuid.Nil, err
+	}
+
+	sort.Slice(artifacts, func(i, j int) bool {
+		return indexByID[artifacts[i].ID] < indexByID[artifacts[j].ID]
+	})
+
+	return artifacts, orderedIDs[0], nil
+}
+
 // ListFeedback lists feedback entries for an artifact visible to the current user.
 func (s *Service) ListFeedback(artifactID, userID uuid.UUID) ([]models.GenerationFeedback, int64, error) {
 	artifact, err := s.getArtifactWithRelations(artifactID)
