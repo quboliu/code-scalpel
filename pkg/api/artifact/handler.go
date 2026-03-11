@@ -2,12 +2,14 @@ package artifact
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	generationapi "github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
 
@@ -143,6 +145,223 @@ func (h *Handler) GetArtifactContent(c *gin.Context) {
 	})
 }
 
+// DownloadArtifact handles artifact content download.
+func (h *Handler) DownloadArtifact(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	artifactID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid artifact ID"})
+		return
+	}
+
+	filename, contentType, body, err := h.service.DownloadArtifact(c.Request.Context(), artifactID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		case errors.Is(err, ErrArtifactContentMissing):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact content unavailable"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to download artifact"})
+		}
+		return
+	}
+
+	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	c.Data(http.StatusOK, contentType, body)
+}
+
+// GetArtifactReport handles generation report retrieval.
+func (h *Handler) GetArtifactReport(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	artifactID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid artifact ID"})
+		return
+	}
+
+	report, err := h.service.GetArtifactReport(artifactID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get artifact report"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, report)
+}
+
+// DownloadArtifactReport handles generation report download.
+func (h *Handler) DownloadArtifactReport(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	artifactID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid artifact ID"})
+		return
+	}
+
+	filename, contentType, body, err := h.service.DownloadArtifactReport(artifactID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to download artifact report"})
+		}
+		return
+	}
+
+	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	c.Data(http.StatusOK, contentType, body)
+}
+
+// ListFeedback handles artifact feedback retrieval.
+func (h *Handler) ListFeedback(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	artifactID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid artifact ID"})
+		return
+	}
+
+	feedback, total, err := h.service.ListFeedback(artifactID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list artifact feedback"})
+		}
+		return
+	}
+
+	responses := make([]ArtifactFeedbackResponse, len(feedback))
+	for i := range feedback {
+		responses[i] = ToArtifactFeedbackResponse(&feedback[i])
+	}
+	c.JSON(http.StatusOK, ArtifactFeedbackListResponse{
+		Feedback: responses,
+		Total:    total,
+	})
+}
+
+// CreateFeedback handles artifact feedback creation.
+func (h *Handler) CreateFeedback(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	artifactID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid artifact ID"})
+		return
+	}
+
+	var req CreateArtifactFeedbackRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+
+	feedback, err := h.service.CreateFeedback(artifactID, userID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		case errors.Is(err, ErrArtifactInvalidFeedback):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid artifact feedback"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to create artifact feedback"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusCreated, ToArtifactFeedbackResponse(feedback))
+}
+
+// CreateRevision handles revision run creation from an artifact.
+func (h *Handler) CreateRevision(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	artifactID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid artifact ID"})
+		return
+	}
+
+	var req CreateArtifactRevisionRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+
+	run, err := h.service.CreateRevisionRun(artifactID, userID, req.Comment)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactNotAuthorized), errors.Is(err, generationapi.ErrGenerationNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		case errors.Is(err, ErrArtifactNotFound), errors.Is(err, generationapi.ErrGenerationArtifactNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
+		case errors.Is(err, generationapi.ErrGenerationTemplateNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Template not found"})
+		case errors.Is(err, generationapi.ErrGenerationTemplateVersionNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Template version not found"})
+		case errors.Is(err, generationapi.ErrGenerationSourceJobNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source analysis job not found"})
+		case errors.Is(err, generationapi.ErrGenerationSourceJobNotSuccessful):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "Source analysis job must still be successful before creating a revision"})
+		case errors.Is(err, generationapi.ErrGenerationSourceJobRequired):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "A successful source analysis job is required before creating a revision"})
+		case errors.Is(err, generationapi.ErrGenerationSourceFingerprintMissing):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "Selected source analysis job does not contain a source fingerprint"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to create artifact revision"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusCreated, generationapi.ToGenerationRunResponse(run))
+}
+
 // RegisterRoutes registers artifact routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	artifacts := rg.Group("/artifacts")
@@ -150,6 +369,12 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	{
 		artifacts.GET("/:id", h.GetArtifact)
 		artifacts.GET("/:id/content", h.GetArtifactContent)
+		artifacts.GET("/:id/download", h.DownloadArtifact)
+		artifacts.GET("/:id/report", h.GetArtifactReport)
+		artifacts.GET("/:id/report/download", h.DownloadArtifactReport)
+		artifacts.GET("/:id/feedback", h.ListFeedback)
+		artifacts.POST("/:id/feedback", h.CreateFeedback)
+		artifacts.POST("/:id/revisions", h.CreateRevision)
 	}
 
 	projects := rg.Group("/projects")

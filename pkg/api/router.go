@@ -97,8 +97,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 	templateService := template.NewService(r.db)
 	generationService := generation.NewService(r.db, r.cfg.Generation)
-	artifactService := artifactapi.NewService(r.db)
-	r.generationProcessor = generationruntime.NewProcessor(r.db, r.cfg.Generation)
+	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client)
+	r.generationProcessor = generationruntime.NewProcessor(r.db, r.cfg.Generation, r.s3Client)
 
 	// Create handlers
 	authHandler := auth.NewHandler(authService)

@@ -61,6 +61,101 @@ type ArtifactContentResponse struct {
 	ObjectKey     string `json:"object_key,omitempty"`
 }
 
+// ArtifactReportDataSource summarizes one provenance source used for generation.
+type ArtifactReportDataSource struct {
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
+// ArtifactReportContextItem summarizes one persisted context item.
+type ArtifactReportContextItem struct {
+	SourceType string   `json:"source_type"`
+	SourceKey  string   `json:"source_key"`
+	Title      string   `json:"title,omitempty"`
+	Score      *float64 `json:"score,omitempty"`
+	OrderNo    int      `json:"order_no"`
+}
+
+// ArtifactReportEvidenceFile summarizes one retrieved evidence file.
+type ArtifactReportEvidenceFile struct {
+	FilePath    string   `json:"file_path"`
+	Title       string   `json:"title,omitempty"`
+	Reason      string   `json:"reason,omitempty"`
+	StartLine   int      `json:"start_line,omitempty"`
+	EndLine     int      `json:"end_line,omitempty"`
+	Score       *float64 `json:"score,omitempty"`
+	SourceKinds []string `json:"source_kinds,omitempty"`
+	Excerpt     string   `json:"excerpt,omitempty"`
+	IsTruncated bool     `json:"is_truncated,omitempty"`
+}
+
+// ArtifactReportEvidenceCoverage summarizes retrieval evidence used by generation.
+type ArtifactReportEvidenceCoverage struct {
+	Enabled       bool                         `json:"enabled"`
+	CandidateHits int                          `json:"candidate_hits"`
+	SnippetCount  int                          `json:"snippet_count"`
+	Files         []ArtifactReportEvidenceFile `json:"files"`
+}
+
+// ArtifactReportWorkflowStep summarizes one execution step in the generation workflow.
+type ArtifactReportWorkflowStep struct {
+	Key         string         `json:"key"`
+	Label       string         `json:"label"`
+	Status      string         `json:"status"`
+	StartedAt   *time.Time     `json:"started_at,omitempty"`
+	CompletedAt *time.Time     `json:"completed_at,omitempty"`
+	DurationMS  int64          `json:"duration_ms"`
+	Error       string         `json:"error,omitempty"`
+	Meta        map[string]any `json:"meta,omitempty"`
+}
+
+// ArtifactReportResponse returns a synthesized provenance report for one artifact.
+type ArtifactReportResponse struct {
+	ArtifactID       string                         `json:"artifact_id"`
+	GenerationRunID  string                         `json:"generation_run_id"`
+	Filename         string                         `json:"filename"`
+	Markdown         string                         `json:"markdown"`
+	DataSources      []ArtifactReportDataSource     `json:"data_sources"`
+	ContextItems     []ArtifactReportContextItem    `json:"context_items"`
+	EvidenceCoverage ArtifactReportEvidenceCoverage `json:"evidence_coverage"`
+	WorkflowSteps    []ArtifactReportWorkflowStep   `json:"workflow_steps"`
+	GeneratedAt      time.Time                      `json:"generated_at"`
+	ParentArtifactID *string                        `json:"parent_artifact_id,omitempty"`
+	VersionNo        int                            `json:"version_no"`
+}
+
+// CreateArtifactFeedbackRequest represents artifact feedback creation.
+type CreateArtifactFeedbackRequest struct {
+	FeedbackType string `json:"feedback_type" binding:"required,oneof=useful inaccurate incomplete broken_format needs_revision"`
+	Rating       *int   `json:"rating" binding:"omitempty,min=1,max=5"`
+	Comment      string `json:"comment"`
+}
+
+// ArtifactFeedbackResponse represents artifact feedback.
+type ArtifactFeedbackResponse struct {
+	ID              string    `json:"id"`
+	GenerationRunID string    `json:"generation_run_id"`
+	ArtifactID      string    `json:"artifact_id"`
+	UserID          string    `json:"user_id"`
+	UserDisplayName string    `json:"user_display_name,omitempty"`
+	Rating          *int      `json:"rating,omitempty"`
+	FeedbackType    string    `json:"feedback_type"`
+	Comment         string    `json:"comment,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+// ArtifactFeedbackListResponse represents artifact feedback list.
+type ArtifactFeedbackListResponse struct {
+	Feedback []ArtifactFeedbackResponse `json:"feedback"`
+	Total    int64                      `json:"total"`
+}
+
+// CreateArtifactRevisionRequest represents artifact revision creation.
+type CreateArtifactRevisionRequest struct {
+	Comment string `json:"comment"`
+}
+
 // ErrorResponse represents an artifact error response.
 type ErrorResponse struct {
 	Error   string `json:"error"`
@@ -118,5 +213,23 @@ func ToArtifactResponse(artifact *models.GenerationArtifact) ArtifactResponse {
 		}
 	}
 
+	return response
+}
+
+// ToArtifactFeedbackResponse converts a feedback model to API shape.
+func ToArtifactFeedbackResponse(feedback *models.GenerationFeedback) ArtifactFeedbackResponse {
+	response := ArtifactFeedbackResponse{
+		ID:              feedback.ID.String(),
+		GenerationRunID: feedback.GenerationRunID.String(),
+		ArtifactID:      feedback.ArtifactID.String(),
+		UserID:          feedback.UserID.String(),
+		Rating:          feedback.Rating,
+		FeedbackType:    feedback.FeedbackType,
+		Comment:         feedback.Comment,
+		CreatedAt:       feedback.CreatedAt,
+	}
+	if feedback.User.ID != uuid.Nil {
+		response.UserDisplayName = feedback.User.DisplayName
+	}
 	return response
 }

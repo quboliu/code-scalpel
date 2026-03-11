@@ -14,6 +14,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 const defaultPollInterval = 2 * time.Second
@@ -26,10 +27,10 @@ type Processor struct {
 }
 
 // NewProcessor creates a generation processor.
-func NewProcessor(db *gorm.DB, cfg config.GenerationConfig) *Processor {
+func NewProcessor(db *gorm.DB, cfg config.GenerationConfig, s3 *s3client.Client) *Processor {
 	return &Processor{
 		db:           db,
-		orchestrator: NewOrchestrator(db, cfg),
+		orchestrator: NewOrchestrator(db, cfg, s3),
 		pollInterval: defaultPollInterval,
 	}
 }

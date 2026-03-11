@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string) (string, string, map[string]any, error) {
+func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any, insights *graphInsightsSnapshot, insightVersion string, evidence *evidenceBundle) (string, string, map[string]any, error) {
 	goal := strings.TrimSpace(asString(requestConfig["goal"]))
 	scopeNotes := strings.TrimSpace(asString(requestConfig["scope_notes"]))
 
@@ -60,6 +60,16 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 		promptContext["graph_insights"] = "No persisted graph insight snapshot is available for the selected source job version."
 	}
 
+	if evidence != nil && !evidence.Empty() {
+		promptContext["retrieved_evidence"] = map[string]any{
+			"candidate_hits": evidence.CandidateHits,
+			"snippet_count":  len(evidence.Snippets),
+			"selected":       evidence.promptPayload(),
+		}
+	} else {
+		promptContext["retrieved_evidence"] = "No bounded source-code evidence excerpts were retrieved for this run."
+	}
+
 	contextJSON, err := json.MarshalIndent(promptContext, "", "  ")
 	if err != nil {
 		return "", "", nil, err
@@ -79,6 +89,7 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 		"Generate a markdown artifact for the following request.",
 		"Follow the template intent, but adapt it to the supplied repository context.",
 		"Prefer a concise, audit-friendly structure with clear headings and concrete observations.",
+		"When retrieved evidence excerpts are available, ground important claims in those excerpts.",
 		"Prompt context JSON:",
 		string(contextJSON),
 	}
