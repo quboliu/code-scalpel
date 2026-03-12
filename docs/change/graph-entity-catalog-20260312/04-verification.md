@@ -2,63 +2,47 @@
 
 ## 构建检查
 
-- Go 后端：`go build ./pkg/graph/neo4j/` + `go build ./cmd/server/` 编译通过
-- 前端：`npx tsc --noEmit` TypeScript 类型检查通过
-- Docker 镜像：server 和 frontend 镜像构建成功
+- Next.js 构建通过（`npx next build`）
+- 目录页面成功编译并生成 `catalog` 路由
 
-## 部署步骤
+## 部署
 
-1. 后端改动：`pkg/graph/neo4j/client.go`、`pkg/api/graph/dto.go`、`pkg/api/graph/service.go`、`pkg/api/graph/handler.go`
-2. 前端改动：`web/app/src/lib/api.ts`、新增 catalog 页面、graph 页面增加入口链接
-3. `docker compose build server frontend && docker compose up -d server frontend`
+- Worker 镜像重新构建并部署（包含字段提取代码）
+- Frontend 镜像重新构建并部署（包含实体目录页面增强）
+- 项目重新分析完成（force=true），状态 success
 
-## API 验证结果
+## API 验证
 
-### 1. Catalog Summary
+### Catalog Summary
 
-```
-GET /projects/{id}/graph/catalog/summary
-→ 返回 5 种实体类型的计数，total = 61616
-   Function: 31039, Method: 24782, Struct: 4654, Package: 715, Interface: 426
-```
-
-### 2. Catalog Entities（分页列表）
-
-```
-GET /projects/{id}/graph/catalog?type=Package&page=1&page_size=5
-→ 返回 5 条 Package 实体，含 element_id, name, qualified_name, properties
-→ total = 715, 分页正确
-```
-
-### 3. 搜索功能
-
-```
-GET /projects/{id}/graph/catalog?type=Function&search=handler
-→ 返回名称或全限定名包含 "handler" 的 Function 列表
-→ 大小写不敏感
+```json
+{
+    "counts": [
+        {"type": "Function", "count": 31039},
+        {"type": "Method", "count": 24782},
+        {"type": "Field", "count": 20211},
+        {"type": "Struct", "count": 4654},
+        {"type": "Package", "count": 715},
+        {"type": "Interface", "count": 426}
+    ],
+    "total": 81827
+}
 ```
 
-### 4. Entity Relations
+Field 类型已出现，共 20,211 个字段实体。
 
-```
-GET /projects/{id}/graph/catalog/entity/{elementId}/relations
-→ 返回实体详情 + 100 条关系（outgoing/incoming）
-→ nil 属性正确处理为空字符串
-```
+### Struct → Field 关系验证
 
-## 性能验证（61,616 个实体的项目）
+以 `archive/tar.Header` 结构体为例，entityRelations API 返回：
+- 多条 outgoing CONTAINS 边指向 Field 类型（AccessTime, ChangeTime, Devmajor, Devminor 等）
+- 每个 Field 包含 qualified_name 和 file 位置信息
 
-| 操作 | 响应时间 | 目标 |
-|------|----------|------|
-| Summary（各类型计数） | 31ms | < 500ms |
-| Function 第 1 页（31039 条中取 20） | 84ms | < 500ms |
-| Function 第 100 页（深度分页） | 31ms | < 500ms |
-| 搜索 "handler" | 56ms | < 500ms |
-| 实体关系（缓存命中） | 1.5ms | < 500ms |
+## 验证结果
 
-所有查询远低于 500ms 目标，性能完全满足需求。
-
-## 前端验证
-
-- Catalog 页面 HTTP 200：`http://localhost:3000/projects/{id}/graph/catalog`
-- 图谱页面洞察面板中"查看完整目录"链接正确跳转
+| 编号 | 验证项 | 状态 |
+|------|--------|------|
+| V1 | 页面编译通过 | 通过 |
+| V2 | 左侧类型列表含 Field 类型 | 通过（20,211 个） |
+| V3 | Struct → Field CONTAINS 关系存在 | 通过 |
+| V4 | Worker 重建并重新分析 | 通过 |
+| V5 | Frontend 重建部署 | 通过 |

@@ -1,247 +1,113 @@
 # 方案设计
 
-## 整体架构
+## 候选方案对比
+
+| 方案 | 描述 | 优点 | 缺点 |
+|------|------|------|------|
+| A. 左侧类型侧边栏 + 右侧实体表格 | 左侧展示类型列表及数量，右侧展示实体表格 | 交互流畅，类型切换不离开页面；信息层级清晰 | 页面逻辑集中 |
+| B. 标签页切换布局 | 顶部标签页切换实体类型 | 直观 | 类型多时标签栏过长，不易扩展 |
+
+## 最终方案
+
+选择 **方案 A：左侧类型侧边栏 + 右侧实体表格**。
+
+选择理由：类型数量较多（13 种），侧边栏布局比标签页更适合容纳大量类型项，同时信息层级更清晰，与图谱页面的侧边栏风格保持一致。
+
+## 页面路径
+
+单页面：`web/app/src/app/(dashboard)/projects/[id]/graph/catalog/page.tsx`
+
+## 页面布局
 
 ```
-前端 Catalog 页面
-  ├── 请求各类型计数 → GET /graph/catalog/summary
-  ├── 切换标签页 → GET /graph/catalog?type=Function&page=1&page_size=20&search=xxx
-  └── 点击实体行 → GET /graph/catalog/entity/{elementId}/relations
-         │
-         ▼
-    Graph Service（缓存层）
-         │ cache miss
-         ▼
-    Neo4j Client（Cypher 查询）
-```
-
-## 新增 API 端点
-
-### 1. 目录概要（各类型计数）
-
-```
-GET /projects/{id}/graph/catalog/summary
-```
-
-响应：
-```json
-{
-  "counts": [
-    { "type": "Package", "count": 12 },
-    { "type": "Function", "count": 156 },
-    { "type": "Method", "count": 89 },
-    ...
-  ],
-  "total": 423
-}
-```
-
-Cypher 查询：
-```cypher
-MATCH (n:Entity)
-WHERE n.project_id = $projectId
-WITH [label IN labels(n) WHERE label <> 'Entity'][0] AS type
-RETURN type, count(*) AS count
-ORDER BY count DESC
-```
-
-缓存：复用版本化缓存，TTL 10 分钟。
-
-### 2. 实体分页列表
-
-```
-GET /projects/{id}/graph/catalog?type=Function&page=1&page_size=20&search=handleUser
-```
-
-参数：
-- `type`（必填）：实体类型，如 Package, Function, Method
-- `page`（默认 1）
-- `page_size`（默认 20，最大 100）
-- `search`（可选）：按 name 或 qualified_name 模糊匹配
-
-响应：
-```json
-{
-  "type": "Function",
-  "items": [
-    {
-      "element_id": "4:xxx:123",
-      "name": "handleUserLogin",
-      "qualified_name": "auth.handleUserLogin",
-      "file": "pkg/auth/handler.go",
-      "start_line": 42,
-      "end_line": 78,
-      "properties": { ... }
-    }
-  ],
-  "total": 156,
-  "page": 1,
-  "page_size": 20
-}
-```
-
-Cypher 查询（以 Function 为例）：
-```cypher
-MATCH (n:Function)
-WHERE n.project_id = $projectId
-  AND ($search = '' OR n.name CONTAINS $search OR n.qualified_name CONTAINS $search)
-RETURN elementId(n) AS element_id,
-       n.name AS name,
-       n.qualified_name AS qualified_name,
-       n.file AS file,
-       n.start_line AS start_line,
-       n.end_line AS end_line,
-       properties(n) AS properties
-ORDER BY n.qualified_name ASC
-SKIP $skip LIMIT $limit
-```
-
-计数查询（同条件）：
-```cypher
-MATCH (n:Function)
-WHERE n.project_id = $projectId
-  AND ($search = '' OR n.name CONTAINS $search OR n.qualified_name CONTAINS $search)
-RETURN count(n) AS total
-```
-
-缓存：不缓存分页列表（组合太多），但底层 Neo4j 索引保证查询性能在典型规模下 < 100ms。
-概要计数缓存 10 分钟。
-
-### 3. 实体关系详情
-
-```
-GET /projects/{id}/graph/catalog/entity/{elementId}/relations
-```
-
-响应：
-```json
-{
-  "entity": {
-    "element_id": "4:xxx:123",
-    "name": "handleUserLogin",
-    "qualified_name": "auth.handleUserLogin",
-    "type": "Function",
-    "file": "pkg/auth/handler.go",
-    "start_line": 42,
-    "end_line": 78,
-    "properties": { ... }
-  },
-  "relations": [
-    {
-      "direction": "outgoing",
-      "relation_type": "CALLS",
-      "target_element_id": "4:xxx:456",
-      "target_name": "validateToken",
-      "target_qualified_name": "auth.validateToken",
-      "target_type": "Function",
-      "target_file": "pkg/auth/token.go"
-    },
-    {
-      "direction": "incoming",
-      "relation_type": "CALLS",
-      "target_element_id": "4:xxx:789",
-      "target_name": "ServeHTTP",
-      "target_qualified_name": "server.ServeHTTP",
-      "target_type": "Method",
-      "target_file": "cmd/server/main.go"
-    }
-  ]
-}
-```
-
-Cypher 查询：
-```cypher
-// 实体本身
-MATCH (n)
-WHERE n.project_id = $projectId AND elementId(n) = $elementId
-RETURN n, labels(n) AS labels
-
-// 关系（出边 + 入边，合并查询）
-MATCH (n)
-WHERE n.project_id = $projectId AND elementId(n) = $elementId
-CALL {
-  WITH n
-  MATCH (n)-[r]->(m)
-  WHERE m.project_id = $projectId
-  RETURN 'outgoing' AS direction, type(r) AS relation_type, m, elementId(m) AS mid, labels(m) AS mlabels
-  UNION ALL
-  WITH n
-  MATCH (n)<-[r]-(m)
-  WHERE m.project_id = $projectId
-  RETURN 'incoming' AS direction, type(r) AS relation_type, m, elementId(m) AS mid, labels(m) AS mlabels
-}
-RETURN direction, relation_type, mid, m.name, m.qualified_name, mlabels, m.file
-ORDER BY direction, relation_type, m.qualified_name
-LIMIT 100
-```
-
-缓存：版本化缓存，TTL 2 分钟。
-
-## 性能策略
-
-| 策略 | 说明 |
-|------|------|
-| 服务端分页 | 每次查询最多返回 100 条，避免一次性加载数千条 |
-| Neo4j 索引 | 利用已有的 label+project_id 索引，过滤后结果集有限 |
-| 概要计数缓存 | 各类型计数缓存 10 分钟，避免重复聚合查询 |
-| 版本化失效 | 分析完成后版本变更 → 缓存自动失效 → 新数据自动加载 |
-| 关系查询限制 | 单实体关系最多返回 100 条，防止超大节点拖慢查询 |
-| 前端懒加载 | 切换标签页时才请求该类型数据 |
-
-## 前端设计
-
-### 页面入口
-
-从图谱页面洞察面板中增加"查看完整目录"按钮，跳转到 `/projects/{id}/graph/catalog`。
-
-### 页面布局
-
-```
-┌─────────────────────────────────────────────────────────┐
-│  ← 返回图谱  │  图谱实体目录                    🔍 搜索   │
-├─────────────────────────────────────────────────────────┤
-│ [Package(12)] [Function(156)] [Method(89)] [Struct(34)] │
-│ [Interface(8)] [File(45)] [Class(0)] [Variable(23)] ... │
-├─────────────────────────────────────────────────────────┤
-│ 名称          │ 全限定名            │ 文件         │ 行号  │
-│─────────────────────────────────────────────────────────│
-│ handleLogin   │ auth.handleLogin    │ handler.go   │ 42-78 │
-│ validateToken │ auth.validateToken  │ token.go     │ 12-35 │
-│ ...           │                     │              │       │
-├─────────────────────────────────────────────────────────┤
-│                   ◁ 1  2  3  4  5 ▷                     │
-└─────────────────────────────────────────────────────────┘
-```
-
-点击行展开关系面板：
-```
-│ ▼ handleLogin  │ auth.handleLogin  │ handler.go │ 42-78 │
-│   ┌─────────────────────────────────────────────────┐   │
-│   │ 出边关系                                         │   │
-│   │  CALLS → validateToken (Function) token.go       │   │
-│   │  CALLS → hashPassword (Function) crypto.go       │   │
-│   │ 入边关系                                         │   │
-│   │  CALLS ← ServeHTTP (Method) main.go              │   │
-│   │  CALLS ← handleAuth (Function) middleware.go     │   │
-│   └─────────────────────────────────────────────────┘   │
+┌──────────────────────────────────────────────┐
+│  面包屑：项目 > 图谱 > 实体目录              │
+├────────────┬─────────────────────────────────┤
+│ 类型列表    │  实体表格                       │
+│            │                                 │
+│ ○ Function │  [搜索框]                        │
+│   (128)    │                                 │
+│ ● Struct   │  名称        | 文件    | 行号    │
+│   (45)     │  UserService | user.go | 15     │
+│ ○ Interface│    ├─ Name   | user.go | 16     │
+│   (12)     │    ├─ Age    | user.go | 17     │
+│ ○ Field    │    └─ Email  | user.go | 18     │
+│   (230)    │  OrderRepo   | order.go| 8      │
+│ ...        │                                 │
+│            │  [分页: < 1 2 3 ... >]           │
+├────────────┴─────────────────────────────────┤
+│ 关系详情面板（点击实体后展开）                 │
+│  UserService 的关系：                         │
+│  - IMPLEMENTS → UserInterface                │
+│  - CONTAINS → Name (Field)                   │
+│  - CALLS → ValidateUser (Function)           │
+└──────────────────────────────────────────────┘
 ```
 
 ## 变更点清单
 
-| 文件 | 变更类型 | 说明 |
-|------|----------|------|
-| `pkg/graph/neo4j/client.go` | 新增方法 | GetCatalogSummary, GetCatalogEntities, GetEntityRelations |
-| `pkg/api/graph/dto.go` | 新增类型 | CatalogSummary, CatalogEntity, EntityRelation 等 DTO |
-| `pkg/api/graph/service.go` | 新增方法 | GetCatalogSummary, GetCatalogEntities, GetEntityRelations |
-| `pkg/api/graph/handler.go` | 新增 handler | GetCatalogSummary, GetCatalogEntities, GetEntityRelations |
-| `web/app/src/lib/api.ts` | 扩展 | 新增 catalog 相关 API 方法和类型 |
-| `web/app/src/app/(dashboard)/projects/[id]/graph/catalog/page.tsx` | 新增 | 目录页面 |
-| `web/app/src/app/(dashboard)/projects/[id]/graph/page.tsx` | 修改 | 添加"查看完整目录"入口 |
+| 编号 | 变更 | 文件 | 类型 | 说明 |
+|------|------|------|------|------|
+| C1 | 新增目录页面 | `web/app/src/app/(dashboard)/projects/[id]/graph/catalog/page.tsx` | 新增 | 实体目录主页面组件 |
 
-## 回滚方案
+## 组件设计
 
-全部为新增代码和新增路由，删除新增文件和路由注册即可回滚，不影响现有功能。
+### 1. 类型列表侧边栏
+
+- **数据源**：`api.graph.catalogSummary(projectId)`
+- **展示**：类型名称 + 数量徽章（Badge 组件）
+- **交互**：点击某一类型，右侧实体表格切换为该类型的实体列表
+- **默认行为**：页面加载时选中第一个类型
+
+### 2. 实体表格
+
+- **数据源**：`api.graph.catalogEntities(projectId, { type, page, pageSize, search })`
+- **列**：名称、文件路径、行号
+- **分页**：底部分页控件，默认每页 20 条
+- **搜索**：顶部搜索框，按名称模糊过滤
+- **Struct 行展开**：
+  - 当选中类型为 Struct 时，每行显示展开/折叠按钮
+  - 点击展开后请求 `api.graph.entityRelations(projectId, elementId)`
+  - 从关系列表中筛选 `relation_type === 'CONTAINS'` 且 `target_type === 'Field'` 的条目
+  - 在该行下方缩进展示子 Field 列表
+
+### 3. 关系详情面板
+
+- **触发**：点击实体行中的实体名称
+- **数据源**：`api.graph.entityRelations(projectId, elementId)`
+- **展示**：关系类型、方向（出边/入边）、目标实体名称和类型
+- **位置**：页面底部或右侧面板
+
+## 使用的 shadcn 组件
+
+- `Card` — 页面容器
+- `Badge` — 类型数量标识
+- `Input` — 搜索框
+- `Button` — 分页按钮和交互按钮
+- `ScrollArea` — 类型列表滚动区域
+- `Skeleton` — 加载态骨架屏
+- `Separator` — 分隔线
+
+## 接口/数据结构变更
+
+无。全部使用现有 API，无需后端改动。
 
 ## 兼容性影响
 
-无。全部为新增端点和新增页面，不修改现有接口。
+- 无破坏性变更
+- 新增页面，不影响现有页面功能
+- 图谱侧边栏的"完整目录"链接实现后即可正常工作
+
+## 回滚方案
+
+删除 `web/app/src/app/(dashboard)/projects/[id]/graph/catalog/` 目录即可回滚，页面恢复 404 状态（与当前一致）。
+
+## 验证方案
+
+1. 访问 `/projects/{id}/graph/catalog`，确认页面正常加载（HTTP 200）
+2. 确认左侧类型列表展示正确的类型和数量
+3. 点击不同类型，确认右侧实体表格内容正确切换
+4. 测试分页功能：翻页后数据更新
+5. 测试搜索/筛选功能：输入关键词后列表过滤
+6. 选中 Struct 类型，展开某一 Struct 行，确认 Field 子项正确显示
+7. 点击某一实体名称，确认关系详情面板正确展示出边和入边
