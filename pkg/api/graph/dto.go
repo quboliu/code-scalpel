@@ -177,6 +177,18 @@ type QAResponse struct {
 	Error     string   `json:"error,omitempty"`
 }
 
+// --- File Graph DTOs ---
+
+// FileGraphResponse is the response for a file-scoped graph query.
+type FileGraphResponse struct {
+	Nodes         []neo4j.FileGraphNode `json:"nodes"`
+	Edges         []neo4j.FileGraphEdge `json:"edges"`
+	FilePath      string                `json:"file_path"`
+	InternalCount int                   `json:"internal_count"`
+	ExternalCount int                   `json:"external_count"`
+	Truncated     bool                  `json:"truncated"`
+}
+
 // ErrorResponse represents an error response.
 type ErrorResponse struct {
 	Error   string `json:"error"`

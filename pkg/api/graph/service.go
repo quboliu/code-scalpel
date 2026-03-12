@@ -773,6 +773,29 @@ func mapDrilldownLinks(items []neo4j.DrilldownLink) []GraphDrilldownLink {
 	return result
 }
 
+// --- File Graph ---
+
+// GetFileGraph returns entities and relationships scoped to a specific file.
+func (s *Service) GetFileGraph(ctx context.Context, projectID, userID uuid.UUID, filePath string) (*FileGraphResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	result, err := s.neo4jClient.GetFileGraph(ctx, projectID.String(), filePath, 50)
+	if err != nil {
+		return nil, err
+	}
+
+	return &FileGraphResponse{
+		Nodes:         result.Nodes,
+		Edges:         result.Edges,
+		FilePath:      result.FilePath,
+		InternalCount: result.InternalCount,
+		ExternalCount: result.ExternalCount,
+		Truncated:     result.Truncated,
+	}, nil
+}
+
 // --- Cypher Query & QA ---
 
 // ExecuteQuery runs a user-provided Cypher query.
