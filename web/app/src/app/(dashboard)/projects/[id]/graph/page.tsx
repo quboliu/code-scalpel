@@ -68,6 +68,21 @@ const NODE_TYPE_STYLES: Record<string, { shape: string; color: string; label: st
 
 const DEFAULT_NODE_STYLE = { shape: 'circle', color: '#94a3b8', label: 'Entity' }
 
+type EdgeStyle = { color: string; label: string; dash?: number[] }
+
+const EDGE_TYPE_STYLES: Record<string, EdgeStyle> = {
+    CALLS:    { color: '#94a3b8', label: 'Calls' },
+    CONTAINS: { color: '#7c3aed', label: 'Contains', dash: [6, 3] },
+    DEFINES:  { color: '#0891b2', label: 'Defines', dash: [4, 4] },
+}
+
+const DEFAULT_EDGE_STYLE: EdgeStyle = { color: '#d1d5db', label: 'Related' }
+
+const getEdgeTypeStyle = (type?: string) => {
+    if (!type) return DEFAULT_EDGE_STYLE
+    return EDGE_TYPE_STYLES[type] || DEFAULT_EDGE_STYLE
+}
+
 const getNodeTypeStyle = (type?: string) => {
     if (!type) return DEFAULT_NODE_STYLE
     return NODE_TYPE_STYLES[type] || DEFAULT_NODE_STYLE
@@ -295,11 +310,16 @@ export default function GraphPage() {
 
         state.allEdges.forEach((edge) => {
             if (state.visibleNodes.has(edge.source) && state.visibleNodes.has(edge.target)) {
+                const edgeStyle = getEdgeTypeStyle(edge.label)
                 edges.push({
-                    id: `${edge.source}-${edge.target}`,
+                    id: `${edge.source}-${edge.target}-${edge.label}`,
                     source: edge.source,
                     target: edge.target,
                     data: { label: edge.label },
+                    style: {
+                        stroke: edgeStyle.color,
+                        lineDash: edgeStyle.dash,
+                    },
                 })
             }
         })
@@ -558,11 +578,12 @@ export default function GraphPage() {
                 },
                 node: {
                     style: {
-                        size: 32,
-                        fill: '#4f46e5',
+                        size: (d: any) => d.style?.size || 32,
+                        fill: (d: any) => d.style?.fill || '#94a3b8',
                         stroke: '#fff',
                         lineWidth: 2,
-                        labelText: (d: any) => shortenLabel(d.data?.label || d.id),
+                        radius: (d: any) => d.style?.radius,
+                        labelText: (d: any) => d.style?.labelText || shortenLabel(d.data?.label || d.id),
                         labelPlacement: 'bottom',
                         labelFontSize: 10,
                         labelFill: '#374151',
@@ -587,8 +608,9 @@ export default function GraphPage() {
                 },
                 edge: {
                     style: {
-                        stroke: '#d1d5db',
+                        stroke: (d: any) => d.style?.stroke || '#d1d5db',
                         lineWidth: 1,
+                        lineDash: (d: any) => d.style?.lineDash,
                         endArrow: true,
                     },
                     state: {
@@ -1070,16 +1092,26 @@ export default function GraphPage() {
                     <main className="graph-container relative flex-1 overflow-hidden bg-background">
                         <div ref={containerRef} className="h-full w-full" />
                         {graphReady && (
-                            <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card/90 px-3 py-2 shadow-sm backdrop-blur-sm">
-                                {Object.entries(NODE_TYPE_STYLES).map(([key, style]) => (
-                                    <div key={key} className="flex items-center gap-1.5">
-                                        <span
-                                            className={`inline-block h-2.5 w-2.5 shrink-0 ${style.shape === 'rect' ? 'rounded-sm' : style.shape === 'diamond' ? 'rotate-45 rounded-[1px]' : 'rounded-full'}`}
-                                            style={{ backgroundColor: style.color }}
-                                        />
-                                        <span className="text-[10px] text-muted-foreground">{style.label}</span>
-                                    </div>
-                                ))}
+                            <div className="absolute bottom-3 left-3 flex flex-col gap-1.5 rounded-lg border bg-card/90 px-3 py-2 shadow-sm backdrop-blur-sm">
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                    {Object.entries(NODE_TYPE_STYLES).map(([key, style]) => (
+                                        <div key={key} className="flex items-center gap-1.5">
+                                            <span
+                                                className={`inline-block h-2.5 w-2.5 shrink-0 ${style.shape === 'rect' ? 'rounded-sm' : style.shape === 'diamond' ? 'rotate-45 rounded-[1px]' : 'rounded-full'}`}
+                                                style={{ backgroundColor: style.color }}
+                                            />
+                                            <span className="text-[10px] text-muted-foreground">{style.label}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="flex items-center gap-x-4 border-t pt-1.5">
+                                    {Object.entries(EDGE_TYPE_STYLES).map(([key, style]) => (
+                                        <div key={key} className="flex items-center gap-1.5">
+                                            <span className="inline-block h-0 w-4 border-t-2" style={{ borderColor: style.color, borderStyle: style.dash ? 'dashed' : 'solid' }} />
+                                            <span className="text-[10px] text-muted-foreground">{style.label}</span>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         )}
                         {!graphReady && (
