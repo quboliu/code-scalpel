@@ -23,7 +23,22 @@ type Config struct {
 	Worker        WorkerConfig
 	Graph         GraphConfig
 	Generation    GenerationConfig
+	Embedding     EmbeddingConfig
 	Observability ObservabilityConfig
+}
+
+// EmbeddingConfig holds embedding provider settings for RAG.
+type EmbeddingConfig struct {
+	Provider   string `env:"EMBEDDING_PROVIDER" envDefault:"openai"`
+	Model      string `env:"EMBEDDING_MODEL" envDefault:"text-embedding-3-small"`
+	BaseURL    string `env:"EMBEDDING_BASE_URL" envDefault:"https://api.openai.com/v1"`
+	APIKey     string `env:"EMBEDDING_API_KEY" envDefault:""`
+	Dimensions int    `env:"EMBEDDING_DIMENSIONS" envDefault:"1536"`
+}
+
+// HasEmbeddingCredentials reports whether embedding API credentials are configured.
+func (c EmbeddingConfig) HasEmbeddingCredentials() bool {
+	return strings.TrimSpace(c.APIKey) != ""
 }
 
 // GenerationConfig holds generation provider defaults and secret wiring.

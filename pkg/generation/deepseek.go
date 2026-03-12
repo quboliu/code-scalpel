@@ -149,4 +149,96 @@ type deepSeekChoice struct {
 	Index        int             `json:"index"`
 	FinishReason string          `json:"finish_reason"`
 	Message      deepSeekMessage `json:"message"`
+	Delta        deepSeekMessage `json:"delta"`
+}
+
+// StreamCallback is called for each streaming chunk.
+type StreamCallback func(content string, done bool)
+
+// CompleteStream executes a streaming DeepSeek chat completion.
+func (c *DeepSeekClient) CompleteStream(ctx context.Context, req CompletionRequest, callback StreamCallback) error {
+	if !c.Available() {
+		return fmt.Errorf("deepseek client is not configured")
+	}
+
+	payload := deepSeekChatRequest{
+		Model: req.Model,
+		Messages: []deepSeekMessage{
+			{Role: "system", Content: req.SystemPrompt},
+			{Role: "user", Content: req.UserPrompt},
+		},
+		Stream:      true,
+		MaxTokens:   c.maxTokens,
+		Temperature: c.temperature,
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "text/event-stream")
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		responseBody, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("deepseek streaming failed: status=%d body=%s", resp.StatusCode, truncateString(string(responseBody), 500))
+	}
+
+	buf := make([]byte, 0, 4096)
+	readBuf := make([]byte, 1024)
+	for {
+		n, err := resp.Body.Read(readBuf)
+		if n > 0 {
+			buf = append(buf, readBuf[:n]...)
+			// Process complete SSE lines
+			for {
+				lineEnd := bytes.IndexByte(buf, '\n')
+				if lineEnd < 0 {
+					break
+				}
+				line := string(buf[:lineEnd])
+				buf = buf[lineEnd+1:]
+
+				line = strings.TrimSpace(line)
+				if !strings.HasPrefix(line, "data: ") {
+					continue
+				}
+				data := strings.TrimPrefix(line, "data: ")
+				if data == "[DONE]" {
+					callback("", true)
+					return nil
+				}
+
+				var chunk deepSeekChatResponse
+				if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+					continue
+				}
+				if len(chunk.Choices) > 0 {
+					content := chunk.Choices[0].Delta.Content
+					if content != "" {
+						callback(content, false)
+					}
+				}
+			}
+		}
+		if err != nil {
+			if err == io.EOF {
+				callback("", true)
+				return nil
+			}
+			return err
+		}
+	}
 }

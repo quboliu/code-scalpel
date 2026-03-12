@@ -20,6 +20,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
 var (
@@ -33,6 +34,7 @@ type Service struct {
 	neo4jClient          *neo4j.Client
 	llmProvider          generation.CompletionProvider
 	llmModel             string
+	ragPipeline          *rag.Pipeline
 	mu                   sync.Mutex
 	graphCache           map[string]graphCacheEntry
 	insightsCache        map[string]insightsCacheEntry
@@ -85,6 +87,11 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		}
 	}
 	return svc
+}
+
+// SetRAGPipeline injects the RAG pipeline after construction (avoids circular dependencies).
+func (s *Service) SetRAGPipeline(pipeline *rag.Pipeline) {
+	s.ragPipeline = pipeline
 }
 
 // GetProjectGraph retrieves graph data for a project.
@@ -817,17 +824,69 @@ func (s *Service) ExecuteQuery(ctx context.Context, projectID, userID uuid.UUID,
 	}, nil
 }
 
-// AskQuestion handles LLM-based Q&A: generates Cypher from natural language, executes it, and returns an answer.
+// AskQuestion handles LLM-based Q&A using the RAG pipeline (if available) or fallback text-to-Cypher.
 func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, question string) (*QAResponse, error) {
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
 
+	// Use RAG pipeline if available
+	if s.ragPipeline != nil {
+		return s.askQuestionRAG(ctx, projectID, question)
+	}
+
+	// Fallback: original text-to-Cypher approach
+	return s.askQuestionCypherOnly(ctx, projectID, question)
+}
+
+// askQuestionRAG uses the full RAG pipeline for answering.
+func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, question string) (*QAResponse, error) {
+	result, err := s.ragPipeline.Answer(ctx, projectID.String(), question)
+	if err != nil {
+		return nil, fmt.Errorf("RAG pipeline failed: %w", err)
+	}
+
+	resp := &QAResponse{
+		Answer: result.Answer,
+		Cypher: result.Cypher,
+	}
+
+	// Convert sources
+	for _, src := range result.Sources {
+		resp.Sources = append(resp.Sources, QASource{
+			Name:          src.Name,
+			QualifiedName: src.QualifiedName,
+			EntityType:    src.EntityType,
+			File:          src.File,
+			StartLine:     src.StartLine,
+			EndLine:       src.EndLine,
+			Score:         src.Score,
+			Source:        src.Source,
+		})
+	}
+
+	// If we got a Cypher query, try to execute it
+	if result.Cypher != "" {
+		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), result.Cypher, 200)
+		if err != nil {
+			slog.Warn("RAG Cypher execution failed", "cypher", result.Cypher, "error", err)
+			resp.Error = fmt.Sprintf("Cypher 执行失败: %v", err)
+		} else {
+			resp.Columns = queryResult.Columns
+			resp.Rows = queryResult.Rows
+			resp.TotalRows = queryResult.TotalRows
+		}
+	}
+
+	return resp, nil
+}
+
+// askQuestionCypherOnly is the legacy text-to-Cypher QA (used when RAG pipeline is not configured).
+func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID, question string) (*QAResponse, error) {
 	if s.llmProvider == nil || !s.llmProvider.Available() {
 		return nil, fmt.Errorf("LLM provider is not configured")
 	}
 
-	// Get graph schema for the system prompt
 	schema, err := s.neo4jClient.GetGraphSchema(ctx, projectID.String())
 	if err != nil {
 		slog.Warn("failed to get graph schema for QA", "error", err)
@@ -845,7 +904,6 @@ func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, 
 		return nil, fmt.Errorf("LLM completion failed: %w", err)
 	}
 
-	// Extract Cypher from LLM response
 	cypher := extractCypherFromResponse(result.Content)
 	answer := extractAnswerFromResponse(result.Content)
 
@@ -854,7 +912,6 @@ func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, 
 		Cypher: cypher,
 	}
 
-	// If we got a Cypher query, try to execute it
 	if cypher != "" {
 		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
 		if err != nil {

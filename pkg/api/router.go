@@ -24,6 +24,7 @@ import (
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -94,6 +95,25 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphService := graph.NewService(r.db, r.neo4jClient, r.cfg.Graph, r.cfg.Generation)
 	r.graphSvc = graphService
 	filesService := files.NewService(r.db, r.s3Client)
+
+	// Wire up RAG pipeline if embedding credentials are configured
+	if r.cfg.Embedding.HasEmbeddingCredentials() {
+		embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
+		if embProvider != nil && embProvider.Available() {
+			var llmProvider generationruntime.CompletionProvider
+			if r.cfg.Generation.HasDeepSeekCredentials() {
+				llmProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
+			}
+			if llmProvider != nil && llmProvider.Available() {
+				llmModel := r.cfg.Generation.DefaultModel
+				if llmModel == "" {
+					llmModel = "deepseek-chat"
+				}
+				ragPipeline := rag.NewPipeline(r.neo4jClient, embProvider, llmProvider, llmModel, filesService)
+				graphService.SetRAGPipeline(ragPipeline)
+			}
+		}
+	}
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 	templateService := template.NewService(r.db)
 	generationService := generation.NewService(r.db, r.cfg.Generation)

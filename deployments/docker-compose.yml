@@ -129,6 +129,12 @@ services:
       - DEEPSEEK_TIMEOUT=${DEEPSEEK_TIMEOUT:-90s}
       - DEEPSEEK_MAX_TOKENS=${DEEPSEEK_MAX_TOKENS:-4000}
       - DEEPSEEK_TEMPERATURE=${DEEPSEEK_TEMPERATURE:-0.2}
+      # Embedding (RAG)
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-openai}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
+      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-https://api.openai.com/v1}
+      - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
+      - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1536}
     volumes:
       - ../.api_key:/app/.api_key:ro
     depends_on:

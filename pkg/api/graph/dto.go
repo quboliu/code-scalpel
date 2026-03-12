@@ -169,12 +169,25 @@ type QARequest struct {
 
 // QAResponse is the response for LLM Q&A.
 type QAResponse struct {
-	Answer    string   `json:"answer"`
-	Cypher    string   `json:"cypher"`
-	Columns   []string `json:"columns,omitempty"`
-	Rows      [][]any  `json:"rows,omitempty"`
-	TotalRows int      `json:"total_rows"`
-	Error     string   `json:"error,omitempty"`
+	Answer    string       `json:"answer"`
+	Cypher    string       `json:"cypher"`
+	Columns   []string     `json:"columns,omitempty"`
+	Rows      [][]any      `json:"rows,omitempty"`
+	TotalRows int          `json:"total_rows"`
+	Error     string       `json:"error,omitempty"`
+	Sources   []QASource   `json:"sources,omitempty"`
+}
+
+// QASource represents a retrieved code entity used as context for the QA answer.
+type QASource struct {
+	Name          string  `json:"name"`
+	QualifiedName string  `json:"qualified_name"`
+	EntityType    string  `json:"entity_type"`
+	File          string  `json:"file"`
+	StartLine     int     `json:"start_line"`
+	EndLine       int     `json:"end_line"`
+	Score         float64 `json:"score"`
+	Source        string  `json:"source"`
 }
 
 // --- File Graph DTOs ---
