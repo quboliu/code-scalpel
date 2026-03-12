@@ -154,13 +154,13 @@ type SandboxConfig struct {
 
 // ObservabilityConfig holds URLs used by the observability dashboard.
 type ObservabilityConfig struct {
-	PrometheusURL             string `env:"PROMETHEUS_URL" envDefault:"http://prometheus:9090"`
-	PrometheusPublicURL       string `env:"PROMETHEUS_PUBLIC_URL" envDefault:"http://localhost:9090"`
-	GrafanaPublicURL          string `env:"GRAFANA_PUBLIC_URL" envDefault:"http://localhost:3001"`
-	Neo4jBrowserURL           string `env:"NEO4J_BROWSER_URL" envDefault:"http://localhost:7474"`
-	MinIOConsoleURL           string `env:"MINIO_CONSOLE_URL" envDefault:"http://localhost:9001"`
-	GenerationWorkerURL       string `env:"GENERATION_WORKER_URL" envDefault:"http://generation-worker:9094"`
-	GenerationWorkerPublicURL string `env:"GENERATION_WORKER_PUBLIC_URL" envDefault:"http://localhost:9094"`
+	PrometheusURL       string `env:"PROMETHEUS_URL" envDefault:"http://prometheus:9090"`
+	PrometheusPort      int    `env:"PROMETHEUS_PUBLIC_PORT" envDefault:"9090"`
+	GrafanaPort         int    `env:"GRAFANA_PUBLIC_PORT" envDefault:"3001"`
+	Neo4jBrowserPort    int    `env:"NEO4J_BROWSER_PORT" envDefault:"7474"`
+	MinIOConsolePort    int    `env:"MINIO_CONSOLE_PORT" envDefault:"9001"`
+	GenerationWorkerURL string `env:"GENERATION_WORKER_URL" envDefault:"http://generation-worker:9094"`
+	GenerationWorkerPort int   `env:"GENERATION_WORKER_PUBLIC_PORT" envDefault:"9094"`
 }
 
 // Load loads configuration from environment variables.
