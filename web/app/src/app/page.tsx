@@ -2,6 +2,9 @@
 
 import Link from 'next/link'
 import { ArrowRight, Boxes, Braces, Database, GitBranch, Radar, ShieldCheck, Workflow } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
 import { LanguageToggle } from '@/components/ui/language-toggle'
 import { useI18n } from '@/lib/i18n'
 
@@ -34,120 +37,140 @@ export default function HomePage() {
     ]
 
     return (
-        <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pb-24 lg:pt-8">
-            <section className="app-hero-panel p-7 sm:p-9 lg:p-10">
-                <div className="relative grid gap-8 lg:grid-cols-[1.18fr_0.82fr]">
-                    <div className="relative z-[1]">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <p className="app-kicker">{t('home.kicker')}</p>
-                            <LanguageToggle />
-                        </div>
-                        <h1 className="mt-4 max-w-4xl text-[2.8rem] font-extrabold leading-[0.92] tracking-[-0.06em] text-slate-950 sm:text-[4.1rem]">
-                            Code Scalpel
-                            <span className="mt-2 block max-w-3xl text-[var(--primary)]">{t('home.titleSuffix')}</span>
-                        </h1>
-                        <p className="mt-5 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">{t('home.description')}</p>
+        <main className="min-h-screen bg-background">
+            <header className="flex items-center justify-between border-b px-6 py-4">
+                <span className="text-sm font-semibold text-foreground">Code Scalpel</span>
+                <LanguageToggle />
+            </header>
 
-                        <div className="mt-8 flex flex-wrap items-center gap-3">
-                            <Link
-                                href="/register"
-                                className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-6 py-3.5 text-sm font-semibold text-white shadow-[0_18px_30px_rgba(15,23,42,0.18)] transition hover:-translate-y-0.5 hover:bg-slate-800"
-                            >
+            <div className="mx-auto max-w-5xl px-6 py-16">
+                <section className="text-center">
+                    <p className="text-sm font-medium text-muted-foreground">{t('home.kicker')}</p>
+                    <h1 className="mt-3 text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+                        Code Scalpel
+                    </h1>
+                    <p className="mt-2 text-lg text-primary">{t('home.titleSuffix')}</p>
+                    <p className="mx-auto mt-4 max-w-2xl text-base text-muted-foreground">{t('home.description')}</p>
+
+                    <div className="mt-8 flex items-center justify-center gap-3">
+                        <Button asChild>
+                            <Link href="/register">
                                 {t('home.startWorkspace')}
-                                <ArrowRight className="h-4 w-4" />
+                                <ArrowRight className="ml-1.5 h-4 w-4" />
                             </Link>
-                            <Link
-                                href="/login"
-                                className="inline-flex items-center gap-2 rounded-full border border-[rgba(148,121,92,0.22)] bg-white/80 px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:bg-white"
-                            >
+                        </Button>
+                        <Button variant="outline" asChild>
+                            <Link href="/login">
                                 {t('home.signIn')}
                             </Link>
-                        </div>
+                        </Button>
+                    </div>
+                </section>
 
-                        <div className="mt-8 grid gap-3 sm:grid-cols-3">
-                            {capabilities.map((item) => (
-                                <article key={item.title} className="app-stat-tile">
-                                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary-strong)]">
-                                        <item.icon className="h-5 w-5" />
-                                    </span>
-                                    <h2 className="mt-4 text-base font-bold tracking-[-0.03em] text-slate-900">{item.title}</h2>
-                                    <p className="mt-2 text-sm leading-6 text-slate-600">{item.desc}</p>
-                                </article>
+                <Separator className="my-12" />
+
+                <section className="grid gap-4 sm:grid-cols-3">
+                    {capabilities.map((item) => (
+                        <Card key={item.title}>
+                            <CardHeader className="flex flex-row items-center gap-3 space-y-0 pb-2">
+                                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted">
+                                    <item.icon className="h-4 w-4 text-foreground" />
+                                </div>
+                                <CardTitle className="text-sm">{item.title}</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-sm text-muted-foreground">{item.desc}</p>
+                            </CardContent>
+                        </Card>
+                    ))}
+                </section>
+
+                <section className="mt-8 grid gap-4 lg:grid-cols-2">
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <div className="flex items-center justify-between">
+                                <CardTitle className="text-sm">{t('home.platformSnapshot')}</CardTitle>
+                                <span className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
+                                    {t('home.quickEntry')}
+                                </span>
+                            </div>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                            {metrics.map((item) => (
+                                <div key={item.label} className="flex items-baseline justify-between rounded-md border px-3 py-2">
+                                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{item.label}</span>
+                                    <span className="text-sm font-medium text-foreground">{item.value}</span>
+                                </div>
                             ))}
-                        </div>
-                    </div>
+                        </CardContent>
+                    </Card>
 
-                    <div className="relative z-[1] flex flex-col gap-4">
-                        <div className="app-card app-card-strong p-6">
-                            <div className="flex items-center justify-between gap-3">
-                                <p className="app-kicker">{t('home.platformSnapshot')}</p>
-                                <span className="app-badge">{t('home.quickEntry')}</span>
-                            </div>
-                            <div className="mt-4 grid gap-3">
-                                {metrics.map((item) => (
-                                    <div key={item.label} className="rounded-[22px] border border-[rgba(148,121,92,0.16)] bg-white/84 px-4 py-3">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{item.label}</p>
-                                        <p className="mt-1 text-sm font-semibold leading-6 text-slate-800">{item.value}</p>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="app-card p-6">
-                            <p className="app-kicker">{t('home.executionFlow')}</p>
-                            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                                <div className="rounded-[22px] border border-[rgba(148,121,92,0.16)] bg-[rgba(243,229,211,0.36)] p-4">
-                                    <Boxes className="h-4 w-4 text-[var(--primary)]" />
-                                    <p className="mt-3 text-sm font-semibold text-slate-900">{t('home.flow.upload')}</p>
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm">{t('home.executionFlow')}</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+                                    <Boxes className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                    <span className="text-sm font-medium text-foreground">{t('home.flow.upload')}</span>
                                 </div>
-                                <div className="rounded-[22px] border border-[rgba(148,121,92,0.16)] bg-[rgba(243,229,211,0.36)] p-4">
-                                    <Braces className="h-4 w-4 text-[var(--primary)]" />
-                                    <p className="mt-3 text-sm font-semibold text-slate-900">{t('home.flow.dispatch')}</p>
+                                <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+                                    <Braces className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                    <span className="text-sm font-medium text-foreground">{t('home.flow.dispatch')}</span>
                                 </div>
-                                <div className="rounded-[22px] border border-[rgba(148,121,92,0.16)] bg-[rgba(243,229,211,0.36)] p-4">
-                                    <Database className="h-4 w-4 text-[var(--primary)]" />
-                                    <p className="mt-3 text-sm font-semibold text-slate-900">{t('home.flow.persist')}</p>
+                                <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+                                    <Database className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                    <span className="text-sm font-medium text-foreground">{t('home.flow.persist')}</span>
                                 </div>
-                                <div className="rounded-[22px] border border-[rgba(148,121,92,0.16)] bg-[rgba(243,229,211,0.36)] p-4">
-                                    <ShieldCheck className="h-4 w-4 text-[var(--primary)]" />
-                                    <p className="mt-3 text-sm font-semibold text-slate-900">{t('home.flow.explore')}</p>
+                                <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+                                    <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                    <span className="text-sm font-medium text-foreground">{t('home.flow.explore')}</span>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
+                        </CardContent>
+                    </Card>
+                </section>
 
-            <section className="mt-8 grid gap-4 lg:grid-cols-3">
-                <article className="app-card p-6 lg:col-span-2">
-                    <p className="app-kicker">{t('home.platformSnapshot')}</p>
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                        <div className="rounded-[24px] bg-slate-950 p-5 text-white">
-                            <GitBranch className="h-5 w-5 text-primary-300" />
-                            <p className="mt-4 text-xl font-bold tracking-[-0.04em]">{t('home.capabilities.graph.title')}</p>
-                            <p className="mt-2 text-sm leading-6 text-slate-300">{t('home.capabilities.graph.desc')}</p>
-                        </div>
-                        <div className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/84 p-5">
-                            <Workflow className="h-5 w-5 text-[var(--primary)]" />
-                            <p className="mt-4 text-xl font-bold tracking-[-0.04em] text-slate-900">{t('home.capabilities.worker.title')}</p>
-                            <p className="mt-2 text-sm leading-6 text-slate-600">{t('home.capabilities.worker.desc')}</p>
-                        </div>
-                    </div>
-                </article>
+                <section className="mt-8 grid gap-4 lg:grid-cols-3">
+                    <Card className="lg:col-span-2">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm">{t('home.platformSnapshot')}</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="rounded-lg bg-foreground p-4 text-background">
+                                    <GitBranch className="h-4 w-4 text-muted" />
+                                    <p className="mt-3 text-base font-semibold">{t('home.capabilities.graph.title')}</p>
+                                    <p className="mt-1 text-sm text-muted">{t('home.capabilities.graph.desc')}</p>
+                                </div>
+                                <div className="rounded-lg border p-4">
+                                    <Workflow className="h-4 w-4 text-muted-foreground" />
+                                    <p className="mt-3 text-base font-semibold text-foreground">{t('home.capabilities.worker.title')}</p>
+                                    <p className="mt-1 text-sm text-muted-foreground">{t('home.capabilities.worker.desc')}</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
 
-                <article className="app-card p-6">
-                    <p className="app-kicker">{t('home.quickEntry')}</p>
-                    <p className="mt-3 app-prose-note">{t('home.capabilities.intelligence.desc')}</p>
-                    <div className="mt-4 space-y-3">
-                        <Link href="/register" className="block rounded-[20px] border border-[rgba(148,121,92,0.16)] bg-[rgba(243,229,211,0.32)] px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-[rgba(243,229,211,0.48)]">
-                            {t('home.createAccount')}
-                        </Link>
-                        <Link href="/login" className="block rounded-[20px] border border-[rgba(148,121,92,0.16)] bg-white/82 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-white">
-                            {t('home.openDashboard')}
-                        </Link>
-                    </div>
-                </article>
-            </section>
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm">{t('home.quickEntry')}</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                            <p className="text-sm text-muted-foreground">{t('home.capabilities.intelligence.desc')}</p>
+                            <div className="space-y-2 pt-1">
+                                <Link href="/register" className="block rounded-md border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent">
+                                    {t('home.createAccount')}
+                                </Link>
+                                <Link href="/login" className="block rounded-md border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent">
+                                    {t('home.openDashboard')}
+                                </Link>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </section>
+            </div>
         </main>
     )
 }

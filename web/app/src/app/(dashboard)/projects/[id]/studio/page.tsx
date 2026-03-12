@@ -5,10 +5,15 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, FileText, GitBranch, PlayCircle, Sparkles, Workflow } from 'lucide-react'
+import { toast } from 'sonner'
 import { ApiError, api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
 import {
@@ -33,8 +38,6 @@ export default function ProjectStudioPage() {
     const [outputLanguage, setOutputLanguage] = useState('zh')
     const [goal, setGoal] = useState('')
     const [scopeNotes, setScopeNotes] = useState('')
-    const [runError, setRunError] = useState('')
-    const [runNotice, setRunNotice] = useState('')
 
     const projectQuery = useQuery({
         queryKey: ['project', projectId],
@@ -122,15 +125,14 @@ export default function ProjectStudioPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['generation-runs', projectId] })
             queryClient.invalidateQueries({ queryKey: ['artifacts', projectId] })
-            setRunError('')
-            setRunNotice(t('studio.generateSuccess'))
+            toast.success(t('studio.generateSuccess'))
         },
         onError: (error) => {
             if (error instanceof ApiError) {
-                setRunError(error.message || t('studio.generateError'))
+                toast.error(error.message || t('studio.generateError'))
                 return
             }
-            setRunError(error instanceof Error ? error.message : t('studio.generateError'))
+            toast.error(error instanceof Error ? error.message : t('studio.generateError'))
         },
     })
 
@@ -138,15 +140,14 @@ export default function ProjectStudioPage() {
         mutationFn: (runId: string) => api.generation.cancel(runId),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['generation-runs', projectId] })
-            setRunError('')
-            setRunNotice(t('studio.cancelSuccess'))
+            toast.success(t('studio.cancelSuccess'))
         },
         onError: (error) => {
             if (error instanceof ApiError) {
-                setRunError(error.message || t('studio.cancelError'))
+                toast.error(error.message || t('studio.cancelError'))
                 return
             }
-            setRunError(error instanceof Error ? error.message : t('studio.cancelError'))
+            toast.error(error instanceof Error ? error.message : t('studio.cancelError'))
         },
     })
 
@@ -155,29 +156,33 @@ export default function ProjectStudioPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['generation-runs', projectId] })
             queryClient.invalidateQueries({ queryKey: ['artifacts', projectId] })
-            setRunError('')
-            setRunNotice(t('studio.retrySuccess'))
+            toast.success(t('studio.retrySuccess'))
         },
         onError: (error) => {
             if (error instanceof ApiError) {
-                setRunError(error.message || t('studio.retryError'))
+                toast.error(error.message || t('studio.retryError'))
                 return
             }
-            setRunError(error instanceof Error ? error.message : t('studio.retryError'))
+            toast.error(error instanceof Error ? error.message : t('studio.retryError'))
         },
     })
 
     if (projectQuery.isLoading || templatesQuery.isLoading || runsQuery.isLoading || artifactsQuery.isLoading) {
         return (
-            <div className="flex flex-1 items-center justify-center py-12">
-                <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary-600" />
+            <div className="space-y-4 p-6">
+                <Skeleton className="h-8 w-48" />
+                <Skeleton className="h-4 w-96" />
+                <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
+                    <Skeleton className="h-96" />
+                    <Skeleton className="h-96" />
+                </div>
             </div>
         )
     }
 
     if (!projectQuery.data) {
         return (
-            <div className="rounded-[24px] border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700">
+            <div className="rounded-lg border border-destructive bg-destructive/10 p-6 text-sm font-medium text-destructive">
                 {t('studio.projectMissing')}
             </div>
         )
@@ -186,7 +191,7 @@ export default function ProjectStudioPage() {
     const project = projectQuery.data
 
     return (
-        <div className="app-page gap-4">
+        <div className="space-y-6">
             <StudioTopNav
                 backHref={`/projects/${projectId}`}
                 backLabel={t('common.backToProject')}
@@ -195,60 +200,47 @@ export default function ProjectStudioPage() {
                 badges={[project.name, project.language || t('common.notAvailable'), mode]}
             />
 
-            {runNotice ? (
-                <div className="rounded-[22px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
-                    {runNotice}
-                </div>
-            ) : null}
-
-            {runError ? (
-                <div className="rounded-[22px] border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-                    {runError}
-                </div>
-            ) : null}
-
-            <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
+            <div className="grid gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
                 <div className="space-y-4 xl:sticky xl:top-4 xl:self-start">
                     <Card>
                         <CardHeader>
                             <CardTitle>{t('studio.composeHomeTitle')}</CardTitle>
-                            <p className="text-sm leading-6 text-slate-600">{t('studio.composeHomeDescription')}</p>
+                            <CardDescription>{t('studio.composeHomeDescription')}</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-                                <label>
-                                    <span className="app-field-label">{t('studio.fields.mode')}</span>
-                                    <select className="app-input-base h-12" value={mode} onChange={(event) => setMode(event.target.value as 'document' | 'diagram')}>
-                                        <option value="document">{t('templates.kind.document')}</option>
-                                        <option value="diagram">{t('templates.kind.diagram')}</option>
-                                    </select>
-                                </label>
+                                <Select
+                                    label={t('studio.fields.mode')}
+                                    value={mode}
+                                    onChange={(event) => setMode(event.target.value as 'document' | 'diagram')}
+                                >
+                                    <option value="document">{t('templates.kind.document')}</option>
+                                    <option value="diagram">{t('templates.kind.diagram')}</option>
+                                </Select>
 
-                                <label>
-                                    <span className="app-field-label">{t('studio.fields.outputLanguage')}</span>
-                                    <select className="app-input-base h-12" value={outputLanguage} onChange={(event) => setOutputLanguage(event.target.value)}>
-                                        <option value="zh">中文</option>
-                                        <option value="en">English</option>
-                                    </select>
-                                </label>
+                                <Select
+                                    label={t('studio.fields.outputLanguage')}
+                                    value={outputLanguage}
+                                    onChange={(event) => setOutputLanguage(event.target.value)}
+                                >
+                                    <option value="zh">中文</option>
+                                    <option value="en">English</option>
+                                </Select>
                             </div>
 
-                            <label>
-                                <span className="app-field-label">{t('studio.fields.template')}</span>
-                                <select
-                                    className="app-input-base h-12"
-                                    value={selectedTemplateId}
-                                    onChange={(event) => setSelectedTemplateId(event.target.value)}
-                                    disabled={availableTemplates.length === 0}
-                                >
-                                    {availableTemplates.length === 0 ? <option value="">{t('studio.noTemplates')}</option> : null}
-                                    {availableTemplates.map((template) => (
-                                        <option key={template.id} value={template.id}>
-                                            {template.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                            <Select
+                                label={t('studio.fields.template')}
+                                value={selectedTemplateId}
+                                onChange={(event) => setSelectedTemplateId(event.target.value)}
+                                disabled={availableTemplates.length === 0}
+                            >
+                                {availableTemplates.length === 0 ? <option value="">{t('studio.noTemplates')}</option> : null}
+                                {availableTemplates.map((template) => (
+                                    <option key={template.id} value={template.id}>
+                                        {template.name}
+                                    </option>
+                                ))}
+                            </Select>
 
                             <Input
                                 label={t('studio.fields.goal')}
@@ -257,15 +249,13 @@ export default function ProjectStudioPage() {
                                 placeholder={t('studio.goalPlaceholder')}
                             />
 
-                            <label>
-                                <span className="app-field-label">{t('studio.fields.scopeNotes')}</span>
-                                <textarea
-                                    className="app-input-base min-h-[132px]"
-                                    value={scopeNotes}
-                                    onChange={(event) => setScopeNotes(event.target.value)}
-                                    placeholder={t('studio.scopePlaceholder')}
-                                />
-                            </label>
+                            <Textarea
+                                label={t('studio.fields.scopeNotes')}
+                                className="min-h-[132px]"
+                                value={scopeNotes}
+                                onChange={(event) => setScopeNotes(event.target.value)}
+                                placeholder={t('studio.scopePlaceholder')}
+                            />
 
                             <div className="flex flex-wrap gap-3">
                                 <Button onClick={() => createRunMutation.mutate()} isLoading={createRunMutation.isPending} disabled={!canCreateRun} className="flex-1">
@@ -282,20 +272,20 @@ export default function ProjectStudioPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle>{t('studio.templateSnapshotTitle')}</CardTitle>
-                            <p className="text-sm leading-6 text-slate-600">{t('studio.templateSnapshotDescription')}</p>
+                            <CardDescription>{t('studio.templateSnapshotDescription')}</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             {!selectedTemplate ? (
-                                <div className="rounded-[20px] border border-dashed border-[rgba(148,121,92,0.26)] bg-[rgba(255,255,255,0.52)] px-4 py-5 text-sm text-slate-600">
+                                <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
                                     {t('studio.noTemplates')}
                                 </div>
                             ) : (
                                 <>
-                                    <div className="rounded-[20px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.7)] p-4">
+                                    <div className="rounded-md border bg-muted/50 p-4">
                                         <div className="flex items-start justify-between gap-3">
                                             <div>
-                                                <p className="text-base font-bold tracking-[-0.03em] text-slate-900">{selectedTemplate.name}</p>
-                                                <p className="mt-2 text-sm leading-6 text-slate-600">{selectedTemplate.summary || selectedTemplate.slug}</p>
+                                                <p className="text-base font-semibold text-foreground">{selectedTemplate.name}</p>
+                                                <p className="mt-1 text-sm text-muted-foreground">{selectedTemplate.summary || selectedTemplate.slug}</p>
                                             </div>
                                             <Link href={`/templates/${selectedTemplate.id}`}>
                                                 <Button size="sm" variant="outline">
@@ -304,18 +294,18 @@ export default function ProjectStudioPage() {
                                                 </Button>
                                             </Link>
                                         </div>
-                                        <div className="mt-4 flex flex-wrap gap-2">
-                                            <span className="app-badge">{selectedTemplate.kind}</span>
-                                            <span className="app-badge">{selectedTemplate.engine}</span>
-                                            <span className="app-badge">
+                                        <div className="mt-3 flex flex-wrap gap-1.5">
+                                            <Badge variant="outline">{selectedTemplate.kind}</Badge>
+                                            <Badge variant="outline">{selectedTemplate.engine}</Badge>
+                                            <Badge variant="secondary">
                                                 {t('studio.defaultVersion')} {selectedTemplate.default_version ? `v${selectedTemplate.default_version.version_no}` : t('templateDetail.noVersions')}
-                                            </span>
+                                            </Badge>
                                         </div>
                                     </div>
 
-                                    <div className="rounded-[20px] border border-[rgba(148,121,92,0.18)] bg-slate-950 p-4 text-slate-100">
-                                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">{t('studio.previewBody')}</p>
-                                        <pre className="mt-3 max-h-[220px] overflow-auto whitespace-pre-wrap text-sm leading-7">
+                                    <div className="rounded-md border bg-slate-950 p-4 text-slate-100">
+                                        <p className="text-xs font-medium text-slate-400">{t('studio.previewBody')}</p>
+                                        <pre className="mt-2 max-h-[220px] overflow-auto whitespace-pre-wrap text-sm leading-relaxed">
                                             {previewVersion?.template_body || t('studio.previewUnavailable')}
                                         </pre>
                                     </div>
@@ -325,7 +315,7 @@ export default function ProjectStudioPage() {
                     </Card>
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-6">
                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                         <SummaryTile
                             kicker={t('studio.summaryLatestRun')}
@@ -353,15 +343,15 @@ export default function ProjectStudioPage() {
                         />
                     </div>
 
-                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+                    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
                         <Card>
                             <CardHeader>
                                 <CardTitle>{t('studio.recentRunsTitle')}</CardTitle>
-                                <p className="text-sm leading-6 text-slate-600">{t('studio.recentRunsDeckDescription')}</p>
+                                <CardDescription>{t('studio.recentRunsDeckDescription')}</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-3">
                                 {runs.length === 0 ? (
-                                    <div className="rounded-[20px] border border-dashed border-[rgba(148,121,92,0.26)] bg-[rgba(248,243,237,0.54)] px-4 py-5 text-sm text-slate-600">
+                                    <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
                                         {t('studio.noRuns')}
                                     </div>
                                 ) : (
@@ -416,11 +406,11 @@ export default function ProjectStudioPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle>{t('studio.recentArtifactsTitle')}</CardTitle>
-                            <p className="text-sm leading-6 text-slate-600">{t('studio.recentArtifactsDescription')}</p>
+                            <CardDescription>{t('studio.recentArtifactsDescription')}</CardDescription>
                         </CardHeader>
                         <CardContent className="grid gap-3 lg:grid-cols-2">
                             {artifacts.length === 0 ? (
-                                <div className="rounded-[20px] border border-dashed border-[rgba(148,121,92,0.26)] bg-[rgba(248,243,237,0.54)] px-4 py-5 text-sm text-slate-600">
+                                <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
                                     {t('studio.noArtifacts')}
                                 </div>
                             ) : (

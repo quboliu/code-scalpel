@@ -3,11 +3,36 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ActivitySquare, BarChart3, FileCode2, FolderGit2, GitBranch, LayoutTemplate, LogOut, PlusCircle, Sparkles, UploadCloud, User2 } from 'lucide-react'
+import {
+    ActivitySquare,
+    BarChart3,
+    ChevronDown,
+    FileCode2,
+    FolderGit2,
+    GitBranch,
+    LayoutTemplate,
+    LogOut,
+    Menu,
+    PlusCircle,
+    Sparkles,
+    UploadCloud,
+    User2,
+    X,
+} from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
 import { LanguageToggle } from '@/components/ui/language-toggle'
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
 export default function DashboardLayout({
     children,
@@ -19,6 +44,7 @@ export default function DashboardLayout({
     const { user, isAuthenticated, logout, checkAuth } = useAuthStore()
     const { t } = useI18n()
     const [authResolved, setAuthResolved] = useState(false)
+    const [mobileOpen, setMobileOpen] = useState(false)
 
     useEffect(() => {
         let active = true
@@ -43,6 +69,10 @@ export default function DashboardLayout({
             router.push('/login')
         }
     }, [authResolved, isAuthenticated, router])
+
+    useEffect(() => {
+        setMobileOpen(false)
+    }, [pathname])
 
     const projectIdFromPath = useMemo(() => {
         const match = pathname.match(/\/projects\/([^/]+)/)
@@ -73,95 +103,143 @@ export default function DashboardLayout({
 
     if (!authResolved || !isAuthenticated) {
         return (
-            <div className="flex min-h-screen items-center justify-center">
-                <div className="h-9 w-9 animate-spin rounded-full border-b-2 border-primary-600" />
+            <div className="flex min-h-screen items-center justify-center bg-background">
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
             </div>
         )
     }
 
-    return (
-        <div className="mx-auto flex h-[100dvh] max-w-[1640px] flex-col gap-4 overflow-hidden p-3 sm:p-4 xl:flex-row xl:gap-5">
-            <aside className="app-shell flex shrink-0 flex-col overflow-hidden xl:h-full xl:w-[292px]">
-                <div className="border-b border-[rgba(148,121,92,0.16)] p-4 sm:p-5">
-                    <div className="flex items-start justify-between gap-3">
-                        <Link href="/projects" className="flex min-w-0 items-center gap-3">
-                            <span className="inline-flex h-12 w-12 items-center justify-center rounded-[18px] bg-slate-950 text-white shadow-[0_14px_28px_rgba(15,23,42,0.18)]">
-                                <FolderGit2 className="h-5 w-5" />
-                            </span>
-                            <span className="min-w-0">
-                                <span className="app-kicker block">{t('layout.workspace')}</span>
-                                <span className="block truncate text-lg font-extrabold tracking-[-0.04em] text-slate-900">Code Scalpel</span>
-                            </span>
-                        </Link>
-                    </div>
-                    <div className="mt-4">
-                        <LanguageToggle />
-                    </div>
+    const sidebarContent = (
+        <>
+            <div className="flex h-14 items-center gap-2.5 border-b px-4">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                    <FolderGit2 className="h-4 w-4" />
+                </div>
+                <Link href="/projects" className="text-sm font-semibold text-foreground">
+                    Code Scalpel
+                </Link>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-3 py-4">
+                <div className="space-y-1">
+                    <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        {t('layout.workspace')}
+                    </p>
+                    {navItems.map((item) => {
+                        const active = pathname === item.href
+                        return (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                className={cn(
+                                    'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors',
+                                    active
+                                        ? 'bg-accent text-accent-foreground'
+                                        : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                                )}
+                            >
+                                <item.icon className="h-4 w-4 shrink-0" />
+                                <span className="truncate">{item.label}</span>
+                            </Link>
+                        )
+                    })}
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-                    <div className="app-panel-muted p-3">
-                        <p className="app-kicker">{t('layout.signedInAs')}</p>
-                        <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
-                            <User2 className="h-4 w-4 text-[var(--primary)]" />
-                            {user?.display_name || user?.email}
+                {projectItems.length > 0 && (
+                    <div className="mt-6 space-y-1">
+                        <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            {t('layout.currentProject')}
                         </p>
-                        <p className="mt-1 truncate text-xs text-slate-500">{user?.email}</p>
+                        {projectItems.map((item) => {
+                            const active = pathname === item.href
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    className={cn(
+                                        'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors',
+                                        active
+                                            ? 'bg-accent text-accent-foreground'
+                                            : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                                    )}
+                                >
+                                    <item.icon className="h-4 w-4 shrink-0" />
+                                    <span className="truncate">{item.label}</span>
+                                </Link>
+                            )
+                        })}
                     </div>
+                )}
+            </div>
 
-                    <div className="mt-5">
-                        <p className="app-kicker px-2">{t('layout.workspace')}</p>
-                        <nav className="mt-2 space-y-1.5">
-                            {navItems.map((item) => {
-                                const active = pathname === item.href
-                                return (
-                                    <Link
-                                        key={item.href}
-                                        href={item.href}
-                                        className={`app-nav-link ${active ? 'app-nav-link-active' : ''}`}
-                                    >
-                                        <item.icon className="h-4 w-4" />
-                                        <span className="truncate">{item.label}</span>
-                                    </Link>
-                                )
-                            })}
-                        </nav>
-                    </div>
+            <div className="border-t px-3 py-3">
+                <LanguageToggle />
+                <Separator className="my-2" />
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <button className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent">
+                            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-muted">
+                                <User2 className="h-3.5 w-3.5 text-muted-foreground" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium text-foreground">
+                                    {user?.display_name || user?.email}
+                                </p>
+                                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                            </div>
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" side="top" className="w-56">
+                        <DropdownMenuLabel>
+                            <p className="text-sm font-medium">{user?.display_name || user?.email}</p>
+                            <p className="text-xs font-normal text-muted-foreground">{user?.email}</p>
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
+                            <LogOut className="mr-2 h-4 w-4" />
+                            {t('layout.logOut')}
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+        </>
+    )
 
-                    {projectItems.length > 0 && (
-                        <div className="mt-6">
-                            <p className="app-kicker px-2">{t('layout.currentProject')}</p>
-                            <nav className="mt-2 space-y-1.5">
-                                {projectItems.map((item) => {
-                                    const active = pathname === item.href
-                                    return (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            className={`app-nav-link ${active ? 'app-nav-link-active' : ''}`}
-                                        >
-                                            <item.icon className="h-4 w-4" />
-                                            <span className="truncate">{item.label}</span>
-                                        </Link>
-                                    )
-                                })}
-                            </nav>
-                        </div>
-                    )}
-                </div>
-
-                <div className="border-t border-[rgba(148,121,92,0.16)] p-4 sm:p-5">
-                    <Button variant="outline" size="sm" onClick={handleLogout} className="w-full">
-                        <LogOut className="mr-1.5 h-3.5 w-3.5" />
-                        {t('layout.logOut')}
-                    </Button>
-                </div>
+    return (
+        <div className="flex h-[100dvh] bg-background">
+            <aside className="hidden w-60 shrink-0 flex-col border-r bg-card lg:flex">
+                {sidebarContent}
             </aside>
 
-            <div className="app-shell flex min-h-0 flex-1 flex-col overflow-hidden">
-                <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4 pt-4 sm:px-6 sm:pb-6 sm:pt-6">
+            <div className="flex flex-1 flex-col overflow-hidden">
+                <header className="flex h-14 items-center gap-3 border-b px-4 lg:hidden">
+                    <button
+                        onClick={() => setMobileOpen(!mobileOpen)}
+                        className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-accent"
+                    >
+                        {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                    </button>
+                    <div className="flex items-center gap-2">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                            <FolderGit2 className="h-3.5 w-3.5" />
+                        </div>
+                        <span className="text-sm font-semibold">Code Scalpel</span>
+                    </div>
+                </header>
+
+                {mobileOpen && (
+                    <div className="absolute inset-0 top-14 z-40 lg:hidden">
+                        <div className="absolute inset-0 bg-background/80" onClick={() => setMobileOpen(false)} />
+                        <aside className="relative flex h-full w-60 flex-col border-r bg-card shadow-lg">
+                            {sidebarContent}
+                        </aside>
+                    </div>
+                )}
+
+                <main className="flex-1 overflow-auto p-4 sm:p-6">
                     {children}
-                </div>
+                </main>
             </div>
         </div>
     )

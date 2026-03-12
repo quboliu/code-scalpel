@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileText, PlayCircle } from 'lucide-react'
-import { ApiError, api } from '@/lib/api'
+import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
 import {
@@ -57,15 +58,17 @@ export default function StudioRunDetailPage() {
 
     if (runQuery.isLoading || artifactsQuery.isLoading) {
         return (
-            <div className="flex flex-1 items-center justify-center py-12">
-                <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary-600" />
+            <div className="space-y-4 p-6">
+                <Skeleton className="h-8 w-48" />
+                <Skeleton className="h-4 w-96" />
+                <Skeleton className="h-64" />
             </div>
         )
     }
 
     if (!runQuery.data) {
         return (
-            <div className="rounded-[24px] border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700">
+            <div className="rounded-lg border border-destructive bg-destructive/10 p-6 text-sm font-medium text-destructive">
                 {t('studio.runMissing')}
             </div>
         )
@@ -76,7 +79,7 @@ export default function StudioRunDetailPage() {
     const relatedArtifacts = (artifactsQuery.data?.artifacts || []).filter((artifact) => artifact.generation_run_id === run.id)
 
     return (
-        <div className="app-page gap-4">
+        <div className="space-y-6">
             <StudioTopNav
                 backHref={`/projects/${projectId}/studio`}
                 backLabel={t('studio.backToStudio')}
@@ -106,8 +109,8 @@ export default function StudioRunDetailPage() {
                 </Button>
             </div>
 
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_380px]">
-                <div className="space-y-4">
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.05fr)_380px]">
+                <div className="space-y-6">
                     <WorkflowStepTimeline
                         t={t}
                         locale={locale}
@@ -119,10 +122,10 @@ export default function StudioRunDetailPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle>{t('studio.runRequestTitle')}</CardTitle>
-                            <p className="text-sm leading-6 text-slate-600">{t('studio.runRequestDescription')}</p>
+                            <CardDescription>{t('studio.runRequestDescription')}</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <pre className="overflow-auto rounded-[20px] border border-[rgba(148,121,92,0.18)] bg-slate-950 p-4 text-sm leading-7 text-slate-100">
+                            <pre className="overflow-auto rounded-md border bg-slate-950 p-4 text-sm leading-relaxed text-slate-100">
                                 {JSON.stringify(run.request_config, null, 2)}
                             </pre>
                         </CardContent>
@@ -133,11 +136,11 @@ export default function StudioRunDetailPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle>{t('studio.runArtifactsTitle')}</CardTitle>
-                            <p className="text-sm leading-6 text-slate-600">{t('studio.runArtifactsDescription')}</p>
+                            <CardDescription>{t('studio.runArtifactsDescription')}</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-3">
                             {relatedArtifacts.length === 0 ? (
-                                <div className="rounded-[20px] border border-dashed border-[rgba(148,121,92,0.26)] bg-[rgba(248,243,237,0.54)] px-4 py-5 text-sm text-slate-600">
+                                <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
                                     {t('studio.runArtifactsEmpty')}
                                 </div>
                             ) : (
@@ -153,17 +156,17 @@ export default function StudioRunDetailPage() {
                             <CardTitle>{t('studio.runMetaTitle')}</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3">
-                            <div className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-4">
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{t('studio.runSourceJob')}</p>
-                                <p className="mt-2 break-all text-sm font-semibold text-slate-900">{run.source_job_id || t('common.notAvailable')}</p>
+                            <div className="rounded-md border bg-muted/50 p-3">
+                                <p className="text-xs font-medium text-muted-foreground">{t('studio.runSourceJob')}</p>
+                                <p className="mt-1 break-all text-sm font-medium text-foreground">{run.source_job_id || t('common.notAvailable')}</p>
                             </div>
-                            <div className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-4">
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{t('studio.runSourceFingerprint')}</p>
-                                <p className="mt-2 break-all text-sm font-semibold text-slate-900">{run.source_fingerprint}</p>
+                            <div className="rounded-md border bg-muted/50 p-3">
+                                <p className="text-xs font-medium text-muted-foreground">{t('studio.runSourceFingerprint')}</p>
+                                <p className="mt-1 break-all text-sm font-medium text-foreground">{run.source_fingerprint}</p>
                             </div>
-                            <div className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-4">
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{t('studio.runUpdatedAt')}</p>
-                                <p className="mt-2 break-all text-sm font-semibold text-slate-900">{formatDate(run.updated_at, locale)}</p>
+                            <div className="rounded-md border bg-muted/50 p-3">
+                                <p className="text-xs font-medium text-muted-foreground">{t('studio.runUpdatedAt')}</p>
+                                <p className="mt-1 break-all text-sm font-medium text-foreground">{formatDate(run.updated_at, locale)}</p>
                             </div>
                         </CardContent>
                     </Card>
