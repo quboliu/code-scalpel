@@ -388,7 +388,6 @@ export default function GraphPage() {
         const state = graphStateRef.current
         if (!state.nodeMap.has(nodeId)) return
 
-        lastFocusedNodeRef.current = nodeId
         state.visibleNodes.add(nodeId)
         if (expand) {
             expandNode(nodeId, maxDepthRef.current)
@@ -399,6 +398,7 @@ export default function GraphPage() {
         setTimeout(() => {
             if (graphRef.current) {
                 graphRef.current.focusElement(nodeId, { animation: true })
+                highlightNode(nodeId)
             }
         }, 100)
     }
@@ -427,6 +427,19 @@ export default function GraphPage() {
         })
 
         renderVisibleGraph()
+    }
+
+    const highlightNode = (nodeId: string) => {
+        const graph = graphRef.current
+        if (!graph) return
+        // Clear previous selection
+        const prevId = lastFocusedNodeRef.current
+        if (prevId && prevId !== nodeId) {
+            try { graph.setElementState(prevId, []) } catch (_) { /* node may not be visible */ }
+        }
+        // Highlight new selection
+        try { graph.setElementState(nodeId, ['selected']) } catch (_) { /* ignore */ }
+        lastFocusedNodeRef.current = nodeId
     }
 
     const showNodeDetail = (nodeId: string) => {
@@ -487,13 +500,13 @@ export default function GraphPage() {
         const nodeId = e?.target?.id || e?.item?.id
         if (!nodeId) return
         const state = graphStateRef.current
-        lastFocusedNodeRef.current = nodeId
         if (state.expandedNodes.has(nodeId)) {
             collapseNode(nodeId)
         } else {
             expandNode(nodeId, maxDepthRef.current)
             renderVisibleGraph()
         }
+        highlightNode(nodeId)
         showNodeDetail(nodeId)
     }
 
@@ -501,13 +514,19 @@ export default function GraphPage() {
         const nodeId = e?.target?.id || e?.item?.id
         if (!nodeId) return
         const state = graphStateRef.current
-        lastFocusedNodeRef.current = nodeId
         state.visibleNodes.clear()
         state.expandedNodes.clear()
         showNode(nodeId, true)
+        showNodeDetail(nodeId)
     }
 
     const handleCanvasClick = () => {
+        // Clear selection highlight
+        const prevId = lastFocusedNodeRef.current
+        if (prevId && graphRef.current) {
+            try { graphRef.current.setElementState(prevId, []) } catch (_) { /* ignore */ }
+        }
+        lastFocusedNodeRef.current = null
         hideNodeDetail()
     }
 
@@ -555,9 +574,10 @@ export default function GraphPage() {
                             shadowBlur: 10,
                         },
                         selected: {
-                            fill: '#4338ca',
-                            stroke: '#312e81',
-                            lineWidth: 3,
+                            stroke: '#f59e0b',
+                            lineWidth: 4,
+                            shadowColor: '#f59e0b',
+                            shadowBlur: 16,
                         },
                         expanded: {
                             stroke: '#10b981',

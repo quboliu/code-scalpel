@@ -182,9 +182,14 @@ func (c *Client) EnsureIndexes(ctx context.Context) error {
 
 // mapNeo4jNode converts a Neo4j node to our Node type.
 func mapNeo4jNode(n neo4j.Node) Node {
-	nodeType := "Unknown"
-	if len(n.Labels) > 0 {
-		nodeType = n.Labels[0]
+	// Pick the first non-"Entity" label as the specific type (e.g. Function, Method, Struct).
+	// Nodes typically have labels like ["Entity", "Function"]; "Entity" is the generic supertype.
+	nodeType := "Entity"
+	for _, label := range n.Labels {
+		if label != "Entity" {
+			nodeType = label
+			break
+		}
 	}
 
 	props := make(map[string]any)
