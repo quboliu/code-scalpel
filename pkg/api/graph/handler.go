@@ -327,6 +327,43 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// GetFileGraph handles retrieving graph data scoped to a file.
+func (h *Handler) GetFileGraph(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	filePath := c.Query("path")
+	if filePath == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Missing 'path' query parameter"})
+		return
+	}
+
+	resp, err := h.service.GetFileGraph(c.Request.Context(), projectID, userID, filePath)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 // RegisterRoutes registers graph routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	projects := rg.Group("/projects")
@@ -334,6 +371,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	{
 		projects.POST("/:id/graph/query", h.ExecuteQuery)
 		projects.POST("/:id/graph/qa", h.AskQuestion)
+		projects.GET("/:id/graph/file", h.GetFileGraph)
 		projects.GET("/:id/graph/catalog/summary", h.GetCatalogSummary)
 		projects.GET("/:id/graph/catalog/entity/:elementId/relations", h.GetEntityRelations)
 		projects.GET("/:id/graph/catalog", h.GetCatalogEntities)

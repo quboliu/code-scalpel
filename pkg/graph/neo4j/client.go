@@ -1676,6 +1676,272 @@ func serializeCypherValue(val any) any {
 	}
 }
 
+// fileExpr returns a Cypher expression that normalizes the file property (strips ':' suffix).
+const fileExpr = `CASE WHEN toString(n.file) CONTAINS ':' THEN split(toString(n.file), ':')[0] ELSE toString(n.file) END`
+
+// FileGraphNode represents a node in a file-scoped graph.
+type FileGraphNode struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	QualifiedName string `json:"qualified_name"`
+	Type          string `json:"type"`
+	File          string `json:"file"`
+	StartLine     int    `json:"start_line"`
+	EndLine       int    `json:"end_line"`
+	Internal      bool   `json:"internal"`
+}
+
+// FileGraphEdge represents an edge in a file-scoped graph.
+type FileGraphEdge struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+	Type   string `json:"type"`
+}
+
+// FileGraphResult holds the complete file-scoped graph.
+type FileGraphResult struct {
+	Nodes         []FileGraphNode `json:"nodes"`
+	Edges         []FileGraphEdge `json:"edges"`
+	FilePath      string          `json:"file_path"`
+	InternalCount int             `json:"internal_count"`
+	ExternalCount int             `json:"external_count"`
+	Truncated     bool            `json:"truncated"`
+}
+
+// GetFileGraph returns entities and relationships centered on a specific file.
+// Internal entities (belonging to the file) are returned in full.
+// External entities (one-hop neighbors in other files) are limited to maxExternal.
+func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, maxExternal int) (*FileGraphResult, error) {
+	if maxExternal <= 0 {
+		maxExternal = 50
+	}
+
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		params := map[string]any{
+			"projectId":   projectID,
+			"filePath":    filePath,
+			"maxExternal": maxExternal,
+		}
+
+		// Step 1: Get all internal nodes (entities in the target file)
+		internalQuery := `
+			MATCH (n:Entity)
+			WHERE n.project_id = $projectId
+			  AND (CASE WHEN toString(n.file) CONTAINS ':' THEN split(toString(n.file), ':')[0] ELSE toString(n.file) END) = $filePath
+			RETURN elementId(n) AS eid,
+			       coalesce(n.name, '') AS name,
+			       coalesce(n.qualified_name, '') AS qualified_name,
+			       [l IN labels(n) WHERE l <> 'Entity'][0] AS type,
+			       coalesce(n.file, '') AS file,
+			       coalesce(n.start_line, 0) AS start_line,
+			       coalesce(n.end_line, 0) AS end_line
+		`
+		internalCursor, err := tx.Run(ctx, internalQuery, params)
+		if err != nil {
+			return nil, fmt.Errorf("internal nodes query: %w", err)
+		}
+
+		nodeMap := make(map[string]*FileGraphNode)
+		var nodes []FileGraphNode
+		internalIDs := make(map[string]bool)
+
+		for internalCursor.Next(ctx) {
+			rec := internalCursor.Record()
+			eid, _ := rec.Get("eid")
+			name, _ := rec.Get("name")
+			qname, _ := rec.Get("qualified_name")
+			ntype, _ := rec.Get("type")
+			file, _ := rec.Get("file")
+			sl, _ := rec.Get("start_line")
+			el, _ := rec.Get("end_line")
+
+			id := fmt.Sprintf("%v", eid)
+			node := FileGraphNode{
+				ID:            id,
+				Name:          fmt.Sprintf("%v", name),
+				QualifiedName: fmt.Sprintf("%v", qname),
+				Type:          fmt.Sprintf("%v", ntype),
+				File:          fmt.Sprintf("%v", file),
+				StartLine:     toInt(sl),
+				EndLine:       toInt(el),
+				Internal:      true,
+			}
+			nodes = append(nodes, node)
+			nodeMap[id] = &nodes[len(nodes)-1]
+			internalIDs[id] = true
+		}
+
+		// Step 2: Get internal edges (relationships between internal nodes)
+		internalEdgeQuery := `
+			MATCH (a:Entity)-[r]->(b:Entity)
+			WHERE a.project_id = $projectId
+			  AND b.project_id = $projectId
+			  AND (CASE WHEN toString(a.file) CONTAINS ':' THEN split(toString(a.file), ':')[0] ELSE toString(a.file) END) = $filePath
+			  AND (CASE WHEN toString(b.file) CONTAINS ':' THEN split(toString(b.file), ':')[0] ELSE toString(b.file) END) = $filePath
+			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS rel_type
+		`
+		edgeCursor, err := tx.Run(ctx, internalEdgeQuery, params)
+		if err != nil {
+			return nil, fmt.Errorf("internal edges query: %w", err)
+		}
+
+		var edges []FileGraphEdge
+		for edgeCursor.Next(ctx) {
+			rec := edgeCursor.Record()
+			src, _ := rec.Get("src")
+			tgt, _ := rec.Get("tgt")
+			rel, _ := rec.Get("rel_type")
+			edges = append(edges, FileGraphEdge{
+				Source: fmt.Sprintf("%v", src),
+				Target: fmt.Sprintf("%v", tgt),
+				Type:   fmt.Sprintf("%v", rel),
+			})
+		}
+
+		// Step 3: Get external one-hop relationships (outgoing from internal nodes)
+		externalOutQuery := `
+			MATCH (a:Entity)-[r]->(b:Entity)
+			WHERE a.project_id = $projectId
+			  AND b.project_id = $projectId
+			  AND (CASE WHEN toString(a.file) CONTAINS ':' THEN split(toString(a.file), ':')[0] ELSE toString(a.file) END) = $filePath
+			  AND (CASE WHEN toString(b.file) CONTAINS ':' THEN split(toString(b.file), ':')[0] ELSE toString(b.file) END) <> $filePath
+			WITH b, r, a
+			LIMIT $maxExternal
+			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS rel_type,
+			       coalesce(b.name, '') AS name,
+			       coalesce(b.qualified_name, '') AS qualified_name,
+			       [l IN labels(b) WHERE l <> 'Entity'][0] AS type,
+			       coalesce(b.file, '') AS file,
+			       coalesce(b.start_line, 0) AS start_line,
+			       coalesce(b.end_line, 0) AS end_line
+		`
+		extOutCursor, err := tx.Run(ctx, externalOutQuery, params)
+		if err != nil {
+			return nil, fmt.Errorf("external outgoing query: %w", err)
+		}
+
+		externalCount := 0
+		for extOutCursor.Next(ctx) {
+			rec := extOutCursor.Record()
+			tgtID := fmt.Sprintf("%v", mustGet(rec, "tgt"))
+			if _, exists := nodeMap[tgtID]; !exists {
+				name, _ := rec.Get("name")
+				qname, _ := rec.Get("qualified_name")
+				ntype, _ := rec.Get("type")
+				file, _ := rec.Get("file")
+				sl, _ := rec.Get("start_line")
+				el, _ := rec.Get("end_line")
+				node := FileGraphNode{
+					ID:            tgtID,
+					Name:          fmt.Sprintf("%v", name),
+					QualifiedName: fmt.Sprintf("%v", qname),
+					Type:          fmt.Sprintf("%v", ntype),
+					File:          fmt.Sprintf("%v", file),
+					StartLine:     toInt(sl),
+					EndLine:       toInt(el),
+					Internal:      false,
+				}
+				nodes = append(nodes, node)
+				nodeMap[tgtID] = &nodes[len(nodes)-1]
+				externalCount++
+			}
+			src, _ := rec.Get("src")
+			rel, _ := rec.Get("rel_type")
+			edges = append(edges, FileGraphEdge{
+				Source: fmt.Sprintf("%v", src),
+				Target: tgtID,
+				Type:   fmt.Sprintf("%v", rel),
+			})
+		}
+
+		// Step 4: Get external one-hop relationships (incoming to internal nodes)
+		externalInQuery := `
+			MATCH (a:Entity)-[r]->(b:Entity)
+			WHERE a.project_id = $projectId
+			  AND b.project_id = $projectId
+			  AND (CASE WHEN toString(b.file) CONTAINS ':' THEN split(toString(b.file), ':')[0] ELSE toString(b.file) END) = $filePath
+			  AND (CASE WHEN toString(a.file) CONTAINS ':' THEN split(toString(a.file), ':')[0] ELSE toString(a.file) END) <> $filePath
+			WITH a, r, b
+			LIMIT $maxExternal
+			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS rel_type,
+			       coalesce(a.name, '') AS name,
+			       coalesce(a.qualified_name, '') AS qualified_name,
+			       [l IN labels(a) WHERE l <> 'Entity'][0] AS type,
+			       coalesce(a.file, '') AS file,
+			       coalesce(a.start_line, 0) AS start_line,
+			       coalesce(a.end_line, 0) AS end_line
+		`
+		extInCursor, err := tx.Run(ctx, externalInQuery, params)
+		if err != nil {
+			return nil, fmt.Errorf("external incoming query: %w", err)
+		}
+
+		for extInCursor.Next(ctx) {
+			rec := extInCursor.Record()
+			srcID := fmt.Sprintf("%v", mustGet(rec, "src"))
+			if _, exists := nodeMap[srcID]; !exists {
+				name, _ := rec.Get("name")
+				qname, _ := rec.Get("qualified_name")
+				ntype, _ := rec.Get("type")
+				file, _ := rec.Get("file")
+				sl, _ := rec.Get("start_line")
+				el, _ := rec.Get("end_line")
+				node := FileGraphNode{
+					ID:            srcID,
+					Name:          fmt.Sprintf("%v", name),
+					QualifiedName: fmt.Sprintf("%v", qname),
+					Type:          fmt.Sprintf("%v", ntype),
+					File:          fmt.Sprintf("%v", file),
+					StartLine:     toInt(sl),
+					EndLine:       toInt(el),
+					Internal:      false,
+				}
+				nodes = append(nodes, node)
+				nodeMap[srcID] = &nodes[len(nodes)-1]
+				externalCount++
+			}
+			tgt, _ := rec.Get("tgt")
+			rel, _ := rec.Get("rel_type")
+			edges = append(edges, FileGraphEdge{
+				Source: srcID,
+				Target: fmt.Sprintf("%v", tgt),
+				Type:   fmt.Sprintf("%v", rel),
+			})
+		}
+
+		return &FileGraphResult{
+			Nodes:         nodes,
+			Edges:         edges,
+			FilePath:      filePath,
+			InternalCount: len(internalIDs),
+			ExternalCount: externalCount,
+			Truncated:     externalCount >= maxExternal,
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*FileGraphResult), nil
+}
+
+func mustGet(rec *neo4j.Record, key string) any {
+	v, _ := rec.Get(key)
+	return v
+}
+
+func toInt(v any) int {
+	switch n := v.(type) {
+	case int64:
+		return int(n)
+	case int:
+		return n
+	case float64:
+		return int(n)
+	default:
+		return 0
+	}
+}
+
 // GetGraphSchema returns a textual description of the graph schema for a project.
 func (c *Client) GetGraphSchema(ctx context.Context, projectID string) (string, error) {
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {

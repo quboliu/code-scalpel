@@ -237,6 +237,32 @@ export interface QAResponse {
     error?: string;
 }
 
+export interface FileGraphNode {
+    id: string;
+    name: string;
+    qualified_name: string;
+    type: string;
+    file: string;
+    start_line: number;
+    end_line: number;
+    internal: boolean;
+}
+
+export interface FileGraphEdge {
+    source: string;
+    target: string;
+    type: string;
+}
+
+export interface FileGraphResponse {
+    nodes: FileGraphNode[];
+    edges: FileGraphEdge[];
+    file_path: string;
+    internal_count: number;
+    external_count: number;
+    truncated: boolean;
+}
+
 export interface FileNode {
     name: string;
     path: string;
@@ -793,6 +819,8 @@ export const api = {
         },
         entityRelations: (projectId: string, elementId: string) =>
             fetchApi<EntityRelationsResponse>(`/projects/${projectId}/graph/catalog/entity/${encodeURIComponent(elementId)}/relations`),
+        fileGraph: (projectId: string, filePath: string) =>
+            fetchApi<FileGraphResponse>(`/projects/${projectId}/graph/file?path=${encodeURIComponent(filePath)}`),
         query: (projectId: string, cypher: string) =>
             fetchApi<CypherQueryResponse>(`/projects/${projectId}/graph/query`, {
                 method: 'POST',
