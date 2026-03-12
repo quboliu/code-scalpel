@@ -70,16 +70,35 @@ func (c *Client) ExecuteWrite(ctx context.Context, work func(tx neo4j.ManagedTra
 // GetProjectGraph retrieves the graph data for a project.
 func (c *Client) GetProjectGraph(ctx context.Context, projectID string, maxNodes int) (*GraphData, error) {
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		// Query nodes
+		// Diverse sampling: allocate quota per node type so the graph shows
+		// structural relationships (CONTAINS, DEFINES) in addition to CALLS.
+		pkgLimit := max(maxNodes*15/100, 20)
+		ifaceLimit := max(maxNodes*10/100, 10)
+		structLimit := max(maxNodes*20/100, 30)
+		methodLimit := max(maxNodes*25/100, 50)
+		funcLimit := maxNodes - pkgLimit - ifaceLimit - structLimit - methodLimit
+		if funcLimit < 50 {
+			funcLimit = 50
+		}
+
 		nodesQuery := `
-			MATCH (n)
-			WHERE n.project_id = $projectId
-			RETURN n, elementId(n) AS eid
-			LIMIT $maxNodes
+			MATCH (n:Package) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $pkgLimit
+			UNION ALL
+			MATCH (n:Interface) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $ifaceLimit
+			UNION ALL
+			MATCH (n:Struct) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $structLimit
+			UNION ALL
+			MATCH (n:Method) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $methodLimit
+			UNION ALL
+			MATCH (n:Function) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $funcLimit
 		`
 		nodesResult, err := tx.Run(ctx, nodesQuery, map[string]any{
-			"projectId": projectID,
-			"maxNodes":  maxNodes,
+			"projectId":  projectID,
+			"pkgLimit":   pkgLimit,
+			"ifaceLimit": ifaceLimit,
+			"structLimit": structLimit,
+			"methodLimit": methodLimit,
+			"funcLimit":  funcLimit,
 		})
 		if err != nil {
 			return nil, err
