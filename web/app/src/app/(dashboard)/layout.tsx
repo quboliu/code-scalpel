@@ -13,6 +13,8 @@ import {
     LayoutTemplate,
     LogOut,
     Menu,
+    PanelLeftClose,
+    PanelLeftOpen,
     PlusCircle,
     Sparkles,
     UploadCloud,
@@ -45,6 +47,7 @@ export default function DashboardLayout({
     const { t } = useI18n()
     const [authResolved, setAuthResolved] = useState(false)
     const [mobileOpen, setMobileOpen] = useState(false)
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
     useEffect(() => {
         let active = true
@@ -111,35 +114,61 @@ export default function DashboardLayout({
 
     const sidebarContent = (
         <>
-            <div className="flex h-14 items-center gap-2.5 border-b px-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <div className={cn('flex h-14 items-center border-b', sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-4')}>
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                     <FolderGit2 className="h-4 w-4" />
                 </div>
-                <Link href="/projects" className="text-sm font-semibold text-foreground">
-                    Code Scalpel
-                </Link>
+                {!sidebarCollapsed && (
+                    <Link href="/projects" className="text-sm font-semibold text-foreground">
+                        Code Scalpel
+                    </Link>
+                )}
+                {!sidebarCollapsed && (
+                    <button
+                        onClick={() => setSidebarCollapsed(true)}
+                        className="ml-auto inline-flex items-center rounded p-1 text-muted-foreground hover:text-foreground transition-colors"
+                        title={t('layout.workspace')}
+                    >
+                        <PanelLeftClose className="h-3.5 w-3.5" />
+                    </button>
+                )}
             </div>
 
-            <div className="flex-1 overflow-y-auto px-3 py-4">
+            {sidebarCollapsed && (
+                <div className="flex justify-center py-3">
+                    <button
+                        onClick={() => setSidebarCollapsed(false)}
+                        className="inline-flex items-center rounded p-1 text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                        <PanelLeftOpen className="h-4 w-4" />
+                    </button>
+                </div>
+            )}
+
+            <div className={cn('flex-1 overflow-y-auto py-4', sidebarCollapsed ? 'px-1.5' : 'px-3')}>
                 <div className="space-y-1">
-                    <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        {t('layout.workspace')}
-                    </p>
+                    {!sidebarCollapsed && (
+                        <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            {t('layout.workspace')}
+                        </p>
+                    )}
                     {navItems.map((item) => {
                         const active = pathname === item.href
                         return (
                             <Link
                                 key={item.href}
                                 href={item.href}
+                                title={sidebarCollapsed ? item.label : undefined}
                                 className={cn(
-                                    'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors',
+                                    'flex items-center rounded-md text-sm font-medium transition-colors',
+                                    sidebarCollapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-2 py-1.5',
                                     active
                                         ? 'bg-accent text-accent-foreground'
                                         : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
                                 )}
                             >
                                 <item.icon className="h-4 w-4 shrink-0" />
-                                <span className="truncate">{item.label}</span>
+                                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                             </Link>
                         )
                     })}
@@ -147,24 +176,29 @@ export default function DashboardLayout({
 
                 {projectItems.length > 0 && (
                     <div className="mt-6 space-y-1">
-                        <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                            {t('layout.currentProject')}
-                        </p>
+                        {!sidebarCollapsed && (
+                            <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                                {t('layout.currentProject')}
+                            </p>
+                        )}
+                        {sidebarCollapsed && <Separator className="my-2" />}
                         {projectItems.map((item) => {
                             const active = pathname === item.href
                             return (
                                 <Link
                                     key={item.href}
                                     href={item.href}
+                                    title={sidebarCollapsed ? item.label : undefined}
                                     className={cn(
-                                        'flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors',
+                                        'flex items-center rounded-md text-sm font-medium transition-colors',
+                                        sidebarCollapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-2 py-1.5',
                                         active
                                             ? 'bg-accent text-accent-foreground'
                                             : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
                                     )}
                                 >
                                     <item.icon className="h-4 w-4 shrink-0" />
-                                    <span className="truncate">{item.label}</span>
+                                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                                 </Link>
                             )
                         })}
@@ -172,22 +206,29 @@ export default function DashboardLayout({
                 )}
             </div>
 
-            <div className="border-t px-3 py-3">
-                <LanguageToggle />
-                <Separator className="my-2" />
+            <div className={cn('border-t py-3', sidebarCollapsed ? 'px-1.5' : 'px-3')}>
+                {!sidebarCollapsed && <LanguageToggle />}
+                {!sidebarCollapsed && <Separator className="my-2" />}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <button className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent">
-                            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-muted">
+                        <button className={cn(
+                            'flex w-full items-center rounded-md text-left text-sm transition-colors hover:bg-accent',
+                            sidebarCollapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-2 py-1.5'
+                        )}>
+                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted">
                                 <User2 className="h-3.5 w-3.5 text-muted-foreground" />
                             </div>
-                            <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-medium text-foreground">
-                                    {user?.display_name || user?.email}
-                                </p>
-                                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
-                            </div>
-                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            {!sidebarCollapsed && (
+                                <>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm font-medium text-foreground">
+                                            {user?.display_name || user?.email}
+                                        </p>
+                                        <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                                    </div>
+                                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                </>
+                            )}
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" side="top" className="w-56">
@@ -196,6 +237,11 @@ export default function DashboardLayout({
                             <p className="text-xs font-normal text-muted-foreground">{user?.email}</p>
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
+                        {sidebarCollapsed && (
+                            <DropdownMenuItem>
+                                <LanguageToggle />
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
                             <LogOut className="mr-2 h-4 w-4" />
                             {t('layout.logOut')}
@@ -208,7 +254,7 @@ export default function DashboardLayout({
 
     return (
         <div className="flex h-[100dvh] bg-background">
-            <aside className="hidden w-60 shrink-0 flex-col border-r bg-card lg:flex">
+            <aside className={cn('hidden shrink-0 flex-col border-r bg-card lg:flex transition-all duration-200', sidebarCollapsed ? 'w-[52px]' : 'w-60')}>
                 {sidebarContent}
             </aside>
 
