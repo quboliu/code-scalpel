@@ -199,6 +199,284 @@ func (c *Client) EnsureIndexes(ctx context.Context) error {
 	return nil
 }
 
+// EnsureVectorIndex creates the Neo4j vector index for entity embeddings.
+func (c *Client) EnsureVectorIndex(ctx context.Context, dimensions int) error {
+	query := fmt.Sprintf(`
+		CREATE VECTOR INDEX entity_embedding IF NOT EXISTS
+		FOR (n:Entity)
+		ON (n.embedding)
+		OPTIONS {indexConfig: {
+			`+"`vector.dimensions`"+`: %d,
+			`+"`vector.similarity_function`"+`: 'cosine'
+		}}
+	`, dimensions)
+
+	_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		_, err := tx.Run(ctx, query, nil)
+		return nil, err
+	})
+	if err != nil {
+		slog.Warn("Failed to create vector index", "error", err)
+	}
+	return err
+}
+
+// VectorSearchResult contains a node and its similarity score.
+type VectorSearchResult struct {
+	EntityID      string
+	Name          string
+	QualifiedName string
+	EntityType    string
+	File          string
+	StartLine     int
+	EndLine       int
+	Score         float64
+	Signature     string
+}
+
+// VectorSearch performs a semantic similarity search using the Neo4j vector index.
+func (c *Client) VectorSearch(ctx context.Context, projectID string, queryEmbedding []float32, topK int) ([]VectorSearchResult, error) {
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			CALL db.index.vector.queryNodes('entity_embedding', $topK, $queryEmbedding)
+			YIELD node, score
+			WHERE node.project_id = $projectId
+			RETURN node, score,
+			       [l IN labels(node) WHERE l <> 'Entity' | l] AS types
+			ORDER BY score DESC
+		`, map[string]any{
+			"topK":           topK,
+			"queryEmbedding": queryEmbedding,
+			"projectId":      projectID,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		var results []VectorSearchResult
+		for cursor.Next(ctx) {
+			record := cursor.Record()
+			nodeVal, _ := record.Get("node")
+			scoreVal, _ := record.Get("score")
+			typesVal, _ := record.Get("types")
+
+			n, ok := nodeVal.(neo4j.Node)
+			if !ok {
+				continue
+			}
+
+			entityType := "Entity"
+			if types, ok := typesVal.([]any); ok && len(types) > 0 {
+				if t, ok := types[0].(string); ok {
+					entityType = t
+				}
+			}
+
+			r := VectorSearchResult{
+				EntityID:      getStringProp(n.Props, "id"),
+				Name:          getStringProp(n.Props, "name"),
+				QualifiedName: getStringProp(n.Props, "qualified_name"),
+				EntityType:    entityType,
+				File:          getStringProp(n.Props, "file"),
+				StartLine:     getIntProp(n.Props, "start_line"),
+				EndLine:       getIntProp(n.Props, "end_line"),
+				Signature:     getStringProp(n.Props, "signature"),
+			}
+			if s, ok := scoreVal.(float64); ok {
+				r.Score = s
+			}
+			results = append(results, r)
+		}
+		return results, cursor.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("vector search failed: %w", err)
+	}
+	return result.([]VectorSearchResult), nil
+}
+
+// WriteEmbeddings writes embedding vectors to Entity nodes in batches.
+func (c *Client) WriteEmbeddings(ctx context.Context, projectID string, embeddings map[string][]float32) error {
+	type row struct {
+		ID        string    `json:"id"`
+		Embedding []float32 `json:"embedding"`
+	}
+
+	rows := make([]map[string]any, 0, len(embeddings))
+	for entityID, emb := range embeddings {
+		rows = append(rows, map[string]any{
+			"id":         entityID,
+			"embedding":  emb,
+			"project_id": projectID,
+		})
+	}
+
+	const batchSize = 100
+	for start := 0; start < len(rows); start += batchSize {
+		end := start + batchSize
+		if end > len(rows) {
+			end = len(rows)
+		}
+		batch := rows[start:end]
+
+		_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+			result, err := tx.Run(ctx, `
+				UNWIND $rows AS row
+				MATCH (n:Entity {id: row.id, project_id: row.project_id})
+				SET n.embedding = row.embedding
+			`, map[string]any{"rows": batch})
+			if err != nil {
+				return nil, err
+			}
+			_, err = result.Consume(ctx)
+			return nil, err
+		})
+		if err != nil {
+			return fmt.Errorf("write embeddings batch failed: %w", err)
+		}
+	}
+	return nil
+}
+
+// GetEntityTextsForEmbedding retrieves entity text representations for generating embeddings.
+// Only retrieves Function, Method, Struct, Interface, and Package entities.
+func (c *Client) GetEntityTextsForEmbedding(ctx context.Context, projectID string) (map[string]string, error) {
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (n:Entity)
+			WHERE n.project_id = $projectId
+			  AND n.embedding IS NULL
+			  AND any(l IN labels(n) WHERE l IN ['Function', 'Method', 'Struct', 'Interface', 'Package'])
+			RETURN n.id AS id, n.name AS name, n.qualified_name AS qname,
+			       n.file AS file, n.start_line AS start_line, n.end_line AS end_line,
+			       n.signature AS signature,
+			       [l IN labels(n) WHERE l <> 'Entity' | l] AS types
+			LIMIT 1000
+		`, map[string]any{"projectId": projectID})
+		if err != nil {
+			return nil, err
+		}
+
+		texts := make(map[string]string)
+		for cursor.Next(ctx) {
+			record := cursor.Record()
+			id, _ := record.Get("id")
+			name, _ := record.Get("name")
+			qname, _ := record.Get("qname")
+			file, _ := record.Get("file")
+			sig, _ := record.Get("signature")
+			typesVal, _ := record.Get("types")
+
+			idStr, _ := id.(string)
+			if idStr == "" {
+				continue
+			}
+
+			entityType := "Entity"
+			if types, ok := typesVal.([]any); ok && len(types) > 0 {
+				if t, ok := types[0].(string); ok {
+					entityType = t
+				}
+			}
+
+			// Build a text representation for embedding
+			var parts []string
+			parts = append(parts, entityType+":")
+			if q, ok := qname.(string); ok && q != "" {
+				parts = append(parts, q)
+			} else if n, ok := name.(string); ok && n != "" {
+				parts = append(parts, n)
+			}
+			if s, ok := sig.(string); ok && s != "" {
+				parts = append(parts, "signature: "+s)
+			}
+			if f, ok := file.(string); ok && f != "" {
+				parts = append(parts, "file: "+f)
+			}
+
+			text := ""
+			for i, p := range parts {
+				if i > 0 {
+					text += " "
+				}
+				text += p
+			}
+			texts[idStr] = text
+		}
+		return texts, cursor.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(map[string]string), nil
+}
+
+// GetNeighborEntities retrieves 1-hop neighbor entity IDs for the given entities.
+func (c *Client) GetNeighborEntities(ctx context.Context, projectID string, entityIDs []string) (map[string][]string, error) {
+	if len(entityIDs) == 0 {
+		return nil, nil
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			UNWIND $ids AS eid
+			MATCH (n:Entity {id: eid, project_id: $projectId})-[r]-(neighbor:Entity)
+			WHERE neighbor.project_id = $projectId
+			RETURN eid, collect(DISTINCT neighbor.id) AS neighbors
+		`, map[string]any{
+			"ids":       entityIDs,
+			"projectId": projectID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		neighbors := make(map[string][]string)
+		for cursor.Next(ctx) {
+			record := cursor.Record()
+			eid, _ := record.Get("eid")
+			nbs, _ := record.Get("neighbors")
+			eidStr, _ := eid.(string)
+			if eidStr == "" {
+				continue
+			}
+			if nbList, ok := nbs.([]any); ok {
+				for _, nb := range nbList {
+					if nbStr, ok := nb.(string); ok {
+						neighbors[eidStr] = append(neighbors[eidStr], nbStr)
+					}
+				}
+			}
+		}
+		return neighbors, cursor.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(map[string][]string), nil
+}
+
+func getStringProp(props map[string]any, key string) string {
+	if v, ok := props[key]; ok {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+func getIntProp(props map[string]any, key string) int {
+	if v, ok := props[key]; ok {
+		switch n := v.(type) {
+		case int64:
+			return int(n)
+		case int:
+			return n
+		case float64:
+			return int(n)
+		}
+	}
+	return 0
+}
+
 // mapNeo4jNode converts a Neo4j node to our Node type.
 func mapNeo4jNode(n neo4j.Node) Node {
 	// Pick the first non-"Entity" label as the specific type (e.g. Function, Method, Struct).

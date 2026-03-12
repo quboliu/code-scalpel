@@ -151,6 +151,60 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 	return &response, nil
 }
 
+// GetContentByProjectID retrieves raw file content (UTF-8 text only) for internal use.
+// Unlike GetContent, this does not require user authorization and returns plain text.
+func (s *Service) GetContentByProjectID(ctx context.Context, projectIDStr, filePath string) (string, error) {
+	projectID, err := uuid.Parse(projectIDStr)
+	if err != nil {
+		return "", fmt.Errorf("invalid project ID: %w", err)
+	}
+
+	cleanPath, ok := cleanPathInput(filePath)
+	if !ok {
+		return "", ErrInvalidPath
+	}
+
+	cacheEntry, _, err := s.getProjectArchive(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+
+	if resp, ok := cacheEntry.contentCache[cleanPath]; ok {
+		if resp.IsBinary {
+			return "", fmt.Errorf("binary file")
+		}
+		return resp.Content, nil
+	}
+
+	entry, ok := cacheEntry.index.files[cleanPath]
+	if !ok {
+		return "", ErrFileNotFound
+	}
+	if entry.IsDir {
+		return "", ErrFileNotFound
+	}
+
+	zipReader, err := zip.OpenReader(cacheEntry.zipPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to open cached source archive: %w", err)
+	}
+	defer func() { _ = zipReader.Close() }()
+
+	if entry.Index < 0 || entry.Index >= len(zipReader.File) {
+		return "", ErrFileNotFound
+	}
+
+	content, _, _, isBinary, err := readZipFile(zipReader.File[entry.Index], maxPreviewBytes)
+	if err != nil {
+		return "", err
+	}
+	if isBinary {
+		return "", fmt.Errorf("binary file")
+	}
+
+	return content, nil
+}
+
 // InvalidateProject removes cached archive, tree, and content for a project.
 func (s *Service) InvalidateProject(projectID uuid.UUID) {
 	s.mu.Lock()

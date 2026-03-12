@@ -1,7 +1,9 @@
 package graph
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -290,7 +292,7 @@ func (h *Handler) ExecuteQuery(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// AskQuestion handles LLM-based Q&A.
+// AskQuestion handles LLM-based Q&A. Supports both JSON and SSE (text/event-stream) responses.
 func (h *Handler) AskQuestion(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
 	if !ok {
@@ -310,6 +312,13 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 		return
 	}
 
+	// Check if client wants SSE
+	accept := c.GetHeader("Accept")
+	if strings.Contains(accept, "text/event-stream") {
+		h.askQuestionSSE(c, projectID, userID, req.Question)
+		return
+	}
+
 	resp, err := h.service.AskQuestion(c.Request.Context(), projectID, userID, req.Question)
 	if err != nil {
 		if errors.Is(err, ErrProjectNotFound) {
@@ -325,6 +334,55 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+// askQuestionSSE handles the SSE streaming variant of QA.
+func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, question string) {
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+
+	// Use regular QA and stream the result (future: true token-by-token streaming)
+	resp, err := h.service.AskQuestion(c.Request.Context(), projectID, userID, question)
+	if err != nil {
+		writeSSEEvent(c, "error", map[string]string{"error": err.Error()})
+		return
+	}
+
+	// Send retrieval sources
+	if len(resp.Sources) > 0 {
+		writeSSEEvent(c, "retrieval", map[string]any{"sources": resp.Sources})
+	}
+
+	// Send the answer as a single delta (future: chunk into smaller deltas)
+	if resp.Answer != "" {
+		writeSSEEvent(c, "delta", map[string]string{"content": resp.Answer})
+	}
+
+	// Send completion event
+	done := map[string]any{}
+	if resp.Cypher != "" {
+		done["cypher"] = resp.Cypher
+	}
+	if resp.Columns != nil {
+		done["columns"] = resp.Columns
+		done["rows"] = resp.Rows
+		done["total_rows"] = resp.TotalRows
+	}
+	if resp.Error != "" {
+		done["error"] = resp.Error
+	}
+	writeSSEEvent(c, "done", done)
+}
+
+func writeSSEEvent(c *gin.Context, event string, data any) {
+	jsonData, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, jsonData)
+	c.Writer.Flush()
 }
 
 // GetFileGraph handles retrieving graph data scoped to a file.
