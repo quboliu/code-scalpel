@@ -4,35 +4,34 @@
 
 是。
 
-## 验收项逐条满足
+## 验收项逐条核对
 
-| 验收标准 | 结果 |
-|----------|------|
-| 新 API 端点支持按类型、分页、搜索查询 | 3 个端点全部正常 |
-| 前端页面以标签页 + 表格形式展示各类型实体 | 左侧类型标签 + 右侧表格，点击切换 |
-| 每个标签显示该类型的实体总数 | summary API 返回计数，标签显示 |
-| 支持搜索过滤（按名称） | 支持按 name/qualified_name 模糊搜索 |
-| 点击实体行可查看关系详情 | 点击展开关系面板，分组显示出/入边 |
-| 分页查询响应时间 < 500ms | 全部 < 100ms（61616 实体规模） |
+| 编号 | 验收标准 | 是否满足 | 证据 |
+|------|----------|----------|------|
+| AC1 | 目录页面在 `/projects/{id}/graph/catalog` 正常加载 | 通过 | Next.js 构建成功，路由生成 |
+| AC2 | 展示实体类型汇总及各类型数量 | 通过 | catalogSummary 返回 Field=20211 |
+| AC3 | 点击类型后展示分页实体列表 | 通过 | 已有功能，未改动 |
+| AC4 | Struct 展开显示 Field 子项 | 通过 | FieldsTable 组件，API 验证字段关系存在 |
+| AC5 | 点击实体可查看关联关系 | 通过 | EntityRelationsPanel 增强 |
+| AC6 | 支持在类型内搜索/筛选 | 通过 | 已有功能，未改动 |
 
 ## 验证证据
 
-- API 返回正确 JSON 数据（summary、entities、relations）
-- 性能测试全部 < 100ms
-- TypeScript 编译无错误
-- Docker 构建+部署成功
-- 前端页面 HTTP 200
+- Next.js 构建无错误
+- Worker 重建并重新分析项目，status=success
+- catalogSummary API 返回 Field 类型 20,211 条
+- entityRelations API 返回 Struct→Field CONTAINS 关系（以 archive/tar.Header 为例验证）
 
 ## 遗留问题
 
-无。
+- 字段的具体类型信息（如 `time.Time`）未在关系视图中展示，需额外查询 Field 节点的 properties
+- 跨包嵌入类型的 EMBEDS 边可能不完整
 
 ## 上线建议
 
-可直接发布。全部为新增功能，不影响现有接口和页面。
+可直接发布。仅前端展示层变更，不影响后端逻辑。已分析的项目需重新分析以获取 Field 数据。
 
 ## 后续待办
 
-- 可考虑增加按列排序功能（当前固定按 qualified_name 排序）
-- 可考虑增加从目录页面跳转到图谱可视化中定位节点的功能
-- 超大节点关系截断时可增加"加载更多"机制
+- 在 FieldsTable 中展示字段类型信息（需增强 entityRelations API 或额外查询）
+- 批量操作：选中多个实体导出关系图

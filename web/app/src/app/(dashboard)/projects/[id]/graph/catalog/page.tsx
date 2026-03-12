@@ -95,18 +95,107 @@ function TypeBadge({ type }: { type: string }) {
     )
 }
 
-function EntityRelationsPanel({ projectId, elementId, theme }: { projectId: string; elementId: string; theme: CatalogTheme }) {
+function FieldsTable({ fields, projectId, theme, locale }: { fields: EntityRelation[]; projectId: string; theme: CatalogTheme; locale: string }) {
+    const t = (zh: string, en: string) => locale === 'zh' ? zh : en
+    if (fields.length === 0) return null
+    return (
+        <div className="mb-3">
+            <div className={`text-xs font-semibold mb-2 uppercase tracking-wider ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>
+                {t('字段', 'Fields')} ({fields.length})
+            </div>
+            <div className={`rounded-md border overflow-hidden ${tc(theme, 'border-zinc-700', 'border-border')}`}>
+                <div className={`grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1.5fr)] gap-2 px-3 py-1.5 text-[10px] uppercase tracking-wider font-semibold ${tc(theme, 'bg-zinc-800 text-zinc-500 border-b border-zinc-700', 'bg-muted text-muted-foreground border-b border-border')}`}>
+                    <div>{t('字段名', 'Field')}</div>
+                    <div>{t('全限定名', 'Qualified Name')}</div>
+                    <div>{t('文件', 'File')}</div>
+                </div>
+                <div className={`divide-y ${tc(theme, 'divide-zinc-800/50', 'divide-border/50')}`}>
+                    {fields.map((f, i) => (
+                        <div key={i} className={`grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1.5fr)] gap-2 px-3 py-1.5 text-xs items-center ${tc(theme, 'hover:bg-zinc-800/40', 'hover:bg-muted/50')}`}>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${TYPE_COLORS.Field}`} />
+                                <span className={`font-mono truncate ${tc(theme, 'text-zinc-200', 'text-foreground')}`}>{f.target_name}</span>
+                            </div>
+                            <div className={`font-mono truncate ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>
+                                {f.target_qualified_name || f.target_name}
+                            </div>
+                            <div className="truncate">
+                                {f.target_file ? (
+                                    <FileLink
+                                        projectId={projectId}
+                                        file={f.target_file}
+                                        className={`${tc(theme, 'text-zinc-500 hover:text-blue-400', 'text-muted-foreground hover:text-primary')}`}
+                                    >
+                                        {cleanFilePath(f.target_file)}
+                                    </FileLink>
+                                ) : (
+                                    <span className={tc(theme, 'text-zinc-600', 'text-muted-foreground/50')}>-</span>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    )
+}
+
+function MethodsList({ methods, projectId, theme, locale }: { methods: EntityRelation[]; projectId: string; theme: CatalogTheme; locale: string }) {
+    const t = (zh: string, en: string) => locale === 'zh' ? zh : en
+    if (methods.length === 0) return null
+    return (
+        <div className="mb-3">
+            <div className={`text-xs font-semibold mb-2 uppercase tracking-wider ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>
+                {t('方法', 'Methods')} ({methods.length})
+            </div>
+            <div className="space-y-0.5">
+                {methods.map((m, i) => (
+                    <div key={i} className={`flex items-center gap-2 text-xs py-1 px-2 rounded ${tc(theme, 'hover:bg-zinc-800/50', 'hover:bg-muted')}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${TYPE_COLORS.Method}`} />
+                        <span className={`font-mono truncate ${tc(theme, 'text-zinc-200', 'text-foreground')}`}>{m.target_name}</span>
+                        {m.target_file && (
+                            <FileLink
+                                projectId={projectId}
+                                file={m.target_file}
+                                className={`truncate ml-auto ${tc(theme, 'text-zinc-500 hover:text-zinc-300', 'text-muted-foreground hover:text-primary')}`}
+                            />
+                        )}
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+function EntityRelationsPanel({ projectId, elementId, entityType, theme, locale }: { projectId: string; elementId: string; entityType: string; theme: CatalogTheme; locale: string }) {
     const { data, isLoading, error } = useQuery({
         queryKey: ['entityRelations', projectId, elementId],
         queryFn: () => api.graph.entityRelations(projectId, elementId),
     })
+    const t = (zh: string, en: string) => locale === 'zh' ? zh : en
 
-    if (isLoading) return <div className={`p-3 text-sm ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>Loading relations...</div>
-    if (error) return <div className="p-3 text-sm text-red-500">Failed to load relations</div>
-    if (!data || data.relations.length === 0) return <div className={`p-3 text-sm ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>No relations found</div>
+    if (isLoading) return <div className={`p-3 text-sm ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>{t('加载中...', 'Loading...')}</div>
+    if (error) return <div className="p-3 text-sm text-red-500">{t('加载关系失败', 'Failed to load relations')}</div>
+    if (!data || data.relations.length === 0) return <div className={`p-3 text-sm ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>{t('暂无关系', 'No relations found')}</div>
 
     const outgoing = data.relations.filter(r => r.direction === 'outgoing')
     const incoming = data.relations.filter(r => r.direction === 'incoming')
+
+    // For Struct/Class: extract fields and methods as dedicated sections
+    const isStructLike = entityType === 'Struct' || entityType === 'Class'
+    const fields = isStructLike ? outgoing.filter(r => r.relation_type === 'CONTAINS' && r.target_type === 'Field') : []
+    const methods = isStructLike ? outgoing.filter(r => (r.relation_type === 'DEFINES' || r.relation_type === 'CONTAINS') && r.target_type === 'Method') : []
+    const embeds = isStructLike ? outgoing.filter(r => r.relation_type === 'EMBEDS') : []
+
+    // Remaining relations (exclude fields/methods/embeds already shown)
+    const remainingOutgoing = isStructLike
+        ? outgoing.filter(r => {
+            if (r.relation_type === 'CONTAINS' && r.target_type === 'Field') return false
+            if ((r.relation_type === 'DEFINES' || r.relation_type === 'CONTAINS') && r.target_type === 'Method') return false
+            if (r.relation_type === 'EMBEDS') return false
+            return true
+        })
+        : outgoing
 
     const renderGroup = (label: string, relations: EntityRelation[]) => {
         if (relations.length === 0) return null
@@ -145,8 +234,30 @@ function EntityRelationsPanel({ projectId, elementId, theme }: { projectId: stri
 
     return (
         <div className={`p-3 border-t ${tc(theme, 'border-zinc-800 bg-zinc-900/50', 'border-border bg-muted/30')}`}>
-            {renderGroup('Outgoing', outgoing)}
-            {renderGroup('Incoming', incoming)}
+            {/* Struct-specific: fields table */}
+            {fields.length > 0 && <FieldsTable fields={fields} projectId={projectId} theme={theme} locale={locale} />}
+            {/* Struct-specific: methods list */}
+            {methods.length > 0 && <MethodsList methods={methods} projectId={projectId} theme={theme} locale={locale} />}
+            {/* Struct-specific: embeds */}
+            {embeds.length > 0 && (
+                <div className="mb-3">
+                    <div className={`text-xs font-semibold mb-1.5 uppercase tracking-wider ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>
+                        {t('嵌入', 'Embeds')} ({embeds.length})
+                    </div>
+                    <div className="space-y-0.5">
+                        {embeds.map((r, i) => (
+                            <div key={i} className={`flex items-center gap-2 text-xs py-1 px-2 rounded ${tc(theme, 'hover:bg-zinc-800/50', 'hover:bg-muted')}`}>
+                                <TypeBadge type={r.target_type} />
+                                <span className={`font-mono truncate ${tc(theme, 'text-zinc-200', 'text-foreground')}`}>{r.target_qualified_name || r.target_name}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+            {/* Remaining outgoing relations */}
+            {renderGroup(t('出边', 'Outgoing'), remainingOutgoing)}
+            {/* Incoming relations */}
+            {renderGroup(t('入边', 'Incoming'), incoming)}
         </div>
     )
 }
@@ -391,7 +502,7 @@ export default function GraphCatalogPage() {
                                                     </div>
                                                 </div>
                                                 {isExpanded && (
-                                                    <EntityRelationsPanel projectId={projectId} elementId={entity.element_id} theme={theme} />
+                                                    <EntityRelationsPanel projectId={projectId} elementId={entity.element_id} entityType={activeType} theme={theme} locale={locale} />
                                                 )}
                                             </div>
                                         )

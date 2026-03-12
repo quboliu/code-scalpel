@@ -2,49 +2,44 @@
 
 ## 改了什么
 
-新增"图谱实体目录"功能，以表格形式展示项目中所有实体类型的完整清单，支持分页、搜索和关系详情查看。
+### 实体目录页面增强（`catalog/page.tsx`）
+
+- 新增 `FieldsTable` 组件：当展开 Struct/Class 类型实体时，以专用表格形式展示所有 CONTAINS→Field 关系的字段
+- 新增 `MethodsList` 组件：展示 Struct 的方法列表（DEFINES/CONTAINS→Method）
+- 新增 Embeds 区块：展示嵌入类型（EMBEDS 边）
+- 修改 `EntityRelationsPanel`：
+  - 新增 `entityType` 和 `locale` 参数
+  - Struct/Class 类型自动提取字段、方法、嵌入关系并以专用区块展示
+  - 剩余关系保持原有分组展示
+- Worker 镜像重建以包含字段提取代码
+- 项目重新分析以生成 Field 节点数据
 
 ## 为什么这么改
 
-现有图谱洞察面板只展示 Top-5 热点，用户无法查看完整的实体列表和关系信息。新增目录页面满足用户按类型浏览、搜索、查看实体详情的需求。
+- 用户在实体目录中点击结构体后看不到字段，原因：
+  1. 项目未重新分析，Neo4j 中无 Field 节点
+  2. 即使有数据，字段混在通用关系列表中不够直观
+- 将字段提取为专用表格，结构更清晰
 
-## 改动了哪些文件
+## 变更文件清单
 
-### 后端（新增 3 个 API 端点）
-
-| 文件 | 变更 |
-|------|------|
-| `pkg/graph/neo4j/client.go` | 新增 `GetCatalogSummary`、`GetCatalogEntities`、`GetEntityRelations` 方法 + 相关 DTO + `propString` 辅助函数 |
-| `pkg/api/graph/dto.go` | 新增 Catalog 系列 DTO（CatalogSummaryResponse、CatalogEntitiesResponse、EntityRelationsResponse 等） |
-| `pkg/api/graph/service.go` | 新增 3 个 Service 方法 + catalogSummaryCache/entityRelCache 缓存 |
-| `pkg/api/graph/handler.go` | 新增 3 个 Handler 方法 + 路由注册 |
-
-### 前端（新增页面 + API 扩展）
-
-| 文件 | 变更 |
-|------|------|
-| `web/app/src/lib/api.ts` | 新增 Catalog 类型定义 + 3 个 API 方法 |
-| `web/app/src/app/(dashboard)/projects/[id]/graph/catalog/page.tsx` | 新增目录页面 |
-| `web/app/src/app/(dashboard)/projects/[id]/graph/page.tsx` | 洞察面板增加"查看完整目录"入口链接 |
-
-## 新增 API 端点
-
-| 端点 | 说明 |
-|------|------|
-| `GET /projects/{id}/graph/catalog/summary` | 各类型实体计数 |
-| `GET /projects/{id}/graph/catalog?type=&page=&page_size=&search=` | 分页实体列表 |
-| `GET /projects/{id}/graph/catalog/entity/{elementId}/relations` | 实体关系详情 |
+| 文件 | 变更类型 | 说明 |
+|------|----------|------|
+| `web/app/.../graph/catalog/page.tsx` | 修改 | 新增 FieldsTable、MethodsList 组件，增强 EntityRelationsPanel |
 
 ## 配置变更
 
 无。
 
+## 接口变更
+
+无。使用现有 API。
+
 ## 回滚预案
 
-全部为新增代码，删除新增文件和路由注册即可回滚。
+还原 `catalog/page.tsx` 中 EntityRelationsPanel 的变更即可。
 
 ## 已知限制
 
-- 实体列表不缓存（分页+搜索组合太多），但查询性能在 100ms 以内
-- 实体关系最多返回 100 条，超大节点可能截断
-- Package 等高层实体通常没有 file/line 信息
+- 字段的 type（如 `string`、`int`）信息目前不在 entityRelations API 返回中（存储在 Field 节点的 properties 里，需通过独立查询获取）
+- 跨包嵌入类型的 EMBEDS 边可能不完整（分析器限制）

@@ -1,58 +1,48 @@
 # 现状分析
 
-## 当前图谱查询能力
+## 后端 API 现状
 
-### 已有 API 端点
+以下 API 已实现且可用：
 
-| 端点 | 功能 | 返回数据 |
-|------|------|----------|
-| `GET /projects/{id}/graph` | 获取图谱节点和边 | nodes[], edges[]（最多 5000 节点） |
-| `GET /projects/{id}/graph/insights` | 获取聚合洞察 | summary + top-5 热点排名 |
-| `GET /projects/{id}/graph/insights/drilldown` | 获取单项下钻详情 | incoming/outgoing 关系列表 |
+| API | 路径 | 说明 |
+|-----|------|------|
+| 类型汇总 | `GET /projects/{id}/graph/catalog/summary` | 返回各实体类型及其数量 |
+| 分页实体列表 | `GET /projects/{id}/graph/catalog` | 按类型分页查询实体，支持搜索参数 |
+| 实体关系 | `GET /projects/{id}/graph/catalog/entity/{elementId}/relations` | 返回指定实体的所有关联关系 |
 
-### 已有 Neo4j 索引
+## 前端 API 客户端现状
 
-```
-idx_entity_project_id  → (n:Entity) ON (n.project_id, n.id)
-idx_package_project    → (p:Package) ON (p.project_id)
-idx_function_project   → (f:Function) ON (f.project_id)
-idx_struct_project     → (s:Struct) ON (s.project_id)
-idx_interface_project  → (i:Interface) ON (i.project_id)
-```
+前端 API 客户端已封装以下方法：
 
-### 已有缓存基础设施
+- `api.graph.catalogSummary(projectId)` — 获取类型汇总
+- `api.graph.catalogEntities(projectId, params)` — 获取分页实体列表
+- `api.graph.entityRelations(projectId, elementId)` — 获取实体关联关系
 
-- 内存缓存：`map[string]cacheEntry`，TTL 过期自动清理
-- 版本化 key：`{prefix}:{projectId}:{version}`，分析完成后版本变更
-- 数据库持久化：`GraphInsightSnapshot` 模型，跨重启保留
-- Singleflight：防止并发请求穿透到 Neo4j
-- 后台预热：定期为最近活跃项目构建快照
+## 前端页面现状
 
-### 已有实体类型（13 种）
+- 图谱页面（`/projects/{id}/graph`）侧边栏包含"完整目录"链接，指向 `/projects/{id}/graph/catalog`
+- **该目录页面尚未实现**，用户点击后收到 404 错误
+- 不存在 `web/app/src/app/(dashboard)/projects/[id]/graph/catalog/` 目录或页面文件
 
-Package, File, Class, Struct, Interface, Function, Method, Variable, Constant, Enum, TypeAlias, Field, Parameter
+## 数据模型现状
 
-所有节点同时带有 `Entity` 标签。
+- Go 分析器已支持 Field 提取，生成 `FIELD` 类型节点
+- Struct 到 Field 的关系通过 `CONTAINS` 边表示
+- Neo4j 中已存储 FIELD 节点和 CONTAINS 边数据
+- 嵌入字段通过 `EMBEDS` 边表示
 
-### 已有关系类型（13 种）
+## 关键代码路径
 
-CONTAINS, DEFINES, CALLS, IMPORTS, IMPLEMENTS, EXTENDS, EMBEDS, REFERENCES, RETURNS, ACCEPTS, READS, WRITES, INSTANTIATES
+- 图谱页面：`web/app/src/app/(dashboard)/projects/[id]/graph/page.tsx`
+- API 客户端：`web/app/src/lib/api.ts`（包含 graph 相关 API 调用封装）
+- UI 组件库：`web/app/src/components/ui/`（shadcn 组件）
 
-### 节点属性
+## 已知问题
 
-| 属性 | 说明 |
-|------|------|
-| `id` | 业务唯一标识 |
-| `name` | 简称 |
-| `qualified_name` | 全限定名（格式：`package@name` 或 `package.name`） |
-| `project_id` | 所属项目 UUID |
-| `file` | 源文件路径 |
-| `start_line` | 起始行号 |
-| `end_line` | 结束行号 |
+- 目录链接已存在于侧边栏但目标页面缺失，导致用户体验断裂
+- 无前端对 CONTAINS 关系的层级展示先例，需新建展开/折叠交互
 
-### 当前不足
+## 可能受影响的上下游
 
-1. **无完整实体清单**：洞察面板仅展示 top-5，无法查看全量数据
-2. **无按类型浏览能力**：无法列出所有 Struct、所有 Interface 等
-3. **无分页查询接口**：现有 graph 端点一次性返回所有节点（最多 5000）
-4. **无实体级别的关系全览**：drilldown 仅针对特定洞察类型，不支持通用实体关系查询
+- 图谱侧边栏中的链接（上游）：链接已存在，页面实现后即可正常跳转
+- 无其他下游依赖
