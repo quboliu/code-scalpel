@@ -93,6 +93,56 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 					Type:     irv1.EdgeType_EDGE_TYPE_DEFINES,
 				}, "DEFINES")
 			}
+
+			// Convert struct fields
+			for _, f := range s.Fields {
+				fieldNodeID := fmt.Sprintf("field:%s.%s.%s", pkg.PkgPath, s.Name, f.Name)
+				props := map[string]string{
+					"type":     f.TypeName,
+					"exported": fmt.Sprintf("%t", f.Exported),
+				}
+				if f.Tag != "" {
+					props["tag"] = f.Tag
+				}
+				if f.Embedded {
+					props["embedded"] = "true"
+				}
+				addNode(&irv1.Node{
+					Id:            fieldNodeID,
+					Type:          irv1.NodeType_NODE_TYPE_FIELD,
+					Name:          f.Name,
+					QualifiedName: fmt.Sprintf("%s.%s.%s", pkg.PkgPath, s.Name, f.Name),
+					Location:      parseLocation(f.Position),
+					Properties:    props,
+				}, "FIELD")
+
+				addEdge(&irv1.Edge{
+					SourceId: structNodeID,
+					TargetId: fieldNodeID,
+					Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
+				}, "CONTAINS")
+
+				// Embedded fields generate an EMBEDS edge from struct to the embedded type
+				if f.Embedded {
+					embeddedTypeName := baseTypeName(f.TypeName)
+					if embeddedTypeName != "" {
+						// Try to find the embedded type node (struct or interface)
+						for _, candidate := range []string{
+							fmt.Sprintf("struct:%s.%s", pkg.PkgPath, embeddedTypeName),
+							fmt.Sprintf("interface:%s.%s", pkg.PkgPath, embeddedTypeName),
+						} {
+							if nodeIDMap[candidate] {
+								addEdge(&irv1.Edge{
+									SourceId: structNodeID,
+									TargetId: candidate,
+									Type:     irv1.EdgeType_EDGE_TYPE_EMBEDS,
+								}, "EMBEDS")
+								break
+							}
+						}
+					}
+				}
+			}
 		}
 
 		// Convert interfaces
