@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
@@ -28,6 +31,8 @@ var (
 type Service struct {
 	db                   *gorm.DB
 	neo4jClient          *neo4j.Client
+	llmProvider          generation.CompletionProvider
+	llmModel             string
 	mu                   sync.Mutex
 	graphCache           map[string]graphCacheEntry
 	insightsCache        map[string]insightsCacheEntry
@@ -43,7 +48,7 @@ type Service struct {
 }
 
 // NewService creates a new graph service.
-func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig) *Service {
+func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, genCfg ...config.GenerationConfig) *Service {
 	ttl := cfg.InsightsCacheTTL
 	if ttl <= 0 {
 		ttl = 10 * time.Minute
@@ -56,7 +61,7 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig) 
 	if prewarmProjects < 1 {
 		prewarmProjects = 3
 	}
-	return &Service{
+	svc := &Service{
 		db:                  db,
 		neo4jClient:         neo4jClient,
 		graphCache:          make(map[string]graphCacheEntry),
@@ -69,6 +74,17 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig) 
 		prewarmInterval:     prewarmInterval,
 		prewarmProjects:     prewarmProjects,
 	}
+	if len(genCfg) > 0 {
+		ds := generation.NewDeepSeekClient(genCfg[0])
+		if ds != nil && ds.Available() {
+			svc.llmProvider = ds
+			svc.llmModel = genCfg[0].DefaultModel
+			if svc.llmModel == "" {
+				svc.llmModel = "deepseek-chat"
+			}
+		}
+	}
+	return svc
 }
 
 // GetProjectGraph retrieves graph data for a project.
@@ -755,4 +771,135 @@ func mapDrilldownLinks(items []neo4j.DrilldownLink) []GraphDrilldownLink {
 		})
 	}
 	return result
+}
+
+// --- Cypher Query & QA ---
+
+// ExecuteQuery runs a user-provided Cypher query.
+func (s *Service) ExecuteQuery(ctx context.Context, projectID, userID uuid.UUID, cypher string) (*CypherQueryResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	result, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
+	if err != nil {
+		return nil, err
+	}
+
+	return &CypherQueryResponse{
+		Columns:   result.Columns,
+		Rows:      result.Rows,
+		TotalRows: result.TotalRows,
+		Cypher:    cypher,
+	}, nil
+}
+
+// AskQuestion handles LLM-based Q&A: generates Cypher from natural language, executes it, and returns an answer.
+func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, question string) (*QAResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	if s.llmProvider == nil || !s.llmProvider.Available() {
+		return nil, fmt.Errorf("LLM provider is not configured")
+	}
+
+	// Get graph schema for the system prompt
+	schema, err := s.neo4jClient.GetGraphSchema(ctx, projectID.String())
+	if err != nil {
+		slog.Warn("failed to get graph schema for QA", "error", err)
+		schema = "Schema unavailable"
+	}
+
+	systemPrompt := buildQASystemPrompt(schema)
+
+	result, err := s.llmProvider.Complete(ctx, generation.CompletionRequest{
+		Model:        s.llmModel,
+		SystemPrompt: systemPrompt,
+		UserPrompt:   question,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("LLM completion failed: %w", err)
+	}
+
+	// Extract Cypher from LLM response
+	cypher := extractCypherFromResponse(result.Content)
+	answer := extractAnswerFromResponse(result.Content)
+
+	resp := &QAResponse{
+		Answer: answer,
+		Cypher: cypher,
+	}
+
+	// If we got a Cypher query, try to execute it
+	if cypher != "" {
+		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
+		if err != nil {
+			slog.Warn("QA Cypher execution failed", "cypher", cypher, "error", err)
+			resp.Error = fmt.Sprintf("Cypher 执行失败: %v", err)
+		} else {
+			resp.Columns = queryResult.Columns
+			resp.Rows = queryResult.Rows
+			resp.TotalRows = queryResult.TotalRows
+		}
+	}
+
+	return resp, nil
+}
+
+var cypherBlockRe = regexp.MustCompile("(?s)```(?:cypher)?\\s*\\n?(.*?)\\n?```")
+
+func extractCypherFromResponse(content string) string {
+	matches := cypherBlockRe.FindStringSubmatch(content)
+	if len(matches) >= 2 {
+		return strings.TrimSpace(matches[1])
+	}
+	return ""
+}
+
+func extractAnswerFromResponse(content string) string {
+	// Remove the cypher code block from the answer
+	answer := cypherBlockRe.ReplaceAllString(content, "")
+	return strings.TrimSpace(answer)
+}
+
+func buildQASystemPrompt(schema string) string {
+	return `你是一个代码知识图谱问答助手。用户会用自然语言提问关于代码结构的问题。
+
+你的任务：
+1. 根据用户的问题，生成一条 Cypher 查询语句来从 Neo4j 图数据库中检索数据
+2. 用自然语言回答用户的问题
+
+## 图谱 Schema
+
+` + schema + `
+
+## Cypher 生成规则
+
+- 所有查询必须包含 WHERE n.project_id = $projectId（$projectId 会自动注入）
+- 只能使用 MATCH、RETURN、WHERE、WITH、ORDER BY、SKIP、LIMIT、OPTIONAL MATCH、UNWIND、UNION
+- 禁止使用 CREATE、DELETE、SET、MERGE、REMOVE、DROP 等写操作
+- 结果数量用 LIMIT 限制，建议不超过 50
+- 节点标签可用：Package、Function、Method、Struct、Interface（都同时有 Entity 标签）
+- 关系类型可用：CALLS、CONTAINS、DEFINES
+
+## 输出格式
+
+先输出 Cypher 查询（放在 ` + "```cypher" + ` 代码块中），然后用中文回答问题。
+
+## 示例
+
+用户问：cmd/compile 包包含哪些 Struct？
+
+你的回答：
+` + "```cypher" + `
+MATCH (p:Package)-[:CONTAINS]->(s:Struct)
+WHERE p.project_id = $projectId AND p.qualified_name CONTAINS 'cmd/compile'
+RETURN s.name AS name, s.qualified_name AS qualified_name
+ORDER BY s.name
+LIMIT 50
+` + "```" + `
+
+cmd/compile 包包含以下 Struct：（查询结果将显示在下方表格中）
+`
 }

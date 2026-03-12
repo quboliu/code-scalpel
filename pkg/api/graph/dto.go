@@ -147,6 +147,36 @@ type EntityRelation struct {
 	TargetFile         string `json:"target_file"`
 }
 
+// --- Query & QA DTOs ---
+
+// CypherQueryRequest is the request body for executing a Cypher query.
+type CypherQueryRequest struct {
+	Cypher string `json:"cypher" binding:"required"`
+}
+
+// CypherQueryResponse is the response for a Cypher query execution.
+type CypherQueryResponse struct {
+	Columns   []string `json:"columns"`
+	Rows      [][]any  `json:"rows"`
+	TotalRows int      `json:"total_rows"`
+	Cypher    string   `json:"cypher"`
+}
+
+// QARequest is the request body for LLM Q&A.
+type QARequest struct {
+	Question string `json:"question" binding:"required"`
+}
+
+// QAResponse is the response for LLM Q&A.
+type QAResponse struct {
+	Answer    string   `json:"answer"`
+	Cypher    string   `json:"cypher"`
+	Columns   []string `json:"columns,omitempty"`
+	Rows      [][]any  `json:"rows,omitempty"`
+	TotalRows int      `json:"total_rows"`
+	Error     string   `json:"error,omitempty"`
+}
+
 // ErrorResponse represents an error response.
 type ErrorResponse struct {
 	Error   string `json:"error"`

@@ -1574,3 +1574,165 @@ type entityRelResult struct {
 	entity    *CatalogEntityDetail
 	relations []EntityRelation
 }
+
+// cypherWritePattern matches Cypher keywords that modify data.
+var cypherWriteKeywords = []string{
+	"CREATE", "DELETE", "DETACH", "SET", "REMOVE", "MERGE", "DROP",
+	"CALL {", "FOREACH",
+}
+
+// ValidateReadOnlyCypher checks that a Cypher query contains no write operations.
+func ValidateReadOnlyCypher(cypher string) error {
+	upper := strings.ToUpper(cypher)
+	for _, kw := range cypherWriteKeywords {
+		if strings.Contains(upper, kw) {
+			return fmt.Errorf("write operation %q is not allowed; only read queries are permitted", kw)
+		}
+	}
+	return nil
+}
+
+// CypherQueryResult holds the result of a generic Cypher query.
+type CypherQueryResult struct {
+	Columns   []string `json:"columns"`
+	Rows      [][]any  `json:"rows"`
+	TotalRows int      `json:"total_rows"`
+}
+
+// ExecuteCypherQuery runs a read-only Cypher query scoped to a project.
+// The query must reference $projectId. Results are limited to maxRows.
+func (c *Client) ExecuteCypherQuery(ctx context.Context, projectID, cypher string, maxRows int) (*CypherQueryResult, error) {
+	if err := ValidateReadOnlyCypher(cypher); err != nil {
+		return nil, err
+	}
+	if maxRows <= 0 || maxRows > 200 {
+		maxRows = 200
+	}
+
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, cypher, map[string]any{
+			"projectId": projectID,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("cypher execution error: %w", err)
+		}
+
+		columns, _ := cursor.Keys()
+		var rows [][]any
+		for cursor.Next(ctx) && len(rows) < maxRows {
+			record := cursor.Record()
+			row := make([]any, len(columns))
+			for i, col := range columns {
+				val, _ := record.Get(col)
+				row[i] = serializeCypherValue(val)
+			}
+			rows = append(rows, row)
+		}
+		if err := cursor.Err(); err != nil {
+			return nil, fmt.Errorf("cypher result error: %w", err)
+		}
+
+		return &CypherQueryResult{
+			Columns:   columns,
+			Rows:      rows,
+			TotalRows: len(rows),
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*CypherQueryResult), nil
+}
+
+// serializeCypherValue converts Neo4j driver types to JSON-safe values.
+func serializeCypherValue(val any) any {
+	if val == nil {
+		return nil
+	}
+	switch v := val.(type) {
+	case neo4j.Node:
+		m := map[string]any{
+			"_labels": v.Labels,
+		}
+		for k, pv := range v.Props {
+			m[k] = pv
+		}
+		return m
+	case neo4j.Relationship:
+		return map[string]any{
+			"_type":  v.Type,
+			"_props": v.Props,
+		}
+	case neo4j.Path:
+		return fmt.Sprintf("Path(%d nodes)", len(v.Nodes))
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = serializeCypherValue(item)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+// GetGraphSchema returns a textual description of the graph schema for a project.
+func (c *Client) GetGraphSchema(ctx context.Context, projectID string) (string, error) {
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		// Get node label counts
+		labelQuery := `
+			MATCH (n) WHERE n.project_id = $projectId
+			RETURN labels(n) AS labels, count(*) AS cnt
+			ORDER BY cnt DESC LIMIT 20
+		`
+		labelResult, err := tx.Run(ctx, labelQuery, map[string]any{"projectId": projectID})
+		if err != nil {
+			return nil, err
+		}
+
+		var sb strings.Builder
+		sb.WriteString("## 节点类型\n")
+		for labelResult.Next(ctx) {
+			record := labelResult.Record()
+			labels, _ := record.Get("labels")
+			cnt, _ := record.Get("cnt")
+			sb.WriteString(fmt.Sprintf("- %v: %v 个\n", labels, cnt))
+		}
+
+		// Get relationship type counts
+		relQuery := `
+			MATCH (s)-[r]->(t) WHERE s.project_id = $projectId
+			RETURN labels(s)[1] AS src, type(r) AS rel, labels(t)[1] AS tgt, count(*) AS cnt
+			ORDER BY cnt DESC LIMIT 20
+		`
+		relResult, err := tx.Run(ctx, relQuery, map[string]any{"projectId": projectID})
+		if err != nil {
+			return nil, err
+		}
+
+		sb.WriteString("\n## 关系类型\n")
+		for relResult.Next(ctx) {
+			record := relResult.Record()
+			src, _ := record.Get("src")
+			rel, _ := record.Get("rel")
+			tgt, _ := record.Get("tgt")
+			cnt, _ := record.Get("cnt")
+			sb.WriteString(fmt.Sprintf("- (%v)-[%v]->(%v): %v 条\n", src, rel, tgt, cnt))
+		}
+
+		sb.WriteString("\n## 常用属性\n")
+		sb.WriteString("- project_id: 项目ID（所有查询必须包含）\n")
+		sb.WriteString("- name: 实体名称\n")
+		sb.WriteString("- qualified_name: 完整限定名\n")
+		sb.WriteString("- file: 源文件路径\n")
+		sb.WriteString("- start_line, end_line: 代码行号范围\n")
+		sb.WriteString("- signature: 函数/方法签名\n")
+		sb.WriteString("- package: 所属包名\n")
+
+		return sb.String(), nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return result.(string), nil
+}

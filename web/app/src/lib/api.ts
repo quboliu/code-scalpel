@@ -221,6 +221,22 @@ export interface EntityRelationsResponse {
     relations: EntityRelation[];
 }
 
+export interface CypherQueryResponse {
+    columns: string[];
+    rows: unknown[][];
+    total_rows: number;
+    cypher: string;
+}
+
+export interface QAResponse {
+    answer: string;
+    cypher: string;
+    columns?: string[];
+    rows?: unknown[][];
+    total_rows: number;
+    error?: string;
+}
+
 export interface FileNode {
     name: string;
     path: string;
@@ -777,6 +793,16 @@ export const api = {
         },
         entityRelations: (projectId: string, elementId: string) =>
             fetchApi<EntityRelationsResponse>(`/projects/${projectId}/graph/catalog/entity/${encodeURIComponent(elementId)}/relations`),
+        query: (projectId: string, cypher: string) =>
+            fetchApi<CypherQueryResponse>(`/projects/${projectId}/graph/query`, {
+                method: 'POST',
+                body: JSON.stringify({ cypher }),
+            }),
+        qa: (projectId: string, question: string) =>
+            fetchApi<QAResponse>(`/projects/${projectId}/graph/qa`, {
+                method: 'POST',
+                body: JSON.stringify({ question }),
+            }),
     },
 
     files: {
