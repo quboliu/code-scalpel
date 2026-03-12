@@ -26,12 +26,23 @@ type PackageInfo struct {
 	Functions  []FunctionInfo
 }
 
+// FieldInfo contains information about a struct field
+type FieldInfo struct {
+	Name     string
+	TypeName string
+	Position string
+	Embedded bool
+	Exported bool
+	Tag      string
+}
+
 // TypeInfo contains information about a type
 type TypeInfo struct {
 	Name     string
 	PkgPath  string
 	Position string
 	Methods  []FunctionInfo
+	Fields   []FieldInfo
 }
 
 // FunctionInfo contains information about a function
@@ -172,6 +183,7 @@ func (c *Collector) collectTypeInfo(obj *types.TypeName, named *types.Named) Typ
 		PkgPath:  obj.Pkg().Path(),
 		Position: position,
 		Methods:  make([]FunctionInfo, 0),
+		Fields:   make([]FieldInfo, 0),
 	}
 
 	// Collect methods when available (aliases may not have a named type)
@@ -180,6 +192,27 @@ func (c *Collector) collectTypeInfo(obj *types.TypeName, named *types.Named) Typ
 			method := named.Method(i)
 			methodInfo := c.collectFunctionInfo(method)
 			typeInfo.Methods = append(typeInfo.Methods, methodInfo)
+		}
+	}
+
+	// Collect struct fields
+	if named != nil {
+		if st, ok := named.Underlying().(*types.Struct); ok {
+			for i := 0; i < st.NumFields(); i++ {
+				field := st.Field(i)
+				fieldPos := ""
+				if field.Pos().IsValid() {
+					fieldPos = c.fset.Position(field.Pos()).String()
+				}
+				typeInfo.Fields = append(typeInfo.Fields, FieldInfo{
+					Name:     field.Name(),
+					TypeName: field.Type().String(),
+					Position: fieldPos,
+					Embedded: field.Embedded(),
+					Exported: field.Exported(),
+					Tag:      st.Tag(i),
+				})
+			}
 		}
 	}
 

@@ -191,6 +191,69 @@ func (a *GoAnalyzer) extractTypeDecl(node *sitter.Node, content []byte, file, pk
 			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, pkgNode.Id, id)
 			result.Edges = append(result.Edges, edge)
 		}
+
+		// Extract struct fields
+		if nodeType == irv1.NodeType_NODE_TYPE_STRUCT {
+			structType := FindChildByType(spec, "struct_type")
+			if structType != nil {
+				fieldList := FindChildByType(structType, "field_declaration_list")
+				if fieldList != nil {
+					fields := FindChildrenByType(fieldList, "field_declaration")
+					for _, fieldNode := range fields {
+						a.extractFieldDecl(fieldNode, content, file, pkgName, name, id, result)
+					}
+				}
+			}
+		}
+	}
+}
+
+func (a *GoAnalyzer) extractFieldDecl(node *sitter.Node, content []byte, file, pkgName, structName, structNodeID string, result *irv1.AnalysisResult) {
+	// A field_declaration may have one or more field_identifier children (named fields)
+	// or a single type_identifier for embedded fields.
+	fieldNames := FindChildrenByType(node, "field_identifier")
+
+	if len(fieldNames) > 0 {
+		// Named field(s): e.g., "Name string" or "X, Y int"
+		for _, fn := range fieldNames {
+			name := GetNodeText(fn, content)
+			qualifiedName := fmt.Sprintf("%s.%s.%s", pkgName, structName, name)
+			fieldID := generateID("field", qualifiedName)
+			startLine := int32(node.StartPosition().Row + 1)
+			endLine := int32(node.EndPosition().Row + 1)
+
+			fieldNode := CreateNode(irv1.NodeType_NODE_TYPE_FIELD, fieldID, name, qualifiedName, file, startLine, endLine)
+			result.Nodes = append(result.Nodes, fieldNode)
+
+			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, structNodeID, fieldID)
+			result.Edges = append(result.Edges, edge)
+		}
+	} else {
+		// Embedded field: the type itself is the field (e.g., "sync.Mutex" or "*io.Reader")
+		// Look for type_identifier or qualified_type
+		var embeddedName string
+		if ti := FindChildByType(node, "type_identifier"); ti != nil {
+			embeddedName = GetNodeText(ti, content)
+		} else if qt := FindChildByType(node, "qualified_type"); qt != nil {
+			embeddedName = GetNodeText(qt, content)
+		} else if pt := FindChildByType(node, "pointer_type"); pt != nil {
+			embeddedName = GetNodeText(pt, content)
+		}
+		if embeddedName == "" {
+			return
+		}
+
+		qualifiedName := fmt.Sprintf("%s.%s.%s", pkgName, structName, embeddedName)
+		fieldID := generateID("field", qualifiedName)
+		startLine := int32(node.StartPosition().Row + 1)
+		endLine := int32(node.EndPosition().Row + 1)
+
+		fieldNode := CreateNode(irv1.NodeType_NODE_TYPE_FIELD, fieldID, embeddedName, qualifiedName, file, startLine, endLine)
+		fieldNode.Properties["embedded"] = "true"
+		result.Nodes = append(result.Nodes, fieldNode)
+
+		edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, structNodeID, fieldID)
+		result.Edges = append(result.Edges, edge)
 	}
 }
 
