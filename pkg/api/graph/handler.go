@@ -144,11 +144,123 @@ func (h *Handler) GetInsightDrilldown(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// GetCatalogSummary handles retrieving per-type entity counts.
+func (h *Handler) GetCatalogSummary(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	resp, err := h.service.GetCatalogSummary(c.Request.Context(), projectID, userID)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get catalog summary"})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// GetCatalogEntities handles retrieving a paginated entity list by type.
+func (h *Handler) GetCatalogEntities(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	entityType := strings.TrimSpace(c.Query("type"))
+	if entityType == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Missing type parameter"})
+		return
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	search := strings.TrimSpace(c.Query("search"))
+
+	resp, err := h.service.GetCatalogEntities(c.Request.Context(), projectID, userID, entityType, page, pageSize, search)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// GetEntityRelations handles retrieving an entity and its relationships.
+func (h *Handler) GetEntityRelations(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	elementID := strings.TrimSpace(c.Param("elementId"))
+	if elementID == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Missing element ID"})
+		return
+	}
+
+	resp, err := h.service.GetEntityRelations(c.Request.Context(), projectID, userID, elementID)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get entity relations"})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 // RegisterRoutes registers graph routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	projects := rg.Group("/projects")
 	projects.Use(authMiddleware)
 	{
+		projects.GET("/:id/graph/catalog/summary", h.GetCatalogSummary)
+		projects.GET("/:id/graph/catalog/entity/:elementId/relations", h.GetEntityRelations)
+		projects.GET("/:id/graph/catalog", h.GetCatalogEntities)
 		projects.GET("/:id/graph/insights/drilldown", h.GetInsightDrilldown)
 		projects.GET("/:id/graph/insights", h.GetProjectInsights)
 		projects.GET("/:id/graph", h.GetProjectGraph)

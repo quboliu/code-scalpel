@@ -1198,3 +1198,355 @@ func asInt(record *neo4j.Record, key string) int {
 		return 0
 	}
 }
+
+func propString(props map[string]any, key string) string {
+	v, ok := props[key]
+	if !ok || v == nil {
+		return ""
+	}
+	return fmt.Sprintf("%v", v)
+}
+
+// --- Catalog queries ---
+
+// CatalogTypeCount stores a label and its entity count.
+type CatalogTypeCount struct {
+	Type  string
+	Count int
+}
+
+// CatalogEntity stores a single entity row for the catalog table.
+type CatalogEntity struct {
+	ElementID     string
+	Name          string
+	QualifiedName string
+	File          string
+	StartLine     int
+	EndLine       int
+	Properties    map[string]any
+}
+
+// CatalogEntityDetail includes the entity type.
+type CatalogEntityDetail struct {
+	ElementID     string
+	Name          string
+	QualifiedName string
+	Type          string
+	File          string
+	StartLine     int
+	EndLine       int
+	Properties    map[string]any
+}
+
+// EntityRelation stores a single relationship row.
+type EntityRelation struct {
+	Direction          string
+	RelationType       string
+	TargetElementID    string
+	TargetName         string
+	TargetQualifiedName string
+	TargetType         string
+	TargetFile         string
+}
+
+// validEntityTypes is the allow-list of entity labels accepted by catalog queries.
+var validEntityTypes = map[string]bool{
+	"Package": true, "File": true, "Class": true, "Struct": true,
+	"Interface": true, "Function": true, "Method": true, "Variable": true,
+	"Constant": true, "Enum": true, "TypeAlias": true, "Field": true,
+	"Parameter": true,
+}
+
+// IsValidEntityType checks whether a type string is a known entity label.
+func IsValidEntityType(t string) bool {
+	return validEntityTypes[t]
+}
+
+// GetCatalogSummary returns per-type entity counts for a project.
+func (c *Client) GetCatalogSummary(ctx context.Context, projectID string) ([]CatalogTypeCount, error) {
+	query := `
+		MATCH (n:Entity)
+		WHERE n.project_id = $projectId
+		WITH [label IN labels(n) WHERE label <> 'Entity'][0] AS type
+		RETURN type, count(*) AS count
+		ORDER BY count DESC, type ASC
+	`
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, query, map[string]any{"projectId": projectID})
+		if err != nil {
+			return nil, err
+		}
+		var counts []CatalogTypeCount
+		for cursor.Next(ctx) {
+			record := cursor.Record()
+			t := asString(record, "type")
+			if t == "" {
+				continue
+			}
+			counts = append(counts, CatalogTypeCount{
+				Type:  t,
+				Count: asInt(record, "count"),
+			})
+		}
+		return counts, cursor.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.([]CatalogTypeCount), nil
+}
+
+// GetCatalogEntities returns a paginated list of entities of a given type.
+func (c *Client) GetCatalogEntities(ctx context.Context, projectID, entityType string, page, pageSize int, search string) ([]CatalogEntity, int, error) {
+	if !IsValidEntityType(entityType) {
+		return nil, 0, fmt.Errorf("unsupported entity type: %s", entityType)
+	}
+
+	// Count query
+	countQuery := fmt.Sprintf(`
+		MATCH (n:%s)
+		WHERE n.project_id = $projectId
+		  AND ($search = '' OR toLower(coalesce(n.name, '')) CONTAINS toLower($search)
+		       OR toLower(coalesce(n.qualified_name, '')) CONTAINS toLower($search))
+		RETURN count(n) AS total
+	`, entityType)
+
+	// Data query
+	dataQuery := fmt.Sprintf(`
+		MATCH (n:%s)
+		WHERE n.project_id = $projectId
+		  AND ($search = '' OR toLower(coalesce(n.name, '')) CONTAINS toLower($search)
+		       OR toLower(coalesce(n.qualified_name, '')) CONTAINS toLower($search))
+		RETURN elementId(n) AS element_id,
+		       coalesce(n.name, '') AS name,
+		       coalesce(n.qualified_name, '') AS qualified_name,
+		       coalesce(toString(n.file), '') AS file,
+		       coalesce(n.start_line, 0) AS start_line,
+		       coalesce(n.end_line, 0) AS end_line,
+		       properties(n) AS properties
+		ORDER BY n.qualified_name ASC, n.name ASC
+		SKIP $skip LIMIT $limit
+	`, entityType)
+
+	skip := (page - 1) * pageSize
+
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		params := map[string]any{
+			"projectId": projectID,
+			"search":    search,
+		}
+
+		// Count
+		countCursor, err := tx.Run(ctx, countQuery, params)
+		if err != nil {
+			return nil, err
+		}
+		countRecord, err := countCursor.Single(ctx)
+		if err != nil {
+			return nil, err
+		}
+		total := asInt(countRecord, "total")
+
+		// Data
+		params["skip"] = skip
+		params["limit"] = pageSize
+		dataCursor, err := tx.Run(ctx, dataQuery, params)
+		if err != nil {
+			return nil, err
+		}
+
+		items := make([]CatalogEntity, 0, pageSize)
+		for dataCursor.Next(ctx) {
+			record := dataCursor.Record()
+			entity := CatalogEntity{
+				ElementID:     asString(record, "element_id"),
+				Name:          asString(record, "name"),
+				QualifiedName: asString(record, "qualified_name"),
+				File:          asString(record, "file"),
+				StartLine:     asInt(record, "start_line"),
+				EndLine:       asInt(record, "end_line"),
+			}
+			if props, ok := record.Get("properties"); ok {
+				if pm, ok := props.(map[string]any); ok {
+					// 过滤掉已提升为字段的属性，只保留额外属性
+					extra := make(map[string]any, len(pm))
+					for k, v := range pm {
+						switch k {
+						case "name", "qualified_name", "file", "start_line", "end_line", "project_id", "id":
+							continue
+						default:
+							extra[k] = v
+						}
+					}
+					if len(extra) > 0 {
+						entity.Properties = extra
+					}
+				}
+			}
+			items = append(items, entity)
+		}
+		if err := dataCursor.Err(); err != nil {
+			return nil, err
+		}
+
+		return &catalogResult{items: items, total: total}, nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	cr := result.(*catalogResult)
+	return cr.items, cr.total, nil
+}
+
+type catalogResult struct {
+	items []CatalogEntity
+	total int
+}
+
+// GetEntityRelations returns an entity and all its relationships.
+func (c *Client) GetEntityRelations(ctx context.Context, projectID, elementID string, limit int) (*CatalogEntityDetail, []EntityRelation, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		// Fetch entity
+		entityQuery := `
+			MATCH (n)
+			WHERE n.project_id = $projectId AND elementId(n) = $elementId
+			RETURN n, elementId(n) AS eid, labels(n) AS labels
+		`
+		entityCursor, err := tx.Run(ctx, entityQuery, map[string]any{
+			"projectId": projectID,
+			"elementId": elementID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		entityRecord, err := entityCursor.Single(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("entity not found: %w", err)
+		}
+
+		nodeVal, _ := entityRecord.Get("n")
+		node, ok := nodeVal.(neo4j.Node)
+		if !ok {
+			return nil, fmt.Errorf("unexpected node type")
+		}
+
+		// Determine type label
+		labelsVal, _ := entityRecord.Get("labels")
+		nodeType := "Entity"
+		if labels, ok := labelsVal.([]any); ok {
+			for _, l := range labels {
+				if s, ok := l.(string); ok && s != "Entity" {
+					nodeType = s
+					break
+				}
+			}
+		}
+
+		props := make(map[string]any, len(node.Props))
+		for k, v := range node.Props {
+			props[k] = v
+		}
+
+		entity := CatalogEntityDetail{
+			ElementID:     asString(entityRecord, "eid"),
+			Name:          propString(node.Props, "name"),
+			QualifiedName: propString(node.Props, "qualified_name"),
+			Type:          nodeType,
+			File:          propString(node.Props, "file"),
+		}
+		if sl, ok := node.Props["start_line"]; ok {
+			if v, ok := sl.(int64); ok {
+				entity.StartLine = int(v)
+			}
+		}
+		if el, ok := node.Props["end_line"]; ok {
+			if v, ok := el.(int64); ok {
+				entity.EndLine = int(v)
+			}
+		}
+		// Extra properties
+		extra := make(map[string]any)
+		for k, v := range node.Props {
+			switch k {
+			case "name", "qualified_name", "file", "start_line", "end_line", "project_id", "id":
+				continue
+			default:
+				extra[k] = v
+			}
+		}
+		if len(extra) > 0 {
+			entity.Properties = extra
+		}
+
+		// Fetch relations
+		relQuery := `
+			MATCH (n)
+			WHERE n.project_id = $projectId AND elementId(n) = $elementId
+			CALL {
+				WITH n
+				MATCH (n)-[r]->(m)
+				WHERE m.project_id = $projectId
+				RETURN 'outgoing' AS direction, type(r) AS relation_type,
+				       elementId(m) AS target_eid,
+				       coalesce(m.name, '') AS target_name,
+				       coalesce(m.qualified_name, '') AS target_qname,
+				       coalesce([label IN labels(m) WHERE label <> 'Entity'][0], 'Entity') AS target_type,
+				       coalesce(toString(m.file), '') AS target_file
+				UNION ALL
+				WITH n
+				MATCH (n)<-[r]-(m)
+				WHERE m.project_id = $projectId
+				RETURN 'incoming' AS direction, type(r) AS relation_type,
+				       elementId(m) AS target_eid,
+				       coalesce(m.name, '') AS target_name,
+				       coalesce(m.qualified_name, '') AS target_qname,
+				       coalesce([label IN labels(m) WHERE label <> 'Entity'][0], 'Entity') AS target_type,
+				       coalesce(toString(m.file), '') AS target_file
+			}
+			RETURN direction, relation_type, target_eid, target_name, target_qname, target_type, target_file
+			ORDER BY direction, relation_type, target_qname
+			LIMIT $limit
+		`
+		relCursor, err := tx.Run(ctx, relQuery, map[string]any{
+			"projectId": projectID,
+			"elementId": elementID,
+			"limit":     limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		var relations []EntityRelation
+		for relCursor.Next(ctx) {
+			rec := relCursor.Record()
+			relations = append(relations, EntityRelation{
+				Direction:          asString(rec, "direction"),
+				RelationType:       asString(rec, "relation_type"),
+				TargetElementID:    asString(rec, "target_eid"),
+				TargetName:         asString(rec, "target_name"),
+				TargetQualifiedName: asString(rec, "target_qname"),
+				TargetType:         asString(rec, "target_type"),
+				TargetFile:         asString(rec, "target_file"),
+			})
+		}
+		if err := relCursor.Err(); err != nil {
+			return nil, err
+		}
+
+		return &entityRelResult{entity: &entity, relations: relations}, nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	er := result.(*entityRelResult)
+	return er.entity, er.relations, nil
+}
+
+type entityRelResult struct {
+	entity    *CatalogEntityDetail
+	relations []EntityRelation
+}

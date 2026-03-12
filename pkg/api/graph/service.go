@@ -26,18 +26,20 @@ var (
 
 // Service handles graph query business logic.
 type Service struct {
-	db               *gorm.DB
-	neo4jClient      *neo4j.Client
-	mu               sync.Mutex
-	graphCache       map[string]graphCacheEntry
-	insightsCache    map[string]insightsCacheEntry
-	drilldownCache   map[string]drilldownCacheEntry
-	lastCacheCleanup time.Time
-	insightsTTL      time.Duration
-	prewarmEnabled   bool
-	prewarmInterval  time.Duration
-	prewarmProjects  int
-	snapshotGroup    singleflight.Group
+	db                   *gorm.DB
+	neo4jClient          *neo4j.Client
+	mu                   sync.Mutex
+	graphCache           map[string]graphCacheEntry
+	insightsCache        map[string]insightsCacheEntry
+	drilldownCache       map[string]drilldownCacheEntry
+	catalogSummaryCache  map[string]catalogSummaryCacheEntry
+	entityRelCache       map[string]entityRelCacheEntry
+	lastCacheCleanup     time.Time
+	insightsTTL          time.Duration
+	prewarmEnabled       bool
+	prewarmInterval      time.Duration
+	prewarmProjects      int
+	snapshotGroup        singleflight.Group
 }
 
 // NewService creates a new graph service.
@@ -55,15 +57,17 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig) 
 		prewarmProjects = 3
 	}
 	return &Service{
-		db:              db,
-		neo4jClient:     neo4jClient,
-		graphCache:      make(map[string]graphCacheEntry),
-		insightsCache:   make(map[string]insightsCacheEntry),
-		drilldownCache:  make(map[string]drilldownCacheEntry),
-		insightsTTL:     ttl,
-		prewarmEnabled:  cfg.InsightsPrewarmEnabled,
-		prewarmInterval: prewarmInterval,
-		prewarmProjects: prewarmProjects,
+		db:                  db,
+		neo4jClient:         neo4jClient,
+		graphCache:          make(map[string]graphCacheEntry),
+		insightsCache:       make(map[string]insightsCacheEntry),
+		drilldownCache:      make(map[string]drilldownCacheEntry),
+		catalogSummaryCache: make(map[string]catalogSummaryCacheEntry),
+		entityRelCache:      make(map[string]entityRelCacheEntry),
+		insightsTTL:         ttl,
+		prewarmEnabled:      cfg.InsightsPrewarmEnabled,
+		prewarmInterval:     prewarmInterval,
+		prewarmProjects:     prewarmProjects,
 	}
 }
 
@@ -332,6 +336,18 @@ func (s *Service) cleanupExpiredLocked(now time.Time) {
 		}
 		delete(s.drilldownCache, key)
 	}
+	for key, entry := range s.catalogSummaryCache {
+		if entry.expiresAt.After(now) {
+			continue
+		}
+		delete(s.catalogSummaryCache, key)
+	}
+	for key, entry := range s.entityRelCache {
+		if entry.expiresAt.After(now) {
+			continue
+		}
+		delete(s.entityRelCache, key)
+	}
 	s.lastCacheCleanup = now
 }
 
@@ -543,6 +559,187 @@ func mapCycles(items []neo4j.CycleItem) []GraphCycleItem {
 		})
 	}
 	return result
+}
+
+// --- Catalog service methods ---
+
+// GetCatalogSummary returns per-type entity counts for a project.
+func (s *Service) GetCatalogSummary(ctx context.Context, projectID, userID uuid.UUID) (*CatalogSummaryResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	version, err := s.buildProjectVersion(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	cacheKey := fmt.Sprintf("catalog_summary:%s:%s", projectID.String(), version)
+
+	if cached, ok := s.getCachedCatalogSummary(cacheKey); ok {
+		return &cached, nil
+	}
+
+	counts, err := s.neo4jClient.GetCatalogSummary(ctx, projectID.String())
+	if err != nil {
+		return nil, err
+	}
+
+	total := 0
+	apiCounts := make([]CatalogTypeCount, 0, len(counts))
+	for _, c := range counts {
+		apiCounts = append(apiCounts, CatalogTypeCount{Type: c.Type, Count: c.Count})
+		total += c.Count
+	}
+	response := CatalogSummaryResponse{Counts: apiCounts, Total: total}
+	s.setCachedCatalogSummary(cacheKey, response)
+	return &response, nil
+}
+
+// GetCatalogEntities returns a paginated list of entities for a given type.
+func (s *Service) GetCatalogEntities(ctx context.Context, projectID, userID uuid.UUID, entityType string, page, pageSize int, search string) (*CatalogEntitiesResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+	if !neo4j.IsValidEntityType(entityType) {
+		return nil, fmt.Errorf("unsupported entity type: %s", entityType)
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+
+	items, total, err := s.neo4jClient.GetCatalogEntities(ctx, projectID.String(), entityType, page, pageSize, search)
+	if err != nil {
+		return nil, err
+	}
+
+	apiItems := make([]CatalogEntity, 0, len(items))
+	for _, item := range items {
+		apiItems = append(apiItems, CatalogEntity{
+			ElementID:     item.ElementID,
+			Name:          item.Name,
+			QualifiedName: item.QualifiedName,
+			File:          item.File,
+			StartLine:     item.StartLine,
+			EndLine:       item.EndLine,
+			Properties:    item.Properties,
+		})
+	}
+
+	return &CatalogEntitiesResponse{
+		Type:     entityType,
+		Items:    apiItems,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
+	}, nil
+}
+
+// GetEntityRelations returns an entity and all its relationships.
+func (s *Service) GetEntityRelations(ctx context.Context, projectID, userID uuid.UUID, elementID string) (*EntityRelationsResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	version, err := s.buildProjectVersion(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	cacheKey := fmt.Sprintf("entity_rel:%s:%s:%s", projectID.String(), version, elementID)
+
+	if cached, ok := s.getCachedEntityRelations(cacheKey); ok {
+		return &cached, nil
+	}
+
+	entity, relations, err := s.neo4jClient.GetEntityRelations(ctx, projectID.String(), elementID, 100)
+	if err != nil {
+		return nil, err
+	}
+
+	apiRelations := make([]EntityRelation, 0, len(relations))
+	for _, r := range relations {
+		apiRelations = append(apiRelations, EntityRelation{
+			Direction:          r.Direction,
+			RelationType:       r.RelationType,
+			TargetElementID:    r.TargetElementID,
+			TargetName:         r.TargetName,
+			TargetQualifiedName: r.TargetQualifiedName,
+			TargetType:         r.TargetType,
+			TargetFile:         r.TargetFile,
+		})
+	}
+
+	response := EntityRelationsResponse{
+		Entity: CatalogEntityDetail{
+			ElementID:     entity.ElementID,
+			Name:          entity.Name,
+			QualifiedName: entity.QualifiedName,
+			Type:          entity.Type,
+			File:          entity.File,
+			StartLine:     entity.StartLine,
+			EndLine:       entity.EndLine,
+			Properties:    entity.Properties,
+		},
+		Relations: apiRelations,
+	}
+	s.setCachedEntityRelations(cacheKey, response)
+	return &response, nil
+}
+
+// --- Catalog cache helpers ---
+
+type catalogSummaryCacheEntry struct {
+	response  CatalogSummaryResponse
+	expiresAt time.Time
+}
+
+type entityRelCacheEntry struct {
+	response  EntityRelationsResponse
+	expiresAt time.Time
+}
+
+func (s *Service) getCachedCatalogSummary(key string) (CatalogSummaryResponse, bool) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.catalogSummaryCache[key]
+	if !ok || !entry.expiresAt.After(now) {
+		return CatalogSummaryResponse{}, false
+	}
+	return entry.response, true
+}
+
+func (s *Service) setCachedCatalogSummary(key string, response CatalogSummaryResponse) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.catalogSummaryCache[key] = catalogSummaryCacheEntry{
+		response:  response,
+		expiresAt: now.Add(s.insightsTTL),
+	}
+}
+
+func (s *Service) getCachedEntityRelations(key string) (EntityRelationsResponse, bool) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.entityRelCache[key]
+	if !ok || !entry.expiresAt.After(now) {
+		return EntityRelationsResponse{}, false
+	}
+	return entry.response, true
+}
+
+func (s *Service) setCachedEntityRelations(key string, response EntityRelationsResponse) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.entityRelCache[key] = entityRelCacheEntry{
+		response:  response,
+		expiresAt: now.Add(graphCacheTTL),
+	}
 }
 
 func mapDrilldownLinks(items []neo4j.DrilldownLink) []GraphDrilldownLink {

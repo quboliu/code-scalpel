@@ -84,6 +84,69 @@ type GraphDrilldownLink struct {
 	Calls         int    `json:"calls"`
 }
 
+// --- Catalog DTOs ---
+
+// CatalogSummaryResponse returns per-type entity counts for a project.
+type CatalogSummaryResponse struct {
+	Counts []CatalogTypeCount `json:"counts"`
+	Total  int                `json:"total"`
+}
+
+// CatalogTypeCount is a single type → count pair.
+type CatalogTypeCount struct {
+	Type  string `json:"type"`
+	Count int    `json:"count"`
+}
+
+// CatalogEntitiesResponse returns a paginated list of entities of a given type.
+type CatalogEntitiesResponse struct {
+	Type     string          `json:"type"`
+	Items    []CatalogEntity `json:"items"`
+	Total    int             `json:"total"`
+	Page     int             `json:"page"`
+	PageSize int             `json:"page_size"`
+}
+
+// CatalogEntity is a single entity row in the catalog table.
+type CatalogEntity struct {
+	ElementID     string         `json:"element_id"`
+	Name          string         `json:"name"`
+	QualifiedName string         `json:"qualified_name"`
+	File          string         `json:"file"`
+	StartLine     int            `json:"start_line"`
+	EndLine       int            `json:"end_line"`
+	Properties    map[string]any `json:"properties,omitempty"`
+}
+
+// EntityRelationsResponse returns an entity and its relationships.
+type EntityRelationsResponse struct {
+	Entity    CatalogEntityDetail `json:"entity"`
+	Relations []EntityRelation    `json:"relations"`
+}
+
+// CatalogEntityDetail includes type information for the entity header.
+type CatalogEntityDetail struct {
+	ElementID     string         `json:"element_id"`
+	Name          string         `json:"name"`
+	QualifiedName string         `json:"qualified_name"`
+	Type          string         `json:"type"`
+	File          string         `json:"file"`
+	StartLine     int            `json:"start_line"`
+	EndLine       int            `json:"end_line"`
+	Properties    map[string]any `json:"properties,omitempty"`
+}
+
+// EntityRelation is a single relationship row.
+type EntityRelation struct {
+	Direction          string `json:"direction"`
+	RelationType       string `json:"relation_type"`
+	TargetElementID    string `json:"target_element_id"`
+	TargetName         string `json:"target_name"`
+	TargetQualifiedName string `json:"target_qualified_name"`
+	TargetType         string `json:"target_type"`
+	TargetFile         string `json:"target_file"`
+}
+
 // ErrorResponse represents an error response.
 type ErrorResponse struct {
 	Error   string `json:"error"`

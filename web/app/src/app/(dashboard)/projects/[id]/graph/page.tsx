@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { ChevronRight, RotateCcw, Search, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
-import styles from './graph.module.css'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+
 
 type KGNode = {
     id: string
@@ -45,14 +47,31 @@ type GraphState = {
     edgesBySource: Map<string, KGEdge[]>
     edgesByTarget: Map<string, KGEdge[]>
     packages: Set<string>
-    packageColorMap: Record<string, string>
 }
 
-const PACKAGE_COLORS = [
-    '#4f46e5', '#0891b2', '#059669', '#d97706', '#dc2626',
-    '#7c3aed', '#db2777', '#2563eb', '#16a34a', '#ea580c',
-    '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444',
-]
+// 节点类型 → 形状 + 颜色映射
+const NODE_TYPE_STYLES: Record<string, { shape: string; color: string; label: string }> = {
+    Package:   { shape: 'diamond', color: '#7c3aed', label: 'Package' },
+    File:      { shape: 'rect',    color: '#64748b', label: 'File' },
+    Class:     { shape: 'rect',    color: '#2563eb', label: 'Class' },
+    Struct:    { shape: 'rect',    color: '#0891b2', label: 'Struct' },
+    Interface: { shape: 'diamond', color: '#8b5cf6', label: 'Interface' },
+    Function:  { shape: 'circle',  color: '#059669', label: 'Function' },
+    Method:    { shape: 'circle',  color: '#16a34a', label: 'Method' },
+    Variable:  { shape: 'circle',  color: '#d97706', label: 'Variable' },
+    Constant:  { shape: 'circle',  color: '#ea580c', label: 'Constant' },
+    Enum:      { shape: 'diamond', color: '#dc2626', label: 'Enum' },
+    TypeAlias: { shape: 'rect',    color: '#6366f1', label: 'TypeAlias' },
+    Field:     { shape: 'circle',  color: '#f59e0b', label: 'Field' },
+    Parameter: { shape: 'circle',  color: '#78716c', label: 'Parameter' },
+}
+
+const DEFAULT_NODE_STYLE = { shape: 'circle', color: '#94a3b8', label: 'Entity' }
+
+const getNodeTypeStyle = (type?: string) => {
+    if (!type) return DEFAULT_NODE_STYLE
+    return NODE_TYPE_STYLES[type] || DEFAULT_NODE_STYLE
+}
 
 const createGraphState = (): GraphState => ({
     allNodes: [],
@@ -63,7 +82,6 @@ const createGraphState = (): GraphState => ({
     edgesBySource: new Map(),
     edgesByTarget: new Map(),
     packages: new Set(),
-    packageColorMap: {},
 })
 
 const extractPackage = (name: string): string => {
@@ -115,14 +133,17 @@ const deriveDisplayLabel = (
         }
         return name
     }
-    if (nodeType === 'Function' || nodeType === 'Method') {
-        return name
-    }
-    if (nodeType === 'Struct' || nodeType === 'Interface') {
-        return name
-    }
-    if (typeof props?.qualified_name === 'string') {
-        const qualified = props.qualified_name
+    if (typeof props?.qualified_name === 'string' && props.qualified_name.trim()) {
+        const qualified = props.qualified_name.trim()
+        const atIndex = qualified.indexOf('@')
+        if (atIndex >= 0) {
+            const afterAt = qualified.slice(atIndex + 1)
+            const lastDot = afterAt.lastIndexOf('.')
+            if (lastDot > 0) {
+                return afterAt.slice(lastDot + 1)
+            }
+            return afterAt
+        }
         const lastDot = qualified.lastIndexOf('.')
         if (lastDot > 0) {
             return qualified.slice(lastDot + 1)
@@ -144,7 +165,7 @@ const shortenLabel = (label: string): string => {
 }
 
 export default function GraphPage() {
-    const { t } = useI18n()
+    const { t, locale } = useI18n()
     const params = useParams()
     const projectId = params.id as string
     const containerRef = useRef<HTMLDivElement>(null)
@@ -248,25 +269,25 @@ export default function GraphPage() {
     const renderVisibleGraph = () => {
         if (!graphRef.current) return
         const state = graphStateRef.current
-        const nodes = [] as any[]
-        const edges = [] as any[]
+        const nodes: any[] = []
+        const edges: any[] = []
 
         state.visibleNodes.forEach((nodeId) => {
             const node = state.nodeMap.get(nodeId)
             if (!node) return
-            const isExpanded = state.expandedNodes.has(nodeId)
-            const color = state.packageColorMap[node.package] || PACKAGE_COLORS[0]
+            const typeStyle = getNodeTypeStyle(node.type)
             nodes.push({
-                id: nodeId,
+                id: node.id,
+                type: typeStyle.shape,
                 data: {
                     label: node.displayLabel,
                     package: node.package,
                     type: node.type,
                 },
                 style: {
-                    fill: color,
-                    stroke: isExpanded ? '#10b981' : '#fff',
-                    lineWidth: isExpanded ? 3 : 2,
+                    fill: typeStyle.color,
+                    size: typeStyle.shape === 'rect' ? [40, 28] : typeStyle.shape === 'diamond' ? 36 : 32,
+                    radius: typeStyle.shape === 'rect' ? 4 : undefined,
                     labelText: shortenLabel(node.displayLabel),
                 },
             })
@@ -321,17 +342,12 @@ export default function GraphPage() {
         })
     }
 
-    const isReachableWithout = (nodeId: string, excludeId: string) => {
+    const isReachableWithout = (targetId: string, excludeNodeId: string): boolean => {
         const state = graphStateRef.current
-        let reachable = false
-        state.expandedNodes.forEach((expandedId) => {
-            if (reachable || expandedId === excludeId) return
-            const outEdges = state.edgesBySource.get(expandedId) || []
-            if (outEdges.some((edge) => edge.target === nodeId)) {
-                reachable = true
-            }
-        })
-        return reachable
+        const inEdges = state.edgesByTarget.get(targetId) || []
+        return inEdges.some(
+            (edge) => edge.source !== excludeNodeId && state.visibleNodes.has(edge.source)
+        )
     }
 
     const collectDescendants = (nodeId: string, result: Set<string>) => {
@@ -443,16 +459,10 @@ export default function GraphPage() {
         state.edgesBySource.clear()
         state.edgesByTarget.clear()
         state.packages.clear()
-        state.packageColorMap = {}
 
-        let colorIndex = 0
         payload.nodes.forEach((node) => {
             state.nodeMap.set(node.id, node)
-            if (!state.packages.has(node.package)) {
-                state.packages.add(node.package)
-                state.packageColorMap[node.package] = PACKAGE_COLORS[colorIndex % PACKAGE_COLORS.length]
-                colorIndex += 1
-            }
+            state.packages.add(node.package)
         })
 
         payload.edges.forEach((edge) => {
@@ -714,468 +724,494 @@ export default function GraphPage() {
                 : t('graph.empty.preparingHint')
 
     return (
-        <div className={styles.page}>
-            <div className={styles.backLink}>
-                <Link
-                    href={`/projects/${projectId}`}
-                    className={styles.backLinkAnchor}
-                >
-                    <ArrowLeft className={styles.backIcon} />
-                    {t('common.backToProject')}
+        <div className="flex flex-1 flex-col">
+            <nav className="mb-4 flex items-center gap-1.5 px-1 text-sm text-muted-foreground">
+                <Link href={`/projects/${projectId}`} className="hover:text-foreground transition-colors">
+                    {project?.name || projectId}
                 </Link>
-            </div>
+                <ChevronRight className="h-3.5 w-3.5" />
+                <span className="text-foreground font-medium">{t('graph.title')}</span>
+            </nav>
 
-            <div className={styles.appContainer}>
-                <header className={styles.header}>
+            <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card" style={{ height: 'calc(100vh - 160px)', minHeight: '680px' }}>
+                <header className="flex items-center justify-between border-b px-5 py-3">
                     <div>
-                        <h1>{t('graph.title')}</h1>
-                        <p className={styles.subtitle}>{project?.name || projectId}</p>
+                        <h1 className="text-lg font-semibold tracking-tight text-foreground">{t('graph.title')}</h1>
+                        <p className="text-xs text-muted-foreground">{project?.name || projectId}</p>
                     </div>
-                    <div className={styles.headerActions}>
-                        <span className={styles.fileName}>{t('graph.dataSource')}</span>
+                    <div className="flex items-center gap-3">
+                        <span className="text-xs text-muted-foreground">{t('graph.dataSource')}</span>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <Badge variant="outline">{stats.totalNodes} {t('graph.totalNodes')}</Badge>
+                            <Badge variant="outline">{stats.totalEdges} {t('graph.totalEdges')}</Badge>
+                            <Badge variant="secondary">{stats.visibleNodes} {t('graph.visibleNodes')}</Badge>
+                        </div>
                     </div>
                 </header>
 
-                <div className={styles.mainContent}>
-                    <aside className={styles.controlPanel}>
-                        <section className={styles.controlSection}>
-                            <h3>{t('graph.nodeSearch')}</h3>
-                            <input
-                                type="text"
-                                placeholder={t('graph.searchPlaceholder')}
-                                className={styles.searchInput}
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                            <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleSearch}>
-                                {t('common.search')}
-                            </button>
-                            {searchResults.length > 0 && (
-                                <div className={styles.searchResults}>
-                                    {searchResults.map((node) => (
-                                        <div
-                                            key={node.id}
-                                            className={styles.searchResultItem}
-                                            onClick={() => {
-                                                graphStateRef.current.visibleNodes.clear()
-                                                graphStateRef.current.expandedNodes.clear()
-                                                showNode(node.id, true)
-                                                setSearchQuery('')
-                                                setSearchResults([])
-                                            }}
-                                        >
-                                            {node.label}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </section>
-
-                        <section className={styles.controlSection}>
-                            <h3>{t('graph.packageFilter')}</h3>
-                            <select
-                                className={styles.selectInput}
-                                value={selectedPackage}
-                                onChange={(e) => setSelectedPackage(e.target.value)}
-                            >
-                                <option value="">{t('graph.allPackages')}</option>
-                                {packageOptions.map((pkg) => (
-                                    <option key={pkg} value={pkg}>
-                                        {pkg}
-                                    </option>
+                <div className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2">
+                    <div className="relative flex-1 max-w-xs">
+                        <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                            type="text"
+                            placeholder={t('graph.searchPlaceholder')}
+                            className="h-8 w-full rounded-md border bg-background pl-8 pr-3 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') handleSearch() }}
+                        />
+                        {searchResults.length > 0 && (
+                            <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border bg-card shadow-lg">
+                                {searchResults.map((node) => (
+                                    <button
+                                        key={node.id}
+                                        type="button"
+                                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-foreground hover:bg-muted transition-colors"
+                                        onClick={() => {
+                                            graphStateRef.current.visibleNodes.clear()
+                                            graphStateRef.current.expandedNodes.clear()
+                                            showNode(node.id, true)
+                                            setSearchQuery('')
+                                            setSearchResults([])
+                                        }}
+                                    >
+                                        <span
+                                            className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm"
+                                            style={{ backgroundColor: getNodeTypeStyle(node.type).color }}
+                                        />
+                                        <span className="truncate flex-1">{node.label}</span>
+                                        <span className="shrink-0 text-[10px] text-muted-foreground">{node.type}</span>
+                                    </button>
                                 ))}
-                            </select>
-                        </section>
-
-                        <section className={styles.controlSection}>
-                            <h3>{t('graph.expansionDepth')}</h3>
-                            <div className={styles.rangeContainer}>
-                                <input
-                                    type="range"
-                                    min={1}
-                                    max={5}
-                                    value={maxDepth}
-                                    className={styles.rangeInput}
-                                    onChange={(e) => setMaxDepth(Number(e.target.value))}
-                                />
-                                <span className={styles.rangeValue}>{maxDepth}</span>
                             </div>
-                        </section>
+                        )}
+                    </div>
 
-                        <section className={styles.controlSection}>
-                            <h3>{t('graph.controls')}</h3>
-                            <ul className={styles.instructions}>
-                                <li>{t('graph.instructions.singleClick')}</li>
-                                <li>{t('graph.instructions.doubleClick')}</li>
-                                <li>{t('graph.instructions.zoom')}</li>
-                                <li>{t('graph.instructions.drag')}</li>
-                            </ul>
-                        </section>
+                    <select
+                        className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                        value={selectedPackage}
+                        onChange={(e) => setSelectedPackage(e.target.value)}
+                    >
+                        <option value="">{t('graph.allPackages')}</option>
+                        {packageOptions.map((pkg) => (
+                            <option key={pkg} value={pkg}>
+                                {pkg}
+                            </option>
+                        ))}
+                    </select>
 
-                        <section className={styles.controlSection}>
-                            <h3>{t('graph.metrics')}</h3>
-                            <div className={styles.stats}>
-                                <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>{t('graph.totalNodes')}</span>
-                                    <span className={styles.statValue}>{stats.totalNodes}</span>
-                                </div>
-                                <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>{t('graph.totalEdges')}</span>
-                                    <span className={styles.statValue}>{stats.totalEdges}</span>
-                                </div>
-                                <div className={styles.statItem}>
-                                    <span className={styles.statLabel}>{t('graph.visibleNodes')}</span>
-                                    <span className={styles.statValue}>{stats.visibleNodes}</span>
-                                </div>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>{t('graph.expansionDepth')}</span>
+                        <input
+                            type="range"
+                            min={1}
+                            max={5}
+                            value={maxDepth}
+                            className="w-20"
+                            onChange={(e) => setMaxDepth(Number(e.target.value))}
+                        />
+                        <span className="w-4 font-medium text-foreground">{maxDepth}</span>
+                    </div>
+
+                    <Button variant="outline" size="sm" onClick={handleReset}>
+                        <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                        {t('graph.resetView')}
+                    </Button>
+                </div>
+
+                <div className="relative flex flex-1 overflow-hidden">
+                    <aside className="w-[280px] shrink-0 overflow-y-auto border-r bg-muted/20 p-3">
+                        <div className="space-y-3">
+                            <div className="rounded-lg border bg-card p-3">
+                                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.controls')}</h3>
+                                <ul className="space-y-1">
+                                    <li className="text-xs text-muted-foreground">{t('graph.instructions.singleClick')}</li>
+                                    <li className="text-xs text-muted-foreground">{t('graph.instructions.doubleClick')}</li>
+                                    <li className="text-xs text-muted-foreground">{t('graph.instructions.zoom')}</li>
+                                    <li className="text-xs text-muted-foreground">{t('graph.instructions.drag')}</li>
+                                </ul>
                             </div>
-                        </section>
 
-                        <section className={styles.controlSection}>
-                            <h3>{t('graph.insights.title')}</h3>
-                            {insightsData ? (
-                                <div className={styles.insightsPanel}>
-                                    <div className={styles.insightsSummaryGrid}>
-                                        <div className={styles.insightStat}>
-                                            <span className={styles.insightStatLabel}>{t('graph.insights.summary.packages')}</span>
-                                            <span className={styles.insightStatValue}>{insightsData.summary.packages}</span>
-                                        </div>
-                                        <div className={styles.insightStat}>
-                                            <span className={styles.insightStatLabel}>{t('graph.insights.summary.functions')}</span>
-                                            <span className={styles.insightStatValue}>{insightsData.summary.functions}</span>
-                                        </div>
-                                        <div className={styles.insightStat}>
-                                            <span className={styles.insightStatLabel}>{t('graph.insights.summary.methods')}</span>
-                                            <span className={styles.insightStatValue}>{insightsData.summary.methods}</span>
-                                        </div>
-                                        <div className={styles.insightStat}>
-                                            <span className={styles.insightStatLabel}>{t('graph.insights.summary.calls')}</span>
-                                            <span className={styles.insightStatValue}>{insightsData.summary.calls}</span>
-                                        </div>
-                                    </div>
-
-                                    <div className={styles.insightGroup}>
-                                        <div className={styles.insightGroupHeader}>
-                                            <span>{t('graph.insights.hotLibraries')}</span>
-                                            <span>{t('graph.insights.score')}</span>
-                                        </div>
-                                        {insightsData.hot_libraries.map((item) => (
-                                            <button
-                                                key={`library-${item.name}`}
-                                                type="button"
-                                                className={styles.insightButton}
-                                                onClick={() => openInsight({ kind: 'library', key: item.name })}
-                                            >
-                                                <div className={styles.insightMain}>
-                                                    <span className={styles.insightName}>{item.name}</span>
-                                                    <span className={styles.insightMeta}>
-                                                        {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })} · {t('graph.insights.refsCompact', { count: item.references })}
-                                                    </span>
-                                                </div>
-                                                <span className={styles.insightScore}>{item.score}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <div className={styles.insightGroup}>
-                                        <div className={styles.insightGroupHeader}>
-                                            <span>{t('graph.insights.hotPackages')}</span>
-                                            <span>{t('graph.insights.score')}</span>
-                                        </div>
-                                        {insightsData.hot_packages.map((item) => (
-                                            <button
-                                                key={`package-${item.name}`}
-                                                type="button"
-                                                className={styles.insightButton}
-                                                onClick={() => {
-                                                    setSelectedPackage(item.qualified_name || item.name)
-                                                    openInsight({ kind: 'package', key: item.qualified_name || item.name })
-                                                }}
-                                            >
-                                                <div className={styles.insightMain}>
-                                                    <span className={styles.insightName}>{item.qualified_name || item.name}</span>
-                                                    <span className={styles.insightMeta}>
-                                                        {t('graph.insights.entitiesCompact', { count: item.entity_count })} · {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })}
-                                                    </span>
-                                                </div>
-                                                <span className={styles.insightScore}>{item.score}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <div className={styles.insightGroup}>
-                                        <div className={styles.insightGroupHeader}>
-                                            <span>{t('graph.insights.hotFiles')}</span>
-                                            <span>{t('graph.insights.score')}</span>
-                                        </div>
-                                        {insightsData.hot_files.map((item) => (
-                                            <button
-                                                key={`file-${item.name}`}
-                                                type="button"
-                                                className={styles.insightButton}
-                                                onClick={() => openInsight({ kind: 'file', key: item.file || item.name })}
-                                            >
-                                                <div className={styles.insightMain}>
-                                                    <span className={styles.insightName}>{item.file || item.name}</span>
-                                                    <span className={styles.insightMeta}>
-                                                        {t('graph.insights.entitiesCompact', { count: item.entity_count })} · {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })}
-                                                    </span>
-                                                </div>
-                                                <span className={styles.insightScore}>{item.score}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <div className={styles.insightGroup}>
-                                        <div className={styles.insightGroupHeader}>
-                                            <span>{t('graph.insights.hotFunctions')}</span>
-                                            <span>{t('graph.insights.score')}</span>
-                                        </div>
-                                        {insightsData.hot_functions.map((item) => (
-                                            <button
-                                                key={`function-${item.id || item.qualified_name || item.name}`}
-                                                type="button"
-                                                className={styles.insightButton}
-                                                onClick={() => {
-                                                    openInsight({ kind: 'function', id: item.id })
-                                                    if (item.id) {
-                                                        graphStateRef.current.visibleNodes.clear()
-                                                        graphStateRef.current.expandedNodes.clear()
-                                                        showNode(item.id, true)
-                                                    }
-                                                }}
-                                            >
-                                                <div className={styles.insightMain}>
-                                                    <span className={styles.insightName}>{item.qualified_name || item.name}</span>
-                                                    <span className={styles.insightMeta}>
-                                                        {t('graph.insights.incomingCallsCompact', { count: item.incoming_calls })} · {t('graph.insights.outgoingCallsCompact', { count: item.outgoing_calls })}
-                                                    </span>
-                                                </div>
-                                                <span className={styles.insightScore}>{item.score}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <div className={styles.insightGroup}>
-                                        <div className={styles.insightGroupHeader}>
-                                            <span>{t('graph.insights.entryFunctions')}</span>
-                                            <span>{t('graph.insights.score')}</span>
-                                        </div>
-                                        {insightsData.entry_functions.map((item) => (
-                                            <button
-                                                key={`entry-${item.id || item.qualified_name || item.name}`}
-                                                type="button"
-                                                className={styles.insightButton}
-                                                onClick={() => {
-                                                    openInsight({ kind: 'function', id: item.id })
-                                                    if (item.id) {
-                                                        graphStateRef.current.visibleNodes.clear()
-                                                        graphStateRef.current.expandedNodes.clear()
-                                                        showNode(item.id, true)
-                                                    }
-                                                }}
-                                            >
-                                                <div className={styles.insightMain}>
-                                                    <span className={styles.insightName}>{item.qualified_name || item.name}</span>
-                                                    <span className={styles.insightMeta}>
-                                                        {t('graph.insights.incomingCallsCompact', { count: item.incoming_calls })} · {t('graph.insights.outgoingCallsCompact', { count: item.outgoing_calls })}
-                                                    </span>
-                                                </div>
-                                                <span className={styles.insightScore}>{item.score}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <div className={styles.insightGroup}>
-                                        <div className={styles.insightGroupHeader}>
-                                            <span>{t('graph.insights.crossPackageCalls')}</span>
-                                            <span>{t('graph.insights.score')}</span>
-                                        </div>
-                                        {insightsData.cross_package_calls.map((item) => (
-                                            <button
-                                                key={`cross-${item.source}-${item.target}`}
-                                                type="button"
-                                                className={styles.insightButton}
-                                                onClick={() => openInsight({ kind: 'cross_package', key: item.source, target: item.target })}
-                                            >
-                                                <div className={styles.insightMain}>
-                                                    <span className={styles.insightName}>
-                                                        {item.source} {'->'} {item.target}
-                                                    </span>
-                                                    <span className={styles.insightMeta}>
-                                                        {t('graph.insights.callsCompact', { count: item.calls })}
-                                                    </span>
-                                                </div>
-                                                <span className={styles.insightScore}>{item.score}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <div className={styles.insightGroup}>
-                                        <div className={styles.insightGroupHeader}>
-                                            <span>{t('graph.insights.cyclicPackages')}</span>
-                                            <span>{t('graph.insights.score')}</span>
-                                        </div>
-                                        {insightsData.cyclic_packages.map((item) => (
-                                            <button
-                                                key={`cycle-${item.left}-${item.right}`}
-                                                type="button"
-                                                className={styles.insightButton}
-                                                onClick={() => openInsight({ kind: 'cycle', key: item.left, target: item.right })}
-                                            >
-                                                <div className={styles.insightMain}>
-                                                    <span className={styles.insightName}>
-                                                        {item.left} {'<->'} {item.right}
-                                                    </span>
-                                                    <span className={styles.insightMeta}>
-                                                        {t('graph.insights.cycleCompact', { left: item.calls_left, right: item.calls_right })}
-                                                    </span>
-                                                </div>
-                                                <span className={styles.insightScore}>{item.score}</span>
-                                            </button>
-                                        ))}
-                                    </div>
+                            <div className="rounded-lg border bg-card p-3">
+                                <div className="flex items-center justify-between mb-2">
+                                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.title')}</h3>
+                                    <Link href={`/projects/${projectId}/graph/catalog`} className="text-[11px] text-primary hover:underline">{locale === 'zh' ? '查看完整目录' : 'Full Catalog'}</Link>
                                 </div>
-                            ) : (
-                                <div className={styles.insightsLoading}>{t('graph.insights.loading')}</div>
-                            )}
-                        </section>
+                                {insightsData ? (
+                                    <div className="space-y-3">
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <div className="rounded-md border bg-muted/30 p-2">
+                                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.summary.packages')}</span>
+                                                <span className="block mt-1 text-lg font-bold text-foreground">{insightsData.summary.packages}</span>
+                                            </div>
+                                            <div className="rounded-md border bg-muted/30 p-2">
+                                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.summary.functions')}</span>
+                                                <span className="block mt-1 text-lg font-bold text-foreground">{insightsData.summary.functions}</span>
+                                            </div>
+                                            <div className="rounded-md border bg-muted/30 p-2">
+                                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.summary.methods')}</span>
+                                                <span className="block mt-1 text-lg font-bold text-foreground">{insightsData.summary.methods}</span>
+                                            </div>
+                                            <div className="rounded-md border bg-muted/30 p-2">
+                                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.summary.calls')}</span>
+                                                <span className="block mt-1 text-lg font-bold text-foreground">{insightsData.summary.calls}</span>
+                                            </div>
+                                        </div>
 
-                        <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={handleReset}>
-                            {t('graph.resetView')}
-                        </button>
+                                        <div className="border-t pt-2">
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.hotLibraries')}</span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.score')}</span>
+                                            </div>
+                                            {insightsData.hot_libraries.map((item) => (
+                                                <button
+                                                    key={`library-${item.name}`}
+                                                    type="button"
+                                                    className="mb-1.5 flex w-full items-start justify-between gap-2 rounded-md border bg-background p-2 text-left transition-colors hover:bg-muted"
+                                                    onClick={() => openInsight({ kind: 'library', key: item.name })}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="block text-xs font-medium text-foreground break-words">{item.name}</span>
+                                                        <span className="block mt-0.5 text-[11px] text-muted-foreground">
+                                                            {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })} · {t('graph.insights.refsCompact', { count: item.references })}
+                                                        </span>
+                                                    </div>
+                                                    <Badge variant="secondary" className="shrink-0 text-[10px]">{item.score}</Badge>
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        <div className="border-t pt-2">
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.hotPackages')}</span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.score')}</span>
+                                            </div>
+                                            {insightsData.hot_packages.map((item) => (
+                                                <button
+                                                    key={`package-${item.name}`}
+                                                    type="button"
+                                                    className="mb-1.5 flex w-full items-start justify-between gap-2 rounded-md border bg-background p-2 text-left transition-colors hover:bg-muted"
+                                                    onClick={() => {
+                                                        setSelectedPackage(item.qualified_name || item.name)
+                                                        openInsight({ kind: 'package', key: item.qualified_name || item.name })
+                                                    }}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="block text-xs font-medium text-foreground break-words">{item.qualified_name || item.name}</span>
+                                                        <span className="block mt-0.5 text-[11px] text-muted-foreground">
+                                                            {t('graph.insights.entitiesCompact', { count: item.entity_count })} · {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })}
+                                                        </span>
+                                                    </div>
+                                                    <Badge variant="secondary" className="shrink-0 text-[10px]">{item.score}</Badge>
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        <div className="border-t pt-2">
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.hotFiles')}</span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.score')}</span>
+                                            </div>
+                                            {insightsData.hot_files.map((item) => (
+                                                <button
+                                                    key={`file-${item.name}`}
+                                                    type="button"
+                                                    className="mb-1.5 flex w-full items-start justify-between gap-2 rounded-md border bg-background p-2 text-left transition-colors hover:bg-muted"
+                                                    onClick={() => openInsight({ kind: 'file', key: item.file || item.name })}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="block text-xs font-medium text-foreground break-words">{item.file || item.name}</span>
+                                                        <span className="block mt-0.5 text-[11px] text-muted-foreground">
+                                                            {t('graph.insights.entitiesCompact', { count: item.entity_count })} · {t('graph.insights.callsCompact', { count: item.incoming_calls + item.outgoing_calls })}
+                                                        </span>
+                                                    </div>
+                                                    <Badge variant="secondary" className="shrink-0 text-[10px]">{item.score}</Badge>
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        <div className="border-t pt-2">
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.hotFunctions')}</span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.score')}</span>
+                                            </div>
+                                            {insightsData.hot_functions.map((item) => (
+                                                <button
+                                                    key={`function-${item.id || item.qualified_name || item.name}`}
+                                                    type="button"
+                                                    className="mb-1.5 flex w-full items-start justify-between gap-2 rounded-md border bg-background p-2 text-left transition-colors hover:bg-muted"
+                                                    onClick={() => {
+                                                        openInsight({ kind: 'function', id: item.id })
+                                                        if (item.id) {
+                                                            graphStateRef.current.visibleNodes.clear()
+                                                            graphStateRef.current.expandedNodes.clear()
+                                                            showNode(item.id, true)
+                                                        }
+                                                    }}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="block text-xs font-medium text-foreground break-words">{item.qualified_name || item.name}</span>
+                                                        <span className="block mt-0.5 text-[11px] text-muted-foreground">
+                                                            {t('graph.insights.incomingCallsCompact', { count: item.incoming_calls })} · {t('graph.insights.outgoingCallsCompact', { count: item.outgoing_calls })}
+                                                        </span>
+                                                    </div>
+                                                    <Badge variant="secondary" className="shrink-0 text-[10px]">{item.score}</Badge>
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        <div className="border-t pt-2">
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.entryFunctions')}</span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.score')}</span>
+                                            </div>
+                                            {insightsData.entry_functions.map((item) => (
+                                                <button
+                                                    key={`entry-${item.id || item.qualified_name || item.name}`}
+                                                    type="button"
+                                                    className="mb-1.5 flex w-full items-start justify-between gap-2 rounded-md border bg-background p-2 text-left transition-colors hover:bg-muted"
+                                                    onClick={() => {
+                                                        openInsight({ kind: 'function', id: item.id })
+                                                        if (item.id) {
+                                                            graphStateRef.current.visibleNodes.clear()
+                                                            graphStateRef.current.expandedNodes.clear()
+                                                            showNode(item.id, true)
+                                                        }
+                                                    }}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="block text-xs font-medium text-foreground break-words">{item.qualified_name || item.name}</span>
+                                                        <span className="block mt-0.5 text-[11px] text-muted-foreground">
+                                                            {t('graph.insights.incomingCallsCompact', { count: item.incoming_calls })} · {t('graph.insights.outgoingCallsCompact', { count: item.outgoing_calls })}
+                                                        </span>
+                                                    </div>
+                                                    <Badge variant="secondary" className="shrink-0 text-[10px]">{item.score}</Badge>
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        <div className="border-t pt-2">
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.crossPackageCalls')}</span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.score')}</span>
+                                            </div>
+                                            {insightsData.cross_package_calls.map((item) => (
+                                                <button
+                                                    key={`cross-${item.source}-${item.target}`}
+                                                    type="button"
+                                                    className="mb-1.5 flex w-full items-start justify-between gap-2 rounded-md border bg-background p-2 text-left transition-colors hover:bg-muted"
+                                                    onClick={() => openInsight({ kind: 'cross_package', key: item.source, target: item.target })}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="block text-xs font-medium text-foreground break-words">
+                                                            {item.source} {'->'} {item.target}
+                                                        </span>
+                                                        <span className="block mt-0.5 text-[11px] text-muted-foreground">
+                                                            {t('graph.insights.callsCompact', { count: item.calls })}
+                                                        </span>
+                                                    </div>
+                                                    <Badge variant="secondary" className="shrink-0 text-[10px]">{item.score}</Badge>
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        <div className="border-t pt-2">
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.cyclicPackages')}</span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.score')}</span>
+                                            </div>
+                                            {insightsData.cyclic_packages.map((item) => (
+                                                <button
+                                                    key={`cycle-${item.left}-${item.right}`}
+                                                    type="button"
+                                                    className="mb-1.5 flex w-full items-start justify-between gap-2 rounded-md border bg-background p-2 text-left transition-colors hover:bg-muted"
+                                                    onClick={() => openInsight({ kind: 'cycle', key: item.left, target: item.right })}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="block text-xs font-medium text-foreground break-words">
+                                                            {item.left} {'<->'} {item.right}
+                                                        </span>
+                                                        <span className="block mt-0.5 text-[11px] text-muted-foreground">
+                                                            {t('graph.insights.cycleCompact', { left: item.calls_left, right: item.calls_right })}
+                                                        </span>
+                                                    </div>
+                                                    <Badge variant="secondary" className="shrink-0 text-[10px]">{item.score}</Badge>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <p className="text-xs text-muted-foreground">{t('graph.insights.loading')}</p>
+                                )}
+                            </div>
+                        </div>
                     </aside>
 
-                    <main className={styles.graphContainer}>
-                        <div ref={containerRef} className={styles.graphCanvas} />
+                    <main className="graph-container relative flex-1 overflow-hidden bg-background">
+                        <div ref={containerRef} className="h-full w-full" />
+                        {graphReady && (
+                            <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card/90 px-3 py-2 shadow-sm backdrop-blur-sm">
+                                {Object.entries(NODE_TYPE_STYLES).map(([key, style]) => (
+                                    <div key={key} className="flex items-center gap-1.5">
+                                        <span
+                                            className={`inline-block h-2.5 w-2.5 shrink-0 ${style.shape === 'rect' ? 'rounded-sm' : style.shape === 'diamond' ? 'rotate-45 rounded-[1px]' : 'rounded-full'}`}
+                                            style={{ backgroundColor: style.color }}
+                                        />
+                                        <span className="text-[10px] text-muted-foreground">{style.label}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                         {!graphReady && (
-                            <div className={styles.emptyState}>
-                                <div className={styles.emptyIcon}>◌</div>
-                                <h2>{emptyTitle}</h2>
-                                <p>{emptyHint}</p>
-                                {!isLoading && !error && graphData?.nodes.length === 0 && (
-                                    <p className={styles.hint}>{t('graph.empty.generateHint')}</p>
-                                )}
+                            <div className="absolute inset-0 flex items-center justify-center">
+                                <div className="text-center">
+                                    <div className="text-4xl text-muted-foreground/40">&#9676;</div>
+                                    <h2 className="mt-2 text-lg font-semibold text-foreground">{emptyTitle}</h2>
+                                    <p className="mt-1 text-sm text-muted-foreground">{emptyHint}</p>
+                                    {!isLoading && !error && graphData?.nodes.length === 0 && (
+                                        <p className="mt-2 text-xs text-muted-foreground">{t('graph.empty.generateHint')}</p>
+                                    )}
+                                </div>
                             </div>
                         )}
                     </main>
 
-                    <aside className={`${styles.nodeDetail} ${detail || activeInsight ? '' : styles.hidden}`}>
-                        <button className={styles.closeBtn} onClick={hideNodeDetail}>
-                            ✕
-                        </button>
-                        {activeInsight ? (
-                            <div>
-                                <h3>{drilldownData?.title || t('graph.insights.drilldownLoading')}</h3>
-                                {drilldownData?.subtitle && (
-                                    <p className={styles.drilldownSubtitle}>{drilldownData.subtitle}</p>
-                                )}
-                                {drilldownLoading && (
-                                    <p className={styles.drilldownHint}>{t('graph.insights.drilldownLoading')}</p>
-                                )}
-                                {drilldownData && (
+                    {(detail || activeInsight) && (
+                        <aside className="w-[320px] shrink-0 overflow-y-auto border-l bg-card p-4">
+                            <div className="relative">
+                                <button
+                                    type="button"
+                                    className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full border bg-background text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground hover:border-destructive"
+                                    onClick={hideNodeDetail}
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                                {activeInsight ? (
                                     <div>
-                                        <div className={styles.connectionsList}>
-                                            <h4>{t('graph.insights.outgoingView')}</h4>
-                                            {drilldownData.outgoing.map((item) => (
-                                                <div
-                                                    key={`out-${item.id || item.qualified_name || item.name}`}
-                                                    className={styles.connectionItem}
-                                                    onClick={() => {
-                                                        if (item.id) {
-                                                            showNode(item.id, true)
-                                                            showNodeDetail(item.id)
-                                                        }
-                                                    }}
-                                                >
-                                                    <span className={styles.connectionArrow}>→</span>
-                                                    <span className={styles.connectionText}>{item.qualified_name || item.name}</span>
-                                                    <span className={styles.connectionCount}>{item.calls}</span>
+                                        <h3 className="pr-8 text-sm font-semibold text-foreground break-all">{drilldownData?.title || t('graph.insights.drilldownLoading')}</h3>
+                                        {drilldownData?.subtitle && (
+                                            <p className="mt-1 text-xs text-muted-foreground">{drilldownData.subtitle}</p>
+                                        )}
+                                        {drilldownLoading && (
+                                            <p className="mt-2 text-xs text-muted-foreground">{t('graph.insights.drilldownLoading')}</p>
+                                        )}
+                                        {drilldownData && (
+                                            <div className="mt-3 space-y-3">
+                                                <div>
+                                                    <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.outgoingView')}</h4>
+                                                    {drilldownData.outgoing.map((item) => (
+                                                        <button
+                                                            key={`out-${item.id || item.qualified_name || item.name}`}
+                                                            type="button"
+                                                            className="mb-1 flex w-full items-center gap-2 rounded-md border bg-background p-2 text-left text-xs transition-colors hover:bg-muted"
+                                                            onClick={() => {
+                                                                if (item.id) {
+                                                                    showNode(item.id, true)
+                                                                    showNodeDetail(item.id)
+                                                                }
+                                                            }}
+                                                        >
+                                                            <span className="text-primary font-medium shrink-0">-&gt;</span>
+                                                            <span className="flex-1 min-w-0 truncate text-foreground">{item.qualified_name || item.name}</span>
+                                                            <Badge variant="secondary" className="shrink-0 text-[10px]">{item.calls}</Badge>
+                                                        </button>
+                                                    ))}
                                                 </div>
-                                            ))}
+
+                                                <div>
+                                                    <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.incomingView')}</h4>
+                                                    {drilldownData.incoming.map((item) => (
+                                                        <button
+                                                            key={`in-${item.id || item.qualified_name || item.name}`}
+                                                            type="button"
+                                                            className="mb-1 flex w-full items-center gap-2 rounded-md border bg-background p-2 text-left text-xs transition-colors hover:bg-muted"
+                                                            onClick={() => {
+                                                                if (item.id) {
+                                                                    showNode(item.id, true)
+                                                                    showNodeDetail(item.id)
+                                                                }
+                                                            }}
+                                                        >
+                                                            <span className="text-primary font-medium shrink-0">&lt;-</span>
+                                                            <span className="flex-1 min-w-0 truncate text-foreground">{item.qualified_name || item.name}</span>
+                                                            <Badge variant="secondary" className="shrink-0 text-[10px]">{item.calls}</Badge>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : detail ? (
+                                    <div>
+                                        <h3 className="pr-8 text-sm font-semibold text-foreground break-all">{detail.node.displayLabel || t('graph.detail.defaultTitle')}</h3>
+                                        {detail.node.label !== detail.node.displayLabel && (
+                                            <div className="mt-2 flex gap-2 border-b py-2 text-xs">
+                                                <span className="w-16 shrink-0 text-muted-foreground font-medium">{t('graph.detail.fullName')}</span>
+                                                <span className="flex-1 text-foreground break-all">{detail.node.label}</span>
+                                            </div>
+                                        )}
+                                        <div className="flex gap-2 border-b py-2 text-xs">
+                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{t('graph.detail.package')}</span>
+                                            <span className="flex-1 text-foreground break-all">{detail.node.package}</span>
+                                        </div>
+                                        <div className="flex gap-2 border-b py-2 text-xs">
+                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{t('graph.detail.type')}</span>
+                                            <span className="flex-1">
+                                                <span
+                                                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+                                                    style={{ backgroundColor: getNodeTypeStyle(detail.node.type).color }}
+                                                >
+                                                    {detail.node.type || t('common.unknown')}
+                                                </span>
+                                            </span>
+                                        </div>
+                                        <div className="flex gap-2 border-b py-2 text-xs">
+                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{t('graph.detail.calls')}</span>
+                                            <span className="flex-1 text-foreground">{detail.outEdges.length}</span>
+                                        </div>
+                                        <div className="flex gap-2 border-b py-2 text-xs">
+                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{t('graph.detail.calledBy')}</span>
+                                            <span className="flex-1 text-foreground">{detail.inEdges.length}</span>
                                         </div>
 
-                                        <div className={styles.connectionsList}>
-                                            <h4>{t('graph.insights.incomingView')}</h4>
-                                            {drilldownData.incoming.map((item) => (
-                                                <div
-                                                    key={`in-${item.id || item.qualified_name || item.name}`}
-                                                    className={styles.connectionItem}
-                                                    onClick={() => {
-                                                        if (item.id) {
-                                                            showNode(item.id, true)
-                                                            showNodeDetail(item.id)
-                                                        }
-                                                    }}
-                                                >
-                                                    <span className={styles.connectionArrow}>←</span>
-                                                    <span className={styles.connectionText}>{item.qualified_name || item.name}</span>
-                                                    <span className={styles.connectionCount}>{item.calls}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        ) : detail ? (
-                            <div>
-                                <h3>{detail.node.displayLabel || t('graph.detail.defaultTitle')}</h3>
-                                {detail.node.label !== detail.node.displayLabel && (
-                                    <div className={styles.detailRow}>
-                                        <span className={styles.detailLabel}>{t('graph.detail.fullName')}</span>
-                                        <span className={styles.detailValue}>{detail.node.label}</span>
-                                    </div>
-                                )}
-                                <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>{t('graph.detail.package')}</span>
-                                    <span className={styles.detailValue}>{detail.node.package}</span>
-                                </div>
-                                <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>{t('graph.detail.type')}</span>
-                                    <span className={styles.detailValue}>{detail.node.type || t('common.unknown')}</span>
-                                </div>
-                                <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>{t('graph.detail.calls')}</span>
-                                    <span className={styles.detailValue}>{detail.outEdges.length}</span>
-                                </div>
-                                <div className={styles.detailRow}>
-                                    <span className={styles.detailLabel}>{t('graph.detail.calledBy')}</span>
-                                    <span className={styles.detailValue}>{detail.inEdges.length}</span>
-                                </div>
-
-                                {detail.outEdges.length > 0 && (
-                                    <div className={styles.connectionsList}>
-                                        <h4>{t('graph.detail.outgoing', { count: detail.outEdges.length })}</h4>
-                                        {detail.outEdges.slice(0, 10).map((edge) => (
-                                            <div
-                                                key={`${edge.source}-${edge.target}`}
-                                                className={styles.connectionItem}
-                                                onClick={() => showNode(edge.target, true)}
-                                            >
-                                                <span className={styles.connectionArrow}>→</span>
-                                                {shortenLabel(getNodeLabel(edge.target))}
+                                        {detail.outEdges.length > 0 && (
+                                            <div className="mt-3">
+                                                <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.detail.outgoing', { count: detail.outEdges.length })}</h4>
+                                                {detail.outEdges.slice(0, 10).map((edge) => (
+                                                    <button
+                                                        key={`${edge.source}-${edge.target}`}
+                                                        type="button"
+                                                        className="mb-1 flex w-full items-center gap-2 rounded-md border bg-background p-2 text-left text-xs transition-colors hover:bg-muted"
+                                                        onClick={() => showNode(edge.target, true)}
+                                                    >
+                                                        <span className="text-primary font-medium shrink-0">-&gt;</span>
+                                                        <span className="flex-1 min-w-0 truncate text-foreground">{shortenLabel(getNodeLabel(edge.target))}</span>
+                                                    </button>
+                                                ))}
                                             </div>
-                                        ))}
-                                    </div>
-                                )}
+                                        )}
 
-                                {detail.inEdges.length > 0 && (
-                                    <div className={styles.connectionsList}>
-                                        <h4>{t('graph.detail.incoming', { count: detail.inEdges.length })}</h4>
-                                        {detail.inEdges.slice(0, 10).map((edge) => (
-                                            <div
-                                                key={`${edge.source}-${edge.target}`}
-                                                className={styles.connectionItem}
-                                                onClick={() => showNode(edge.source, true)}
-                                            >
-                                                <span className={styles.connectionArrow}>←</span>
-                                                {shortenLabel(getNodeLabel(edge.source))}
+                                        {detail.inEdges.length > 0 && (
+                                            <div className="mt-3">
+                                                <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.detail.incoming', { count: detail.inEdges.length })}</h4>
+                                                {detail.inEdges.slice(0, 10).map((edge) => (
+                                                    <button
+                                                        key={`${edge.source}-${edge.target}`}
+                                                        type="button"
+                                                        className="mb-1 flex w-full items-center gap-2 rounded-md border bg-background p-2 text-left text-xs transition-colors hover:bg-muted"
+                                                        onClick={() => showNode(edge.source, true)}
+                                                    >
+                                                        <span className="text-primary font-medium shrink-0">&lt;-</span>
+                                                        <span className="flex-1 min-w-0 truncate text-foreground">{shortenLabel(getNodeLabel(edge.source))}</span>
+                                                    </button>
+                                                ))}
                                             </div>
-                                        ))}
+                                        )}
                                     </div>
-                                )}
+                                ) : null}
                             </div>
-                        ) : null}
-                    </aside>
+                        </aside>
+                    )}
                 </div>
             </div>
         </div>
