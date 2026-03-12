@@ -165,6 +165,62 @@ export interface GraphInsightDrilldown {
     incoming: GraphDrilldownLink[];
 }
 
+// --- Catalog types ---
+
+export interface CatalogTypeCount {
+    type: string;
+    count: number;
+}
+
+export interface CatalogSummary {
+    counts: CatalogTypeCount[];
+    total: number;
+}
+
+export interface CatalogEntity {
+    element_id: string;
+    name: string;
+    qualified_name: string;
+    file: string;
+    start_line: number;
+    end_line: number;
+    properties?: Record<string, unknown>;
+}
+
+export interface CatalogEntitiesResponse {
+    type: string;
+    items: CatalogEntity[];
+    total: number;
+    page: number;
+    page_size: number;
+}
+
+export interface CatalogEntityDetail {
+    element_id: string;
+    name: string;
+    qualified_name: string;
+    type: string;
+    file: string;
+    start_line: number;
+    end_line: number;
+    properties?: Record<string, unknown>;
+}
+
+export interface EntityRelation {
+    direction: string;
+    relation_type: string;
+    target_element_id: string;
+    target_name: string;
+    target_qualified_name: string;
+    target_type: string;
+    target_file: string;
+}
+
+export interface EntityRelationsResponse {
+    entity: CatalogEntityDetail;
+    relations: EntityRelation[];
+}
+
 export interface FileNode {
     name: string;
     path: string;
@@ -447,7 +503,7 @@ export interface ObservabilityServiceStatus {
     name: string;
     status: 'up' | 'down' | 'degraded' | 'unknown';
     detail?: string;
-    url?: string;
+    port?: number;
 }
 
 export interface ObservabilityMetric {
@@ -506,7 +562,8 @@ export interface ObservabilityCount {
 
 export interface ObservabilityLink {
     label: string;
-    url: string;
+    port: number;
+    path?: string;
     description: string;
 }
 
@@ -708,6 +765,18 @@ export const api = {
             if (params.target) search.set('target', params.target);
             return fetchApi<GraphInsightDrilldown>(`/projects/${projectId}/graph/insights/drilldown?${search.toString()}`);
         },
+        catalogSummary: (projectId: string) =>
+            fetchApi<CatalogSummary>(`/projects/${projectId}/graph/catalog/summary`),
+        catalogEntities: (projectId: string, params: { type: string; page?: number; page_size?: number; search?: string }) => {
+            const search = new URLSearchParams();
+            search.set('type', params.type);
+            if (params.page) search.set('page', String(params.page));
+            if (params.page_size) search.set('page_size', String(params.page_size));
+            if (params.search) search.set('search', params.search);
+            return fetchApi<CatalogEntitiesResponse>(`/projects/${projectId}/graph/catalog?${search.toString()}`);
+        },
+        entityRelations: (projectId: string, elementId: string) =>
+            fetchApi<EntityRelationsResponse>(`/projects/${projectId}/graph/catalog/entity/${encodeURIComponent(elementId)}/relations`),
     },
 
     files: {
