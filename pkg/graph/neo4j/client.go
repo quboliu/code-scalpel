@@ -1713,21 +1713,35 @@ type FileGraphResult struct {
 // External entities (one-hop neighbors in other files) are limited to maxExternal.
 func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, maxExternal int) (*FileGraphResult, error) {
 	if maxExternal <= 0 {
-		maxExternal = 50
+		maxExternal = 200
 	}
+
+	// Normalize the file path for matching: support both exact and suffix match.
+	// File tree uses relative paths (e.g. "src/cmd/main.go"),
+	// but Neo4j may store absolute paths (e.g. "/root/sdk/gotip/src/cmd/main.go").
+	// We use ENDS WITH '/' + relativePath to handle this.
+	filePathSuffix := "/" + strings.TrimLeft(filePath, "/")
 
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		params := map[string]any{
-			"projectId":   projectID,
-			"filePath":    filePath,
-			"maxExternal": maxExternal,
+			"projectId":      projectID,
+			"filePath":       filePath,
+			"filePathSuffix": filePathSuffix,
+			"maxExternal":    maxExternal,
 		}
+
+		// fileMatch: matches both exact path and suffix.
+		// The normalized file expression strips ":line:col" suffixes.
+		const fileMatchExpr = `(
+			(CASE WHEN toString(n.file) CONTAINS ':' THEN split(toString(n.file), ':')[0] ELSE toString(n.file) END) = $filePath
+			OR (CASE WHEN toString(n.file) CONTAINS ':' THEN split(toString(n.file), ':')[0] ELSE toString(n.file) END) ENDS WITH $filePathSuffix
+		)`
 
 		// Step 1: Get all internal nodes (entities in the target file)
 		internalQuery := `
 			MATCH (n:Entity)
 			WHERE n.project_id = $projectId
-			  AND (CASE WHEN toString(n.file) CONTAINS ':' THEN split(toString(n.file), ':')[0] ELSE toString(n.file) END) = $filePath
+			  AND ` + fileMatchExpr + `
 			RETURN elementId(n) AS eid,
 			       coalesce(n.name, '') AS name,
 			       coalesce(n.qualified_name, '') AS qualified_name,
@@ -1771,13 +1785,25 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			internalIDs[id] = true
 		}
 
+		// fileMatchA / fileMatchB: match for variables named a and b
+		fileMatchA := `(
+			(CASE WHEN toString(a.file) CONTAINS ':' THEN split(toString(a.file), ':')[0] ELSE toString(a.file) END) = $filePath
+			OR (CASE WHEN toString(a.file) CONTAINS ':' THEN split(toString(a.file), ':')[0] ELSE toString(a.file) END) ENDS WITH $filePathSuffix
+		)`
+		fileMatchB := `(
+			(CASE WHEN toString(b.file) CONTAINS ':' THEN split(toString(b.file), ':')[0] ELSE toString(b.file) END) = $filePath
+			OR (CASE WHEN toString(b.file) CONTAINS ':' THEN split(toString(b.file), ':')[0] ELSE toString(b.file) END) ENDS WITH $filePathSuffix
+		)`
+		fileNotMatchB := `NOT ` + fileMatchB
+		fileNotMatchA := `NOT ` + fileMatchA
+
 		// Step 2: Get internal edges (relationships between internal nodes)
 		internalEdgeQuery := `
 			MATCH (a:Entity)-[r]->(b:Entity)
 			WHERE a.project_id = $projectId
 			  AND b.project_id = $projectId
-			  AND (CASE WHEN toString(a.file) CONTAINS ':' THEN split(toString(a.file), ':')[0] ELSE toString(a.file) END) = $filePath
-			  AND (CASE WHEN toString(b.file) CONTAINS ':' THEN split(toString(b.file), ':')[0] ELSE toString(b.file) END) = $filePath
+			  AND ` + fileMatchA + `
+			  AND ` + fileMatchB + `
 			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS rel_type
 		`
 		edgeCursor, err := tx.Run(ctx, internalEdgeQuery, params)
@@ -1803,8 +1829,8 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			MATCH (a:Entity)-[r]->(b:Entity)
 			WHERE a.project_id = $projectId
 			  AND b.project_id = $projectId
-			  AND (CASE WHEN toString(a.file) CONTAINS ':' THEN split(toString(a.file), ':')[0] ELSE toString(a.file) END) = $filePath
-			  AND (CASE WHEN toString(b.file) CONTAINS ':' THEN split(toString(b.file), ':')[0] ELSE toString(b.file) END) <> $filePath
+			  AND ` + fileMatchA + `
+			  AND ` + fileNotMatchB + `
 			WITH b, r, a
 			LIMIT $maxExternal
 			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS rel_type,
@@ -1859,8 +1885,8 @@ func (c *Client) GetFileGraph(ctx context.Context, projectID, filePath string, m
 			MATCH (a:Entity)-[r]->(b:Entity)
 			WHERE a.project_id = $projectId
 			  AND b.project_id = $projectId
-			  AND (CASE WHEN toString(b.file) CONTAINS ':' THEN split(toString(b.file), ':')[0] ELSE toString(b.file) END) = $filePath
-			  AND (CASE WHEN toString(a.file) CONTAINS ':' THEN split(toString(a.file), ':')[0] ELSE toString(a.file) END) <> $filePath
+			  AND ` + fileMatchB + `
+			  AND ` + fileNotMatchA + `
 			WITH a, r, b
 			LIMIT $maxExternal
 			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS rel_type,
