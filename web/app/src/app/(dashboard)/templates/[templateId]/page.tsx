@@ -9,6 +9,11 @@ import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Separator } from '@/components/ui/separator'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 
@@ -135,15 +140,22 @@ export default function TemplateDetailPage() {
 
     if (templateQuery.isLoading || versionsQuery.isLoading) {
         return (
-            <div className="flex flex-1 items-center justify-center py-12">
-                <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary-600" />
+            <div className="space-y-4 p-6">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-8 w-64" />
+                <Skeleton className="h-4 w-96" />
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                        <Skeleton key={i} className="h-20" />
+                    ))}
+                </div>
             </div>
         )
     }
 
     if (!templateQuery.data) {
         return (
-            <div className="rounded-[24px] border border-red-200 bg-red-50 p-6 text-sm font-semibold text-red-700">
+            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-6 text-sm font-medium text-destructive">
                 {t('templateDetail.notFound')}
             </div>
         )
@@ -153,63 +165,62 @@ export default function TemplateDetailPage() {
     const versions = versionsQuery.data?.versions || []
 
     return (
-        <div className="app-page gap-4">
+        <div className="space-y-6 p-6">
             <div>
                 <Link
                     href="/templates"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 hover:text-slate-700"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
                 >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     {t('templateDetail.backToTemplates')}
                 </Link>
             </div>
 
-            <section className="app-hero-panel p-6 sm:p-7">
-                <div className="app-page-header">
-                    <div>
-                        <p className="app-kicker">{t('templateDetail.kicker')}</p>
-                        <h1 className="app-title mt-2">{template.name}</h1>
-                        <p className="app-subtitle mt-2 max-w-3xl">{template.summary || template.slug}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2 text-xs font-semibold uppercase">
-                        <span className="app-badge">{template.kind}</span>
-                        <span className="app-badge">{template.engine}</span>
-                        <span className="app-badge">{template.visibility}</span>
-                        <span className="app-badge">{template.status}</span>
-                    </div>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">{template.name}</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">{template.summary || template.slug}</p>
                 </div>
-
-                <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    {[
-                        { label: t('templateDetail.stats.latestVersion'), value: template.latest_version_no },
-                        { label: t('templateDetail.stats.totalVersions'), value: versions.length },
-                        { label: t('templateDetail.stats.defaultVersion'), value: template.default_version?.version_no || 0 },
-                        { label: t('templateDetail.stats.updated'), value: latestVersionLabel },
-                    ].map((item) => (
-                        <div key={item.label} className="app-stat-tile">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{item.label}</p>
-                            <p className="mt-3 text-xl font-extrabold tracking-[-0.05em] text-slate-900">{item.value}</p>
-                        </div>
-                    ))}
+                <div className="flex flex-wrap gap-1.5">
+                    <Badge variant="secondary">{template.kind}</Badge>
+                    <Badge variant="secondary">{template.engine}</Badge>
+                    <Badge variant="outline">{template.visibility}</Badge>
+                    <Badge variant={template.status === 'active' ? 'success' : template.status === 'archived' ? 'warning' : 'outline'}>
+                        {template.status}
+                    </Badge>
                 </div>
-            </section>
+            </div>
 
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                {[
+                    { label: t('templateDetail.stats.latestVersion'), value: template.latest_version_no },
+                    { label: t('templateDetail.stats.totalVersions'), value: versions.length },
+                    { label: t('templateDetail.stats.defaultVersion'), value: template.default_version?.version_no || 0 },
+                    { label: t('templateDetail.stats.updated'), value: latestVersionLabel },
+                ].map((item) => (
+                    <Card key={item.label}>
+                        <CardContent className="p-4">
+                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.label}</p>
+                            <p className="mt-2 text-xl font-bold text-foreground">{item.value}</p>
+                        </CardContent>
+                    </Card>
+                ))}
+            </div>
+
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('templateDetail.metadataTitle')}</CardTitle>
-                        <p className="text-sm leading-6 text-slate-600">{t('templateDetail.metadataDescription')}</p>
+                        <p className="text-sm text-muted-foreground">{t('templateDetail.metadataDescription')}</p>
                     </CardHeader>
                     <CardContent>
                         <form className="space-y-4" onSubmit={handleUpdateMetadata}>
-                            <label>
-                                <span className="app-field-label">{t('templates.fields.summary')}</span>
-                                <textarea
-                                    className="app-input-base min-h-[140px]"
-                                    value={metadataForm.summary}
-                                    onChange={(event) => setMetadataForm((current) => ({ ...current, summary: event.target.value }))}
-                                />
-                            </label>
+                            <Textarea
+                                label={t('templates.fields.summary')}
+                                className="min-h-[140px]"
+                                value={metadataForm.summary}
+                                onChange={(event) => setMetadataForm((current) => ({ ...current, summary: event.target.value }))}
+                            />
 
                             <Input
                                 label={t('templates.fields.tags')}
@@ -219,43 +230,37 @@ export default function TemplateDetailPage() {
                             />
 
                             <div className="grid gap-4 sm:grid-cols-2">
-                                <label>
-                                    <span className="app-field-label">{t('templates.fields.status')}</span>
-                                    <select
-                                        className="app-input-base h-12"
-                                        value={metadataForm.status}
-                                        onChange={(event) =>
-                                            setMetadataForm((current) => ({
-                                                ...current,
-                                                status: event.target.value as 'draft' | 'active' | 'archived',
-                                            }))
-                                        }
-                                    >
-                                        <option value="draft">{t('templates.status.draft')}</option>
-                                        <option value="active">{t('templates.status.active')}</option>
-                                        <option value="archived">{t('templates.status.archived')}</option>
-                                    </select>
-                                </label>
+                                <Select
+                                    label={t('templates.fields.status')}
+                                    value={metadataForm.status}
+                                    onChange={(event) =>
+                                        setMetadataForm((current) => ({
+                                            ...current,
+                                            status: event.target.value as 'draft' | 'active' | 'archived',
+                                        }))
+                                    }
+                                >
+                                    <option value="draft">{t('templates.status.draft')}</option>
+                                    <option value="active">{t('templates.status.active')}</option>
+                                    <option value="archived">{t('templates.status.archived')}</option>
+                                </Select>
 
-                                <label>
-                                    <span className="app-field-label">{t('templates.fields.visibility')}</span>
-                                    <select
-                                        className="app-input-base h-12"
-                                        value={metadataForm.visibility}
-                                        onChange={(event) =>
-                                            setMetadataForm((current) => ({
-                                                ...current,
-                                                visibility: event.target.value as 'private' | 'public',
-                                            }))
-                                        }
-                                    >
-                                        <option value="private">{t('templates.visibility.private')}</option>
-                                        <option value="public">{t('templates.visibility.public')}</option>
-                                    </select>
-                                </label>
+                                <Select
+                                    label={t('templates.fields.visibility')}
+                                    value={metadataForm.visibility}
+                                    onChange={(event) =>
+                                        setMetadataForm((current) => ({
+                                            ...current,
+                                            visibility: event.target.value as 'private' | 'public',
+                                        }))
+                                    }
+                                >
+                                    <option value="private">{t('templates.visibility.private')}</option>
+                                    <option value="public">{t('templates.visibility.public')}</option>
+                                </Select>
                             </div>
 
-                            {metadataError ? <p className="text-sm font-semibold text-red-700">{metadataError}</p> : null}
+                            {metadataError ? <p className="text-sm font-medium text-destructive">{metadataError}</p> : null}
 
                             <div className="flex flex-wrap gap-3">
                                 <Button type="submit" isLoading={updateMutation.isPending}>
@@ -274,7 +279,7 @@ export default function TemplateDetailPage() {
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('templateDetail.versionFormTitle')}</CardTitle>
-                        <p className="text-sm leading-6 text-slate-600">{t('templateDetail.versionFormDescription')}</p>
+                        <p className="text-sm text-muted-foreground">{t('templateDetail.versionFormDescription')}</p>
                     </CardHeader>
                     <CardContent>
                         <form className="space-y-4" onSubmit={handleCreateVersion}>
@@ -284,33 +289,27 @@ export default function TemplateDetailPage() {
                                 onChange={(event) => setVersionForm((current) => ({ ...current, title: event.target.value }))}
                             />
 
-                            <label>
-                                <span className="app-field-label">{t('templateDetail.fields.systemPrompt')}</span>
-                                <textarea
-                                    className="app-input-base min-h-[120px]"
-                                    value={versionForm.system_prompt}
-                                    onChange={(event) => setVersionForm((current) => ({ ...current, system_prompt: event.target.value }))}
-                                />
-                            </label>
+                            <Textarea
+                                label={t('templateDetail.fields.systemPrompt')}
+                                className="min-h-[120px]"
+                                value={versionForm.system_prompt}
+                                onChange={(event) => setVersionForm((current) => ({ ...current, system_prompt: event.target.value }))}
+                            />
 
-                            <label>
-                                <span className="app-field-label">{t('templateDetail.fields.instructionPrompt')}</span>
-                                <textarea
-                                    className="app-input-base min-h-[120px]"
-                                    value={versionForm.instruction_prompt}
-                                    onChange={(event) => setVersionForm((current) => ({ ...current, instruction_prompt: event.target.value }))}
-                                />
-                            </label>
+                            <Textarea
+                                label={t('templateDetail.fields.instructionPrompt')}
+                                className="min-h-[120px]"
+                                value={versionForm.instruction_prompt}
+                                onChange={(event) => setVersionForm((current) => ({ ...current, instruction_prompt: event.target.value }))}
+                            />
 
-                            <label>
-                                <span className="app-field-label">{t('templateDetail.fields.templateBody')}</span>
-                                <textarea
-                                    className="app-input-base min-h-[180px] font-mono text-[13px]"
-                                    value={versionForm.template_body}
-                                    onChange={(event) => setVersionForm((current) => ({ ...current, template_body: event.target.value }))}
-                                    required
-                                />
-                            </label>
+                            <Textarea
+                                label={t('templateDetail.fields.templateBody')}
+                                className="min-h-[180px] font-mono text-[13px]"
+                                value={versionForm.template_body}
+                                onChange={(event) => setVersionForm((current) => ({ ...current, template_body: event.target.value }))}
+                                required
+                            />
 
                             <div className="grid gap-4">
                                 <JsonField
@@ -330,7 +329,7 @@ export default function TemplateDetailPage() {
                                 />
                             </div>
 
-                            <label className="flex items-center gap-3 rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-white/80 px-4 py-3 text-sm font-medium text-slate-700">
+                            <label className="flex items-center gap-3 rounded-md border border-input bg-background px-4 py-3 text-sm font-medium text-foreground">
                                 <input
                                     type="checkbox"
                                     checked={versionForm.is_default}
@@ -339,7 +338,7 @@ export default function TemplateDetailPage() {
                                 {t('templateDetail.fields.isDefault')}
                             </label>
 
-                            {versionError ? <p className="text-sm font-semibold text-red-700">{versionError}</p> : null}
+                            {versionError ? <p className="text-sm font-medium text-destructive">{versionError}</p> : null}
 
                             <Button type="submit" className="w-full" isLoading={createVersionMutation.isPending}>
                                 <Sparkles className="mr-1.5 h-4 w-4" />
@@ -353,48 +352,48 @@ export default function TemplateDetailPage() {
             <Card>
                 <CardHeader>
                     <CardTitle>{t('templateDetail.versionHistoryTitle')}</CardTitle>
-                    <p className="text-sm leading-6 text-slate-600">{t('templateDetail.versionHistoryDescription')}</p>
+                    <p className="text-sm text-muted-foreground">{t('templateDetail.versionHistoryDescription')}</p>
                 </CardHeader>
                 <CardContent className="space-y-3">
                     {versions.length === 0 ? (
-                        <div className="rounded-[22px] border border-dashed border-[rgba(148,121,92,0.26)] bg-[rgba(255,255,255,0.5)] px-5 py-6 text-sm text-slate-600">
+                        <div className="rounded-lg border border-dashed border-border bg-muted/50 px-5 py-6 text-sm text-muted-foreground">
                             {t('templateDetail.noVersions')}
                         </div>
                     ) : (
                         versions.map((version) => (
-                            <div key={version.id} className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-white/80 p-5">
+                            <div key={version.id} className="rounded-lg border border-border bg-card p-5">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <div>
-                                        <p className="text-lg font-bold tracking-[-0.03em] text-slate-900">
+                                        <p className="text-base font-semibold text-foreground">
                                             {version.title || `${t('templateDetail.versionLabel')} v${version.version_no}`}
                                         </p>
-                                        <p className="mt-1 text-sm text-slate-600">
+                                        <p className="mt-1 text-sm text-muted-foreground">
                                             v{version.version_no} · {formatDate(version.created_at, locale)}
                                         </p>
                                     </div>
-                                    <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                                    <div className="flex flex-wrap gap-2">
                                         {version.is_default ? (
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1.5 text-emerald-700">
-                                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                            <Badge variant="success" className="gap-1">
+                                                <CheckCircle2 className="h-3 w-3" />
                                                 {t('templateDetail.defaultVersion')}
-                                            </span>
+                                            </Badge>
                                         ) : null}
-                                        <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(148,121,92,0.18)] bg-white px-3 py-1.5 text-slate-700">
-                                            <Clock3 className="h-3.5 w-3.5" />
+                                        <Badge variant="outline" className="gap-1">
+                                            <Clock3 className="h-3 w-3" />
                                             {version.created_by || t('common.unknown')}
-                                        </span>
+                                        </Badge>
                                     </div>
                                 </div>
 
                                 <div className="mt-4 grid gap-4 xl:grid-cols-2">
-                                    <details className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.72)] p-4">
-                                        <summary className="cursor-pointer text-sm font-semibold text-slate-900">{t('templateDetail.fields.templateBody')}</summary>
-                                        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-[14px] bg-slate-950 px-4 py-3 text-xs leading-6 text-slate-100">
+                                    <details className="rounded-md border border-border bg-muted/30 p-4">
+                                        <summary className="cursor-pointer text-sm font-medium text-foreground">{t('templateDetail.fields.templateBody')}</summary>
+                                        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-md bg-foreground px-4 py-3 text-xs leading-6 text-background">
                                             {version.template_body}
                                         </pre>
                                     </details>
-                                    <details className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.72)] p-4">
-                                        <summary className="cursor-pointer text-sm font-semibold text-slate-900">{t('templateDetail.versionPayloads')}</summary>
+                                    <details className="rounded-md border border-border bg-muted/30 p-4">
+                                        <summary className="cursor-pointer text-sm font-medium text-foreground">{t('templateDetail.versionPayloads')}</summary>
                                         <div className="mt-3 space-y-3">
                                             <PayloadPreview label={t('templateDetail.fields.contentSchema')} value={version.content_schema} />
                                             <PayloadPreview label={t('templateDetail.fields.themeConfig')} value={version.theme_config} />
@@ -421,21 +420,23 @@ function JsonField({
     onChange: (value: string) => void
 }) {
     return (
-        <label>
-            <span className="app-field-label">{label}</span>
-            <textarea className="app-input-base min-h-[140px] font-mono text-[13px]" value={value} onChange={(event) => onChange(event.target.value)} />
-        </label>
+        <Textarea
+            label={label}
+            className="min-h-[140px] font-mono text-[13px]"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+        />
     )
 }
 
 function PayloadPreview({ label, value }: { label: string; value: unknown }) {
     return (
-        <div className="rounded-[16px] border border-[rgba(148,121,92,0.16)] bg-white/80 p-3">
-            <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+        <div className="rounded-md border border-border bg-card p-3">
+            <p className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <FileJson2 className="h-3.5 w-3.5" />
                 {label}
             </p>
-            <pre className="overflow-x-auto whitespace-pre-wrap text-xs leading-6 text-slate-700">{JSON.stringify(value, null, 2)}</pre>
+            <pre className="overflow-x-auto whitespace-pre-wrap text-xs leading-6 text-foreground">{JSON.stringify(value, null, 2)}</pre>
         </div>
     )
 }

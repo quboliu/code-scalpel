@@ -1,17 +1,16 @@
 import type { Metadata } from 'next'
-import { Manrope, IBM_Plex_Mono } from 'next/font/google'
+import { Inter, JetBrains_Mono } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
 
-const manrope = Manrope({
+const inter = Inter({
     subsets: ['latin'],
     variable: '--font-sans',
     display: 'swap',
 })
 
-const plexMono = IBM_Plex_Mono({
+const jetbrainsMono = JetBrains_Mono({
     subsets: ['latin'],
-    weight: ['400', '500', '600'],
     variable: '--font-mono',
     display: 'swap',
 })
@@ -28,7 +27,7 @@ export default function RootLayout({
 }) {
     return (
         <html lang="en">
-            <body className={`${manrope.variable} ${plexMono.variable}`}>
+            <body className={`${inter.variable} ${jetbrainsMono.variable} font-sans`}>
                 <Providers>
                     {children}
                 </Providers>

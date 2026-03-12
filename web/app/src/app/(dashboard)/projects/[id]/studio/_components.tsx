@@ -16,7 +16,10 @@ import {
     XCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { formatDate, getStatusColor } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
+import { cn, formatDate, getStatusColor } from '@/lib/utils'
 import type {
     Artifact,
     ArtifactFeedback,
@@ -74,6 +77,21 @@ export function getWorkflowStatusColor(status: string) {
             return 'bg-slate-200 text-slate-700'
         default:
             return 'bg-amber-100 text-amber-800'
+    }
+}
+
+function getWorkflowBadgeVariant(status: string) {
+    switch (status) {
+        case 'success':
+            return 'success' as const
+        case 'failed':
+            return 'destructive' as const
+        case 'running':
+            return 'default' as const
+        case 'skipped':
+            return 'secondary' as const
+        default:
+            return 'warning' as const
     }
 }
 
@@ -188,12 +206,12 @@ export function WorkspaceTabButton({
         <button
             type="button"
             onClick={onClick}
-            className={[
-                'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] transition',
+            className={cn(
+                'inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors',
                 active
-                    ? 'border-[rgba(110,79,44,0.34)] bg-[var(--primary-soft)] text-[var(--primary-strong)] shadow-[0_8px_18px_rgba(21,33,42,0.08)]'
-                    : 'border-[rgba(148,121,92,0.18)] bg-white/70 text-slate-500 hover:bg-white hover:text-slate-700',
-            ].join(' ')}
+                    ? 'border-border bg-background text-foreground shadow-sm'
+                    : 'border-transparent bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
         >
             {icon}
             {label}
@@ -213,18 +231,20 @@ export function SummaryTile({
     icon: ReactNode
 }) {
     return (
-        <div className="app-stat-tile min-w-0">
-            <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{kicker}</p>
-                    <p className="mt-2 truncate text-lg font-bold tracking-[-0.03em] text-slate-900">{value}</p>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">{detail}</p>
+        <Card>
+            <CardContent className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium text-muted-foreground">{kicker}</p>
+                        <p className="mt-1 truncate text-lg font-semibold text-foreground">{value}</p>
+                        <p className="mt-0.5 text-sm text-muted-foreground">{detail}</p>
+                    </div>
+                    <div className="rounded-md border bg-muted p-2 text-muted-foreground">
+                        {icon}
+                    </div>
                 </div>
-                <div className="rounded-full border border-[rgba(148,121,92,0.18)] bg-white/75 p-2 text-slate-700">
-                    {icon}
-                </div>
-            </div>
-        </div>
+            </CardContent>
+        </Card>
     )
 }
 
@@ -242,57 +262,62 @@ export function WorkflowStepTimeline({
     summary: WorkflowSummary
 }) {
     return (
-        <div className="rounded-[22px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p className="text-lg font-bold tracking-[-0.03em] text-slate-900">{title}</p>
-                    {description ? <p className="mt-1 text-sm leading-6 text-slate-600">{description}</p> : null}
+        <Card>
+            <CardHeader>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <CardTitle>{title}</CardTitle>
+                        {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
+                    </div>
+                    {summary.steps.length > 0 ? (
+                        <Badge variant="outline">{t('studio.workflowDuration', { duration: summary.totalDurationMs })}</Badge>
+                    ) : null}
                 </div>
-                {summary.steps.length > 0 ? <span className="app-badge">{t('studio.workflowDuration', { duration: summary.totalDurationMs })}</span> : null}
-            </div>
-
-            {summary.steps.length === 0 ? (
-                <div className="mt-4 rounded-[18px] border border-dashed border-[rgba(148,121,92,0.26)] bg-[rgba(255,255,255,0.52)] px-4 py-5 text-sm text-slate-600">
-                    {t('studio.workflowEmpty')}
-                </div>
-            ) : (
-                <div className="mt-4 space-y-3">
-                    {summary.steps.map((step, index) => {
-                        const metaItems = workflowMetaLabels(t, step)
-                        return (
-                            <div key={`${step.key}-${index}`} className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(255,255,255,0.72)] p-4">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold ${getWorkflowStatusColor(step.status)}`}>
-                                                {t(`studio.workflowStatus.${step.status}`)}
-                                            </span>
-                                            <span className="app-badge">{step.key}</span>
+            </CardHeader>
+            <CardContent>
+                {summary.steps.length === 0 ? (
+                    <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
+                        {t('studio.workflowEmpty')}
+                    </div>
+                ) : (
+                    <div className="space-y-3">
+                        {summary.steps.map((step, index) => {
+                            const metaItems = workflowMetaLabels(t, step)
+                            return (
+                                <div key={`${step.key}-${index}`} className="rounded-md border bg-card p-4">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <Badge variant={getWorkflowBadgeVariant(step.status)}>
+                                                    {t(`studio.workflowStatus.${step.status}`)}
+                                                </Badge>
+                                                <Badge variant="outline">{step.key}</Badge>
+                                            </div>
+                                            <p className="mt-2 text-sm font-medium text-foreground">{step.label}</p>
                                         </div>
-                                        <p className="mt-3 text-sm font-semibold text-slate-900">{step.label}</p>
+                                        <div className="text-right text-xs text-muted-foreground">
+                                            <p>{t('studio.workflowDuration', { duration: step.duration_ms })}</p>
+                                            {step.started_at ? <p className="mt-1">{t('studio.workflowStartedAt', { date: formatDate(step.started_at, locale) })}</p> : null}
+                                            {step.completed_at ? <p className="mt-1">{t('studio.workflowCompletedAt', { date: formatDate(step.completed_at, locale) })}</p> : null}
+                                        </div>
                                     </div>
-                                    <div className="text-right text-xs text-slate-500">
-                                        <p>{t('studio.workflowDuration', { duration: step.duration_ms })}</p>
-                                        {step.started_at ? <p className="mt-1">{t('studio.workflowStartedAt', { date: formatDate(step.started_at, locale) })}</p> : null}
-                                        {step.completed_at ? <p className="mt-1">{t('studio.workflowCompletedAt', { date: formatDate(step.completed_at, locale) })}</p> : null}
-                                    </div>
+                                    {metaItems.length > 0 ? (
+                                        <div className="mt-3 flex flex-wrap gap-1.5">
+                                            {metaItems.map((item) => (
+                                                <Badge key={`${step.key}-${item}`} variant="secondary">
+                                                    {item}
+                                                </Badge>
+                                            ))}
+                                        </div>
+                                    ) : null}
+                                    {step.error ? <p className="mt-3 text-sm text-destructive">{step.error}</p> : null}
                                 </div>
-                                {metaItems.length > 0 ? (
-                                    <div className="mt-3 flex flex-wrap gap-2">
-                                        {metaItems.map((item) => (
-                                            <span key={`${step.key}-${item}`} className="app-badge">
-                                                {item}
-                                            </span>
-                                        ))}
-                                    </div>
-                                ) : null}
-                                {step.error ? <p className="mt-3 text-sm leading-6 text-red-700">{step.error}</p> : null}
-                            </div>
-                        )
-                    })}
-                </div>
-            )}
-        </div>
+                            )
+                        })}
+                    </div>
+                )}
+            </CardContent>
+        </Card>
     )
 }
 
@@ -316,26 +341,26 @@ export function RunListCard({
     cancelPending?: boolean
 }) {
     return (
-        <div className="rounded-[20px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-4">
+        <div className="rounded-md border bg-card p-4">
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${getStatusColor(run.status)}`}>
+                        <Badge variant={getWorkflowBadgeVariant(run.status)} className="gap-1.5">
                             {getGenerationStatusIcon(run.status)}
                             {getTranslatedRunStatus(t, run.status)}
-                        </span>
-                        <span className="app-badge">{run.mode}</span>
+                        </Badge>
+                        <Badge variant="outline">{run.mode}</Badge>
                     </div>
-                    <p className="mt-3 truncate text-sm font-semibold text-slate-900">
+                    <p className="mt-2 truncate text-sm font-medium text-foreground">
                         {run.template?.name || t('common.notAvailable')}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">{formatDate(run.created_at, locale)}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(run.created_at, locale)}</p>
                     {parseWorkflowSteps(run.context_plan).length > 0 ? (
-                        <div className="mt-3 flex flex-wrap gap-2">
+                        <div className="mt-2 flex flex-wrap gap-1.5">
                             {parseWorkflowSteps(run.context_plan).map((step) => (
-                                <span key={`${run.id}-${step.key}`} className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold ${getWorkflowStatusColor(step.status)}`}>
+                                <Badge key={`${run.id}-${step.key}`} variant={getWorkflowBadgeVariant(step.status)} className="text-[11px]">
                                     {step.label}
-                                </span>
+                                </Badge>
                             ))}
                         </div>
                     ) : null}
@@ -367,7 +392,7 @@ export function RunListCard({
                     </Button>
                 </div>
             </div>
-            {run.error_message ? <p className="mt-3 text-xs leading-6 text-red-700">{run.error_message}</p> : null}
+            {run.error_message ? <p className="mt-3 text-xs text-destructive">{run.error_message}</p> : null}
         </div>
     )
 }
@@ -386,20 +411,20 @@ export function ArtifactListCard({
     return (
         <Link
             href={`/projects/${projectId}/studio/artifacts/${artifact.id}`}
-            className="block rounded-[20px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-4 transition hover:bg-[rgba(255,252,247,0.92)]"
+            className="block rounded-md border bg-card p-4 transition-colors hover:bg-accent"
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold ${getArtifactStatusColor(artifact.status)}`}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant={artifact.status === 'published' ? 'success' : 'warning'}>
                         {artifact.status}
-                    </span>
-                    <span className="app-badge">v{artifact.version_no}</span>
-                    {artifact.parent_artifact_id ? <span className="app-badge">{t('studio.revisionBadge')}</span> : null}
+                    </Badge>
+                    <Badge variant="outline">v{artifact.version_no}</Badge>
+                    {artifact.parent_artifact_id ? <Badge variant="secondary">{t('studio.revisionBadge')}</Badge> : null}
                 </div>
-                <span className="text-xs text-slate-500">{formatDate(artifact.created_at, locale)}</span>
+                <span className="text-xs text-muted-foreground">{formatDate(artifact.created_at, locale)}</span>
             </div>
-            <p className="mt-3 text-sm font-semibold text-slate-900">{artifact.title}</p>
-            <p className="mt-1 line-clamp-2 text-sm leading-6 text-slate-600">{artifact.summary || artifact.preview_text || artifact.id}</p>
+            <p className="mt-2 text-sm font-medium text-foreground">{artifact.title}</p>
+            <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{artifact.summary || artifact.preview_text || artifact.id}</p>
         </Link>
     )
 }
@@ -414,35 +439,38 @@ export function RunSummaryBanner({
     run: GenerationRun
 }) {
     return (
-        <div className="rounded-[24px] border border-[rgba(148,121,92,0.18)] bg-[rgba(255,255,255,0.84)] p-5">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <p className="text-lg font-bold tracking-[-0.03em] text-slate-900">{run.template?.name || run.target_kind}</p>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">{run.id}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${getStatusColor(run.status)}`}>
-                        {getGenerationStatusIcon(run.status)}
-                        {getTranslatedRunStatus(t, run.status)}
-                    </span>
-                    <span className="app-badge">{run.mode}</span>
-                    <span className="app-badge">{run.output_language}</span>
-                </div>
-            </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {[
-                    { label: t('studio.runCreatedAt'), value: formatDate(run.created_at, locale) },
-                    { label: t('studio.runStartedAt'), value: run.started_at ? formatDate(run.started_at, locale) : t('common.notAvailable') },
-                    { label: t('studio.runCompletedAt'), value: run.completed_at ? formatDate(run.completed_at, locale) : t('common.notAvailable') },
-                    { label: t('studio.runProvider'), value: run.model_provider || t('common.notAvailable') },
-                ].map((item) => (
-                    <div key={item.label} className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-4">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{item.label}</p>
-                        <p className="mt-2 break-all text-sm font-semibold text-slate-900">{item.value}</p>
+        <Card>
+            <CardContent className="p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <p className="text-lg font-semibold text-foreground">{run.template?.name || run.target_kind}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">{run.id}</p>
                     </div>
-                ))}
-            </div>
-        </div>
+                    <div className="flex flex-wrap gap-1.5">
+                        <Badge variant={getWorkflowBadgeVariant(run.status)} className="gap-1.5">
+                            {getGenerationStatusIcon(run.status)}
+                            {getTranslatedRunStatus(t, run.status)}
+                        </Badge>
+                        <Badge variant="outline">{run.mode}</Badge>
+                        <Badge variant="outline">{run.output_language}</Badge>
+                    </div>
+                </div>
+                <Separator className="my-4" />
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    {[
+                        { label: t('studio.runCreatedAt'), value: formatDate(run.created_at, locale) },
+                        { label: t('studio.runStartedAt'), value: run.started_at ? formatDate(run.started_at, locale) : t('common.notAvailable') },
+                        { label: t('studio.runCompletedAt'), value: run.completed_at ? formatDate(run.completed_at, locale) : t('common.notAvailable') },
+                        { label: t('studio.runProvider'), value: run.model_provider || t('common.notAvailable') },
+                    ].map((item) => (
+                        <div key={item.label} className="rounded-md border bg-muted/50 p-3">
+                            <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
+                            <p className="mt-1 break-all text-sm font-medium text-foreground">{item.value}</p>
+                        </div>
+                    ))}
+                </div>
+            </CardContent>
+        </Card>
     )
 }
 
@@ -491,29 +519,31 @@ export function EvidenceCoveragePanel({
     }
 
     return (
-        <div className="rounded-[22px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <p className="text-lg font-bold tracking-[-0.03em] text-slate-900">{t('studio.reportEvidenceTitle')}</p>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">{t('studio.reportEvidenceDescription')}</p>
+        <Card>
+            <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <CardTitle>{t('studio.reportEvidenceTitle')}</CardTitle>
+                        <p className="mt-1 text-sm text-muted-foreground">{t('studio.reportEvidenceDescription')}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                        <Badge variant="secondary">{t('studio.reportSnippetCount', { count: evidence.snippet_count })}</Badge>
+                        <Badge variant="secondary">{t('studio.reportCandidateHits', { count: evidence.candidate_hits })}</Badge>
+                    </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    <span className="app-badge">{t('studio.reportSnippetCount', { count: evidence.snippet_count })}</span>
-                    <span className="app-badge">{t('studio.reportCandidateHits', { count: evidence.candidate_hits })}</span>
-                </div>
-            </div>
-            <div className="mt-4 grid gap-3">
+            </CardHeader>
+            <CardContent className="space-y-2">
                 {evidence.files.map((file) => (
-                    <div key={`${file.file_path}-${file.start_line || 0}`} className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(255,255,255,0.72)] p-4">
+                    <div key={`${file.file_path}-${file.start_line || 0}`} className="rounded-md border bg-card p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-sm font-semibold text-slate-900">{file.file_path}</p>
-                            {typeof file.score === 'number' ? <span className="app-badge">{file.score.toFixed(0)}</span> : null}
+                            <p className="text-sm font-medium text-foreground">{file.file_path}</p>
+                            {typeof file.score === 'number' ? <Badge variant="outline">{file.score.toFixed(0)}</Badge> : null}
                         </div>
-                        {file.reason ? <p className="mt-2 text-sm leading-6 text-slate-600">{file.reason}</p> : null}
+                        {file.reason ? <p className="mt-1 text-sm text-muted-foreground">{file.reason}</p> : null}
                     </div>
                 ))}
-            </div>
-        </div>
+            </CardContent>
+        </Card>
     )
 }
 
@@ -529,18 +559,18 @@ export function FeedbackList({
     }
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-2">
             {feedback.map((item) => (
-                <div key={item.id} className="rounded-[18px] border border-[rgba(148,121,92,0.18)] bg-[rgba(248,243,237,0.6)] p-4">
+                <div key={item.id} className="rounded-md border bg-card p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="app-badge">{item.feedback_type}</span>
-                            {item.rating ? <span className="app-badge">{`★ ${item.rating}`}</span> : null}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="outline">{item.feedback_type}</Badge>
+                            {item.rating ? <Badge variant="secondary">{`★ ${item.rating}`}</Badge> : null}
                         </div>
-                        <span className="text-xs text-slate-500">{formatDate(item.created_at, locale)}</span>
+                        <span className="text-xs text-muted-foreground">{formatDate(item.created_at, locale)}</span>
                     </div>
-                    <p className="mt-3 text-sm font-semibold text-slate-900">{item.user_display_name || item.user_id}</p>
-                    {item.comment ? <p className="mt-1 text-sm leading-6 text-slate-600">{item.comment}</p> : null}
+                    <p className="mt-2 text-sm font-medium text-foreground">{item.user_display_name || item.user_id}</p>
+                    {item.comment ? <p className="mt-0.5 text-sm text-muted-foreground">{item.comment}</p> : null}
                 </div>
             ))}
         </div>
@@ -561,34 +591,29 @@ export function StudioTopNav({
     badges: string[]
 }) {
     return (
-        <>
-            <div>
-                <Link
-                    href={backHref}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 hover:text-slate-700"
-                >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    {backLabel}
-                </Link>
-            </div>
-
-            <section className="app-hero-panel p-6 sm:p-7">
-                <div className="app-page-header">
-                    <div>
-                        <p className="app-kicker">Knowledge Generation Studio</p>
-                        <h1 className="app-title mt-2">{title}</h1>
-                        <p className="app-subtitle mt-2 max-w-3xl">{subtitle}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2 text-xs font-semibold uppercase">
-                        {badges.map((badge) => (
-                            <span key={badge} className="app-badge">
-                                {badge}
-                            </span>
-                        ))}
-                    </div>
+        <div className="space-y-3">
+            <Link
+                href={backHref}
+                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+            >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                {backLabel}
+            </Link>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+                    <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{subtitle}</p>
                 </div>
-            </section>
-        </>
+                <div className="flex flex-wrap gap-1.5">
+                    {badges.map((badge) => (
+                        <Badge key={badge} variant="outline">
+                            {badge}
+                        </Badge>
+                    ))}
+                </div>
+            </div>
+            <Separator />
+        </div>
     )
 }
 
@@ -606,14 +631,14 @@ export function QuickLinkCard({
     icon: ReactNode
 }) {
     return (
-        <Link href={href} className="block rounded-[22px] border border-[rgba(148,121,92,0.18)] bg-[rgba(255,255,255,0.84)] p-5 transition hover:-translate-y-0.5 hover:bg-white">
+        <Link href={href} className="block rounded-lg border bg-card p-4 transition-colors hover:bg-accent">
             <div className="flex items-start justify-between gap-3">
                 <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{kicker}</p>
-                    <p className="mt-2 text-lg font-bold tracking-[-0.03em] text-slate-900">{title}</p>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">{detail}</p>
+                    <p className="text-xs font-medium text-muted-foreground">{kicker}</p>
+                    <p className="mt-1 text-base font-semibold text-foreground">{title}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
                 </div>
-                <div className="rounded-full border border-[rgba(148,121,92,0.18)] bg-white/75 p-3 text-slate-700">{icon}</div>
+                <div className="rounded-md border bg-muted p-2.5 text-muted-foreground">{icon}</div>
             </div>
         </Link>
     )
