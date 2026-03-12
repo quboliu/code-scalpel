@@ -76,22 +76,22 @@ func (s *Service) GetOverview(ctx context.Context, userID uuid.UUID) (*OverviewR
 		Links: []QuickLink{
 			{
 				Label:       "Prometheus",
-				URL:         s.cfg.PrometheusPublicURL,
+				Port:        s.cfg.PrometheusPort,
 				Description: "Open raw metric explorer and target status",
 			},
 			{
 				Label:       "Grafana",
-				URL:         s.cfg.GrafanaPublicURL,
+				Port:        s.cfg.GrafanaPort,
 				Description: "Open dashboards for historical trend views",
 			},
 			{
 				Label:       "Neo4j Browser",
-				URL:         s.cfg.Neo4jBrowserURL,
+				Port:        s.cfg.Neo4jBrowserPort,
 				Description: "Inspect graph data and run Cypher queries",
 			},
 			{
 				Label:       "MinIO Console",
-				URL:         s.cfg.MinIOConsoleURL,
+				Port:        s.cfg.MinIOConsolePort,
 				Description: "Inspect uploaded source archives and objects",
 			},
 		},
@@ -355,9 +355,9 @@ func (s *Service) checkNeo4j(ctx context.Context) ServiceStatus {
 		return ServiceStatus{Key: "neo4j", Name: "Neo4j", Status: "unknown", Detail: "Client disabled"}
 	}
 	if err := s.neo4jClient.Ping(ctx); err != nil {
-		return ServiceStatus{Key: "neo4j", Name: "Neo4j", Status: "down", Detail: err.Error(), URL: s.cfg.Neo4jBrowserURL}
+		return ServiceStatus{Key: "neo4j", Name: "Neo4j", Status: "down", Detail: err.Error(), Port: s.cfg.Neo4jBrowserPort}
 	}
-	return ServiceStatus{Key: "neo4j", Name: "Neo4j", Status: "up", Detail: "Graph database reachable", URL: s.cfg.Neo4jBrowserURL}
+	return ServiceStatus{Key: "neo4j", Name: "Neo4j", Status: "up", Detail: "Graph database reachable", Port: s.cfg.Neo4jBrowserPort}
 }
 
 func (s *Service) checkMinIO(ctx context.Context) ServiceStatus {
@@ -366,20 +366,20 @@ func (s *Service) checkMinIO(ctx context.Context) ServiceStatus {
 	}
 	exists, err := s.s3Client.BucketExists(ctx)
 	if err != nil {
-		return ServiceStatus{Key: "minio", Name: "MinIO/S3", Status: "down", Detail: err.Error(), URL: s.cfg.MinIOConsoleURL}
+		return ServiceStatus{Key: "minio", Name: "MinIO/S3", Status: "down", Detail: err.Error(), Port: s.cfg.MinIOConsolePort}
 	}
 	if !exists {
-		return ServiceStatus{Key: "minio", Name: "MinIO/S3", Status: "degraded", Detail: "Bucket missing", URL: s.cfg.MinIOConsoleURL}
+		return ServiceStatus{Key: "minio", Name: "MinIO/S3", Status: "degraded", Detail: "Bucket missing", Port: s.cfg.MinIOConsolePort}
 	}
-	return ServiceStatus{Key: "minio", Name: "MinIO/S3", Status: "up", Detail: "Bucket reachable", URL: s.cfg.MinIOConsoleURL}
+	return ServiceStatus{Key: "minio", Name: "MinIO/S3", Status: "up", Detail: "Bucket reachable", Port: s.cfg.MinIOConsolePort}
 }
 
 func (s *Service) checkPrometheus(ctx context.Context) ServiceStatus {
-	return s.checkHTTPService(ctx, "prometheus", "Prometheus", s.cfg.PrometheusURL, s.cfg.PrometheusPublicURL, "/-/ready", "Metrics backend ready")
+	return s.checkHTTPService(ctx, "prometheus", "Prometheus", s.cfg.PrometheusURL, s.cfg.PrometheusPort, "/-/ready", "Metrics backend ready")
 }
 
 func (s *Service) checkGenerationWorker(ctx context.Context) ServiceStatus {
-	return s.checkHTTPService(ctx, "generation_worker", "Generation Worker", s.cfg.GenerationWorkerURL, s.cfg.GenerationWorkerPublicURL, "/ready", "Generation executor ready")
+	return s.checkHTTPService(ctx, "generation_worker", "Generation Worker", s.cfg.GenerationWorkerURL, s.cfg.GenerationWorkerPort, "/ready", "Generation executor ready")
 }
 
 func (s *Service) collectMetricSnapshots(ctx context.Context) []MetricSnapshot {
@@ -461,26 +461,26 @@ func (s *Service) countArtifactsByRunIDs(ctx context.Context, runIDs []uuid.UUID
 	return counts, nil
 }
 
-func (s *Service) checkHTTPService(ctx context.Context, key, name, baseURL, publicURL, readyPath, successDetail string) ServiceStatus {
+func (s *Service) checkHTTPService(ctx context.Context, key, name, baseURL string, publicPort int, readyPath, successDetail string) ServiceStatus {
 	if strings.TrimSpace(baseURL) == "" {
-		return ServiceStatus{Key: key, Name: name, Status: "unknown", Detail: "URL not configured", URL: publicURL}
+		return ServiceStatus{Key: key, Name: name, Status: "unknown", Detail: "URL not configured", Port: publicPort}
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+readyPath, nil)
 	if err != nil {
-		return ServiceStatus{Key: key, Name: name, Status: "down", Detail: err.Error(), URL: publicURL}
+		return ServiceStatus{Key: key, Name: name, Status: "down", Detail: err.Error(), Port: publicPort}
 	}
 
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
-		return ServiceStatus{Key: key, Name: name, Status: "down", Detail: err.Error(), URL: publicURL}
+		return ServiceStatus{Key: key, Name: name, Status: "down", Detail: err.Error(), Port: publicPort}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return ServiceStatus{Key: key, Name: name, Status: "degraded", Detail: resp.Status, URL: publicURL}
+		return ServiceStatus{Key: key, Name: name, Status: "degraded", Detail: resp.Status, Port: publicPort}
 	}
-	return ServiceStatus{Key: key, Name: name, Status: "up", Detail: successDetail, URL: publicURL}
+	return ServiceStatus{Key: key, Name: name, Status: "up", Detail: successDetail, Port: publicPort}
 }
 
 func (s *Service) queryPrometheusScalar(ctx context.Context, expr string) (float64, bool) {

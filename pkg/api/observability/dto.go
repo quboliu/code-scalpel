@@ -31,7 +31,7 @@ type ServiceStatus struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	Detail string `json:"detail,omitempty"`
-	URL    string `json:"url,omitempty"`
+	Port   int    `json:"port,omitempty"`
 }
 
 // MetricSnapshot stores a single derived metric.
@@ -57,7 +57,8 @@ type WorkerPoolSnapshot struct {
 // QuickLink is a useful observability entrypoint.
 type QuickLink struct {
 	Label       string `json:"label"`
-	URL         string `json:"url"`
+	Port        int    `json:"port"`
+	Path        string `json:"path,omitempty"`
 	Description string `json:"description"`
 }
 
