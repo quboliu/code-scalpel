@@ -35,6 +35,7 @@ type cliConfig struct {
 type apiError struct {
 	StatusCode int
 	Message    string
+	ErrorCode  string
 	Details    string
 }
 
@@ -103,14 +104,25 @@ func (c *apiClient) doJSON(method, path string, query url.Values, body any, auth
 
 	if resp.StatusCode >= 400 {
 		var apiResp struct {
-			Error   string `json:"error"`
-			Details string `json:"details"`
+			Error     string `json:"error"`
+			ErrorCode string `json:"error_code"`
+			Message   string `json:"message"`
+			Details   string `json:"details"`
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&apiResp)
 		if apiResp.Error == "" {
 			apiResp.Error = resp.Status
 		}
-		return &apiError{StatusCode: resp.StatusCode, Message: apiResp.Error, Details: apiResp.Details}
+		details := apiResp.Details
+		if details == "" {
+			details = apiResp.Message
+		}
+		return &apiError{
+			StatusCode: resp.StatusCode,
+			Message:    apiResp.Error,
+			ErrorCode:  apiResp.ErrorCode,
+			Details:    details,
+		}
 	}
 
 	if out == nil || resp.StatusCode == http.StatusNoContent {
@@ -576,6 +588,7 @@ func runProjectsCommand(args []string) error {
 		fs := flag.NewFlagSet("projects analyze", flag.ContinueOnError)
 		fs.SetOutput(os.Stderr)
 		language := fs.String("language", "", "Analysis language")
+		force := fs.Bool("force", false, "Force a new analysis run even when the uploaded source archive is unchanged")
 		wait := fs.Bool("wait", false, "Wait until the job reaches a terminal state")
 		pollInterval := fs.Duration("poll-interval", 5*time.Second, "Polling interval when --wait is enabled")
 		jsonOut := fs.Bool("json", false, "Print JSON response")
@@ -584,7 +597,7 @@ func runProjectsCommand(args []string) error {
 			return err
 		}
 		if len(positional)+fs.NArg() != 1 || *language == "" {
-			return errors.New("usage: code-scalpel projects analyze <project-id> --language go [--wait]")
+			return errors.New("usage: code-scalpel projects analyze <project-id> --language go [--force] [--wait]")
 		}
 		client, err := loadConfiguredClient()
 		if err != nil {
@@ -595,7 +608,12 @@ func runProjectsCommand(args []string) error {
 		var resp jobapi.JobResponse
 		if err := client.doJSON(http.MethodPost, "/projects/"+projectID+"/analyze", nil, jobapi.CreateJobRequest{
 			Language: *language,
+			Force:    *force,
 		}, true, &resp); err != nil {
+			var apiErr *apiError
+			if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict && apiErr.ErrorCode == "source_unchanged" && !*force {
+				return fmt.Errorf("source archive unchanged for project %s; rerun with --force to create a new analysis job", projectID)
+			}
 			return err
 		}
 		if *wait {
@@ -1044,7 +1062,7 @@ func printProjectsUsage() {
   code-scalpel projects update <project-id> [--name ...] [--description ...] [--visibility ...]
   code-scalpel projects delete <project-id> [--yes]
   code-scalpel projects upload <project-id> --file ./source.zip
-  code-scalpel projects analyze <project-id> --language go [--wait]
+  code-scalpel projects analyze <project-id> --language go [--force] [--wait]
   code-scalpel projects jobs <project-id>
   code-scalpel projects graph <project-id> [--max-nodes 500] [--json]
   code-scalpel projects files <tree|content> ...`)

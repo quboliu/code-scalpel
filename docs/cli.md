@@ -126,11 +126,19 @@ code-scalpel projects upload <project-id> --file ./source.zip
 code-scalpel projects analyze <project-id> --language go
 ```
 
+强制重新分析（即使源码未变化）：
+
+```bash
+code-scalpel projects analyze <project-id> --language go --force
+```
+
 等待分析完成：
 
 ```bash
 code-scalpel projects analyze <project-id> --language go --wait
 ```
+
+当项目源码与上次成功分析一致时，CLI 默认会提示源码未变化；如果你确实需要重新跑一次分析，可以显式追加 `--force`。
 
 查看项目下的 jobs：
 

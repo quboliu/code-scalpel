@@ -17,6 +17,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
     networks:
       - codescalpel
 
@@ -39,6 +40,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
+    restart: unless-stopped
     networks:
       - codescalpel
 
@@ -59,6 +61,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
     networks:
       - codescalpel
 
@@ -108,12 +111,12 @@ services:
       - JWT_SECRET=your-development-secret-key-change-in-production
       - JWT_EXPIRATION=24h
       - PROMETHEUS_URL=http://prometheus:9090
-      - PROMETHEUS_PUBLIC_URL=http://localhost:9090
-      - GRAFANA_PUBLIC_URL=http://localhost:3001
-      - NEO4J_BROWSER_URL=http://localhost:7474
-      - MINIO_CONSOLE_URL=http://localhost:9001
+      - PROMETHEUS_PUBLIC_PORT=9090
+      - GRAFANA_PUBLIC_PORT=3001
+      - NEO4J_BROWSER_PORT=7474
+      - MINIO_CONSOLE_PORT=9001
       - GENERATION_WORKER_URL=${GENERATION_WORKER_URL:-http://generation-worker:9094}
-      - GENERATION_WORKER_PUBLIC_URL=${GENERATION_WORKER_PUBLIC_URL:-http://localhost:9094}
+      - GENERATION_WORKER_PUBLIC_PORT=${GENERATION_WORKER_PUBLIC_PORT:-9094}
       - DEMO_USER_ENABLED=true
       - DEMO_USER_EMAIL=admin@codescalpel.local
       - DEMO_USER_PASSWORD=Admin123456!
