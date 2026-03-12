@@ -53,6 +53,30 @@ function collectAncestorPaths(filePath: string | null): string[] {
     return ancestors
 }
 
+function collectAllFilePaths(node: FileNode | null, result: Set<string>): void {
+    if (!node) return
+    if (node.type === 'file' && node.path) result.add(node.path)
+    for (const child of node.children || []) {
+        collectAllFilePaths(child, result)
+    }
+}
+
+/** Try progressively stripping leading path segments to find a relative path that exists in the file tree. */
+function resolveRelativePath(absolutePath: string, knownPaths: Set<string>): string | null {
+    if (!absolutePath) return null
+    // Strip leading slash
+    let p = absolutePath.replace(/^\/+/, '')
+    // Direct match
+    if (knownPaths.has(p)) return p
+    // Strip segments from left until match
+    const segments = p.split('/')
+    for (let i = 1; i < segments.length; i++) {
+        const candidate = segments.slice(i).join('/')
+        if (knownPaths.has(candidate)) return candidate
+    }
+    return null
+}
+
 function countVisibleNodes(node: FileNode | null): number {
     if (!node) return 0
     return 1 + (node.children || []).reduce((sum, child) => sum + countVisibleNodes(child), 0)
@@ -153,6 +177,12 @@ export default function FileBrowserPage() {
         queryFn: () => api.files.tree(projectId),
     })
 
+    const knownFilePaths = useMemo(() => {
+        const paths = new Set<string>()
+        if (treeData?.root) collectAllFilePaths(treeData.root, paths)
+        return paths
+    }, [treeData])
+
     const {
         data: contentData,
         isLoading: contentLoading,
@@ -160,7 +190,8 @@ export default function FileBrowserPage() {
     } = useQuery({
         queryKey: ['file-content', projectId, selectedPath],
         queryFn: () => api.files.content(projectId, selectedPath || ''),
-        enabled: !!selectedPath,
+        // Only fetch content when path is valid (exists in tree) or tree hasn't loaded yet
+        enabled: !!selectedPath && (knownFilePaths.size === 0 || knownFilePaths.has(selectedPath)),
     })
 
     useEffect(() => {
@@ -177,6 +208,18 @@ export default function FileBrowserPage() {
         })
         setExpanded(next)
     }, [treeData])
+
+    // Resolve absolute paths (from graph entities) to relative paths in the file tree
+    useEffect(() => {
+        if (!selectedPath || knownFilePaths.size === 0) return
+        if (knownFilePaths.has(selectedPath)) return // already valid
+        const resolved = resolveRelativePath(selectedPath, knownFilePaths)
+        if (resolved) {
+            const params = new URLSearchParams(searchParams.toString())
+            params.set('path', resolved)
+            router.replace(`/projects/${projectId}/files?${params.toString()}`)
+        }
+    }, [selectedPath, knownFilePaths, projectId, router, searchParams])
 
     useEffect(() => {
         const defaultPath = findFirstBrowsableFile(treeData?.root || null)

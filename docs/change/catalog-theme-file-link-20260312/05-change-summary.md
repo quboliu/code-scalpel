@@ -16,7 +16,7 @@
 | 文件 | 变更内容 |
 |------|----------|
 | `catalog/page.tsx` | 新增 `catalogTheme` 状态和 `tc()` 条件类名函数；所有硬编码暗色类改为条件表达式；新增 `FileLink` 组件和 `buildFileLink`/`cleanFilePath` 工具函数；添加 Sun/Moon 切换按钮 |
-| `files/page.tsx` | 读取 `line` 查询参数；每行 `<tr>` 添加 `id="L{lineNo}"`；内容加载后自动滚动到目标行；高亮目标行背景色 |
+| `files/page.tsx` | 读取 `line` 查询参数；每行 `<tr>` 添加 `id="L{lineNo}"`；内容加载后自动滚动到目标行；高亮目标行背景色；新增绝对路径自动解析为相对路径逻辑 |
 
 ## 配置变更
 
