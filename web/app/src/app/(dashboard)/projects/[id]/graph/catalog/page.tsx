@@ -1,15 +1,17 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, ChevronDown, ChevronRight, Search, ArrowUpDown } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Search, ArrowUpDown, Sun, Moon, FileCode2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { CatalogEntity, EntityRelation } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
 const PAGE_SIZE = 20
+
+type CatalogTheme = 'dark' | 'light'
 
 const TYPE_LABELS: Record<string, { zh: string; en: string }> = {
     Package:   { zh: '包',     en: 'Package' },
@@ -43,13 +45,45 @@ const REL_TYPE_LABELS: Record<string, string> = {
     INSTANTIATES: 'INSTANTIATES',
 }
 
-function RelationBadge({ direction, relType }: { direction: string; relType: string }) {
-    const isOut = direction === 'outgoing'
+// Extract clean file path from potentially decorated paths like "pkg/auth/handler.go:42:6"
+function cleanFilePath(raw: string): string {
+    if (!raw) return ''
+    // Match path ending with :<line>:<col> or :<line>
+    const match = raw.match(/^(.+?\.\w+):\d+/)
+    return match ? match[1] : raw
+}
+
+function buildFileLink(projectId: string, file: string, line?: number): string | null {
+    const path = cleanFilePath(file)
+    if (!path) return null
+    const params = new URLSearchParams()
+    params.set('path', path)
+    if (line && line > 0) params.set('line', String(line))
+    return `/projects/${projectId}/files?${params.toString()}`
+}
+
+function FileLink({ projectId, file, line, className, children }: {
+    projectId: string; file: string; line?: number; className?: string; children?: React.ReactNode
+}) {
+    const href = buildFileLink(projectId, file, line)
+    const display = children || cleanFilePath(file) || file
+    if (!href) return <span className={className}>{display}</span>
     return (
-        <span className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded font-mono ${isOut ? 'bg-blue-900/40 text-blue-300' : 'bg-amber-900/40 text-amber-300'}`}>
-            {isOut ? '→' : '←'} {REL_TYPE_LABELS[relType] || relType}
-        </span>
+        <Link
+            href={href}
+            className={`inline-flex items-center gap-1 hover:underline ${className || ''}`}
+            onClick={e => e.stopPropagation()}
+            title={`${cleanFilePath(file)}${line && line > 0 ? `:${line}` : ''}`}
+        >
+            <FileCode2 className="w-3 h-3 shrink-0 opacity-50" />
+            {display}
+        </Link>
     )
+}
+
+// Theme-aware class helper
+function tc(theme: CatalogTheme, dark: string, light: string) {
+    return theme === 'dark' ? dark : light
 }
 
 function TypeBadge({ type }: { type: string }) {
@@ -61,23 +95,21 @@ function TypeBadge({ type }: { type: string }) {
     )
 }
 
-function EntityRelationsPanel({ projectId, elementId }: { projectId: string; elementId: string }) {
+function EntityRelationsPanel({ projectId, elementId, theme }: { projectId: string; elementId: string; theme: CatalogTheme }) {
     const { data, isLoading, error } = useQuery({
         queryKey: ['entityRelations', projectId, elementId],
         queryFn: () => api.graph.entityRelations(projectId, elementId),
     })
 
-    if (isLoading) return <div className="p-3 text-sm text-zinc-400">Loading relations...</div>
-    if (error) return <div className="p-3 text-sm text-red-400">Failed to load relations</div>
-    if (!data || data.relations.length === 0) return <div className="p-3 text-sm text-zinc-500">No relations found</div>
+    if (isLoading) return <div className={`p-3 text-sm ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>Loading relations...</div>
+    if (error) return <div className="p-3 text-sm text-red-500">Failed to load relations</div>
+    if (!data || data.relations.length === 0) return <div className={`p-3 text-sm ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>No relations found</div>
 
-    // Group by direction then relation_type
     const outgoing = data.relations.filter(r => r.direction === 'outgoing')
     const incoming = data.relations.filter(r => r.direction === 'incoming')
 
     const renderGroup = (label: string, relations: EntityRelation[]) => {
         if (relations.length === 0) return null
-        // Group by relation_type
         const grouped = new Map<string, EntityRelation[]>()
         for (const r of relations) {
             const arr = grouped.get(r.relation_type) || []
@@ -86,16 +118,22 @@ function EntityRelationsPanel({ projectId, elementId }: { projectId: string; ele
         }
         return (
             <div className="mb-3">
-                <div className="text-xs font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider">{label} ({relations.length})</div>
+                <div className={`text-xs font-semibold mb-1.5 uppercase tracking-wider ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>{label} ({relations.length})</div>
                 {Array.from(grouped.entries()).map(([relType, rels]) => (
                     <div key={relType} className="mb-2">
-                        <div className="text-xs text-zinc-500 mb-1">{REL_TYPE_LABELS[relType] || relType}</div>
+                        <div className={`text-xs mb-1 ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>{REL_TYPE_LABELS[relType] || relType}</div>
                         <div className="space-y-0.5">
                             {rels.map((r, i) => (
-                                <div key={i} className="flex items-center gap-2 text-xs py-0.5 px-2 rounded hover:bg-zinc-800/50">
+                                <div key={i} className={`flex items-center gap-2 text-xs py-0.5 px-2 rounded ${tc(theme, 'hover:bg-zinc-800/50', 'hover:bg-muted')}`}>
                                     <TypeBadge type={r.target_type} />
-                                    <span className="text-zinc-200 font-mono truncate">{r.target_qualified_name || r.target_name}</span>
-                                    {r.target_file && <span className="text-zinc-500 truncate ml-auto">{r.target_file}</span>}
+                                    <span className={`font-mono truncate ${tc(theme, 'text-zinc-200', 'text-foreground')}`}>{r.target_qualified_name || r.target_name}</span>
+                                    {r.target_file && (
+                                        <FileLink
+                                            projectId={projectId}
+                                            file={r.target_file}
+                                            className={`truncate ml-auto ${tc(theme, 'text-zinc-500 hover:text-zinc-300', 'text-muted-foreground hover:text-primary')}`}
+                                        />
+                                    )}
                                 </div>
                             ))}
                         </div>
@@ -106,7 +144,7 @@ function EntityRelationsPanel({ projectId, elementId }: { projectId: string; ele
     }
 
     return (
-        <div className="p-3 border-t border-zinc-800 bg-zinc-900/50">
+        <div className={`p-3 border-t ${tc(theme, 'border-zinc-800 bg-zinc-900/50', 'border-border bg-muted/30')}`}>
             {renderGroup('Outgoing', outgoing)}
             {renderGroup('Incoming', incoming)}
         </div>
@@ -118,22 +156,33 @@ export default function GraphCatalogPage() {
     const projectId = params.id as string
     const { locale } = useI18n()
 
+    const [theme, setTheme] = useState<CatalogTheme>('light')
     const [selectedType, setSelectedType] = useState<string>('')
     const [page, setPage] = useState(1)
     const [search, setSearch] = useState('')
     const [searchInput, setSearchInput] = useState('')
     const [expandedEntity, setExpandedEntity] = useState<string | null>(null)
 
-    // Summary query (type counts)
+    useEffect(() => {
+        const stored = typeof window !== 'undefined' ? window.localStorage.getItem('catalog.theme') : null
+        if (stored === 'dark' || stored === 'light') setTheme(stored)
+    }, [])
+
+    const toggleTheme = useCallback(() => {
+        setTheme(prev => {
+            const next = prev === 'dark' ? 'light' : 'dark'
+            if (typeof window !== 'undefined') window.localStorage.setItem('catalog.theme', next)
+            return next
+        })
+    }, [])
+
     const { data: summary, isLoading: summaryLoading } = useQuery({
         queryKey: ['catalogSummary', projectId],
         queryFn: () => api.graph.catalogSummary(projectId),
     })
 
-    // Auto-select first type when summary loads
     const activeType = selectedType || (summary?.counts?.[0]?.type ?? '')
 
-    // Entities query
     const { data: entities, isLoading: entitiesLoading } = useQuery({
         queryKey: ['catalogEntities', projectId, activeType, page, search],
         queryFn: () => api.graph.catalogEntities(projectId, { type: activeType, page, page_size: PAGE_SIZE, search: search || undefined }),
@@ -161,49 +210,64 @@ export default function GraphCatalogPage() {
     const t = (zh: string, en: string) => locale === 'zh' ? zh : en
 
     return (
-        <div className="min-h-screen bg-zinc-950 text-zinc-100">
+        <div className={`min-h-screen ${tc(theme, 'bg-zinc-950 text-zinc-100', 'bg-background text-foreground')}`}>
             {/* Header */}
-            <div className="border-b border-zinc-800 px-6 py-4">
+            <div className={`border-b px-6 py-4 ${tc(theme, 'border-zinc-800', 'border-border')}`}>
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <Link
                             href={`/projects/${projectId}/graph`}
-                            className="flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200 transition-colors"
+                            className={`flex items-center gap-1 text-sm transition-colors ${tc(theme, 'text-zinc-400 hover:text-zinc-200', 'text-muted-foreground hover:text-foreground')}`}
                         >
                             <ArrowLeft className="w-4 h-4" />
                             {t('返回图谱', 'Back to Graph')}
                         </Link>
-                        <span className="text-zinc-600">/</span>
+                        <span className={tc(theme, 'text-zinc-600', 'text-border')}>/</span>
                         <h1 className="text-lg font-semibold">{t('实体目录', 'Entity Catalog')}</h1>
                         {summary && (
-                            <span className="text-sm text-zinc-500">
+                            <span className={`text-sm ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>
                                 ({summary.total} {t('个实体', 'entities')})
                             </span>
                         )}
                     </div>
-                    {/* Search */}
                     <div className="flex items-center gap-2">
+                        {/* Theme toggle */}
+                        <button
+                            onClick={toggleTheme}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-md border transition-colors ${tc(theme,
+                                'border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-300',
+                                'border-border bg-background hover:bg-muted text-foreground'
+                            )}`}
+                            title={theme === 'dark' ? 'Switch to light' : 'Switch to dark'}
+                        >
+                            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                            {theme === 'dark' ? t('浅色', 'Light') : t('暗色', 'Dark')}
+                        </button>
+                        {/* Search */}
                         <div className="relative">
-                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+                            <Search className={`absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`} />
                             <input
                                 type="text"
                                 value={searchInput}
                                 onChange={e => setSearchInput(e.target.value)}
                                 onKeyDown={handleKeyDown}
                                 placeholder={t('搜索名称...', 'Search name...')}
-                                className="pl-8 pr-3 py-1.5 text-sm bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500 w-64"
+                                className={`pl-8 pr-3 py-1.5 text-sm border rounded-md focus:outline-none w-64 ${tc(theme,
+                                    'bg-zinc-900 border-zinc-700 text-zinc-200 placeholder:text-zinc-600 focus:border-zinc-500',
+                                    'bg-background border-border text-foreground placeholder:text-muted-foreground focus:border-primary'
+                                )}`}
                             />
                         </div>
                         <button
                             onClick={handleSearch}
-                            className="px-3 py-1.5 text-sm bg-zinc-800 hover:bg-zinc-700 rounded-md transition-colors"
+                            className={`px-3 py-1.5 text-sm rounded-md transition-colors ${tc(theme, 'bg-zinc-800 hover:bg-zinc-700', 'bg-secondary hover:bg-secondary/80 text-secondary-foreground')}`}
                         >
                             {t('搜索', 'Search')}
                         </button>
                         {search && (
                             <button
                                 onClick={() => { setSearch(''); setSearchInput(''); setPage(1) }}
-                                className="px-2 py-1.5 text-sm text-zinc-400 hover:text-zinc-200 transition-colors"
+                                className={`px-2 py-1.5 text-sm transition-colors ${tc(theme, 'text-zinc-400 hover:text-zinc-200', 'text-muted-foreground hover:text-foreground')}`}
                             >
                                 {t('清除', 'Clear')}
                             </button>
@@ -214,13 +278,13 @@ export default function GraphCatalogPage() {
 
             <div className="flex">
                 {/* Left sidebar - type tabs */}
-                <div className="w-56 shrink-0 border-r border-zinc-800 min-h-[calc(100vh-73px)]">
+                <div className={`w-56 shrink-0 border-r min-h-[calc(100vh-73px)] ${tc(theme, 'border-zinc-800', 'border-border')}`}>
                     <div className="p-3">
-                        <div className="text-xs text-zinc-500 uppercase tracking-wider mb-2 px-2">
+                        <div className={`text-xs uppercase tracking-wider mb-2 px-2 ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>
                             {t('实体类型', 'Entity Types')}
                         </div>
                         {summaryLoading ? (
-                            <div className="px-2 py-4 text-sm text-zinc-500">{t('加载中...', 'Loading...')}</div>
+                            <div className={`px-2 py-4 text-sm ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>{t('加载中...', 'Loading...')}</div>
                         ) : (
                             <div className="space-y-0.5">
                                 {(summary?.counts || []).map(({ type, count }) => {
@@ -233,15 +297,15 @@ export default function GraphCatalogPage() {
                                             onClick={() => handleTypeSelect(type)}
                                             className={`w-full flex items-center justify-between px-2 py-1.5 rounded text-sm transition-colors ${
                                                 isActive
-                                                    ? 'bg-zinc-800 text-zinc-100'
-                                                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
+                                                    ? tc(theme, 'bg-zinc-800 text-zinc-100', 'bg-accent text-accent-foreground')
+                                                    : tc(theme, 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50', 'text-muted-foreground hover:text-foreground hover:bg-muted')
                                             }`}
                                         >
                                             <span className="flex items-center gap-2 truncate">
                                                 <span className={`w-2 h-2 rounded-full ${TYPE_COLORS[type] || 'bg-zinc-600'}`} />
                                                 {displayName}
                                             </span>
-                                            <span className={`text-xs tabular-nums ${isActive ? 'text-zinc-300' : 'text-zinc-600'}`}>
+                                            <span className={`text-xs tabular-nums ${isActive ? tc(theme, 'text-zinc-300', 'text-accent-foreground') : tc(theme, 'text-zinc-600', 'text-muted-foreground')}`}>
                                                 {count}
                                             </span>
                                         </button>
@@ -255,18 +319,18 @@ export default function GraphCatalogPage() {
                 {/* Main content - entity table */}
                 <div className="flex-1 min-w-0">
                     {!activeType ? (
-                        <div className="flex items-center justify-center h-64 text-zinc-500">
+                        <div className={`flex items-center justify-center h-64 ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>
                             {t('请选择实体类型', 'Select an entity type')}
                         </div>
                     ) : entitiesLoading ? (
-                        <div className="flex items-center justify-center h-64 text-zinc-500">
+                        <div className={`flex items-center justify-center h-64 ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>
                             {t('加载中...', 'Loading...')}
                         </div>
                     ) : (
                         <>
                             {/* Table header */}
-                            <div className="sticky top-0 z-10 bg-zinc-950 border-b border-zinc-800">
-                                <div className="grid grid-cols-[1fr_2fr_2fr_80px] gap-2 px-6 py-2 text-xs text-zinc-500 uppercase tracking-wider">
+                            <div className={`sticky top-0 z-10 border-b ${tc(theme, 'bg-zinc-950 border-zinc-800', 'bg-background border-border')}`}>
+                                <div className={`grid grid-cols-[1fr_2fr_2fr_80px] gap-2 px-6 py-2 text-xs uppercase tracking-wider ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>
                                     <div className="flex items-center gap-1">
                                         {t('名称', 'Name')}
                                         <ArrowUpDown className="w-3 h-3" />
@@ -278,9 +342,9 @@ export default function GraphCatalogPage() {
                             </div>
 
                             {/* Table body */}
-                            <div className="divide-y divide-zinc-800/50">
+                            <div className={`divide-y ${tc(theme, 'divide-zinc-800/50', 'divide-border/50')}`}>
                                 {(entities?.items || []).length === 0 ? (
-                                    <div className="px-6 py-12 text-center text-zinc-500">
+                                    <div className={`px-6 py-12 text-center ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>
                                         {search
                                             ? t(`未找到匹配 "${search}" 的结果`, `No results matching "${search}"`)
                                             : t('暂无数据', 'No data')
@@ -292,19 +356,32 @@ export default function GraphCatalogPage() {
                                         return (
                                             <div key={entity.element_id}>
                                                 <div
-                                                    className="grid grid-cols-[1fr_2fr_2fr_80px] gap-2 px-6 py-2.5 text-sm cursor-pointer hover:bg-zinc-900/50 transition-colors items-center"
+                                                    className={`grid grid-cols-[1fr_2fr_2fr_80px] gap-2 px-6 py-2.5 text-sm cursor-pointer transition-colors items-center ${tc(theme, 'hover:bg-zinc-900/50', 'hover:bg-muted/50')}`}
                                                     onClick={() => setExpandedEntity(isExpanded ? null : entity.element_id)}
                                                 >
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         {isExpanded
-                                                            ? <ChevronDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                                                            : <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                                                            ? <ChevronDown className={`w-3.5 h-3.5 shrink-0 ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`} />
+                                                            : <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`} />
                                                         }
-                                                        <span className="font-mono text-zinc-200 truncate">{entity.name}</span>
+                                                        <span className={`font-mono truncate ${tc(theme, 'text-zinc-200', 'text-foreground')}`}>{entity.name}</span>
                                                     </div>
-                                                    <div className="font-mono text-zinc-400 truncate">{entity.qualified_name}</div>
-                                                    <div className="text-zinc-500 truncate">{entity.file}</div>
-                                                    <div className="text-zinc-500 tabular-nums">
+                                                    <div className={`font-mono truncate ${tc(theme, 'text-zinc-400', 'text-muted-foreground')}`}>{entity.qualified_name}</div>
+                                                    <div className="truncate">
+                                                        {entity.file ? (
+                                                            <FileLink
+                                                                projectId={projectId}
+                                                                file={entity.file}
+                                                                line={entity.start_line}
+                                                                className={tc(theme, 'text-zinc-400 hover:text-blue-400', 'text-muted-foreground hover:text-primary')}
+                                                            >
+                                                                {cleanFilePath(entity.file)}
+                                                            </FileLink>
+                                                        ) : (
+                                                            <span className={tc(theme, 'text-zinc-600', 'text-muted-foreground/50')}>-</span>
+                                                        )}
+                                                    </div>
+                                                    <div className={`tabular-nums ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>
                                                         {entity.start_line > 0
                                                             ? entity.end_line > entity.start_line
                                                                 ? `${entity.start_line}-${entity.end_line}`
@@ -314,7 +391,7 @@ export default function GraphCatalogPage() {
                                                     </div>
                                                 </div>
                                                 {isExpanded && (
-                                                    <EntityRelationsPanel projectId={projectId} elementId={entity.element_id} />
+                                                    <EntityRelationsPanel projectId={projectId} elementId={entity.element_id} theme={theme} />
                                                 )}
                                             </div>
                                         )
@@ -324,8 +401,8 @@ export default function GraphCatalogPage() {
 
                             {/* Pagination */}
                             {totalPages > 1 && (
-                                <div className="flex items-center justify-between px-6 py-3 border-t border-zinc-800">
-                                    <div className="text-sm text-zinc-500">
+                                <div className={`flex items-center justify-between px-6 py-3 border-t ${tc(theme, 'border-zinc-800', 'border-border')}`}>
+                                    <div className={`text-sm ${tc(theme, 'text-zinc-500', 'text-muted-foreground')}`}>
                                         {t(
                                             `共 ${entities?.total || 0} 条，第 ${page}/${totalPages} 页`,
                                             `${entities?.total || 0} total, page ${page} of ${totalPages}`
@@ -335,11 +412,10 @@ export default function GraphCatalogPage() {
                                         <button
                                             onClick={() => setPage(p => Math.max(1, p - 1))}
                                             disabled={page <= 1}
-                                            className="px-3 py-1 text-sm rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                            className={`px-3 py-1 text-sm rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${tc(theme, 'bg-zinc-800 hover:bg-zinc-700', 'bg-secondary hover:bg-secondary/80 text-secondary-foreground')}`}
                                         >
                                             {t('上一页', 'Prev')}
                                         </button>
-                                        {/* Page numbers */}
                                         {Array.from({ length: Math.min(7, totalPages) }, (_, i) => {
                                             let pageNum: number
                                             if (totalPages <= 7) {
@@ -357,8 +433,8 @@ export default function GraphCatalogPage() {
                                                     onClick={() => setPage(pageNum)}
                                                     className={`w-8 h-8 text-sm rounded transition-colors ${
                                                         page === pageNum
-                                                            ? 'bg-zinc-700 text-zinc-100'
-                                                            : 'text-zinc-400 hover:bg-zinc-800'
+                                                            ? tc(theme, 'bg-zinc-700 text-zinc-100', 'bg-primary text-primary-foreground')
+                                                            : tc(theme, 'text-zinc-400 hover:bg-zinc-800', 'text-muted-foreground hover:bg-muted')
                                                     }`}
                                                 >
                                                     {pageNum}
@@ -368,7 +444,7 @@ export default function GraphCatalogPage() {
                                         <button
                                             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                                             disabled={page >= totalPages}
-                                            className="px-3 py-1 text-sm rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                            className={`px-3 py-1 text-sm rounded disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${tc(theme, 'bg-zinc-800 hover:bg-zinc-700', 'bg-secondary hover:bg-secondary/80 text-secondary-foreground')}`}
                                         >
                                             {t('下一页', 'Next')}
                                         </button>

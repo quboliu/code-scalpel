@@ -1,11 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
-    ArrowLeft,
     ChevronDown,
     ChevronRight,
     FileCode2,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react'
 import { api, type FileNode } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 
@@ -115,6 +115,22 @@ export default function FileBrowserPage() {
     const [filter, setFilter] = useState('')
     const [codeTheme, setCodeTheme] = useState<CodeTheme>('dark')
     const selectedPath = searchParams.get('path')
+    const lineParam = searchParams.get('line')
+    const targetLine = lineParam ? parseInt(lineParam, 10) : null
+    const scrollContainerRef = useRef<HTMLDivElement>(null)
+    const [hasScrolled, setHasScrolled] = useState(false)
+
+    const scrollToLine = useCallback(() => {
+        if (!targetLine || targetLine < 1 || hasScrolled) return
+        const row = document.getElementById(`L${targetLine}`)
+        if (!row) return
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        setHasScrolled(true)
+    }, [targetLine, hasScrolled])
+
+    useEffect(() => {
+        setHasScrolled(false)
+    }, [selectedPath, targetLine])
 
     useEffect(() => {
         const stored = typeof window !== 'undefined' ? window.localStorage.getItem('files.code-theme') : null
@@ -146,6 +162,12 @@ export default function FileBrowserPage() {
         queryFn: () => api.files.content(projectId, selectedPath || ''),
         enabled: !!selectedPath,
     })
+
+    useEffect(() => {
+        if (!contentData || contentLoading || !targetLine) return
+        const timer = setTimeout(scrollToLine, 100)
+        return () => clearTimeout(timer)
+    }, [contentData, contentLoading, targetLine, scrollToLine])
 
     useEffect(() => {
         if (!treeData?.root?.children) return
@@ -203,15 +225,15 @@ export default function FileBrowserPage() {
     const totalLines = contentData?.line_count ?? 0
     const codeSurfaceClass =
         codeTheme === 'dark'
-            ? 'bg-[#0f1720] text-slate-100'
-            : 'bg-[#f8fafc] text-slate-900'
+            ? 'bg-zinc-900 text-zinc-100'
+            : 'bg-background text-foreground'
     const lineNumberClass =
         codeTheme === 'dark'
-            ? 'border-slate-800 bg-slate-950/70 text-slate-500'
-            : 'border-slate-200 bg-slate-100/90 text-slate-500'
+            ? 'border-zinc-800 bg-zinc-950/70 text-zinc-500'
+            : 'border-border bg-muted text-muted-foreground'
     const truncatedBannerClass =
         codeTheme === 'dark'
-            ? 'border-slate-700 bg-amber-500/10 text-amber-200'
+            ? 'border-zinc-700 bg-amber-500/10 text-amber-200'
             : 'border-amber-200 bg-amber-50 text-amber-700'
 
     const toggleExpand = (path: string) => {
@@ -247,8 +269,8 @@ export default function FileBrowserPage() {
             <div key={node.path || `${node.name}-${depth}`}>
                 <button
                     type="button"
-                    className={`flex w-full items-center gap-2 rounded-lg py-1.5 text-left text-sm ${
-                        isSelected ? 'bg-primary-100 text-primary-800 shadow-sm' : 'hover:bg-slate-100'
+                    className={`flex w-full items-center gap-2 rounded-md py-1.5 text-left text-sm transition-colors ${
+                        isSelected ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-muted'
                     }`}
                     style={{ paddingLeft: `${depth * 14 + 8}px` }}
                     onClick={() => {
@@ -257,18 +279,18 @@ export default function FileBrowserPage() {
                     }}
                 >
                     {isDir ? (
-                        isExpanded ? <ChevronDown className="h-4 w-4 text-slate-500" /> : <ChevronRight className="h-4 w-4 text-slate-500" />
+                        isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     ) : (
                         <span className="w-4" />
                     )}
                     {isDir ? (
                         isExpanded ? <FolderOpen className="h-4 w-4 text-amber-600" /> : <Folder className="h-4 w-4 text-amber-600" />
                     ) : (
-                        <FileText className="h-4 w-4 text-slate-500" />
+                        <FileText className="h-4 w-4 text-muted-foreground" />
                     )}
                     <span className="truncate">{node.name}</span>
                     {!isDir && typeof node.size === 'number' ? (
-                        <span className="ml-auto pr-2 text-[11px] text-slate-400">{humanizeBytes(node.size)}</span>
+                        <span className="ml-auto pr-2 text-[11px] text-muted-foreground">{humanizeBytes(node.size)}</span>
                     ) : null}
                 </button>
 
@@ -281,101 +303,101 @@ export default function FileBrowserPage() {
 
     return (
         <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-3">
+            <div className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-3 px-1">
                 <div>
-                    <Link
-                        href={`/projects/${projectId}`}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-slate-500 hover:text-slate-700"
-                    >
-                        <ArrowLeft className="h-3.5 w-3.5" />
-                        {t('common.backToProject')}
-                    </Link>
-                    <h1 className="app-title mt-2">{t('files.title')}</h1>
-                    <p className="app-subtitle mt-1">{project?.name ? t('files.subtitleProject', { project: project.name }) : t('files.subtitleFallback')}</p>
+                    <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <Link href={`/projects/${projectId}`} className="hover:text-foreground transition-colors">
+                            {t('common.backToProject')}
+                        </Link>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        <span className="text-foreground font-medium">{t('files.title')}</span>
+                    </nav>
+                    <h1 className="mt-2 text-xl font-semibold tracking-tight text-foreground">{t('files.title')}</h1>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{project?.name ? t('files.subtitleProject', { project: project.name }) : t('files.subtitleFallback')}</p>
                 </div>
                 <Link href={`/projects/${projectId}/graph`}>
-                    <Button variant="outline">{t('common.openGraph')}</Button>
+                    <Button variant="outline" size="sm">{t('common.openGraph')}</Button>
                 </Link>
             </div>
 
-            <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[340px_minmax(0,1fr)]">
-                <Card className="flex min-h-0 flex-col overflow-hidden xl:sticky xl:top-0 xl:max-h-full">
+            <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[300px_minmax(0,1fr)]">
+                <Card className="flex min-h-0 flex-col overflow-hidden">
                     <CardHeader className="pb-3">
                         <div className="flex items-center justify-between gap-3">
-                            <CardTitle className="text-base">{t('files.tree')}</CardTitle>
+                            <CardTitle className="text-sm">{t('files.tree')}</CardTitle>
                             {treeData ? (
-                                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold uppercase text-slate-600">
+                                <Badge variant="secondary" className="text-[11px]">
                                     {visibleNodeCount} {t('files.items')}
-                                </span>
+                                </Badge>
                             ) : null}
                         </div>
-                        <label className="mt-2 flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2">
-                            <Search className="h-4 w-4 text-slate-500" />
+                        <label className="mt-2 flex items-center gap-2 rounded-md border bg-background px-3 py-1.5">
+                            <Search className="h-4 w-4 text-muted-foreground" />
                             <input
                                 type="text"
-                                className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
+                                className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
                                 placeholder={t('files.filterPlaceholder')}
                                 value={filter}
                                 onChange={(e) => setFilter(e.target.value)}
                             />
                         </label>
                         {treeData ? (
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-muted-foreground">
                                 {treeData.total_files} files · {treeData.total_dirs} directories
                             </p>
                         ) : null}
                     </CardHeader>
                     <CardContent className="min-h-0 flex-1 overflow-hidden pt-0">
                         {treeLoading ? (
-                            <p className="text-sm text-slate-500">{t('files.loadingTree')}</p>
+                            <p className="text-sm text-muted-foreground">{t('files.loadingTree')}</p>
                         ) : treeError ? (
-                            <p className="text-sm font-semibold text-red-700">{t('files.treeLoadError')}</p>
+                            <p className="text-sm font-medium text-destructive">{t('files.treeLoadError')}</p>
                         ) : visibleRoot?.children?.length ? (
                             <div className="h-full overflow-auto pr-1">
                                 {visibleRoot.children.map((child) => renderNode(child, 0))}
                             </div>
                         ) : (
-                            <p className="text-sm text-slate-500">{t('files.noFiles')}</p>
+                            <p className="text-sm text-muted-foreground">{t('files.noFiles')}</p>
                         )}
                     </CardContent>
                 </Card>
 
                 <Card className="flex min-h-0 flex-col overflow-hidden">
-                    <CardHeader className="shrink-0 border-b border-slate-200 bg-slate-50/70 pb-4">
+                    <CardHeader className="shrink-0 border-b pb-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <FileCode2 className="h-4.5 w-4.5 text-primary-700" />
+                                <CardTitle className="flex items-center gap-2 text-sm">
+                                    <FileCode2 className="h-4 w-4 text-primary" />
                                     {t('files.preview')}
                                 </CardTitle>
-                                <p className="mt-1 text-sm text-slate-500">{selectedPath || t('files.selectHint')}</p>
+                                <p className="mt-1 text-sm text-muted-foreground">{selectedPath || t('files.selectHint')}</p>
                             </div>
                             {contentData && !contentData.is_binary ? (
-                                <div className="flex flex-wrap gap-2 text-[11px] font-semibold uppercase">
+                                <div className="flex flex-wrap gap-1.5">
                                     {contentData.extension ? (
-                                        <span className={`rounded-full px-2.5 py-1 ${extensionTone(contentData.extension)}`}>
+                                        <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${extensionTone(contentData.extension)}`}>
                                             {contentData.extension.slice(1) || t('common.unknown')}
                                         </span>
                                     ) : null}
-                                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                                    <Badge variant="secondary" className="text-[11px]">
                                         {t('files.totalLinesCompact', { count: totalLines })}
-                                    </span>
-                                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                                    </Badge>
+                                    <Badge variant="secondary" className="text-[11px]">
                                         {humanizeBytes(contentData.size)}
-                                    </span>
+                                    </Badge>
                                 </div>
                             ) : null}
                         </div>
 
                         {selectedPath ? (
-                            <div className="mt-3 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                            <div className="mt-3 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                                 {breadcrumbSegments.map((segment, index) => {
                                     const segmentPath = breadcrumbSegments.slice(0, index + 1).join('/')
                                     const isLast = index === breadcrumbSegments.length - 1
                                     return (
                                         <div key={segmentPath} className="flex items-center gap-1">
                                             {index > 0 ? <span>/</span> : null}
-                                            <span className={`mono rounded-md px-2 py-1 ${isLast ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-500'}`}>
+                                            <span className={`font-mono rounded px-1.5 py-0.5 ${isLast ? 'bg-accent text-accent-foreground font-medium' : 'text-muted-foreground'}`}>
                                                 {segment}
                                             </span>
                                         </div>
@@ -386,25 +408,25 @@ export default function FileBrowserPage() {
                     </CardHeader>
                     <CardContent className="min-h-0 flex-1 p-0">
                         {!selectedPath ? (
-                            <div className="m-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">
+                            <div className="m-4 rounded-lg border border-dashed bg-muted/30 p-6 text-center text-sm text-muted-foreground">
                                 {t('files.pickFile')}
                             </div>
                         ) : contentLoading ? (
-                            <div className="p-6 text-sm text-slate-500">{t('files.loadingContent')}</div>
+                            <div className="p-6 text-sm text-muted-foreground">{t('files.loadingContent')}</div>
                         ) : contentError ? (
-                            <div className="p-6 text-sm font-semibold text-red-700">{t('files.contentLoadError')}</div>
+                            <div className="p-6 text-sm font-medium text-destructive">{t('files.contentLoadError')}</div>
                         ) : contentData ? (
                             <div className="flex h-full min-h-0 flex-col">
-                                <div className="shrink-0 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-5 py-3 text-xs font-semibold text-slate-500">
+                                <div className="shrink-0 flex flex-wrap items-center gap-3 border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
                                     <span>{t('files.size')}: {humanizeBytes(contentData.size)}</span>
                                     <span>{t('files.encoding')}: {contentData.encoding}</span>
                                     {!contentData.is_binary ? <span>{t('files.totalLines')}: {totalLines}</span> : null}
-                                    {contentData.truncated ? <span className="text-amber-700">{t('files.truncated')}</span> : null}
-                                    {contentData.is_binary ? <span className="text-slate-700">{t('files.binary')}</span> : null}
+                                    {contentData.truncated ? <span className="text-amber-600 font-medium">{t('files.truncated')}</span> : null}
+                                    {contentData.is_binary ? <span className="font-medium">{t('files.binary')}</span> : null}
                                     <button
                                         type="button"
                                         onClick={toggleCodeTheme}
-                                        className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                        className="ml-auto inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted transition-colors"
                                     >
                                         {codeTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
                                         {codeTheme === 'dark' ? t('files.themeLight') : t('files.themeDark')}
@@ -412,36 +434,40 @@ export default function FileBrowserPage() {
                                 </div>
 
                                 {contentData.is_binary ? (
-                                    <div className="m-6 rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
-                                        <p className="font-semibold text-slate-800">{t('files.binaryTitle')}</p>
+                                    <div className="m-4 rounded-lg border bg-muted/30 p-5 text-sm text-muted-foreground">
+                                        <p className="font-medium text-foreground">{t('files.binaryTitle')}</p>
                                         <p className="mt-1">{t('files.binaryHint')}</p>
                                     </div>
                                 ) : (
-                                    <div className={`min-h-0 flex-1 overflow-auto ${codeSurfaceClass}`}>
+                                    <div ref={scrollContainerRef} className={`min-h-0 flex-1 overflow-auto ${codeSurfaceClass}`}>
                                         {contentData.truncated ? (
-                                            <div className={`sticky top-0 z-10 border-b px-4 py-2 text-xs font-semibold backdrop-blur-sm ${truncatedBannerClass}`}>
+                                            <div className={`sticky top-0 z-10 border-b px-4 py-2 text-xs font-medium backdrop-blur-sm ${truncatedBannerClass}`}>
                                                 {t('files.truncatedHint')}
                                             </div>
                                         ) : null}
-                                        <table className={`mono min-w-full border-separate border-spacing-0 text-[12px] leading-6 ${codeTheme === 'dark' ? 'text-slate-100' : 'text-slate-900'}`}>
+                                        <table className={`font-mono min-w-full border-separate border-spacing-0 text-[12px] leading-6 ${codeTheme === 'dark' ? 'text-zinc-100' : 'text-foreground'}`}>
                                             <tbody>
-                                                {fileLines.map((line, index) => (
-                                                    <tr key={`${selectedPath}-${index + 1}`} className="align-top">
-                                                        <td className={`select-none border-r px-4 text-right ${lineNumberClass}`}>
-                                                            {index + 1}
+                                                {fileLines.map((line, index) => {
+                                                    const lineNo = index + 1
+                                                    const isHighlighted = targetLine === lineNo
+                                                    return (
+                                                    <tr key={`${selectedPath}-${lineNo}`} id={`L${lineNo}`} className={`align-top ${isHighlighted ? 'bg-yellow-200/60 dark:bg-yellow-500/20' : ''}`}>
+                                                        <td className={`select-none border-r px-4 text-right ${lineNumberClass} ${isHighlighted ? 'font-bold' : ''}`}>
+                                                            {lineNo}
                                                         </td>
                                                         <td className="w-full px-4">
                                                             <pre className="whitespace-pre-wrap break-words">{line || ' '}</pre>
                                                         </td>
                                                     </tr>
-                                                ))}
+                                                    )
+                                                })}
                                             </tbody>
                                         </table>
                                     </div>
                                 )}
                             </div>
                         ) : (
-                            <div className="p-6 text-sm text-slate-500">{t('files.noContent')}</div>
+                            <div className="p-6 text-sm text-muted-foreground">{t('files.noContent')}</div>
                         )}
                     </CardContent>
                 </Card>
