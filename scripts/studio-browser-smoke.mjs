@@ -14,6 +14,7 @@ const browserPort = Number(process.env.STUDIO_SMOKE_BROWSER_PORT || '9222')
 const browserPath = resolveChromiumPath()
 const studioUrl = `${baseUrl}/projects/${projectId}/studio`
 const loginUrl = `${baseUrl}/login`
+const smokeRunId = `studio-smoke-${Date.now()}`
 
 async function main() {
   fs.mkdirSync(outputDir, { recursive: true })
@@ -31,6 +32,7 @@ async function main() {
     const summary = {
       base_url: baseUrl,
       project_id: projectId,
+      smoke_run_id: smokeRunId,
       browser_path: browserPath,
       generated_at: new Date().toISOString(),
       scenarios: {
@@ -41,6 +43,9 @@ async function main() {
       evidence: {
         logged_out_html: path.join('.tmp/studio-smoke', 'logged-out-redirect.html'),
         logged_in_html: path.join('.tmp/studio-smoke', 'logged-in-studio.html'),
+        run_detail_html: path.join('.tmp/studio-smoke', 'run-detail.html'),
+        artifact_detail_html: path.join('.tmp/studio-smoke', 'artifact-detail.html'),
+        artifact_activity_html: path.join('.tmp/studio-smoke', 'artifact-activity.html'),
       },
     }
 
@@ -252,20 +257,85 @@ async function openArtifactDetail(session) {
 
   await session.navigate(`${baseUrl}${artifactHref}`)
   await sleep(4000)
-  const bodyText = await session.bodyText()
   const finalUrl = await session.url()
   fs.writeFileSync(path.join(outputDir, 'artifact-detail.html'), await session.html())
+
+  const overviewText = await session.bodyText()
+  const baseChecks = {
+    artifact_detail_title: containsAny(overviewText, ['产物详情', 'Artifact Detail']),
+    lineage_visible: containsAny(overviewText, ['修订链路', 'Revision Lineage']),
+    content_tab_visible: containsAny(overviewText, ['内容', 'Content']),
+    report_tab_visible: containsAny(overviewText, ['报告', 'Report']),
+    activity_tab_visible: containsAny(overviewText, ['活动', 'Activity']),
+  }
+
+  const activityActions = await runArtifactActivityActions(session)
 
   return {
     passed:
       finalUrl.includes('/studio/artifacts/') &&
-      containsAny(bodyText, ['产物详情', 'Artifact Detail']) &&
-      containsAny(bodyText, ['修订链路', 'Revision Lineage']) &&
-      containsAny(bodyText, ['内容', 'Content']) &&
-      containsAny(bodyText, ['报告', 'Report']) &&
-      containsAny(bodyText, ['活动', 'Activity']),
+      Object.values(baseChecks).every(Boolean) &&
+      activityActions.passed,
     final_url: finalUrl,
+    checks: {
+      ...baseChecks,
+      activity_actions_passed: activityActions.passed,
+    },
+    activity_actions: activityActions,
   }
+}
+
+async function runArtifactActivityActions(session) {
+  const result = {
+    passed: false,
+    checks: {
+      activity_tab_opened: false,
+      feedback_submit: false,
+      revision_submit: false,
+      artifact_download: false,
+      report_download: false,
+    },
+    notices: {},
+  }
+
+  const feedbackComment = `${smokeRunId} feedback comment`
+  const revisionComment = `${smokeRunId} revision comment`
+
+  await session.clickByText(['button'], ['活动', 'Activity'])
+  await session.waitForText(['产物反馈', 'Artifact Feedback'], 8000)
+  result.checks.activity_tab_opened = true
+
+  await session.fillTextareaByPlaceholder(
+    ['说明需要修正、补充或重新排版的内容。', 'Explain what should be corrected, expanded, or reformatted.'],
+    feedbackComment,
+  )
+  await session.clickButton(['提交反馈', 'Submit Feedback'])
+  const feedbackNotice = await session.waitForText(['产物反馈已提交。', 'Artifact feedback submitted.'], 10000)
+  result.checks.feedback_submit = true
+  result.notices.feedback_submit = feedbackNotice
+
+  await session.fillInputByPlaceholder(
+    ['描述下一版需要做出的修改。', 'Describe the change you want in the next revision.'],
+    revisionComment,
+  )
+  await session.clickButton(['创建修订运行', 'Create Revision Run'])
+  const revisionNotice = await session.waitForText(['修订运行已创建。', 'Revision run created successfully.'], 10000)
+  result.checks.revision_submit = true
+  result.notices.revision_submit = revisionNotice
+
+  await session.clickButton(['下载产物', 'Download Artifact'])
+  const artifactDownloadNotice = await session.waitForText(['已开始下载产物。', 'Artifact download started.'], 10000)
+  result.checks.artifact_download = true
+  result.notices.artifact_download = artifactDownloadNotice
+
+  await session.clickButton(['下载报告', 'Download Report'])
+  const reportDownloadNotice = await session.waitForText(['已开始下载生成报告。', 'Generation report download started.'], 10000)
+  result.checks.report_download = true
+  result.notices.report_download = reportDownloadNotice
+
+  fs.writeFileSync(path.join(outputDir, 'artifact-activity.html'), await session.html())
+  result.passed = Object.values(result.checks).every(Boolean)
+  return result
 }
 
 async function createSession() {
@@ -366,7 +436,7 @@ async function createSession() {
     },
     clickButton: async (texts) => {
       const textList = JSON.stringify(texts)
-      await send('Runtime.evaluate', {
+      return await send('Runtime.evaluate', {
         expression: `
           (() => {
             const texts = ${textList};
@@ -374,12 +444,90 @@ async function createSession() {
               texts.some((text) => node.innerText.includes(text))
             );
             if (!button) return false;
+            if ((button.getAttribute('type') || '').toLowerCase() === 'submit' && button.form) {
+              button.form.requestSubmit(button);
+              return true;
+            }
             button.click();
             return true;
           })()
         `,
         returnByValue: true,
       })
+    },
+    clickByText: async (selectors, texts) => {
+      const selectorList = JSON.stringify(selectors)
+      const textList = JSON.stringify(texts)
+      return await send('Runtime.evaluate', {
+        expression: `
+          (() => {
+            const selectors = ${selectorList};
+            const texts = ${textList};
+            const nodes = selectors.flatMap((selector) => [...document.querySelectorAll(selector)]);
+            const target = nodes.find((node) => texts.some((text) => node.innerText.includes(text)));
+            if (!target) return false;
+            target.click();
+            return true;
+          })()
+        `,
+        returnByValue: true,
+      })
+    },
+    fillTextareaByPlaceholder: async (placeholders, value) => {
+      const placeholderList = JSON.stringify(placeholders)
+      return await send('Runtime.evaluate', {
+        expression: `
+          (() => {
+            const placeholders = ${placeholderList};
+            const textarea = [...document.querySelectorAll('textarea')].find((node) =>
+              placeholders.some((placeholder) => (node.getAttribute('placeholder') || '').includes(placeholder))
+            );
+            if (!textarea) return false;
+            textarea.focus();
+            textarea.value = ${JSON.stringify(value)};
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+            textarea.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+          })()
+        `,
+        returnByValue: true,
+      })
+    },
+    fillInputByPlaceholder: async (placeholders, value) => {
+      const placeholderList = JSON.stringify(placeholders)
+      return await send('Runtime.evaluate', {
+        expression: `
+          (() => {
+            const placeholders = ${placeholderList};
+            const input = [...document.querySelectorAll('input')].find((node) =>
+              placeholders.some((placeholder) => (node.getAttribute('placeholder') || '').includes(placeholder))
+            );
+            if (!input) return false;
+            input.focus();
+            input.value = ${JSON.stringify(value)};
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+          })()
+        `,
+        returnByValue: true,
+      })
+    },
+    waitForText: async (texts, timeoutMs = 10000) => {
+      const startedAt = Date.now()
+      while (Date.now() - startedAt < timeoutMs) {
+        const bodyText = await send('Runtime.evaluate', {
+          expression: 'document.body.innerText',
+          returnByValue: true,
+        })
+        const textValue = bodyText.result.value
+        const matched = texts.find((text) => textValue.includes(text))
+        if (matched) {
+          return matched
+        }
+        await sleep(200)
+      }
+      throw new Error(`等待页面文本超时: ${texts.join(' | ')}`)
     },
     close: async () => {
       socket.close()
