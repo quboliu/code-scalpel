@@ -43,6 +43,7 @@ const (
 	NodeType_NODE_TYPE_TYPE_ALIAS  NodeType = 11 // Type alias
 	NodeType_NODE_TYPE_FIELD       NodeType = 12 // Struct/class field
 	NodeType_NODE_TYPE_PARAMETER   NodeType = 13 // Function parameter
+	NodeType_NODE_TYPE_BASIC_BLOCK NodeType = 14 // CFG basic block within a function
 )
 
 // Enum value maps for NodeType.
@@ -62,6 +63,7 @@ var (
 		11: "NODE_TYPE_TYPE_ALIAS",
 		12: "NODE_TYPE_FIELD",
 		13: "NODE_TYPE_PARAMETER",
+		14: "NODE_TYPE_BASIC_BLOCK",
 	}
 	NodeType_value = map[string]int32{
 		"NODE_TYPE_UNSPECIFIED": 0,
@@ -76,8 +78,9 @@ var (
 		"NODE_TYPE_CONSTANT":    9,
 		"NODE_TYPE_ENUM":        10,
 		"NODE_TYPE_TYPE_ALIAS":  11,
-		"NODE_TYPE_FIELD":       12,
-		"NODE_TYPE_PARAMETER":   13,
+		"NODE_TYPE_FIELD":        12,
+		"NODE_TYPE_PARAMETER":    13,
+		"NODE_TYPE_BASIC_BLOCK":  14,
 	}
 )
 
@@ -125,7 +128,10 @@ const (
 	EdgeType_EDGE_TYPE_ACCEPTS      EdgeType = 10 // Function accepts parameter type
 	EdgeType_EDGE_TYPE_READS        EdgeType = 11 // Reads variable
 	EdgeType_EDGE_TYPE_WRITES       EdgeType = 12 // Writes variable
-	EdgeType_EDGE_TYPE_INSTANTIATES EdgeType = 13 // Creates instance of type
+	EdgeType_EDGE_TYPE_INSTANTIATES  EdgeType = 13 // Creates instance of type
+	EdgeType_EDGE_TYPE_CFG_NEXT         EdgeType = 14 // CFG unconditional successor
+	EdgeType_EDGE_TYPE_CFG_TRUE_BRANCH  EdgeType = 15 // CFG conditional true branch
+	EdgeType_EDGE_TYPE_CFG_FALSE_BRANCH EdgeType = 16 // CFG conditional false branch
 )
 
 // Enum value maps for EdgeType.
@@ -145,6 +151,9 @@ var (
 		11: "EDGE_TYPE_READS",
 		12: "EDGE_TYPE_WRITES",
 		13: "EDGE_TYPE_INSTANTIATES",
+		14: "EDGE_TYPE_CFG_NEXT",
+		15: "EDGE_TYPE_CFG_TRUE_BRANCH",
+		16: "EDGE_TYPE_CFG_FALSE_BRANCH",
 	}
 	EdgeType_value = map[string]int32{
 		"EDGE_TYPE_UNSPECIFIED":  0,
@@ -160,7 +169,10 @@ var (
 		"EDGE_TYPE_ACCEPTS":      10,
 		"EDGE_TYPE_READS":        11,
 		"EDGE_TYPE_WRITES":       12,
-		"EDGE_TYPE_INSTANTIATES": 13,
+		"EDGE_TYPE_INSTANTIATES":  13,
+		"EDGE_TYPE_CFG_NEXT":         14,
+		"EDGE_TYPE_CFG_TRUE_BRANCH":  15,
+		"EDGE_TYPE_CFG_FALSE_BRANCH": 16,
 	}
 )
 

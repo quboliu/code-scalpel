@@ -61,6 +61,7 @@ enum NodeType {
     NODE_TYPE_TYPE_ALIAS = 11;  // Type alias
     NODE_TYPE_FIELD = 12;       // Struct/class field
     NODE_TYPE_PARAMETER = 13;   // Function parameter
+    NODE_TYPE_BASIC_BLOCK = 14; // CFG basic block within a function
 }
 
 // Location represents source code position
@@ -105,6 +106,9 @@ enum EdgeType {
     EDGE_TYPE_READS = 11;       // Reads variable
     EDGE_TYPE_WRITES = 12;      // Writes variable
     EDGE_TYPE_INSTANTIATES = 13; // Creates instance of type
+    EDGE_TYPE_CFG_NEXT = 14;         // CFG unconditional successor
+    EDGE_TYPE_CFG_TRUE_BRANCH = 15;  // CFG conditional true branch
+    EDGE_TYPE_CFG_FALSE_BRANCH = 16; // CFG conditional false branch
 }
 
 // AnalysisMetrics contains summary statistics

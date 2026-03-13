@@ -101,6 +101,28 @@ export interface GraphData {
     total_edges: number;
 }
 
+export interface CFGBlock {
+    id: string;
+    index: number;
+    comment: string;
+    is_entry: boolean;
+    is_exit: boolean;
+}
+
+export interface CFGEdge {
+    source: string;
+    target: string;
+    branch_type: 'next' | 'true' | 'false';
+}
+
+export interface CFGData {
+    function_id: string;
+    function_name: string;
+    blocks: CFGBlock[];
+    edges: CFGEdge[];
+    complexity: number;
+}
+
 export interface GraphInsightsSummary {
     packages: number;
     functions: number;
@@ -794,10 +816,10 @@ export const api = {
     },
 
     jobs: {
-        create: (projectId: string, language: string, force = false) =>
+        create: (projectId: string, language: string, force = false, options?: { algorithm?: string; filter_stdlib?: boolean }) =>
             fetchApi<Job>(`/projects/${projectId}/analyze`, {
                 method: 'POST',
-                body: JSON.stringify({ language, force }),
+                body: JSON.stringify({ language, force, options }),
             }),
 
         list: (projectId: string) =>
@@ -888,6 +910,9 @@ export const api = {
                 }
             }
         },
+
+        cfg: (projectId: string, functionId: string) =>
+            fetchApi<CFGData>(`/projects/${projectId}/graph/cfg?function_id=${encodeURIComponent(functionId)}`),
     },
 
     files: {

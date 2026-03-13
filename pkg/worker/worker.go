@@ -3,6 +3,7 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"math"
@@ -38,6 +39,12 @@ const (
 type Analyzer interface {
 	// Analyze performs code analysis on the given directory and returns an IR result.
 	Analyze(ctx context.Context, targetDir string) (*irv1.AnalysisResult, error)
+}
+
+// OptionsAnalyzer extends Analyzer with per-job options support.
+type OptionsAnalyzer interface {
+	Analyzer
+	AnalyzeWithOptions(ctx context.Context, targetDir string, options json.RawMessage) (*irv1.AnalysisResult, error)
 }
 
 // InsightsPrebuilder builds graph insight snapshots for a project in background.
@@ -494,7 +501,12 @@ func (w *Worker) executeJob(ctx context.Context, job *models.Job) error {
 	var result *irv1.AnalysisResult
 	err = w.sandbox.Execute(ctx, func() error {
 		var analyzeErr error
-		result, analyzeErr = w.analyzer.Analyze(ctx, tempDir)
+		// If the analyzer supports per-job options and the job has options, use them.
+		if optAz, ok := w.analyzer.(OptionsAnalyzer); ok && job.Options != "" {
+			result, analyzeErr = optAz.AnalyzeWithOptions(ctx, tempDir, json.RawMessage(job.Options))
+		} else {
+			result, analyzeErr = w.analyzer.Analyze(ctx, tempDir)
+		}
 		return analyzeErr
 	})
 	if err != nil {

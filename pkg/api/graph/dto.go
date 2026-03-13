@@ -202,6 +202,33 @@ type FileGraphResponse struct {
 	Truncated     bool                  `json:"truncated"`
 }
 
+// --- CFG DTOs ---
+
+// CFGResponse is the response for a function CFG query.
+type CFGResponse struct {
+	FunctionID   string     `json:"function_id"`
+	FunctionName string     `json:"function_name"`
+	Blocks       []CFGBlock `json:"blocks"`
+	Edges        []CFGEdge  `json:"edges"`
+	Complexity   int        `json:"complexity"`
+}
+
+// CFGBlock represents a basic block in the CFG.
+type CFGBlock struct {
+	ID      string `json:"id"`
+	Index   int    `json:"index"`
+	Comment string `json:"comment"`
+	IsEntry bool   `json:"is_entry"`
+	IsExit  bool   `json:"is_exit"`
+}
+
+// CFGEdge represents an edge in the CFG.
+type CFGEdge struct {
+	Source     string `json:"source"`
+	Target     string `json:"target"`
+	BranchType string `json:"branch_type"` // next, true, false
+}
+
 // ErrorResponse represents an error response.
 type ErrorResponse struct {
 	Error   string `json:"error"`

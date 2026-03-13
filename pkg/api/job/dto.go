@@ -3,10 +3,17 @@ package job
 
 import "github.com/quboliu/code-scalpel/backend/internal/models"
 
+// AnalysisOptions holds optional analysis configuration.
+type AnalysisOptions struct {
+	Algorithm    string `json:"algorithm,omitempty"`      // cha, rta, static, vta
+	FilterStdlib bool   `json:"filter_stdlib,omitempty"`
+}
+
 // CreateJobRequest represents a request to create an analysis job.
 type CreateJobRequest struct {
-	Language string `json:"language" binding:"required,oneof=go java python c cpp rust"`
-	Force    bool   `json:"force"`
+	Language string           `json:"language" binding:"required,oneof=go java python c cpp rust"`
+	Force    bool             `json:"force"`
+	Options  *AnalysisOptions `json:"options,omitempty"`
 }
 
 // JobResponse represents a job in API responses.

@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -117,11 +118,19 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 		}
 	}
 
+	optionsJSON := ""
+	if req.Options != nil {
+		if b, err := json.Marshal(req.Options); err == nil {
+			optionsJSON = string(b)
+		}
+	}
+
 	job := models.Job{
 		ProjectID:  projectID,
 		Status:     models.JobStatusPending,
 		Language:   req.Language,
 		CommitHash: sourceFingerprint,
+		Options:    optionsJSON,
 	}
 
 	if err := s.db.Create(&job).Error; err != nil {

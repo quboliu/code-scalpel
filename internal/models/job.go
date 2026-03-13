@@ -27,6 +27,7 @@ type Job struct {
 	CommitHash      string     `gorm:"size:64" json:"commit_hash,omitempty"`
 	AnalyzerVersion string     `gorm:"size:32" json:"analyzer_version,omitempty"`
 	Progress        int        `gorm:"default:0" json:"progress"`
+	Options         string     `gorm:"type:text" json:"options,omitempty"`
 	ErrorMessage    string     `gorm:"type:text" json:"error_message,omitempty"`
 	Attempts        int        `gorm:"default:0" json:"attempts"`
 	LockedAt        *time.Time `gorm:"index" json:"-"`

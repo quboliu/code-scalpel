@@ -2,6 +2,7 @@ package golang
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,12 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
+
+// AnalysisOptions holds per-job analysis configuration that can be set via the API.
+type AnalysisOptions struct {
+	Algorithm    string `json:"algorithm,omitempty"`     // cha, rta, static, vta (default: cha)
+	FilterStdlib bool   `json:"filter_stdlib,omitempty"` // filter standard library from call graph
+}
 
 // SSAAnalyzer analyzes Go code using go/packages + SSA + callgraph.
 type SSAAnalyzer struct {
@@ -43,20 +50,49 @@ func (a *SSAAnalyzer) SupportedExtensions() []string {
 	return a.extensions
 }
 
-// Analyze performs SSA + callgraph analysis and converts to IR.
+// Analyze performs SSA + callgraph analysis and converts to IR (uses default options).
 func (a *SSAAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
+	return a.analyzeWithOpts(ctx, rootDir, nil)
+}
+
+// AnalyzeWithOptions implements the worker.OptionsAnalyzer interface.
+// It parses JSON options and delegates to the internal method.
+func (a *SSAAnalyzer) AnalyzeWithOptions(ctx context.Context, rootDir string, rawOpts json.RawMessage) (*irv1.AnalysisResult, error) {
+	var opts AnalysisOptions
+	if len(rawOpts) > 0 {
+		if err := json.Unmarshal(rawOpts, &opts); err != nil {
+			return nil, fmt.Errorf("invalid analysis options: %w", err)
+		}
+	}
+	return a.analyzeWithOpts(ctx, rootDir, &opts)
+}
+
+// analyzeWithOpts performs SSA + callgraph + CFG analysis with per-job options.
+func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts *AnalysisOptions) (*irv1.AnalysisResult, error) {
+	algo := a.algorithm
+	var collectorOpts []CollectorOption
+
+	if opts != nil {
+		if opts.Algorithm != "" {
+			algo = CallGraphAlgorithm(opts.Algorithm)
+		}
+		if opts.FilterStdlib {
+			collectorOpts = append(collectorOpts, WithFilterPrefixes(StdlibPrefixes))
+		}
+	}
+
 	analysisRoot, patterns, env, err := resolveGoRoot(rootDir)
 	if err != nil {
 		return nil, err
 	}
 
 	pkgs, err := LoadPackages(LoadConfig{
-		Context: ctx,
-		Dir:     analysisRoot,
-		Pattern: a.pattern,
+		Context:  ctx,
+		Dir:      analysisRoot,
+		Pattern:  a.pattern,
 		Patterns: choosePatterns(patterns, a.pattern),
-		Tests:   a.tests,
-		Env:     env,
+		Tests:    a.tests,
+		Env:      env,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to load packages: %w", err)
@@ -67,18 +103,24 @@ func (a *SSAAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 		return nil, fmt.Errorf("failed to build SSA: %w", err)
 	}
 
-	cg, err := BuildCallGraph(prog, a.algorithm)
+	cg, err := BuildCallGraph(prog, algo)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build call graph: %w", err)
 	}
 
-	collector := NewCollector(pkgs, prog, cg)
+	collector := NewCollector(pkgs, prog, cg, collectorOpts...)
 	result := collector.Collect()
+
+	// Extract CFG for all functions reachable via SSA.
+	cfgs := extractAllCFGs(prog, pkgs, result)
 
 	irResult, err := ToIR(result, a.version)
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert to IR: %w", err)
 	}
+
+	// Append CFG nodes and edges to IR.
+	appendCFGToIR(irResult, cfgs)
 
 	return irResult, nil
 }
