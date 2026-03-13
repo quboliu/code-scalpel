@@ -205,7 +205,24 @@ export default function GraphPage() {
     const [packageOptions, setPackageOptions] = useState<string[]>([])
     const [selectedPackage, setSelectedPackage] = useState('')
     const [maxDepth, setMaxDepth] = useState(2)
-    const [stats, setStats] = useState({ totalNodes: 0, totalEdges: 0, visibleNodes: 0 })
+    const [stats, setStats] = useState<{
+        totalNodes: number
+        totalEdges: number
+        visibleNodes: number
+        visibleEdges: number
+        nodeTypeDist: { type: string; count: number; color: string }[]
+        edgeTypeDist: { type: string; count: number; color: string }[]
+        packageDist: { name: string; count: number }[]
+        avgDegree: number
+        maxInDegree: { label: string; degree: number } | null
+        maxOutDegree: { label: string; degree: number } | null
+        isolatedNodes: number
+        density: number
+    }>({
+        totalNodes: 0, totalEdges: 0, visibleNodes: 0, visibleEdges: 0,
+        nodeTypeDist: [], edgeTypeDist: [], packageDist: [],
+        avgDegree: 0, maxInDegree: null, maxOutDegree: null, isolatedNodes: 0, density: 0,
+    })
     const [detail, setDetail] = useState<{
         node: KGNode
         outEdges: KGEdge[]
@@ -220,6 +237,8 @@ export default function GraphPage() {
     const [heatMap, setHeatMap] = useState<Map<string, ProfileHotspotEntry>>(new Map())
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
     const [actionsExpanded, setActionsExpanded] = useState(false)
+    const [nodeTableExpanded, setNodeTableExpanded] = useState(false)
+    const [edgeTableExpanded, setEdgeTableExpanded] = useState(false)
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -303,10 +322,92 @@ export default function GraphPage() {
 
     const updateStats = () => {
         const state = graphStateRef.current
+        const visible = state.visibleNodes
+
+        // Visible edges
+        const visibleEdgesList = state.allEdges.filter(
+            (e) => visible.has(e.source) && visible.has(e.target)
+        )
+        const visibleEdges = visibleEdgesList.length
+
+        // Node type distribution (visible only)
+        const nodeTypeCounts = new Map<string, number>()
+        visible.forEach((id) => {
+            const node = state.nodeMap.get(id)
+            if (node) {
+                const t = node.type || 'Unknown'
+                nodeTypeCounts.set(t, (nodeTypeCounts.get(t) || 0) + 1)
+            }
+        })
+        const nodeTypeDist = Array.from(nodeTypeCounts.entries())
+            .map(([type, count]) => ({ type, count, color: getNodeTypeStyle(type).color }))
+            .sort((a, b) => b.count - a.count)
+
+        // Edge type distribution (visible only)
+        const edgeTypeCounts = new Map<string, number>()
+        visibleEdgesList.forEach((e) => {
+            const t = e.label || 'Unknown'
+            edgeTypeCounts.set(t, (edgeTypeCounts.get(t) || 0) + 1)
+        })
+        const edgeTypeDist = Array.from(edgeTypeCounts.entries())
+            .map(([type, count]) => ({ type, count, color: getEdgeTypeStyle(type).color }))
+            .sort((a, b) => b.count - a.count)
+
+        // Package distribution (visible only)
+        const pkgCounts = new Map<string, number>()
+        visible.forEach((id) => {
+            const node = state.nodeMap.get(id)
+            if (node) {
+                const p = node.package || 'unknown'
+                pkgCounts.set(p, (pkgCounts.get(p) || 0) + 1)
+            }
+        })
+        const packageDist = Array.from(pkgCounts.entries())
+            .map(([name, count]) => ({ name, count }))
+            .sort((a, b) => b.count - a.count)
+
+        // Degree analysis (visible only)
+        const inDeg = new Map<string, number>()
+        const outDeg = new Map<string, number>()
+        visible.forEach((id) => { inDeg.set(id, 0); outDeg.set(id, 0) })
+        visibleEdgesList.forEach((e) => {
+            outDeg.set(e.source, (outDeg.get(e.source) || 0) + 1)
+            inDeg.set(e.target, (inDeg.get(e.target) || 0) + 1)
+        })
+
+        let maxIn: { label: string; degree: number } | null = null
+        let maxOut: { label: string; degree: number } | null = null
+        let isolatedNodes = 0
+        let totalDeg = 0
+
+        visible.forEach((id) => {
+            const ind = inDeg.get(id) || 0
+            const outd = outDeg.get(id) || 0
+            totalDeg += ind + outd
+            if (ind === 0 && outd === 0) isolatedNodes++
+            const node = state.nodeMap.get(id)
+            const label = node?.displayLabel || id
+            if (!maxIn || ind > maxIn.degree) maxIn = { label, degree: ind }
+            if (!maxOut || outd > maxOut.degree) maxOut = { label, degree: outd }
+        })
+
+        const n = visible.size
+        const avgDegree = n > 0 ? totalDeg / n : 0
+        const density = n > 1 ? visibleEdges / (n * (n - 1)) : 0
+
         setStats({
             totalNodes: state.allNodes.length,
             totalEdges: state.allEdges.length,
-            visibleNodes: state.visibleNodes.size,
+            visibleNodes: n,
+            visibleEdges,
+            nodeTypeDist,
+            edgeTypeDist,
+            packageDist,
+            avgDegree,
+            maxInDegree: maxIn,
+            maxOutDegree: maxOut,
+            isolatedNodes,
+            density,
         })
     }
 
@@ -845,7 +946,8 @@ export default function GraphPage() {
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                             <Badge variant="outline">{stats.totalNodes} {t('graph.totalNodes')}</Badge>
                             <Badge variant="outline">{stats.totalEdges} {t('graph.totalEdges')}</Badge>
-                            <Badge variant="secondary">{stats.visibleNodes} {t('graph.visibleNodes')}</Badge>
+                            <Badge variant="secondary">{stats.visibleNodes} {locale === 'zh' ? '可见节点' : 'visible nodes'}</Badge>
+                            <Badge variant="secondary">{stats.visibleEdges} {locale === 'zh' ? '可见边' : 'visible edges'}</Badge>
                         </div>
                     </div>
                 </header>
@@ -949,6 +1051,223 @@ export default function GraphPage() {
                                     <li className="text-xs text-muted-foreground">{t('graph.instructions.drag')}</li>
                                 </ul>
                             </div>
+
+                            {/* Graph Statistics Card */}
+                            {graphReady && (
+                                <div className="rounded-lg border bg-card p-3">
+                                    <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                        {locale === 'zh' ? '当前视图统计' : 'Current View Stats'}
+                                    </h3>
+
+                                    {/* Overview grid */}
+                                    <div className="grid grid-cols-2 gap-1.5 mb-2">
+                                        <div className="rounded-md border bg-muted/30 px-2 py-1.5">
+                                            <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{locale === 'zh' ? '节点' : 'Nodes'}</span>
+                                            <span className="block text-base font-bold text-foreground">{stats.visibleNodes}</span>
+                                        </div>
+                                        <div className="rounded-md border bg-muted/30 px-2 py-1.5">
+                                            <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{locale === 'zh' ? '边' : 'Edges'}</span>
+                                            <span className="block text-base font-bold text-foreground">{stats.visibleEdges}</span>
+                                        </div>
+                                        <div className="rounded-md border bg-muted/30 px-2 py-1.5">
+                                            <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{locale === 'zh' ? '图密度' : 'Density'}</span>
+                                            <span className="block text-base font-bold text-foreground">{stats.density.toFixed(3)}</span>
+                                        </div>
+                                        <div className="rounded-md border bg-muted/30 px-2 py-1.5">
+                                            <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{locale === 'zh' ? '平均度' : 'Avg Degree'}</span>
+                                            <span className="block text-base font-bold text-foreground">{stats.avgDegree.toFixed(1)}</span>
+                                        </div>
+                                        <div className="rounded-md border bg-muted/30 px-2 py-1.5">
+                                            <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{locale === 'zh' ? '孤立节点' : 'Isolated'}</span>
+                                            <span className="block text-base font-bold text-foreground">{stats.isolatedNodes}</span>
+                                        </div>
+                                        <div className="rounded-md border bg-muted/30 px-2 py-1.5">
+                                            <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{locale === 'zh' ? '包数' : 'Packages'}</span>
+                                            <span className="block text-base font-bold text-foreground">{stats.packageDist.length}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Max degree nodes */}
+                                    {(stats.maxInDegree || stats.maxOutDegree) && (
+                                        <div className="mb-2 space-y-1 border-t pt-2">
+                                            {stats.maxOutDegree && stats.maxOutDegree.degree > 0 && (
+                                                <div className="flex items-center justify-between text-[11px]">
+                                                    <span className="text-muted-foreground truncate flex-1 mr-1">{locale === 'zh' ? '最大出度' : 'Max Out-Deg'}</span>
+                                                    <span className="font-medium text-foreground truncate max-w-[120px]" title={stats.maxOutDegree.label}>{stats.maxOutDegree.label}</span>
+                                                    <Badge variant="secondary" className="ml-1 text-[9px] shrink-0">{stats.maxOutDegree.degree}</Badge>
+                                                </div>
+                                            )}
+                                            {stats.maxInDegree && stats.maxInDegree.degree > 0 && (
+                                                <div className="flex items-center justify-between text-[11px]">
+                                                    <span className="text-muted-foreground truncate flex-1 mr-1">{locale === 'zh' ? '最大入度' : 'Max In-Deg'}</span>
+                                                    <span className="font-medium text-foreground truncate max-w-[120px]" title={stats.maxInDegree.label}>{stats.maxInDegree.label}</span>
+                                                    <Badge variant="secondary" className="ml-1 text-[9px] shrink-0">{stats.maxInDegree.degree}</Badge>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* Node type distribution */}
+                                    {stats.nodeTypeDist.length > 0 && (
+                                        <div className="border-t pt-2 mb-2">
+                                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">{locale === 'zh' ? '节点类型分布' : 'Node Types'}</span>
+                                            <table className="w-full text-[11px]">
+                                                <tbody>
+                                                    {stats.nodeTypeDist.map((item) => (
+                                                        <tr key={item.type} className="border-b border-dashed last:border-0">
+                                                            <td className="py-0.5 pr-1">
+                                                                <span className="inline-block h-2 w-2 rounded-full mr-1" style={{ backgroundColor: item.color }} />
+                                                                {item.type}
+                                                            </td>
+                                                            <td className="py-0.5 text-right font-mono font-medium">{item.count}</td>
+                                                            <td className="py-0.5 pl-1 text-right text-muted-foreground w-12">
+                                                                {stats.visibleNodes > 0 ? ((item.count / stats.visibleNodes) * 100).toFixed(0) : 0}%
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+
+                                    {/* Edge type distribution */}
+                                    {stats.edgeTypeDist.length > 0 && (
+                                        <div className="border-t pt-2 mb-2">
+                                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">{locale === 'zh' ? '边类型分布' : 'Edge Types'}</span>
+                                            <table className="w-full text-[11px]">
+                                                <tbody>
+                                                    {stats.edgeTypeDist.map((item) => (
+                                                        <tr key={item.type} className="border-b border-dashed last:border-0">
+                                                            <td className="py-0.5 pr-1">
+                                                                <span className="inline-block h-0 w-3 border-t-2 mr-1 align-middle" style={{ borderColor: item.color }} />
+                                                                {item.type}
+                                                            </td>
+                                                            <td className="py-0.5 text-right font-mono font-medium">{item.count}</td>
+                                                            <td className="py-0.5 pl-1 text-right text-muted-foreground w-12">
+                                                                {stats.visibleEdges > 0 ? ((item.count / stats.visibleEdges) * 100).toFixed(0) : 0}%
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+
+                                    {/* Package distribution */}
+                                    {stats.packageDist.length > 0 && (
+                                        <div className="border-t pt-2 mb-2">
+                                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">{locale === 'zh' ? '包分布' : 'Packages'}</span>
+                                            <table className="w-full text-[11px]">
+                                                <tbody>
+                                                    {stats.packageDist.slice(0, 10).map((item) => (
+                                                        <tr key={item.name} className="border-b border-dashed last:border-0">
+                                                            <td className="py-0.5 pr-1 truncate max-w-[140px]" title={item.name}>{item.name}</td>
+                                                            <td className="py-0.5 text-right font-mono font-medium">{item.count}</td>
+                                                            <td className="py-0.5 pl-1 text-right text-muted-foreground w-12">
+                                                                {stats.visibleNodes > 0 ? ((item.count / stats.visibleNodes) * 100).toFixed(0) : 0}%
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    {stats.packageDist.length > 10 && (
+                                                        <tr><td colSpan={3} className="py-0.5 text-center text-muted-foreground">...{locale === 'zh' ? `还有 ${stats.packageDist.length - 10} 个` : `${stats.packageDist.length - 10} more`}</td></tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+
+                                    {/* Node table (collapsible) */}
+                                    <div className="border-t pt-2 mb-2">
+                                        <button
+                                            type="button"
+                                            className="flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
+                                            onClick={() => setNodeTableExpanded(!nodeTableExpanded)}
+                                        >
+                                            <span>{locale === 'zh' ? `节点列表 (${stats.visibleNodes})` : `Node List (${stats.visibleNodes})`}</span>
+                                            {nodeTableExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                                        </button>
+                                        {nodeTableExpanded && (
+                                            <div className="mt-1 max-h-[200px] overflow-auto">
+                                                <table className="w-full text-[10px]">
+                                                    <thead className="sticky top-0 bg-card">
+                                                        <tr className="border-b text-left text-muted-foreground">
+                                                            <th className="py-0.5 pr-1 font-medium">{locale === 'zh' ? '名称' : 'Name'}</th>
+                                                            <th className="py-0.5 pr-1 font-medium">{locale === 'zh' ? '类型' : 'Type'}</th>
+                                                            <th className="py-0.5 font-medium text-right">{locale === 'zh' ? '度' : 'Deg'}</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {Array.from(graphStateRef.current.visibleNodes).map((id) => {
+                                                            const node = graphStateRef.current.nodeMap.get(id)
+                                                            if (!node) return null
+                                                            const outD = (graphStateRef.current.edgesBySource.get(id) || []).filter(e => graphStateRef.current.visibleNodes.has(e.target)).length
+                                                            const inD = (graphStateRef.current.edgesByTarget.get(id) || []).filter(e => graphStateRef.current.visibleNodes.has(e.source)).length
+                                                            return (
+                                                                <tr key={id} className="border-b border-dashed last:border-0 cursor-pointer hover:bg-muted/50" onClick={() => {
+                                                                    highlightNode(id)
+                                                                    showNodeDetail(id)
+                                                                    if (graphRef.current) graphRef.current.focusElement(id, { animation: true })
+                                                                }}>
+                                                                    <td className="py-0.5 pr-1 truncate max-w-[100px]" title={node.displayLabel}>{node.displayLabel}</td>
+                                                                    <td className="py-0.5 pr-1">
+                                                                        <span className="inline-block h-1.5 w-1.5 rounded-full mr-0.5" style={{ backgroundColor: getNodeTypeStyle(node.type).color }} />
+                                                                        <span className="text-muted-foreground">{node.type}</span>
+                                                                    </td>
+                                                                    <td className="py-0.5 text-right font-mono">{inD + outD}</td>
+                                                                </tr>
+                                                            )
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Edge table (collapsible) */}
+                                    <div className="border-t pt-2">
+                                        <button
+                                            type="button"
+                                            className="flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
+                                            onClick={() => setEdgeTableExpanded(!edgeTableExpanded)}
+                                        >
+                                            <span>{locale === 'zh' ? `边列表 (${stats.visibleEdges})` : `Edge List (${stats.visibleEdges})`}</span>
+                                            {edgeTableExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                                        </button>
+                                        {edgeTableExpanded && (
+                                            <div className="mt-1 max-h-[200px] overflow-auto">
+                                                <table className="w-full text-[10px]">
+                                                    <thead className="sticky top-0 bg-card">
+                                                        <tr className="border-b text-left text-muted-foreground">
+                                                            <th className="py-0.5 pr-1 font-medium">{locale === 'zh' ? '源' : 'Source'}</th>
+                                                            <th className="py-0.5 pr-1 font-medium">{locale === 'zh' ? '类型' : 'Type'}</th>
+                                                            <th className="py-0.5 font-medium">{locale === 'zh' ? '目标' : 'Target'}</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {graphStateRef.current.allEdges
+                                                            .filter(e => graphStateRef.current.visibleNodes.has(e.source) && graphStateRef.current.visibleNodes.has(e.target))
+                                                            .slice(0, 200)
+                                                            .map((edge, i) => {
+                                                                const srcNode = graphStateRef.current.nodeMap.get(edge.source)
+                                                                const tgtNode = graphStateRef.current.nodeMap.get(edge.target)
+                                                                return (
+                                                                    <tr key={`${edge.source}-${edge.target}-${edge.label}-${i}`} className="border-b border-dashed last:border-0">
+                                                                        <td className="py-0.5 pr-1 truncate max-w-[80px]" title={srcNode?.displayLabel}>{srcNode?.displayLabel || edge.source}</td>
+                                                                        <td className="py-0.5 pr-1">
+                                                                            <span className="inline-block h-0 w-2 border-t mr-0.5 align-middle" style={{ borderColor: getEdgeTypeStyle(edge.label).color }} />
+                                                                            <span className="text-muted-foreground">{edge.label}</span>
+                                                                        </td>
+                                                                        <td className="py-0.5 truncate max-w-[80px]" title={tgtNode?.displayLabel}>{tgtNode?.displayLabel || edge.target}</td>
+                                                                    </tr>
+                                                                )
+                                                            })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="rounded-lg border bg-card p-3">
                                 <div className="flex items-center justify-between mb-2">
