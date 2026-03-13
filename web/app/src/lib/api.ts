@@ -1091,6 +1091,68 @@ export const api = {
                 body: JSON.stringify(data || {}),
             }),
     },
+
+    profile: {
+        upload: async (projectId: string, file: File, name?: string) => {
+            const formData = new FormData();
+            formData.append('file', file);
+            if (name) formData.append('name', name);
+            const token = localStorage.getItem('token');
+            const resp = await fetch(`${resolveApiBase()}/projects/${projectId}/profile/upload`, {
+                method: 'POST',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                body: formData,
+            });
+            if (!resp.ok) {
+                const body = await resp.json().catch(() => ({}));
+                throw new ApiError(resp.status, (body as Record<string, string>).error || 'Upload failed', body);
+            }
+            return resp.json() as Promise<ProfileUploadResult>;
+        },
+
+        list: (projectId: string) =>
+            fetchApi<ProfileListResponse>(`/projects/${projectId}/profile/list`),
+
+        hotspots: (projectId: string, profileId: string) =>
+            fetchApi<ProfileHotspotsResponse>(`/projects/${projectId}/profile/${profileId}/hotspots`),
+    },
 };
+
+export interface ProfileUploadResult {
+    id: string;
+    name: string;
+    type: string;
+    samples: number;
+}
+
+export interface ProfileSummary {
+    id: string;
+    name: string;
+    type: string;
+    samples: number;
+    duration: number;
+    created_at: string;
+}
+
+export interface ProfileListResponse {
+    profiles: ProfileSummary[];
+}
+
+export interface ProfileHotspotEntry {
+    function: string;
+    flat_samples: number;
+    cum_samples: number;
+    flat_percent: number;
+    cum_percent: number;
+    matched_node_id?: string;
+}
+
+export interface ProfileHotspotsResponse {
+    profile_id: string;
+    profile_name: string;
+    profile_type: string;
+    total_samples: number;
+    hotspots: ProfileHotspotEntry[];
+}
 
 export default api;

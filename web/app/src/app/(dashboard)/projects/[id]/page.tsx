@@ -10,6 +10,7 @@ import {
     ChevronRight,
     Clock3,
     FileCode2,
+    Flame,
     GitBranch,
     Loader2,
     MessageSquare,
@@ -215,6 +216,18 @@ export default function ProjectDetailPage() {
                 <Link href={`/projects/${projectId}/files`} className="w-full">
                     <Button size="sm" variant="outline" className="w-full">
                         {t('projectOverview.browseFiles')}
+                    </Button>
+                </Link>
+            ),
+        },
+        {
+            icon: <Flame className="h-4 w-4" />,
+            title: locale === 'zh' ? '性能分析' : 'Profiling',
+            desc: locale === 'zh' ? '上传 pprof 文件查看 CPU/内存热点' : 'Upload pprof files to view CPU/memory hotspots',
+            action: (
+                <Link href={`/projects/${projectId}/profile`} className="w-full">
+                    <Button size="sm" variant="outline" className="w-full">
+                        {locale === 'zh' ? '查看性能' : 'View Profile'}
                     </Button>
                 </Link>
             ),
