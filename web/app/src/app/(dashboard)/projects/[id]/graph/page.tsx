@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { ChevronRight, RotateCcw, Search, X } from 'lucide-react'
-import { api, type CFGData } from '@/lib/api'
+import { ChevronRight, Flame, RotateCcw, Search, X } from 'lucide-react'
+import { api, type CFGData, type ProfileHotspotEntry } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -216,6 +216,8 @@ export default function GraphPage() {
     const [cfgData, setCfgData] = useState<CFGData | null>(null)
     const [cfgLoading, setCfgLoading] = useState(false)
     const cfgCanvasRef = useRef<HTMLCanvasElement>(null)
+    const [heatMode, setHeatMode] = useState(false)
+    const [heatMap, setHeatMap] = useState<Map<string, ProfileHotspotEntry>>(new Map())
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -247,6 +249,27 @@ export default function GraphPage() {
         queryKey: ['graph-insights', projectId],
         queryFn: () => api.graph.insights(projectId),
     })
+
+    const { data: profileList } = useQuery({
+        queryKey: ['profiles', projectId],
+        queryFn: () => api.profile.list(projectId),
+    })
+
+    const loadHeatMap = useCallback(async () => {
+        const profiles = profileList?.profiles
+        if (!profiles || profiles.length === 0) return
+        try {
+            const data = await api.profile.hotspots(projectId, profiles[0].id)
+            const map = new Map<string, ProfileHotspotEntry>()
+            for (const h of data.hotspots) {
+                // Match pprof function name to graph node labels
+                map.set(h.function, h)
+            }
+            setHeatMap(map)
+        } catch {
+            setHeatMap(new Map())
+        }
+    }, [projectId, profileList])
 
     const { data: drilldownData, isLoading: drilldownLoading } = useQuery({
         queryKey: ['graph-insight-drilldown', projectId, activeInsight?.kind, activeInsight?.id, activeInsight?.key, activeInsight?.target],
@@ -880,6 +903,22 @@ export default function GraphPage() {
                         <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                         {t('graph.resetView')}
                     </Button>
+
+                    {(profileList?.profiles?.length ?? 0) > 0 && (
+                        <Button
+                            variant={heatMode ? 'destructive' : 'outline'}
+                            size="sm"
+                            onClick={() => {
+                                const next = !heatMode
+                                setHeatMode(next)
+                                if (next && heatMap.size === 0) loadHeatMap()
+                            }}
+                            className={heatMode ? 'bg-orange-500 hover:bg-orange-600 text-white' : ''}
+                        >
+                            <Flame className="mr-1.5 h-3.5 w-3.5" />
+                            {locale === 'zh' ? '热力' : 'Heat'}
+                        </Button>
+                    )}
                 </div>
 
                 <div className="relative flex flex-1 overflow-hidden">
@@ -1268,6 +1307,25 @@ export default function GraphPage() {
                                                 </Button>
                                             </div>
                                         )}
+
+                                        {heatMode && (() => {
+                                            const heatEntry = heatMap.get(detail.node.label) || (detail.node.raw?.qualified_name ? heatMap.get(detail.node.raw.qualified_name as string) : undefined)
+                                            if (!heatEntry) return null
+                                            return (
+                                                <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 p-2">
+                                                    <div className="flex items-center gap-1.5 mb-1">
+                                                        <Flame className="h-3 w-3 text-orange-500" />
+                                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-orange-600">{locale === 'zh' ? '性能热点' : 'Performance'}</span>
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-1 text-[11px]">
+                                                        <span className="text-muted-foreground">Flat:</span>
+                                                        <span className="font-mono font-medium">{heatEntry.flat_samples.toLocaleString()} ({heatEntry.flat_percent.toFixed(1)}%)</span>
+                                                        <span className="text-muted-foreground">Cum:</span>
+                                                        <span className="font-mono font-medium">{heatEntry.cum_samples.toLocaleString()} ({heatEntry.cum_percent.toFixed(1)}%)</span>
+                                                    </div>
+                                                </div>
+                                            )
+                                        })()}
 
                                         {detail.outEdges.length > 0 && (
                                             <div className="mt-3">
