@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { ChevronRight, Flame, RotateCcw, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Flame, RotateCcw, Search, X, Expand, Shrink, Crosshair, GitBranch, EyeOff } from 'lucide-react'
 import { api, type CFGData, type ProfileHotspotEntry } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -218,6 +218,8 @@ export default function GraphPage() {
     const cfgCanvasRef = useRef<HTMLCanvasElement>(null)
     const [heatMode, setHeatMode] = useState(false)
     const [heatMap, setHeatMap] = useState<Map<string, ProfileHotspotEntry>>(new Map())
+    const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
+    const [actionsExpanded, setActionsExpanded] = useState(false)
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -563,15 +565,26 @@ export default function GraphPage() {
     const handleNodeClick = (e: any) => {
         const nodeId = e?.target?.id || e?.item?.id
         if (!nodeId) return
-        const state = graphStateRef.current
-        if (state.expandedNodes.has(nodeId)) {
-            collapseNode(nodeId)
-        } else {
-            expandNode(nodeId, maxDepthRef.current)
-            renderVisibleGraph()
-        }
+        setContextMenu(null)
         highlightNode(nodeId)
         showNodeDetail(nodeId)
+    }
+
+    const handleNodeContextMenu = (e: any) => {
+        e.preventDefault?.()
+        if (e.event?.preventDefault) e.event.preventDefault()
+        if (e.originalEvent?.preventDefault) e.originalEvent.preventDefault()
+        const nodeId = e?.target?.id || e?.item?.id
+        if (!nodeId) return
+        highlightNode(nodeId)
+        showNodeDetail(nodeId)
+        const clientX = e.client?.x ?? e.event?.clientX ?? e.originalEvent?.clientX ?? 0
+        const clientY = e.client?.y ?? e.event?.clientY ?? e.originalEvent?.clientY ?? 0
+        // Convert to position relative to graph container
+        const container = containerRef.current?.getBoundingClientRect()
+        const x = container ? clientX - container.left : clientX
+        const y = container ? clientY - container.top : clientY
+        setContextMenu({ x, y, nodeId })
     }
 
     const handleNodeDblClick = (e: any) => {
@@ -591,6 +604,7 @@ export default function GraphPage() {
             try { graphRef.current.setElementState(prevId, []) } catch (_) { /* ignore */ }
         }
         lastFocusedNodeRef.current = null
+        setContextMenu(null)
         hideNodeDetail()
     }
 
@@ -668,6 +682,7 @@ export default function GraphPage() {
 
             graph.on('node:click', handleNodeClick)
             graph.on('node:dblclick', handleNodeDblClick)
+            graph.on('node:contextmenu', handleNodeContextMenu)
             graph.on('canvas:click', handleCanvasClick)
 
             graphRef.current = graph
@@ -928,6 +943,7 @@ export default function GraphPage() {
                                 <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.controls')}</h3>
                                 <ul className="space-y-1">
                                     <li className="text-xs text-muted-foreground">{t('graph.instructions.singleClick')}</li>
+                                    <li className="text-xs text-muted-foreground">{t('graph.instructions.rightClick')}</li>
                                     <li className="text-xs text-muted-foreground">{t('graph.instructions.doubleClick')}</li>
                                     <li className="text-xs text-muted-foreground">{t('graph.instructions.zoom')}</li>
                                     <li className="text-xs text-muted-foreground">{t('graph.instructions.drag')}</li>
@@ -1194,6 +1210,78 @@ export default function GraphPage() {
                                 </div>
                             </div>
                         )}
+                        {/* Context Menu */}
+                        {contextMenu && (() => {
+                            const state = graphStateRef.current
+                            const node = state.nodeMap.get(contextMenu.nodeId)
+                            const isExpanded = state.expandedNodes.has(contextMenu.nodeId)
+                            const isFuncOrMethod = node?.type === 'Function' || node?.type === 'Method'
+                            return (
+                                <div
+                                    className="absolute z-30 min-w-[180px] rounded-lg border bg-card shadow-lg py-1"
+                                    style={{ left: contextMenu.x, top: contextMenu.y }}
+                                    onClick={() => setContextMenu(null)}
+                                >
+                                    <button
+                                        type="button"
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                        onClick={() => {
+                                            expandNode(contextMenu.nodeId, maxDepthRef.current)
+                                            renderVisibleGraph()
+                                        }}
+                                    >
+                                        <Expand className="h-3.5 w-3.5 text-muted-foreground" />
+                                        {locale === 'zh' ? '展开邻居' : 'Expand Neighbors'}
+                                    </button>
+                                    {isExpanded && (
+                                        <button
+                                            type="button"
+                                            className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                            onClick={() => collapseNode(contextMenu.nodeId)}
+                                        >
+                                            <Shrink className="h-3.5 w-3.5 text-muted-foreground" />
+                                            {locale === 'zh' ? '折叠' : 'Collapse'}
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                        onClick={() => {
+                                            graphStateRef.current.visibleNodes.clear()
+                                            graphStateRef.current.expandedNodes.clear()
+                                            showNode(contextMenu.nodeId, true)
+                                        }}
+                                    >
+                                        <Crosshair className="h-3.5 w-3.5 text-muted-foreground" />
+                                        {locale === 'zh' ? '聚焦' : 'Focus'}
+                                    </button>
+                                    {isFuncOrMethod && typeof node?.raw?.id === 'string' && (
+                                        <button
+                                            type="button"
+                                            className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                            onClick={() => handleViewCFG(node.raw!.id as string)}
+                                        >
+                                            <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+                                            {locale === 'zh' ? '查看 CFG' : 'View CFG'}
+                                        </button>
+                                    )}
+                                    <div className="my-1 border-t" />
+                                    <button
+                                        type="button"
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-destructive hover:bg-muted transition-colors"
+                                        onClick={() => {
+                                            graphStateRef.current.visibleNodes.delete(contextMenu.nodeId)
+                                            graphStateRef.current.expandedNodes.delete(contextMenu.nodeId)
+                                            renderVisibleGraph()
+                                            hideNodeDetail()
+                                        }}
+                                    >
+                                        <EyeOff className="h-3.5 w-3.5" />
+                                        {locale === 'zh' ? '隐藏节点' : 'Hide Node'}
+                                    </button>
+                                </div>
+                            )
+                        })()}
                     </main>
 
                     {(detail || activeInsight) && (
@@ -1294,19 +1382,78 @@ export default function GraphPage() {
                                             <span className="flex-1 text-foreground">{detail.inEdges.length}</span>
                                         </div>
 
-                                        {(detail.node.type === 'Function' || detail.node.type === 'Method') && typeof detail.node.raw?.id === 'string' && (
-                                            <div className="mt-2">
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="w-full text-xs"
-                                                    onClick={() => handleViewCFG(detail.node.raw?.id as string)}
-                                                    disabled={cfgLoading}
-                                                >
-                                                    {cfgLoading ? (locale === 'zh' ? '加载 CFG...' : 'Loading CFG...') : (locale === 'zh' ? '查看控制流图 (CFG)' : 'View Control Flow Graph')}
-                                                </Button>
-                                            </div>
-                                        )}
+                                        {/* Collapsible Actions Section */}
+                                        <div className="mt-3 rounded-lg border">
+                                            <button
+                                                type="button"
+                                                className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/50 transition-colors"
+                                                onClick={() => setActionsExpanded(!actionsExpanded)}
+                                            >
+                                                <span>{locale === 'zh' ? '操作' : 'Actions'}</span>
+                                                {actionsExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                                            </button>
+                                            {actionsExpanded && (
+                                                <div className="border-t px-2 py-1.5 space-y-0.5">
+                                                    <button
+                                                        type="button"
+                                                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                                        onClick={() => {
+                                                            expandNode(detail.node.id, maxDepthRef.current)
+                                                            renderVisibleGraph()
+                                                        }}
+                                                    >
+                                                        <Expand className="h-3.5 w-3.5 text-muted-foreground" />
+                                                        {locale === 'zh' ? '展开邻居' : 'Expand Neighbors'}
+                                                    </button>
+                                                    {graphStateRef.current.expandedNodes.has(detail.node.id) && (
+                                                        <button
+                                                            type="button"
+                                                            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                                            onClick={() => collapseNode(detail.node.id)}
+                                                        >
+                                                            <Shrink className="h-3.5 w-3.5 text-muted-foreground" />
+                                                            {locale === 'zh' ? '折叠' : 'Collapse'}
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                                        onClick={() => {
+                                                            graphStateRef.current.visibleNodes.clear()
+                                                            graphStateRef.current.expandedNodes.clear()
+                                                            showNode(detail.node.id, true)
+                                                        }}
+                                                    >
+                                                        <Crosshair className="h-3.5 w-3.5 text-muted-foreground" />
+                                                        {locale === 'zh' ? '聚焦' : 'Focus'}
+                                                    </button>
+                                                    {(detail.node.type === 'Function' || detail.node.type === 'Method') && typeof detail.node.raw?.id === 'string' && (
+                                                        <button
+                                                            type="button"
+                                                            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                                            onClick={() => handleViewCFG(detail.node.raw?.id as string)}
+                                                            disabled={cfgLoading}
+                                                        >
+                                                            <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+                                                            {cfgLoading ? (locale === 'zh' ? '加载 CFG...' : 'Loading CFG...') : (locale === 'zh' ? '查看 CFG' : 'View CFG')}
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-destructive hover:bg-muted transition-colors"
+                                                        onClick={() => {
+                                                            graphStateRef.current.visibleNodes.delete(detail.node.id)
+                                                            graphStateRef.current.expandedNodes.delete(detail.node.id)
+                                                            renderVisibleGraph()
+                                                            hideNodeDetail()
+                                                        }}
+                                                    >
+                                                        <EyeOff className="h-3.5 w-3.5" />
+                                                        {locale === 'zh' ? '隐藏节点' : 'Hide Node'}
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
 
                                         {heatMode && (() => {
                                             const heatEntry = heatMap.get(detail.node.label) || (detail.node.raw?.qualified_name ? heatMap.get(detail.node.raw.qualified_name as string) : undefined)
