@@ -32,6 +32,8 @@ type GraphInsightsSummary struct {
 	Methods    int `json:"methods"`
 	Calls      int `json:"calls"`
 	References int `json:"references"`
+	Reads      int `json:"reads"`
+	Writes     int `json:"writes"`
 }
 
 // GraphHotspotItem is a ranked hotspot entry derived from graph data.

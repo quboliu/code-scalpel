@@ -516,6 +516,8 @@ func (s *Service) buildInsightsSnapshot(ctx context.Context, projectID uuid.UUID
 				Methods:    insights.Summary.Methods,
 				Calls:      insights.Summary.Calls,
 				References: insights.Summary.References,
+				Reads:      insights.Summary.Reads,
+				Writes:     insights.Summary.Writes,
 			},
 			HotLibraries:      mapHotspotItems(insights.HotLibraries),
 			HotPackages:       mapHotspotItems(insights.HotPackages),
