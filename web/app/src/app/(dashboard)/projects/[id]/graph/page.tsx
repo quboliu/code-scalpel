@@ -75,6 +75,8 @@ const EDGE_TYPE_STYLES: Record<string, EdgeStyle> = {
     CALLS:    { color: '#94a3b8', label: 'Calls' },
     CONTAINS: { color: '#7c3aed', label: 'Contains', dash: [6, 3] },
     DEFINES:  { color: '#0891b2', label: 'Defines', dash: [4, 4] },
+    READS:    { color: '#0ea5e9', label: 'Reads', dash: [3, 3] },
+    WRITES:   { color: '#f97316', label: 'Writes', dash: [3, 3] },
     CFG_NEXT: { color: '#64748b', label: 'Next' },
     CFG_TRUE: { color: '#16a34a', label: 'True' },
     CFG_FALSE: { color: '#dc2626', label: 'False' },
@@ -916,6 +918,14 @@ export default function GraphPage() {
                                             <div className="rounded-md border bg-muted/30 p-2">
                                                 <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t('graph.insights.summary.calls')}</span>
                                                 <span className="block mt-1 text-lg font-bold text-foreground">{insightsData.summary.calls}</span>
+                                            </div>
+                                            <div className="rounded-md border bg-muted/30 p-2">
+                                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{locale === 'zh' ? '读取' : 'Reads'}</span>
+                                                <span className="block mt-1 text-lg font-bold text-sky-500">{insightsData.summary.reads ?? 0}</span>
+                                            </div>
+                                            <div className="rounded-md border bg-muted/30 p-2">
+                                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{locale === 'zh' ? '写入' : 'Writes'}</span>
+                                                <span className="block mt-1 text-lg font-bold text-orange-500">{insightsData.summary.writes ?? 0}</span>
                                             </div>
                                         </div>
 

@@ -561,6 +561,8 @@ type GraphInsightsSummary struct {
 	Methods    int
 	Calls      int
 	References int
+	Reads      int
+	Writes     int
 }
 
 // HotspotItem is a ranked entity insight entry.
@@ -947,7 +949,17 @@ func readInsightsSummary(ctx context.Context, tx neo4j.ManagedTransaction, proje
 			WHERE startNode(r).project_id = $projectId
 			RETURN count(r) AS references
 		}
-		RETURN packages, functions, methods, calls, references
+		CALL {
+			MATCH ()-[r:READS]->()
+			WHERE startNode(r).project_id = $projectId
+			RETURN count(r) AS reads
+		}
+		CALL {
+			MATCH ()-[r:WRITES]->()
+			WHERE startNode(r).project_id = $projectId
+			RETURN count(r) AS writes
+		}
+		RETURN packages, functions, methods, calls, references, reads, writes
 	`
 	cursor, err := tx.Run(ctx, query, map[string]any{"projectId": projectID})
 	if err != nil {
@@ -963,6 +975,8 @@ func readInsightsSummary(ctx context.Context, tx neo4j.ManagedTransaction, proje
 		Methods:    asInt(record, "methods"),
 		Calls:      asInt(record, "calls"),
 		References: asInt(record, "references"),
+		Reads:      asInt(record, "reads"),
+		Writes:     asInt(record, "writes"),
 	}, nil
 }
 

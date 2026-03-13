@@ -114,6 +114,9 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	// Extract CFG for all functions reachable via SSA.
 	cfgs := extractAllCFGs(prog, pkgs, result)
 
+	// Extract data flow (field reads/writes) from SSA instructions.
+	dataFlow := extractDataFlow(prog, pkgs)
+
 	irResult, err := ToIR(result, a.version)
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert to IR: %w", err)
@@ -121,6 +124,9 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 
 	// Append CFG nodes and edges to IR.
 	appendCFGToIR(irResult, cfgs)
+
+	// Append data flow READS/WRITES edges to IR.
+	appendDataFlowToIR(irResult, dataFlow)
 
 	return irResult, nil
 }

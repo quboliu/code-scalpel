@@ -129,6 +129,8 @@ export interface GraphInsightsSummary {
     methods: number;
     calls: number;
     references: number;
+    reads: number;
+    writes: number;
 }
 
 export interface GraphHotspotItem {
