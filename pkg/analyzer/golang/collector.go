@@ -3,6 +3,7 @@ package golang
 import (
 	"go/token"
 	"go/types"
+	"strings"
 
 	"golang.org/x/tools/go/callgraph"
 	"golang.org/x/tools/go/packages"
@@ -86,14 +87,35 @@ type Statistics struct {
 
 // Collector collects analysis data from packages, SSA, and call graph
 type Collector struct {
-	pkgs []*packages.Package
-	prog *ssa.Program
-	cg   *callgraph.Graph
-	fset *token.FileSet
+	pkgs           []*packages.Package
+	prog           *ssa.Program
+	cg             *callgraph.Graph
+	fset           *token.FileSet
+	filterPrefixes []string
+}
+
+// CollectorOption configures optional Collector behaviour.
+type CollectorOption func(*Collector)
+
+// WithFilterPrefixes filters out call graph nodes whose package path starts with
+// any of the given prefixes (e.g. "runtime", "fmt", "sync").
+func WithFilterPrefixes(prefixes []string) CollectorOption {
+	return func(c *Collector) { c.filterPrefixes = prefixes }
+}
+
+// StdlibPrefixes is a predefined list of Go standard library top-level package
+// prefixes commonly filtered out to reduce call graph noise.
+var StdlibPrefixes = []string{
+	"runtime", "reflect", "fmt", "sync", "syscall",
+	"os", "io", "strings", "strconv", "bytes", "bufio",
+	"net", "math", "sort", "encoding", "errors", "log",
+	"context", "time", "path", "unicode", "regexp", "hash",
+	"crypto", "compress", "archive", "database", "debug",
+	"go/", "internal/", "testing",
 }
 
 // NewCollector creates a new data collector
-func NewCollector(pkgs []*packages.Package, prog *ssa.Program, cg *callgraph.Graph) *Collector {
+func NewCollector(pkgs []*packages.Package, prog *ssa.Program, cg *callgraph.Graph, opts ...CollectorOption) *Collector {
 	// Extract file set from the first package
 	var fset *token.FileSet
 	if len(pkgs) > 0 {
@@ -102,12 +124,29 @@ func NewCollector(pkgs []*packages.Package, prog *ssa.Program, cg *callgraph.Gra
 		fset = token.NewFileSet()
 	}
 
-	return &Collector{
+	c := &Collector{
 		pkgs: pkgs,
 		prog: prog,
 		cg:   cg,
 		fset: fset,
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
+}
+
+// shouldFilterPkg returns true if the package path should be excluded.
+func (c *Collector) shouldFilterPkg(pkgPath string) bool {
+	if len(c.filterPrefixes) == 0 {
+		return false
+	}
+	for _, prefix := range c.filterPrefixes {
+		if strings.HasPrefix(pkgPath, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // Collect performs data collection and returns the analysis result
@@ -257,13 +296,17 @@ func (c *Collector) collectCallGraphInfo() *CallGraphInfo {
 			continue
 		}
 
-		node := c.cg.Nodes[fn]
-		nodeIDs[node] = nodeID
-
 		pkg := ""
 		if fn.Pkg != nil && fn.Pkg.Pkg != nil {
 			pkg = fn.Pkg.Pkg.Path()
 		}
+
+		if c.shouldFilterPkg(pkg) {
+			continue
+		}
+
+		node := c.cg.Nodes[fn]
+		nodeIDs[node] = nodeID
 
 		name := ""
 		if fn != nil {
@@ -285,13 +328,19 @@ func (c *Collector) collectCallGraphInfo() *CallGraphInfo {
 		nodeID++
 	}
 
-	// Collect edges
+	// Collect edges — only between nodes that passed filtering.
 	for fn := range c.cg.Nodes {
 		node := c.cg.Nodes[fn]
-		fromID := nodeIDs[node]
+		fromID, fromOK := nodeIDs[node]
+		if !fromOK {
+			continue
+		}
 
 		for _, edge := range node.Out {
-			toID := nodeIDs[edge.Callee]
+			toID, toOK := nodeIDs[edge.Callee]
+			if !toOK {
+				continue
+			}
 
 			position := ""
 			if edge.Pos().IsValid() {

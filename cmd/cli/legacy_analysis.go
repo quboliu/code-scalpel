@@ -28,7 +28,8 @@ func runLegacyAnalysisCLI(args []string) error {
     ir              - Standard IR summary (language-agnostic)
     ir-json         - Standard IR as JSON (for downstream processing)`)
 	output := fs.String("output", "", "Output file (default: stdout)")
-	algorithm := fs.String("algorithm", "cha", "Call graph algorithm (Go only): cha, rta, static")
+	algorithm := fs.String("algorithm", "cha", "Call graph algorithm (Go only): cha, rta, static, vta")
+	filterStdlib := fs.Bool("filter-stdlib", false, "Filter standard library functions from call graph")
 	indent := fs.Bool("indent", true, "Indent JSON output")
 	showVersion := fs.Bool("version", false, "Show version information")
 
@@ -43,7 +44,7 @@ func runLegacyAnalysisCLI(args []string) error {
 
 	switch *lang {
 	case "go":
-		return runGoAnalysis(*dir, *pattern, *algorithm, *format, *output, *indent)
+		return runGoAnalysis(*dir, *pattern, *algorithm, *format, *output, *indent, *filterStdlib)
 	case "java":
 		return runJavaAnalysis(*dir, *format, *output, *indent)
 	default:
@@ -51,7 +52,7 @@ func runLegacyAnalysisCLI(args []string) error {
 	}
 }
 
-func runGoAnalysis(dir, pattern, algorithm, format, output string, indent bool) error {
+func runGoAnalysis(dir, pattern, algorithm, format, output string, indent, filterStdlib bool) error {
 	fmt.Fprintf(os.Stderr, "Loading Go packages from %s with pattern %s...\n", dir, pattern)
 
 	pkgs, err := golang.LoadPackages(golang.LoadConfig{
@@ -80,6 +81,8 @@ func runGoAnalysis(dir, pattern, algorithm, format, output string, indent bool) 
 		algo = golang.AlgorithmRTA
 	case "static":
 		algo = golang.AlgorithmStatic
+	case "vta":
+		algo = golang.AlgorithmVTA
 	default:
 		return fmt.Errorf("unknown algorithm: %s", algorithm)
 	}
@@ -91,7 +94,11 @@ func runGoAnalysis(dir, pattern, algorithm, format, output string, indent bool) 
 	fmt.Fprintf(os.Stderr, "Call graph built with %d nodes\n", len(cg.Nodes))
 
 	fmt.Fprintf(os.Stderr, "Collecting analysis data...\n")
-	collector := golang.NewCollector(pkgs, prog, cg)
+	var collectorOpts []golang.CollectorOption
+	if filterStdlib {
+		collectorOpts = append(collectorOpts, golang.WithFilterPrefixes(golang.StdlibPrefixes))
+	}
+	collector := golang.NewCollector(pkgs, prog, cg, collectorOpts...)
 	result := collector.Collect()
 	fmt.Fprintf(os.Stderr, "Analysis complete!\n\n")
 

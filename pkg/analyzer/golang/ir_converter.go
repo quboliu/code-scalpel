@@ -2,6 +2,7 @@ package golang
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -258,14 +259,43 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 }
 
 // parseLocation parses a Go position string (e.g., "file.go:10:5") into Location.
+// The format produced by token.Position.String() is "filepath:line:column".
 func parseLocation(pos string) *irv1.Location {
 	if pos == "" {
 		return nil
 	}
-	return &irv1.Location{
-		FilePath:  pos,
-		StartLine: 0,
+
+	loc := &irv1.Location{}
+
+	// Parse from right to left to handle colons in file paths (e.g. Windows paths).
+	// token.Position.String() produces "file:line:column" or "file:line".
+
+	// Try to extract the last numeric segment.
+	var nums []int32
+	remaining := pos
+	for range 2 {
+		i := strings.LastIndex(remaining, ":")
+		if i <= 0 {
+			break
+		}
+		n, err := strconv.Atoi(remaining[i+1:])
+		if err != nil {
+			break
+		}
+		nums = append(nums, int32(n))
+		remaining = remaining[:i]
 	}
+
+	loc.FilePath = remaining
+	switch len(nums) {
+	case 2: // file:line:column — nums are [column, line] (parsed right-to-left)
+		loc.StartLine = nums[1]
+		loc.StartColumn = nums[0]
+	case 1: // file:line
+		loc.StartLine = nums[0]
+	}
+
+	return loc
 }
 
 func funcKey(pkgPath, receiver, name string) string {
