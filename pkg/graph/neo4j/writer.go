@@ -325,6 +325,8 @@ func nodeTypeToLabel(nodeType irv1.NodeType) string {
 		return "Field"
 	case irv1.NodeType_NODE_TYPE_PARAMETER:
 		return "Parameter"
+	case irv1.NodeType_NODE_TYPE_BASIC_BLOCK:
+		return "BasicBlock"
 	default:
 		return "Unknown"
 	}
@@ -359,6 +361,12 @@ func edgeTypeToRelType(edgeType irv1.EdgeType) string {
 		return "WRITES"
 	case irv1.EdgeType_EDGE_TYPE_INSTANTIATES:
 		return "INSTANTIATES"
+	case irv1.EdgeType_EDGE_TYPE_CFG_NEXT:
+		return "CFG_NEXT"
+	case irv1.EdgeType_EDGE_TYPE_CFG_TRUE_BRANCH:
+		return "CFG_TRUE"
+	case irv1.EdgeType_EDGE_TYPE_CFG_FALSE_BRANCH:
+		return "CFG_FALSE"
 	default:
 		return "RELATED"
 	}

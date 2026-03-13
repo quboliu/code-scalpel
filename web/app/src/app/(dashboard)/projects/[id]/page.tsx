@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
@@ -73,8 +73,16 @@ export default function ProjectDetailPage() {
         }
     }, [jobs])
 
+    const [algorithm, setAlgorithm] = useState('cha')
+    const [filterStdlib, setFilterStdlib] = useState(false)
+
     const analyzeMutation = useMutation({
-        mutationFn: (force: boolean) => api.jobs.create(projectId, project?.language || 'go', force),
+        mutationFn: (force: boolean) => api.jobs.create(
+            projectId,
+            project?.language || 'go',
+            force,
+            { algorithm, filter_stdlib: filterStdlib },
+        ),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['jobs', projectId] })
         },
@@ -145,9 +153,34 @@ export default function ProjectDetailPage() {
             title: t('projectOverview.runAnalysis'),
             desc: t('projectOverview.runAnalysisDesc', { language: project.language || t('common.notAvailable') }),
             action: (
-                <Button size="sm" className="w-full" onClick={handleAnalyze} isLoading={analyzeMutation.isPending}>
-                    {t('projectOverview.triggerJob')}
-                </Button>
+                <div className="w-full space-y-2">
+                    {project.language === 'go' && (
+                        <div className="flex gap-2 items-center text-xs">
+                            <select
+                                value={algorithm}
+                                onChange={(e) => setAlgorithm(e.target.value)}
+                                className="h-7 rounded border bg-background px-2 text-xs"
+                            >
+                                <option value="cha">CHA</option>
+                                <option value="rta">RTA</option>
+                                <option value="static">Static</option>
+                                <option value="vta">VTA (highest precision)</option>
+                            </select>
+                            <label className="flex items-center gap-1 whitespace-nowrap">
+                                <input
+                                    type="checkbox"
+                                    checked={filterStdlib}
+                                    onChange={(e) => setFilterStdlib(e.target.checked)}
+                                    className="h-3 w-3"
+                                />
+                                {locale === 'zh' ? '过滤标准库' : 'Filter stdlib'}
+                            </label>
+                        </div>
+                    )}
+                    <Button size="sm" className="w-full" onClick={handleAnalyze} isLoading={analyzeMutation.isPending}>
+                        {t('projectOverview.triggerJob')}
+                    </Button>
+                </div>
             ),
         },
         {

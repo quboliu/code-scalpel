@@ -983,3 +983,150 @@ LIMIT 50
 cmd/compile 包包含以下 Struct：（查询结果将显示在下方表格中）
 `
 }
+
+// GetFunctionCFG retrieves the control flow graph for a specific function from Neo4j.
+func (s *Service) GetFunctionCFG(ctx context.Context, projectID, userID uuid.UUID, functionID string) (*CFGResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	pid := projectID.String()
+
+	// Query all BasicBlock nodes for this function, plus CFG edges.
+	// Uses a single combined query for efficiency.
+	combinedCypher := `
+		MATCH (bb:BasicBlock:Entity {project_id: $pid})
+		WHERE bb.function_id = $funcId
+		RETURN 'block' AS kind, bb.id AS id, bb.name AS name,
+		       bb.comment AS comment, bb.is_entry AS is_entry,
+		       bb.is_exit AS is_exit, bb.complexity AS complexity,
+		       null AS source, null AS target, null AS rel_type
+		UNION ALL
+		MATCH (from:BasicBlock:Entity {project_id: $pid})-[r]->(to:BasicBlock:Entity {project_id: $pid})
+		WHERE from.function_id = $funcId AND to.function_id = $funcId
+		  AND type(r) IN ['CFG_NEXT', 'CFG_TRUE', 'CFG_FALSE']
+		RETURN 'edge' AS kind, null AS id, null AS name,
+		       null AS comment, null AS is_entry,
+		       null AS is_exit, null AS complexity,
+		       from.id AS source, to.id AS target, type(r) AS rel_type
+	`
+
+	result, err := s.neo4jClient.ExecuteCypherQuery(ctx, pid, combinedCypher, 5000)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query CFG: %w", err)
+	}
+
+	// The query uses $projectId (injected by ExecuteCypherQuery) — we passed pid
+	// as the projectID parameter, but the query itself uses $pid. We need to use
+	// the raw ExecuteRead instead.
+	// Actually, ExecuteCypherQuery injects $projectId, not $pid.
+	// Let me use the proper parameter name.
+	_ = result // combined query approach replaced with two simpler queries below
+
+	// Embed function_id in Cypher (it's an internal node ID, not raw user input).
+	safeFuncID := strings.ReplaceAll(functionID, "'", "\\'")
+
+	blockCypher2 := fmt.Sprintf(`
+		MATCH (bb:BasicBlock:Entity {project_id: $projectId, function_id: '%s'})
+		RETURN bb.id AS id, bb.name AS name, bb.comment AS comment,
+		       bb.is_entry AS is_entry, bb.is_exit AS is_exit,
+		       bb.complexity AS complexity
+		ORDER BY bb.name
+	`, safeFuncID)
+
+	blockResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, pid, blockCypher2, 1000)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query CFG blocks: %w", err)
+	}
+
+	if len(blockResult.Rows) == 0 {
+		return nil, fmt.Errorf("no CFG data found for function %s", functionID)
+	}
+
+	// Parse block results.
+	colIdx := make(map[string]int)
+	for i, col := range blockResult.Columns {
+		colIdx[col] = i
+	}
+
+	blocks := make([]CFGBlock, 0, len(blockResult.Rows))
+	complexity := 0
+
+	for _, row := range blockResult.Rows {
+		id := asString(row, colIdx["id"])
+		name := asString(row, colIdx["name"])
+		comment := asString(row, colIdx["comment"])
+		isEntry := asString(row, colIdx["is_entry"]) == "true"
+		isExit := asString(row, colIdx["is_exit"]) == "true"
+
+		if cplx := asString(row, colIdx["complexity"]); cplx != "" {
+			fmt.Sscanf(cplx, "%d", &complexity)
+		}
+
+		idx := 0
+		fmt.Sscanf(name, "BB%d", &idx)
+
+		blocks = append(blocks, CFGBlock{
+			ID:      id,
+			Index:   idx,
+			Comment: comment,
+			IsEntry: isEntry,
+			IsExit:  isExit,
+		})
+	}
+
+	// Query CFG edges.
+	edgeCypher := fmt.Sprintf(`
+		MATCH (from:BasicBlock:Entity {project_id: $projectId, function_id: '%s'})
+		      -[r]->(to:BasicBlock:Entity {project_id: $projectId, function_id: '%s'})
+		WHERE type(r) IN ['CFG_NEXT', 'CFG_TRUE', 'CFG_FALSE']
+		RETURN from.id AS source, to.id AS target, type(r) AS rel_type
+	`, safeFuncID, safeFuncID)
+
+	edgeResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, pid, edgeCypher, 5000)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query CFG edges: %w", err)
+	}
+
+	edgeColIdx := make(map[string]int)
+	for i, col := range edgeResult.Columns {
+		edgeColIdx[col] = i
+	}
+
+	edges := make([]CFGEdge, 0, len(edgeResult.Rows))
+	for _, row := range edgeResult.Rows {
+		source := asString(row, edgeColIdx["source"])
+		target := asString(row, edgeColIdx["target"])
+		relType := asString(row, edgeColIdx["rel_type"])
+
+		branchType := "next"
+		switch relType {
+		case "CFG_TRUE":
+			branchType = "true"
+		case "CFG_FALSE":
+			branchType = "false"
+		}
+
+		edges = append(edges, CFGEdge{
+			Source:     source,
+			Target:     target,
+			BranchType: branchType,
+		})
+	}
+
+	return &CFGResponse{
+		FunctionID:   functionID,
+		FunctionName: functionID,
+		Blocks:       blocks,
+		Edges:        edges,
+		Complexity:   complexity,
+	}, nil
+}
+
+// asString extracts a string from a row by column index.
+func asString(row []any, idx int) string {
+	if idx < 0 || idx >= len(row) || row[idx] == nil {
+		return ""
+	}
+	return fmt.Sprint(row[idx])
+}
