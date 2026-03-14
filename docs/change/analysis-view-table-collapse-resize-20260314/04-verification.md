@@ -43,6 +43,10 @@
    - `docker compose -f deployments/docker-compose.yml ps frontend server` 显示两者均为 `Up`
    - `docker logs --tail 60 codescalpel-frontend` 显示 Next.js `Ready`
    - `curl -I http://localhost:3000` 返回 `HTTP/1.1 200 OK`
+4. 回归修复后再次执行：
+   - 重新构建：`npm run build` 通过
+   - 再次部署：`docker compose -f deployments/docker-compose.yml up -d --build frontend`
+   - 探活：`curl -I http://localhost:3000/codesets` 返回 `HTTP/1.1 200 OK`
 
 ## 实际验证结果记录
 
@@ -52,6 +56,7 @@
 | 类型检查 | 通过 | 包含在 Next.js build 流程内 |
 | 前端服务重建 | 通过 | `docker compose -f deployments/docker-compose.yml up -d --build frontend` |
 | 前端服务可访问 | 通过 | `curl -I http://localhost:3000` 返回 `200 OK` |
+| 回归热修复重建 | 通过 | 撤回 `ResizeObserver` 方案后再次完成构建与部署 |
 | 折叠交互浏览器验证 | 待执行 | 需在真实浏览器中验证首折叠场景与控制台表现 |
 
 ## 风险与替代验证说明

@@ -208,23 +208,6 @@ function FileGraphView({
     const prevSelectedEdgeRef = useRef<string | null>(null)
     const nodeMapRef = useRef(new Map<string, FGNode>())
     const renderEdgesRef = useRef<FGEdge[]>([])
-    const resizeFrameRef = useRef<number | null>(null)
-
-    const resizeGraphToContainer = useCallback(() => {
-        const container = containerRef.current
-        const graph = graphRef.current
-        if (!container || !graph) return
-
-        const width = container.clientWidth
-        const height = container.clientHeight
-        if (width <= 0 || height <= 0) return
-
-        try {
-            graph.setSize([width, height])
-        } catch (_) {
-            // G6 can transiently expose an invalid internal canvas during layout or transitions.
-        }
-    }, [])
 
     const nodeMap = useMemo(() => {
         const m = new Map<string, FGNode>()
@@ -421,7 +404,6 @@ function FileGraphView({
             graph.setData({ nodes, edges })
             graph.render()
             graphRef.current = graph
-            resizeGraphToContainer()
 
             setTimeout(() => {
                 try { if (graph.stopLayout) graph.stopLayout() } catch (_) {}
@@ -440,38 +422,26 @@ function FileGraphView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [renderNodes, renderEdges, nodeMap])
 
-    // Handle resize from both viewport changes and panel/container reflow.
+    // Handle viewport resize. Panel toggles explicitly dispatch a resize event.
     useEffect(() => {
-        const scheduleResize = () => {
-            if (resizeFrameRef.current !== null) {
-                cancelAnimationFrame(resizeFrameRef.current)
+        const handleResize = () => {
+            const container = containerRef.current
+            const graph = graphRef.current
+            if (!container || !graph) return
+            const width = container.clientWidth
+            const height = container.clientHeight
+            if (width <= 0 || height <= 0) return
+            try {
+                graph.setSize([width, height])
+            } catch (_) {
+                // G6 can transiently expose an invalid internal canvas during transitions.
             }
-            resizeFrameRef.current = window.requestAnimationFrame(() => {
-                resizeFrameRef.current = null
-                resizeGraphToContainer()
-            })
         }
-
-        scheduleResize()
-        window.addEventListener('resize', scheduleResize)
-
-        const observer = typeof ResizeObserver !== 'undefined' && containerRef.current
-            ? new ResizeObserver(() => scheduleResize())
-            : null
-
-        if (observer && containerRef.current) {
-            observer.observe(containerRef.current)
-        }
-
+        window.addEventListener('resize', handleResize)
         return () => {
-            window.removeEventListener('resize', scheduleResize)
-            observer?.disconnect()
-            if (resizeFrameRef.current !== null) {
-                cancelAnimationFrame(resizeFrameRef.current)
-                resizeFrameRef.current = null
-            }
+            window.removeEventListener('resize', handleResize)
         }
-    }, [resizeGraphToContainer])
+    }, [])
 
     const visibleTypes = useMemo(() => {
         const types = new Set<string>()
@@ -684,12 +654,36 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
     const [tableCollapsed, setTableCollapsed] = useState(false)
     const splitContainerRef = useRef<HTMLDivElement>(null)
     const draggingRef = useRef(false)
+    const resizeNotifyFrameRef = useRef<number | null>(null)
 
     useEffect(() => {
         setVisibleNodeIds(computeDefaultVisible(allNodes, allEdges))
         setSelectedNodeId(null)
         setTableFilter('')
     }, [allNodes, allEdges])
+
+    useEffect(() => {
+        const dispatchResize = () => {
+            window.dispatchEvent(new Event('resize'))
+        }
+
+        if (resizeNotifyFrameRef.current !== null) {
+            cancelAnimationFrame(resizeNotifyFrameRef.current)
+        }
+
+        resizeNotifyFrameRef.current = window.requestAnimationFrame(() => {
+            resizeNotifyFrameRef.current = null
+            dispatchResize()
+            window.setTimeout(dispatchResize, 220)
+        })
+
+        return () => {
+            if (resizeNotifyFrameRef.current !== null) {
+                cancelAnimationFrame(resizeNotifyFrameRef.current)
+                resizeNotifyFrameRef.current = null
+            }
+        }
+    }, [splitPercent, graphCollapsed, tableCollapsed])
 
     const selectedNode = useMemo(() => selectedNodeId ? nodeMap.get(selectedNodeId) || null : null, [selectedNodeId, nodeMap])
 
