@@ -23,7 +23,6 @@ import {
     Table2,
 } from 'lucide-react'
 import { api, type FileNode, type FileGraphResponse, type FileGraphNode as FGNode, type FileGraphEdge as FGEdge } from '@/lib/api'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
@@ -103,9 +102,7 @@ function splitLines(content: string): string[] {
     if (!content) return []
     const normalized = content.replace(/\r\n/g, '\n')
     const lines = normalized.split('\n')
-    if (normalized.endsWith('\n')) {
-        lines.pop()
-    }
+    if (normalized.endsWith('\n')) lines.pop()
     return lines
 }
 
@@ -120,6 +117,13 @@ function extensionTone(extension: string): string {
         case '.md': return 'bg-emerald-100 text-emerald-800'
         default: return 'bg-slate-100 text-slate-700'
     }
+}
+
+/** Check if a file tree node (or any descendant) has a path in the given set */
+function nodeHasGraphFile(node: FileNode, graphPaths: Set<string>): boolean {
+    if (node.type === 'file') return graphPaths.has(node.path)
+    if (!node.children?.length) return false
+    return node.children.some(child => nodeHasGraphFile(child, graphPaths))
 }
 
 // ─── Style constants ─────────────────────────────────────────────────
@@ -154,13 +158,11 @@ const EDGE_STYLES: Record<string, { color: string; dash?: number[] }> = {
 
 const MAX_DEFAULT_EXTERNAL = 20
 
-/** Compute default visible node IDs: all internal + top N external by edge count */
 function computeDefaultVisible(nodes: FGNode[], edges: FGEdge[]): Set<string> {
     const ids = new Set<string>()
-    const internalIds: string[] = []
     const externalIds: string[] = []
     for (const n of nodes) {
-        if (n.internal) { ids.add(n.id); internalIds.push(n.id) }
+        if (n.internal) ids.add(n.id)
         else externalIds.push(n.id)
     }
     if (externalIds.length <= MAX_DEFAULT_EXTERNAL) {
@@ -179,7 +181,7 @@ function computeDefaultVisible(nodes: FGNode[], edges: FGEdge[]): Set<string> {
     return ids
 }
 
-// ─── FileGraphView ───────────────────────────────────────────────────
+// ─── FileGraphView (perf-optimized) ─────────────────────────────────
 
 function FileGraphView({
     allNodes,
@@ -192,65 +194,34 @@ function FileGraphView({
     allEdges: FGEdge[]
     visibleNodeIds: Set<string>
     locale: string
-    onNodeClick?: (node: FGNode) => void
+    onNodeClick?: (node: FGNode | null) => void
 }) {
     const containerRef = useRef<HTMLDivElement>(null)
     const graphRef = useRef<any>(null)
+    const onNodeClickRef = useRef(onNodeClick)
+    onNodeClickRef.current = onNodeClick
+    const prevSelectedRef = useRef<string | null>(null)
+
+    const nodeMap = useMemo(() => {
+        const m = new Map<string, FGNode>()
+        allNodes.forEach(n => m.set(n.id, n))
+        return m
+    }, [allNodes])
 
     const renderNodes = useMemo(() => allNodes.filter(n => visibleNodeIds.has(n.id)), [allNodes, visibleNodeIds])
     const renderEdges = useMemo(() => allEdges.filter(e => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target)), [allEdges, visibleNodeIds])
 
+    // Create graph instance only once
     useEffect(() => {
-        if (!containerRef.current || !renderNodes.length) return
-
+        if (!containerRef.current) return
         let mounted = true
+
         const init = async () => {
             const { Graph } = await import('@antv/g6')
             if (!mounted || !containerRef.current) return
 
-            if (graphRef.current) {
-                try { graphRef.current.destroy() } catch (_) {}
-                graphRef.current = null
-            }
-
             const width = containerRef.current.clientWidth || 800
             const height = containerRef.current.clientHeight || 400
-
-            const nodes = renderNodes.map((n) => {
-                const style = NODE_STYLES[n.type] || DEFAULT_NODE_STYLE
-                const isInternal = n.internal
-                return {
-                    id: n.id,
-                    data: { ...n },
-                    style: {
-                        fill: style.color,
-                        fillOpacity: isInternal ? 1 : 0.4,
-                        stroke: isInternal ? '#fff' : style.color,
-                        lineWidth: isInternal ? 2 : 1.5,
-                        lineDash: isInternal ? undefined : [4, 3],
-                        size: isInternal ? 28 : 22,
-                        labelText: n.name.length > 18 ? n.name.slice(0, 16) + '\u2026' : n.name,
-                    },
-                }
-            })
-
-            const edges = renderEdges.map((e, i) => {
-                const edgeStyle = EDGE_STYLES[e.type] || { color: '#d1d5db' }
-                const srcNode = allNodes.find(nd => nd.id === e.source)
-                const tgtNode = allNodes.find(nd => nd.id === e.target)
-                const isCross = srcNode?.internal !== tgtNode?.internal
-                return {
-                    id: `e-${i}`,
-                    source: e.source,
-                    target: e.target,
-                    data: { type: e.type },
-                    style: {
-                        stroke: edgeStyle.color,
-                        lineDash: isCross ? [6, 4] : edgeStyle.dash,
-                        lineWidth: isCross ? 1.5 : 1,
-                    },
-                }
-            })
 
             const graph = new Graph({
                 container: containerRef.current,
@@ -296,26 +267,24 @@ function FileGraphView({
             graph.on('node:click', (e: any) => {
                 const nodeId = e?.target?.id
                 if (!nodeId) return
-                const found = allNodes.find(n => n.id === nodeId)
-                if (found) onNodeClick?.(found)
-                try {
-                    renderNodes.forEach(n => { try { graph.setElementState(n.id, []) } catch (_) {} })
-                    graph.setElementState(nodeId, ['selected'])
-                } catch (_) {}
+                const found = nodeMap.get(nodeId)
+                if (found) onNodeClickRef.current?.(found)
+                if (prevSelectedRef.current && prevSelectedRef.current !== nodeId) {
+                    try { graph.setElementState(prevSelectedRef.current, []) } catch (_) {}
+                }
+                try { graph.setElementState(nodeId, ['selected']) } catch (_) {}
+                prevSelectedRef.current = nodeId
             })
 
             graph.on('canvas:click', () => {
-                onNodeClick?.(null as any)
-                renderNodes.forEach(n => { try { graph.setElementState(n.id, []) } catch (_) {} })
+                onNodeClickRef.current?.(null)
+                if (prevSelectedRef.current) {
+                    try { graph.setElementState(prevSelectedRef.current, []) } catch (_) {}
+                    prevSelectedRef.current = null
+                }
             })
 
-            graph.setData({ nodes, edges })
-            graph.render()
             graphRef.current = graph
-
-            setTimeout(() => {
-                if (graph && typeof graph.stopLayout === 'function') graph.stopLayout()
-            }, 2000)
         }
 
         init()
@@ -327,8 +296,58 @@ function FileGraphView({
                 graphRef.current = null
             }
         }
-    }, [renderNodes, renderEdges, allNodes, locale, onNodeClick])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
+    // Update graph data when nodes/edges change
+    useEffect(() => {
+        const graph = graphRef.current
+        if (!graph || !renderNodes.length) return
+
+        const nodes = renderNodes.map((n) => {
+            const style = NODE_STYLES[n.type] || DEFAULT_NODE_STYLE
+            return {
+                id: n.id,
+                data: { ...n },
+                style: {
+                    fill: style.color,
+                    fillOpacity: n.internal ? 1 : 0.4,
+                    stroke: n.internal ? '#fff' : style.color,
+                    lineWidth: n.internal ? 2 : 1.5,
+                    lineDash: n.internal ? undefined : [4, 3],
+                    size: n.internal ? 28 : 22,
+                    labelText: n.name.length > 18 ? n.name.slice(0, 16) + '\u2026' : n.name,
+                },
+            }
+        })
+
+        const edges = renderEdges.map((e, i) => {
+            const edgeStyle = EDGE_STYLES[e.type] || { color: '#d1d5db' }
+            const srcNode = nodeMap.get(e.source)
+            const tgtNode = nodeMap.get(e.target)
+            const isCross = srcNode?.internal !== tgtNode?.internal
+            return {
+                id: `e-${i}`,
+                source: e.source,
+                target: e.target,
+                data: { type: e.type },
+                style: {
+                    stroke: edgeStyle.color,
+                    lineDash: isCross ? [6, 4] : edgeStyle.dash,
+                    lineWidth: isCross ? 1.5 : 1,
+                },
+            }
+        })
+
+        graph.setData({ nodes, edges })
+        graph.render()
+
+        setTimeout(() => {
+            try { if (graph.stopLayout) graph.stopLayout() } catch (_) {}
+        }, 2000)
+    }, [renderNodes, renderEdges, nodeMap])
+
+    // Handle resize
     useEffect(() => {
         const handleResize = () => {
             if (!containerRef.current || !graphRef.current) return
@@ -354,7 +373,6 @@ function FileGraphView({
 
     return (
         <div className="flex h-full flex-col">
-            {/* Legend bar */}
             <div className="shrink-0 flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-1.5">
                 <span className="text-[10px] font-medium text-muted-foreground">
                     {locale === 'zh' ? '图例' : 'Legend'}:
@@ -391,25 +409,12 @@ function FileGraphView({
 // ─── NodeTable ───────────────────────────────────────────────────────
 
 function NodeTable({
-    nodes,
-    visibleNodeIds,
-    selectedNodeId,
-    tableFilter,
-    locale,
-    onToggle,
-    onSelectAll,
-    onClearAll,
-    onRowClick,
+    nodes, visibleNodeIds, selectedNodeId, tableFilter, locale,
+    onToggle, onSelectAll, onClearAll, onRowClick,
 }: {
-    nodes: FGNode[]
-    visibleNodeIds: Set<string>
-    selectedNodeId: string | null
-    tableFilter: string
-    locale: string
-    onToggle: (id: string) => void
-    onSelectAll: () => void
-    onClearAll: () => void
-    onRowClick: (node: FGNode) => void
+    nodes: FGNode[]; visibleNodeIds: Set<string>; selectedNodeId: string | null
+    tableFilter: string; locale: string
+    onToggle: (id: string) => void; onSelectAll: () => void; onClearAll: () => void; onRowClick: (node: FGNode) => void
 }) {
     const scrollRef = useRef<HTMLDivElement>(null)
     const filtered = useMemo(() => {
@@ -420,7 +425,6 @@ function NodeTable({
 
     const checkedCount = useMemo(() => filtered.filter(n => visibleNodeIds.has(n.id)).length, [filtered, visibleNodeIds])
 
-    // Scroll selected row into view
     useEffect(() => {
         if (!selectedNodeId || !scrollRef.current) return
         const row = scrollRef.current.querySelector(`[data-node-id="${selectedNodeId}"]`)
@@ -429,19 +433,11 @@ function NodeTable({
 
     return (
         <div className="flex h-full flex-col">
-            {/* Toolbar */}
             <div className="shrink-0 flex items-center gap-2 border-b px-3 py-1.5">
-                <span className="text-[10px] text-muted-foreground">
-                    {checkedCount}/{filtered.length} {locale === 'zh' ? '已选' : 'selected'}
-                </span>
-                <button type="button" onClick={onSelectAll} className="text-[10px] text-primary hover:underline">
-                    {locale === 'zh' ? '全选' : 'All'}
-                </button>
-                <button type="button" onClick={onClearAll} className="text-[10px] text-primary hover:underline">
-                    {locale === 'zh' ? '清空' : 'None'}
-                </button>
+                <span className="text-[10px] text-muted-foreground">{checkedCount}/{filtered.length} {locale === 'zh' ? '已选' : 'selected'}</span>
+                <button type="button" onClick={onSelectAll} className="text-[10px] text-primary hover:underline">{locale === 'zh' ? '全选' : 'All'}</button>
+                <button type="button" onClick={onClearAll} className="text-[10px] text-primary hover:underline">{locale === 'zh' ? '清空' : 'None'}</button>
             </div>
-            {/* Table */}
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
                 <table className="w-full text-[11px]">
                     <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm">
@@ -458,22 +454,11 @@ function NodeTable({
                             const isVisible = visibleNodeIds.has(n.id)
                             const isSelected = selectedNodeId === n.id
                             return (
-                                <tr
-                                    key={n.id}
-                                    data-node-id={n.id}
-                                    className={`border-b border-border/50 cursor-pointer transition-colors ${
-                                        isSelected ? 'bg-amber-100/60 dark:bg-amber-500/15' :
-                                        isVisible ? 'bg-primary/5' : 'hover:bg-muted/50'
-                                    }`}
-                                    onClick={() => onRowClick(n)}
-                                >
+                                <tr key={n.id} data-node-id={n.id}
+                                    className={`border-b border-border/50 cursor-pointer transition-colors ${isSelected ? 'bg-amber-100/60 dark:bg-amber-500/15' : isVisible ? 'bg-primary/5' : 'hover:bg-muted/50'}`}
+                                    onClick={() => onRowClick(n)}>
                                     <td className="px-2 py-1" onClick={(e) => e.stopPropagation()}>
-                                        <input
-                                            type="checkbox"
-                                            checked={isVisible}
-                                            onChange={() => onToggle(n.id)}
-                                            className="h-3.5 w-3.5 rounded border-gray-300 accent-primary"
-                                        />
+                                        <input type="checkbox" checked={isVisible} onChange={() => onToggle(n.id)} className="h-3.5 w-3.5 rounded border-gray-300 accent-primary" />
                                     </td>
                                     <td className="px-2 py-1">
                                         <span className="inline-flex items-center gap-1">
@@ -483,7 +468,7 @@ function NodeTable({
                                     </td>
                                     <td className="px-2 py-1 font-mono max-w-[180px] truncate">{n.name}</td>
                                     <td className="hidden px-2 py-1 font-mono text-muted-foreground max-w-[200px] truncate lg:table-cell">{n.qualified_name}</td>
-                                    <td className="px-2 py-1 text-muted-foreground">{n.start_line > 0 ? `${n.start_line}–${n.end_line}` : '–'}</td>
+                                    <td className="px-2 py-1 text-muted-foreground">{n.start_line > 0 ? `${n.start_line}\u2013${n.end_line}` : '\u2013'}</td>
                                 </tr>
                             )
                         })}
@@ -500,17 +485,9 @@ function NodeTable({
 // ─── EdgeTable ───────────────────────────────────────────────────────
 
 function EdgeTable({
-    edges,
-    nodeMap,
-    visibleNodeIds,
-    tableFilter,
-    locale,
+    edges, nodeMap, visibleNodeIds, tableFilter, locale,
 }: {
-    edges: FGEdge[]
-    nodeMap: Map<string, FGNode>
-    visibleNodeIds: Set<string>
-    tableFilter: string
-    locale: string
+    edges: FGEdge[]; nodeMap: Map<string, FGNode>; visibleNodeIds: Set<string>; tableFilter: string; locale: string
 }) {
     const filtered = useMemo(() => {
         if (!tableFilter) return edges
@@ -518,18 +495,14 @@ function EdgeTable({
         return edges.filter(e => {
             const src = nodeMap.get(e.source)
             const tgt = nodeMap.get(e.target)
-            return e.type.toLowerCase().includes(t)
-                || (src?.name || '').toLowerCase().includes(t)
-                || (tgt?.name || '').toLowerCase().includes(t)
+            return e.type.toLowerCase().includes(t) || (src?.name || '').toLowerCase().includes(t) || (tgt?.name || '').toLowerCase().includes(t)
         })
     }, [edges, nodeMap, tableFilter])
 
     return (
         <div className="flex h-full flex-col">
             <div className="shrink-0 border-b px-3 py-1.5">
-                <span className="text-[10px] text-muted-foreground">
-                    {filtered.length} {locale === 'zh' ? '条关系' : 'relationships'}
-                </span>
+                <span className="text-[10px] text-muted-foreground">{filtered.length} {locale === 'zh' ? '条关系' : 'relationships'}</span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
                 <table className="w-full text-[11px]">
@@ -554,9 +527,7 @@ function EdgeTable({
                                         <span className="inline-block rounded px-1.5 py-0.5 text-[10px] font-medium" style={{
                                             backgroundColor: (EDGE_STYLES[e.type]?.color || '#d1d5db') + '20',
                                             color: EDGE_STYLES[e.type]?.color || '#6b7280',
-                                        }}>
-                                            {e.type}
-                                        </span>
+                                        }}>{e.type}</span>
                                     </td>
                                     <td className="px-2 py-1 font-mono max-w-[140px] truncate">{tgt?.name || e.target}</td>
                                     <td className="px-2 py-1 text-center text-muted-foreground">{isCross ? (locale === 'zh' ? '是' : 'Y') : ''}</td>
@@ -575,13 +546,7 @@ function EdgeTable({
 
 // ─── AnalysisView ────────────────────────────────────────────────────
 
-function AnalysisView({
-    data,
-    locale,
-}: {
-    data: FileGraphResponse
-    locale: string
-}) {
+function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: string }) {
     const allNodes = useMemo(() => data.nodes || [], [data])
     const allEdges = useMemo(() => data.edges || [], [data])
     const nodeMap = useMemo(() => {
@@ -603,17 +568,14 @@ function AnalysisView({
     const splitContainerRef = useRef<HTMLDivElement>(null)
     const draggingRef = useRef(false)
 
-    // Reset state when data changes
     useEffect(() => {
         setVisibleNodeIds(computeDefaultVisible(allNodes, allEdges))
         setSelectedNodeId(null)
         setTableFilter('')
     }, [allNodes, allEdges])
 
-    // Node detail panel
     const selectedNode = useMemo(() => selectedNodeId ? nodeMap.get(selectedNodeId) || null : null, [selectedNodeId, nodeMap])
 
-    // Adjacency map: nodeId → set of neighbor nodeIds (one-hop)
     const neighborsMap = useMemo(() => {
         const m = new Map<string, Set<string>>()
         for (const e of allEdges) {
@@ -628,55 +590,18 @@ function AnalysisView({
     const toggleNode = useCallback((id: string) => {
         setVisibleNodeIds(prev => {
             const next = new Set(prev)
-            if (next.has(id)) {
-                next.delete(id)
-            } else {
-                next.add(id)
-                // Auto-select one-hop neighbors
-                const neighbors = neighborsMap.get(id)
-                if (neighbors) neighbors.forEach(nid => next.add(nid))
-            }
+            if (next.has(id)) { next.delete(id) }
+            else { next.add(id); const neighbors = neighborsMap.get(id); if (neighbors) neighbors.forEach(nid => next.add(nid)) }
             return next
         })
     }, [neighborsMap])
 
-    const selectAllInternal = useCallback(() => {
-        setVisibleNodeIds(prev => {
-            const next = new Set(prev)
-            internalNodes.forEach(n => next.add(n.id))
-            return next
-        })
-    }, [internalNodes])
+    const selectAllInternal = useCallback(() => { setVisibleNodeIds(prev => { const next = new Set(prev); internalNodes.forEach(n => next.add(n.id)); return next }) }, [internalNodes])
+    const clearAllInternal = useCallback(() => { setVisibleNodeIds(prev => { const next = new Set(prev); internalNodes.forEach(n => next.delete(n.id)); return next }) }, [internalNodes])
+    const selectAllExternal = useCallback(() => { setVisibleNodeIds(prev => { const next = new Set(prev); externalNodes.forEach(n => next.add(n.id)); return next }) }, [externalNodes])
+    const clearAllExternal = useCallback(() => { setVisibleNodeIds(prev => { const next = new Set(prev); externalNodes.forEach(n => next.delete(n.id)); return next }) }, [externalNodes])
+    const resetDefault = useCallback(() => { setVisibleNodeIds(computeDefaultVisible(allNodes, allEdges)) }, [allNodes, allEdges])
 
-    const clearAllInternal = useCallback(() => {
-        setVisibleNodeIds(prev => {
-            const next = new Set(prev)
-            internalNodes.forEach(n => next.delete(n.id))
-            return next
-        })
-    }, [internalNodes])
-
-    const selectAllExternal = useCallback(() => {
-        setVisibleNodeIds(prev => {
-            const next = new Set(prev)
-            externalNodes.forEach(n => next.add(n.id))
-            return next
-        })
-    }, [externalNodes])
-
-    const clearAllExternal = useCallback(() => {
-        setVisibleNodeIds(prev => {
-            const next = new Set(prev)
-            externalNodes.forEach(n => next.delete(n.id))
-            return next
-        })
-    }, [externalNodes])
-
-    const resetDefault = useCallback(() => {
-        setVisibleNodeIds(computeDefaultVisible(allNodes, allEdges))
-    }, [allNodes, allEdges])
-
-    // Drag handler for resizable split
     const handleMouseDown = useCallback((e: React.MouseEvent) => {
         e.preventDefault()
         draggingRef.current = true
@@ -684,67 +609,36 @@ function AnalysisView({
         const startPercent = splitPercent
         const container = splitContainerRef.current
         if (!container) return
-
         const onMove = (ev: MouseEvent) => {
             if (!draggingRef.current) return
             const dy = ev.clientY - startY
             const containerH = container.clientHeight
-            const newPercent = Math.min(80, Math.max(20, startPercent + (dy / containerH) * 100))
-            setSplitPercent(newPercent)
+            setSplitPercent(Math.min(80, Math.max(20, startPercent + (dy / containerH) * 100)))
         }
-        const onUp = () => {
-            draggingRef.current = false
-            document.removeEventListener('mousemove', onMove)
-            document.removeEventListener('mouseup', onUp)
-        }
+        const onUp = () => { draggingRef.current = false; document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp) }
         document.addEventListener('mousemove', onMove)
         document.addEventListener('mouseup', onUp)
     }, [splitPercent])
 
-    const handleNodeClick = useCallback((node: FGNode | null) => {
-        setSelectedNodeId(node?.id || null)
-    }, [])
-
-    const handleRowClick = useCallback((node: FGNode) => {
-        setSelectedNodeId(node.id)
-    }, [])
-
-    const toggleGraphCollapsed = useCallback(() => {
-        setGraphCollapsed(prev => {
-            if (!prev) setTableCollapsed(false)
-            return !prev
-        })
-    }, [])
-
-    const toggleTableCollapsed = useCallback(() => {
-        setTableCollapsed(prev => {
-            if (!prev) setGraphCollapsed(false)
-            return !prev
-        })
-    }, [])
+    const handleNodeClick = useCallback((node: FGNode | null) => { setSelectedNodeId(node?.id || null) }, [])
+    const handleRowClick = useCallback((node: FGNode) => { setSelectedNodeId(node.id) }, [])
+    const toggleGraphCollapsed = useCallback(() => { setGraphCollapsed(prev => { if (!prev) setTableCollapsed(false); return !prev }) }, [])
+    const toggleTableCollapsed = useCallback(() => { setTableCollapsed(prev => { if (!prev) setGraphCollapsed(false); return !prev }) }, [])
 
     return (
         <div ref={splitContainerRef} className="flex h-full flex-col">
-            {/* ─── Graph area ─── */}
+            {/* Graph area */}
             <div className={`relative shrink-0 overflow-hidden transition-all duration-200 ${graphCollapsed ? '' : 'min-h-0'}`} style={{ height: graphCollapsed ? '32px' : tableCollapsed ? 'calc(100% - 32px)' : `${splitPercent}%` }}>
-                {/* Graph header bar */}
                 <div className="flex h-8 shrink-0 items-center gap-2 border-b bg-muted/30 px-3">
                     <GitBranch className="h-3 w-3 text-muted-foreground" />
                     <span className="text-[10px] font-medium text-muted-foreground">{locale === 'zh' ? '图谱' : 'Graph'}</span>
-                    <button type="button" onClick={toggleGraphCollapsed} className="ml-auto inline-flex items-center rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors" title={graphCollapsed ? (locale === 'zh' ? '展开图谱' : 'Expand graph') : (locale === 'zh' ? '折叠图谱' : 'Collapse graph')}>
+                    <button type="button" onClick={toggleGraphCollapsed} className="ml-auto inline-flex items-center rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors">
                         {graphCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
                     </button>
                 </div>
                 {!graphCollapsed && (
                     <div className="absolute inset-0 top-8">
-                        <FileGraphView
-                            allNodes={allNodes}
-                            allEdges={allEdges}
-                            visibleNodeIds={visibleNodeIds}
-                            locale={locale}
-                            onNodeClick={handleNodeClick}
-                        />
-                        {/* Node detail floating panel */}
+                        <FileGraphView allNodes={allNodes} allEdges={allEdges} visibleNodeIds={visibleNodeIds} locale={locale} onNodeClick={handleNodeClick} />
                         {selectedNode && (
                             <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border bg-background/95 p-2.5 shadow-lg backdrop-blur-sm">
                                 <div className="flex items-center justify-between">
@@ -762,9 +656,7 @@ function AnalysisView({
                                 )}
                                 <div className="mt-1.5 space-y-0.5 text-[10px] text-muted-foreground">
                                     <p className="font-mono truncate">{selectedNode.file}</p>
-                                    {selectedNode.start_line > 0 && (
-                                        <p>{locale === 'zh' ? '行' : 'L'}: {selectedNode.start_line}\u2013{selectedNode.end_line}</p>
-                                    )}
+                                    {selectedNode.start_line > 0 && <p>{locale === 'zh' ? '行' : 'L'}: {selectedNode.start_line}\u2013{selectedNode.end_line}</p>}
                                 </div>
                             </div>
                         )}
@@ -772,53 +664,34 @@ function AnalysisView({
                 )}
             </div>
 
-            {/* ─── Resize handle (hidden when either panel collapsed) ─── */}
+            {/* Resize handle */}
             {!graphCollapsed && !tableCollapsed && (
-                <div
-                    className="group relative z-10 flex h-2 shrink-0 cursor-row-resize items-center justify-center border-y bg-muted/40 hover:bg-muted/80 transition-colors"
-                    onMouseDown={handleMouseDown}
-                >
+                <div className="group relative z-10 flex h-2 shrink-0 cursor-row-resize items-center justify-center border-y bg-muted/40 hover:bg-muted/80 transition-colors" onMouseDown={handleMouseDown}>
                     <div className="h-0.5 w-10 rounded-full bg-muted-foreground/30 group-hover:bg-muted-foreground/60 transition-colors" />
                 </div>
             )}
 
-            {/* ─── Table area ─── */}
+            {/* Table area */}
             <div className={`flex flex-col overflow-hidden transition-all duration-200 ${tableCollapsed ? 'shrink-0' : 'min-h-0 flex-1'}`} style={tableCollapsed ? { height: '32px' } : undefined}>
-                {/* Table header bar with tabs */}
                 <div className="shrink-0 flex h-8 items-center gap-2 border-b px-3">
                     {!tableCollapsed && (
                         <>
                             <div className="inline-flex rounded-md border bg-muted/50 p-0.5">
                                 {(['internal', 'external', 'edges'] as const).map(tab => (
-                                    <button
-                                        key={tab}
-                                        type="button"
-                                        onClick={() => setActiveTab(tab)}
-                                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                                            activeTab === tab ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                                        }`}
-                                    >
+                                    <button key={tab} type="button" onClick={() => setActiveTab(tab)}
+                                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${activeTab === tab ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
                                         {tab === 'internal' ? <Table2 className="h-3 w-3" /> : tab === 'external' ? <GitBranch className="h-3 w-3" /> : null}
-                                        {tab === 'internal'
-                                            ? `${locale === 'zh' ? '文件内' : 'Internal'} (${internalNodes.length})`
-                                            : tab === 'external'
-                                            ? `${locale === 'zh' ? '外部' : 'External'} (${externalNodes.length})`
-                                            : `${locale === 'zh' ? '关系' : 'Edges'} (${allEdges.length})`
-                                        }
+                                        {tab === 'internal' ? `${locale === 'zh' ? '文件内' : 'Internal'} (${internalNodes.length})`
+                                            : tab === 'external' ? `${locale === 'zh' ? '外部' : 'External'} (${externalNodes.length})`
+                                            : `${locale === 'zh' ? '关系' : 'Edges'} (${allEdges.length})`}
                                     </button>
                                 ))}
                             </div>
                             <label className="ml-auto flex items-center gap-1.5 rounded-md border bg-background px-2 py-1">
                                 <Search className="h-3 w-3 text-muted-foreground" />
-                                <input
-                                    type="text"
-                                    className="w-24 bg-transparent text-[11px] outline-none placeholder:text-muted-foreground"
-                                    placeholder={locale === 'zh' ? '筛选...' : 'Filter...'}
-                                    value={tableFilter}
-                                    onChange={(e) => setTableFilter(e.target.value)}
-                                />
+                                <input type="text" className="w-24 bg-transparent text-[11px] outline-none placeholder:text-muted-foreground" placeholder={locale === 'zh' ? '筛选...' : 'Filter...'} value={tableFilter} onChange={(e) => setTableFilter(e.target.value)} />
                             </label>
-                            <button type="button" onClick={resetDefault} className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors" title={locale === 'zh' ? '重置默认选择' : 'Reset to default'}>
+                            <button type="button" onClick={resetDefault} className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors">
                                 <RotateCcw className="h-3 w-3" />
                             </button>
                         </>
@@ -829,49 +702,15 @@ function AnalysisView({
                             <span className="text-[10px] font-medium text-muted-foreground">{locale === 'zh' ? '数据表' : 'Tables'}</span>
                         </>
                     )}
-                    <button type="button" onClick={toggleTableCollapsed} className={`${tableCollapsed ? 'ml-auto' : ''} inline-flex items-center rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors`} title={tableCollapsed ? (locale === 'zh' ? '展开表格' : 'Expand tables') : (locale === 'zh' ? '折叠表格' : 'Collapse tables')}>
+                    <button type="button" onClick={toggleTableCollapsed} className={`${tableCollapsed ? 'ml-auto' : ''} inline-flex items-center rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors`}>
                         {tableCollapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                     </button>
                 </div>
-
-                {/* Table content */}
                 {!tableCollapsed && (
                     <div className="min-h-0 flex-1">
-                        {activeTab === 'internal' && (
-                            <NodeTable
-                                nodes={internalNodes}
-                                visibleNodeIds={visibleNodeIds}
-                                selectedNodeId={selectedNodeId}
-                                tableFilter={tableFilter}
-                                locale={locale}
-                                onToggle={toggleNode}
-                                onSelectAll={selectAllInternal}
-                                onClearAll={clearAllInternal}
-                                onRowClick={handleRowClick}
-                            />
-                        )}
-                        {activeTab === 'external' && (
-                            <NodeTable
-                                nodes={externalNodes}
-                                visibleNodeIds={visibleNodeIds}
-                                selectedNodeId={selectedNodeId}
-                                tableFilter={tableFilter}
-                                locale={locale}
-                                onToggle={toggleNode}
-                                onSelectAll={selectAllExternal}
-                                onClearAll={clearAllExternal}
-                                onRowClick={handleRowClick}
-                            />
-                        )}
-                        {activeTab === 'edges' && (
-                            <EdgeTable
-                                edges={allEdges}
-                                nodeMap={nodeMap}
-                                visibleNodeIds={visibleNodeIds}
-                                tableFilter={tableFilter}
-                                locale={locale}
-                            />
-                        )}
+                        {activeTab === 'internal' && <NodeTable nodes={internalNodes} visibleNodeIds={visibleNodeIds} selectedNodeId={selectedNodeId} tableFilter={tableFilter} locale={locale} onToggle={toggleNode} onSelectAll={selectAllInternal} onClearAll={clearAllInternal} onRowClick={handleRowClick} />}
+                        {activeTab === 'external' && <NodeTable nodes={externalNodes} visibleNodeIds={visibleNodeIds} selectedNodeId={selectedNodeId} tableFilter={tableFilter} locale={locale} onToggle={toggleNode} onSelectAll={selectAllExternal} onClearAll={clearAllExternal} onRowClick={handleRowClick} />}
+                        {activeTab === 'edges' && <EdgeTable edges={allEdges} nodeMap={nodeMap} visibleNodeIds={visibleNodeIds} tableFilter={tableFilter} locale={locale} />}
                     </div>
                 )}
             </div>
@@ -892,6 +731,7 @@ export default function FileBrowserPage() {
     const [codeTheme, setCodeTheme] = useState<CodeTheme>('dark')
     const [viewMode, setViewMode] = useState<ViewMode>('code')
     const [treeCollapsed, setTreeCollapsed] = useState(false)
+    const [graphFilterOn, setGraphFilterOn] = useState(false)
     const selectedPath = searchParams.get('path')
     const lineParam = searchParams.get('line')
     const targetLine = lineParam ? parseInt(lineParam, 10) : null
@@ -941,6 +781,20 @@ export default function FileBrowserPage() {
         enabled: viewMode === 'analysis' && !!selectedPath,
     })
 
+    // Graph filter: lazy-load catalog File entities
+    const { data: catalogData } = useQuery({
+        queryKey: ['catalog-files', projectId],
+        queryFn: () => api.graph.catalogEntities(projectId, { type: 'File', page: 1, page_size: 5000 }),
+        enabled: graphFilterOn,
+    })
+
+    const graphFilePaths = useMemo(() => {
+        if (!catalogData?.items) return new Set<string>()
+        const paths = new Set<string>()
+        catalogData.items.forEach(e => { if (e.file) paths.add(e.file) })
+        return paths
+    }, [catalogData])
+
     useEffect(() => {
         if (!contentData || contentLoading || !targetLine) return
         const timer = setTimeout(scrollToLine, 100)
@@ -950,9 +804,7 @@ export default function FileBrowserPage() {
     useEffect(() => {
         if (!treeData?.root?.children) return
         const next = new Set<string>()
-        treeData.root.children.forEach((child) => {
-            if (child.type === 'dir') next.add(child.path)
-        })
+        treeData.root.children.forEach((child) => { if (child.type === 'dir') next.add(child.path) })
         setExpanded(next)
     }, [treeData])
 
@@ -986,15 +838,18 @@ export default function FileBrowserPage() {
 
     const visibleRoot = useMemo(() => {
         if (!treeData?.root) return null
-        if (!filter) return treeData.root
         const filterNode = (node: FileNode): FileNode | null => {
-            if (!nodeMatchesFilter(node, filter)) return null
+            // Text filter
+            if (filter && !nodeMatchesFilter(node, filter)) return null
+            // Graph filter
+            if (graphFilterOn && graphFilePaths.size > 0 && !nodeHasGraphFile(node, graphFilePaths)) return null
             if (!node.children?.length) return node
             const filteredChildren = node.children.map(filterNode).filter((child): child is FileNode => child !== null)
+            if (node.type === 'dir' && filteredChildren.length === 0 && (filter || (graphFilterOn && graphFilePaths.size > 0))) return null
             return { ...node, children: filteredChildren }
         }
         return filterNode(treeData.root)
-    }, [treeData, filter])
+    }, [treeData, filter, graphFilterOn, graphFilePaths])
 
     const breadcrumbSegments = useMemo(() => {
         if (!selectedPath) return []
@@ -1008,9 +863,6 @@ export default function FileBrowserPage() {
 
     const visibleNodeCount = useMemo(() => countVisibleNodes(visibleRoot), [visibleRoot])
     const totalLines = contentData?.line_count ?? 0
-    const codeSurfaceClass = codeTheme === 'dark' ? 'bg-zinc-900 text-zinc-100' : 'bg-background text-foreground'
-    const lineNumberClass = codeTheme === 'dark' ? 'border-zinc-800 bg-zinc-950/70 text-zinc-500' : 'border-border bg-muted text-muted-foreground'
-    const truncatedBannerClass = codeTheme === 'dark' ? 'border-zinc-700 bg-amber-500/10 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-700'
 
     const toggleExpand = (path: string) => {
         setExpanded((prev) => {
@@ -1034,38 +886,47 @@ export default function FileBrowserPage() {
     }
 
     const renderNode = (node: FileNode, depth: number) => {
-        if (!nodeMatchesFilter(node, filter)) return null
+        if (filter && !nodeMatchesFilter(node, filter)) return null
+        if (graphFilterOn && graphFilePaths.size > 0 && !nodeHasGraphFile(node, graphFilePaths)) return null
         const isDir = node.type === 'dir'
-        const isExpanded = filter ? true : expanded.has(node.path)
+        const isExpanded = filter || (graphFilterOn && graphFilePaths.size > 0) ? true : expanded.has(node.path)
         const isSelected = selectedPath === node.path
         return (
             <div key={node.path || `${node.name}-${depth}`}>
                 <button
                     type="button"
-                    className={`flex w-full items-center gap-2 rounded-md py-1.5 text-left text-sm transition-colors ${isSelected ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-muted'}`}
-                    style={{ paddingLeft: `${depth * 14 + 8}px` }}
+                    className={`flex w-full items-center gap-1.5 py-1 text-left text-[13px] transition-colors ${isSelected ? 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300' : 'text-foreground hover:bg-muted/60'}`}
+                    style={{ paddingLeft: `${depth * 12 + 8}px` }}
                     onClick={() => { if (isDir) toggleExpand(node.path); else updateSelectedPath(node.path) }}
                 >
-                    {isDir ? (isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />) : <span className="w-4" />}
-                    {isDir ? (isExpanded ? <FolderOpen className="h-4 w-4 text-amber-600" /> : <Folder className="h-4 w-4 text-amber-600" />) : <FileText className="h-4 w-4 text-muted-foreground" />}
+                    {isDir ? (isExpanded ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />) : <span className="w-3.5 shrink-0" />}
+                    {isDir ? (isExpanded ? <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-600" /> : <Folder className="h-3.5 w-3.5 shrink-0 text-amber-600" />) : <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
                     <span className="truncate">{node.name}</span>
-                    {!isDir && typeof node.size === 'number' ? <span className="ml-auto pr-2 text-[11px] text-muted-foreground">{humanizeBytes(node.size)}</span> : null}
                 </button>
                 {isDir && isExpanded && node.children?.length ? <div>{node.children.map((child) => renderNode(child, depth + 1))}</div> : null}
             </div>
         )
     }
 
+    // GitHub-style theme classes
+    const gutterBg = codeTheme === 'dark' ? 'bg-zinc-950/70' : 'bg-[#f6f8fa]'
+    const gutterText = codeTheme === 'dark' ? 'text-zinc-500' : 'text-[#636c76]'
+    const codeBg = codeTheme === 'dark' ? 'bg-zinc-900' : 'bg-white'
+    const codeText = codeTheme === 'dark' ? 'text-zinc-100' : 'text-foreground'
+    const lineHoverBg = codeTheme === 'dark' ? 'hover:bg-zinc-800/50' : 'hover:bg-[#f6f8fa]'
+    const truncatedBannerClass = codeTheme === 'dark' ? 'border-zinc-700 bg-amber-500/10 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-700'
+
     return (
         <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-3 px-1">
+            {/* Page header */}
+            <div className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-3 px-1">
                 <div>
                     <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
                         <Link href={`/codesets/${projectId}`} className="hover:text-foreground transition-colors">{t('common.backToCodeset')}</Link>
                         <ChevronRight className="h-3.5 w-3.5" />
                         <span className="text-foreground font-medium">{t('files.title')}</span>
                     </nav>
-                    <h1 className="mt-2 text-xl font-semibold tracking-tight text-foreground">{t('files.title')}</h1>
+                    <h1 className="mt-1.5 text-xl font-semibold tracking-tight text-foreground">{t('files.title')}</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">{project?.name ? t('files.subtitleProject', { project: project.name }) : t('files.subtitleFallback')}</p>
                 </div>
                 <Link href={`/codesets/${projectId}/graph`}>
@@ -1073,9 +934,9 @@ export default function FileBrowserPage() {
                 </Link>
             </div>
 
-            <div className={`grid min-h-0 flex-1 gap-3 transition-all duration-200 ${treeCollapsed ? 'grid-cols-[40px_minmax(0,1fr)]' : 'grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)]'}`}>
-                {/* ─── File tree ─── */}
-                <Card className="flex min-h-0 flex-col overflow-hidden transition-all duration-200">
+            <div className={`grid min-h-0 flex-1 transition-all duration-200 ${treeCollapsed ? 'grid-cols-[40px_minmax(0,1fr)]' : 'grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]'}`}>
+                {/* ─── File tree (border-r, no Card) ─── */}
+                <div className="flex min-h-0 flex-col overflow-hidden border-r transition-all duration-200">
                     {treeCollapsed ? (
                         <div className="flex h-full flex-col items-center py-3 gap-3">
                             <button type="button" onClick={() => setTreeCollapsed(false)} className="inline-flex items-center rounded p-1 text-muted-foreground hover:text-foreground transition-colors" title={locale === 'zh' ? '展开文件树' : 'Expand file tree'}>
@@ -1085,94 +946,99 @@ export default function FileBrowserPage() {
                         </div>
                     ) : (
                         <>
-                            <CardHeader className="pb-3">
+                            {/* Tree header */}
+                            <div className="shrink-0 px-3 pt-2 pb-2 space-y-2">
                                 <div className="flex items-center justify-between gap-2">
-                                    <CardTitle className="text-sm">{t('files.tree')}</CardTitle>
+                                    <span className="text-sm font-medium text-foreground">{t('files.tree')}</span>
                                     <div className="flex items-center gap-1.5">
                                         {treeData ? <Badge variant="secondary" className="text-[11px]">{visibleNodeCount} {t('files.items')}</Badge> : null}
-                                        <button type="button" onClick={() => setTreeCollapsed(true)} className="inline-flex items-center rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors" title={locale === 'zh' ? '折叠文件树' : 'Collapse file tree'}>
+                                        <button type="button" onClick={() => setTreeCollapsed(true)} className="inline-flex items-center rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors">
                                             <PanelLeftClose className="h-3.5 w-3.5" />
                                         </button>
                                     </div>
                                 </div>
-                                <label className="mt-2 flex items-center gap-2 rounded-md border bg-background px-3 py-1.5">
-                                    <Search className="h-4 w-4 text-muted-foreground" />
+                                <label className="flex items-center gap-2 rounded-md border bg-background px-2.5 py-1.5">
+                                    <Search className="h-3.5 w-3.5 text-muted-foreground" />
                                     <input type="text" className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" placeholder={t('files.filterPlaceholder')} value={filter} onChange={(e) => setFilter(e.target.value)} />
                                 </label>
-                                {treeData ? <p className="text-xs text-muted-foreground">{treeData.total_files} files · {treeData.total_dirs} directories</p> : null}
-                            </CardHeader>
-                            <CardContent className="min-h-0 flex-1 overflow-hidden pt-0">
-                                {treeLoading ? <p className="text-sm text-muted-foreground">{t('files.loadingTree')}</p>
-                                : treeError ? <p className="text-sm font-medium text-destructive">{t('files.treeLoadError')}</p>
-                                : visibleRoot?.children?.length ? <div className="h-full overflow-auto pr-1">{visibleRoot.children.map((child) => renderNode(child, 0))}</div>
-                                : <p className="text-sm text-muted-foreground">{t('files.noFiles')}</p>}
-                            </CardContent>
+                                {/* Graph-only filter toggle */}
+                                <label className="flex items-center gap-2 cursor-pointer select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={graphFilterOn}
+                                        onChange={(e) => setGraphFilterOn(e.target.checked)}
+                                        className="h-3.5 w-3.5 rounded border-gray-300 accent-primary"
+                                    />
+                                    <span className="text-xs text-muted-foreground">{locale === 'zh' ? '仅图谱文件' : 'Only graph files'}</span>
+                                </label>
+                                {treeData ? <p className="text-[11px] text-muted-foreground">{treeData.total_files} files · {treeData.total_dirs} dirs</p> : null}
+                            </div>
+                            {/* Tree content */}
+                            <div className="min-h-0 flex-1 overflow-hidden border-t">
+                                {treeLoading ? <p className="px-3 py-2 text-sm text-muted-foreground">{t('files.loadingTree')}</p>
+                                : treeError ? <p className="px-3 py-2 text-sm font-medium text-destructive">{t('files.treeLoadError')}</p>
+                                : visibleRoot?.children?.length ? <div className="h-full overflow-auto py-1">{visibleRoot.children.map((child) => renderNode(child, 0))}</div>
+                                : <p className="px-3 py-2 text-sm text-muted-foreground">{t('files.noFiles')}</p>}
+                            </div>
                         </>
                     )}
-                </Card>
+                </div>
 
-                {/* ─── Content area ─── */}
-                <Card className="flex min-h-0 flex-col overflow-hidden">
-                    <CardHeader className="shrink-0 border-b pb-3">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                                <CardTitle className="flex items-center gap-2 text-sm">
-                                    {viewMode === 'code' ? <FileCode2 className="h-4 w-4 text-primary" /> : <GitBranch className="h-4 w-4 text-primary" />}
-                                    {viewMode === 'code' ? t('files.preview') : (locale === 'zh' ? '分析视图' : 'Analysis')}
-                                </CardTitle>
-                                <p className="mt-1 text-sm text-muted-foreground">{selectedPath || t('files.selectHint')}</p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {selectedPath && (
-                                    <div className="inline-flex rounded-md border bg-muted/50 p-0.5">
-                                        <button
-                                            type="button"
-                                            onClick={() => setViewMode('code')}
-                                            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${viewMode === 'code' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-                                        >
-                                            <Code2 className="h-3 w-3" />
-                                            {locale === 'zh' ? '代码' : 'Code'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setViewMode('analysis')}
-                                            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${viewMode === 'analysis' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-                                        >
-                                            <GitBranch className="h-3 w-3" />
-                                            {locale === 'zh' ? '分析' : 'Analysis'}
-                                        </button>
-                                    </div>
-                                )}
-                                {contentData && !contentData.is_binary && viewMode === 'code' ? (
-                                    <>
-                                        {contentData.extension ? (
-                                            <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${extensionTone(contentData.extension)}`}>
-                                                {contentData.extension.slice(1) || t('common.unknown')}
-                                            </span>
-                                        ) : null}
-                                        <Badge variant="secondary" className="text-[11px]">{t('files.totalLinesCompact', { count: totalLines })}</Badge>
-                                        <Badge variant="secondary" className="text-[11px]">{humanizeBytes(contentData.size)}</Badge>
-                                    </>
-                                ) : null}
-                            </div>
+                {/* ─── Content area (no Card) ─── */}
+                <div className="flex min-h-0 flex-col overflow-hidden">
+                    {/* Top bar: breadcrumb + file info + view toggle */}
+                    <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+                        <div className="flex items-center gap-1 text-sm min-w-0">
+                            {selectedPath ? breadcrumbSegments.map((segment, index) => {
+                                const isLast = index === breadcrumbSegments.length - 1
+                                return (
+                                    <span key={index} className="flex items-center gap-1 min-w-0">
+                                        {index > 0 && <span className="text-muted-foreground">/</span>}
+                                        <span className={`font-mono truncate ${isLast ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>{segment}</span>
+                                    </span>
+                                )
+                            }) : <span className="text-muted-foreground">{t('files.selectHint')}</span>}
                         </div>
-                        {selectedPath ? (
-                            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-                                {breadcrumbSegments.map((segment, index) => {
-                                    const segmentPath = breadcrumbSegments.slice(0, index + 1).join('/')
-                                    const isLast = index === breadcrumbSegments.length - 1
-                                    return (
-                                        <div key={segmentPath} className="flex items-center gap-1">
-                                            {index > 0 ? <span>/</span> : null}
-                                            <span className={`font-mono rounded px-1.5 py-0.5 ${isLast ? 'bg-accent text-accent-foreground font-medium' : 'text-muted-foreground'}`}>{segment}</span>
-                                        </div>
-                                    )
-                                })}
-                            </div>
-                        ) : null}
-                    </CardHeader>
+                        <div className="flex items-center gap-2 shrink-0">
+                            {/* Code/Analysis pill toggle */}
+                            {selectedPath && (
+                                <div className="inline-flex rounded-full border bg-muted/50 p-0.5">
+                                    <button type="button" onClick={() => setViewMode('code')}
+                                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'code' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                                        <Code2 className="h-3 w-3" />
+                                        {locale === 'zh' ? '代码' : 'Code'}
+                                    </button>
+                                    <button type="button" onClick={() => setViewMode('analysis')}
+                                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'analysis' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                                        <GitBranch className="h-3 w-3" />
+                                        {locale === 'zh' ? '分析' : 'Analysis'}
+                                    </button>
+                                </div>
+                            )}
+                            {/* File info badges */}
+                            {contentData && !contentData.is_binary && viewMode === 'code' && (
+                                <>
+                                    {contentData.extension ? (
+                                        <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${extensionTone(contentData.extension)}`}>
+                                            {contentData.extension.slice(1) || t('common.unknown')}
+                                        </span>
+                                    ) : null}
+                                    <span className="text-[11px] text-muted-foreground">{totalLines} {locale === 'zh' ? '行' : 'lines'}</span>
+                                    <span className="text-[11px] text-muted-foreground">{humanizeBytes(contentData.size)}</span>
+                                </>
+                            )}
+                            {/* Theme toggle */}
+                            {contentData && !contentData.is_binary && viewMode === 'code' && (
+                                <button type="button" onClick={toggleCodeTheme}
+                                    className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted transition-colors">
+                                    {codeTheme === 'dark' ? <Sun className="h-3 w-3" /> : <Moon className="h-3 w-3" />}
+                                </button>
+                            )}
+                        </div>
+                    </div>
 
-                    <CardContent className="min-h-0 flex-1 p-0">
+                    {/* Main content */}
+                    <div className="min-h-0 flex-1 overflow-hidden">
                         {!selectedPath ? (
                             <div className="m-4 rounded-lg border border-dashed bg-muted/30 p-6 text-center text-sm text-muted-foreground">{t('files.pickFile')}</div>
                         ) : viewMode === 'analysis' ? (
@@ -1190,54 +1056,39 @@ export default function FileBrowserPage() {
                         ) : contentError ? (
                             <div className="p-6 text-sm font-medium text-destructive">{t('files.contentLoadError')}</div>
                         ) : contentData ? (
-                            <div className="flex h-full min-h-0 flex-col">
-                                <div className="shrink-0 flex flex-wrap items-center gap-3 border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-                                    <span>{t('files.size')}: {humanizeBytes(contentData.size)}</span>
-                                    <span>{t('files.encoding')}: {contentData.encoding}</span>
-                                    {!contentData.is_binary ? <span>{t('files.totalLines')}: {totalLines}</span> : null}
-                                    {contentData.truncated ? <span className="text-amber-600 font-medium">{t('files.truncated')}</span> : null}
-                                    {contentData.is_binary ? <span className="font-medium">{t('files.binary')}</span> : null}
-                                    <button
-                                        type="button"
-                                        onClick={toggleCodeTheme}
-                                        className="ml-auto inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted transition-colors"
-                                    >
-                                        {codeTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                                        {codeTheme === 'dark' ? t('files.themeLight') : t('files.themeDark')}
-                                    </button>
+                            contentData.is_binary ? (
+                                <div className="m-4 rounded-lg border bg-muted/30 p-5 text-sm text-muted-foreground">
+                                    <p className="font-medium text-foreground">{t('files.binaryTitle')}</p>
+                                    <p className="mt-1">{t('files.binaryHint')}</p>
                                 </div>
-                                {contentData.is_binary ? (
-                                    <div className="m-4 rounded-lg border bg-muted/30 p-5 text-sm text-muted-foreground">
-                                        <p className="font-medium text-foreground">{t('files.binaryTitle')}</p>
-                                        <p className="mt-1">{t('files.binaryHint')}</p>
-                                    </div>
-                                ) : (
-                                    <div ref={scrollContainerRef} className={`min-h-0 flex-1 overflow-auto ${codeSurfaceClass}`}>
-                                        {contentData.truncated ? (
-                                            <div className={`sticky top-0 z-10 border-b px-4 py-2 text-xs font-medium backdrop-blur-sm ${truncatedBannerClass}`}>{t('files.truncatedHint')}</div>
-                                        ) : null}
-                                        <table className={`font-mono min-w-full border-separate border-spacing-0 text-[12px] leading-6 ${codeTheme === 'dark' ? 'text-zinc-100' : 'text-foreground'}`}>
-                                            <tbody>
-                                                {fileLines.map((line, index) => {
-                                                    const lineNo = index + 1
-                                                    const isHighlighted = targetLine === lineNo
-                                                    return (
-                                                        <tr key={`${selectedPath}-${lineNo}`} id={`L${lineNo}`} className={`align-top ${isHighlighted ? 'bg-yellow-200/60 dark:bg-yellow-500/20' : ''}`}>
-                                                            <td className={`select-none border-r px-4 text-right ${lineNumberClass} ${isHighlighted ? 'font-bold' : ''}`}>{lineNo}</td>
-                                                            <td className="w-full px-4"><pre className="whitespace-pre-wrap break-words">{line || ' '}</pre></td>
-                                                        </tr>
-                                                    )
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </div>
+                            ) : (
+                                <div ref={scrollContainerRef} className={`h-full overflow-auto ${codeBg}`}>
+                                    {contentData.truncated && (
+                                        <div className={`sticky top-0 z-10 border-b px-4 py-2 text-xs font-medium backdrop-blur-sm ${truncatedBannerClass}`}>{t('files.truncatedHint')}</div>
+                                    )}
+                                    <table className={`font-mono min-w-full border-separate border-spacing-0 text-[12px] leading-6 ${codeText}`}>
+                                        <tbody>
+                                            {fileLines.map((line, index) => {
+                                                const lineNo = index + 1
+                                                const isHighlighted = targetLine === lineNo
+                                                return (
+                                                    <tr key={`${selectedPath}-${lineNo}`} id={`L${lineNo}`} className={`align-top ${isHighlighted ? 'bg-yellow-200/60 dark:bg-yellow-500/20' : lineHoverBg}`}>
+                                                        <td className={`select-none border-r px-4 text-right ${gutterBg} ${gutterText} ${isHighlighted ? 'font-bold' : ''} w-[1%] whitespace-nowrap`}>
+                                                            <a href={`#L${lineNo}`} className="hover:underline">{lineNo}</a>
+                                                        </td>
+                                                        <td className="w-full px-4"><pre className="whitespace-pre-wrap break-words">{line || ' '}</pre></td>
+                                                    </tr>
+                                                )
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )
                         ) : (
                             <div className="p-6 text-sm text-muted-foreground">{t('files.noContent')}</div>
                         )}
-                    </CardContent>
-                </Card>
+                    </div>
+                </div>
             </div>
         </div>
     )
