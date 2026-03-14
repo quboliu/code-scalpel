@@ -736,13 +736,17 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
     const handleRowClick = useCallback((node: FGNode) => { setSelectedNodeId(node.id); setSelectedEdge(null) }, [])
     const toggleGraphCollapsed = useCallback(() => { setGraphCollapsed(prev => { if (!prev) setTableCollapsed(false); return !prev }) }, [])
     const toggleTableCollapsed = useCallback(() => { setTableCollapsed(prev => { if (!prev) setGraphCollapsed(false); return !prev }) }, [])
+    const layoutRows = useMemo(() => {
+        if (graphCollapsed) return '32px 0px minmax(0, 1fr)'
+        if (tableCollapsed) return 'minmax(0, 1fr) 0px 32px'
+        return `minmax(0, ${splitPercent}fr) 8px minmax(0, ${100 - splitPercent}fr)`
+    }, [graphCollapsed, tableCollapsed, splitPercent])
 
     return (
-        <div ref={splitContainerRef} className="flex h-full flex-col">
+        <div ref={splitContainerRef} className="grid h-full min-h-0" style={{ gridTemplateRows: layoutRows }}>
             {/* Graph area */}
             <div
-                className="relative min-h-0 shrink-0 overflow-hidden transition-all duration-200"
-                style={{ height: graphCollapsed ? '32px' : tableCollapsed ? 'calc(100% - 32px)' : `${splitPercent}%` }}
+                className="relative min-h-0 overflow-hidden transition-all duration-200"
             >
                 <div className="flex h-8 shrink-0 items-center gap-2 border-b bg-muted/30 px-3">
                     <GitBranch className="h-3 w-3 text-muted-foreground" />
@@ -825,7 +829,7 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
             )}
 
             {/* Table area */}
-            <div className={`flex flex-col overflow-hidden transition-all duration-200 ${tableCollapsed ? 'shrink-0' : 'min-h-0 flex-1'}`} style={tableCollapsed ? { height: '32px' } : undefined}>
+            <div className="flex min-h-0 flex-col overflow-hidden transition-all duration-200">
                 <div className="shrink-0 flex h-8 items-center gap-2 border-b px-3">
                     {!tableCollapsed && (
                         <>
