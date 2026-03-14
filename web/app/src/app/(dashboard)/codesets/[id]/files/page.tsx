@@ -189,18 +189,23 @@ function FileGraphView({
     visibleNodeIds,
     locale,
     onNodeClick,
+    onEdgeClick,
 }: {
     allNodes: FGNode[]
     allEdges: FGEdge[]
     visibleNodeIds: Set<string>
     locale: string
     onNodeClick?: (node: FGNode | null) => void
+    onEdgeClick?: (edge: { type: string; source: string; target: string } | null) => void
 }) {
     const containerRef = useRef<HTMLDivElement>(null)
     const graphRef = useRef<any>(null)
     const onNodeClickRef = useRef(onNodeClick)
     onNodeClickRef.current = onNodeClick
+    const onEdgeClickRef = useRef(onEdgeClick)
+    onEdgeClickRef.current = onEdgeClick
     const prevSelectedRef = useRef<string | null>(null)
+    const prevSelectedEdgeRef = useRef<string | null>(null)
     const nodeMapRef = useRef(new Map<string, FGNode>())
 
     const nodeMap = useMemo(() => {
@@ -305,7 +310,34 @@ function FileGraphView({
                         lineDash: (d: any) => d.style?.lineDash,
                         endArrow: true,
                     },
+                    state: {
+                        selected: { stroke: '#f59e0b', lineWidth: 3 },
+                    },
                 },
+            })
+
+            graph.on('edge:click', (e: any) => {
+                const edgeId = e?.target?.id
+                if (!edgeId) return
+                // Clear previous node selection
+                if (prevSelectedRef.current) {
+                    try { graph.setElementState(prevSelectedRef.current, []) } catch (_) {}
+                    prevSelectedRef.current = null
+                }
+                // Clear previous edge selection
+                if (prevSelectedEdgeRef.current && prevSelectedEdgeRef.current !== edgeId) {
+                    try { graph.setElementState(prevSelectedEdgeRef.current, []) } catch (_) {}
+                }
+                try { graph.setElementState(edgeId, ['selected']) } catch (_) {}
+                prevSelectedEdgeRef.current = edgeId
+                // Get edge data
+                try {
+                    const edgeData = graph.getEdgeData(edgeId)
+                    if (edgeData) {
+                        onEdgeClickRef.current?.({ type: (edgeData.data as any)?.type || '', source: edgeData.source as string, target: edgeData.target as string })
+                    }
+                } catch (_) {}
+                onNodeClickRef.current?.(null)
             })
 
             graph.on('node:click', (e: any) => {
@@ -313,18 +345,30 @@ function FileGraphView({
                 if (!nodeId) return
                 const found = nodeMapRef.current.get(nodeId)
                 if (found) onNodeClickRef.current?.(found)
+                // Clear previous node
                 if (prevSelectedRef.current && prevSelectedRef.current !== nodeId) {
                     try { graph.setElementState(prevSelectedRef.current, []) } catch (_) {}
                 }
+                // Clear previous edge
+                if (prevSelectedEdgeRef.current) {
+                    try { graph.setElementState(prevSelectedEdgeRef.current, []) } catch (_) {}
+                    prevSelectedEdgeRef.current = null
+                }
                 try { graph.setElementState(nodeId, ['selected']) } catch (_) {}
                 prevSelectedRef.current = nodeId
+                onEdgeClickRef.current?.(null)
             })
 
             graph.on('canvas:click', () => {
                 onNodeClickRef.current?.(null)
+                onEdgeClickRef.current?.(null)
                 if (prevSelectedRef.current) {
                     try { graph.setElementState(prevSelectedRef.current, []) } catch (_) {}
                     prevSelectedRef.current = null
+                }
+                if (prevSelectedEdgeRef.current) {
+                    try { graph.setElementState(prevSelectedEdgeRef.current, []) } catch (_) {}
+                    prevSelectedEdgeRef.current = null
                 }
             })
 
@@ -562,6 +606,7 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
 
     const [visibleNodeIds, setVisibleNodeIds] = useState<Set<string>>(() => computeDefaultVisible(allNodes, allEdges))
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+    const [selectedEdge, setSelectedEdge] = useState<{ type: string; source: string; target: string } | null>(null)
     const [activeTab, setActiveTab] = useState<'internal' | 'external' | 'edges'>('internal')
     const [tableFilter, setTableFilter] = useState('')
     const [splitPercent, setSplitPercent] = useState(55)
@@ -622,8 +667,9 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
         document.addEventListener('mouseup', onUp)
     }, [splitPercent])
 
-    const handleNodeClick = useCallback((node: FGNode | null) => { setSelectedNodeId(node?.id || null) }, [])
-    const handleRowClick = useCallback((node: FGNode) => { setSelectedNodeId(node.id) }, [])
+    const handleNodeClick = useCallback((node: FGNode | null) => { setSelectedNodeId(node?.id || null); setSelectedEdge(null) }, [])
+    const handleEdgeClick = useCallback((edge: { type: string; source: string; target: string } | null) => { setSelectedEdge(edge); if (edge) setSelectedNodeId(null) }, [])
+    const handleRowClick = useCallback((node: FGNode) => { setSelectedNodeId(node.id); setSelectedEdge(null) }, [])
     const toggleGraphCollapsed = useCallback(() => { setGraphCollapsed(prev => { if (!prev) setTableCollapsed(false); return !prev }) }, [])
     const toggleTableCollapsed = useCallback(() => { setTableCollapsed(prev => { if (!prev) setGraphCollapsed(false); return !prev }) }, [])
 
@@ -640,7 +686,7 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
                 </div>
                 {!graphCollapsed && (
                     <div className="absolute inset-0 top-8">
-                        <FileGraphView allNodes={allNodes} allEdges={allEdges} visibleNodeIds={visibleNodeIds} locale={locale} onNodeClick={handleNodeClick} />
+                        <FileGraphView allNodes={allNodes} allEdges={allEdges} visibleNodeIds={visibleNodeIds} locale={locale} onNodeClick={handleNodeClick} onEdgeClick={handleEdgeClick} />
                         {selectedNode && (
                             <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border bg-background/95 p-2.5 shadow-lg backdrop-blur-sm">
                                 <div className="flex items-center justify-between">
@@ -659,6 +705,39 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
                                 <div className="mt-1.5 space-y-0.5 text-[10px] text-muted-foreground">
                                     <p className="font-mono truncate">{selectedNode.file}</p>
                                     {selectedNode.start_line > 0 && <p>{locale === 'zh' ? '行' : 'L'}: {selectedNode.start_line}\u2013{selectedNode.end_line}</p>}
+                                </div>
+                            </div>
+                        )}
+                        {/* Edge property card */}
+                        {selectedEdge && (
+                            <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border bg-background/95 p-2.5 shadow-lg backdrop-blur-sm">
+                                <h3 className="text-xs font-semibold text-foreground">{locale === 'zh' ? '边属性' : 'Edge Properties'}</h3>
+                                <div className="mt-2 space-y-1.5">
+                                    <div className="flex gap-2 text-[10px]">
+                                        <span className="w-12 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '类型' : 'Type'}</span>
+                                        <span className="inline-block rounded px-1.5 py-0.5 font-medium" style={{
+                                            backgroundColor: (EDGE_STYLES[selectedEdge.type]?.color || '#d1d5db') + '20',
+                                            color: EDGE_STYLES[selectedEdge.type]?.color || '#6b7280',
+                                        }}>{selectedEdge.type}</span>
+                                    </div>
+                                    <div className="flex gap-2 text-[10px]">
+                                        <span className="w-12 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '来源' : 'Source'}</span>
+                                        <span className="flex-1 min-w-0">
+                                            <button type="button" className="flex items-center gap-1 text-foreground hover:text-primary truncate" onClick={() => { const n = nodeMap.get(selectedEdge.source); if (n) { handleNodeClick(n) } }}>
+                                                <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: (NODE_STYLES[nodeMap.get(selectedEdge.source)?.type || ''] || DEFAULT_NODE_STYLE).color }} />
+                                                <span className="truncate">{nodeMap.get(selectedEdge.source)?.name || selectedEdge.source}</span>
+                                            </button>
+                                        </span>
+                                    </div>
+                                    <div className="flex gap-2 text-[10px]">
+                                        <span className="w-12 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '目标' : 'Target'}</span>
+                                        <span className="flex-1 min-w-0">
+                                            <button type="button" className="flex items-center gap-1 text-foreground hover:text-primary truncate" onClick={() => { const n = nodeMap.get(selectedEdge.target); if (n) { handleNodeClick(n) } }}>
+                                                <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: (NODE_STYLES[nodeMap.get(selectedEdge.target)?.type || ''] || DEFAULT_NODE_STYLE).color }} />
+                                                <span className="truncate">{nodeMap.get(selectedEdge.target)?.name || selectedEdge.target}</span>
+                                            </button>
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         )}
