@@ -10,6 +10,37 @@ const nextConfig = {
 
     // Disable x-powered-by header
     poweredByHeader: false,
+
+    // Route redirects for backward compatibility
+    async redirects() {
+        return [
+            {
+                source: '/projects/:path*',
+                destination: '/codesets/:path*',
+                permanent: true,
+            },
+            {
+                source: '/projects',
+                destination: '/codesets',
+                permanent: true,
+            },
+            {
+                source: '/templates',
+                destination: '/doc-templates',
+                permanent: true,
+            },
+            {
+                source: '/templates/:path*',
+                destination: '/doc-templates/:path*',
+                permanent: true,
+            },
+            {
+                source: '/observability',
+                destination: '/tasks',
+                permanent: true,
+            },
+        ]
+    },
 }
 
 module.exports = nextConfig

@@ -29,7 +29,7 @@ export default function LoginPage() {
 
         try {
             await login(email, password)
-            router.push('/projects')
+            router.push('/codesets')
         } catch (err) {
             if (err instanceof ApiError) {
                 setError(err.message)

@@ -38,7 +38,7 @@ export default function RegisterPage() {
 
         try {
             await register(email, password, displayName)
-            router.push('/projects')
+            router.push('/codesets')
         } catch (err) {
             if (err instanceof ApiError) {
                 setError(err.message)
