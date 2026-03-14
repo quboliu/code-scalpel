@@ -25,21 +25,21 @@
 
 ## 最终方案与选择理由
 
-采用方案三。
+初版实现曾按方案三引入 `ResizeObserver`，但实际部署后出现图谱初始化回归。最终调整为“保留布局约束补强 + 在面板状态变化后显式派发安全 resize 事件”的保守方案。
 
 原因：
 
 - 问题不仅是 CSS 分配，还包含图谱画布对容器 resize 不敏感。
-- `ResizeObserver` 可以直接监听容器尺寸，比监听窗口或手动耦合状态更稳定。
-- 配合防御式 `setSize`，能降低 G6 在折叠动画期间的崩溃风险。
+- `ResizeObserver` 理论上覆盖更完整，但在当前 G6 初始化时序下存在回归风险。
+- 通过在 `splitPercent`、`graphCollapsed`、`tableCollapsed` 变化后显式派发 `resize`，可以复用原有稳定的窗口 resize 路径，侵入性更小。
 
 ## 变更点清单
 
 1. 为 `AnalysisView` 图谱区补充 `min-h-0` / `shrink-0` 约束，保证折叠态高度分配确定。
 2. 视情况明确表格区在折叠与展开态的 flex 表现，避免首轮状态切换遗留旧比例占位。
 3. 在 `FileGraphView` 内新增安全的 `resizeGraphToContainer` 方法。
-4. 使用 `ResizeObserver` 监听 `containerRef` 尺寸变化，并在 `requestAnimationFrame` 中调度 resize。
-5. 保留 `window.resize` 兜底，但统一复用安全 resize 方法。
+4. 保留 `window.resize` 的 `setSize` 路径，但补充尺寸有效性和异常保护。
+5. 在 `AnalysisView` 监听分栏比例与折叠状态变化，并在动画开始/结束阶段派发 `resize` 事件，驱动画布同步。
 
 ## 接口 / 数据结构 / 配置变更
 
