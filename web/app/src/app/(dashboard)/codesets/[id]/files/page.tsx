@@ -208,6 +208,23 @@ function FileGraphView({
     const prevSelectedEdgeRef = useRef<string | null>(null)
     const nodeMapRef = useRef(new Map<string, FGNode>())
     const renderEdgesRef = useRef<FGEdge[]>([])
+    const resizeFrameRef = useRef<number | null>(null)
+
+    const resizeGraphToContainer = useCallback(() => {
+        const container = containerRef.current
+        const graph = graphRef.current
+        if (!container || !graph) return
+
+        const width = container.clientWidth
+        const height = container.clientHeight
+        if (width <= 0 || height <= 0) return
+
+        try {
+            graph.setSize([width, height])
+        } catch (_) {
+            // G6 can transiently expose an invalid internal canvas during layout or transitions.
+        }
+    }, [])
 
     const nodeMap = useMemo(() => {
         const m = new Map<string, FGNode>()
@@ -404,6 +421,7 @@ function FileGraphView({
             graph.setData({ nodes, edges })
             graph.render()
             graphRef.current = graph
+            resizeGraphToContainer()
 
             setTimeout(() => {
                 try { if (graph.stopLayout) graph.stopLayout() } catch (_) {}
@@ -422,15 +440,38 @@ function FileGraphView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [renderNodes, renderEdges, nodeMap])
 
-    // Handle resize
+    // Handle resize from both viewport changes and panel/container reflow.
     useEffect(() => {
-        const handleResize = () => {
-            if (!containerRef.current || !graphRef.current) return
-            graphRef.current.setSize([containerRef.current.clientWidth, containerRef.current.clientHeight])
+        const scheduleResize = () => {
+            if (resizeFrameRef.current !== null) {
+                cancelAnimationFrame(resizeFrameRef.current)
+            }
+            resizeFrameRef.current = window.requestAnimationFrame(() => {
+                resizeFrameRef.current = null
+                resizeGraphToContainer()
+            })
         }
-        window.addEventListener('resize', handleResize)
-        return () => window.removeEventListener('resize', handleResize)
-    }, [])
+
+        scheduleResize()
+        window.addEventListener('resize', scheduleResize)
+
+        const observer = typeof ResizeObserver !== 'undefined' && containerRef.current
+            ? new ResizeObserver(() => scheduleResize())
+            : null
+
+        if (observer && containerRef.current) {
+            observer.observe(containerRef.current)
+        }
+
+        return () => {
+            window.removeEventListener('resize', scheduleResize)
+            observer?.disconnect()
+            if (resizeFrameRef.current !== null) {
+                cancelAnimationFrame(resizeFrameRef.current)
+                resizeFrameRef.current = null
+            }
+        }
+    }, [resizeGraphToContainer])
 
     const visibleTypes = useMemo(() => {
         const types = new Set<string>()
@@ -706,7 +747,7 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
         <div ref={splitContainerRef} className="flex h-full flex-col">
             {/* Graph area */}
             <div
-                className="relative overflow-hidden transition-all duration-200"
+                className="relative min-h-0 shrink-0 overflow-hidden transition-all duration-200"
                 style={{ height: graphCollapsed ? '32px' : tableCollapsed ? 'calc(100% - 32px)' : `${splitPercent}%` }}
             >
                 <div className="flex h-8 shrink-0 items-center gap-2 border-b bg-muted/30 px-3">
