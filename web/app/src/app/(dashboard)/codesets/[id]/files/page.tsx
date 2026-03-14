@@ -652,6 +652,7 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
     const [splitPercent, setSplitPercent] = useState(55)
     const [graphCollapsed, setGraphCollapsed] = useState(false)
     const [tableCollapsed, setTableCollapsed] = useState(false)
+    const [layoutAnimating, setLayoutAnimating] = useState(false)
     const splitContainerRef = useRef<HTMLDivElement>(null)
     const draggingRef = useRef(false)
     const resizeNotifyFrameRef = useRef<number | null>(null)
@@ -663,27 +664,13 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
     }, [allNodes, allEdges])
 
     useEffect(() => {
-        const dispatchResize = () => {
-            window.dispatchEvent(new Event('resize'))
-        }
-
-        if (resizeNotifyFrameRef.current !== null) {
-            cancelAnimationFrame(resizeNotifyFrameRef.current)
-        }
-
-        resizeNotifyFrameRef.current = window.requestAnimationFrame(() => {
-            resizeNotifyFrameRef.current = null
-            dispatchResize()
-            window.setTimeout(dispatchResize, 220)
-        })
-
         return () => {
             if (resizeNotifyFrameRef.current !== null) {
                 cancelAnimationFrame(resizeNotifyFrameRef.current)
                 resizeNotifyFrameRef.current = null
             }
         }
-    }, [splitPercent, graphCollapsed, tableCollapsed])
+    }, [])
 
     const selectedNode = useMemo(() => selectedNodeId ? nodeMap.get(selectedNodeId) || null : null, [selectedNodeId, nodeMap])
 
@@ -716,6 +703,7 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
     const handleMouseDown = useCallback((e: React.MouseEvent) => {
         e.preventDefault()
         draggingRef.current = true
+        setLayoutAnimating(true)
         const startY = e.clientY
         const startPercent = splitPercent
         const container = splitContainerRef.current
@@ -726,7 +714,17 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
             const containerH = container.clientHeight
             setSplitPercent(Math.min(80, Math.max(20, startPercent + (dy / containerH) * 100)))
         }
-        const onUp = () => { draggingRef.current = false; document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp) }
+        const onUp = () => {
+            draggingRef.current = false
+            setLayoutAnimating(false)
+            if (resizeNotifyFrameRef.current !== null) cancelAnimationFrame(resizeNotifyFrameRef.current)
+            resizeNotifyFrameRef.current = window.requestAnimationFrame(() => {
+                resizeNotifyFrameRef.current = null
+                window.dispatchEvent(new Event('resize'))
+            })
+            document.removeEventListener('mousemove', onMove)
+            document.removeEventListener('mouseup', onUp)
+        }
         document.addEventListener('mousemove', onMove)
         document.addEventListener('mouseup', onUp)
     }, [splitPercent])
@@ -734,16 +732,37 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
     const handleNodeClick = useCallback((node: FGNode | null) => { setSelectedNodeId(node?.id || null); setSelectedEdge(null) }, [])
     const handleEdgeClick = useCallback((edge: { type: string; source: string; target: string } | null) => { setSelectedEdge(edge); if (edge) setSelectedNodeId(null) }, [])
     const handleRowClick = useCallback((node: FGNode) => { setSelectedNodeId(node.id); setSelectedEdge(null) }, [])
-    const toggleGraphCollapsed = useCallback(() => { setGraphCollapsed(prev => { if (!prev) setTableCollapsed(false); return !prev }) }, [])
-    const toggleTableCollapsed = useCallback(() => { setTableCollapsed(prev => { if (!prev) setGraphCollapsed(false); return !prev }) }, [])
+    const toggleGraphCollapsed = useCallback(() => {
+        setLayoutAnimating(true)
+        setGraphCollapsed(prev => { if (!prev) setTableCollapsed(false); return !prev })
+    }, [])
+    const toggleTableCollapsed = useCallback(() => {
+        setLayoutAnimating(true)
+        setTableCollapsed(prev => { if (!prev) setGraphCollapsed(false); return !prev })
+    }, [])
     const layoutRows = useMemo(() => {
         if (graphCollapsed) return '32px 0px minmax(0, 1fr)'
         if (tableCollapsed) return 'minmax(0, 1fr) 0px 32px'
         return `minmax(0, ${splitPercent}fr) 8px minmax(0, ${100 - splitPercent}fr)`
     }, [graphCollapsed, tableCollapsed, splitPercent])
+    const handleLayoutTransitionEnd = useCallback((e: React.TransitionEvent<HTMLDivElement>) => {
+        if (e.target !== e.currentTarget) return
+        if (e.propertyName !== 'grid-template-rows') return
+        setLayoutAnimating(false)
+        if (resizeNotifyFrameRef.current !== null) cancelAnimationFrame(resizeNotifyFrameRef.current)
+        resizeNotifyFrameRef.current = window.requestAnimationFrame(() => {
+            resizeNotifyFrameRef.current = null
+            window.dispatchEvent(new Event('resize'))
+        })
+    }, [])
 
     return (
-        <div ref={splitContainerRef} className="grid h-full min-h-0" style={{ gridTemplateRows: layoutRows }}>
+        <div
+            ref={splitContainerRef}
+            className="grid h-full min-h-0 transition-[grid-template-rows] duration-200"
+            style={{ gridTemplateRows: layoutRows }}
+            onTransitionEnd={handleLayoutTransitionEnd}
+        >
             {/* Graph area */}
             <div
                 className="relative min-h-0 overflow-hidden transition-all duration-200"
@@ -756,7 +775,7 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
                     </button>
                 </div>
                 {!graphCollapsed && (
-                    <div className="absolute inset-0 top-8">
+                    <div className={`absolute inset-0 top-8 ${layoutAnimating ? 'pointer-events-none' : ''}`}>
                         <FileGraphView allNodes={allNodes} allEdges={allEdges} visibleNodeIds={visibleNodeIds} locale={locale} onNodeClick={handleNodeClick} onEdgeClick={handleEdgeClick} />
                         {selectedNode && (
                             <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border bg-background/95 p-2.5 shadow-lg backdrop-blur-sm">

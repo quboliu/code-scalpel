@@ -25,14 +25,15 @@
 
 ## 最终方案与选择理由
 
-初版实现曾按方案三引入 `ResizeObserver`，但实际部署后出现图谱初始化回归。进一步分析后，最终调整为“把 `AnalysisView` 的纵向布局从混合 flex 高度切换为显式 grid 行高控制，并在面板状态变化后显式派发安全 resize 事件”的方案。
+初版实现曾按方案三引入 `ResizeObserver`，但实际部署后出现图谱初始化回归。进一步分析后，最终调整为“把 `AnalysisView` 的纵向布局从混合 flex 高度切换为显式 grid 行高控制，并仅在布局稳定后触发安全 resize”的方案。
 
 原因：
 
 - 问题不仅是画布 resize，同样是布局行高分配不确定。
 - `ResizeObserver` 理论上覆盖更完整，但在当前 G6 初始化时序下存在回归风险。
 - 用 `gridTemplateRows` 显式描述三段高度，可以避免 flex 场景下 `% + flex-1 + 固定高度` 的混合计算问题。
-- 通过在 `splitPercent`、`graphCollapsed`、`tableCollapsed` 变化后显式派发 `resize`，可以复用原有稳定的窗口 resize 路径，侵入性更小。
+- 立即派发 `resize` 会在过渡过程中与 G6 缩放行为并发，需改为在布局稳定后再触发。
+- 布局过渡期间临时禁用图谱交互，可减少滚轮缩放和尺寸调整的竞态。
 
 ## 变更点清单
 
@@ -43,7 +44,8 @@
    - 图谱折叠：`32px 0px minmax(0, 1fr)`
 3. 图谱区和表格区内部保留 `min-h-0 overflow-hidden`，确保子内容不会撑破网格轨道。
 4. 保留 `window.resize` 的 `setSize` 路径，但补充尺寸有效性和异常保护。
-5. 在 `AnalysisView` 监听分栏比例与折叠状态变化，并在动画开始/结束阶段派发 `resize` 事件，驱动画布同步。
+5. 在 `AnalysisView` 中仅在网格行高过渡结束或拖拽结束后派发一次 `resize` 事件，驱动画布同步。
+6. 在布局动画或拖拽过程中临时禁用图谱区指针事件，避免 G6 wheel/zoom 与 resize 并发。
 
 ## 接口 / 数据结构 / 配置变更
 
