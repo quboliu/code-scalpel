@@ -727,7 +727,7 @@ export default function GraphPage() {
         const graph = graphRef.current
         if (!graph) return
 
-        // Clear previous node highlight
+        // Clear previous highlights
         if (lastFocusedNodeRef.current) {
             try { graph.setElementState(lastFocusedNodeRef.current, []) } catch (_) {}
             lastFocusedNodeRef.current = null
@@ -741,36 +741,40 @@ export default function GraphPage() {
         try { graph.setElementState(edgeId, ['selected']) } catch (_) {}
         lastFocusedEdgeRef.current = edgeId
 
-        // Find matching edge in our state by comparing against known edge IDs
-        const state = graphStateRef.current
-        for (const edge of state.allEdges) {
-            if (`${edge.source}-${edge.target}-${edge.label}` === edgeId) {
-                showEdgeDetail(edge.source, edge.target, edge.label)
-                return
+        // Get edge source/target from G6's edge data
+        // G6 v5: getEdgeData(id) returns the data we set via setData
+        let source = '', target = '', label = ''
+        try {
+            const d = graph.getEdgeData(edgeId) as any
+            source = d?.source || ''
+            target = d?.target || ''
+            label = d?.data?.label || ''
+        } catch (_) {
+            // Fallback: scan all edges
+            try {
+                const all: any[] = graph.getEdgeData()
+                const m = all.find((d: any) => d.id === edgeId)
+                if (m) { source = m.source; target = m.target; label = m.data?.label || '' }
+            } catch (_2) {}
+        }
+
+        // If G6 API didn't work, parse from our edge ID format: "source-target-label"
+        if (!source) {
+            const state = graphStateRef.current
+            for (const edge of state.allEdges) {
+                if (`${edge.source}-${edge.target}-${edge.label}` === edgeId) {
+                    source = edge.source; target = edge.target; label = edge.label
+                    break
+                }
             }
         }
 
-        // Fallback: try G6 getEdgeData API
-        try {
-            const edgeData = graph.getEdgeData(edgeId)
-            if (edgeData) {
-                showEdgeDetail(
-                    edgeData.source as string,
-                    edgeData.target as string,
-                    (edgeData.data as any)?.label || ''
-                )
-                return
-            }
-        } catch (_) {}
-
-        // Last fallback: try getAllEdgesData and match by id
-        try {
-            const allEdgesData = graph.getEdgeData() as any[]
-            const matched = allEdgesData.find((ed: any) => ed.id === edgeId)
-            if (matched) {
-                showEdgeDetail(matched.source, matched.target, matched.data?.label || '')
-            }
-        } catch (_) {}
+        if (source && target) {
+            showEdgeDetail(source, target, label)
+        } else {
+            // Debug: log what G6 gives us so we can fix it
+            console.warn('[edge:click] Could not resolve edge data. edgeId:', edgeId, 'event:', e)
+        }
     }
 
     const handleCanvasClick = () => {
