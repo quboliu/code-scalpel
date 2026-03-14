@@ -34,8 +34,15 @@
 
 ## 部署步骤记录
 
-- 本次未执行实际部署。
-- 原因：用户问题聚焦前端页面布局修复，本轮在本地仓库完成代码与构建验证。
+1. 执行命令：`docker compose -f deployments/docker-compose.yml up -d --build frontend`
+2. Compose 结果：
+   - `code-scalpel:latest` 重新构建成功
+   - `codescalpel-frontend` 容器已重建并启动
+   - 由于 `frontend` 依赖 `server`，`codescalpel-server` 也按 compose 流程重建并启动
+3. 运行态检查：
+   - `docker compose -f deployments/docker-compose.yml ps frontend server` 显示两者均为 `Up`
+   - `docker logs --tail 60 codescalpel-frontend` 显示 Next.js `Ready`
+   - `curl -I http://localhost:3000` 返回 `HTTP/1.1 200 OK`
 
 ## 实际验证结果记录
 
@@ -43,7 +50,9 @@
 | --- | --- | --- |
 | 前端生产构建 | 通过 | `npm run build` 成功完成 |
 | 类型检查 | 通过 | 包含在 Next.js build 流程内 |
-| 折叠交互浏览器验证 | 未执行 | 需在真实浏览器中验证首折叠场景与控制台表现 |
+| 前端服务重建 | 通过 | `docker compose -f deployments/docker-compose.yml up -d --build frontend` |
+| 前端服务可访问 | 通过 | `curl -I http://localhost:3000` 返回 `200 OK` |
+| 折叠交互浏览器验证 | 待执行 | 需在真实浏览器中验证首折叠场景与控制台表现 |
 
 ## 风险与替代验证说明
 
