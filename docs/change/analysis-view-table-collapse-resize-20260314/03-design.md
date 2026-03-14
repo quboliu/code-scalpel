@@ -1,0 +1,65 @@
+# 方案设计
+
+## 候选方案对比
+
+## 方案一：仅调整 `AnalysisView` 外层 CSS 高度逻辑
+
+- 做法：为图谱区和表格区补齐 `min-h-0`、`shrink-0`、`flex-1` 等约束，确保折叠后外层 DOM 高度正确分配。
+- 优点：改动小，风险低。
+- 缺点：无法解决 G6 画布不响应容器尺寸变化的问题，视觉空白仍可能存在。
+
+## 方案二：仅在状态切换时手动触发 G6 `setSize`
+
+- 做法：在 `AnalysisView` 或 `FileGraphView` 中监听 `tableCollapsed`、`graphCollapsed`、`splitPercent`，在状态变化后直接调用 `setSize`。
+- 优点：可覆盖折叠状态变化。
+- 缺点：耦合布局状态与图谱实现，且无法覆盖其他容器尺寸变化场景；动画过程中的多次尺寸变化处理不充分。
+
+## 方案三：补强布局约束，并在 `FileGraphView` 使用安全的 `ResizeObserver`
+
+- 做法：
+  - 调整 `AnalysisView` 的 graph/table 区域 flex 约束，明确折叠态和展开态的高度分配。
+  - 在 `FileGraphView` 中监听图谱容器自身尺寸变化，统一处理折叠、拖拽、父容器重排等场景。
+  - 为 `setSize` 增加尺寸有效性和异常保护，避免 G6 因内部 canvas 状态异常崩溃。
+- 优点：覆盖面完整，职责清晰，能同时解决布局和画布自适应问题。
+- 缺点：实现略复杂，但仍限定在单文件内。
+
+## 最终方案与选择理由
+
+采用方案三。
+
+原因：
+
+- 问题不仅是 CSS 分配，还包含图谱画布对容器 resize 不敏感。
+- `ResizeObserver` 可以直接监听容器尺寸，比监听窗口或手动耦合状态更稳定。
+- 配合防御式 `setSize`，能降低 G6 在折叠动画期间的崩溃风险。
+
+## 变更点清单
+
+1. 为 `AnalysisView` 图谱区补充 `min-h-0` / `shrink-0` 约束，保证折叠态高度分配确定。
+2. 视情况明确表格区在折叠与展开态的 flex 表现，避免首轮状态切换遗留旧比例占位。
+3. 在 `FileGraphView` 内新增安全的 `resizeGraphToContainer` 方法。
+4. 使用 `ResizeObserver` 监听 `containerRef` 尺寸变化，并在 `requestAnimationFrame` 中调度 resize。
+5. 保留 `window.resize` 兜底，但统一复用安全 resize 方法。
+
+## 接口 / 数据结构 / 配置变更
+
+- 无接口变更。
+- 无数据结构变更。
+- 无配置变更。
+
+## 兼容性影响
+
+- 对现有图谱数据、节点选中、边选中逻辑无兼容性影响。
+- 对折叠/拖拽交互有正向修复，预期不影响其他页面。
+
+## 回滚方案
+
+1. 回退 `page.tsx` 中 `AnalysisView` 布局样式调整。
+2. 回退 `FileGraphView` 中 `ResizeObserver` 和安全 resize 逻辑。
+3. 重新执行前端构建确认恢复。
+
+## 验证方案
+
+1. 执行前端静态检查或构建，确保 TypeScript/Next 构建通过。
+2. 手工验证首次折叠表格、首次折叠图谱、来回切换、拖拽分隔条后的布局是否正确。
+3. 重点观察浏览器控制台是否出现 G6 resize 相关异常。
