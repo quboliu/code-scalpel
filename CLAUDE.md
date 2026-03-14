@@ -35,6 +35,7 @@
 
 输出文件建议：
 - `docs/change/<task-id>/01-requirements.md`
+- 其中 `<task-id>` 必须使用 `YYYYMMDDHHMM-<task-slug>` 格式，日期前缀精确到分钟
 
 未完成需求分析，不允许改代码。
 
@@ -52,6 +53,7 @@
 
 输出文件建议：
 - `docs/change/<task-id>/02-current-state.md`
+- 其中 `<task-id>` 必须使用 `YYYYMMDDHHMM-<task-slug>` 格式，日期前缀精确到分钟
 
 未完成现状分析，不允许改代码。
 
@@ -70,6 +72,7 @@
 
 输出文件建议：
 - `docs/change/<task-id>/03-design.md`
+- 其中 `<task-id>` 必须使用 `YYYYMMDDHHMM-<task-slug>` 格式，日期前缀精确到分钟
 
 未完成方案设计，不允许改代码。
 
@@ -101,6 +104,7 @@
 
 输出文件建议：
 - `docs/change/<task-id>/04-verification.md`
+- 其中 `<task-id>` 必须使用 `YYYYMMDDHHMM-<task-slug>` 格式，日期前缀精确到分钟
 
 ---
 
@@ -116,6 +120,7 @@
 
 输出文件建议：
 - `docs/change/<task-id>/05-change-summary.md`
+- 其中 `<task-id>` 必须使用 `YYYYMMDDHHMM-<task-slug>` 格式，日期前缀精确到分钟
 
 ---
 
@@ -131,6 +136,7 @@
 
 输出文件建议：
 - `docs/change/<task-id>/06-closure.md`
+- 其中 `<task-id>` 必须使用 `YYYYMMDDHHMM-<task-slug>` 格式，日期前缀精确到分钟
 
 未产出闭环文档，不视为任务完成。
 
@@ -145,6 +151,13 @@
 - `docs/change/<task-id>/04-verification.md`
 - `docs/change/<task-id>/05-change-summary.md`
 - `docs/change/<task-id>/06-closure.md`
+
+## change 目录命名规则
+
+- `docs/change` 下的每个任务目录必须使用 `YYYYMMDDHHMM-<task-slug>` 格式命名
+- 日期前缀必须精确到分钟，作为目录名前缀，不得只写到天，也不得后置日期
+- `task-id`、目录名、Git commit message 中的 `task:` 字段必须保持一致
+- 示例：`docs/change/202603141554-change-dir-minute-prefix-rules/`
 
 ---
 
@@ -186,13 +199,14 @@ task: <task-id>
 - `scope` 应填写本次任务涉及的模块或主题，例如 `artifact`、`studio`、`agents`
 - `summary` 必须简洁明确，说明本次提交核心变更
 - `task-id` 必须对应 `docs/change/<task-id>/`
+- `task-id` 必须满足 `YYYYMMDDHHMM-<task-slug>` 格式
 
 示例：
 
 ```text
 docs(agents): add git workflow and chinese document rules
 
-task: agents-md-rules-update-20260311
+task: 202603110902-agents-md-rules-update-20260311
 ```
 
 ---
