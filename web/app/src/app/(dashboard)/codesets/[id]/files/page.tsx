@@ -705,7 +705,10 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
     return (
         <div ref={splitContainerRef} className="flex h-full flex-col">
             {/* Graph area */}
-            <div className={`relative overflow-hidden transition-all duration-200 ${graphCollapsed ? 'shrink-0' : tableCollapsed ? 'flex-1 min-h-0' : 'shrink-0 min-h-0'}`} style={{ height: graphCollapsed ? '32px' : tableCollapsed ? undefined : `${splitPercent}%` }}>
+            <div
+                className="relative overflow-hidden transition-all duration-200"
+                style={{ height: graphCollapsed ? '32px' : tableCollapsed ? 'calc(100% - 32px)' : `${splitPercent}%` }}
+            >
                 <div className="flex h-8 shrink-0 items-center gap-2 border-b bg-muted/30 px-3">
                     <GitBranch className="h-3 w-3 text-muted-foreground" />
                     <span className="text-[10px] font-medium text-muted-foreground">{locale === 'zh' ? '图谱' : 'Graph'}</span>
