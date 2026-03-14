@@ -8,3 +8,9 @@ callgraph_split/
 .tmp/
 .api_key
 .env
+
+# Build artifacts
+server
+worker
+deployments/.next/
+web/app/tsconfig.tsbuildinfo
