@@ -804,6 +804,7 @@ export default function GraphPage() {
                 width,
                 height,
                 autoFit: 'view',
+                autoResize: false,
                 behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element'],
                 layout: {
                     type: 'force',
@@ -880,10 +881,11 @@ export default function GraphPage() {
 
             const handleResize = () => {
                 if (!containerRef.current || !graphRef.current) return
-                graphRef.current.setSize([
-                    containerRef.current.clientWidth,
-                    containerRef.current.clientHeight,
-                ])
+                const w = containerRef.current.clientWidth
+                const h = containerRef.current.clientHeight
+                if (w > 0 && h > 0) {
+                    try { graphRef.current.setSize([w, h]) } catch (_) {}
+                }
             }
 
             resizeHandlerRef.current = handleResize
