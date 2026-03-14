@@ -3,18 +3,27 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { ChevronRight, LayoutTemplate, Search } from 'lucide-react'
+import { FileText, GitBranch, LayoutTemplate, Search, Sparkles } from 'lucide-react'
 import { api, type Template } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Separator } from '@/components/ui/separator'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 
 interface TemplateListProps {
     kind: 'document' | 'diagram'
     basePath: string
+}
+
+const ENGINE_ACCENT: Record<string, string> = {
+    markdown: 'bg-blue-500',
+    mermaid: 'bg-purple-500',
+}
+
+const STATUS_DOT: Record<string, string> = {
+    active: 'bg-green-500',
+    draft: 'bg-gray-400',
+    archived: 'bg-orange-400',
 }
 
 export function TemplateList({ kind, basePath }: TemplateListProps) {
@@ -40,21 +49,13 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
         )
     }, [templates, search, kind])
 
-    const stats = useMemo(() => {
-        const kindTemplates = templates.filter((tmpl) => tmpl.kind === kind)
-        return {
-            total: kindTemplates.length,
-            active: kindTemplates.filter((tmpl) => tmpl.status === 'active').length,
-        }
-    }, [templates, kind])
-
     if (templatesQuery.isLoading) {
         return (
-            <div className="space-y-4">
-                <Skeleton className="h-8 w-48" />
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {Array.from({ length: 3 }).map((_, i) => (
-                        <Skeleton key={i} className="h-40" />
+            <div className="space-y-3">
+                <Skeleton className="h-8 w-64" />
+                <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                        <Skeleton key={i} className="h-44 rounded-lg" />
                     ))}
                 </div>
             </div>
@@ -70,27 +71,13 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     }
 
     return (
-        <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-                <Card>
-                    <CardContent className="p-4">
-                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('templates.stats.total')}</p>
-                        <p className="mt-2 text-2xl font-bold text-foreground">{stats.total}</p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardContent className="p-4">
-                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('templates.stats.active')}</p>
-                        <p className="mt-2 text-2xl font-bold text-foreground">{stats.active}</p>
-                    </CardContent>
-                </Card>
-            </div>
-
-            <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="space-y-3">
+            {/* Compact search bar */}
+            <div className="relative max-w-sm">
+                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
                     type="text"
-                    className="h-10 w-full rounded-md border border-input bg-background pl-10 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    className="h-8 w-full rounded-md border border-input bg-background pl-8 pr-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
                     placeholder={t('templates.searchPlaceholder')}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
@@ -106,7 +93,7 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                     </CardContent>
                 </Card>
             ) : (
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
                     {filteredTemplates.map((template) => (
                         <TemplateCard key={template.id} template={template} locale={locale} basePath={basePath} />
                     ))}
@@ -117,38 +104,63 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 }
 
 function TemplateCard({ template, locale, basePath }: { template: Template; locale: 'en' | 'zh'; basePath: string }) {
+    const EngineIcon = template.engine === 'mermaid' ? GitBranch : FileText
+    const accentColor = ENGINE_ACCENT[template.engine] || ENGINE_ACCENT.markdown
+    const statusDot = STATUS_DOT[template.status] || STATUS_DOT.draft
+
     return (
-        <Link href={`${basePath}/${template.id}`}>
-            <Card className="h-full transition hover:border-primary/30 hover:shadow-md">
-                <CardContent className="p-5">
-                    <div className="flex items-start justify-between gap-3">
+        <Link href={`${basePath}/${template.id}`} className="group block">
+            <div className="relative h-full overflow-hidden rounded-lg border border-border bg-card transition-all duration-150 group-hover:-translate-y-px group-hover:shadow-md">
+                {/* Colored accent strip */}
+                <div className={`h-1 w-full ${accentColor}`} />
+
+                <div className="flex flex-col gap-2.5 p-4">
+                    {/* Header: icon + name + badges */}
+                    <div className="flex items-start gap-2.5">
+                        <EngineIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                         <div className="min-w-0 flex-1">
-                            <p className="truncate text-base font-semibold text-foreground">{template.name}</p>
-                            <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">{template.summary || template.slug}</p>
+                            <div className="flex items-center gap-2">
+                                <p className="truncate text-sm font-semibold text-foreground">{template.name}</p>
+                                {template.visibility === 'system' && (
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
+                                        <Sparkles className="h-2.5 w-2.5" />
+                                        built-in
+                                    </span>
+                                )}
+                            </div>
                         </div>
-                        <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
                     </div>
 
-                    <div className="mt-4 flex flex-wrap gap-1.5">
-                        <Badge variant="secondary">{template.engine}</Badge>
-                        <Badge variant="outline">{template.visibility}</Badge>
-                        <Badge variant={template.status === 'active' ? 'success' : template.status === 'archived' ? 'warning' : 'outline'}>
-                            {template.status}
-                        </Badge>
+                    {/* Summary */}
+                    <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                        {template.summary || template.slug}
+                    </p>
+
+                    {/* Tags + status */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        {template.tags.slice(0, 4).map((tag) => (
+                            <span
+                                key={tag}
+                                className="inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+                            >
+                                {tag}
+                            </span>
+                        ))}
+                        {template.tags.length > 4 && (
+                            <span className="text-[10px] text-muted-foreground">+{template.tags.length - 4}</span>
+                        )}
+                        <span className="ml-auto flex items-center gap-1">
+                            <span className={`inline-block h-1.5 w-1.5 rounded-full ${statusDot}`} />
+                            <span className="text-[10px] text-muted-foreground">{template.status}</span>
+                        </span>
                     </div>
 
-                    <Separator className="my-4" />
-
-                    <div>
-                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            {template.category?.name || 'Uncategorized'}
-                        </p>
-                        <p className="mt-1.5 text-sm text-foreground">
-                            Latest version: {template.latest_version_no} · Updated {formatDate(template.updated_at, locale)}
-                        </p>
-                    </div>
-                </CardContent>
-            </Card>
+                    {/* Footer */}
+                    <p className="text-[11px] text-muted-foreground/70">
+                        v{template.latest_version_no} &middot; Updated {formatDate(template.updated_at, locale)}
+                    </p>
+                </div>
+            </div>
         </Link>
     )
 }
