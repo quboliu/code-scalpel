@@ -7,11 +7,11 @@ export function LanguageToggle({ className }: { className?: string }) {
     const { locale, setLocale, t } = useI18n()
 
     return (
-        <div className={cn('inline-flex items-center rounded-lg border border-border bg-background p-0.5', className)}>
+        <div className={cn('inline-flex items-center rounded-full border border-border bg-background p-0.5', className)}>
             <button
                 type="button"
                 className={cn(
-                    'rounded-md px-2.5 py-1 text-xs font-medium transition-all duration-150',
+                    'rounded-full px-2.5 py-1 text-xs font-medium transition-all duration-150',
                     locale === 'en' ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'
                 )}
                 onClick={() => setLocale('en')}
@@ -21,7 +21,7 @@ export function LanguageToggle({ className }: { className?: string }) {
             <button
                 type="button"
                 className={cn(
-                    'rounded-md px-2.5 py-1 text-xs font-medium transition-all duration-150',
+                    'rounded-full px-2.5 py-1 text-xs font-medium transition-all duration-150',
                     locale === 'zh' ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'
                 )}
                 onClick={() => setLocale('zh')}
