@@ -18,6 +18,9 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
     title: 'Code Scalpel',
     description: 'Build semantic knowledge graphs from code repositories and explore architecture, dependencies, and call paths.',
+    icons: {
+        icon: '/favicon.svg',
+    },
 }
 
 export default function RootLayout({
