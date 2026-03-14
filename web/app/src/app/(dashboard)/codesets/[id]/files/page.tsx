@@ -207,6 +207,7 @@ function FileGraphView({
     const prevSelectedRef = useRef<string | null>(null)
     const prevSelectedEdgeRef = useRef<string | null>(null)
     const nodeMapRef = useRef(new Map<string, FGNode>())
+    const renderEdgesRef = useRef<FGEdge[]>([])
 
     const nodeMap = useMemo(() => {
         const m = new Map<string, FGNode>()
@@ -254,6 +255,7 @@ function FileGraphView({
                 }
             })
 
+            renderEdgesRef.current = renderEdges
             const edges = renderEdges.map((e, i) => {
                 const edgeStyle = EDGE_STYLES[e.type] || { color: '#d1d5db' }
                 const srcNode = nodeMap.get(e.source)
@@ -330,13 +332,40 @@ function FileGraphView({
                 }
                 try { graph.setElementState(edgeId, ['selected']) } catch (_) {}
                 prevSelectedEdgeRef.current = edgeId
-                // Get edge data
-                try {
-                    const edgeData = graph.getEdgeData(edgeId)
-                    if (edgeData) {
-                        onEdgeClickRef.current?.({ type: (edgeData.data as any)?.type || '', source: edgeData.source as string, target: edgeData.target as string })
+
+                // Resolve edge data — edge IDs are "e-{index}" format
+                let edgeInfo: { type: string; source: string; target: string } | null = null
+
+                // Strategy 1: parse index from "e-N" format and look up in renderEdges
+                const indexMatch = edgeId.match(/^e-(\d+)$/)
+                if (indexMatch) {
+                    const idx = parseInt(indexMatch[1], 10)
+                    const edge = renderEdgesRef.current[idx]
+                    if (edge) {
+                        edgeInfo = { type: edge.type, source: edge.source, target: edge.target }
                     }
-                } catch (_) {}
+                }
+
+                // Strategy 2: G6 getEdgeData API
+                if (!edgeInfo) {
+                    try {
+                        const d = graph.getEdgeData(edgeId)
+                        if (d) edgeInfo = { type: (d.data as any)?.type || '', source: d.source as string, target: d.target as string }
+                    } catch (_) {}
+                }
+
+                // Strategy 3: scan all edge data
+                if (!edgeInfo) {
+                    try {
+                        const all: any[] = graph.getEdgeData()
+                        const m = all.find((d: any) => d.id === edgeId)
+                        if (m) edgeInfo = { type: m.data?.type || '', source: m.source, target: m.target }
+                    } catch (_) {}
+                }
+
+                if (edgeInfo) {
+                    onEdgeClickRef.current?.(edgeInfo)
+                }
                 onNodeClickRef.current?.(null)
             })
 
@@ -709,9 +738,14 @@ function AnalysisView({ data, locale }: { data: FileGraphResponse; locale: strin
                             </div>
                         )}
                         {/* Edge property card */}
-                        {selectedEdge && (
+                        {selectedEdge && !selectedNode && (
                             <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border bg-background/95 p-2.5 shadow-lg backdrop-blur-sm">
-                                <h3 className="text-xs font-semibold text-foreground">{locale === 'zh' ? '边属性' : 'Edge Properties'}</h3>
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <h3 className="text-xs font-semibold text-foreground">{locale === 'zh' ? '边属性' : 'Edge Properties'}</h3>
+                                    <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setSelectedEdge(null)}>
+                                        <span className="text-[10px]">✕</span>
+                                    </button>
+                                </div>
                                 <div className="mt-2 space-y-1.5">
                                     <div className="flex gap-2 text-[10px]">
                                         <span className="w-12 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '类型' : 'Type'}</span>
