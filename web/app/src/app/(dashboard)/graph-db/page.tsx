@@ -1,19 +1,20 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import Link from 'next/link'
-import { Database, GitBranch, Search } from 'lucide-react'
-import { api, type Project } from '@/lib/api'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Database } from 'lucide-react'
+import { api } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
-import { formatDate } from '@/lib/utils'
 
+/**
+ * Graph DB landing page — auto-redirects to the first available codeset's explorer.
+ * If no codesets exist, shows an empty state.
+ */
 export default function GraphDbPage() {
-    const { t, locale } = useI18n()
-    const [query, setQuery] = useState('')
+    const { t } = useI18n()
+    const router = useRouter()
 
     const { data, isLoading, error } = useQuery({
         queryKey: ['projects'],
@@ -22,21 +23,17 @@ export default function GraphDbPage() {
 
     const projects = data?.projects || []
 
-    const filtered = useMemo(() => {
-        if (!query.trim()) return projects
-        const lower = query.toLowerCase()
-        return projects.filter((p) =>
-            [p.name, p.description || '', p.language || ''].join(' ').toLowerCase().includes(lower)
-        )
-    }, [projects, query])
+    useEffect(() => {
+        if (!isLoading && projects.length > 0) {
+            router.replace(`/graph-db/${projects[0].id}/explorer`)
+        }
+    }, [isLoading, projects, router])
 
     if (isLoading) {
         return (
-            <div className="space-y-6">
+            <div className="space-y-4">
                 <Skeleton className="h-8 w-64" />
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-32" />)}
-                </div>
+                <Skeleton className="h-[400px]" />
             </div>
         )
     }
@@ -49,61 +46,20 @@ export default function GraphDbPage() {
         )
     }
 
+    if (projects.length === 0) {
+        return (
+            <div className="flex flex-col items-center justify-center py-20">
+                <Database className="h-12 w-12 text-muted-foreground" />
+                <h2 className="mt-4 text-lg font-semibold text-foreground">{t('graphDb.emptyTitle')}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{t('graphDb.emptyDescription')}</p>
+            </div>
+        )
+    }
+
+    // While redirecting
     return (
-        <div className="space-y-5">
-            {/* Header */}
-            <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground text-background">
-                    <Database className="h-5 w-5" />
-                </div>
-                <div>
-                    <h1 className="text-xl font-semibold tracking-tight text-foreground">{t('layout.graphDb')}</h1>
-                    <p className="text-sm text-muted-foreground">{t('graphDb.subtitle')}</p>
-                </div>
-            </div>
-
-            {/* Search */}
-            <div className="relative max-w-md">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                    type="text"
-                    className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
-                    placeholder={t('projects.searchPlaceholder')}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                />
-            </div>
-
-            {/* Grid */}
-            {filtered.length === 0 ? (
-                <div className="rounded-xl border border-dashed p-12 text-center">
-                    <Database className="mx-auto h-10 w-10 text-muted-foreground" />
-                    <h2 className="mt-3 text-base font-semibold text-foreground">{t('graphDb.emptyTitle')}</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">{t('graphDb.emptyDescription')}</p>
-                </div>
-            ) : (
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {filtered.map((project: Project) => (
-                        <Link key={project.id} href={`/graph-db/${project.id}`}>
-                            <div className="group flex items-start gap-3.5 rounded-xl border p-4 transition-all hover:bg-muted/50 hover:shadow-sm">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-foreground/[0.06]">
-                                    <GitBranch className="h-4 w-4 text-foreground" />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-medium text-foreground group-hover:text-foreground">{project.name}</p>
-                                    <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
-                                        {project.description || t('common.noDescription')}
-                                    </p>
-                                    <div className="mt-2 flex items-center gap-2">
-                                        <Badge variant="secondary" className="text-[10px]">{project.language || '—'}</Badge>
-                                        <span className="text-[10px] text-muted-foreground">{formatDate(project.updated_at, locale)}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </Link>
-                    ))}
-                </div>
-            )}
+        <div className="flex items-center justify-center py-20">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
         </div>
     )
 }
