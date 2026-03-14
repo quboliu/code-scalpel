@@ -638,8 +638,8 @@ export default function GraphPage() {
         const state = graphStateRef.current
         const sourceNode = state.nodeMap.get(sourceId) || null
         const targetNode = state.nodeMap.get(targetId) || null
-        setDetail(null)
-        setActiveInsight(null)
+        // Don't clear detail/activeInsight — edgeDetail is a floating overlay
+        // that doesn't affect sidebar layout (avoids G6 resize crash)
         setEdgeDetail({ edge: { source: sourceId, target: targetId, label: edgeLabel }, sourceNode, targetNode })
     }
 
@@ -1581,6 +1581,69 @@ export default function GraphPage() {
 
                     <main className="graph-container relative flex-1 overflow-hidden bg-background">
                         <div ref={containerRef} className="h-full w-full" />
+
+                        {/* Edge detail floating card — overlays graph, no sidebar resize */}
+                        {edgeDetail && (
+                            <div className="absolute right-3 top-3 z-30 w-64 rounded-lg border bg-background/95 p-3 shadow-lg backdrop-blur-sm">
+                                <div className="flex items-center justify-between mb-2">
+                                    <h3 className="text-xs font-semibold text-foreground">
+                                        {locale === 'zh' ? '边属性' : 'Edge Properties'}
+                                    </h3>
+                                    <button
+                                        type="button"
+                                        className="flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                                        onClick={() => { setEdgeDetail(null); clearEdgeHighlight() }}
+                                    >
+                                        <X className="h-3 w-3" />
+                                    </button>
+                                </div>
+                                <div className="space-y-2">
+                                    <div className="flex items-center gap-2 text-xs">
+                                        <span className="w-12 shrink-0 text-muted-foreground">{locale === 'zh' ? '类型' : 'Type'}</span>
+                                        <span
+                                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium"
+                                            style={{ backgroundColor: getEdgeTypeStyle(edgeDetail.edge.label).color + '20', color: getEdgeTypeStyle(edgeDetail.edge.label).color }}
+                                        >
+                                            {edgeDetail.edge.label || '—'}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-start gap-2 text-xs">
+                                        <span className="w-12 shrink-0 text-muted-foreground pt-0.5">{locale === 'zh' ? '来源' : 'Source'}</span>
+                                        {edgeDetail.sourceNode ? (
+                                            <button
+                                                type="button"
+                                                className="flex items-center gap-1.5 min-w-0 text-left text-foreground hover:text-primary transition-colors"
+                                                onClick={() => { if (edgeDetail.sourceNode) { setEdgeDetail(null); highlightNode(edgeDetail.sourceNode.id); showNodeDetail(edgeDetail.sourceNode.id) } }}
+                                            >
+                                                <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getNodeTypeStyle(edgeDetail.sourceNode.type || '').color }} />
+                                                <span className="truncate">{edgeDetail.sourceNode.displayLabel || edgeDetail.sourceNode.label}</span>
+                                            </button>
+                                        ) : (
+                                            <span className="text-muted-foreground font-mono text-[10px] truncate">{edgeDetail.edge.source}</span>
+                                        )}
+                                    </div>
+                                    <div className="flex items-start gap-2 text-xs">
+                                        <span className="w-12 shrink-0 text-muted-foreground pt-0.5">{locale === 'zh' ? '目标' : 'Target'}</span>
+                                        {edgeDetail.targetNode ? (
+                                            <button
+                                                type="button"
+                                                className="flex items-center gap-1.5 min-w-0 text-left text-foreground hover:text-primary transition-colors"
+                                                onClick={() => { if (edgeDetail.targetNode) { setEdgeDetail(null); highlightNode(edgeDetail.targetNode.id); showNodeDetail(edgeDetail.targetNode.id) } }}
+                                            >
+                                                <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getNodeTypeStyle(edgeDetail.targetNode.type || '').color }} />
+                                                <span className="truncate">{edgeDetail.targetNode.displayLabel || edgeDetail.targetNode.label}</span>
+                                            </button>
+                                        ) : (
+                                            <span className="text-muted-foreground font-mono text-[10px] truncate">{edgeDetail.edge.target}</span>
+                                        )}
+                                    </div>
+                                    <div className="border-t pt-2 text-[10px] text-muted-foreground font-mono">
+                                        {shortenLabel(edgeDetail.sourceNode?.displayLabel || edgeDetail.edge.source)} → {shortenLabel(edgeDetail.targetNode?.displayLabel || edgeDetail.edge.target)}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {graphReady && (
                             <div className="absolute bottom-3 left-3 flex flex-col gap-1.5 rounded-lg border bg-card/90 px-3 py-2 shadow-sm backdrop-blur-sm">
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1690,7 +1753,7 @@ export default function GraphPage() {
                         })()}
                     </main>
 
-                    {(detail || edgeDetail || activeInsight) && (
+                    {(detail || activeInsight) && (
                         <aside className="w-[320px] shrink-0 overflow-y-auto border-l bg-card p-4">
                             <div className="relative">
                                 <button
@@ -1913,63 +1976,6 @@ export default function GraphPage() {
                                                 ))}
                                             </div>
                                         )}
-                                    </div>
-                                ) : edgeDetail ? (
-                                    <div>
-                                        <h3 className="pr-8 text-sm font-semibold text-foreground">
-                                            {locale === 'zh' ? '边属性' : 'Edge Properties'}
-                                        </h3>
-                                        <div className="flex gap-2 border-b py-2 text-xs mt-2">
-                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '类型' : 'Type'}</span>
-                                            <span className="flex-1">
-                                                <span
-                                                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold"
-                                                    style={{ backgroundColor: (getEdgeTypeStyle(edgeDetail.edge.label).color) + '20', color: getEdgeTypeStyle(edgeDetail.edge.label).color }}
-                                                >
-                                                    {edgeDetail.edge.label || (locale === 'zh' ? '未知' : 'Unknown')}
-                                                </span>
-                                            </span>
-                                        </div>
-                                        <div className="flex gap-2 border-b py-2 text-xs">
-                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '来源' : 'Source'}</span>
-                                            <span className="flex-1 min-w-0">
-                                                {edgeDetail.sourceNode ? (
-                                                    <button
-                                                        type="button"
-                                                        className="flex items-center gap-1.5 text-left text-foreground hover:text-primary transition-colors"
-                                                        onClick={() => { if (edgeDetail.sourceNode) { highlightNode(edgeDetail.sourceNode.id); showNodeDetail(edgeDetail.sourceNode.id) } }}
-                                                    >
-                                                        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getNodeTypeStyle(edgeDetail.sourceNode.type || '').color }} />
-                                                        <span className="truncate">{edgeDetail.sourceNode.displayLabel || edgeDetail.sourceNode.label}</span>
-                                                    </button>
-                                                ) : (
-                                                    <span className="text-muted-foreground font-mono text-[10px]">{edgeDetail.edge.source}</span>
-                                                )}
-                                            </span>
-                                        </div>
-                                        <div className="flex gap-2 border-b py-2 text-xs">
-                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '目标' : 'Target'}</span>
-                                            <span className="flex-1 min-w-0">
-                                                {edgeDetail.targetNode ? (
-                                                    <button
-                                                        type="button"
-                                                        className="flex items-center gap-1.5 text-left text-foreground hover:text-primary transition-colors"
-                                                        onClick={() => { if (edgeDetail.targetNode) { highlightNode(edgeDetail.targetNode.id); showNodeDetail(edgeDetail.targetNode.id) } }}
-                                                    >
-                                                        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getNodeTypeStyle(edgeDetail.targetNode.type || '').color }} />
-                                                        <span className="truncate">{edgeDetail.targetNode.displayLabel || edgeDetail.targetNode.label}</span>
-                                                    </button>
-                                                ) : (
-                                                    <span className="text-muted-foreground font-mono text-[10px]">{edgeDetail.edge.target}</span>
-                                                )}
-                                            </span>
-                                        </div>
-                                        <div className="flex gap-2 py-2 text-xs">
-                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '方向' : 'Direction'}</span>
-                                            <span className="flex-1 text-foreground font-mono text-[10px]">
-                                                {shortenLabel(edgeDetail.sourceNode?.displayLabel || edgeDetail.edge.source)} → {shortenLabel(edgeDetail.targetNode?.displayLabel || edgeDetail.edge.target)}
-                                            </span>
-                                        </div>
                                     </div>
                                 ) : null}
                             </div>
