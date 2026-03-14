@@ -724,8 +724,6 @@ export default function GraphPage() {
     }
 
     const handleEdgeClick = (e: any) => {
-        const edgeId = e?.target?.id || e?.item?.id
-        if (!edgeId) return
         const graph = graphRef.current
         if (!graph) return
 
@@ -734,35 +732,45 @@ export default function GraphPage() {
             try { graph.setElementState(lastFocusedNodeRef.current, []) } catch (_) {}
             lastFocusedNodeRef.current = null
         }
-        // Clear previous edge highlight
         clearEdgeHighlight()
-        // Highlight clicked edge
+        setContextMenu(null)
+
+        const edgeId = e?.target?.id || e?.item?.id
+        if (!edgeId) return
+
         try { graph.setElementState(edgeId, ['selected']) } catch (_) {}
         lastFocusedEdgeRef.current = edgeId
 
-        // Find the edge data: edgeId format is the G6 internal id
-        // We need to get the edge data from the graph
+        // Find matching edge in our state by comparing against known edge IDs
+        const state = graphStateRef.current
+        for (const edge of state.allEdges) {
+            if (`${edge.source}-${edge.target}-${edge.label}` === edgeId) {
+                showEdgeDetail(edge.source, edge.target, edge.label)
+                return
+            }
+        }
+
+        // Fallback: try G6 getEdgeData API
         try {
             const edgeData = graph.getEdgeData(edgeId)
             if (edgeData) {
-                const sourceId = edgeData.source as string
-                const targetId = edgeData.target as string
-                const label = (edgeData.data as any)?.label || (edgeData.style as any)?.label || ''
-                showEdgeDetail(sourceId, targetId, label)
+                showEdgeDetail(
+                    edgeData.source as string,
+                    edgeData.target as string,
+                    (edgeData.data as any)?.label || ''
+                )
+                return
             }
-        } catch (_) {
-            // Fallback: try to find edge in state
-            const state = graphStateRef.current
-            for (const edge of state.allEdges) {
-                // Match by checking all edges
-                const srcEdges = state.edgesBySource.get(edge.source) || []
-                if (srcEdges.includes(edge)) {
-                    showEdgeDetail(edge.source, edge.target, edge.label)
-                    break
-                }
+        } catch (_) {}
+
+        // Last fallback: try getAllEdgesData and match by id
+        try {
+            const allEdgesData = graph.getEdgeData() as any[]
+            const matched = allEdgesData.find((ed: any) => ed.id === edgeId)
+            if (matched) {
+                showEdgeDetail(matched.source, matched.target, matched.data?.label || '')
             }
-        }
-        setContextMenu(null)
+        } catch (_) {}
     }
 
     const handleCanvasClick = () => {
@@ -1676,7 +1684,7 @@ export default function GraphPage() {
                         })()}
                     </main>
 
-                    {(detail || activeInsight) && (
+                    {(detail || edgeDetail || activeInsight) && (
                         <aside className="w-[320px] shrink-0 overflow-y-auto border-l bg-card p-4">
                             <div className="relative">
                                 <button
