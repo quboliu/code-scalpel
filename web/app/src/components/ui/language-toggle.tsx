@@ -1,6 +1,5 @@
 'use client'
 
-import { Languages } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -8,13 +7,12 @@ export function LanguageToggle({ className }: { className?: string }) {
     const { locale, setLocale, t } = useI18n()
 
     return (
-        <div className={cn('inline-flex items-center gap-1 rounded-md border bg-muted p-1', className)}>
-            <Languages className="mx-1 h-3.5 w-3.5 text-muted-foreground" />
+        <div className={cn('inline-flex items-center rounded-lg border border-border bg-background p-0.5', className)}>
             <button
                 type="button"
                 className={cn(
-                    'rounded-sm px-2 py-1 text-xs font-medium transition-colors',
-                    locale === 'en' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    'rounded-md px-2.5 py-1 text-xs font-medium transition-all duration-150',
+                    locale === 'en' ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'
                 )}
                 onClick={() => setLocale('en')}
             >
@@ -23,8 +21,8 @@ export function LanguageToggle({ className }: { className?: string }) {
             <button
                 type="button"
                 className={cn(
-                    'rounded-sm px-2 py-1 text-xs font-medium transition-colors',
-                    locale === 'zh' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    'rounded-md px-2.5 py-1 text-xs font-medium transition-all duration-150',
+                    locale === 'zh' ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:text-foreground'
                 )}
                 onClick={() => setLocale('zh')}
             >

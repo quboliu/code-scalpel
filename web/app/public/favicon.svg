@@ -1,9 +1,9 @@
 <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="32" height="32" rx="6" fill="#6B5FFF"/>
-  <path d="M8 26L20 6h4L12 26H8z" fill="white" opacity="0.9"/>
-  <path d="M6 10L2 16l4 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-  <path d="M26 10l4 6-4 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-  <circle cx="16" cy="8" r="2" fill="white" opacity="0.4"/>
-  <circle cx="10" cy="20" r="1.5" fill="white" opacity="0.4"/>
-  <circle cx="22" cy="20" r="1.5" fill="white" opacity="0.4"/>
+  <rect width="32" height="32" rx="7" fill="#1F2937"/>
+  <path d="M8 26L20 6h4L12 26H8z" fill="#FFB020" opacity="0.9"/>
+  <path d="M6 10L2 16l4 6" stroke="#FFB020" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+  <path d="M26 10l4 6-4 6" stroke="#FFB020" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+  <circle cx="16" cy="8" r="2" fill="#FFB020" opacity="0.35"/>
+  <circle cx="10" cy="20" r="1.5" fill="#FFB020" opacity="0.35"/>
+  <circle cx="22" cy="20" r="1.5" fill="#FFB020" opacity="0.35"/>
 </svg>

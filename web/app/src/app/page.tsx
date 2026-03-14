@@ -38,12 +38,17 @@ export default function HomePage() {
 
     return (
         <main className="min-h-screen bg-background">
-            <header className="flex items-center justify-between border-b px-6 py-4">
-                <span className="text-sm font-semibold text-foreground">Code Scalpel</span>
+            <header className="flex h-12 items-center justify-between border-b border-border/60 px-6">
+                <div className="flex items-center gap-2">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background">
+                        <GitBranch className="h-3.5 w-3.5" />
+                    </div>
+                    <span className="text-sm font-semibold text-foreground">Code Scalpel</span>
+                </div>
                 <LanguageToggle />
             </header>
 
-            <div className="mx-auto max-w-5xl px-6 py-16">
+            <div className="mx-auto max-w-4xl px-6 py-20">
                 <section className="text-center">
                     <p className="text-sm font-medium text-muted-foreground">{t('home.kicker')}</p>
                     <h1 className="mt-3 text-4xl font-bold tracking-tight text-foreground sm:text-5xl">

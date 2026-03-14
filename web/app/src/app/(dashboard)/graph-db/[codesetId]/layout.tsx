@@ -36,34 +36,32 @@ export default function GraphDbDetailLayout({
     }
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-5">
             <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <Link href="/graph-db" className="hover:text-foreground transition-colors">
                     {t('layout.graphDb')}
                 </Link>
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-3 w-3" />
                 <span className="text-foreground font-medium">
                     {project?.name || codesetId.slice(0, 8)}
                 </span>
             </nav>
 
-            <div className="border-b">
-                <nav className="-mb-px flex gap-0 overflow-x-auto">
-                    {tabs.map((tab) => (
-                        <Link
-                            key={tab.href}
-                            href={tab.href}
-                            className={cn(
-                                'whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
-                                isTabActive(tab.href)
-                                    ? 'border-primary text-primary'
-                                    : 'border-transparent text-muted-foreground hover:border-muted-foreground/30 hover:text-foreground'
-                            )}
-                        >
-                            {tab.label}
-                        </Link>
-                    ))}
-                </nav>
+            <div className="flex gap-1 overflow-x-auto rounded-lg bg-muted/50 p-1">
+                {tabs.map((tab) => (
+                    <Link
+                        key={tab.href}
+                        href={tab.href}
+                        className={cn(
+                            'whitespace-nowrap rounded-md px-3.5 py-1.5 text-sm transition-all duration-150',
+                            isTabActive(tab.href)
+                                ? 'bg-background font-medium text-foreground shadow-sm'
+                                : 'font-normal text-muted-foreground hover:text-foreground'
+                        )}
+                    >
+                        {tab.label}
+                    </Link>
+                ))}
             </div>
 
             {children}

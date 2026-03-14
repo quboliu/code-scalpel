@@ -12,7 +12,6 @@ import {
     LogOut,
     Menu,
     Network,
-    Search,
     User2,
     X,
 } from 'lucide-react'
@@ -59,57 +58,49 @@ export function TopNavbar() {
 
     return (
         <>
-            <header className="sticky top-0 z-50 flex h-14 items-center border-b bg-card">
+            <header className="sticky top-0 z-50 flex h-12 items-center border-b border-border/60 bg-background/95 backdrop-blur-sm">
                 {/* Left: Logo */}
-                <div className="flex items-center gap-2.5 pl-4 pr-6">
-                    <Link href="/codesets" className="flex items-center gap-2">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                            <Logo className="h-5 w-5" />
+                <div className="flex items-center gap-2.5 pl-4 pr-6 lg:pl-6">
+                    <Link href="/codesets" className="flex items-center gap-2 transition-opacity hover:opacity-80">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background">
+                            <Logo className="h-4 w-4" />
                         </div>
                         <span className="hidden text-sm font-semibold text-foreground sm:inline">Code Scalpel</span>
                     </Link>
                 </div>
 
-                {/* Center: Search (decorative) */}
-                <div className="hidden flex-1 justify-center lg:flex">
-                    <div className="relative w-full max-w-md">
-                        <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                        <input
-                            type="text"
-                            placeholder={t('common.search')}
-                            className="h-8 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            readOnly
-                        />
-                    </div>
-                </div>
-
-                {/* Right: Nav items + Language + User */}
-                <nav className="ml-auto hidden items-center gap-1 pr-2 lg:flex">
+                {/* Center: Nav items (HuggingFace style - horizontal list) */}
+                <nav className="hidden items-center gap-0.5 lg:flex">
                     {navItems.map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}
                             className={cn(
-                                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-all duration-150',
                                 isActive(item.href)
-                                    ? 'bg-accent text-accent-foreground'
-                                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                                    ? 'bg-foreground/[0.06] font-medium text-foreground'
+                                    : 'font-normal text-muted-foreground hover:text-foreground'
                             )}
                         >
                             <item.icon className="h-3.5 w-3.5" />
                             <span>{item.label}</span>
                         </Link>
                     ))}
+                </nav>
 
-                    <div className="mx-1 h-5 w-px bg-border" />
-
+                {/* Right: Language + User */}
+                <div className="ml-auto hidden items-center gap-2 pr-4 lg:flex lg:pr-6">
                     <LanguageToggle />
+
+                    <div className="mx-1 h-4 w-px bg-border" />
 
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent">
-                                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-muted">
-                                    <User2 className="h-3.5 w-3.5 text-muted-foreground" />
+                            <button className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted">
+                                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white">
+                                    <span className="text-[10px] font-bold">
+                                        {(user?.display_name || user?.email || 'U')[0].toUpperCase()}
+                                    </span>
                                 </div>
                                 <ChevronDown className="h-3 w-3 text-muted-foreground" />
                             </button>
@@ -121,38 +112,38 @@ export function TopNavbar() {
                             </DropdownMenuLabel>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                                <LogOut className="mr-2 h-4 w-4" />
+                                <LogOut className="mr-2 h-3.5 w-3.5" />
                                 {t('layout.logOut')}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                </nav>
+                </div>
 
                 {/* Mobile hamburger */}
                 <button
                     onClick={() => setMobileOpen(!mobileOpen)}
-                    className="mr-3 flex h-8 w-8 items-center justify-center rounded-md hover:bg-accent lg:hidden"
+                    className="mr-3 flex h-8 w-8 items-center justify-center rounded-lg hover:bg-muted lg:hidden"
                 >
-                    {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                    {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
                 </button>
             </header>
 
             {/* Mobile menu overlay */}
             {mobileOpen && (
-                <div className="fixed inset-0 top-14 z-40 lg:hidden">
-                    <div className="absolute inset-0 bg-background/80" onClick={() => setMobileOpen(false)} />
-                    <nav className="relative border-b bg-card p-4 shadow-lg">
-                        <div className="space-y-1">
+                <div className="fixed inset-0 top-12 z-40 lg:hidden">
+                    <div className="absolute inset-0 bg-foreground/20 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+                    <nav className="relative border-b bg-background p-3 shadow-lg">
+                        <div className="space-y-0.5">
                             {navItems.map((item) => (
                                 <Link
                                     key={item.href}
                                     href={item.href}
                                     onClick={() => setMobileOpen(false)}
                                     className={cn(
-                                        'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors',
                                         isActive(item.href)
-                                            ? 'bg-accent text-accent-foreground'
-                                            : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                                            ? 'bg-foreground/[0.06] font-medium text-foreground'
+                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                                     )}
                                 >
                                     <item.icon className="h-4 w-4" />
@@ -161,13 +152,15 @@ export function TopNavbar() {
                             ))}
                         </div>
 
-                        <div className="mt-4 flex items-center justify-between border-t pt-4">
+                        <div className="mt-3 flex items-center justify-between border-t pt-3">
                             <LanguageToggle />
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <button className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
-                                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-muted">
-                                            <User2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                    <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+                                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white">
+                                            <span className="text-[10px] font-bold">
+                                                {(user?.display_name || user?.email || 'U')[0].toUpperCase()}
+                                            </span>
                                         </div>
                                         <span className="text-sm text-foreground">{user?.display_name || user?.email}</span>
                                     </button>
@@ -179,7 +172,7 @@ export function TopNavbar() {
                                     </DropdownMenuLabel>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                                        <LogOut className="mr-2 h-4 w-4" />
+                                        <LogOut className="mr-2 h-3.5 w-3.5" />
                                         {t('layout.logOut')}
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>

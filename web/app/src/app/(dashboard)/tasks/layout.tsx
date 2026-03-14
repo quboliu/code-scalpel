@@ -26,29 +26,27 @@ export default function TasksLayout({
     }
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-5">
             <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t('layout.tasks')}</h1>
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">{t('layout.tasks')}</h1>
                 <p className="mt-1 text-sm text-muted-foreground">{t('tasks.subtitle')}</p>
             </div>
 
-            <div className="border-b">
-                <nav className="-mb-px flex gap-0 overflow-x-auto">
-                    {tabs.map((tab) => (
-                        <Link
-                            key={tab.href}
-                            href={tab.href}
-                            className={cn(
-                                'whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
-                                isTabActive(tab)
-                                    ? 'border-primary text-primary'
-                                    : 'border-transparent text-muted-foreground hover:border-muted-foreground/30 hover:text-foreground'
-                            )}
-                        >
-                            {tab.label}
-                        </Link>
-                    ))}
-                </nav>
+            <div className="flex gap-1 overflow-x-auto rounded-lg bg-muted/50 p-1">
+                {tabs.map((tab) => (
+                    <Link
+                        key={tab.href}
+                        href={tab.href}
+                        className={cn(
+                            'whitespace-nowrap rounded-md px-3.5 py-1.5 text-sm transition-all duration-150',
+                            isTabActive(tab)
+                                ? 'bg-background font-medium text-foreground shadow-sm'
+                                : 'font-normal text-muted-foreground hover:text-foreground'
+                        )}
+                    >
+                        {tab.label}
+                    </Link>
+                ))}
             </div>
 
             {children}
