@@ -4,25 +4,25 @@
 
 @layer base {
   :root {
-    /* HuggingFace-inspired warm, professional palette */
+    /* HuggingFace-inspired palette — warm yellow accent, clean whites, soft grays */
     --background: 0 0% 100%;
-    --foreground: 220 13% 18%;
+    --foreground: 220 15% 16%;
     --card: 0 0% 100%;
-    --card-foreground: 220 13% 18%;
-    --primary: 36 100% 50%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 220 13% 95%;
-    --secondary-foreground: 220 13% 26%;
-    --muted: 220 13% 96%;
+    --card-foreground: 220 15% 16%;
+    --primary: 47 100% 56%;
+    --primary-foreground: 220 15% 16%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 220 14% 30%;
+    --muted: 220 14% 96.5%;
     --muted-foreground: 220 9% 46%;
-    --accent: 220 13% 95%;
-    --accent-foreground: 220 13% 18%;
+    --accent: 220 14% 96%;
+    --accent-foreground: 220 15% 16%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 36 100% 50%;
-    --radius: 0.5rem;
+    --border: 220 13% 90%;
+    --input: 220 13% 90%;
+    --ring: 47 100% 56%;
+    --radius: 0.75rem;
   }
 
   * {
@@ -50,17 +50,16 @@
     text-decoration: none;
   }
 
-  /* Better heading defaults */
   h1, h2, h3, h4, h5, h6 {
     line-height: 1.3;
     letter-spacing: -0.02em;
   }
 }
 
-/* Scrollbar - more subtle */
+/* Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -68,12 +67,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: hsl(220 9% 46% / 0.2);
+  background: hsl(220 9% 46% / 0.15);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(220 9% 46% / 0.35);
+  background: hsl(220 9% 46% / 0.3);
 }
 
 /* Graph container */
@@ -81,17 +80,17 @@
   width: 100%;
   height: calc(100vh - 200px);
   min-height: 500px;
-  border-radius: 0.75rem;
+  border-radius: 1rem;
   overflow: hidden;
 }
 
-/* Smooth transitions globally */
+/* Smooth transitions */
 @layer utilities {
   .transition-lift {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
   }
   .transition-lift:hover {
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px hsl(220 13% 18% / 0.08);
+    box-shadow: 0 2px 8px hsl(220 15% 16% / 0.06);
   }
 }
