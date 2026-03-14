@@ -195,6 +195,7 @@ export default function GraphPage() {
     const pendingDataRef = useRef<GraphPayload | null>(null)
     const stopLayoutTimerRef = useRef<number | null>(null)
     const lastFocusedNodeRef = useRef<string | null>(null)
+    const lastFocusedEdgeRef = useRef<string | null>(null)
     const graphStateRef = useRef<GraphState>(createGraphState())
     const selectedPackageRef = useRef('')
     const maxDepthRef = useRef(2)
@@ -227,6 +228,11 @@ export default function GraphPage() {
         node: KGNode
         outEdges: KGEdge[]
         inEdges: KGEdge[]
+    } | null>(null)
+    const [edgeDetail, setEdgeDetail] = useState<{
+        edge: KGEdge
+        sourceNode: KGNode | null
+        targetNode: KGNode | null
     } | null>(null)
     const [activeInsight, setActiveInsight] = useState<DrilldownRequest | null>(null)
     const [graphReady, setGraphReady] = useState(false)
@@ -596,10 +602,18 @@ export default function GraphPage() {
         renderVisibleGraph()
     }
 
+    const clearEdgeHighlight = () => {
+        if (lastFocusedEdgeRef.current && graphRef.current) {
+            try { graphRef.current.setElementState(lastFocusedEdgeRef.current, []) } catch (_) {}
+            lastFocusedEdgeRef.current = null
+        }
+    }
+
     const highlightNode = (nodeId: string) => {
         const graph = graphRef.current
         if (!graph) return
-        // Clear previous selection
+        clearEdgeHighlight()
+        // Clear previous node selection
         const prevId = lastFocusedNodeRef.current
         if (prevId && prevId !== nodeId) {
             try { graph.setElementState(prevId, []) } catch (_) { /* node may not be visible */ }
@@ -616,11 +630,22 @@ export default function GraphPage() {
         const outEdges = state.edgesBySource.get(nodeId) || []
         const inEdges = state.edgesByTarget.get(nodeId) || []
         setActiveInsight(null)
+        setEdgeDetail(null)
         setDetail({ node, outEdges, inEdges })
+    }
+
+    const showEdgeDetail = (sourceId: string, targetId: string, edgeLabel: string) => {
+        const state = graphStateRef.current
+        const sourceNode = state.nodeMap.get(sourceId) || null
+        const targetNode = state.nodeMap.get(targetId) || null
+        setDetail(null)
+        setActiveInsight(null)
+        setEdgeDetail({ edge: { source: sourceId, target: targetId, label: edgeLabel }, sourceNode, targetNode })
     }
 
     const hideNodeDetail = () => {
         setDetail(null)
+        setEdgeDetail(null)
         setActiveInsight(null)
     }
 
@@ -698,6 +723,48 @@ export default function GraphPage() {
         showNodeDetail(nodeId)
     }
 
+    const handleEdgeClick = (e: any) => {
+        const edgeId = e?.target?.id || e?.item?.id
+        if (!edgeId) return
+        const graph = graphRef.current
+        if (!graph) return
+
+        // Clear previous node highlight
+        if (lastFocusedNodeRef.current) {
+            try { graph.setElementState(lastFocusedNodeRef.current, []) } catch (_) {}
+            lastFocusedNodeRef.current = null
+        }
+        // Clear previous edge highlight
+        clearEdgeHighlight()
+        // Highlight clicked edge
+        try { graph.setElementState(edgeId, ['selected']) } catch (_) {}
+        lastFocusedEdgeRef.current = edgeId
+
+        // Find the edge data: edgeId format is the G6 internal id
+        // We need to get the edge data from the graph
+        try {
+            const edgeData = graph.getEdgeData(edgeId)
+            if (edgeData) {
+                const sourceId = edgeData.source as string
+                const targetId = edgeData.target as string
+                const label = (edgeData.data as any)?.label || (edgeData.style as any)?.label || ''
+                showEdgeDetail(sourceId, targetId, label)
+            }
+        } catch (_) {
+            // Fallback: try to find edge in state
+            const state = graphStateRef.current
+            for (const edge of state.allEdges) {
+                // Match by checking all edges
+                const srcEdges = state.edgesBySource.get(edge.source) || []
+                if (srcEdges.includes(edge)) {
+                    showEdgeDetail(edge.source, edge.target, edge.label)
+                    break
+                }
+            }
+        }
+        setContextMenu(null)
+    }
+
     const handleCanvasClick = () => {
         // Clear selection highlight
         const prevId = lastFocusedNodeRef.current
@@ -705,6 +772,7 @@ export default function GraphPage() {
             try { graphRef.current.setElementState(prevId, []) } catch (_) { /* ignore */ }
         }
         lastFocusedNodeRef.current = null
+        clearEdgeHighlight()
         setContextMenu(null)
         hideNodeDetail()
     }
@@ -777,6 +845,10 @@ export default function GraphPage() {
                             stroke: '#4f46e5',
                             lineWidth: 2,
                         },
+                        selected: {
+                            stroke: '#f59e0b',
+                            lineWidth: 3,
+                        },
                     },
                 },
             })
@@ -784,6 +856,7 @@ export default function GraphPage() {
             graph.on('node:click', handleNodeClick)
             graph.on('node:dblclick', handleNodeDblClick)
             graph.on('node:contextmenu', handleNodeContextMenu)
+            graph.on('edge:click', handleEdgeClick)
             graph.on('canvas:click', handleCanvasClick)
 
             graphRef.current = graph
@@ -1826,6 +1899,63 @@ export default function GraphPage() {
                                                 ))}
                                             </div>
                                         )}
+                                    </div>
+                                ) : edgeDetail ? (
+                                    <div>
+                                        <h3 className="pr-8 text-sm font-semibold text-foreground">
+                                            {locale === 'zh' ? '边属性' : 'Edge Properties'}
+                                        </h3>
+                                        <div className="flex gap-2 border-b py-2 text-xs mt-2">
+                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '类型' : 'Type'}</span>
+                                            <span className="flex-1">
+                                                <span
+                                                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold"
+                                                    style={{ backgroundColor: (getEdgeTypeStyle(edgeDetail.edge.label).color) + '20', color: getEdgeTypeStyle(edgeDetail.edge.label).color }}
+                                                >
+                                                    {edgeDetail.edge.label || (locale === 'zh' ? '未知' : 'Unknown')}
+                                                </span>
+                                            </span>
+                                        </div>
+                                        <div className="flex gap-2 border-b py-2 text-xs">
+                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '来源' : 'Source'}</span>
+                                            <span className="flex-1 min-w-0">
+                                                {edgeDetail.sourceNode ? (
+                                                    <button
+                                                        type="button"
+                                                        className="flex items-center gap-1.5 text-left text-foreground hover:text-primary transition-colors"
+                                                        onClick={() => { if (edgeDetail.sourceNode) { highlightNode(edgeDetail.sourceNode.id); showNodeDetail(edgeDetail.sourceNode.id) } }}
+                                                    >
+                                                        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getNodeTypeStyle(edgeDetail.sourceNode.type || '').color }} />
+                                                        <span className="truncate">{edgeDetail.sourceNode.displayLabel || edgeDetail.sourceNode.label}</span>
+                                                    </button>
+                                                ) : (
+                                                    <span className="text-muted-foreground font-mono text-[10px]">{edgeDetail.edge.source}</span>
+                                                )}
+                                            </span>
+                                        </div>
+                                        <div className="flex gap-2 border-b py-2 text-xs">
+                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '目标' : 'Target'}</span>
+                                            <span className="flex-1 min-w-0">
+                                                {edgeDetail.targetNode ? (
+                                                    <button
+                                                        type="button"
+                                                        className="flex items-center gap-1.5 text-left text-foreground hover:text-primary transition-colors"
+                                                        onClick={() => { if (edgeDetail.targetNode) { highlightNode(edgeDetail.targetNode.id); showNodeDetail(edgeDetail.targetNode.id) } }}
+                                                    >
+                                                        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getNodeTypeStyle(edgeDetail.targetNode.type || '').color }} />
+                                                        <span className="truncate">{edgeDetail.targetNode.displayLabel || edgeDetail.targetNode.label}</span>
+                                                    </button>
+                                                ) : (
+                                                    <span className="text-muted-foreground font-mono text-[10px]">{edgeDetail.edge.target}</span>
+                                                )}
+                                            </span>
+                                        </div>
+                                        <div className="flex gap-2 py-2 text-xs">
+                                            <span className="w-16 shrink-0 text-muted-foreground font-medium">{locale === 'zh' ? '方向' : 'Direction'}</span>
+                                            <span className="flex-1 text-foreground font-mono text-[10px]">
+                                                {shortenLabel(edgeDetail.sourceNode?.displayLabel || edgeDetail.edge.source)} → {shortenLabel(edgeDetail.targetNode?.displayLabel || edgeDetail.edge.target)}
+                                            </span>
+                                        </div>
                                     </div>
                                 ) : null}
                             </div>
