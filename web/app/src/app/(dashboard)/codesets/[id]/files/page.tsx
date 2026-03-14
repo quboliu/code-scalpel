@@ -201,20 +201,29 @@ function FileGraphView({
     const onNodeClickRef = useRef(onNodeClick)
     onNodeClickRef.current = onNodeClick
     const prevSelectedRef = useRef<string | null>(null)
+    const nodeMapRef = useRef(new Map<string, FGNode>())
 
     const nodeMap = useMemo(() => {
         const m = new Map<string, FGNode>()
         allNodes.forEach(n => m.set(n.id, n))
+        nodeMapRef.current = m
         return m
     }, [allNodes])
 
     const renderNodes = useMemo(() => allNodes.filter(n => visibleNodeIds.has(n.id)), [allNodes, visibleNodeIds])
     const renderEdges = useMemo(() => allEdges.filter(e => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target)), [allEdges, visibleNodeIds])
 
-    // Create graph instance only once
+    // Single effect: create graph instance + set data + render
+    // Recreates graph when data changes (safe approach that avoids async timing issues)
     useEffect(() => {
-        if (!containerRef.current) return
+        if (!containerRef.current || !renderNodes.length) return
         let mounted = true
+
+        // Destroy previous graph instance
+        if (graphRef.current) {
+            try { graphRef.current.destroy() } catch (_) {}
+            graphRef.current = null
+        }
 
         const init = async () => {
             const { Graph } = await import('@antv/g6')
@@ -222,6 +231,41 @@ function FileGraphView({
 
             const width = containerRef.current.clientWidth || 800
             const height = containerRef.current.clientHeight || 400
+
+            const nodes = renderNodes.map((n) => {
+                const style = NODE_STYLES[n.type] || DEFAULT_NODE_STYLE
+                return {
+                    id: n.id,
+                    data: { ...n },
+                    style: {
+                        fill: style.color,
+                        fillOpacity: n.internal ? 1 : 0.4,
+                        stroke: n.internal ? '#fff' : style.color,
+                        lineWidth: n.internal ? 2 : 1.5,
+                        lineDash: n.internal ? undefined : [4, 3],
+                        size: n.internal ? 28 : 22,
+                        labelText: n.name.length > 18 ? n.name.slice(0, 16) + '\u2026' : n.name,
+                    },
+                }
+            })
+
+            const edges = renderEdges.map((e, i) => {
+                const edgeStyle = EDGE_STYLES[e.type] || { color: '#d1d5db' }
+                const srcNode = nodeMap.get(e.source)
+                const tgtNode = nodeMap.get(e.target)
+                const isCross = srcNode?.internal !== tgtNode?.internal
+                return {
+                    id: `e-${i}`,
+                    source: e.source,
+                    target: e.target,
+                    data: { type: e.type },
+                    style: {
+                        stroke: edgeStyle.color,
+                        lineDash: isCross ? [6, 4] : edgeStyle.dash,
+                        lineWidth: isCross ? 1.5 : 1,
+                    },
+                }
+            })
 
             const graph = new Graph({
                 container: containerRef.current,
@@ -267,7 +311,7 @@ function FileGraphView({
             graph.on('node:click', (e: any) => {
                 const nodeId = e?.target?.id
                 if (!nodeId) return
-                const found = nodeMap.get(nodeId)
+                const found = nodeMapRef.current.get(nodeId)
                 if (found) onNodeClickRef.current?.(found)
                 if (prevSelectedRef.current && prevSelectedRef.current !== nodeId) {
                     try { graph.setElementState(prevSelectedRef.current, []) } catch (_) {}
@@ -284,7 +328,13 @@ function FileGraphView({
                 }
             })
 
+            graph.setData({ nodes, edges })
+            graph.render()
             graphRef.current = graph
+
+            setTimeout(() => {
+                try { if (graph.stopLayout) graph.stopLayout() } catch (_) {}
+            }, 2500)
         }
 
         init()
@@ -297,54 +347,6 @@ function FileGraphView({
             }
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
-
-    // Update graph data when nodes/edges change
-    useEffect(() => {
-        const graph = graphRef.current
-        if (!graph || !renderNodes.length) return
-
-        const nodes = renderNodes.map((n) => {
-            const style = NODE_STYLES[n.type] || DEFAULT_NODE_STYLE
-            return {
-                id: n.id,
-                data: { ...n },
-                style: {
-                    fill: style.color,
-                    fillOpacity: n.internal ? 1 : 0.4,
-                    stroke: n.internal ? '#fff' : style.color,
-                    lineWidth: n.internal ? 2 : 1.5,
-                    lineDash: n.internal ? undefined : [4, 3],
-                    size: n.internal ? 28 : 22,
-                    labelText: n.name.length > 18 ? n.name.slice(0, 16) + '\u2026' : n.name,
-                },
-            }
-        })
-
-        const edges = renderEdges.map((e, i) => {
-            const edgeStyle = EDGE_STYLES[e.type] || { color: '#d1d5db' }
-            const srcNode = nodeMap.get(e.source)
-            const tgtNode = nodeMap.get(e.target)
-            const isCross = srcNode?.internal !== tgtNode?.internal
-            return {
-                id: `e-${i}`,
-                source: e.source,
-                target: e.target,
-                data: { type: e.type },
-                style: {
-                    stroke: edgeStyle.color,
-                    lineDash: isCross ? [6, 4] : edgeStyle.dash,
-                    lineWidth: isCross ? 1.5 : 1,
-                },
-            }
-        })
-
-        graph.setData({ nodes, edges })
-        graph.render()
-
-        setTimeout(() => {
-            try { if (graph.stopLayout) graph.stopLayout() } catch (_) {}
-        }, 2000)
     }, [renderNodes, renderEdges, nodeMap])
 
     // Handle resize
@@ -781,19 +783,27 @@ export default function FileBrowserPage() {
         enabled: viewMode === 'analysis' && !!selectedPath,
     })
 
-    // Graph filter: lazy-load catalog File entities
-    const { data: catalogData } = useQuery({
-        queryKey: ['catalog-files', projectId],
-        queryFn: () => api.graph.catalogEntities(projectId, { type: 'File', page: 1, page_size: 5000 }),
+    // Graph filter: use Cypher query to get all unique file paths with graph entities
+    const { data: graphFileQueryData } = useQuery({
+        queryKey: ['graph-file-paths', projectId],
+        queryFn: () => api.graph.query(projectId, 'MATCH (n) WHERE n.file IS NOT NULL AND n.file <> "" WITH DISTINCT split(n.file, ":")[0] AS fp RETURN fp LIMIT 10000'),
         enabled: graphFilterOn,
     })
 
     const graphFilePaths = useMemo(() => {
-        if (!catalogData?.items) return new Set<string>()
         const paths = new Set<string>()
-        catalogData.items.forEach(e => { if (e.file) paths.add(e.file) })
+        if (!graphFileQueryData?.rows) return paths
+        for (const row of graphFileQueryData.rows) {
+            const absPath = row[0] as string
+            if (!absPath || absPath.includes('/go-build/')) continue
+            // Generate all possible suffix matches for tree path resolution
+            const segments = absPath.replace(/^\/+/, '').split('/')
+            for (let i = 0; i < segments.length; i++) {
+                paths.add(segments.slice(i).join('/'))
+            }
+        }
         return paths
-    }, [catalogData])
+    }, [graphFileQueryData])
 
     useEffect(() => {
         if (!contentData || contentLoading || !targetLine) return
@@ -917,7 +927,7 @@ export default function FileBrowserPage() {
     const truncatedBannerClass = codeTheme === 'dark' ? 'border-zinc-700 bg-amber-500/10 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-700'
 
     return (
-        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex flex-col" style={{ height: 'calc(100dvh - 11rem)' }}>
             {/* Page header */}
             <div className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-3 px-1">
                 <div>
@@ -934,9 +944,9 @@ export default function FileBrowserPage() {
                 </Link>
             </div>
 
-            <div className={`grid min-h-0 flex-1 transition-all duration-200 ${treeCollapsed ? 'grid-cols-[40px_minmax(0,1fr)]' : 'grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]'}`}>
-                {/* ─── File tree (border-r, no Card) ─── */}
-                <div className="flex min-h-0 flex-col overflow-hidden border-r transition-all duration-200">
+            <div className={`grid min-h-0 flex-1 overflow-hidden rounded-lg border transition-all duration-200 ${treeCollapsed ? 'grid-cols-[40px_minmax(0,1fr)]' : 'grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]'}`}>
+                {/* ─── File tree — fixed height, independent scroll ─── */}
+                <div className="flex flex-col overflow-hidden border-r transition-all duration-200">
                     {treeCollapsed ? (
                         <div className="flex h-full flex-col items-center py-3 gap-3">
                             <button type="button" onClick={() => setTreeCollapsed(false)} className="inline-flex items-center rounded p-1 text-muted-foreground hover:text-foreground transition-colors" title={locale === 'zh' ? '展开文件树' : 'Expand file tree'}>
@@ -973,19 +983,19 @@ export default function FileBrowserPage() {
                                 </label>
                                 {treeData ? <p className="text-[11px] text-muted-foreground">{treeData.total_files} files · {treeData.total_dirs} dirs</p> : null}
                             </div>
-                            {/* Tree content */}
-                            <div className="min-h-0 flex-1 overflow-hidden border-t">
+                            {/* Tree content — scrolls independently */}
+                            <div className="min-h-0 flex-1 overflow-auto border-t">
                                 {treeLoading ? <p className="px-3 py-2 text-sm text-muted-foreground">{t('files.loadingTree')}</p>
                                 : treeError ? <p className="px-3 py-2 text-sm font-medium text-destructive">{t('files.treeLoadError')}</p>
-                                : visibleRoot?.children?.length ? <div className="h-full overflow-auto py-1">{visibleRoot.children.map((child) => renderNode(child, 0))}</div>
+                                : visibleRoot?.children?.length ? <div className="py-1">{visibleRoot.children.map((child) => renderNode(child, 0))}</div>
                                 : <p className="px-3 py-2 text-sm text-muted-foreground">{t('files.noFiles')}</p>}
                             </div>
                         </>
                     )}
                 </div>
 
-                {/* ─── Content area (no Card) ─── */}
-                <div className="flex min-h-0 flex-col overflow-hidden">
+                {/* ─── Content area — fixed height, code scrolls inside ─── */}
+                <div className="flex flex-col overflow-hidden">
                     {/* Top bar: breadcrumb + file info + view toggle */}
                     <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
                         <div className="flex items-center gap-1 text-sm min-w-0">
