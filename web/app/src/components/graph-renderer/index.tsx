@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { resolveApiBase } from '@/lib/api'
 
 export type GraphEngine = 'mermaid' | 'graphviz' | 'd2' | 'plantuml'
 
@@ -145,10 +146,17 @@ async function renderGraphviz(source: string): Promise<string> {
 
 // ─── D2 (server-side) ───
 
+function getAuthHeaders(): Record<string, string> {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    const headers: Record<string, string> = { 'Content-Type': 'text/plain' }
+    if (token) headers['Authorization'] = `Bearer ${token}`
+    return headers
+}
+
 async function renderD2(source: string): Promise<string> {
-    const res = await fetch('/api/v1/render/d2', {
+    const res = await fetch(`${resolveApiBase()}/render/d2`, {
         method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
+        headers: getAuthHeaders(),
         body: source,
     })
     if (!res.ok) {
@@ -161,9 +169,9 @@ async function renderD2(source: string): Promise<string> {
 // ─── PlantUML (server-side) ───
 
 async function renderPlantUML(source: string): Promise<string> {
-    const res = await fetch('/api/v1/render/plantuml', {
+    const res = await fetch(`${resolveApiBase()}/render/plantuml`, {
         method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
+        headers: getAuthHeaders(),
         body: source,
     })
     if (!res.ok) {

@@ -9,7 +9,7 @@ function isLoopbackHost(hostname: string) {
     return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
 }
 
-function resolveApiBase() {
+export function resolveApiBase() {
     const normalized = normalizeApiBase(RAW_API_BASE);
 
     if (typeof window === 'undefined') {
