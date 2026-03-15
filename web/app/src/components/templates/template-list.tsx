@@ -29,7 +29,7 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
     const templatesQuery = useQuery({
         queryKey: ['templates'],
-        queryFn: () => api.templates.list({ page: 1, page_size: 100 }),
+        queryFn: () => api.templates.list({ page: 1, page_size: 500 }),
     })
 
     const templates = templatesQuery.data?.templates || []
