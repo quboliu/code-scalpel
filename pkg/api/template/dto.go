@@ -88,10 +88,14 @@ type TemplateVersionSummary struct {
 
 // TemplateListResponse represents a paginated template list response.
 type TemplateListResponse struct {
-	Templates []TemplateResponse `json:"templates"`
-	Total     int64              `json:"total"`
-	Page      int                `json:"page"`
-	PageSize  int                `json:"page_size"`
+	Templates    []TemplateResponse `json:"templates"`
+	Total        int64              `json:"total"`
+	Page         int                `json:"page"`
+	PageSize     int                `json:"page_size"`
+	// EngineCounts provides server-side template counts grouped by engine for the
+	// current visibility filter. Included on the first page so the UI can render
+	// all engine filter tabs without waiting for all pages to load.
+	EngineCounts map[string]int64 `json:"engine_counts,omitempty"`
 }
 
 // CreateTemplateVersionRequest represents a request to create a template version.

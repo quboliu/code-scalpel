@@ -954,7 +954,7 @@ export const api = {
             if (params?.page) searchParams.set('page', String(params.page));
             if (params?.page_size) searchParams.set('page_size', String(params.page_size));
             const query = searchParams.toString();
-            return fetchApi<{ templates: Template[]; total: number; page: number; page_size: number }>(
+            return fetchApi<{ templates: Template[]; total: number; page: number; page_size: number; engine_counts?: Record<string, number> }>(
                 `/templates${query ? `?${query}` : ''}`
             );
         },
