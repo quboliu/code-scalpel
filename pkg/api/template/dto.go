@@ -28,7 +28,7 @@ type TemplateCategoryResponse struct {
 // CreateTemplateRequest represents a request to create a template.
 type CreateTemplateRequest struct {
 	Kind       string   `json:"kind" binding:"required,oneof=document diagram"`
-	Engine     string   `json:"engine" binding:"required,oneof=markdown mermaid"`
+	Engine     string   `json:"engine" binding:"required,oneof=markdown mermaid graphviz d2 plantuml"`
 	CategoryID *string  `json:"category_id" binding:"omitempty,uuid"`
 	Name       string   `json:"name" binding:"required,min=1,max=255"`
 	Slug       string   `json:"slug" binding:"required,min=1,max=255"`
@@ -78,11 +78,12 @@ type TemplateCategorySummary struct {
 
 // TemplateVersionSummary represents a compact template version summary.
 type TemplateVersionSummary struct {
-	ID        string `json:"id"`
-	VersionNo int    `json:"version_no"`
-	Title     string `json:"title,omitempty"`
-	IsDefault bool   `json:"is_default"`
-	CreatedAt string `json:"created_at"`
+	ID           string `json:"id"`
+	VersionNo    int    `json:"version_no"`
+	Title        string `json:"title,omitempty"`
+	IsDefault    bool   `json:"is_default"`
+	TemplateBody string `json:"template_body,omitempty"`
+	CreatedAt    string `json:"created_at"`
 }
 
 // TemplateListResponse represents a paginated template list response.
@@ -223,11 +224,12 @@ func toTemplateVersionSummary(version *models.TemplateVersion) *TemplateVersionS
 	}
 
 	return &TemplateVersionSummary{
-		ID:        version.ID.String(),
-		VersionNo: version.VersionNo,
-		Title:     version.Title,
-		IsDefault: version.IsDefault,
-		CreatedAt: version.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		ID:           version.ID.String(),
+		VersionNo:    version.VersionNo,
+		Title:        version.Title,
+		IsDefault:    version.IsDefault,
+		TemplateBody: version.TemplateBody,
+		CreatedAt:    version.CreatedAt.Format("2006-01-02T15:04:05Z"),
 	}
 }
 

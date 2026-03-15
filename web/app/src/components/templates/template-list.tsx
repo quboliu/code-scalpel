@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
+import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
 
 interface TemplateListProps {
     kind: 'document' | 'diagram'
@@ -105,25 +105,30 @@ function TemplateCard({ template, locale, basePath }: { template: Template; loca
     const statusDot = STATUS_DOT[template.status] || STATUS_DOT.draft
     const isDiagram = template.kind === 'diagram'
 
+    const previewBody = template.default_version?.template_body || template.latest_version?.template_body || ''
+
     return (
         <Link href={`${basePath}/${template.id}`} className="group block">
             <div className="relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 group-hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] group-hover:-translate-y-1 group-hover:border-border/90">
-                {/* Preview area — gradient header with engine badge */}
-                {isDiagram ? (
-                    <div className={`relative flex h-[100px] items-center justify-center bg-gradient-to-br ${meta.gradient} overflow-hidden`}>
-                        {/* Decorative pattern */}
-                        <div className="absolute inset-0 opacity-10">
-                            <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                                <defs>
-                                    <pattern id={`grid-${template.id}`} width="20" height="20" patternUnits="userSpaceOnUse">
-                                        <circle cx="1" cy="1" r="1" fill="white" />
-                                    </pattern>
-                                </defs>
-                                <rect width="100%" height="100%" fill={`url(#grid-${template.id})`} />
-                            </svg>
+                {/* Preview area */}
+                {isDiagram && previewBody ? (
+                    <div className="relative h-[140px] overflow-hidden border-b border-border/30 bg-gray-50/50">
+                        <div className="pointer-events-none h-full w-full origin-top-left scale-[0.55]">
+                            <GraphRenderer
+                                engine={engineKey}
+                                source={previewBody}
+                                className="h-[260px] border-0 rounded-none"
+                            />
                         </div>
-                        <span className="relative text-3xl font-black text-white/90 drop-shadow-sm">{meta.label}</span>
-                        {/* Engine badge */}
+                        <div className="absolute top-2 right-2 z-20">
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm ${meta.color}`}>
+                                {meta.label}
+                            </span>
+                        </div>
+                    </div>
+                ) : isDiagram ? (
+                    <div className={`relative flex h-[100px] items-center justify-center bg-gradient-to-br ${meta.gradient}`}>
+                        <span className="text-3xl font-black text-white/90 drop-shadow-sm">{meta.label}</span>
                         <div className="absolute top-2 right-2">
                             <span className="inline-flex items-center rounded-full bg-white/20 backdrop-blur-sm px-2 py-0.5 text-[10px] font-semibold text-white">
                                 {template.kind}

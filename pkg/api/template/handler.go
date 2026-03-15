@@ -88,7 +88,8 @@ func (h *Handler) ListTemplates(c *gin.Context) {
 
 	responses := make([]TemplateResponse, len(templates))
 	for i, tpl := range templates {
-		responses[i] = ToTemplateResponse(&tpl, nil, nil)
+		defVer, latestVer, _ := h.service.LoadTemplateSummaries(tpl.ID)
+		responses[i] = ToTemplateResponse(&tpl, defVer, latestVer)
 	}
 
 	c.JSON(http.StatusOK, TemplateListResponse{

@@ -419,6 +419,18 @@ services:
       - codescalpel
     restart: unless-stopped
 
+  d2-renderer:
+    build:
+      context: ./docker/d2-renderer
+      dockerfile: Dockerfile
+    image: code-scalpel-d2-renderer:latest
+    container_name: codescalpel-d2-renderer
+    ports:
+      - "3003:3002"
+    networks:
+      - codescalpel
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   neo4j_data:

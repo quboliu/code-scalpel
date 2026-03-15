@@ -83,6 +83,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := bootstrap.EnsureSystemTemplates(db); err != nil {
+		slog.Warn("Failed to seed system templates", "error", err)
+	}
+
 	// Connect to Neo4j
 	neo4jClient, err := neo4j.NewClient(cfg.Neo4j)
 	if err != nil {
