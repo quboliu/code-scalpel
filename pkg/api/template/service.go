@@ -143,7 +143,7 @@ func (s *Service) GetTemplate(templateID, userID uuid.UUID) (*TemplateDetail, er
 		return nil, err
 	}
 
-	defaultVersion, latestVersion, err := s.loadTemplateSummaries(template.ID)
+	defaultVersion, latestVersion, err := s.LoadTemplateSummaries(template.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +376,8 @@ func (s *Service) findOwnedTemplate(templateID, userID uuid.UUID) (*models.Templ
 	return &template, nil
 }
 
-func (s *Service) loadTemplateSummaries(templateID uuid.UUID) (*models.TemplateVersion, *models.TemplateVersion, error) {
+// LoadTemplateSummaries returns the default and latest version for a template.
+func (s *Service) LoadTemplateSummaries(templateID uuid.UUID) (*models.TemplateVersion, *models.TemplateVersion, error) {
 	var defaultVersion models.TemplateVersion
 	var latestVersion models.TemplateVersion
 

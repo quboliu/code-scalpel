@@ -354,6 +354,7 @@ export interface TemplateVersionSummary {
     version_no: number;
     title?: string;
     is_default: boolean;
+    template_body?: string;
     created_at: string;
 }
 

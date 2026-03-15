@@ -2,6 +2,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -154,6 +155,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 
 	// Diagram renderer proxies
 	rg.POST("/render/plantuml", authMiddleware, r.proxyPlantUML)
+	rg.POST("/render/d2", authMiddleware, r.proxyD2)
 }
 
 // StartBackgroundTasks starts long-running API side background tasks.
@@ -241,5 +243,33 @@ func (r *Router) proxyPlantUML(c *gin.Context) {
 // plantUMLEncode encodes PlantUML source as hex for the ~h URL format.
 func plantUMLEncode(source string) string {
 	return hex.EncodeToString([]byte(source))
+}
+
+// proxyD2 proxies diagram rendering to the D2 renderer container.
+func (r *Router) proxyD2(c *gin.Context) {
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "failed to read body")
+		return
+	}
+
+	req, err := http.NewRequestWithContext(c.Request.Context(), "POST", "http://d2-renderer:3002/render", io.NopCloser(c.Request.Body))
+	if err != nil {
+		c.String(http.StatusInternalServerError, "failed to create request")
+		return
+	}
+	_ = body // body already consumed by io.ReadAll; re-create from body bytes
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	req.Header.Set("Content-Type", "text/plain")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.String(http.StatusBadGateway, "D2 renderer unreachable: %v", err)
+		return
+	}
+	defer resp.Body.Close()
+
+	svg, _ := io.ReadAll(resp.Body)
+	c.Data(resp.StatusCode, "image/svg+xml", svg)
 }
 
