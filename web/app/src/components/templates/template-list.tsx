@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { LayoutTemplate, Search, Sparkles } from 'lucide-react'
+import { LayoutTemplate, Loader2, Search, Sparkles } from 'lucide-react'
 import { api, type Template } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -16,6 +16,9 @@ interface TemplateListProps {
     basePath: string
 }
 
+const PAGE_SIZE = 30
+const SCROLL_KEY = 'template-list-scroll'
+
 const STATUS_DOT: Record<string, string> = {
     active: 'bg-green-500',
     draft: 'bg-gray-400',
@@ -26,48 +29,93 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     const { t, locale } = useI18n()
     const [search, setSearch] = useState('')
     const [engineFilter, setEngineFilter] = useState<GraphEngine | null>(null)
+    const sentinelRef = useRef<HTMLDivElement>(null)
+    const containerRef = useRef<HTMLDivElement>(null)
 
-    const templatesQuery = useQuery({
-        queryKey: ['templates'],
-        queryFn: () => api.templates.list({ page: 1, page_size: 500 }),
+    // ── Infinite query ──
+    const {
+        data,
+        fetchNextPage,
+        hasNextPage,
+        isFetchingNextPage,
+        isLoading,
+        error,
+    } = useInfiniteQuery({
+        queryKey: ['templates-infinite', kind],
+        queryFn: ({ pageParam = 1 }) =>
+            api.templates.list({ kind, page: pageParam, page_size: PAGE_SIZE }),
+        getNextPageParam: (lastPage, allPages) => {
+            const loaded = allPages.reduce((sum, p) => sum + p.templates.length, 0)
+            return loaded < lastPage.total ? allPages.length + 1 : undefined
+        },
+        initialPageParam: 1,
     })
 
-    const templates = templatesQuery.data?.templates || []
+    const allTemplates = useMemo(
+        () => data?.pages.flatMap((p) => p.templates) || [],
+        [data]
+    )
 
+    // ── Client-side filtering (engine + search) ──
     const filteredTemplates = useMemo(() => {
-        let filtered = templates.filter((tmpl) => tmpl.kind === kind)
-
-        // Engine filter
-        if (engineFilter) {
-            filtered = filtered.filter((tmpl) => tmpl.engine === engineFilter)
-        }
-
-        // Text search
+        let filtered = allTemplates
+        if (engineFilter) filtered = filtered.filter((t) => t.engine === engineFilter)
         const lower = search.trim().toLowerCase()
         if (lower) {
-            filtered = filtered.filter((template) =>
-                [template.name, template.slug, template.summary || '', template.tags.join(' ')]
-                    .join(' ')
-                    .toLowerCase()
-                    .includes(lower)
+            filtered = filtered.filter((t) =>
+                [t.name, t.slug, t.summary || '', t.tags.join(' ')].join(' ').toLowerCase().includes(lower)
             )
         }
-
         return filtered
-    }, [templates, search, kind, engineFilter])
+    }, [allTemplates, engineFilter, search])
 
-    // Count templates per engine (for badge counts)
+    const totalCount = data?.pages[0]?.total || 0
+
+    // Engine counts (from loaded data)
     const engineCounts = useMemo(() => {
-        const kindTemplates = templates.filter((tmpl) => tmpl.kind === kind)
-        const counts: Record<string, number> = {}
+        const counts: Record<string, number> = { all: allTemplates.length }
         for (const eng of ALL_ENGINES) {
-            counts[eng] = kindTemplates.filter((t) => t.engine === eng).length
+            counts[eng] = allTemplates.filter((t) => t.engine === eng).length
         }
-        counts['all'] = kindTemplates.length
         return counts
-    }, [templates, kind])
+    }, [allTemplates])
 
-    if (templatesQuery.isLoading) {
+    // ── Infinite scroll: IntersectionObserver ──
+    useEffect(() => {
+        const sentinel = sentinelRef.current
+        if (!sentinel) return
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+                    fetchNextPage()
+                }
+            },
+            { rootMargin: '200px' }
+        )
+
+        observer.observe(sentinel)
+        return () => observer.disconnect()
+    }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+
+    // ── Scroll position restoration ──
+    useEffect(() => {
+        const saved = sessionStorage.getItem(SCROLL_KEY)
+        if (saved) {
+            const y = parseInt(saved, 10)
+            // Delay to let content render
+            requestAnimationFrame(() => {
+                window.scrollTo(0, y)
+            })
+        }
+    }, [])
+
+    // Save scroll position on link click
+    const saveScroll = useCallback(() => {
+        sessionStorage.setItem(SCROLL_KEY, String(window.scrollY))
+    }, [])
+
+    if (isLoading) {
         return (
             <div className="space-y-4">
                 <div className="flex gap-2">
@@ -84,7 +132,7 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
         )
     }
 
-    if (templatesQuery.error) {
+    if (error) {
         return (
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
                 {t('templates.loadError')}
@@ -93,12 +141,10 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     }
 
     return (
-        <div className="space-y-4">
-            {/* Filter bar: engine tags + search */}
+        <div ref={containerRef} className="space-y-4">
+            {/* Filter bar */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                {/* Engine filter tags */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                    {/* "All" tag */}
                     <button
                         onClick={() => setEngineFilter(null)}
                         className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all ${
@@ -108,16 +154,14 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                         }`}
                     >
                         All
-                        <span className="rounded-full bg-white/20 px-1.5 py-0 text-[10px]">{engineCounts['all']}</span>
+                        <span className="rounded-full bg-white/20 px-1.5 py-0 text-[10px]">{totalCount}</span>
                     </button>
 
-                    {/* Per-engine tags */}
                     {ALL_ENGINES.map((eng) => {
                         const meta = ENGINE_META[eng]
                         const count = engineCounts[eng] || 0
                         if (count === 0) return null
                         const isActive = engineFilter === eng
-
                         return (
                             <button
                                 key={eng}
@@ -138,7 +182,6 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                     })}
                 </div>
 
-                {/* Search */}
                 <div className="relative flex-1 sm:max-w-xs sm:ml-auto">
                     <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
                     <input
@@ -146,7 +189,7 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                         className="flex h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/30 transition-colors"
                         placeholder={t('templates.searchPlaceholder')}
                         value={search}
-                        onChange={(event) => setSearch(event.target.value)}
+                        onChange={(e) => setSearch(e.target.value)}
                     />
                 </div>
             </div>
@@ -163,36 +206,43 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
             ) : (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {filteredTemplates.map((template) => (
-                        <TemplateCard key={template.id} template={template} locale={locale} basePath={basePath} />
+                        <TemplateCard key={template.id} template={template} locale={locale} basePath={basePath} onNavigate={saveScroll} />
                     ))}
                 </div>
+            )}
+
+            {/* Infinite scroll sentinel */}
+            <div ref={sentinelRef} className="h-1" />
+            {isFetchingNextPage && (
+                <div className="flex justify-center py-4">
+                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+            )}
+            {!hasNextPage && allTemplates.length > 0 && (
+                <p className="text-center text-[12px] text-muted-foreground/40 py-2">
+                    已加载全部 {allTemplates.length} 个模板
+                </p>
             )}
         </div>
     )
 }
 
-function TemplateCard({ template, locale, basePath }: {
-    template: Template; locale: 'en' | 'zh'; basePath: string
+function TemplateCard({ template, locale, basePath, onNavigate }: {
+    template: Template; locale: 'en' | 'zh'; basePath: string; onNavigate: () => void
 }) {
     const engineKey = template.engine as GraphEngine
     const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
     const statusDot = STATUS_DOT[template.status] || STATUS_DOT.draft
     const isDiagram = template.kind === 'diagram'
-
     const previewBody = template.default_version?.template_body || template.latest_version?.template_body || ''
 
     return (
-        <Link href={`${basePath}/${template.id}`} className="group block">
+        <Link href={`${basePath}/${template.id}`} className="group block" onClick={onNavigate}>
             <div className="relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 group-hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] group-hover:-translate-y-1 group-hover:border-border/90">
-                {/* Preview area */}
                 {isDiagram && previewBody ? (
                     <div className="relative h-[140px] overflow-hidden border-b border-border/30 bg-gray-50/50">
                         <div className="pointer-events-none h-full w-full origin-top-left scale-[0.55]">
-                            <GraphRenderer
-                                engine={engineKey}
-                                source={previewBody}
-                                className="h-[260px] border-0 rounded-none"
-                            />
+                            <GraphRenderer engine={engineKey} source={previewBody} className="h-[260px] border-0 rounded-none" />
                         </div>
                         <div className="absolute top-2 right-2 z-20">
                             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm ${meta.color}`}>
@@ -208,7 +258,6 @@ function TemplateCard({ template, locale, basePath }: {
                     <div className={`h-1.5 w-full bg-gradient-to-r ${meta.gradient}`} />
                 )}
 
-                {/* Content */}
                 <div className="flex flex-1 flex-col p-4">
                     <div className="flex items-center gap-2">
                         <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
@@ -226,13 +275,9 @@ function TemplateCard({ template, locale, basePath }: {
                         {template.summary || template.slug}
                     </p>
 
-                    {/* Tags + status */}
                     <div className="mt-3 flex items-center gap-1.5 flex-wrap pt-2 border-t border-border/30">
                         {template.tags.slice(0, 3).map((tag) => (
-                            <span
-                                key={tag}
-                                className="inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
-                            >
+                            <span key={tag} className="inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                                 {tag}
                             </span>
                         ))}
