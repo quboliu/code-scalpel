@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, RotateCcw, Save } from 'lucide-react'
-import { api } from '@/lib/api'
+import { ArrowLeft, CheckCircle2, FolderPlus, RotateCcw, Save } from 'lucide-react'
+import { toast } from 'sonner'
+import { api, type Project } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,6 +27,23 @@ export default function TemplateDetailPage() {
     const [saveError, setSaveError] = useState('')
     const [saveName, setSaveName] = useState('')
     const [showSaveDialog, setShowSaveDialog] = useState(false)
+    const [targetCodeset, setTargetCodeset] = useState('')
+
+    // Fetch projects for "add to codeset"
+    const projectsQuery = useQuery({
+        queryKey: ['projects'],
+        queryFn: () => api.projects.list(),
+    })
+    const projects = projectsQuery.data?.projects || []
+
+    const bindMutation = useMutation({
+        mutationFn: (projectId: string) => api.workspace.bindTemplate(projectId, templateId),
+        onSuccess: () => {
+            toast.success('已添加到工作台')
+            setTargetCodeset('')
+        },
+        onError: (err) => toast.error(err instanceof Error ? err.message : '添加失败'),
+    })
 
     const templateQuery = useQuery({
         queryKey: ['template', templateId],
@@ -130,7 +148,26 @@ export default function TemplateDetailPage() {
                     <Badge className={`text-white ${meta.color}`}>{meta.icon} {meta.label}</Badge>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                    {/* Add to codeset */}
+                    <div className="flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1">
+                        <FolderPlus className="h-3.5 w-3.5 text-primary" />
+                        <select
+                            className="h-7 rounded border border-primary/20 bg-background px-2 text-[12px] font-medium text-foreground outline-none focus:ring-1 focus:ring-primary/40"
+                            value={targetCodeset}
+                            onChange={(e) => {
+                                const pid = e.target.value
+                                setTargetCodeset(pid)
+                                if (pid) bindMutation.mutate(pid)
+                            }}
+                        >
+                            <option value="">添加到 Codeset…</option>
+                            {projects.map((p: Project) => (
+                                <option key={p.id} value={p.id}>{p.name}</option>
+                            ))}
+                        </select>
+                    </div>
+
                     {showSaveDialog ? (
                         <div className="flex items-center gap-2">
                             <input

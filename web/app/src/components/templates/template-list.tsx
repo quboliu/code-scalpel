@@ -1,11 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { FolderPlus, LayoutTemplate, Search, Sparkles } from 'lucide-react'
-import { toast } from 'sonner'
-import { api, type Project, type Template } from '@/lib/api'
+import { LayoutTemplate, Search, Sparkles } from 'lucide-react'
+import { api, type Template } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
@@ -25,29 +24,8 @@ const STATUS_DOT: Record<string, string> = {
 
 export function TemplateList({ kind, basePath }: TemplateListProps) {
     const { t, locale } = useI18n()
-    const queryClient = useQueryClient()
     const [search, setSearch] = useState('')
     const [engineFilter, setEngineFilter] = useState<GraphEngine | null>(null)
-    const [targetCodeset, setTargetCodeset] = useState('')
-
-    // Fetch codesets for "add to workspace" feature
-    const projectsQuery = useQuery({
-        queryKey: ['projects'],
-        queryFn: () => api.projects.list(),
-    })
-    const projects = projectsQuery.data?.projects || []
-
-    const bindMutation = useMutation({
-        mutationFn: ({ projectId, templateId }: { projectId: string; templateId: string }) =>
-            api.workspace.bindTemplate(projectId, templateId),
-        onSuccess: () => {
-            toast.success('已添加到工作台')
-            queryClient.invalidateQueries({ queryKey: ['workspace-bindings'] })
-        },
-        onError: (err) => {
-            toast.error(err instanceof Error ? err.message : '添加失败')
-        },
-    })
 
     const templatesQuery = useQuery({
         queryKey: ['templates'],
@@ -160,26 +138,8 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                     })}
                 </div>
 
-                {/* Codeset selector for "add to workspace" */}
-                {kind === 'diagram' && projects.length > 0 && (
-                    <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-1.5">
-                        <FolderPlus className="h-4 w-4 text-primary" />
-                        <span className="text-[12px] font-medium text-primary whitespace-nowrap">添加到</span>
-                        <select
-                            className="h-7 rounded-md border border-primary/20 bg-background px-2 text-[12px] font-medium text-foreground outline-none focus:ring-1 focus:ring-primary/40"
-                            value={targetCodeset}
-                            onChange={(e) => setTargetCodeset(e.target.value)}
-                        >
-                            <option value="">选择 Codeset…</option>
-                            {projects.map((p: Project) => (
-                                <option key={p.id} value={p.id}>{p.name}</option>
-                            ))}
-                        </select>
-                    </div>
-                )}
-
                 {/* Search */}
-                <div className="relative flex-1 sm:max-w-xs">
+                <div className="relative flex-1 sm:max-w-xs sm:ml-auto">
                     <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
                     <input
                         type="text"
@@ -203,16 +163,7 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
             ) : (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {filteredTemplates.map((template) => (
-                        <TemplateCard
-                            key={template.id}
-                            template={template}
-                            locale={locale}
-                            basePath={basePath}
-                            targetCodeset={targetCodeset}
-                            onAddToWorkspace={(templateId) => {
-                                if (targetCodeset) bindMutation.mutate({ projectId: targetCodeset, templateId })
-                            }}
-                        />
+                        <TemplateCard key={template.id} template={template} locale={locale} basePath={basePath} />
                     ))}
                 </div>
             )}
@@ -220,9 +171,8 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     )
 }
 
-function TemplateCard({ template, locale, basePath, targetCodeset, onAddToWorkspace }: {
+function TemplateCard({ template, locale, basePath }: {
     template: Template; locale: 'en' | 'zh'; basePath: string
-    targetCodeset?: string; onAddToWorkspace?: (templateId: string) => void
 }) {
     const engineKey = template.engine as GraphEngine
     const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
@@ -295,20 +245,9 @@ function TemplateCard({ template, locale, basePath, targetCodeset, onAddToWorksp
                         </span>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between">
-                        <p className="text-[11px] text-muted-foreground/50">
-                            v{template.latest_version_no} &middot; {formatDate(template.updated_at, locale)}
-                        </p>
-                        {targetCodeset && onAddToWorkspace && (
-                            <button
-                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); onAddToWorkspace(template.id) }}
-                                className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/20 transition-colors"
-                            >
-                                <FolderPlus className="h-3 w-3" />
-                                添加
-                            </button>
-                        )}
-                    </div>
+                    <p className="mt-2 text-[11px] text-muted-foreground/50">
+                        v{template.latest_version_no} &middot; {formatDate(template.updated_at, locale)}
+                    </p>
                 </div>
             </div>
         </Link>
