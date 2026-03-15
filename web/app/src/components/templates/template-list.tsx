@@ -3,21 +3,17 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { FileText, GitBranch, LayoutTemplate, Search, Sparkles } from 'lucide-react'
+import { LayoutTemplate, Search, Sparkles } from 'lucide-react'
 import { api, type Template } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import { ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
 
 interface TemplateListProps {
     kind: 'document' | 'diagram'
     basePath: string
-}
-
-const ENGINE_ACCENT: Record<string, string> = {
-    markdown: 'bg-blue-500',
-    mermaid: 'bg-purple-500',
 }
 
 const STATUS_DOT: Record<string, string> = {
@@ -51,11 +47,11 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
     if (templatesQuery.isLoading) {
         return (
-            <div className="space-y-3">
-                <Skeleton className="h-8 w-64" />
-                <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+            <div className="space-y-4">
+                <Skeleton className="h-9 w-full max-w-sm rounded-full" />
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {Array.from({ length: 6 }).map((_, i) => (
-                        <Skeleton key={i} className="h-44 rounded-lg" />
+                        <Skeleton key={i} className="h-[280px] rounded-xl" />
                     ))}
                 </div>
             </div>
@@ -64,20 +60,20 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
     if (templatesQuery.error) {
         return (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-6 text-sm font-medium text-destructive">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
                 {t('templates.loadError')}
             </div>
         )
     }
 
     return (
-        <div className="space-y-3">
-            {/* Compact search bar */}
+        <div className="space-y-4">
+            {/* Search */}
             <div className="relative max-w-sm">
-                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
                 <input
                     type="text"
-                    className="h-8 w-full rounded-md border border-input bg-background pl-8 pr-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/30 transition-colors"
                     placeholder={t('templates.searchPlaceholder')}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
@@ -87,13 +83,13 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
             {filteredTemplates.length === 0 ? (
                 <Card className="border-dashed">
                     <CardContent className="py-14 text-center">
-                        <LayoutTemplate className="mx-auto h-10 w-10 text-muted-foreground" />
+                        <LayoutTemplate className="mx-auto h-10 w-10 text-muted-foreground/40" />
                         <h2 className="mt-3 text-lg font-semibold text-foreground">{t('templates.emptyTitle')}</h2>
                         <p className="mt-1 text-sm text-muted-foreground">{t('templates.emptyDescription')}</p>
                     </CardContent>
                 </Card>
             ) : (
-                <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {filteredTemplates.map((template) => (
                         <TemplateCard key={template.id} template={template} locale={locale} basePath={basePath} />
                     ))}
@@ -104,41 +100,61 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 }
 
 function TemplateCard({ template, locale, basePath }: { template: Template; locale: 'en' | 'zh'; basePath: string }) {
-    const EngineIcon = template.engine === 'mermaid' ? GitBranch : FileText
-    const accentColor = ENGINE_ACCENT[template.engine] || ENGINE_ACCENT.markdown
+    const engineKey = template.engine as GraphEngine
+    const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
     const statusDot = STATUS_DOT[template.status] || STATUS_DOT.draft
+    const isDiagram = template.kind === 'diagram'
 
     return (
         <Link href={`${basePath}/${template.id}`} className="group block">
-            <div className="relative h-full overflow-hidden rounded-lg border border-border bg-card transition-all duration-150 group-hover:-translate-y-px group-hover:shadow-md">
-                {/* Colored accent strip */}
-                <div className={`h-1 w-full ${accentColor}`} />
-
-                <div className="flex flex-col gap-2.5 p-4">
-                    {/* Header: icon + name + badges */}
-                    <div className="flex items-start gap-2.5">
-                        <EngineIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                                <p className="truncate text-sm font-semibold text-foreground">{template.name}</p>
-                                {template.visibility === 'system' && (
-                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
-                                        <Sparkles className="h-2.5 w-2.5" />
-                                        built-in
-                                    </span>
-                                )}
-                            </div>
+            <div className="relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 group-hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] group-hover:-translate-y-1 group-hover:border-border/90">
+                {/* Preview area — gradient header with engine badge */}
+                {isDiagram ? (
+                    <div className={`relative flex h-[100px] items-center justify-center bg-gradient-to-br ${meta.gradient} overflow-hidden`}>
+                        {/* Decorative pattern */}
+                        <div className="absolute inset-0 opacity-10">
+                            <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+                                <defs>
+                                    <pattern id={`grid-${template.id}`} width="20" height="20" patternUnits="userSpaceOnUse">
+                                        <circle cx="1" cy="1" r="1" fill="white" />
+                                    </pattern>
+                                </defs>
+                                <rect width="100%" height="100%" fill={`url(#grid-${template.id})`} />
+                            </svg>
+                        </div>
+                        <span className="relative text-3xl font-black text-white/90 drop-shadow-sm">{meta.label}</span>
+                        {/* Engine badge */}
+                        <div className="absolute top-2 right-2">
+                            <span className="inline-flex items-center rounded-full bg-white/20 backdrop-blur-sm px-2 py-0.5 text-[10px] font-semibold text-white">
+                                {template.kind}
+                            </span>
                         </div>
                     </div>
+                ) : (
+                    <div className={`h-1.5 w-full bg-gradient-to-r ${meta.gradient}`} />
+                )}
 
-                    {/* Summary */}
-                    <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                {/* Content */}
+                <div className="flex flex-1 flex-col p-4">
+                    <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
+                            {template.name}
+                        </p>
+                        {template.visibility === 'system' && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                                <Sparkles className="h-2.5 w-2.5" />
+                                built-in
+                            </span>
+                        )}
+                    </div>
+
+                    <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-muted-foreground">
                         {template.summary || template.slug}
                     </p>
 
                     {/* Tags + status */}
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                        {template.tags.slice(0, 4).map((tag) => (
+                    <div className="mt-3 flex items-center gap-1.5 flex-wrap pt-2 border-t border-border/30">
+                        {template.tags.slice(0, 3).map((tag) => (
                             <span
                                 key={tag}
                                 className="inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
@@ -146,8 +162,8 @@ function TemplateCard({ template, locale, basePath }: { template: Template; loca
                                 {tag}
                             </span>
                         ))}
-                        {template.tags.length > 4 && (
-                            <span className="text-[10px] text-muted-foreground">+{template.tags.length - 4}</span>
+                        {template.tags.length > 3 && (
+                            <span className="text-[10px] text-muted-foreground">+{template.tags.length - 3}</span>
                         )}
                         <span className="ml-auto flex items-center gap-1">
                             <span className={`inline-block h-1.5 w-1.5 rounded-full ${statusDot}`} />
@@ -155,9 +171,8 @@ function TemplateCard({ template, locale, basePath }: { template: Template; loca
                         </span>
                     </div>
 
-                    {/* Footer */}
-                    <p className="text-[11px] text-muted-foreground/70">
-                        v{template.latest_version_no} &middot; Updated {formatDate(template.updated_at, locale)}
+                    <p className="mt-2 text-[11px] text-muted-foreground/50">
+                        v{template.latest_version_no} &middot; {formatDate(template.updated_at, locale)}
                     </p>
                 </div>
             </div>

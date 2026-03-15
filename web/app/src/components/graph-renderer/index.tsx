@@ -1,0 +1,183 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+export type GraphEngine = 'mermaid' | 'graphviz' | 'd2' | 'plantuml'
+
+interface GraphRendererProps {
+    engine: GraphEngine
+    source: string
+    className?: string
+}
+
+/**
+ * Unified graph renderer component.
+ * - mermaid: client-side rendering via mermaid.js
+ * - graphviz: client-side WASM rendering via @viz-js/viz
+ * - d2: server-side rendering via d2-renderer container
+ * - plantuml: server-side rendering via plantuml-server container
+ */
+export function GraphRenderer({ engine, source, className = '' }: GraphRendererProps) {
+    const [svg, setSvg] = useState<string>('')
+    const [error, setError] = useState<string>('')
+    const [loading, setLoading] = useState(false)
+    const containerRef = useRef<HTMLDivElement>(null)
+    const renderIdRef = useRef(0)
+
+    const render = useCallback(async (src: string, eng: GraphEngine) => {
+        if (!src.trim()) {
+            setSvg('')
+            setError('')
+            return
+        }
+
+        const renderId = ++renderIdRef.current
+        setLoading(true)
+        setError('')
+
+        try {
+            let result = ''
+            switch (eng) {
+                case 'mermaid':
+                    result = await renderMermaid(src, renderId)
+                    break
+                case 'graphviz':
+                    result = await renderGraphviz(src)
+                    break
+                case 'd2':
+                    result = await renderD2(src)
+                    break
+                case 'plantuml':
+                    result = await renderPlantUML(src)
+                    break
+            }
+            if (renderId === renderIdRef.current) {
+                setSvg(result)
+                setError('')
+            }
+        } catch (err) {
+            if (renderId === renderIdRef.current) {
+                setError(err instanceof Error ? err.message : String(err))
+                setSvg('')
+            }
+        } finally {
+            if (renderId === renderIdRef.current) {
+                setLoading(false)
+            }
+        }
+    }, [])
+
+    useEffect(() => {
+        const timer = setTimeout(() => render(source, engine), 300)
+        return () => clearTimeout(timer)
+    }, [source, engine, render])
+
+    return (
+        <div
+            ref={containerRef}
+            className={`relative overflow-auto rounded-lg border border-border/50 bg-white ${className}`}
+        >
+            {loading && (
+                <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/80">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-muted border-t-primary" />
+                </div>
+            )}
+            {error && (
+                <div className="p-4 text-xs text-destructive font-mono whitespace-pre-wrap">
+                    {error}
+                </div>
+            )}
+            {svg && !error && (
+                <div
+                    className="flex items-center justify-center p-4 [&>svg]:max-w-full [&>svg]:h-auto"
+                    dangerouslySetInnerHTML={{ __html: svg }}
+                />
+            )}
+            {!svg && !error && !loading && (
+                <div className="flex items-center justify-center p-8 text-sm text-muted-foreground/40">
+                    No preview
+                </div>
+            )}
+        </div>
+    )
+}
+
+// ─── Mermaid (client-side) ───
+
+let mermaidReady: Promise<typeof import('mermaid')> | null = null
+
+function getMermaid() {
+    if (!mermaidReady) {
+        mermaidReady = import('mermaid').then((mod) => {
+            mod.default.initialize({
+                startOnLoad: false,
+                theme: 'neutral',
+                securityLevel: 'loose',
+                fontFamily: 'Inter, system-ui, sans-serif',
+            })
+            return mod
+        })
+    }
+    return mermaidReady
+}
+
+async function renderMermaid(source: string, id: number): Promise<string> {
+    const mermaid = await getMermaid()
+    const { svg } = await mermaid.default.render(`mermaid-${id}`, source)
+    return svg
+}
+
+// ─── Graphviz (client-side WASM) ───
+
+let vizReady: Promise<import('@viz-js/viz').Viz> | null = null
+
+function getViz() {
+    if (!vizReady) {
+        vizReady = import('@viz-js/viz').then((mod) => mod.instance())
+    }
+    return vizReady
+}
+
+async function renderGraphviz(source: string): Promise<string> {
+    const viz = await getViz()
+    return viz.renderString(source, { format: 'svg', engine: 'dot' })
+}
+
+// ─── D2 (server-side) ───
+
+async function renderD2(source: string): Promise<string> {
+    const res = await fetch('/api/v1/render/d2', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: source,
+    })
+    if (!res.ok) {
+        const text = await res.text()
+        throw new Error(`D2 render failed: ${text}`)
+    }
+    return res.text()
+}
+
+// ─── PlantUML (server-side) ───
+
+async function renderPlantUML(source: string): Promise<string> {
+    const res = await fetch('/api/v1/render/plantuml', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: source,
+    })
+    if (!res.ok) {
+        const text = await res.text()
+        throw new Error(`PlantUML render failed: ${text}`)
+    }
+    return res.text()
+}
+
+// ─── Engine metadata ───
+
+export const ENGINE_META: Record<GraphEngine, { label: string; color: string; gradient: string }> = {
+    mermaid:  { label: 'Mermaid',  color: 'bg-purple-500', gradient: 'from-purple-500 via-pink-500 to-red-400' },
+    graphviz: { label: 'Graphviz', color: 'bg-emerald-500', gradient: 'from-emerald-400 via-teal-500 to-cyan-500' },
+    d2:       { label: 'D2',       color: 'bg-sky-500',    gradient: 'from-sky-400 via-blue-500 to-indigo-500' },
+    plantuml: { label: 'PlantUML', color: 'bg-amber-500',  gradient: 'from-amber-400 via-orange-500 to-red-500' },
+}

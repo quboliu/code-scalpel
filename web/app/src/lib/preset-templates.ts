@@ -8,7 +8,7 @@ export interface PresetTemplate {
     name: string
     slug: string
     kind: 'document' | 'diagram'
-    engine: 'markdown' | 'mermaid'
+    engine: string
     summary: string
     tags: string[]
     systemPrompt: string
@@ -240,4 +240,170 @@ export const PRESET_DIAGRAM_TEMPLATES: PresetTemplate[] = [
     },
 ]
 
-export const ALL_PRESET_TEMPLATES = [...PRESET_DOC_TEMPLATES, ...PRESET_DIAGRAM_TEMPLATES]
+export const PRESET_GRAPHVIZ_TEMPLATES: PresetTemplate[] = [
+    {
+        name: 'System Architecture',
+        slug: 'system-architecture-dot',
+        kind: 'diagram',
+        engine: 'graphviz',
+        summary: 'Classic directed graph showing system architecture with Graphviz DOT syntax.',
+        tags: ['architecture', 'graphviz', 'directed-graph'],
+        systemPrompt: 'You are a software architect. Generate valid Graphviz DOT syntax.',
+        instructionPrompt: 'Generate a Graphviz DOT directed graph showing the system architecture.',
+        templateBody: `digraph Architecture {
+    rankdir=TB
+    node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11]
+    edge [fontname="Helvetica", fontsize=9]
+
+    subgraph cluster_frontend {
+        label="Frontend"
+        style="dashed,rounded"
+        color="#6366f1"
+        fontcolor="#6366f1"
+        WebApp [label="Web App", fillcolor="#ede9fe"]
+        MobileApp [label="Mobile App", fillcolor="#ede9fe"]
+    }
+
+    subgraph cluster_backend {
+        label="Backend Services"
+        style="dashed,rounded"
+        color="#059669"
+        fontcolor="#059669"
+        API [label="API Gateway", fillcolor="#d1fae5"]
+        Auth [label="Auth Service", fillcolor="#d1fae5"]
+        Core [label="Core Service", fillcolor="#d1fae5"]
+    }
+
+    subgraph cluster_data {
+        label="Data Layer"
+        style="dashed,rounded"
+        color="#d97706"
+        fontcolor="#d97706"
+        DB [label="PostgreSQL", fillcolor="#fef3c7", shape=cylinder]
+        Cache [label="Redis", fillcolor="#fef3c7", shape=cylinder]
+        Queue [label="Message Queue", fillcolor="#fef3c7", shape=cylinder]
+    }
+
+    WebApp -> API [label="HTTPS"]
+    MobileApp -> API [label="HTTPS"]
+    API -> Auth [label="verify"]
+    API -> Core [label="process"]
+    Core -> DB [label="read/write"]
+    Core -> Cache [label="cache"]
+    Core -> Queue [label="async"]
+}`,
+    },
+]
+
+export const PRESET_D2_TEMPLATES: PresetTemplate[] = [
+    {
+        name: 'Microservices Topology',
+        slug: 'microservices-topology-d2',
+        kind: 'diagram',
+        engine: 'd2',
+        summary: 'Microservices topology diagram using D2 declarative syntax.',
+        tags: ['microservices', 'd2', 'topology'],
+        systemPrompt: 'You are a cloud architect. Generate valid D2 diagram syntax.',
+        instructionPrompt: 'Generate a D2 diagram showing the microservices topology.',
+        templateBody: `direction: right
+
+users: Users {
+  shape: person
+}
+
+lb: Load Balancer {
+  shape: cloud
+}
+
+api: API Gateway {
+  style.fill: "#dbeafe"
+}
+
+auth: Auth Service {
+  style.fill: "#dcfce7"
+}
+
+orders: Order Service {
+  style.fill: "#fef3c7"
+}
+
+payments: Payment Service {
+  style.fill: "#fce7f3"
+}
+
+db: PostgreSQL {
+  shape: cylinder
+  style.fill: "#e0e7ff"
+}
+
+cache: Redis {
+  shape: cylinder
+  style.fill: "#fee2e2"
+}
+
+users -> lb -> api
+api -> auth: authenticate
+api -> orders: process
+api -> payments: charge
+orders -> db: persist
+payments -> db: persist
+auth -> cache: session`,
+    },
+]
+
+export const PRESET_PLANTUML_TEMPLATES: PresetTemplate[] = [
+    {
+        name: 'API Sequence Flow',
+        slug: 'api-sequence-flow-plantuml',
+        kind: 'diagram',
+        engine: 'plantuml',
+        summary: 'API request sequence diagram using PlantUML syntax.',
+        tags: ['sequence', 'plantuml', 'api'],
+        systemPrompt: 'You are a software architect. Generate valid PlantUML syntax.',
+        instructionPrompt: 'Generate a PlantUML sequence diagram showing the API request flow.',
+        templateBody: `@startuml
+skinparam backgroundColor #FFFFFF
+skinparam sequenceArrowThickness 1
+skinparam roundcorner 8
+skinparam sequenceParticipant underline
+skinparam handwritten false
+
+actor Client #AliceBlue
+participant "API Gateway" as API #LightCyan
+participant "Auth Service" as Auth #LightGreen
+participant "Business Logic" as BL #LightYellow
+database "Database" as DB #MistyRose
+
+Client -> API: POST /api/v1/resource
+activate API
+
+API -> Auth: Validate JWT Token
+activate Auth
+Auth --> API: Token Valid
+deactivate Auth
+
+API -> BL: Process Request
+activate BL
+
+BL -> DB: INSERT INTO resources
+activate DB
+DB --> BL: OK (id=42)
+deactivate DB
+
+BL --> API: Resource Created
+deactivate BL
+
+API --> Client: 201 Created
+deactivate API
+@enduml`,
+    },
+]
+
+export const PRESET_DIAGRAM_ALL = [
+    ...PRESET_DIAGRAM_TEMPLATES,
+    ...PRESET_GRAPHVIZ_TEMPLATES,
+    ...PRESET_D2_TEMPLATES,
+    ...PRESET_PLANTUML_TEMPLATES,
+]
+
+export const ALL_PRESET_TEMPLATES = [...PRESET_DOC_TEMPLATES, ...PRESET_DIAGRAM_ALL]

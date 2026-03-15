@@ -360,7 +360,7 @@ export interface TemplateVersionSummary {
 export interface Template {
     id: string;
     kind: 'document' | 'diagram';
-    engine: 'markdown' | 'mermaid';
+    engine: string;
     category?: TemplateCategorySummary;
     owner_id?: string;
     name: string;
@@ -397,7 +397,7 @@ export interface GenerationTemplateSummary {
     name: string;
     slug: string;
     kind: 'document' | 'diagram';
-    engine: 'markdown' | 'mermaid';
+    engine: string;
     version_id: string;
     version_no: number;
     version_title?: string;
@@ -939,7 +939,7 @@ export const api = {
 
         list: (params?: {
             kind?: 'document' | 'diagram';
-            engine?: 'markdown' | 'mermaid';
+            engine?: string;
             category_id?: string;
             status?: 'draft' | 'active' | 'archived';
             page?: number;
@@ -962,7 +962,7 @@ export const api = {
 
         create: (data: {
             kind: 'document' | 'diagram';
-            engine: 'markdown' | 'mermaid';
+            engine: string;
             category_id?: string;
             name: string;
             slug: string;
