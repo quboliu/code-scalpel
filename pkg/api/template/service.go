@@ -312,6 +312,31 @@ func (s *Service) GetVersion(templateID, versionID, userID uuid.UUID) (*models.T
 	return &version, nil
 }
 
+// GetEngineCounts returns the number of visible templates per engine for the
+// given user. An optional kind filter restricts the count to a specific kind.
+func (s *Service) GetEngineCounts(userID uuid.UUID, kind string) (map[string]int64, error) {
+	type row struct {
+		Engine string
+		Count  int64
+	}
+
+	var rows []row
+	q := s.visibleTemplatesQuery(userID)
+	if kind != "" {
+		q = q.Where("kind = ?", kind)
+	}
+
+	if err := q.Select("engine, COUNT(*) AS count").Group("engine").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	counts := make(map[string]int64, len(rows))
+	for _, r := range rows {
+		counts[r.Engine] = r.Count
+	}
+	return counts, nil
+}
+
 func (s *Service) slugExists(slug string) (bool, error) {
 	var count int64
 	if err := s.db.Model(&models.Template{}).Where("slug = ?", strings.TrimSpace(slug)).Count(&count).Error; err != nil {

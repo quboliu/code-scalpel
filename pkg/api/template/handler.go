@@ -95,11 +95,19 @@ func (h *Handler) ListTemplates(c *gin.Context) {
 		responses[i] = ToTemplateResponse(&tpl, defVer, latestVer)
 	}
 
+	// Include per-engine counts on page 1 so the UI can render all filter tabs
+	// immediately without waiting for all pages to load via infinite scroll.
+	var engineCounts map[string]int64
+	if page == 1 {
+		engineCounts, _ = h.service.GetEngineCounts(userID, filter.Kind)
+	}
+
 	c.JSON(http.StatusOK, TemplateListResponse{
-		Templates: responses,
-		Total:     total,
-		Page:      page,
-		PageSize:  pageSize,
+		Templates:    responses,
+		Total:        total,
+		Page:         page,
+		PageSize:     pageSize,
+		EngineCounts: engineCounts,
 	})
 }
 

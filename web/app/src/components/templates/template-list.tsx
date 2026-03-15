@@ -31,6 +31,7 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     const [engineFilter, setEngineFilter] = useState<GraphEngine | null>(null)
     const sentinelRef = useRef<HTMLDivElement>(null)
     const containerRef = useRef<HTMLDivElement>(null)
+    const scrollRestored = useRef(false)
 
     // ── Infinite query ──
     const {
@@ -71,14 +72,23 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
     const totalCount = data?.pages[0]?.total || 0
 
-    // Engine counts (from loaded data)
+    // Engine counts: prefer server-side totals from page-1 response (engine_counts),
+    // fall back to counting loaded templates when server data is unavailable.
     const engineCounts = useMemo(() => {
+        const serverCounts = data?.pages[0]?.engine_counts
+        if (serverCounts) {
+            const counts: Record<string, number> = { all: allTemplates.length }
+            for (const eng of ALL_ENGINES) {
+                counts[eng] = serverCounts[eng] ?? 0
+            }
+            return counts
+        }
         const counts: Record<string, number> = { all: allTemplates.length }
         for (const eng of ALL_ENGINES) {
             counts[eng] = allTemplates.filter((t) => t.engine === eng).length
         }
         return counts
-    }, [allTemplates])
+    }, [data, allTemplates])
 
     // ── Infinite scroll: IntersectionObserver ──
     useEffect(() => {
@@ -99,16 +109,21 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
     // ── Scroll position restoration ──
+    // Restore once after data first loads (not on mount, which happens before
+    // useInfiniteQuery returns and the page has its full content height).
     useEffect(() => {
+        if (scrollRestored.current) return
+        if (allTemplates.length === 0) return
+
         const saved = sessionStorage.getItem(SCROLL_KEY)
-        if (saved) {
-            const y = parseInt(saved, 10)
-            // Delay to let content render
-            requestAnimationFrame(() => {
-                window.scrollTo(0, y)
-            })
-        }
-    }, [])
+        scrollRestored.current = true
+        if (!saved) return
+
+        sessionStorage.removeItem(SCROLL_KEY)
+        const y = parseInt(saved, 10)
+        // Small delay lets React flush the DOM before we scroll.
+        setTimeout(() => { window.scrollTo(0, y) }, 80)
+    }, [allTemplates])
 
     // Save scroll position on link click
     const saveScroll = useCallback(() => {
