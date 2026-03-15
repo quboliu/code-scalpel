@@ -59,8 +59,11 @@ func (h *Handler) ListTemplates(c *gin.Context) {
 	if page < 1 {
 		page = 1
 	}
-	if pageSize < 1 || pageSize > 500 {
-		pageSize = 50
+	if pageSize < 1 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
 	}
 
 	filter := ListTemplatesFilter{

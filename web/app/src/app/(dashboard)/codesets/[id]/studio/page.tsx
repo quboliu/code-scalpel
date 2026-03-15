@@ -38,7 +38,7 @@ export default function StudioPage() {
 
     const templatesQuery = useQuery({
         queryKey: ['templates'],
-        queryFn: () => api.templates.list({ page: 1, page_size: 500 }),
+        queryFn: () => api.templates.list({ kind: 'diagram', page: 1, page_size: 100 }),
     })
     const allDiagramTemplates = useMemo(() =>
         (templatesQuery.data?.templates || []).filter((t) => t.kind === 'diagram'),
