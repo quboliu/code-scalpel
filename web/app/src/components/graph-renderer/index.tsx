@@ -183,9 +183,20 @@ async function renderPlantUML(source: string): Promise<string> {
 
 // ─── Engine metadata ───
 
-export const ENGINE_META: Record<GraphEngine, { label: string; color: string; gradient: string }> = {
-    mermaid:  { label: 'Mermaid',  color: 'bg-purple-500', gradient: 'from-purple-500 via-pink-500 to-red-400' },
-    graphviz: { label: 'Graphviz', color: 'bg-emerald-500', gradient: 'from-emerald-400 via-teal-500 to-cyan-500' },
-    d2:       { label: 'D2',       color: 'bg-sky-500',    gradient: 'from-sky-400 via-blue-500 to-indigo-500' },
-    plantuml: { label: 'PlantUML', color: 'bg-amber-500',  gradient: 'from-amber-400 via-orange-500 to-red-500' },
+export interface EngineMeta {
+    label: string
+    color: string
+    gradient: string
+    icon: string
+    pillBg: string
+    pillText: string
 }
+
+export const ENGINE_META: Record<GraphEngine, EngineMeta> = {
+    mermaid:  { label: 'Mermaid',  color: 'bg-purple-500', gradient: 'from-purple-500 via-pink-500 to-red-400',     icon: '🧜', pillBg: 'bg-purple-50 border-purple-200', pillText: 'text-purple-700' },
+    graphviz: { label: 'Graphviz', color: 'bg-emerald-500', gradient: 'from-emerald-400 via-teal-500 to-cyan-500', icon: '🔵', pillBg: 'bg-emerald-50 border-emerald-200', pillText: 'text-emerald-700' },
+    d2:       { label: 'D2',       color: 'bg-sky-500',    gradient: 'from-sky-400 via-blue-500 to-indigo-500',    icon: '🔷', pillBg: 'bg-sky-50 border-sky-200', pillText: 'text-sky-700' },
+    plantuml: { label: 'PlantUML', color: 'bg-amber-500',  gradient: 'from-amber-400 via-orange-500 to-red-500',   icon: '🌱', pillBg: 'bg-amber-50 border-amber-200', pillText: 'text-amber-700' },
+}
+
+export const ALL_ENGINES: GraphEngine[] = ['mermaid', 'graphviz', 'd2', 'plantuml']
