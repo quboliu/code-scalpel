@@ -3,6 +3,9 @@ package api
 
 import (
 	"context"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -148,6 +151,9 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)
+
+	// Diagram renderer proxies
+	rg.POST("/render/plantuml", authMiddleware, r.proxyPlantUML)
 }
 
 // StartBackgroundTasks starts long-running API side background tasks.
@@ -208,3 +214,32 @@ func (r *Router) readinessCheck(c *gin.Context) {
 		"neo4j":    "connected",
 	})
 }
+
+// proxyPlantUML proxies diagram rendering requests to the PlantUML server.
+// Accepts POST with raw PlantUML text, returns SVG.
+func (r *Router) proxyPlantUML(c *gin.Context) {
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "failed to read body")
+		return
+	}
+
+	encoded := plantUMLEncode(string(body))
+	plantumlURL := fmt.Sprintf("http://plantuml-server:8080/svg/~h%s", encoded)
+
+	resp, err := http.Get(plantumlURL)
+	if err != nil {
+		c.String(http.StatusBadGateway, "PlantUML server unreachable: %v", err)
+		return
+	}
+	defer resp.Body.Close()
+
+	svg, _ := io.ReadAll(resp.Body)
+	c.Data(resp.StatusCode, "image/svg+xml", svg)
+}
+
+// plantUMLEncode encodes PlantUML source as hex for the ~h URL format.
+func plantUMLEncode(source string) string {
+	return hex.EncodeToString([]byte(source))
+}
+

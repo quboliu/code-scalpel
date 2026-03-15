@@ -13,9 +13,9 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Separator } from '@/components/ui/separator'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
 
 const initialVersionForm = {
     title: '',
@@ -43,6 +43,9 @@ export default function TemplateDetailPage() {
     const [metadataError, setMetadataError] = useState('')
     const [versionError, setVersionError] = useState('')
 
+    // Live preview source: use version form's template_body, fallback to latest version
+    const [previewSource, setPreviewSource] = useState('')
+
     const templateQuery = useQuery({
         queryKey: ['template', templateId],
         queryFn: () => api.templates.get(templateId),
@@ -54,9 +57,7 @@ export default function TemplateDetailPage() {
     })
 
     useEffect(() => {
-        if (!templateQuery.data) {
-            return
-        }
+        if (!templateQuery.data) return
         setMetadataForm({
             summary: templateQuery.data.summary || '',
             tags: templateQuery.data.tags.join(', '),
@@ -65,14 +66,28 @@ export default function TemplateDetailPage() {
         })
     }, [templateQuery.data])
 
+    // Set preview from latest version body when versions load
+    useEffect(() => {
+        if (!versionsQuery.data?.versions?.length) return
+        if (previewSource) return // don't overwrite if user is editing
+        const latest = versionsQuery.data.versions[0]
+        if (latest?.template_body) {
+            setPreviewSource(latest.template_body)
+        }
+    }, [versionsQuery.data]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Update preview when editing template_body
+    useEffect(() => {
+        if (versionForm.template_body) {
+            setPreviewSource(versionForm.template_body)
+        }
+    }, [versionForm.template_body])
+
     const updateMutation = useMutation({
         mutationFn: () =>
             api.templates.update(templateId, {
                 summary: metadataForm.summary.trim(),
-                tags: metadataForm.tags
-                    .split(',')
-                    .map((item) => item.trim())
-                    .filter(Boolean),
+                tags: metadataForm.tags.split(',').map((s) => s.trim()).filter(Boolean),
                 status: metadataForm.status,
                 visibility: metadataForm.visibility,
             }),
@@ -81,8 +96,8 @@ export default function TemplateDetailPage() {
             queryClient.invalidateQueries({ queryKey: ['templates'] })
             setMetadataError('')
         },
-        onError: (error) => {
-            setMetadataError(error instanceof Error ? error.message : t('templateDetail.updateError'))
+        onError: (err) => {
+            setMetadataError(err instanceof Error ? err.message : t('templateDetail.updateError'))
         },
     })
 
@@ -105,27 +120,25 @@ export default function TemplateDetailPage() {
             setVersionError('')
             setVersionForm(initialVersionForm)
         },
-        onError: (error) => {
-            setVersionError(error instanceof Error ? error.message : t('templateDetail.versionError'))
+        onError: (err) => {
+            setVersionError(err instanceof Error ? err.message : t('templateDetail.versionError'))
         },
     })
 
     const latestVersionLabel = useMemo(() => {
-        const latestVersion = templateQuery.data?.latest_version
-        if (!latestVersion) {
-            return t('templateDetail.noVersions')
-        }
-        return `v${latestVersion.version_no} · ${formatDate(latestVersion.created_at, locale)}`
+        const v = templateQuery.data?.latest_version
+        if (!v) return t('templateDetail.noVersions')
+        return `v${v.version_no} · ${formatDate(v.created_at, locale)}`
     }, [locale, t, templateQuery.data?.latest_version])
 
-    const handleUpdateMetadata = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault()
+    const handleUpdateMetadata = (e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault()
         setMetadataError('')
         updateMutation.mutate()
     }
 
-    const handleCreateVersion = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault()
+    const handleCreateVersion = (e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault()
         setVersionError('')
         try {
             JSON.parse(versionForm.content_schema)
@@ -143,11 +156,9 @@ export default function TemplateDetailPage() {
             <div className="space-y-4 p-6">
                 <Skeleton className="h-4 w-32" />
                 <Skeleton className="h-8 w-64" />
-                <Skeleton className="h-4 w-96" />
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    {Array.from({ length: 4 }).map((_, i) => (
-                        <Skeleton key={i} className="h-20" />
-                    ))}
+                <div className="grid gap-4 lg:grid-cols-2">
+                    <Skeleton className="h-[400px]" />
+                    <Skeleton className="h-[400px]" />
                 </div>
             </div>
         )
@@ -155,7 +166,7 @@ export default function TemplateDetailPage() {
 
     if (!templateQuery.data) {
         return (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-6 text-sm font-medium text-destructive">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm font-medium text-destructive">
                 {t('templateDetail.notFound')}
             </div>
         )
@@ -163,27 +174,28 @@ export default function TemplateDetailPage() {
 
     const template = templateQuery.data
     const versions = versionsQuery.data?.versions || []
+    const engineKey = template.engine as GraphEngine
+    const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
 
     return (
         <div className="space-y-6 p-6">
-            <div>
-                <Link
-                    href="/graph-templates"
-                    className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-                >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    {t('templateDetail.backToTemplates')}
-                </Link>
-            </div>
+            {/* Back link */}
+            <Link
+                href="/graph-templates"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+            >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                {t('templateDetail.backToTemplates')}
+            </Link>
 
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            {/* Title + badges */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">{template.name}</h1>
+                    <h1 className="text-2xl font-bold tracking-tight text-foreground">{template.name}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">{template.summary || template.slug}</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                    <Badge variant="secondary">{template.kind}</Badge>
-                    <Badge variant="secondary">{template.engine}</Badge>
+                    <Badge className={`text-white ${meta.color}`}>{meta.label}</Badge>
                     <Badge variant="outline">{template.visibility}</Badge>
                     <Badge variant={template.status === 'active' ? 'success' : template.status === 'archived' ? 'warning' : 'outline'}>
                         {template.status}
@@ -191,23 +203,41 @@ export default function TemplateDetailPage() {
                 </div>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                {[
-                    { label: t('templateDetail.stats.latestVersion'), value: template.latest_version_no },
-                    { label: t('templateDetail.stats.totalVersions'), value: versions.length },
-                    { label: t('templateDetail.stats.defaultVersion'), value: template.default_version?.version_no || 0 },
-                    { label: t('templateDetail.stats.updated'), value: latestVersionLabel },
-                ].map((item) => (
-                    <Card key={item.label}>
-                        <CardContent className="p-4">
-                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.label}</p>
-                            <p className="mt-2 text-xl font-bold text-foreground">{item.value}</p>
-                        </CardContent>
-                    </Card>
-                ))}
+            {/* ★★★ 核心区域：左右分栏 — 源码 | 渲染预览 ★★★ */}
+            <div className="grid gap-4 lg:grid-cols-2" style={{ minHeight: 480 }}>
+                {/* 左：源码编辑器 */}
+                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
+                    <div className="flex items-center justify-between border-b border-border/40 bg-muted/30 px-4 py-2">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Source</span>
+                        <span className="text-[11px] text-muted-foreground">{meta.label}</span>
+                    </div>
+                    <textarea
+                        className="flex-1 resize-none bg-[#1e1e2e] p-4 font-mono text-[13px] leading-6 text-[#cdd6f4] outline-none placeholder:text-[#6c7086]"
+                        value={previewSource}
+                        onChange={(e) => {
+                            setPreviewSource(e.target.value)
+                            setVersionForm((c) => ({ ...c, template_body: e.target.value }))
+                        }}
+                        placeholder={`Enter ${meta.label} source code...`}
+                        spellCheck={false}
+                    />
+                </div>
+
+                {/* 右：渲染预览 */}
+                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
+                    <div className="flex items-center border-b border-border/40 bg-muted/30 px-4 py-2">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Preview</span>
+                    </div>
+                    <GraphRenderer
+                        engine={engineKey}
+                        source={previewSource}
+                        className="flex-1 border-0 rounded-none min-h-[400px]"
+                    />
+                </div>
             </div>
 
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+            {/* Metadata + Version form (collapsible) */}
+            <div className="grid gap-6 xl:grid-cols-2">
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('templateDetail.metadataTitle')}</CardTitle>
@@ -217,61 +247,37 @@ export default function TemplateDetailPage() {
                         <form className="space-y-4" onSubmit={handleUpdateMetadata}>
                             <Textarea
                                 label={t('templates.fields.summary')}
-                                className="min-h-[140px]"
+                                className="min-h-[100px]"
                                 value={metadataForm.summary}
-                                onChange={(event) => setMetadataForm((current) => ({ ...current, summary: event.target.value }))}
+                                onChange={(e) => setMetadataForm((c) => ({ ...c, summary: e.target.value }))}
                             />
-
                             <Input
                                 label={t('templates.fields.tags')}
                                 value={metadataForm.tags}
-                                onChange={(event) => setMetadataForm((current) => ({ ...current, tags: event.target.value }))}
+                                onChange={(e) => setMetadataForm((c) => ({ ...c, tags: e.target.value }))}
                                 placeholder="module, architecture"
                             />
-
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <Select
                                     label={t('templates.fields.status')}
                                     value={metadataForm.status}
-                                    onChange={(event) =>
-                                        setMetadataForm((current) => ({
-                                            ...current,
-                                            status: event.target.value as 'draft' | 'active' | 'archived',
-                                        }))
-                                    }
+                                    onChange={(e) => setMetadataForm((c) => ({ ...c, status: e.target.value as any }))}
                                 >
                                     <option value="draft">{t('templates.status.draft')}</option>
                                     <option value="active">{t('templates.status.active')}</option>
                                     <option value="archived">{t('templates.status.archived')}</option>
                                 </Select>
-
                                 <Select
                                     label={t('templates.fields.visibility')}
                                     value={metadataForm.visibility}
-                                    onChange={(event) =>
-                                        setMetadataForm((current) => ({
-                                            ...current,
-                                            visibility: event.target.value as 'private' | 'public',
-                                        }))
-                                    }
+                                    onChange={(e) => setMetadataForm((c) => ({ ...c, visibility: e.target.value as any }))}
                                 >
                                     <option value="private">{t('templates.visibility.private')}</option>
                                     <option value="public">{t('templates.visibility.public')}</option>
                                 </Select>
                             </div>
-
-                            {metadataError ? <p className="text-sm font-medium text-destructive">{metadataError}</p> : null}
-
-                            <div className="flex flex-wrap gap-3">
-                                <Button type="submit" isLoading={updateMutation.isPending}>
-                                    {t('templateDetail.saveMetadata')}
-                                </Button>
-                                <Link href="/graph-templates">
-                                    <Button type="button" variant="outline">
-                                        {t('templateDetail.backToTemplates')}
-                                    </Button>
-                                </Link>
-                            </div>
+                            {metadataError && <p className="text-sm font-medium text-destructive">{metadataError}</p>}
+                            <Button type="submit" isLoading={updateMutation.isPending}>{t('templateDetail.saveMetadata')}</Button>
                         </form>
                     </CardContent>
                 </Card>
@@ -286,60 +292,30 @@ export default function TemplateDetailPage() {
                             <Input
                                 label={t('templateDetail.fields.title')}
                                 value={versionForm.title}
-                                onChange={(event) => setVersionForm((current) => ({ ...current, title: event.target.value }))}
+                                onChange={(e) => setVersionForm((c) => ({ ...c, title: e.target.value }))}
                             />
-
                             <Textarea
                                 label={t('templateDetail.fields.systemPrompt')}
-                                className="min-h-[120px]"
+                                className="min-h-[80px]"
                                 value={versionForm.system_prompt}
-                                onChange={(event) => setVersionForm((current) => ({ ...current, system_prompt: event.target.value }))}
+                                onChange={(e) => setVersionForm((c) => ({ ...c, system_prompt: e.target.value }))}
                             />
-
                             <Textarea
                                 label={t('templateDetail.fields.instructionPrompt')}
-                                className="min-h-[120px]"
+                                className="min-h-[80px]"
                                 value={versionForm.instruction_prompt}
-                                onChange={(event) => setVersionForm((current) => ({ ...current, instruction_prompt: event.target.value }))}
+                                onChange={(e) => setVersionForm((c) => ({ ...c, instruction_prompt: e.target.value }))}
                             />
-
-                            <Textarea
-                                label={t('templateDetail.fields.templateBody')}
-                                className="min-h-[180px] font-mono text-[13px]"
-                                value={versionForm.template_body}
-                                onChange={(event) => setVersionForm((current) => ({ ...current, template_body: event.target.value }))}
-                                required
-                            />
-
                             <div className="grid gap-4">
-                                <JsonField
-                                    label={t('templateDetail.fields.contentSchema')}
-                                    value={versionForm.content_schema}
-                                    onChange={(value) => setVersionForm((current) => ({ ...current, content_schema: value }))}
-                                />
-                                <JsonField
-                                    label={t('templateDetail.fields.themeConfig')}
-                                    value={versionForm.theme_config}
-                                    onChange={(value) => setVersionForm((current) => ({ ...current, theme_config: value }))}
-                                />
-                                <JsonField
-                                    label={t('templateDetail.fields.validationRules')}
-                                    value={versionForm.validation_rules}
-                                    onChange={(value) => setVersionForm((current) => ({ ...current, validation_rules: value }))}
-                                />
+                                <JsonField label={t('templateDetail.fields.contentSchema')} value={versionForm.content_schema} onChange={(v) => setVersionForm((c) => ({ ...c, content_schema: v }))} />
+                                <JsonField label={t('templateDetail.fields.themeConfig')} value={versionForm.theme_config} onChange={(v) => setVersionForm((c) => ({ ...c, theme_config: v }))} />
+                                <JsonField label={t('templateDetail.fields.validationRules')} value={versionForm.validation_rules} onChange={(v) => setVersionForm((c) => ({ ...c, validation_rules: v }))} />
                             </div>
-
                             <label className="flex items-center gap-3 rounded-md border border-input bg-background px-4 py-3 text-sm font-medium text-foreground">
-                                <input
-                                    type="checkbox"
-                                    checked={versionForm.is_default}
-                                    onChange={(event) => setVersionForm((current) => ({ ...current, is_default: event.target.checked }))}
-                                />
+                                <input type="checkbox" checked={versionForm.is_default} onChange={(e) => setVersionForm((c) => ({ ...c, is_default: e.target.checked }))} />
                                 {t('templateDetail.fields.isDefault')}
                             </label>
-
-                            {versionError ? <p className="text-sm font-medium text-destructive">{versionError}</p> : null}
-
+                            {versionError && <p className="text-sm font-medium text-destructive">{versionError}</p>}
                             <Button type="submit" className="w-full" isLoading={createVersionMutation.isPending}>
                                 <Sparkles className="mr-1.5 h-4 w-4" />
                                 {t('templateDetail.createVersion')}
@@ -349,6 +325,7 @@ export default function TemplateDetailPage() {
                 </Card>
             </div>
 
+            {/* Version history */}
             <Card>
                 <CardHeader>
                     <CardTitle>{t('templateDetail.versionHistoryTitle')}</CardTitle>
@@ -372,34 +349,26 @@ export default function TemplateDetailPage() {
                                         </p>
                                     </div>
                                     <div className="flex flex-wrap gap-2">
-                                        {version.is_default ? (
+                                        {version.is_default && (
                                             <Badge variant="success" className="gap-1">
                                                 <CheckCircle2 className="h-3 w-3" />
                                                 {t('templateDetail.defaultVersion')}
                                             </Badge>
-                                        ) : null}
+                                        )}
                                         <Badge variant="outline" className="gap-1">
                                             <Clock3 className="h-3 w-3" />
                                             {version.created_by || t('common.unknown')}
                                         </Badge>
+                                        {/* Load into editor button */}
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="text-xs"
+                                            onClick={() => setPreviewSource(version.template_body)}
+                                        >
+                                            Preview
+                                        </Button>
                                     </div>
-                                </div>
-
-                                <div className="mt-4 grid gap-4 xl:grid-cols-2">
-                                    <details className="rounded-md border border-border bg-muted/30 p-4">
-                                        <summary className="cursor-pointer text-sm font-medium text-foreground">{t('templateDetail.fields.templateBody')}</summary>
-                                        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-md bg-foreground px-4 py-3 text-xs leading-6 text-background">
-                                            {version.template_body}
-                                        </pre>
-                                    </details>
-                                    <details className="rounded-md border border-border bg-muted/30 p-4">
-                                        <summary className="cursor-pointer text-sm font-medium text-foreground">{t('templateDetail.versionPayloads')}</summary>
-                                        <div className="mt-3 space-y-3">
-                                            <PayloadPreview label={t('templateDetail.fields.contentSchema')} value={version.content_schema} />
-                                            <PayloadPreview label={t('templateDetail.fields.themeConfig')} value={version.theme_config} />
-                                            <PayloadPreview label={t('templateDetail.fields.validationRules')} value={version.validation_rules} />
-                                        </div>
-                                    </details>
                                 </div>
                             </div>
                         ))
@@ -410,33 +379,13 @@ export default function TemplateDetailPage() {
     )
 }
 
-function JsonField({
-    label,
-    value,
-    onChange,
-}: {
-    label: string
-    value: string
-    onChange: (value: string) => void
-}) {
+function JsonField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
     return (
         <Textarea
             label={label}
-            className="min-h-[140px] font-mono text-[13px]"
+            className="min-h-[100px] font-mono text-[13px]"
             value={value}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(e) => onChange(e.target.value)}
         />
-    )
-}
-
-function PayloadPreview({ label, value }: { label: string; value: unknown }) {
-    return (
-        <div className="rounded-md border border-border bg-card p-3">
-            <p className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                <FileJson2 className="h-3.5 w-3.5" />
-                {label}
-            </p>
-            <pre className="overflow-x-auto whitespace-pre-wrap text-xs leading-6 text-foreground">{JSON.stringify(value, null, 2)}</pre>
-        </div>
     )
 }

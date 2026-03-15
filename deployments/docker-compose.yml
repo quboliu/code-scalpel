@@ -406,6 +406,19 @@ services:
       - codescalpel
     restart: unless-stopped
 
+  # ===== Diagram Renderers =====
+
+  plantuml-server:
+    image: plantuml/plantuml-server:jetty
+    container_name: codescalpel-plantuml
+    ports:
+      - "8180:8080"
+    environment:
+      - PLANTUML_LIMIT_SIZE=16384
+    networks:
+      - codescalpel
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   neo4j_data:

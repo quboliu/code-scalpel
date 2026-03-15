@@ -28,7 +28,7 @@ export default function GraphTemplatesPage() {
 
     const [showForm, setShowForm] = useState(false)
     const [name, setName] = useState('')
-    const [engine, setEngine] = useState<'markdown' | 'mermaid'>('mermaid')
+    const [engine, setEngine] = useState<string>('mermaid')
     const [createError, setCreateError] = useState('')
 
     const slug = slugify(name)
@@ -107,12 +107,12 @@ export default function GraphTemplatesPage() {
                         <Select
                             label={t('templates.fields.engine')}
                             value={engine}
-                            onChange={(event) =>
-                                setEngine(event.target.value as 'markdown' | 'mermaid')
-                            }
+                            onChange={(event) => setEngine(event.target.value)}
                         >
-                            <option value="mermaid">{t('templates.engine.mermaid')}</option>
-                            <option value="markdown">{t('templates.engine.markdown')}</option>
+                            <option value="mermaid">Mermaid</option>
+                            <option value="graphviz">Graphviz</option>
+                            <option value="d2">D2</option>
+                            <option value="plantuml">PlantUML</option>
                         </Select>
                     </div>
 
