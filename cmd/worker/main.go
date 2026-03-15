@@ -142,6 +142,12 @@ func main() {
 	}()
 	logger.Info("worker metrics server listening", "addr", metricsServer.Addr)
 
+	// 创建 LISTEN/NOTIFY 监听器（用于事件驱动的任务轮询）
+	queueListener := queue.NewListener(cfg.Database.DSN(), queue.JobReadyChannel(lang))
+	queueListener.Start(context.Background())
+	defer queueListener.Close()
+	logger.Info("queue listener 已启动", "channel", queue.JobReadyChannel(lang))
+
 	// Create and run worker
 	w := worker.New(worker.Config{
 		Queue:                    taskQueue,
@@ -155,6 +161,7 @@ func main() {
 		InsightsBuildOnSuccess:   cfg.Graph.InsightsBuildOnSuccess,
 		InsightsBuildTimeout:     cfg.Graph.InsightsBuildTimeout,
 		InsightsBuildConcurrency: cfg.Graph.InsightsBuildConcurrency,
+		QueueListener:            queueListener,
 		PoolMinWorkers:           cfg.Worker.PoolMinWorkers,
 		PoolMaxWorkers:           cfg.Worker.PoolMaxWorkers,
 		PoolScaleInterval:        cfg.Worker.PoolScaleInterval,

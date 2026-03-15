@@ -65,6 +65,7 @@ type Worker struct {
 	insightsBuildOnSuccess bool
 	insightsBuildTimeout   time.Duration
 	insightsPrebuildSem    chan struct{}
+	queueListener          *queue.Listener
 	poolMinWorkers         int
 	poolMaxWorkers         int
 	poolScaleInterval      time.Duration
@@ -95,6 +96,7 @@ type Config struct {
 	InsightsBuildOnSuccess   bool
 	InsightsBuildTimeout     time.Duration
 	InsightsBuildConcurrency int
+	QueueListener            *queue.Listener
 	PoolMinWorkers           int
 	PoolMaxWorkers           int
 	PoolScaleInterval        time.Duration
@@ -145,6 +147,7 @@ func New(cfg Config) *Worker {
 		insightsBuildOnSuccess: cfg.InsightsBuildOnSuccess,
 		insightsBuildTimeout:   insightsBuildTimeout,
 		insightsPrebuildSem:    make(chan struct{}, insightsBuildConcurrency),
+		queueListener:          cfg.QueueListener,
 		poolMinWorkers:         poolMin,
 		poolMaxWorkers:         poolMax,
 		poolScaleInterval:      scaleInterval,
@@ -265,6 +268,8 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	if err := w.queue.MarkSuccess(ctx, job.ID.String()); err != nil {
 		return true, fmt.Errorf("failed to mark job as success: %w", err)
 	}
+	// 通知 API Server 失效对应项目缓存
+	w.queue.NotifyJobCompleted(ctx, job.ProjectID.String())
 	w.triggerInsightsPrebuild(job)
 
 	// Record success metrics
@@ -433,13 +438,30 @@ func (w *Worker) workerLoop(ctx context.Context, pw *pooledWorker) {
 			continue
 		}
 
+		// 无任务时等待：优先使用 LISTEN/NOTIFY，30s 超时兜底
+		w.waitForWork(ctx, pw)
+	}
+}
+
+// waitForWork blocks until new work is available or the worker is stopped.
+// Uses PostgreSQL LISTEN/NOTIFY when available, falls back to polling.
+func (w *Worker) waitForWork(ctx context.Context, pw *pooledWorker) {
+	if w.queueListener != nil {
+		// 使用 LISTEN/NOTIFY 广播通道等待，30s 超时兜底
 		select {
 		case <-ctx.Done():
-			return
 		case <-pw.stopCh:
-			return
-		case <-time.After(PollInterval):
+		case <-w.queueListener.WaitChan():
+		case <-time.After(30 * time.Second):
 		}
+		return
+	}
+
+	// 回退到固定间隔轮询
+	select {
+	case <-ctx.Done():
+	case <-pw.stopCh:
+	case <-time.After(PollInterval):
 	}
 }
 
