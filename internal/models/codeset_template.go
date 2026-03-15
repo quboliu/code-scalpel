@@ -1,0 +1,27 @@
+package models
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// CodesetTemplate represents a many-to-many binding between a project (codeset)
+// and a diagram template. Users add templates to their codeset workspace.
+type CodesetTemplate struct {
+	ID         uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	ProjectID  uuid.UUID `gorm:"type:uuid;not null;index:idx_codeset_template,unique" json:"project_id"`
+	TemplateID uuid.UUID `gorm:"type:uuid;not null;index:idx_codeset_template,unique" json:"template_id"`
+	VersionID  *uuid.UUID `gorm:"type:uuid" json:"version_id,omitempty"`
+	UserID     uuid.UUID `gorm:"type:uuid;not null;index" json:"user_id"`
+	CreatedAt  time.Time `json:"created_at"`
+
+	// Relations (for preload)
+	Project  *Project         `gorm:"foreignKey:ProjectID" json:"-"`
+	Template *Template        `gorm:"foreignKey:TemplateID" json:"-"`
+	Version  *TemplateVersion `gorm:"foreignKey:VersionID" json:"-"`
+}
+
+func (CodesetTemplate) TableName() string {
+	return "codeset_templates"
+}

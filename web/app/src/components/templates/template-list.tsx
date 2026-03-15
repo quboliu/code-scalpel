@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
-import { LayoutTemplate, Search, Sparkles } from 'lucide-react'
-import { api, type Template } from '@/lib/api'
+import { FolderPlus, LayoutTemplate, Search, Sparkles } from 'lucide-react'
+import { toast } from 'sonner'
+import { api, type Project, type Template } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
@@ -24,8 +25,29 @@ const STATUS_DOT: Record<string, string> = {
 
 export function TemplateList({ kind, basePath }: TemplateListProps) {
     const { t, locale } = useI18n()
+    const queryClient = useQueryClient()
     const [search, setSearch] = useState('')
     const [engineFilter, setEngineFilter] = useState<GraphEngine | null>(null)
+    const [targetCodeset, setTargetCodeset] = useState('')
+
+    // Fetch codesets for "add to workspace" feature
+    const projectsQuery = useQuery({
+        queryKey: ['projects'],
+        queryFn: () => api.projects.list(),
+    })
+    const projects = projectsQuery.data?.projects || []
+
+    const bindMutation = useMutation({
+        mutationFn: ({ projectId, templateId }: { projectId: string; templateId: string }) =>
+            api.workspace.bindTemplate(projectId, templateId),
+        onSuccess: () => {
+            toast.success('已添加到工作台')
+            queryClient.invalidateQueries({ queryKey: ['workspace-bindings'] })
+        },
+        onError: (err) => {
+            toast.error(err instanceof Error ? err.message : '添加失败')
+        },
+    })
 
     const templatesQuery = useQuery({
         queryKey: ['templates'],
@@ -138,8 +160,25 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                     })}
                 </div>
 
+                {/* Codeset selector for "add to workspace" */}
+                {kind === 'diagram' && projects.length > 0 && (
+                    <div className="flex items-center gap-1.5 sm:ml-auto">
+                        <FolderPlus className="h-3.5 w-3.5 text-muted-foreground/60" />
+                        <select
+                            className="h-8 rounded-md border border-input bg-background px-2 text-[12px] text-foreground outline-none focus:ring-1 focus:ring-ring/40"
+                            value={targetCodeset}
+                            onChange={(e) => setTargetCodeset(e.target.value)}
+                        >
+                            <option value="">添加到工作台…</option>
+                            {projects.map((p: Project) => (
+                                <option key={p.id} value={p.id}>{p.name}</option>
+                            ))}
+                        </select>
+                    </div>
+                )}
+
                 {/* Search */}
-                <div className="relative flex-1 sm:max-w-xs sm:ml-auto">
+                <div className="relative flex-1 sm:max-w-xs">
                     <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
                     <input
                         type="text"
@@ -163,7 +202,16 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
             ) : (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {filteredTemplates.map((template) => (
-                        <TemplateCard key={template.id} template={template} locale={locale} basePath={basePath} />
+                        <TemplateCard
+                            key={template.id}
+                            template={template}
+                            locale={locale}
+                            basePath={basePath}
+                            targetCodeset={targetCodeset}
+                            onAddToWorkspace={(templateId) => {
+                                if (targetCodeset) bindMutation.mutate({ projectId: targetCodeset, templateId })
+                            }}
+                        />
                     ))}
                 </div>
             )}
@@ -171,7 +219,10 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     )
 }
 
-function TemplateCard({ template, locale, basePath }: { template: Template; locale: 'en' | 'zh'; basePath: string }) {
+function TemplateCard({ template, locale, basePath, targetCodeset, onAddToWorkspace }: {
+    template: Template; locale: 'en' | 'zh'; basePath: string
+    targetCodeset?: string; onAddToWorkspace?: (templateId: string) => void
+}) {
     const engineKey = template.engine as GraphEngine
     const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
     const statusDot = STATUS_DOT[template.status] || STATUS_DOT.draft
@@ -243,9 +294,20 @@ function TemplateCard({ template, locale, basePath }: { template: Template; loca
                         </span>
                     </div>
 
-                    <p className="mt-2 text-[11px] text-muted-foreground/50">
-                        v{template.latest_version_no} &middot; {formatDate(template.updated_at, locale)}
-                    </p>
+                    <div className="mt-2 flex items-center justify-between">
+                        <p className="text-[11px] text-muted-foreground/50">
+                            v{template.latest_version_no} &middot; {formatDate(template.updated_at, locale)}
+                        </p>
+                        {targetCodeset && onAddToWorkspace && (
+                            <button
+                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); onAddToWorkspace(template.id) }}
+                                className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/20 transition-colors"
+                            >
+                                <FolderPlus className="h-3 w-3" />
+                                添加
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
         </Link>
