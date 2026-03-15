@@ -3,8 +3,10 @@ package queue
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"gorm.io/gorm"
@@ -187,6 +189,40 @@ func (q *Queue) MarkFailed(ctx context.Context, jobID string, errorMsg string) e
 // MarkSuccess marks a job as successfully completed.
 func (q *Queue) MarkSuccess(ctx context.Context, jobID string) error {
 	return q.UpdateStatus(ctx, jobID, models.JobStatusSuccess, "")
+}
+
+// JobReadyChannel returns the LISTEN channel name for a given language.
+func JobReadyChannel(language string) string {
+	return "job_ready_" + language
+}
+
+// JobCompletedChannel is the channel notified when a job finishes successfully.
+const JobCompletedChannel = "job_completed"
+
+// NotifyJobReady sends a pg_notify to wake up workers waiting for jobs.
+func (q *Queue) NotifyJobReady(ctx context.Context, language string) {
+	sqlDB, err := q.db.DB()
+	if err != nil {
+		slog.Warn("NotifyJobReady: 获取 sql.DB 失败", "error", err)
+		return
+	}
+	pgNotify(ctx, sqlDB, JobReadyChannel(language), language)
+}
+
+// NotifyJobCompleted sends a pg_notify so API servers can invalidate caches.
+func (q *Queue) NotifyJobCompleted(ctx context.Context, projectID string) {
+	sqlDB, err := q.db.DB()
+	if err != nil {
+		slog.Warn("NotifyJobCompleted: 获取 sql.DB 失败", "error", err)
+		return
+	}
+	pgNotify(ctx, sqlDB, JobCompletedChannel, projectID)
+}
+
+func pgNotify(ctx context.Context, db *sql.DB, channel, payload string) {
+	if _, err := db.ExecContext(ctx, "SELECT pg_notify($1, $2)", channel, payload); err != nil {
+		slog.Warn("pg_notify 失败", "channel", channel, "error", err)
+	}
 }
 
 // GetJob retrieves a job by ID.

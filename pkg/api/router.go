@@ -154,6 +154,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	if r.graphSvc != nil {
 		r.graphSvc.StartBackgroundTasks(ctx)
+		// 启动缓存失效监听：Worker 完成任务时通过 LISTEN/NOTIFY 通知 API 立即失效缓存
+		r.graphSvc.SubscribeCacheInvalidation(ctx, r.cfg.Database.DSN())
 	}
 	if r.generationProcessor != nil && r.cfg.Generation.RunsInAPI() {
 		r.generationProcessor.Start(ctx)

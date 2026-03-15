@@ -20,6 +20,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
+	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
@@ -171,6 +172,55 @@ func (s *Service) StartBackgroundTasks(ctx context.Context) {
 		return
 	}
 	go s.runInsightsPrewarmLoop(ctx)
+}
+
+// InvalidateProjectCaches removes all cached data for a specific project.
+func (s *Service) InvalidateProjectCaches(projectID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	prefix := projectID
+	for key := range s.graphCache {
+		if containsProjectID(key, prefix) {
+			delete(s.graphCache, key)
+		}
+	}
+	for key := range s.insightsCache {
+		if containsProjectID(key, prefix) {
+			delete(s.insightsCache, key)
+		}
+	}
+	for key := range s.drilldownCache {
+		if containsProjectID(key, prefix) {
+			delete(s.drilldownCache, key)
+		}
+	}
+	for key := range s.catalogSummaryCache {
+		if containsProjectID(key, prefix) {
+			delete(s.catalogSummaryCache, key)
+		}
+	}
+	for key := range s.entityRelCache {
+		if containsProjectID(key, prefix) {
+			delete(s.entityRelCache, key)
+		}
+	}
+
+	slog.Info("已失效项目缓存", "project_id", projectID)
+}
+
+// containsProjectID checks if a cache key contains the given project ID.
+func containsProjectID(key, projectID string) bool {
+	return strings.Contains(key, projectID)
+}
+
+// SubscribeCacheInvalidation starts a background listener that invalidates
+// caches when workers complete analysis jobs. Uses PostgreSQL LISTEN/NOTIFY.
+func (s *Service) SubscribeCacheInvalidation(ctx context.Context, dbDSN string) {
+	pl := queue.NewPayloadListener(dbDSN, queue.JobCompletedChannel)
+	go pl.Listen(ctx, func(projectID string) {
+		s.InvalidateProjectCaches(projectID)
+	})
 }
 
 func (s *Service) getProjectInsightsSnapshot(ctx context.Context, projectID uuid.UUID, version string) (*GraphInsightsResponse, error) {

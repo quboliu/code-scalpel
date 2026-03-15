@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -136,6 +137,10 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 	if err := s.db.Create(&job).Error; err != nil {
 		return nil, err
 	}
+
+	// 通知 Worker 有新任务可处理（LISTEN/NOTIFY 事件驱动）
+	q := queue.New(s.db)
+	q.NotifyJobReady(context.Background(), req.Language)
 
 	return &job, nil
 }
