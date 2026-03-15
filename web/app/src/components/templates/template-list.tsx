@@ -162,14 +162,15 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
                 {/* Codeset selector for "add to workspace" */}
                 {kind === 'diagram' && projects.length > 0 && (
-                    <div className="flex items-center gap-1.5 sm:ml-auto">
-                        <FolderPlus className="h-3.5 w-3.5 text-muted-foreground/60" />
+                    <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-1.5">
+                        <FolderPlus className="h-4 w-4 text-primary" />
+                        <span className="text-[12px] font-medium text-primary whitespace-nowrap">添加到</span>
                         <select
-                            className="h-8 rounded-md border border-input bg-background px-2 text-[12px] text-foreground outline-none focus:ring-1 focus:ring-ring/40"
+                            className="h-7 rounded-md border border-primary/20 bg-background px-2 text-[12px] font-medium text-foreground outline-none focus:ring-1 focus:ring-primary/40"
                             value={targetCodeset}
                             onChange={(e) => setTargetCodeset(e.target.value)}
                         >
-                            <option value="">添加到工作台…</option>
+                            <option value="">选择 Codeset…</option>
                             {projects.map((p: Project) => (
                                 <option key={p.id} value={p.id}>{p.name}</option>
                             ))}
