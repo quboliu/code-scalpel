@@ -1117,7 +1117,53 @@ export const api = {
         hotspots: (projectId: string, profileId: string) =>
             fetchApi<ProfileHotspotsResponse>(`/projects/${projectId}/profile/${profileId}/hotspots`),
     },
+
+    workspace: {
+        listBindings: (projectId: string) =>
+            fetchApi<{ bindings: WorkspaceBinding[]; total: number }>(`/projects/${projectId}/workspace/templates`),
+
+        bindTemplate: (projectId: string, templateId: string) =>
+            fetchApi<{ id: string }>(`/projects/${projectId}/workspace/templates`, {
+                method: 'POST',
+                body: JSON.stringify({ template_id: templateId }),
+            }),
+
+        unbindTemplate: (projectId: string, bindingId: string) =>
+            fetchApi<{ status: string }>(`/projects/${projectId}/workspace/templates/${bindingId}`, {
+                method: 'DELETE',
+            }),
+
+        uploadTemplate: async (projectId: string, file: File) => {
+            const formData = new FormData();
+            formData.append('file', file);
+            const token = localStorage.getItem('token');
+            const resp = await fetch(`${resolveApiBase()}/projects/${projectId}/workspace/upload-template`, {
+                method: 'POST',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                body: formData,
+            });
+            if (!resp.ok) {
+                const body = await resp.json().catch(() => ({}));
+                throw new ApiError(resp.status, (body as Record<string, string>).error || 'Upload failed', body);
+            }
+            return resp.json() as Promise<{ id: string; name: string; engine: string }>;
+        },
+    },
 };
+
+export interface WorkspaceBinding {
+    id: string;
+    project_id: string;
+    template_id: string;
+    version_id?: string;
+    template?: {
+        id: string;
+        name: string;
+        engine: string;
+        slug: string;
+    };
+    created_at: string;
+}
 
 export interface ProfileUploadResult {
     id: string;

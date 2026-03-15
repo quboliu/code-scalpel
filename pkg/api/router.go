@@ -26,6 +26,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/template"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
@@ -152,6 +153,11 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)
+
+	// Workspace (codeset-template bindings)
+	workspaceService := workspace.NewService(r.db)
+	workspaceHandler := workspace.NewHandler(workspaceService)
+	workspaceHandler.RegisterRoutes(rg, authMiddleware)
 
 	// Diagram renderer proxies
 	rg.POST("/render/plantuml", authMiddleware, r.proxyPlantUML)
