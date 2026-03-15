@@ -26,7 +26,7 @@ func (h *Handler) ListBindings(c *gin.Context) {
 		return
 	}
 
-	projectID, err := uuid.Parse(c.Param("projectId"))
+	projectID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid project ID"})
 		return
@@ -71,7 +71,7 @@ func (h *Handler) BindTemplate(c *gin.Context) {
 		return
 	}
 
-	projectID, err := uuid.Parse(c.Param("projectId"))
+	projectID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid project ID"})
 		return
@@ -164,7 +164,7 @@ func (h *Handler) UploadTemplate(c *gin.Context) {
 
 // RegisterRoutes registers workspace API routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
-	ws := rg.Group("/projects/:projectId/workspace")
+	ws := rg.Group("/projects/:id/workspace")
 	ws.Use(authMiddleware)
 	{
 		ws.GET("/templates", h.ListBindings)
