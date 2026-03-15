@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
+import { GraphRenderer, ENGINE_META, ALL_ENGINES, type GraphEngine } from '@/components/graph-renderer'
 
 interface TemplateListProps {
     kind: 'document' | 'diagram'
@@ -25,6 +25,7 @@ const STATUS_DOT: Record<string, string> = {
 export function TemplateList({ kind, basePath }: TemplateListProps) {
     const { t, locale } = useI18n()
     const [search, setSearch] = useState('')
+    const [engineFilter, setEngineFilter] = useState<GraphEngine | null>(null)
 
     const templatesQuery = useQuery({
         queryKey: ['templates'],
@@ -34,21 +35,46 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     const templates = templatesQuery.data?.templates || []
 
     const filteredTemplates = useMemo(() => {
-        const kindFiltered = templates.filter((tmpl) => tmpl.kind === kind)
+        let filtered = templates.filter((tmpl) => tmpl.kind === kind)
+
+        // Engine filter
+        if (engineFilter) {
+            filtered = filtered.filter((tmpl) => tmpl.engine === engineFilter)
+        }
+
+        // Text search
         const lower = search.trim().toLowerCase()
-        if (!lower) return kindFiltered
-        return kindFiltered.filter((template) =>
-            [template.name, template.slug, template.summary || '', template.tags.join(' ')]
-                .join(' ')
-                .toLowerCase()
-                .includes(lower)
-        )
-    }, [templates, search, kind])
+        if (lower) {
+            filtered = filtered.filter((template) =>
+                [template.name, template.slug, template.summary || '', template.tags.join(' ')]
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(lower)
+            )
+        }
+
+        return filtered
+    }, [templates, search, kind, engineFilter])
+
+    // Count templates per engine (for badge counts)
+    const engineCounts = useMemo(() => {
+        const kindTemplates = templates.filter((tmpl) => tmpl.kind === kind)
+        const counts: Record<string, number> = {}
+        for (const eng of ALL_ENGINES) {
+            counts[eng] = kindTemplates.filter((t) => t.engine === eng).length
+        }
+        counts['all'] = kindTemplates.length
+        return counts
+    }, [templates, kind])
 
     if (templatesQuery.isLoading) {
         return (
             <div className="space-y-4">
-                <Skeleton className="h-9 w-full max-w-sm rounded-full" />
+                <div className="flex gap-2">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                        <Skeleton key={i} className="h-8 w-24 rounded-full" />
+                    ))}
+                </div>
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {Array.from({ length: 6 }).map((_, i) => (
                         <Skeleton key={i} className="h-[280px] rounded-xl" />
@@ -68,18 +94,64 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
     return (
         <div className="space-y-4">
-            {/* Search */}
-            <div className="relative max-w-sm">
-                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-                <input
-                    type="text"
-                    className="flex h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/30 transition-colors"
-                    placeholder={t('templates.searchPlaceholder')}
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                />
+            {/* Filter bar: engine tags + search */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                {/* Engine filter tags */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                    {/* "All" tag */}
+                    <button
+                        onClick={() => setEngineFilter(null)}
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all ${
+                            engineFilter === null
+                                ? 'border-foreground/20 bg-foreground text-background shadow-sm'
+                                : 'border-border bg-background text-muted-foreground hover:border-foreground/20 hover:bg-muted/50'
+                        }`}
+                    >
+                        All
+                        <span className="rounded-full bg-white/20 px-1.5 py-0 text-[10px]">{engineCounts['all']}</span>
+                    </button>
+
+                    {/* Per-engine tags */}
+                    {ALL_ENGINES.map((eng) => {
+                        const meta = ENGINE_META[eng]
+                        const count = engineCounts[eng] || 0
+                        if (count === 0) return null
+                        const isActive = engineFilter === eng
+
+                        return (
+                            <button
+                                key={eng}
+                                onClick={() => setEngineFilter(isActive ? null : eng)}
+                                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all ${
+                                    isActive
+                                        ? `${meta.pillBg} ${meta.pillText} shadow-sm`
+                                        : 'border-border bg-background text-muted-foreground hover:border-foreground/20 hover:bg-muted/50'
+                                }`}
+                            >
+                                <span className="text-sm leading-none">{meta.icon}</span>
+                                {meta.label}
+                                <span className={`rounded-full px-1.5 py-0 text-[10px] ${isActive ? 'bg-white/60' : 'bg-muted'}`}>
+                                    {count}
+                                </span>
+                            </button>
+                        )
+                    })}
+                </div>
+
+                {/* Search */}
+                <div className="relative flex-1 sm:max-w-xs sm:ml-auto">
+                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
+                    <input
+                        type="text"
+                        className="flex h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/30 transition-colors"
+                        placeholder={t('templates.searchPlaceholder')}
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                    />
+                </div>
             </div>
 
+            {/* Grid */}
             {filteredTemplates.length === 0 ? (
                 <Card className="border-dashed">
                     <CardContent className="py-14 text-center">
@@ -122,18 +194,13 @@ function TemplateCard({ template, locale, basePath }: { template: Template; loca
                         </div>
                         <div className="absolute top-2 right-2 z-20">
                             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm ${meta.color}`}>
-                                {meta.label}
+                                {meta.icon} {meta.label}
                             </span>
                         </div>
                     </div>
                 ) : isDiagram ? (
                     <div className={`relative flex h-[100px] items-center justify-center bg-gradient-to-br ${meta.gradient}`}>
-                        <span className="text-3xl font-black text-white/90 drop-shadow-sm">{meta.label}</span>
-                        <div className="absolute top-2 right-2">
-                            <span className="inline-flex items-center rounded-full bg-white/20 backdrop-blur-sm px-2 py-0.5 text-[10px] font-semibold text-white">
-                                {template.kind}
-                            </span>
-                        </div>
+                        <span className="text-3xl font-black text-white/90 drop-shadow-sm">{meta.icon} {meta.label}</span>
                     </div>
                 ) : (
                     <div className={`h-1.5 w-full bg-gradient-to-r ${meta.gradient}`} />
