@@ -234,7 +234,7 @@ func emitWriteProgress(report func(WriteProgress), progress WriteProgress) {
 func (c *Client) countProjectNodes(ctx context.Context, projectID string) (int, error) {
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
-			MATCH (n)
+			MATCH (n:Entity)
 			WHERE n.project_id = $projectId
 			RETURN count(n) AS total
 		`, map[string]any{"projectId": projectID})
@@ -264,7 +264,7 @@ func (c *Client) countProjectNodes(ctx context.Context, projectID string) (int, 
 func (c *Client) deleteProjectBatch(ctx context.Context, projectID string, limit int) (int, error) {
 	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
-			MATCH (n)
+			MATCH (n:Entity)
 			WHERE n.project_id = $projectId
 			WITH n LIMIT $limit
 			DETACH DELETE n
