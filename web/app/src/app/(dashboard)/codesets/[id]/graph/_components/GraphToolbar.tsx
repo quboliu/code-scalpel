@@ -1,0 +1,121 @@
+'use client'
+
+import { RotateCcw, Search, Flame } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { type KGNode, getNodeTypeStyle } from '../_lib/types'
+
+type GraphToolbarProps = {
+    searchQuery: string
+    onSearchQueryChange: (query: string) => void
+    onSearch: () => void
+    searchResults: KGNode[]
+    onSelectSearchResult: (node: KGNode) => void
+    packageOptions: string[]
+    selectedPackage: string
+    onPackageChange: (pkg: string) => void
+    maxDepth: number
+    onMaxDepthChange: (depth: number) => void
+    onReset: () => void
+    hasProfiles: boolean
+    heatMode: boolean
+    onToggleHeat: () => void
+    t: (key: string) => string
+    locale: string
+}
+
+export function GraphToolbar({
+    searchQuery,
+    onSearchQueryChange,
+    onSearch,
+    searchResults,
+    onSelectSearchResult,
+    packageOptions,
+    selectedPackage,
+    onPackageChange,
+    maxDepth,
+    onMaxDepthChange,
+    onReset,
+    hasProfiles,
+    heatMode,
+    onToggleHeat,
+    t,
+    locale,
+}: GraphToolbarProps) {
+    return (
+        <div className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2">
+            <div className="relative flex-1 max-w-xs">
+                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                    type="text"
+                    placeholder={t('graph.searchPlaceholder')}
+                    className="h-8 w-full rounded-md border bg-background pl-8 pr-3 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    value={searchQuery}
+                    onChange={(e) => onSearchQueryChange(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') onSearch() }}
+                />
+                {searchResults.length > 0 && (
+                    <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border bg-card shadow-lg">
+                        {searchResults.map((node) => (
+                            <button
+                                key={node.id}
+                                type="button"
+                                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-foreground hover:bg-muted transition-colors"
+                                onClick={() => onSelectSearchResult(node)}
+                            >
+                                <span
+                                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm"
+                                    style={{ backgroundColor: getNodeTypeStyle(node.type).color }}
+                                />
+                                <span className="truncate flex-1">{node.label}</span>
+                                <span className="shrink-0 text-[10px] text-muted-foreground">{node.type}</span>
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            <select
+                className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                value={selectedPackage}
+                onChange={(e) => onPackageChange(e.target.value)}
+            >
+                <option value="">{t('graph.allPackages')}</option>
+                {packageOptions.map((pkg) => (
+                    <option key={pkg} value={pkg}>
+                        {pkg}
+                    </option>
+                ))}
+            </select>
+
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span>{t('graph.expansionDepth')}</span>
+                <input
+                    type="range"
+                    min={1}
+                    max={5}
+                    value={maxDepth}
+                    className="w-20"
+                    onChange={(e) => onMaxDepthChange(Number(e.target.value))}
+                />
+                <span className="w-4 font-medium text-foreground">{maxDepth}</span>
+            </div>
+
+            <Button variant="outline" size="sm" onClick={onReset}>
+                <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                {t('graph.resetView')}
+            </Button>
+
+            {hasProfiles && (
+                <Button
+                    variant={heatMode ? 'destructive' : 'outline'}
+                    size="sm"
+                    onClick={onToggleHeat}
+                    className={heatMode ? 'bg-orange-500 hover:bg-orange-600 text-white' : ''}
+                >
+                    <Flame className="mr-1.5 h-3.5 w-3.5" />
+                    {locale === 'zh' ? '热力' : 'Heat'}
+                </Button>
+            )}
+        </div>
+    )
+}
