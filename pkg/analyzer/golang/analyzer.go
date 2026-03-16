@@ -139,6 +139,10 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	concEdges := extractConcurrency(prog, pkgs)
 	appendConcurrencyToIR(irResult, concEdges)
 
+	// Extract and append CAPTURES/SENDS_TO/RECEIVES_FROM/TYPE_ASSERTS/SELECTS edges.
+	ssaEdges := extractSSAEdges(prog, pkgs)
+	appendSSAEdgesToIR(irResult, ssaEdges)
+
 	return irResult, nil
 }
 

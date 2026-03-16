@@ -130,6 +130,24 @@ func extractFuncDataFlow(fn *ssa.Function, funcID string, addEdge func(string, s
 						addEdge(funcID, varID, false)
 					}
 				}
+
+			case *ssa.MapUpdate:
+				// Map write → WRITES to the map's global variable.
+				if g, ok := v.Map.(*ssa.Global); ok {
+					varID := resolveGlobalID(g)
+					if varID != "" {
+						addEdge(funcID, varID, true)
+					}
+				}
+
+			case *ssa.Lookup:
+				// Map/string read → READS from the global variable.
+				if g, ok := v.X.(*ssa.Global); ok {
+					varID := resolveGlobalID(g)
+					if varID != "" {
+						addEdge(funcID, varID, false)
+					}
+				}
 			}
 		}
 	}
