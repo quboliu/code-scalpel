@@ -2,6 +2,7 @@ package golang
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -57,6 +58,24 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 			Properties:    map[string]string{"file_count": fmt.Sprintf("%d", len(pkg.Files))},
 		}, "PACKAGE")
 		pkgNodeByPath[pkg.PkgPath] = pkgNodeID
+
+		// Convert files
+		for _, filePath := range pkg.Files {
+			baseName := filepath.Base(filePath)
+			fileNodeID := fmt.Sprintf("file:%s/%s", pkg.PkgPath, baseName)
+			addNode(&irv1.Node{
+				Id:            fileNodeID,
+				Type:          irv1.NodeType_NODE_TYPE_FILE,
+				Name:          baseName,
+				QualifiedName: fmt.Sprintf("%s/%s", pkg.PkgPath, baseName),
+				Location:      &irv1.Location{FilePath: filePath},
+			}, "FILE")
+			addEdge(&irv1.Edge{
+				SourceId: pkgNodeID,
+				TargetId: fileNodeID,
+				Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
+			}, "CONTAINS")
+		}
 
 		// Convert structs
 		for _, s := range pkg.Structs {
@@ -125,12 +144,12 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 
 				// Embedded fields generate an EMBEDS edge from struct to the embedded type
 				if f.Embedded {
-					embeddedTypeName := baseTypeName(f.TypeName)
-					if embeddedTypeName != "" {
+					embeddedPkg, embeddedName := resolveQualifiedTypeName(f.TypeName, pkg.PkgPath)
+					if embeddedName != "" {
 						// Try to find the embedded type node (struct or interface)
 						for _, candidate := range []string{
-							fmt.Sprintf("struct:%s.%s", pkg.PkgPath, embeddedTypeName),
-							fmt.Sprintf("interface:%s.%s", pkg.PkgPath, embeddedTypeName),
+							fmt.Sprintf("struct:%s.%s", embeddedPkg, embeddedName),
+							fmt.Sprintf("interface:%s.%s", embeddedPkg, embeddedName),
 						} {
 							if nodeIDMap[candidate] {
 								addEdge(&irv1.Edge{
@@ -182,6 +201,77 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 				TargetId: funcNodeID,
 				Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
 			}, "CONTAINS")
+		}
+
+		// Convert variables
+		for _, v := range pkg.Variables {
+			varNodeID := fmt.Sprintf("var:%s.%s", pkg.PkgPath, v.Name)
+			addNode(&irv1.Node{
+				Id:            varNodeID,
+				Type:          irv1.NodeType_NODE_TYPE_VARIABLE,
+				Name:          v.Name,
+				QualifiedName: fmt.Sprintf("%s.%s", pkg.PkgPath, v.Name),
+				Location:      parseLocation(v.Position),
+				Properties: map[string]string{
+					"type":     v.TypeName,
+					"exported": fmt.Sprintf("%t", v.Exported),
+				},
+			}, "VARIABLE")
+			addEdge(&irv1.Edge{
+				SourceId: pkgNodeID,
+				TargetId: varNodeID,
+				Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
+			}, "CONTAINS")
+		}
+
+		// Convert constants
+		for _, c := range pkg.Constants {
+			constNodeID := fmt.Sprintf("const:%s.%s", pkg.PkgPath, c.Name)
+			addNode(&irv1.Node{
+				Id:            constNodeID,
+				Type:          irv1.NodeType_NODE_TYPE_CONSTANT,
+				Name:          c.Name,
+				QualifiedName: fmt.Sprintf("%s.%s", pkg.PkgPath, c.Name),
+				Location:      parseLocation(c.Position),
+				Properties: map[string]string{
+					"type":     c.TypeName,
+					"value":    c.Value,
+					"exported": fmt.Sprintf("%t", c.Exported),
+				},
+			}, "CONSTANT")
+			addEdge(&irv1.Edge{
+				SourceId: pkgNodeID,
+				TargetId: constNodeID,
+				Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
+			}, "CONTAINS")
+		}
+
+		// Convert imports
+		for _, imp := range pkg.Imports {
+			targetPkgNodeID := fmt.Sprintf("pkg:%s", imp.Path)
+			// Create target package node if not already present
+			if !nodeIDMap[targetPkgNodeID] {
+				targetName := pathBase(imp.Path)
+				if imp.Alias != "" {
+					targetName = imp.Alias
+				}
+				addNode(&irv1.Node{
+					Id:            targetPkgNodeID,
+					Type:          irv1.NodeType_NODE_TYPE_PACKAGE,
+					Name:          targetName,
+					QualifiedName: imp.Path,
+				}, "PACKAGE")
+			}
+			props := map[string]string{}
+			if imp.Alias != "" {
+				props["alias"] = imp.Alias
+			}
+			addEdge(&irv1.Edge{
+				SourceId:   pkgNodeID,
+				TargetId:   targetPkgNodeID,
+				Type:       irv1.EdgeType_EDGE_TYPE_IMPORTS,
+				Properties: props,
+			}, "IMPORTS")
 		}
 	}
 
@@ -311,4 +401,23 @@ func baseTypeName(typeStr string) string {
 		return typeStr[idx+1:]
 	}
 	return typeStr
+}
+
+// resolveQualifiedTypeName extracts (pkgPath, typeName) from a fully qualified
+// type string like "*github.com/foo/bar.Baz" or "io.Reader".
+// If the type has no package qualifier (e.g. "MyType"), defaultPkg is used.
+func resolveQualifiedTypeName(typeStr, defaultPkg string) (string, string) {
+	if typeStr == "" {
+		return "", ""
+	}
+	typeStr = strings.TrimPrefix(typeStr, "*")
+
+	// Find the last dot — separates package path from type name
+	dotIdx := strings.LastIndex(typeStr, ".")
+	if dotIdx == -1 {
+		// No package qualifier — assume same package
+		return defaultPkg, typeStr
+	}
+
+	return typeStr[:dotIdx], typeStr[dotIdx+1:]
 }

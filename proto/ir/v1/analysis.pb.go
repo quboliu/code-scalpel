@@ -44,6 +44,10 @@ const (
 	NodeType_NODE_TYPE_FIELD       NodeType = 12 // Struct/class field
 	NodeType_NODE_TYPE_PARAMETER   NodeType = 13 // Function parameter
 	NodeType_NODE_TYPE_BASIC_BLOCK NodeType = 14 // CFG basic block within a function
+	NodeType_NODE_TYPE_MODULE      NodeType = 15 // Go module
+	NodeType_NODE_TYPE_NAMED_TYPE  NodeType = 16 // Named type definition (type X int)
+	NodeType_NODE_TYPE_RESULT      NodeType = 17 // Function return value
+	NodeType_NODE_TYPE_TYPE_PARAM  NodeType = 18 // Generic type parameter
 )
 
 // Enum value maps for NodeType.
@@ -64,6 +68,10 @@ var (
 		12: "NODE_TYPE_FIELD",
 		13: "NODE_TYPE_PARAMETER",
 		14: "NODE_TYPE_BASIC_BLOCK",
+		15: "NODE_TYPE_MODULE",
+		16: "NODE_TYPE_NAMED_TYPE",
+		17: "NODE_TYPE_RESULT",
+		18: "NODE_TYPE_TYPE_PARAM",
 	}
 	NodeType_value = map[string]int32{
 		"NODE_TYPE_UNSPECIFIED": 0,
@@ -78,9 +86,13 @@ var (
 		"NODE_TYPE_CONSTANT":    9,
 		"NODE_TYPE_ENUM":        10,
 		"NODE_TYPE_TYPE_ALIAS":  11,
-		"NODE_TYPE_FIELD":        12,
-		"NODE_TYPE_PARAMETER":    13,
-		"NODE_TYPE_BASIC_BLOCK":  14,
+		"NODE_TYPE_FIELD":       12,
+		"NODE_TYPE_PARAMETER":   13,
+		"NODE_TYPE_BASIC_BLOCK": 14,
+		"NODE_TYPE_MODULE":      15,
+		"NODE_TYPE_NAMED_TYPE":  16,
+		"NODE_TYPE_RESULT":      17,
+		"NODE_TYPE_TYPE_PARAM":  18,
 	}
 )
 
@@ -115,23 +127,39 @@ func (NodeType) EnumDescriptor() ([]byte, []int) {
 type EdgeType int32
 
 const (
-	EdgeType_EDGE_TYPE_UNSPECIFIED  EdgeType = 0
-	EdgeType_EDGE_TYPE_CONTAINS     EdgeType = 1  // Package contains file, file contains class
-	EdgeType_EDGE_TYPE_DEFINES      EdgeType = 2  // Class defines method
-	EdgeType_EDGE_TYPE_CALLS        EdgeType = 3  // Function calls function
-	EdgeType_EDGE_TYPE_IMPORTS      EdgeType = 4  // Package imports package
-	EdgeType_EDGE_TYPE_IMPLEMENTS   EdgeType = 5  // Class implements interface
-	EdgeType_EDGE_TYPE_EXTENDS      EdgeType = 6  // Class extends class
-	EdgeType_EDGE_TYPE_EMBEDS       EdgeType = 7  // Go struct embedding
-	EdgeType_EDGE_TYPE_REFERENCES   EdgeType = 8  // Generic reference
-	EdgeType_EDGE_TYPE_RETURNS      EdgeType = 9  // Function returns type
-	EdgeType_EDGE_TYPE_ACCEPTS      EdgeType = 10 // Function accepts parameter type
-	EdgeType_EDGE_TYPE_READS        EdgeType = 11 // Reads variable
-	EdgeType_EDGE_TYPE_WRITES       EdgeType = 12 // Writes variable
-	EdgeType_EDGE_TYPE_INSTANTIATES  EdgeType = 13 // Creates instance of type
+	EdgeType_EDGE_TYPE_UNSPECIFIED      EdgeType = 0
+	EdgeType_EDGE_TYPE_CONTAINS         EdgeType = 1  // Package contains file, file contains class
+	EdgeType_EDGE_TYPE_DEFINES          EdgeType = 2  // Class defines method
+	EdgeType_EDGE_TYPE_CALLS            EdgeType = 3  // Function calls function
+	EdgeType_EDGE_TYPE_IMPORTS          EdgeType = 4  // Package imports package
+	EdgeType_EDGE_TYPE_IMPLEMENTS       EdgeType = 5  // Type implements interface
+	EdgeType_EDGE_TYPE_EXTENDS          EdgeType = 6  // Class extends class
+	EdgeType_EDGE_TYPE_EMBEDS           EdgeType = 7  // Go struct/interface embedding
+	EdgeType_EDGE_TYPE_REFERENCES       EdgeType = 8  // Generic reference
+	EdgeType_EDGE_TYPE_RETURNS          EdgeType = 9  // Function returns type
+	EdgeType_EDGE_TYPE_ACCEPTS          EdgeType = 10 // Function accepts parameter type
+	EdgeType_EDGE_TYPE_READS            EdgeType = 11 // Reads variable/field
+	EdgeType_EDGE_TYPE_WRITES           EdgeType = 12 // Writes variable/field
+	EdgeType_EDGE_TYPE_INSTANTIATES     EdgeType = 13 // Creates instance of type
 	EdgeType_EDGE_TYPE_CFG_NEXT         EdgeType = 14 // CFG unconditional successor
 	EdgeType_EDGE_TYPE_CFG_TRUE_BRANCH  EdgeType = 15 // CFG conditional true branch
 	EdgeType_EDGE_TYPE_CFG_FALSE_BRANCH EdgeType = 16 // CFG conditional false branch
+	EdgeType_EDGE_TYPE_DECLARES         EdgeType = 17 // File declares entity
+	EdgeType_EDGE_TYPE_ALIASES          EdgeType = 18 // Type alias points to target type
+	EdgeType_EDGE_TYPE_FIELD_OF_TYPE    EdgeType = 19 // Field references a named type
+	EdgeType_EDGE_TYPE_CONSTRAINS       EdgeType = 20 // TypeParam constrained by interface
+	EdgeType_EDGE_TYPE_TYPE_PARAM_OF    EdgeType = 21 // TypeParam belongs to generic type/func
+	EdgeType_EDGE_TYPE_SENDS_TO         EdgeType = 22 // Function sends to channel
+	EdgeType_EDGE_TYPE_RECEIVES_FROM    EdgeType = 23 // Function receives from channel
+	EdgeType_EDGE_TYPE_CAPTURES         EdgeType = 24 // Closure captures variable
+	EdgeType_EDGE_TYPE_LAUNCHES         EdgeType = 25 // go statement launches goroutine
+	EdgeType_EDGE_TYPE_DEFERS           EdgeType = 26 // defer statement defers call
+	EdgeType_EDGE_TYPE_TYPE_ASSERTS     EdgeType = 27 // Type assertion target
+	EdgeType_EDGE_TYPE_PROMOTES         EdgeType = 28 // Struct promotes embedded method/field
+	EdgeType_EDGE_TYPE_UNDERLYING       EdgeType = 29 // Named type underlying type kind
+	EdgeType_EDGE_TYPE_CONVERTS_TO      EdgeType = 30 // Type conversion target
+	EdgeType_EDGE_TYPE_SELECTS          EdgeType = 31 // Select statement channel operation
+	EdgeType_EDGE_TYPE_PANICS_WITH      EdgeType = 32 // Panic value type
 )
 
 // Enum value maps for EdgeType.
@@ -154,25 +182,57 @@ var (
 		14: "EDGE_TYPE_CFG_NEXT",
 		15: "EDGE_TYPE_CFG_TRUE_BRANCH",
 		16: "EDGE_TYPE_CFG_FALSE_BRANCH",
+		17: "EDGE_TYPE_DECLARES",
+		18: "EDGE_TYPE_ALIASES",
+		19: "EDGE_TYPE_FIELD_OF_TYPE",
+		20: "EDGE_TYPE_CONSTRAINS",
+		21: "EDGE_TYPE_TYPE_PARAM_OF",
+		22: "EDGE_TYPE_SENDS_TO",
+		23: "EDGE_TYPE_RECEIVES_FROM",
+		24: "EDGE_TYPE_CAPTURES",
+		25: "EDGE_TYPE_LAUNCHES",
+		26: "EDGE_TYPE_DEFERS",
+		27: "EDGE_TYPE_TYPE_ASSERTS",
+		28: "EDGE_TYPE_PROMOTES",
+		29: "EDGE_TYPE_UNDERLYING",
+		30: "EDGE_TYPE_CONVERTS_TO",
+		31: "EDGE_TYPE_SELECTS",
+		32: "EDGE_TYPE_PANICS_WITH",
 	}
 	EdgeType_value = map[string]int32{
-		"EDGE_TYPE_UNSPECIFIED":  0,
-		"EDGE_TYPE_CONTAINS":     1,
-		"EDGE_TYPE_DEFINES":      2,
-		"EDGE_TYPE_CALLS":        3,
-		"EDGE_TYPE_IMPORTS":      4,
-		"EDGE_TYPE_IMPLEMENTS":   5,
-		"EDGE_TYPE_EXTENDS":      6,
-		"EDGE_TYPE_EMBEDS":       7,
-		"EDGE_TYPE_REFERENCES":   8,
-		"EDGE_TYPE_RETURNS":      9,
-		"EDGE_TYPE_ACCEPTS":      10,
-		"EDGE_TYPE_READS":        11,
-		"EDGE_TYPE_WRITES":       12,
-		"EDGE_TYPE_INSTANTIATES":  13,
+		"EDGE_TYPE_UNSPECIFIED":      0,
+		"EDGE_TYPE_CONTAINS":         1,
+		"EDGE_TYPE_DEFINES":          2,
+		"EDGE_TYPE_CALLS":            3,
+		"EDGE_TYPE_IMPORTS":          4,
+		"EDGE_TYPE_IMPLEMENTS":       5,
+		"EDGE_TYPE_EXTENDS":          6,
+		"EDGE_TYPE_EMBEDS":           7,
+		"EDGE_TYPE_REFERENCES":       8,
+		"EDGE_TYPE_RETURNS":          9,
+		"EDGE_TYPE_ACCEPTS":          10,
+		"EDGE_TYPE_READS":            11,
+		"EDGE_TYPE_WRITES":           12,
+		"EDGE_TYPE_INSTANTIATES":     13,
 		"EDGE_TYPE_CFG_NEXT":         14,
 		"EDGE_TYPE_CFG_TRUE_BRANCH":  15,
 		"EDGE_TYPE_CFG_FALSE_BRANCH": 16,
+		"EDGE_TYPE_DECLARES":         17,
+		"EDGE_TYPE_ALIASES":          18,
+		"EDGE_TYPE_FIELD_OF_TYPE":    19,
+		"EDGE_TYPE_CONSTRAINS":       20,
+		"EDGE_TYPE_TYPE_PARAM_OF":    21,
+		"EDGE_TYPE_SENDS_TO":         22,
+		"EDGE_TYPE_RECEIVES_FROM":    23,
+		"EDGE_TYPE_CAPTURES":         24,
+		"EDGE_TYPE_LAUNCHES":         25,
+		"EDGE_TYPE_DEFERS":           26,
+		"EDGE_TYPE_TYPE_ASSERTS":     27,
+		"EDGE_TYPE_PROMOTES":         28,
+		"EDGE_TYPE_UNDERLYING":       29,
+		"EDGE_TYPE_CONVERTS_TO":      30,
+		"EDGE_TYPE_SELECTS":          31,
+		"EDGE_TYPE_PANICS_WITH":      32,
 	}
 )
 
@@ -724,7 +784,7 @@ const file_proto_ir_v1_analysis_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a>\n" +
 	"\x10EdgesByTypeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01*\xce\x02\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01*\xc9\x03\n" +
 	"\bNodeType\x12\x19\n" +
 	"\x15NODE_TYPE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11NODE_TYPE_PACKAGE\x10\x01\x12\x12\n" +
@@ -740,7 +800,12 @@ const file_proto_ir_v1_analysis_proto_rawDesc = "" +
 	"\x12\x18\n" +
 	"\x14NODE_TYPE_TYPE_ALIAS\x10\v\x12\x13\n" +
 	"\x0fNODE_TYPE_FIELD\x10\f\x12\x17\n" +
-	"\x13NODE_TYPE_PARAMETER\x10\r*\xd6\x02\n" +
+	"\x13NODE_TYPE_PARAMETER\x10\r\x12\x19\n" +
+	"\x15NODE_TYPE_BASIC_BLOCK\x10\x0e\x12\x14\n" +
+	"\x10NODE_TYPE_MODULE\x10\x0f\x12\x18\n" +
+	"\x14NODE_TYPE_NAMED_TYPE\x10\x10\x12\x14\n" +
+	"\x10NODE_TYPE_RESULT\x10\x11\x12\x18\n" +
+	"\x14NODE_TYPE_TYPE_PARAM\x10\x12*\xc6\x06\n" +
 	"\bEdgeType\x12\x19\n" +
 	"\x15EDGE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12EDGE_TYPE_CONTAINS\x10\x01\x12\x15\n" +
@@ -756,7 +821,26 @@ const file_proto_ir_v1_analysis_proto_rawDesc = "" +
 	"\x12\x13\n" +
 	"\x0fEDGE_TYPE_READS\x10\v\x12\x14\n" +
 	"\x10EDGE_TYPE_WRITES\x10\f\x12\x1a\n" +
-	"\x16EDGE_TYPE_INSTANTIATES\x10\rB:Z8github.com/quboliu/code-scalpel/backend/proto/ir/v1;irv1b\x06proto3"
+	"\x16EDGE_TYPE_INSTANTIATES\x10\r\x12\x16\n" +
+	"\x12EDGE_TYPE_CFG_NEXT\x10\x0e\x12\x1d\n" +
+	"\x19EDGE_TYPE_CFG_TRUE_BRANCH\x10\x0f\x12\x1e\n" +
+	"\x1aEDGE_TYPE_CFG_FALSE_BRANCH\x10\x10\x12\x16\n" +
+	"\x12EDGE_TYPE_DECLARES\x10\x11\x12\x15\n" +
+	"\x11EDGE_TYPE_ALIASES\x10\x12\x12\x1b\n" +
+	"\x17EDGE_TYPE_FIELD_OF_TYPE\x10\x13\x12\x18\n" +
+	"\x14EDGE_TYPE_CONSTRAINS\x10\x14\x12\x1b\n" +
+	"\x17EDGE_TYPE_TYPE_PARAM_OF\x10\x15\x12\x16\n" +
+	"\x12EDGE_TYPE_SENDS_TO\x10\x16\x12\x1b\n" +
+	"\x17EDGE_TYPE_RECEIVES_FROM\x10\x17\x12\x16\n" +
+	"\x12EDGE_TYPE_CAPTURES\x10\x18\x12\x16\n" +
+	"\x12EDGE_TYPE_LAUNCHES\x10\x19\x12\x14\n" +
+	"\x10EDGE_TYPE_DEFERS\x10\x1a\x12\x1a\n" +
+	"\x16EDGE_TYPE_TYPE_ASSERTS\x10\x1b\x12\x16\n" +
+	"\x12EDGE_TYPE_PROMOTES\x10\x1c\x12\x18\n" +
+	"\x14EDGE_TYPE_UNDERLYING\x10\x1d\x12\x19\n" +
+	"\x15EDGE_TYPE_CONVERTS_TO\x10\x1e\x12\x15\n" +
+	"\x11EDGE_TYPE_SELECTS\x10\x1f\x12\x19\n" +
+	"\x15EDGE_TYPE_PANICS_WITH\x10 B:Z8github.com/quboliu/code-scalpel/backend/proto/ir/v1;irv1b\x06proto3"
 
 var (
 	file_proto_ir_v1_analysis_proto_rawDescOnce sync.Once

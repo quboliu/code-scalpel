@@ -327,6 +327,14 @@ func nodeTypeToLabel(nodeType irv1.NodeType) string {
 		return "Parameter"
 	case irv1.NodeType_NODE_TYPE_BASIC_BLOCK:
 		return "BasicBlock"
+	case irv1.NodeType_NODE_TYPE_MODULE:
+		return "Module"
+	case irv1.NodeType_NODE_TYPE_NAMED_TYPE:
+		return "NamedType"
+	case irv1.NodeType_NODE_TYPE_RESULT:
+		return "Result"
+	case irv1.NodeType_NODE_TYPE_TYPE_PARAM:
+		return "TypeParam"
 	default:
 		return "Unknown"
 	}
@@ -367,6 +375,38 @@ func edgeTypeToRelType(edgeType irv1.EdgeType) string {
 		return "CFG_TRUE"
 	case irv1.EdgeType_EDGE_TYPE_CFG_FALSE_BRANCH:
 		return "CFG_FALSE"
+	case irv1.EdgeType_EDGE_TYPE_DECLARES:
+		return "DECLARES"
+	case irv1.EdgeType_EDGE_TYPE_ALIASES:
+		return "ALIASES"
+	case irv1.EdgeType_EDGE_TYPE_FIELD_OF_TYPE:
+		return "FIELD_OF_TYPE"
+	case irv1.EdgeType_EDGE_TYPE_CONSTRAINS:
+		return "CONSTRAINS"
+	case irv1.EdgeType_EDGE_TYPE_TYPE_PARAM_OF:
+		return "TYPE_PARAM_OF"
+	case irv1.EdgeType_EDGE_TYPE_SENDS_TO:
+		return "SENDS_TO"
+	case irv1.EdgeType_EDGE_TYPE_RECEIVES_FROM:
+		return "RECEIVES_FROM"
+	case irv1.EdgeType_EDGE_TYPE_CAPTURES:
+		return "CAPTURES"
+	case irv1.EdgeType_EDGE_TYPE_LAUNCHES:
+		return "LAUNCHES"
+	case irv1.EdgeType_EDGE_TYPE_DEFERS:
+		return "DEFERS"
+	case irv1.EdgeType_EDGE_TYPE_TYPE_ASSERTS:
+		return "TYPE_ASSERTS"
+	case irv1.EdgeType_EDGE_TYPE_PROMOTES:
+		return "PROMOTES"
+	case irv1.EdgeType_EDGE_TYPE_UNDERLYING:
+		return "UNDERLYING"
+	case irv1.EdgeType_EDGE_TYPE_CONVERTS_TO:
+		return "CONVERTS_TO"
+	case irv1.EdgeType_EDGE_TYPE_SELECTS:
+		return "SELECTS"
+	case irv1.EdgeType_EDGE_TYPE_PANICS_WITH:
+		return "PANICS_WITH"
 	default:
 		return "RELATED"
 	}
