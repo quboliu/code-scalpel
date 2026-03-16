@@ -128,6 +128,9 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	// Append data flow READS/WRITES edges to IR.
 	appendDataFlowToIR(irResult, dataFlow)
 
+	// Append Parameter/Result nodes, ACCEPTS/RETURNS/DECLARES edges.
+	appendParametersAndTypeRels(irResult, result)
+
 	// Extract and append IMPLEMENTS edges.
 	implEdges := extractImplements(pkgs)
 	appendImplementsToIR(irResult, implEdges)

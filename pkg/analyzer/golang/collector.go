@@ -72,12 +72,22 @@ type TypeInfo struct {
 	Fields   []FieldInfo
 }
 
+// ParamInfo contains information about a function parameter or result.
+type ParamInfo struct {
+	Name     string
+	TypeName string
+	Index    int
+}
+
 // FunctionInfo contains information about a function
 type FunctionInfo struct {
 	Name      string
 	Signature string
 	Position  string
 	Receiver  string // For methods
+	Params    []ParamInfo
+	Results   []ParamInfo
+	Variadic  bool
 }
 
 // CallGraphInfo contains call graph information
@@ -343,11 +353,36 @@ func (c *Collector) collectFunctionInfo(fn *types.Func) FunctionInfo {
 		position = c.fset.Position(fn.Pos()).String()
 	}
 
+	// Collect parameters
+	params := make([]ParamInfo, 0, sig.Params().Len())
+	for i := 0; i < sig.Params().Len(); i++ {
+		p := sig.Params().At(i)
+		params = append(params, ParamInfo{
+			Name:     p.Name(),
+			TypeName: p.Type().String(),
+			Index:    i,
+		})
+	}
+
+	// Collect results
+	results := make([]ParamInfo, 0, sig.Results().Len())
+	for i := 0; i < sig.Results().Len(); i++ {
+		r := sig.Results().At(i)
+		results = append(results, ParamInfo{
+			Name:     r.Name(),
+			TypeName: r.Type().String(),
+			Index:    i,
+		})
+	}
+
 	return FunctionInfo{
 		Name:      fn.Name(),
 		Signature: sig.String(),
 		Position:  position,
 		Receiver:  receiver,
+		Params:    params,
+		Results:   results,
+		Variadic:  sig.Variadic(),
 	}
 }
 
