@@ -474,5 +474,48 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/insights/drilldown", h.GetInsightDrilldown)
 		projects.GET("/:id/graph/insights", h.GetProjectInsights)
 		projects.GET("/:id/graph", h.GetProjectGraph)
+
+		// Analysis API
+		analysis := projects.Group("/:id/graph/analysis")
+		{
+			// Navigation
+			analysis.GET("/packages", h.ListPackages)
+			analysis.GET("/package-contents", h.ListPackageContents)
+			analysis.GET("/entity", h.GetEntityDetail)
+			analysis.GET("/file-declarations", h.GetFileDeclarations)
+
+			// Dependency
+			analysis.GET("/imports", h.GetPackageImports)
+			analysis.GET("/transitive-deps", h.GetTransitiveDeps)
+			analysis.GET("/circular-deps", h.DetectCircularDeps)
+
+			// Call chain
+			analysis.GET("/callers", h.GetCallers)
+			analysis.GET("/callees", h.GetCallees)
+			analysis.GET("/call-path", h.GetCallPath)
+			analysis.GET("/call-hotspots", h.GetCallHotspots)
+
+			// Impact
+			analysis.GET("/impact", h.AnalyzeImpact)
+
+			// Interface & Type
+			analysis.GET("/implementations", h.GetImplementations)
+			analysis.GET("/interfaces-of", h.GetInterfacesOf)
+
+			// Data flow
+			analysis.GET("/field-access", h.GetFieldAccess)
+			analysis.GET("/write-conflicts", h.DetectWriteConflicts)
+
+			// Quality
+			analysis.GET("/complexity", h.GetComplexityReport)
+			analysis.GET("/dead-code", h.DetectDeadCode)
+			analysis.GET("/coupling", h.GetCouplingReport)
+
+			// Concurrency
+			analysis.GET("/goroutines", h.GetGoroutineLaunches)
+
+			// Snapshots
+			analysis.GET("/snapshots", h.ListSnapshots)
+		}
 	}
 }
