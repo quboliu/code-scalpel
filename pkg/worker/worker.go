@@ -580,10 +580,37 @@ func (w *Worker) executeJob(ctx context.Context, job *models.Job) error {
 		}()
 	}
 
-	if err := w.neo4j.WriteIRWithProgress(ctx, job.ProjectID.String(), result, func(progress neo4jclient.WriteProgress) {
+	projectIDStr := job.ProjectID.String()
+
+	// Use incremental write to preserve history and enable version diffing.
+	writeStats, err := w.neo4j.WriteIRIncremental(ctx, projectIDStr, result, func(progress neo4jclient.WriteProgress) {
 		w.queue.UpdateProgress(ctx, job.ID.String(), graphStageProgress(progress))
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("failed to write to Neo4j: %w", err)
+	}
+
+	// Create snapshot metadata
+	latestVer, _ := w.neo4j.GetLatestSnapshotVersion(ctx, projectIDStr)
+	snap := &neo4jclient.Snapshot{
+		ID:              job.ID.String(), // reuse job ID as snapshot ID
+		ProjectID:       projectIDStr,
+		Version:         latestVer + 1,
+		CommitHash:      result.GetCommitHash(),
+		CreatedAt:       time.Now(),
+		Status:          "active",
+		NodeCount:       result.GetMetrics().GetTotalNodes(),
+		EdgeCount:       result.GetMetrics().GetTotalEdges(),
+		Language:        result.GetLanguage(),
+		AnalyzerVersion: result.GetAnalyzerVersion(),
+	}
+	if writeStats != nil {
+		snap.NodesAdded = writeStats.NodesAdded
+		snap.NodesModified = writeStats.NodesModified
+		snap.NodesRemoved = writeStats.NodesRemoved
+	}
+	if err := w.neo4j.CreateSnapshot(ctx, snap); err != nil {
+		w.logger.Warn("failed to create snapshot metadata", "error", err)
 	}
 
 	w.queue.UpdateProgress(ctx, job.ID.String(), 100)
@@ -598,7 +625,9 @@ func graphStageProgress(progress neo4jclient.WriteProgress) int {
 	case neo4jclient.WriteStageNodes:
 		return interpolateProgress(progress.Completed, progress.Total, 73, 84)
 	case neo4jclient.WriteStageEdges:
-		return interpolateProgress(progress.Completed, progress.Total, 85, 99)
+		return interpolateProgress(progress.Completed, progress.Total, 85, 96)
+	case neo4jclient.WriteStageDetect:
+		return interpolateProgress(progress.Completed, progress.Total, 97, 99)
 	default:
 		return 70
 	}
