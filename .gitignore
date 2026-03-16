@@ -8,9 +8,11 @@ callgraph_split/
 .tmp/
 .api_key
 .env
+设计参照/
 
 # Build artifacts
 server
 worker
 deployments/.next/
+deployments/d2-renderer
 web/app/tsconfig.tsbuildinfo
