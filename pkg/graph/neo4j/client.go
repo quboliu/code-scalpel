@@ -184,6 +184,16 @@ func (c *Client) EnsureIndexes(ctx context.Context) error {
 		"CREATE INDEX idx_function_project IF NOT EXISTS FOR (f:Function) ON (f.project_id)",
 		"CREATE INDEX idx_struct_project IF NOT EXISTS FOR (s:Struct) ON (s.project_id)",
 		"CREATE INDEX idx_interface_project IF NOT EXISTS FOR (i:Interface) ON (i.project_id)",
+		"CREATE INDEX idx_method_project IF NOT EXISTS FOR (m:Method) ON (m.project_id)",
+		"CREATE INDEX idx_file_project IF NOT EXISTS FOR (f:File) ON (f.project_id)",
+		"CREATE INDEX idx_class_project IF NOT EXISTS FOR (c:Class) ON (c.project_id)",
+		"CREATE INDEX idx_variable_project IF NOT EXISTS FOR (v:Variable) ON (v.project_id)",
+		"CREATE INDEX idx_constant_project IF NOT EXISTS FOR (c:Constant) ON (c.project_id)",
+		"CREATE INDEX idx_enum_project IF NOT EXISTS FOR (e:Enum) ON (e.project_id)",
+		"CREATE INDEX idx_typealias_project IF NOT EXISTS FOR (t:TypeAlias) ON (t.project_id)",
+		"CREATE INDEX idx_field_project IF NOT EXISTS FOR (f:Field) ON (f.project_id)",
+		"CREATE INDEX idx_parameter_project IF NOT EXISTS FOR (p:Parameter) ON (p.project_id)",
+		"CREATE INDEX idx_basicblock_project IF NOT EXISTS FOR (b:BasicBlock) ON (b.project_id)",
 	}
 
 	for _, idx := range indexes {
@@ -940,23 +950,23 @@ func readInsightsSummary(ctx context.Context, tx neo4j.ManagedTransaction, proje
 			RETURN count(m) AS methods
 		}
 		CALL {
-			MATCH ()-[r:CALLS]->()
-			WHERE startNode(r).project_id = $projectId
+			MATCH (src:Entity)-[r:CALLS]->()
+			WHERE src.project_id = $projectId
 			RETURN count(r) AS calls
 		}
 		CALL {
-			MATCH ()-[r:REFERENCES]->()
-			WHERE startNode(r).project_id = $projectId
+			MATCH (src:Entity)-[r:REFERENCES]->()
+			WHERE src.project_id = $projectId
 			RETURN count(r) AS references
 		}
 		CALL {
-			MATCH ()-[r:READS]->()
-			WHERE startNode(r).project_id = $projectId
+			MATCH (src:Entity)-[r:READS]->()
+			WHERE src.project_id = $projectId
 			RETURN count(r) AS reads
 		}
 		CALL {
-			MATCH ()-[r:WRITES]->()
-			WHERE startNode(r).project_id = $projectId
+			MATCH (src:Entity)-[r:WRITES]->()
+			WHERE src.project_id = $projectId
 			RETURN count(r) AS writes
 		}
 		RETURN packages, functions, methods, calls, references, reads, writes
@@ -2265,7 +2275,7 @@ func (c *Client) GetGraphSchema(ctx context.Context, projectID string) (string, 
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		// Get node label counts
 		labelQuery := `
-			MATCH (n) WHERE n.project_id = $projectId
+			MATCH (n:Entity) WHERE n.project_id = $projectId
 			RETURN labels(n) AS labels, count(*) AS cnt
 			ORDER BY cnt DESC LIMIT 20
 		`
@@ -2285,7 +2295,7 @@ func (c *Client) GetGraphSchema(ctx context.Context, projectID string) (string, 
 
 		// Get relationship type counts
 		relQuery := `
-			MATCH (s)-[r]->(t) WHERE s.project_id = $projectId
+			MATCH (s:Entity)-[r]->(t:Entity) WHERE s.project_id = $projectId
 			RETURN labels(s)[1] AS src, type(r) AS rel, labels(t)[1] AS tgt, count(*) AS cnt
 			ORDER BY cnt DESC LIMIT 20
 		`
