@@ -246,6 +246,88 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 			}, "CONTAINS")
 		}
 
+		// Convert named types (non-struct, non-interface)
+		for _, nt := range pkg.NamedTypes {
+			ntNodeID := fmt.Sprintf("type:%s.%s", pkg.PkgPath, nt.Name)
+			addNode(&irv1.Node{
+				Id:            ntNodeID,
+				Type:          irv1.NodeType_NODE_TYPE_NAMED_TYPE,
+				Name:          nt.Name,
+				QualifiedName: fmt.Sprintf("%s.%s", pkg.PkgPath, nt.Name),
+				Location:      parseLocation(nt.Position),
+				Properties: map[string]string{
+					"exported":        fmt.Sprintf("%t", nt.Exported),
+					"underlying_kind": nt.UnderlyingKind,
+					"underlying_type": nt.UnderlyingType,
+					"method_count":    fmt.Sprintf("%d", len(nt.Methods)),
+				},
+			}, "NAMED_TYPE")
+
+			addEdge(&irv1.Edge{
+				SourceId: pkgNodeID,
+				TargetId: ntNodeID,
+				Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
+			}, "CONTAINS")
+
+			// DEFINES edges for methods
+			for _, m := range nt.Methods {
+				methodNodeID := fmt.Sprintf("method:%s.%s.%s", pkg.PkgPath, nt.Name, m.Name)
+				addNode(&irv1.Node{
+					Id:            methodNodeID,
+					Type:          irv1.NodeType_NODE_TYPE_METHOD,
+					Name:          m.Name,
+					QualifiedName: fmt.Sprintf("(%s).%s", nt.Name, m.Name),
+					Location:      parseLocation(m.Position),
+					Properties:    map[string]string{"signature": m.Signature},
+				}, "METHOD")
+				funcNodeByKey[funcKey(pkg.PkgPath, nt.Name, m.Name)] = methodNodeID
+
+				addEdge(&irv1.Edge{
+					SourceId: ntNodeID,
+					TargetId: methodNodeID,
+					Type:     irv1.EdgeType_EDGE_TYPE_DEFINES,
+				}, "DEFINES")
+			}
+		}
+
+		// Convert type aliases
+		for _, ta := range pkg.TypeAliases {
+			aliasNodeID := fmt.Sprintf("alias:%s.%s", pkg.PkgPath, ta.Name)
+			addNode(&irv1.Node{
+				Id:            aliasNodeID,
+				Type:          irv1.NodeType_NODE_TYPE_TYPE_ALIAS,
+				Name:          ta.Name,
+				QualifiedName: fmt.Sprintf("%s.%s", pkg.PkgPath, ta.Name),
+				Location:      parseLocation(ta.Position),
+				Properties: map[string]string{
+					"exported":    fmt.Sprintf("%t", ta.Exported),
+					"target_type": ta.TargetType,
+				},
+			}, "TYPE_ALIAS")
+
+			addEdge(&irv1.Edge{
+				SourceId: pkgNodeID,
+				TargetId: aliasNodeID,
+				Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
+			}, "CONTAINS")
+
+			// ALIASES edge to the target type if it's a known node
+			targetPkg, targetName := resolveQualifiedTypeName(ta.TargetType, pkg.PkgPath)
+			if targetName != "" {
+				for _, prefix := range []string{"struct", "interface", "type", "alias"} {
+					candidate := fmt.Sprintf("%s:%s.%s", prefix, targetPkg, targetName)
+					if nodeIDMap[candidate] {
+						addEdge(&irv1.Edge{
+							SourceId: aliasNodeID,
+							TargetId: candidate,
+							Type:     irv1.EdgeType_EDGE_TYPE_ALIASES,
+						}, "ALIASES")
+						break
+					}
+				}
+			}
+		}
+
 		// Convert imports
 		for _, imp := range pkg.Imports {
 			targetPkgNodeID := fmt.Sprintf("pkg:%s", imp.Path)

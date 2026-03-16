@@ -99,9 +99,9 @@ func main() {
 			slog.Warn("Neo4j ping failed", "error", err)
 		} else {
 			slog.Info("Connected to Neo4j", "uri", cfg.Neo4j.URI)
-			// Create indexes
-			if err := neo4jClient.EnsureIndexes(ctx); err != nil {
-				slog.Warn("Failed to create Neo4j indexes", "error", err)
+			// Run schema migrations (includes index creation)
+			if err := neo4jClient.AutoMigrate(ctx); err != nil {
+				slog.Warn("Failed to run Neo4j schema migrations", "error", err)
 			}
 		}
 	}

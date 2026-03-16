@@ -24,10 +24,32 @@ type PackageInfo struct {
 	Files      []string
 	Structs    []TypeInfo
 	Interfaces []TypeInfo
+	NamedTypes []NamedTypeInfo
+	TypeAliases []TypeAliasInfo
 	Functions  []FunctionInfo
 	Variables  []VariableInfo
 	Constants  []ConstantInfo
 	Imports    []ImportInfo
+}
+
+// NamedTypeInfo contains information about a named type definition (type X int).
+type NamedTypeInfo struct {
+	Name           string
+	PkgPath        string
+	Position       string
+	Exported       bool
+	UnderlyingKind string // e.g. "basic", "slice", "map", "chan", "func", "array", "pointer"
+	UnderlyingType string // e.g. "int", "[]byte", "map[string]int"
+	Methods        []FunctionInfo
+}
+
+// TypeAliasInfo contains information about a type alias (type X = Y).
+type TypeAliasInfo struct {
+	Name       string
+	PkgPath    string
+	Position   string
+	Exported   bool
+	TargetType string // the aliased type's string representation
 }
 
 // VariableInfo contains information about a package-level variable
@@ -229,6 +251,21 @@ func (c *Collector) collectPackageInfo(pkg *packages.Package) *PackageInfo {
 
 		switch obj := obj.(type) {
 		case *types.TypeName:
+			// Check if it's a type alias first
+			if obj.IsAlias() {
+				position := ""
+				if obj.Pos().IsValid() {
+					position = c.fset.Position(obj.Pos()).String()
+				}
+				pkgInfo.TypeAliases = append(pkgInfo.TypeAliases, TypeAliasInfo{
+					Name:       obj.Name(),
+					PkgPath:    obj.Pkg().Path(),
+					Position:   position,
+					Exported:   obj.Exported(),
+					TargetType: types.Unalias(obj.Type()).String(),
+				})
+				continue
+			}
 			named, underlying := resolveNamedType(obj.Type())
 			switch underlying.(type) {
 			case *types.Struct:
@@ -238,7 +275,26 @@ func (c *Collector) collectPackageInfo(pkg *packages.Package) *PackageInfo {
 				typeInfo := c.collectTypeInfo(obj, named)
 				pkgInfo.Interfaces = append(pkgInfo.Interfaces, typeInfo)
 			default:
-				_ = underlying
+				// Named types that are not struct/interface (e.g. type Duration int64)
+				position := ""
+				if obj.Pos().IsValid() {
+					position = c.fset.Position(obj.Pos()).String()
+				}
+				info := NamedTypeInfo{
+					Name:           obj.Name(),
+					PkgPath:        obj.Pkg().Path(),
+					Position:       position,
+					Exported:       obj.Exported(),
+					UnderlyingKind: underlyingKind(underlying),
+					UnderlyingType: underlying.String(),
+				}
+				// Collect methods on named type
+				if named != nil {
+					for i := 0; i < named.NumMethods(); i++ {
+						info.Methods = append(info.Methods, c.collectFunctionInfo(named.Method(i)))
+					}
+				}
+				pkgInfo.NamedTypes = append(pkgInfo.NamedTypes, info)
 			}
 		case *types.Func:
 			funcInfo := c.collectFunctionInfo(obj)
@@ -491,6 +547,32 @@ func pathBase(p string) string {
 		return p[i+1:]
 	}
 	return p
+}
+
+// underlyingKind returns a short string describing the kind of an underlying type.
+func underlyingKind(t types.Type) string {
+	switch t.(type) {
+	case *types.Basic:
+		return "basic"
+	case *types.Slice:
+		return "slice"
+	case *types.Array:
+		return "array"
+	case *types.Map:
+		return "map"
+	case *types.Chan:
+		return "chan"
+	case *types.Signature:
+		return "func"
+	case *types.Pointer:
+		return "pointer"
+	case *types.Struct:
+		return "struct"
+	case *types.Interface:
+		return "interface"
+	default:
+		return "other"
+	}
 }
 
 func resolveNamedType(t types.Type) (*types.Named, types.Type) {
