@@ -25,6 +25,32 @@ type PackageInfo struct {
 	Structs    []TypeInfo
 	Interfaces []TypeInfo
 	Functions  []FunctionInfo
+	Variables  []VariableInfo
+	Constants  []ConstantInfo
+	Imports    []ImportInfo
+}
+
+// VariableInfo contains information about a package-level variable
+type VariableInfo struct {
+	Name     string
+	TypeName string
+	Position string
+	Exported bool
+}
+
+// ConstantInfo contains information about a constant
+type ConstantInfo struct {
+	Name     string
+	TypeName string
+	Value    string
+	Position string
+	Exported bool
+}
+
+// ImportInfo contains information about a package import
+type ImportInfo struct {
+	Path  string
+	Alias string
 }
 
 // FieldInfo contains information about a struct field
@@ -181,6 +207,9 @@ func (c *Collector) collectPackageInfo(pkg *packages.Package) *PackageInfo {
 		Structs:    make([]TypeInfo, 0),
 		Interfaces: make([]TypeInfo, 0),
 		Functions:  make([]FunctionInfo, 0),
+		Variables:  make([]VariableInfo, 0),
+		Constants:  make([]ConstantInfo, 0),
+		Imports:    make([]ImportInfo, 0),
 	}
 
 	// Iterate through the package scope
@@ -204,7 +233,50 @@ func (c *Collector) collectPackageInfo(pkg *packages.Package) *PackageInfo {
 		case *types.Func:
 			funcInfo := c.collectFunctionInfo(obj)
 			pkgInfo.Functions = append(pkgInfo.Functions, funcInfo)
+		case *types.Var:
+			// Only collect package-level variables (not struct fields)
+			if obj.IsField() {
+				continue
+			}
+			position := ""
+			if obj.Pos().IsValid() {
+				position = c.fset.Position(obj.Pos()).String()
+			}
+			pkgInfo.Variables = append(pkgInfo.Variables, VariableInfo{
+				Name:     obj.Name(),
+				TypeName: obj.Type().String(),
+				Position: position,
+				Exported: obj.Exported(),
+			})
+		case *types.Const:
+			position := ""
+			if obj.Pos().IsValid() {
+				position = c.fset.Position(obj.Pos()).String()
+			}
+			pkgInfo.Constants = append(pkgInfo.Constants, ConstantInfo{
+				Name:     obj.Name(),
+				TypeName: obj.Type().String(),
+				Value:    obj.Val().ExactString(),
+				Position: position,
+				Exported: obj.Exported(),
+			})
 		}
+	}
+
+	// Collect imports from the package's direct dependencies
+	for path, impPkg := range pkg.Imports {
+		alias := ""
+		// If the imported package's name differs from the last segment of its path,
+		// that means the package has a non-default name; however, we cannot reliably
+		// detect per-file rename aliases from the type-checked data alone.
+		// We record an alias only when the package name differs from the path's base.
+		if impPkg.Name != pathBase(path) {
+			alias = impPkg.Name
+		}
+		pkgInfo.Imports = append(pkgInfo.Imports, ImportInfo{
+			Path:  path,
+			Alias: alias,
+		})
 	}
 
 	return pkgInfo
@@ -375,6 +447,15 @@ func (c *Collector) calculateStatistics(result *AnalysisResult) Statistics {
 	}
 
 	return stats
+}
+
+// pathBase returns the last element of a slash-separated path (like path.Base
+// but without importing "path").
+func pathBase(p string) string {
+	if i := strings.LastIndex(p, "/"); i >= 0 {
+		return p[i+1:]
+	}
+	return p
 }
 
 func resolveNamedType(t types.Type) (*types.Named, types.Type) {

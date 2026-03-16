@@ -128,6 +128,14 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	// Append data flow READS/WRITES edges to IR.
 	appendDataFlowToIR(irResult, dataFlow)
 
+	// Extract and append IMPLEMENTS edges.
+	implEdges := extractImplements(pkgs)
+	appendImplementsToIR(irResult, implEdges)
+
+	// Extract and append LAUNCHES/DEFERS edges.
+	concEdges := extractConcurrency(prog, pkgs)
+	appendConcurrencyToIR(irResult, concEdges)
+
 	return irResult, nil
 }
 
