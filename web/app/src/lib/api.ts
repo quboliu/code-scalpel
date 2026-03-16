@@ -674,15 +674,16 @@ export class ApiError extends Error {
     }
 }
 
-// Helper function for API calls
-async function fetchApi<T>(
+// Shared fetch with auth injection and error handling
+async function fetchRaw(
     endpoint: string,
-    options: RequestInit = {}
-): Promise<T> {
+    options: RequestInit = {},
+    extraHeaders?: HeadersInit
+): Promise<Response> {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
 
     const headers: HeadersInit = {
-        'Content-Type': 'application/json',
+        ...extraHeaders,
         ...options.headers,
     };
 
@@ -691,7 +692,6 @@ async function fetchApi<T>(
     }
 
     const response = await fetch(`${resolveApiBase()}${endpoint}`, {
-        // keep base resolution browser-aware so LAN/IP access does not call browser-local localhost
         ...options,
         headers,
     });
@@ -701,7 +701,16 @@ async function fetchApi<T>(
         throw new ApiError(response.status, error.error || error.message || 'Request failed', error);
     }
 
-    // Handle 204 No Content
+    return response;
+}
+
+// Helper function for JSON API calls
+async function fetchApi<T>(
+    endpoint: string,
+    options: RequestInit = {}
+): Promise<T> {
+    const response = await fetchRaw(endpoint, options, { 'Content-Type': 'application/json' });
+
     if (response.status === 204) {
         return {} as T;
     }
@@ -714,25 +723,7 @@ async function fetchApiBlob(
     endpoint: string,
     options: RequestInit = {}
 ): Promise<{ blob: Blob; filename?: string; contentType?: string }> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-
-    const headers: HeadersInit = {
-        ...options.headers,
-    };
-
-    if (token) {
-        (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
-    }
-
-    const response = await fetch(`${resolveApiBase()}${endpoint}`, {
-        ...options,
-        headers,
-    });
-
-    if (!response.ok) {
-        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-        throw new ApiError(response.status, error.error || error.message || 'Request failed', error);
-    }
+    const response = await fetchRaw(endpoint, options);
 
     const disposition = response.headers.get('Content-Disposition') || '';
     const filenameMatch = disposition.match(/filename="([^"]+)"/i);
