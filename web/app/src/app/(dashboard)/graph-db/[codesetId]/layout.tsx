@@ -48,12 +48,14 @@ export default function GraphDbDetailLayout({
         if (pathname.includes('/query')) return 'query'
         if (pathname.includes('/qa')) return 'qa'
         if (pathname.includes('/insights')) return 'insights'
+        if (pathname.includes('/analysis')) return 'analysis'
         return 'explorer'
     }, [pathname])
 
     const tabs = [
         { key: 'explorer', label: t('graphDb.explorer') },
         { key: 'catalog', label: t('graphDb.catalog') },
+        { key: 'analysis', label: locale === 'zh' ? '代码分析' : 'Analysis' },
         { key: 'query', label: t('graphDb.query') },
         { key: 'qa', label: t('graphDb.qa') },
         { key: 'insights', label: t('graphDb.insights') },
