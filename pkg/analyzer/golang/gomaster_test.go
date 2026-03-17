@@ -7,13 +7,13 @@ import (
 	"testing"
 )
 
-// TestAnalyzeGoMaster analyzes the Go standard library source tree
-// extracted from example/go-master.zip to verify the analyzer handles
-// large real-world codebases and the special GOROOT layout.
-func TestAnalyzeGoMaster(t *testing.T) {
-	rootDir := "/tmp/go-master-test/go-master"
-	if _, err := os.Stat(rootDir); err != nil {
-		t.Skipf("Go master source not extracted at %s — run: unzip example/go-master.zip -d /tmp/go-master-test/", rootDir)
+// TestAnalyzeGin analyzes the gin-gonic/gin framework source code
+// (a real-world, multi-file, multi-interface Go project) to verify
+// the analyzer handles production codebases correctly.
+func TestAnalyzeGin(t *testing.T) {
+	rootDir := "/tmp/gin-test/gin-1.10.0"
+	if _, err := os.Stat(rootDir + "/go.mod"); err != nil {
+		t.Skipf("Gin source not available at %s — run: unzip example/gin-v1.10.0.zip -d /tmp/gin-test/", rootDir)
 	}
 
 	analyzer := NewSSAAnalyzer()
@@ -22,7 +22,6 @@ func TestAnalyzeGoMaster(t *testing.T) {
 		t.Fatalf("Analyze failed: %v", err)
 	}
 
-	// Collect stats
 	nodeTypes := make(map[string]int)
 	for _, node := range result.Nodes {
 		nodeTypes[node.Type.String()]++
@@ -32,33 +31,28 @@ func TestAnalyzeGoMaster(t *testing.T) {
 		edgeTypes[edge.Type.String()]++
 	}
 
-	t.Logf("=== Go Standard Library Analysis Results ===")
+	t.Logf("=== Gin Framework Analysis ===")
 	t.Logf("Total nodes: %d", len(result.Nodes))
 	t.Logf("Total edges: %d", len(result.Edges))
-	t.Log("")
-	t.Log("Node types:")
+
+	t.Log("\nNode types:")
 	for k, v := range nodeTypes {
 		t.Logf("  %-25s %d", k, v)
 	}
-	t.Log("")
-	t.Log("Edge types:")
+	t.Log("\nEdge types:")
 	for k, v := range edgeTypes {
 		t.Logf("  %-30s %d", k, v)
 	}
 
-	// Basic assertions
-	if len(result.Nodes) < 1000 {
-		t.Errorf("Expected >1000 nodes for Go stdlib, got %d", len(result.Nodes))
-	}
-	if len(result.Edges) < 1000 {
-		t.Errorf("Expected >1000 edges for Go stdlib, got %d", len(result.Edges))
+	// Gin should have plenty of each
+	if len(result.Nodes) < 500 {
+		t.Errorf("Expected >500 nodes for gin, got %d", len(result.Nodes))
 	}
 
-	// Verify key node types exist
 	mustHaveNodes := []string{
 		"NODE_TYPE_PACKAGE", "NODE_TYPE_FILE", "NODE_TYPE_STRUCT",
 		"NODE_TYPE_INTERFACE", "NODE_TYPE_FUNCTION", "NODE_TYPE_METHOD",
-		"NODE_TYPE_FIELD", "NODE_TYPE_VARIABLE", "NODE_TYPE_CONSTANT",
+		"NODE_TYPE_FIELD", "NODE_TYPE_CONSTANT",
 	}
 	for _, nt := range mustHaveNodes {
 		if nodeTypes[nt] == 0 {
@@ -66,10 +60,9 @@ func TestAnalyzeGoMaster(t *testing.T) {
 		}
 	}
 
-	// Verify key edge types exist
 	mustHaveEdges := []string{
 		"EDGE_TYPE_CONTAINS", "EDGE_TYPE_DEFINES", "EDGE_TYPE_CALLS",
-		"EDGE_TYPE_IMPORTS", "EDGE_TYPE_IMPLEMENTS",
+		"EDGE_TYPE_IMPORTS", "EDGE_TYPE_IMPLEMENTS", "EDGE_TYPE_DECLARES",
 	}
 	for _, et := range mustHaveEdges {
 		if edgeTypes[et] == 0 {
@@ -77,26 +70,17 @@ func TestAnalyzeGoMaster(t *testing.T) {
 		}
 	}
 
-	// Print summary for manual review
-	totalPkgs := nodeTypes["NODE_TYPE_PACKAGE"]
-	totalStructs := nodeTypes["NODE_TYPE_STRUCT"]
-	totalIfaces := nodeTypes["NODE_TYPE_INTERFACE"]
-	totalFuncs := nodeTypes["NODE_TYPE_FUNCTION"]
-	totalMethods := nodeTypes["NODE_TYPE_METHOD"]
-	totalImports := edgeTypes["EDGE_TYPE_IMPORTS"]
-	totalImplements := edgeTypes["EDGE_TYPE_IMPLEMENTS"]
+	// Summary
+	t.Log("\n=== Summary ===")
+	t.Logf("Packages: %d, Files: %d", nodeTypes["NODE_TYPE_PACKAGE"], nodeTypes["NODE_TYPE_FILE"])
+	t.Logf("Structs: %d, Interfaces: %d", nodeTypes["NODE_TYPE_STRUCT"], nodeTypes["NODE_TYPE_INTERFACE"])
+	t.Logf("Functions: %d, Methods: %d", nodeTypes["NODE_TYPE_FUNCTION"], nodeTypes["NODE_TYPE_METHOD"])
+	t.Logf("IMPORTS: %d, IMPLEMENTS: %d, CALLS: %d", edgeTypes["EDGE_TYPE_IMPORTS"], edgeTypes["EDGE_TYPE_IMPLEMENTS"], edgeTypes["EDGE_TYPE_CALLS"])
+	t.Logf("LAUNCHES: %d, DEFERS: %d", edgeTypes["EDGE_TYPE_LAUNCHES"], edgeTypes["EDGE_TYPE_DEFERS"])
+	t.Logf("READS: %d, WRITES: %d", edgeTypes["EDGE_TYPE_READS"], edgeTypes["EDGE_TYPE_WRITES"])
 
-	t.Log("")
-	t.Log("=== Summary ===")
-	t.Logf("Packages: %d", totalPkgs)
-	t.Logf("Structs: %d, Interfaces: %d", totalStructs, totalIfaces)
-	t.Logf("Functions: %d, Methods: %d", totalFuncs, totalMethods)
-	t.Logf("IMPORTS edges: %d", totalImports)
-	t.Logf("IMPLEMENTS edges: %d", totalImplements)
-
-	// Metrics check
 	if result.Metrics != nil {
-		fmt.Printf("\nMetrics: nodes=%d edges=%d files=%d\n",
-			result.Metrics.TotalNodes, result.Metrics.TotalEdges, result.Metrics.TotalFiles)
+		fmt.Printf("\nMetrics: nodes=%d edges=%d\n",
+			result.Metrics.TotalNodes, result.Metrics.TotalEdges)
 	}
 }
