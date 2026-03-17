@@ -204,9 +204,15 @@ func resolveGoRootOnce(rootDir string) (string, []string, []string, bool, error)
 	}
 
 	// The Go source tree keeps the main module under src/.
+	// Use ./... instead of "std"/"cmd" patterns to allow partial loading
+	// when some stdlib packages fail (e.g. cgo, assembly-only packages).
 	srcDir := filepath.Join(rootDir, "src")
 	if hasGoMod(srcDir) {
-		return srcDir, []string{"std", "cmd"}, []string{"GOROOT=" + rootDir}, false, nil
+		// For bare Go source checkouts (without compiled toolchain),
+		// symlink the system's pkg/tool so that GOROOT can point to
+		// the source tree while still having access to the compiler.
+		ensureGoTools(rootDir)
+		return srcDir, []string{"./..."}, []string{"GOROOT=" + rootDir}, false, nil
 	}
 
 	var firstModule string
@@ -225,6 +231,30 @@ func resolveGoRootOnce(rootDir string) (string, []string, []string, bool, error)
 	}
 
 	return rootDir, nil, nil, false, nil
+}
+
+// ensureGoTools creates a symlink from rootDir/pkg/tool to the system Go's
+// pkg/tool directory. This allows GOROOT to point to a bare source checkout
+// while using the system Go compiler/linker for type checking.
+func ensureGoTools(rootDir string) {
+	toolDir := filepath.Join(rootDir, "pkg", "tool")
+	if _, err := os.Stat(toolDir); err == nil {
+		return // already exists
+	}
+
+	// Find system GOROOT
+	systemGoRoot := os.Getenv("GOROOT")
+	if systemGoRoot == "" {
+		systemGoRoot = "/usr/local/go" // common default
+	}
+	systemToolDir := filepath.Join(systemGoRoot, "pkg", "tool")
+	if _, err := os.Stat(systemToolDir); err != nil {
+		return // system tools not found
+	}
+
+	pkgDir := filepath.Join(rootDir, "pkg")
+	os.MkdirAll(pkgDir, 0o755)
+	os.Symlink(systemToolDir, toolDir)
 }
 
 func hasGoMod(dir string) bool {
