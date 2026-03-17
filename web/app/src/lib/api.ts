@@ -189,6 +189,134 @@ export interface GraphInsightDrilldown {
     incoming: GraphDrilldownLink[];
 }
 
+// --- Analysis types ---
+
+export interface AnalysisPackage {
+    path: string;
+    name: string;
+    file_count: number;
+    type_count: number;
+    function_count: number;
+}
+
+export interface AnalysisEntity {
+    id: string;
+    name: string;
+    kind: string;
+    qualified_name?: string;
+    file?: string;
+    start_line?: number;
+    end_line?: number;
+    exported?: boolean;
+    signature?: string;
+}
+
+export interface AnalysisEntityDetail extends AnalysisEntity {
+    doc?: string;
+    properties?: Record<string, string>;
+    methods?: AnalysisEntity[];
+    fields?: AnalysisEntity[];
+    implements?: string[];
+    embeds?: string[];
+}
+
+export interface AnalysisImports {
+    imports: { path: string; alias?: string }[];
+    imported_by: { path: string }[];
+}
+
+export interface AnalysisCallerInfo {
+    id: string;
+    name: string;
+    kind: string;
+    file?: string;
+    start_line?: number;
+    depth: number;
+}
+
+export interface AnalysisCallPath {
+    found: boolean;
+    path: AnalysisEntity[];
+    depth: number;
+}
+
+export interface AnalysisHotspot {
+    id: string;
+    name: string;
+    file?: string;
+    start_line?: number;
+    count: number;
+}
+
+export interface AnalysisImpactReport {
+    direct_callers: AnalysisEntity[];
+    transitive_callers: AnalysisCallerInfo[];
+    implementors?: AnalysisEntity[];
+    readers?: AnalysisEntity[];
+    writers?: AnalysisEntity[];
+    affected_packages: string[];
+}
+
+export interface AnalysisImplementor {
+    type_id: string;
+    type_name: string;
+    kind: string;
+    via_pointer: boolean;
+    file?: string;
+    start_line?: number;
+}
+
+export interface AnalysisInterfaceInfo {
+    interface_id: string;
+    interface_name: string;
+    method_count?: number;
+    file?: string;
+}
+
+export interface AnalysisFieldAccess {
+    readers: AnalysisEntity[];
+    writers: AnalysisEntity[];
+}
+
+export interface AnalysisWriteConflict {
+    field_id: string;
+    field_name: string;
+    writers: string[];
+}
+
+export interface AnalysisCoupling {
+    package_path: string;
+    afferent_coupling: number;
+    efferent_coupling: number;
+    instability: number;
+}
+
+export interface AnalysisGoroutineLaunch {
+    launcher_id: string;
+    launcher_name: string;
+    target_id: string;
+    target_name: string;
+    file?: string;
+    start_line?: number;
+}
+
+export interface AnalysisSnapshot {
+    id: string;
+    project_id: string;
+    version: number;
+    label?: string;
+    commit_hash?: string;
+    created_at: string;
+    status: string;
+    node_count: number;
+    edge_count: number;
+    nodes_added: number;
+    nodes_modified: number;
+    nodes_removed: number;
+    language?: string;
+    analyzer_version?: string;
+}
+
 // --- Catalog types ---
 
 export interface CatalogTypeCount {
@@ -907,6 +1035,84 @@ export const api = {
 
         cfg: (projectId: string, functionId: string) =>
             fetchApi<CFGData>(`/projects/${projectId}/graph/cfg?function_id=${encodeURIComponent(functionId)}`),
+
+        // Analysis API
+        analysis: {
+            packages: (projectId: string, filter?: string) => {
+                const params = filter ? `?filter=${encodeURIComponent(filter)}` : '';
+                return fetchApi<AnalysisPackage[]>(`/projects/${projectId}/graph/analysis/packages${params}`);
+            },
+            packageContents: (projectId: string, pkg: string, kind?: string) => {
+                const params = new URLSearchParams({ package: pkg });
+                if (kind) params.set('kind', kind);
+                return fetchApi<AnalysisEntity[]>(`/projects/${projectId}/graph/analysis/package-contents?${params}`);
+            },
+            entityDetail: (projectId: string, entityId: string) =>
+                fetchApi<AnalysisEntityDetail>(`/projects/${projectId}/graph/analysis/entity?entity_id=${encodeURIComponent(entityId)}`),
+            fileDeclarations: (projectId: string, file: string) =>
+                fetchApi<AnalysisEntity[]>(`/projects/${projectId}/graph/analysis/file-declarations?file=${encodeURIComponent(file)}`),
+            imports: (projectId: string, pkg: string, direction?: string) => {
+                const params = new URLSearchParams({ package: pkg });
+                if (direction) params.set('direction', direction);
+                return fetchApi<AnalysisImports>(`/projects/${projectId}/graph/analysis/imports?${params}`);
+            },
+            transitiveDeps: (projectId: string, pkg: string, maxDepth?: number) => {
+                const params = new URLSearchParams({ package: pkg });
+                if (maxDepth) params.set('max_depth', String(maxDepth));
+                return fetchApi<AnalysisCallerInfo[]>(`/projects/${projectId}/graph/analysis/transitive-deps?${params}`);
+            },
+            circularDeps: (projectId: string) =>
+                fetchApi<{ cycles: string[][] }>(`/projects/${projectId}/graph/analysis/circular-deps`),
+            callers: (projectId: string, functionId: string, maxDepth?: number) => {
+                const params = new URLSearchParams({ function_id: functionId });
+                if (maxDepth) params.set('max_depth', String(maxDepth));
+                return fetchApi<AnalysisCallerInfo[]>(`/projects/${projectId}/graph/analysis/callers?${params}`);
+            },
+            callees: (projectId: string, functionId: string, maxDepth?: number) => {
+                const params = new URLSearchParams({ function_id: functionId });
+                if (maxDepth) params.set('max_depth', String(maxDepth));
+                return fetchApi<AnalysisCallerInfo[]>(`/projects/${projectId}/graph/analysis/callees?${params}`);
+            },
+            callPath: (projectId: string, from: string, to: string, maxDepth?: number) => {
+                const params = new URLSearchParams({ from, to });
+                if (maxDepth) params.set('max_depth', String(maxDepth));
+                return fetchApi<AnalysisCallPath>(`/projects/${projectId}/graph/analysis/call-path?${params}`);
+            },
+            callHotspots: (projectId: string, limit?: number) => {
+                const params = limit ? `?limit=${limit}` : '';
+                return fetchApi<AnalysisHotspot[]>(`/projects/${projectId}/graph/analysis/call-hotspots${params}`);
+            },
+            impact: (projectId: string, entityId: string, maxDepth?: number) => {
+                const params = new URLSearchParams({ entity_id: entityId });
+                if (maxDepth) params.set('max_depth', String(maxDepth));
+                return fetchApi<AnalysisImpactReport>(`/projects/${projectId}/graph/analysis/impact?${params}`);
+            },
+            implementations: (projectId: string, interfaceId: string) =>
+                fetchApi<AnalysisImplementor[]>(`/projects/${projectId}/graph/analysis/implementations?interface_id=${encodeURIComponent(interfaceId)}`),
+            interfacesOf: (projectId: string, typeId: string) =>
+                fetchApi<AnalysisInterfaceInfo[]>(`/projects/${projectId}/graph/analysis/interfaces-of?type_id=${encodeURIComponent(typeId)}`),
+            fieldAccess: (projectId: string, fieldId: string) =>
+                fetchApi<AnalysisFieldAccess>(`/projects/${projectId}/graph/analysis/field-access?field_id=${encodeURIComponent(fieldId)}`),
+            writeConflicts: (projectId: string) =>
+                fetchApi<AnalysisWriteConflict[]>(`/projects/${projectId}/graph/analysis/write-conflicts`),
+            complexity: (projectId: string, minComplexity?: number, limit?: number) => {
+                const params = new URLSearchParams();
+                if (minComplexity) params.set('min_complexity', String(minComplexity));
+                if (limit) params.set('limit', String(limit));
+                const qs = params.toString();
+                return fetchApi<AnalysisHotspot[]>(`/projects/${projectId}/graph/analysis/complexity${qs ? '?' + qs : ''}`);
+            },
+            deadCode: (projectId: string, exclude?: string) => {
+                const params = exclude ? `?exclude=${encodeURIComponent(exclude)}` : '';
+                return fetchApi<AnalysisEntity[]>(`/projects/${projectId}/graph/analysis/dead-code${params}`);
+            },
+            coupling: (projectId: string) =>
+                fetchApi<AnalysisCoupling[]>(`/projects/${projectId}/graph/analysis/coupling`),
+            goroutines: (projectId: string) =>
+                fetchApi<AnalysisGoroutineLaunch[]>(`/projects/${projectId}/graph/analysis/goroutines`),
+            snapshots: (projectId: string) =>
+                fetchApi<AnalysisSnapshot[]>(`/projects/${projectId}/graph/analysis/snapshots`),
+        },
     },
 
     files: {
