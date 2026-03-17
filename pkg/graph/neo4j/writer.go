@@ -125,6 +125,7 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 		for k, v := range node.GetProperties() {
 			props[k] = v
 		}
+		coerceProperties(props)
 		grouped[label] = append(grouped[label], props)
 	}
 
@@ -396,6 +397,7 @@ func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.
 		for k, v := range node.GetProperties() {
 			props[k] = v
 		}
+		coerceProperties(props)
 		grouped[label] = append(grouped[label], props)
 	}
 
@@ -595,6 +597,48 @@ func (c *Client) deleteProjectBatch(ctx context.Context, projectID string, limit
 }
 
 // nodeTypeToLabel converts a NodeType to a Neo4j label.
+// coerceProperties converts string property values to native Go types
+// (int, bool) where possible, so Neo4j stores them as native types
+// instead of strings. This enables numeric sorting and boolean filtering.
+func coerceProperties(props map[string]any) {
+	for k, v := range props {
+		s, ok := v.(string)
+		if !ok {
+			continue
+		}
+		// Boolean coercion
+		if s == "true" {
+			props[k] = true
+			continue
+		}
+		if s == "false" {
+			props[k] = false
+			continue
+		}
+		// Known numeric property names — coerce to int
+		switch k {
+		case "method_count", "field_count", "file_count",
+			"param_count", "result_count", "line_count",
+			"instruction_count", "complexity", "index",
+			"iota_value":
+			if n, err := parseInt64(s); err == nil {
+				props[k] = n
+			}
+		}
+	}
+}
+
+func parseInt64(s string) (int64, error) {
+	var n int64
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0, fmt.Errorf("not a number")
+		}
+		n = n*10 + int64(c-'0')
+	}
+	return n, nil
+}
+
 func nodeTypeToLabel(nodeType irv1.NodeType) string {
 	switch nodeType {
 	case irv1.NodeType_NODE_TYPE_PACKAGE:
