@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,10 +118,20 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	// Extract data flow (field reads/writes) from SSA instructions.
 	dataFlow := extractDataFlow(prog, pkgs)
 
+	// Extract AST info (end positions, doc comments) for enrichment.
+	var fset *token.FileSet
+	if len(pkgs) > 0 {
+		fset = pkgs[0].Fset
+	}
+	astInfo := ExtractASTInfo(pkgs, fset)
+
 	irResult, err := ToIR(result, a.version)
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert to IR: %w", err)
 	}
+
+	// Enrich IR nodes with end_line and doc from AST.
+	enrichIRWithAST(irResult, astInfo)
 
 	// Append CFG nodes and edges to IR.
 	appendCFGToIR(irResult, cfgs)
