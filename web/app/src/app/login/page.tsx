@@ -3,12 +3,13 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, GitBranch, LockKeyhole } from 'lucide-react'
+import { ArrowLeft, LockKeyhole } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
 import { LanguageToggle } from '@/components/ui/language-toggle'
+import { Logo } from '@/components/layout/logo'
 import { useI18n } from '@/lib/i18n'
 
 const defaultEmail = process.env.NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL || 'admin@codescalpel.local'
@@ -48,8 +49,8 @@ export default function LoginPage() {
                 <div className="w-full max-w-sm">
                     {/* Logo */}
                     <div className="mb-8 text-center">
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-yellow-400 to-amber-500 text-white shadow-lg shadow-amber-200/50">
-                            <GitBranch className="h-6 w-6" />
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-foreground text-background shadow-lg">
+                            <Logo className="h-6 w-6" />
                         </div>
                         <h1 className="mt-4 text-2xl font-bold text-gray-900">{t('login.title')}</h1>
                         <p className="mt-1 text-sm text-gray-500">{t('login.description')}</p>
