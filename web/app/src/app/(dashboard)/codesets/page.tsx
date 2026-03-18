@@ -181,7 +181,7 @@ export default function ProjectsPage() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {filteredProjects.map((project: Project, index: number) => (
                         <Link key={project.id} href={`/codesets/${project.id}`}>
-                            <div className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:-translate-y-1 hover:border-border/90">
+                            <div className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-hf transition-all duration-200 hover:shadow-hf-hover hover:-translate-y-1 hover:border-border/90">
                                 {/* ★ 顶部渐变色条 — HuggingFace 标志性设计 */}
                                 <div className={`h-1.5 w-full bg-gradient-to-r ${CARD_GRADIENTS[index % CARD_GRADIENTS.length]}`} />
 

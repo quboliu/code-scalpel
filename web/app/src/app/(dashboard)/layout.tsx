@@ -47,9 +47,9 @@ export default function DashboardLayout({
     }
 
     return (
-        <div className="flex h-[100dvh] flex-col bg-background">
+        <div className="flex h-[100dvh] flex-col bg-gray-50/50">
             <TopNavbar />
-            <main className="mx-auto w-full max-w-[1440px] flex-1 overflow-auto px-4 py-6 sm:px-6 lg:px-8">
+            <main className="mx-auto w-full max-w-[1440px] flex-1 overflow-auto px-5 py-6 sm:px-8 lg:px-10">
                 {children}
             </main>
         </div>
