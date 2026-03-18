@@ -7,7 +7,7 @@ import { useParams } from 'next/navigation'
 import {
     Activity,
     CheckCircle2,
-    ChevronRight,
+    ChevronDown,
     Clock3,
     FileCode2,
     Flame,
@@ -18,29 +18,75 @@ import {
     Sparkles,
     UploadCloud,
     XCircle,
+    ArrowRight,
+    BarChart3,
+    CircleDot,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, api, type Job, type SourceUnchangedConflict } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Separator } from '@/components/ui/separator'
 import { formatDate, getStatusColor } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 
 function getStatusIcon(status: string) {
     switch (status) {
         case 'success':
-            return <CheckCircle2 className="h-4 w-4" />
+            return <CheckCircle2 className="h-4 w-4 text-emerald-500" />
         case 'failed':
         case 'timeout':
-            return <XCircle className="h-4 w-4" />
+            return <XCircle className="h-4 w-4 text-red-500" />
         case 'processing':
-            return <Loader2 className="h-4 w-4 animate-spin" />
+            return <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
         default:
-            return <Clock3 className="h-4 w-4" />
+            return <Clock3 className="h-4 w-4 text-amber-500" />
     }
+}
+
+function StatCard({ icon, label, value, color }: {
+    icon: React.ReactNode
+    label: string
+    value: number
+    color: string
+}) {
+    return (
+        <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3.5">
+            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${color}`}>
+                {icon}
+            </div>
+            <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+                <p className="text-xl font-bold text-foreground tabular-nums">{value}</p>
+            </div>
+        </div>
+    )
+}
+
+function QuickLink({ href, icon, label, active, primary }: {
+    href: string
+    icon: React.ReactNode
+    label: string
+    active?: boolean
+    primary?: boolean
+}) {
+    return (
+        <Link
+            href={href}
+            className={`group flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm transition-all duration-150 ${
+                primary
+                    ? 'border-foreground/20 bg-foreground text-background hover:bg-foreground/90'
+                    : active
+                        ? 'border-border bg-card text-foreground hover:border-foreground/30 hover:shadow-sm'
+                        : 'border-border/60 bg-card/50 text-muted-foreground hover:border-border hover:bg-card hover:text-foreground'
+            }`}
+        >
+            <span className="shrink-0">{icon}</span>
+            <span className="font-medium">{label}</span>
+            <ArrowRight className="ml-auto h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-60" />
+        </Link>
+    )
 }
 
 export default function ProjectDetailPage() {
@@ -66,16 +112,12 @@ export default function ProjectDetailPage() {
         const success = jobs.filter((j: Job) => j.status === 'success').length
         const failed = jobs.filter((j: Job) => j.status === 'failed' || j.status === 'timeout').length
         const running = jobs.filter((j: Job) => j.status === 'processing' || j.status === 'pending').length
-        return {
-            success,
-            failed,
-            running,
-            latest: jobs[0],
-        }
+        return { success, failed, running, latest: jobs[0] }
     }, [jobs])
 
     const [algorithm, setAlgorithm] = useState('cha')
     const [filterStdlib, setFilterStdlib] = useState(false)
+    const [showAnalysisOptions, setShowAnalysisOptions] = useState(false)
 
     const analyzeMutation = useMutation({
         mutationFn: (force: boolean) => api.jobs.create(
@@ -115,17 +157,20 @@ export default function ProjectDetailPage() {
 
     if (projectLoading) {
         return (
-            <div className="space-y-6">
-                <Skeleton className="h-4 w-40" />
-                <div className="space-y-2">
-                    <Skeleton className="h-8 w-64" />
-                    <Skeleton className="h-4 w-96" />
+            <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                    <div className="space-y-2">
+                        <Skeleton className="h-7 w-48" />
+                        <Skeleton className="h-4 w-80" />
+                    </div>
+                    <Skeleton className="h-9 w-32" />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {Array.from({ length: 4 }).map((_, i) => (
-                        <Skeleton key={i} className="h-20" />
+                        <Skeleton key={i} className="h-[68px]" />
                     ))}
                 </div>
+                <Skeleton className="h-48" />
             </div>
         )
     }
@@ -138,218 +183,254 @@ export default function ProjectDetailPage() {
         )
     }
 
-    const actionCards = [
-        {
-            icon: <UploadCloud className="h-4 w-4" />,
-            title: t('projectOverview.uploadSource'),
-            desc: t('projectOverview.uploadSourceDesc'),
-            action: (
-                <Link href={`/codesets/${projectId}/upload`} className="w-full">
-                    <Button variant="outline" size="sm" className="w-full">{t('projectOverview.openUpload')}</Button>
-                </Link>
-            ),
-        },
-        {
-            icon: <Play className="h-4 w-4" />,
-            title: t('projectOverview.runAnalysis'),
-            desc: t('projectOverview.runAnalysisDesc', { language: project.language || t('common.notAvailable') }),
-            action: (
-                <div className="w-full space-y-2">
-                    {project.language === 'go' && (
-                        <div className="flex gap-2 items-center text-xs">
-                            <select
-                                value={algorithm}
-                                onChange={(e) => setAlgorithm(e.target.value)}
-                                className="h-7 rounded border bg-background px-2 text-xs"
-                            >
-                                <option value="cha">CHA</option>
-                                <option value="rta">RTA</option>
-                                <option value="static">Static</option>
-                                <option value="vta">VTA (highest precision)</option>
-                            </select>
-                            <label className="flex items-center gap-1 whitespace-nowrap">
-                                <input
-                                    type="checkbox"
-                                    checked={filterStdlib}
-                                    onChange={(e) => setFilterStdlib(e.target.checked)}
-                                    className="h-3 w-3"
-                                />
-                                {locale === 'zh' ? '过滤标准库' : 'Filter stdlib'}
-                            </label>
-                        </div>
-                    )}
-                    <Button size="sm" className="w-full" onClick={handleAnalyze} isLoading={analyzeMutation.isPending}>
-                        {t('projectOverview.triggerJob')}
-                    </Button>
-                </div>
-            ),
-        },
-        {
-            icon: <GitBranch className="h-4 w-4" />,
-            title: t('projectOverview.graphView'),
-            desc: t('projectOverview.graphViewDesc'),
-            action: (
-                <Link href={`/codesets/${projectId}/graph`} className="w-full">
-                    <Button size="sm" variant={stats.success > 0 ? 'primary' : 'outline'} className="w-full" disabled={stats.success === 0}>
-                        {t('common.openGraph')}
-                    </Button>
-                </Link>
-            ),
-        },
-        {
-            icon: <MessageSquare className="h-4 w-4" />,
-            title: locale === 'zh' ? '智能问答 & 查询' : 'Q&A & Query',
-            desc: locale === 'zh' ? '用自然语言提问或直接编写 Cypher 查询' : 'Ask in natural language or write Cypher queries',
-            action: (
-                <Link href={`/codesets/${projectId}/qa`} className="w-full">
-                    <Button size="sm" variant={stats.success > 0 ? 'primary' : 'outline'} className="w-full" disabled={stats.success === 0}>
-                        {locale === 'zh' ? '开始问答' : 'Start Q&A'}
-                    </Button>
-                </Link>
-            ),
-        },
-        {
-            icon: <FileCode2 className="h-4 w-4" />,
-            title: t('projectOverview.fileBrowser'),
-            desc: t('projectOverview.fileBrowserDesc'),
-            action: (
-                <Link href={`/codesets/${projectId}/files`} className="w-full">
-                    <Button size="sm" variant="outline" className="w-full">
-                        {t('projectOverview.browseFiles')}
-                    </Button>
-                </Link>
-            ),
-        },
-        {
-            icon: <Flame className="h-4 w-4" />,
-            title: locale === 'zh' ? '性能分析' : 'Profiling',
-            desc: locale === 'zh' ? '上传 pprof 文件查看 CPU/内存热点' : 'Upload pprof files to view CPU/memory hotspots',
-            action: (
-                <Link href={`/codesets/${projectId}/profile`} className="w-full">
-                    <Button size="sm" variant="outline" className="w-full">
-                        {locale === 'zh' ? '查看性能' : 'View Profile'}
-                    </Button>
-                </Link>
-            ),
-        },
-        {
-            icon: <Sparkles className="h-4 w-4" />,
-            title: t('projectOverview.studio'),
-            desc: t('projectOverview.studioDesc'),
-            action: (
-                <Link href={`/codesets/${projectId}/studio`} className="w-full">
-                    <Button size="sm" variant="outline" className="w-full">
-                        {t('projectOverview.openStudio')}
-                    </Button>
-                </Link>
-            ),
-        },
-    ]
+    const hasAnalysis = stats.success > 0
 
     return (
         <div className="space-y-6">
-            <div className="flex items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">{project.name}</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">{project.description || t('projectOverview.noDescription')}</p>
+            {/* ── Page Header ── */}
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-xl font-bold tracking-tight text-foreground">{project.name}</h1>
+                        <Badge variant="secondary" className="text-[10px] uppercase tracking-wide">
+                            {project.language || t('common.notAvailable')}
+                        </Badge>
+                        <Badge variant="outline" className="text-[10px]">
+                            {project.visibility === 'private' ? '🔒' : '🌐'} {project.visibility}
+                        </Badge>
+                    </div>
+                    <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+                        {project.description || t('projectOverview.noDescription')}
+                    </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                    <Badge variant="secondary">{project.language || t('common.notAvailable')}</Badge>
-                    <Badge variant="outline">
-                        {project.visibility === 'private' ? t('newProject.private') : t('newProject.public')}
-                    </Badge>
-                    <Badge>{project.source_type}</Badge>
-                </div>
-            </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {[
-                    { label: t('projectOverview.successJobs'), value: stats.success },
-                    { label: t('projectOverview.runningJobs'), value: stats.running },
-                    { label: t('projectOverview.failedJobs'), value: stats.failed },
-                    { label: t('projectOverview.totalJobs'), value: jobs.length },
-                ].map((item) => (
-                    <Card key={item.label}>
-                        <CardContent className="p-4">
-                            <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                            <p className="mt-1 text-2xl font-bold text-foreground">{item.value}</p>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
+                {/* Primary CTA: Run Analysis */}
+                <div className="flex shrink-0 items-center gap-2">
+                    <div className="relative">
+                        <div className="flex">
+                            <Button
+                                size="sm"
+                                onClick={handleAnalyze}
+                                isLoading={analyzeMutation.isPending}
+                                className="rounded-r-none"
+                            >
+                                <Play className="mr-1.5 h-3.5 w-3.5" />
+                                {t('projectOverview.triggerJob')}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="rounded-l-none border-l-0 px-2"
+                                onClick={() => setShowAnalysisOptions(!showAnalysisOptions)}
+                            >
+                                <ChevronDown className="h-3.5 w-3.5" />
+                            </Button>
+                        </div>
 
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-                {actionCards.map((card) => (
-                    <Card key={card.title}>
-                        <CardContent className="flex h-full flex-col p-4">
-                            <div className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                                {card.icon}
+                        {/* Analysis options dropdown */}
+                        {showAnalysisOptions && (
+                            <div className="absolute right-0 top-full z-10 mt-1 w-64 rounded-lg border border-border bg-card p-3 shadow-lg">
+                                <p className="mb-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                                    {locale === 'zh' ? '分析选项' : 'Analysis Options'}
+                                </p>
+                                {project.language === 'go' && (
+                                    <div className="space-y-2.5">
+                                        <div>
+                                            <label className="mb-1 block text-xs text-muted-foreground">
+                                                {locale === 'zh' ? '算法' : 'Algorithm'}
+                                            </label>
+                                            <select
+                                                value={algorithm}
+                                                onChange={(e) => setAlgorithm(e.target.value)}
+                                                className="h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+                                            >
+                                                <option value="cha">CHA</option>
+                                                <option value="rta">RTA</option>
+                                                <option value="static">Static</option>
+                                                <option value="vta">VTA (highest precision)</option>
+                                            </select>
+                                        </div>
+                                        <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={filterStdlib}
+                                                onChange={(e) => setFilterStdlib(e.target.checked)}
+                                                className="h-3.5 w-3.5 rounded border-border"
+                                            />
+                                            {locale === 'zh' ? '过滤标准库' : 'Filter stdlib'}
+                                        </label>
+                                    </div>
+                                )}
                             </div>
-                            <p className="mt-3 text-sm font-semibold text-foreground">{card.title}</p>
-                            <p className="mt-1 flex-1 text-xs text-muted-foreground leading-relaxed">{card.desc}</p>
-                            <div className="mt-3">{card.action}</div>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
-
-            <Card>
-                <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
-                        <CardTitle className="flex items-center gap-2 text-base">
-                            <Activity className="h-4 w-4 text-muted-foreground" />
-                            {t('projectOverview.timeline')}
-                        </CardTitle>
-                        {stats.latest && (
-                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusColor(stats.latest.status)}`}>
-                                {stats.latest.status}
-                            </span>
                         )}
                     </div>
-                </CardHeader>
-                <CardContent>
-                    {jobsLoading ? (
-                        <div className="space-y-3">
-                            {Array.from({ length: 3 }).map((_, i) => (
-                                <Skeleton key={i} className="h-16" />
-                            ))}
-                        </div>
-                    ) : jobs.length === 0 ? (
-                        <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-                            {t('projectOverview.noJobs')}
-                        </div>
-                    ) : (
-                        <div className="space-y-2">
-                            {jobs.map((job: Job, index: number) => (
-                                <div key={job.id}>
-                                    <div className="flex items-center justify-between gap-3 py-2">
-                                        <div className="flex items-center gap-2">
-                                            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusColor(job.status)}`}>
-                                                {getStatusIcon(job.status)}
-                                                {job.status}
-                                            </span>
-                                            <Badge variant="secondary" className="text-xs uppercase">
-                                                {job.language}
-                                            </Badge>
-                                            <span className="font-mono text-xs text-muted-foreground">
-                                                {t('projectOverview.jobPrefix')}: {job.id.slice(0, 8)}
-                                            </span>
+
+                    <Link href={`/codesets/${projectId}/upload`}>
+                        <Button size="sm" variant="outline">
+                            <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
+                            {t('projectOverview.uploadSource')}
+                        </Button>
+                    </Link>
+                </div>
+            </div>
+
+            {/* ── Stats Grid ── */}
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard
+                    icon={<CheckCircle2 className="h-4 w-4 text-emerald-600" />}
+                    label={t('projectOverview.successJobs')}
+                    value={stats.success}
+                    color="bg-emerald-50"
+                />
+                <StatCard
+                    icon={<Loader2 className={`h-4 w-4 text-blue-600 ${stats.running > 0 ? 'animate-spin' : ''}`} />}
+                    label={t('projectOverview.runningJobs')}
+                    value={stats.running}
+                    color="bg-blue-50"
+                />
+                <StatCard
+                    icon={<XCircle className="h-4 w-4 text-red-500" />}
+                    label={t('projectOverview.failedJobs')}
+                    value={stats.failed}
+                    color="bg-red-50"
+                />
+                <StatCard
+                    icon={<BarChart3 className="h-4 w-4 text-slate-500" />}
+                    label={t('projectOverview.totalJobs')}
+                    value={jobs.length}
+                    color="bg-slate-100"
+                />
+            </div>
+
+            {/* ── Quick Navigation ── */}
+            <div>
+                <p className="mb-2.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    {locale === 'zh' ? '快速导航' : 'Quick Navigation'}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                    <QuickLink
+                        href={`/codesets/${projectId}/graph`}
+                        icon={<GitBranch className="h-4 w-4" />}
+                        label={t('projectOverview.graphView')}
+                        active={hasAnalysis}
+                        primary={hasAnalysis}
+                    />
+                    <QuickLink
+                        href={`/codesets/${projectId}/files`}
+                        icon={<FileCode2 className="h-4 w-4" />}
+                        label={t('projectOverview.fileBrowser')}
+                        active
+                    />
+                    <QuickLink
+                        href={`/codesets/${projectId}/qa`}
+                        icon={<MessageSquare className="h-4 w-4" />}
+                        label={locale === 'zh' ? '智能问答' : 'Q&A'}
+                        active={hasAnalysis}
+                    />
+                    <QuickLink
+                        href={`/codesets/${projectId}/profile`}
+                        icon={<Flame className="h-4 w-4" />}
+                        label={locale === 'zh' ? '性能分析' : 'Profiling'}
+                    />
+                    <QuickLink
+                        href={`/codesets/${projectId}/studio`}
+                        icon={<Sparkles className="h-4 w-4" />}
+                        label={t('projectOverview.studio')}
+                    />
+                </div>
+            </div>
+
+            {/* ── Activity Timeline ── */}
+            <div>
+                <div className="mb-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <Activity className="h-4 w-4 text-muted-foreground" />
+                        <h2 className="text-sm font-semibold text-foreground">{t('projectOverview.timeline')}</h2>
+                    </div>
+                    {stats.latest && (
+                        <Badge variant={stats.latest.status === 'success' ? 'success' : stats.latest.status === 'failed' || stats.latest.status === 'timeout' ? 'destructive' : 'warning'}>
+                            {locale === 'zh' ? '最新' : 'Latest'}: {stats.latest.status}
+                        </Badge>
+                    )}
+                </div>
+
+                <Card>
+                    <CardContent className="p-0">
+                        {jobsLoading ? (
+                            <div className="space-y-0 divide-y divide-border">
+                                {Array.from({ length: 3 }).map((_, i) => (
+                                    <div key={i} className="flex items-center gap-3 p-3.5">
+                                        <Skeleton className="h-8 w-8 rounded-full" />
+                                        <div className="flex-1 space-y-1.5">
+                                            <Skeleton className="h-3.5 w-32" />
+                                            <Skeleton className="h-3 w-48" />
+                                        </div>
+                                        <Skeleton className="h-3 w-20" />
+                                    </div>
+                                ))}
+                            </div>
+                        ) : jobs.length === 0 ? (
+                            <div className="flex flex-col items-center gap-2 p-8 text-center">
+                                <CircleDot className="h-8 w-8 text-muted-foreground/40" />
+                                <p className="text-sm text-muted-foreground">{t('projectOverview.noJobs')}</p>
+                                <Link href={`/codesets/${projectId}/upload`}>
+                                    <Button size="sm" variant="outline" className="mt-1">
+                                        <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
+                                        {t('projectOverview.uploadSource')}
+                                    </Button>
+                                </Link>
+                            </div>
+                        ) : (
+                            <div className="divide-y divide-border">
+                                {jobs.map((job: Job) => (
+                                    <div key={job.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
+                                        {/* Timeline node */}
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-card">
+                                            {getStatusIcon(job.status)}
+                                        </div>
+
+                                        {/* Job info */}
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${getStatusColor(job.status)}`}>
+                                                    {job.status}
+                                                </span>
+                                                <Badge variant="secondary" className="text-[10px] uppercase">
+                                                    {job.language}
+                                                </Badge>
+                                                <span className="font-mono text-[11px] text-muted-foreground">
+                                                    {job.id.slice(0, 8)}
+                                                </span>
+                                            </div>
                                             {job.status === 'processing' && (
-                                                <span className="text-xs text-muted-foreground">{t('projectOverview.progress')}: {job.progress}%</span>
+                                                <div className="mt-1.5 flex items-center gap-2">
+                                                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                                                        <div
+                                                            className="h-full rounded-full bg-blue-500 transition-all duration-500"
+                                                            style={{ width: `${job.progress || 0}%` }}
+                                                        />
+                                                    </div>
+                                                    <span className="shrink-0 text-[11px] font-medium tabular-nums text-blue-600">
+                                                        {job.progress}%
+                                                    </span>
+                                                </div>
                                             )}
                                             {job.error_message && (
-                                                <span className="text-xs font-medium text-destructive">{job.error_message}</span>
+                                                <p className="mt-1 text-xs text-destructive truncate max-w-md">{job.error_message}</p>
                                             )}
                                         </div>
-                                        <span className="shrink-0 text-xs text-muted-foreground">{formatDate(job.created_at, locale)}</span>
+
+                                        {/* Timestamp */}
+                                        <span className="shrink-0 text-[11px] text-muted-foreground whitespace-nowrap">
+                                            {formatDate(job.created_at, locale)}
+                                        </span>
                                     </div>
-                                    {index < jobs.length - 1 && <Separator />}
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+                                ))}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
         </div>
     )
 }

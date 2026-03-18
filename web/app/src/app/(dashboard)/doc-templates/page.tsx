@@ -3,7 +3,7 @@
 import { FormEvent, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
-import { Plus } from 'lucide-react'
+import { ChevronDown, ChevronUp, Plus } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,8 +11,8 @@ import { Select } from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
 import { TemplateList } from '@/components/templates/template-list'
 
-function slugify(name: string): string {
-    return name
+function slugify(text: string): string {
+    return text
         .toLowerCase()
         .trim()
         .replace(/[^\w\s-]/g, '')
@@ -26,10 +26,12 @@ export default function DocTemplatesPage() {
     const router = useRouter()
     const queryClient = useQueryClient()
 
-    const [showCreate, setShowCreate] = useState(false)
+    const [showForm, setShowForm] = useState(false)
     const [name, setName] = useState('')
-    const [engine, setEngine] = useState<'markdown' | 'mermaid'>('markdown')
+    const [engine, setEngine] = useState<string>('markdown')
     const [createError, setCreateError] = useState('')
+
+    const slug = slugify(name)
 
     const createMutation = useMutation({
         mutationFn: () =>
@@ -37,7 +39,7 @@ export default function DocTemplatesPage() {
                 kind: 'document',
                 engine,
                 name: name.trim(),
-                slug: slugify(name),
+                slug,
                 tags: [],
                 status: 'draft',
                 visibility: 'private',
@@ -47,7 +49,7 @@ export default function DocTemplatesPage() {
             setCreateError('')
             setName('')
             setEngine('markdown')
-            setShowCreate(false)
+            setShowForm(false)
             router.push(`/doc-templates/${createdTemplate.id}`)
         },
         onError: (error) => {
@@ -64,56 +66,63 @@ export default function DocTemplatesPage() {
     return (
         <div className="space-y-6">
             <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                        {t('layout.docTemplates')}
-                    </h1>
-                    <p className="mt-1 text-sm text-muted-foreground">{t('templates.subtitle')}</p>
-                </div>
-                {!showCreate && (
-                    <Button onClick={() => setShowCreate(true)}>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                    {t('layout.docTemplates')}
+                </h1>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowForm((prev) => !prev)}
+                >
+                    {showForm ? (
+                        <ChevronUp className="mr-1.5 h-4 w-4" />
+                    ) : (
                         <Plus className="mr-1.5 h-4 w-4" />
-                        {t('templates.createTitle')}
-                    </Button>
-                )}
+                    )}
+                    {t('templates.createSubmit')}
+                </Button>
             </div>
 
-            {showCreate && (
-                <div className="mb-4 rounded-xl border bg-card p-4">
-                    <form className="flex items-end gap-3" onSubmit={handleCreate}>
+            {showForm && (
+                <form
+                    className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4"
+                    onSubmit={handleCreate}
+                >
+                    <div className="min-w-[200px] flex-1">
                         <Input
                             label={t('templates.fields.name')}
                             value={name}
                             onChange={(event) => setName(event.target.value)}
+                            placeholder="e.g. API Documentation"
                             required
                         />
+                        {slug && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                slug: <span className="font-mono">{slug}</span>
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="w-[160px]">
                         <Select
                             label={t('templates.fields.engine')}
                             value={engine}
-                            onChange={(event) =>
-                                setEngine(event.target.value as 'markdown' | 'mermaid')
-                            }
+                            onChange={(event) => setEngine(event.target.value)}
                         >
                             <option value="markdown">{t('templates.engine.markdown')}</option>
                             <option value="mermaid">{t('templates.engine.mermaid')}</option>
                         </Select>
-                        <Button type="submit" isLoading={createMutation.isPending}>
-                            {t('templates.createSubmit')}
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            onClick={() => {
-                                setShowCreate(false)
-                                setCreateError('')
-                            }}
-                        >
-                            {t('common.cancel')}
-                        </Button>
-                    </form>
-                    {createError ? (
-                        <p className="mt-2 text-sm font-medium text-destructive">{createError}</p>
-                    ) : null}
-                </div>
+                    </div>
+
+                    <Button type="submit" size="sm" isLoading={createMutation.isPending}>
+                        <Plus className="mr-1.5 h-4 w-4" />
+                        {t('templates.createSubmit')}
+                    </Button>
+
+                    {createError && (
+                        <p className="w-full text-sm font-medium text-destructive">{createError}</p>
+                    )}
+                </form>
             )}
 
             <TemplateList kind="document" basePath="/doc-templates" />
