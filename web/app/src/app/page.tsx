@@ -3,8 +3,6 @@
 import Link from 'next/link'
 import { ArrowRight, Boxes, Braces, Database, GitBranch, Radar, ShieldCheck, Workflow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
 import { LanguageToggle } from '@/components/ui/language-toggle'
 import { useI18n } from '@/lib/i18n'
 
@@ -12,21 +10,16 @@ export default function HomePage() {
     const { t } = useI18n()
 
     const capabilities = [
-        {
-            title: t('home.capabilities.graph.title'),
-            desc: t('home.capabilities.graph.desc'),
-            icon: GitBranch,
-        },
-        {
-            title: t('home.capabilities.worker.title'),
-            desc: t('home.capabilities.worker.desc'),
-            icon: Workflow,
-        },
-        {
-            title: t('home.capabilities.intelligence.title'),
-            desc: t('home.capabilities.intelligence.desc'),
-            icon: Radar,
-        },
+        { title: t('home.capabilities.graph.title'), desc: t('home.capabilities.graph.desc'), icon: GitBranch, color: 'from-yellow-400 to-amber-500' },
+        { title: t('home.capabilities.worker.title'), desc: t('home.capabilities.worker.desc'), icon: Workflow, color: 'from-blue-400 to-indigo-500' },
+        { title: t('home.capabilities.intelligence.title'), desc: t('home.capabilities.intelligence.desc'), icon: Radar, color: 'from-emerald-400 to-teal-500' },
+    ]
+
+    const flowSteps = [
+        { icon: Boxes, label: t('home.flow.upload'), step: '01' },
+        { icon: Braces, label: t('home.flow.dispatch'), step: '02' },
+        { icon: Database, label: t('home.flow.persist'), step: '03' },
+        { icon: ShieldCheck, label: t('home.flow.explore'), step: '04' },
     ]
 
     const metrics = [
@@ -37,145 +30,112 @@ export default function HomePage() {
     ]
 
     return (
-        <main className="min-h-screen bg-background">
-            <header className="flex h-12 items-center justify-between border-b border-border/60 px-6">
-                <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background">
-                        <GitBranch className="h-3.5 w-3.5" />
+        <main className="min-h-screen bg-white">
+            {/* ── Navbar ── */}
+            <header className="flex h-14 items-center justify-between border-b border-gray-100 px-6 lg:px-10">
+                <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
+                        <GitBranch className="h-4 w-4" />
                     </div>
-                    <span className="text-sm font-semibold text-foreground">Code Scalpel</span>
+                    <span className="text-base font-bold text-gray-900">Code Scalpel</span>
                 </div>
-                <LanguageToggle />
+                <div className="flex items-center gap-3">
+                    <LanguageToggle />
+                    <Link href="/login">
+                        <Button variant="ghost" size="sm">{t('home.signIn')}</Button>
+                    </Link>
+                    <Link href="/register">
+                        <Button size="sm">
+                            {t('home.startWorkspace')}
+                            <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                        </Button>
+                    </Link>
+                </div>
             </header>
 
-            <div className="mx-auto max-w-4xl px-6 py-20">
-                <section className="text-center">
-                    <p className="text-sm font-medium text-muted-foreground">{t('home.kicker')}</p>
-                    <h1 className="mt-3 text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+            {/* ── Hero ── */}
+            <section className="relative overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-b from-amber-50/60 to-white" />
+                <div className="relative mx-auto max-w-4xl px-6 py-24 text-center">
+                    <div className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-4 py-1.5 text-sm font-medium text-amber-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                        {t('home.kicker')}
+                    </div>
+                    <h1 className="mt-6 text-5xl font-extrabold tracking-tight text-gray-900 sm:text-6xl">
                         Code Scalpel
                     </h1>
-                    <p className="mt-2 text-lg text-primary">{t('home.titleSuffix')}</p>
-                    <p className="mx-auto mt-4 max-w-2xl text-base text-muted-foreground">{t('home.description')}</p>
+                    <p className="mt-3 text-xl font-medium text-amber-600">{t('home.titleSuffix')}</p>
+                    <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-gray-500">{t('home.description')}</p>
 
-                    <div className="mt-8 flex items-center justify-center gap-3">
-                        <Button asChild>
+                    <div className="mt-10 flex items-center justify-center gap-4">
+                        <Button size="lg" asChild>
                             <Link href="/register">
                                 {t('home.startWorkspace')}
-                                <ArrowRight className="ml-1.5 h-4 w-4" />
+                                <ArrowRight className="ml-2 h-4 w-4" />
                             </Link>
                         </Button>
-                        <Button variant="outline" asChild>
-                            <Link href="/login">
-                                {t('home.signIn')}
-                            </Link>
+                        <Button variant="outline" size="lg" asChild>
+                            <Link href="/login">{t('home.signIn')}</Link>
                         </Button>
                     </div>
-                </section>
+                </div>
+            </section>
 
-                <Separator className="my-12" />
-
-                <section className="grid gap-4 sm:grid-cols-3">
+            {/* ── Capabilities ── */}
+            <section className="mx-auto max-w-5xl px-6 py-16">
+                <div className="grid gap-6 sm:grid-cols-3">
                     {capabilities.map((item) => (
-                        <Card key={item.title}>
-                            <CardHeader className="flex flex-row items-center gap-3 space-y-0 pb-2">
-                                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted">
-                                    <item.icon className="h-4 w-4 text-foreground" />
-                                </div>
-                                <CardTitle className="text-sm">{item.title}</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-sm text-muted-foreground">{item.desc}</p>
-                            </CardContent>
-                        </Card>
+                        <div key={item.title} className="group rounded-2xl border border-gray-100 bg-white p-6 shadow-hf transition-all duration-200 hover:shadow-hf-hover hover:-translate-y-1">
+                            <div className={`inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${item.color} text-white`}>
+                                <item.icon className="h-5 w-5" />
+                            </div>
+                            <h3 className="mt-4 text-base font-semibold text-gray-900">{item.title}</h3>
+                            <p className="mt-2 text-sm leading-relaxed text-gray-500">{item.desc}</p>
+                        </div>
                     ))}
-                </section>
+                </div>
+            </section>
 
-                <section className="mt-8 grid gap-4 lg:grid-cols-2">
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <div className="flex items-center justify-between">
-                                <CardTitle className="text-sm">{t('home.platformSnapshot')}</CardTitle>
-                                <span className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
-                                    {t('home.quickEntry')}
-                                </span>
+            {/* ── Flow ── */}
+            <section className="bg-gray-50/70 py-16">
+                <div className="mx-auto max-w-5xl px-6">
+                    <h2 className="text-center text-xs font-semibold uppercase tracking-widest text-gray-400">{t('home.executionFlow')}</h2>
+                    <div className="mt-8 grid gap-4 sm:grid-cols-4">
+                        {flowSteps.map((step) => (
+                            <div key={step.step} className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white px-4 py-4 shadow-sm">
+                                <span className="text-xs font-bold text-amber-500">{step.step}</span>
+                                <step.icon className="h-4 w-4 shrink-0 text-gray-400" />
+                                <span className="text-sm font-medium text-gray-700">{step.label}</span>
                             </div>
-                        </CardHeader>
-                        <CardContent className="space-y-2">
-                            {metrics.map((item) => (
-                                <div key={item.label} className="flex items-baseline justify-between rounded-md border px-3 py-2">
-                                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{item.label}</span>
-                                    <span className="text-sm font-medium text-foreground">{item.value}</span>
-                                </div>
-                            ))}
-                        </CardContent>
-                    </Card>
+                        ))}
+                    </div>
+                </div>
+            </section>
 
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-sm">{t('home.executionFlow')}</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid gap-2 sm:grid-cols-2">
-                                <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
-                                    <Boxes className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                    <span className="text-sm font-medium text-foreground">{t('home.flow.upload')}</span>
-                                </div>
-                                <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
-                                    <Braces className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                    <span className="text-sm font-medium text-foreground">{t('home.flow.dispatch')}</span>
-                                </div>
-                                <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
-                                    <Database className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                    <span className="text-sm font-medium text-foreground">{t('home.flow.persist')}</span>
-                                </div>
-                                <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
-                                    <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                    <span className="text-sm font-medium text-foreground">{t('home.flow.explore')}</span>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </section>
+            {/* ── Platform Snapshot ── */}
+            <section className="mx-auto max-w-5xl px-6 py-16">
+                <h2 className="text-center text-xs font-semibold uppercase tracking-widest text-gray-400">{t('home.platformSnapshot')}</h2>
+                <div className="mt-8 grid gap-3 sm:grid-cols-2">
+                    {metrics.map((item) => (
+                        <div key={item.label} className="flex items-baseline justify-between rounded-xl border border-gray-100 bg-white px-5 py-4 shadow-sm">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">{item.label}</span>
+                            <span className="text-sm font-semibold text-gray-800">{item.value}</span>
+                        </div>
+                    ))}
+                </div>
 
-                <section className="mt-8 grid gap-4 lg:grid-cols-3">
-                    <Card className="lg:col-span-2">
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-sm">{t('home.platformSnapshot')}</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                <div className="rounded-lg bg-foreground p-4 text-background">
-                                    <GitBranch className="h-4 w-4 text-muted" />
-                                    <p className="mt-3 text-base font-semibold">{t('home.capabilities.graph.title')}</p>
-                                    <p className="mt-1 text-sm text-muted">{t('home.capabilities.graph.desc')}</p>
-                                </div>
-                                <div className="rounded-lg border p-4">
-                                    <Workflow className="h-4 w-4 text-muted-foreground" />
-                                    <p className="mt-3 text-base font-semibold text-foreground">{t('home.capabilities.worker.title')}</p>
-                                    <p className="mt-1 text-sm text-muted-foreground">{t('home.capabilities.worker.desc')}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-sm">{t('home.quickEntry')}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-2">
-                            <p className="text-sm text-muted-foreground">{t('home.capabilities.intelligence.desc')}</p>
-                            <div className="space-y-2 pt-1">
-                                <Link href="/register" className="block rounded-md border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent">
-                                    {t('home.createAccount')}
-                                </Link>
-                                <Link href="/login" className="block rounded-md border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent">
-                                    {t('home.openDashboard')}
-                                </Link>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </section>
-            </div>
+                <div className="mt-12 text-center">
+                    <p className="text-sm text-gray-400">{t('home.quickEntry')}</p>
+                    <div className="mt-4 flex items-center justify-center gap-3">
+                        <Link href="/register" className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all hover:shadow-md hover:border-amber-200">
+                            {t('home.createAccount')}
+                        </Link>
+                        <Link href="/login" className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all hover:shadow-md hover:border-amber-200">
+                            {t('home.openDashboard')}
+                        </Link>
+                    </div>
+                </div>
+            </section>
         </main>
     )
 }
