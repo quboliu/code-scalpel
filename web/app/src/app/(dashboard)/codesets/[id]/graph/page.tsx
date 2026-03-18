@@ -51,6 +51,7 @@ export default function GraphPage() {
     const [heatMode, setHeatMode] = useState(false)
     const [heatMap, setHeatMap] = useState<Map<string, ProfileHotspotEntry>>(new Map())
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
+    const [insightsPanelOpen, setInsightsPanelOpen] = useState(false)
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -330,19 +331,12 @@ export default function GraphPage() {
                     maxDepth={maxDepth} onMaxDepthChange={setMaxDepth} onReset={handleReset}
                     hasProfiles={(profileList?.profiles?.length ?? 0) > 0} heatMode={heatMode}
                     onToggleHeat={() => { const next = !heatMode; setHeatMode(next); if (next && heatMap.size === 0) loadHeatMap() }}
+                    insightsPanelOpen={insightsPanelOpen}
+                    onToggleInsights={() => setInsightsPanelOpen(!insightsPanelOpen)}
                     t={t} locale={locale}
                 />
 
                 <div className="relative flex flex-1 overflow-hidden">
-                    <GraphStatsSidebar
-                        projectId={projectId} graphReady={graphReady} stats={stats} graphState={graphStateRef.current} insightsData={insightsData}
-                        onHighlightNode={highlightNode} onShowNodeDetail={showNodeDetail}
-                        onFocusNode={(id) => graphRef.current?.focusElement(id, { animation: true })}
-                        onOpenInsight={openInsight} onSetPackage={setSelectedPackage}
-                        onShowAndFocusNode={(id) => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showNode(id, true) }}
-                        t={t} locale={locale}
-                    />
-
                     <main className="graph-container relative flex-1 overflow-hidden bg-background">
                         <div ref={containerRef} className="h-full w-full" />
                         {edgeDetail && (
@@ -392,6 +386,19 @@ export default function GraphPage() {
                             onViewCFG={() => { if (detail?.node.raw?.id) handleViewCFG(detail.node.raw.id as string) }}
                             onHideNode={() => { if (detail) { graphStateRef.current.visibleNodes.delete(detail.node.id); graphStateRef.current.expandedNodes.delete(detail.node.id); renderVisibleGraph(); hideNodeDetail() } }}
                             onShowNode={showNode} onShowNodeDetail={showNodeDetail} onHighlightNode={highlightNode} getNodeLabel={getNodeLabel}
+                            t={t} locale={locale}
+                        />
+                    )}
+
+                    {insightsPanelOpen && !detail && !activeInsight && (
+                        <GraphStatsSidebar
+                            projectId={projectId} graphReady={graphReady} stats={stats} graphState={graphStateRef.current} insightsData={insightsData}
+                            onHighlightNode={highlightNode} onShowNodeDetail={(id) => { setInsightsPanelOpen(false); showNodeDetail(id) }}
+                            onFocusNode={(id) => graphRef.current?.focusElement(id, { animation: true })}
+                            onOpenInsight={(req) => { setInsightsPanelOpen(false); openInsight(req) }}
+                            onSetPackage={setSelectedPackage}
+                            onShowAndFocusNode={(id) => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showNode(id, true) }}
+                            onClose={() => setInsightsPanelOpen(false)}
                             t={t} locale={locale}
                         />
                     )}

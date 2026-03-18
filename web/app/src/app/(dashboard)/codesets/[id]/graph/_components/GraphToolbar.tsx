@@ -1,6 +1,7 @@
 'use client'
 
-import { RotateCcw, Search, Flame } from 'lucide-react'
+import { useState } from 'react'
+import { RotateCcw, Search, Flame, HelpCircle, BarChart3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { type KGNode, getNodeTypeStyle } from '../_lib/types'
 
@@ -19,6 +20,8 @@ type GraphToolbarProps = {
     hasProfiles: boolean
     heatMode: boolean
     onToggleHeat: () => void
+    insightsPanelOpen: boolean
+    onToggleInsights: () => void
     t: (key: string) => string
     locale: string
 }
@@ -38,9 +41,13 @@ export function GraphToolbar({
     hasProfiles,
     heatMode,
     onToggleHeat,
+    insightsPanelOpen,
+    onToggleInsights,
     t,
     locale,
 }: GraphToolbarProps) {
+    const [showHelp, setShowHelp] = useState(false)
+
     return (
         <div className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2">
             <div className="relative flex-1 max-w-xs">
@@ -116,6 +123,42 @@ export function GraphToolbar({
                     {locale === 'zh' ? '热力' : 'Heat'}
                 </Button>
             )}
+
+            <Button
+                variant={insightsPanelOpen ? 'secondary' : 'outline'}
+                size="sm"
+                onClick={onToggleInsights}
+            >
+                <BarChart3 className="mr-1.5 h-3.5 w-3.5" />
+                Insights
+            </Button>
+
+            {/* Help button with popover */}
+            <div className="relative">
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={() => setShowHelp(!showHelp)}
+                    onBlur={() => setTimeout(() => setShowHelp(false), 200)}
+                >
+                    <HelpCircle className="h-4 w-4" />
+                </Button>
+                {showHelp && (
+                    <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-lg border bg-card p-3 shadow-lg">
+                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            {t('graph.controls')}
+                        </p>
+                        <ul className="space-y-1.5">
+                            <li className="text-xs text-muted-foreground">{t('graph.instructions.singleClick')}</li>
+                            <li className="text-xs text-muted-foreground">{t('graph.instructions.rightClick')}</li>
+                            <li className="text-xs text-muted-foreground">{t('graph.instructions.doubleClick')}</li>
+                            <li className="text-xs text-muted-foreground">{t('graph.instructions.zoom')}</li>
+                            <li className="text-xs text-muted-foreground">{t('graph.instructions.drag')}</li>
+                        </ul>
+                    </div>
+                )}
+            </div>
         </div>
     )
 }

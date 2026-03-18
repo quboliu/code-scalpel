@@ -25,10 +25,19 @@ const STATUS_DOT: Record<string, string> = {
     archived: 'bg-orange-400',
 }
 
+const MARKDOWN_META = {
+    label: 'Markdown',
+    color: 'bg-slate-600',
+    gradient: 'from-slate-500 via-slate-600 to-slate-700',
+    icon: '📝',
+    pillBg: 'bg-slate-50 border-slate-200',
+    pillText: 'text-slate-700',
+}
+
 export function TemplateList({ kind, basePath }: TemplateListProps) {
     const { t, locale } = useI18n()
     const [search, setSearch] = useState('')
-    const [engineFilter, setEngineFilter] = useState<GraphEngine | null>(null)
+    const [engineFilter, setEngineFilter] = useState<string | null>(null)
     const sentinelRef = useRef<HTMLDivElement>(null)
     const containerRef = useRef<HTMLDivElement>(null)
     const scrollRestored = useRef(false)
@@ -74,21 +83,27 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
     // Engine counts: prefer server-side totals from page-1 response (engine_counts),
     // fall back to counting loaded templates when server data is unavailable.
+    const allEngineKeys = useMemo(() => {
+        const engines = new Set<string>(ALL_ENGINES)
+        allTemplates.forEach((t) => engines.add(t.engine))
+        return Array.from(engines)
+    }, [allTemplates])
+
     const engineCounts = useMemo(() => {
         const serverCounts = data?.pages[0]?.engine_counts
         if (serverCounts) {
             const counts: Record<string, number> = { all: allTemplates.length }
-            for (const eng of ALL_ENGINES) {
-                counts[eng] = serverCounts[eng] ?? 0
+            for (const eng of allEngineKeys) {
+                counts[eng] = serverCounts[eng] ?? allTemplates.filter((t) => t.engine === eng).length
             }
             return counts
         }
         const counts: Record<string, number> = { all: allTemplates.length }
-        for (const eng of ALL_ENGINES) {
+        for (const eng of allEngineKeys) {
             counts[eng] = allTemplates.filter((t) => t.engine === eng).length
         }
         return counts
-    }, [data, allTemplates])
+    }, [data, allTemplates, allEngineKeys])
 
     // ── Infinite scroll: IntersectionObserver ──
     useEffect(() => {
@@ -172,8 +187,9 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                         <span className="rounded-full bg-white/20 px-1.5 py-0 text-[10px]">{totalCount}</span>
                     </button>
 
-                    {ALL_ENGINES.map((eng) => {
-                        const meta = ENGINE_META[eng]
+                    {allEngineKeys.map((eng) => {
+                        const engMeta = eng === 'markdown' ? MARKDOWN_META : ENGINE_META[eng as GraphEngine]
+                        if (!engMeta) return null
                         const count = engineCounts[eng] || 0
                         if (count === 0) return null
                         const isActive = engineFilter === eng
@@ -183,12 +199,12 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                                 onClick={() => setEngineFilter(isActive ? null : eng)}
                                 className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all ${
                                     isActive
-                                        ? `${meta.pillBg} ${meta.pillText} shadow-sm`
+                                        ? `${engMeta.pillBg} ${engMeta.pillText} shadow-sm`
                                         : 'border-border bg-background text-muted-foreground hover:border-foreground/20 hover:bg-muted/50'
                                 }`}
                             >
-                                <span className="text-sm leading-none">{meta.icon}</span>
-                                {meta.label}
+                                <span className="text-sm leading-none">{engMeta.icon}</span>
+                                {engMeta.label}
                                 <span className={`rounded-full px-1.5 py-0 text-[10px] ${isActive ? 'bg-white/60' : 'bg-muted'}`}>
                                     {count}
                                 </span>
@@ -246,15 +262,17 @@ function TemplateCard({ template, locale, basePath, onNavigate }: {
     template: Template; locale: 'en' | 'zh'; basePath: string; onNavigate: () => void
 }) {
     const engineKey = template.engine as GraphEngine
-    const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
+    const isMarkdown = template.engine === 'markdown'
+    const isGraphEngine = !isMarkdown && ALL_ENGINES.includes(engineKey)
+    const meta = isMarkdown ? MARKDOWN_META : (ENGINE_META[engineKey] || ENGINE_META.mermaid)
     const statusDot = STATUS_DOT[template.status] || STATUS_DOT.draft
-    const isDiagram = template.kind === 'diagram'
     const previewBody = template.default_version?.template_body || template.latest_version?.template_body || ''
+    const hasGraphPreview = isGraphEngine && previewBody
 
     return (
         <Link href={`${basePath}/${template.id}`} className="group block" onClick={onNavigate}>
             <div className="relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 group-hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] group-hover:-translate-y-1 group-hover:border-border/90">
-                {isDiagram && previewBody ? (
+                {hasGraphPreview ? (
                     <div className="relative h-[140px] overflow-hidden border-b border-border/30 bg-gray-50/50">
                         <div className="pointer-events-none h-full w-full origin-top-left scale-[0.55]">
                             <GraphRenderer engine={engineKey} source={previewBody} className="h-[260px] border-0 rounded-none" />
@@ -265,12 +283,26 @@ function TemplateCard({ template, locale, basePath, onNavigate }: {
                             </span>
                         </div>
                     </div>
-                ) : isDiagram ? (
+                ) : isMarkdown && previewBody ? (
+                    <div className="relative h-[140px] overflow-hidden border-b border-border/30 bg-white">
+                        <pre className="pointer-events-none p-3 text-[9px] leading-[1.6] text-slate-600 font-mono overflow-hidden h-full whitespace-pre-wrap break-words m-0">
+                            {previewBody.slice(0, 600)}
+                        </pre>
+                        <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent" />
+                        <div className="absolute top-2 right-2 z-20">
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm ${meta.color}`}>
+                                {meta.icon} {meta.label}
+                            </span>
+                        </div>
+                    </div>
+                ) : previewBody && isGraphEngine ? (
                     <div className={`relative flex h-[100px] items-center justify-center bg-gradient-to-br ${meta.gradient}`}>
                         <span className="text-3xl font-black text-white/90 drop-shadow-sm">{meta.icon} {meta.label}</span>
                     </div>
                 ) : (
-                    <div className={`h-1.5 w-full bg-gradient-to-r ${meta.gradient}`} />
+                    <div className={`relative flex h-[80px] items-center justify-center bg-gradient-to-br ${meta.gradient}`}>
+                        <span className="text-2xl font-black text-white/90 drop-shadow-sm">{meta.icon} {meta.label}</span>
+                    </div>
                 )}
 
                 <div className="flex flex-1 flex-col p-4">

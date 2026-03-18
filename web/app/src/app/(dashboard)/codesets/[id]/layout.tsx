@@ -3,7 +3,16 @@
 import Link from 'next/link'
 import { useParams, usePathname } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
+import {
+    ChevronRight,
+    LayoutDashboard,
+    UploadCloud,
+    GitBranch,
+    FolderOpen,
+    MessageSquare,
+    Flame,
+    Sparkles,
+} from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -24,13 +33,13 @@ export default function CodesetDetailLayout({
     })
 
     const tabs = [
-        { href: `/codesets/${codesetId}`, label: t('layout.overview'), exact: true },
-        { href: `/codesets/${codesetId}/upload`, label: t('layout.upload') },
-        { href: `/codesets/${codesetId}/graph`, label: t('layout.graph') },
-        { href: `/codesets/${codesetId}/files`, label: t('layout.files') },
-        { href: `/codesets/${codesetId}/qa`, label: t('layout.qa') },
-        { href: `/codesets/${codesetId}/profile`, label: t('layout.profile') },
-        { href: `/codesets/${codesetId}/studio`, label: t('layout.studio') },
+        { href: `/codesets/${codesetId}`, label: t('layout.overview'), exact: true, icon: LayoutDashboard },
+        { href: `/codesets/${codesetId}/upload`, label: t('layout.upload'), icon: UploadCloud },
+        { href: `/codesets/${codesetId}/graph`, label: t('layout.graph'), icon: GitBranch },
+        { href: `/codesets/${codesetId}/files`, label: t('layout.files'), icon: FolderOpen },
+        { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
+        { href: `/codesets/${codesetId}/profile`, label: t('layout.profile'), icon: Flame },
+        { href: `/codesets/${codesetId}/studio`, label: t('layout.studio'), icon: Sparkles },
     ]
 
     const isTabActive = (tab: { href: string; exact?: boolean }) => {
@@ -39,38 +48,50 @@ export default function CodesetDetailLayout({
     }
 
     return (
-        <div className="space-y-5">
-            {/* Breadcrumb */}
-            <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <div className="space-y-0">
+            {/* Compact header: breadcrumb */}
+            <nav className="flex items-center gap-1.5 px-1 pb-3 text-sm text-muted-foreground">
                 <Link href="/codesets" className="hover:text-foreground transition-colors">
                     {t('layout.codesets')}
                 </Link>
                 <ChevronRight className="h-3 w-3" />
-                <span className="text-foreground font-medium">
+                <span className="text-foreground font-medium truncate max-w-[240px]">
                     {project?.name || codesetId.slice(0, 8)}
                 </span>
             </nav>
 
-            {/* Horizontal tabs — HuggingFace style with subtle bg on active */}
-            <div className="flex gap-1 overflow-x-auto rounded-lg bg-muted/50 p-1">
-                {tabs.map((tab) => (
-                    <Link
-                        key={tab.href}
-                        href={tab.href}
-                        className={cn(
-                            'whitespace-nowrap rounded-md px-3.5 py-1.5 text-sm transition-all duration-150',
-                            isTabActive(tab)
-                                ? 'bg-background font-medium text-foreground shadow-sm'
-                                : 'font-normal text-muted-foreground hover:text-foreground'
-                        )}
-                    >
-                        {tab.label}
-                    </Link>
-                ))}
+            {/* Tab navigation with icons and bottom border active indicator */}
+            <div className="border-b border-border">
+                <div className="-mb-px flex gap-0 overflow-x-auto">
+                    {tabs.map((tab) => {
+                        const Icon = tab.icon
+                        const active = isTabActive(tab)
+                        return (
+                            <Link
+                                key={tab.href}
+                                href={tab.href}
+                                className={cn(
+                                    'group flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm transition-colors duration-150',
+                                    active
+                                        ? 'border-foreground font-medium text-foreground'
+                                        : 'border-transparent text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground'
+                                )}
+                            >
+                                <Icon className={cn(
+                                    'h-3.5 w-3.5 shrink-0',
+                                    active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'
+                                )} />
+                                {tab.label}
+                            </Link>
+                        )
+                    })}
+                </div>
             </div>
 
             {/* Page content */}
-            {children}
+            <div className="pt-5">
+                {children}
+            </div>
         </div>
     )
 }

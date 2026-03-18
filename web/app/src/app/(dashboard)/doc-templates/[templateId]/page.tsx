@@ -1,31 +1,23 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, Clock3, FileJson2, Sparkles } from 'lucide-react'
-import { api } from '@/lib/api'
+import { ArrowLeft, CheckCircle2, FolderPlus, RotateCcw, Save, FileText } from 'lucide-react'
+import { toast } from 'sonner'
+import { api, type Project } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Separator } from '@/components/ui/separator'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
+import { ParamPanel, serializeParams } from '@/components/graph-renderer/param-panel'
 
-const initialVersionForm = {
-    title: '',
-    system_prompt: '',
-    instruction_prompt: '',
-    content_schema: '{\n  "sections": []\n}',
-    template_body: '',
-    theme_config: '{\n  "palette": "sand-slate"\n}',
-    validation_rules: '{\n  "required_headings": []\n}',
-    is_default: true,
+const DOC_ENGINE_META: Record<string, { label: string; color: string; icon: string }> = {
+    markdown: { label: 'Markdown', color: 'bg-slate-500', icon: '📝' },
+    mermaid: ENGINE_META.mermaid,
 }
 
 export default function TemplateDetailPage() {
@@ -33,15 +25,30 @@ export default function TemplateDetailPage() {
     const params = useParams()
     const templateId = params.templateId as string
     const queryClient = useQueryClient()
-    const [metadataForm, setMetadataForm] = useState({
-        summary: '',
-        tags: '',
-        status: 'draft' as 'draft' | 'active' | 'archived',
-        visibility: 'private' as 'private' | 'public',
+
+    // Source code state
+    const [userSource, setUserSource] = useState('')
+    const [paramValues, setParamValues] = useState<Record<string, Record<string, any>>>({})
+    const [saveError, setSaveError] = useState('')
+    const [saveName, setSaveName] = useState('')
+    const [showSaveDialog, setShowSaveDialog] = useState(false)
+    const [targetCodeset, setTargetCodeset] = useState('')
+
+    // Fetch projects for "add to codeset"
+    const projectsQuery = useQuery({
+        queryKey: ['projects'],
+        queryFn: () => api.projects.list(),
     })
-    const [versionForm, setVersionForm] = useState(initialVersionForm)
-    const [metadataError, setMetadataError] = useState('')
-    const [versionError, setVersionError] = useState('')
+    const projects = projectsQuery.data?.projects || []
+
+    const bindMutation = useMutation({
+        mutationFn: (projectId: string) => api.workspace.bindTemplate(projectId, templateId),
+        onSuccess: () => {
+            toast.success(locale === 'zh' ? '已添加到工作台' : 'Added to workspace')
+            setTargetCodeset('')
+        },
+        onError: (err) => toast.error(err instanceof Error ? err.message : (locale === 'zh' ? '添加失败' : 'Failed to add')),
+    })
 
     const templateQuery = useQuery({
         queryKey: ['template', templateId],
@@ -53,101 +60,72 @@ export default function TemplateDetailPage() {
         queryFn: () => api.templates.versions(templateId),
     })
 
+    // Load initial source from latest version
     useEffect(() => {
-        if (!templateQuery.data) {
-            return
-        }
-        setMetadataForm({
-            summary: templateQuery.data.summary || '',
-            tags: templateQuery.data.tags.join(', '),
-            status: templateQuery.data.status,
-            visibility: templateQuery.data.visibility === 'public' ? 'public' : 'private',
-        })
-    }, [templateQuery.data])
+        if (!versionsQuery.data?.versions?.length) return
+        if (userSource) return // don't overwrite user edits
+        const latest = versionsQuery.data.versions[0]
+        if (latest?.template_body) setUserSource(latest.template_body)
+    }, [versionsQuery.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
-    const updateMutation = useMutation({
-        mutationFn: () =>
-            api.templates.update(templateId, {
-                summary: metadataForm.summary.trim(),
-                tags: metadataForm.tags
-                    .split(',')
-                    .map((item) => item.trim())
-                    .filter(Boolean),
-                status: metadataForm.status,
-                visibility: metadataForm.visibility,
-            }),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['template', templateId] })
-            queryClient.invalidateQueries({ queryKey: ['templates'] })
-            setMetadataError('')
-        },
-        onError: (error) => {
-            setMetadataError(error instanceof Error ? error.message : t('templateDetail.updateError'))
-        },
-    })
+    // Compute rendered source = param preamble + user source
+    const engineKey = templateQuery.data?.engine || 'markdown'
+    const isMermaid = engineKey === 'mermaid'
+    const meta = DOC_ENGINE_META[engineKey] || DOC_ENGINE_META.markdown
+    const paramPreamble = useMemo(
+        () => isMermaid ? serializeParams(engineKey as GraphEngine, paramValues) : '',
+        [engineKey, isMermaid, paramValues],
+    )
+    const renderedSource = paramPreamble + userSource
 
-    const createVersionMutation = useMutation({
+    // Handle param change
+    const handleParamChange = useCallback((groupId: string, key: string, value: any) => {
+        setParamValues((prev) => ({
+            ...prev,
+            [groupId]: { ...(prev[groupId] || {}), [key]: value },
+        }))
+    }, [])
+
+    // Save checkpoint
+    const saveMutation = useMutation({
         mutationFn: () =>
             api.templates.createVersion(templateId, {
-                title: versionForm.title.trim() || undefined,
-                system_prompt: versionForm.system_prompt,
-                instruction_prompt: versionForm.instruction_prompt,
-                content_schema: JSON.parse(versionForm.content_schema),
-                template_body: versionForm.template_body,
-                theme_config: JSON.parse(versionForm.theme_config),
-                validation_rules: JSON.parse(versionForm.validation_rules),
-                is_default: versionForm.is_default,
+                title: saveName.trim() || `${locale === 'zh' ? '存档' : 'Checkpoint'} ${new Date().toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')}`,
+                system_prompt: '',
+                instruction_prompt: '',
+                content_schema: {},
+                template_body: renderedSource,
+                theme_config: isMermaid ? { params: paramValues } : {},
+                validation_rules: {},
+                is_default: true,
             }),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['template', templateId] })
             queryClient.invalidateQueries({ queryKey: ['template-versions', templateId] })
+            queryClient.invalidateQueries({ queryKey: ['template', templateId] })
             queryClient.invalidateQueries({ queryKey: ['templates'] })
-            setVersionError('')
-            setVersionForm(initialVersionForm)
+            setSaveError('')
+            setSaveName('')
+            setShowSaveDialog(false)
         },
-        onError: (error) => {
-            setVersionError(error instanceof Error ? error.message : t('templateDetail.versionError'))
+        onError: (err) => {
+            setSaveError(err instanceof Error ? err.message : (locale === 'zh' ? '保存失败' : 'Save failed'))
         },
     })
 
-    const latestVersionLabel = useMemo(() => {
-        const latestVersion = templateQuery.data?.latest_version
-        if (!latestVersion) {
-            return t('templateDetail.noVersions')
-        }
-        return `v${latestVersion.version_no} · ${formatDate(latestVersion.created_at, locale)}`
-    }, [locale, t, templateQuery.data?.latest_version])
-
-    const handleUpdateMetadata = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault()
-        setMetadataError('')
-        updateMutation.mutate()
-    }
-
-    const handleCreateVersion = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault()
-        setVersionError('')
-        try {
-            JSON.parse(versionForm.content_schema)
-            JSON.parse(versionForm.theme_config)
-            JSON.parse(versionForm.validation_rules)
-        } catch {
-            setVersionError(t('templateDetail.invalidJson'))
-            return
-        }
-        createVersionMutation.mutate()
-    }
+    // Restore checkpoint
+    const handleRestore = useCallback((body: string) => {
+        setUserSource(body)
+        setParamValues({})
+    }, [])
 
     if (templateQuery.isLoading || versionsQuery.isLoading) {
         return (
             <div className="space-y-4 p-6">
                 <Skeleton className="h-4 w-32" />
                 <Skeleton className="h-8 w-64" />
-                <Skeleton className="h-4 w-96" />
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    {Array.from({ length: 4 }).map((_, i) => (
-                        <Skeleton key={i} className="h-20" />
-                    ))}
+                <div className="grid gap-4 lg:grid-cols-2">
+                    <Skeleton className="h-[400px]" />
+                    <Skeleton className="h-[400px]" />
                 </div>
             </div>
         )
@@ -155,7 +133,7 @@ export default function TemplateDetailPage() {
 
     if (!templateQuery.data) {
         return (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-6 text-sm font-medium text-destructive">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm font-medium text-destructive">
                 {t('templateDetail.notFound')}
             </div>
         )
@@ -165,278 +143,188 @@ export default function TemplateDetailPage() {
     const versions = versionsQuery.data?.versions || []
 
     return (
-        <div className="space-y-6 p-6">
-            <div>
-                <Link
-                    href="/doc-templates"
-                    className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-                >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    {t('templateDetail.backToTemplates')}
-                </Link>
-            </div>
-
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">{template.name}</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">{template.summary || template.slug}</p>
+        <div className="space-y-5 p-6">
+            {/* ── Header ── */}
+            <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                    <Link
+                        href="/doc-templates"
+                        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                    </Link>
+                    <h1 className="text-xl font-bold tracking-tight text-foreground">{template.name}</h1>
+                    <Badge className={`text-white ${meta.color}`}>{meta.icon} {meta.label}</Badge>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                    <Badge variant="secondary">{template.kind}</Badge>
-                    <Badge variant="secondary">{template.engine}</Badge>
-                    <Badge variant="outline">{template.visibility}</Badge>
-                    <Badge variant={template.status === 'active' ? 'success' : template.status === 'archived' ? 'warning' : 'outline'}>
-                        {template.status}
-                    </Badge>
-                </div>
-            </div>
 
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                {[
-                    { label: t('templateDetail.stats.latestVersion'), value: template.latest_version_no },
-                    { label: t('templateDetail.stats.totalVersions'), value: versions.length },
-                    { label: t('templateDetail.stats.defaultVersion'), value: template.default_version?.version_no || 0 },
-                    { label: t('templateDetail.stats.updated'), value: latestVersionLabel },
-                ].map((item) => (
-                    <Card key={item.label}>
-                        <CardContent className="p-4">
-                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.label}</p>
-                            <p className="mt-2 text-xl font-bold text-foreground">{item.value}</p>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                    {/* Add to codeset */}
+                    <div className="flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1">
+                        <FolderPlus className="h-3.5 w-3.5 text-primary" />
+                        <select
+                            className="h-7 rounded border border-primary/20 bg-background px-2 text-[12px] font-medium text-foreground outline-none focus:ring-1 focus:ring-primary/40"
+                            value={targetCodeset}
+                            onChange={(e) => {
+                                const pid = e.target.value
+                                setTargetCodeset(pid)
+                                if (pid) bindMutation.mutate(pid)
+                            }}
+                        >
+                            <option value="">{locale === 'zh' ? '添加到 Codeset…' : 'Add to Codeset…'}</option>
+                            {projects.map((p: Project) => (
+                                <option key={p.id} value={p.id}>{p.name}</option>
+                            ))}
+                        </select>
+                    </div>
 
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('templateDetail.metadataTitle')}</CardTitle>
-                        <p className="text-sm text-muted-foreground">{t('templateDetail.metadataDescription')}</p>
-                    </CardHeader>
-                    <CardContent>
-                        <form className="space-y-4" onSubmit={handleUpdateMetadata}>
-                            <Textarea
-                                label={t('templates.fields.summary')}
-                                className="min-h-[140px]"
-                                value={metadataForm.summary}
-                                onChange={(event) => setMetadataForm((current) => ({ ...current, summary: event.target.value }))}
+                    {showSaveDialog ? (
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="text"
+                                className="h-8 w-48 rounded-md border border-input bg-background px-2.5 text-[13px] outline-none focus:ring-1 focus:ring-ring/40"
+                                placeholder={locale === 'zh' ? '存档名称（可选）' : 'Checkpoint name (optional)'}
+                                value={saveName}
+                                onChange={(e) => setSaveName(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && saveMutation.mutate()}
+                                autoFocus
                             />
-
-                            <Input
-                                label={t('templates.fields.tags')}
-                                value={metadataForm.tags}
-                                onChange={(event) => setMetadataForm((current) => ({ ...current, tags: event.target.value }))}
-                                placeholder="module, architecture"
-                            />
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <Select
-                                    label={t('templates.fields.status')}
-                                    value={metadataForm.status}
-                                    onChange={(event) =>
-                                        setMetadataForm((current) => ({
-                                            ...current,
-                                            status: event.target.value as 'draft' | 'active' | 'archived',
-                                        }))
-                                    }
-                                >
-                                    <option value="draft">{t('templates.status.draft')}</option>
-                                    <option value="active">{t('templates.status.active')}</option>
-                                    <option value="archived">{t('templates.status.archived')}</option>
-                                </Select>
-
-                                <Select
-                                    label={t('templates.fields.visibility')}
-                                    value={metadataForm.visibility}
-                                    onChange={(event) =>
-                                        setMetadataForm((current) => ({
-                                            ...current,
-                                            visibility: event.target.value as 'private' | 'public',
-                                        }))
-                                    }
-                                >
-                                    <option value="private">{t('templates.visibility.private')}</option>
-                                    <option value="public">{t('templates.visibility.public')}</option>
-                                </Select>
-                            </div>
-
-                            {metadataError ? <p className="text-sm font-medium text-destructive">{metadataError}</p> : null}
-
-                            <div className="flex flex-wrap gap-3">
-                                <Button type="submit" isLoading={updateMutation.isPending}>
-                                    {t('templateDetail.saveMetadata')}
-                                </Button>
-                                <Link href="/doc-templates">
-                                    <Button type="button" variant="outline">
-                                        {t('templateDetail.backToTemplates')}
-                                    </Button>
-                                </Link>
-                            </div>
-                        </form>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('templateDetail.versionFormTitle')}</CardTitle>
-                        <p className="text-sm text-muted-foreground">{t('templateDetail.versionFormDescription')}</p>
-                    </CardHeader>
-                    <CardContent>
-                        <form className="space-y-4" onSubmit={handleCreateVersion}>
-                            <Input
-                                label={t('templateDetail.fields.title')}
-                                value={versionForm.title}
-                                onChange={(event) => setVersionForm((current) => ({ ...current, title: event.target.value }))}
-                            />
-
-                            <Textarea
-                                label={t('templateDetail.fields.systemPrompt')}
-                                className="min-h-[120px]"
-                                value={versionForm.system_prompt}
-                                onChange={(event) => setVersionForm((current) => ({ ...current, system_prompt: event.target.value }))}
-                            />
-
-                            <Textarea
-                                label={t('templateDetail.fields.instructionPrompt')}
-                                className="min-h-[120px]"
-                                value={versionForm.instruction_prompt}
-                                onChange={(event) => setVersionForm((current) => ({ ...current, instruction_prompt: event.target.value }))}
-                            />
-
-                            <Textarea
-                                label={t('templateDetail.fields.templateBody')}
-                                className="min-h-[180px] font-mono text-[13px]"
-                                value={versionForm.template_body}
-                                onChange={(event) => setVersionForm((current) => ({ ...current, template_body: event.target.value }))}
-                                required
-                            />
-
-                            <div className="grid gap-4">
-                                <JsonField
-                                    label={t('templateDetail.fields.contentSchema')}
-                                    value={versionForm.content_schema}
-                                    onChange={(value) => setVersionForm((current) => ({ ...current, content_schema: value }))}
-                                />
-                                <JsonField
-                                    label={t('templateDetail.fields.themeConfig')}
-                                    value={versionForm.theme_config}
-                                    onChange={(value) => setVersionForm((current) => ({ ...current, theme_config: value }))}
-                                />
-                                <JsonField
-                                    label={t('templateDetail.fields.validationRules')}
-                                    value={versionForm.validation_rules}
-                                    onChange={(value) => setVersionForm((current) => ({ ...current, validation_rules: value }))}
-                                />
-                            </div>
-
-                            <label className="flex items-center gap-3 rounded-md border border-input bg-background px-4 py-3 text-sm font-medium text-foreground">
-                                <input
-                                    type="checkbox"
-                                    checked={versionForm.is_default}
-                                    onChange={(event) => setVersionForm((current) => ({ ...current, is_default: event.target.checked }))}
-                                />
-                                {t('templateDetail.fields.isDefault')}
-                            </label>
-
-                            {versionError ? <p className="text-sm font-medium text-destructive">{versionError}</p> : null}
-
-                            <Button type="submit" className="w-full" isLoading={createVersionMutation.isPending}>
-                                <Sparkles className="mr-1.5 h-4 w-4" />
-                                {t('templateDetail.createVersion')}
+                            <Button size="sm" onClick={() => saveMutation.mutate()} isLoading={saveMutation.isPending}>
+                                <Save className="mr-1 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '确认' : 'Save'}
                             </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-            </div>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t('templateDetail.versionHistoryTitle')}</CardTitle>
-                    <p className="text-sm text-muted-foreground">{t('templateDetail.versionHistoryDescription')}</p>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                    {versions.length === 0 ? (
-                        <div className="rounded-lg border border-dashed border-border bg-muted/50 px-5 py-6 text-sm text-muted-foreground">
-                            {t('templateDetail.noVersions')}
+                            <Button size="sm" variant="ghost" onClick={() => setShowSaveDialog(false)}>
+                                {t('common.cancel')}
+                            </Button>
                         </div>
                     ) : (
-                        versions.map((version) => (
-                            <div key={version.id} className="rounded-lg border border-border bg-card p-5">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div>
-                                        <p className="text-base font-semibold text-foreground">
-                                            {version.title || `${t('templateDetail.versionLabel')} v${version.version_no}`}
-                                        </p>
-                                        <p className="mt-1 text-sm text-muted-foreground">
-                                            v{version.version_no} · {formatDate(version.created_at, locale)}
-                                        </p>
-                                    </div>
-                                    <div className="flex flex-wrap gap-2">
-                                        {version.is_default ? (
-                                            <Badge variant="success" className="gap-1">
-                                                <CheckCircle2 className="h-3 w-3" />
-                                                {t('templateDetail.defaultVersion')}
-                                            </Badge>
-                                        ) : null}
-                                        <Badge variant="outline" className="gap-1">
-                                            <Clock3 className="h-3 w-3" />
-                                            {version.created_by || t('common.unknown')}
-                                        </Badge>
-                                    </div>
-                                </div>
-
-                                <div className="mt-4 grid gap-4 xl:grid-cols-2">
-                                    <details className="rounded-md border border-border bg-muted/30 p-4">
-                                        <summary className="cursor-pointer text-sm font-medium text-foreground">{t('templateDetail.fields.templateBody')}</summary>
-                                        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-md bg-foreground px-4 py-3 text-xs leading-6 text-background">
-                                            {version.template_body}
-                                        </pre>
-                                    </details>
-                                    <details className="rounded-md border border-border bg-muted/30 p-4">
-                                        <summary className="cursor-pointer text-sm font-medium text-foreground">{t('templateDetail.versionPayloads')}</summary>
-                                        <div className="mt-3 space-y-3">
-                                            <PayloadPreview label={t('templateDetail.fields.contentSchema')} value={version.content_schema} />
-                                            <PayloadPreview label={t('templateDetail.fields.themeConfig')} value={version.theme_config} />
-                                            <PayloadPreview label={t('templateDetail.fields.validationRules')} value={version.validation_rules} />
-                                        </div>
-                                    </details>
-                                </div>
-                            </div>
-                        ))
+                        <Button size="sm" variant="outline" onClick={() => setShowSaveDialog(true)}>
+                            <Save className="mr-1.5 h-3.5 w-3.5" />
+                            {locale === 'zh' ? '保存存档' : 'Save Checkpoint'}
+                        </Button>
                     )}
-                </CardContent>
-            </Card>
-        </div>
-    )
-}
+                </div>
+            </div>
+            {saveError && <p className="text-sm text-destructive">{saveError}</p>}
 
-function JsonField({
-    label,
-    value,
-    onChange,
-}: {
-    label: string
-    value: string
-    onChange: (value: string) => void
-}) {
-    return (
-        <Textarea
-            label={label}
-            className="min-h-[140px] font-mono text-[13px]"
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-        />
-    )
-}
+            {/* ── Editor + Preview ── */}
+            <div className="grid gap-4 lg:grid-cols-2" style={{ minHeight: 420 }}>
+                {/* Left: source editor */}
+                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
+                    <div className="flex items-center justify-between border-b border-border/40 bg-muted/30 px-4 py-2">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Source</span>
+                        <span className="text-[11px] text-muted-foreground">{meta.label}</span>
+                    </div>
+                    <textarea
+                        className="flex-1 resize-none bg-[#1e1e2e] p-4 font-mono text-[13px] leading-6 text-[#cdd6f4] outline-none placeholder:text-[#6c7086]"
+                        value={userSource}
+                        onChange={(e) => setUserSource(e.target.value)}
+                        placeholder={`${locale === 'zh' ? '输入' : 'Enter'} ${meta.label} ${locale === 'zh' ? '源码...' : 'source code...'}`}
+                        spellCheck={false}
+                    />
+                </div>
 
-function PayloadPreview({ label, value }: { label: string; value: unknown }) {
-    return (
-        <div className="rounded-md border border-border bg-card p-3">
-            <p className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                <FileJson2 className="h-3.5 w-3.5" />
-                {label}
-            </p>
-            <pre className="overflow-x-auto whitespace-pre-wrap text-xs leading-6 text-foreground">{JSON.stringify(value, null, 2)}</pre>
+                {/* Right: render preview */}
+                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
+                    <div className="flex items-center border-b border-border/40 bg-muted/30 px-4 py-2">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Preview</span>
+                    </div>
+                    {isMermaid ? (
+                        <GraphRenderer
+                            engine="mermaid"
+                            source={renderedSource}
+                            className="flex-1 border-0 rounded-none min-h-[380px]"
+                        />
+                    ) : (
+                        <div className="flex-1 overflow-auto bg-white p-6 min-h-[380px]">
+                            {renderedSource.trim() ? (
+                                <pre className="whitespace-pre-wrap font-mono text-[13px] leading-7 text-slate-800">{renderedSource}</pre>
+                            ) : (
+                                <div className="flex flex-col items-center justify-center h-full text-muted-foreground/40">
+                                    <FileText className="h-10 w-10 mb-2" />
+                                    <span className="text-sm">No preview</span>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* ── Parameter Panel (mermaid only) ── */}
+            {isMermaid && (
+                <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+                    <div className="border-b border-border/40 bg-muted/30 px-4 py-2.5">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                            {meta.icon} {meta.label} {locale === 'zh' ? '属性参数' : 'Parameters'}
+                        </span>
+                    </div>
+                    <div className="p-3">
+                        <ParamPanel engine="mermaid" values={paramValues} onChange={handleParamChange} />
+                    </div>
+                </div>
+            )}
+
+            {/* ── Checkpoints ── */}
+            <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+                <div className="border-b border-border/40 bg-muted/30 px-4 py-2.5">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        {locale === 'zh' ? '存档点' : 'Checkpoints'}
+                    </span>
+                </div>
+                <div className="p-4">
+                    {versions.length === 0 ? (
+                        <p className="text-sm text-muted-foreground/60 text-center py-4">
+                            {locale === 'zh' ? '暂无存档' : 'No checkpoints yet'}
+                        </p>
+                    ) : (
+                        <div className="relative space-y-0">
+                            {/* Timeline line */}
+                            <div className="absolute left-[11px] top-3 bottom-3 w-px bg-border/50" />
+
+                            {versions.map((version, idx) => (
+                                <div key={version.id} className="relative flex items-start gap-3 py-2.5">
+                                    {/* Dot */}
+                                    <div className={`relative z-10 mt-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 ${
+                                        idx === 0
+                                            ? 'border-primary bg-primary'
+                                            : 'border-border bg-background'
+                                    }`}>
+                                        {idx === 0 && <CheckCircle2 className="h-3 w-3 text-white" />}
+                                    </div>
+
+                                    {/* Content */}
+                                    <div className="flex flex-1 items-center justify-between gap-3 min-w-0">
+                                        <div className="min-w-0">
+                                            <p className={`text-[13px] font-medium truncate ${idx === 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
+                                                {version.title || `${locale === 'zh' ? '存档' : 'Checkpoint'} v${version.version_no}`}
+                                            </p>
+                                            <p className="text-[11px] text-muted-foreground/60">
+                                                v{version.version_no} · {formatDate(version.created_at, locale)}
+                                            </p>
+                                        </div>
+
+                                        {idx !== 0 && (
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="shrink-0 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                                                onClick={() => handleRestore(version.template_body)}
+                                            >
+                                                <RotateCcw className="h-3 w-3" />
+                                                {locale === 'zh' ? '恢复' : 'Restore'}
+                                            </Button>
+                                        )}
+                                        {idx === 0 && (
+                                            <Badge variant="success" className="shrink-0 text-[10px]">
+                                                {locale === 'zh' ? '当前' : 'Current'}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </div>
         </div>
     )
 }
