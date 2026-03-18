@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ArrowRight, Boxes, Braces, Database, GitBranch, Radar, ShieldCheck, Workflow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LanguageToggle } from '@/components/ui/language-toggle'
+import { Logo } from '@/components/layout/logo'
 import { useI18n } from '@/lib/i18n'
 
 export default function HomePage() {
@@ -34,8 +35,8 @@ export default function HomePage() {
             {/* ── Navbar ── */}
             <header className="flex h-14 items-center justify-between border-b border-gray-100 px-6 lg:px-10">
                 <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
-                        <GitBranch className="h-4 w-4" />
+                    <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-foreground text-background">
+                        <Logo className="h-4 w-4" />
                     </div>
                     <span className="text-base font-bold text-gray-900">Code Scalpel</span>
                 </div>
