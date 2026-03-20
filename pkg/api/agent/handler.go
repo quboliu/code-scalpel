@@ -2,6 +2,8 @@
 package agent
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -32,7 +34,11 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	sessions := rg.Group("/agent/sessions", authMiddleware)
 	sessions.GET("/:session_id", h.GetSession)
 	sessions.GET("/:session_id/steps", h.GetSteps)
+	sessions.GET("/:session_id/stream", h.StreamSession)
 	sessions.POST("/:session_id/cancel", h.CancelSession)
+
+	// Project-scoped session list
+	projects.GET("/sessions", h.ListSessions)
 
 	// Utility
 	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
@@ -154,9 +160,87 @@ func (h *Handler) CancelSession(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
 }
 
+// StreamSession streams real-time events for a session via SSE.
+func (h *Handler) StreamSession(c *gin.Context) {
+	sessionID, err := uuid.Parse(c.Param("session_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid session id"})
+		return
+	}
+
+	// Check if session exists and if it's already terminal
+	session, err := h.engine.GetSession(sessionID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
+		return
+	}
+
+	// Set SSE headers
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+
+	// If session is already terminal, send final state and close
+	if session.Status == "success" || session.Status == "failed" || session.Status == "cancelled" {
+		writeSSE(c, "session_done", agent.SessionDoneData{
+			Status:   session.Status,
+			Result:   session.Result,
+			ErrorMsg: session.ErrorMsg,
+		})
+		return
+	}
+
+	// Subscribe to live events
+	ch := h.engine.SubscribeSession(sessionID)
+	defer h.engine.UnsubscribeSession(sessionID, ch)
+
+	ctx := c.Request.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case event, ok := <-ch:
+			if !ok {
+				return
+			}
+			writeSSE(c, event.Type, event.Data)
+			if event.Type == "session_done" || event.Type == "error" {
+				return
+			}
+		}
+	}
+}
+
+// ListSessions returns recent sessions for a project.
+func (h *Handler) ListSessions(c *gin.Context) {
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project id"})
+		return
+	}
+
+	sessions, err := h.engine.ListSessions(projectID, 20)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"sessions": sessions})
+}
+
 // ListStrategies returns available analysis strategies.
 func (h *Handler) ListStrategies(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"strategies": agent.ListStrategies(),
 	})
+}
+
+func writeSSE(c *gin.Context, event string, data any) {
+	jsonData, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, jsonData)
+	c.Writer.Flush()
 }

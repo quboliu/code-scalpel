@@ -1373,6 +1373,51 @@ export const api = {
 
         strategies: () =>
             fetchApi<{ strategies: string[] }>('/agent/strategies'),
+
+        listSessions: (projectId: string) =>
+            fetchApi<{ sessions: AgentSession[] }>(`/projects/${projectId}/agent/sessions`),
+
+        stream: async function* (sessionId: string): AsyncGenerator<{ event: string; data: unknown }> {
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+            const headers: HeadersInit = {
+                'Accept': 'text/event-stream',
+            };
+            if (token) {
+                (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
+            }
+            const response = await fetch(`${resolveApiBase()}/agent/sessions/${sessionId}/stream`, {
+                headers,
+            });
+            if (!response.ok) {
+                const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+                throw new ApiError(response.status, error.error || 'Stream failed', error);
+            }
+            const reader = response.body?.getReader();
+            if (!reader) return;
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop() || '';
+                let currentEvent = '';
+                for (const line of lines) {
+                    if (line.startsWith('event: ')) {
+                        currentEvent = line.slice(7).trim();
+                    } else if (line.startsWith('data: ')) {
+                        const data = line.slice(6);
+                        try {
+                            yield { event: currentEvent, data: JSON.parse(data) };
+                        } catch {
+                            yield { event: currentEvent, data };
+                        }
+                        currentEvent = '';
+                    }
+                }
+            }
+        },
     },
 };
 
