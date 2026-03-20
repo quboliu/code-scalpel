@@ -15,4 +15,4 @@ server
 worker
 deployments/.next/
 deployments/d2-renderer
-web/app/tsconfig.tsbuildinfo
+web/app/tsconfig.tsbuildinfo.next/
