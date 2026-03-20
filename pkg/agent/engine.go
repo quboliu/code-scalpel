@@ -20,6 +20,7 @@ type Engine struct {
 	synthesizer *Synthesizer
 	store       *SessionStore
 	cfg         config.AgentConfig
+	events      *broadcaster
 }
 
 // NewEngine creates an engine with all components wired.
@@ -30,7 +31,43 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		synthesizer: NewSynthesizer(llm, model),
 		store:       store,
 		cfg:         cfg,
+		events:      newBroadcaster(),
 	}
+}
+
+// SubscribeSession returns a channel that receives real-time events for a session.
+// Caller must call UnsubscribeSession when done.
+func (e *Engine) SubscribeSession(sessionID uuid.UUID) chan Event {
+	return e.events.Subscribe(sessionID)
+}
+
+// UnsubscribeSession removes a subscriber.
+func (e *Engine) UnsubscribeSession(sessionID uuid.UUID, ch chan Event) {
+	e.events.Unsubscribe(sessionID, ch)
+}
+
+// ListSessions returns recent sessions for a project.
+func (e *Engine) ListSessions(projectID uuid.UUID, limit int) ([]SessionResult, error) {
+	sessions, err := e.store.ListSessions(projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]SessionResult, len(sessions))
+	for i, s := range sessions {
+		results[i] = SessionResult{
+			ID:          s.ID,
+			ProjectID:   s.ProjectID,
+			TaskType:    s.TaskType,
+			Strategy:    s.Strategy,
+			Status:      string(s.Status),
+			StepCount:   s.StepCount,
+			Result:      s.Result,
+			ErrorMsg:    s.ErrorMsg,
+			CreatedAt:   s.CreatedAt,
+			CompletedAt: s.CompletedAt,
+		}
+	}
+	return results, nil
 }
 
 // RunAnalyze starts a strategy-based analysis session and runs it asynchronously.
@@ -154,12 +191,14 @@ func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, proje
 	if err != nil {
 		slog.Error("agent: synthesis failed", "session_id", sessionID, "error", err)
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
+		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 		return
 	}
 
 	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
 		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
 	}
+	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
 
 // executeFreeForm runs a free-form ReAct loop.
@@ -203,9 +242,11 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 			report, err := e.synthesizer.Synthesize(ctx, query, history, "")
 			if err != nil {
 				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
+				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 				return
 			}
 			_ = e.store.SetSuccess(sessionID, report, stepNum)
+			e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 			return
 		}
 
@@ -219,13 +260,23 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 	report, err := e.synthesizer.Synthesize(ctx, query, history, "")
 	if err != nil {
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), maxSteps)
+		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 		return
 	}
 	_ = e.store.SetSuccess(sessionID, report, maxSteps)
+	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
 
 // executeToolStep runs a single tool and records the step.
 func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepNum int, toolName, argsJSON, reasoning string) stepRecord {
+	// Emit step_start event
+	e.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		Reasoning:  reasoning,
+	}})
+
 	stepCtx, stepCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
 	defer stepCancel()
 
@@ -262,6 +313,16 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 	if recordErr := e.store.RecordStep(sessionID, step); recordErr != nil {
 		slog.Error("agent: failed to record step", "session_id", sessionID, "step", stepNum, "error", recordErr)
 	}
+
+	// Emit step_complete event
+	e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		Status:     record.Status,
+		DurationMs: int(duration.Milliseconds()),
+		Output:     truncate(record.Output, 2000),
+	}})
 
 	return record
 }
