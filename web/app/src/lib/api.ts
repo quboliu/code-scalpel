@@ -1346,7 +1346,64 @@ export const api = {
             return resp.json() as Promise<{ id: string; name: string; engine: string }>;
         },
     },
+
+    agent: {
+        analyze: (projectId: string, data: { strategy: string; options?: Record<string, string> }) =>
+            fetchApi<AgentSessionStart>(`/projects/${projectId}/agent/analyze`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        ask: (projectId: string, data: { query: string; options?: Record<string, string> }) =>
+            fetchApi<AgentSessionStart>(`/projects/${projectId}/agent/ask`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        getSession: (sessionId: string) =>
+            fetchApi<AgentSession>(`/agent/sessions/${sessionId}`),
+
+        getSteps: (sessionId: string) =>
+            fetchApi<{ steps: AgentStep[] }>(`/agent/sessions/${sessionId}/steps`),
+
+        cancel: (sessionId: string) =>
+            fetchApi<{ status: string }>(`/agent/sessions/${sessionId}/cancel`, {
+                method: 'POST',
+            }),
+
+        strategies: () =>
+            fetchApi<{ strategies: string[] }>('/agent/strategies'),
+    },
 };
+
+export interface AgentSessionStart {
+    session_id: string;
+    status: string;
+}
+
+export interface AgentSession {
+    id: string;
+    project_id: string;
+    task_type: string;
+    strategy?: string;
+    status: 'pending' | 'running' | 'success' | 'failed' | 'cancelled';
+    step_count: number;
+    result?: string;
+    error_message?: string;
+    created_at: string;
+    completed_at?: string;
+}
+
+export interface AgentStep {
+    step_number: number;
+    step_type: string;
+    tool_name?: string;
+    tool_input?: string;
+    tool_output?: string;
+    reasoning?: string;
+    duration_ms: number;
+    status: string;
+}
 
 export interface WorkspaceBinding {
     id: string;
