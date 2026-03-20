@@ -25,6 +25,14 @@ type Config struct {
 	Generation    GenerationConfig
 	Embedding     EmbeddingConfig
 	Observability ObservabilityConfig
+	Agent         AgentConfig
+}
+
+// AgentConfig holds agent execution settings.
+type AgentConfig struct {
+	MaxSteps    int           `env:"AGENT_MAX_STEPS" envDefault:"20"`
+	StepTimeout time.Duration `env:"AGENT_STEP_TIMEOUT" envDefault:"30s"`
+	MaxTimeout  time.Duration `env:"AGENT_MAX_TIMEOUT" envDefault:"5m"`
 }
 
 // EmbeddingConfig holds embedding provider settings for RAG.

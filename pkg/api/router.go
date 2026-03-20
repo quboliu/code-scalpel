@@ -14,6 +14,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	agentapi "github.com/quboliu/code-scalpel/backend/pkg/api/agent"
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
@@ -33,6 +35,30 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
+
+// agentLLMAdapter bridges generation.CompletionProvider to agent.CompletionProvider.
+type agentLLMAdapter struct {
+	inner generationruntime.CompletionProvider
+}
+
+func (a agentLLMAdapter) Name() string      { return a.inner.Name() }
+func (a agentLLMAdapter) Available() bool    { return a.inner.Available() }
+func (a agentLLMAdapter) Complete(ctx context.Context, req agent.CompletionRequest) (*agent.CompletionResult, error) {
+	result, err := a.inner.Complete(ctx, generationruntime.CompletionRequest{
+		Model:        req.Model,
+		SystemPrompt: req.SystemPrompt,
+		UserPrompt:   req.UserPrompt,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &agent.CompletionResult{
+		Provider:     result.Provider,
+		Model:        result.Model,
+		Content:      result.Content,
+		FinishReason: result.FinishReason,
+	}, nil
+}
 
 // Router holds all the dependencies for the API router.
 type Router struct {
@@ -158,6 +184,31 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	workspaceService := workspace.NewService(r.db)
 	workspaceHandler := workspace.NewHandler(workspaceService)
 	workspaceHandler.RegisterRoutes(rg, authMiddleware)
+
+	// Agent analysis engine
+	if r.neo4jClient != nil {
+		var llmProvider generationruntime.CompletionProvider
+		if r.cfg.Generation.HasDeepSeekCredentials() {
+			llmProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
+		}
+		if llmProvider != nil && llmProvider.Available() {
+			toolExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient)
+			sessionStore := agent.NewSessionStore(r.db)
+			llmModel := r.cfg.Generation.DefaultModel
+			if llmModel == "" {
+				llmModel = "deepseek-chat"
+			}
+			agentEngine := agent.NewEngine(
+				agentLLMAdapter{llmProvider},
+				llmModel,
+				toolExecutor,
+				sessionStore,
+				r.cfg.Agent,
+			)
+			agentHandler := agentapi.NewHandler(agentEngine)
+			agentHandler.RegisterRoutes(rg, authMiddleware)
+		}
+	}
 
 	// Diagram renderer proxies
 	rg.POST("/render/plantuml", authMiddleware, r.proxyPlantUML)

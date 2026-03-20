@@ -1,0 +1,267 @@
+package agent
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+// Engine is the ReAct-based analysis engine.
+type Engine struct {
+	planner     *Planner
+	executor    ToolExecutor
+	synthesizer *Synthesizer
+	store       *SessionStore
+	cfg         config.AgentConfig
+}
+
+// NewEngine creates an engine with all components wired.
+func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, store *SessionStore, cfg config.AgentConfig) *Engine {
+	return &Engine{
+		planner:     NewPlanner(llm, model),
+		executor:    executor,
+		synthesizer: NewSynthesizer(llm, model),
+		store:       store,
+		cfg:         cfg,
+	}
+}
+
+// RunAnalyze starts a strategy-based analysis session and runs it asynchronously.
+// Returns the session ID immediately.
+func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, strategy string, options map[string]string) (uuid.UUID, error) {
+	strat, err := GetStrategy(strategy)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	inputJSON := marshalJSON(map[string]any{
+		"strategy": strategy,
+		"options":  options,
+	})
+
+	session, err := e.store.CreateSession(projectID, userID, "analyze", strategy, inputJSON)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create session: %w", err)
+	}
+
+	// Run asynchronously
+	go e.executeStrategy(context.Background(), session.ID, projectID.String(), strat, options)
+
+	return session.ID, nil
+}
+
+// RunAsk starts a free-form question session and runs it asynchronously.
+func (e *Engine) RunAsk(ctx context.Context, projectID, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
+	inputJSON := marshalJSON(map[string]any{
+		"query":   query,
+		"options": options,
+	})
+
+	session, err := e.store.CreateSession(projectID, userID, "ask", "free", inputJSON)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create session: %w", err)
+	}
+
+	go e.executeFreeForm(context.Background(), session.ID, projectID.String(), query, options)
+
+	return session.ID, nil
+}
+
+// CancelSession cancels a running or pending session.
+func (e *Engine) CancelSession(sessionID uuid.UUID) error {
+	return e.store.SetCancelled(sessionID)
+}
+
+// GetSession returns a session by ID.
+func (e *Engine) GetSession(sessionID uuid.UUID) (*SessionResult, error) {
+	s, err := e.store.GetSession(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return &SessionResult{
+		ID:          s.ID,
+		ProjectID:   s.ProjectID,
+		TaskType:    s.TaskType,
+		Strategy:    s.Strategy,
+		Status:      string(s.Status),
+		StepCount:   s.StepCount,
+		Result:      s.Result,
+		ErrorMsg:    s.ErrorMsg,
+		CreatedAt:   s.CreatedAt,
+		CompletedAt: s.CompletedAt,
+	}, nil
+}
+
+// GetSteps returns all steps for a session.
+func (e *Engine) GetSteps(sessionID uuid.UUID) ([]StepResult, error) {
+	steps, err := e.store.GetSteps(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]StepResult, len(steps))
+	for i, s := range steps {
+		results[i] = StepResult{
+			StepNumber: s.StepNumber,
+			StepType:   s.StepType,
+			ToolName:   s.ToolName,
+			ToolInput:  s.ToolInput,
+			ToolOutput: s.ToolOutput,
+			Reasoning:  s.Reasoning,
+			DurationMs: s.DurationMs,
+			Status:     s.Status,
+		}
+	}
+	return results, nil
+}
+
+// executeStrategy runs a predefined strategy analysis.
+func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, strat *Strategy, options map[string]string) {
+	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
+	defer cancel()
+
+	if err := e.store.SetRunning(sessionID); err != nil {
+		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
+		return
+	}
+
+	var history []stepRecord
+	stepNum := 0
+
+	// Execute predefined strategy steps
+	for _, planned := range strat.Steps {
+		stepNum++
+		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
+			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum-1)
+			return
+		}
+
+		// Replace project_id placeholder
+		args := strings.ReplaceAll(planned.ArgsTemplate, "{{project_id}}", projectID)
+
+		record := e.executeToolStep(ctx, sessionID, stepNum, planned.ToolName, args, planned.Description)
+		history = append(history, record)
+	}
+
+	// Synthesize final report
+	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.SynthesisPrompt)
+	if err != nil {
+		slog.Error("agent: synthesis failed", "session_id", sessionID, "error", err)
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
+		return
+	}
+
+	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
+		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
+	}
+}
+
+// executeFreeForm runs a free-form ReAct loop.
+func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
+	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
+	defer cancel()
+
+	if err := e.store.SetRunning(sessionID); err != nil {
+		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
+		return
+	}
+
+	maxSteps := e.cfg.MaxSteps
+	var history []stepRecord
+	availableTools := e.executor.ListTools()
+
+	for stepNum := 1; stepNum <= maxSteps; stepNum++ {
+		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
+			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum-1)
+			return
+		}
+
+		// Ask planner for next action
+		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps)
+		if err != nil {
+			slog.Error("agent: planner failed", "session_id", sessionID, "step", stepNum, "error", err)
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("planner failed at step %d: %v", stepNum, err), stepNum)
+			return
+		}
+
+		// Record reasoning step
+		_ = e.store.RecordStep(sessionID, models.AgentStep{
+			StepNumber: stepNum,
+			StepType:   "reason",
+			Reasoning:  action.Reasoning,
+			Status:     "success",
+		})
+
+		if action.Done {
+			// Synthesize final report
+			report, err := e.synthesizer.Synthesize(ctx, query, history, "")
+			if err != nil {
+				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
+				return
+			}
+			_ = e.store.SetSuccess(sessionID, report, stepNum)
+			return
+		}
+
+		// Execute tool
+		stepNum++
+		record := e.executeToolStep(ctx, sessionID, stepNum, action.ToolName, action.ToolArgs, action.Reasoning)
+		history = append(history, record)
+	}
+
+	// Max steps reached — synthesize with what we have
+	report, err := e.synthesizer.Synthesize(ctx, query, history, "")
+	if err != nil {
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), maxSteps)
+		return
+	}
+	_ = e.store.SetSuccess(sessionID, report, maxSteps)
+}
+
+// executeToolStep runs a single tool and records the step.
+func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepNum int, toolName, argsJSON, reasoning string) stepRecord {
+	stepCtx, stepCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
+	defer stepCancel()
+
+	start := time.Now()
+	output, err := e.executor.Execute(stepCtx, toolName, argsJSON)
+	duration := time.Since(start)
+
+	record := stepRecord{
+		Number:   stepNum,
+		ToolName: toolName,
+	}
+
+	step := models.AgentStep{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		ToolInput:  argsJSON,
+		Reasoning:  reasoning,
+		DurationMs: int(duration.Milliseconds()),
+	}
+
+	if err != nil {
+		record.Status = "failed"
+		record.Error = err.Error()
+		step.Status = "failed"
+		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
+	} else {
+		record.Status = "success"
+		record.Output = output
+		step.Status = "success"
+		step.ToolOutput = output
+	}
+
+	if recordErr := e.store.RecordStep(sessionID, step); recordErr != nil {
+		slog.Error("agent: failed to record step", "session_id", sessionID, "step", stepNum, "error", recordErr)
+	}
+
+	return record
+}
