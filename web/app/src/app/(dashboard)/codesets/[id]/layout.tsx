@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useParams, usePathname } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
+    Bot,
     ChevronRight,
     LayoutDashboard,
     UploadCloud,
@@ -39,6 +40,7 @@ export default function CodesetDetailLayout({
         { href: `/codesets/${codesetId}/files`, label: t('layout.files'), icon: FolderOpen },
         { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
         { href: `/codesets/${codesetId}/profile`, label: t('layout.profile'), icon: Flame },
+        { href: `/codesets/${codesetId}/agent`, label: t('layout.agent'), icon: Bot },
         { href: `/codesets/${codesetId}/studio`, label: t('layout.studio'), icon: Sparkles },
     ]
 
