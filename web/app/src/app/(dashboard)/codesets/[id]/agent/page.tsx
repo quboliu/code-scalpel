@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
+    Activity,
     Bot,
     ChevronDown,
     ChevronRight,
@@ -15,6 +16,7 @@ import {
     Clock,
     History,
     Loader2,
+    Lock,
     Search,
     Send,
     Shield,
@@ -54,6 +56,22 @@ const STRATEGIES = [
         descKey: 'agent.onboardingDesc' as const,
         gradient: 'from-green-500/10 to-emerald-500/10',
         iconColor: 'text-green-600',
+    },
+    {
+        id: 'security_scan',
+        icon: Lock,
+        titleKey: 'agent.securityScan' as const,
+        descKey: 'agent.securityScanDesc' as const,
+        gradient: 'from-red-500/10 to-pink-500/10',
+        iconColor: 'text-red-600',
+    },
+    {
+        id: 'performance_audit',
+        icon: Activity,
+        titleKey: 'agent.performanceAudit' as const,
+        descKey: 'agent.performanceAuditDesc' as const,
+        gradient: 'from-purple-500/10 to-violet-500/10',
+        iconColor: 'text-purple-600',
     },
 ]
 
@@ -227,7 +245,7 @@ export default function AgentPage() {
             {/* Strategy cards */}
             <div>
                 <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.strategies')}</h3>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {STRATEGIES.map((s) => {
                         const Icon = s.icon
                         return (
