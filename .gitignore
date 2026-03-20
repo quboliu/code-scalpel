@@ -11,8 +11,12 @@ callgraph_split/
 设计参照/
 
 # Build artifacts
+bin/
+cli
+mcp
 server
 worker
+.next/
 deployments/.next/
 deployments/d2-renderer
-web/app/tsconfig.tsbuildinfo.next/
+web/app/tsconfig.tsbuildinfo
