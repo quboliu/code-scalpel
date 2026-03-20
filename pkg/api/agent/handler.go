@@ -1,0 +1,162 @@
+// Package agent provides HTTP handlers for the agent analysis API.
+package agent
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+)
+
+// Handler handles agent-related HTTP requests.
+type Handler struct {
+	engine *agent.Engine
+}
+
+// NewHandler creates a new agent handler.
+func NewHandler(engine *agent.Engine) *Handler {
+	return &Handler{engine: engine}
+}
+
+// RegisterRoutes registers agent routes on the given router group.
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+	// Project-scoped endpoints
+	projects := rg.Group("/projects/:id/agent", authMiddleware)
+	projects.POST("/analyze", h.Analyze)
+	projects.POST("/ask", h.Ask)
+
+	// Session endpoints
+	sessions := rg.Group("/agent/sessions", authMiddleware)
+	sessions.GET("/:session_id", h.GetSession)
+	sessions.GET("/:session_id/steps", h.GetSteps)
+	sessions.POST("/:session_id/cancel", h.CancelSession)
+
+	// Utility
+	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
+}
+
+type analyzeRequest struct {
+	Strategy string            `json:"strategy" binding:"required"`
+	Options  map[string]string `json:"options,omitempty"`
+}
+
+// Analyze triggers a strategy-based analysis.
+func (h *Handler) Analyze(c *gin.Context) {
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project id"})
+		return
+	}
+
+	var req analyzeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, _ := middleware.GetUserID(c)
+
+	sessionID, err := h.engine.RunAnalyze(c.Request.Context(), projectID, userID, req.Strategy, req.Options)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, gin.H{
+		"session_id": sessionID,
+		"status":     "pending",
+	})
+}
+
+type askRequest struct {
+	Query   string            `json:"query" binding:"required"`
+	Options map[string]string `json:"options,omitempty"`
+}
+
+// Ask handles a free-form question.
+func (h *Handler) Ask(c *gin.Context) {
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project id"})
+		return
+	}
+
+	var req askRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, _ := middleware.GetUserID(c)
+
+	sessionID, err := h.engine.RunAsk(c.Request.Context(), projectID, userID, req.Query, req.Options)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, gin.H{
+		"session_id": sessionID,
+		"status":     "pending",
+	})
+}
+
+// GetSession returns the status and result of a session.
+func (h *Handler) GetSession(c *gin.Context) {
+	sessionID, err := uuid.Parse(c.Param("session_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid session id"})
+		return
+	}
+
+	result, err := h.engine.GetSession(sessionID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
+		return
+	}
+
+	c.JSON(http.StatusOK, result)
+}
+
+// GetSteps returns all execution steps of a session.
+func (h *Handler) GetSteps(c *gin.Context) {
+	sessionID, err := uuid.Parse(c.Param("session_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid session id"})
+		return
+	}
+
+	steps, err := h.engine.GetSteps(sessionID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"steps": steps})
+}
+
+// CancelSession cancels a running or pending session.
+func (h *Handler) CancelSession(c *gin.Context) {
+	sessionID, err := uuid.Parse(c.Param("session_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid session id"})
+		return
+	}
+
+	if err := h.engine.CancelSession(sessionID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+}
+
+// ListStrategies returns available analysis strategies.
+func (h *Handler) ListStrategies(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"strategies": agent.ListStrategies(),
+	})
+}

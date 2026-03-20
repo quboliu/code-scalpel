@@ -73,6 +73,8 @@ func main() {
 		&models.GenerationFeedback{},
 		&models.ProfileUpload{},
 		&models.CodesetTemplate{},
+		&models.AgentSession{},
+		&models.AgentStep{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)

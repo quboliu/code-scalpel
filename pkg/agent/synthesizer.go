@@ -1,0 +1,61 @@
+package agent
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// Synthesizer generates a final analysis report from collected step results.
+type Synthesizer struct {
+	llm   CompletionProvider
+	model string
+}
+
+// NewSynthesizer creates a synthesizer backed by the given LLM.
+func NewSynthesizer(llm CompletionProvider, model string) *Synthesizer {
+	return &Synthesizer{llm: llm, model: model}
+}
+
+const synthesizerSystemPrompt = `你是 Code Scalpel 智能分析引擎的报告生成器。请根据下面提供的分析步骤和数据，生成一份高质量的 Markdown 分析报告。
+
+要求：
+1. 结构清晰，使用标题、列表、表格等 Markdown 元素
+2. 数据驱动，引用具体的分析数据
+3. 提供可操作的建议
+4. 使用中文输出
+
+%s`
+
+// Synthesize generates the final report from the analysis history.
+func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []stepRecord, extraPrompt string) (string, error) {
+	systemPrompt := fmt.Sprintf(synthesizerSystemPrompt, extraPrompt)
+
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("分析目标：%s\n\n", goal))
+	sb.WriteString("分析数据：\n")
+
+	for _, step := range history {
+		if step.Status != "success" {
+			continue
+		}
+		sb.WriteString(fmt.Sprintf("\n### %s（步骤 %d）\n", step.ToolName, step.Number))
+		output := step.Output
+		if len(output) > 4000 {
+			output = output[:4000] + "\n...(已截断)"
+		}
+		sb.WriteString(output)
+		sb.WriteString("\n")
+	}
+
+	result, err := s.llm.Complete(ctx, CompletionRequest{
+		Model:        s.model,
+		SystemPrompt: systemPrompt,
+		UserPrompt:   sb.String(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("synthesizer LLM call failed: %w", err)
+	}
+
+	return strings.TrimSpace(result.Content), nil
+}
