@@ -54,18 +54,28 @@ func (c *DeepSeekClient) Available() bool {
 	return c != nil && strings.TrimSpace(c.apiKey) != ""
 }
 
+// buildMessages constructs the chat messages array from a CompletionRequest,
+// including optional conversation history between system and user prompts.
+func buildMessages(req CompletionRequest) []deepSeekMessage {
+	msgs := make([]deepSeekMessage, 0, 2+len(req.History))
+	msgs = append(msgs, deepSeekMessage{Role: "system", Content: req.SystemPrompt})
+	for _, h := range req.History {
+		msgs = append(msgs, deepSeekMessage{Role: h.Role, Content: h.Content})
+	}
+	msgs = append(msgs, deepSeekMessage{Role: "user", Content: req.UserPrompt})
+	return msgs
+}
+
 // Complete executes one non-streaming DeepSeek chat completion.
 func (c *DeepSeekClient) Complete(ctx context.Context, req CompletionRequest) (*CompletionResult, error) {
 	if !c.Available() {
 		return nil, fmt.Errorf("deepseek client is not configured")
 	}
 
+	messages := buildMessages(req)
 	payload := deepSeekChatRequest{
-		Model: req.Model,
-		Messages: []deepSeekMessage{
-			{Role: "system", Content: req.SystemPrompt},
-			{Role: "user", Content: req.UserPrompt},
-		},
+		Model:       req.Model,
+		Messages:    messages,
 		Stream:      false,
 		MaxTokens:   c.maxTokens,
 		Temperature: c.temperature,
@@ -111,11 +121,14 @@ func (c *DeepSeekClient) Complete(ctx context.Context, req CompletionRequest) (*
 		return nil, fmt.Errorf("deepseek returned empty content")
 	}
 
+	usage := extractTokenUsage(parsed.Usage)
+
 	return &CompletionResult{
 		Provider:     c.Name(),
 		Model:        parsed.Model,
 		Content:      content,
 		FinishReason: parsed.Choices[0].FinishReason,
+		Usage:        usage,
 		Meta: map[string]any{
 			"id":            parsed.ID,
 			"model":         parsed.Model,
@@ -123,6 +136,25 @@ func (c *DeepSeekClient) Complete(ctx context.Context, req CompletionRequest) (*
 			"usage":         parsed.Usage,
 		},
 	}, nil
+}
+
+func extractTokenUsage(raw map[string]any) TokenUsage {
+	getInt := func(key string) int {
+		if v, ok := raw[key]; ok {
+			switch n := v.(type) {
+			case float64:
+				return int(n)
+			case int:
+				return n
+			}
+		}
+		return 0
+	}
+	return TokenUsage{
+		PromptTokens:     getInt("prompt_tokens"),
+		CompletionTokens: getInt("completion_tokens"),
+		TotalTokens:      getInt("total_tokens"),
+	}
 }
 
 type deepSeekChatRequest struct {
@@ -152,21 +184,16 @@ type deepSeekChoice struct {
 	Delta        deepSeekMessage `json:"delta"`
 }
 
-// StreamCallback is called for each streaming chunk.
-type StreamCallback func(content string, done bool)
-
 // CompleteStream executes a streaming DeepSeek chat completion.
 func (c *DeepSeekClient) CompleteStream(ctx context.Context, req CompletionRequest, callback StreamCallback) error {
 	if !c.Available() {
 		return fmt.Errorf("deepseek client is not configured")
 	}
 
+	messages := buildMessages(req)
 	payload := deepSeekChatRequest{
-		Model: req.Model,
-		Messages: []deepSeekMessage{
-			{Role: "system", Content: req.SystemPrompt},
-			{Role: "user", Content: req.UserPrompt},
-		},
+		Model:       req.Model,
+		Messages:    messages,
 		Stream:      true,
 		MaxTokens:   c.maxTokens,
 		Temperature: c.temperature,

@@ -164,9 +164,16 @@ type CypherQueryResponse struct {
 	Cypher    string   `json:"cypher"`
 }
 
+// QAMessage represents a single message in a conversation history.
+type QAMessage struct {
+	Role    string `json:"role"`    // "user" or "assistant"
+	Content string `json:"content"`
+}
+
 // QARequest is the request body for LLM Q&A.
 type QARequest struct {
-	Question string `json:"question" binding:"required"`
+	Question string      `json:"question" binding:"required"`
+	History  []QAMessage `json:"history,omitempty"`
 }
 
 // QAResponse is the response for LLM Q&A.

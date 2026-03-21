@@ -65,6 +65,7 @@ type Worker struct {
 	insightsBuildOnSuccess bool
 	insightsBuildTimeout   time.Duration
 	insightsPrebuildSem    chan struct{}
+	embeddingGenerator     EmbeddingGenerator
 	queueListener          *queue.Listener
 	poolMinWorkers         int
 	poolMaxWorkers         int
@@ -83,6 +84,13 @@ type pooledWorker struct {
 	stopping bool
 }
 
+// EmbeddingGenerator abstracts embedding generation so the worker
+// does not depend on the full generation package.
+type EmbeddingGenerator interface {
+	// GenerateAndStore creates embeddings for all unembedded entities in a project.
+	GenerateAndStore(ctx context.Context, projectID string) (int, error)
+}
+
 // Config holds the worker configuration.
 type Config struct {
 	Queue                    *queue.Queue
@@ -96,6 +104,7 @@ type Config struct {
 	InsightsBuildOnSuccess   bool
 	InsightsBuildTimeout     time.Duration
 	InsightsBuildConcurrency int
+	EmbeddingGenerator       EmbeddingGenerator // Optional: auto-embed after analysis
 	QueueListener            *queue.Listener
 	PoolMinWorkers           int
 	PoolMaxWorkers           int
@@ -147,6 +156,7 @@ func New(cfg Config) *Worker {
 		insightsBuildOnSuccess: cfg.InsightsBuildOnSuccess,
 		insightsBuildTimeout:   insightsBuildTimeout,
 		insightsPrebuildSem:    make(chan struct{}, insightsBuildConcurrency),
+		embeddingGenerator:     cfg.EmbeddingGenerator,
 		queueListener:          cfg.QueueListener,
 		poolMinWorkers:         poolMin,
 		poolMaxWorkers:         poolMax,
@@ -271,6 +281,7 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	// 通知 API Server 失效对应项目缓存
 	w.queue.NotifyJobCompleted(ctx, job.ProjectID.String())
 	w.triggerInsightsPrebuild(job)
+	w.triggerEmbeddingGeneration(job)
 
 	// Record success metrics
 	metrics.JobsProcessedTotal.WithLabelValues("success", w.language).Inc()
@@ -317,6 +328,32 @@ func (w *Worker) triggerInsightsPrebuild(job *models.Job) {
 			"job_id", jobID,
 			"project_id", projectID,
 			"language", w.language)
+	}(job.ID, job.ProjectID)
+}
+
+func (w *Worker) triggerEmbeddingGeneration(job *models.Job) {
+	if w.embeddingGenerator == nil {
+		return
+	}
+
+	go func(jobID, projectID uuid.UUID) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+
+		count, err := w.embeddingGenerator.GenerateAndStore(ctx, projectID.String())
+		if err != nil {
+			w.logger.Warn("embedding generation failed (non-critical)",
+				"job_id", jobID,
+				"project_id", projectID,
+				"error", err)
+			return
+		}
+		if count > 0 {
+			w.logger.Info("embedding generation completed",
+				"job_id", jobID,
+				"project_id", projectID,
+				"entities_embedded", count)
+		}
 	}(job.ID, job.ProjectID)
 }
 
