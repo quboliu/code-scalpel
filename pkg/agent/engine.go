@@ -163,8 +163,18 @@ func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, proje
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
 
+	// Recover from panics to prevent sessions stuck at "running" forever.
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("agent: panic in executeStrategy", "session_id", sessionID, "panic", r)
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("internal error (panic): %v", r), 0)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: fmt.Sprintf("internal error: %v", r)}})
+		}
+	}()
+
 	if err := e.store.SetRunning(sessionID); err != nil {
 		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
 		return
 	}
 
@@ -173,6 +183,13 @@ func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, proje
 
 	// Execute predefined strategy steps
 	for _, planned := range strat.Steps {
+		// Check context timeout before each step.
+		if ctx.Err() != nil {
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("timed out after %d steps", stepNum), stepNum)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
+			return
+		}
+
 		stepNum++
 		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
 			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum-1)
@@ -184,6 +201,13 @@ func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, proje
 
 		record := e.executeToolStep(ctx, sessionID, stepNum, planned.ToolName, args, planned.Description)
 		history = append(history, record)
+	}
+
+	// Check context again before synthesis.
+	if ctx.Err() != nil {
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("timed out before synthesis after %d steps", stepNum), stepNum)
+		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
+		return
 	}
 
 	// Synthesize final report
@@ -206,8 +230,18 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
 
+	// Recover from panics to prevent sessions stuck at "running" forever.
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("agent: panic in executeFreeForm", "session_id", sessionID, "panic", r)
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("internal error (panic): %v", r), 0)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: fmt.Sprintf("internal error: %v", r)}})
+		}
+	}()
+
 	if err := e.store.SetRunning(sessionID); err != nil {
 		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
 		return
 	}
 

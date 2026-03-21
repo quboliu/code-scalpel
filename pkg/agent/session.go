@@ -62,10 +62,10 @@ func (s *SessionStore) SetFailed(id uuid.UUID, errMsg string, stepCount int) err
 	return s.db.Model(&models.AgentSession{}).
 		Where("id = ?", id).
 		Updates(map[string]any{
-			"status":        models.AgentStatusFailed,
-			"error_message": errMsg,
-			"step_count":    stepCount,
-			"completed_at":  &now,
+			"status":       models.AgentStatusFailed,
+			"error_msg":    errMsg,
+			"step_count":   stepCount,
+			"completed_at": &now,
 		}).Error
 }
 

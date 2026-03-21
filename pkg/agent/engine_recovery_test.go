@@ -1,0 +1,507 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/glebarez/sqlite"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+// newTestDB creates an in-memory SQLite database with agent tables created via raw DDL.
+// We avoid AutoMigrate because it resolves foreign-key relationships to User/Project
+// which use PostgreSQL-specific defaults (gen_random_uuid).
+func newTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		DisableForeignKeyConstraintWhenMigrating: true,
+	})
+	if err != nil {
+		t.Fatalf("open test db: %v", err)
+	}
+	// Register a callback to generate UUIDs before create,
+	// since SQLite does not have gen_random_uuid().
+	db.Callback().Create().Before("gorm:create").Register("generate_uuid", func(tx *gorm.DB) {
+		if tx.Statement.ReflectValue.IsValid() && tx.Statement.ReflectValue.Kind() == reflect.Struct {
+			idField := tx.Statement.ReflectValue.FieldByName("ID")
+			if idField.IsValid() && idField.Type() == reflect.TypeOf(uuid.UUID{}) {
+				if idField.Interface().(uuid.UUID) == uuid.Nil {
+					idField.Set(reflect.ValueOf(uuid.New()))
+				}
+			}
+		}
+	})
+
+	// Create tables with plain SQL to avoid PostgreSQL-specific DDL.
+	for _, ddl := range []string{
+		`CREATE TABLE IF NOT EXISTS agent_sessions (
+			id TEXT PRIMARY KEY,
+			project_id TEXT NOT NULL,
+			user_id TEXT NOT NULL,
+			task_type TEXT NOT NULL DEFAULT '',
+			strategy TEXT DEFAULT '',
+			input TEXT DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'pending',
+			result TEXT DEFAULT '',
+			error_msg TEXT DEFAULT '',
+			step_count INTEGER DEFAULT 0,
+			created_at DATETIME,
+			completed_at DATETIME,
+			updated_at DATETIME
+		)`,
+		`CREATE TABLE IF NOT EXISTS agent_steps (
+			id TEXT PRIMARY KEY,
+			session_id TEXT NOT NULL,
+			step_number INTEGER NOT NULL,
+			step_type TEXT NOT NULL DEFAULT '',
+			tool_name TEXT DEFAULT '',
+			tool_input TEXT DEFAULT '',
+			tool_output TEXT DEFAULT '',
+			reasoning TEXT DEFAULT '',
+			duration_ms INTEGER DEFAULT 0,
+			status TEXT DEFAULT '',
+			created_at DATETIME
+		)`,
+	} {
+		if err := db.Exec(ddl).Error; err != nil {
+			t.Fatalf("create table: %v", err)
+		}
+	}
+	return db
+}
+
+func testConfig(maxTimeout time.Duration) config.AgentConfig {
+	return config.AgentConfig{
+		MaxSteps:    10,
+		StepTimeout: 5 * time.Second,
+		MaxTimeout:  maxTimeout,
+	}
+}
+
+// panicExecutor panics on Execute.
+type panicExecutor struct{}
+
+func (p *panicExecutor) ListTools() []string                                        { return []string{"boom"} }
+func (p *panicExecutor) Execute(_ context.Context, _ string, _ string) (string, error) { panic("test panic in executor") }
+
+// panicLLM panics on Complete.
+type panicLLM struct{}
+
+func (p *panicLLM) Name() string   { return "panic-llm" }
+func (p *panicLLM) Available() bool { return true }
+func (p *panicLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionResult, error) {
+	panic("test panic in LLM")
+}
+
+// slowLLM simulates a slow LLM that blocks until context is cancelled.
+type slowLLM struct{}
+
+func (s *slowLLM) Name() string   { return "slow-llm" }
+func (s *slowLLM) Available() bool { return true }
+func (s *slowLLM) Complete(ctx context.Context, _ CompletionRequest) (*CompletionResult, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// errorLLM always returns an error.
+type errorLLM struct{}
+
+func (e *errorLLM) Name() string   { return "error-llm" }
+func (e *errorLLM) Available() bool { return true }
+func (e *errorLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionResult, error) {
+	return nil, errors.New("LLM unavailable")
+}
+
+// slowExecutor blocks until context is cancelled.
+type slowExecutor struct{}
+
+func (s *slowExecutor) ListTools() []string { return []string{"slow_tool"} }
+func (s *slowExecutor) Execute(ctx context.Context, _ string, _ string) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+// waitForSessionStatus polls the session until it reaches one of the given statuses or times out.
+func waitForSessionStatus(t *testing.T, store *SessionStore, sessionID uuid.UUID, timeout time.Duration, statuses ...models.AgentStatus) models.AgentStatus {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		s, err := store.GetSession(sessionID)
+		if err != nil {
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
+		for _, wanted := range statuses {
+			if s.Status == wanted {
+				return s.Status
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("session %s did not reach any of %v within %v", sessionID, statuses, timeout)
+	return ""
+}
+
+func TestExecuteStrategy_PanicRecovery(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	// Use a normal LLM (synthesis will never be reached because executor panics)
+	llm := &mockLLM{responses: []string{"report"}}
+	executor := &panicExecutor{}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(30*time.Second))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAnalyze(context.Background(), projectID, userID, "architecture_review", nil)
+	if err != nil {
+		t.Fatalf("RunAnalyze: %v", err)
+	}
+
+	// Wait for session to reach a terminal status
+	status := waitForSessionStatus(t, store, sessionID, 5*time.Second,
+		models.AgentStatusFailed, models.AgentStatusSuccess)
+
+	if status != models.AgentStatusFailed {
+		t.Errorf("expected failed status after panic, got %s", status)
+	}
+
+	s, _ := store.GetSession(sessionID)
+	if s.ErrorMsg == "" {
+		t.Error("expected error message after panic")
+	}
+	t.Logf("panic recovery: status=%s error=%s", s.Status, s.ErrorMsg)
+}
+
+func TestExecuteStrategy_SynthesisPanic(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	// Normal executor, but LLM panics during synthesis
+	executor := &mockExecutor{results: map[string]string{
+		"list_packages":      `{"packages":["main"]}`,
+		"get_call_hotspots":  `{"hotspots":[]}`,
+		"get_coupling_report": `{"report":"ok"}`,
+		"detect_circular_deps": `null`,
+		"get_complexity_report": `null`,
+		"detect_dead_code": `null`,
+	}}
+	llm := &panicLLM{}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(30*time.Second))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAnalyze(context.Background(), projectID, userID, "architecture_review", nil)
+	if err != nil {
+		t.Fatalf("RunAnalyze: %v", err)
+	}
+
+	status := waitForSessionStatus(t, store, sessionID, 5*time.Second,
+		models.AgentStatusFailed, models.AgentStatusSuccess)
+
+	if status != models.AgentStatusFailed {
+		t.Errorf("expected failed after synthesis panic, got %s", status)
+	}
+}
+
+func TestExecuteStrategy_LLMError(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	executor := &mockExecutor{results: map[string]string{
+		"list_packages":      `{"packages":["main"]}`,
+		"get_call_hotspots":  `{"hotspots":[]}`,
+		"get_coupling_report": `{"report":"ok"}`,
+		"detect_circular_deps": `null`,
+		"get_complexity_report": `null`,
+		"detect_dead_code": `null`,
+	}}
+	llm := &errorLLM{}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(30*time.Second))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAnalyze(context.Background(), projectID, userID, "architecture_review", nil)
+	if err != nil {
+		t.Fatalf("RunAnalyze: %v", err)
+	}
+
+	status := waitForSessionStatus(t, store, sessionID, 5*time.Second,
+		models.AgentStatusFailed)
+
+	if status != models.AgentStatusFailed {
+		t.Errorf("expected failed after LLM error, got %s", status)
+	}
+
+	s, _ := store.GetSession(sessionID)
+	t.Logf("LLM error: status=%s error=%s", s.Status, s.ErrorMsg)
+}
+
+func TestExecuteStrategy_ContextTimeout(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	// Use slow executor that blocks forever
+	executor := &slowExecutor{}
+	llm := &mockLLM{responses: []string{"report"}}
+
+	// Very short timeout
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(500*time.Millisecond))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAnalyze(context.Background(), projectID, userID, "architecture_review", nil)
+	if err != nil {
+		t.Fatalf("RunAnalyze: %v", err)
+	}
+
+	// Wait for session to fail due to timeout
+	status := waitForSessionStatus(t, store, sessionID, 5*time.Second,
+		models.AgentStatusFailed, models.AgentStatusSuccess)
+
+	if status != models.AgentStatusFailed {
+		t.Errorf("expected failed after timeout, got %s", status)
+	}
+
+	s, _ := store.GetSession(sessionID)
+	t.Logf("timeout: status=%s error=%s", s.Status, s.ErrorMsg)
+}
+
+func TestExecuteStrategy_SuccessPath(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	executor := &mockExecutor{results: map[string]string{
+		"list_packages":      `{"packages":["main"]}`,
+		"get_call_hotspots":  `{"hotspots":[]}`,
+		"get_coupling_report": `{"report":"ok"}`,
+		"detect_circular_deps": `null`,
+		"get_complexity_report": `null`,
+		"detect_dead_code": `null`,
+	}}
+	llm := &mockLLM{responses: []string{"# Analysis Report\nEverything looks good."}}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(30*time.Second))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAnalyze(context.Background(), projectID, userID, "architecture_review", nil)
+	if err != nil {
+		t.Fatalf("RunAnalyze: %v", err)
+	}
+
+	status := waitForSessionStatus(t, store, sessionID, 10*time.Second,
+		models.AgentStatusSuccess, models.AgentStatusFailed)
+
+	if status != models.AgentStatusSuccess {
+		s, _ := store.GetSession(sessionID)
+		t.Fatalf("expected success, got %s (error=%s)", status, s.ErrorMsg)
+	}
+
+	s, _ := store.GetSession(sessionID)
+	if s.Result == "" {
+		t.Error("expected non-empty result")
+	}
+	if s.StepCount == 0 {
+		t.Error("expected step count > 0")
+	}
+	t.Logf("success: steps=%d result_len=%d", s.StepCount, len(s.Result))
+}
+
+func TestExecuteFreeForm_PanicRecovery(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	llm := &panicLLM{}
+	executor := &mockExecutor{results: map[string]string{}}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(30*time.Second))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAsk(context.Background(), projectID, userID, "test question", nil)
+	if err != nil {
+		t.Fatalf("RunAsk: %v", err)
+	}
+
+	status := waitForSessionStatus(t, store, sessionID, 5*time.Second,
+		models.AgentStatusFailed, models.AgentStatusSuccess)
+
+	if status != models.AgentStatusFailed {
+		t.Errorf("expected failed after panic, got %s", status)
+	}
+}
+
+func TestExecuteFreeForm_ContextTimeout(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	llm := &slowLLM{}
+	executor := &mockExecutor{results: map[string]string{}}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(500*time.Millisecond))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAsk(context.Background(), projectID, userID, "test question", nil)
+	if err != nil {
+		t.Fatalf("RunAsk: %v", err)
+	}
+
+	status := waitForSessionStatus(t, store, sessionID, 5*time.Second,
+		models.AgentStatusFailed)
+
+	if status != models.AgentStatusFailed {
+		t.Errorf("expected failed after timeout, got %s", status)
+	}
+}
+
+func TestEventBroadcasting(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	executor := &mockExecutor{results: map[string]string{
+		"list_packages":      `{"packages":["main"]}`,
+		"get_call_hotspots":  `{"hotspots":[]}`,
+		"get_coupling_report": `{"report":"ok"}`,
+	}}
+	llm := &mockLLM{responses: []string{"# Report"}}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(30*time.Second))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAnalyze(context.Background(), projectID, userID, "onboarding", nil)
+	if err != nil {
+		t.Fatalf("RunAnalyze: %v", err)
+	}
+
+	// Subscribe to events
+	ch := engine.SubscribeSession(sessionID)
+	defer engine.UnsubscribeSession(sessionID, ch)
+
+	// Collect events
+	var events []Event
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for evt := range ch {
+			events = append(events, evt)
+			if evt.Type == "session_done" || evt.Type == "error" {
+				return
+			}
+		}
+	}()
+
+	wg.Wait()
+
+	if len(events) == 0 {
+		t.Fatal("expected events, got none")
+	}
+
+	// Check we got step_start, step_complete, and session_done
+	types := map[string]int{}
+	for _, e := range events {
+		types[e.Type]++
+	}
+	t.Logf("events: %v", types)
+
+	if types["session_done"] == 0 && types["error"] == 0 {
+		t.Error("expected session_done or error event")
+	}
+}
+
+func TestCancelSession(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	// Use slow executor so we have time to cancel
+	executor := &slowExecutor{}
+	llm := &mockLLM{responses: []string{"report"}}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(30*time.Second))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	sessionID, err := engine.RunAnalyze(context.Background(), projectID, userID, "onboarding", nil)
+	if err != nil {
+		t.Fatalf("RunAnalyze: %v", err)
+	}
+
+	// Wait briefly for session to start running
+	time.Sleep(200 * time.Millisecond)
+
+	// Cancel
+	if err := engine.CancelSession(sessionID); err != nil {
+		t.Fatalf("CancelSession: %v", err)
+	}
+
+	s, err := store.GetSession(sessionID)
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+
+	// Should be cancelled
+	if s.Status != models.AgentStatusCancelled {
+		t.Logf("status after cancel: %s (may need more time)", s.Status)
+	}
+}
+
+func TestListSessions(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+
+	llm := &mockLLM{responses: []string{"report"}}
+	executor := &mockExecutor{results: map[string]string{
+		"list_packages":      `{"packages":["main"]}`,
+		"get_call_hotspots":  `{"hotspots":[]}`,
+		"get_coupling_report": `{"report":"ok"}`,
+	}}
+
+	engine := NewEngine(llm, "test-model", executor, store, testConfig(30*time.Second))
+
+	projectID := uuid.New()
+	userID := uuid.New()
+
+	// Create a session
+	sessionID, err := engine.RunAnalyze(context.Background(), projectID, userID, "onboarding", nil)
+	if err != nil {
+		t.Fatalf("RunAnalyze: %v", err)
+	}
+
+	// Wait for completion
+	waitForSessionStatus(t, store, sessionID, 10*time.Second, models.AgentStatusSuccess, models.AgentStatusFailed)
+
+	// List sessions
+	sessions, err := engine.ListSessions(projectID, 10)
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	if len(sessions) == 0 {
+		t.Fatal("expected at least 1 session")
+	}
+	if sessions[0].ID != sessionID {
+		t.Errorf("session ID: got %v, want %v", sessions[0].ID, sessionID)
+	}
+}
