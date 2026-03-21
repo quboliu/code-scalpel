@@ -3,6 +3,7 @@
 
 .PHONY: all build build-cli build-server build-worker test lint clean help
 .PHONY: run-server docker-up docker-down docker-logs migrate
+.PHONY: test-unit test-integration test-e2e test-all test-coverage test-frontend
 
 # Variables
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -38,10 +39,45 @@ build-worker:
 	@mkdir -p $(BIN_DIR)
 	go build $(LDFLAGS) -o $(BIN_DIR)/worker ./cmd/worker
 
-# Run tests
+# Run tests (unit only, no external dependencies)
 test:
-	@echo "Running tests..."
-	go test -v ./...
+	@echo "Running unit tests..."
+	go test -v ./pkg/... ./internal/...
+
+# ===== Test Commands =====
+
+# Unit tests only (no external dependencies)
+test-unit:
+	@echo "Running unit tests..."
+	go test -v -count=1 ./pkg/... ./internal/...
+
+# Integration tests (requires running API server + infrastructure)
+test-integration:
+	@echo "Running integration tests..."
+	TEST_INTEGRATION=1 go test -v -count=1 -timeout 5m ./tests/integration/...
+
+# E2E tests (requires full deployment + sample data)
+test-e2e:
+	@echo "Running E2E tests..."
+	TEST_E2E=1 go test -v -count=1 -timeout 10m ./tests/e2e/...
+
+# All Go tests
+test-all:
+	@echo "Running all tests..."
+	TEST_INTEGRATION=1 TEST_E2E=1 go test -v -count=1 -timeout 15m ./...
+
+# Test coverage report
+test-coverage:
+	@echo "Generating coverage report..."
+	@mkdir -p .tmp
+	go test -coverprofile=.tmp/coverage.out -covermode=atomic ./pkg/... ./internal/...
+	go tool cover -html=.tmp/coverage.out -o .tmp/coverage.html
+	@echo "Coverage report: .tmp/coverage.html"
+
+# Frontend tests
+test-frontend:
+	@echo "Running frontend tests..."
+	cd web/app && npm test
 
 # Run linter
 lint:
@@ -129,6 +165,14 @@ help:
 	@echo "  make analyze-go     - Run Go analysis on sample project"
 	@echo "  make analyze-java   - Run Java analysis on test data"
 	@echo "  make serve-visualizer - Start web visualizer server"
+	@echo ""
+	@echo "Test Commands:"
+	@echo "  make test-unit        - Run unit tests (no dependencies)"
+	@echo "  make test-integration - Run integration tests (needs server)"
+	@echo "  make test-e2e         - Run E2E tests (needs full deployment)"
+	@echo "  make test-all         - Run all tests"
+	@echo "  make test-coverage    - Generate coverage report"
+	@echo "  make test-frontend    - Run frontend tests"
 	@echo ""
 	@echo "  make deps           - Install dependencies"
 	@echo "  make help           - Show this help"
