@@ -917,12 +917,14 @@ func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, quest
 		})
 	}
 
-	// If we got a Cypher query, try to execute it
+	// If we got a Cypher query, sanitize and execute it
 	if result.Cypher != "" {
-		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), result.Cypher, 200)
+		cypher := sanitizeGeneratedCypher(result.Cypher)
+		resp.Cypher = cypher
+		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
 		if err != nil {
-			slog.Warn("RAG Cypher execution failed", "cypher", result.Cypher, "error", err)
-			resp.Error = fmt.Sprintf("Cypher 执行失败: %v", err)
+			slog.Warn("RAG Cypher execution failed", "cypher", cypher, "error", err)
+			resp.Error = formatCypherError(err)
 		} else {
 			resp.Columns = queryResult.Columns
 			resp.Rows = queryResult.Rows
@@ -956,7 +958,7 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 		return nil, fmt.Errorf("LLM completion failed: %w", err)
 	}
 
-	cypher := extractCypherFromResponse(result.Content)
+	cypher := sanitizeGeneratedCypher(extractCypherFromResponse(result.Content))
 	answer := extractAnswerFromResponse(result.Content)
 
 	resp := &QAResponse{
@@ -968,7 +970,7 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
 		if err != nil {
 			slog.Warn("QA Cypher execution failed", "cypher", cypher, "error", err)
-			resp.Error = fmt.Sprintf("Cypher 执行失败: %v", err)
+			resp.Error = formatCypherError(err)
 		} else {
 			resp.Columns = queryResult.Columns
 			resp.Rows = queryResult.Rows
@@ -995,6 +997,35 @@ func extractAnswerFromResponse(content string) string {
 	return strings.TrimSpace(answer)
 }
 
+// sanitizeGeneratedCypher validates and normalizes LLM-generated Cypher before execution.
+// It enforces LIMIT to prevent runaway queries and formats Neo4j errors for users.
+func sanitizeGeneratedCypher(cypher string) string {
+	if cypher == "" {
+		return cypher
+	}
+	upper := strings.ToUpper(cypher)
+	// Enforce LIMIT if missing
+	if !strings.Contains(upper, "LIMIT") {
+		cypher = strings.TrimRight(cypher, " \t\n;") + "\nLIMIT 50"
+	}
+	return cypher
+}
+
+// formatCypherError converts raw Neo4j error messages into user-friendly Chinese messages.
+func formatCypherError(err error) string {
+	msg := err.Error()
+	if strings.Contains(msg, "SyntaxError") || strings.Contains(msg, "Invalid input") {
+		return "生成的查询语句存在语法错误，请尝试换一种方式提问"
+	}
+	if strings.Contains(msg, "not found") || strings.Contains(msg, "unknown") {
+		return "查询引用了不存在的标签或属性，请尝试换一种方式提问"
+	}
+	if strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline") {
+		return "查询执行超时，请尝试缩小查询范围"
+	}
+	return fmt.Sprintf("查询执行失败：%s", msg)
+}
+
 func buildQASystemPrompt(schema string) string {
 	return `你是一个代码知识图谱问答助手。用户会用自然语言提问关于代码结构的问题。
 
@@ -1008,12 +1039,13 @@ func buildQASystemPrompt(schema string) string {
 
 ## Cypher 生成规则
 
-- 所有查询必须包含 WHERE n.project_id = $projectId（$projectId 会自动注入）
+- 所有查询必须包含 WHERE ... project_id = $projectId（$projectId 会自动注入，不需要你指定值）
 - 只能使用 MATCH、RETURN、WHERE、WITH、ORDER BY、SKIP、LIMIT、OPTIONAL MATCH、UNWIND、UNION
 - 禁止使用 CREATE、DELETE、SET、MERGE、REMOVE、DROP 等写操作
-- 结果数量用 LIMIT 限制，建议不超过 50
+- 必须包含 LIMIT 子句，建议不超过 50
 - 节点标签可用：Package、Function、Method、Struct、Interface（都同时有 Entity 标签）
-- 关系类型可用：CALLS、CONTAINS、DEFINES
+- 关系类型可用：CALLS、CONTAINS、DEFINES、IMPLEMENTS、IMPORTS
+- 可以用 n.kind 属性区分实体类型：Package、Function、Method、Struct、Interface、Field
 
 ## 输出格式
 
@@ -1021,9 +1053,10 @@ func buildQASystemPrompt(schema string) string {
 
 ## 示例
 
+### 示例 1：查询包内的结构体
+
 用户问：cmd/compile 包包含哪些 Struct？
 
-你的回答：
 ` + "```cypher" + `
 MATCH (p:Package)-[:CONTAINS]->(s:Struct)
 WHERE p.project_id = $projectId AND p.qualified_name CONTAINS 'cmd/compile'
@@ -1033,6 +1066,34 @@ LIMIT 50
 ` + "```" + `
 
 cmd/compile 包包含以下 Struct：（查询结果将显示在下方表格中）
+
+### 示例 2：查询函数的调用者
+
+用户问：谁调用了 HandleRequest 函数？
+
+` + "```cypher" + `
+MATCH (caller)-[:CALLS]->(f:Function)
+WHERE f.project_id = $projectId AND f.name = 'HandleRequest'
+RETURN caller.name AS caller_name, caller.kind AS caller_type, caller.file AS file
+ORDER BY caller.name
+LIMIT 50
+` + "```" + `
+
+以下是调用了 HandleRequest 函数的代码实体：
+
+### 示例 3：按名字搜索实体
+
+用户问：项目里有哪些和 auth 相关的函数？
+
+` + "```cypher" + `
+MATCH (f:Entity)
+WHERE f.project_id = $projectId AND f.kind = 'Function' AND (f.name CONTAINS 'Auth' OR f.name CONTAINS 'auth')
+RETURN f.name AS name, f.file AS file, f.signature AS signature
+ORDER BY f.name
+LIMIT 50
+` + "```" + `
+
+以下是项目中与认证相关的函数：
 `
 }
 

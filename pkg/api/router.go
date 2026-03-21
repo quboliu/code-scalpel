@@ -192,7 +192,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			llmProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
 		}
 		if llmProvider != nil && llmProvider.Available() {
-			toolExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient)
+			toolExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, filesService)
 			sessionStore := agent.NewSessionStore(r.db)
 			llmModel := r.cfg.Generation.DefaultModel
 			if llmModel == "" {
