@@ -38,7 +38,7 @@ func NewPipeline(
 }
 
 // Answer performs the full RAG pipeline and returns a complete answer.
-func (p *Pipeline) Answer(ctx context.Context, projectID, question string) (*AnswerResult, error) {
+func (p *Pipeline) Answer(ctx context.Context, projectID, question string, history []generation.Message) (*AnswerResult, error) {
 	if p.llmProvider == nil || !p.llmProvider.Available() {
 		return nil, fmt.Errorf("LLM provider is not configured")
 	}
@@ -71,6 +71,7 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string) (*Ans
 		Model:        p.llmModel,
 		SystemPrompt: systemPrompt,
 		UserPrompt:   question,
+		History:      history,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("LLM completion failed: %w", err)
@@ -107,6 +108,21 @@ type AnswerResult struct {
 	Answer  string
 	Cypher  string
 	Sources []RetrievalSource
+}
+
+// Retrieve runs the retrieval stage of the RAG pipeline and returns ranked results.
+func (p *Pipeline) Retrieve(ctx context.Context, projectID, question string) ([]RetrievalResult, error) {
+	return p.retriever.Retrieve(ctx, projectID, question, 10)
+}
+
+// AssembleContext assembles retrieved results into a formatted context string.
+func (p *Pipeline) AssembleContext(ctx context.Context, projectID string, results []RetrievalResult, schema string) (string, error) {
+	return p.assembler.Assemble(ctx, projectID, results, schema)
+}
+
+// BuildSystemPrompt creates the system prompt from context and schema.
+func (p *Pipeline) BuildSystemPrompt(contextStr, schema string) string {
+	return buildRAGSystemPrompt(contextStr, schema)
 }
 
 func buildRAGSystemPrompt(contextStr, schema string) string {

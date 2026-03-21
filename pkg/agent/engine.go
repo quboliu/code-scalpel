@@ -325,6 +325,15 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 
 	start := time.Now()
 	output, err := e.executor.Execute(stepCtx, toolName, argsJSON)
+
+	// Retry once on transient errors (timeout, connection issues)
+	if err != nil && isTransientError(err) {
+		slog.Warn("agent: transient tool error, retrying once", "tool", toolName, "error", err)
+		retryCtx, retryCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
+		output, err = e.executor.Execute(retryCtx, toolName, argsJSON)
+		retryCancel()
+	}
+
 	duration := time.Since(start)
 
 	record := stepRecord{
@@ -368,4 +377,14 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 	}})
 
 	return record
+}
+
+// isTransientError returns true if the error is likely temporary and worth retrying.
+func isTransientError(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "timeout") ||
+		strings.Contains(msg, "deadline") ||
+		strings.Contains(msg, "connection") ||
+		strings.Contains(msg, "EOF") ||
+		strings.Contains(msg, "reset by peer")
 }

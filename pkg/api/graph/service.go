@@ -877,23 +877,23 @@ func (s *Service) ExecuteQuery(ctx context.Context, projectID, userID uuid.UUID,
 }
 
 // AskQuestion handles LLM-based Q&A using the RAG pipeline (if available) or fallback text-to-Cypher.
-func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, question string) (*QAResponse, error) {
+func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
 
 	// Use RAG pipeline if available
 	if s.ragPipeline != nil {
-		return s.askQuestionRAG(ctx, projectID, question)
+		return s.askQuestionRAG(ctx, projectID, question, history)
 	}
 
 	// Fallback: original text-to-Cypher approach
-	return s.askQuestionCypherOnly(ctx, projectID, question)
+	return s.askQuestionCypherOnly(ctx, projectID, question, history)
 }
 
 // askQuestionRAG uses the full RAG pipeline for answering.
-func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, question string) (*QAResponse, error) {
-	result, err := s.ragPipeline.Answer(ctx, projectID.String(), question)
+func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
+	result, err := s.ragPipeline.Answer(ctx, projectID.String(), question, history)
 	if err != nil {
 		return nil, fmt.Errorf("RAG pipeline failed: %w", err)
 	}
@@ -936,7 +936,7 @@ func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, quest
 }
 
 // askQuestionCypherOnly is the legacy text-to-Cypher QA (used when RAG pipeline is not configured).
-func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID, question string) (*QAResponse, error) {
+func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
 	if s.llmProvider == nil || !s.llmProvider.Available() {
 		return nil, fmt.Errorf("LLM provider is not configured")
 	}
@@ -953,6 +953,7 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 		Model:        s.llmModel,
 		SystemPrompt: systemPrompt,
 		UserPrompt:   question,
+		History:      history,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("LLM completion failed: %w", err)
@@ -995,6 +996,97 @@ func extractAnswerFromResponse(content string) string {
 	// Remove the cypher code block from the answer
 	answer := cypherBlockRe.ReplaceAllString(content, "")
 	return strings.TrimSpace(answer)
+}
+
+// AskQuestionStream handles streaming Q&A. It sends sources first, then streams the LLM answer
+// token by token via the callback. After streaming completes, it extracts and executes any Cypher.
+// Returns the final QAResponse with cypher/rows populated (answer is accumulated via callback).
+func (s *Service) AskQuestionStream(ctx context.Context, projectID, userID uuid.UUID, question string, history []generation.Message, tokenCb generation.StreamCallback) (*QAResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	// Check if streaming is supported
+	streamProvider, ok := s.llmProvider.(generation.StreamingProvider)
+	if !ok {
+		// Fallback to non-streaming
+		resp, err := s.AskQuestion(ctx, projectID, userID, question, history)
+		if err != nil {
+			return nil, err
+		}
+		if resp.Answer != "" {
+			tokenCb(resp.Answer, true)
+		}
+		return resp, nil
+	}
+
+	// Build sources (RAG retrieval, non-streaming)
+	var sources []QASource
+	var contextStr, schema string
+	if s.ragPipeline != nil {
+		results, _ := s.ragPipeline.Retrieve(ctx, projectID.String(), question)
+		graphSchema, _ := s.neo4jClient.GetGraphSchema(ctx, projectID.String())
+		schema = graphSchema
+		assembledCtx, _ := s.ragPipeline.AssembleContext(ctx, projectID.String(), results, schema)
+		contextStr = assembledCtx
+		for _, r := range results {
+			sources = append(sources, QASource{
+				Name:          r.Name,
+				QualifiedName: r.QualifiedName,
+				EntityType:    r.EntityType,
+				File:          r.File,
+				StartLine:     r.StartLine,
+				EndLine:       r.EndLine,
+				Score:         r.Score,
+				Source:        r.Source,
+			})
+		}
+	}
+
+	// Build system prompt
+	var systemPrompt string
+	if contextStr != "" {
+		systemPrompt = s.ragPipeline.BuildSystemPrompt(contextStr, schema)
+	} else {
+		schemaStr, _ := s.neo4jClient.GetGraphSchema(ctx, projectID.String())
+		systemPrompt = buildQASystemPrompt(schemaStr)
+	}
+
+	// Stream LLM response
+	var fullContent strings.Builder
+	err := streamProvider.CompleteStream(ctx, generation.CompletionRequest{
+		Model:        s.llmModel,
+		SystemPrompt: systemPrompt,
+		UserPrompt:   question,
+		History:      history,
+	}, func(content string, done bool) {
+		fullContent.WriteString(content)
+		tokenCb(content, done)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("streaming LLM call failed: %w", err)
+	}
+
+	// Extract cypher and execute
+	resp := &QAResponse{
+		Answer:  extractAnswerFromResponse(fullContent.String()),
+		Sources: sources,
+	}
+
+	cypher := sanitizeGeneratedCypher(extractCypherFromResponse(fullContent.String()))
+	resp.Cypher = cypher
+	if cypher != "" {
+		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
+		if err != nil {
+			resp.Error = formatCypherError(err)
+		} else {
+			resp.Columns = queryResult.Columns
+			resp.Rows = queryResult.Rows
+			resp.TotalRows = queryResult.TotalRows
+		}
+	}
+
+	return resp, nil
 }
 
 // sanitizeGeneratedCypher validates and normalizes LLM-generated Cypher before execution.

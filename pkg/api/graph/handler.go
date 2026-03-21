@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 )
 
@@ -312,14 +313,20 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 		return
 	}
 
+	// Convert DTO history to generation.Message for the service layer
+	var history []generation.Message
+	for _, m := range req.History {
+		history = append(history, generation.Message{Role: m.Role, Content: m.Content})
+	}
+
 	// Check if client wants SSE
 	accept := c.GetHeader("Accept")
 	if strings.Contains(accept, "text/event-stream") {
-		h.askQuestionSSE(c, projectID, userID, req.Question)
+		h.askQuestionSSE(c, projectID, userID, req.Question, history)
 		return
 	}
 
-	resp, err := h.service.AskQuestion(c.Request.Context(), projectID, userID, req.Question)
+	resp, err := h.service.AskQuestion(c.Request.Context(), projectID, userID, req.Question, history)
 	if err != nil {
 		if errors.Is(err, ErrProjectNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
@@ -337,30 +344,29 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 }
 
 // askQuestionSSE handles the SSE streaming variant of QA.
-func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, question string) {
+func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, question string, history []generation.Message) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 
-	// Use regular QA and stream the result (future: true token-by-token streaming)
-	resp, err := h.service.AskQuestion(c.Request.Context(), projectID, userID, question)
+	// Use streaming QA: sends tokens as they arrive
+	resp, err := h.service.AskQuestionStream(c.Request.Context(), projectID, userID, question, history, func(content string, done bool) {
+		if content != "" {
+			writeSSEEvent(c, "delta", map[string]string{"content": content})
+		}
+	})
 	if err != nil {
 		writeSSEEvent(c, "error", map[string]string{"error": err.Error()})
 		return
 	}
 
-	// Send retrieval sources
+	// Send retrieval sources (after streaming, as they were collected during retrieval)
 	if len(resp.Sources) > 0 {
 		writeSSEEvent(c, "retrieval", map[string]any{"sources": resp.Sources})
 	}
 
-	// Send the answer as a single delta (future: chunk into smaller deltas)
-	if resp.Answer != "" {
-		writeSSEEvent(c, "delta", map[string]string{"content": resp.Answer})
-	}
-
-	// Send completion event
+	// Send completion event with cypher results
 	done := map[string]any{}
 	if resp.Cypher != "" {
 		done["cypher"] = resp.Cypher
