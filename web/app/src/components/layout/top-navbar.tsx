@@ -5,14 +5,12 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
     ChevronDown,
-    Database,
     FileText,
     FolderGit2,
     ListTodo,
     LogOut,
     Menu,
     Network,
-    User2,
     X,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -41,7 +39,6 @@ export function TopNavbar() {
         { href: '/doc-templates', label: t('layout.docTemplates'), icon: FileText },
         { href: '/graph-templates', label: t('layout.graphTemplates'), icon: Network },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
-        { href: '/graph-db', label: t('layout.graphDb'), icon: Database },
     ]
 
     const handleLogout = () => {

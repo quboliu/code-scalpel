@@ -9,7 +9,7 @@ export default function GraphDbCodesetPage() {
     const codesetId = params.codesetId as string
 
     useEffect(() => {
-        router.replace(`/graph-db/${codesetId}/explorer`)
+        router.replace(`/codesets/${codesetId}/explorer`)
     }, [router, codesetId])
 
     return (

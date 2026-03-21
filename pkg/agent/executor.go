@@ -176,6 +176,16 @@ func (e *Neo4jToolExecutor) ListToolInfos() []ToolInfo {
 			Args:        []ToolArgInfo{projectIDArg, reqArg("file", "string", "源文件相对路径"), optArg("start_line", "int", "起始行号"), optArg("end_line", "int", "结束行号")},
 			Example:     `{"project_id":"xxx","file":"pkg/api/handler.go","start_line":10,"end_line":50}`,
 		},
+		{
+			Name:        "execute_cypher",
+			Description: "执行自定义只读 Cypher 查询。当预定义工具无法满足分析需求时使用。查询中可用 $projectId 引用当前项目 ID。禁止写操作（CREATE/DELETE/SET 等）",
+			Args: []ToolArgInfo{
+				projectIDArg,
+				reqArg("cypher", "string", "Cypher 查询语句（只读）"),
+				optArg("max_rows", "int", "最大返回行数，默认 50，上限 200"),
+			},
+			Example: `{"project_id":"xxx","cypher":"MATCH (f:Function) WHERE f.project_id = $projectId AND f.name CONTAINS 'Handle' RETURN f.name, f.file LIMIT 20"}`,
+		},
 	}
 	return tools
 }
@@ -303,6 +313,12 @@ func (e *Neo4jToolExecutor) Execute(ctx context.Context, toolName string, argsJS
 			}
 		}
 		result = map[string]any{"file": getString("file"), "content": content}
+	case "execute_cypher":
+		maxRows := getInt("max_rows", 50)
+		if maxRows > 200 {
+			maxRows = 200
+		}
+		result, err = e.client.ExecuteCypherQuery(ctx, projectID, getString("cypher"), maxRows)
 	default:
 		return "", fmt.Errorf("unknown tool: %s", toolName)
 	}
