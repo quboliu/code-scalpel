@@ -25,7 +25,7 @@ export default function GraphDbPage() {
 
     useEffect(() => {
         if (!isLoading && projects.length > 0) {
-            router.replace(`/graph-db/${projects[0].id}/explorer`)
+            router.replace(`/codesets/${projects[0].id}/explorer`)
         }
     }, [isLoading, projects, router])
 
