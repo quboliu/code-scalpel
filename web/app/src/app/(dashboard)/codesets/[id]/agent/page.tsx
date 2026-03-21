@@ -199,7 +199,7 @@ export default function AgentPage() {
         mutationFn: () => api.agent.cancel(sessionId!),
     })
 
-    const isActive = displayStatus === 'pending' || displayStatus === 'running'
+    const isActive = !!sessionId && (displayStatus === 'pending' || displayStatus === 'running')
     const isLoading = analyzeMutation.isPending || askMutation.isPending
 
     // Auto-scroll to result when complete
