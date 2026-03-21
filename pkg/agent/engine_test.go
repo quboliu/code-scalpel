@@ -40,6 +40,14 @@ func (m *mockExecutor) ListTools() []string {
 	return keys
 }
 
+func (m *mockExecutor) ListToolInfos() []ToolInfo {
+	var infos []ToolInfo
+	for k := range m.results {
+		infos = append(infos, ToolInfo{Name: k, Description: "test tool"})
+	}
+	return infos
+}
+
 func (m *mockExecutor) Execute(_ context.Context, toolName string, _ string) (string, error) {
 	if result, ok := m.results[toolName]; ok {
 		return result, nil

@@ -115,7 +115,7 @@ func onboardingStrategy() *Strategy {
 func securityScanStrategy() *Strategy {
 	return &Strategy{
 		Name:        "security_scan",
-		Description: "安全扫描：并发安全、数据竞争、写冲突、循环依赖风险",
+		Description: "并发安全与依赖结构检查：goroutine 启动点、字段写冲突、循环依赖、高复杂度函数（注意：不涵盖注入漏洞、mutex 误用、channel 死锁等运行时安全问题）",
 		Steps: []StrategyStep{
 			{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
 			{ToolName: "get_goroutine_launches", Description: "分析 goroutine 启动点", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
@@ -123,13 +123,16 @@ func securityScanStrategy() *Strategy {
 			{ToolName: "detect_circular_deps", Description: "检测循环依赖（死锁风险）", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
 			{ToolName: "get_complexity_report", Description: "高复杂度函数（安全隐患集中区）", ArgsTemplate: `{"project_id":"{{project_id}}","min_complexity":15,"limit":20}`},
 		},
-		SynthesisPrompt: `你是一位安全审计专家。请根据以上分析数据，生成一份安全扫描报告，包含：
-1. 并发安全总览（goroutine 启动数量、模式）
-2. 数据竞争风险（写冲突的字段和函数、严重程度）
-3. 循环依赖导致的死锁风险
-4. 高复杂度函数中的安全隐患
-5. 安全风险等级评估（高/中/低）
+		SynthesisPrompt: `你是一位并发安全分析专家。请根据以上分析数据，生成一份并发安全与依赖结构检查报告，包含：
+1. 并发模式总览（goroutine 启动数量、分布位置、启动模式）
+2. 字段写冲突风险（被多个函数写入的字段、潜在数据竞争）
+3. 循环依赖分析（依赖环路径、潜在初始化死锁风险）
+4. 高复杂度函数（复杂逻辑更容易隐藏并发 bug）
+5. 风险等级评估（高/中/低）
 6. 修复优先级建议
+
+重要提示：本报告基于静态代码结构分析，不涵盖运行时数据竞争检测（需 go race detector）、
+mutex/channel 死锁分析、注入漏洞检测等动态安全问题。
 
 请使用 Markdown 格式输出，对高风险项用 ⚠️ 标注。`,
 	}
@@ -138,7 +141,7 @@ func securityScanStrategy() *Strategy {
 func performanceAuditStrategy() *Strategy {
 	return &Strategy{
 		Name:        "performance_audit",
-		Description: "性能审计：调用热点、高复杂度、耦合度、并发模式",
+		Description: "结构复杂度与调用热点分析：识别高频调用函数、高圈复杂度函数、模块耦合度和并发模式（基于静态结构，非运行时性能剖析）",
 		Steps: []StrategyStep{
 			{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
 			{ToolName: "get_call_hotspots", Description: "找出调用热点函数", ArgsTemplate: `{"project_id":"{{project_id}}","limit":25}`},
@@ -146,13 +149,15 @@ func performanceAuditStrategy() *Strategy {
 			{ToolName: "get_coupling_report", Description: "分析模块耦合度（性能瓶颈）", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
 			{ToolName: "get_goroutine_launches", Description: "分析并发模式", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
 		},
-		SynthesisPrompt: `你是一位性能优化专家。请根据以上分析数据，生成一份性能审计报告，包含：
-1. 调用热点分析（被调用最多的函数、潜在瓶颈）
-2. 复杂度热点（高圈复杂度函数、优化建议）
-3. 模块耦合对性能的影响
-4. 并发模式分析（goroutine 使用是否合理）
-5. 性能优化优先级建议（投入产出比最高的优化点）
-6. 总体性能健康评分（1-10）
+		SynthesisPrompt: `你是一位代码结构分析专家。请根据以上分析数据，生成一份结构复杂度与调用热点分析报告，包含：
+1. 调用热点分析（被调用最多的函数、这些函数的重要性和潜在瓶颈）
+2. 复杂度热点（高圈复杂度函数、重构建议）
+3. 模块耦合分析（高耦合模块对变更和测试的影响）
+4. 并发模式分析（goroutine 启动点分布和模式合理性）
+5. 结构优化优先级建议（投入产出比最高的重构点）
+6. 总体结构健康评分（1-10）
+
+注意：本报告基于静态代码结构分析，不代表运行时性能表现。实际性能瓶颈需通过 pprof 等工具验证。
 
 请使用 Markdown 格式输出，包含具体的函数名和建议。`,
 	}

@@ -247,23 +247,31 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 
 	maxSteps := e.cfg.MaxSteps
 	var history []stepRecord
-	availableTools := e.executor.ListTools()
+	availableTools := e.executor.ListToolInfos()
+	stepNum := 0
 
-	for stepNum := 1; stepNum <= maxSteps; stepNum++ {
+	for round := 0; round < maxSteps; round++ {
 		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
-			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum-1)
+			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum)
+			return
+		}
+
+		if ctx.Err() != nil {
+			_ = e.store.SetFailed(sessionID, "execution timed out", stepNum)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
 			return
 		}
 
 		// Ask planner for next action
 		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps)
 		if err != nil {
-			slog.Error("agent: planner failed", "session_id", sessionID, "step", stepNum, "error", err)
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("planner failed at step %d: %v", stepNum, err), stepNum)
+			slog.Error("agent: planner failed", "session_id", sessionID, "round", round, "error", err)
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("planner failed at round %d: %v", round, err), stepNum)
 			return
 		}
 
 		// Record reasoning step
+		stepNum++
 		_ = e.store.RecordStep(sessionID, models.AgentStep{
 			StepNumber: stepNum,
 			StepType:   "reason",
@@ -286,18 +294,19 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 
 		// Execute tool
 		stepNum++
-		record := e.executeToolStep(ctx, sessionID, stepNum, action.ToolName, action.ToolArgs, action.Reasoning)
+		argsJSON := string(action.ToolArgs)
+		record := e.executeToolStep(ctx, sessionID, stepNum, action.ToolName, argsJSON, action.Reasoning)
 		history = append(history, record)
 	}
 
-	// Max steps reached — synthesize with what we have
+	// Max rounds reached — synthesize with what we have
 	report, err := e.synthesizer.Synthesize(ctx, query, history, "")
 	if err != nil {
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), maxSteps)
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
 		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 		return
 	}
-	_ = e.store.SetSuccess(sessionID, report, maxSteps)
+	_ = e.store.SetSuccess(sessionID, report, stepNum)
 	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
 

@@ -977,6 +977,39 @@ func (c *Client) GetGoroutineLaunches(ctx context.Context, projectID string) ([]
 	return result.([]GoroutineLaunch), nil
 }
 
+// SearchEntities searches for entities by name keyword, optionally filtered by kind.
+func (c *Client) SearchEntities(ctx context.Context, projectID, keyword, kind string, limit int) ([]EntitySummary, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	kindClause := ""
+	if kind != "" {
+		kindClause = "AND n.kind = $kind"
+	}
+	query := fmt.Sprintf(`
+		MATCH (n)
+		WHERE n.project_id = $projectId
+		  AND NOT n:Deleted
+		  AND (toLower(n.name) CONTAINS toLower($keyword) OR toLower(n.qualified_name) CONTAINS toLower($keyword))
+		  %s
+		RETURN elementId(n) AS id, n.name AS name, n.kind AS kind,
+		       n.qualified_name AS qualified_name, n.file AS file,
+		       n.start_line AS start_line, n.exported AS exported,
+		       n.signature AS signature
+		ORDER BY n.name
+		LIMIT $limit
+	`, kindClause)
+	params := map[string]any{
+		"projectId": projectID,
+		"keyword":   keyword,
+		"limit":     limit,
+	}
+	if kind != "" {
+		params["kind"] = kind
+	}
+	return c.queryEntitySummaries(ctx, query, params)
+}
+
 // ──────────────────────────────────────────────
 // Helpers
 // ──────────────────────────────────────────────

@@ -5,10 +5,28 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+// ToolInfo describes a tool available to the agent, including its parameters
+// and usage example. This allows the LLM planner to make informed tool selections.
+type ToolInfo struct {
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	Args        []ToolArgInfo `json:"args"`
+	Example     string        `json:"example,omitempty"`
+}
+
+// ToolArgInfo describes a single parameter of a tool.
+type ToolArgInfo struct {
+	Name        string `json:"name"`
+	Type        string `json:"type"` // "string", "int", "[]string"
+	Required    bool   `json:"required"`
+	Description string `json:"description"`
+}
 
 // CompletionProvider abstracts LLM completion so the agent is not
 // bound to a single provider.
@@ -38,6 +56,8 @@ type CompletionResult struct {
 type ToolExecutor interface {
 	// ListTools returns the names of all available tools.
 	ListTools() []string
+	// ListToolInfos returns detailed descriptions of all available tools.
+	ListToolInfos() []ToolInfo
 	// Execute runs a named tool with JSON-encoded arguments and returns
 	// a JSON-encoded result.
 	Execute(ctx context.Context, toolName string, argsJSON string) (string, error)
@@ -85,8 +105,8 @@ type StepResult struct {
 
 // plannedAction is what the LLM planner decides as the next step.
 type plannedAction struct {
-	Done      bool   `json:"done"`
-	ToolName  string `json:"tool_name,omitempty"`
-	ToolArgs  string `json:"tool_args,omitempty"`
-	Reasoning string `json:"reasoning"`
+	Done      bool            `json:"done"`
+	ToolName  string          `json:"tool_name,omitempty"`
+	ToolArgs  json.RawMessage `json:"tool_args,omitempty"`
+	Reasoning string          `json:"reasoning"`
 }

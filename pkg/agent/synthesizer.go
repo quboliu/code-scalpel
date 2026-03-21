@@ -41,8 +41,9 @@ func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []ste
 		}
 		sb.WriteString(fmt.Sprintf("\n### %s（步骤 %d）\n", step.ToolName, step.Number))
 		output := step.Output
-		if len(output) > 4000 {
-			output = output[:4000] + "\n...(已截断)"
+		if len(output) > 8000 {
+			// Keep head and tail for better data preservation in synthesis
+			output = output[:6000] + "\n...(中间部分已截断)...\n" + output[len(output)-1500:]
 		}
 		sb.WriteString(output)
 		sb.WriteString("\n")

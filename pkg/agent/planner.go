@@ -20,33 +20,82 @@ func NewPlanner(llm CompletionProvider, model string) *Planner {
 
 const plannerSystemPrompt = `你是 Code Scalpel 智能分析引擎的规划器。你的任务是根据用户目标和已有的分析结果，决定下一步应该调用哪个工具。
 
-可用工具列表：
+## 可用工具
+
 %s
 
-你必须返回严格的 JSON 格式（不要用 markdown code block 包裹）：
-{
-  "done": false,
-  "tool_name": "工具名",
-  "tool_args": "{\"project_id\":\"...\", ...}",
-  "reasoning": "选择这个工具的理由"
-}
+## 返回格式
 
-当你认为已经收集了足够的信息来回答用户问题时，返回：
-{
-  "done": true,
-  "reasoning": "已收集到足够信息，可以生成报告"
-}
+你必须返回严格的 JSON（不要用 markdown code block 包裹）：
 
-注意：
-- tool_args 必须是 JSON 字符串（不是嵌套对象）
-- project_id 是必需参数
-- 不要重复调用已经成功执行过的相同工具（除非参数不同）
+选择工具时：
+{"done": false, "tool_name": "工具名", "tool_args": {"project_id": "...", "其他参数": "..."}, "reasoning": "选择这个工具的理由"}
+
+收集够信息时：
+{"done": true, "reasoning": "已收集到足够信息，可以生成报告"}
+
+## 思考步骤
+
+每次决策时，请按以下顺序思考：
+1. 用户的目标是什么？还缺少哪些信息？
+2. 已执行的步骤提供了哪些关键信息？
+3. 下一步最高效的工具是什么？为什么？
+
+## 示例
+
+用户目标："分析 pkg/api 包的架构和依赖关系"
+
+第一步（尚无历史）：
+{"done": false, "tool_name": "list_packages", "tool_args": {"project_id": "abc-123"}, "reasoning": "首先获取项目包列表，了解整体结构，定位 pkg/api 相关包"}
+
+第二步（已获取包列表）：
+{"done": false, "tool_name": "list_package_contents", "tool_args": {"project_id": "abc-123", "package": "github.com/foo/bar/pkg/api"}, "reasoning": "已定位到 pkg/api 包，需要查看其内部声明来理解模块职责"}
+
+第三步（已获取包内容）：
+{"done": false, "tool_name": "get_callers", "tool_args": {"project_id": "abc-123", "function_id": "github.com/foo/bar/pkg/api.HandleRequest"}, "reasoning": "HandleRequest 是核心入口函数，分析其调用者可以理解 API 层的上游依赖"}
+
+分析完成后：
+{"done": true, "reasoning": "已收集包结构、内部声明、调用关系和依赖信息，足以生成架构分析报告"}
+
+## 注意事项
+
+- tool_args 是 JSON 对象，project_id 是必需参数
+- 不要重复调用已成功执行过的相同工具（除非参数不同）
+- 如果上一步工具执行失败，分析错误原因并选择替代方案，不要重复相同调用
+- 需要查找具体实体时，先用 search_entities 搜索，拿到实体 ID 后再用其他工具
+- 需要理解函数实现时，用 get_source_code 查看源代码
+- 优先使用信息量大的工具（如 list_packages、get_call_hotspots），减少总步数
 - 最多执行 %d 步`
 
+// formatToolInfos builds the tool description section for the planner prompt.
+func formatToolInfos(tools []ToolInfo) string {
+	var sb strings.Builder
+	for _, t := range tools {
+		sb.WriteString(fmt.Sprintf("### %s\n%s\n", t.Name, t.Description))
+		sb.WriteString("参数：")
+		for i, a := range t.Args {
+			if i > 0 {
+				sb.WriteString("，")
+			}
+			req := "可选"
+			if a.Required {
+				req = "必填"
+			}
+			sb.WriteString(fmt.Sprintf("%s(%s, %s, %s)", a.Name, a.Type, req, a.Description))
+		}
+		sb.WriteString("\n")
+		if t.Example != "" {
+			sb.WriteString(fmt.Sprintf("示例：%s\n", t.Example))
+		}
+		sb.WriteString("\n")
+	}
+	return sb.String()
+}
+
 // PlanNext decides the next action given the conversation history.
-func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, history []stepRecord, availableTools []string, maxSteps int) (*plannedAction, error) {
-	toolList := strings.Join(availableTools, ", ")
-	systemPrompt := fmt.Sprintf(plannerSystemPrompt, toolList, maxSteps)
+func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, history []stepRecord, tools []ToolInfo, maxSteps int) (*plannedAction, error) {
+	toolDesc := formatToolInfos(tools)
+	systemPrompt := fmt.Sprintf(plannerSystemPrompt, toolDesc, maxSteps)
 
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("用户目标：%s\n\n项目 ID：%s\n\n", goal, projectID))
@@ -59,8 +108,9 @@ func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, h
 			sb.WriteString(fmt.Sprintf("状态：%s\n", step.Status))
 			if step.Output != "" {
 				output := step.Output
-				if len(output) > 2000 {
-					output = output[:2000] + "...(已截断)"
+				if len(output) > 4000 {
+					// Keep head and tail for better context preservation
+					output = output[:3000] + "\n...(中间部分已截断)...\n" + output[len(output)-800:]
 				}
 				sb.WriteString(fmt.Sprintf("结果摘要：%s\n", output))
 			}
@@ -107,6 +157,15 @@ func parsePlannerResponse(content string) (*plannedAction, error) {
 	var action plannedAction
 	if err := json.Unmarshal([]byte(cleaned), &action); err != nil {
 		return nil, fmt.Errorf("parse planner response: %w (raw: %s)", err, truncate(content, 500))
+	}
+
+	// Handle legacy format: if ToolArgs is a JSON string (quoted), unwrap it.
+	// e.g. "tool_args": "{\"project_id\":\"abc\"}" → {"project_id":"abc"}
+	if len(action.ToolArgs) > 0 && action.ToolArgs[0] == '"' {
+		var s string
+		if err := json.Unmarshal(action.ToolArgs, &s); err == nil {
+			action.ToolArgs = json.RawMessage(s)
+		}
 	}
 
 	return &action, nil

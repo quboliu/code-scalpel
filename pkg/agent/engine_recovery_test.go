@@ -89,7 +89,8 @@ func testConfig(maxTimeout time.Duration) config.AgentConfig {
 // panicExecutor panics on Execute.
 type panicExecutor struct{}
 
-func (p *panicExecutor) ListTools() []string                                        { return []string{"boom"} }
+func (p *panicExecutor) ListTools() []string       { return []string{"boom"} }
+func (p *panicExecutor) ListToolInfos() []ToolInfo  { return []ToolInfo{{Name: "boom", Description: "test tool"}} }
 func (p *panicExecutor) Execute(_ context.Context, _ string, _ string) (string, error) { panic("test panic in executor") }
 
 // panicLLM panics on Complete.
@@ -123,7 +124,8 @@ func (e *errorLLM) Complete(_ context.Context, _ CompletionRequest) (*Completion
 // slowExecutor blocks until context is cancelled.
 type slowExecutor struct{}
 
-func (s *slowExecutor) ListTools() []string { return []string{"slow_tool"} }
+func (s *slowExecutor) ListTools() []string      { return []string{"slow_tool"} }
+func (s *slowExecutor) ListToolInfos() []ToolInfo { return []ToolInfo{{Name: "slow_tool", Description: "test tool"}} }
 func (s *slowExecutor) Execute(ctx context.Context, _ string, _ string) (string, error) {
 	<-ctx.Done()
 	return "", ctx.Err()
