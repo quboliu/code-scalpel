@@ -1,0 +1,60 @@
+run:
+  timeout: 5m
+  modules-download-mode: readonly
+
+linters:
+  enable:
+    # Default linters
+    - govet
+    - errcheck
+    - staticcheck
+    - unused
+    - gosimple
+    - ineffassign
+    - typecheck
+    # Additional quality checks
+    - gocritic
+    - gofmt
+    - misspell
+    - exportloopref
+
+linters-settings:
+  govet:
+    enable-all: true
+    disable:
+      - fieldalignment # too noisy for existing codebase
+      - shadow         # too noisy for existing codebase
+  errcheck:
+    check-type-assertions: false
+    check-blank: false
+  gocritic:
+    enabled-tags:
+      - diagnostic
+      - performance
+    disabled-checks:
+      - commentFormatting
+      - hugeParam
+  misspell:
+    locale: US
+
+issues:
+  exclude-dirs:
+    - .tmp
+    - vendor
+    - 设计参照
+    - example
+    - verification_docs
+  exclude-rules:
+    # Test files can be more relaxed
+    - path: _test\.go
+      linters:
+        - errcheck
+        - gocritic
+    # Generated files
+    - path: \.pb\.go
+      linters:
+        - govet
+        - errcheck
+        - staticcheck
+  max-issues-per-linter: 50
+  max-same-issues: 5
