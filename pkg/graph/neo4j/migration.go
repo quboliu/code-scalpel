@@ -46,6 +46,13 @@ var migrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version:     3,
+		Description: "新增 Entity 全文索引（name, qualified_name, signature）",
+		Up: func(ctx context.Context, c *Client) error {
+			return c.EnsureFulltextIndex(ctx)
+		},
+	},
 }
 
 // AutoMigrate checks the current schema version and applies any pending migrations.

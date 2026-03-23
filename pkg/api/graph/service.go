@@ -898,9 +898,11 @@ func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, quest
 		return nil, fmt.Errorf("RAG pipeline failed: %w", err)
 	}
 
+	pipelineMeta := &result.Pipeline
 	resp := &QAResponse{
-		Answer: result.Answer,
-		Cypher: result.Cypher,
+		Answer:   result.Answer,
+		Cypher:   result.Cypher,
+		Pipeline: pipelineMeta,
 	}
 
 	// Convert sources
@@ -1023,8 +1025,36 @@ func (s *Service) AskQuestionStream(ctx context.Context, projectID, userID uuid.
 	// Build sources (RAG retrieval, non-streaming)
 	var sources []QASource
 	var contextStr, schema string
+	var pipelineMeta *rag.PipelineMetadata
 	if s.ragPipeline != nil {
-		results, _ := s.ragPipeline.Retrieve(ctx, projectID.String(), question)
+		results, retrievalMeta, _ := s.ragPipeline.Retrieve(ctx, projectID.String(), question)
+		if retrievalMeta != nil {
+			pipelineMeta = &rag.PipelineMetadata{
+				Steps: []rag.PipelineStep{},
+			}
+			if retrievalMeta.VectorHits > 0 {
+				pipelineMeta.Steps = append(pipelineMeta.Steps, rag.PipelineStep{
+					Name: "向量语义检索", Channel: "vector",
+					HitCount: retrievalMeta.VectorHits, DurationMs: retrievalMeta.VectorMs,
+				})
+			}
+			if retrievalMeta.KeywordHits > 0 {
+				pipelineMeta.Steps = append(pipelineMeta.Steps, rag.PipelineStep{
+					Name: "全文关键词检索", Channel: "keyword",
+					HitCount: retrievalMeta.KeywordHits, DurationMs: retrievalMeta.KeywordMs,
+				})
+			}
+			if retrievalMeta.GraphHits > 0 {
+				pipelineMeta.Steps = append(pipelineMeta.Steps, rag.PipelineStep{
+					Name: "图谱邻居扩展", Channel: "graph",
+					HitCount: retrievalMeta.GraphHits, DurationMs: retrievalMeta.GraphMs,
+				})
+			}
+			pipelineMeta.Steps = append(pipelineMeta.Steps, rag.PipelineStep{
+				Name: "三路 RRF 融合", Channel: "rerank",
+				HitCount: retrievalMeta.FusedTotal, DurationMs: retrievalMeta.FusionMs,
+			})
+		}
 		graphSchema, _ := s.neo4jClient.GetGraphSchema(ctx, projectID.String())
 		schema = graphSchema
 		assembledCtx, _ := s.ragPipeline.AssembleContext(ctx, projectID.String(), results, schema)
@@ -1069,8 +1099,9 @@ func (s *Service) AskQuestionStream(ctx context.Context, projectID, userID uuid.
 
 	// Extract cypher and execute
 	resp := &QAResponse{
-		Answer:  extractAnswerFromResponse(fullContent.String()),
-		Sources: sources,
+		Answer:   extractAnswerFromResponse(fullContent.String()),
+		Sources:  sources,
+		Pipeline: pipelineMeta,
 	}
 
 	cypher := sanitizeGeneratedCypher(extractCypherFromResponse(fullContent.String()))

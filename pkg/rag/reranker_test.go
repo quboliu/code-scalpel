@@ -65,6 +65,47 @@ func TestRRFFuse_HybridMerge(t *testing.T) {
 	}
 }
 
+func TestRRFFuse3_ThreeWay(t *testing.T) {
+	vector := []RetrievalResult{
+		{EntityID: "a", Name: "FuncA", Score: 0.9, Source: "vector"},
+		{EntityID: "b", Name: "FuncB", Score: 0.7, Source: "vector"},
+	}
+	keyword := []RetrievalResult{
+		{EntityID: "a", Name: "FuncA", Score: 3.0, Source: "keyword"},
+		{EntityID: "d", Name: "FuncD", Score: 2.5, Source: "keyword"},
+	}
+	graph := []RetrievalResult{
+		{EntityID: "c", Name: "FuncC", Score: 0.3, Source: "graph", GraphDistance: 1},
+	}
+
+	result := RRFFuse3(vector, keyword, graph)
+	if len(result) != 4 {
+		t.Fatalf("expected 4 results (a, b, c, d), got %d", len(result))
+	}
+
+	// 'a' appears in vector + keyword (with boost), should rank first
+	if result[0].EntityID != "a" {
+		t.Errorf("expected 'a' first (in vector + keyword), got %s", result[0].EntityID)
+	}
+	if result[0].Source != "hybrid" {
+		t.Errorf("expected source 'hybrid' for merged result, got %s", result[0].Source)
+	}
+}
+
+func TestRRFFuse3_KeywordOnly(t *testing.T) {
+	keyword := []RetrievalResult{
+		{EntityID: "x", Name: "GetUser", Score: 5.0, Source: "keyword"},
+		{EntityID: "y", Name: "SetUser", Score: 3.0, Source: "keyword"},
+	}
+	result := RRFFuse3(nil, keyword, nil)
+	if len(result) != 2 {
+		t.Fatalf("expected 2 results, got %d", len(result))
+	}
+	if result[0].Score <= result[1].Score {
+		t.Errorf("expected result[0].Score > result[1].Score")
+	}
+}
+
 func TestGraphDistanceBoost(t *testing.T) {
 	tests := []struct {
 		distance int

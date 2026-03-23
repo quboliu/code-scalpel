@@ -237,6 +237,142 @@ func (c *Client) EnsureVectorIndex(ctx context.Context, dimensions int) error {
 	return err
 }
 
+// EnsureFulltextIndex creates a fulltext index on Entity nodes for keyword search.
+func (c *Client) EnsureFulltextIndex(ctx context.Context) error {
+	query := `CREATE FULLTEXT INDEX entity_fulltext IF NOT EXISTS
+		FOR (n:Entity)
+		ON EACH [n.name, n.qualified_name, n.signature]`
+
+	_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		_, err := tx.Run(ctx, query, nil)
+		return nil, err
+	})
+	if err != nil {
+		slog.Warn("Failed to create fulltext index", "error", err)
+	}
+	return err
+}
+
+// FulltextSearch executes a fulltext keyword search on Entity nodes.
+func (c *Client) FulltextSearch(ctx context.Context, projectID string, query string, topK int) ([]VectorSearchResult, error) {
+	if query == "" {
+		return nil, nil
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			CALL db.index.fulltext.queryNodes('entity_fulltext', $query)
+			YIELD node, score
+			WHERE node.project_id = $projectId
+			RETURN node, score,
+			       [l IN labels(node) WHERE l <> 'Entity' | l] AS types
+			ORDER BY score DESC
+			LIMIT $topK
+		`, map[string]any{
+			"query":     query,
+			"projectId": projectID,
+			"topK":      topK,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		var results []VectorSearchResult
+		for cursor.Next(ctx) {
+			record := cursor.Record()
+			nodeVal, _ := record.Get("node")
+			scoreVal, _ := record.Get("score")
+			typesVal, _ := record.Get("types")
+
+			n, ok := nodeVal.(neo4j.Node)
+			if !ok {
+				continue
+			}
+
+			entityType := "Entity"
+			if types, ok := typesVal.([]any); ok && len(types) > 0 {
+				if t, ok := types[0].(string); ok {
+					entityType = t
+				}
+			}
+
+			r := VectorSearchResult{
+				EntityID:      getStringProp(n.Props, "id"),
+				Name:          getStringProp(n.Props, "name"),
+				QualifiedName: getStringProp(n.Props, "qualified_name"),
+				EntityType:    entityType,
+				File:          getStringProp(n.Props, "file"),
+				StartLine:     getIntProp(n.Props, "start_line"),
+				EndLine:       getIntProp(n.Props, "end_line"),
+				Signature:     getStringProp(n.Props, "signature"),
+			}
+			if s, ok := scoreVal.(float64); ok {
+				r.Score = s
+			}
+			results = append(results, r)
+		}
+		return results, cursor.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("fulltext search failed: %w", err)
+	}
+	return result.([]VectorSearchResult), nil
+}
+
+// GetParentEntity retrieves the parent struct/class of a method entity.
+func (c *Client) GetParentEntity(ctx context.Context, projectID string, entityID string) (*VectorSearchResult, error) {
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (m:Entity {id: $id, project_id: $projectId})<-[:HAS_METHOD]-(parent:Entity)
+			RETURN parent,
+			       [l IN labels(parent) WHERE l <> 'Entity' | l] AS types
+			LIMIT 1
+		`, map[string]any{
+			"id":        entityID,
+			"projectId": projectID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if !cursor.Next(ctx) {
+			return (*VectorSearchResult)(nil), cursor.Err()
+		}
+		record := cursor.Record()
+		nodeVal, _ := record.Get("parent")
+		typesVal, _ := record.Get("types")
+
+		n, ok := nodeVal.(neo4j.Node)
+		if !ok {
+			return (*VectorSearchResult)(nil), nil
+		}
+
+		entityType := "Entity"
+		if types, ok := typesVal.([]any); ok && len(types) > 0 {
+			if t, ok := types[0].(string); ok {
+				entityType = t
+			}
+		}
+
+		r := &VectorSearchResult{
+			EntityID:      getStringProp(n.Props, "id"),
+			Name:          getStringProp(n.Props, "name"),
+			QualifiedName: getStringProp(n.Props, "qualified_name"),
+			EntityType:    entityType,
+			File:          getStringProp(n.Props, "file"),
+			StartLine:     getIntProp(n.Props, "start_line"),
+			EndLine:       getIntProp(n.Props, "end_line"),
+			Signature:     getStringProp(n.Props, "signature"),
+		}
+		return r, cursor.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get parent entity failed: %w", err)
+	}
+	if result == nil {
+		return nil, nil
+	}
+	return result.(*VectorSearchResult), nil
+}
+
 // VectorSearchResult contains a node and its similarity score.
 type VectorSearchResult struct {
 	EntityID      string

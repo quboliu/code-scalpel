@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
@@ -30,24 +31,70 @@ func NewPipeline(
 ) *Pipeline {
 	return &Pipeline{
 		retriever:   NewHybridRetriever(neo4jClient, embeddingProvider),
-		assembler:   NewContextAssembler(filesService, 12000),
+		assembler:   NewContextAssembler(filesService, neo4jClient, 12000),
 		neo4jClient: neo4jClient,
 		llmProvider: llmProvider,
 		llmModel:    llmModel,
 	}
 }
 
-// Answer performs the full RAG pipeline and returns a complete answer.
+// Answer performs the full RAG pipeline and returns a complete answer with pipeline metadata.
 func (p *Pipeline) Answer(ctx context.Context, projectID, question string, history []generation.Message) (*AnswerResult, error) {
 	if p.llmProvider == nil || !p.llmProvider.Available() {
 		return nil, fmt.Errorf("LLM provider is not configured")
 	}
 
-	// Step 1: Retrieve relevant code entities
-	results, err := p.retriever.Retrieve(ctx, projectID, question, 10)
+	pipelineStart := time.Now()
+	var pipelineSteps []PipelineStep
+
+	// Step 1: Retrieve relevant code entities (three-way)
+	retrieveStart := time.Now()
+	results, retrievalMeta, err := p.retriever.Retrieve(ctx, projectID, question, 10)
 	if err != nil {
 		slog.Warn("RAG retrieval failed, falling back to graph-only QA", "error", err)
 		results = nil
+	}
+	retrieveMs := time.Since(retrieveStart).Milliseconds()
+
+	if retrievalMeta != nil {
+		if retrievalMeta.VectorHits > 0 {
+			pipelineSteps = append(pipelineSteps, PipelineStep{
+				Name:       "向量语义检索",
+				Channel:    "vector",
+				HitCount:   retrievalMeta.VectorHits,
+				DurationMs: retrievalMeta.VectorMs,
+			})
+		}
+		if retrievalMeta.KeywordHits > 0 {
+			pipelineSteps = append(pipelineSteps, PipelineStep{
+				Name:       "全文关键词检索",
+				Channel:    "keyword",
+				HitCount:   retrievalMeta.KeywordHits,
+				DurationMs: retrievalMeta.KeywordMs,
+			})
+		}
+		if retrievalMeta.GraphHits > 0 {
+			pipelineSteps = append(pipelineSteps, PipelineStep{
+				Name:       "图谱邻居扩展",
+				Channel:    "graph",
+				HitCount:   retrievalMeta.GraphHits,
+				DurationMs: retrievalMeta.GraphMs,
+			})
+		}
+		pipelineSteps = append(pipelineSteps, PipelineStep{
+			Name:       "三路 RRF 融合",
+			Channel:    "rerank",
+			HitCount:   retrievalMeta.FusedTotal,
+			DurationMs: retrievalMeta.FusionMs,
+			Detail:     fmt.Sprintf("向量 %d + 关键词 %d + 图谱 %d → 融合 %d", retrievalMeta.VectorHits, retrievalMeta.KeywordHits, retrievalMeta.GraphHits, retrievalMeta.FusedTotal),
+		})
+	} else if len(results) > 0 {
+		pipelineSteps = append(pipelineSteps, PipelineStep{
+			Name:       "检索",
+			Channel:    "vector",
+			HitCount:   len(results),
+			DurationMs: retrieveMs,
+		})
 	}
 
 	// Step 2: Get graph schema for context
@@ -58,13 +105,21 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 	}
 
 	// Step 3: Assemble context
+	contextStart := time.Now()
 	contextStr, err := p.assembler.Assemble(ctx, projectID, results, schema)
 	if err != nil {
 		slog.Warn("context assembly failed", "error", err)
 		contextStr = ""
 	}
+	pipelineSteps = append(pipelineSteps, PipelineStep{
+		Name:       "代码上下文装配",
+		Channel:    "context",
+		HitCount:   len(results),
+		DurationMs: time.Since(contextStart).Milliseconds(),
+	})
 
 	// Step 4: Generate answer with LLM
+	llmStart := time.Now()
 	systemPrompt := buildRAGSystemPrompt(contextStr, schema)
 
 	completion, err := p.llmProvider.Complete(ctx, generation.CompletionRequest{
@@ -76,6 +131,11 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 	if err != nil {
 		return nil, fmt.Errorf("LLM completion failed: %w", err)
 	}
+	pipelineSteps = append(pipelineSteps, PipelineStep{
+		Name:       "LLM 生成",
+		Channel:    "llm",
+		DurationMs: time.Since(llmStart).Milliseconds(),
+	})
 
 	// Step 5: Extract answer and cypher
 	answer := completion.Content
@@ -100,18 +160,23 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 		Answer:  answer,
 		Cypher:  cypher,
 		Sources: sources,
+		Pipeline: PipelineMetadata{
+			Steps:   pipelineSteps,
+			TotalMs: time.Since(pipelineStart).Milliseconds(),
+		},
 	}, nil
 }
 
 // AnswerResult contains the complete RAG pipeline output.
 type AnswerResult struct {
-	Answer  string
-	Cypher  string
-	Sources []RetrievalSource
+	Answer   string
+	Cypher   string
+	Sources  []RetrievalSource
+	Pipeline PipelineMetadata
 }
 
 // Retrieve runs the retrieval stage of the RAG pipeline and returns ranked results.
-func (p *Pipeline) Retrieve(ctx context.Context, projectID, question string) ([]RetrievalResult, error) {
+func (p *Pipeline) Retrieve(ctx context.Context, projectID, question string) ([]RetrievalResult, *RetrievalMetadata, error) {
 	return p.retriever.Retrieve(ctx, projectID, question, 10)
 }
 
