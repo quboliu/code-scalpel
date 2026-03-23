@@ -20,3 +20,4 @@ worker
 deployments/.next/
 deployments/d2-renderer
 web/app/tsconfig.tsbuildinfo
+**/.DS_Store
