@@ -70,6 +70,22 @@ type RetrievalSource struct {
 	Source        string  `json:"source"`
 }
 
+// PipelineMetadata contains observability data for the entire RAG pipeline.
+type PipelineMetadata struct {
+	Steps   []PipelineStep `json:"steps"`
+	TotalMs int64          `json:"total_ms"`
+}
+
+// PipelineStep records metrics for a single pipeline step.
+type PipelineStep struct {
+	Name       string  `json:"name"`
+	Channel    string  `json:"channel"` // "vector", "keyword", "graph", "rerank", "context", "llm"
+	HitCount   int     `json:"hit_count,omitempty"`
+	Confidence float64 `json:"confidence,omitempty"`
+	DurationMs int64   `json:"duration_ms"`
+	Detail     string  `json:"detail,omitempty"`
+}
+
 // QAStreamDelta is sent as the "delta" SSE event.
 type QAStreamDelta struct {
 	Content string `json:"content"`

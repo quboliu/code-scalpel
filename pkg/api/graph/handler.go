@@ -361,6 +361,11 @@ func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, qu
 		return
 	}
 
+	// Send pipeline metadata (before sources, for execution chain display)
+	if resp.Pipeline != nil {
+		writeSSEEvent(c, "pipeline", resp.Pipeline)
+	}
+
 	// Send retrieval sources (after streaming, as they were collected during retrieval)
 	if len(resp.Sources) > 0 {
 		writeSSEEvent(c, "retrieval", map[string]any{"sources": resp.Sources})

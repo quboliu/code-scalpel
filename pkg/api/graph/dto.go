@@ -3,6 +3,7 @@ package graph
 
 import (
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
 // GraphResponse represents graph data in API responses.
@@ -178,13 +179,14 @@ type QARequest struct {
 
 // QAResponse is the response for LLM Q&A.
 type QAResponse struct {
-	Answer    string       `json:"answer"`
-	Cypher    string       `json:"cypher"`
-	Columns   []string     `json:"columns,omitempty"`
-	Rows      [][]any      `json:"rows,omitempty"`
-	TotalRows int          `json:"total_rows"`
-	Error     string       `json:"error,omitempty"`
-	Sources   []QASource   `json:"sources,omitempty"`
+	Answer    string              `json:"answer"`
+	Cypher    string              `json:"cypher"`
+	Columns   []string            `json:"columns,omitempty"`
+	Rows      [][]any             `json:"rows,omitempty"`
+	TotalRows int                 `json:"total_rows"`
+	Error     string              `json:"error,omitempty"`
+	Sources   []QASource          `json:"sources,omitempty"`
+	Pipeline  *rag.PipelineMetadata `json:"pipeline,omitempty"`
 }
 
 // QASource represents a retrieved code entity used as context for the QA answer.

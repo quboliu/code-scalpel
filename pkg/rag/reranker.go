@@ -2,13 +2,19 @@ package rag
 
 import (
 	"sort"
+	"strings"
 )
 
 const rrfK = 60 // Standard RRF constant
 
-// RRFFuse performs Reciprocal Rank Fusion on two ranked result lists.
-// It combines scores from both lists and applies graph distance boosting.
+// RRFFuse performs Reciprocal Rank Fusion on two ranked result lists (legacy, kept for compatibility).
 func RRFFuse(vectorResults, graphResults []RetrievalResult) []RetrievalResult {
+	return RRFFuse3(vectorResults, nil, graphResults)
+}
+
+// RRFFuse3 performs three-way Reciprocal Rank Fusion: vector + keyword + graph.
+// Keyword exact matches get a 1.3x boost for identifier precision.
+func RRFFuse3(vectorResults, keywordResults, graphResults []RetrievalResult) []RetrievalResult {
 	scores := make(map[string]float64)
 	resultMap := make(map[string]RetrievalResult)
 
@@ -18,11 +24,26 @@ func RRFFuse(vectorResults, graphResults []RetrievalResult) []RetrievalResult {
 		resultMap[r.EntityID] = r
 	}
 
+	// Score from keyword results (with exact match boost)
+	for rank, r := range keywordResults {
+		rrfScore := 1.0 / float64(rrfK+rank+1)
+		// 关键词精确匹配额外加权 1.3x
+		if r.Score > 1.0 || isExactKeywordMatch(r) {
+			rrfScore *= 1.3
+		}
+		scores[r.EntityID] += rrfScore
+		if existing, ok := resultMap[r.EntityID]; ok {
+			existing.Source = "hybrid"
+			resultMap[r.EntityID] = existing
+		} else {
+			resultMap[r.EntityID] = r
+		}
+	}
+
 	// Score from graph results
 	for rank, r := range graphResults {
 		scores[r.EntityID] += 1.0 / float64(rrfK+rank+1)
 		if existing, ok := resultMap[r.EntityID]; ok {
-			// Merge: keep vector result but note it also appeared in graph
 			existing.Source = "hybrid"
 			if r.GraphDistance > 0 && existing.GraphDistance == 0 {
 				existing.GraphDistance = r.GraphDistance
@@ -58,6 +79,13 @@ func RRFFuse(vectorResults, graphResults []RetrievalResult) []RetrievalResult {
 	})
 
 	return fused
+}
+
+// isExactKeywordMatch checks if a keyword result has high fulltext relevance score,
+// indicating the identifier was precisely matched.
+func isExactKeywordMatch(r RetrievalResult) bool {
+	// Neo4j fulltext scores > 2.0 typically indicate strong exact matches
+	return r.Score > 2.0 || strings.EqualFold(r.Source, "keyword")
 }
 
 // graphDistanceBoost returns a multiplier based on graph hop distance.

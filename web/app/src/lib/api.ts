@@ -391,6 +391,20 @@ export interface QASource {
     source: string;
 }
 
+export interface PipelineStep {
+    name: string;
+    channel: string;
+    hit_count?: number;
+    confidence?: number;
+    duration_ms: number;
+    detail?: string;
+}
+
+export interface PipelineMetadata {
+    steps: PipelineStep[];
+    total_ms: number;
+}
+
 export interface QAResponse {
     answer: string;
     cypher: string;
@@ -399,6 +413,7 @@ export interface QAResponse {
     total_rows: number;
     error?: string;
     sources?: QASource[];
+    pipeline?: PipelineMetadata;
 }
 
 export interface FileGraphNode {

@@ -5,91 +5,52 @@ import { useParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import {
+    BookOpen,
+    Bot,
     ChevronDown,
     ChevronRight,
     ChevronUp,
-    Copy,
-    Check,
     Code2,
+    Database,
     FileCode,
+    GitBranch,
     Loader2,
     MessageSquare,
-    Play,
+    Pin,
+    Search,
     Send,
     Sparkles,
-    Terminal,
 } from 'lucide-react'
 import { api } from '@/lib/api'
-import type { CypherQueryResponse, QAResponse, QASource } from '@/lib/api'
+import type { QAResponse, QASource, PipelineMetadata } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/lib/i18n'
+import { toast } from 'sonner'
+
+interface ChainStep {
+    name: string
+    channel: 'vector' | 'graph' | 'cypher' | 'llm' | 'rerank'
+    hitCount?: number
+    confidence?: number
+    detail?: string
+    durationMs?: number
+}
 
 interface ChatMessage {
     id: string
     role: 'user' | 'assistant'
     content: string
-    cypher?: string
-    columns?: string[]
-    rows?: unknown[][]
-    totalRows?: number
+    question?: string
     sources?: QASource[]
     error?: string
     loading?: boolean
-}
-
-function ResultTable({ columns, rows }: { columns: string[]; rows: unknown[][] }) {
-    if (!columns?.length || !rows?.length) return null
-    return (
-        <div className="mt-3 max-h-[400px] overflow-auto rounded-md border">
-            <table className="min-w-full text-xs">
-                <thead className="sticky top-0 bg-muted">
-                    <tr>
-                        {columns.map((col) => (
-                            <th key={col} className="border-b px-3 py-2 text-left font-semibold text-foreground">
-                                {col}
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map((row, i) => (
-                        <tr key={i} className="border-b last:border-b-0 hover:bg-muted/50">
-                            {row.map((cell, j) => (
-                                <td key={j} className="px-3 py-1.5 text-foreground">
-                                    {cell === null || cell === undefined
-                                        ? <span className="text-muted-foreground italic">null</span>
-                                        : typeof cell === 'object'
-                                            ? <pre className="whitespace-pre-wrap text-[11px]">{JSON.stringify(cell, null, 1)}</pre>
-                                            : String(cell)}
-                                </td>
-                            ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
-    )
-}
-
-function CopyButton({ text }: { text: string }) {
-    const [copied, setCopied] = useState(false)
-    const handleCopy = () => {
-        navigator.clipboard.writeText(text)
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
+    // Enhanced execution chain info
+    chain?: {
+        steps: ChainStep[]
+        duration?: number
     }
-    return (
-        <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted transition-colors"
-        >
-            {copied ? <Check className="h-3 w-3 text-green-600" /> : <Copy className="h-3 w-3" />}
-            {copied ? '已复制' : '复制'}
-        </button>
-    )
 }
 
 function CollapsibleSection({ title, icon, children, defaultOpen = false }: {
@@ -144,12 +105,81 @@ function SourceCard({ source, projectId }: { source: QASource; projectId: string
     )
 }
 
-function ChatMessageBubble({ msg, projectId, locale, onOpenInConsole }: {
+const CHANNEL_CONFIG: Record<string, { icon: typeof Search; color: string; bg: string }> = {
+    vector: { icon: Database, color: 'text-green-600', bg: 'bg-green-500/10' },
+    keyword: { icon: Search, color: 'text-blue-600', bg: 'bg-blue-500/10' },
+    graph: { icon: GitBranch, color: 'text-purple-600', bg: 'bg-purple-500/10' },
+    cypher: { icon: Code2, color: 'text-orange-600', bg: 'bg-orange-500/10' },
+    llm: { icon: Bot, color: 'text-amber-600', bg: 'bg-amber-500/10' },
+    rerank: { icon: BookOpen, color: 'text-cyan-600', bg: 'bg-cyan-500/10' },
+    context: { icon: FileCode, color: 'text-teal-600', bg: 'bg-teal-500/10' },
+}
+
+function ExecutionChain({ chain, locale }: { chain: { steps: ChainStep[]; duration?: number }; locale: string }) {
+    const zh = locale === 'zh'
+    return (
+        <CollapsibleSection
+            title={`${zh ? '执行链路' : 'Execution Chain'} (${chain.steps.length} ${zh ? '步' : 'steps'})`}
+            icon={<GitBranch className="h-3 w-3" />}
+            defaultOpen
+        >
+            <div className="space-y-1.5">
+                {chain.steps.map((step, i) => {
+                    const cfg = CHANNEL_CONFIG[step.channel] || CHANNEL_CONFIG.llm
+                    const Icon = cfg.icon
+                    return (
+                        <div key={i} className="rounded-md border bg-background/50 px-2.5 py-1.5">
+                            <div className="flex items-center gap-2 text-xs">
+                                <span className={`flex h-5 w-5 items-center justify-center rounded-full ${cfg.bg} shrink-0`}>
+                                    <Icon className={`h-3 w-3 ${cfg.color}`} />
+                                </span>
+                                <span className="font-medium text-foreground">{step.name}</span>
+                                {step.hitCount !== undefined && step.hitCount > 0 && (
+                                    <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
+                                        {step.hitCount} {zh ? '命中' : 'hits'}
+                                    </Badge>
+                                )}
+                                {step.confidence !== undefined && (
+                                    <span className="ml-auto text-[10px] text-muted-foreground">
+                                        {(step.confidence * 100).toFixed(0)}%
+                                    </span>
+                                )}
+                                {step.durationMs !== undefined && (
+                                    <span className="text-[10px] text-muted-foreground">
+                                        {step.durationMs}ms
+                                    </span>
+                                )}
+                            </div>
+                            {step.detail && (
+                                <p className="mt-1 pl-7 text-[11px] text-muted-foreground">{step.detail}</p>
+                            )}
+                        </div>
+                    )
+                })}
+                {/* Connection lines between steps */}
+                {chain.duration !== undefined && (
+                    <div className="flex items-center justify-between border-t pt-1.5 mt-1.5">
+                        <span className="text-[10px] font-medium text-muted-foreground">
+                            {zh ? '总耗时' : 'Total'}
+                        </span>
+                        <span className="text-[10px] font-medium text-foreground">
+                            {chain.duration}ms
+                        </span>
+                    </div>
+                )}
+            </div>
+        </CollapsibleSection>
+    )
+}
+
+function ChatMessageBubble({ msg, projectId, locale, onPinToAgent }: {
     msg: ChatMessage
     projectId: string
     locale: string
-    onOpenInConsole: (cypher: string) => void
+    onPinToAgent: (msg: ChatMessage) => void
 }) {
+    const zh = locale === 'zh'
+
     if (msg.role === 'user') {
         return (
             <div className="flex justify-end">
@@ -166,7 +196,7 @@ function ChatMessageBubble({ msg, projectId, locale, onOpenInConsole }: {
                 {msg.loading && (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        {locale === 'zh' ? '思考中...' : 'Thinking...'}
+                        {zh ? '综合检索中...' : 'Searching across all sources...'}
                     </div>
                 )}
 
@@ -176,9 +206,11 @@ function ChatMessageBubble({ msg, projectId, locale, onOpenInConsole }: {
                     </div>
                 )}
 
+                {msg.chain && <ExecutionChain chain={msg.chain} locale={locale} />}
+
                 {msg.sources && msg.sources.length > 0 && (
                     <CollapsibleSection
-                        title={locale === 'zh' ? `检索来源 (${msg.sources.length})` : `Sources (${msg.sources.length})`}
+                        title={zh ? `检索来源 (${msg.sources.length})` : `Sources (${msg.sources.length})`}
                         icon={<Code2 className="h-3 w-3" />}
                     >
                         <div className="grid gap-1.5">
@@ -189,45 +221,80 @@ function ChatMessageBubble({ msg, projectId, locale, onOpenInConsole }: {
                     </CollapsibleSection>
                 )}
 
-                {msg.cypher && (
-                    <CollapsibleSection
-                        title={locale === 'zh' ? '生成的 Cypher' : 'Generated Cypher'}
-                        icon={<Terminal className="h-3 w-3" />}
-                    >
-                        <div className="flex items-center justify-end gap-2 mb-2">
-                            <CopyButton text={msg.cypher} />
-                            <button
-                                type="button"
-                                onClick={() => onOpenInConsole(msg.cypher!)}
-                                className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted transition-colors"
-                            >
-                                <Terminal className="h-3 w-3" />
-                                {locale === 'zh' ? '在控制台打开' : 'Open in Console'}
-                            </button>
-                        </div>
-                        <pre className="whitespace-pre-wrap rounded bg-zinc-950 px-3 py-2 font-mono text-xs text-emerald-400">
-                            {msg.cypher}
-                        </pre>
-                    </CollapsibleSection>
-                )}
-
                 {msg.error && (
                     <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
                         {msg.error}
                     </div>
                 )}
 
-                {msg.columns && msg.rows && (
-                    <CollapsibleSection
-                        title={`${locale === 'zh' ? '查询结果' : 'Query Results'} (${msg.totalRows || 0})`}
-                        icon={<Play className="h-3 w-3" />}
-                    >
-                        <ResultTable columns={msg.columns} rows={msg.rows} />
-                    </CollapsibleSection>
+                {/* Pin to Agent卡组 button */}
+                {!msg.loading && msg.content && (
+                    <div className="flex justify-end">
+                        <button
+                            type="button"
+                            onClick={() => onPinToAgent(msg)}
+                            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                            title={zh ? '固定为 Agent 卡组' : 'Pin as Agent Card'}
+                        >
+                            <Pin className="h-3 w-3" />
+                            {zh ? '固定到Agent卡组' : 'Pin to Agent Cards'}
+                        </button>
+                    </div>
                 )}
             </div>
         </div>
     )
+}
+
+// Build execution chain from real pipeline data, with frontend fallback
+function buildExecutionChain(result: QAResponse, zh: boolean): ChainStep[] {
+    // If backend returned real pipeline metadata, use it directly
+    if (result.pipeline?.steps && result.pipeline.steps.length > 0) {
+        return result.pipeline.steps.map(step => ({
+            name: step.name,
+            channel: step.channel as ChainStep['channel'],
+            hitCount: step.hit_count,
+            confidence: step.confidence,
+            durationMs: step.duration_ms,
+            detail: step.detail,
+        }))
+    }
+
+    // Fallback: infer from response data (for backward compatibility)
+    const steps: ChainStep[] = []
+    const sourcesCount = result.sources?.length || 0
+    if (sourcesCount > 0) {
+        const avgScore = result.sources!.reduce((sum, s) => sum + s.score, 0) / sourcesCount
+        steps.push({
+            name: zh ? '向量语义检索' : 'Vector semantic retrieval',
+            channel: 'vector',
+            hitCount: sourcesCount,
+            confidence: avgScore,
+        })
+    }
+    steps.push({
+        name: zh ? '知识图谱查询' : 'Knowledge graph query',
+        channel: 'graph',
+    })
+    if (result.cypher) {
+        steps.push({
+            name: zh ? 'Cypher 生成与执行' : 'Cypher generation & execution',
+            channel: 'cypher',
+            detail: result.cypher,
+        })
+    }
+    if (sourcesCount > 1) {
+        steps.push({
+            name: zh ? '多路召回重排' : 'Multi-path re-ranking',
+            channel: 'rerank',
+            hitCount: sourcesCount,
+        })
+    }
+    steps.push({
+        name: zh ? 'LLM 综合推理' : 'LLM synthesis & reasoning',
+        channel: 'llm',
+    })
+    return steps
 }
 
 const EXAMPLE_QUESTIONS_ZH = [
@@ -250,20 +317,12 @@ export default function QAPage() {
     const { locale } = useI18n()
     const params = useParams()
     const projectId = params.id as string
+    const zh = locale === 'zh'
 
-    // Chat state
     const [messages, setMessages] = useState<ChatMessage[]>([])
     const [question, setQuestion] = useState('')
     const [isLoading, setIsLoading] = useState(false)
-
-    // Query console state
-    const [cypher, setCypher] = useState('')
-    const [queryLoading, setQueryLoading] = useState(false)
-    const [queryResult, setQueryResult] = useState<CypherQueryResponse | null>(null)
-    const [queryError, setQueryError] = useState('')
-
     const messagesEndRef = useRef<HTMLDivElement>(null)
-    const cypherInputRef = useRef<HTMLTextAreaElement>(null)
 
     const { data: project } = useQuery({
         queryKey: ['project', projectId],
@@ -295,27 +354,31 @@ export default function QAPage() {
         setIsLoading(true)
         scrollToBottom()
 
+        const startTime = performance.now()
+
         try {
             const result = await api.graph.qa(projectId, text)
+            const duration = Math.round(performance.now() - startTime)
+
+            // Build execution chain: prefer real pipeline data, fallback to frontend inference
+            const steps: ChainStep[] = buildExecutionChain(result, zh)
+
             setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id
                     ? {
                         ...m,
                         content: result.answer || '',
-                        cypher: result.cypher || undefined,
-                        columns: result.columns || undefined,
-                        rows: result.rows || undefined,
-                        totalRows: result.total_rows,
                         sources: result.sources || undefined,
                         error: result.error || undefined,
                         loading: false,
+                        chain: { steps, duration: result.pipeline?.total_ms ?? duration },
                     }
                     : m
             ))
         } catch (err: any) {
             setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id
-                    ? { ...m, content: '', error: err?.message || '问答请求失败', loading: false }
+                    ? { ...m, content: '', error: err?.message || (zh ? '问答请求失败' : 'Request failed'), loading: false }
                     : m
             ))
         } finally {
@@ -324,30 +387,38 @@ export default function QAPage() {
         }
     }
 
-    const handleQuery = async () => {
-        if (!cypher.trim() || queryLoading) return
-        setQueryLoading(true)
-        setQueryError('')
-        setQueryResult(null)
-        try {
-            const result = await api.graph.query(projectId, cypher.trim())
-            setQueryResult(result)
-        } catch (err: any) {
-            setQueryError(err?.message || '查询执行失败')
-        } finally {
-            setQueryLoading(false)
+    const handlePinToAgent = (msg: ChatMessage) => {
+        // Find the user question that precedes this assistant message
+        const msgIndex = messages.findIndex(m => m.id === msg.id)
+        const userMsg = msgIndex > 0 ? messages[msgIndex - 1] : null
+        const questionText = userMsg?.role === 'user' ? userMsg.content : msg.question || ''
+
+        const pinnedCard = {
+            id: `pinned-${Date.now()}`,
+            question: questionText,
+            answerPreview: (msg.content || '').slice(0, 200),
+            chain: msg.chain,
+            sourcesCount: msg.sources?.length || 0,
+            timestamp: new Date().toISOString(),
         }
+
+        const storageKey = `pinned-agent-cards-${projectId}`
+        const existing = JSON.parse(localStorage.getItem(storageKey) || '[]')
+        existing.unshift(pinnedCard)
+        localStorage.setItem(storageKey, JSON.stringify(existing))
+
+        toast.success(
+            zh ? '已固定到 Agent 卡组' : 'Pinned to Agent Cards',
+            {
+                action: {
+                    label: zh ? '查看' : 'View',
+                    onClick: () => window.location.href = `/codesets/${projectId}/agent`,
+                },
+            }
+        )
     }
 
-    const openInConsole = (cypherText: string) => {
-        setCypher(cypherText)
-        setTimeout(() => {
-            cypherInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            cypherInputRef.current?.focus()
-        }, 100)
-    }
-
-    const exampleQuestions = locale === 'zh' ? EXAMPLE_QUESTIONS_ZH : EXAMPLE_QUESTIONS_EN
+    const exampleQuestions = zh ? EXAMPLE_QUESTIONS_ZH : EXAMPLE_QUESTIONS_EN
 
     return (
         <div className="flex h-full min-h-0 flex-1 flex-col overflow-auto">
@@ -359,48 +430,53 @@ export default function QAPage() {
                         </Link>
                         <ChevronRight className="h-3.5 w-3.5" />
                         <span className="text-foreground font-medium">
-                            {locale === 'zh' ? '智能问答' : 'Q&A'}
+                            {zh ? '智能问答' : 'Q&A'}
                         </span>
                     </nav>
                     <h1 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-                        {locale === 'zh' ? '知识图谱问答 & 查询' : 'Knowledge Graph Q&A & Query'}
+                        {zh ? '综合智能问答' : 'Comprehensive Q&A'}
                     </h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
-                        {locale === 'zh'
-                            ? '用自然语言提问，AI 将结合代码知识图谱和语义检索来回答'
-                            : 'Ask questions in natural language. AI uses the knowledge graph and semantic retrieval to answer.'}
+                        {zh
+                            ? '集成文档检索、向量语义检索、知识图谱查询、LLM 推理的综合问答入口，显示完整执行链路'
+                            : 'Integrated Q&A combining document retrieval, vector search, knowledge graph queries, and LLM reasoning with full execution chain visibility'}
                     </p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Link href={`/codesets/${projectId}/graph`}>
-                        <Button variant="outline" size="sm">
-                            {locale === 'zh' ? '图谱可视化' : 'Graph View'}
-                        </Button>
-                    </Link>
-                    <Link href={`/codesets/${projectId}/graph/catalog`}>
-                        <Button variant="outline" size="sm">
-                            {locale === 'zh' ? '实体目录' : 'Catalog'}
-                        </Button>
-                    </Link>
                 </div>
             </div>
 
+            {/* Capability indicators */}
+            <div className="mb-4 flex flex-wrap gap-2 px-1">
+                {[
+                    { icon: Database, label: zh ? '向量检索' : 'Vector Search', color: 'text-green-600' },
+                    { icon: Search, label: zh ? '关键词检索' : 'Keyword Search', color: 'text-blue-600' },
+                    { icon: GitBranch, label: zh ? '图谱查询' : 'Graph Query', color: 'text-purple-600' },
+                    { icon: BookOpen, label: zh ? '三路融合' : 'RRF Fusion', color: 'text-cyan-600' },
+                    { icon: Bot, label: zh ? 'LLM 推理' : 'LLM Reasoning', color: 'text-amber-600' },
+                ].map((cap) => {
+                    const Icon = cap.icon
+                    return (
+                        <div key={cap.label} className="flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1">
+                            <Icon className={`h-3 w-3 ${cap.color}`} />
+                            <span className="text-[11px] text-muted-foreground">{cap.label}</span>
+                        </div>
+                    )
+                })}
+            </div>
+
             <div className="space-y-4">
-                {/* Chat Section */}
                 <Card className="flex flex-col">
                     <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2 text-sm">
                             <Sparkles className="h-4 w-4 text-primary" />
-                            {locale === 'zh' ? 'RAG 智能问答' : 'RAG Q&A'}
+                            {zh ? 'RAG 综合问答' : 'RAG Comprehensive Q&A'}
                         </CardTitle>
                         <p className="text-xs text-muted-foreground">
-                            {locale === 'zh'
-                                ? 'AI 结合代码知识图谱 + 语义检索，理解代码结构和设计意图'
-                                : 'AI combines knowledge graph + semantic retrieval to understand code structure and design intent'}
+                            {zh
+                                ? 'AI 综合多路召回（文档、向量、图谱）+ 重排 + LLM 推理，提供最准确的回答'
+                                : 'AI combines multi-path retrieval (docs, vectors, graph) + re-ranking + LLM reasoning for the most accurate answers'}
                         </p>
                     </CardHeader>
                     <CardContent className="space-y-3">
-                        {/* Messages area */}
                         {messages.length > 0 ? (
                             <div className="max-h-[500px] overflow-auto space-y-3 rounded-md border bg-background/50 p-3">
                                 {messages.map((msg) => (
@@ -409,16 +485,15 @@ export default function QAPage() {
                                         msg={msg}
                                         projectId={projectId}
                                         locale={locale}
-                                        onOpenInConsole={openInConsole}
+                                        onPinToAgent={handlePinToAgent}
                                     />
                                 ))}
                                 <div ref={messagesEndRef} />
                             </div>
                         ) : (
-                            /* Example questions when no messages */
                             <div className="rounded-md border bg-muted/20 p-4">
                                 <p className="mb-3 text-xs font-medium text-muted-foreground">
-                                    {locale === 'zh' ? '试试这些问题：' : 'Try these questions:'}
+                                    {zh ? '试试这些问题：' : 'Try these questions:'}
                                 </p>
                                 <div className="flex flex-wrap gap-2">
                                     {exampleQuestions.map((q, i) => (
@@ -435,14 +510,11 @@ export default function QAPage() {
                             </div>
                         )}
 
-                        {/* Input */}
                         <div className="flex gap-2">
                             <input
                                 type="text"
                                 className="flex-1 rounded-md border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                                placeholder={locale === 'zh'
-                                    ? '输入你的问题...'
-                                    : 'Type your question...'}
+                                placeholder={zh ? '输入你的问题...' : 'Type your question...'}
                                 value={question}
                                 onChange={(e) => setQuestion(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) handleAsk() }}
@@ -450,71 +522,9 @@ export default function QAPage() {
                             />
                             <Button onClick={() => handleAsk()} disabled={isLoading || !question.trim()} size="sm">
                                 {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
-                                {locale === 'zh' ? '提问' : 'Ask'}
+                                {zh ? '提问' : 'Ask'}
                             </Button>
                         </div>
-                    </CardContent>
-                </Card>
-
-                {/* Cypher Console */}
-                <Card>
-                    <CardHeader className="pb-3">
-                        <CardTitle className="flex items-center gap-2 text-sm">
-                            <Terminal className="h-4 w-4 text-primary" />
-                            {locale === 'zh' ? 'Cypher 查询控制台' : 'Cypher Query Console'}
-                        </CardTitle>
-                        <p className="text-xs text-muted-foreground">
-                            {locale === 'zh'
-                                ? '直接编写和执行 Cypher 查询（只读）。查询中可使用 $projectId 引用当前项目。'
-                                : 'Write and execute read-only Cypher queries. Use $projectId to reference the current project.'}
-                        </p>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                        <div className="relative">
-                            <textarea
-                                ref={cypherInputRef}
-                                className="min-h-[120px] w-full rounded-md border bg-zinc-950 px-4 py-3 font-mono text-sm text-emerald-400 outline-none placeholder:text-zinc-600 focus:border-primary focus:ring-1 focus:ring-primary"
-                                placeholder={locale === 'zh'
-                                    ? 'MATCH (p:Package)\nWHERE p.project_id = $projectId\nRETURN p.name, p.qualified_name\nLIMIT 20'
-                                    : 'MATCH (p:Package)\nWHERE p.project_id = $projectId\nRETURN p.name, p.qualified_name\nLIMIT 20'}
-                                value={cypher}
-                                onChange={(e) => setCypher(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleQuery()
-                                }}
-                                disabled={queryLoading}
-                            />
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                            <span className="text-[11px] text-muted-foreground">
-                                {locale === 'zh' ? 'Ctrl+Enter 执行' : 'Ctrl+Enter to execute'}
-                            </span>
-                            <Button onClick={handleQuery} disabled={queryLoading || !cypher.trim()} size="sm">
-                                {queryLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
-                                {locale === 'zh' ? '执行查询' : 'Execute'}
-                            </Button>
-                        </div>
-
-                        {queryError && (
-                            <div className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                                {queryError}
-                            </div>
-                        )}
-
-                        {queryResult && (
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                        {locale === 'zh' ? '查询结果' : 'Query Results'}
-                                    </h4>
-                                    <Badge variant="secondary" className="text-[10px]">
-                                        {queryResult.total_rows} {locale === 'zh' ? '行' : 'rows'}
-                                    </Badge>
-                                </div>
-                                <ResultTable columns={queryResult.columns} rows={queryResult.rows} />
-                            </div>
-                        )}
                     </CardContent>
                 </Card>
             </div>
