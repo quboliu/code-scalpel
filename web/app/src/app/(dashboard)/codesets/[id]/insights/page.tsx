@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
+import { GraphModuleNav } from '@/components/graph-module-nav'
 
 export default function GraphDbInsightsPage() {
     const { locale } = useI18n()
@@ -22,6 +23,7 @@ export default function GraphDbInsightsPage() {
     if (isLoading) {
         return (
             <div className="space-y-4">
+                <GraphModuleNav codesetId={codesetId} />
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20" />)}
                 </div>
@@ -34,8 +36,11 @@ export default function GraphDbInsightsPage() {
 
     if (error || !data) {
         return (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm font-medium text-destructive">
-                {locale === 'zh' ? '加载洞察失败' : 'Failed to load insights'}
+            <div>
+                <GraphModuleNav codesetId={codesetId} />
+                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm font-medium text-destructive">
+                    {locale === 'zh' ? '加载洞察失败' : 'Failed to load insights'}
+                </div>
             </div>
         )
     }
@@ -44,6 +49,7 @@ export default function GraphDbInsightsPage() {
 
     return (
         <div className="space-y-5">
+            <GraphModuleNav codesetId={codesetId} />
             {/* Summary stats */}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
                 {[

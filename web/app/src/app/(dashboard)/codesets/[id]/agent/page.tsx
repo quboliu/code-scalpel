@@ -1,12 +1,13 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
     Activity,
+    BarChart3,
     Bot,
     ChevronDown,
     ChevronRight,
@@ -14,13 +15,19 @@ import {
     CircleDot,
     CircleX,
     Clock,
+    GitBranch,
+    GitPullRequest,
     History,
+    Layers,
     Loader2,
     Lock,
+    MessageSquare,
+    Pin,
     Search,
     Send,
     Shield,
     Sparkles,
+    Trash2,
     Users,
     Wrench,
 } from 'lucide-react'
@@ -31,6 +38,19 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { toast } from 'sonner'
+
+interface PinnedCard {
+    id: string
+    question: string
+    answerPreview: string
+    chain?: {
+        steps: { name: string; channel: string; hitCount?: number }[]
+        duration?: number
+    }
+    sourcesCount: number
+    timestamp: string
+}
 
 const STRATEGIES = [
     {
@@ -75,6 +95,63 @@ const STRATEGIES = [
     },
 ]
 
+const CODE_ANALYSIS_CARDS = [
+    {
+        id: 'overview',
+        icon: Layers,
+        titleKey: 'agent.card.overview' as const,
+        descKey: 'agent.card.overviewDesc' as const,
+        gradient: 'from-slate-500/10 to-gray-500/10',
+        iconColor: 'text-slate-600',
+        panel: 'overview' as const,
+    },
+    {
+        id: 'deps',
+        icon: GitBranch,
+        titleKey: 'agent.card.deps' as const,
+        descKey: 'agent.card.depsDesc' as const,
+        gradient: 'from-teal-500/10 to-emerald-500/10',
+        iconColor: 'text-teal-600',
+        panel: 'deps' as const,
+    },
+    {
+        id: 'callers',
+        icon: GitPullRequest,
+        titleKey: 'agent.card.callers' as const,
+        descKey: 'agent.card.callersDesc' as const,
+        gradient: 'from-indigo-500/10 to-blue-500/10',
+        iconColor: 'text-indigo-600',
+        panel: 'callers' as const,
+    },
+    {
+        id: 'quality',
+        icon: Shield,
+        titleKey: 'agent.card.quality' as const,
+        descKey: 'agent.card.qualityDesc' as const,
+        gradient: 'from-yellow-500/10 to-amber-500/10',
+        iconColor: 'text-yellow-600',
+        panel: 'quality' as const,
+    },
+    {
+        id: 'concurrency',
+        icon: Activity,
+        titleKey: 'agent.card.concurrency' as const,
+        descKey: 'agent.card.concurrencyDesc' as const,
+        gradient: 'from-cyan-500/10 to-sky-500/10',
+        iconColor: 'text-cyan-600',
+        panel: 'concurrency' as const,
+    },
+    {
+        id: 'snapshots',
+        icon: BarChart3,
+        titleKey: 'agent.card.snapshots' as const,
+        descKey: 'agent.card.snapshotsDesc' as const,
+        gradient: 'from-rose-500/10 to-pink-500/10',
+        iconColor: 'text-rose-600',
+        panel: 'snapshots' as const,
+    },
+]
+
 interface LiveStep {
     step_number: number
     step_type: string
@@ -85,8 +162,9 @@ interface LiveStep {
 }
 
 export default function AgentPage() {
-    const { t } = useI18n()
+    const { t, locale } = useI18n()
     const params = useParams()
+    const router = useRouter()
     const projectId = params.id as string
     const queryClient = useQueryClient()
 
@@ -99,6 +177,30 @@ export default function AgentPage() {
     const [isStreaming, setIsStreaming] = useState(false)
     const resultRef = useRef<HTMLDivElement>(null)
     const abortRef = useRef<AbortController | null>(null)
+
+    // Pinned cards from Q&A
+    const [pinnedCards, setPinnedCards] = useState<PinnedCard[]>([])
+    useEffect(() => {
+        const storageKey = `pinned-agent-cards-${projectId}`
+        const stored = localStorage.getItem(storageKey)
+        if (stored) {
+            try { setPinnedCards(JSON.parse(stored)) } catch { /* ignore */ }
+        }
+    }, [projectId])
+
+    const removePinnedCard = (cardId: string) => {
+        const storageKey = `pinned-agent-cards-${projectId}`
+        const updated = pinnedCards.filter(c => c.id !== cardId)
+        setPinnedCards(updated)
+        localStorage.setItem(storageKey, JSON.stringify(updated))
+        toast.success(locale === 'zh' ? '已移除' : 'Removed')
+    }
+
+    const reaskPinned = (card: PinnedCard) => {
+        if (card.question && !isLoading && !isActive) {
+            router.push(`/codesets/${projectId}/qa`)
+        }
+    }
 
     // Session history
     const { data: historyData } = useQuery({
@@ -170,7 +272,6 @@ export default function AgentPage() {
             // Stream ended or errored — fall back to polling
         } finally {
             setIsStreaming(false)
-            // Refresh session data and history
             queryClient.invalidateQueries({ queryKey: ['agent-session', sid] })
             queryClient.invalidateQueries({ queryKey: ['agent-steps', sid] })
             queryClient.invalidateQueries({ queryKey: ['agent-sessions', projectId] })
@@ -231,6 +332,10 @@ export default function AgentPage() {
         setLiveStatus(null)
     }
 
+    const handleCodeAnalysisCard = (panel: string) => {
+        router.push(`/codesets/${projectId}/analysis?panel=${panel}`)
+    }
+
     return (
         <div className="space-y-6">
             {/* Header */}
@@ -269,6 +374,91 @@ export default function AgentPage() {
                     })}
                 </div>
             </div>
+
+            {/* Code Analysis cards */}
+            <div>
+                <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.codeAnalysis')}</h3>
+                <p className="mb-3 text-xs text-muted-foreground">{t('agent.codeAnalysisDesc')}</p>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {CODE_ANALYSIS_CARDS.map((card) => {
+                        const Icon = card.icon
+                        return (
+                            <button
+                                key={card.id}
+                                onClick={() => handleCodeAnalysisCard(card.panel)}
+                                className={cn(
+                                    'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
+                                    card.gradient
+                                )}
+                            >
+                                <div className={cn('mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm', card.iconColor)}>
+                                    <Icon className="h-4 w-4" />
+                                </div>
+                                <p className="text-sm font-medium text-foreground">{t(card.titleKey)}</p>
+                                <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{t(card.descKey)}</p>
+                            </button>
+                        )
+                    })}
+                </div>
+            </div>
+
+            {/* Pinned chains from Q&A */}
+            {pinnedCards.length > 0 && (
+                <div>
+                    <h3 className="mb-3 text-sm font-medium text-foreground flex items-center gap-2">
+                        <Pin className="h-4 w-4" />
+                        {t('agent.pinnedChains')}
+                    </h3>
+                    <p className="mb-3 text-xs text-muted-foreground">{t('agent.pinnedChainsDesc')}</p>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {pinnedCards.map((card) => (
+                            <div
+                                key={card.id}
+                                className="group relative rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 to-purple-500/5 p-4 text-left transition-all hover:shadow-hf hover:border-border"
+                            >
+                                <div className="mb-2 flex items-start justify-between gap-2">
+                                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm text-blue-600">
+                                        <MessageSquare className="h-4 w-4" />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => removePinnedCard(card.id)}
+                                        className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-muted"
+                                        title={locale === 'zh' ? '移除' : 'Remove'}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                    </button>
+                                </div>
+                                <p className="text-sm font-medium text-foreground line-clamp-2">{card.question || (locale === 'zh' ? '未记录问题' : 'No question recorded')}</p>
+                                <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{card.answerPreview}</p>
+                                {card.chain && (
+                                    <div className="mt-2 flex flex-wrap gap-1">
+                                        {card.chain.steps.map((step, i) => (
+                                            <Badge key={i} variant="outline" className="text-[9px] px-1.5 py-0">
+                                                {step.name}
+                                                {step.hitCount ? ` (${step.hitCount})` : ''}
+                                            </Badge>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+                                    <span>{new Date(card.timestamp).toLocaleDateString()}</span>
+                                    {card.sourcesCount > 0 && (
+                                        <span>{card.sourcesCount} {locale === 'zh' ? '个来源' : 'sources'}</span>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => reaskPinned(card)}
+                                    className="mt-2 w-full rounded-md border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                                >
+                                    {locale === 'zh' ? '在问答中重新提问' : 'Re-ask in Q&A'}
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Free question */}
             <div>

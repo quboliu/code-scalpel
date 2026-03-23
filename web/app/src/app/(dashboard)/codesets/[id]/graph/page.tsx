@@ -12,6 +12,7 @@ import {
     type KGNode, type KGEdge, type GraphPayload, type DrilldownRequest, type GraphState, type GraphStats, type NodeDetail, type EdgeDetailData,
     createGraphState, derivePackage, deriveDisplayLabel, shortenLabel, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS,
 } from './_lib/types'
+import { GraphModuleNav } from '@/components/graph-module-nav'
 import { GraphToolbar } from './_components/GraphToolbar'
 import { GraphStatsSidebar } from './_components/GraphStatsSidebar'
 import { NodeDetailPanel } from './_components/NodeDetailPanel'
@@ -301,11 +302,7 @@ export default function GraphPage() {
 
     return (
         <div className="flex flex-1 flex-col">
-            <nav className="mb-4 flex items-center gap-1.5 px-1 text-sm text-muted-foreground">
-                <Link href={`/codesets/${projectId}`} className="hover:text-foreground transition-colors">{project?.name || projectId}</Link>
-                <ChevronRight className="h-3.5 w-3.5" />
-                <span className="text-foreground font-medium">{t('graph.title')}</span>
-            </nav>
+            <GraphModuleNav codesetId={projectId} />
 
             <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card" style={{ height: 'calc(100vh - 160px)', minHeight: '680px' }}>
                 <header className="flex items-center justify-between border-b px-5 py-3">
