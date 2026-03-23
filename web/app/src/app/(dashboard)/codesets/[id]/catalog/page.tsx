@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useI18n } from '@/lib/i18n'
+import { GraphModuleNav } from '@/components/graph-module-nav'
 
 const TYPE_COLORS: Record<string, string> = {
     Function: '#22c55e', Method: '#16a34a', Package: '#7c3aed',
@@ -95,8 +96,11 @@ export default function GraphDbCatalogPage() {
     // --- Error state ---
     if (summaryError) {
         return (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm font-medium text-destructive">
-                Failed to load catalog summary. Please try again later.
+            <div>
+                <GraphModuleNav codesetId={codesetId} />
+                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm font-medium text-destructive">
+                    Failed to load catalog summary. Please try again later.
+                </div>
             </div>
         )
     }
@@ -104,17 +108,20 @@ export default function GraphDbCatalogPage() {
     // --- Loading state ---
     if (summaryLoading) {
         return (
-            <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-4 h-[calc(100vh-12rem)]">
-                <div className="space-y-2">
-                    {Array.from({ length: 6 }).map((_, i) => (
-                        <Skeleton key={i} className="h-9 w-full" />
-                    ))}
-                </div>
-                <div className="space-y-3">
-                    <Skeleton className="h-10 w-full" />
-                    {Array.from({ length: 8 }).map((_, i) => (
-                        <Skeleton key={i} className="h-8 w-full" />
-                    ))}
+            <div>
+                <GraphModuleNav codesetId={codesetId} />
+                <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-4 h-[calc(100vh-12rem)]">
+                    <div className="space-y-2">
+                        {Array.from({ length: 6 }).map((_, i) => (
+                            <Skeleton key={i} className="h-9 w-full" />
+                        ))}
+                    </div>
+                    <div className="space-y-3">
+                        <Skeleton className="h-10 w-full" />
+                        {Array.from({ length: 8 }).map((_, i) => (
+                            <Skeleton key={i} className="h-8 w-full" />
+                        ))}
+                    </div>
                 </div>
             </div>
         )
@@ -122,14 +129,18 @@ export default function GraphDbCatalogPage() {
 
     if (!summary || summary.counts.length === 0) {
         return (
-            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                No entities found in this codebase.
+            <div>
+                <GraphModuleNav codesetId={codesetId} />
+                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    No entities found in this codebase.
+                </div>
             </div>
         )
     }
 
     return (
         <div className="space-y-3">
+            <GraphModuleNav codesetId={codesetId} />
             <p className="text-sm text-muted-foreground">{t('graphDb.catalogDesc')}</p>
             <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-4 h-[calc(100vh-14rem)]">
                 {/* --- Left sidebar: type filter --- */}

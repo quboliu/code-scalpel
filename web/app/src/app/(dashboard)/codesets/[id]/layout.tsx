@@ -13,11 +13,6 @@ import {
     MessageSquare,
     Flame,
     Sparkles,
-    Globe,
-    BookOpen,
-    BarChart3,
-    Terminal,
-    Lightbulb,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -43,19 +38,26 @@ export default function CodesetDetailLayout({
         { href: `/codesets/${codesetId}/upload`, label: t('layout.upload'), icon: UploadCloud },
         { href: `/codesets/${codesetId}/graph`, label: t('layout.graph'), icon: GitBranch },
         { href: `/codesets/${codesetId}/files`, label: t('layout.files'), icon: FolderOpen },
-        { href: `/codesets/${codesetId}/explorer`, label: t('graphDb.explorer'), icon: Globe },
-        { href: `/codesets/${codesetId}/catalog`, label: t('graphDb.catalog'), icon: BookOpen },
-        { href: `/codesets/${codesetId}/analysis`, label: locale === 'zh' ? '代码分析' : 'Analysis', icon: BarChart3 },
         { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
-        { href: `/codesets/${codesetId}/query`, label: t('graphDb.query'), icon: Terminal },
         { href: `/codesets/${codesetId}/agent`, label: t('layout.agent'), icon: Bot },
-        { href: `/codesets/${codesetId}/insights`, label: t('graphDb.insights'), icon: Lightbulb },
         { href: `/codesets/${codesetId}/profile`, label: t('layout.profile'), icon: Flame },
         { href: `/codesets/${codesetId}/studio`, label: t('layout.studio'), icon: Sparkles },
     ]
 
+    // Sub-routes that should activate the graph tab
+    const graphSubRoutes = ['/explorer', '/catalog', '/query', '/insights']
+
     const isTabActive = (tab: { href: string; exact?: boolean }) => {
         if (tab.exact) return pathname === tab.href
+        // Graph tab is also active for its sub-module routes
+        if (tab.href === `/codesets/${codesetId}/graph`) {
+            if (pathname === tab.href || pathname.startsWith(tab.href + '/')) return true
+            return graphSubRoutes.some(sub => pathname === `/codesets/${codesetId}${sub}` || pathname.startsWith(`/codesets/${codesetId}${sub}/`))
+        }
+        // Agent tab is also active for analysis sub-route
+        if (tab.href === `/codesets/${codesetId}/agent`) {
+            return pathname === tab.href || pathname.startsWith(tab.href + '/') || pathname === `/codesets/${codesetId}/analysis` || pathname.startsWith(`/codesets/${codesetId}/analysis/`)
+        }
         return pathname === tab.href || pathname.startsWith(tab.href + '/')
     }
 

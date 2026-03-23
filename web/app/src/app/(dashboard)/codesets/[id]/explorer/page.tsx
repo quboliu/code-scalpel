@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
+import { GraphModuleNav } from '@/components/graph-module-nav'
 
 // Node type colors
 const TYPE_COLORS: Record<string, string> = {
@@ -80,6 +81,7 @@ export default function GraphDbExplorerPage() {
 
     return (
         <div className="space-y-5">
+            <GraphModuleNav codesetId={codesetId} />
             {/* Error banners */}
             {summaryQuery.isError && (
                 <ErrorBanner message={zh ? `加载目录摘要失败: ${summaryQuery.error?.message}` : `Failed to load catalog summary: ${summaryQuery.error?.message}`} />
