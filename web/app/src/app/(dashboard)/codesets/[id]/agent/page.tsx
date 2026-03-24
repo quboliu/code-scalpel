@@ -30,6 +30,7 @@ import {
     Trash2,
     Users,
     Wrench,
+    X,
 } from 'lucide-react'
 import Link from 'next/link'
 import { api, AgentSession, AgentStep, CardDeck } from '@/lib/api'
@@ -169,20 +170,19 @@ export default function AgentPage() {
     const projectId = params.id as string
     const queryClient = useQueryClient()
 
-    const [sessionId, setSessionId] = useState<string | null>(null)
+    // Multi-session support: each running/completed session is independent
+    interface ActiveSessionState {
+        id: string
+        label: string
+        steps: LiveStep[]
+        result: string | null
+        status: string
+        error: string | null
+        artifactId: string | null
+        collapsed: boolean
+    }
+    const [activeSessions, setActiveSessions] = useState<ActiveSessionState[]>([])
     const [query, setQuery] = useState('')
-    const [genGoal, setGenGoal] = useState('')
-    const [genLanguage, setGenLanguage] = useState<'zh' | 'en'>('zh')
-    const [activeGenDeck, setActiveGenDeck] = useState<string | null>(null)
-    const [showSaveAsDeck, setShowSaveAsDeck] = useState(false)
-    const [saveAsDeckName, setSaveAsDeckName] = useState('')
-    const [liveSteps, setLiveSteps] = useState<LiveStep[]>([])
-    const [liveResult, setLiveResult] = useState<string | null>(null)
-    const [liveStatus, setLiveStatus] = useState<string | null>(null)
-    const [liveError, setLiveError] = useState<string | null>(null)
-    const [isStreaming, setIsStreaming] = useState(false)
-    const resultRef = useRef<HTMLDivElement>(null)
-    const abortRef = useRef<AbortController | null>(null)
 
     // Pinned cards from Q&A
     const [pinnedCards, setPinnedCards] = useState<PinnedCard[]>([])
@@ -203,7 +203,7 @@ export default function AgentPage() {
     }
 
     const reaskPinned = (card: PinnedCard) => {
-        if (card.question && !isLoading && !isActive) {
+        if (card.question && !isLoading) {
             router.push(`/codesets/${projectId}/qa`)
         }
     }
@@ -231,80 +231,68 @@ export default function AgentPage() {
     })
     const sessions = historyData?.sessions || []
 
-    // Fallback: fetch session for loaded history items
-    const { data: session } = useQuery({
-        queryKey: ['agent-session', sessionId],
-        queryFn: () => api.agent.getSession(sessionId!),
-        enabled: !!sessionId && !isStreaming,
-    })
+    // Multi-session SSE streaming: each session manages its own stream independently
+    const startStream = useCallback(async (sid: string, label: string) => {
+        // Add new active session
+        setActiveSessions(prev => [{
+            id: sid, label, steps: [], result: null, status: 'running', error: null, artifactId: null, collapsed: false,
+        }, ...prev])
 
-    // Fallback: fetch steps for loaded history items
-    const { data: stepsData } = useQuery({
-        queryKey: ['agent-steps', sessionId],
-        queryFn: () => api.agent.getSteps(sessionId!),
-        enabled: !!sessionId && !isStreaming,
-    })
-
-    const displaySteps = isStreaming ? liveSteps : (stepsData?.steps || [])
-    const displayStatus = isStreaming ? (liveStatus || 'running') : (session?.status || 'pending')
-    const displayResult = isStreaming ? liveResult : session?.result
-    const displayError = isStreaming ? liveError : session?.error_message
-
-    // SSE streaming handler
-    const startStream = useCallback(async (sid: string) => {
-        setSessionId(sid)
-        setLiveSteps([])
-        setLiveResult(null)
-        setLiveError(null)
-        setLiveStatus('running')
-        setIsStreaming(true)
+        const updateSession = (id: string, updates: Partial<ActiveSessionState>) => {
+            setActiveSessions(prev => prev.map(s => s.id === id ? { ...s, ...updates } : s))
+        }
 
         try {
             for await (const { event, data } of api.agent.stream(sid)) {
                 const d = data as Record<string, unknown>
                 switch (event) {
                     case 'step_start':
-                        setLiveSteps(prev => [...prev, {
-                            step_number: d.step_number as number,
-                            step_type: d.step_type as string,
-                            tool_name: d.tool_name as string | undefined,
-                            reasoning: d.reasoning as string | undefined,
-                            status: 'running',
-                        }])
+                        setActiveSessions(prev => prev.map(s => s.id === sid ? {
+                            ...s, steps: [...s.steps, {
+                                step_number: d.step_number as number,
+                                step_type: d.step_type as string,
+                                tool_name: d.tool_name as string | undefined,
+                                reasoning: d.reasoning as string | undefined,
+                                status: 'running',
+                            }],
+                        } : s))
                         break
                     case 'step_complete':
-                        setLiveSteps(prev => prev.map(s =>
-                            s.step_number === (d.step_number as number)
-                                ? { ...s, status: d.status as string, duration_ms: d.duration_ms as number }
-                                : s
-                        ))
+                        setActiveSessions(prev => prev.map(s => s.id === sid ? {
+                            ...s, steps: s.steps.map(st =>
+                                st.step_number === (d.step_number as number)
+                                    ? { ...st, status: d.status as string, duration_ms: d.duration_ms as number }
+                                    : st
+                            ),
+                        } : s))
                         break
                     case 'session_done':
-                        setLiveStatus(d.status as string)
-                        if (d.result) setLiveResult(d.result as string)
-                        if (d.error_message) setLiveError(d.error_message as string)
+                        updateSession(sid, {
+                            status: d.status as string,
+                            result: (d.result as string) || null,
+                            error: (d.error_message as string) || null,
+                        })
                         break
                     case 'error':
-                        setLiveStatus('failed')
-                        if (d.error_message) setLiveError(d.error_message as string)
+                        updateSession(sid, { status: 'failed', error: (d.error_message as string) || null })
                         break
                 }
             }
-        } catch {
-            // Stream ended or errored — fall back to polling
-        } finally {
-            setIsStreaming(false)
-            queryClient.invalidateQueries({ queryKey: ['agent-session', sid] })
-            queryClient.invalidateQueries({ queryKey: ['agent-steps', sid] })
+        } catch { /* stream ended */ } finally {
+            // Fetch final session state (for artifact_id)
+            try {
+                const sess = await api.agent.getSession(sid)
+                updateSession(sid, { artifactId: sess.artifact_id || null })
+            } catch { /* ignore */ }
             queryClient.invalidateQueries({ queryKey: ['agent-sessions', projectId] })
         }
     }, [projectId, queryClient])
 
-    // Start analysis mutation
+    // Start analysis mutation (no longer blocks other sessions)
     const analyzeMutation = useMutation({
         mutationFn: (strategy: string) =>
             api.agent.analyze(projectId, { strategy }),
-        onSuccess: (data) => startStream(data.session_id),
+        onSuccess: (data, strategy) => startStream(data.session_id, strategy.replace(/_/g, ' ')),
     })
 
     // Ask mutation
@@ -312,8 +300,9 @@ export default function AgentPage() {
         mutationFn: (q: string) =>
             api.agent.ask(projectId, { query: q }),
         onSuccess: (data) => {
+            const label = query.trim().slice(0, 30) || 'Free question'
             setQuery('')
-            startStream(data.session_id)
+            startStream(data.session_id, label)
         },
     })
 
@@ -322,43 +311,35 @@ export default function AgentPage() {
         mutationFn: (data: { card_deck: string; goal?: string; source_job_id?: string; output_language?: string }) =>
             api.agent.runCard(projectId, data),
         onSuccess: (data) => {
-            setGenGoal('')
-            setActiveGenDeck(null)
-            startStream(data.session_id)
+            startStream(data.session_id, data.card_deck || 'Card Deck')
         },
     })
 
-    // Save session as deck mutation
-    const saveAsDeckMutation = useMutation({
-        mutationFn: (data: { name: string }) =>
-            api.agent.saveSessionAsDeck(sessionId!, data),
-        onSuccess: () => {
-            setShowSaveAsDeck(false)
-            setSaveAsDeckName('')
-            queryClient.invalidateQueries({ queryKey: ['card-decks'] })
-            toast.success(t('agent.deckSaved'))
-        },
-        onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
-    })
+    // Cancel a specific session
+    const cancelSession = (sid: string) => {
+        api.agent.cancel(sid).then(() => {
+            setActiveSessions(prev => prev.map(s => s.id === sid ? { ...s, status: 'cancelled' } : s))
+        })
+    }
 
-    // Cancel mutation
-    const cancelMutation = useMutation({
-        mutationFn: () => api.agent.cancel(sessionId!),
-    })
+    // Toggle collapse for a session
+    const toggleCollapse = (sid: string) => {
+        setActiveSessions(prev => prev.map(s => s.id === sid ? { ...s, collapsed: !s.collapsed } : s))
+    }
 
-    const isActive = !!sessionId && (displayStatus === 'pending' || displayStatus === 'running')
+    // Dismiss a completed session
+    const dismissSession = (sid: string) => {
+        setActiveSessions(prev => prev.filter(s => s.id !== sid))
+    }
+
     const isLoading = analyzeMutation.isPending || askMutation.isPending
 
-    // Auto-scroll to result when complete
-    useEffect(() => {
-        if (displayStatus === 'success' && displayResult && resultRef.current) {
-            resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        }
-    }, [displayStatus, displayResult])
+    // No single-session auto-scroll needed — each session card is independent
 
     const handleAsk = () => {
         const trimmed = query.trim()
-        if (!trimmed || isLoading || isActive) return
+        if (!trimmed || isLoading) return
+        // No blocking — multiple sessions can run in parallel
         askMutation.mutate(trimmed)
     }
 
@@ -370,12 +351,29 @@ export default function AgentPage() {
     }
 
     const loadSession = (sid: string) => {
-        if (isStreaming) return
-        setSessionId(sid)
-        setLiveSteps([])
-        setLiveResult(null)
-        setLiveError(null)
-        setLiveStatus(null)
+        // Load a historical session into active sessions if not already there
+        if (activeSessions.some(s => s.id === sid)) return
+        api.agent.getSession(sid).then(sess => {
+            api.agent.getSteps(sid).then(stepsData => {
+                setActiveSessions(prev => [{
+                    id: sid,
+                    label: sess.strategy?.replace(/_/g, ' ') || sess.task_type,
+                    steps: (stepsData.steps || []).map(st => ({
+                        step_number: st.step_number,
+                        step_type: st.step_type,
+                        tool_name: st.tool_name,
+                        reasoning: st.reasoning,
+                        status: st.status,
+                        duration_ms: st.duration_ms,
+                    })),
+                    result: sess.result || null,
+                    status: sess.status,
+                    error: sess.error_message || null,
+                    artifactId: sess.artifact_id || null,
+                    collapsed: false,
+                }, ...prev])
+            })
+        })
     }
 
     const handleCodeAnalysisCard = (panel: string) => {
@@ -411,7 +409,7 @@ export default function AgentPage() {
                             <div key={s.id} className="group relative">
                                 <button
                                     onClick={() => analyzeMutation.mutate(s.id)}
-                                    disabled={isLoading || isActive}
+                                    disabled={isLoading}
                                     className={cn(
                                         'group relative w-full rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
                                         'disabled:opacity-50 disabled:cursor-not-allowed',
@@ -587,11 +585,11 @@ export default function AgentPage() {
                         onKeyDown={handleKeyDown}
                         placeholder={t('agent.freeQuestionPlaceholder')}
                         className="min-h-[44px] max-h-[120px] resize-none"
-                        disabled={isLoading || isActive}
+                        disabled={isLoading}
                     />
                     <Button
                         onClick={handleAsk}
-                        disabled={!query.trim() || isLoading || isActive}
+                        disabled={!query.trim() || isLoading}
                         size="icon"
                         className="h-[44px] w-[44px] shrink-0"
                     >
@@ -600,113 +598,101 @@ export default function AgentPage() {
                 </div>
             </div>
 
-            {/* Session result area */}
-            {sessionId && (
-                <div className="space-y-4">
-                    {/* Status bar */}
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <StatusBadge status={displayStatus} t={t} />
-                            {session?.strategy && session.strategy !== 'free' && (
-                                <span className="text-xs text-muted-foreground">
-                                    {session.strategy.replace(/_/g, ' ')}
-                                </span>
-                            )}
-                        </div>
-                        {isActive && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => cancelMutation.mutate()}
-                                disabled={cancelMutation.isPending}
-                            >
-                                {t('agent.cancel')}
-                            </Button>
-                        )}
-                    </div>
-
-                    {/* Steps */}
-                    {displaySteps.length > 0 && (
-                        <StepsList steps={displaySteps} t={t} />
-                    )}
-
-                    {/* Running indicator */}
-                    {isActive && (
-                        <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            {t('agent.asking')}
-                        </div>
-                    )}
-
-                    {/* Final report with react-markdown */}
-                    {displayStatus === 'success' && displayResult && (
-                        <div ref={resultRef}>
-                            <h3 className="mb-3 text-sm font-medium text-foreground flex items-center gap-2">
-                                <Sparkles className="h-4 w-4" />
-                                {t('agent.result')}
-                            </h3>
-                            <Card>
-                                <CardContent className="p-5">
-                                    <div className="prose prose-sm max-w-none text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-th:text-foreground prose-td:text-foreground prose-code:text-foreground prose-code:bg-muted/50 prose-code:rounded prose-code:px-1 prose-pre:bg-muted/50 prose-pre:text-foreground">
-                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                            {displayResult}
-                                        </ReactMarkdown>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        </div>
-                    )}
-
-                    {/* Artifact link + Save as Deck */}
-                    {displayStatus === 'success' && (
-                        <div className="flex items-center gap-2 flex-wrap">
-                            {session?.artifact_id && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="gap-2"
-                                    onClick={() => router.push(`/codesets/${projectId}/studio/artifacts/${session.artifact_id}`)}
-                                >
-                                    <Sparkles className="h-4 w-4" />
-                                    {t('agent.viewArtifact')}
-                                </Button>
-                            )}
-                            {!showSaveAsDeck ? (
-                                <Button variant="outline" size="sm" className="gap-2" onClick={() => setShowSaveAsDeck(true)}>
-                                    <Layers className="h-4 w-4" />
-                                    {t('agent.saveAsDeck')}
-                                </Button>
-                            ) : (
-                                <div className="flex items-center gap-2 w-full">
-                                    <input
-                                        value={saveAsDeckName}
-                                        onChange={e => setSaveAsDeckName(e.target.value)}
-                                        placeholder={t('agent.deckName')}
-                                        className="flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm"
-                                    />
-                                    <Button size="sm" disabled={!saveAsDeckName.trim()} isLoading={saveAsDeckMutation.isPending}
-                                        onClick={() => saveAsDeckMutation.mutate({ name: saveAsDeckName.trim() })}>
-                                        {t('common.save')}
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => { setShowSaveAsDeck(false); setSaveAsDeckName('') }}>
-                                        {t('common.cancel')}
-                                    </Button>
+            {/* Active sessions (parallel, independent) */}
+            {activeSessions.length > 0 && (
+                <div className="space-y-3">
+                    {activeSessions.map((as) => {
+                        const isRunning = as.status === 'pending' || as.status === 'running'
+                        return (
+                            <Card key={as.id} className={cn(
+                                'transition-all',
+                                isRunning && 'border-blue-300/50 shadow-sm',
+                            )}>
+                                {/* Session header — always visible */}
+                                <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border/30">
+                                    {isRunning && <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 shrink-0" />}
+                                    <StatusBadge status={as.status} t={t} />
+                                    <span className="text-xs font-medium text-foreground truncate">{as.label}</span>
+                                    <span className="text-[10px] text-muted-foreground ml-auto mr-2">{as.steps.length} steps</span>
+                                    <button onClick={() => toggleCollapse(as.id)} className="p-1 hover:bg-muted rounded">
+                                        {as.collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                                    </button>
+                                    {isRunning && (
+                                        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => cancelSession(as.id)}>
+                                            {t('agent.cancel')}
+                                        </Button>
+                                    )}
+                                    {!isRunning && (
+                                        <button onClick={() => dismissSession(as.id)} className="p-1 hover:bg-muted rounded text-muted-foreground">
+                                            <X className="h-3.5 w-3.5" />
+                                        </button>
+                                    )}
                                 </div>
-                            )}
-                        </div>
-                    )}
 
-                    {/* Error */}
-                    {displayStatus === 'failed' && displayError && (
-                        <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-                            {displayError}
-                        </div>
-                    )}
+                                {/* Session content — collapsible */}
+                                {!as.collapsed && (
+                                    <CardContent className="p-4 space-y-3">
+                                        {/* Steps */}
+                                        {as.steps.length > 0 && (
+                                            <div className="space-y-1">
+                                                {as.steps.map((step) => {
+                                                    const StepIcon = step.status === 'success' ? CircleCheck
+                                                        : step.status === 'failed' ? CircleX
+                                                        : step.status === 'running' ? Loader2 : CircleDot
+                                                    return (
+                                                        <div key={step.step_number} className="flex items-center gap-2 text-xs px-2 py-1">
+                                                            <StepIcon className={cn('h-3 w-3 shrink-0',
+                                                                step.status === 'success' && 'text-green-600',
+                                                                step.status === 'failed' && 'text-destructive',
+                                                                step.status === 'running' && 'text-blue-600 animate-spin',
+                                                            )} />
+                                                            <span className="font-mono text-muted-foreground">#{step.step_number}</span>
+                                                            <span className="font-medium text-foreground">{step.tool_name || 'reasoning'}</span>
+                                                            {(step.duration_ms ?? 0) > 0 && (
+                                                                <span className="ml-auto text-muted-foreground">{step.duration_ms}ms</span>
+                                                            )}
+                                                        </div>
+                                                    )
+                                                })}
+                                            </div>
+                                        )}
+
+                                        {/* Result */}
+                                        {as.status === 'success' && as.result && (
+                                            <div className="prose prose-sm max-w-none text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-code:text-foreground prose-code:bg-muted/50 prose-code:rounded prose-code:px-1 prose-pre:bg-muted/50 prose-pre:text-foreground rounded-lg border bg-white p-4">
+                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>{as.result}</ReactMarkdown>
+                                            </div>
+                                        )}
+
+                                        {/* Artifact link + Save as Deck */}
+                                        {as.status === 'success' && (
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                {as.artifactId && (
+                                                    <Button variant="outline" size="sm" className="gap-2"
+                                                        onClick={() => router.push(`/codesets/${projectId}/studio/artifacts/${as.artifactId}`)}>
+                                                        <Sparkles className="h-4 w-4" /> {t('agent.viewArtifact')}
+                                                    </Button>
+                                                )}
+                                                <SaveAsDeckButton sessionId={as.id} t={t} queryClient={queryClient} />
+                                            </div>
+                                        )}
+
+                                        {/* Error */}
+                                        {as.status === 'failed' && as.error && (
+                                            <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs text-destructive">
+                                                {as.error}
+                                            </div>
+                                        )}
+                                    </CardContent>
+                                )}
+                            </Card>
+                        )
+                    })}
                 </div>
             )}
 
             {/* Empty state */}
-            {!sessionId && sessions.length === 0 && (
+            {activeSessions.length === 0 && sessions.length === 0 && (
                 <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground">
                     <Bot className="mb-3 h-10 w-10 opacity-30" />
                     <p className="text-sm">{t('agent.noResult')}</p>
@@ -725,11 +711,9 @@ export default function AgentPage() {
                             <button
                                 key={s.id}
                                 onClick={() => loadSession(s.id)}
-                                disabled={isStreaming}
                                 className={cn(
                                     'flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-muted/30',
-                                    sessionId === s.id ? 'border-foreground/20 bg-muted/20' : 'border-border/50',
-                                    isStreaming && 'opacity-50 cursor-not-allowed'
+                                    activeSessions.some(as => as.id === s.id) ? 'border-foreground/20 bg-muted/20' : 'border-border/50',
                                 )}
                             >
                                 <StatusDot status={s.status} />
@@ -750,6 +734,33 @@ export default function AgentPage() {
                     </div>
                 </div>
             )}
+        </div>
+    )
+}
+
+function SaveAsDeckButton({ sessionId, t, queryClient }: { sessionId: string; t: (key: string) => string; queryClient: ReturnType<typeof useQueryClient> }) {
+    const [show, setShow] = useState(false)
+    const [name, setName] = useState('')
+    const mutation = useMutation({
+        mutationFn: (data: { name: string }) => api.agent.saveSessionAsDeck(sessionId, data),
+        onSuccess: () => { setShow(false); setName(''); queryClient.invalidateQueries({ queryKey: ['card-decks'] }); toast.success(t('agent.deckSaved')) },
+        onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
+    })
+
+    if (!show) {
+        return (
+            <Button variant="outline" size="sm" className="gap-2" onClick={() => setShow(true)}>
+                <Layers className="h-4 w-4" /> {t('agent.saveAsDeck')}
+            </Button>
+        )
+    }
+    return (
+        <div className="flex items-center gap-2">
+            <input value={name} onChange={e => setName(e.target.value)} placeholder={t('agent.deckName')}
+                className="rounded-md border border-input bg-background px-2 py-1 text-xs w-40" />
+            <Button size="sm" className="h-7 text-xs" disabled={!name.trim()} isLoading={mutation.isPending}
+                onClick={() => mutation.mutate({ name: name.trim() })}>{t('common.save')}</Button>
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setShow(false); setName('') }}>{t('common.cancel')}</Button>
         </div>
     )
 }
