@@ -400,9 +400,16 @@ export interface PipelineStep {
     detail?: string;
 }
 
+export interface TokenUsage {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+}
+
 export interface PipelineMetadata {
     steps: PipelineStep[];
     total_ms: number;
+    usage?: TokenUsage;
 }
 
 export interface QAResponse {

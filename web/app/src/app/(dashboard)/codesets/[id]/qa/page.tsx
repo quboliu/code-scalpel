@@ -17,14 +17,17 @@ import {
     Loader2,
     MessageSquare,
     Pin,
+    RefreshCw,
     Search,
     Send,
     Sparkles,
+    WifiOff,
+    AlertTriangle,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api } from '@/lib/api'
-import type { QAResponse, QASource, PipelineMetadata } from '@/lib/api'
+import type { QAResponse, QASource, PipelineMetadata, TokenUsage } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -53,6 +56,8 @@ interface ChatMessage {
     columns?: string[]
     rows?: unknown[][]
     totalRows?: number
+    // Token usage
+    usage?: TokenUsage
     // Enhanced execution chain info
     chain?: {
         steps: ChainStep[]
@@ -231,11 +236,35 @@ function QueryResultsTable({ columns, rows, totalRows, locale }: {
     )
 }
 
-function ChatMessageBubble({ msg, projectId, locale, onPinToAgent }: {
+function classifyError(error: string, zh: boolean): { icon: typeof AlertTriangle; label: string; suggestion: string } {
+    const lower = error.toLowerCase()
+    if (lower.includes('network') || lower.includes('fetch') || lower.includes('failed to fetch') || lower.includes('eof') || lower.includes('connection')) {
+        return {
+            icon: WifiOff,
+            label: zh ? '网络错误' : 'Network Error',
+            suggestion: zh ? '请检查网络连接后重试' : 'Please check your network connection and retry',
+        }
+    }
+    if (lower.includes('timeout') || lower.includes('deadline') || lower.includes('context canceled')) {
+        return {
+            icon: Loader2,
+            label: zh ? '请求超时' : 'Request Timeout',
+            suggestion: zh ? '请求处理时间过长，请稍后重试' : 'The request took too long, please try again later',
+        }
+    }
+    return {
+        icon: AlertTriangle,
+        label: zh ? '请求失败' : 'Request Failed',
+        suggestion: zh ? '请稍后重试，如问题持续请联系管理员' : 'Please try again later. Contact admin if the issue persists',
+    }
+}
+
+function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onRetry }: {
     msg: ChatMessage
     projectId: string
     locale: string
     onPinToAgent: (msg: ChatMessage) => void
+    onRetry?: (question: string) => void
 }) {
     const zh = locale === 'zh'
 
@@ -291,9 +320,36 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent }: {
                     </CollapsibleSection>
                 )}
 
-                {msg.error && (
-                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                        {msg.error}
+                {msg.error && (() => {
+                    const errInfo = classifyError(msg.error, zh)
+                    const ErrIcon = errInfo.icon
+                    return (
+                        <div className="rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2.5">
+                            <div className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400">
+                                <ErrIcon className="h-4 w-4 shrink-0" />
+                                {errInfo.label}
+                            </div>
+                            <p className="mt-1 text-xs text-amber-600 dark:text-amber-500">{errInfo.suggestion}</p>
+                            {onRetry && msg.question && (
+                                <button
+                                    type="button"
+                                    onClick={() => onRetry(msg.question!)}
+                                    className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-amber-950/50 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/50 transition-colors"
+                                >
+                                    <RefreshCw className="h-3 w-3" />
+                                    {zh ? '重试' : 'Retry'}
+                                </button>
+                            )}
+                        </div>
+                    )
+                })()}
+
+                {msg.usage && (
+                    <div className="flex items-center gap-3 text-[10px] text-muted-foreground px-1">
+                        <span>Tokens: {msg.usage.total_tokens.toLocaleString()}</span>
+                        <span className="text-muted-foreground/50">
+                            (prompt {msg.usage.prompt_tokens.toLocaleString()} + completion {msg.usage.completion_tokens.toLocaleString()})
+                        </span>
                     </div>
                 )}
 
@@ -416,6 +472,7 @@ export default function QAPage() {
             id: `assistant-${Date.now()}`,
             role: 'assistant',
             content: '',
+            question: text,
             loading: true,
         }
 
@@ -444,6 +501,7 @@ export default function QAPage() {
                         columns: result.columns || undefined,
                         rows: result.rows || undefined,
                         totalRows: result.total_rows || undefined,
+                        usage: result.pipeline?.usage || undefined,
                         loading: false,
                         chain: { steps, duration: result.pipeline?.total_ms ?? duration },
                     }
@@ -452,7 +510,7 @@ export default function QAPage() {
         } catch (err: any) {
             setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id
-                    ? { ...m, content: '', error: err?.message || (zh ? '问答请求失败' : 'Request failed'), loading: false }
+                    ? { ...m, content: '', question: text, error: err?.message || (zh ? '问答请求失败' : 'Request failed'), loading: false }
                     : m
             ))
         } finally {
@@ -560,6 +618,7 @@ export default function QAPage() {
                                         projectId={projectId}
                                         locale={locale}
                                         onPinToAgent={handlePinToAgent}
+                                        onRetry={(q) => handleAsk(q)}
                                     />
                                 ))}
                                 <div ref={messagesEndRef} />

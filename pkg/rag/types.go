@@ -74,6 +74,14 @@ type RetrievalSource struct {
 type PipelineMetadata struct {
 	Steps   []PipelineStep `json:"steps"`
 	TotalMs int64          `json:"total_ms"`
+	Usage   *TokenUsage    `json:"usage,omitempty"`
+}
+
+// TokenUsage tracks token consumption for a pipeline run.
+type TokenUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
 }
 
 // PipelineStep records metrics for a single pipeline step.

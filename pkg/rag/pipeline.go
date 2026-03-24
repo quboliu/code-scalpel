@@ -156,6 +156,16 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 		})
 	}
 
+	// Build token usage from completion result
+	var usage *TokenUsage
+	if completion.Usage.TotalTokens > 0 {
+		usage = &TokenUsage{
+			PromptTokens:     completion.Usage.PromptTokens,
+			CompletionTokens: completion.Usage.CompletionTokens,
+			TotalTokens:      completion.Usage.TotalTokens,
+		}
+	}
+
 	return &AnswerResult{
 		Answer:  answer,
 		Cypher:  cypher,
@@ -163,6 +173,7 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 		Pipeline: PipelineMetadata{
 			Steps:   pipelineSteps,
 			TotalMs: time.Since(pipelineStart).Milliseconds(),
+			Usage:   usage,
 		},
 	}, nil
 }
