@@ -51,6 +51,7 @@ function extractFramework(themeConfig: unknown): string {
     return ''
 }
 
+
 export default function TemplateDetailPage() {
     const { t, locale } = useI18n()
     const params = useParams()
@@ -66,6 +67,7 @@ export default function TemplateDetailPage() {
     const [docParams, setDocParams] = useState<Record<string, string>>({})
     const [editableFramework, setEditableFramework] = useState('')
     const [frameworkEditMode, setFrameworkEditMode] = useState(false)
+
 
     const projectsQuery = useQuery({
         queryKey: ['projects'],
@@ -471,6 +473,7 @@ export default function TemplateDetailPage() {
                     </div>
                 </div>
             )}
+
 
             {/* ── Checkpoints ── */}
             <div className="rounded-xl border border-border/70 bg-card overflow-hidden">

@@ -166,6 +166,7 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 		}
 	}
 
+
 	return &AnswerResult{
 		Answer:  answer,
 		Cypher:  cypher,

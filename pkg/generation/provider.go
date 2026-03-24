@@ -55,3 +55,72 @@ type executionSelection struct {
 	Engine        string
 	Deterministic bool
 }
+
+// --- Function Calling types (OpenAI-compatible) ---
+
+// ChatMessage supports all OpenAI message roles including tool calls and tool results.
+type ChatMessage struct {
+	Role       string     `json:"role"`                  // system, user, assistant, tool
+	Content    *string    `json:"content,omitempty"`      // nullable for tool_calls-only assistant messages
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`   // assistant's tool invocations
+	ToolCallID string     `json:"tool_call_id,omitempty"` // for role=tool responses
+	Name       string     `json:"name,omitempty"`         // tool name for role=tool
+}
+
+// TextContent is a helper to create a ChatMessage content string pointer.
+func TextContent(s string) *string { return &s }
+
+// ToolCall represents a single tool invocation from the LLM.
+type ToolCall struct {
+	ID       string       `json:"id"`
+	Type     string       `json:"type"` // "function"
+	Function FunctionCall `json:"function"`
+}
+
+// FunctionCall is the function name and JSON arguments string.
+type FunctionCall struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"` // JSON string
+}
+
+// ToolDefinition describes a tool available to the LLM via function calling.
+type ToolDefinition struct {
+	Type     string         `json:"type"` // "function"
+	Function FunctionSchema `json:"function"`
+}
+
+// FunctionSchema is the JSON Schema description of a function.
+type FunctionSchema struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  map[string]any `json:"parameters"`
+}
+
+// ChatCompletionRequest is a request that supports function calling.
+type ChatCompletionRequest struct {
+	Model       string
+	Messages    []ChatMessage
+	Tools       []ToolDefinition
+	ToolChoice  any // "auto", "none", or specific tool
+	MaxTokens   int
+	Temperature float64
+}
+
+// ChatCompletionResult is the result of a function-calling-capable completion.
+type ChatCompletionResult struct {
+	Message      ChatMessage
+	FinishReason string // "stop" or "tool_calls"
+	Usage        TokenUsage
+}
+
+// ChatStreamCallback is called during streaming function-calling completion.
+// On text tokens: content is non-empty, toolCalls is nil, done is false.
+// On final: content may be empty, toolCalls contains accumulated calls (if any), done is true.
+type ChatStreamCallback func(content string, toolCalls []ToolCall, done bool)
+
+// FunctionCallingProvider extends CompletionProvider with tool/function calling support.
+type FunctionCallingProvider interface {
+	CompletionProvider
+	CompleteChat(ctx context.Context, req ChatCompletionRequest) (*ChatCompletionResult, error)
+	CompleteChatStream(ctx context.Context, req ChatCompletionRequest, cb ChatStreamCallback) (*ChatCompletionResult, error)
+}

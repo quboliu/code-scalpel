@@ -205,6 +205,7 @@ func seedDocTemplates(db *gorm.DB) int {
 	return created
 }
 
+
 func seedFromFS(db *gorm.DB, fsys embed.FS, dir, engine, ext string) int {
 	entries, err := fsys.ReadDir(dir)
 	if err != nil {
