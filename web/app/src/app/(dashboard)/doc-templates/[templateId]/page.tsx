@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, FolderPlus, RotateCcw, Save, FileText, BookOpen, LayoutTemplate } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, FolderPlus, RotateCcw, Save, FileText, BookOpen, LayoutTemplate, Pencil, Eye } from 'lucide-react'
 import { toast } from 'sonner'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -64,6 +64,8 @@ export default function TemplateDetailPage() {
     const [showSaveDialog, setShowSaveDialog] = useState(false)
     const [targetCodeset, setTargetCodeset] = useState('')
     const [docParams, setDocParams] = useState<Record<string, string>>({})
+    const [editableFramework, setEditableFramework] = useState('')
+    const [frameworkEditMode, setFrameworkEditMode] = useState(false)
 
     const projectsQuery = useQuery({
         queryKey: ['projects'],
@@ -103,10 +105,14 @@ export default function TemplateDetailPage() {
         return extractFramework(latest?.theme_config)
     }, [versionsQuery.data])
 
+    useEffect(() => {
+        if (framework && !editableFramework) setEditableFramework(framework)
+    }, [framework]) // eslint-disable-line react-hooks/exhaustive-deps
+
     const engineKey = templateQuery.data?.engine || 'markdown'
     const isMermaid = engineKey === 'mermaid'
     const isMarkdown = engineKey === 'markdown'
-    const hasFramework = isMarkdown && !!framework
+    const hasFramework = isMarkdown && !!(framework || editableFramework)
     const meta = DOC_ENGINE_META[engineKey] || DOC_ENGINE_META.markdown
     const paramPreamble = useMemo(
         () => isMermaid ? serializeParams(engineKey as GraphEngine, paramValues) : '',
@@ -131,7 +137,7 @@ export default function TemplateDetailPage() {
                 template_body: renderedSource,
                 theme_config: isMermaid
                     ? { params: paramValues }
-                    : (framework ? { framework, doc_params: docParams } : {}),
+                    : (editableFramework ? { framework: editableFramework, doc_params: docParams } : {}),
                 validation_rules: {},
                 is_default: true,
             }),
@@ -152,8 +158,12 @@ export default function TemplateDetailPage() {
         setUserSource(version.template_body)
         setParamValues({})
         const tc = version.theme_config as Record<string, unknown> | null
-        if (tc && typeof tc.doc_params === 'object' && tc.doc_params) {
-            setDocParams(tc.doc_params as Record<string, string>)
+        if (tc) {
+            if (typeof tc.doc_params === 'object' && tc.doc_params) {
+                setDocParams(tc.doc_params as Record<string, string>)
+            }
+            const fw = extractFramework(tc)
+            if (fw) setEditableFramework(fw)
         }
     }, [])
 
@@ -247,22 +257,46 @@ export default function TemplateDetailPage() {
             {/* ── Main Content ── */}
             {hasFramework ? (
                 /* Document template with example: left=framework, right=example */
-                <div className="grid gap-4 lg:grid-cols-2" style={{ minHeight: 500 }}>
+                <div className="grid gap-4 lg:grid-cols-2" style={{ height: 'calc(100vh - 200px)' }}>
                     {/* Left: Template Framework (from theme_config.framework) */}
                     <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
-                        <div className="flex items-center gap-2 border-b border-border/40 bg-muted/30 px-4 py-2.5">
-                            <LayoutTemplate className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                                {locale === 'zh' ? '模板框架' : 'Template Framework'}
-                            </span>
-                        </div>
-                        <div className="flex-1 overflow-auto p-5">
-                            <div className={markdownClasses}>
-                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                    {framework}
-                                </ReactMarkdown>
+                        <div className="flex items-center justify-between border-b border-border/40 bg-muted/30 px-4 py-2.5">
+                            <div className="flex items-center gap-2">
+                                <LayoutTemplate className="h-3.5 w-3.5 text-muted-foreground" />
+                                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                                    {locale === 'zh' ? '模板框架' : 'Template Framework'}
+                                </span>
                             </div>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 gap-1 text-xs text-muted-foreground hover:text-foreground"
+                                onClick={() => setFrameworkEditMode(!frameworkEditMode)}
+                            >
+                                {frameworkEditMode ? (
+                                    <><Eye className="h-3 w-3" />{locale === 'zh' ? '预览' : 'Preview'}</>
+                                ) : (
+                                    <><Pencil className="h-3 w-3" />{locale === 'zh' ? '编辑' : 'Edit'}</>
+                                )}
+                            </Button>
                         </div>
+                        {frameworkEditMode ? (
+                            <textarea
+                                className="flex-1 resize-none bg-[#1e1e2e] p-4 font-mono text-[13px] leading-6 text-[#cdd6f4] outline-none placeholder:text-[#6c7086] overflow-auto"
+                                value={editableFramework}
+                                onChange={(e) => setEditableFramework(e.target.value)}
+                                placeholder={locale === 'zh' ? '输入模板框架 Markdown...' : 'Enter template framework Markdown...'}
+                                spellCheck={false}
+                            />
+                        ) : (
+                            <div className="flex-1 overflow-auto p-5">
+                                <div className={markdownClasses}>
+                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                        {editableFramework}
+                                    </ReactMarkdown>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Right: Example Article (from template_body) */}
