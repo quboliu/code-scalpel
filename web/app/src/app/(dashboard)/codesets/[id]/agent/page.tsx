@@ -408,22 +408,31 @@ export default function AgentPage() {
                     {STRATEGIES.map((s) => {
                         const Icon = s.icon
                         return (
-                            <button
-                                key={s.id}
-                                onClick={() => router.push(`/codesets/${projectId}/agent/run/${s.id}`)}
-                                disabled={isLoading || isActive}
-                                className={cn(
-                                    'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
-                                    'disabled:opacity-50 disabled:cursor-not-allowed',
-                                    s.gradient
-                                )}
-                            >
-                                <div className={cn('mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm', s.iconColor)}>
-                                    <Icon className="h-4 w-4" />
-                                </div>
-                                <p className="text-sm font-medium text-foreground">{t(s.titleKey)}</p>
-                                <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{t(s.descKey)}</p>
-                            </button>
+                            <div key={s.id} className="group relative">
+                                <button
+                                    onClick={() => analyzeMutation.mutate(s.id)}
+                                    disabled={isLoading || isActive}
+                                    className={cn(
+                                        'group relative w-full rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
+                                        'disabled:opacity-50 disabled:cursor-not-allowed',
+                                        s.gradient
+                                    )}
+                                >
+                                    <div className={cn('mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm', s.iconColor)}>
+                                        <Icon className="h-4 w-4" />
+                                    </div>
+                                    <p className="text-sm font-medium text-foreground">{t(s.titleKey)}</p>
+                                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{t(s.descKey)}</p>
+                                </button>
+                                {/* Config shortcut */}
+                                <button
+                                    onClick={(e) => { e.stopPropagation(); router.push(`/codesets/${projectId}/agent/run/${s.id}`) }}
+                                    className="absolute top-2 right-2 p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-white/80 transition-all text-muted-foreground hover:text-foreground"
+                                    title={locale === 'zh' ? '自定义运行' : 'Customize & Run'}
+                                >
+                                    <Wrench className="h-3.5 w-3.5" />
+                                </button>
+                            </div>
                         )
                     })}
                 </div>
