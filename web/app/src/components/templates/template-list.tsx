@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { LayoutTemplate, Loader2, Search, Sparkles } from 'lucide-react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { api, type Template } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -285,9 +287,11 @@ function TemplateCard({ template, locale, basePath, onNavigate }: {
                     </div>
                 ) : isMarkdown && previewBody ? (
                     <div className="relative h-[140px] overflow-hidden border-b border-border/30 bg-white">
-                        <pre className="pointer-events-none p-3 text-[9px] leading-[1.6] text-slate-600 font-mono overflow-hidden h-full whitespace-pre-wrap break-words m-0">
-                            {previewBody.slice(0, 600)}
-                        </pre>
+                        <div className="pointer-events-none p-3 overflow-hidden h-full prose prose-sm max-w-none [&_h1]:text-[11px] [&_h1]:font-bold [&_h1]:mb-1 [&_h1]:mt-1.5 [&_h2]:text-[10px] [&_h2]:font-semibold [&_h2]:mb-0.5 [&_h2]:mt-1 [&_h3]:text-[9px] [&_h3]:font-semibold [&_h3]:mb-0.5 [&_p]:text-[8px] [&_p]:leading-[1.5] [&_p]:text-slate-600 [&_p]:mb-0.5 [&_ul]:text-[8px] [&_ul]:leading-[1.5] [&_ul]:mb-0.5 [&_ul]:pl-3 [&_ol]:text-[8px] [&_ol]:leading-[1.5] [&_ol]:mb-0.5 [&_ol]:pl-3 [&_li]:mb-0 [&_strong]:font-semibold [&_code]:text-[7px] [&_code]:bg-slate-100 [&_code]:px-0.5 [&_code]:rounded [&_pre]:text-[7px] [&_pre]:bg-slate-50 [&_pre]:p-1 [&_pre]:rounded [&_pre]:mb-1 [&_table]:text-[7px] [&_th]:px-1 [&_th]:py-0.5 [&_td]:px-1 [&_td]:py-0.5 [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_blockquote]:text-[8px] [&_blockquote]:text-slate-400">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                {previewBody.slice(0, 800)}
+                            </ReactMarkdown>
+                        </div>
                         <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent" />
                         <div className="absolute top-2 right-2 z-20">
                             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm ${meta.color}`}>
