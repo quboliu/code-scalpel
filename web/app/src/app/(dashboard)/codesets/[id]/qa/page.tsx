@@ -22,6 +22,7 @@ import {
     Send,
     Sparkles,
     WifiOff,
+    Wrench,
     AlertTriangle,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -259,11 +260,12 @@ function classifyError(error: string, zh: boolean): { icon: typeof AlertTriangle
     }
 }
 
-function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onRetry }: {
+function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck, onRetry }: {
     msg: ChatMessage
     projectId: string
     locale: string
     onPinToAgent: (msg: ChatMessage) => void
+    onSaveAsDeck: (msg: ChatMessage) => void
     onRetry?: (question: string) => void
 }) {
     const zh = locale === 'zh'
@@ -353,9 +355,18 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onRetry }: {
                     </div>
                 )}
 
-                {/* Pin to Agent卡组 button */}
+                {/* Pin to Agent + Save as Deck */}
                 {!msg.loading && msg.content && (
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={() => onSaveAsDeck(msg)}
+                            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                            title={zh ? '保存为 Agent 卡组' : 'Save as Agent Deck'}
+                        >
+                            <Wrench className="h-3 w-3" />
+                            {zh ? '保存为卡组' : 'Save as Deck'}
+                        </button>
                         <button
                             type="button"
                             onClick={() => onPinToAgent(msg)}
@@ -550,6 +561,36 @@ export default function QAPage() {
         )
     }
 
+    const handleSaveAsDeck = (msg: ChatMessage) => {
+        const msgIndex = messages.findIndex(m => m.id === msg.id)
+        const userMsg = msgIndex > 0 ? messages[msgIndex - 1] : null
+        const questionText = userMsg?.role === 'user' ? userMsg.content : msg.question || ''
+
+        if (!questionText.trim()) {
+            toast.error(zh ? '没有找到问题内容' : 'No question found')
+            return
+        }
+
+        const deckName = questionText.length > 40 ? questionText.slice(0, 40) + '...' : questionText
+        api.agent.saveQAAsDeck({
+            name: deckName,
+            question: questionText,
+            description: (msg.content || '').slice(0, 200),
+        }).then(() => {
+            toast.success(
+                zh ? '已保存为 Agent 卡组' : 'Saved as Agent Deck',
+                {
+                    action: {
+                        label: zh ? '管理' : 'Manage',
+                        onClick: () => window.location.href = `/codesets/${projectId}/agent/decks`,
+                    },
+                }
+            )
+        }).catch((err) => {
+            toast.error(err instanceof Error ? err.message : 'Failed')
+        })
+    }
+
     const exampleQuestions = zh ? EXAMPLE_QUESTIONS_ZH : EXAMPLE_QUESTIONS_EN
 
     return (
@@ -618,6 +659,7 @@ export default function QAPage() {
                                         projectId={projectId}
                                         locale={locale}
                                         onPinToAgent={handlePinToAgent}
+                                        onSaveAsDeck={handleSaveAsDeck}
                                         onRetry={(q) => handleAsk(q)}
                                     />
                                 ))}

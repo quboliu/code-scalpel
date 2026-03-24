@@ -1,7 +1,11 @@
 package agent
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -157,6 +161,105 @@ func (s *SessionStore) ListCardDecks() ([]models.CardDeck, error) {
 		Order("category ASC, slug ASC").
 		Find(&decks).Error
 	return decks, err
+}
+
+// --- Card Deck CRUD ---
+
+// CreateCardDeck inserts a new card deck.
+func (s *SessionStore) CreateCardDeck(deck *models.CardDeck) error {
+	if deck.Slug == "" {
+		deck.Slug = generateSlug(deck.Name)
+	}
+	return s.db.Create(deck).Error
+}
+
+// GetCardDeckByID loads a card deck by ID.
+func (s *SessionStore) GetCardDeckByID(id uuid.UUID) (*models.CardDeck, error) {
+	var deck models.CardDeck
+	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &deck, nil
+}
+
+// UpdateCardDeck updates a card deck by ID. Rejects system-visibility decks.
+func (s *SessionStore) UpdateCardDeck(id uuid.UUID, updates map[string]any) error {
+	var deck models.CardDeck
+	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
+		return err
+	}
+	if deck.Visibility == models.CardDeckVisibilitySystem {
+		return fmt.Errorf("cannot edit system card deck; copy it first")
+	}
+	return s.db.Model(&deck).Updates(updates).Error
+}
+
+// DeleteCardDeck archives a card deck. Rejects system-visibility decks.
+func (s *SessionStore) DeleteCardDeck(id uuid.UUID) error {
+	var deck models.CardDeck
+	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
+		return err
+	}
+	if deck.Visibility == models.CardDeckVisibilitySystem {
+		return fmt.Errorf("cannot delete system card deck")
+	}
+	return s.db.Model(&deck).Update("status", models.CardDeckStatusArchived).Error
+}
+
+// CopyCardDeck creates a deep copy of a card deck with custom category and private visibility.
+func (s *SessionStore) CopyCardDeck(id uuid.UUID, newName string, newSlug string, ownerID uuid.UUID) (*models.CardDeck, error) {
+	var source models.CardDeck
+	if err := s.db.First(&source, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	if newSlug == "" {
+		newSlug = generateSlug(newName)
+	}
+	copy := models.CardDeck{
+		Slug:            newSlug,
+		Name:            newName,
+		Description:     source.Description,
+		Category:        models.CardDeckCategoryCustom,
+		ExecutionMode:   source.ExecutionMode,
+		AllowedTools:    source.AllowedTools,
+		Steps:           source.Steps,
+		SynthesisPrompt: source.SynthesisPrompt,
+		OutputFormat:    source.OutputFormat,
+		TemplateID:      source.TemplateID,
+		TemplateVersionID: source.TemplateVersionID,
+		ModelProvider:   source.ModelProvider,
+		ModelName:       source.ModelName,
+		Visibility:      models.CardDeckVisibilityPrivate,
+		OwnerID:         &ownerID,
+		Status:          models.CardDeckStatusActive,
+		Icon:            source.Icon,
+		Color:           source.Color,
+	}
+	if err := s.db.Create(&copy).Error; err != nil {
+		return nil, err
+	}
+	return &copy, nil
+}
+
+// generateSlug creates a URL-friendly slug from a name with a random suffix.
+func generateSlug(name string) string {
+	slug := strings.ToLower(strings.TrimSpace(name))
+	slug = strings.ReplaceAll(slug, " ", "-")
+	// Keep only ASCII alphanumeric and hyphens
+	var b strings.Builder
+	for _, r := range slug {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	slug = strings.Trim(b.String(), "-")
+	if slug == "" {
+		slug = "deck"
+	}
+	// Append random suffix for uniqueness
+	suffix := make([]byte, 3)
+	_, _ = rand.Read(suffix)
+	return slug + "-" + hex.EncodeToString(suffix)
 }
 
 // marshalJSON is a helper to convert a value to a JSON string.

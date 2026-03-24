@@ -31,6 +31,7 @@ import {
     Users,
     Wrench,
 } from 'lucide-react'
+import Link from 'next/link'
 import { api, AgentSession, AgentStep, CardDeck } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -173,6 +174,8 @@ export default function AgentPage() {
     const [genGoal, setGenGoal] = useState('')
     const [genLanguage, setGenLanguage] = useState<'zh' | 'en'>('zh')
     const [activeGenDeck, setActiveGenDeck] = useState<string | null>(null)
+    const [showSaveAsDeck, setShowSaveAsDeck] = useState(false)
+    const [saveAsDeckName, setSaveAsDeckName] = useState('')
     const [liveSteps, setLiveSteps] = useState<LiveStep[]>([])
     const [liveResult, setLiveResult] = useState<string | null>(null)
     const [liveStatus, setLiveStatus] = useState<string | null>(null)
@@ -212,6 +215,7 @@ export default function AgentPage() {
     })
     const cardDecks = cardDecksData?.card_decks || []
     const generationDecks = cardDecks.filter(d => d.category === 'generation')
+    const customDecks = cardDecks.filter(d => d.category === 'custom')
 
     // Latest successful job for this project (for generation cards)
     const { data: jobsData } = useQuery({
@@ -324,6 +328,19 @@ export default function AgentPage() {
         },
     })
 
+    // Save session as deck mutation
+    const saveAsDeckMutation = useMutation({
+        mutationFn: (data: { name: string }) =>
+            api.agent.saveSessionAsDeck(sessionId!, data),
+        onSuccess: () => {
+            setShowSaveAsDeck(false)
+            setSaveAsDeckName('')
+            queryClient.invalidateQueries({ queryKey: ['card-decks'] })
+            toast.success(t('agent.deckSaved'))
+        },
+        onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
+    })
+
     // Cancel mutation
     const cancelMutation = useMutation({
         mutationFn: () => api.agent.cancel(sessionId!),
@@ -368,12 +385,20 @@ export default function AgentPage() {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div>
-                <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-                    <Bot className="h-5 w-5" />
-                    {t('agent.title')}
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t('agent.subtitle')}</p>
+            <div className="flex items-center justify-between">
+                <div>
+                    <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                        <Bot className="h-5 w-5" />
+                        {t('agent.title')}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">{t('agent.subtitle')}</p>
+                </div>
+                <Link href={`/codesets/${projectId}/agent/decks`}>
+                    <Button variant="outline" size="sm" className="gap-2">
+                        <Layers className="h-4 w-4" />
+                        {t('agent.manageDecks')}
+                    </Button>
+                </Link>
             </div>
 
             {/* Strategy cards */}
@@ -430,6 +455,36 @@ export default function AgentPage() {
                     })}
                 </div>
             </div>
+
+            {/* Custom Card Decks */}
+            {customDecks.length > 0 && (
+                <div>
+                    <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.myDecks')}</h3>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {customDecks.map((deck) => (
+                            <button
+                                key={deck.slug}
+                                onClick={() => runCardMutation.mutate({ card_deck: deck.slug, goal: deck.synthesis_prompt || deck.description })}
+                                disabled={isLoading || isActive}
+                                className={cn(
+                                    'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
+                                    'disabled:opacity-50 disabled:cursor-not-allowed',
+                                    'from-purple-500/10 to-violet-500/10'
+                                )}
+                            >
+                                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm text-purple-600">
+                                    <Sparkles className="h-4 w-4" />
+                                </div>
+                                <p className="text-sm font-medium text-foreground">{deck.name}</p>
+                                <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">{deck.description}</p>
+                                <Badge variant="secondary" className="mt-2 text-[10px]">
+                                    {deck.execution_mode === 'freeform' ? 'Freeform' : 'Strategy'}
+                                </Badge>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Generation card decks */}
             {generationDecks.length > 0 && (
@@ -646,18 +701,42 @@ export default function AgentPage() {
                         </div>
                     )}
 
-                    {/* Artifact link (for generation card sessions) */}
-                    {displayStatus === 'success' && session?.artifact_id && (
-                        <div className="flex items-center gap-2">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="gap-2"
-                                onClick={() => router.push(`/codesets/${projectId}/studio/artifacts/${session.artifact_id}`)}
-                            >
-                                <Sparkles className="h-4 w-4" />
-                                {t('agent.viewArtifact')}
-                            </Button>
+                    {/* Artifact link + Save as Deck */}
+                    {displayStatus === 'success' && (
+                        <div className="flex items-center gap-2 flex-wrap">
+                            {session?.artifact_id && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="gap-2"
+                                    onClick={() => router.push(`/codesets/${projectId}/studio/artifacts/${session.artifact_id}`)}
+                                >
+                                    <Sparkles className="h-4 w-4" />
+                                    {t('agent.viewArtifact')}
+                                </Button>
+                            )}
+                            {!showSaveAsDeck ? (
+                                <Button variant="outline" size="sm" className="gap-2" onClick={() => setShowSaveAsDeck(true)}>
+                                    <Layers className="h-4 w-4" />
+                                    {t('agent.saveAsDeck')}
+                                </Button>
+                            ) : (
+                                <div className="flex items-center gap-2 w-full">
+                                    <input
+                                        value={saveAsDeckName}
+                                        onChange={e => setSaveAsDeckName(e.target.value)}
+                                        placeholder={t('agent.deckName')}
+                                        className="flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+                                    />
+                                    <Button size="sm" disabled={!saveAsDeckName.trim()} isLoading={saveAsDeckMutation.isPending}
+                                        onClick={() => saveAsDeckMutation.mutate({ name: saveAsDeckName.trim() })}>
+                                        {t('common.save')}
+                                    </Button>
+                                    <Button variant="ghost" size="sm" onClick={() => { setShowSaveAsDeck(false); setSaveAsDeckName('') }}>
+                                        {t('common.cancel')}
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     )}
 

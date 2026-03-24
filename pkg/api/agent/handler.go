@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
@@ -41,10 +42,26 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	// Project-scoped session list
 	projects.GET("/sessions", h.ListSessions)
 
-	// Card decks and strategies
+	// Card deck CRUD
+	decks := rg.Group("/agent/card-decks", authMiddleware)
+	decks.GET("", h.ListCardDecks)
+	decks.GET("/:slug", h.GetCardDeck)
+	decks.POST("", h.CreateCardDeckHandler)
+	decks.PUT("/:id", h.UpdateCardDeckHandler)
+	decks.DELETE("/:id", h.DeleteCardDeckHandler)
+	decks.POST("/:id/copy", h.CopyCardDeckHandler)
+
+	// Tools listing
+	rg.GET("/agent/tools", authMiddleware, h.ListToolsHandler)
+
+	// Save session as deck
+	sessions.POST("/:session_id/save-as-deck", h.SaveSessionAsDeck)
+
+	// Save QA as deck
+	rg.POST("/agent/card-decks/from-qa", authMiddleware, h.SaveQAAsDeck)
+
+	// Legacy
 	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
-	rg.GET("/agent/card-decks", authMiddleware, h.ListCardDecks)
-	rg.GET("/agent/card-decks/:slug", authMiddleware, h.GetCardDeck)
 }
 
 type analyzeRequest struct {
@@ -324,6 +341,238 @@ func (h *Handler) ListStrategies(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"strategies": agent.ListStrategies(),
 	})
+}
+
+// --- Card Deck CRUD Handlers ---
+
+type createCardDeckRequest struct {
+	Name            string                   `json:"name" binding:"required"`
+	Slug            string                   `json:"slug"`
+	Description     string                   `json:"description"`
+	Category        string                   `json:"category"`
+	ExecutionMode   string                   `json:"execution_mode"`
+	AllowedTools    []string                 `json:"allowed_tools"`
+	Steps           []map[string]interface{} `json:"steps"`
+	SynthesisPrompt string                   `json:"synthesis_prompt"`
+	OutputFormat    string                   `json:"output_format"`
+	Icon            string                   `json:"icon"`
+	Color           string                   `json:"color"`
+}
+
+func (h *Handler) CreateCardDeckHandler(c *gin.Context) {
+	var req createCardDeckRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, _ := middleware.GetUserID(c)
+
+	category := req.Category
+	if category == "" {
+		category = "custom"
+	}
+	executionMode := req.ExecutionMode
+	if executionMode == "" {
+		executionMode = "strategy"
+	}
+	outputFormat := req.OutputFormat
+	if outputFormat == "" {
+		outputFormat = "markdown_report"
+	}
+
+	stepsJSON, _ := json.Marshal(req.Steps)
+	toolsJSON, _ := json.Marshal(req.AllowedTools)
+
+	deck := &models.CardDeck{
+		Name:            req.Name,
+		Slug:            req.Slug,
+		Description:     req.Description,
+		Category:        category,
+		ExecutionMode:   executionMode,
+		AllowedTools:    string(toolsJSON),
+		Steps:           string(stepsJSON),
+		SynthesisPrompt: req.SynthesisPrompt,
+		OutputFormat:    outputFormat,
+		Visibility:      "private",
+		OwnerID:         &userID,
+		Status:          "active",
+		Icon:            req.Icon,
+		Color:           req.Color,
+	}
+
+	if err := h.engine.CreateCardDeck(deck); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, deck)
+}
+
+func (h *Handler) UpdateCardDeckHandler(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid deck id"})
+		return
+	}
+
+	var body map[string]any
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Convert steps and allowed_tools arrays to JSON strings for DB storage
+	updates := make(map[string]any)
+	for key, val := range body {
+		switch key {
+		case "steps", "allowed_tools":
+			jsonBytes, _ := json.Marshal(val)
+			updates[key] = string(jsonBytes)
+		case "name", "description", "execution_mode", "synthesis_prompt", "output_format", "icon", "color", "status":
+			updates[key] = val
+		}
+	}
+
+	if err := h.engine.UpdateCardDeck(id, updates); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	deck, _ := h.engine.GetCardDeckByID(id)
+	c.JSON(http.StatusOK, deck)
+}
+
+func (h *Handler) DeleteCardDeckHandler(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid deck id"})
+		return
+	}
+
+	if err := h.engine.DeleteCardDeck(id); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "archived"})
+}
+
+type copyCardDeckRequest struct {
+	Name string `json:"name" binding:"required"`
+	Slug string `json:"slug"`
+}
+
+func (h *Handler) CopyCardDeckHandler(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid deck id"})
+		return
+	}
+
+	var req copyCardDeckRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, _ := middleware.GetUserID(c)
+	deck, err := h.engine.CopyCardDeck(id, req.Name, req.Slug, userID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, deck)
+}
+
+func (h *Handler) ListToolsHandler(c *gin.Context) {
+	tools := h.engine.ListTools()
+	c.JSON(http.StatusOK, gin.H{"tools": tools})
+}
+
+type saveSessionAsDeckRequest struct {
+	Name        string `json:"name" binding:"required"`
+	Slug        string `json:"slug"`
+	Description string `json:"description"`
+	Icon        string `json:"icon"`
+	Color       string `json:"color"`
+}
+
+func (h *Handler) SaveSessionAsDeck(c *gin.Context) {
+	sessionID, err := uuid.Parse(c.Param("session_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid session id"})
+		return
+	}
+
+	var req saveSessionAsDeckRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, _ := middleware.GetUserID(c)
+	deck, err := h.engine.SessionToDeck(sessionID, req.Name, req.Slug, req.Description, userID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if req.Icon != "" {
+		deck.Icon = req.Icon
+	}
+	if req.Color != "" {
+		deck.Color = req.Color
+	}
+
+	c.JSON(http.StatusCreated, deck)
+}
+
+type saveQAAsDeckRequest struct {
+	Name         string   `json:"name" binding:"required"`
+	Slug         string   `json:"slug"`
+	Description  string   `json:"description"`
+	Question     string   `json:"question" binding:"required"`
+	AllowedTools []string `json:"allowed_tools"`
+	Icon         string   `json:"icon"`
+	Color        string   `json:"color"`
+}
+
+func (h *Handler) SaveQAAsDeck(c *gin.Context) {
+	var req saveQAAsDeckRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, _ := middleware.GetUserID(c)
+
+	allowedTools := req.AllowedTools
+	if len(allowedTools) == 0 {
+		allowedTools = []string{"*"}
+	}
+	toolsJSON, _ := json.Marshal(allowedTools)
+
+	deck := &models.CardDeck{
+		Name:            req.Name,
+		Slug:            req.Slug,
+		Description:     req.Description,
+		Category:        "custom",
+		ExecutionMode:   "freeform",
+		AllowedTools:    string(toolsJSON),
+		Steps:           "[]",
+		SynthesisPrompt: req.Question,
+		OutputFormat:    "markdown_report",
+		Visibility:      "private",
+		OwnerID:         &userID,
+		Status:          "active",
+		Icon:            req.Icon,
+		Color:           req.Color,
+	}
+
+	if err := h.engine.CreateCardDeck(deck); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, deck)
 }
 
 func writeSSE(c *gin.Context, event string, data any) {

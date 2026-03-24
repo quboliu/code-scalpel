@@ -18,6 +18,12 @@ type strategyStepJSON struct {
 
 // EnsureSystemCardDecks seeds the builtin analysis and generation card decks.
 func EnsureSystemCardDecks(db *gorm.DB) error {
+	// Archive old auto-generated gen-* decks (from previous one-template-per-deck logic)
+	db.Model(&models.CardDeck{}).
+		Where("slug LIKE ? AND visibility = ? AND slug NOT IN ?",
+			"gen-%", models.CardDeckVisibilitySystem, []string{"gen-document", "gen-diagram"}).
+		Update("status", models.CardDeckStatusArchived)
+
 	decks := builtinCardDecks()
 
 	for _, deck := range decks {
@@ -31,11 +37,6 @@ func EnsureSystemCardDecks(db *gorm.DB) error {
 			continue
 		}
 		slog.Info("Seeded card deck", "slug", deck.Slug, "category", deck.Category)
-	}
-
-	// Seed generation card decks from published templates
-	if err := seedGenerationDecksFromTemplates(db); err != nil {
-		slog.Warn("Failed to seed generation card decks from templates", "error", err)
 	}
 
 	return nil
@@ -196,66 +197,44 @@ mutex/channel 死锁分析、注入漏洞检测等动态安全问题。
 			Icon:         "Gauge",
 			Color:        "purple",
 		},
-	}
-}
-
-// seedGenerationDecksFromTemplates creates generation card decks for published document templates.
-func seedGenerationDecksFromTemplates(db *gorm.DB) error {
-	var templates []models.Template
-	if err := db.Where("status IN ? AND visibility = ? AND kind = ?", []string{"published", "active"}, "system", "document").
-		Find(&templates).Error; err != nil {
-		return err
-	}
-
-	for _, tmpl := range templates {
-		slug := "gen-" + tmpl.Slug
-		var existing models.CardDeck
-		if db.Where("slug = ?", slug).First(&existing).Error == nil {
-			continue
-		}
-
-		// Find default version
-		var defaultVersion models.TemplateVersion
-		if err := db.Where("template_id = ? AND is_default = ?", tmpl.ID, true).
-			First(&defaultVersion).Error; err != nil {
-			// Try first version
-			if err := db.Where("template_id = ?", tmpl.ID).
-				Order("version_no ASC").First(&defaultVersion).Error; err != nil {
-				continue
-			}
-		}
-
-		templateID := tmpl.ID
-		versionID := defaultVersion.ID
-
-		deck := models.CardDeck{
-			Slug:              slug,
-			Name:              tmpl.Name,
-			Description:       tmpl.Summary,
-			Category:          models.CardDeckCategoryGeneration,
-			ExecutionMode:     models.CardDeckModeStrategy,
-			AllowedTools:      mustJSON([]string{"load_graph_insights", "retrieve_evidence", "generate_with_template", "persist_artifact"}),
+		// --- Generation Workflow Decks ---
+		{
+			Slug:          "gen-document",
+			Name:          "文档生成工作流",
+			Description:   "从代码分析图谱生成文档：加载分析快照 → 检索源码证据 → 基于模板生成 → 保存产物。运行时选择模板和填写生成目标。",
+			Category:      models.CardDeckCategoryGeneration,
+			ExecutionMode: models.CardDeckModeStrategy,
+			AllowedTools:  mustJSON([]string{"load_graph_insights", "retrieve_evidence", "generate_with_template", "persist_artifact"}),
 			Steps: mustJSON([]strategyStepJSON{
 				{ToolName: "load_graph_insights", Description: "加载图分析快照", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}"}`},
 				{ToolName: "retrieve_evidence", Description: "检索源码证据", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}","max_files":4}`},
 				{ToolName: "generate_with_template", Description: "基于模板生成文档", ArgsTemplate: `{"project_id":"{{project_id}}","template_id":"{{template_id}}","template_version_id":"{{template_version_id}}","goal":"{{goal}}","output_language":"{{output_language}}","source_job_id":"{{source_job_id}}"}`},
 				{ToolName: "persist_artifact", Description: "保存生成产物", ArgsTemplate: `{"session_id":"{{session_id}}","project_id":"{{project_id}}"}`},
 			}),
-			OutputFormat:      models.CardDeckOutputArtifact,
-			TemplateID:        &templateID,
-			TemplateVersionID: &versionID,
-			Visibility:        models.CardDeckVisibilitySystem,
-			Status:            models.CardDeckStatusActive,
-			Icon:              "FileText",
-			Color:             "emerald",
-		}
-
-		if err := db.Create(&deck).Error; err != nil {
-			slog.Warn("Failed to seed generation card deck", "slug", slug, "error", err)
-			continue
-		}
-		slog.Info("Seeded generation card deck from template", "slug", slug, "template", tmpl.Name)
+			OutputFormat: models.CardDeckOutputArtifact,
+			Visibility:   models.CardDeckVisibilitySystem,
+			Status:       models.CardDeckStatusActive,
+			Icon:         "FileText",
+			Color:        "emerald",
+		},
+		{
+			Slug:          "gen-diagram",
+			Name:          "图表生成工作流",
+			Description:   "从代码结构生成架构图、流程图等可视化图表。运行时选择图表模板和填写生成目标。",
+			Category:      models.CardDeckCategoryGeneration,
+			ExecutionMode: models.CardDeckModeStrategy,
+			AllowedTools:  mustJSON([]string{"load_graph_insights", "retrieve_evidence", "generate_with_template", "persist_artifact"}),
+			Steps: mustJSON([]strategyStepJSON{
+				{ToolName: "load_graph_insights", Description: "加载图分析快照", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}"}`},
+				{ToolName: "retrieve_evidence", Description: "检索源码证据", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}","max_files":4}`},
+				{ToolName: "generate_with_template", Description: "基于图表模板生成图表", ArgsTemplate: `{"project_id":"{{project_id}}","template_id":"{{template_id}}","template_version_id":"{{template_version_id}}","goal":"{{goal}}","output_language":"{{output_language}}","source_job_id":"{{source_job_id}}"}`},
+				{ToolName: "persist_artifact", Description: "保存生成产物", ArgsTemplate: `{"session_id":"{{session_id}}","project_id":"{{project_id}}"}`},
+			}),
+			OutputFormat: models.CardDeckOutputArtifact,
+			Visibility:   models.CardDeckVisibilitySystem,
+			Status:       models.CardDeckStatusActive,
+			Icon:         "PieChart",
+			Color:        "violet",
+		},
 	}
-
-	return nil
 }

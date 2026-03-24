@@ -1415,6 +1415,27 @@ export const api = {
         getCardDeck: (slug: string) =>
             fetchApi<CardDeck>(`/agent/card-decks/${slug}`),
 
+        createCardDeck: (data: Partial<CardDeck> & { name: string }) =>
+            fetchApi<CardDeck>('/agent/card-decks', { method: 'POST', body: JSON.stringify(data) }),
+
+        updateCardDeck: (id: string, data: Record<string, unknown>) =>
+            fetchApi<CardDeck>(`/agent/card-decks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+
+        deleteCardDeck: (id: string) =>
+            fetchApi<{ status: string }>(`/agent/card-decks/${id}`, { method: 'DELETE' }),
+
+        copyCardDeck: (id: string, data: { name: string; slug?: string }) =>
+            fetchApi<CardDeck>(`/agent/card-decks/${id}/copy`, { method: 'POST', body: JSON.stringify(data) }),
+
+        listTools: () =>
+            fetchApi<{ tools: ToolInfo[] }>('/agent/tools'),
+
+        saveSessionAsDeck: (sessionId: string, data: { name: string; slug?: string; description?: string; icon?: string; color?: string }) =>
+            fetchApi<CardDeck>(`/agent/sessions/${sessionId}/save-as-deck`, { method: 'POST', body: JSON.stringify(data) }),
+
+        saveQAAsDeck: (data: { name: string; slug?: string; description?: string; question: string; allowed_tools?: string[]; icon?: string; color?: string }) =>
+            fetchApi<CardDeck>('/agent/card-decks/from-qa', { method: 'POST', body: JSON.stringify(data) }),
+
         listSessions: (projectId: string) =>
             fetchApi<{ sessions: AgentSession[] }>(`/projects/${projectId}/agent/sessions`),
 
@@ -1492,15 +1513,34 @@ export interface CardDeck {
     description: string;
     category: 'analysis' | 'generation' | 'custom';
     execution_mode: 'strategy' | 'freeform';
+    allowed_tools: string;
+    steps: string;
+    synthesis_prompt: string;
     output_format: 'markdown_report' | 'artifact';
     template_id?: string;
     template_version_id?: string;
+    model_provider?: string;
+    model_name?: string;
     icon?: string;
     color?: string;
     visibility: string;
+    owner_id?: string;
     status: string;
     created_at: string;
     updated_at: string;
+}
+
+export interface StrategyStep {
+    tool_name: string;
+    description: string;
+    args_template: string;
+}
+
+export interface ToolInfo {
+    name: string;
+    description: string;
+    args: { name: string; type: string; required: boolean; description: string }[];
+    example?: string;
 }
 
 export interface AgentStep {

@@ -138,6 +138,118 @@ func (e *Engine) GetCardDeck(slug string) (*models.CardDeck, error) {
 	return e.store.GetCardDeckBySlug(slug)
 }
 
+// GetCardDeckByID returns a card deck by ID.
+func (e *Engine) GetCardDeckByID(id uuid.UUID) (*models.CardDeck, error) {
+	return e.store.GetCardDeckByID(id)
+}
+
+// CreateCardDeck creates a new card deck.
+func (e *Engine) CreateCardDeck(deck *models.CardDeck) error {
+	return e.store.CreateCardDeck(deck)
+}
+
+// UpdateCardDeck updates a card deck.
+func (e *Engine) UpdateCardDeck(id uuid.UUID, updates map[string]any) error {
+	return e.store.UpdateCardDeck(id, updates)
+}
+
+// DeleteCardDeck archives a card deck.
+func (e *Engine) DeleteCardDeck(id uuid.UUID) error {
+	return e.store.DeleteCardDeck(id)
+}
+
+// CopyCardDeck copies a card deck.
+func (e *Engine) CopyCardDeck(id uuid.UUID, name, slug string, ownerID uuid.UUID) (*models.CardDeck, error) {
+	return e.store.CopyCardDeck(id, name, slug, ownerID)
+}
+
+// ListTools returns all available tools from the executor.
+func (e *Engine) ListTools() []ToolInfo {
+	return e.executor.ListToolInfos()
+}
+
+// SessionToDeck extracts a completed session's tool chain into a new card deck.
+func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, description string, ownerID uuid.UUID) (*models.CardDeck, error) {
+	session, err := e.store.GetSession(sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("load session: %w", err)
+	}
+	if session.Status != models.AgentStatusSuccess {
+		return nil, fmt.Errorf("can only save successful sessions as card decks (status: %s)", session.Status)
+	}
+
+	steps, err := e.store.GetSteps(sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("load steps: %w", err)
+	}
+
+	// Extract tool call steps
+	var strategySteps []StrategyStep
+	toolSet := make(map[string]bool)
+	for _, step := range steps {
+		if step.StepType != "act" || step.Status != "success" || step.ToolName == "" {
+			continue
+		}
+		// Re-templatize: replace actual UUIDs with placeholders
+		argsTemplate := retemplatize(step.ToolInput, session.ProjectID.String(), sessionID.String())
+		strategySteps = append(strategySteps, StrategyStep{
+			ToolName:     step.ToolName,
+			Description:  step.Reasoning,
+			ArgsTemplate: argsTemplate,
+		})
+		toolSet[step.ToolName] = true
+	}
+
+	if len(strategySteps) == 0 {
+		return nil, fmt.Errorf("no successful tool steps found in session")
+	}
+
+	// Build allowed tools list
+	allowedTools := make([]string, 0, len(toolSet))
+	for tool := range toolSet {
+		allowedTools = append(allowedTools, tool)
+	}
+
+	stepsJSON, _ := json.Marshal(strategySteps)
+	toolsJSON, _ := json.Marshal(allowedTools)
+
+	if description == "" {
+		description = fmt.Sprintf("Extracted from session %s", sessionID.String()[:8])
+	}
+
+	deck := &models.CardDeck{
+		Name:            name,
+		Slug:            slug,
+		Description:     description,
+		Category:        models.CardDeckCategoryCustom,
+		ExecutionMode:   models.CardDeckModeStrategy,
+		AllowedTools:    string(toolsJSON),
+		Steps:           string(stepsJSON),
+		SynthesisPrompt: session.Result, // Use the session's synthesis result as prompt hint
+		OutputFormat:    session.OutputFormat,
+		Visibility:      models.CardDeckVisibilityPrivate,
+		OwnerID:         &ownerID,
+		Status:          models.CardDeckStatusActive,
+	}
+
+	if err := e.store.CreateCardDeck(deck); err != nil {
+		return nil, err
+	}
+	return deck, nil
+}
+
+// retemplatize replaces actual UUIDs in tool args with template placeholders.
+func retemplatize(argsJSON, projectID, sessionID string) string {
+	result := argsJSON
+	if projectID != "" {
+		result = strings.ReplaceAll(result, projectID, "{{project_id}}")
+	}
+	if sessionID != "" {
+		result = strings.ReplaceAll(result, sessionID, "{{session_id}}")
+	}
+	return result
+}
+
 // RunAnalyze starts a strategy-based analysis session and runs it asynchronously.
 // Returns the session ID immediately.
 func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, strategy string, options map[string]string) (uuid.UUID, error) {
