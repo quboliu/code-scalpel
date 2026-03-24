@@ -203,7 +203,7 @@ export default function AgentPage() {
     }
 
     const reaskPinned = (card: PinnedCard) => {
-        if (card.question && !isLoading) {
+        if (card.question) {
             router.push(`/codesets/${projectId}/qa`)
         }
     }
@@ -332,14 +332,11 @@ export default function AgentPage() {
         setActiveSessions(prev => prev.filter(s => s.id !== sid))
     }
 
-    const isLoading = analyzeMutation.isPending || askMutation.isPending
-
     // No single-session auto-scroll needed — each session card is independent
 
     const handleAsk = () => {
         const trimmed = query.trim()
-        if (!trimmed || isLoading) return
-        // No blocking — multiple sessions can run in parallel
+        if (!trimmed) return
         askMutation.mutate(trimmed)
     }
 
@@ -409,7 +406,7 @@ export default function AgentPage() {
                             <div key={s.id} className="group relative">
                                 <button
                                     onClick={() => analyzeMutation.mutate(s.id)}
-                                    disabled={isLoading}
+                                    disabled={false}
                                     className={cn(
                                         'group relative w-full rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
                                         'disabled:opacity-50 disabled:cursor-not-allowed',
@@ -585,15 +582,15 @@ export default function AgentPage() {
                         onKeyDown={handleKeyDown}
                         placeholder={t('agent.freeQuestionPlaceholder')}
                         className="min-h-[44px] max-h-[120px] resize-none"
-                        disabled={isLoading}
+                        disabled={false}
                     />
                     <Button
                         onClick={handleAsk}
-                        disabled={!query.trim() || isLoading}
+                        disabled={!query.trim()}
                         size="icon"
                         className="h-[44px] w-[44px] shrink-0"
                     >
-                        {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                        {askMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                     </Button>
                 </div>
             </div>
