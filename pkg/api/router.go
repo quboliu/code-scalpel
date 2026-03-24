@@ -185,15 +185,18 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	workspaceHandler := workspace.NewHandler(workspaceService)
 	workspaceHandler.RegisterRoutes(rg, authMiddleware)
 
-	// Agent analysis engine
+	// Unified agent engine with composite tool executor (Neo4j + Generation tools)
 	if r.neo4jClient != nil {
 		var llmProvider generationruntime.CompletionProvider
 		if r.cfg.Generation.HasDeepSeekCredentials() {
 			llmProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
 		}
 		if llmProvider != nil && llmProvider.Available() {
-			toolExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, filesService)
+			neo4jExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, filesService)
 			sessionStore := agent.NewSessionStore(r.db)
+			generationExecutor := agent.NewGenerationToolExecutor(r.db, r.s3Client, llmProvider, r.cfg.Generation, sessionStore)
+			compositeExecutor := agent.NewCompositeToolExecutor(neo4jExecutor, generationExecutor)
+
 			llmModel := r.cfg.Generation.DefaultModel
 			if llmModel == "" {
 				llmModel = "deepseek-chat"
@@ -201,7 +204,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			agentEngine := agent.NewEngine(
 				agentLLMAdapter{llmProvider},
 				llmModel,
-				toolExecutor,
+				compositeExecutor,
 				sessionStore,
 				r.cfg.Agent,
 			)

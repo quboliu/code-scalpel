@@ -79,16 +79,21 @@ type AskRequest struct {
 
 // SessionResult is returned when querying a session.
 type SessionResult struct {
-	ID          uuid.UUID  `json:"id"`
-	ProjectID   uuid.UUID  `json:"project_id"`
-	TaskType    string     `json:"task_type"`
-	Strategy    string     `json:"strategy,omitempty"`
-	Status      string     `json:"status"`
-	StepCount   int        `json:"step_count"`
-	Result      string     `json:"result,omitempty"`
-	ErrorMsg    string     `json:"error_message,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	CompletedAt *time.Time `json:"completed_at,omitempty"`
+	ID             uuid.UUID  `json:"id"`
+	ProjectID      uuid.UUID  `json:"project_id"`
+	TaskType       string     `json:"task_type"`
+	Strategy       string     `json:"strategy,omitempty"`
+	Status         string     `json:"status"`
+	StepCount      int        `json:"step_count"`
+	Result         string     `json:"result,omitempty"`
+	ErrorMsg       string     `json:"error_message,omitempty"`
+	CardDeckID     *uuid.UUID `json:"card_deck_id,omitempty"`
+	CardDeckSlug   string     `json:"card_deck_slug,omitempty"`
+	ArtifactID     *uuid.UUID `json:"artifact_id,omitempty"`
+	OutputFormat   string     `json:"output_format,omitempty"`
+	OutputLanguage string     `json:"output_language,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	CompletedAt    *time.Time `json:"completed_at,omitempty"`
 }
 
 // StepResult is a single step in an agent session.

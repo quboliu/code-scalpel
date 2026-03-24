@@ -1,6 +1,11 @@
 package agent
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
 
 // Strategy defines a predefined multi-step analysis plan.
 type Strategy struct {
@@ -43,6 +48,29 @@ func GetStrategy(name string) (*Strategy, error) {
 // ListStrategies returns the names of all available strategies.
 func ListStrategies() []string {
 	return []string{"architecture_review", "change_impact", "onboarding", "security_scan", "performance_audit"}
+}
+
+// CardDeckToStrategy converts a CardDeck model to a Strategy for execution.
+func CardDeckToStrategy(deck *models.CardDeck) (*Strategy, error) {
+	var steps []StrategyStep
+	if err := json.Unmarshal([]byte(deck.Steps), &steps); err != nil {
+		return nil, fmt.Errorf("parse card deck steps: %w", err)
+	}
+	return &Strategy{
+		Name:            deck.Slug,
+		Description:     deck.Description,
+		Steps:           steps,
+		SynthesisPrompt: deck.SynthesisPrompt,
+	}, nil
+}
+
+// ParseAllowedTools parses the allowed_tools JSON field from a CardDeck.
+func ParseAllowedTools(deck *models.CardDeck) []string {
+	var tools []string
+	if err := json.Unmarshal([]byte(deck.AllowedTools), &tools); err != nil {
+		return []string{"*"}
+	}
+	return tools
 }
 
 func architectureReviewStrategy() *Strategy {

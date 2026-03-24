@@ -73,6 +73,7 @@ func main() {
 		&models.GenerationFeedback{},
 		&models.ProfileUpload{},
 		&models.CodesetTemplate{},
+		&models.CardDeck{},
 		&models.AgentSession{},
 		&models.AgentStep{},
 	); err != nil {
@@ -88,6 +89,10 @@ func main() {
 
 	if err := bootstrap.EnsureSystemTemplates(db); err != nil {
 		slog.Warn("Failed to seed system templates", "error", err)
+	}
+
+	if err := bootstrap.EnsureSystemCardDecks(db); err != nil {
+		slog.Warn("Failed to seed system card decks", "error", err)
 	}
 
 	// Connect to Neo4j

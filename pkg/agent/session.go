@@ -121,6 +121,44 @@ func (s *SessionStore) ListSessions(projectID uuid.UUID, limit int) ([]models.Ag
 	return sessions, err
 }
 
+// CreateCardSession inserts a new session linked to a card deck.
+func (s *SessionStore) CreateCardSession(projectID, userID uuid.UUID, deck *models.CardDeck, inputJSON string, sourceJobID *uuid.UUID, outputLanguage string) (*models.AgentSession, error) {
+	session := models.AgentSession{
+		ProjectID:      projectID,
+		UserID:         userID,
+		TaskType:       "card",
+		Strategy:       deck.Slug,
+		Input:          inputJSON,
+		Status:         models.AgentStatusPending,
+		CardDeckID:     &deck.ID,
+		OutputFormat:   deck.OutputFormat,
+		SourceJobID:    sourceJobID,
+		OutputLanguage: outputLanguage,
+	}
+	if err := s.db.Create(&session).Error; err != nil {
+		return nil, err
+	}
+	return &session, nil
+}
+
+// GetCardDeckBySlug loads a card deck from the database by slug.
+func (s *SessionStore) GetCardDeckBySlug(slug string) (*models.CardDeck, error) {
+	var deck models.CardDeck
+	if err := s.db.Where("slug = ? AND status = ?", slug, models.CardDeckStatusActive).First(&deck).Error; err != nil {
+		return nil, err
+	}
+	return &deck, nil
+}
+
+// ListCardDecks returns all active card decks.
+func (s *SessionStore) ListCardDecks() ([]models.CardDeck, error) {
+	var decks []models.CardDeck
+	err := s.db.Where("status = ?", models.CardDeckStatusActive).
+		Order("category ASC, slug ASC").
+		Find(&decks).Error
+	return decks, err
+}
+
 // marshalJSON is a helper to convert a value to a JSON string.
 func marshalJSON(v any) string {
 	b, _ := json.Marshal(v)

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -12,6 +13,30 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
+
+// sessionToResult converts an AgentSession model to a SessionResult.
+func sessionToResult(s models.AgentSession) SessionResult {
+	r := SessionResult{
+		ID:             s.ID,
+		ProjectID:      s.ProjectID,
+		TaskType:       s.TaskType,
+		Strategy:       s.Strategy,
+		Status:         string(s.Status),
+		StepCount:      s.StepCount,
+		Result:         s.Result,
+		ErrorMsg:       s.ErrorMsg,
+		CardDeckID:     s.CardDeckID,
+		ArtifactID:     s.ArtifactID,
+		OutputFormat:   s.OutputFormat,
+		OutputLanguage: s.OutputLanguage,
+		CreatedAt:      s.CreatedAt,
+		CompletedAt:    s.CompletedAt,
+	}
+	if s.CardDeckID != nil {
+		r.CardDeckSlug = s.Strategy // Strategy field stores the deck slug
+	}
+	return r
+}
 
 // Engine is the ReAct-based analysis engine.
 type Engine struct {
@@ -54,25 +79,78 @@ func (e *Engine) ListSessions(projectID uuid.UUID, limit int) ([]SessionResult, 
 	}
 	results := make([]SessionResult, len(sessions))
 	for i, s := range sessions {
-		results[i] = SessionResult{
-			ID:          s.ID,
-			ProjectID:   s.ProjectID,
-			TaskType:    s.TaskType,
-			Strategy:    s.Strategy,
-			Status:      string(s.Status),
-			StepCount:   s.StepCount,
-			Result:      s.Result,
-			ErrorMsg:    s.ErrorMsg,
-			CreatedAt:   s.CreatedAt,
-			CompletedAt: s.CompletedAt,
-		}
+		results[i] = sessionToResult(s)
 	}
 	return results, nil
+}
+
+// RunCard starts a card-deck-driven session and runs it asynchronously.
+func (e *Engine) RunCard(ctx context.Context, projectID, userID uuid.UUID, deck *models.CardDeck, inputJSON string, options map[string]string) (uuid.UUID, error) {
+	strat, err := CardDeckToStrategy(deck)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("parse card deck: %w", err)
+	}
+
+	var sourceJobID *uuid.UUID
+	outputLanguage := ""
+	if parsed := parseInputJSON(inputJSON); parsed != nil {
+		if sjid, ok := parsed["source_job_id"].(string); ok {
+			if id, err := uuid.Parse(sjid); err == nil {
+				sourceJobID = &id
+			}
+		}
+		if lang, ok := parsed["output_language"].(string); ok {
+			outputLanguage = lang
+		}
+	}
+
+	session, err := e.store.CreateCardSession(projectID, userID, deck, inputJSON, sourceJobID, outputLanguage)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create card session: %w", err)
+	}
+
+	allowedTools := ParseAllowedTools(deck)
+
+	switch deck.ExecutionMode {
+	case models.CardDeckModeFreeform:
+		goal := ""
+		if parsed := parseInputJSON(inputJSON); parsed != nil {
+			if g, ok := parsed["goal"].(string); ok {
+				goal = g
+			}
+		}
+		go e.executeFreeFormFiltered(context.Background(), session.ID, projectID.String(), goal, options, allowedTools)
+	default:
+		// Strategy mode: run with accumulated context and card deck metadata
+		go e.executeCardStrategy(context.Background(), session.ID, projectID.String(), strat, deck, inputJSON, options)
+	}
+
+	return session.ID, nil
+}
+
+// ListCardDecks returns all available card decks.
+func (e *Engine) ListCardDecks() ([]models.CardDeck, error) {
+	return e.store.ListCardDecks()
+}
+
+// GetCardDeck returns a card deck by slug.
+func (e *Engine) GetCardDeck(slug string) (*models.CardDeck, error) {
+	return e.store.GetCardDeckBySlug(slug)
 }
 
 // RunAnalyze starts a strategy-based analysis session and runs it asynchronously.
 // Returns the session ID immediately.
 func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, strategy string, options map[string]string) (uuid.UUID, error) {
+	// Try loading from card deck first, fall back to builtin strategies
+	deck, deckErr := e.store.GetCardDeckBySlug(strategy)
+	if deckErr == nil {
+		inputJSON := marshalJSON(map[string]any{
+			"strategy": strategy,
+			"options":  options,
+		})
+		return e.RunCard(ctx, projectID, userID, deck, inputJSON, options)
+	}
+
 	strat, err := GetStrategy(strategy)
 	if err != nil {
 		return uuid.Nil, err
@@ -122,18 +200,8 @@ func (e *Engine) GetSession(sessionID uuid.UUID) (*SessionResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &SessionResult{
-		ID:          s.ID,
-		ProjectID:   s.ProjectID,
-		TaskType:    s.TaskType,
-		Strategy:    s.Strategy,
-		Status:      string(s.Status),
-		StepCount:   s.StepCount,
-		Result:      s.Result,
-		ErrorMsg:    s.ErrorMsg,
-		CreatedAt:   s.CreatedAt,
-		CompletedAt: s.CompletedAt,
-	}, nil
+	result := sessionToResult(*s)
+	return &result, nil
 }
 
 // GetSteps returns all steps for a session.
@@ -377,6 +445,287 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 	}})
 
 	return record
+}
+
+// executeCardStrategy runs a card deck strategy with accumulated step context and template variable expansion.
+func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, strat *Strategy, deck *models.CardDeck, inputJSON string, options map[string]string) {
+	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
+	defer cancel()
+
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("agent: panic in executeCardStrategy", "session_id", sessionID, "panic", r)
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("internal error (panic): %v", r), 0)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: fmt.Sprintf("internal error: %v", r)}})
+		}
+	}()
+
+	if err := e.store.SetRunning(sessionID); err != nil {
+		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
+		return
+	}
+
+	// Build template variable context from session input and card deck
+	vars := map[string]string{
+		"project_id": projectID,
+		"session_id": sessionID.String(),
+	}
+
+	// Parse input JSON for additional variables
+	if parsed := parseInputJSON(inputJSON); parsed != nil {
+		for _, key := range []string{"goal", "output_language", "source_job_id", "parent_artifact_id"} {
+			if v, ok := parsed[key].(string); ok && v != "" {
+				vars[key] = v
+			}
+		}
+	}
+
+	// Add card deck metadata
+	if deck.TemplateID != nil {
+		vars["template_id"] = deck.TemplateID.String()
+	}
+	if deck.TemplateVersionID != nil {
+		vars["template_version_id"] = deck.TemplateVersionID.String()
+	}
+
+	// Default output language
+	if _, ok := vars["output_language"]; !ok {
+		vars["output_language"] = "zh"
+	}
+
+	var history []stepRecord
+	stepNum := 0
+
+	for _, planned := range strat.Steps {
+		if ctx.Err() != nil {
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("timed out after %d steps", stepNum), stepNum)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
+			return
+		}
+
+		stepNum++
+		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
+			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum-1)
+			return
+		}
+
+		// Expand template variables in args
+		args := expandTemplateVars(planned.ArgsTemplate, vars)
+
+		record := e.executeToolStep(ctx, sessionID, stepNum, planned.ToolName, args, planned.Description)
+		history = append(history, record)
+
+		// Accumulate step output for next steps (keyed by tool name)
+		if record.Status == "success" && record.Output != "" {
+			vars["step."+planned.ToolName] = record.Output
+		}
+	}
+
+	// Handle output based on format
+	session, _ := e.store.GetSession(sessionID)
+	outputFormat := models.CardDeckOutputReport
+	if session != nil {
+		outputFormat = session.OutputFormat
+	}
+
+	if outputFormat == models.CardDeckOutputArtifact {
+		// For artifact output, the persist_artifact step already created the artifact.
+		// Just mark success without synthesis.
+		if err := e.store.SetSuccess(sessionID, "", stepNum); err != nil {
+			slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
+		}
+		e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success"}})
+		return
+	}
+
+	// For report output, synthesize as usual
+	if ctx.Err() != nil {
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("timed out before synthesis after %d steps", stepNum), stepNum)
+		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
+		return
+	}
+
+	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.SynthesisPrompt)
+	if err != nil {
+		slog.Error("agent: synthesis failed", "session_id", sessionID, "error", err)
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
+		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
+		return
+	}
+
+	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
+		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
+	}
+	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
+}
+
+// executeFreeFormFiltered runs a free-form ReAct loop with tool filtering.
+func (e *Engine) executeFreeFormFiltered(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string, allowedTools []string) {
+	// Create a filtered executor for this session
+	filteredExecutor := NewFilteredToolExecutor(e.executor, allowedTools)
+	e.executeFreeFormWithExecutor(ctx, sessionID, projectID, query, options, filteredExecutor)
+}
+
+// executeFreeFormWithExecutor is like executeFreeForm but with a custom executor.
+func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string, executor ToolExecutor) {
+	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
+	defer cancel()
+
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("agent: panic in executeFreeForm", "session_id", sessionID, "panic", r)
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("internal error (panic): %v", r), 0)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: fmt.Sprintf("internal error: %v", r)}})
+		}
+	}()
+
+	if err := e.store.SetRunning(sessionID); err != nil {
+		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
+		return
+	}
+
+	maxSteps := e.cfg.MaxSteps
+	var history []stepRecord
+	availableTools := executor.ListToolInfos()
+	stepNum := 0
+
+	for round := 0; round < maxSteps; round++ {
+		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
+			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum)
+			return
+		}
+		if ctx.Err() != nil {
+			_ = e.store.SetFailed(sessionID, "execution timed out", stepNum)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
+			return
+		}
+
+		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps)
+		if err != nil {
+			slog.Error("agent: planner failed", "session_id", sessionID, "round", round, "error", err)
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("planner failed at round %d: %v", round, err), stepNum)
+			return
+		}
+
+		stepNum++
+		_ = e.store.RecordStep(sessionID, models.AgentStep{
+			StepNumber: stepNum,
+			StepType:   "reason",
+			Reasoning:  action.Reasoning,
+			Status:     "success",
+		})
+
+		if action.Done {
+			report, err := e.synthesizer.Synthesize(ctx, query, history, "")
+			if err != nil {
+				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
+				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
+				return
+			}
+			_ = e.store.SetSuccess(sessionID, report, stepNum)
+			e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
+			return
+		}
+
+		stepNum++
+		argsJSON := string(action.ToolArgs)
+		record := e.executeToolStepWithExecutor(ctx, sessionID, stepNum, action.ToolName, argsJSON, action.Reasoning, executor)
+		history = append(history, record)
+	}
+
+	report, err := e.synthesizer.Synthesize(ctx, query, history, "")
+	if err != nil {
+		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
+		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
+		return
+	}
+	_ = e.store.SetSuccess(sessionID, report, stepNum)
+	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
+}
+
+// executeToolStepWithExecutor is like executeToolStep but with a custom executor.
+func (e *Engine) executeToolStepWithExecutor(ctx context.Context, sessionID uuid.UUID, stepNum int, toolName, argsJSON, reasoning string, executor ToolExecutor) stepRecord {
+	e.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		Reasoning:  reasoning,
+	}})
+
+	stepCtx, stepCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
+	defer stepCancel()
+
+	start := time.Now()
+	output, err := executor.Execute(stepCtx, toolName, argsJSON)
+
+	if err != nil && isTransientError(err) {
+		slog.Warn("agent: transient tool error, retrying once", "tool", toolName, "error", err)
+		retryCtx, retryCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
+		output, err = executor.Execute(retryCtx, toolName, argsJSON)
+		retryCancel()
+	}
+
+	duration := time.Since(start)
+
+	record := stepRecord{Number: stepNum, ToolName: toolName}
+	step := models.AgentStep{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		ToolInput:  argsJSON,
+		Reasoning:  reasoning,
+		DurationMs: int(duration.Milliseconds()),
+	}
+
+	if err != nil {
+		record.Status = "failed"
+		record.Error = err.Error()
+		step.Status = "failed"
+		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
+	} else {
+		record.Status = "success"
+		record.Output = output
+		step.Status = "success"
+		step.ToolOutput = output
+	}
+
+	if recordErr := e.store.RecordStep(sessionID, step); recordErr != nil {
+		slog.Error("agent: failed to record step", "session_id", sessionID, "step", stepNum, "error", recordErr)
+	}
+
+	e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		Status:     record.Status,
+		DurationMs: int(duration.Milliseconds()),
+		Output:     truncate(record.Output, 2000),
+	}})
+
+	return record
+}
+
+// expandTemplateVars replaces {{key}} placeholders in a template string with values from vars.
+func expandTemplateVars(template string, vars map[string]string) string {
+	result := template
+	for key, value := range vars {
+		result = strings.ReplaceAll(result, "{{"+key+"}}", value)
+	}
+	return result
+}
+
+// parseInputJSON parses a JSON string into a map, returning nil on failure.
+func parseInputJSON(inputJSON string) map[string]any {
+	if strings.TrimSpace(inputJSON) == "" {
+		return nil
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(inputJSON), &parsed); err != nil {
+		return nil
+	}
+	return parsed
 }
 
 // isTransientError returns true if the error is likely temporary and worth retrying.

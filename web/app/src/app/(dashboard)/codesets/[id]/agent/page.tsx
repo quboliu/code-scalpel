@@ -31,7 +31,7 @@ import {
     Users,
     Wrench,
 } from 'lucide-react'
-import { api, AgentSession, AgentStep } from '@/lib/api'
+import { api, AgentSession, AgentStep, CardDeck } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -170,6 +170,9 @@ export default function AgentPage() {
 
     const [sessionId, setSessionId] = useState<string | null>(null)
     const [query, setQuery] = useState('')
+    const [genGoal, setGenGoal] = useState('')
+    const [genLanguage, setGenLanguage] = useState<'zh' | 'en'>('zh')
+    const [activeGenDeck, setActiveGenDeck] = useState<string | null>(null)
     const [liveSteps, setLiveSteps] = useState<LiveStep[]>([])
     const [liveResult, setLiveResult] = useState<string | null>(null)
     const [liveStatus, setLiveStatus] = useState<string | null>(null)
@@ -201,6 +204,21 @@ export default function AgentPage() {
             router.push(`/codesets/${projectId}/qa`)
         }
     }
+
+    // Card decks
+    const { data: cardDecksData } = useQuery({
+        queryKey: ['card-decks'],
+        queryFn: () => api.agent.listCardDecks(),
+    })
+    const cardDecks = cardDecksData?.card_decks || []
+    const generationDecks = cardDecks.filter(d => d.category === 'generation')
+
+    // Latest successful job for this project (for generation cards)
+    const { data: jobsData } = useQuery({
+        queryKey: ['jobs', projectId],
+        queryFn: () => api.jobs.list(projectId),
+    })
+    const latestSuccessJob = (jobsData?.jobs || []).find((j: { status: string }) => j.status === 'success')
 
     // Session history
     const { data: historyData } = useQuery({
@@ -291,6 +309,17 @@ export default function AgentPage() {
             api.agent.ask(projectId, { query: q }),
         onSuccess: (data) => {
             setQuery('')
+            startStream(data.session_id)
+        },
+    })
+
+    // Run card deck mutation (unified)
+    const runCardMutation = useMutation({
+        mutationFn: (data: { card_deck: string; goal?: string; source_job_id?: string; output_language?: string }) =>
+            api.agent.runCard(projectId, data),
+        onSuccess: (data) => {
+            setGenGoal('')
+            setActiveGenDeck(null)
             startStream(data.session_id)
         },
     })
@@ -401,6 +430,83 @@ export default function AgentPage() {
                     })}
                 </div>
             </div>
+
+            {/* Generation card decks */}
+            {generationDecks.length > 0 && (
+                <div>
+                    <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.generationCards')}</h3>
+                    <p className="mb-3 text-xs text-muted-foreground">{t('agent.generationCardsDesc')}</p>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {generationDecks.map((deck) => (
+                            <div key={deck.slug} className="space-y-0">
+                                <button
+                                    onClick={() => setActiveGenDeck(activeGenDeck === deck.slug ? null : deck.slug)}
+                                    disabled={isLoading || isActive}
+                                    className={cn(
+                                        'group relative w-full rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
+                                        'disabled:opacity-50 disabled:cursor-not-allowed',
+                                        'from-emerald-500/10 to-green-500/10',
+                                        activeGenDeck === deck.slug && 'ring-2 ring-emerald-500/40'
+                                    )}
+                                >
+                                    <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm text-emerald-600">
+                                        <Sparkles className="h-4 w-4" />
+                                    </div>
+                                    <p className="text-sm font-medium text-foreground">{deck.name}</p>
+                                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">{deck.description}</p>
+                                </button>
+
+                                {activeGenDeck === deck.slug && (
+                                    <div className="mt-2 rounded-lg border border-border/60 bg-white p-3 space-y-3">
+                                        <div>
+                                            <label className="text-xs font-medium text-muted-foreground">{t('agent.goalLabel')}</label>
+                                            <Textarea
+                                                value={genGoal}
+                                                onChange={(e) => setGenGoal(e.target.value)}
+                                                placeholder={t('agent.goalPlaceholder')}
+                                                className="mt-1 min-h-[60px]"
+                                                disabled={isLoading || isActive}
+                                            />
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <div className="flex-1">
+                                                <label className="text-xs font-medium text-muted-foreground">{t('agent.outputLanguageLabel')}</label>
+                                                <select
+                                                    value={genLanguage}
+                                                    onChange={(e) => setGenLanguage(e.target.value as 'zh' | 'en')}
+                                                    className="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+                                                >
+                                                    <option value="zh">中文</option>
+                                                    <option value="en">English</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <Button
+                                            className="w-full gap-2"
+                                            disabled={!genGoal.trim() || !latestSuccessJob || isLoading || isActive}
+                                            isLoading={runCardMutation.isPending}
+                                            onClick={() => runCardMutation.mutate({
+                                                card_deck: deck.slug,
+                                                goal: genGoal.trim(),
+                                                source_job_id: latestSuccessJob?.id,
+                                                output_language: genLanguage,
+                                            })}
+                                        >
+                                            <Sparkles className="h-4 w-4" />
+                                            {t('agent.generateAction')}
+                                        </Button>
+                                        {!latestSuccessJob && (
+                                            <p className="text-center text-xs text-muted-foreground">
+                                                {locale === 'zh' ? '需要先完成至少一次代码分析' : 'A completed analysis job is required'}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Pinned chains from Q&A */}
             {pinnedCards.length > 0 && (
@@ -537,6 +643,21 @@ export default function AgentPage() {
                                     </div>
                                 </CardContent>
                             </Card>
+                        </div>
+                    )}
+
+                    {/* Artifact link (for generation card sessions) */}
+                    {displayStatus === 'success' && session?.artifact_id && (
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="gap-2"
+                                onClick={() => router.push(`/codesets/${projectId}/studio/artifacts/${session.artifact_id}`)}
+                            >
+                                <Sparkles className="h-4 w-4" />
+                                {t('agent.viewArtifact')}
+                            </Button>
                         </div>
                     )}
 

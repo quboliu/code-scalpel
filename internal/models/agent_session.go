@@ -24,16 +24,26 @@ type AgentSession struct {
 	Project     Project     `gorm:"foreignKey:ProjectID" json:"-"`
 	UserID      uuid.UUID   `gorm:"type:uuid;not null;index" json:"user_id"`
 	User        User        `gorm:"foreignKey:UserID" json:"-"`
-	TaskType    string      `gorm:"not null;size:20" json:"task_type"`     // analyze, ask
-	Strategy    string      `gorm:"size:50" json:"strategy,omitempty"`     // architecture_review, change_impact, onboarding, free
+	TaskType    string      `gorm:"not null;size:20" json:"task_type"`     // analyze, ask, card
+	Strategy    string      `gorm:"size:50" json:"strategy,omitempty"`     // architecture_review, change_impact, onboarding, free, or card_deck slug
 	Input       string      `gorm:"type:text" json:"input,omitempty"`      // JSON: user input
 	Status      AgentStatus `gorm:"not null;size:20;default:'pending';index" json:"status"`
 	Result      string      `gorm:"type:text" json:"result,omitempty"`     // JSON: final result
 	ErrorMsg    string      `gorm:"type:text" json:"error_message,omitempty"`
 	StepCount   int         `gorm:"default:0" json:"step_count"`
-	CreatedAt   time.Time   `json:"created_at"`
-	CompletedAt *time.Time  `json:"completed_at,omitempty"`
-	UpdatedAt   time.Time   `json:"updated_at"`
+
+	// Card deck integration
+	CardDeckID     *uuid.UUID          `gorm:"type:uuid;index" json:"card_deck_id,omitempty"`
+	CardDeck       *CardDeck           `gorm:"foreignKey:CardDeckID" json:"-"`
+	ArtifactID     *uuid.UUID          `gorm:"type:uuid" json:"artifact_id,omitempty"`
+	Artifact       *GenerationArtifact `gorm:"foreignKey:ArtifactID" json:"-"`
+	OutputFormat   string              `gorm:"size:32;not null;default:'markdown_report'" json:"output_format"`
+	SourceJobID    *uuid.UUID          `gorm:"type:uuid" json:"source_job_id,omitempty"`
+	OutputLanguage string              `gorm:"size:10" json:"output_language,omitempty"`
+
+	CreatedAt   time.Time  `json:"created_at"`
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 // TableName returns the table name for AgentSession model.

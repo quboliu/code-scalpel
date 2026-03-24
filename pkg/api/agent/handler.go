@@ -29,6 +29,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	projects := rg.Group("/projects/:id/agent", authMiddleware)
 	projects.POST("/analyze", h.Analyze)
 	projects.POST("/ask", h.Ask)
+	projects.POST("/run", h.RunCard) // Unified card deck endpoint
 
 	// Session endpoints
 	sessions := rg.Group("/agent/sessions", authMiddleware)
@@ -40,8 +41,10 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	// Project-scoped session list
 	projects.GET("/sessions", h.ListSessions)
 
-	// Utility
+	// Card decks and strategies
 	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
+	rg.GET("/agent/card-decks", authMiddleware, h.ListCardDecks)
+	rg.GET("/agent/card-decks/:slug", authMiddleware, h.GetCardDeck)
 }
 
 type analyzeRequest struct {
@@ -227,6 +230,93 @@ func (h *Handler) ListSessions(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"sessions": sessions})
+}
+
+// runCardRequest is the unified request body for running a card deck.
+type runCardRequest struct {
+	CardDeck       string            `json:"card_deck" binding:"required"`
+	Goal           string            `json:"goal,omitempty"`
+	SourceJobID    string            `json:"source_job_id,omitempty"`
+	OutputLanguage string            `json:"output_language,omitempty"`
+	Options        map[string]string `json:"options,omitempty"`
+	ParentArtifactID string          `json:"parent_artifact_id,omitempty"`
+}
+
+// RunCard runs a card deck session (unified endpoint for both analysis and generation).
+func (h *Handler) RunCard(c *gin.Context) {
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project id"})
+		return
+	}
+
+	var req runCardRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, _ := middleware.GetUserID(c)
+
+	deck, err := h.engine.GetCardDeck(req.CardDeck)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("card deck not found: %s", req.CardDeck)})
+		return
+	}
+
+	// Build input JSON from request
+	inputMap := map[string]any{
+		"card_deck": req.CardDeck,
+	}
+	if req.Goal != "" {
+		inputMap["goal"] = req.Goal
+	}
+	if req.SourceJobID != "" {
+		inputMap["source_job_id"] = req.SourceJobID
+	}
+	if req.OutputLanguage != "" {
+		inputMap["output_language"] = req.OutputLanguage
+	}
+	if req.ParentArtifactID != "" {
+		inputMap["parent_artifact_id"] = req.ParentArtifactID
+	}
+	if req.Options != nil {
+		inputMap["options"] = req.Options
+	}
+	inputJSON, _ := json.Marshal(inputMap)
+
+	sessionID, err := h.engine.RunCard(c.Request.Context(), projectID, userID, deck, string(inputJSON), req.Options)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, gin.H{
+		"session_id": sessionID,
+		"status":     "pending",
+		"card_deck":  req.CardDeck,
+	})
+}
+
+// ListCardDecks returns all available card decks.
+func (h *Handler) ListCardDecks(c *gin.Context) {
+	decks, err := h.engine.ListCardDecks()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"card_decks": decks})
+}
+
+// GetCardDeck returns a single card deck by slug.
+func (h *Handler) GetCardDeck(c *gin.Context) {
+	slug := c.Param("slug")
+	deck, err := h.engine.GetCardDeck(slug)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("card deck not found: %s", slug)})
+		return
+	}
+	c.JSON(http.StatusOK, deck)
 }
 
 // ListStrategies returns available analysis strategies.

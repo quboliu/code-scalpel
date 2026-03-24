@@ -1396,6 +1396,25 @@ export const api = {
         strategies: () =>
             fetchApi<{ strategies: string[] }>('/agent/strategies'),
 
+        runCard: (projectId: string, data: {
+            card_deck: string;
+            goal?: string;
+            source_job_id?: string;
+            output_language?: string;
+            parent_artifact_id?: string;
+            options?: Record<string, string>;
+        }) =>
+            fetchApi<AgentSessionStart & { card_deck?: string }>(`/projects/${projectId}/agent/run`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        listCardDecks: () =>
+            fetchApi<{ card_decks: CardDeck[] }>('/agent/card-decks'),
+
+        getCardDeck: (slug: string) =>
+            fetchApi<CardDeck>(`/agent/card-decks/${slug}`),
+
         listSessions: (projectId: string) =>
             fetchApi<{ sessions: AgentSession[] }>(`/projects/${projectId}/agent/sessions`),
 
@@ -1457,8 +1476,31 @@ export interface AgentSession {
     step_count: number;
     result?: string;
     error_message?: string;
+    card_deck_id?: string;
+    card_deck_slug?: string;
+    artifact_id?: string;
+    output_format?: string;
+    output_language?: string;
     created_at: string;
     completed_at?: string;
+}
+
+export interface CardDeck {
+    id: string;
+    slug: string;
+    name: string;
+    description: string;
+    category: 'analysis' | 'generation' | 'custom';
+    execution_mode: 'strategy' | 'freeform';
+    output_format: 'markdown_report' | 'artifact';
+    template_id?: string;
+    template_version_id?: string;
+    icon?: string;
+    color?: string;
+    visibility: string;
+    status: string;
+    created_at: string;
+    updated_at: string;
 }
 
 export interface AgentStep {

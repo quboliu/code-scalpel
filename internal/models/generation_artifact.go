@@ -11,6 +11,7 @@ type GenerationArtifact struct {
 	ID               uuid.UUID           `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	GenerationRunID  uuid.UUID           `gorm:"type:uuid;not null;index" json:"generation_run_id"`
 	GenerationRun    GenerationRun       `gorm:"foreignKey:GenerationRunID" json:"-"`
+	SessionID        *uuid.UUID          `gorm:"type:uuid;index" json:"session_id,omitempty"`
 	ProjectID        uuid.UUID           `gorm:"type:uuid;not null;index" json:"project_id"`
 	Project          Project             `gorm:"foreignKey:ProjectID" json:"-"`
 	ArtifactType     string              `gorm:"size:32;not null" json:"artifact_type"`

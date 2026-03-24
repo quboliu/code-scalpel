@@ -11,6 +11,7 @@ type GenerationFeedback struct {
 	ID              uuid.UUID          `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	GenerationRunID uuid.UUID          `gorm:"type:uuid;not null;index" json:"generation_run_id"`
 	GenerationRun   GenerationRun      `gorm:"foreignKey:GenerationRunID" json:"-"`
+	SessionID       *uuid.UUID         `gorm:"type:uuid;index" json:"session_id,omitempty"`
 	ArtifactID      uuid.UUID          `gorm:"type:uuid;not null;index" json:"artifact_id"`
 	Artifact        GenerationArtifact `gorm:"foreignKey:ArtifactID" json:"-"`
 	UserID          uuid.UUID          `gorm:"type:uuid;not null" json:"user_id"`
