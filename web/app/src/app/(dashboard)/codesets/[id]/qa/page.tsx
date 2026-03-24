@@ -21,6 +21,8 @@ import {
     Send,
     Sparkles,
 } from 'lucide-react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { api } from '@/lib/api'
 import type { QAResponse, QASource, PipelineMetadata } from '@/lib/api'
 import { Button } from '@/components/ui/button'
@@ -46,6 +48,11 @@ interface ChatMessage {
     sources?: QASource[]
     error?: string
     loading?: boolean
+    // Cypher query results
+    cypher?: string
+    columns?: string[]
+    rows?: unknown[][]
+    totalRows?: number
     // Enhanced execution chain info
     chain?: {
         steps: ChainStep[]
@@ -172,6 +179,58 @@ function ExecutionChain({ chain, locale }: { chain: { steps: ChainStep[]; durati
     )
 }
 
+function QueryResultsTable({ columns, rows, totalRows, locale }: {
+    columns: string[]
+    rows: unknown[][]
+    totalRows: number
+    locale: string
+}) {
+    const zh = locale === 'zh'
+    return (
+        <CollapsibleSection
+            title={`${zh ? '查询结果' : 'Query Results'} (${totalRows} ${zh ? '行' : 'rows'})`}
+            icon={<Database className="h-3 w-3" />}
+            defaultOpen
+        >
+            <div className="overflow-auto max-h-[300px]">
+                <table className="w-full text-xs border-collapse">
+                    <thead>
+                        <tr>
+                            {columns.map((col, i) => (
+                                <th key={i} className="border-b bg-muted/50 px-2 py-1.5 text-left font-medium text-muted-foreground whitespace-nowrap">
+                                    {col}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((row, i) => (
+                            <tr key={i} className="hover:bg-muted/30 transition-colors">
+                                {row.map((cell, j) => (
+                                    <td key={j} className="border-b px-2 py-1.5 text-foreground whitespace-nowrap max-w-[300px] truncate">
+                                        {cell === null || cell === undefined ? (
+                                            <span className="text-muted-foreground italic">null</span>
+                                        ) : typeof cell === 'object' ? (
+                                            JSON.stringify(cell)
+                                        ) : (
+                                            String(cell)
+                                        )}
+                                    </td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            {totalRows > rows.length && (
+                <p className="mt-1.5 text-[10px] text-muted-foreground">
+                    {zh ? `显示前 ${rows.length} 行，共 ${totalRows} 行` : `Showing ${rows.length} of ${totalRows} rows`}
+                </p>
+            )}
+        </CollapsibleSection>
+    )
+}
+
 function ChatMessageBubble({ msg, projectId, locale, onPinToAgent }: {
     msg: ChatMessage
     projectId: string
@@ -202,8 +261,19 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent }: {
 
                 {msg.content && (
                     <div className="rounded-2xl rounded-bl-md border bg-muted/30 px-4 py-2.5">
-                        <div className="whitespace-pre-wrap text-sm text-foreground">{msg.content}</div>
+                        <div className="text-sm text-foreground [&_pre]:my-2 [&_pre]:bg-muted [&_pre]:p-2.5 [&_pre]:rounded-md [&_pre]:text-xs [&_pre]:overflow-auto [&_code]:text-xs [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-1.5 [&_ul]:pl-5 [&_ul]:list-disc [&_ol]:my-1.5 [&_ol]:pl-5 [&_ol]:list-decimal [&_li]:my-0.5 [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:my-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:my-2 [&_h3]:text-sm [&_h3]:font-medium [&_h3]:my-1.5 [&_table]:w-full [&_table]:text-xs [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted/50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:my-2 [&_blockquote]:text-muted-foreground [&_strong]:font-semibold">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                        </div>
                     </div>
+                )}
+
+                {msg.columns && msg.rows && msg.rows.length > 0 && (
+                    <QueryResultsTable
+                        columns={msg.columns}
+                        rows={msg.rows}
+                        totalRows={msg.totalRows || msg.rows.length}
+                        locale={locale}
+                    />
                 )}
 
                 {msg.chain && <ExecutionChain chain={msg.chain} locale={locale} />}
@@ -370,6 +440,10 @@ export default function QAPage() {
                         content: result.answer || '',
                         sources: result.sources || undefined,
                         error: result.error || undefined,
+                        cypher: result.cypher || undefined,
+                        columns: result.columns || undefined,
+                        rows: result.rows || undefined,
+                        totalRows: result.total_rows || undefined,
                         loading: false,
                         chain: { steps, duration: result.pipeline?.total_ms ?? duration },
                     }

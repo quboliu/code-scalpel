@@ -138,8 +138,8 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 	})
 
 	// Step 5: Extract answer and cypher
-	answer := completion.Content
-	cypher := extractCypherFromContent(answer)
+	cypher := extractCypherFromContent(completion.Content)
+	answer := stripCypherBlock(completion.Content)
 
 	// Build sources for response
 	sources := make([]RetrievalSource, 0, len(results))
@@ -222,7 +222,6 @@ func buildRAGSystemPrompt(contextStr, schema string) string {
 }
 
 func extractCypherFromContent(content string) string {
-	// Reuse the same regex pattern as the existing service
 	const marker = "```cypher"
 	idx := strings.Index(content, marker)
 	if idx < 0 {
@@ -234,4 +233,22 @@ func extractCypherFromContent(content string) string {
 		return ""
 	}
 	return strings.TrimSpace(rest[:endIdx])
+}
+
+// stripCypherBlock removes ```cypher ... ``` blocks from content so the answer text is clean.
+func stripCypherBlock(content string) string {
+	for {
+		const marker = "```cypher"
+		idx := strings.Index(content, marker)
+		if idx < 0 {
+			break
+		}
+		rest := content[idx+len(marker):]
+		endIdx := strings.Index(rest, "```")
+		if endIdx < 0 {
+			break
+		}
+		content = content[:idx] + content[idx+len(marker)+endIdx+3:]
+	}
+	return strings.TrimSpace(content)
 }
