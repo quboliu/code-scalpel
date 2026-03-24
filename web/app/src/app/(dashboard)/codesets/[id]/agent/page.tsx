@@ -410,7 +410,7 @@ export default function AgentPage() {
                         return (
                             <button
                                 key={s.id}
-                                onClick={() => analyzeMutation.mutate(s.id)}
+                                onClick={() => router.push(`/codesets/${projectId}/agent/run/${s.id}`)}
                                 disabled={isLoading || isActive}
                                 className={cn(
                                     'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
@@ -464,11 +464,9 @@ export default function AgentPage() {
                         {customDecks.map((deck) => (
                             <button
                                 key={deck.slug}
-                                onClick={() => runCardMutation.mutate({ card_deck: deck.slug, goal: deck.synthesis_prompt || deck.description })}
-                                disabled={isLoading || isActive}
+                                onClick={() => router.push(`/codesets/${projectId}/agent/run/${deck.slug}`)}
                                 className={cn(
                                     'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
-                                    'disabled:opacity-50 disabled:cursor-not-allowed',
                                     'from-purple-500/10 to-violet-500/10'
                                 )}
                             >
@@ -493,71 +491,20 @@ export default function AgentPage() {
                     <p className="mb-3 text-xs text-muted-foreground">{t('agent.generationCardsDesc')}</p>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {generationDecks.map((deck) => (
-                            <div key={deck.slug} className="space-y-0">
-                                <button
-                                    onClick={() => setActiveGenDeck(activeGenDeck === deck.slug ? null : deck.slug)}
-                                    disabled={isLoading || isActive}
-                                    className={cn(
-                                        'group relative w-full rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
-                                        'disabled:opacity-50 disabled:cursor-not-allowed',
-                                        'from-emerald-500/10 to-green-500/10',
-                                        activeGenDeck === deck.slug && 'ring-2 ring-emerald-500/40'
-                                    )}
-                                >
-                                    <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm text-emerald-600">
-                                        <Sparkles className="h-4 w-4" />
-                                    </div>
-                                    <p className="text-sm font-medium text-foreground">{deck.name}</p>
-                                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">{deck.description}</p>
-                                </button>
-
-                                {activeGenDeck === deck.slug && (
-                                    <div className="mt-2 rounded-lg border border-border/60 bg-white p-3 space-y-3">
-                                        <div>
-                                            <label className="text-xs font-medium text-muted-foreground">{t('agent.goalLabel')}</label>
-                                            <Textarea
-                                                value={genGoal}
-                                                onChange={(e) => setGenGoal(e.target.value)}
-                                                placeholder={t('agent.goalPlaceholder')}
-                                                className="mt-1 min-h-[60px]"
-                                                disabled={isLoading || isActive}
-                                            />
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <div className="flex-1">
-                                                <label className="text-xs font-medium text-muted-foreground">{t('agent.outputLanguageLabel')}</label>
-                                                <select
-                                                    value={genLanguage}
-                                                    onChange={(e) => setGenLanguage(e.target.value as 'zh' | 'en')}
-                                                    className="mt-1 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm"
-                                                >
-                                                    <option value="zh">中文</option>
-                                                    <option value="en">English</option>
-                                                </select>
-                                            </div>
-                                        </div>
-                                        <Button
-                                            className="w-full gap-2"
-                                            disabled={!genGoal.trim() || !latestSuccessJob || isLoading || isActive}
-                                            isLoading={runCardMutation.isPending}
-                                            onClick={() => runCardMutation.mutate({
-                                                card_deck: deck.slug,
-                                                goal: genGoal.trim(),
-                                                source_job_id: latestSuccessJob?.id,
-                                                output_language: genLanguage,
-                                            })}
-                                        >
-                                            <Sparkles className="h-4 w-4" />
-                                            {t('agent.generateAction')}
-                                        </Button>
-                                        {!latestSuccessJob && (
-                                            <p className="text-center text-xs text-muted-foreground">
-                                                {locale === 'zh' ? '需要先完成至少一次代码分析' : 'A completed analysis job is required'}
-                                            </p>
-                                        )}
-                                    </div>
+                            <button
+                                key={deck.slug}
+                                onClick={() => router.push(`/codesets/${projectId}/agent/run/${deck.slug}`)}
+                                className={cn(
+                                    'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
+                                    'from-emerald-500/10 to-green-500/10'
                                 )}
-                            </div>
+                            >
+                                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm text-emerald-600">
+                                    <Sparkles className="h-4 w-4" />
+                                </div>
+                                <p className="text-sm font-medium text-foreground">{deck.name}</p>
+                                <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">{deck.description}</p>
+                            </button>
                         ))}
                     </div>
                 </div>
