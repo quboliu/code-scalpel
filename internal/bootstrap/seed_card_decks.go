@@ -202,7 +202,7 @@ mutex/channel 死锁分析、注入漏洞检测等动态安全问题。
 // seedGenerationDecksFromTemplates creates generation card decks for published document templates.
 func seedGenerationDecksFromTemplates(db *gorm.DB) error {
 	var templates []models.Template
-	if err := db.Where("status = ? AND visibility = ? AND kind = ?", "published", "system", "document").
+	if err := db.Where("status IN ? AND visibility = ? AND kind = ?", []string{"published", "active"}, "system", "document").
 		Find(&templates).Error; err != nil {
 		return err
 	}
