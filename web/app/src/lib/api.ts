@@ -1004,13 +1004,13 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify({ cypher }),
             }),
-        qa: (projectId: string, question: string) =>
+        qa: (projectId: string, question: string, history?: { role: string; content: string }[]) =>
             fetchApi<QAResponse>(`/projects/${projectId}/graph/qa`, {
                 method: 'POST',
-                body: JSON.stringify({ question }),
+                body: JSON.stringify({ question, history }),
             }),
 
-        qaStream: async function* (projectId: string, question: string): AsyncGenerator<{ event: string; data: unknown }> {
+        qaStream: async function* (projectId: string, question: string, history?: { role: string; content: string }[]): AsyncGenerator<{ event: string; data: unknown }> {
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
             const headers: HeadersInit = {
                 'Content-Type': 'application/json',
@@ -1022,7 +1022,7 @@ export const api = {
             const response = await fetch(`${resolveApiBase()}/projects/${projectId}/graph/qa`, {
                 method: 'POST',
                 headers,
-                body: JSON.stringify({ question }),
+                body: JSON.stringify({ question, history }),
             });
             if (!response.ok) {
                 const error = await response.json().catch(() => ({ error: 'Unknown error' }));

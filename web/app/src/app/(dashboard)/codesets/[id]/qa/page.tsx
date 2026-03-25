@@ -37,10 +37,19 @@ import { toast } from 'sonner'
 
 interface ChainStep {
     name: string
-    channel: 'vector' | 'graph' | 'cypher' | 'llm' | 'rerank'
+    channel: 'vector' | 'graph' | 'cypher' | 'llm' | 'rerank' | 'tool'
     hitCount?: number
     confidence?: number
     detail?: string
+    durationMs?: number
+}
+
+interface ToolStep {
+    toolName: string
+    reasoning: string
+    status: 'running' | 'success' | 'failed'
+    output?: string
+    error?: string
     durationMs?: number
 }
 
@@ -52,6 +61,9 @@ interface ChatMessage {
     sources?: QASource[]
     error?: string
     loading?: boolean
+    // Agent thinking/tool steps
+    thinking?: string
+    toolSteps?: ToolStep[]
     // Cypher query results
     cypher?: string
     columns?: string[]
@@ -126,6 +138,7 @@ const CHANNEL_CONFIG: Record<string, { icon: typeof Search; color: string; bg: s
     llm: { icon: Bot, color: 'text-amber-600', bg: 'bg-amber-500/10' },
     rerank: { icon: BookOpen, color: 'text-cyan-600', bg: 'bg-cyan-500/10' },
     context: { icon: FileCode, color: 'text-teal-600', bg: 'bg-teal-500/10' },
+    tool: { icon: Wrench, color: 'text-rose-600', bg: 'bg-rose-500/10' },
 }
 
 function ExecutionChain({ chain, locale }: { chain: { steps: ChainStep[]; duration?: number }; locale: string }) {
@@ -180,6 +193,53 @@ function ExecutionChain({ chain, locale }: { chain: { steps: ChainStep[]; durati
                         </span>
                     </div>
                 )}
+            </div>
+        </CollapsibleSection>
+    )
+}
+
+function AgentToolSteps({ steps, locale }: { steps: ToolStep[]; locale: string }) {
+    const zh = locale === 'zh'
+    if (steps.length === 0) return null
+    return (
+        <CollapsibleSection
+            title={`${zh ? '工具调用' : 'Tool Calls'} (${steps.length} ${zh ? '步' : 'steps'})`}
+            icon={<Wrench className="h-3 w-3" />}
+            defaultOpen
+        >
+            <div className="space-y-1.5">
+                {steps.map((step, i) => (
+                    <div key={i} className="rounded-md border bg-background/50 px-2.5 py-1.5">
+                        <div className="flex items-center gap-2 text-xs">
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-500/10 shrink-0">
+                                <Wrench className="h-3 w-3 text-rose-600" />
+                            </span>
+                            <span className="font-medium font-mono text-foreground">{step.toolName}</span>
+                            <Badge variant={step.status === 'success' ? 'secondary' : step.status === 'running' ? 'default' : 'destructive'} className="text-[9px] px-1.5 py-0">
+                                {step.status === 'running' ? (zh ? '执行中' : 'Running') : step.status === 'success' ? (zh ? '成功' : 'OK') : (zh ? '失败' : 'Failed')}
+                            </Badge>
+                            {step.durationMs !== undefined && step.durationMs > 0 && (
+                                <span className="text-[10px] text-muted-foreground ml-auto">{step.durationMs}ms</span>
+                            )}
+                        </div>
+                        {step.reasoning && (
+                            <p className="mt-1 pl-7 text-[11px] text-muted-foreground italic">{step.reasoning}</p>
+                        )}
+                        {step.output && (
+                            <details className="mt-1 pl-7">
+                                <summary className="text-[10px] text-muted-foreground cursor-pointer hover:text-foreground">
+                                    {zh ? '查看输出' : 'View output'}
+                                </summary>
+                                <pre className="mt-1 max-h-[150px] overflow-auto rounded bg-muted p-2 text-[10px] text-foreground whitespace-pre-wrap break-all">
+                                    {step.output}
+                                </pre>
+                            </details>
+                        )}
+                        {step.error && (
+                            <p className="mt-1 pl-7 text-[11px] text-red-500">{step.error}</p>
+                        )}
+                    </div>
+                ))}
             </div>
         </CollapsibleSection>
     )
@@ -286,8 +346,12 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
                 {msg.loading && (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        {zh ? '综合检索中...' : 'Searching across all sources...'}
+                        {msg.thinking || (zh ? '智能分析中...' : 'Analyzing with tools...')}
                     </div>
+                )}
+
+                {msg.toolSteps && msg.toolSteps.length > 0 && (
+                    <AgentToolSteps steps={msg.toolSteps} locale={locale} />
                 )}
 
                 {msg.content && (
@@ -470,6 +534,13 @@ export default function QAPage() {
         setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100)
     }, [])
 
+    // Build conversation history from messages for the backend
+    const buildHistory = useCallback((msgs: ChatMessage[]): { role: string; content: string }[] => {
+        return msgs
+            .filter(m => m.content && !m.loading && !m.error)
+            .map(m => ({ role: m.role, content: m.content }))
+    }, [])
+
     const handleAsk = async (q?: string) => {
         const text = (q || question).trim()
         if (!text || isLoading) return
@@ -479,13 +550,18 @@ export default function QAPage() {
             role: 'user',
             content: text,
         }
+        const assistantId = `assistant-${Date.now()}`
         const assistantMsg: ChatMessage = {
-            id: `assistant-${Date.now()}`,
+            id: assistantId,
             role: 'assistant',
             content: '',
             question: text,
             loading: true,
+            toolSteps: [],
         }
+
+        // Build history from existing messages before adding new ones
+        const history = buildHistory(messages)
 
         setMessages(prev => [...prev, userMsg, assistantMsg])
         setQuestion('')
@@ -495,33 +571,141 @@ export default function QAPage() {
         const startTime = performance.now()
 
         try {
-            const result = await api.graph.qa(projectId, text)
-            const duration = Math.round(performance.now() - startTime)
+            // Use SSE streaming for real-time agent events
+            let accumulatedContent = ''
+            const toolSteps: ToolStep[] = []
 
-            // Build execution chain: prefer real pipeline data, fallback to frontend inference
-            const steps: ChainStep[] = buildExecutionChain(result, zh)
+            for await (const { event, data } of api.graph.qaStream(projectId, text, history)) {
+                const d = data as Record<string, any>
 
-            setMessages(prev => prev.map(m =>
-                m.id === assistantMsg.id
-                    ? {
-                        ...m,
-                        content: result.answer || '',
-                        sources: result.sources || undefined,
-                        error: result.error || undefined,
-                        cypher: result.cypher || undefined,
-                        columns: result.columns || undefined,
-                        rows: result.rows || undefined,
-                        totalRows: result.total_rows || undefined,
-                        usage: result.pipeline?.usage || undefined,
-                        loading: false,
-                        chain: { steps, duration: result.pipeline?.total_ms ?? duration },
+                switch (event) {
+                    case 'thinking': {
+                        const reasoning = d?.reasoning || ''
+                        const toolName = d?.tool || ''
+                        const status = d?.status || ''
+                        const thinkingText = status === 'done'
+                            ? (zh ? '分析完成，正在生成回答...' : 'Analysis complete, generating answer...')
+                            : toolName
+                                ? (zh ? `思考中：准备调用 ${toolName}...` : `Thinking: preparing to call ${toolName}...`)
+                                : reasoning
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? { ...m, thinking: thinkingText } : m
+                        ))
+                        scrollToBottom()
+                        break
                     }
-                    : m
+                    case 'tool_start': {
+                        const step: ToolStep = {
+                            toolName: d?.tool_name || 'unknown',
+                            reasoning: d?.reasoning || '',
+                            status: 'running',
+                        }
+                        toolSteps.push(step)
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? {
+                                ...m,
+                                thinking: zh ? `正在调用 ${step.toolName}...` : `Calling ${step.toolName}...`,
+                                toolSteps: [...toolSteps],
+                            } : m
+                        ))
+                        scrollToBottom()
+                        break
+                    }
+                    case 'tool_result': {
+                        const lastStep = toolSteps[toolSteps.length - 1]
+                        if (lastStep) {
+                            lastStep.status = d?.status || 'success'
+                            lastStep.output = d?.output || ''
+                            lastStep.error = d?.error || ''
+                            lastStep.durationMs = d?.duration_ms || 0
+                        }
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? { ...m, toolSteps: [...toolSteps] } : m
+                        ))
+                        scrollToBottom()
+                        break
+                    }
+                    case 'answering': {
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? {
+                                ...m,
+                                thinking: zh ? '正在综合推理生成回答...' : 'Synthesizing final answer...',
+                            } : m
+                        ))
+                        scrollToBottom()
+                        break
+                    }
+                    case 'delta': {
+                        accumulatedContent += (d?.content || '')
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? { ...m, content: accumulatedContent, thinking: undefined } : m
+                        ))
+                        scrollToBottom()
+                        break
+                    }
+                    case 'pipeline': {
+                        const steps: ChainStep[] = (d?.steps || []).map((step: any) => ({
+                            name: step.name,
+                            channel: step.channel as ChainStep['channel'],
+                            hitCount: step.hit_count,
+                            confidence: step.confidence,
+                            durationMs: step.duration_ms,
+                            detail: step.detail,
+                        }))
+                        const duration = Math.round(performance.now() - startTime)
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? {
+                                ...m,
+                                chain: { steps, duration: d?.total_ms ?? duration },
+                                usage: d?.usage || undefined,
+                            } : m
+                        ))
+                        break
+                    }
+                    case 'retrieval': {
+                        const sources = d?.sources || []
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? { ...m, sources } : m
+                        ))
+                        break
+                    }
+                    case 'done': {
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? {
+                                ...m,
+                                loading: false,
+                                thinking: undefined,
+                                cypher: d?.cypher || undefined,
+                                columns: d?.columns || undefined,
+                                rows: d?.rows || undefined,
+                                totalRows: d?.total_rows || undefined,
+                                error: d?.error || undefined,
+                            } : m
+                        ))
+                        break
+                    }
+                    case 'error': {
+                        setMessages(prev => prev.map(m =>
+                            m.id === assistantId ? {
+                                ...m,
+                                loading: false,
+                                thinking: undefined,
+                                error: d?.error || (zh ? '请求失败' : 'Request failed'),
+                            } : m
+                        ))
+                        break
+                    }
+                }
+            }
+
+            // Ensure loading is cleared even if no 'done' event
+            setMessages(prev => prev.map(m =>
+                m.id === assistantId && m.loading ? { ...m, loading: false, thinking: undefined } : m
             ))
         } catch (err: any) {
             setMessages(prev => prev.map(m =>
-                m.id === assistantMsg.id
-                    ? { ...m, content: '', question: text, error: err?.message || (zh ? '问答请求失败' : 'Request failed'), loading: false }
+                m.id === assistantId
+                    ? { ...m, content: '', question: text, error: err?.message || (zh ? '问答请求失败' : 'Request failed'), loading: false, thinking: undefined }
                     : m
             ))
         } finally {
@@ -620,11 +804,11 @@ export default function QAPage() {
             {/* Capability indicators */}
             <div className="mb-4 flex flex-wrap gap-2 px-1">
                 {[
+                    { icon: Bot, label: zh ? 'ReAct 智能体' : 'ReAct Agent', color: 'text-amber-600' },
+                    { icon: Wrench, label: zh ? '19+ 分析工具' : '19+ Analysis Tools', color: 'text-rose-600' },
                     { icon: Database, label: zh ? '向量检索' : 'Vector Search', color: 'text-green-600' },
-                    { icon: Search, label: zh ? '关键词检索' : 'Keyword Search', color: 'text-blue-600' },
                     { icon: GitBranch, label: zh ? '图谱查询' : 'Graph Query', color: 'text-purple-600' },
-                    { icon: BookOpen, label: zh ? '三路融合' : 'RRF Fusion', color: 'text-cyan-600' },
-                    { icon: Bot, label: zh ? 'LLM 推理' : 'LLM Reasoning', color: 'text-amber-600' },
+                    { icon: MessageSquare, label: zh ? '多轮对话' : 'Multi-turn Chat', color: 'text-blue-600' },
                 ].map((cap) => {
                     const Icon = cap.icon
                     return (
@@ -641,12 +825,12 @@ export default function QAPage() {
                     <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2 text-sm">
                             <Sparkles className="h-4 w-4 text-primary" />
-                            {zh ? 'RAG 综合问答' : 'RAG Comprehensive Q&A'}
+                            {zh ? '智能代码问答' : 'Intelligent Code Q&A'}
                         </CardTitle>
                         <p className="text-xs text-muted-foreground">
                             {zh
-                                ? 'AI 综合多路召回（文档、向量、图谱）+ 重排 + LLM 推理，提供最准确的回答'
-                                : 'AI combines multi-path retrieval (docs, vectors, graph) + re-ranking + LLM reasoning for the most accurate answers'}
+                                ? 'ReAct 智能体自主调用 19+ 分析工具，深度理解代码结构后给出专业回答，支持多轮对话'
+                                : 'ReAct agent autonomously uses 19+ analysis tools, deeply understands code structure, and provides expert answers with multi-turn chat'}
                         </p>
                     </CardHeader>
                     <CardContent className="space-y-3">

@@ -36,6 +36,7 @@ type Service struct {
 	llmProvider          generation.CompletionProvider
 	llmModel             string
 	ragPipeline          *rag.Pipeline
+	agentQAPipeline      *rag.AgentQAPipeline
 	mu                   sync.Mutex
 	graphCache           map[string]graphCacheEntry
 	insightsCache        map[string]insightsCacheEntry
@@ -93,6 +94,11 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 // SetRAGPipeline injects the RAG pipeline after construction (avoids circular dependencies).
 func (s *Service) SetRAGPipeline(pipeline *rag.Pipeline) {
 	s.ragPipeline = pipeline
+}
+
+// SetAgentQAPipeline injects the agentic QA pipeline.
+func (s *Service) SetAgentQAPipeline(pipeline *rag.AgentQAPipeline) {
+	s.agentQAPipeline = pipeline
 }
 
 // GetProjectGraph retrieves graph data for a project.
@@ -882,16 +888,52 @@ func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, 
 		return nil, err
 	}
 
-	// Use RAG pipeline if available
+	// Prefer agentic QA pipeline (tool-use loop)
+	if s.agentQAPipeline != nil {
+		return s.askQuestionAgent(ctx, projectID, question, history)
+	}
+
+	// Fallback: RAG pipeline
 	if s.ragPipeline != nil {
 		return s.askQuestionRAG(ctx, projectID, question, history)
 	}
 
-	// Fallback: original text-to-Cypher approach
+	// Last resort: original text-to-Cypher approach
 	return s.askQuestionCypherOnly(ctx, projectID, question, history)
 }
 
-// askQuestionRAG uses the full RAG pipeline for answering.
+// askQuestionAgent uses the agentic tool-use loop for answering.
+func (s *Service) askQuestionAgent(ctx context.Context, projectID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
+	result, err := s.agentQAPipeline.Run(ctx, projectID.String(), question, history, nil)
+	if err != nil {
+		return nil, fmt.Errorf("agent QA pipeline failed: %w", err)
+	}
+
+	pipelineMeta := &result.Pipeline
+	resp := &QAResponse{
+		Answer:   result.Answer,
+		Pipeline: pipelineMeta,
+	}
+
+	// Convert sources
+	for _, src := range result.Sources {
+		resp.Sources = append(resp.Sources, QASource{
+			Name:          src.Name,
+			QualifiedName: src.QualifiedName,
+			EntityType:    src.EntityType,
+			File:          src.File,
+			StartLine:     src.StartLine,
+			EndLine:       src.EndLine,
+			Score:         src.Score,
+			Source:        src.Source,
+		})
+	}
+
+	// Convert agent steps to pipeline steps (already included in result.Pipeline)
+	return resp, nil
+}
+
+// askQuestionRAG uses the full RAG pipeline for answering (fallback when agent not available).
 func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
 	result, err := s.ragPipeline.Answer(ctx, projectID.String(), question, history)
 	if err != nil {
@@ -1000,123 +1042,43 @@ func extractAnswerFromResponse(content string) string {
 	return strings.TrimSpace(answer)
 }
 
-// AskQuestionStream handles streaming Q&A. It sends sources first, then streams the LLM answer
-// token by token via the callback. After streaming completes, it extracts and executes any Cypher.
-// Returns the final QAResponse with cypher/rows populated (answer is accumulated via callback).
-func (s *Service) AskQuestionStream(ctx context.Context, projectID, userID uuid.UUID, question string, history []generation.Message, tokenCb generation.StreamCallback) (*QAResponse, error) {
+// AskQuestionStream handles streaming Q&A with the agentic tool-use loop.
+// It streams tool execution events and then streams the final synthesized answer.
+func (s *Service) AskQuestionStream(ctx context.Context, projectID, userID uuid.UUID, question string, history []generation.Message, tokenCb generation.StreamCallback, eventCb rag.QAEventCallback) (*QAResponse, error) {
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
 
-	// Check if streaming is supported
-	streamProvider, ok := s.llmProvider.(generation.StreamingProvider)
-	if !ok {
-		// Fallback to non-streaming
-		resp, err := s.AskQuestion(ctx, projectID, userID, question, history)
+	// Use agentic pipeline if available
+	if s.agentQAPipeline != nil {
+		result, err := s.agentQAPipeline.RunStream(ctx, projectID.String(), question, history, eventCb, tokenCb)
 		if err != nil {
 			return nil, err
 		}
-		if resp.Answer != "" {
-			tokenCb(resp.Answer, true)
+
+		resp := &QAResponse{
+			Answer:   result.Answer,
+			Pipeline: &result.Pipeline,
+		}
+		for _, src := range result.Sources {
+			resp.Sources = append(resp.Sources, QASource{
+				Name: src.Name, QualifiedName: src.QualifiedName,
+				EntityType: src.EntityType, File: src.File,
+				StartLine: src.StartLine, EndLine: src.EndLine,
+				Score: src.Score, Source: src.Source,
+			})
 		}
 		return resp, nil
 	}
 
-	// Build sources (RAG retrieval, non-streaming)
-	var sources []QASource
-	var contextStr, schema string
-	var pipelineMeta *rag.PipelineMetadata
-	if s.ragPipeline != nil {
-		results, retrievalMeta, _ := s.ragPipeline.Retrieve(ctx, projectID.String(), question)
-		if retrievalMeta != nil {
-			pipelineMeta = &rag.PipelineMetadata{
-				Steps: []rag.PipelineStep{},
-			}
-			if retrievalMeta.VectorHits > 0 {
-				pipelineMeta.Steps = append(pipelineMeta.Steps, rag.PipelineStep{
-					Name: "向量语义检索", Channel: "vector",
-					HitCount: retrievalMeta.VectorHits, DurationMs: retrievalMeta.VectorMs,
-				})
-			}
-			if retrievalMeta.KeywordHits > 0 {
-				pipelineMeta.Steps = append(pipelineMeta.Steps, rag.PipelineStep{
-					Name: "全文关键词检索", Channel: "keyword",
-					HitCount: retrievalMeta.KeywordHits, DurationMs: retrievalMeta.KeywordMs,
-				})
-			}
-			if retrievalMeta.GraphHits > 0 {
-				pipelineMeta.Steps = append(pipelineMeta.Steps, rag.PipelineStep{
-					Name: "图谱邻居扩展", Channel: "graph",
-					HitCount: retrievalMeta.GraphHits, DurationMs: retrievalMeta.GraphMs,
-				})
-			}
-			pipelineMeta.Steps = append(pipelineMeta.Steps, rag.PipelineStep{
-				Name: "三路 RRF 融合", Channel: "rerank",
-				HitCount: retrievalMeta.FusedTotal, DurationMs: retrievalMeta.FusionMs,
-			})
-		}
-		graphSchema, _ := s.neo4jClient.GetGraphSchema(ctx, projectID.String())
-		schema = graphSchema
-		assembledCtx, _ := s.ragPipeline.AssembleContext(ctx, projectID.String(), results, schema)
-		contextStr = assembledCtx
-		for _, r := range results {
-			sources = append(sources, QASource{
-				Name:          r.Name,
-				QualifiedName: r.QualifiedName,
-				EntityType:    r.EntityType,
-				File:          r.File,
-				StartLine:     r.StartLine,
-				EndLine:       r.EndLine,
-				Score:         r.Score,
-				Source:        r.Source,
-			})
-		}
-	}
-
-	// Build system prompt
-	var systemPrompt string
-	if contextStr != "" {
-		systemPrompt = s.ragPipeline.BuildSystemPrompt(contextStr, schema)
-	} else {
-		schemaStr, _ := s.neo4jClient.GetGraphSchema(ctx, projectID.String())
-		systemPrompt = buildQASystemPrompt(schemaStr)
-	}
-
-	// Stream LLM response
-	var fullContent strings.Builder
-	err := streamProvider.CompleteStream(ctx, generation.CompletionRequest{
-		Model:        s.llmModel,
-		SystemPrompt: systemPrompt,
-		UserPrompt:   question,
-		History:      history,
-	}, func(content string, done bool) {
-		fullContent.WriteString(content)
-		tokenCb(content, done)
-	})
+	// Fallback to non-streaming
+	resp, err := s.AskQuestion(ctx, projectID, userID, question, history)
 	if err != nil {
-		return nil, fmt.Errorf("streaming LLM call failed: %w", err)
+		return nil, err
 	}
-
-	// Extract cypher and execute
-	resp := &QAResponse{
-		Answer:   extractAnswerFromResponse(fullContent.String()),
-		Sources:  sources,
-		Pipeline: pipelineMeta,
+	if resp.Answer != "" {
+		tokenCb(resp.Answer, true)
 	}
-
-	cypher := sanitizeGeneratedCypher(extractCypherFromResponse(fullContent.String()))
-	resp.Cypher = cypher
-	if cypher != "" {
-		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
-		if err != nil {
-			resp.Error = formatCypherError(err)
-		} else {
-			resp.Columns = queryResult.Columns
-			resp.Rows = queryResult.Rows
-			resp.TotalRows = queryResult.TotalRows
-		}
-	}
-
 	return resp, nil
 }
 

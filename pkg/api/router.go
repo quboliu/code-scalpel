@@ -210,6 +210,21 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			)
 			agentHandler := agentapi.NewHandler(agentEngine)
 			agentHandler.RegisterRoutes(rg, authMiddleware)
+
+			// Wire agentic QA pipeline into graph service
+			// Reuses the same Neo4j tool executor for QA tool-use loop
+			embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
+			var qaRetriever *rag.HybridRetriever
+			var qaAssembler *rag.ContextAssembler
+			if embProvider != nil && embProvider.Available() {
+				qaRetriever = rag.NewHybridRetriever(r.neo4jClient, embProvider)
+				qaAssembler = rag.NewContextAssembler(filesService, r.neo4jClient, 12000)
+			}
+			agentQAPipeline := rag.NewAgentQAPipeline(
+				llmProvider, llmModel, neo4jExecutor,
+				qaRetriever, qaAssembler,
+			)
+			graphService.SetAgentQAPipeline(agentQAPipeline)
 		}
 	}
 

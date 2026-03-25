@@ -14,6 +14,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
 // Handler handles graph HTTP requests.
@@ -343,35 +344,42 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// askQuestionSSE handles the SSE streaming variant of QA.
+// askQuestionSSE handles the SSE streaming variant of QA with agentic tool-use events.
 func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, question string, history []generation.Message) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 
-	// Use streaming QA: sends tokens as they arrive
-	resp, err := h.service.AskQuestionStream(c.Request.Context(), projectID, userID, question, history, func(content string, done bool) {
+	// Event callback: streams thinking/tool events to frontend
+	eventCb := func(event rag.QAEvent) {
+		writeSSEEvent(c, event.Type, event.Data)
+	}
+
+	// Token callback: streams answer tokens to frontend
+	tokenCb := func(content string, done bool) {
 		if content != "" {
 			writeSSEEvent(c, "delta", map[string]string{"content": content})
 		}
-	})
+	}
+
+	resp, err := h.service.AskQuestionStream(c.Request.Context(), projectID, userID, question, history, tokenCb, eventCb)
 	if err != nil {
 		writeSSEEvent(c, "error", map[string]string{"error": err.Error()})
 		return
 	}
 
-	// Send pipeline metadata (before sources, for execution chain display)
+	// Send pipeline metadata
 	if resp.Pipeline != nil {
 		writeSSEEvent(c, "pipeline", resp.Pipeline)
 	}
 
-	// Send retrieval sources (after streaming, as they were collected during retrieval)
+	// Send retrieval sources
 	if len(resp.Sources) > 0 {
 		writeSSEEvent(c, "retrieval", map[string]any{"sources": resp.Sources})
 	}
 
-	// Send completion event with cypher results
+	// Send completion event
 	done := map[string]any{}
 	if resp.Cypher != "" {
 		done["cypher"] = resp.Cypher
