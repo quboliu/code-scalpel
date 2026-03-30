@@ -854,6 +854,9 @@ export interface ObservedAgentSession {
     total_prompt_tokens: number;
     total_completion_tokens: number;
     error_message?: string;
+    parent_session_id?: string;
+    relay_chain_id?: string;
+    relay_sequence: number;
     created_at: string;
     completed_at?: string;
 }
