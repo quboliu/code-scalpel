@@ -107,27 +107,49 @@ func formatToolInfos(tools []ToolInfo) string {
 	return sb.String()
 }
 
+// PlanNextOptions holds optional parameters for PlanNext.
+type PlanNextOptions struct {
+	ContextMgr  *ContextManager // If set, uses compaction and progressive tool discovery
+	BudgetHint  string          // Extra hint appended to user prompt (e.g., budget warning)
+}
+
 // PlanNext decides the next action given the conversation history.
-func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, history []stepRecord, tools []ToolInfo, maxSteps int) (*plannedAction, error) {
-	toolDesc := formatToolInfos(tools)
+func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, history []stepRecord, tools []ToolInfo, maxSteps int, opts ...PlanNextOptions) (*plannedAction, error) {
+	var opt PlanNextOptions
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+
+	// Apply progressive tool discovery if ContextManager is available
+	selectedTools := tools
+	progressive := false
+	if opt.ContextMgr != nil {
+		selectedTools, progressive = opt.ContextMgr.SelectToolsForPlanner(tools)
+	}
+
+	toolDesc := formatToolInfos(selectedTools)
+	if progressive {
+		toolDesc += "\n> 以上仅列出常用工具。使用 search_tools 可发现更多可用工具。\n"
+	}
 	systemPrompt := fmt.Sprintf(plannerSystemPrompt, toolDesc, maxSteps)
+
+	// Apply history compaction if ContextManager is available
+	displayHistory := history
+	if opt.ContextMgr != nil && len(history) > 3 {
+		displayHistory = opt.ContextMgr.CompactHistory(history)
+	}
 
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("用户目标：%s\n\n项目 ID：%s\n\n", goal, projectID))
 
-	if len(history) > 0 {
+	if len(displayHistory) > 0 {
 		sb.WriteString("已执行的步骤：\n")
-		for _, step := range history {
+		for _, step := range displayHistory {
 			sb.WriteString(fmt.Sprintf("\n--- 步骤 %d ---\n", step.Number))
 			sb.WriteString(fmt.Sprintf("工具：%s\n", step.ToolName))
 			sb.WriteString(fmt.Sprintf("状态：%s\n", step.Status))
 			if step.Output != "" {
-				output := step.Output
-				if len(output) > 4000 {
-					// Keep head and tail for better context preservation
-					output = output[:3000] + "\n...(中间部分已截断)...\n" + output[len(output)-800:]
-				}
-				sb.WriteString(fmt.Sprintf("结果摘要：%s\n", output))
+				sb.WriteString(fmt.Sprintf("结果摘要：%s\n", step.Output))
 			}
 			if step.Error != "" {
 				sb.WriteString(fmt.Sprintf("错误：%s\n", step.Error))
@@ -136,6 +158,11 @@ func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, h
 		sb.WriteString(fmt.Sprintf("\n已执行 %d/%d 步。请决定下一步操作。\n", len(history), maxSteps))
 	} else {
 		sb.WriteString("尚未执行任何步骤。请决定第一步操作。\n")
+	}
+
+	// Append budget hint if present
+	if opt.BudgetHint != "" {
+		sb.WriteString(opt.BudgetHint)
 	}
 
 	llmStart := time.Now()

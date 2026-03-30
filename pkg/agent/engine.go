@@ -53,6 +53,7 @@ type Engine struct {
 	store       *SessionStore
 	cfg         config.AgentConfig
 	events      *broadcaster
+	contextMgr  *ContextManager
 }
 
 // NewEngine creates an engine with all components wired.
@@ -64,6 +65,7 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		store:       store,
 		cfg:         cfg,
 		events:      newBroadcaster(),
+		contextMgr:  NewContextManager(cfg.TokenBudget),
 	}
 }
 
@@ -463,6 +465,7 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 	var history []stepRecord
 	availableTools := e.executor.ListToolInfos()
 	stepNum := 0
+	var totalPromptTokens, totalCompletionTokens int
 
 	for round := 0; round < maxSteps; round++ {
 		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
@@ -476,8 +479,20 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 			return
 		}
 
+		// Check token budget before planning
+		budgetAction := e.contextMgr.CheckBudget(totalPromptTokens, totalCompletionTokens)
+		if budgetAction == BudgetCritical {
+			slog.Info("agent: token budget critical, forcing synthesis", "session_id", sessionID)
+			break
+		}
+
+		budgetHint := e.contextMgr.FormatBudgetHint(budgetAction, totalPromptTokens, totalCompletionTokens)
+
 		// Ask planner for next action
-		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps)
+		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps, PlanNextOptions{
+			ContextMgr: e.contextMgr,
+			BudgetHint: budgetHint,
+		})
 		if err != nil {
 			slog.Error("agent: planner failed", "session_id", sessionID, "round", round, "error", err)
 			_ = e.store.SetFailed(sessionID, fmt.Sprintf("planner failed at round %d: %v", round, err), stepNum)
@@ -495,7 +510,7 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 
 		if action.Done {
 			// Synthesize final report
-			report, err := e.synthesizer.Synthesize(ctx, query, history, "")
+			report, err := e.synthesizer.Synthesize(ctx, query, history, "", SynthesizeOptions{ContextMgr: e.contextMgr})
 			if err != nil {
 				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
 				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
@@ -533,6 +548,44 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 			continue
 		}
 
+		// Handle search_tools meta-tool locally (no executor call needed)
+		if action.ToolName == "search_tools" {
+			stepNum++
+			var searchQuery string
+			if action.ToolArgs != nil {
+				var args map[string]any
+				if err := json.Unmarshal(action.ToolArgs, &args); err == nil {
+					if q, ok := args["query"].(string); ok {
+						searchQuery = q
+					}
+				}
+			}
+			output := e.contextMgr.SearchTools(availableTools, searchQuery)
+			_ = e.store.RecordStep(sessionID, models.AgentStep{
+				StepNumber: stepNum,
+				StepType:   "act",
+				ToolName:   "search_tools",
+				ToolInput:  string(action.ToolArgs),
+				ToolOutput: output,
+				Reasoning:  action.Reasoning,
+				Status:     "success",
+			})
+			e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+				StepNumber: stepNum,
+				StepType:   "act",
+				ToolName:   "search_tools",
+				Status:     "success",
+				Output:     truncate(output, 2000),
+			}})
+			history = append(history, stepRecord{
+				Number:   stepNum,
+				ToolName: "search_tools",
+				Status:   "success",
+				Output:   output,
+			})
+			continue
+		}
+
 		// Execute tool
 		stepNum++
 		argsJSON := string(action.ToolArgs)
@@ -541,7 +594,7 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 	}
 
 	// Max rounds reached — synthesize with what we have
-	report, err := e.synthesizer.Synthesize(ctx, query, history, "")
+	report, err := e.synthesizer.Synthesize(ctx, query, history, "", SynthesizeOptions{ContextMgr: e.contextMgr})
 	if err != nil {
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
 		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
@@ -784,6 +837,7 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 	var history []stepRecord
 	availableTools := executor.ListToolInfos()
 	stepNum := 0
+	var totalPromptTokens, totalCompletionTokens int
 
 	for round := 0; round < maxSteps; round++ {
 		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
@@ -796,7 +850,19 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 			return
 		}
 
-		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps)
+		// Check token budget before planning
+		budgetAction := e.contextMgr.CheckBudget(totalPromptTokens, totalCompletionTokens)
+		if budgetAction == BudgetCritical {
+			slog.Info("agent: token budget critical, forcing synthesis", "session_id", sessionID)
+			break
+		}
+
+		budgetHint := e.contextMgr.FormatBudgetHint(budgetAction, totalPromptTokens, totalCompletionTokens)
+
+		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps, PlanNextOptions{
+			ContextMgr: e.contextMgr,
+			BudgetHint: budgetHint,
+		})
 		if err != nil {
 			slog.Error("agent: planner failed", "session_id", sessionID, "round", round, "error", err)
 			_ = e.store.SetFailed(sessionID, fmt.Sprintf("planner failed at round %d: %v", round, err), stepNum)
@@ -812,7 +878,7 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 		})
 
 		if action.Done {
-			report, err := e.synthesizer.Synthesize(ctx, query, history, "")
+			report, err := e.synthesizer.Synthesize(ctx, query, history, "", SynthesizeOptions{ContextMgr: e.contextMgr})
 			if err != nil {
 				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
 				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
@@ -849,13 +915,51 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 			continue
 		}
 
+		// Handle search_tools meta-tool locally
+		if action.ToolName == "search_tools" {
+			stepNum++
+			var searchQuery string
+			if action.ToolArgs != nil {
+				var args map[string]any
+				if err := json.Unmarshal(action.ToolArgs, &args); err == nil {
+					if q, ok := args["query"].(string); ok {
+						searchQuery = q
+					}
+				}
+			}
+			output := e.contextMgr.SearchTools(availableTools, searchQuery)
+			_ = e.store.RecordStep(sessionID, models.AgentStep{
+				StepNumber: stepNum,
+				StepType:   "act",
+				ToolName:   "search_tools",
+				ToolInput:  string(action.ToolArgs),
+				ToolOutput: output,
+				Reasoning:  action.Reasoning,
+				Status:     "success",
+			})
+			e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+				StepNumber: stepNum,
+				StepType:   "act",
+				ToolName:   "search_tools",
+				Status:     "success",
+				Output:     truncate(output, 2000),
+			}})
+			history = append(history, stepRecord{
+				Number:   stepNum,
+				ToolName: "search_tools",
+				Status:   "success",
+				Output:   output,
+			})
+			continue
+		}
+
 		stepNum++
 		argsJSON := string(action.ToolArgs)
 		record := e.executeToolStepWithExecutor(ctx, sessionID, stepNum, action.ToolName, argsJSON, action.Reasoning, executor)
 		history = append(history, record)
 	}
 
-	report, err := e.synthesizer.Synthesize(ctx, query, history, "")
+	report, err := e.synthesizer.Synthesize(ctx, query, history, "", SynthesizeOptions{ContextMgr: e.contextMgr})
 	if err != nil {
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
 		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})

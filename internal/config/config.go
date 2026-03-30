@@ -33,6 +33,7 @@ type AgentConfig struct {
 	MaxSteps    int           `env:"AGENT_MAX_STEPS" envDefault:"20"`
 	StepTimeout time.Duration `env:"AGENT_STEP_TIMEOUT" envDefault:"30s"`
 	MaxTimeout  time.Duration `env:"AGENT_MAX_TIMEOUT" envDefault:"5m"`
+	TokenBudget int           `env:"AGENT_TOKEN_BUDGET" envDefault:"0"` // Per-session token budget (0 = unlimited)
 }
 
 // EmbeddingConfig holds embedding provider settings for RAG.

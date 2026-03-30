@@ -30,25 +30,36 @@ const synthesizerSystemPrompt = `你是 Code Scalpel 智能分析引擎的报告
 
 %s`
 
+// SynthesizeOptions holds optional parameters for Synthesize.
+type SynthesizeOptions struct {
+	ContextMgr *ContextManager // If set, uses compaction for history
+}
+
 // Synthesize generates the final report from the analysis history.
-func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []stepRecord, extraPrompt string) (string, error) {
+func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []stepRecord, extraPrompt string, opts ...SynthesizeOptions) (string, error) {
+	var opt SynthesizeOptions
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+
 	systemPrompt := fmt.Sprintf(synthesizerSystemPrompt, extraPrompt)
+
+	// Apply compaction if ContextManager is available
+	displayHistory := history
+	if opt.ContextMgr != nil {
+		displayHistory = opt.ContextMgr.CompactHistoryForSynthesis(history)
+	}
 
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("分析目标：%s\n\n", goal))
 	sb.WriteString("分析数据：\n")
 
-	for _, step := range history {
+	for _, step := range displayHistory {
 		if step.Status != "success" {
 			continue
 		}
 		sb.WriteString(fmt.Sprintf("\n### %s（步骤 %d）\n", step.ToolName, step.Number))
-		output := step.Output
-		if len(output) > 8000 {
-			// Keep head and tail for better data preservation in synthesis
-			output = output[:6000] + "\n...(中间部分已截断)...\n" + output[len(output)-1500:]
-		}
-		sb.WriteString(output)
+		sb.WriteString(step.Output)
 		sb.WriteString("\n")
 	}
 
