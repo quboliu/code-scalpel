@@ -1,9 +1,11 @@
 package agent
 
 import (
+	"log/slog"
 	"sync"
 
 	"github.com/google/uuid"
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
 // Event represents a real-time event from an agent session.
@@ -87,7 +89,17 @@ func (b *broadcaster) emit(sessionID uuid.UUID, event Event) {
 		select {
 		case ch <- event:
 		default:
-			// Drop event if subscriber is too slow
+			// Backpressure: drop oldest event to make room, then push new event
+			select {
+			case <-ch: // discard oldest
+				select {
+				case ch <- event:
+				default:
+				}
+			default:
+			}
+			metrics.AgentEventDropsTotal.Inc()
+			slog.Warn("agent: event dropped for slow subscriber", "session_id", sessionID, "event_type", event.Type)
 		}
 	}
 }

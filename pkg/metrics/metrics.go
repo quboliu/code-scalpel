@@ -416,6 +416,16 @@ var (
 		},
 		[]string{"phase", "token_type"},
 	)
+
+	// AgentEventDropsTotal counts SSE events dropped due to slow subscribers.
+	AgentEventDropsTotal = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "event_drops_total",
+			Help:      "Total number of SSE events dropped due to slow subscribers",
+		},
+	)
 )
 
 // Info Metric

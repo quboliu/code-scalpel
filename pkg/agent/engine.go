@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -506,6 +507,32 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 			return
 		}
 
+		// Think step: record thinking without calling any tool, does not consume a round
+		if action.Think != "" {
+			stepNum++
+			_ = e.store.RecordStep(sessionID, models.AgentStep{
+				StepNumber: stepNum,
+				StepType:   "think",
+				Reasoning:  action.Think,
+				Status:     "success",
+			})
+			e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+				StepNumber: stepNum,
+				StepType:   "think",
+				Status:     "success",
+				Output:     truncate(action.Think, 2000),
+			}})
+			// Append to history so planner sees the thinking in next round
+			history = append(history, stepRecord{
+				Number:   stepNum,
+				ToolName: "(think)",
+				Status:   "success",
+				Output:   action.Think,
+			})
+			round-- // Think does not count toward max rounds
+			continue
+		}
+
 		// Execute tool
 		stepNum++
 		argsJSON := string(action.ToolArgs)
@@ -797,6 +824,31 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 			return
 		}
 
+		// Think step: record thinking without calling any tool, does not consume a round
+		if action.Think != "" {
+			stepNum++
+			_ = e.store.RecordStep(sessionID, models.AgentStep{
+				StepNumber: stepNum,
+				StepType:   "think",
+				Reasoning:  action.Think,
+				Status:     "success",
+			})
+			e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+				StepNumber: stepNum,
+				StepType:   "think",
+				Status:     "success",
+				Output:     truncate(action.Think, 2000),
+			}})
+			history = append(history, stepRecord{
+				Number:   stepNum,
+				ToolName: "(think)",
+				Status:   "success",
+				Output:   action.Think,
+			})
+			round-- // Think does not count toward max rounds
+			continue
+		}
+
 		stepNum++
 		argsJSON := string(action.ToolArgs)
 		record := e.executeToolStepWithExecutor(ctx, sessionID, stepNum, action.ToolName, argsJSON, action.Reasoning, executor)
@@ -904,7 +956,14 @@ func parseInputJSON(inputJSON string) map[string]any {
 }
 
 // isTransientError returns true if the error is likely temporary and worth retrying.
+// It first checks for the TransientError interface, then falls back to string matching
+// for third-party errors that may not implement the interface.
 func isTransientError(err error) bool {
+	var te TransientError
+	if errors.As(err, &te) {
+		return te.IsTransient()
+	}
+	// Fallback: string matching for unwrapped third-party errors
 	msg := err.Error()
 	return strings.Contains(msg, "timeout") ||
 		strings.Contains(msg, "deadline") ||

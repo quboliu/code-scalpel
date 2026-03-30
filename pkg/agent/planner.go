@@ -34,6 +34,9 @@ const plannerSystemPrompt = `你是 Code Scalpel 智能分析引擎的规划器�
 选择工具时：
 {"done": false, "tool_name": "工具名", "tool_args": {"project_id": "...", "其他参数": "..."}, "reasoning": "选择这个工具的理由"}
 
+需要暂停思考时（不调用工具，整理已有信息后继续）：
+{"done": false, "think": "分析前几步结果... 评估当前方向... 调整策略...", "reasoning": "为什么需要暂停思考"}
+
 收集够信息时：
 {"done": true, "reasoning": "已收集到足够信息，可以生成报告"}
 
@@ -59,6 +62,15 @@ const plannerSystemPrompt = `你是 Code Scalpel 智能分析引擎的规划器�
 
 分析完成后：
 {"done": true, "reasoning": "已收集包结构、内部声明、调用关系和依赖信息，足以生成架构分析报告"}
+
+## 何时使用 think
+
+你可以在任何时候选择"思考"而非调用工具。当你需要：
+- 分析前几步工具返回的结果是否足够，是否需要调整方向
+- 在复杂决策前整理已知信息和推理链
+- 评估多个候选工具的优劣，避免无效调用
+
+think 不计入工具调用步数，但请避免连续多次 think。
 
 ## 注意事项
 

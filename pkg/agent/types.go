@@ -121,8 +121,13 @@ type StepResult struct {
 }
 
 // plannedAction is what the LLM planner decides as the next step.
+// The planner can choose one of three actions:
+//   - Done=true: stop and synthesize
+//   - Think non-empty: record a thinking step without calling any tool
+//   - ToolName non-empty: execute the specified tool
 type plannedAction struct {
 	Done      bool            `json:"done"`
+	Think     string          `json:"think,omitempty"`
 	ToolName  string          `json:"tool_name,omitempty"`
 	ToolArgs  json.RawMessage `json:"tool_args,omitempty"`
 	Reasoning string          `json:"reasoning"`
