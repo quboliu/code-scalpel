@@ -12,25 +12,31 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
 // sessionToResult converts an AgentSession model to a SessionResult.
 func sessionToResult(s models.AgentSession) SessionResult {
 	r := SessionResult{
-		ID:             s.ID,
-		ProjectID:      s.ProjectID,
-		TaskType:       s.TaskType,
-		Strategy:       s.Strategy,
-		Status:         string(s.Status),
-		StepCount:      s.StepCount,
-		Result:         s.Result,
-		ErrorMsg:       s.ErrorMsg,
-		CardDeckID:     s.CardDeckID,
-		ArtifactID:     s.ArtifactID,
-		OutputFormat:   s.OutputFormat,
-		OutputLanguage: s.OutputLanguage,
-		CreatedAt:      s.CreatedAt,
-		CompletedAt:    s.CompletedAt,
+		ID:                    s.ID,
+		ProjectID:             s.ProjectID,
+		TaskType:              s.TaskType,
+		Strategy:              s.Strategy,
+		Status:                string(s.Status),
+		StepCount:             s.StepCount,
+		Result:                s.Result,
+		ErrorMsg:              s.ErrorMsg,
+		CardDeckID:            s.CardDeckID,
+		ArtifactID:            s.ArtifactID,
+		OutputFormat:          s.OutputFormat,
+		OutputLanguage:        s.OutputLanguage,
+		TotalDurationMs:       s.TotalDurationMs,
+		TotalToolCalls:        s.TotalToolCalls,
+		TotalToolErrors:       s.TotalToolErrors,
+		TotalPromptTokens:     s.TotalPromptTokens,
+		TotalCompletionTokens: s.TotalCompletionTokens,
+		CreatedAt:             s.CreatedAt,
+		CompletedAt:           s.CompletedAt,
 	}
 	if s.CardDeckID != nil {
 		r.CardDeckSlug = s.Strategy // Strategy field stores the deck slug
@@ -325,23 +331,41 @@ func (e *Engine) GetSteps(sessionID uuid.UUID) ([]StepResult, error) {
 	results := make([]StepResult, len(steps))
 	for i, s := range steps {
 		results[i] = StepResult{
-			StepNumber: s.StepNumber,
-			StepType:   s.StepType,
-			ToolName:   s.ToolName,
-			ToolInput:  s.ToolInput,
-			ToolOutput: s.ToolOutput,
-			Reasoning:  s.Reasoning,
-			DurationMs: s.DurationMs,
-			Status:     s.Status,
+			StepNumber:       s.StepNumber,
+			StepType:         s.StepType,
+			ToolName:         s.ToolName,
+			ToolInput:        s.ToolInput,
+			ToolOutput:       s.ToolOutput,
+			Reasoning:        s.Reasoning,
+			DurationMs:       s.DurationMs,
+			PromptTokens:     s.PromptTokens,
+			CompletionTokens: s.CompletionTokens,
+			Status:           s.Status,
 		}
 	}
 	return results, nil
+}
+
+// recordSessionMetrics emits Prometheus metrics when a session finishes.
+// It should be called via defer at the start of each execution method.
+func (e *Engine) recordSessionMetrics(sessionStart time.Time, strategy, taskType string, started *bool, finalStatus *string) {
+	if !*started {
+		return
+	}
+	metrics.AgentSessionsInProgress.Dec()
+	status := *finalStatus
+	metrics.AgentSessionsTotal.WithLabelValues(status, strategy, taskType).Inc()
+	metrics.AgentSessionDuration.WithLabelValues(strategy, taskType).Observe(time.Since(sessionStart).Seconds())
 }
 
 // executeStrategy runs a predefined strategy analysis.
 func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, strat *Strategy, options map[string]string) {
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
+	sessionStart := time.Now()
+	started := false
+	finalStatus := "failed"
+	defer e.recordSessionMetrics(sessionStart, strat.Name, "analyze", &started, &finalStatus)
 
 	// Recover from panics to prevent sessions stuck at "running" forever.
 	defer func() {
@@ -357,6 +381,8 @@ func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, proje
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
 		return
 	}
+	started = true
+	metrics.AgentSessionsInProgress.Inc()
 
 	var history []stepRecord
 	stepNum := 0
@@ -399,6 +425,7 @@ func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, proje
 		return
 	}
 
+	finalStatus = "success"
 	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
 		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
 	}
@@ -409,6 +436,10 @@ func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, proje
 func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
+	sessionStart := time.Now()
+	started := false
+	finalStatus := "failed"
+	defer e.recordSessionMetrics(sessionStart, "free", "ask", &started, &finalStatus)
 
 	// Recover from panics to prevent sessions stuck at "running" forever.
 	defer func() {
@@ -424,6 +455,8 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
 		return
 	}
+	started = true
+	metrics.AgentSessionsInProgress.Inc()
 
 	maxSteps := e.cfg.MaxSteps
 	var history []stepRecord
@@ -467,6 +500,7 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 				return
 			}
+			finalStatus = "success"
 			_ = e.store.SetSuccess(sessionID, report, stepNum)
 			e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 			return
@@ -486,6 +520,7 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 		return
 	}
+	finalStatus = "success"
 	_ = e.store.SetSuccess(sessionID, report, stepNum)
 	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
@@ -516,6 +551,9 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 
 	duration := time.Since(start)
 
+	// Prometheus metrics for tool calls
+	metrics.AgentToolCallDuration.WithLabelValues(toolName).Observe(duration.Seconds())
+
 	record := stepRecord{
 		Number:   stepNum,
 		ToolName: toolName,
@@ -535,11 +573,14 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 		record.Error = err.Error()
 		step.Status = "failed"
 		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
+		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "failed").Inc()
+		metrics.AgentToolErrorsTotal.WithLabelValues(toolName).Inc()
 	} else {
 		record.Status = "success"
 		record.Output = output
 		step.Status = "success"
 		step.ToolOutput = output
+		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "success").Inc()
 	}
 
 	if recordErr := e.store.RecordStep(sessionID, step); recordErr != nil {
@@ -563,6 +604,10 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, strat *Strategy, deck *models.CardDeck, inputJSON string, options map[string]string) {
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
+	sessionStart := time.Now()
+	started := false
+	finalStatus := "failed"
+	defer e.recordSessionMetrics(sessionStart, deck.Slug, "card", &started, &finalStatus)
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -577,6 +622,8 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
 		return
 	}
+	started = true
+	metrics.AgentSessionsInProgress.Inc()
 
 	// Build template variable context from session input and card deck
 	vars := map[string]string{
@@ -644,6 +691,7 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	if outputFormat == models.CardDeckOutputArtifact {
 		// For artifact output, the persist_artifact step already created the artifact.
 		// Just mark success without synthesis.
+		finalStatus = "success"
 		if err := e.store.SetSuccess(sessionID, "", stepNum); err != nil {
 			slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
 		}
@@ -666,6 +714,7 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		return
 	}
 
+	finalStatus = "success"
 	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
 		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
 	}
@@ -683,6 +732,10 @@ func (e *Engine) executeFreeFormFiltered(ctx context.Context, sessionID uuid.UUI
 func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string, executor ToolExecutor) {
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
+	sessionStart := time.Now()
+	started := false
+	finalStatus := "failed"
+	defer e.recordSessionMetrics(sessionStart, "freeform", "card", &started, &finalStatus)
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -697,6 +750,8 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
 		return
 	}
+	started = true
+	metrics.AgentSessionsInProgress.Inc()
 
 	maxSteps := e.cfg.MaxSteps
 	var history []stepRecord
@@ -736,6 +791,7 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 				return
 			}
+			finalStatus = "success"
 			_ = e.store.SetSuccess(sessionID, report, stepNum)
 			e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 			return
@@ -753,6 +809,7 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 		return
 	}
+	finalStatus = "success"
 	_ = e.store.SetSuccess(sessionID, report, stepNum)
 	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
@@ -781,6 +838,9 @@ func (e *Engine) executeToolStepWithExecutor(ctx context.Context, sessionID uuid
 
 	duration := time.Since(start)
 
+	// Prometheus metrics for tool calls
+	metrics.AgentToolCallDuration.WithLabelValues(toolName).Observe(duration.Seconds())
+
 	record := stepRecord{Number: stepNum, ToolName: toolName}
 	step := models.AgentStep{
 		StepNumber: stepNum,
@@ -796,11 +856,14 @@ func (e *Engine) executeToolStepWithExecutor(ctx context.Context, sessionID uuid
 		record.Error = err.Error()
 		step.Status = "failed"
 		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
+		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "failed").Inc()
+		metrics.AgentToolErrorsTotal.WithLabelValues(toolName).Inc()
 	} else {
 		record.Status = "success"
 		record.Output = output
 		step.Status = "success"
 		step.ToolOutput = output
+		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "success").Inc()
 	}
 
 	if recordErr := e.store.RecordStep(sessionID, step); recordErr != nil {

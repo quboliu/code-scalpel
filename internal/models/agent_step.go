@@ -17,8 +17,10 @@ type AgentStep struct {
 	ToolInput  string       `gorm:"type:text" json:"tool_input,omitempty"`  // JSON
 	ToolOutput string       `gorm:"type:text" json:"tool_output,omitempty"` // JSON
 	Reasoning  string       `gorm:"type:text" json:"reasoning,omitempty"`
-	DurationMs int          `gorm:"default:0" json:"duration_ms"`
-	Status     string       `gorm:"not null;size:20;default:'pending'" json:"status"` // pending, running, success, failed
+	DurationMs       int    `gorm:"default:0" json:"duration_ms"`
+	PromptTokens     int    `gorm:"default:0" json:"prompt_tokens"`
+	CompletionTokens int    `gorm:"default:0" json:"completion_tokens"`
+	Status           string `gorm:"not null;size:20;default:'pending'" json:"status"` // pending, running, success, failed
 	CreatedAt  time.Time    `json:"created_at"`
 }
 

@@ -53,10 +53,13 @@ func (a agentLLMAdapter) Complete(ctx context.Context, req agent.CompletionReque
 		return nil, err
 	}
 	return &agent.CompletionResult{
-		Provider:     result.Provider,
-		Model:        result.Model,
-		Content:      result.Content,
-		FinishReason: result.FinishReason,
+		Provider:         result.Provider,
+		Model:            result.Model,
+		Content:          result.Content,
+		FinishReason:     result.FinishReason,
+		PromptTokens:     result.Usage.PromptTokens,
+		CompletionTokens: result.Usage.CompletionTokens,
+		TotalTokens:      result.Usage.TotalTokens,
 	}, nil
 }
 

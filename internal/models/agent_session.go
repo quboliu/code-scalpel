@@ -32,6 +32,13 @@ type AgentSession struct {
 	ErrorMsg    string      `gorm:"type:text" json:"error_message,omitempty"`
 	StepCount   int         `gorm:"default:0" json:"step_count"`
 
+	// Aggregated metrics (populated on session completion)
+	TotalDurationMs       int `gorm:"default:0" json:"total_duration_ms"`
+	TotalToolCalls        int `gorm:"default:0" json:"total_tool_calls"`
+	TotalToolErrors       int `gorm:"default:0" json:"total_tool_errors"`
+	TotalPromptTokens     int `gorm:"default:0" json:"total_prompt_tokens"`
+	TotalCompletionTokens int `gorm:"default:0" json:"total_completion_tokens"`
+
 	// Card deck integration
 	CardDeckID     *uuid.UUID          `gorm:"type:uuid;index" json:"card_deck_id,omitempty"`
 	CardDeck       *CardDeck           `gorm:"foreignKey:CardDeckID" json:"-"`

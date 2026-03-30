@@ -796,6 +796,68 @@ export interface ObservabilityLink {
     description: string;
 }
 
+// --- Agent Observability Types ---
+
+export interface ObservabilitySummaryResponse {
+    generated_at: string;
+    jobs: { total: number; processing: number; stalled: number };
+    generation: { total: number; active: number; artifacts: number };
+    agent: { total: number; active: number; success_rate: number; total_tokens: number };
+    services: { name: string; status: string }[];
+}
+
+export interface AgentObservabilityResponse {
+    generated_at: string;
+    summary: AgentSectionSummary;
+    tool_stats: ToolCallStats[];
+    workflows: WorkflowPattern[];
+    tokens_by_phase: Record<string, number>;
+    recent: ObservedAgentSession[];
+}
+
+export interface AgentSectionSummary {
+    sessions_total: number;
+    sessions_active: number;
+    sessions_success: number;
+    sessions_failed: number;
+    success_rate: number;
+    avg_duration_ms: number;
+    avg_step_count: number;
+    total_prompt_tokens: number;
+    total_completion_tokens: number;
+}
+
+export interface ToolCallStats {
+    tool_name: string;
+    call_count: number;
+    avg_duration_ms: number;
+    error_count: number;
+    error_rate: number;
+}
+
+export interface WorkflowPattern {
+    sequence: string[];
+    count: number;
+}
+
+export interface ObservedAgentSession {
+    id: string;
+    project_id: string;
+    project_name: string;
+    task_type: string;
+    strategy: string;
+    status: string;
+    step_count: number;
+    total_duration_ms: number;
+    total_tool_calls: number;
+    total_tool_errors: number;
+    total_prompt_tokens: number;
+    total_completion_tokens: number;
+    error_message?: string;
+    created_at: string;
+    completed_at?: string;
+}
+
 export interface ObservabilityOverview {
     generated_at: string;
     summary: ObservabilitySummary;
@@ -1149,6 +1211,8 @@ export const api = {
 
     observability: {
         get: () => fetchApi<ObservabilityOverview>('/observability/overview'),
+        getSummary: () => fetchApi<ObservabilitySummaryResponse>('/observability/summary'),
+        getAgent: () => fetchApi<AgentObservabilityResponse>('/observability/agent'),
     },
 
     templates: {

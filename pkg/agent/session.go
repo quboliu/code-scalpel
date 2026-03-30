@@ -47,29 +47,41 @@ func (s *SessionStore) SetRunning(id uuid.UUID) error {
 		Update("status", models.AgentStatusRunning).Error
 }
 
-// SetSuccess transitions a session to success with a result.
+// SetSuccess transitions a session to success with a result and aggregates step metrics.
 func (s *SessionStore) SetSuccess(id uuid.UUID, result string, stepCount int) error {
 	now := time.Now().UTC()
+	agg := s.aggregateStepMetrics(id)
 	return s.db.Model(&models.AgentSession{}).
 		Where("id = ?", id).
 		Updates(map[string]any{
-			"status":       models.AgentStatusSuccess,
-			"result":       result,
-			"step_count":   stepCount,
-			"completed_at": &now,
+			"status":                  models.AgentStatusSuccess,
+			"result":                  result,
+			"step_count":              stepCount,
+			"completed_at":            &now,
+			"total_duration_ms":       agg.totalDurationMs,
+			"total_tool_calls":        agg.totalToolCalls,
+			"total_tool_errors":       agg.totalToolErrors,
+			"total_prompt_tokens":     agg.totalPromptTokens,
+			"total_completion_tokens": agg.totalCompletionTokens,
 		}).Error
 }
 
-// SetFailed transitions a session to failed with an error message.
+// SetFailed transitions a session to failed with an error message and aggregates step metrics.
 func (s *SessionStore) SetFailed(id uuid.UUID, errMsg string, stepCount int) error {
 	now := time.Now().UTC()
+	agg := s.aggregateStepMetrics(id)
 	return s.db.Model(&models.AgentSession{}).
 		Where("id = ?", id).
 		Updates(map[string]any{
-			"status":       models.AgentStatusFailed,
-			"error_msg":    errMsg,
-			"step_count":   stepCount,
-			"completed_at": &now,
+			"status":                  models.AgentStatusFailed,
+			"error_msg":              errMsg,
+			"step_count":              stepCount,
+			"completed_at":            &now,
+			"total_duration_ms":       agg.totalDurationMs,
+			"total_tool_calls":        agg.totalToolCalls,
+			"total_tool_errors":       agg.totalToolErrors,
+			"total_prompt_tokens":     agg.totalPromptTokens,
+			"total_completion_tokens": agg.totalCompletionTokens,
 		}).Error
 }
 
@@ -260,6 +272,34 @@ func generateSlug(name string) string {
 	suffix := make([]byte, 3)
 	_, _ = rand.Read(suffix)
 	return slug + "-" + hex.EncodeToString(suffix)
+}
+
+// stepAggregation holds aggregated metrics from agent steps.
+type stepAggregation struct {
+	totalDurationMs       int
+	totalToolCalls        int
+	totalToolErrors       int
+	totalPromptTokens     int
+	totalCompletionTokens int
+}
+
+// aggregateStepMetrics sums up metrics from all steps in a session.
+func (s *SessionStore) aggregateStepMetrics(sessionID uuid.UUID) stepAggregation {
+	var agg stepAggregation
+	var steps []models.AgentStep
+	if err := s.db.Where("session_id = ? AND step_type = ?", sessionID, "act").Find(&steps).Error; err != nil {
+		return agg
+	}
+	for _, step := range steps {
+		agg.totalDurationMs += step.DurationMs
+		agg.totalToolCalls++
+		if step.Status == "failed" {
+			agg.totalToolErrors++
+		}
+		agg.totalPromptTokens += step.PromptTokens
+		agg.totalCompletionTokens += step.CompletionTokens
+	}
+	return agg
 }
 
 // marshalJSON is a helper to convert a value to a JSON string.

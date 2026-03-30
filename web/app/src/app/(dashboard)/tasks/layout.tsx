@@ -17,6 +17,7 @@ export default function TasksLayout({
         { href: '/tasks', label: t('layout.tasksOverview'), exact: true },
         { href: '/tasks/jobs', label: t('layout.tasksJobs') },
         { href: '/tasks/generation', label: t('layout.tasksGeneration') },
+        { href: '/tasks/agent', label: t('layout.tasksAgent') },
         { href: '/tasks/services', label: t('layout.tasksServices') },
     ]
 

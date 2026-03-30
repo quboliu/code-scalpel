@@ -98,6 +98,287 @@ func (s *Service) GetOverview(ctx context.Context, userID uuid.UUID) (*OverviewR
 	}, nil
 }
 
+// GetSummary returns a lightweight overview for the summary tab.
+func (s *Service) GetSummary(ctx context.Context, userID uuid.UUID) (*SummaryResponse, error) {
+	summary, _, err := s.collectJobData(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	projectsTotal, _ := s.countProjects(ctx, userID)
+	_ = projectsTotal
+
+	generation, err := s.collectGenerationData(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	agentBrief, err := s.collectAgentBrief(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	services := s.collectServiceStatuses(ctx)
+	briefServices := make([]ServiceBrief, len(services))
+	for i, svc := range services {
+		briefServices[i] = ServiceBrief{Name: svc.Name, Status: svc.Status}
+	}
+
+	return &SummaryResponse{
+		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
+		Jobs: JobSummary{
+			Total:      summary.JobsTotal,
+			Processing: summary.ProcessingJobs,
+			Stalled:    summary.StalledJobs,
+		},
+		Generation: GenerationBrief{
+			Total:     generation.Summary.RunsTotal,
+			Active:    generation.Summary.ActiveRuns,
+			Artifacts: generation.Summary.ArtifactsTotal,
+		},
+		Agent:    agentBrief,
+		Services: briefServices,
+	}, nil
+}
+
+// GetAgent returns the agent observability section.
+func (s *Service) GetAgent(ctx context.Context, userID uuid.UUID) (*AgentResponse, error) {
+	return s.collectAgentData(ctx, userID)
+}
+
+func (s *Service) collectAgentBrief(ctx context.Context, userID uuid.UUID) (AgentBrief, error) {
+	var total, active, success int64
+	var totalTokens int64
+
+	base := s.db.WithContext(ctx).Model(&models.AgentSession{}).
+		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic)
+
+	if err := base.Count(&total).Error; err != nil {
+		return AgentBrief{}, err
+	}
+	base.Where("agent_sessions.status = ?", "running").Count(&active)
+	base2 := s.db.WithContext(ctx).Model(&models.AgentSession{}).
+		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Where("agent_sessions.status = ?", "success")
+	base2.Count(&success)
+
+	// Sum tokens
+	s.db.WithContext(ctx).Model(&models.AgentSession{}).
+		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Select("COALESCE(SUM(total_prompt_tokens + total_completion_tokens), 0)").
+		Scan(&totalTokens)
+
+	var successRate float64
+	completed := total - active
+	if completed > 0 {
+		successRate = float64(success) / float64(completed)
+	}
+
+	return AgentBrief{
+		Total:       total,
+		Active:      active,
+		SuccessRate: successRate,
+		TotalTokens: totalTokens,
+	}, nil
+}
+
+func (s *Service) collectAgentData(ctx context.Context, userID uuid.UUID) (*AgentResponse, error) {
+	var sessions []models.AgentSession
+	err := s.db.WithContext(ctx).Model(&models.AgentSession{}).
+		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Preload("Project").
+		Order("agent_sessions.created_at DESC").
+		Find(&sessions).Error
+	if err != nil {
+		return nil, err
+	}
+
+	// Build summary
+	var summary AgentSectionSummary
+	summary.SessionsTotal = int64(len(sessions))
+	var totalDuration int64
+	var totalSteps int64
+	for _, sess := range sessions {
+		switch sess.Status {
+		case models.AgentStatusRunning:
+			summary.SessionsActive++
+		case models.AgentStatusSuccess:
+			summary.SessionsSuccess++
+		case models.AgentStatusFailed:
+			summary.SessionsFailed++
+		}
+		totalDuration += int64(sess.TotalDurationMs)
+		totalSteps += int64(sess.StepCount)
+		summary.TotalPromptTokens += int64(sess.TotalPromptTokens)
+		summary.TotalCompletionTokens += int64(sess.TotalCompletionTokens)
+	}
+	completed := summary.SessionsTotal - summary.SessionsActive
+	if completed > 0 {
+		summary.SuccessRate = float64(summary.SessionsSuccess) / float64(completed)
+		summary.AvgDurationMs = float64(totalDuration) / float64(completed)
+		summary.AvgStepCount = float64(totalSteps) / float64(completed)
+	}
+
+	// Collect tool call stats from agent_steps
+	toolStats, err := s.collectToolCallStats(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Collect common workflows
+	workflows := s.collectWorkflowPatterns(ctx, userID)
+
+	// Tokens by phase from Prometheus (plan vs synthesize)
+	tokensByPhase := map[string]int64{
+		"plan":       int64(summary.TotalPromptTokens),
+		"synthesize": int64(summary.TotalCompletionTokens),
+	}
+
+	// Recent sessions (limit 20)
+	recent := make([]ObservedAgentSession, 0, min(20, len(sessions)))
+	for i := range sessions {
+		if len(recent) >= 20 {
+			break
+		}
+		recent = append(recent, toObservedAgentSession(sessions[i]))
+	}
+
+	return &AgentResponse{
+		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
+		Summary:       summary,
+		ToolStats:     toolStats,
+		Workflows:     workflows,
+		TokensByPhase: tokensByPhase,
+		Recent:        recent,
+	}, nil
+}
+
+func (s *Service) collectToolCallStats(ctx context.Context, userID uuid.UUID) ([]ToolCallStats, error) {
+	type toolRow struct {
+		ToolName  string  `gorm:"column:tool_name"`
+		CallCount int64   `gorm:"column:call_count"`
+		AvgDurMs  float64 `gorm:"column:avg_dur_ms"`
+		ErrCount  int64   `gorm:"column:err_count"`
+	}
+	var rows []toolRow
+	err := s.db.WithContext(ctx).
+		Model(&models.AgentStep{}).
+		Select(`agent_steps.tool_name,
+			COUNT(*) as call_count,
+			AVG(agent_steps.duration_ms) as avg_dur_ms,
+			SUM(CASE WHEN agent_steps.status = 'failed' THEN 1 ELSE 0 END) as err_count`).
+		Joins("JOIN agent_sessions ON agent_sessions.id = agent_steps.session_id").
+		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Where("agent_steps.step_type = ?", "act").
+		Where("agent_steps.tool_name != ''").
+		Group("agent_steps.tool_name").
+		Order("call_count DESC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	stats := make([]ToolCallStats, len(rows))
+	for i, r := range rows {
+		var errRate float64
+		if r.CallCount > 0 {
+			errRate = float64(r.ErrCount) / float64(r.CallCount)
+		}
+		stats[i] = ToolCallStats{
+			ToolName:      r.ToolName,
+			CallCount:     r.CallCount,
+			AvgDurationMs: r.AvgDurMs,
+			ErrorCount:    r.ErrCount,
+			ErrorRate:     errRate,
+		}
+	}
+	return stats, nil
+}
+
+func (s *Service) collectWorkflowPatterns(ctx context.Context, userID uuid.UUID) []WorkflowPattern {
+	// Get tool sequences per session
+	type stepRow struct {
+		SessionID string `gorm:"column:session_id"`
+		ToolName  string `gorm:"column:tool_name"`
+	}
+	var rows []stepRow
+	s.db.WithContext(ctx).
+		Model(&models.AgentStep{}).
+		Select("agent_steps.session_id, agent_steps.tool_name").
+		Joins("JOIN agent_sessions ON agent_sessions.id = agent_steps.session_id").
+		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Where("agent_steps.step_type = ? AND agent_steps.tool_name != ''", "act").
+		Order("agent_steps.session_id, agent_steps.step_number").
+		Scan(&rows)
+
+	// Group by session
+	sessionTools := map[string][]string{}
+	for _, r := range rows {
+		sessionTools[r.SessionID] = append(sessionTools[r.SessionID], r.ToolName)
+	}
+
+	// Count sequence patterns
+	patternCounts := map[string]int{}
+	patternSeqs := map[string][]string{}
+	for _, tools := range sessionTools {
+		key := strings.Join(tools, " → ")
+		patternCounts[key]++
+		patternSeqs[key] = tools
+	}
+
+	// Sort by count, take top 10
+	type kv struct {
+		key   string
+		count int
+	}
+	var sorted []kv
+	for k, v := range patternCounts {
+		sorted = append(sorted, kv{k, v})
+	}
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].count > sorted[j].count })
+
+	result := make([]WorkflowPattern, 0, min(10, len(sorted)))
+	for i, s := range sorted {
+		if i >= 10 {
+			break
+		}
+		result = append(result, WorkflowPattern{
+			Sequence: patternSeqs[s.key],
+			Count:    s.count,
+		})
+	}
+	return result
+}
+
+func toObservedAgentSession(s models.AgentSession) ObservedAgentSession {
+	observed := ObservedAgentSession{
+		ID:                    s.ID.String(),
+		ProjectID:             s.ProjectID.String(),
+		ProjectName:           s.Project.Name,
+		TaskType:              s.TaskType,
+		Strategy:              s.Strategy,
+		Status:                string(s.Status),
+		StepCount:             s.StepCount,
+		TotalDurationMs:       s.TotalDurationMs,
+		TotalToolCalls:        s.TotalToolCalls,
+		TotalToolErrors:       s.TotalToolErrors,
+		TotalPromptTokens:     s.TotalPromptTokens,
+		TotalCompletionTokens: s.TotalCompletionTokens,
+		ErrorMessage:          s.ErrorMsg,
+		CreatedAt:             s.CreatedAt.UTC().Format(time.RFC3339),
+	}
+	if s.CompletedAt != nil {
+		completed := s.CompletedAt.UTC().Format(time.RFC3339)
+		observed.CompletedAt = &completed
+	}
+	return observed
+}
+
 func (s *Service) collectWorkerPools(ctx context.Context) []WorkerPoolSnapshot {
 	languages := []string{"go", "java", "rust"}
 	result := make([]WorkerPoolSnapshot, 0, len(languages))

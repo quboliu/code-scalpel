@@ -314,6 +314,110 @@ var (
 	)
 )
 
+// Agent Metrics
+var (
+	// AgentSessionsTotal counts completed agent sessions by status, strategy, and task type.
+	AgentSessionsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "sessions_total",
+			Help:      "Total number of agent sessions completed",
+		},
+		[]string{"status", "strategy", "task_type"},
+	)
+
+	// AgentSessionDuration measures agent session total duration.
+	AgentSessionDuration = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "session_duration_seconds",
+			Help:      "Agent session total duration in seconds",
+			Buckets:   []float64{1, 5, 10, 30, 60, 120, 300, 600},
+		},
+		[]string{"strategy", "task_type"},
+	)
+
+	// AgentSessionsInProgress tracks the number of agent sessions currently running.
+	AgentSessionsInProgress = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "sessions_in_progress",
+			Help:      "Number of agent sessions currently running",
+		},
+	)
+
+	// AgentToolCallsTotal counts tool calls by tool name and status.
+	AgentToolCallsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "tool_calls_total",
+			Help:      "Total number of agent tool calls",
+		},
+		[]string{"tool_name", "status"},
+	)
+
+	// AgentToolCallDuration measures individual tool call duration.
+	AgentToolCallDuration = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "tool_call_duration_seconds",
+			Help:      "Agent tool call duration in seconds",
+			Buckets:   []float64{0.05, 0.1, 0.5, 1, 2, 5, 10, 30},
+		},
+		[]string{"tool_name"},
+	)
+
+	// AgentToolErrorsTotal counts tool call errors by tool name.
+	AgentToolErrorsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "tool_errors_total",
+			Help:      "Total number of agent tool call errors",
+		},
+		[]string{"tool_name"},
+	)
+
+	// AgentLLMCallsTotal counts LLM calls by phase and status.
+	AgentLLMCallsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "llm_calls_total",
+			Help:      "Total number of agent LLM calls",
+		},
+		[]string{"phase", "status"},
+	)
+
+	// AgentLLMCallDuration measures LLM call duration by phase.
+	AgentLLMCallDuration = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "llm_call_duration_seconds",
+			Help:      "Agent LLM call duration in seconds",
+			Buckets:   []float64{0.5, 1, 2, 5, 10, 20, 30, 60},
+		},
+		[]string{"phase"},
+	)
+
+	// AgentTokensConsumedTotal counts total tokens consumed by phase.
+	AgentTokensConsumedTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "agent",
+			Name:      "tokens_consumed_total",
+			Help:      "Total tokens consumed by agent LLM calls",
+		},
+		[]string{"phase", "token_type"},
+	)
+)
+
 // Info Metric
 var (
 	// BuildInfo provides build information.

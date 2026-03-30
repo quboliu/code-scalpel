@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
 // Planner uses an LLM to decide the next action in the ReAct loop.
@@ -123,13 +126,23 @@ func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, h
 		sb.WriteString("尚未执行任何步骤。请决定第一步操作。\n")
 	}
 
+	llmStart := time.Now()
 	result, err := p.llm.Complete(ctx, CompletionRequest{
 		Model:        p.model,
 		SystemPrompt: systemPrompt,
 		UserPrompt:   sb.String(),
 	})
+	llmDuration := time.Since(llmStart)
 	if err != nil {
+		metrics.AgentLLMCallsTotal.WithLabelValues("plan", "failed").Inc()
+		metrics.AgentLLMCallDuration.WithLabelValues("plan").Observe(llmDuration.Seconds())
 		return nil, fmt.Errorf("planner LLM call failed: %w", err)
+	}
+	metrics.AgentLLMCallsTotal.WithLabelValues("plan", "success").Inc()
+	metrics.AgentLLMCallDuration.WithLabelValues("plan").Observe(llmDuration.Seconds())
+	if result.TotalTokens > 0 {
+		metrics.AgentTokensConsumedTotal.WithLabelValues("plan", "prompt").Add(float64(result.PromptTokens))
+		metrics.AgentTokensConsumedTotal.WithLabelValues("plan", "completion").Add(float64(result.CompletionTokens))
 	}
 
 	return parsePlannerResponse(result.Content)

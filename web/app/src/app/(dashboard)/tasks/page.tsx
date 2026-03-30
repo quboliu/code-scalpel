@@ -2,9 +2,9 @@
 
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, Bot, Database, Gauge, TimerReset } from 'lucide-react'
+import { Activity, Bot, Cpu, Database, Gauge, TimerReset } from 'lucide-react'
 import { api } from '@/lib/api'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
 
@@ -12,17 +12,19 @@ export default function TasksOverviewPage() {
     const { t } = useI18n()
 
     const { data, isLoading, error } = useQuery({
-        queryKey: ['observability-overview'],
-        queryFn: () => api.observability.get(),
+        queryKey: ['observability-summary'],
+        queryFn: () => api.observability.getSummary(),
         refetchInterval: 5000,
     })
 
     if (isLoading) {
         return (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {Array.from({ length: 8 }).map((_, i) => (
-                    <Skeleton key={i} className="h-24" />
-                ))}
+            <div className="space-y-6">
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                        <Skeleton key={i} className="h-32" />
+                    ))}
+                </div>
             </div>
         )
     }
@@ -35,55 +37,80 @@ export default function TasksOverviewPage() {
         )
     }
 
-    const cards = [
-        { label: t('observability.summary.projects'), value: data.summary.projects_total, icon: Database },
-        { label: t('observability.summary.jobs'), value: data.summary.jobs_total, icon: Activity },
-        { label: t('observability.summary.processing'), value: data.summary.processing_jobs, icon: Gauge },
-        { label: t('observability.summary.stalled'), value: data.summary.stalled_jobs, icon: TimerReset },
-        { label: t('observability.summary.generationRuns'), value: data.generation.summary.runs_total, icon: Bot },
-        { label: t('observability.summary.generationActive'), value: data.generation.summary.active_runs, icon: Activity },
-        { label: t('observability.summary.generationPending'), value: data.generation.summary.pending_runs, icon: Gauge },
-        { label: t('observability.summary.generationArtifacts'), value: data.generation.summary.artifacts_total, icon: Bot },
-    ]
-
-    const quickLinks = [
-        { href: '/tasks/jobs', label: t('layout.tasksJobs'), desc: t('tasks.jobsDesc') },
-        { href: '/tasks/generation', label: t('layout.tasksGeneration'), desc: t('tasks.generationDesc') },
-        { href: '/tasks/services', label: t('layout.tasksServices'), desc: t('tasks.servicesDesc') },
+    const sections = [
+        {
+            href: '/tasks/jobs',
+            title: t('layout.tasksJobs'),
+            desc: t('tasks.jobsDesc'),
+            icon: Activity,
+            items: [
+                { label: t('observability.summary.jobs'), value: data.jobs.total },
+                { label: t('observability.summary.processing'), value: data.jobs.processing },
+                { label: t('observability.summary.stalled'), value: data.jobs.stalled },
+            ],
+        },
+        {
+            href: '/tasks/generation',
+            title: t('layout.tasksGeneration'),
+            desc: t('tasks.generationDesc'),
+            icon: Bot,
+            items: [
+                { label: t('observability.summary.generationRuns'), value: data.generation.total },
+                { label: t('observability.summary.generationActive'), value: data.generation.active },
+                { label: t('observability.summary.generationArtifacts'), value: data.generation.artifacts },
+            ],
+        },
+        {
+            href: '/tasks/agent',
+            title: t('layout.tasksAgent'),
+            desc: t('tasks.agentDesc'),
+            icon: Gauge,
+            items: [
+                { label: t('agent.obs.sessionsTotal'), value: data.agent.total },
+                { label: t('agent.obs.successRate'), value: `${(data.agent.success_rate * 100).toFixed(0)}%` },
+                { label: t('agent.obs.totalTokens'), value: data.agent.total_tokens.toLocaleString() },
+            ],
+        },
+        {
+            href: '/tasks/services',
+            title: t('layout.tasksServices'),
+            desc: t('tasks.servicesDesc'),
+            icon: Cpu,
+            items: data.services.map((svc) => ({
+                label: svc.name,
+                value: svc.status,
+                tone: svc.status === 'up' ? 'text-emerald-600' : svc.status === 'down' ? 'text-red-600' : 'text-amber-600',
+            })),
+        },
     ]
 
     return (
-        <div className="space-y-6">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {cards.map((item) => (
-                    <Card key={item.label}>
-                        <CardContent className="p-4">
-                            <div className="flex items-center justify-between gap-3">
-                                <div>
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.label}</p>
-                                    <p className="mt-2 text-2xl font-bold text-foreground">{item.value}</p>
-                                </div>
-                                <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                    <item.icon className="h-5 w-5" />
-                                </span>
+        <div className="grid gap-4 md:grid-cols-2">
+            {sections.map((section) => (
+                <Link key={section.href} href={section.href}>
+                    <Card className="h-full transition hover:border-primary/30 hover:shadow-md">
+                        <CardHeader className="pb-2">
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <section.icon className="h-4 w-4 text-primary" />
+                                {section.title}
+                            </CardTitle>
+                            <p className="text-xs text-muted-foreground">{section.desc}</p>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="grid grid-cols-3 gap-3">
+                                {section.items.map((item) => (
+                                    <div key={item.label} className="rounded-md bg-muted/50 p-2.5">
+                                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{item.label}</p>
+                                        <p className={`mt-1 text-lg font-bold ${'tone' in item ? item.tone : 'text-foreground'}`}>
+                                            {item.value}
+                                        </p>
+                                    </div>
+                                ))}
                             </div>
                         </CardContent>
                     </Card>
-                ))}
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-3">
-                {quickLinks.map((link) => (
-                    <Link key={link.href} href={link.href}>
-                        <Card className="h-full transition hover:border-primary/30 hover:shadow-md">
-                            <CardContent className="p-5">
-                                <p className="text-base font-semibold text-foreground">{link.label}</p>
-                                <p className="mt-1 text-sm text-muted-foreground">{link.desc}</p>
-                            </CardContent>
-                        </Card>
-                    </Link>
-                ))}
-            </div>
+                </Link>
+            ))}
         </div>
     )
 }

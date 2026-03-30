@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
 // Synthesizer generates a final analysis report from collected step results.
@@ -49,13 +52,23 @@ func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []ste
 		sb.WriteString("\n")
 	}
 
+	llmStart := time.Now()
 	result, err := s.llm.Complete(ctx, CompletionRequest{
 		Model:        s.model,
 		SystemPrompt: systemPrompt,
 		UserPrompt:   sb.String(),
 	})
+	llmDuration := time.Since(llmStart)
 	if err != nil {
+		metrics.AgentLLMCallsTotal.WithLabelValues("synthesize", "failed").Inc()
+		metrics.AgentLLMCallDuration.WithLabelValues("synthesize").Observe(llmDuration.Seconds())
 		return "", fmt.Errorf("synthesizer LLM call failed: %w", err)
+	}
+	metrics.AgentLLMCallsTotal.WithLabelValues("synthesize", "success").Inc()
+	metrics.AgentLLMCallDuration.WithLabelValues("synthesize").Observe(llmDuration.Seconds())
+	if result.TotalTokens > 0 {
+		metrics.AgentTokensConsumedTotal.WithLabelValues("synthesize", "prompt").Add(float64(result.PromptTokens))
+		metrics.AgentTokensConsumedTotal.WithLabelValues("synthesize", "completion").Add(float64(result.CompletionTokens))
 	}
 
 	return strings.TrimSpace(result.Content), nil

@@ -45,10 +45,13 @@ type CompletionRequest struct {
 
 // CompletionResult is a simplified LLM response.
 type CompletionResult struct {
-	Provider     string
-	Model        string
-	Content      string
-	FinishReason string
+	Provider         string
+	Model            string
+	Content          string
+	FinishReason     string
+	PromptTokens     int // input token count from LLM usage
+	CompletionTokens int // output token count from LLM usage
+	TotalTokens      int // total token count from LLM usage
 }
 
 // ToolExecutor abstracts the execution of analysis tools against the
@@ -92,20 +95,29 @@ type SessionResult struct {
 	ArtifactID     *uuid.UUID `json:"artifact_id,omitempty"`
 	OutputFormat   string     `json:"output_format,omitempty"`
 	OutputLanguage string     `json:"output_language,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
-	CompletedAt    *time.Time `json:"completed_at,omitempty"`
+	// Aggregated metrics
+	TotalDurationMs       int `json:"total_duration_ms"`
+	TotalToolCalls        int `json:"total_tool_calls"`
+	TotalToolErrors       int `json:"total_tool_errors"`
+	TotalPromptTokens     int `json:"total_prompt_tokens"`
+	TotalCompletionTokens int `json:"total_completion_tokens"`
+
+	CreatedAt   time.Time  `json:"created_at"`
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
 }
 
 // StepResult is a single step in an agent session.
 type StepResult struct {
-	StepNumber int    `json:"step_number"`
-	StepType   string `json:"step_type"`
-	ToolName   string `json:"tool_name,omitempty"`
-	ToolInput  string `json:"tool_input,omitempty"`
-	ToolOutput string `json:"tool_output,omitempty"`
-	Reasoning  string `json:"reasoning,omitempty"`
-	DurationMs int    `json:"duration_ms"`
-	Status     string `json:"status"`
+	StepNumber       int    `json:"step_number"`
+	StepType         string `json:"step_type"`
+	ToolName         string `json:"tool_name,omitempty"`
+	ToolInput        string `json:"tool_input,omitempty"`
+	ToolOutput       string `json:"tool_output,omitempty"`
+	Reasoning        string `json:"reasoning,omitempty"`
+	DurationMs       int    `json:"duration_ms"`
+	PromptTokens     int    `json:"prompt_tokens"`
+	CompletionTokens int    `json:"completion_tokens"`
+	Status           string `json:"status"`
 }
 
 // plannedAction is what the LLM planner decides as the next step.

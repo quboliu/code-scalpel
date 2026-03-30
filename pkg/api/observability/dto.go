@@ -98,6 +98,100 @@ type GenerationSection struct {
 	Recent  []ObservedGenerationRun `json:"recent"`
 }
 
+// SummaryResponse is the lightweight overview returned by /observability/summary.
+type SummaryResponse struct {
+	GeneratedAt string           `json:"generated_at"`
+	Jobs        JobSummary       `json:"jobs"`
+	Generation  GenerationBrief  `json:"generation"`
+	Agent       AgentBrief       `json:"agent"`
+	Services    []ServiceBrief   `json:"services"`
+}
+
+// JobSummary contains top-level job counters for the summary view.
+type JobSummary struct {
+	Total      int64 `json:"total"`
+	Processing int64 `json:"processing"`
+	Stalled    int64 `json:"stalled"`
+}
+
+// GenerationBrief contains top-level generation counters for the summary view.
+type GenerationBrief struct {
+	Total     int64 `json:"total"`
+	Active    int64 `json:"active"`
+	Artifacts int64 `json:"artifacts"`
+}
+
+// AgentBrief contains top-level agent counters for the summary view.
+type AgentBrief struct {
+	Total       int64   `json:"total"`
+	Active      int64   `json:"active"`
+	SuccessRate float64 `json:"success_rate"`
+	TotalTokens int64   `json:"total_tokens"`
+}
+
+// ServiceBrief is a minimal service status for the summary view.
+type ServiceBrief struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+// AgentResponse is returned by /observability/agent.
+type AgentResponse struct {
+	GeneratedAt string              `json:"generated_at"`
+	Summary     AgentSectionSummary `json:"summary"`
+	ToolStats   []ToolCallStats     `json:"tool_stats"`
+	Workflows   []WorkflowPattern   `json:"workflows"`
+	TokensByPhase map[string]int64  `json:"tokens_by_phase"`
+	Recent      []ObservedAgentSession `json:"recent"`
+}
+
+// AgentSectionSummary contains aggregate agent session metrics.
+type AgentSectionSummary struct {
+	SessionsTotal         int64   `json:"sessions_total"`
+	SessionsActive        int64   `json:"sessions_active"`
+	SessionsSuccess       int64   `json:"sessions_success"`
+	SessionsFailed        int64   `json:"sessions_failed"`
+	SuccessRate           float64 `json:"success_rate"`
+	AvgDurationMs         float64 `json:"avg_duration_ms"`
+	AvgStepCount          float64 `json:"avg_step_count"`
+	TotalPromptTokens     int64   `json:"total_prompt_tokens"`
+	TotalCompletionTokens int64   `json:"total_completion_tokens"`
+}
+
+// ToolCallStats holds aggregated per-tool metrics.
+type ToolCallStats struct {
+	ToolName      string  `json:"tool_name"`
+	CallCount     int64   `json:"call_count"`
+	AvgDurationMs float64 `json:"avg_duration_ms"`
+	ErrorCount    int64   `json:"error_count"`
+	ErrorRate     float64 `json:"error_rate"`
+}
+
+// WorkflowPattern represents a common tool-call sequence.
+type WorkflowPattern struct {
+	Sequence []string `json:"sequence"`
+	Count    int      `json:"count"`
+}
+
+// ObservedAgentSession is a session entry tuned for observability views.
+type ObservedAgentSession struct {
+	ID                    string  `json:"id"`
+	ProjectID             string  `json:"project_id"`
+	ProjectName           string  `json:"project_name"`
+	TaskType              string  `json:"task_type"`
+	Strategy              string  `json:"strategy"`
+	Status                string  `json:"status"`
+	StepCount             int     `json:"step_count"`
+	TotalDurationMs       int     `json:"total_duration_ms"`
+	TotalToolCalls        int     `json:"total_tool_calls"`
+	TotalToolErrors       int     `json:"total_tool_errors"`
+	TotalPromptTokens     int     `json:"total_prompt_tokens"`
+	TotalCompletionTokens int     `json:"total_completion_tokens"`
+	ErrorMessage          string  `json:"error_message,omitempty"`
+	CreatedAt             string  `json:"created_at"`
+	CompletedAt           *string `json:"completed_at,omitempty"`
+}
+
 // GenerationSummary contains generation lifecycle counters.
 type GenerationSummary struct {
 	RunsTotal      int64 `json:"runs_total"`
