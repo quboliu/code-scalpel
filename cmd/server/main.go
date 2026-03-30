@@ -139,8 +139,8 @@ func main() {
 		Addr:         fmt.Sprintf(":%d", cfg.Server.Port),
 		Handler:      engine,
 		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 30 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		WriteTimeout: 10 * time.Minute, // LLM synthesis can take 90+ seconds; SSE streams need long-lived writes
+		IdleTimeout:  120 * time.Second,
 	}
 
 	// Start server in goroutine
