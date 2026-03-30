@@ -302,6 +302,59 @@ func (s *SessionStore) aggregateStepMetrics(sessionID uuid.UUID) stepAggregation
 	return agg
 }
 
+// CreateRelaySession creates a continuation session linked to a parent.
+func (s *SessionStore) CreateRelaySession(
+	projectID, userID uuid.UUID,
+	taskType, strategy, inputJSON string,
+	parentSessionID, relayChainID *uuid.UUID,
+	relaySequence int,
+	progressSummary string,
+) (*models.AgentSession, error) {
+	session := models.AgentSession{
+		ProjectID:       projectID,
+		UserID:          userID,
+		TaskType:        taskType,
+		Strategy:        strategy,
+		Input:           inputJSON,
+		Status:          models.AgentStatusPending,
+		ParentSessionID: parentSessionID,
+		RelayChainID:    relayChainID,
+		RelaySequence:   relaySequence,
+		ProgressSummary: progressSummary,
+	}
+	if err := s.db.Create(&session).Error; err != nil {
+		return nil, err
+	}
+	return &session, nil
+}
+
+// SetRelayed marks a session as relayed and records the continuation info.
+func (s *SessionStore) SetRelayed(id uuid.UUID, nextSessionID uuid.UUID, summary string) error {
+	now := time.Now().UTC()
+	agg := s.aggregateStepMetrics(id)
+	return s.db.Model(&models.AgentSession{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"status":                  models.AgentStatusRelayed,
+			"progress_summary":        summary,
+			"completed_at":            &now,
+			"total_duration_ms":       agg.totalDurationMs,
+			"total_tool_calls":        agg.totalToolCalls,
+			"total_tool_errors":       agg.totalToolErrors,
+			"total_prompt_tokens":     agg.totalPromptTokens,
+			"total_completion_tokens": agg.totalCompletionTokens,
+		}).Error
+}
+
+// GetRelayChain returns all sessions in a relay chain, ordered by sequence.
+func (s *SessionStore) GetRelayChain(chainID uuid.UUID) ([]models.AgentSession, error) {
+	var sessions []models.AgentSession
+	err := s.db.Where("relay_chain_id = ? OR id = ?", chainID, chainID).
+		Order("relay_sequence ASC").
+		Find(&sessions).Error
+	return sessions, err
+}
+
 // marshalJSON is a helper to convert a value to a JSON string.
 func marshalJSON(v any) string {
 	b, _ := json.Marshal(v)

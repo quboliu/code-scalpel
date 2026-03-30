@@ -15,6 +15,7 @@ const (
 	AgentStatusSuccess   AgentStatus = "success"
 	AgentStatusFailed    AgentStatus = "failed"
 	AgentStatusCancelled AgentStatus = "cancelled"
+	AgentStatusRelayed   AgentStatus = "relayed" // Handed off to a continuation session
 )
 
 // AgentSession represents an agent analysis session for a project.
@@ -39,6 +40,12 @@ type AgentSession struct {
 	TotalPromptTokens     int `gorm:"default:0" json:"total_prompt_tokens"`
 	TotalCompletionTokens int `gorm:"default:0" json:"total_completion_tokens"`
 
+	// Session relay (cross-session continuation)
+	ParentSessionID *uuid.UUID `gorm:"type:uuid;index" json:"parent_session_id,omitempty"`
+	RelayChainID    *uuid.UUID `gorm:"type:uuid;index" json:"relay_chain_id,omitempty"` // Groups all sessions in a relay chain
+	RelaySequence   int        `gorm:"default:0" json:"relay_sequence"`                  // Order within the chain (0 = first)
+	ProgressSummary string     `gorm:"type:text" json:"progress_summary,omitempty"`      // Handoff summary from previous session
+
 	// Card deck integration
 	CardDeckID     *uuid.UUID          `gorm:"type:uuid;index" json:"card_deck_id,omitempty"`
 	CardDeck       *CardDeck           `gorm:"foreignKey:CardDeckID" json:"-"`
@@ -60,5 +67,5 @@ func (AgentSession) TableName() string {
 
 // IsTerminal returns true if the session is in a terminal state.
 func (s *AgentSession) IsTerminal() bool {
-	return s.Status == AgentStatusSuccess || s.Status == AgentStatusFailed || s.Status == AgentStatusCancelled
+	return s.Status == AgentStatusSuccess || s.Status == AgentStatusFailed || s.Status == AgentStatusCancelled || s.Status == AgentStatusRelayed
 }

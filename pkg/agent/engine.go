@@ -38,6 +38,9 @@ func sessionToResult(s models.AgentSession) SessionResult {
 		TotalToolErrors:       s.TotalToolErrors,
 		TotalPromptTokens:     s.TotalPromptTokens,
 		TotalCompletionTokens: s.TotalCompletionTokens,
+		ParentSessionID:       s.ParentSessionID,
+		RelayChainID:          s.RelayChainID,
+		RelaySequence:         s.RelaySequence,
 		CreatedAt:             s.CreatedAt,
 		CompletedAt:           s.CompletedAt,
 	}
@@ -53,6 +56,7 @@ type Engine struct {
 	executor    ToolExecutor
 	synthesizer *Synthesizer
 	evaluator   *Evaluator
+	relay       *SessionRelay
 	store       *SessionStore
 	cfg         config.AgentConfig
 	events      *broadcaster
@@ -65,6 +69,7 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		planner:     NewPlanner(llm, model),
 		executor:    executor,
 		synthesizer: NewSynthesizer(llm, model),
+		relay:       NewSessionRelay(store, llm, model),
 		store:       store,
 		cfg:         cfg,
 		events:      newBroadcaster(),
@@ -474,6 +479,12 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 	stepNum := 0
 	var totalPromptTokens, totalCompletionTokens int
 
+	// Load relay context if this is a continuation session
+	var relayContext string
+	if sess, err := e.store.GetSession(sessionID); err == nil {
+		relayContext = BuildRelayContext(sess)
+	}
+
 	for round := 0; round < maxSteps; round++ {
 		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
 			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum)
@@ -497,8 +508,9 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 
 		// Ask planner for next action
 		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps, PlanNextOptions{
-			ContextMgr: e.contextMgr,
-			BudgetHint: budgetHint,
+			ContextMgr:   e.contextMgr,
+			BudgetHint:   budgetHint,
+			RelayContext: relayContext,
 		})
 		if err != nil {
 			slog.Error("agent: planner failed", "session_id", sessionID, "round", round, "error", err)

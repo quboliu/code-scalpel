@@ -112,8 +112,9 @@ func formatToolInfos(tools []ToolInfo) string {
 
 // PlanNextOptions holds optional parameters for PlanNext.
 type PlanNextOptions struct {
-	ContextMgr  *ContextManager // If set, uses compaction and progressive tool discovery
-	BudgetHint  string          // Extra hint appended to user prompt (e.g., budget warning)
+	ContextMgr   *ContextManager // If set, uses compaction and progressive tool discovery
+	BudgetHint   string          // Extra hint appended to user prompt (e.g., budget warning)
+	RelayContext string          // Context from previous session in a relay chain
 }
 
 // PlanNext decides the next action given the conversation history.
@@ -143,6 +144,13 @@ func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, h
 	}
 
 	var sb strings.Builder
+
+	// Inject relay context from previous session if available
+	if opt.RelayContext != "" {
+		sb.WriteString(opt.RelayContext)
+		sb.WriteString("\n")
+	}
+
 	sb.WriteString(fmt.Sprintf("用户目标：%s\n\n项目 ID：%s\n\n", goal, projectID))
 
 	if len(displayHistory) > 0 {

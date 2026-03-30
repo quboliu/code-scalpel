@@ -102,6 +102,11 @@ type SessionResult struct {
 	TotalPromptTokens     int `json:"total_prompt_tokens"`
 	TotalCompletionTokens int `json:"total_completion_tokens"`
 
+	// Session relay
+	ParentSessionID *uuid.UUID `json:"parent_session_id,omitempty"`
+	RelayChainID    *uuid.UUID `json:"relay_chain_id,omitempty"`
+	RelaySequence   int        `json:"relay_sequence,omitempty"`
+
 	CreatedAt   time.Time  `json:"created_at"`
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
 }
