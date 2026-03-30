@@ -1,0 +1,76 @@
+[
+  {
+    "id": "free-001",
+    "name": "自由探索产出报告",
+    "category": "freeform",
+    "description": "验证自由模式能产出结构化报告",
+    "project_id": "test-project-1",
+    "goal": "分析这个项目的核心架构是什么",
+    "mode": "freeform",
+    "graders": [
+      {"type": "status", "target": "success", "weight": 0.3},
+      {"type": "no_error", "weight": 0.2},
+      {"type": "structure", "target": "has_headers", "weight": 0.2},
+      {"type": "has_steps", "weight": 0.3}
+    ]
+  },
+  {
+    "id": "free-002",
+    "name": "自由探索使用搜索",
+    "category": "freeform",
+    "description": "验证自由模式会主动搜索实体",
+    "project_id": "test-project-1",
+    "goal": "查找项目中所有处理 HTTP 请求的函数",
+    "mode": "freeform",
+    "graders": [
+      {"type": "status", "target": "success", "weight": 0.3},
+      {"type": "tool_used", "target": "search_entities", "weight": 0.4},
+      {"type": "no_error", "weight": 0.3}
+    ]
+  },
+  {
+    "id": "free-003",
+    "name": "自由探索步数合理",
+    "category": "freeform",
+    "description": "验证自由模式不会无效循环",
+    "project_id": "test-project-1",
+    "goal": "分析 main 包的入口点和启动流程",
+    "mode": "freeform",
+    "graders": [
+      {"type": "status", "target": "success", "weight": 0.3},
+      {"type": "step_count", "min_value": 2, "max_value": 15, "weight": 0.3},
+      {"type": "no_error", "weight": 0.2},
+      {"type": "structure", "target": "min_length", "min_value": 100, "weight": 0.2}
+    ]
+  },
+  {
+    "id": "free-004",
+    "name": "自由探索依赖分析",
+    "category": "freeform",
+    "description": "验证自由模式能分析依赖关系",
+    "project_id": "test-project-1",
+    "goal": "分析 pkg/api 包的传递性依赖",
+    "mode": "freeform",
+    "graders": [
+      {"type": "status", "target": "success", "weight": 0.3},
+      {"type": "tool_used", "target": "list_packages", "weight": 0.2},
+      {"type": "no_error", "weight": 0.2},
+      {"type": "has_steps", "weight": 0.3}
+    ]
+  },
+  {
+    "id": "free-005",
+    "name": "自由探索调用链分析",
+    "category": "freeform",
+    "description": "验证自由模式能分析函数调用链",
+    "project_id": "test-project-1",
+    "goal": "分析 HandleRequest 函数的上下游调用关系",
+    "mode": "freeform",
+    "graders": [
+      {"type": "status", "target": "success", "weight": 0.3},
+      {"type": "no_error", "weight": 0.2},
+      {"type": "has_steps", "weight": 0.2},
+      {"type": "structure", "target": "has_headers", "weight": 0.3}
+    ]
+  }
+]
