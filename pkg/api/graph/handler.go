@@ -1,12 +1,14 @@
 package graph
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -327,7 +329,9 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 		return
 	}
 
-	resp, err := h.service.AskQuestion(c.Request.Context(), projectID, userID, req.Question, history)
+	qaCtx, qaCancel := context.WithTimeout(c.Request.Context(), 5*time.Minute)
+	defer qaCancel()
+	resp, err := h.service.AskQuestion(qaCtx, projectID, userID, req.Question, history)
 	if err != nil {
 		if errors.Is(err, ErrProjectNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
@@ -363,7 +367,13 @@ func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, qu
 		}
 	}
 
-	resp, err := h.service.AskQuestionStream(c.Request.Context(), projectID, userID, question, history, tokenCb, eventCb)
+	// Use a detached context with timeout so LLM calls survive SSE disconnects.
+	// c.Request.Context() is cancelled when the client disconnects, which would
+	// abort in-flight LLM API calls and cause "context canceled" errors.
+	streamCtx, streamCancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer streamCancel()
+
+	resp, err := h.service.AskQuestionStream(streamCtx, projectID, userID, question, history, tokenCb, eventCb)
 	if err != nil {
 		writeSSEEvent(c, "error", map[string]string{"error": err.Error()})
 		return
