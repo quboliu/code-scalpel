@@ -37,6 +37,9 @@ const plannerSystemPrompt = `你是 Code Scalpel 智能分析引擎的规划器�
 需要暂停思考时（不调用工具，整理已有信息后继续）：
 {"done": false, "think": "分析前几步结果... 评估当前方向... 调整策略...", "reasoning": "为什么需要暂停思考"}
 
+并行调用多个互不依赖的工具时：
+{"done": false, "parallel": [{"tool_name": "工具A", "tool_args": {...}}, {"tool_name": "工具B", "tool_args": {...}}], "reasoning": "这些工具调用互不依赖，可以并行执行"}
+
 收集够信息时：
 {"done": true, "reasoning": "已收集到足够信息，可以生成报告"}
 

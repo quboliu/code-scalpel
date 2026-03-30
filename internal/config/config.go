@@ -30,10 +30,14 @@ type Config struct {
 
 // AgentConfig holds agent execution settings.
 type AgentConfig struct {
-	MaxSteps    int           `env:"AGENT_MAX_STEPS" envDefault:"20"`
-	StepTimeout time.Duration `env:"AGENT_STEP_TIMEOUT" envDefault:"30s"`
-	MaxTimeout  time.Duration `env:"AGENT_MAX_TIMEOUT" envDefault:"5m"`
-	TokenBudget int           `env:"AGENT_TOKEN_BUDGET" envDefault:"0"` // Per-session token budget (0 = unlimited)
+	MaxSteps         int           `env:"AGENT_MAX_STEPS" envDefault:"20"`
+	StepTimeout      time.Duration `env:"AGENT_STEP_TIMEOUT" envDefault:"30s"`
+	MaxTimeout       time.Duration `env:"AGENT_MAX_TIMEOUT" envDefault:"5m"`
+	TokenBudget      int           `env:"AGENT_TOKEN_BUDGET" envDefault:"0"`     // Per-session token budget (0 = unlimited)
+	MaxParallel      int           `env:"AGENT_MAX_PARALLEL" envDefault:"3"`     // Max parallel tool calls per round
+	EnableEvaluation bool          `env:"AGENT_ENABLE_EVALUATION" envDefault:"false"` // Enable report quality evaluation
+	EvalThreshold    float64       `env:"AGENT_EVAL_THRESHOLD" envDefault:"0.7"`     // Minimum eval score to pass
+	MaxEvalRetries   int           `env:"AGENT_MAX_EVAL_RETRIES" envDefault:"2"`     // Max synthesis retries on eval failure
 }
 
 // EmbeddingConfig holds embedding provider settings for RAG.

@@ -121,14 +121,22 @@ type StepResult struct {
 }
 
 // plannedAction is what the LLM planner decides as the next step.
-// The planner can choose one of three actions:
+// The planner can choose one of four actions:
 //   - Done=true: stop and synthesize
 //   - Think non-empty: record a thinking step without calling any tool
-//   - ToolName non-empty: execute the specified tool
+//   - Parallel non-empty: execute multiple independent tools in parallel
+//   - ToolName non-empty: execute a single tool
 type plannedAction struct {
 	Done      bool            `json:"done"`
 	Think     string          `json:"think,omitempty"`
+	Parallel  []toolCall      `json:"parallel,omitempty"`
 	ToolName  string          `json:"tool_name,omitempty"`
 	ToolArgs  json.RawMessage `json:"tool_args,omitempty"`
 	Reasoning string          `json:"reasoning"`
+}
+
+// toolCall represents a single tool invocation within a parallel batch.
+type toolCall struct {
+	ToolName string          `json:"tool_name"`
+	ToolArgs json.RawMessage `json:"tool_args"`
 }

@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -50,6 +52,7 @@ type Engine struct {
 	planner     *Planner
 	executor    ToolExecutor
 	synthesizer *Synthesizer
+	evaluator   *Evaluator
 	store       *SessionStore
 	cfg         config.AgentConfig
 	events      *broadcaster
@@ -58,7 +61,7 @@ type Engine struct {
 
 // NewEngine creates an engine with all components wired.
 func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, store *SessionStore, cfg config.AgentConfig) *Engine {
-	return &Engine{
+	e := &Engine{
 		planner:     NewPlanner(llm, model),
 		executor:    executor,
 		synthesizer: NewSynthesizer(llm, model),
@@ -67,6 +70,10 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		events:      newBroadcaster(),
 		contextMgr:  NewContextManager(cfg.TokenBudget),
 	}
+	if cfg.EnableEvaluation {
+		e.evaluator = NewEvaluator(llm, model)
+	}
+	return e
 }
 
 // SubscribeSession returns a channel that receives real-time events for a session.
@@ -548,45 +555,25 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 			continue
 		}
 
+		// Parallel tool calls: execute multiple independent tools concurrently
+		if len(action.Parallel) > 0 {
+			records := e.executeParallelTools(ctx, sessionID, &stepNum, action.Parallel, action.Reasoning)
+			history = append(history, records...)
+			continue
+		}
+
 		// Handle search_tools meta-tool locally (no executor call needed)
 		if action.ToolName == "search_tools" {
 			stepNum++
-			var searchQuery string
-			if action.ToolArgs != nil {
-				var args map[string]any
-				if err := json.Unmarshal(action.ToolArgs, &args); err == nil {
-					if q, ok := args["query"].(string); ok {
-						searchQuery = q
-					}
-				}
-			}
-			output := e.contextMgr.SearchTools(availableTools, searchQuery)
-			_ = e.store.RecordStep(sessionID, models.AgentStep{
-				StepNumber: stepNum,
-				StepType:   "act",
-				ToolName:   "search_tools",
-				ToolInput:  string(action.ToolArgs),
-				ToolOutput: output,
-				Reasoning:  action.Reasoning,
-				Status:     "success",
-			})
-			e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-				StepNumber: stepNum,
-				StepType:   "act",
-				ToolName:   "search_tools",
-				Status:     "success",
-				Output:     truncate(output, 2000),
-			}})
+			output := e.handleSearchTools(action.ToolArgs, availableTools)
+			e.recordSearchToolStep(sessionID, stepNum, action, output)
 			history = append(history, stepRecord{
-				Number:   stepNum,
-				ToolName: "search_tools",
-				Status:   "success",
-				Output:   output,
+				Number: stepNum, ToolName: "search_tools", Status: "success", Output: output,
 			})
 			continue
 		}
 
-		// Execute tool
+		// Execute single tool
 		stepNum++
 		argsJSON := string(action.ToolArgs)
 		record := e.executeToolStep(ctx, sessionID, stepNum, action.ToolName, argsJSON, action.Reasoning)
@@ -915,40 +902,20 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 			continue
 		}
 
+		// Parallel tool calls
+		if len(action.Parallel) > 0 {
+			records := e.executeParallelToolsWithExecutor(ctx, sessionID, &stepNum, action.Parallel, action.Reasoning, executor)
+			history = append(history, records...)
+			continue
+		}
+
 		// Handle search_tools meta-tool locally
 		if action.ToolName == "search_tools" {
 			stepNum++
-			var searchQuery string
-			if action.ToolArgs != nil {
-				var args map[string]any
-				if err := json.Unmarshal(action.ToolArgs, &args); err == nil {
-					if q, ok := args["query"].(string); ok {
-						searchQuery = q
-					}
-				}
-			}
-			output := e.contextMgr.SearchTools(availableTools, searchQuery)
-			_ = e.store.RecordStep(sessionID, models.AgentStep{
-				StepNumber: stepNum,
-				StepType:   "act",
-				ToolName:   "search_tools",
-				ToolInput:  string(action.ToolArgs),
-				ToolOutput: output,
-				Reasoning:  action.Reasoning,
-				Status:     "success",
-			})
-			e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-				StepNumber: stepNum,
-				StepType:   "act",
-				ToolName:   "search_tools",
-				Status:     "success",
-				Output:     truncate(output, 2000),
-			}})
+			output := e.handleSearchTools(action.ToolArgs, availableTools)
+			e.recordSearchToolStep(sessionID, stepNum, action, output)
 			history = append(history, stepRecord{
-				Number:   stepNum,
-				ToolName: "search_tools",
-				Status:   "success",
-				Output:   output,
+				Number: stepNum, ToolName: "search_tools", Status: "success", Output: output,
 			})
 			continue
 		}
@@ -1074,4 +1041,213 @@ func isTransientError(err error) bool {
 		strings.Contains(msg, "connection") ||
 		strings.Contains(msg, "EOF") ||
 		strings.Contains(msg, "reset by peer")
+}
+
+// executeParallelTools runs multiple tools concurrently using the default executor.
+func (e *Engine) executeParallelTools(ctx context.Context, sessionID uuid.UUID, stepNum *int, calls []toolCall, reasoning string) []stepRecord {
+	return e.executeParallelToolsWithExecutor(ctx, sessionID, stepNum, calls, reasoning, e.executor)
+}
+
+// executeParallelToolsWithExecutor runs multiple tools concurrently with a custom executor.
+func (e *Engine) executeParallelToolsWithExecutor(ctx context.Context, sessionID uuid.UUID, stepNum *int, calls []toolCall, reasoning string, executor ToolExecutor) []stepRecord {
+	maxParallel := e.cfg.MaxParallel
+	if maxParallel <= 0 {
+		maxParallel = 3
+	}
+	if len(calls) > maxParallel {
+		calls = calls[:maxParallel]
+	}
+
+	type indexedResult struct {
+		index  int
+		record stepRecord
+	}
+
+	// Assign step numbers atomically
+	var mu sync.Mutex
+	records := make([]stepRecord, len(calls))
+	stepNums := make([]int, len(calls))
+	for i := range calls {
+		*stepNum++
+		stepNums[i] = *stepNum
+	}
+
+	g, gCtx := errgroup.WithContext(ctx)
+	g.SetLimit(maxParallel)
+
+	for i, call := range calls {
+		i, call := i, call
+		sn := stepNums[i]
+		g.Go(func() error {
+			record := e.doExecuteToolStep(gCtx, sessionID, sn, call.ToolName, string(call.ToolArgs), reasoning, executor)
+			mu.Lock()
+			records[i] = record
+			mu.Unlock()
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	return records
+}
+
+// doExecuteToolStep is the core tool execution logic shared by serial and parallel paths.
+func (e *Engine) doExecuteToolStep(ctx context.Context, sessionID uuid.UUID, stepNum int, toolName, argsJSON, reasoning string, executor ToolExecutor) stepRecord {
+	e.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		Reasoning:  reasoning,
+	}})
+
+	stepCtx, stepCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
+	defer stepCancel()
+
+	start := time.Now()
+	output, err := executor.Execute(stepCtx, toolName, argsJSON)
+
+	if err != nil && isTransientError(err) {
+		slog.Warn("agent: transient tool error, retrying once", "tool", toolName, "error", err)
+		retryCtx, retryCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
+		output, err = executor.Execute(retryCtx, toolName, argsJSON)
+		retryCancel()
+	}
+
+	duration := time.Since(start)
+	metrics.AgentToolCallDuration.WithLabelValues(toolName).Observe(duration.Seconds())
+
+	record := stepRecord{Number: stepNum, ToolName: toolName}
+	step := models.AgentStep{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		ToolInput:  argsJSON,
+		Reasoning:  reasoning,
+		DurationMs: int(duration.Milliseconds()),
+	}
+
+	if err != nil {
+		record.Status = "failed"
+		record.Error = err.Error()
+		step.Status = "failed"
+		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
+		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "failed").Inc()
+		metrics.AgentToolErrorsTotal.WithLabelValues(toolName).Inc()
+	} else {
+		record.Status = "success"
+		record.Output = output
+		step.Status = "success"
+		step.ToolOutput = output
+		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "success").Inc()
+	}
+
+	if recordErr := e.store.RecordStep(sessionID, step); recordErr != nil {
+		slog.Error("agent: failed to record step", "session_id", sessionID, "step", stepNum, "error", recordErr)
+	}
+
+	e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   toolName,
+		Status:     record.Status,
+		DurationMs: int(duration.Milliseconds()),
+		Output:     truncate(record.Output, 2000),
+	}})
+
+	return record
+}
+
+// handleSearchTools processes a search_tools meta-tool call.
+func (e *Engine) handleSearchTools(argsRaw json.RawMessage, allTools []ToolInfo) string {
+	var searchQuery string
+	if argsRaw != nil {
+		var args map[string]any
+		if err := json.Unmarshal(argsRaw, &args); err == nil {
+			if q, ok := args["query"].(string); ok {
+				searchQuery = q
+			}
+		}
+	}
+	return e.contextMgr.SearchTools(allTools, searchQuery)
+}
+
+// recordSearchToolStep records a search_tools step in the DB and emits events.
+func (e *Engine) recordSearchToolStep(sessionID uuid.UUID, stepNum int, action *plannedAction, output string) {
+	_ = e.store.RecordStep(sessionID, models.AgentStep{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   "search_tools",
+		ToolInput:  string(action.ToolArgs),
+		ToolOutput: output,
+		Reasoning:  action.Reasoning,
+		Status:     "success",
+	})
+	e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+		StepNumber: stepNum,
+		StepType:   "act",
+		ToolName:   "search_tools",
+		Status:     "success",
+		Output:     truncate(output, 2000),
+	}})
+}
+
+// synthesizeWithEvaluation runs synthesis with optional evaluator feedback loop.
+// If the evaluator is enabled and the report quality is below threshold,
+// it feeds the evaluation back into the synthesizer for up to maxRetries attempts.
+func (e *Engine) synthesizeWithEvaluation(ctx context.Context, goal string, history []stepRecord, extraPrompt string) (string, error) {
+	report, err := e.synthesizer.Synthesize(ctx, goal, history, extraPrompt, SynthesizeOptions{ContextMgr: e.contextMgr})
+	if err != nil {
+		return "", err
+	}
+
+	if e.evaluator == nil {
+		return report, nil
+	}
+
+	// Collect step summaries for the evaluator to verify against
+	var summaries []string
+	for _, s := range history {
+		if s.Status == "success" && s.Output != "" {
+			summaries = append(summaries, fmt.Sprintf("[%s] %s", s.ToolName, truncate(s.Output, 200)))
+		}
+	}
+
+	maxRetries := e.cfg.MaxEvalRetries
+	if maxRetries <= 0 {
+		maxRetries = 2
+	}
+
+	for attempt := 0; attempt < maxRetries; attempt++ {
+		eval, err := e.evaluator.Evaluate(ctx, goal, report, summaries)
+		if err != nil {
+			slog.Warn("agent: evaluator failed, using current report", "error", err, "attempt", attempt)
+			return report, nil // Don't fail on evaluator error
+		}
+
+		slog.Info("agent: evaluation result", "score", eval.Score, "attempt", attempt, "threshold", e.cfg.EvalThreshold)
+
+		if eval.Score >= e.cfg.EvalThreshold {
+			return report, nil
+		}
+
+		// Re-synthesize with evaluator feedback
+		feedbackPrompt := extraPrompt + "\n\n## 评估反馈（请根据以下反馈改进报告）\n" + eval.Feedback
+		report, err = e.synthesizer.Synthesize(ctx, goal, history, feedbackPrompt, SynthesizeOptions{ContextMgr: e.contextMgr})
+		if err != nil {
+			return "", err
+		}
+	}
+
+	return report, nil
+}
+
+// RunOrchestrate starts a multi-agent orchestrated analysis.
+func (e *Engine) RunOrchestrate(ctx context.Context, projectID, userID uuid.UUID, goal string, maxWorkers int) (*OrchestrateResult, error) {
+	orchestrator := NewOrchestrator(e, e.planner.llm, e.planner.model)
+	return orchestrator.Run(ctx, OrchestrateRequest{
+		ProjectID:  projectID,
+		UserID:     userID,
+		Goal:       goal,
+		MaxWorkers: maxWorkers,
+	})
 }
