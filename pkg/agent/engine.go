@@ -529,7 +529,7 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 
 		if action.Done {
 			// Synthesize final report
-			report, err := e.synthesizer.Synthesize(ctx, query, history, "", SynthesizeOptions{ContextMgr: e.contextMgr})
+			report, err := e.synthesizeWithEvaluation(ctx, query, history, "")
 			if err != nil {
 				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
 				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
@@ -592,8 +592,26 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 		history = append(history, record)
 	}
 
-	// Max rounds reached — synthesize with what we have
-	report, err := e.synthesizer.Synthesize(ctx, query, history, "", SynthesizeOptions{ContextMgr: e.contextMgr})
+	// Max rounds reached — try auto-relay if task appears incomplete
+	if e.cfg.MaxSteps > 0 && len(history) >= e.cfg.MaxSteps {
+		// Attempt auto-relay: hand off to a continuation session
+		newSession, relayErr := e.relay.Handoff(ctx, sessionID)
+		if relayErr == nil {
+			slog.Info("agent: auto-relay triggered", "from", sessionID, "to", newSession.ID)
+			finalStatus = "relayed"
+			e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{
+				Status: "relayed",
+				Result: fmt.Sprintf("已接力到新会话 %s", newSession.ID),
+			}})
+			// Launch continuation session asynchronously
+			go e.executeFreeForm(context.Background(), newSession.ID, projectID, query, options)
+			return
+		}
+		slog.Warn("agent: auto-relay failed, falling back to synthesis", "error", relayErr)
+	}
+
+	// Synthesize with what we have
+	report, err := e.synthesizeWithEvaluation(ctx, query, history, "")
 	if err != nil {
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
 		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
@@ -877,7 +895,7 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 		})
 
 		if action.Done {
-			report, err := e.synthesizer.Synthesize(ctx, query, history, "", SynthesizeOptions{ContextMgr: e.contextMgr})
+			report, err := e.synthesizeWithEvaluation(ctx, query, history, "")
 			if err != nil {
 				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
 				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
@@ -938,7 +956,7 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 		history = append(history, record)
 	}
 
-	report, err := e.synthesizer.Synthesize(ctx, query, history, "", SynthesizeOptions{ContextMgr: e.contextMgr})
+	report, err := e.synthesizeWithEvaluation(ctx, query, history, "")
 	if err != nil {
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
 		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})

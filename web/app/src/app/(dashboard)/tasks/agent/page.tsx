@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, Wrench, Zap, GitBranch } from 'lucide-react'
+import { Bot, Wrench, Zap, GitBranch, Brain, Layers, ArrowRightLeft } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -217,6 +217,18 @@ export default function TasksAgentPage() {
                                         <Badge variant="secondary">{formatTokens(session.total_prompt_tokens + session.total_completion_tokens)} tok</Badge>
                                         {session.total_tool_errors > 0 && (
                                             <Badge variant="destructive">{session.total_tool_errors} errors</Badge>
+                                        )}
+                                        {session.relay_sequence > 0 && (
+                                            <Badge variant="outline" className="border-violet-300 text-violet-700">
+                                                <ArrowRightLeft className="mr-1 h-3 w-3" />
+                                                {t('agent.obs.relaySequence')}{session.relay_sequence}
+                                            </Badge>
+                                        )}
+                                        {session.status === 'relayed' && (
+                                            <Badge variant="outline" className="border-violet-300 text-violet-700">
+                                                <Layers className="mr-1 h-3 w-3" />
+                                                {t('agent.obs.relayChain')}
+                                            </Badge>
                                         )}
                                     </div>
                                     <p className="mt-3 text-xs text-muted-foreground">
