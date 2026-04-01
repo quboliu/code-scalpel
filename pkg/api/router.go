@@ -15,6 +15,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	agenttools "github.com/quboliu/code-scalpel/backend/pkg/agent/tools"
 	agentapi "github.com/quboliu/code-scalpel/backend/pkg/api/agent"
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
@@ -195,10 +196,22 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			llmProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
 		}
 		if llmProvider != nil && llmProvider.Available() {
-			neo4jExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, filesService)
 			sessionStore := agent.NewSessionStore(r.db)
-			generationExecutor := agent.NewGenerationToolExecutor(r.db, r.s3Client, llmProvider, r.cfg.Generation, sessionStore)
-			compositeExecutor := agent.NewCompositeToolExecutor(neo4jExecutor, generationExecutor)
+
+			// Build unified ToolRegistry with all tools (graph + generation)
+			registry := agent.NewToolRegistry()
+			agenttools.RegisterGraphTools(registry, r.neo4jClient, filesService)
+			agenttools.RegisterGenerationTools(registry, &agenttools.GenerationDeps{
+				DB:    r.db,
+				S3:    r.s3Client,
+				LLM:   llmProvider,
+				Cfg:   r.cfg.Generation,
+				Store: sessionStore,
+			})
+
+			// Create executor backed by registry
+			neo4jExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, filesService)
+			neo4jExecutor.SetRegistry(registry)
 
 			llmModel := r.cfg.Generation.DefaultModel
 			if llmModel == "" {
@@ -207,7 +220,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			agentEngine := agent.NewEngine(
 				agentLLMAdapter{llmProvider},
 				llmModel,
-				compositeExecutor,
+				neo4jExecutor,
 				sessionStore,
 				r.cfg.Agent,
 			)

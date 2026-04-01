@@ -125,6 +125,45 @@ type StepResult struct {
 	Status           string `json:"status"`
 }
 
+// ChatCompletionProvider extends CompletionProvider with multi-turn
+// conversation support and native tool_use capabilities.
+//
+// When SupportsToolUse() returns true, the agent loop uses the LLM's
+// native tool calling (Claude tool_use, OpenAI function calling) instead
+// of the custom Planner. This eliminates the extra LLM call per step
+// and leverages the provider's trained tool selection.
+type ChatCompletionProvider interface {
+	CompletionProvider // Backward compatible
+
+	// ChatComplete sends a multi-turn conversation request with optional tool definitions.
+	ChatComplete(ctx context.Context, req ChatCompletionRequest) (*ChatCompletionResult, error)
+
+	// SupportsToolUse returns true if this provider supports native tool_use.
+	// When true, the agent loop uses native tool_use mode.
+	// When false, it falls back to the Planner-based ReAct loop.
+	SupportsToolUse() bool
+}
+
+// ChatCompletionRequest is a multi-turn conversation request.
+type ChatCompletionRequest struct {
+	Model        string
+	SystemPrompt string
+	Messages     []Message
+	Tools        []ToolDefinition // LLM tool_use definitions
+	MaxTokens    int
+	Temperature  float64
+}
+
+// ChatCompletionResult is the response from a ChatComplete call.
+type ChatCompletionResult struct {
+	Provider         string
+	Model            string
+	Content          []ContentBlock // May contain text + tool_use blocks
+	StopReason       StopReason
+	PromptTokens     int
+	CompletionTokens int
+}
+
 // plannedAction is what the LLM planner decides as the next step.
 // The planner can choose one of four actions:
 //   - Done=true: stop and synthesize

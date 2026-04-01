@@ -1,0 +1,87 @@
+// Package tools contains individual Tool implementations for the agent engine.
+package tools
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+)
+
+// Common arg helpers used by multiple tools.
+
+func getString(args map[string]any, key string) string {
+	v, _ := args[key].(string)
+	return v
+}
+
+func getInt(args map[string]any, key string, def int) int {
+	switch v := args[key].(type) {
+	case float64:
+		return int(v)
+	case int:
+		return v
+	default:
+		return def
+	}
+}
+
+func getStringSlice(args map[string]any, key string) []string {
+	raw, ok := args[key].([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func requireString(args map[string]any, key string) error {
+	v, _ := args[key].(string)
+	if v == "" {
+		return fmt.Errorf("%s is required", key)
+	}
+	return nil
+}
+
+func requireProjectID(args map[string]any) error {
+	return requireString(args, "project_id")
+}
+
+func parseUUID(args map[string]any, key string) (uuid.UUID, error) {
+	raw, ok := args[key]
+	if !ok {
+		return uuid.Nil, fmt.Errorf("missing required arg: %s", key)
+	}
+	str, ok := raw.(string)
+	if !ok {
+		return uuid.Nil, fmt.Errorf("arg %s must be a string", key)
+	}
+	id, err := uuid.Parse(str)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("invalid UUID for %s: %w", key, err)
+	}
+	return id, nil
+}
+
+func getStringArg(args map[string]any, key string) string {
+	if v, ok := args[key]; ok {
+		if s, ok := v.(string); ok {
+			return strings.TrimSpace(s)
+		}
+	}
+	return ""
+}
+
+func getStringFromMap(m map[string]any, key string) string {
+	if v, ok := m[key]; ok {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	return ""
+}

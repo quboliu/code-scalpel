@@ -61,10 +61,23 @@ type Engine struct {
 	cfg         config.AgentConfig
 	events      *broadcaster
 	contextMgr  *ContextManager
+	loop        *AgentLoop // Unified agent loop (native tool_use + Planner fallback)
 }
 
 // NewEngine creates an engine with all components wired.
 func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, store *SessionStore, cfg config.AgentConfig) *Engine {
+	events := newBroadcaster()
+	contextMgr := NewContextManager(cfg.TokenBudget)
+
+	// Build registry from executor if it has one
+	var registry *ToolRegistry
+	if neo4jExec, ok := executor.(*Neo4jToolExecutor); ok {
+		registry = neo4jExec.Registry()
+	}
+	if registry == nil {
+		registry = NewToolRegistry()
+	}
+
 	e := &Engine{
 		planner:     NewPlanner(llm, model),
 		executor:    executor,
@@ -72,13 +85,19 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		relay:       NewSessionRelay(store, llm, model),
 		store:       store,
 		cfg:         cfg,
-		events:      newBroadcaster(),
-		contextMgr:  NewContextManager(cfg.TokenBudget),
+		events:      events,
+		contextMgr:  contextMgr,
+		loop:        NewAgentLoop(llm, model, registry, executor, store, events, contextMgr, cfg),
 	}
 	if cfg.EnableEvaluation {
 		e.evaluator = NewEvaluator(llm, model)
 	}
 	return e
+}
+
+// Loop returns the AgentLoop for direct access if needed.
+func (e *Engine) Loop() *AgentLoop {
+	return e.loop
 }
 
 // SubscribeSession returns a channel that receives real-time events for a session.
