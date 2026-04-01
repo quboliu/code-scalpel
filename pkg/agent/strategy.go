@@ -21,10 +21,10 @@ type Strategy struct {
 
 // StrategyStep is one planned tool invocation in a strategy.
 type StrategyStep struct {
-	ToolName    string
-	Description string
+	ToolName     string `json:"tool_name"`
+	Description  string `json:"description"`
 	// ArgsTemplate is a JSON template; {{project_id}} is replaced at runtime.
-	ArgsTemplate string
+	ArgsTemplate string `json:"args_template"`
 }
 
 // builtinStrategies maps strategy slug to definition.
