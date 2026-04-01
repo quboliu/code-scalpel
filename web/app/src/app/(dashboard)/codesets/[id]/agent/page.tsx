@@ -41,6 +41,9 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
+import { ExecutionTimeline } from '@/components/agent'
+import type { AgentStreamState, LiveStep as AgentLiveStep, ToolUseEventData, ToolResultEventData, ContextCompactEventData, AgentNode as AgentNodeType } from '@/lib/types/agent'
+import { initialStreamState } from '@/lib/types/agent'
 
 interface PinnedCard {
     id: string
@@ -180,6 +183,12 @@ export default function AgentPage() {
         error: string | null
         artifactId: string | null
         collapsed: boolean
+        // Native tool_use mode fields
+        textDelta: string
+        toolUses: Map<string, ToolUseEventData>
+        toolResults: Map<string, ToolResultEventData>
+        agents: AgentNodeType[]
+        compactEvents: ContextCompactEventData[]
     }
     const [activeSessions, setActiveSessions] = useState<ActiveSessionState[]>([])
     const [query, setQuery] = useState('')
@@ -236,6 +245,7 @@ export default function AgentPage() {
         // Add new active session
         setActiveSessions(prev => [{
             id: sid, label, steps: [], result: null, status: 'running', error: null, artifactId: null, collapsed: false,
+            textDelta: '', toolUses: new Map(), toolResults: new Map(), agents: [], compactEvents: [],
         }, ...prev])
 
         const updateSession = (id: string, updates: Partial<ActiveSessionState>) => {
@@ -275,6 +285,73 @@ export default function AgentPage() {
                         break
                     case 'error':
                         updateSession(sid, { status: 'failed', error: (d.error_message as string) || null })
+                        break
+                    // --- Native tool_use mode events ---
+                    case 'tool_use':
+                        setActiveSessions(prev => prev.map(s => {
+                            if (s.id !== sid) return s
+                            const newToolUses = new Map(s.toolUses)
+                            newToolUses.set(d.tool_use_id as string, d as unknown as ToolUseEventData)
+                            const newStep: LiveStep = {
+                                step_number: s.steps.length + 1,
+                                step_type: 'act',
+                                tool_name: d.tool_name as string,
+                                status: 'running',
+                            }
+                            return { ...s, toolUses: newToolUses, steps: [...s.steps, newStep] }
+                        }))
+                        break
+                    case 'tool_result':
+                        setActiveSessions(prev => prev.map(s => {
+                            if (s.id !== sid) return s
+                            const newResults = new Map(s.toolResults)
+                            newResults.set(d.tool_use_id as string, d as unknown as ToolResultEventData)
+                            const toolUse = s.toolUses.get(d.tool_use_id as string)
+                            const toolName = toolUse?.tool_name
+                            return {
+                                ...s,
+                                toolResults: newResults,
+                                steps: s.steps.map(st =>
+                                    st.tool_name === toolName && st.status === 'running'
+                                        ? { ...st, status: (d.is_error as boolean) ? 'failed' : 'success', duration_ms: d.duration_ms as number }
+                                        : st
+                                ),
+                            }
+                        }))
+                        break
+                    case 'text_delta':
+                        setActiveSessions(prev => prev.map(s =>
+                            s.id === sid ? { ...s, textDelta: s.textDelta + ((d.text as string) || '') } : s
+                        ))
+                        break
+                    case 'agent_spawn':
+                        setActiveSessions(prev => prev.map(s => {
+                            if (s.id !== sid) return s
+                            const newAgent: AgentNodeType = {
+                                id: d.child_id as string, parentId: d.parent_id as string,
+                                sessionId: '', status: 'running', prompt: d.prompt as string,
+                                children: [], steps: [],
+                            }
+                            return { ...s, agents: [...s.agents, newAgent] }
+                        }))
+                        break
+                    case 'agent_done':
+                        setActiveSessions(prev => prev.map(s => {
+                            if (s.id !== sid) return s
+                            return {
+                                ...s,
+                                agents: s.agents.map(a =>
+                                    a.id === (d.agent_id as string)
+                                        ? { ...a, status: (d.status as string) === 'done' ? 'done' as const : 'failed' as const, result: d.result as string }
+                                        : a
+                                ),
+                            }
+                        }))
+                        break
+                    case 'context_compact':
+                        setActiveSessions(prev => prev.map(s =>
+                            s.id === sid ? { ...s, compactEvents: [...s.compactEvents, d as unknown as ContextCompactEventData] } : s
+                        ))
                         break
                 }
             }
@@ -368,6 +445,11 @@ export default function AgentPage() {
                     error: sess.error_message || null,
                     artifactId: sess.artifact_id || null,
                     collapsed: false,
+                    textDelta: '',
+                    toolUses: new Map(),
+                    toolResults: new Map(),
+                    agents: [],
+                    compactEvents: [],
                 }, ...prev])
             })
         })
@@ -629,33 +711,25 @@ export default function AgentPage() {
                                 {/* Session content — collapsible */}
                                 {!as.collapsed && (
                                     <CardContent className="p-4 space-y-3">
-                                        {/* Steps */}
-                                        {as.steps.length > 0 && (
-                                            <div className="space-y-1">
-                                                {as.steps.map((step) => {
-                                                    const StepIcon = step.status === 'success' ? CircleCheck
-                                                        : step.status === 'failed' ? CircleX
-                                                        : step.status === 'running' ? Loader2 : CircleDot
-                                                    return (
-                                                        <div key={step.step_number} className="flex items-center gap-2 text-xs px-2 py-1">
-                                                            <StepIcon className={cn('h-3 w-3 shrink-0',
-                                                                step.status === 'success' && 'text-green-600',
-                                                                step.status === 'failed' && 'text-destructive',
-                                                                step.status === 'running' && 'text-blue-600 animate-spin',
-                                                            )} />
-                                                            <span className="font-mono text-muted-foreground">#{step.step_number}</span>
-                                                            <span className="font-medium text-foreground">{step.tool_name || 'reasoning'}</span>
-                                                            {(step.duration_ms ?? 0) > 0 && (
-                                                                <span className="ml-auto text-muted-foreground">{step.duration_ms}ms</span>
-                                                            )}
-                                                        </div>
-                                                    )
-                                                })}
-                                            </div>
+                                        {/* Unified execution timeline (supports both Planner and native tool_use modes) */}
+                                        {(as.steps.length > 0 || as.textDelta || as.agents.length > 0) && (
+                                            <ExecutionTimeline state={{
+                                                status: isRunning ? 'running' : as.status === 'success' ? 'done' : 'failed',
+                                                steps: as.steps,
+                                                messages: [],
+                                                toolUses: as.toolUses,
+                                                toolResults: as.toolResults,
+                                                textDelta: as.textDelta,
+                                                agents: as.agents,
+                                                compactEvents: as.compactEvents,
+                                                result: as.result,
+                                                error: as.error,
+                                                artifactId: as.artifactId,
+                                            }} />
                                         )}
 
                                         {/* Result */}
-                                        {as.status === 'success' && as.result && (
+                                        {as.status === 'success' && as.result && !as.textDelta && (
                                             <div className="prose prose-sm max-w-none text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-code:text-foreground prose-code:bg-muted/50 prose-code:rounded prose-code:px-1 prose-pre:bg-muted/50 prose-pre:text-foreground rounded-lg border bg-white p-4">
                                                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{as.result}</ReactMarkdown>
                                             </div>

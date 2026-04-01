@@ -1497,6 +1497,24 @@ export const api = {
         listTools: () =>
             fetchApi<{ tools: ToolInfo[] }>('/agent/tools'),
 
+        /** Get detailed metadata for a single tool (enhanced Tool interface). */
+        getToolDetail: (name: string) =>
+            fetchApi<ToolMeta>(`/agent/tools/${name}`),
+
+        /** Get the agent execution tree for a session (sub-agent hierarchy). */
+        getAgentTree: (sessionId: string) =>
+            fetchApi<{ agents: AgentNode[] }>(`/agent/sessions/${sessionId}/agents`),
+
+        /** Get the raw message history for a session. */
+        getMessages: (sessionId: string) =>
+            fetchApi<{ messages: { role: string; content: unknown[] }[] }>(`/agent/sessions/${sessionId}/messages`),
+
+        /** Manually trigger context compression for a session. */
+        compactSession: (sessionId: string) =>
+            fetchApi<{ strategy: string; before_tokens: number; after_tokens: number }>(
+                `/agent/sessions/${sessionId}/compact`, { method: 'POST' }
+            ),
+
         saveSessionAsDeck: (sessionId: string, data: { name: string; slug?: string; description?: string; icon?: string; color?: string }) =>
             fetchApi<CardDeck>(`/agent/sessions/${sessionId}/save-as-deck`, { method: 'POST', body: JSON.stringify(data) }),
 
@@ -1608,6 +1626,30 @@ export interface ToolInfo {
     description: string;
     args: { name: string; type: string; required: boolean; description: string }[];
     example?: string;
+}
+
+/**
+ * Enhanced tool metadata — aligned with the refactored backend Tool interface.
+ * Includes category, capability declarations, and typed parameters.
+ */
+export interface ToolMeta {
+    name: string;
+    description: string;
+    category?: 'graph' | 'file' | 'meta' | 'generation';
+    parameters: { name: string; type: string; required: boolean; description: string; enum?: string[] }[];
+    isReadOnly?: boolean;
+    isConcurrencySafe?: boolean;
+}
+
+/** Node in the agent execution tree (sub-agent hierarchy). */
+export interface AgentNode {
+    id: string;
+    parentId: string | null;
+    sessionId: string;
+    status: 'idle' | 'running' | 'done' | 'failed';
+    prompt: string;
+    result?: string;
+    children: AgentNode[];
 }
 
 export interface AgentStep {
