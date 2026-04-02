@@ -144,14 +144,26 @@ type ChatCompletionProvider interface {
 	SupportsToolUse() bool
 }
 
+// SystemPromptBlock is a segment of the system prompt with optional cache control.
+// Providers that support prompt caching (e.g. Claude) use CacheControl to mark
+// cacheable segments. Providers without caching ignore it.
+type SystemPromptBlock struct {
+	Text         string `json:"text"`
+	CacheControl string `json:"cache_control,omitempty"` // "ephemeral" = cacheable
+}
+
 // ChatCompletionRequest is a multi-turn conversation request.
 type ChatCompletionRequest struct {
 	Model        string
-	SystemPrompt string
-	Messages     []Message
-	Tools        []ToolDefinition // LLM tool_use definitions
-	MaxTokens    int
-	Temperature  float64
+	SystemPrompt string // simple string prompt (backward compatible)
+	// SystemPromptBlocks replaces SystemPrompt when set.
+	// Supports segment-level cache control.
+	SystemPromptBlocks []SystemPromptBlock
+	Messages           []Message
+	Tools              []ToolDefinition // LLM tool_use definitions
+	MaxTokens          int
+	Temperature        float64
+	Thinking           *ThinkingConfig // extended thinking configuration
 }
 
 // ChatCompletionResult is the response from a ChatComplete call.

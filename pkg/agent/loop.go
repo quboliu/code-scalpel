@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -14,6 +16,10 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
+
+// maxOutputTokensRecoveryLimit is how many times we auto-continue
+// when the LLM hits its output token limit mid-generation.
+const maxOutputTokensRecoveryLimit = 3
 
 // AgentLoop is the core execution loop for the agent engine.
 // It supports two modes:
@@ -31,6 +37,15 @@ type AgentLoop struct {
 	store      *SessionStore
 	cfg        config.AgentConfig
 
+	// P0/P1 enhancements
+	promptBuilder    *SystemPromptBuilder
+	tokenTracker     *TokenTracker
+	contextWindowMgr *ContextWindowManager
+	resultMgr        *ToolResultManager
+	dispatcher   *ToolDispatcher // registry-based dispatch with middleware
+	featureFlags *FeatureFlags   // runtime feature switches (set by Engine)
+	hookMgr      *HookManager    // runtime hooks (set by Engine)
+
 	// Planner mode components (fallback when LLM doesn't support tool_use)
 	planner     *Planner
 	synthesizer *Synthesizer
@@ -47,17 +62,48 @@ func NewAgentLoop(
 	contextMgr *ContextManager,
 	cfg config.AgentConfig,
 ) *AgentLoop {
+	tokenTracker := NewTokenTracker()
+
+	// Compact strategies in order of cheapness: micro → snip → truncate → summarize
+	strategies := []CompactStrategy{
+		&MicroCompactStrategy{}, // time-decay on tool results (no LLM)
+		&SnipStrategy{},         // remove error results (no LLM)
+		&TruncateStrategy{KeepRecent: 6, MaxChars: 500},
+		&SummarizeStrategy{LLM: llm, Model: model}, // LLM-based summary (most expensive)
+	}
+
+	cwCfg := DefaultContextWindowConfig()
+	if cfg.ContextWindowSize > 0 {
+		cwCfg.ContextWindowSize = cfg.ContextWindowSize
+	}
+	if cfg.ReservedOutputTokens > 0 {
+		cwCfg.ReservedOutputTokens = cfg.ReservedOutputTokens
+	}
+
+	resultLimits := DefaultToolResultLimits()
+	storePath := filepath.Join(os.TempDir(), "code-scalpel", "tool-results")
+
+	// Build dispatcher with cross-cutting middleware
+	dispatcher := NewToolDispatcher(registry)
+	dispatcher.Use(&LoggingMiddleware{})
+	// HookMiddleware is added per-session in runNativeToolUse (needs SessionID)
+
 	return &AgentLoop{
-		llm:         llm,
-		model:       model,
-		registry:    registry,
-		executor:    executor,
-		contextMgr:  contextMgr,
-		events:      events,
-		store:       store,
-		cfg:         cfg,
-		planner:     NewPlanner(llm, model),
-		synthesizer: NewSynthesizer(llm, model),
+		llm:              llm,
+		model:            model,
+		registry:         registry,
+		executor:         executor,
+		contextMgr:       contextMgr,
+		events:           events,
+		store:            store,
+		cfg:              cfg,
+		promptBuilder:    NewSystemPromptBuilder(),
+		tokenTracker:     tokenTracker,
+		contextWindowMgr: NewContextWindowManager(cwCfg, tokenTracker, strategies),
+		resultMgr:        NewToolResultManager(resultLimits, storePath),
+		dispatcher:       dispatcher,
+		planner:          NewPlanner(llm, model),
+		synthesizer:      NewSynthesizer(llm, model),
 	}
 }
 
@@ -69,14 +115,189 @@ func (l *AgentLoop) SupportsNativeToolUse() bool {
 	return false
 }
 
+// SupportsStreaming returns true if the LLM supports streaming responses.
+func (l *AgentLoop) SupportsStreaming() bool {
+	if streamLLM, ok := l.llm.(StreamingChatCompletionProvider); ok {
+		return streamLLM.SupportsStreaming()
+	}
+	return false
+}
+
 // RunFreeForm executes a free-form analysis session.
-// Auto-selects native tool_use or Planner mode based on LLM capabilities.
+// Auto-selects the best mode: streaming > native tool_use > planner.
 func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
-	if l.SupportsNativeToolUse() {
+	if l.SupportsStreaming() {
+		l.runStreamingNativeToolUse(ctx, sessionID, projectID, query, options)
+	} else if l.SupportsNativeToolUse() {
 		l.runNativeToolUse(ctx, sessionID, projectID, query, options)
 	} else {
 		l.runPlannerBased(ctx, sessionID, projectID, query, options)
 	}
+}
+
+// runStreamingNativeToolUse implements the streaming variant of the native loop.
+// Tools begin executing as soon as their parameters are fully streamed,
+// and text deltas are pushed to the frontend in real time.
+func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
+	streamLLM := l.llm.(StreamingChatCompletionProvider)
+
+	messages := []Message{TextMessage(RoleUser, query)}
+	tools := l.registry.ToToolDefinitions()
+	stepNum := 0
+	maxTokensRecoveryCount := 0
+
+	for round := 0; round < l.cfg.MaxSteps; round++ {
+		if cancelled, _ := l.store.IsCancelled(sessionID); cancelled {
+			_ = l.store.SetFailed(sessionID, "cancelled by user", stepNum)
+			return
+		}
+		if ctx.Err() != nil {
+			_ = l.store.SetFailed(sessionID, "execution timed out", stepNum)
+			l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
+			return
+		}
+
+		// Context window management
+		compactAction := l.contextWindowMgr.ShouldCompact()
+		if compactAction == CompactAuto || compactAction == CompactBlocking {
+			if compacted, result, err := l.contextWindowMgr.RunCompact(ctx, messages); err == nil && result != nil {
+				messages = compacted
+				l.contextWindowMgr.RecordSuccess()
+				l.events.emit(sessionID, Event{Type: "context_compact", Data: map[string]any{
+					"strategy": result.Strategy, "before_tokens": result.BeforeTokens, "after_tokens": result.AfterTokens,
+				}})
+			} else {
+				l.contextWindowMgr.RecordFailure()
+			}
+		} else if compactAction == CompactCircuitBreaker {
+			break
+		}
+
+		systemPrompt := l.promptBuilder.Build(&PromptContext{
+			ProjectID:     projectID,
+			Model:         l.model,
+			ToolNames:     l.registry.Names(),
+			ToolCount:     l.registry.Len(),
+			ContextWindow: l.contextWindowMgr.EffectiveWindowSize(),
+			TotalTokens:   l.tokenTracker.LastContextTokens(),
+		})
+
+		// Start streaming
+		eventCh, err := streamLLM.ChatCompleteStream(ctx, ChatCompletionRequest{
+			Model:        l.model,
+			SystemPrompt: systemPrompt,
+			Messages:     messages,
+			Tools:        tools,
+		})
+		if err != nil {
+			if isPromptTooLongError(err) {
+				if compacted, _, compactErr := l.contextWindowMgr.RunCompact(ctx, messages); compactErr == nil {
+					messages = compacted
+					continue
+				}
+			}
+			_ = l.store.SetFailed(sessionID, fmt.Sprintf("LLM stream failed: %v", err), stepNum)
+			l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
+			return
+		}
+
+		// Consume stream events
+		assembler := NewStreamAssembler()
+		type toolExecResult struct {
+			tu    *pendingToolUse
+			block ContentBlock
+		}
+		toolResultCh := make(chan toolExecResult, 10)
+		pendingTools := 0
+
+		for event := range eventCh {
+			if event.Type == "error" {
+				slog.Error("agent: stream error", "session_id", sessionID, "error", event.Error)
+				break
+			}
+
+			// Forward text deltas to frontend immediately
+			if event.Type == "text_delta" {
+				l.events.emit(sessionID, Event{Type: "text_delta", Data: map[string]string{"text": event.Text}})
+			}
+			if event.Type == "thinking_delta" {
+				l.events.emit(sessionID, Event{Type: "thinking_delta", Data: map[string]string{"text": event.Text}})
+			}
+			if event.Type == "tool_use_start" {
+				l.events.emit(sessionID, Event{Type: "tool_use_start", Data: map[string]any{
+					"tool_use_id": event.ToolUseID, "tool_name": event.ToolName,
+				}})
+			}
+
+			// Assemble and start executing completed tools immediately
+			completedTU := assembler.Feed(event)
+			if completedTU != nil {
+				stepNum++
+				sn := stepNum
+				pendingTools++
+				go func(tu *pendingToolUse, stepN int) {
+					block := l.executeNativeToolStepWithNum(ctx, sessionID, stepN, ContentBlock{
+						Type:      "tool_use",
+						ToolUseID: tu.ID,
+						ToolName:  tu.Name,
+						Input:     tu.InputBuf,
+					})
+					toolResultCh <- toolExecResult{tu: tu, block: block}
+				}(completedTU, sn)
+			}
+		}
+
+		// Wait for all in-flight tool executions to finish
+		var toolResultBlocks []ContentBlock
+		for i := 0; i < pendingTools; i++ {
+			res := <-toolResultCh
+			toolResultBlocks = append(toolResultBlocks, res.block)
+		}
+
+		// Build final result from assembler
+		result := assembler.Result()
+		l.tokenTracker.UpdateFromCounts(result.PromptTokens, result.CompletionTokens)
+		metrics.AgentLLMCallsTotal.WithLabelValues("native_stream", "success").Inc()
+
+		// Append assistant message
+		messages = append(messages, Message{Role: RoleAssistant, Content: result.Content})
+
+		switch result.StopReason {
+		case StopReasonEndTurn:
+			finalText := ExtractText(result.Content)
+			_ = l.store.SetSuccess(sessionID, finalText, stepNum)
+			l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
+			return
+
+		case StopReasonToolUse:
+			// Tool results are already collected from the goroutines above
+			if len(toolResultBlocks) > 0 {
+				messages = append(messages, Message{Role: RoleTool, Content: toolResultBlocks})
+			}
+
+		case StopReasonMaxTokens:
+			maxTokensRecoveryCount++
+			if maxTokensRecoveryCount > maxOutputTokensRecoveryLimit {
+				finalText := ExtractText(result.Content)
+				if finalText == "" {
+					finalText = "输出已达到最大 token 限制。"
+				}
+				_ = l.store.SetSuccess(sessionID, finalText, stepNum)
+				l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
+				return
+			}
+			l.events.emit(sessionID, Event{Type: "max_tokens_continue", Data: map[string]any{
+				"recovery_count": maxTokensRecoveryCount,
+			}})
+		}
+	}
+
+	finalText := ExtractText(messages[len(messages)-1].Content)
+	if finalText == "" {
+		finalText = "分析已达到最大步数限制，基于已收集的信息结束。"
+	}
+	_ = l.store.SetSuccess(sessionID, finalText, stepNum)
+	l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
 }
 
 // runNativeToolUse implements the native tool_use agent loop.
@@ -96,38 +317,76 @@ func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projec
 func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
 	chatLLM := l.llm.(ChatCompletionProvider)
 
-	// Build system prompt
-	systemPrompt := l.buildNativeSystemPrompt(projectID)
-
 	// Initialize messages with user query
 	messages := []Message{TextMessage(RoleUser, query)}
 
-	// Get tool definitions from registry
-	tools := l.registry.ToToolDefinitions()
+	// Get tool definitions — use deferred loading if feature flag enabled
+	var tools []ToolDefinition
+	var deferredNames []string
+	if l.featureFlags != nil && l.featureFlags.GetBool(FlagDeferredToolsEnabled, false) {
+		tools, deferredNames = l.registry.ToToolDefinitionsWithDefer()
+	} else {
+		tools = l.registry.ToToolDefinitions()
+	}
 
-	var totalPromptTokens, totalCompletionTokens int
 	stepNum := 0
+	maxTokensRecoveryCount := 0
+	hasAttemptedReactiveCompact := false
 
 	for round := 0; round < l.cfg.MaxSteps; round++ {
 		if cancelled, _ := l.store.IsCancelled(sessionID); cancelled {
 			_ = l.store.SetFailed(sessionID, "cancelled by user", stepNum)
 			return
 		}
-
 		if ctx.Err() != nil {
 			_ = l.store.SetFailed(sessionID, "execution timed out", stepNum)
 			l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
 			return
 		}
 
-		// Check token budget
-		budgetAction := l.contextMgr.CheckBudget(totalPromptTokens, totalCompletionTokens)
+		// --- Context window management ---
+		compactAction := l.contextWindowMgr.ShouldCompact()
+		switch compactAction {
+		case CompactCircuitBreaker:
+			slog.Warn("agent: compact circuit breaker, stopping", "session_id", sessionID)
+			break
+		case CompactAuto, CompactBlocking:
+			compacted, result, err := l.contextWindowMgr.RunCompact(ctx, messages)
+			if err == nil && result != nil {
+				messages = compacted
+				l.contextWindowMgr.RecordSuccess()
+				l.events.emit(sessionID, Event{Type: "context_compact", Data: map[string]any{
+					"strategy":      result.Strategy,
+					"before_tokens": result.BeforeTokens,
+					"after_tokens":  result.AfterTokens,
+				}})
+				slog.Info("agent: auto-compact applied",
+					"session_id", sessionID, "strategy", result.Strategy,
+					"before", result.BeforeTokens, "after", result.AfterTokens)
+			} else {
+				l.contextWindowMgr.RecordFailure()
+			}
+		}
+
+		// Also check legacy token budget
+		totalInput, totalOutput := l.tokenTracker.TotalTokens()
+		budgetAction := l.contextMgr.CheckBudget(totalInput, totalOutput)
 		if budgetAction == BudgetCritical {
 			slog.Info("agent: token budget critical in native loop, stopping", "session_id", sessionID)
 			break
 		}
 
-		// Call LLM with tools
+		// --- Build system prompt (dynamic per-round) ---
+		systemPrompt := l.promptBuilder.Build(&PromptContext{
+			ProjectID:     projectID,
+			Model:         l.model,
+			ToolNames:     l.registry.Names(),
+			ToolCount:     l.registry.Len(),
+			ContextWindow: l.contextWindowMgr.EffectiveWindowSize(),
+			TotalTokens:   l.tokenTracker.LastContextTokens(),
+		})
+
+		// --- Call LLM ---
 		llmStart := time.Now()
 		result, err := chatLLM.ChatComplete(ctx, ChatCompletionRequest{
 			Model:        l.model,
@@ -138,9 +397,22 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		llmDuration := time.Since(llmStart)
 
 		if err != nil {
-			slog.Error("agent: native tool_use LLM call failed", "session_id", sessionID, "round", round, "error", err)
 			metrics.AgentLLMCallsTotal.WithLabelValues("native_loop", "failed").Inc()
 			metrics.AgentLLMCallDuration.WithLabelValues("native_loop").Observe(llmDuration.Seconds())
+
+			// --- Reactive compact: retry on prompt_too_long ---
+			if isPromptTooLongError(err) && !hasAttemptedReactiveCompact {
+				hasAttemptedReactiveCompact = true
+				slog.Info("agent: prompt_too_long, attempting reactive compact", "session_id", sessionID)
+				compacted, _, compactErr := l.contextWindowMgr.RunCompact(ctx, messages)
+				if compactErr == nil {
+					messages = compacted
+					l.events.emit(sessionID, Event{Type: "reactive_compact", Data: map[string]string{"reason": "prompt_too_long"}})
+					continue // retry with compacted messages
+				}
+			}
+
+			slog.Error("agent: native tool_use LLM call failed", "session_id", sessionID, "round", round, "error", err)
 			_ = l.store.SetFailed(sessionID, fmt.Sprintf("LLM call failed at round %d: %v", round, err), stepNum)
 			l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
 			return
@@ -148,114 +420,330 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 
 		metrics.AgentLLMCallsTotal.WithLabelValues("native_loop", "success").Inc()
 		metrics.AgentLLMCallDuration.WithLabelValues("native_loop").Observe(llmDuration.Seconds())
-		totalPromptTokens += result.PromptTokens
-		totalCompletionTokens += result.CompletionTokens
 
-		// Append assistant message to conversation
+		// --- Update token tracking ---
+		l.tokenTracker.UpdateFromCounts(result.PromptTokens, result.CompletionTokens)
+
+		// Append assistant message
 		assistantMsg := Message{Role: RoleAssistant, Content: result.Content}
 		messages = append(messages, assistantMsg)
 
-		// Emit text_delta for any text content blocks
+		// Emit text for any text content blocks
 		if text := ExtractText(result.Content); text != "" {
 			l.events.emit(sessionID, Event{Type: "text_delta", Data: map[string]string{"text": text}})
 		}
 
 		switch result.StopReason {
 		case StopReasonEndTurn:
-			// LLM decided to stop — extract text as final result
 			finalText := ExtractText(result.Content)
 			_ = l.store.SetSuccess(sessionID, finalText, stepNum)
 			l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
 			return
 
 		case StopReasonToolUse:
-			// Execute all tool_use blocks
 			toolUses := ExtractToolUses(result.Content)
-			var toolResultBlocks []ContentBlock
 
-			for _, tu := range toolUses {
-				stepNum++
-
-				// Emit step_start
-				l.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
-					StepNumber: stepNum,
-					StepType:   "act",
-					ToolName:   tu.ToolName,
-				}})
-				l.events.emit(sessionID, Event{Type: "tool_use", Data: map[string]any{
-					"tool_use_id": tu.ToolUseID,
-					"tool_name":   tu.ToolName,
-					"args":        json.RawMessage(tu.Input),
-				}})
-
-				// Execute tool
-				start := time.Now()
-				output, execErr := l.executor.Execute(ctx, tu.ToolName, string(tu.Input))
-				duration := time.Since(start)
-
-				metrics.AgentToolCallDuration.WithLabelValues(tu.ToolName).Observe(duration.Seconds())
-
-				// Record step
-				step := models.AgentStep{
-					StepNumber: stepNum,
-					StepType:   "act",
-					ToolName:   tu.ToolName,
-					ToolInput:  string(tu.Input),
-					DurationMs: int(duration.Milliseconds()),
+			// Handle tool_search meta-tool: inject discovered definitions
+			if len(deferredNames) > 0 {
+				for _, tu := range toolUses {
+					if tu.ToolName == "tool_search" {
+						var searchArgs map[string]any
+						_ = json.Unmarshal(tu.Input, &searchArgs)
+						queryStr, _ := searchArgs["query"].(string)
+						discovered := l.registry.SearchDeferred(deferredNames, queryStr)
+						tools = append(tools, discovered...)
+						// Remove discovered from deferred list
+						for _, d := range discovered {
+							for i, name := range deferredNames {
+								if name == d.Name {
+									deferredNames = append(deferredNames[:i], deferredNames[i+1:]...)
+									break
+								}
+							}
+						}
+					}
 				}
-
-				isError := false
-				if execErr != nil {
-					output = fmt.Sprintf(`{"error":"%s"}`, truncate(execErr.Error(), 500))
-					isError = true
-					step.Status = "failed"
-					step.ToolOutput = output
-					metrics.AgentToolCallsTotal.WithLabelValues(tu.ToolName, "failed").Inc()
-					metrics.AgentToolErrorsTotal.WithLabelValues(tu.ToolName).Inc()
-				} else {
-					step.Status = "success"
-					step.ToolOutput = output
-					metrics.AgentToolCallsTotal.WithLabelValues(tu.ToolName, "success").Inc()
+				// Filter out the tool_search calls — they're meta-tools handled above
+				var filtered []ContentBlock
+				for _, tu := range toolUses {
+					if tu.ToolName != "tool_search" {
+						filtered = append(filtered, tu)
+					}
 				}
-
-				_ = l.store.RecordStep(sessionID, step)
-
-				// Emit step_complete
-				l.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-					StepNumber: stepNum,
-					StepType:   "act",
-					ToolName:   tu.ToolName,
-					Status:     step.Status,
-					DurationMs: int(duration.Milliseconds()),
-					Output:     truncate(output, 2000),
-				}})
-				l.events.emit(sessionID, Event{Type: "tool_result", Data: map[string]any{
-					"tool_use_id": tu.ToolUseID,
-					"result":      truncate(output, 2000),
-					"is_error":    isError,
-					"duration_ms": int(duration.Milliseconds()),
-				}})
-
-				toolResultBlocks = append(toolResultBlocks, ToolResultBlock(tu.ToolUseID, output, isError))
+				if len(filtered) == 0 {
+					// Only tool_search calls — emit search results as text and continue
+					continue
+				}
+				toolUses = filtered
 			}
 
-			// Append tool results as a tool message
-			messages = append(messages, Message{Role: RoleTool, Content: toolResultBlocks})
+			// --- Partition into concurrent/serial batches ---
+			batches := PartitionToolCalls(toolUses, l.registry)
+			var allResultBlocks []ContentBlock
+
+			for _, batch := range batches {
+				if batch.Concurrent && len(batch.Calls) > 1 {
+					blocks := l.executeToolBatchConcurrent(ctx, sessionID, &stepNum, batch.Calls)
+					allResultBlocks = append(allResultBlocks, blocks...)
+				} else {
+					for _, tu := range batch.Calls {
+						block := l.executeNativeToolStep(ctx, sessionID, &stepNum, tu)
+						allResultBlocks = append(allResultBlocks, block)
+					}
+				}
+			}
+
+			// Per-tool result budget is already applied inside executeNativeToolStepWithNum.
+			// The batch-level budget (MaxPerMessageChars) is a secondary check on the
+			// aggregate size when many parallel tools return large results.
+			totalChars := 0
+			for _, b := range allResultBlocks {
+				totalChars += len(b.Content)
+			}
+			if l.resultMgr.limits.MaxPerMessageChars > 0 && totalChars > l.resultMgr.limits.MaxPerMessageChars {
+				entries := make([]toolResultEntry, len(allResultBlocks))
+				for i, b := range allResultBlocks {
+					entries[i] = toolResultEntry{ToolUseID: b.ToolUseIDRef, ToolName: "", Output: b.Content}
+				}
+				entries = l.resultMgr.ProcessBatch(sessionID, entries)
+				for i := range allResultBlocks {
+					allResultBlocks[i].Content = entries[i].Output
+				}
+			}
+
+			messages = append(messages, Message{Role: RoleTool, Content: allResultBlocks})
+
+			// Emit tool use summary for frontend display
+			var summarySteps []StepCompleteData
+			for _, b := range allResultBlocks {
+				status := "success"
+				if b.IsError {
+					status = "failed"
+				}
+				summarySteps = append(summarySteps, StepCompleteData{
+					ToolName: b.ToolUseIDRef, // will show tool_use_id; OK for now
+					Status:   status,
+				})
+			}
+			if summary := GenerateToolUseSummary(summarySteps); summary != "" {
+				l.events.emit(sessionID, Event{Type: "tool_use_summary", Data: map[string]string{"summary": summary}})
+			}
 
 		case StopReasonMaxTokens:
-			// Hit token limit — this shouldn't normally happen with tool_use
-			slog.Warn("agent: max_tokens in native loop", "session_id", sessionID, "round", round)
-			// Try to continue with truncated context
+			// --- Auto-continue on max_tokens ---
+			maxTokensRecoveryCount++
+			if maxTokensRecoveryCount > maxOutputTokensRecoveryLimit {
+				slog.Warn("agent: max_tokens recovery limit reached", "session_id", sessionID)
+				finalText := ExtractText(result.Content)
+				if finalText == "" {
+					finalText = "输出已达到最大 token 限制。"
+				}
+				_ = l.store.SetSuccess(sessionID, finalText, stepNum)
+				l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
+				return
+			}
+			slog.Info("agent: max_tokens hit, auto-continuing",
+				"session_id", sessionID, "recovery_count", maxTokensRecoveryCount)
+			l.events.emit(sessionID, Event{Type: "max_tokens_continue", Data: map[string]any{
+				"recovery_count": maxTokensRecoveryCount,
+			}})
+			// Let the loop continue — messages already contain the partial response
 		}
 	}
 
-	// Max rounds reached — synthesize with whatever we have
+	// Max rounds reached
 	finalText := ExtractText(messages[len(messages)-1].Content)
 	if finalText == "" {
 		finalText = "分析已达到最大步数限制，基于已收集的信息结束。"
 	}
 	_ = l.store.SetSuccess(sessionID, finalText, stepNum)
 	l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
+}
+
+// executeNativeToolStep runs a single tool in the native loop and returns a tool_result block.
+// It increments *stepNum and uses the new value as the step number.
+func (l *AgentLoop) executeNativeToolStep(ctx context.Context, sessionID uuid.UUID, stepNum *int, tu ContentBlock) ContentBlock {
+	*stepNum++
+	return l.executeNativeToolStepWithNum(ctx, sessionID, *stepNum, tu)
+}
+
+// executeNativeToolStepWithNum executes a tool with an explicit step number.
+// This is the core implementation shared by serial and concurrent paths.
+func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID uuid.UUID, sn int, tu ContentBlock) ContentBlock {
+	l.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
+		StepNumber: sn, StepType: "act", ToolName: tu.ToolName,
+	}})
+	l.events.emit(sessionID, Event{Type: "tool_use", Data: map[string]any{
+		"tool_use_id": tu.ToolUseID, "tool_name": tu.ToolName,
+		"args": json.RawMessage(tu.Input),
+	}})
+
+	stepCtx, stepCancel := context.WithTimeout(ctx, l.cfg.StepTimeout)
+	defer stepCancel()
+
+	start := time.Now()
+	output, execErr := l.dispatchTool(stepCtx, tu.ToolName, string(tu.Input))
+
+	// Retry once on transient errors
+	if execErr != nil && isTransientError(execErr) {
+		slog.Warn("agent: transient tool error, retrying once", "tool", tu.ToolName, "error", execErr)
+		retryCtx, retryCancel := context.WithTimeout(ctx, l.cfg.StepTimeout)
+		output, execErr = l.dispatchTool(retryCtx, tu.ToolName, string(tu.Input))
+		retryCancel()
+	}
+
+	duration := time.Since(start)
+	metrics.AgentToolCallDuration.WithLabelValues(tu.ToolName).Observe(duration.Seconds())
+
+	step := models.AgentStep{
+		StepNumber: sn, StepType: "act", ToolName: tu.ToolName,
+		ToolInput: string(tu.Input), DurationMs: int(duration.Milliseconds()),
+	}
+
+	isError := false
+	if execErr != nil {
+		output = fmt.Sprintf(`{"error":"%s"}`, truncate(execErr.Error(), 500))
+		isError = true
+		step.Status = "failed"
+		step.ToolOutput = output
+		metrics.AgentToolCallsTotal.WithLabelValues(tu.ToolName, "failed").Inc()
+		metrics.AgentToolErrorsTotal.WithLabelValues(tu.ToolName).Inc()
+	} else {
+		// Apply per-tool result budget (persist oversized results to disk)
+		output = l.resultMgr.ProcessResult(sessionID, tu.ToolUseID, tu.ToolName, output)
+		step.Status = "success"
+		step.ToolOutput = output
+		metrics.AgentToolCallsTotal.WithLabelValues(tu.ToolName, "success").Inc()
+	}
+
+	_ = l.store.RecordStep(sessionID, step)
+
+	emitOutput := truncate(output, 4000) // SSE preview can be larger than old 2000
+	l.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
+		StepNumber: sn, StepType: "act", ToolName: tu.ToolName,
+		Status: step.Status, DurationMs: int(duration.Milliseconds()),
+		Output: emitOutput,
+	}})
+	l.events.emit(sessionID, Event{Type: "tool_result", Data: map[string]any{
+		"tool_use_id": tu.ToolUseID, "result": emitOutput,
+		"is_error": isError, "duration_ms": int(duration.Milliseconds()),
+	}})
+
+	return ToolResultBlock(tu.ToolUseID, output, isError)
+}
+
+// executeToolBatchConcurrent runs multiple concurrency-safe tools in parallel.
+func (l *AgentLoop) executeToolBatchConcurrent(ctx context.Context, sessionID uuid.UUID, stepNum *int, toolUses []ContentBlock) []ContentBlock {
+	results := make([]ContentBlock, len(toolUses))
+
+	type indexedResult struct {
+		index int
+		block ContentBlock
+	}
+	ch := make(chan indexedResult, len(toolUses))
+
+	maxParallel := l.cfg.MaxParallel
+	if maxParallel <= 0 {
+		maxParallel = 3
+	}
+	sem := make(chan struct{}, maxParallel)
+
+	// Pre-allocate step numbers under the caller's counter so they are
+	// sequential and unique. Each goroutine uses a fixed number (no further
+	// increment inside executeNativeToolStepWithNum).
+	stepNums := make([]int, len(toolUses))
+	for i := range toolUses {
+		*stepNum++
+		stepNums[i] = *stepNum
+	}
+
+	for i, tu := range toolUses {
+		i, tu := i, tu
+		sn := stepNums[i]
+		go func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			block := l.executeNativeToolStepWithNum(ctx, sessionID, sn, tu)
+			ch <- indexedResult{index: i, block: block}
+		}()
+	}
+
+	for range toolUses {
+		res := <-ch
+		results[res.index] = res.block
+	}
+	return results
+}
+
+// dispatchTool executes a tool, preferring the registry-based dispatcher
+// (which applies middleware + validation) and falling back to the legacy executor.
+func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string) (string, error) {
+	// Run pre-tool hooks (deny hook can block execution)
+	if l.hookMgr != nil && l.hookMgr.HasHooks() {
+		var args map[string]any
+		_ = json.Unmarshal([]byte(argsJSON), &args)
+		if err := l.hookMgr.RunHooks(HookPreToolUse, HookContext{
+			ToolName: toolName,
+			Input:    args,
+		}); err != nil {
+			return "", err
+		}
+	}
+
+	var output string
+	var execErr error
+
+	// Try dispatcher path (registry-based, with middleware)
+	if l.dispatcher != nil {
+		if _, ok := l.registry.Get(toolName); ok {
+			var args map[string]any
+			if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
+				return "", fmt.Errorf("invalid tool args JSON: %w", err)
+			}
+			result, err := l.dispatcher.Dispatch(ctx, toolName, args)
+			if err != nil {
+				execErr = err
+			} else {
+				switch v := result.(type) {
+				case string:
+					output = v
+				default:
+					jsonBytes, jsonErr := json.Marshal(v)
+					if jsonErr != nil {
+						output = fmt.Sprintf("%v", v)
+					} else {
+						output = string(jsonBytes)
+					}
+				}
+			}
+			goto postHooks
+		}
+	}
+
+	// Fallback to legacy executor
+	output, execErr = l.executor.Execute(ctx, toolName, argsJSON)
+
+postHooks:
+	// Run post-tool hooks
+	if l.hookMgr != nil && l.hookMgr.HasHooks() {
+		l.hookMgr.RunHooks(HookPostToolUse, HookContext{
+			ToolName:   toolName,
+			Output:     output,
+			ResultSize: len(output),
+			IsError:    execErr != nil,
+		})
+	}
+
+	return output, execErr
+}
+
+// isPromptTooLongError checks if an LLM error indicates the context is too large.
+func isPromptTooLongError(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "prompt_too_long") ||
+		strings.Contains(msg, "prompt is too long") ||
+		strings.Contains(msg, "context_length_exceeded") ||
+		strings.Contains(msg, "maximum context length")
 }
 
 // runPlannerBased is the legacy Planner-based ReAct loop.
@@ -474,20 +962,13 @@ func (l *AgentLoop) executeParallelToolsPB(ctx context.Context, sessionID uuid.U
 	return records
 }
 
-// buildNativeSystemPrompt builds the system prompt for native tool_use mode.
+// buildNativeSystemPrompt is kept for backward compatibility.
+// New code uses l.promptBuilder.Build() directly.
 func (l *AgentLoop) buildNativeSystemPrompt(projectID string) string {
-	var sb strings.Builder
-	sb.WriteString("你是 Code Scalpel 智能代码分析引擎。用户会提出代码分析问题，你通过调用工具收集数据，最终给出完整的分析报告。\n\n")
-	sb.WriteString("## 工作方式\n\n")
-	sb.WriteString("1. 分析用户的问题，确定需要收集哪些信息\n")
-	sb.WriteString("2. 调用合适的工具获取数据（工具名和参数会通过 tool_use 发送）\n")
-	sb.WriteString("3. 根据工具返回的数据继续分析，如需更多信息继续调用工具\n")
-	sb.WriteString("4. 收集到足够信息后，生成结构化的 Markdown 分析报告\n\n")
-	sb.WriteString("## 注意事项\n\n")
-	sb.WriteString("- 所有工具都需要 project_id 参数，当前项目 ID 是：" + projectID + "\n")
-	sb.WriteString("- 优先使用信息量大的工具（如 list_packages、get_call_hotspots）减少调用次数\n")
-	sb.WriteString("- 不要重复调用相同参数的工具\n")
-	sb.WriteString("- 当需要查找具体实体时，先用 search_entities 搜索\n")
-	sb.WriteString("- 最终报告请使用中文，格式为 Markdown\n")
-	return sb.String()
+	return l.promptBuilder.Build(&PromptContext{
+		ProjectID: projectID,
+		Model:     l.model,
+		ToolNames: l.registry.Names(),
+		ToolCount: l.registry.Len(),
+	})
 }

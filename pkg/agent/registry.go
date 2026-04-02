@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -140,4 +141,70 @@ func (r *ToolRegistry) ToToolDefinitions() []ToolDefinition {
 		defs[i] = ToolToDefinition(t)
 	}
 	return defs
+}
+
+// ToToolDefinitionsWithDefer returns core tool definitions (non-deferred)
+// and a list of deferred tool names. When deferred tools exist, a synthetic
+// "tool_search" tool is appended to the core list.
+func (r *ToolRegistry) ToToolDefinitionsWithDefer() (core []ToolDefinition, deferredNames []string) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	for _, name := range r.order {
+		tool := r.tools[name]
+		if dt, ok := tool.(DeferrableTool); ok && dt.ShouldDefer() {
+			deferredNames = append(deferredNames, name)
+			continue
+		}
+		core = append(core, ToolToDefinition(tool))
+	}
+
+	if len(deferredNames) > 0 {
+		core = append(core, ToolDefinition{
+			Name: "tool_search",
+			Description: fmt.Sprintf(
+				"按关键词搜索更多可用工具。当前已加载 %d 个核心工具，另有 %d 个工具可通过搜索发现。",
+				len(core), len(deferredNames)),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"query": map[string]any{
+						"type":        "string",
+						"description": "搜索关键词（如：循环依赖、复杂度、接口实现）",
+					},
+				},
+				"required": []string{"query"},
+			},
+		})
+	}
+
+	return core, deferredNames
+}
+
+// SearchDeferred searches deferred tools by keyword and returns matching definitions.
+func (r *ToolRegistry) SearchDeferred(deferredNames []string, query string) []ToolDefinition {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	query = strings.ToLower(query)
+	var matches []ToolDefinition
+
+	for _, name := range deferredNames {
+		tool, ok := r.tools[name]
+		if !ok {
+			continue
+		}
+
+		nameMatch := strings.Contains(strings.ToLower(name), query)
+		descMatch := strings.Contains(strings.ToLower(tool.Description()), query)
+		hintMatch := false
+		if dt, ok := tool.(DeferrableTool); ok {
+			hintMatch = strings.Contains(strings.ToLower(dt.SearchHint()), query)
+		}
+
+		if nameMatch || descMatch || hintMatch {
+			matches = append(matches, ToolToDefinition(tool))
+		}
+	}
+	return matches
 }

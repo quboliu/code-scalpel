@@ -52,16 +52,19 @@ func sessionToResult(s models.AgentSession) SessionResult {
 
 // Engine is the ReAct-based analysis engine.
 type Engine struct {
-	planner     *Planner
-	executor    ToolExecutor
-	synthesizer *Synthesizer
-	evaluator   *Evaluator
-	relay       *SessionRelay
-	store       *SessionStore
-	cfg         config.AgentConfig
-	events      *broadcaster
-	contextMgr  *ContextManager
-	loop        *AgentLoop // Unified agent loop (native tool_use + Planner fallback)
+	planner      *Planner
+	executor     ToolExecutor
+	synthesizer  *Synthesizer
+	evaluator    *Evaluator
+	relay        *SessionRelay
+	store        *SessionStore
+	cfg          config.AgentConfig
+	events       *broadcaster
+	contextMgr   *ContextManager
+	loop         *AgentLoop // Unified agent loop (native tool_use + Planner fallback)
+	featureFlags *FeatureFlags
+	hookMgr      *HookManager
+	skillLoader  *SkillLoader
 }
 
 // NewEngine creates an engine with all components wired.
@@ -78,16 +81,40 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		registry = NewToolRegistry()
 	}
 
+	// Load feature flags (optional config file)
+	ff := NewFeatureFlags()
+	_ = ff.LoadFromFile(".code-scalpel/flags.json")
+
+	// Load hooks (optional config file)
+	hookMgr := NewHookManager()
+	_ = hookMgr.LoadFromFile(".code-scalpel/hooks.json")
+
+	// Load skills from standard directories
+	skillLoader := NewSkillLoader(".code-scalpel/skills", "skills")
+
+	// Load and register dynamic skills
+	if skills, err := skillLoader.LoadAll(); err == nil && len(skills) > 0 {
+		RegisterLoadedSkills(skills)
+		slog.Info("agent: loaded dynamic skills", "count", len(skills))
+	}
+
+	loop := NewAgentLoop(llm, model, registry, executor, store, events, contextMgr, cfg)
+	loop.featureFlags = ff
+	loop.hookMgr = hookMgr
+
 	e := &Engine{
-		planner:     NewPlanner(llm, model),
-		executor:    executor,
-		synthesizer: NewSynthesizer(llm, model),
-		relay:       NewSessionRelay(store, llm, model),
-		store:       store,
-		cfg:         cfg,
-		events:      events,
-		contextMgr:  contextMgr,
-		loop:        NewAgentLoop(llm, model, registry, executor, store, events, contextMgr, cfg),
+		planner:      NewPlanner(llm, model),
+		executor:     executor,
+		synthesizer:  NewSynthesizer(llm, model),
+		relay:        NewSessionRelay(store, llm, model),
+		store:        store,
+		cfg:          cfg,
+		events:       events,
+		contextMgr:   contextMgr,
+		loop:         loop,
+		featureFlags: ff,
+		hookMgr:      hookMgr,
+		skillLoader:  skillLoader,
 	}
 	if cfg.EnableEvaluation {
 		e.evaluator = NewEvaluator(llm, model)
@@ -492,153 +519,18 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 	started = true
 	metrics.AgentSessionsInProgress.Inc()
 
-	maxSteps := e.cfg.MaxSteps
-	var history []stepRecord
-	availableTools := e.executor.ListToolInfos()
-	stepNum := 0
-	var totalPromptTokens, totalCompletionTokens int
+	// Delegate to the unified AgentLoop which handles:
+	// - Native tool_use mode (when LLM supports ChatCompletionProvider)
+	// - Streaming mode (when LLM supports StreamingChatCompletionProvider)
+	// - Planner fallback mode (legacy)
+	// All P0-P3 enhancements (context window management, tool result budget,
+	// system prompt builder, concurrent execution, etc.) are in the loop.
+	e.loop.RunFreeForm(ctx, sessionID, projectID, query, options)
 
-	// Load relay context if this is a continuation session
-	var relayContext string
+	// Check final status for metrics
 	if sess, err := e.store.GetSession(sessionID); err == nil {
-		relayContext = BuildRelayContext(sess)
+		finalStatus = string(sess.Status)
 	}
-
-	for round := 0; round < maxSteps; round++ {
-		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
-			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum)
-			return
-		}
-
-		if ctx.Err() != nil {
-			_ = e.store.SetFailed(sessionID, "execution timed out", stepNum)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
-			return
-		}
-
-		// Check token budget before planning
-		budgetAction := e.contextMgr.CheckBudget(totalPromptTokens, totalCompletionTokens)
-		if budgetAction == BudgetCritical {
-			slog.Info("agent: token budget critical, forcing synthesis", "session_id", sessionID)
-			break
-		}
-
-		budgetHint := e.contextMgr.FormatBudgetHint(budgetAction, totalPromptTokens, totalCompletionTokens)
-
-		// Ask planner for next action
-		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps, PlanNextOptions{
-			ContextMgr:   e.contextMgr,
-			BudgetHint:   budgetHint,
-			RelayContext: relayContext,
-		})
-		if err != nil {
-			slog.Error("agent: planner failed", "session_id", sessionID, "round", round, "error", err)
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("planner failed at round %d: %v", round, err), stepNum)
-			return
-		}
-
-		// Record reasoning step
-		stepNum++
-		_ = e.store.RecordStep(sessionID, models.AgentStep{
-			StepNumber: stepNum,
-			StepType:   "reason",
-			Reasoning:  action.Reasoning,
-			Status:     "success",
-		})
-
-		if action.Done {
-			// Synthesize final report
-			report, err := e.synthesizeWithEvaluation(ctx, query, history, "")
-			if err != nil {
-				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
-				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-				return
-			}
-			finalStatus = "success"
-			_ = e.store.SetSuccess(sessionID, report, stepNum)
-			e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
-			return
-		}
-
-		// Think step: record thinking without calling any tool, does not consume a round
-		if action.Think != "" {
-			stepNum++
-			_ = e.store.RecordStep(sessionID, models.AgentStep{
-				StepNumber: stepNum,
-				StepType:   "think",
-				Reasoning:  action.Think,
-				Status:     "success",
-			})
-			e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-				StepNumber: stepNum,
-				StepType:   "think",
-				Status:     "success",
-				Output:     truncate(action.Think, 2000),
-			}})
-			// Append to history so planner sees the thinking in next round
-			history = append(history, stepRecord{
-				Number:   stepNum,
-				ToolName: "(think)",
-				Status:   "success",
-				Output:   action.Think,
-			})
-			round-- // Think does not count toward max rounds
-			continue
-		}
-
-		// Parallel tool calls: execute multiple independent tools concurrently
-		if len(action.Parallel) > 0 {
-			records := e.executeParallelTools(ctx, sessionID, &stepNum, action.Parallel, action.Reasoning)
-			history = append(history, records...)
-			continue
-		}
-
-		// Handle search_tools meta-tool locally (no executor call needed)
-		if action.ToolName == "search_tools" {
-			stepNum++
-			output := e.handleSearchTools(action.ToolArgs, availableTools)
-			e.recordSearchToolStep(sessionID, stepNum, action, output)
-			history = append(history, stepRecord{
-				Number: stepNum, ToolName: "search_tools", Status: "success", Output: output,
-			})
-			continue
-		}
-
-		// Execute single tool
-		stepNum++
-		argsJSON := string(action.ToolArgs)
-		record := e.executeToolStep(ctx, sessionID, stepNum, action.ToolName, argsJSON, action.Reasoning)
-		history = append(history, record)
-	}
-
-	// Max rounds reached — try auto-relay if task appears incomplete
-	if e.cfg.MaxSteps > 0 && len(history) >= e.cfg.MaxSteps {
-		// Attempt auto-relay: hand off to a continuation session
-		newSession, relayErr := e.relay.Handoff(ctx, sessionID)
-		if relayErr == nil {
-			slog.Info("agent: auto-relay triggered", "from", sessionID, "to", newSession.ID)
-			finalStatus = "relayed"
-			e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{
-				Status: "relayed",
-				Result: fmt.Sprintf("已接力到新会话 %s", newSession.ID),
-			}})
-			// Launch continuation session asynchronously
-			go e.executeFreeForm(context.Background(), newSession.ID, projectID, query, options)
-			return
-		}
-		slog.Warn("agent: auto-relay failed, falling back to synthesis", "error", relayErr)
-	}
-
-	// Synthesize with what we have
-	report, err := e.synthesizeWithEvaluation(ctx, query, history, "")
-	if err != nil {
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
-		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-		return
-	}
-	finalStatus = "success"
-	_ = e.store.SetSuccess(sessionID, report, stepNum)
-	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
 
 // executeToolStep runs a single tool and records the step.

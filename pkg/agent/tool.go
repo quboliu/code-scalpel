@@ -116,6 +116,23 @@ func ToolToDefinition(t Tool) ToolDefinition {
 	}
 }
 
+// DeferrableTool is an optional interface for tools that support deferred loading.
+// Deferred tools are excluded from the initial prompt and discovered via ToolSearch.
+type DeferrableTool interface {
+	Tool
+	// ShouldDefer returns true if this tool should be loaded on-demand via ToolSearch.
+	ShouldDefer() bool
+	// SearchHint returns a short keyword phrase for ToolSearch matching.
+	SearchHint() string
+}
+
+// ToolWithResultLimit is an optional interface for tools that declare a custom
+// result size limit. Returning 0 uses the system default.
+type ToolWithResultLimit interface {
+	Tool
+	MaxResultSizeChars() int
+}
+
 // ToolDefinition is the JSON Schema format for LLM tool_use API.
 type ToolDefinition struct {
 	Name        string         `json:"name"`

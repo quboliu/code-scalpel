@@ -37,12 +37,34 @@ var builtinStrategies = map[string]*Strategy{
 }
 
 // GetStrategy returns a builtin strategy by name, or an error.
+// It also checks dynamically loaded skills as a fallback.
 func GetStrategy(name string) (*Strategy, error) {
 	s, ok := builtinStrategies[name]
-	if !ok {
-		return nil, fmt.Errorf("unknown strategy: %s (available: %v)", name, ListStrategies())
+	if ok {
+		return s, nil
 	}
-	return s, nil
+	// Check dynamically loaded skills
+	if skill := getLoadedSkill(name); skill != nil {
+		return skill.ToStrategy(), nil
+	}
+	return nil, fmt.Errorf("unknown strategy: %s (available: %v)", name, ListStrategies())
+}
+
+// loadedSkills stores dynamically loaded skills (populated by Engine).
+var loadedSkills []*Skill
+
+// RegisterLoadedSkills sets the dynamically loaded skills.
+func RegisterLoadedSkills(skills []*Skill) {
+	loadedSkills = skills
+}
+
+func getLoadedSkill(name string) *Skill {
+	for _, s := range loadedSkills {
+		if s.Slug == name {
+			return s
+		}
+	}
+	return nil
 }
 
 // ListStrategies returns the names of all available strategies.

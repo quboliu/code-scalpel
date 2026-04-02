@@ -66,6 +66,17 @@ func (d *ToolDispatcher) Dispatch(ctx context.Context, toolName string, args map
 	return result, err
 }
 
+// Clone creates a shallow copy of the dispatcher with shared registry
+// but independent middleware chain. Use for per-session customization.
+func (d *ToolDispatcher) Clone() *ToolDispatcher {
+	clone := &ToolDispatcher{
+		registry:    d.registry,
+		middlewares: make([]ToolMiddleware, len(d.middlewares)),
+	}
+	copy(clone.middlewares, d.middlewares)
+	return clone
+}
+
 // --- Built-in Middlewares ---
 
 // TimeoutMiddleware applies a per-tool execution timeout.
