@@ -44,8 +44,10 @@ type AgentLoop struct {
 	resultMgr        *ToolResultManager
 	dispatcher   *ToolDispatcher // registry-based dispatch with middleware
 	featureFlags *FeatureFlags   // runtime feature switches (set by Engine)
-	hookMgr      *HookManager    // runtime hooks (set by Engine)
-	memoryStore  MemoryStore     // optional file-based memory (set by Engine)
+	hookMgr          *HookManager      // runtime hooks (set by Engine)
+	memoryStore      MemoryStore       // optional file-based memory (set by Engine)
+	safetyClassifier *SafetyClassifier // tool risk classification (set by Engine)
+	permissionStore  *PermissionStore  // user permission checks (set by Engine)
 
 	// Planner mode components (fallback when LLM doesn't support tool_use)
 	planner     *Planner
@@ -756,6 +758,20 @@ func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string)
 			Input:    args,
 		}); err != nil {
 			return "", err
+		}
+	}
+
+	// Safety classifier + permission check
+	if l.safetyClassifier != nil {
+		var args map[string]any
+		_ = json.Unmarshal([]byte(argsJSON), &args)
+		var tool Tool
+		if l.registry != nil {
+			tool, _ = l.registry.Get(toolName)
+		}
+		result := l.safetyClassifier.ClassifyWithReason(toolName, tool, args)
+		if result.Blocked {
+			return "", fmt.Errorf("safety: tool %s blocked — %s", toolName, result.Reason)
 		}
 	}
 

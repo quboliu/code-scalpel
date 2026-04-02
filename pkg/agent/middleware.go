@@ -213,6 +213,47 @@ func (m *PersistMiddleware) After(_ context.Context, toolName string, args map[s
 	return result, err
 }
 
+// SafetyMiddleware enforces the safety classifier and permission checks
+// before tool execution. It blocks dangerous patterns and checks user permissions.
+type SafetyMiddleware struct {
+	Classifier  *SafetyClassifier
+	Permissions *PermissionStore
+	Registry    *ToolRegistry
+	UserID      uuid.UUID // set per-session
+}
+
+func (m *SafetyMiddleware) Before(ctx context.Context, toolName string, args map[string]any) error {
+	if m.Classifier == nil {
+		return nil
+	}
+
+	// Look up tool for metadata
+	var tool Tool
+	if m.Registry != nil {
+		tool, _ = m.Registry.Get(toolName)
+	}
+
+	// Classify risk
+	result := m.Classifier.ClassifyWithReason(toolName, tool, args)
+	if result.Blocked {
+		return fmt.Errorf("safety: tool %s blocked — %s", toolName, result.Reason)
+	}
+
+	// Check permissions
+	if m.Permissions != nil && m.UserID != uuid.Nil {
+		if !m.Permissions.CanExecute(m.UserID, toolName, result.Level) {
+			role := m.Permissions.GetUserRole(m.UserID)
+			return fmt.Errorf("permission denied: role %s cannot execute %s (risk: %s)", role, toolName, result.Level)
+		}
+	}
+
+	return nil
+}
+
+func (m *SafetyMiddleware) After(_ context.Context, _ string, _ map[string]any, result any, err error) (any, error) {
+	return result, err
+}
+
 // RetryMiddleware retries on transient errors.
 type RetryMiddleware struct {
 	MaxRetries int

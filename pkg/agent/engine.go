@@ -99,9 +99,15 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		slog.Info("agent: loaded dynamic skills", "count", len(skills))
 	}
 
+	// Initialize safety classifier and permission store
+	safetyClassifier := NewSafetyClassifier()
+	permissionStore := NewPermissionStore(RoleAdmin) // default admin for now
+
 	loop := NewAgentLoop(llm, model, registry, executor, store, events, contextMgr, cfg)
 	loop.featureFlags = ff
 	loop.hookMgr = hookMgr
+	loop.safetyClassifier = safetyClassifier
+	loop.permissionStore = permissionStore
 
 	// Initialize memory store
 	var memStore MemoryStore
