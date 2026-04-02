@@ -622,78 +622,9 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 }
 
 // executeToolStep runs a single tool and records the step.
+// executeToolStep runs a single tool with the default executor.
 func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepNum int, toolName, argsJSON, reasoning string) stepRecord {
-	// Emit step_start event
-	e.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
-		StepNumber: stepNum,
-		StepType:   "act",
-		ToolName:   toolName,
-		Reasoning:  reasoning,
-	}})
-
-	stepCtx, stepCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
-	defer stepCancel()
-
-	start := time.Now()
-	output, err := e.executor.Execute(stepCtx, toolName, argsJSON)
-
-	// Retry once on transient errors (timeout, connection issues)
-	if err != nil && isTransientError(err) {
-		slog.Warn("agent: transient tool error, retrying once", "tool", toolName, "error", err)
-		retryCtx, retryCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
-		output, err = e.executor.Execute(retryCtx, toolName, argsJSON)
-		retryCancel()
-	}
-
-	duration := time.Since(start)
-
-	// Prometheus metrics for tool calls
-	metrics.AgentToolCallDuration.WithLabelValues(toolName).Observe(duration.Seconds())
-
-	record := stepRecord{
-		Number:   stepNum,
-		ToolName: toolName,
-	}
-
-	step := models.AgentStep{
-		StepNumber: stepNum,
-		StepType:   "act",
-		ToolName:   toolName,
-		ToolInput:  argsJSON,
-		Reasoning:  reasoning,
-		DurationMs: int(duration.Milliseconds()),
-	}
-
-	if err != nil {
-		record.Status = "failed"
-		record.Error = err.Error()
-		step.Status = "failed"
-		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
-		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "failed").Inc()
-		metrics.AgentToolErrorsTotal.WithLabelValues(toolName).Inc()
-	} else {
-		record.Status = "success"
-		record.Output = output
-		step.Status = "success"
-		step.ToolOutput = output
-		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "success").Inc()
-	}
-
-	if recordErr := e.store.RecordStep(sessionID, step); recordErr != nil {
-		slog.Error("agent: failed to record step", "session_id", sessionID, "step", stepNum, "error", recordErr)
-	}
-
-	// Emit step_complete event
-	e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-		StepNumber: stepNum,
-		StepType:   "act",
-		ToolName:   toolName,
-		Status:     record.Status,
-		DurationMs: int(duration.Milliseconds()),
-		Output:     truncate(record.Output, 2000),
-	}})
-
-	return record
+	return e.doExecuteToolStep(ctx, sessionID, stepNum, toolName, argsJSON, reasoning, e.executor)
 }
 
 // executeCardStrategy runs a card deck strategy with accumulated step context and template variable expansion.
@@ -966,72 +897,9 @@ func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid
 	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
 
-// executeToolStepWithExecutor is like executeToolStep but with a custom executor.
+// executeToolStepWithExecutor delegates to doExecuteToolStep.
 func (e *Engine) executeToolStepWithExecutor(ctx context.Context, sessionID uuid.UUID, stepNum int, toolName, argsJSON, reasoning string, executor ToolExecutor) stepRecord {
-	e.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
-		StepNumber: stepNum,
-		StepType:   "act",
-		ToolName:   toolName,
-		Reasoning:  reasoning,
-	}})
-
-	stepCtx, stepCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
-	defer stepCancel()
-
-	start := time.Now()
-	output, err := executor.Execute(stepCtx, toolName, argsJSON)
-
-	if err != nil && isTransientError(err) {
-		slog.Warn("agent: transient tool error, retrying once", "tool", toolName, "error", err)
-		retryCtx, retryCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
-		output, err = executor.Execute(retryCtx, toolName, argsJSON)
-		retryCancel()
-	}
-
-	duration := time.Since(start)
-
-	// Prometheus metrics for tool calls
-	metrics.AgentToolCallDuration.WithLabelValues(toolName).Observe(duration.Seconds())
-
-	record := stepRecord{Number: stepNum, ToolName: toolName}
-	step := models.AgentStep{
-		StepNumber: stepNum,
-		StepType:   "act",
-		ToolName:   toolName,
-		ToolInput:  argsJSON,
-		Reasoning:  reasoning,
-		DurationMs: int(duration.Milliseconds()),
-	}
-
-	if err != nil {
-		record.Status = "failed"
-		record.Error = err.Error()
-		step.Status = "failed"
-		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
-		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "failed").Inc()
-		metrics.AgentToolErrorsTotal.WithLabelValues(toolName).Inc()
-	} else {
-		record.Status = "success"
-		record.Output = output
-		step.Status = "success"
-		step.ToolOutput = output
-		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "success").Inc()
-	}
-
-	if recordErr := e.store.RecordStep(sessionID, step); recordErr != nil {
-		slog.Error("agent: failed to record step", "session_id", sessionID, "step", stepNum, "error", recordErr)
-	}
-
-	e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-		StepNumber: stepNum,
-		StepType:   "act",
-		ToolName:   toolName,
-		Status:     record.Status,
-		DurationMs: int(duration.Milliseconds()),
-		Output:     truncate(record.Output, 2000),
-	}})
-
-	return record
+	return e.doExecuteToolStep(ctx, sessionID, stepNum, toolName, argsJSON, reasoning, executor)
 }
 
 // expandTemplateVars replaces {{key}} placeholders in a template string with values from vars.

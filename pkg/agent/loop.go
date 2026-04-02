@@ -195,7 +195,7 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 			break
 		}
 
-		systemPrompt := l.promptBuilder.Build(&PromptContext{
+		systemPromptBlocks := l.promptBuilder.BuildBlocks(&PromptContext{
 			ProjectID:        projectID,
 			Model:            l.model,
 			ToolNames:        l.registry.Names(),
@@ -207,10 +207,10 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 
 		// Start streaming
 		eventCh, err := streamLLM.ChatCompleteStream(ctx, ChatCompletionRequest{
-			Model:        l.model,
-			SystemPrompt: systemPrompt,
-			Messages:     messages,
-			Tools:        tools,
+			Model:              l.model,
+			SystemPromptBlocks: systemPromptBlocks,
+			Messages:           messages,
+			Tools:              tools,
 		})
 		if err != nil {
 			if isPromptTooLongError(err) {
@@ -290,6 +290,7 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 			finalText := ExtractText(result.Content)
 			_ = l.store.SetSuccess(sessionID, finalText, stepNum)
 			l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
+			l.extractMemoriesAsync(projectID, finalText)
 			return
 
 		case StopReasonToolUse:
@@ -492,6 +493,7 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 			finalText := ExtractText(result.Content)
 			_ = l.store.SetSuccess(sessionID, finalText, stepNum)
 			l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
+			l.extractMemoriesAsync(projectID, finalText)
 			return
 
 		case StopReasonToolUse:
@@ -1038,4 +1040,80 @@ func (l *AgentLoop) buildNativeSystemPrompt(projectID string) string {
 		ToolNames: l.registry.Names(),
 		ToolCount: l.registry.Len(),
 	})
+}
+
+// extractMemoriesAsync asynchronously extracts memorable findings from a session result
+// and saves them to the memory store. Runs in a goroutine to not block the response.
+func (l *AgentLoop) extractMemoriesAsync(projectID, result string) {
+	if l.memoryStore == nil || result == "" || len(result) < 100 {
+		return
+	}
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		prompt := fmt.Sprintf(`从以下分析报告中提取值得长期记住的关键发现（最多3条）。
+每条发现用 JSON 格式返回：[{"title":"简短标题","content":"发现内容","type":"project_insight"}]
+type 可选值：project_insight（项目级洞察）、analysis_pattern（分析模式）、entity_note（实体备注）。
+如果没有值得记住的发现，返回空数组 []。
+只返回 JSON，不要其他文字。
+
+报告内容：
+%s`, truncate(result, 3000))
+
+		resp, err := l.llm.Complete(ctx, CompletionRequest{
+			Model:        l.model,
+			SystemPrompt: "你是一个信息提取助手，从分析报告中提取关键发现。",
+			UserPrompt:   prompt,
+		})
+		if err != nil {
+			slog.Warn("agent: memory extraction failed", "error", err)
+			return
+		}
+
+		var entries []struct {
+			Title   string `json:"title"`
+			Content string `json:"content"`
+			Type    string `json:"type"`
+		}
+		if err := json.Unmarshal([]byte(resp.Content), &entries); err != nil {
+			// Try to extract JSON from markdown code block
+			content := strings.TrimSpace(resp.Content)
+			content = strings.TrimPrefix(content, "```json")
+			content = strings.TrimPrefix(content, "```")
+			content = strings.TrimSuffix(content, "```")
+			content = strings.TrimSpace(content)
+			if err := json.Unmarshal([]byte(content), &entries); err != nil {
+				slog.Warn("agent: memory extraction parse failed", "error", err)
+				return
+			}
+		}
+
+		now := time.Now()
+		for _, e := range entries {
+			if e.Title == "" || e.Content == "" {
+				continue
+			}
+			memType := MemoryProjectInsight
+			switch e.Type {
+			case "analysis_pattern":
+				memType = MemoryAnalysisPattern
+			case "entity_note":
+				memType = MemoryEntityNote
+			}
+			_ = l.memoryStore.Save(MemoryEntry{
+				ID:        uuid.New().String(),
+				Type:      memType,
+				Title:     e.Title,
+				Content:   e.Content,
+				ProjectID: projectID,
+				CreatedAt: now,
+				LastUsed:  now,
+			})
+		}
+		if len(entries) > 0 {
+			slog.Info("agent: extracted memories", "count", len(entries), "project", projectID)
+		}
+	}()
 }
