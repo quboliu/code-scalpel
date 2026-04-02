@@ -180,8 +180,9 @@ type deepSeekMessage struct {
 }
 
 type deepSeekToolCall struct {
-	ID       string             `json:"id"`
-	Type     string             `json:"type"`
+	Index    int                `json:"index"` // used in streaming delta
+	ID       string             `json:"id,omitempty"`
+	Type     string             `json:"type,omitempty"`
 	Function deepSeekFnCall     `json:"function"`
 }
 
@@ -410,17 +411,251 @@ func (c *DeepSeekClient) CompleteChat(ctx context.Context, req ChatCompletionReq
 // CompleteChatStream executes a streaming chat completion with function calling support.
 // Implements generation.FunctionCallingProvider.
 func (c *DeepSeekClient) CompleteChatStream(ctx context.Context, req ChatCompletionRequest, cb ChatStreamCallback) (*ChatCompletionResult, error) {
-	// TODO: implement streaming function calling
-	// For now, fall back to non-streaming and call the callback with the full result
-	result, err := c.CompleteChat(ctx, req)
+	// Use channel-based streaming internally, adapt to callback interface
+	eventCh, err := c.CompleteChatStreamEvents(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 
-	content := ""
-	if result.Message.Content != nil {
-		content = *result.Message.Content
+	var contentBuf strings.Builder
+	toolCallMap := make(map[int]*ToolCall) // index → accumulated ToolCall
+	var finishReason string
+	var usage TokenUsage
+
+	for event := range eventCh {
+		switch event.Type {
+		case "text_delta":
+			contentBuf.WriteString(event.Text)
+			cb(event.Text, nil, false)
+		case "tool_use_start":
+			toolCallMap[event.ToolCallIndex] = &ToolCall{
+				ID:   event.ToolCallID,
+				Type: "function",
+				Function: FunctionCall{
+					Name: event.ToolName,
+				},
+			}
+		case "tool_use_delta":
+			if tc, ok := toolCallMap[event.ToolCallIndex]; ok {
+				tc.Function.Arguments += event.Arguments
+			}
+		case "finish":
+			finishReason = event.FinishReason
+			usage = event.Usage
+		case "error":
+			return nil, event.Error
+		}
 	}
-	cb(content, result.Message.ToolCalls, true)
-	return result, nil
+
+	// Build accumulated tool calls
+	var toolCalls []ToolCall
+	for i := 0; i < len(toolCallMap); i++ {
+		if tc, ok := toolCallMap[i]; ok {
+			toolCalls = append(toolCalls, *tc)
+		}
+	}
+	cb("", toolCalls, true)
+
+	content := contentBuf.String()
+	resultMsg := ChatMessage{
+		Role:      "assistant",
+		ToolCalls: toolCalls,
+	}
+	if content != "" {
+		resultMsg.Content = &content
+	}
+
+	return &ChatCompletionResult{
+		Message:      resultMsg,
+		FinishReason: finishReason,
+		Usage:        usage,
+	}, nil
 }
+
+// CompleteChatStreamEvents starts a streaming chat completion and returns
+// a channel of fine-grained events. Implements StreamingFunctionCallingProvider.
+func (c *DeepSeekClient) CompleteChatStreamEvents(ctx context.Context, req ChatCompletionRequest) (<-chan ChatStreamEvent, error) {
+	if !c.Available() {
+		return nil, fmt.Errorf("deepseek client is not configured")
+	}
+
+	// Build messages (same as CompleteChat)
+	msgs := make([]deepSeekMessage, 0, len(req.Messages))
+	for _, m := range req.Messages {
+		dm := deepSeekMessage{
+			Role:       m.Role,
+			Content:    m.Content,
+			ToolCallID: m.ToolCallID,
+			Name:       m.Name,
+		}
+		if len(m.ToolCalls) > 0 {
+			dm.ToolCalls = make([]deepSeekToolCall, len(m.ToolCalls))
+			for i, tc := range m.ToolCalls {
+				dm.ToolCalls[i] = deepSeekToolCall{
+					ID:   tc.ID,
+					Type: tc.Type,
+					Function: deepSeekFnCall{
+						Name:      tc.Function.Name,
+						Arguments: tc.Function.Arguments,
+					},
+				}
+			}
+		}
+		msgs = append(msgs, dm)
+	}
+
+	maxTokens := req.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = c.maxTokens
+	}
+	temperature := req.Temperature
+	if temperature <= 0 {
+		temperature = c.temperature
+	}
+
+	payload := deepSeekChatRequest{
+		Model:       req.Model,
+		Messages:    msgs,
+		Stream:      true,
+		MaxTokens:   maxTokens,
+		Temperature: temperature,
+		Tools:       req.Tools,
+		ToolChoice:  req.ToolChoice,
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "text/event-stream")
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		responseBody, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		return nil, fmt.Errorf("deepseek streaming failed: status=%d body=%s", resp.StatusCode, truncateString(string(responseBody), 500))
+	}
+
+	ch := make(chan ChatStreamEvent, 32)
+
+	go func() {
+		defer close(ch)
+		defer resp.Body.Close()
+
+		// Track which tool_calls have been started (by index)
+		startedTools := make(map[int]bool)
+
+		buf := make([]byte, 0, 4096)
+		readBuf := make([]byte, 1024)
+		for {
+			n, readErr := resp.Body.Read(readBuf)
+			if n > 0 {
+				buf = append(buf, readBuf[:n]...)
+				for {
+					lineEnd := bytes.IndexByte(buf, '\n')
+					if lineEnd < 0 {
+						break
+					}
+					line := string(buf[:lineEnd])
+					buf = buf[lineEnd+1:]
+
+					line = strings.TrimSpace(line)
+					if !strings.HasPrefix(line, "data: ") {
+						continue
+					}
+					data := strings.TrimPrefix(line, "data: ")
+					if data == "[DONE]" {
+						return
+					}
+
+					var chunk deepSeekChatResponse
+					if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+						continue
+					}
+
+					if len(chunk.Choices) > 0 {
+						delta := chunk.Choices[0].Delta
+
+						// Text content delta
+						if delta.Content != nil && *delta.Content != "" {
+							ch <- ChatStreamEvent{
+								Type: "text_delta",
+								Text: *delta.Content,
+							}
+						}
+
+						// Tool calls delta
+						for _, tc := range delta.ToolCalls {
+							idx := tc.Index
+							if !startedTools[idx] {
+								// First appearance of this tool call → start event
+								startedTools[idx] = true
+								ch <- ChatStreamEvent{
+									Type:          "tool_use_start",
+									ToolCallIndex: idx,
+									ToolCallID:    tc.ID,
+									ToolName:      tc.Function.Name,
+								}
+							}
+							// Arguments delta (may be empty on start chunk)
+							if tc.Function.Arguments != "" {
+								ch <- ChatStreamEvent{
+									Type:          "tool_use_delta",
+									ToolCallIndex: idx,
+									Arguments:     tc.Function.Arguments,
+								}
+							}
+						}
+
+						// Finish reason
+						if chunk.Choices[0].FinishReason != "" {
+							// Emit tool_use_end for all started tools
+							for idx := range startedTools {
+								ch <- ChatStreamEvent{
+									Type:          "tool_use_end",
+									ToolCallIndex: idx,
+								}
+							}
+							ch <- ChatStreamEvent{
+								Type:         "finish",
+								FinishReason: chunk.Choices[0].FinishReason,
+								Usage:        extractTokenUsage(chunk.Usage),
+							}
+						}
+					}
+
+					// Some providers send usage in a separate chunk
+					if chunk.Usage != nil && len(chunk.Choices) == 0 {
+						ch <- ChatStreamEvent{
+							Type:  "finish",
+							Usage: extractTokenUsage(chunk.Usage),
+						}
+					}
+				}
+			}
+			if readErr != nil {
+				if readErr != io.EOF {
+					ch <- ChatStreamEvent{
+						Type:  "error",
+						Error: readErr,
+					}
+				}
+				return
+			}
+		}
+	}()
+
+	return ch, nil
+}
+

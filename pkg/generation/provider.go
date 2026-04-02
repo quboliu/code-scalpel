@@ -124,3 +124,45 @@ type FunctionCallingProvider interface {
 	CompleteChat(ctx context.Context, req ChatCompletionRequest) (*ChatCompletionResult, error)
 	CompleteChatStream(ctx context.Context, req ChatCompletionRequest, cb ChatStreamCallback) (*ChatCompletionResult, error)
 }
+
+// ChatStreamEvent is a fine-grained streaming event from a function-calling
+// capable completion. It mirrors the OpenAI SSE delta format, enabling
+// downstream consumers (like agent.StreamEvent) to get real-time updates
+// including incremental tool_call arguments.
+type ChatStreamEvent struct {
+	// Type discriminator:
+	//   "text_delta"      — incremental text content
+	//   "tool_use_start"  — a new tool_call begins (has ID, Name)
+	//   "tool_use_delta"  — incremental tool_call arguments
+	//   "tool_use_end"    — tool_call arguments complete (no new data)
+	//   "finish"          — stream is done (has FinishReason, Usage)
+	//   "error"           — stream error
+	Type string
+
+	// text_delta
+	Text string
+
+	// tool_use_start / tool_use_delta
+	ToolCallIndex int    // positional index in the tool_calls array
+	ToolCallID    string // only on tool_use_start
+	ToolName      string // only on tool_use_start
+	Arguments     string // incremental on delta
+
+	// finish
+	FinishReason string
+	Usage        TokenUsage
+
+	// error
+	Error error
+}
+
+// StreamingFunctionCallingProvider extends FunctionCallingProvider with
+// fine-grained streaming events via a channel.
+type StreamingFunctionCallingProvider interface {
+	FunctionCallingProvider
+
+	// CompleteChatStreamEvents starts a streaming chat completion and returns
+	// a channel of fine-grained events. The channel is closed when the stream
+	// ends or on error. Canceling ctx stops the stream.
+	CompleteChatStreamEvents(ctx context.Context, req ChatCompletionRequest) (<-chan ChatStreamEvent, error)
+}

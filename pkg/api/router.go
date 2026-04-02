@@ -38,8 +38,9 @@ import (
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
-// Compile-time interface assertion: agentLLMAdapter must satisfy agent.ChatCompletionProvider.
+// Compile-time interface assertions.
 var _ agent.ChatCompletionProvider = agentLLMAdapter{}
+var _ agent.StreamingChatCompletionProvider = agentLLMAdapter{}
 
 // agentLLMAdapter bridges generation.CompletionProvider to agent.CompletionProvider.
 // When the inner provider also implements generation.FunctionCallingProvider,
@@ -257,6 +258,148 @@ func joinStrings(parts []string, sep string) string {
 		result += sep + parts[i]
 	}
 	return result
+}
+
+// SupportsStreaming returns true when the underlying provider supports
+// fine-grained streaming with function calling.
+func (a agentLLMAdapter) SupportsStreaming() bool {
+	_, ok := a.inner.(generationruntime.StreamingFunctionCallingProvider)
+	return ok
+}
+
+// ChatCompleteStream starts a streaming chat completion and returns a channel
+// of agent.StreamEvent. Implements agent.StreamingChatCompletionProvider.
+func (a agentLLMAdapter) ChatCompleteStream(ctx context.Context, req agent.ChatCompletionRequest) (<-chan agent.StreamEvent, error) {
+	sfcProvider, ok := a.inner.(generationruntime.StreamingFunctionCallingProvider)
+	if !ok {
+		return nil, fmt.Errorf("provider %s does not support streaming function calling", a.inner.Name())
+	}
+
+	// Convert agent types to generation types (same as ChatComplete)
+	genMsgs := make([]generationruntime.ChatMessage, 0, len(req.Messages)+1)
+
+	systemPrompt := req.SystemPrompt
+	if len(req.SystemPromptBlocks) > 0 {
+		var parts []string
+		for _, b := range req.SystemPromptBlocks {
+			parts = append(parts, b.Text)
+		}
+		systemPrompt = joinStrings(parts, "\n\n")
+	}
+	if systemPrompt != "" {
+		genMsgs = append(genMsgs, generationruntime.ChatMessage{
+			Role:    "system",
+			Content: generationruntime.TextContent(systemPrompt),
+		})
+	}
+	for _, m := range req.Messages {
+		genMsg := agentMsgToGenMsg(m)
+		genMsgs = append(genMsgs, genMsg...)
+	}
+
+	var genTools []generationruntime.ToolDefinition
+	for _, t := range req.Tools {
+		genTools = append(genTools, generationruntime.ToolDefinition{
+			Type: "function",
+			Function: generationruntime.FunctionSchema{
+				Name:        t.Name,
+				Description: t.Description,
+				Parameters:  t.InputSchema,
+			},
+		})
+	}
+
+	var toolChoice any
+	if len(genTools) > 0 {
+		toolChoice = "auto"
+	}
+
+	genReq := generationruntime.ChatCompletionRequest{
+		Model:       req.Model,
+		Messages:    genMsgs,
+		Tools:       genTools,
+		ToolChoice:  toolChoice,
+		MaxTokens:   req.MaxTokens,
+		Temperature: req.Temperature,
+	}
+
+	genEventCh, err := sfcProvider.CompleteChatStreamEvents(ctx, genReq)
+	if err != nil {
+		return nil, err
+	}
+
+	// Convert generation.ChatStreamEvent → agent.StreamEvent
+	agentCh := make(chan agent.StreamEvent, 32)
+	// Track tool call IDs by index (streaming sends index, agent needs ID)
+	toolIDByIndex := make(map[int]string)
+
+	go func() {
+		defer close(agentCh)
+
+		agentCh <- agent.StreamEvent{Type: "message_start"}
+
+		for genEvent := range genEventCh {
+			switch genEvent.Type {
+			case "text_delta":
+				agentCh <- agent.StreamEvent{
+					Type: "text_delta",
+					Text: genEvent.Text,
+				}
+
+			case "tool_use_start":
+				toolIDByIndex[genEvent.ToolCallIndex] = genEvent.ToolCallID
+				agentCh <- agent.StreamEvent{
+					Type:      "tool_use_start",
+					ToolUseID: genEvent.ToolCallID,
+					ToolName:  genEvent.ToolName,
+				}
+
+			case "tool_use_delta":
+				agentCh <- agent.StreamEvent{
+					Type:      "tool_use_delta",
+					ToolUseID: toolIDByIndex[genEvent.ToolCallIndex],
+					InputJSON: genEvent.Arguments,
+				}
+
+			case "tool_use_end":
+				agentCh <- agent.StreamEvent{
+					Type:      "tool_use_end",
+					ToolUseID: toolIDByIndex[genEvent.ToolCallIndex],
+				}
+
+			case "finish":
+				var stopReason agent.StopReason
+				switch genEvent.FinishReason {
+				case "tool_calls":
+					stopReason = agent.StopReasonToolUse
+				case "length":
+					stopReason = agent.StopReasonMaxTokens
+				default:
+					stopReason = agent.StopReasonEndTurn
+				}
+				agentCh <- agent.StreamEvent{
+					Type:             "message_delta",
+					StopReason:       stopReason,
+					PromptTokens:     genEvent.Usage.PromptTokens,
+					CompletionTokens: genEvent.Usage.CompletionTokens,
+				}
+				agentCh <- agent.StreamEvent{
+					Type:             "message_end",
+					StopReason:       stopReason,
+					PromptTokens:     genEvent.Usage.PromptTokens,
+					CompletionTokens: genEvent.Usage.CompletionTokens,
+				}
+
+			case "error":
+				agentCh <- agent.StreamEvent{
+					Type:  "error",
+					Error: genEvent.Error,
+				}
+			}
+		}
+	}()
+
+	return agentCh, nil
 }
 
 // Router holds all the dependencies for the API router.
