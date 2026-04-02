@@ -54,15 +54,18 @@ func (c *DeepSeekClient) Available() bool {
 	return c != nil && strings.TrimSpace(c.apiKey) != ""
 }
 
+// strPtr returns a pointer to the given string.
+func strPtr(s string) *string { return &s }
+
 // buildMessages constructs the chat messages array from a CompletionRequest,
 // including optional conversation history between system and user prompts.
 func buildMessages(req CompletionRequest) []deepSeekMessage {
 	msgs := make([]deepSeekMessage, 0, 2+len(req.History))
-	msgs = append(msgs, deepSeekMessage{Role: "system", Content: req.SystemPrompt})
+	msgs = append(msgs, deepSeekMessage{Role: "system", Content: strPtr(req.SystemPrompt)})
 	for _, h := range req.History {
-		msgs = append(msgs, deepSeekMessage{Role: h.Role, Content: h.Content})
+		msgs = append(msgs, deepSeekMessage{Role: h.Role, Content: strPtr(h.Content)})
 	}
-	msgs = append(msgs, deepSeekMessage{Role: "user", Content: req.UserPrompt})
+	msgs = append(msgs, deepSeekMessage{Role: "user", Content: strPtr(req.UserPrompt)})
 	return msgs
 }
 
@@ -116,10 +119,11 @@ func (c *DeepSeekClient) Complete(ctx context.Context, req CompletionRequest) (*
 		return nil, fmt.Errorf("deepseek returned no choices")
 	}
 
-	content := strings.TrimSpace(parsed.Choices[0].Message.Content)
-	if content == "" {
+	msgContent := parsed.Choices[0].Message.Content
+	if msgContent == nil || strings.TrimSpace(*msgContent) == "" {
 		return nil, fmt.Errorf("deepseek returned empty content")
 	}
+	content := strings.TrimSpace(*msgContent)
 
 	usage := extractTokenUsage(parsed.Usage)
 
@@ -163,11 +167,27 @@ type deepSeekChatRequest struct {
 	Stream      bool              `json:"stream"`
 	MaxTokens   int               `json:"max_tokens,omitempty"`
 	Temperature float64           `json:"temperature,omitempty"`
+	Tools       []ToolDefinition  `json:"tools,omitempty"`
+	ToolChoice  any               `json:"tool_choice,omitempty"`
 }
 
 type deepSeekMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string             `json:"role"`
+	Content    *string            `json:"content,omitempty"`
+	ToolCalls  []deepSeekToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string             `json:"tool_call_id,omitempty"`
+	Name       string             `json:"name,omitempty"`
+}
+
+type deepSeekToolCall struct {
+	ID       string             `json:"id"`
+	Type     string             `json:"type"`
+	Function deepSeekFnCall     `json:"function"`
+}
+
+type deepSeekFnCall struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
 }
 
 type deepSeekChatResponse struct {
@@ -252,8 +272,8 @@ func (c *DeepSeekClient) CompleteStream(ctx context.Context, req CompletionReque
 				if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 					continue
 				}
-				if len(chunk.Choices) > 0 {
-					content := chunk.Choices[0].Delta.Content
+				if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != nil {
+					content := *chunk.Choices[0].Delta.Content
 					if content != "" {
 						callback(content, false)
 					}
@@ -268,4 +288,139 @@ func (c *DeepSeekClient) CompleteStream(ctx context.Context, req CompletionReque
 			return err
 		}
 	}
+}
+
+// CompleteChat executes a non-streaming chat completion with function calling support.
+// Implements generation.FunctionCallingProvider.
+func (c *DeepSeekClient) CompleteChat(ctx context.Context, req ChatCompletionRequest) (*ChatCompletionResult, error) {
+	if !c.Available() {
+		return nil, fmt.Errorf("deepseek client is not configured")
+	}
+
+	// Convert ChatMessage to deepSeekMessage
+	msgs := make([]deepSeekMessage, 0, len(req.Messages))
+	for _, m := range req.Messages {
+		dm := deepSeekMessage{
+			Role:       m.Role,
+			Content:    m.Content,
+			ToolCallID: m.ToolCallID,
+			Name:       m.Name,
+		}
+		// Convert ToolCall to deepSeekToolCall
+		if len(m.ToolCalls) > 0 {
+			dm.ToolCalls = make([]deepSeekToolCall, len(m.ToolCalls))
+			for i, tc := range m.ToolCalls {
+				dm.ToolCalls[i] = deepSeekToolCall{
+					ID:   tc.ID,
+					Type: tc.Type,
+					Function: deepSeekFnCall{
+						Name:      tc.Function.Name,
+						Arguments: tc.Function.Arguments,
+					},
+				}
+			}
+		}
+		msgs = append(msgs, dm)
+	}
+
+	maxTokens := req.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = c.maxTokens
+	}
+	temperature := req.Temperature
+	if temperature <= 0 {
+		temperature = c.temperature
+	}
+
+	payload := deepSeekChatRequest{
+		Model:       req.Model,
+		Messages:    msgs,
+		Stream:      false,
+		MaxTokens:   maxTokens,
+		Temperature: temperature,
+		Tools:       req.Tools,
+		ToolChoice:  req.ToolChoice,
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	responseBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("deepseek chat completion failed: status=%d body=%s", resp.StatusCode, truncateString(string(responseBody), 500))
+	}
+
+	var parsed deepSeekChatResponse
+	if err := json.Unmarshal(responseBody, &parsed); err != nil {
+		return nil, err
+	}
+	if len(parsed.Choices) == 0 {
+		return nil, fmt.Errorf("deepseek returned no choices")
+	}
+
+	choice := parsed.Choices[0]
+
+	// Convert deepSeekMessage back to ChatMessage
+	resultMsg := ChatMessage{
+		Role:    choice.Message.Role,
+		Content: choice.Message.Content,
+	}
+	if len(choice.Message.ToolCalls) > 0 {
+		resultMsg.ToolCalls = make([]ToolCall, len(choice.Message.ToolCalls))
+		for i, tc := range choice.Message.ToolCalls {
+			resultMsg.ToolCalls[i] = ToolCall{
+				ID:   tc.ID,
+				Type: tc.Type,
+				Function: FunctionCall{
+					Name:      tc.Function.Name,
+					Arguments: tc.Function.Arguments,
+				},
+			}
+		}
+	}
+
+	usage := extractTokenUsage(parsed.Usage)
+
+	return &ChatCompletionResult{
+		Message:      resultMsg,
+		FinishReason: choice.FinishReason,
+		Usage:        usage,
+	}, nil
+}
+
+// CompleteChatStream executes a streaming chat completion with function calling support.
+// Implements generation.FunctionCallingProvider.
+func (c *DeepSeekClient) CompleteChatStream(ctx context.Context, req ChatCompletionRequest, cb ChatStreamCallback) (*ChatCompletionResult, error) {
+	// TODO: implement streaming function calling
+	// For now, fall back to non-streaming and call the callback with the full result
+	result, err := c.CompleteChat(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	content := ""
+	if result.Message.Content != nil {
+		content = *result.Message.Content
+	}
+	cb(content, result.Message.ToolCalls, true)
+	return result, nil
 }

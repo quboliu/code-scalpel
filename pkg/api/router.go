@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,7 +38,13 @@ import (
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
+// Compile-time interface assertion: agentLLMAdapter must satisfy agent.ChatCompletionProvider.
+var _ agent.ChatCompletionProvider = agentLLMAdapter{}
+
 // agentLLMAdapter bridges generation.CompletionProvider to agent.CompletionProvider.
+// When the inner provider also implements generation.FunctionCallingProvider,
+// this adapter additionally satisfies agent.ChatCompletionProvider, enabling
+// the agent loop's native tool_use mode.
 type agentLLMAdapter struct {
 	inner generationruntime.CompletionProvider
 }
@@ -62,6 +69,194 @@ func (a agentLLMAdapter) Complete(ctx context.Context, req agent.CompletionReque
 		CompletionTokens: result.Usage.CompletionTokens,
 		TotalTokens:      result.Usage.TotalTokens,
 	}, nil
+}
+
+// SupportsToolUse returns true when the underlying provider supports function calling.
+func (a agentLLMAdapter) SupportsToolUse() bool {
+	_, ok := a.inner.(generationruntime.FunctionCallingProvider)
+	return ok
+}
+
+// ChatComplete bridges agent.ChatCompletionRequest to generation.ChatCompletionRequest
+// and converts the response back. Falls back to error if provider doesn't support FC.
+func (a agentLLMAdapter) ChatComplete(ctx context.Context, req agent.ChatCompletionRequest) (*agent.ChatCompletionResult, error) {
+	fcProvider, ok := a.inner.(generationruntime.FunctionCallingProvider)
+	if !ok {
+		return nil, fmt.Errorf("provider %s does not support function calling", a.inner.Name())
+	}
+
+	// Convert agent.Message → generation.ChatMessage
+	genMsgs := make([]generationruntime.ChatMessage, 0, len(req.Messages)+1)
+
+	// System prompt as first message
+	systemPrompt := req.SystemPrompt
+	if len(req.SystemPromptBlocks) > 0 {
+		var parts []string
+		for _, b := range req.SystemPromptBlocks {
+			parts = append(parts, b.Text)
+		}
+		systemPrompt = joinStrings(parts, "\n\n")
+	}
+	if systemPrompt != "" {
+		genMsgs = append(genMsgs, generationruntime.ChatMessage{
+			Role:    "system",
+			Content: generationruntime.TextContent(systemPrompt),
+		})
+	}
+
+	// Conversation messages
+	for _, m := range req.Messages {
+		genMsg := agentMsgToGenMsg(m)
+		genMsgs = append(genMsgs, genMsg...)
+	}
+
+	// Convert agent.ToolDefinition → generation.ToolDefinition
+	var genTools []generationruntime.ToolDefinition
+	for _, t := range req.Tools {
+		genTools = append(genTools, generationruntime.ToolDefinition{
+			Type: "function",
+			Function: generationruntime.FunctionSchema{
+				Name:        t.Name,
+				Description: t.Description,
+				Parameters:  t.InputSchema,
+			},
+		})
+	}
+
+	model := req.Model
+	maxTokens := req.MaxTokens
+	temperature := req.Temperature
+
+	var toolChoice any
+	if len(genTools) > 0 {
+		toolChoice = "auto"
+	}
+
+	genReq := generationruntime.ChatCompletionRequest{
+		Model:       model,
+		Messages:    genMsgs,
+		Tools:       genTools,
+		ToolChoice:  toolChoice,
+		MaxTokens:   maxTokens,
+		Temperature: temperature,
+	}
+
+	genResult, err := fcProvider.CompleteChat(ctx, genReq)
+	if err != nil {
+		return nil, err
+	}
+
+	// Convert generation.ChatCompletionResult → agent.ChatCompletionResult
+	content := genMsgToAgentBlocks(genResult.Message)
+
+	var stopReason agent.StopReason
+	switch genResult.FinishReason {
+	case "tool_calls":
+		stopReason = agent.StopReasonToolUse
+	case "length":
+		stopReason = agent.StopReasonMaxTokens
+	default:
+		stopReason = agent.StopReasonEndTurn
+	}
+
+	return &agent.ChatCompletionResult{
+		Provider:         a.inner.Name(),
+		Model:            model,
+		Content:          content,
+		StopReason:       stopReason,
+		PromptTokens:     genResult.Usage.PromptTokens,
+		CompletionTokens: genResult.Usage.CompletionTokens,
+	}, nil
+}
+
+// agentMsgToGenMsg converts a single agent.Message to one or more generation.ChatMessage.
+// A tool_result message produces one ChatMessage per tool_result block.
+func agentMsgToGenMsg(m agent.Message) []generationruntime.ChatMessage {
+	role := string(m.Role)
+
+	switch m.Role {
+	case agent.RoleAssistant:
+		msg := generationruntime.ChatMessage{Role: role}
+		var toolCalls []generationruntime.ToolCall
+		var textParts []string
+		for _, b := range m.Content {
+			switch b.Type {
+			case "text":
+				if b.Text != "" {
+					textParts = append(textParts, b.Text)
+				}
+			case "tool_use":
+				toolCalls = append(toolCalls, generationruntime.ToolCall{
+					ID:   b.ToolUseID,
+					Type: "function",
+					Function: generationruntime.FunctionCall{
+						Name:      b.ToolName,
+						Arguments: string(b.Input),
+					},
+				})
+			}
+		}
+		if len(textParts) > 0 {
+			msg.Content = generationruntime.TextContent(joinStrings(textParts, "\n"))
+		}
+		msg.ToolCalls = toolCalls
+		return []generationruntime.ChatMessage{msg}
+
+	case agent.RoleTool:
+		// Each tool_result block becomes its own ChatMessage with role=tool
+		var msgs []generationruntime.ChatMessage
+		for _, b := range m.Content {
+			if b.Type == "tool_result" {
+				msgs = append(msgs, generationruntime.ChatMessage{
+					Role:       "tool",
+					Content:    generationruntime.TextContent(b.Content),
+					ToolCallID: b.ToolUseIDRef,
+				})
+			}
+		}
+		return msgs
+
+	default: // user, system
+		text := agent.ExtractText(m.Content)
+		return []generationruntime.ChatMessage{
+			{Role: role, Content: generationruntime.TextContent(text)},
+		}
+	}
+}
+
+// genMsgToAgentBlocks converts a generation.ChatMessage to agent.ContentBlock slice.
+func genMsgToAgentBlocks(msg generationruntime.ChatMessage) []agent.ContentBlock {
+	var blocks []agent.ContentBlock
+
+	if msg.Content != nil && *msg.Content != "" {
+		blocks = append(blocks, agent.ContentBlock{
+			Type: "text",
+			Text: *msg.Content,
+		})
+	}
+
+	for _, tc := range msg.ToolCalls {
+		blocks = append(blocks, agent.ContentBlock{
+			Type:      "tool_use",
+			ToolUseID: tc.ID,
+			ToolName:  tc.Function.Name,
+			Input:     json.RawMessage(tc.Function.Arguments),
+		})
+	}
+
+	return blocks
+}
+
+// joinStrings joins string slices with a separator.
+func joinStrings(parts []string, sep string) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	result := parts[0]
+	for i := 1; i < len(parts); i++ {
+		result += sep + parts[i]
+	}
+	return result
 }
 
 // Router holds all the dependencies for the API router.
