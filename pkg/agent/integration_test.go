@@ -139,7 +139,16 @@ func (m *integrationPromptCaptureChatLLM) Complete(_ context.Context, req Comple
 	return &CompletionResult{Content: "mock", PromptTokens: 100, CompletionTokens: 50}, nil
 }
 func (m *integrationPromptCaptureChatLLM) ChatComplete(_ context.Context, req ChatCompletionRequest) (*ChatCompletionResult, error) {
-	*m.captured = req.SystemPrompt
+	// Capture from SystemPromptBlocks (preferred) or SystemPrompt (fallback)
+	if len(req.SystemPromptBlocks) > 0 {
+		var parts []string
+		for _, b := range req.SystemPromptBlocks {
+			parts = append(parts, b.Text)
+		}
+		*m.captured = strings.Join(parts, "\n\n")
+	} else {
+		*m.captured = req.SystemPrompt
+	}
 	return &ChatCompletionResult{
 		Content:    []ContentBlock{{Type: "text", Text: "分析完成"}},
 		StopReason: StopReasonEndTurn, PromptTokens: 100, CompletionTokens: 50,

@@ -85,6 +85,19 @@ func (s *SessionStore) SetFailed(id uuid.UUID, errMsg string, stepCount int) err
 		}).Error
 }
 
+// UpdateTokenMetrics adds LLM-level token usage to the session.
+// This supplements the step-level aggregation with actual LLM call token counts
+// tracked by the TokenTracker during native tool_use loops.
+func (s *SessionStore) UpdateTokenMetrics(id uuid.UUID, promptTokens, completionTokens int) error {
+	// Use MAX(col, val) via CASE for SQLite compatibility (SQLite lacks GREATEST)
+	return s.db.Model(&models.AgentSession{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"total_prompt_tokens":     gorm.Expr("CASE WHEN total_prompt_tokens > ? THEN total_prompt_tokens ELSE ? END", promptTokens, promptTokens),
+			"total_completion_tokens": gorm.Expr("CASE WHEN total_completion_tokens > ? THEN total_completion_tokens ELSE ? END", completionTokens, completionTokens),
+		}).Error
+}
+
 // SetCancelled transitions a session to cancelled.
 func (s *SessionStore) SetCancelled(id uuid.UUID) error {
 	now := time.Now().UTC()

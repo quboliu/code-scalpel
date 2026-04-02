@@ -141,6 +141,12 @@ func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projec
 func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
 	streamLLM := l.llm.(StreamingChatCompletionProvider)
 
+	// Write back token metrics on exit
+	defer func() {
+		promptTotal, completionTotal := l.tokenTracker.TotalTokens()
+		_ = l.store.UpdateTokenMetrics(sessionID, promptTotal, completionTotal)
+	}()
+
 	messages := []Message{TextMessage(RoleUser, query)}
 	tools := l.registry.ToToolDefinitions()
 	stepNum := 0
@@ -317,6 +323,12 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
 	chatLLM := l.llm.(ChatCompletionProvider)
 
+	// Write back token metrics on exit
+	defer func() {
+		promptTotal, completionTotal := l.tokenTracker.TotalTokens()
+		_ = l.store.UpdateTokenMetrics(sessionID, promptTotal, completionTotal)
+	}()
+
 	// Initialize messages with user query
 	messages := []Message{TextMessage(RoleUser, query)}
 
@@ -377,23 +389,33 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		}
 
 		// --- Build system prompt (dynamic per-round) ---
-		systemPrompt := l.promptBuilder.Build(&PromptContext{
+		promptCtx := &PromptContext{
 			ProjectID:     projectID,
 			Model:         l.model,
 			ToolNames:     l.registry.Names(),
 			ToolCount:     l.registry.Len(),
 			ContextWindow: l.contextWindowMgr.EffectiveWindowSize(),
 			TotalTokens:   l.tokenTracker.LastContextTokens(),
-		})
+		}
+		// Use BuildBlocks for providers that support prompt cache, fall back to Build
+		systemPromptBlocks := l.promptBuilder.BuildBlocks(promptCtx)
 
 		// --- Call LLM ---
 		llmStart := time.Now()
-		result, err := chatLLM.ChatComplete(ctx, ChatCompletionRequest{
-			Model:        l.model,
-			SystemPrompt: systemPrompt,
-			Messages:     messages,
-			Tools:        tools,
-		})
+		chatReq := ChatCompletionRequest{
+			Model:              l.model,
+			SystemPromptBlocks: systemPromptBlocks,
+			Messages:           messages,
+			Tools:              tools,
+		}
+		// Enable extended thinking based on feature flag
+		if l.featureFlags != nil {
+			thinkingMode := l.featureFlags.GetString(FlagThinkingMode, "disabled")
+			if thinkingMode != "disabled" && thinkingMode != "" {
+				chatReq.Thinking = &ThinkingConfig{Mode: ThinkingMode(thinkingMode)}
+			}
+		}
+		result, err := chatLLM.ChatComplete(ctx, chatReq)
 		llmDuration := time.Since(llmStart)
 
 		if err != nil {
@@ -633,6 +655,7 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 }
 
 // executeToolBatchConcurrent runs multiple concurrency-safe tools in parallel.
+// Uses AbortController.SiblingGroup so one tool failure cancels the entire batch.
 func (l *AgentLoop) executeToolBatchConcurrent(ctx context.Context, sessionID uuid.UUID, stepNum *int, toolUses []ContentBlock) []ContentBlock {
 	results := make([]ContentBlock, len(toolUses))
 
@@ -657,13 +680,25 @@ func (l *AgentLoop) executeToolBatchConcurrent(ctx context.Context, sessionID uu
 		stepNums[i] = *stepNum
 	}
 
+	// Use SiblingGroup so one tool failure can cancel the batch.
+	// The sibling context is derived from the parent context.
+	parentAbort := NewAbortController(ctx)
+	siblingAbort, cancelSiblings := parentAbort.SiblingGroup()
+	defer cancelSiblings()
+
 	for i, tu := range toolUses {
 		i, tu := i, tu
 		sn := stepNums[i]
 		go func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			block := l.executeNativeToolStepWithNum(ctx, sessionID, sn, tu)
+			block := l.executeNativeToolStepWithNum(siblingAbort.Context(), sessionID, sn, tu)
+			// If a tool failed and it's not read-only, cancel siblings
+			if block.IsError {
+				if tool, ok := l.registry.Get(tu.ToolName); ok && !tool.IsReadOnly() {
+					cancelSiblings()
+				}
+			}
 			ch <- indexedResult{index: i, block: block}
 		}()
 	}
