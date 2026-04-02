@@ -39,8 +39,11 @@ type AgentConfig struct {
 	EvalThreshold    float64       `env:"AGENT_EVAL_THRESHOLD" envDefault:"0.7"`     // Minimum eval score to pass
 	MaxEvalRetries   int           `env:"AGENT_MAX_EVAL_RETRIES" envDefault:"2"`     // Max synthesis retries on eval failure
 	// Context window management (P0)
-	ContextWindowSize    int `env:"AGENT_CONTEXT_WINDOW" envDefault:"200000"`   // Model context window in tokens
-	ReservedOutputTokens int `env:"AGENT_RESERVED_OUTPUT" envDefault:"20000"`   // Tokens reserved for output generation
+	ContextWindowSize    int  `env:"AGENT_CONTEXT_WINDOW" envDefault:"200000"`    // Model context window in tokens
+	ReservedOutputTokens int  `env:"AGENT_RESERVED_OUTPUT" envDefault:"20000"`    // Tokens reserved for output generation
+	// Memory system
+	MemoryEnabled bool   `env:"AGENT_MEMORY_ENABLED" envDefault:"true"`    // Enable file-based memory store
+	MemoryBasePath string `env:"AGENT_MEMORY_PATH" envDefault:".code-scalpel/memories"` // Memory storage directory
 }
 
 // EmbeddingConfig holds embedding provider settings for RAG.

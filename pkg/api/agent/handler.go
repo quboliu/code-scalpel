@@ -60,6 +60,12 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	// Save QA as deck
 	rg.POST("/agent/card-decks/from-qa", authMiddleware, h.SaveQAAsDeck)
 
+	// Memory endpoints
+	memory := rg.Group("/projects/:id/agent/memory", authMiddleware)
+	memory.GET("", h.ListMemories)
+	memory.POST("", h.CreateMemory)
+	memory.DELETE("/:memory_id", h.DeleteMemory)
+
 	// Legacy
 	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
 }
@@ -582,4 +588,61 @@ func writeSSE(c *gin.Context, event string, data any) {
 	}
 	fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, jsonData)
 	c.Writer.Flush()
+}
+
+// ListMemories returns all memory entries for a project.
+func (h *Handler) ListMemories(c *gin.Context) {
+	projectID := c.Param("id")
+	memories, err := h.engine.ListMemories(projectID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if memories == nil {
+		memories = []agent.MemoryEntry{}
+	}
+	c.JSON(http.StatusOK, gin.H{"memories": memories})
+}
+
+type createMemoryRequest struct {
+	Type    string   `json:"type" binding:"required"`
+	Title   string   `json:"title" binding:"required"`
+	Content string   `json:"content" binding:"required"`
+	Tags    []string `json:"tags,omitempty"`
+}
+
+// CreateMemory saves a new memory entry.
+func (h *Handler) CreateMemory(c *gin.Context) {
+	projectID := c.Param("id")
+	var req createMemoryRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	entry := agent.MemoryEntry{
+		ID:        uuid.New().String(),
+		Type:      agent.MemoryType(req.Type),
+		Title:     req.Title,
+		Content:   req.Content,
+		ProjectID: projectID,
+		Tags:      req.Tags,
+	}
+
+	if err := h.engine.CreateMemory(entry); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{"memory": entry})
+}
+
+// DeleteMemory removes a memory entry.
+func (h *Handler) DeleteMemory(c *gin.Context) {
+	memoryID := c.Param("memory_id")
+	if err := h.engine.DeleteMemory(memoryID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }

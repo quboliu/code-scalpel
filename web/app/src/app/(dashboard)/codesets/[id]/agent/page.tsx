@@ -42,7 +42,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { ExecutionTimeline } from '@/components/agent'
-import type { AgentStreamState, LiveStep as AgentLiveStep, ToolUseEventData, ToolResultEventData, ContextCompactEventData, AgentNode as AgentNodeType } from '@/lib/types/agent'
+import type { AgentStreamState, LiveStep as AgentLiveStep, ToolUseEventData, ToolResultEventData, ContextCompactEventData, MemoryRecallEventData, AgentNode as AgentNodeType } from '@/lib/types/agent'
 import { initialStreamState } from '@/lib/types/agent'
 
 interface PinnedCard {
@@ -192,6 +192,7 @@ export default function AgentPage() {
         compactEvents: ContextCompactEventData[]
         toolUseSummaries: string[]
         maxTokensRecoveryCount: number
+        memoryRecalls: MemoryRecallEventData[]
     }
     const [activeSessions, setActiveSessions] = useState<ActiveSessionState[]>([])
     const [query, setQuery] = useState('')
@@ -249,7 +250,7 @@ export default function AgentPage() {
         setActiveSessions(prev => [{
             id: sid, label, steps: [], result: null, status: 'running', error: null, artifactId: null, collapsed: false,
             textDelta: '', thinkingDelta: '', toolUses: new Map(), toolResults: new Map(), agents: [], compactEvents: [],
-            toolUseSummaries: [], maxTokensRecoveryCount: 0,
+            toolUseSummaries: [], maxTokensRecoveryCount: 0, memoryRecalls: [],
         }, ...prev])
 
         const updateSession = (id: string, updates: Partial<ActiveSessionState>) => {
@@ -355,6 +356,11 @@ export default function AgentPage() {
                     case 'context_compact':
                         setActiveSessions(prev => prev.map(s =>
                             s.id === sid ? { ...s, compactEvents: [...s.compactEvents, d as unknown as ContextCompactEventData] } : s
+                        ))
+                        break
+                    case 'memory_recall':
+                        setActiveSessions(prev => prev.map(s =>
+                            s.id === sid ? { ...s, memoryRecalls: [...s.memoryRecalls, d as unknown as MemoryRecallEventData] } : s
                         ))
                         break
                 }
@@ -718,6 +724,25 @@ export default function AgentPage() {
                                 {/* Session content — collapsible */}
                                 {!as.collapsed && (
                                     <CardContent className="p-4 space-y-3">
+                                        {/* Memory recall panel */}
+                                        {as.memoryRecalls.length > 0 && (
+                                            <div className="rounded-lg border border-purple-200 bg-purple-50/50 p-3">
+                                                <div className="flex items-center gap-2 text-sm font-medium text-purple-700 mb-2">
+                                                    <Sparkles className="h-4 w-4" />
+                                                    <span>记忆回忆: {as.memoryRecalls.reduce((sum, r) => sum + r.count, 0)} 条相关记忆</span>
+                                                </div>
+                                                <div className="space-y-1">
+                                                    {as.memoryRecalls.flatMap(r => r.memories).map(m => (
+                                                        <div key={m.id} className="text-xs text-purple-600">
+                                                            <Badge variant="outline" className="mr-1 text-[10px] px-1 py-0">{m.type}</Badge>
+                                                            <span className="font-medium">{m.title}</span>
+                                                            <span className="text-muted-foreground ml-1">— {m.content.slice(0, 100)}{m.content.length > 100 ? '...' : ''}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
                                         {/* Unified execution timeline (supports both Planner and native tool_use modes) */}
                                         {(as.steps.length > 0 || as.textDelta || as.agents.length > 0) && (
                                             <ExecutionTimeline state={{

@@ -14,8 +14,9 @@ type PromptContext struct {
 	ToolCount     int
 	ContextWindow int
 	TotalTokens   int
-	RelayContext  string // Relay session context (if continuation)
-	CustomPrompt  string // Custom prompt (from CardDeck.SynthesisPrompt)
+	RelayContext     string        // Relay session context (if continuation)
+	CustomPrompt     string        // Custom prompt (from CardDeck.SynthesisPrompt)
+	RelevantMemories []MemoryEntry // Recalled memories for this session
 }
 
 // promptSection is a named, optionally-cached section of the system prompt.
@@ -44,6 +45,7 @@ func NewSystemPromptBuilder() *SystemPromptBuilder {
 		{Name: "safety", Compute: buildSafetySection, Cacheable: true},
 
 		// Dynamic sections (may change each round)
+		{Name: "memory", Compute: buildMemorySection, Cacheable: false},
 		{Name: "environment", Compute: buildEnvironmentSection, Cacheable: false},
 		{Name: "tools_hint", Compute: buildToolsHintSection, Cacheable: false},
 		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
@@ -235,4 +237,16 @@ func buildCustomPromptSection(ctx *PromptContext) string {
 		return ""
 	}
 	return "# 分析要求\n\n" + ctx.CustomPrompt
+}
+
+func buildMemorySection(ctx *PromptContext) string {
+	if len(ctx.RelevantMemories) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("# 相关记忆\n\n以下是与当前分析相关的历史发现和模式，供参考：\n\n")
+	for i, m := range ctx.RelevantMemories {
+		sb.WriteString(fmt.Sprintf("%d. [%s] **%s**: %s\n", i+1, m.Type, m.Title, m.Content))
+	}
+	return sb.String()
 }

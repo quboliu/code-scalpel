@@ -45,6 +45,7 @@ type AgentLoop struct {
 	dispatcher   *ToolDispatcher // registry-based dispatch with middleware
 	featureFlags *FeatureFlags   // runtime feature switches (set by Engine)
 	hookMgr      *HookManager    // runtime hooks (set by Engine)
+	memoryStore  MemoryStore     // optional file-based memory (set by Engine)
 
 	// Planner mode components (fallback when LLM doesn't support tool_use)
 	planner     *Planner
@@ -149,6 +150,21 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 
 	messages := []Message{TextMessage(RoleUser, query)}
 	tools := l.registry.ToToolDefinitions()
+
+	// Memory recall for streaming path
+	var relevantMemories []MemoryEntry
+	if l.memoryStore != nil {
+		if memories, err := l.memoryStore.Search(projectID, query, 5); err == nil && len(memories) > 0 {
+			relevantMemories = memories
+			for _, m := range memories {
+				_ = l.memoryStore.Touch(m.ID)
+			}
+			l.events.emit(sessionID, Event{Type: "memory_recall", Data: map[string]any{
+				"count": len(memories), "memories": memories,
+			}})
+		}
+	}
+
 	stepNum := 0
 	maxTokensRecoveryCount := 0
 
@@ -180,12 +196,13 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 		}
 
 		systemPrompt := l.promptBuilder.Build(&PromptContext{
-			ProjectID:     projectID,
-			Model:         l.model,
-			ToolNames:     l.registry.Names(),
-			ToolCount:     l.registry.Len(),
-			ContextWindow: l.contextWindowMgr.EffectiveWindowSize(),
-			TotalTokens:   l.tokenTracker.LastContextTokens(),
+			ProjectID:        projectID,
+			Model:            l.model,
+			ToolNames:        l.registry.Names(),
+			ToolCount:        l.registry.Len(),
+			ContextWindow:    l.contextWindowMgr.EffectiveWindowSize(),
+			TotalTokens:      l.tokenTracker.LastContextTokens(),
+			RelevantMemories: relevantMemories,
 		})
 
 		// Start streaming
@@ -341,6 +358,20 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		tools = l.registry.ToToolDefinitions()
 	}
 
+	// Memory recall — search once before the loop
+	var relevantMemories []MemoryEntry
+	if l.memoryStore != nil {
+		if memories, err := l.memoryStore.Search(projectID, query, 5); err == nil && len(memories) > 0 {
+			relevantMemories = memories
+			for _, m := range memories {
+				_ = l.memoryStore.Touch(m.ID)
+			}
+			l.events.emit(sessionID, Event{Type: "memory_recall", Data: map[string]any{
+				"count": len(memories), "memories": memories,
+			}})
+		}
+	}
+
 	stepNum := 0
 	maxTokensRecoveryCount := 0
 	hasAttemptedReactiveCompact := false
@@ -390,12 +421,13 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 
 		// --- Build system prompt (dynamic per-round) ---
 		promptCtx := &PromptContext{
-			ProjectID:     projectID,
-			Model:         l.model,
-			ToolNames:     l.registry.Names(),
-			ToolCount:     l.registry.Len(),
-			ContextWindow: l.contextWindowMgr.EffectiveWindowSize(),
-			TotalTokens:   l.tokenTracker.LastContextTokens(),
+			ProjectID:        projectID,
+			Model:            l.model,
+			ToolNames:        l.registry.Names(),
+			ToolCount:        l.registry.Len(),
+			ContextWindow:    l.contextWindowMgr.EffectiveWindowSize(),
+			TotalTokens:      l.tokenTracker.LastContextTokens(),
+			RelevantMemories: relevantMemories,
 		}
 		// Use BuildBlocks for providers that support prompt cache, fall back to Build
 		systemPromptBlocks := l.promptBuilder.BuildBlocks(promptCtx)

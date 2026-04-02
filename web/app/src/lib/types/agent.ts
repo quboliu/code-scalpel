@@ -145,6 +145,20 @@ export interface ReactiveCompactEventData {
     reason: string
 }
 
+/** Data for memory_recall SSE event. */
+export interface MemoryRecallEventData {
+    count: number
+    memories: Array<{
+        id: string
+        type: string
+        title: string
+        content: string
+        project_id: string
+        tags?: string[]
+        use_count: number
+    }>
+}
+
 // ---------------------------------------------------------------------------
 // Agent tree (Phase F4)
 // ---------------------------------------------------------------------------
@@ -186,6 +200,8 @@ export interface AgentStreamState {
     toolUseSummaries: string[]
     // Recovery info
     maxTokensRecoveryCount: number
+    // Memory recalls
+    memoryRecalls: MemoryRecallEventData[]
     // Final result
     result: string | null
     error: string | null
@@ -204,6 +220,7 @@ export const initialStreamState: AgentStreamState = {
     compactEvents: [],
     toolUseSummaries: [],
     maxTokensRecoveryCount: 0,
+    memoryRecalls: [],
     result: null,
     error: null,
     artifactId: null,

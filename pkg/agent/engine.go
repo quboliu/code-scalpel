@@ -65,6 +65,7 @@ type Engine struct {
 	featureFlags *FeatureFlags
 	hookMgr      *HookManager
 	skillLoader  *SkillLoader
+	memoryStore  MemoryStore
 }
 
 // NewEngine creates an engine with all components wired.
@@ -102,6 +103,14 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 	loop.featureFlags = ff
 	loop.hookMgr = hookMgr
 
+	// Initialize memory store
+	var memStore MemoryStore
+	if cfg.MemoryEnabled {
+		memStore = NewFileMemoryStore(cfg.MemoryBasePath)
+		loop.memoryStore = memStore
+		slog.Info("agent: memory store enabled", "path", cfg.MemoryBasePath)
+	}
+
 	e := &Engine{
 		planner:      NewPlanner(llm, model),
 		executor:     executor,
@@ -115,6 +124,7 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		featureFlags: ff,
 		hookMgr:      hookMgr,
 		skillLoader:  skillLoader,
+		memoryStore:  memStore,
 	}
 	if cfg.EnableEvaluation {
 		e.evaluator = NewEvaluator(llm, model)
@@ -233,6 +243,38 @@ func (e *Engine) CopyCardDeck(id uuid.UUID, name, slug string, ownerID uuid.UUID
 // ListTools returns all available tools from the executor.
 func (e *Engine) ListTools() []ToolInfo {
 	return e.executor.ListToolInfos()
+}
+
+// ListMemories returns all memory entries for a project.
+func (e *Engine) ListMemories(projectID string) ([]MemoryEntry, error) {
+	if e.memoryStore == nil {
+		return nil, fmt.Errorf("memory store not enabled")
+	}
+	return e.memoryStore.List(projectID)
+}
+
+// CreateMemory saves a new memory entry.
+func (e *Engine) CreateMemory(entry MemoryEntry) error {
+	if e.memoryStore == nil {
+		return fmt.Errorf("memory store not enabled")
+	}
+	return e.memoryStore.Save(entry)
+}
+
+// DeleteMemory removes a memory entry by ID.
+func (e *Engine) DeleteMemory(id string) error {
+	if e.memoryStore == nil {
+		return fmt.Errorf("memory store not enabled")
+	}
+	return e.memoryStore.Delete(id)
+}
+
+// SearchMemories searches for relevant memories.
+func (e *Engine) SearchMemories(projectID, query string, limit int) ([]MemoryEntry, error) {
+	if e.memoryStore == nil {
+		return nil, fmt.Errorf("memory store not enabled")
+	}
+	return e.memoryStore.Search(projectID, query, limit)
 }
 
 // SessionToDeck extracts a completed session's tool chain into a new card deck.

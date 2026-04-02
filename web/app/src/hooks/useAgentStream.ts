@@ -13,6 +13,7 @@ import type {
     ToolUseSummaryEventData,
     MaxTokensContinueEventData,
     ReactiveCompactEventData,
+    MemoryRecallEventData,
     AgentMessage,
     ContentBlock,
 } from '@/lib/types/agent'
@@ -50,6 +51,8 @@ type StreamAction =
     | { type: 'max_tokens_continue'; payload: MaxTokensContinueEventData }
     // Streaming tool start (during LLM streaming)
     | { type: 'tool_use_start'; payload: { tool_use_id: string; tool_name: string } }
+    // Memory recall
+    | { type: 'memory_recall'; payload: MemoryRecallEventData }
     // Artifact
     | { type: 'SET_ARTIFACT'; payload: string }
 
@@ -275,6 +278,14 @@ function streamReducer(state: AgentStreamState, action: StreamAction): AgentStre
             }
         }
 
+        // === Memory recall ===
+
+        case 'memory_recall':
+            return {
+                ...state,
+                memoryRecalls: [...state.memoryRecalls, action.payload],
+            }
+
         // === Artifact ===
 
         case 'SET_ARTIFACT':
@@ -365,6 +376,9 @@ export function useAgentStream() {
                         break
                     case 'tool_use_start':
                         dispatch({ type: 'tool_use_start', payload: d as { tool_use_id: string; tool_name: string } })
+                        break
+                    case 'memory_recall':
+                        dispatch({ type: 'memory_recall', payload: d as unknown as MemoryRecallEventData })
                         break
                 }
             }

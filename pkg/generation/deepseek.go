@@ -180,7 +180,7 @@ type deepSeekMessage struct {
 }
 
 type deepSeekToolCall struct {
-	Index    int                `json:"index"` // used in streaming delta
+	Index    int                `json:"index,omitempty"` // used in streaming delta; omitted in non-streaming
 	ID       string             `json:"id,omitempty"`
 	Type     string             `json:"type,omitempty"`
 	Function deepSeekFnCall     `json:"function"`
