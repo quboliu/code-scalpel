@@ -488,11 +488,81 @@ func (h *Handler) GetFunctionCFG(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// GetPackageGraph handles retrieving package-level graph data for a project.
+func (h *Handler) GetPackageGraph(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	resp, err := h.service.GetPackageGraph(c.Request.Context(), projectID, userID)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get package graph"})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// GetPackageStructure handles retrieving internal structure of a specific package.
+func (h *Handler) GetPackageStructure(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	packageName := c.Param("packageName")
+	if packageName == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Missing package name"})
+		return
+	}
+
+	resp, err := h.service.GetPackageStructure(c.Request.Context(), projectID, userID, packageName)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get package structure"})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 // RegisterRoutes registers graph routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	projects := rg.Group("/projects")
 	projects.Use(authMiddleware)
 	{
+		projects.GET("/:id/graph/packages/:packageName/structure", h.GetPackageStructure)
+		projects.GET("/:id/graph/packages", h.GetPackageGraph)
 		projects.POST("/:id/graph/query", h.ExecuteQuery)
 		projects.POST("/:id/graph/qa", h.AskQuestion)
 		projects.GET("/:id/graph/cfg", h.GetFunctionCFG)

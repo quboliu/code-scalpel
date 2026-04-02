@@ -2490,3 +2490,292 @@ func (c *Client) GetGraphSchema(ctx context.Context, projectID string) (string, 
 	}
 	return result.(string), nil
 }
+
+// PackageGraphData holds the result of a package-level graph query.
+type PackageGraphData struct {
+	Packages []PackageNodeData
+	Edges    []PackageEdgeData
+}
+
+// PackageNodeData represents a package node with entity counts.
+type PackageNodeData struct {
+	ID             string
+	Name           string
+	QualifiedName  string
+	EntityCount    int
+	StructCount    int
+	InterfaceCount int
+	FunctionCount  int
+	MethodCount    int
+}
+
+// PackageEdgeData represents an aggregated inter-package call edge.
+type PackageEdgeData struct {
+	Source    string
+	Target   string
+	CallCount int
+}
+
+// GetPackageGraph retrieves all packages and inter-package call relationships for a project.
+func (c *Client) GetPackageGraph(ctx context.Context, projectID string) (*PackageGraphData, error) {
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		// 1. Get all Package nodes with entity counts by type.
+		packagesQuery := `
+			MATCH (p:Package)
+			WHERE p.project_id = $projectId
+			OPTIONAL MATCH (p)-[:CONTAINS|DEFINES]->(e)
+			WITH p, elementId(p) AS eid,
+				count(e) AS entityCount,
+				count(CASE WHEN 'Struct' IN labels(e) THEN 1 END) AS structCount,
+				count(CASE WHEN 'Interface' IN labels(e) THEN 1 END) AS ifaceCount,
+				count(CASE WHEN 'Function' IN labels(e) THEN 1 END) AS funcCount,
+				count(CASE WHEN 'Method' IN labels(e) THEN 1 END) AS methodCount
+			RETURN eid, p.name AS name, p.qualified_name AS qualifiedName,
+				entityCount, structCount, ifaceCount, funcCount, methodCount
+		`
+		packagesResult, err := tx.Run(ctx, packagesQuery, map[string]any{
+			"projectId": projectID,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("package graph: packages query failed: %w", err)
+		}
+
+		packages := make([]PackageNodeData, 0)
+		for packagesResult.Next(ctx) {
+			record := packagesResult.Record()
+			eid, _ := record.Get("eid")
+			name, _ := record.Get("name")
+			qn, _ := record.Get("qualifiedName")
+			entityCount, _ := record.Get("entityCount")
+			structCount, _ := record.Get("structCount")
+			ifaceCount, _ := record.Get("ifaceCount")
+			funcCount, _ := record.Get("funcCount")
+			methodCount, _ := record.Get("methodCount")
+
+			packages = append(packages, PackageNodeData{
+				ID:             fmt.Sprintf("%v", eid),
+				Name:           fmt.Sprintf("%v", name),
+				QualifiedName:  fmt.Sprintf("%v", qn),
+				EntityCount:    toInt(entityCount),
+				StructCount:    toInt(structCount),
+				InterfaceCount: toInt(ifaceCount),
+				FunctionCount:  toInt(funcCount),
+				MethodCount:    toInt(methodCount),
+			})
+		}
+		if err := packagesResult.Err(); err != nil {
+			return nil, fmt.Errorf("package graph: packages iteration failed: %w", err)
+		}
+
+		// 2. Get inter-package call edges (aggregated by source/target package pair).
+		edgesQuery := `
+			MATCH (srcPkg:Package)-[:CONTAINS|DEFINES]->(caller)-[:CALLS]->(callee)<-[:CONTAINS|DEFINES]-(tgtPkg:Package)
+			WHERE srcPkg.project_id = $projectId
+				AND tgtPkg.project_id = $projectId
+				AND elementId(srcPkg) <> elementId(tgtPkg)
+			RETURN elementId(srcPkg) AS source, elementId(tgtPkg) AS target, count(*) AS callCount
+		`
+		edgesResult, err := tx.Run(ctx, edgesQuery, map[string]any{
+			"projectId": projectID,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("package graph: edges query failed: %w", err)
+		}
+
+		edges := make([]PackageEdgeData, 0)
+		for edgesResult.Next(ctx) {
+			record := edgesResult.Record()
+			source, _ := record.Get("source")
+			target, _ := record.Get("target")
+			callCount, _ := record.Get("callCount")
+
+			edges = append(edges, PackageEdgeData{
+				Source:    fmt.Sprintf("%v", source),
+				Target:   fmt.Sprintf("%v", target),
+				CallCount: toInt(callCount),
+			})
+		}
+		if err := edgesResult.Err(); err != nil {
+			return nil, fmt.Errorf("package graph: edges iteration failed: %w", err)
+		}
+
+		return &PackageGraphData{
+			Packages: packages,
+			Edges:    edges,
+		}, nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return result.(*PackageGraphData), nil
+}
+
+// PackageStructureData holds the result of a package internal structure query.
+type PackageStructureData struct {
+	PackageName string
+	Entities    []PackageEntityNodeData
+	Edges       []PackageInternalEdgeData
+}
+
+// PackageEntityNodeData represents an entity within a package.
+type PackageEntityNodeData struct {
+	ID          string
+	Name        string
+	Type        string
+	MethodCount int
+	InCalls     int
+	OutCalls    int
+}
+
+// PackageInternalEdgeData represents an internal relationship within a package.
+type PackageInternalEdgeData struct {
+	Source string
+	Target string
+	Type   string
+	Count  int
+}
+
+// GetPackageStructure retrieves entities and internal relationships for a specific package.
+func (c *Client) GetPackageStructure(ctx context.Context, projectID string, packageName string) (*PackageStructureData, error) {
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		// 1. Find entities in the package, count methods and in/out calls.
+		entitiesQuery := `
+			MATCH (p:Package)-[:CONTAINS|DEFINES]->(e)
+			WHERE p.project_id = $projectId
+				AND (p.qualified_name = $packageName OR p.name = $packageName)
+			WITH e, elementId(e) AS eid,
+				[l IN labels(e) WHERE l <> 'Entity'][0] AS entityType
+			OPTIONAL MATCH (e)-[:DEFINES|CONTAINS]->(m:Method)
+			WITH e, eid, entityType, count(m) AS methodCount
+			OPTIONAL MATCH ()-[:CALLS]->(e)
+			WITH e, eid, entityType, methodCount, count(*) AS inCalls
+			OPTIONAL MATCH (e)-[:CALLS]->()
+			RETURN eid, e.name AS name, entityType,
+				methodCount, inCalls, count(*) AS outCalls
+		`
+		// Note: The above query has a subtlety — the OPTIONAL MATCH for inCalls
+		// produces at least 1 row even with no matches (count = 0 if no calls,
+		// but actually count returns the matched rows). We handle this via count(*).
+		// However, when there are zero incoming calls, count(*) will still be 1
+		// due to how OPTIONAL MATCH works with subsequent WITH. To fix this, we
+		// use a corrected query that properly counts calls.
+		entitiesQuery = `
+			MATCH (p:Package)-[:CONTAINS|DEFINES]->(e)
+			WHERE p.project_id = $projectId
+				AND (p.qualified_name = $packageName OR p.name = $packageName)
+			WITH e, elementId(e) AS eid,
+				[l IN labels(e) WHERE l <> 'Entity'][0] AS entityType
+			OPTIONAL MATCH (e)-[:DEFINES|CONTAINS]->(m:Method)
+			WITH e, eid, entityType, count(DISTINCT m) AS methodCount
+			OPTIONAL MATCH (inCaller)-[:CALLS]->(e)
+			WITH e, eid, entityType, methodCount, count(DISTINCT inCaller) AS inCalls
+			OPTIONAL MATCH (e)-[:CALLS]->(outCallee)
+			RETURN eid, e.name AS name, entityType,
+				methodCount, inCalls, count(DISTINCT outCallee) AS outCalls
+		`
+		entitiesResult, err := tx.Run(ctx, entitiesQuery, map[string]any{
+			"projectId":   projectID,
+			"packageName": packageName,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("package structure: entities query failed: %w", err)
+		}
+
+		entities := make([]PackageEntityNodeData, 0)
+		for entitiesResult.Next(ctx) {
+			record := entitiesResult.Record()
+			eid, _ := record.Get("eid")
+			name, _ := record.Get("name")
+			entityType, _ := record.Get("entityType")
+			methodCount, _ := record.Get("methodCount")
+			inCalls, _ := record.Get("inCalls")
+			outCalls, _ := record.Get("outCalls")
+
+			typeStr := ""
+			if entityType != nil {
+				typeStr = fmt.Sprintf("%v", entityType)
+			}
+
+			entities = append(entities, PackageEntityNodeData{
+				ID:          fmt.Sprintf("%v", eid),
+				Name:        fmt.Sprintf("%v", name),
+				Type:        typeStr,
+				MethodCount: toInt(methodCount),
+				InCalls:     toInt(inCalls),
+				OutCalls:    toInt(outCalls),
+			})
+		}
+		if err := entitiesResult.Err(); err != nil {
+			return nil, fmt.Errorf("package structure: entities iteration failed: %w", err)
+		}
+
+		// 2. Get internal edges (relationships between entities within this package).
+		edgesQuery := `
+			MATCH (p:Package)-[:CONTAINS|DEFINES]->(a)-[r]->(b)<-[:CONTAINS|DEFINES]-(p)
+			WHERE p.project_id = $projectId
+				AND (p.qualified_name = $packageName OR p.name = $packageName)
+			RETURN elementId(a) AS source, elementId(b) AS target,
+				type(r) AS relType, count(*) AS cnt
+		`
+		edgesResult, err := tx.Run(ctx, edgesQuery, map[string]any{
+			"projectId":   projectID,
+			"packageName": packageName,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("package structure: edges query failed: %w", err)
+		}
+
+		edges := make([]PackageInternalEdgeData, 0)
+		for edgesResult.Next(ctx) {
+			record := edgesResult.Record()
+			source, _ := record.Get("source")
+			target, _ := record.Get("target")
+			relType, _ := record.Get("relType")
+			cnt, _ := record.Get("cnt")
+
+			edges = append(edges, PackageInternalEdgeData{
+				Source: fmt.Sprintf("%v", source),
+				Target: fmt.Sprintf("%v", target),
+				Type:   fmt.Sprintf("%v", relType),
+				Count:  toInt(cnt),
+			})
+		}
+		if err := edgesResult.Err(); err != nil {
+			return nil, fmt.Errorf("package structure: edges iteration failed: %w", err)
+		}
+
+		// Determine the package name to return (prefer qualified_name).
+		resolvedName := packageName
+		nameQuery := `
+			MATCH (p:Package)
+			WHERE p.project_id = $projectId
+				AND (p.qualified_name = $packageName OR p.name = $packageName)
+			RETURN p.qualified_name AS qn
+			LIMIT 1
+		`
+		nameResult, err := tx.Run(ctx, nameQuery, map[string]any{
+			"projectId":   projectID,
+			"packageName": packageName,
+		})
+		if err == nil && nameResult.Next(ctx) {
+			if qn, _ := nameResult.Record().Get("qn"); qn != nil {
+				resolvedName = fmt.Sprintf("%v", qn)
+			}
+		}
+
+		return &PackageStructureData{
+			PackageName: resolvedName,
+			Entities:    entities,
+			Edges:       edges,
+		}, nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return result.(*PackageStructureData), nil
+}
+
