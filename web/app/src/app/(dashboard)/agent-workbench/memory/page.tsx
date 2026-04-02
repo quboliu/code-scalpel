@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Brain, Search, Loader2, Hash, Tag, Clock } from 'lucide-react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Brain, Search, Loader2, Hash, Tag, Clock, Trash2 } from 'lucide-react'
 import { api, AgentMemoryEntry } from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -27,7 +29,18 @@ export default function MemoryPage() {
         queryFn: () => api.agent.listAllMemories(),
     })
 
+    const queryClient = useQueryClient()
     const memories = data?.memories ?? []
+
+    const deleteMutation = useMutation({
+        mutationFn: ({ projectId, memoryId }: { projectId: string; memoryId: string }) =>
+            api.agent.deleteMemory(projectId, memoryId),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['workbench-memory-all'] })
+            toast.success('Memory deleted')
+        },
+        onError: () => toast.error('Delete failed'),
+    })
 
     const projects = useMemo(() => {
         const set = new Set(memories.map(m => m.project_id))
@@ -110,7 +123,7 @@ export default function MemoryPage() {
                     {filtered.map(m => {
                         const typeInfo = MEMORY_TYPES.find(t => t.value === m.type)
                         return (
-                            <Card key={m.id}>
+                            <Card key={m.id} className="group">
                                 <CardContent className="p-4">
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="min-w-0 flex-1">
@@ -130,6 +143,15 @@ export default function MemoryPage() {
                                                 <span className="flex items-center gap-0.5"><Clock className="h-3 w-3" />{m.created_at?.slice(0, 10)}</span>
                                             </div>
                                         </div>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="opacity-0 group-hover:opacity-100 transition-opacity h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                                            onClick={() => deleteMutation.mutate({ projectId: m.project_id, memoryId: m.id })}
+                                            disabled={deleteMutation.isPending}
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
                                     </div>
                                 </CardContent>
                             </Card>

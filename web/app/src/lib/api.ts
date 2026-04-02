@@ -1594,6 +1594,11 @@ export const api = {
         getConfig: () =>
             fetchApi<AgentConfigResponse>('/agent/config'),
 
+        updateFlag: (key: string, value: unknown) =>
+            fetchApi<{ status: string; key: string; value: unknown }>('/agent/flags', {
+                method: 'PUT', body: JSON.stringify({ key, value }),
+            }),
+
         listAllMemories: () =>
             fetchApi<{ memories: AgentMemoryEntry[] }>('/agent/memory'),
 

@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-
-	"strings"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -76,6 +76,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 
 	// Workbench endpoints
 	rg.GET("/agent/config", authMiddleware, h.GetConfigHandler)
+	rg.PUT("/agent/flags", authMiddleware, h.UpdateFlagHandler)
 	rg.GET("/agent/memory", authMiddleware, h.ListAllMemoriesHandler)
 	rg.GET("/agent/strategies/:name", authMiddleware, h.GetStrategyHandler)
 
@@ -639,6 +640,7 @@ func (h *Handler) CreateMemory(c *gin.Context) {
 		return
 	}
 
+	now := time.Now()
 	entry := agent.MemoryEntry{
 		ID:        uuid.New().String(),
 		Type:      agent.MemoryType(req.Type),
@@ -646,6 +648,8 @@ func (h *Handler) CreateMemory(c *gin.Context) {
 		Content:   req.Content,
 		ProjectID: projectID,
 		Tags:      req.Tags,
+		CreatedAt: now,
+		LastUsed:  now,
 	}
 
 	if err := h.engine.CreateMemory(entry); err != nil {
@@ -742,4 +746,18 @@ func maskAPIKey(key string) string {
 		return "****"
 	}
 	return ""
+}
+
+// UpdateFlagHandler updates a single feature flag at runtime.
+func (h *Handler) UpdateFlagHandler(c *gin.Context) {
+	var req struct {
+		Key   string `json:"key" binding:"required"`
+		Value any    `json:"value" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	h.engine.SetFeatureFlag(req.Key, req.Value)
+	c.JSON(http.StatusOK, gin.H{"status": "updated", "key": req.Key, "value": req.Value})
 }

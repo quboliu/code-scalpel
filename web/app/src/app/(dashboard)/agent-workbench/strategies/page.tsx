@@ -124,6 +124,13 @@ function StrategyCard({ name, expanded, onToggle }: { name: string; expanded: bo
                                     ))}
                                 </div>
                             </div>
+                            {/* Synthesis Prompt */}
+                            {data.synthesis_prompt && (
+                                <div>
+                                    <h4 className="text-xs font-medium text-foreground mb-2">Synthesis Prompt</h4>
+                                    <pre className="text-[11px] text-muted-foreground bg-muted/50 rounded-md p-3 overflow-x-auto whitespace-pre-wrap">{data.synthesis_prompt}</pre>
+                                </div>
+                            )}
                         </div>
                     ) : null}
                 </CardContent>

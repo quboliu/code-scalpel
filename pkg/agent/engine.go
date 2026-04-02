@@ -298,6 +298,13 @@ func (e *Engine) GetFeatureFlags() map[string]any {
 	return e.featureFlags.All()
 }
 
+// SetFeatureFlag updates a single feature flag at runtime.
+func (e *Engine) SetFeatureFlag(key string, value any) {
+	if e.featureFlags != nil {
+		e.featureFlags.Set(key, value)
+	}
+}
+
 // ListToolMetas returns detailed tool metadata including category and capability flags.
 func (e *Engine) ListToolMetas() []ToolMeta {
 	if e.loop == nil || e.loop.registry == nil {

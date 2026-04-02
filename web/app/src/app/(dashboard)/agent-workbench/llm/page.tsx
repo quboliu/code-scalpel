@@ -1,19 +1,37 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Settings, Cpu, ToggleLeft, Loader2, Info } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/lib/i18n'
 
 export default function LLMConfigPage() {
     const { t } = useI18n()
+    const queryClient = useQueryClient()
 
     const { data, isLoading } = useQuery({
         queryKey: ['workbench-config'],
         queryFn: () => api.agent.getConfig(),
     })
+
+    const flagMutation = useMutation({
+        mutationFn: ({ key, value }: { key: string; value: unknown }) =>
+            api.agent.updateFlag(key, value),
+        onSuccess: (_, { key }) => {
+            queryClient.invalidateQueries({ queryKey: ['workbench-config'] })
+            toast.success(`Flag ${key} updated`)
+        },
+        onError: () => toast.error('Update failed'),
+    })
+
+    const toggleFlag = (key: string, current: unknown) => {
+        if (typeof current === 'boolean') {
+            flagMutation.mutate({ key, value: !current })
+        }
+    }
 
     if (isLoading) {
         return (
@@ -89,10 +107,16 @@ export default function LLMConfigPage() {
                             <div key={key} className="flex items-center justify-between rounded-lg border px-3 py-2">
                                 <span className="text-sm font-mono text-muted-foreground">{key}</span>
                                 {typeof value === 'boolean' ? (
-                                    <span className={`flex items-center gap-1 text-xs font-medium ${value ? 'text-green-600' : 'text-red-500'}`}>
-                                        <span className={`h-2 w-2 rounded-full ${value ? 'bg-green-500' : 'bg-red-400'}`} />
+                                    <button
+                                        onClick={() => toggleFlag(key, value)}
+                                        disabled={flagMutation.isPending}
+                                        className={`flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${value ? 'text-green-600 hover:text-green-700' : 'text-red-500 hover:text-red-600'}`}
+                                    >
+                                        <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${value ? 'bg-green-500' : 'bg-gray-300'}`}>
+                                            <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${value ? 'translate-x-4' : 'translate-x-1'}`} />
+                                        </span>
                                         {value ? 'ON' : 'OFF'}
-                                    </span>
+                                    </button>
                                 ) : (
                                     <Badge variant="secondary" className="text-xs">{String(value)}</Badge>
                                 )}
