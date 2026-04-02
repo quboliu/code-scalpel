@@ -240,6 +240,58 @@ type CFGEdge struct {
 	BranchType string `json:"branch_type"` // next, true, false
 }
 
+// --- Package Graph DTOs ---
+
+// PackageGraphResponse is the response for the package-level graph view.
+type PackageGraphResponse struct {
+	Packages []PackageNode `json:"packages"`
+	Edges    []PackageEdge `json:"edges"`
+}
+
+// PackageNode represents a package in the package-level graph.
+type PackageNode struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	QualifiedName  string `json:"qualified_name"`
+	EntityCount    int    `json:"entity_count"`
+	StructCount    int    `json:"struct_count"`
+	InterfaceCount int    `json:"interface_count"`
+	FunctionCount  int    `json:"function_count"`
+	MethodCount    int    `json:"method_count"`
+}
+
+// PackageEdge represents an aggregated call relationship between packages.
+type PackageEdge struct {
+	Source    string `json:"source"`
+	Target   string `json:"target"`
+	CallCount int   `json:"call_count"`
+}
+
+// PackageStructureResponse is the response for a package's internal structure.
+type PackageStructureResponse struct {
+	PackageName string                `json:"package_name"`
+	Entities    []PackageEntityNode   `json:"entities"`
+	Edges       []PackageInternalEdge `json:"edges"`
+}
+
+// PackageEntityNode represents an entity within a package.
+type PackageEntityNode struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	MethodCount int    `json:"method_count"`
+	InCalls     int    `json:"in_calls"`
+	OutCalls    int    `json:"out_calls"`
+}
+
+// PackageInternalEdge represents an internal relationship within a package.
+type PackageInternalEdge struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+	Type   string `json:"type"`
+	Count  int    `json:"count"`
+}
+
 // ErrorResponse represents an error response.
 type ErrorResponse struct {
 	Error   string `json:"error"`

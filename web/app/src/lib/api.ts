@@ -189,6 +189,52 @@ export interface GraphInsightDrilldown {
     incoming: GraphDrilldownLink[];
 }
 
+// --- Package Graph types ---
+
+export type PackageGraphData = {
+    packages: PackageNodeData[]
+    edges: PackageEdgeData[]
+}
+
+export type PackageNodeData = {
+    id: string
+    name: string
+    qualified_name: string
+    entity_count: number
+    struct_count: number
+    interface_count: number
+    function_count: number
+    method_count: number
+}
+
+export type PackageEdgeData = {
+    source: string
+    target: string
+    call_count: number
+}
+
+export type PackageStructureData = {
+    package_name: string
+    entities: PackageEntityData[]
+    edges: PackageInternalEdgeData[]
+}
+
+export type PackageEntityData = {
+    id: string
+    name: string
+    type: string
+    method_count: number
+    in_calls: number
+    out_calls: number
+}
+
+export type PackageInternalEdgeData = {
+    source: string
+    target: string
+    type: string
+    count: number
+}
+
 // --- Analysis types ---
 
 export interface AnalysisPackage {
@@ -1134,6 +1180,11 @@ export const api = {
 
         cfg: (projectId: string, functionId: string) =>
             fetchApi<CFGData>(`/projects/${projectId}/graph/cfg?function_id=${encodeURIComponent(functionId)}`),
+
+        packageGraph: (projectId: string) =>
+            fetchApi<PackageGraphData>(`/projects/${projectId}/graph/packages`),
+        packageStructure: (projectId: string, packageName: string) =>
+            fetchApi<PackageStructureData>(`/projects/${projectId}/graph/packages/${encodeURIComponent(packageName)}/structure`),
 
         // Analysis API
         analysis: {

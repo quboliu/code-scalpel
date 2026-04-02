@@ -136,6 +136,86 @@ func (s *Service) GetProjectGraph(ctx context.Context, projectID, userID uuid.UU
 	return &response, nil
 }
 
+// GetPackageGraph retrieves the package-level graph for a project.
+func (s *Service) GetPackageGraph(ctx context.Context, projectID, userID uuid.UUID) (*PackageGraphResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	data, err := s.neo4jClient.GetPackageGraph(ctx, projectID.String())
+	if err != nil {
+		return nil, err
+	}
+
+	packages := make([]PackageNode, 0, len(data.Packages))
+	for _, p := range data.Packages {
+		packages = append(packages, PackageNode{
+			ID:             p.ID,
+			Name:           p.Name,
+			QualifiedName:  p.QualifiedName,
+			EntityCount:    p.EntityCount,
+			StructCount:    p.StructCount,
+			InterfaceCount: p.InterfaceCount,
+			FunctionCount:  p.FunctionCount,
+			MethodCount:    p.MethodCount,
+		})
+	}
+
+	edges := make([]PackageEdge, 0, len(data.Edges))
+	for _, e := range data.Edges {
+		edges = append(edges, PackageEdge{
+			Source:    e.Source,
+			Target:   e.Target,
+			CallCount: e.CallCount,
+		})
+	}
+
+	return &PackageGraphResponse{
+		Packages: packages,
+		Edges:    edges,
+	}, nil
+}
+
+// GetPackageStructure retrieves the internal structure of a specific package.
+func (s *Service) GetPackageStructure(ctx context.Context, projectID, userID uuid.UUID, packageName string) (*PackageStructureResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+
+	data, err := s.neo4jClient.GetPackageStructure(ctx, projectID.String(), packageName)
+	if err != nil {
+		return nil, err
+	}
+
+	entities := make([]PackageEntityNode, 0, len(data.Entities))
+	for _, e := range data.Entities {
+		entities = append(entities, PackageEntityNode{
+			ID:          e.ID,
+			Name:        e.Name,
+			Type:        e.Type,
+			MethodCount: e.MethodCount,
+			InCalls:     e.InCalls,
+			OutCalls:    e.OutCalls,
+		})
+	}
+
+	edges := make([]PackageInternalEdge, 0, len(data.Edges))
+	for _, e := range data.Edges {
+		edges = append(edges, PackageInternalEdge{
+			Source: e.Source,
+			Target: e.Target,
+			Type:   e.Type,
+			Count:  e.Count,
+		})
+	}
+
+	return &PackageStructureResponse{
+		PackageName: data.PackageName,
+		Entities:    entities,
+		Edges:       edges,
+	}, nil
+}
+
 // GetProjectInsights retrieves graph-derived hotspot insights for a project.
 func (s *Service) GetProjectInsights(ctx context.Context, projectID, userID uuid.UUID) (*GraphInsightsResponse, error) {
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {

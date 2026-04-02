@@ -199,6 +199,14 @@ export const shortenLabel = (label: string): string => {
     return label
 }
 
+export type ViewLevel = 'packages' | 'package-detail'
+
+export type BreadcrumbItem = {
+    label: string
+    level: ViewLevel
+    onClick?: () => void
+}
+
 export const EMPTY_STATS: GraphStats = {
     totalNodes: 0, totalEdges: 0, visibleNodes: 0, visibleEdges: 0,
     nodeTypeDist: [], edgeTypeDist: [], packageDist: [],
