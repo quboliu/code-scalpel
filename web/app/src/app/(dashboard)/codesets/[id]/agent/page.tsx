@@ -463,6 +463,7 @@ export default function AgentPage() {
                     compactEvents: [],
                     toolUseSummaries: [],
                     maxTokensRecoveryCount: 0,
+                    memoryRecalls: [],
                 }, ...prev])
             })
         })
@@ -757,6 +758,7 @@ export default function AgentPage() {
                                                 compactEvents: as.compactEvents,
                                                 toolUseSummaries: as.toolUseSummaries ?? [],
                                                 maxTokensRecoveryCount: as.maxTokensRecoveryCount ?? 0,
+                                                memoryRecalls: as.memoryRecalls ?? [],
                                                 result: as.result,
                                                 error: as.error,
                                                 artifactId: as.artifactId,
