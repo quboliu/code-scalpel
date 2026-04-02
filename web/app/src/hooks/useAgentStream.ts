@@ -9,6 +9,10 @@ import type {
     ToolUseEventData,
     ToolResultEventData,
     ContextCompactEventData,
+    ThinkingDeltaEventData,
+    ToolUseSummaryEventData,
+    MaxTokensContinueEventData,
+    ReactiveCompactEventData,
     AgentMessage,
     ContentBlock,
 } from '@/lib/types/agent'
@@ -37,6 +41,15 @@ type StreamAction =
     | { type: 'agent_done'; payload: Record<string, unknown> }
     // Context management
     | { type: 'context_compact'; payload: ContextCompactEventData }
+    | { type: 'reactive_compact'; payload: ReactiveCompactEventData }
+    // Thinking
+    | { type: 'thinking_delta'; payload: ThinkingDeltaEventData }
+    // Tool use summary
+    | { type: 'tool_use_summary'; payload: ToolUseSummaryEventData }
+    // Recovery
+    | { type: 'max_tokens_continue'; payload: MaxTokensContinueEventData }
+    // Streaming tool start (during LLM streaming)
+    | { type: 'tool_use_start'; payload: { tool_use_id: string; tool_name: string } }
     // Artifact
     | { type: 'SET_ARTIFACT'; payload: string }
 
@@ -210,6 +223,58 @@ function streamReducer(state: AgentStreamState, action: StreamAction): AgentStre
                 compactEvents: [...state.compactEvents, action.payload],
             }
 
+        case 'reactive_compact':
+            return {
+                ...state,
+                compactEvents: [...state.compactEvents, {
+                    strategy: 'reactive',
+                    before_tokens: 0,
+                    after_tokens: 0,
+                }],
+            }
+
+        // === Thinking ===
+
+        case 'thinking_delta':
+            return {
+                ...state,
+                status: 'running',
+                thinkingDelta: state.thinkingDelta + action.payload.text,
+            }
+
+        // === Tool use summary ===
+
+        case 'tool_use_summary':
+            return {
+                ...state,
+                toolUseSummaries: [...state.toolUseSummaries, action.payload.summary],
+            }
+
+        // === Recovery ===
+
+        case 'max_tokens_continue':
+            return {
+                ...state,
+                maxTokensRecoveryCount: action.payload.recovery_count,
+            }
+
+        // === Streaming tool start ===
+
+        case 'tool_use_start': {
+            const d = action.payload
+            const stepNum = state.steps.length + 1
+            return {
+                ...state,
+                status: 'running',
+                steps: [...state.steps, {
+                    step_number: stepNum,
+                    step_type: 'act',
+                    tool_name: d.tool_name,
+                    status: 'running',
+                } as LiveStep],
+            }
+        }
+
         // === Artifact ===
 
         case 'SET_ARTIFACT':
@@ -285,6 +350,21 @@ export function useAgentStream() {
                         break
                     case 'context_compact':
                         dispatch({ type: 'context_compact', payload: d as unknown as ContextCompactEventData })
+                        break
+                    case 'reactive_compact':
+                        dispatch({ type: 'reactive_compact', payload: d as unknown as ReactiveCompactEventData })
+                        break
+                    case 'thinking_delta':
+                        dispatch({ type: 'thinking_delta', payload: d as unknown as ThinkingDeltaEventData })
+                        break
+                    case 'tool_use_summary':
+                        dispatch({ type: 'tool_use_summary', payload: d as unknown as ToolUseSummaryEventData })
+                        break
+                    case 'max_tokens_continue':
+                        dispatch({ type: 'max_tokens_continue', payload: d as unknown as MaxTokensContinueEventData })
+                        break
+                    case 'tool_use_start':
+                        dispatch({ type: 'tool_use_start', payload: d as { tool_use_id: string; tool_name: string } })
                         break
                 }
             }

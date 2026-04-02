@@ -185,10 +185,13 @@ export default function AgentPage() {
         collapsed: boolean
         // Native tool_use mode fields
         textDelta: string
+        thinkingDelta: string
         toolUses: Map<string, ToolUseEventData>
         toolResults: Map<string, ToolResultEventData>
         agents: AgentNodeType[]
         compactEvents: ContextCompactEventData[]
+        toolUseSummaries: string[]
+        maxTokensRecoveryCount: number
     }
     const [activeSessions, setActiveSessions] = useState<ActiveSessionState[]>([])
     const [query, setQuery] = useState('')
@@ -245,7 +248,8 @@ export default function AgentPage() {
         // Add new active session
         setActiveSessions(prev => [{
             id: sid, label, steps: [], result: null, status: 'running', error: null, artifactId: null, collapsed: false,
-            textDelta: '', toolUses: new Map(), toolResults: new Map(), agents: [], compactEvents: [],
+            textDelta: '', thinkingDelta: '', toolUses: new Map(), toolResults: new Map(), agents: [], compactEvents: [],
+            toolUseSummaries: [], maxTokensRecoveryCount: 0,
         }, ...prev])
 
         const updateSession = (id: string, updates: Partial<ActiveSessionState>) => {
@@ -446,10 +450,13 @@ export default function AgentPage() {
                     artifactId: sess.artifact_id || null,
                     collapsed: false,
                     textDelta: '',
+                    thinkingDelta: '',
                     toolUses: new Map(),
                     toolResults: new Map(),
                     agents: [],
                     compactEvents: [],
+                    toolUseSummaries: [],
+                    maxTokensRecoveryCount: 0,
                 }, ...prev])
             })
         })
@@ -720,8 +727,11 @@ export default function AgentPage() {
                                                 toolUses: as.toolUses,
                                                 toolResults: as.toolResults,
                                                 textDelta: as.textDelta,
+                                                thinkingDelta: as.thinkingDelta ?? '',
                                                 agents: as.agents,
                                                 compactEvents: as.compactEvents,
+                                                toolUseSummaries: as.toolUseSummaries ?? [],
+                                                maxTokensRecoveryCount: as.maxTokensRecoveryCount ?? 0,
                                                 result: as.result,
                                                 error: as.error,
                                                 artifactId: as.artifactId,

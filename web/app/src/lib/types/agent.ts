@@ -119,6 +119,32 @@ export interface ContextCompactEventData {
     after_tokens: number
 }
 
+/** Data for thinking_delta SSE event. */
+export interface ThinkingDeltaEventData {
+    text: string
+}
+
+/** Data for tool_use_summary SSE event. */
+export interface ToolUseSummaryEventData {
+    summary: string
+}
+
+/** Data for tool_use_start SSE event (streaming mode). */
+export interface ToolUseStartEventData {
+    tool_use_id: string
+    tool_name: string
+}
+
+/** Data for max_tokens_continue SSE event. */
+export interface MaxTokensContinueEventData {
+    recovery_count: number
+}
+
+/** Data for reactive_compact SSE event. */
+export interface ReactiveCompactEventData {
+    reason: string
+}
+
 // ---------------------------------------------------------------------------
 // Agent tree (Phase F4)
 // ---------------------------------------------------------------------------
@@ -150,10 +176,16 @@ export interface AgentStreamState {
     toolResults: Map<string, ToolResultEventData> // Indexed by tool_use_id
     // Streaming text
     textDelta: string
+    // Thinking text (extended thinking)
+    thinkingDelta: string
     // Sub-agents
     agents: AgentNode[]
     // Context compression
     compactEvents: ContextCompactEventData[]
+    // Tool use summaries
+    toolUseSummaries: string[]
+    // Recovery info
+    maxTokensRecoveryCount: number
     // Final result
     result: string | null
     error: string | null
@@ -167,8 +199,11 @@ export const initialStreamState: AgentStreamState = {
     toolUses: new Map(),
     toolResults: new Map(),
     textDelta: '',
+    thinkingDelta: '',
     agents: [],
     compactEvents: [],
+    toolUseSummaries: [],
+    maxTokensRecoveryCount: 0,
     result: null,
     error: null,
     artifactId: null,
