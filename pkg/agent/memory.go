@@ -37,6 +37,7 @@ type MemoryStore interface {
 	Save(entry MemoryEntry) error
 	Search(projectID, query string, limit int) ([]MemoryEntry, error)
 	List(projectID string) ([]MemoryEntry, error)
+	ListAll() ([]MemoryEntry, error) // cross-project listing
 	Delete(id string) error
 	Touch(id string) error // update LastUsed and UseCount
 }
@@ -134,6 +135,31 @@ func (s *FileMemoryStore) List(projectID string) ([]MemoryEntry, error) {
 	}
 
 	// Sort by creation time descending
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].CreatedAt.After(result[j].CreatedAt)
+	})
+	return result, nil
+}
+
+func (s *FileMemoryStore) ListAll() ([]MemoryEntry, error) {
+	projectDirs, err := os.ReadDir(s.basePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("list memory projects: %w", err)
+	}
+	var result []MemoryEntry
+	for _, pd := range projectDirs {
+		if !pd.IsDir() {
+			continue
+		}
+		entries, err := s.List(pd.Name())
+		if err != nil {
+			continue
+		}
+		result = append(result, entries...)
+	}
 	sort.Slice(result, func(i, j int) bool {
 		return result[i].CreatedAt.After(result[j].CreatedAt)
 	})

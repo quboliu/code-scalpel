@@ -562,7 +562,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				sessionStore,
 				r.cfg.Agent,
 			)
-			agentHandler := agentapi.NewHandler(agentEngine)
+			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation)
 			agentHandler.RegisterRoutes(rg, authMiddleware)
 
 			// Wire agentic QA pipeline into graph service

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
+    Bot,
     ChevronDown,
     FileText,
     FolderGit2,
@@ -38,6 +39,7 @@ export function TopNavbar() {
         { href: '/codesets', label: t('layout.codesets'), icon: FolderGit2 },
         { href: '/doc-templates', label: t('layout.docTemplates'), icon: FileText },
         { href: '/graph-templates', label: t('layout.graphTemplates'), icon: Network },
+        { href: '/agent-workbench', label: t('layout.agentWorkbench'), icon: Bot },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
     ]
 

@@ -106,3 +106,14 @@ func (f *FeatureFlags) Set(key string, value any) {
 	defer f.mu.Unlock()
 	f.flags[key] = value
 }
+
+// All returns a copy of all flags.
+func (f *FeatureFlags) All() map[string]any {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	copy := make(map[string]any, len(f.flags))
+	for k, v := range f.flags {
+		copy[k] = v
+	}
+	return copy
+}

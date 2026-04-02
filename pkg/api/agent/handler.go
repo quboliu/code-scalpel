@@ -9,6 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"strings"
+
+	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
@@ -17,11 +20,16 @@ import (
 // Handler handles agent-related HTTP requests.
 type Handler struct {
 	engine *agent.Engine
+	genCfg config.GenerationConfig
 }
 
 // NewHandler creates a new agent handler.
-func NewHandler(engine *agent.Engine) *Handler {
-	return &Handler{engine: engine}
+func NewHandler(engine *agent.Engine, genCfg ...config.GenerationConfig) *Handler {
+	h := &Handler{engine: engine}
+	if len(genCfg) > 0 {
+		h.genCfg = genCfg[0]
+	}
+	return h
 }
 
 // RegisterRoutes registers agent routes on the given router group.
@@ -65,6 +73,11 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	memory.GET("", h.ListMemories)
 	memory.POST("", h.CreateMemory)
 	memory.DELETE("/:memory_id", h.DeleteMemory)
+
+	// Workbench endpoints
+	rg.GET("/agent/config", authMiddleware, h.GetConfigHandler)
+	rg.GET("/agent/memory", authMiddleware, h.ListAllMemoriesHandler)
+	rg.GET("/agent/strategies/:name", authMiddleware, h.GetStrategyHandler)
 
 	// Legacy
 	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
@@ -490,6 +503,12 @@ func (h *Handler) CopyCardDeckHandler(c *gin.Context) {
 }
 
 func (h *Handler) ListToolsHandler(c *gin.Context) {
+	// Return enriched ToolMeta if available, fallback to legacy ToolInfo
+	metas := h.engine.ListToolMetas()
+	if len(metas) > 0 {
+		c.JSON(http.StatusOK, gin.H{"tools": metas})
+		return
+	}
 	tools := h.engine.ListTools()
 	c.JSON(http.StatusOK, gin.H{"tools": tools})
 }
@@ -645,4 +664,82 @@ func (h *Handler) DeleteMemory(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
+// GetConfigHandler returns the current agent + LLM configuration (read-only).
+func (h *Handler) GetConfigHandler(c *gin.Context) {
+	agentCfg := h.engine.AgentConfig()
+
+	// Mask API key
+	maskedKey := ""
+	if key := h.genCfg.DeepSeekAPIKey; len(key) > 8 {
+		maskedKey = key[:4] + "****" + key[len(key)-4:]
+	} else if key != "" {
+		maskedKey = "****"
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"agent": gin.H{
+			"max_steps":              agentCfg.MaxSteps,
+			"step_timeout":           agentCfg.StepTimeout.String(),
+			"max_timeout":            agentCfg.MaxTimeout.String(),
+			"token_budget":           agentCfg.TokenBudget,
+			"max_parallel":           agentCfg.MaxParallel,
+			"context_window_size":    agentCfg.ContextWindowSize,
+			"reserved_output_tokens": agentCfg.ReservedOutputTokens,
+			"memory_enabled":         agentCfg.MemoryEnabled,
+			"enable_evaluation":      agentCfg.EnableEvaluation,
+		},
+		"generation": gin.H{
+			"provider":       h.genCfg.DefaultProvider,
+			"model":          h.genCfg.DefaultModel,
+			"base_url":       h.genCfg.DeepSeekBaseURL,
+			"api_key_masked": maskedKey,
+			"max_tokens":     h.genCfg.DeepSeekMaxTokens,
+			"temperature":    h.genCfg.DeepSeekTemperature,
+			"timeout":        h.genCfg.DeepSeekTimeout.String(),
+		},
+		"feature_flags": h.engine.GetFeatureFlags(),
+	})
+}
+
+// ListAllMemoriesHandler returns memories across all projects.
+func (h *Handler) ListAllMemoriesHandler(c *gin.Context) {
+	memories, err := h.engine.ListAllMemories()
+	if err != nil {
+		// Memory store may not be enabled — return empty list
+		c.JSON(http.StatusOK, gin.H{"memories": []agent.MemoryEntry{}})
+		return
+	}
+	if memories == nil {
+		memories = []agent.MemoryEntry{}
+	}
+	c.JSON(http.StatusOK, gin.H{"memories": memories})
+}
+
+// GetStrategyHandler returns the details of a named strategy.
+func (h *Handler) GetStrategyHandler(c *gin.Context) {
+	name := c.Param("name")
+	strat, err := h.engine.GetStrategy(name)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"name":             strat.Name,
+		"description":      strat.Description,
+		"steps":            strat.Steps,
+		"synthesis_prompt": strat.SynthesisPrompt,
+	})
+}
+
+// maskAPIKey returns a masked version of an API key.
+func maskAPIKey(key string) string {
+	if len(key) > 8 {
+		return key[:4] + strings.Repeat("*", len(key)-8) + key[len(key)-4:]
+	}
+	if key != "" {
+		return "****"
+	}
+	return ""
 }

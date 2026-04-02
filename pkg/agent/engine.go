@@ -277,6 +277,45 @@ func (e *Engine) SearchMemories(projectID, query string, limit int) ([]MemoryEnt
 	return e.memoryStore.Search(projectID, query, limit)
 }
 
+// ListAllMemories returns memories across all projects.
+func (e *Engine) ListAllMemories() ([]MemoryEntry, error) {
+	if e.memoryStore == nil {
+		return nil, fmt.Errorf("memory store not enabled")
+	}
+	return e.memoryStore.ListAll()
+}
+
+// AgentConfig returns the current agent configuration.
+func (e *Engine) AgentConfig() config.AgentConfig {
+	return e.cfg
+}
+
+// FeatureFlags returns the current feature flags.
+func (e *Engine) GetFeatureFlags() map[string]any {
+	if e.featureFlags == nil {
+		return nil
+	}
+	return e.featureFlags.All()
+}
+
+// ListToolMetas returns detailed tool metadata including category and capability flags.
+func (e *Engine) ListToolMetas() []ToolMeta {
+	if e.loop == nil || e.loop.registry == nil {
+		return nil
+	}
+	tools := e.loop.registry.List()
+	metas := make([]ToolMeta, 0, len(tools))
+	for _, t := range tools {
+		metas = append(metas, ToolToMeta(t))
+	}
+	return metas
+}
+
+// GetStrategy returns a strategy by name.
+func (e *Engine) GetStrategy(name string) (*Strategy, error) {
+	return GetStrategy(name)
+}
+
 // SessionToDeck extracts a completed session's tool chain into a new card deck.
 func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, description string, ownerID uuid.UUID) (*models.CardDeck, error) {
 	session, err := e.store.GetSession(sessionID)

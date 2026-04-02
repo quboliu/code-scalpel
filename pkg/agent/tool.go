@@ -116,6 +116,28 @@ func ToolToDefinition(t Tool) ToolDefinition {
 	}
 }
 
+// ToolMeta is a detailed tool descriptor for frontend display.
+type ToolMeta struct {
+	Name              string       `json:"name"`
+	Description       string       `json:"description"`
+	Category          ToolCategory `json:"category"`
+	Parameters        []ToolParam  `json:"parameters"`
+	IsReadOnly        bool         `json:"is_read_only"`
+	IsConcurrencySafe bool         `json:"is_concurrency_safe"`
+}
+
+// ToolToMeta converts a Tool to ToolMeta for detailed frontend display.
+func ToolToMeta(t Tool) ToolMeta {
+	return ToolMeta{
+		Name:              t.Name(),
+		Description:       t.Description(),
+		Category:          t.Category(),
+		Parameters:        t.Parameters(),
+		IsReadOnly:        t.IsReadOnly(),
+		IsConcurrencySafe: t.IsConcurrencySafe(),
+	}
+}
+
 // DeferrableTool is an optional interface for tools that support deferred loading.
 // Deferred tools are excluded from the initial prompt and discovered via ToolSearch.
 type DeferrableTool interface {

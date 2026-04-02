@@ -852,6 +852,46 @@ export interface AgentMemoryEntry {
     use_count: number;
 }
 
+export interface AgentConfigResponse {
+    agent: {
+        max_steps: number;
+        step_timeout: string;
+        max_timeout: string;
+        token_budget: number;
+        max_parallel: number;
+        context_window_size: number;
+        reserved_output_tokens: number;
+        memory_enabled: boolean;
+        enable_evaluation: boolean;
+    };
+    generation: {
+        provider: string;
+        model: string;
+        base_url: string;
+        api_key_masked: string;
+        max_tokens: number;
+        temperature: number;
+        timeout: string;
+    };
+    feature_flags: Record<string, unknown>;
+}
+
+export interface AgentStrategyDetail {
+    name: string;
+    description: string;
+    steps: Array<{ tool_name: string; description: string; args_template: string }>;
+    synthesis_prompt: string;
+}
+
+export interface AgentToolMeta {
+    name: string;
+    description: string;
+    category: string;
+    parameters: Array<{ name: string; type: string; required: boolean; description: string; enum?: string[] }>;
+    is_read_only: boolean;
+    is_concurrency_safe: boolean;
+}
+
 export interface ObservedAgentSession {
     id: string;
     project_id: string;
@@ -1549,6 +1589,16 @@ export const api = {
             fetchApi<{ status: string }>(`/projects/${projectId}/agent/memory/${memoryId}`, {
                 method: 'DELETE',
             }),
+
+        // Workbench endpoints
+        getConfig: () =>
+            fetchApi<AgentConfigResponse>('/agent/config'),
+
+        listAllMemories: () =>
+            fetchApi<{ memories: AgentMemoryEntry[] }>('/agent/memory'),
+
+        getStrategy: (name: string) =>
+            fetchApi<AgentStrategyDetail>(`/agent/strategies/${name}`),
 
         stream: async function* (sessionId: string): AsyncGenerator<{ event: string; data: unknown }> {
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
