@@ -984,11 +984,6 @@ func isTransientError(err error) bool {
 		strings.Contains(msg, "reset by peer")
 }
 
-// executeParallelTools runs multiple tools concurrently using the default executor.
-func (e *Engine) executeParallelTools(ctx context.Context, sessionID uuid.UUID, stepNum *int, calls []toolCall, reasoning string) []stepRecord {
-	return e.executeParallelToolsWithExecutor(ctx, sessionID, stepNum, calls, reasoning, e.executor)
-}
-
 // executeParallelToolsWithExecutor runs multiple tools concurrently with a custom executor.
 func (e *Engine) executeParallelToolsWithExecutor(ctx context.Context, sessionID uuid.UUID, stepNum *int, calls []toolCall, reasoning string, executor ToolExecutor) []stepRecord {
 	maxParallel := e.cfg.MaxParallel
