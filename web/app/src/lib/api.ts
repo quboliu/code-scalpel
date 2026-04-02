@@ -840,6 +840,18 @@ export interface WorkflowPattern {
     count: number;
 }
 
+export interface AgentMemoryEntry {
+    id: string;
+    type: string;
+    title: string;
+    content: string;
+    project_id: string;
+    tags?: string[];
+    created_at: string;
+    last_used: string;
+    use_count: number;
+}
+
 export interface ObservedAgentSession {
     id: string;
     project_id: string;
@@ -1523,6 +1535,20 @@ export const api = {
 
         listSessions: (projectId: string) =>
             fetchApi<{ sessions: AgentSession[] }>(`/projects/${projectId}/agent/sessions`),
+
+        // Memory CRUD
+        listMemories: (projectId: string) =>
+            fetchApi<{ memories: AgentMemoryEntry[] }>(`/projects/${projectId}/agent/memory`),
+
+        createMemory: (projectId: string, data: { type: string; title: string; content: string; tags?: string[] }) =>
+            fetchApi<{ memory: AgentMemoryEntry }>(`/projects/${projectId}/agent/memory`, {
+                method: 'POST', body: JSON.stringify(data),
+            }),
+
+        deleteMemory: (projectId: string, memoryId: string) =>
+            fetchApi<{ status: string }>(`/projects/${projectId}/agent/memory/${memoryId}`, {
+                method: 'DELETE',
+            }),
 
         stream: async function* (sessionId: string): AsyncGenerator<{ event: string; data: unknown }> {
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;

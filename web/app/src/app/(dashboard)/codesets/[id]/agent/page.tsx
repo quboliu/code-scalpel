@@ -41,7 +41,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
-import { ExecutionTimeline } from '@/components/agent'
+import { ExecutionTimeline, MemoryPanel } from '@/components/agent'
 import type { AgentStreamState, LiveStep as AgentLiveStep, ToolUseEventData, ToolResultEventData, ContextCompactEventData, MemoryRecallEventData, AgentNode as AgentNodeType } from '@/lib/types/agent'
 import { initialStreamState } from '@/lib/types/agent'
 
@@ -806,6 +806,9 @@ export default function AgentPage() {
                     <p className="text-sm">{t('agent.noResult')}</p>
                 </div>
             )}
+
+            {/* Memory management */}
+            <MemoryPanel projectId={projectId} />
 
             {/* Session history */}
             {sessions.length > 0 && (
