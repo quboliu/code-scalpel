@@ -9,8 +9,8 @@ import { api, type CFGData, type ProfileHotspotEntry } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import {
-    type KGNode, type KGEdge, type GraphPayload, type DrilldownRequest, type GraphState, type GraphStats, type NodeDetail, type EdgeDetailData,
-    createGraphState, derivePackage, deriveDisplayLabel, shortenLabel, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS,
+    type KGNode, type KGEdge, type GraphPayload, type DrilldownRequest, type GraphState, type GraphStats, type NodeDetail, type EdgeDetailData, type OverflowNode,
+    createGraphState, derivePackage, deriveDisplayLabel, shortenLabel, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS, MAX_HORIZONTAL,
 } from './_lib/types'
 import { GraphModuleNav } from '@/components/graph-module-nav'
 import { GraphToolbar } from './_components/GraphToolbar'
@@ -29,19 +29,16 @@ export default function GraphPage() {
     const graphRef = useRef<any>(null)
     const resizeHandlerRef = useRef<(() => void) | null>(null)
     const pendingDataRef = useRef<GraphPayload | null>(null)
-    const stopLayoutTimerRef = useRef<number | null>(null)
     const lastFocusedNodeRef = useRef<string | null>(null)
     const lastFocusedEdgeRef = useRef<string | null>(null)
     const graphStateRef = useRef<GraphState>(createGraphState())
     const selectedPackageRef = useRef('')
-    const maxDepthRef = useRef(2)
 
     const [searchQuery, setSearchQuery] = useState('')
     const [searchResults, setSearchResults] = useState<KGNode[]>([])
     const [dataVersion, setDataVersion] = useState(0)
     const [packageOptions, setPackageOptions] = useState<string[]>([])
     const [selectedPackage, setSelectedPackage] = useState('')
-    const [maxDepth, setMaxDepth] = useState(2)
     const [stats, setStats] = useState<GraphStats>(EMPTY_STATS)
     const [detail, setDetail] = useState<NodeDetail | null>(null)
     const [edgeDetail, setEdgeDetail] = useState<EdgeDetailData | null>(null)
@@ -82,7 +79,6 @@ export default function GraphPage() {
     })
 
     useEffect(() => { selectedPackageRef.current = selectedPackage }, [selectedPackage])
-    useEffect(() => { maxDepthRef.current = maxDepth }, [maxDepth])
 
     useEffect(() => {
         if (!searchQuery || searchQuery.length < 2) { setSearchResults([]); return }
@@ -123,15 +119,6 @@ export default function GraphPage() {
         })
     }
 
-    const scheduleStopLayout = () => {
-        if (stopLayoutTimerRef.current) window.clearTimeout(stopLayoutTimerRef.current)
-        stopLayoutTimerRef.current = window.setTimeout(() => {
-            const g = graphRef.current; if (!g) return
-            if (typeof g.stopLayout === 'function') g.stopLayout()
-            const c = g.getLayoutController?.(); if (c && typeof c.stop === 'function') c.stop()
-        }, 1200)
-    }
-
     const renderVisibleGraph = () => {
         if (!graphRef.current) return
         const state = graphStateRef.current
@@ -139,7 +126,13 @@ export default function GraphPage() {
         state.visibleNodes.forEach(nodeId => {
             const node = state.nodeMap.get(nodeId); if (!node) return
             const ts = getNodeTypeStyle(node.type)
-            nodes.push({ id: node.id, type: ts.shape, data: { label: node.displayLabel, package: node.package, type: node.type }, style: { fill: ts.color, size: ts.shape === 'rect' ? [40, 28] : ts.shape === 'diamond' ? 36 : 32, radius: ts.shape === 'rect' ? 4 : undefined, labelText: shortenLabel(node.displayLabel) } })
+            nodes.push({ id: node.id, type: ts.shape, data: { label: node.displayLabel, package: node.package, type: node.type }, style: { fill: ts.color, size: ts.shape === 'rect' ? [64, 40] : ts.shape === 'diamond' ? 52 : 48, radius: ts.shape === 'rect' ? 6 : undefined, labelText: shortenLabel(node.displayLabel) } })
+        })
+        // Render overflow ("+N more") virtual nodes
+        state.overflowNodes.forEach((overflow) => {
+            nodes.push({ id: overflow.id, type: 'rect', data: { label: `+${overflow.hiddenCount}`, type: '_overflow', parentId: overflow.parentId }, style: { fill: '#e2e8f0', stroke: '#94a3b8', size: [56, 32], radius: 16, labelText: `+${overflow.hiddenCount} more`, labelFontSize: 11, cursor: 'pointer' } })
+            // Edge from parent to overflow node
+            edges.push({ id: `${overflow.parentId}-${overflow.id}`, source: overflow.parentId, target: overflow.id, data: { label: 'overflow' }, style: { stroke: '#cbd5e1', lineDash: [4, 4] } })
         })
         state.allEdges.forEach(edge => {
             if (state.visibleNodes.has(edge.source) && state.visibleNodes.has(edge.target)) {
@@ -147,15 +140,40 @@ export default function GraphPage() {
                 edges.push({ id: `${edge.source}-${edge.target}-${edge.label}`, source: edge.source, target: edge.target, data: { label: edge.label }, style: { stroke: es.color, lineDash: es.dash } })
             }
         })
-        graphRef.current.setData({ nodes, edges }); graphRef.current.render(); scheduleStopLayout(); updateStats(); setGraphReady(true)
+        graphRef.current.setData({ nodes, edges }); graphRef.current.render(); updateStats(); setGraphReady(true)
     }
 
     const expandNode = (nodeId: string, depth = 1) => {
         if (depth <= 0) return
         const state = graphStateRef.current; state.expandedNodes.add(nodeId); state.visibleNodes.add(nodeId)
         const sel = selectedPackageRef.current
-        ;(state.edgesBySource.get(nodeId) || []).forEach(e => { const tn = state.nodeMap.get(e.target); if (tn && (!sel || tn.package === sel)) { state.visibleNodes.add(e.target); if (depth > 1 && !state.expandedNodes.has(e.target)) expandNode(e.target, depth - 1) } })
-        ;(state.edgesByTarget.get(nodeId) || []).forEach(e => { const sn = state.nodeMap.get(e.source); if (sn && (!sel || sn.package === sel)) { state.visibleNodes.add(e.source); if (depth > 1 && !state.expandedNodes.has(e.source)) expandNode(e.source, depth - 1) } })
+
+        // Collect all candidate children (outgoing + incoming, excluding already visible)
+        const candidates: string[] = []
+        ;(state.edgesBySource.get(nodeId) || []).forEach(e => {
+            const tn = state.nodeMap.get(e.target)
+            if (tn && (!sel || tn.package === sel) && !state.visibleNodes.has(e.target)) candidates.push(e.target)
+        })
+        ;(state.edgesByTarget.get(nodeId) || []).forEach(e => {
+            const sn = state.nodeMap.get(e.source)
+            if (sn && (!sel || sn.package === sel) && !state.visibleNodes.has(e.source)) candidates.push(e.source)
+        })
+        const unique = [...new Set(candidates)]
+
+        // Apply fan-out limit
+        const visible = unique.slice(0, MAX_HORIZONTAL)
+        visible.forEach(id => {
+            state.visibleNodes.add(id)
+            if (depth > 1 && !state.expandedNodes.has(id)) expandNode(id, depth - 1)
+        })
+
+        // Create overflow node for the rest
+        const overflowId = `${nodeId}-overflow`
+        if (unique.length > MAX_HORIZONTAL) {
+            state.overflowNodes.set(overflowId, { id: overflowId, parentId: nodeId, hiddenCount: unique.length - MAX_HORIZONTAL, hiddenNodeIds: unique.slice(MAX_HORIZONTAL) })
+        } else {
+            state.overflowNodes.delete(overflowId)
+        }
     }
 
     const isReachableWithout = (targetId: string, excludeNodeId: string) => (graphStateRef.current.edgesByTarget.get(targetId) || []).some(e => e.source !== excludeNodeId && graphStateRef.current.visibleNodes.has(e.source))
@@ -168,7 +186,8 @@ export default function GraphPage() {
         const state = graphStateRef.current; state.expandedNodes.delete(nodeId)
         const nodesToRemove = new Set<string>()
         ;(state.edgesBySource.get(nodeId) || []).forEach(e => { if (!isReachableWithout(e.target, nodeId)) { nodesToRemove.add(e.target); collectDescendants(e.target, nodesToRemove) } })
-        nodesToRemove.forEach(id => { state.visibleNodes.delete(id); state.expandedNodes.delete(id) })
+        nodesToRemove.forEach(id => { state.visibleNodes.delete(id); state.expandedNodes.delete(id); state.overflowNodes.delete(`${id}-overflow`) })
+        state.overflowNodes.delete(`${nodeId}-overflow`)
         renderVisibleGraph()
     }
 
@@ -188,18 +207,81 @@ export default function GraphPage() {
 
     const showNode = (nodeId: string, expand = true) => {
         const state = graphStateRef.current; if (!state.nodeMap.has(nodeId)) return
-        state.visibleNodes.add(nodeId); if (expand) expandNode(nodeId, maxDepthRef.current)
+        state.visibleNodes.add(nodeId); if (expand) expandNode(nodeId, 1)
         renderVisibleGraph()
         setTimeout(() => { if (graphRef.current) { graphRef.current.focusElement(nodeId, { animation: true }); highlightNode(nodeId) } }, 100)
     }
 
-    const showTopNodes = (count: number) => {
-        const state = graphStateRef.current; const sel = selectedPackageRef.current
-        const candidates = sel ? state.allNodes.filter(n => n.package === sel) : state.allNodes
-        const degrees = new Map<string, number>()
-        candidates.forEach(n => { degrees.set(n.id, (state.edgesBySource.get(n.id) || []).length + (state.edgesByTarget.get(n.id) || []).length) })
-        state.visibleNodes.clear()
-        Array.from(degrees.entries()).sort((a, b) => b[1] - a[1]).slice(0, count).forEach(([id]) => state.visibleNodes.add(id))
+    const pickTopByDegree = (nodes: KGNode[], limit: number) => {
+        const state = graphStateRef.current
+        return nodes
+            .map(n => ({ node: n, degree: (state.edgesBySource.get(n.id) || []).length + (state.edgesByTarget.get(n.id) || []).length }))
+            .sort((a, b) => b.degree - a.degree)
+            .slice(0, limit)
+            .map(x => x.node)
+    }
+
+    const showHierarchicalView = () => {
+        const state = graphStateRef.current
+        state.visibleNodes.clear(); state.expandedNodes.clear(); state.overflowNodes.clear()
+        const sel = selectedPackageRef.current
+
+        // Layer 1: Package nodes
+        const packages = state.allNodes.filter(n => n.type === 'Package' && (!sel || n.package === sel || n.label === sel))
+        const topPackages = pickTopByDegree(packages, MAX_HORIZONTAL)
+        topPackages.forEach(pkg => { state.visibleNodes.add(pkg.id); state.expandedNodes.add(pkg.id) })
+
+        if (packages.length > MAX_HORIZONTAL) {
+            const hidden = packages.filter(p => !topPackages.some(tp => tp.id === p.id))
+            state.overflowNodes.set('packages-overflow', { id: 'packages-overflow', parentId: topPackages[0]?.id || '', hiddenCount: hidden.length, hiddenNodeIds: hidden.map(n => n.id) })
+        }
+
+        // Layer 2: For each package, find direct children via CONTAINS edges
+        topPackages.forEach(pkg => {
+            const childIds = (state.edgesBySource.get(pkg.id) || [])
+                .filter(e => e.label === 'CONTAINS')
+                .map(e => e.target)
+                .filter(id => {
+                    const n = state.nodeMap.get(id)
+                    return n && ['Class', 'Struct', 'Interface', 'File', 'Function'].includes(n.type || '')
+                })
+            const childNodes = childIds.map(id => state.nodeMap.get(id)!).filter(Boolean)
+            const topChildren = pickTopByDegree(childNodes, MAX_HORIZONTAL)
+            topChildren.forEach(c => state.visibleNodes.add(c.id))
+
+            if (childNodes.length > MAX_HORIZONTAL) {
+                const overflowId = `${pkg.id}-overflow`
+                const hidden = childNodes.filter(c => !topChildren.some(tc => tc.id === c.id))
+                state.overflowNodes.set(overflowId, { id: overflowId, parentId: pkg.id, hiddenCount: hidden.length, hiddenNodeIds: hidden.map(n => n.id) })
+            }
+        })
+
+        // Fallback: if no packages found, show top nodes by degree
+        if (topPackages.length === 0) {
+            const candidates = sel ? state.allNodes.filter(n => n.package === sel) : state.allNodes
+            const top = pickTopByDegree(candidates, MAX_HORIZONTAL * 3)
+            top.forEach(n => state.visibleNodes.add(n.id))
+        }
+
+        renderVisibleGraph()
+    }
+
+    const handleOverflowClick = (overflowNodeId: string) => {
+        const state = graphStateRef.current
+        const overflow = state.overflowNodes.get(overflowNodeId)
+        if (!overflow) return
+
+        const nextBatch = overflow.hiddenNodeIds.slice(0, MAX_HORIZONTAL)
+        const remaining = overflow.hiddenNodeIds.slice(MAX_HORIZONTAL)
+
+        nextBatch.forEach(id => state.visibleNodes.add(id))
+
+        if (remaining.length > 0) {
+            state.overflowNodes.set(overflowNodeId, { ...overflow, hiddenNodeIds: remaining, hiddenCount: remaining.length })
+        } else {
+            state.overflowNodes.delete(overflowNodeId)
+        }
+
         renderVisibleGraph()
     }
 
@@ -210,17 +292,22 @@ export default function GraphPage() {
     const applyGraphData = (payload: GraphPayload) => {
         const state = graphStateRef.current
         state.allNodes = payload.nodes; state.allEdges = payload.edges
-        state.visibleNodes.clear(); state.expandedNodes.clear(); state.nodeMap.clear(); state.edgesBySource.clear(); state.edgesByTarget.clear(); state.packages.clear()
+        state.visibleNodes.clear(); state.expandedNodes.clear(); state.overflowNodes.clear(); state.nodeMap.clear(); state.edgesBySource.clear(); state.edgesByTarget.clear(); state.packages.clear()
         payload.nodes.forEach(n => { state.nodeMap.set(n.id, n); state.packages.add(n.package) })
         payload.edges.forEach(e => {
             if (!state.edgesBySource.has(e.source)) state.edgesBySource.set(e.source, []); state.edgesBySource.get(e.source)?.push(e)
             if (!state.edgesByTarget.has(e.target)) state.edgesByTarget.set(e.target, []); state.edgesByTarget.get(e.target)?.push(e)
         })
-        setPackageOptions(Array.from(state.packages).sort()); setDataVersion(v => v + 1); updateStats(); showTopNodes(20)
+        setPackageOptions(Array.from(state.packages).sort()); setDataVersion(v => v + 1); updateStats(); showHierarchicalView()
     }
 
     // ─── G6 event handlers ───
-    const handleNodeClick = (e: any) => { const id = e?.target?.id || e?.item?.id; if (!id) return; setContextMenu(null); highlightNode(id); showNodeDetail(id) }
+    const handleNodeClick = (e: any) => {
+        const id = e?.target?.id || e?.item?.id; if (!id) return; setContextMenu(null)
+        // Handle overflow node click
+        if (graphStateRef.current.overflowNodes.has(id)) { handleOverflowClick(id); return }
+        highlightNode(id); showNodeDetail(id)
+    }
     const handleNodeContextMenu = (e: any) => {
         e.preventDefault?.(); e.event?.preventDefault?.(); e.originalEvent?.preventDefault?.()
         const id = e?.target?.id || e?.item?.id; if (!id) return; highlightNode(id); showNodeDetail(id)
@@ -229,7 +316,7 @@ export default function GraphPage() {
         const rect = containerRef.current?.getBoundingClientRect()
         setContextMenu({ x: rect ? cx - rect.left : cx, y: rect ? cy - rect.top : cy, nodeId: id })
     }
-    const handleNodeDblClick = (e: any) => { const id = e?.target?.id || e?.item?.id; if (!id) return; graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showNode(id, true); showNodeDetail(id) }
+    const handleNodeDblClick = (e: any) => { const id = e?.target?.id || e?.item?.id; if (!id) return; graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); graphStateRef.current.overflowNodes.clear(); showNode(id, true); showNodeDetail(id) }
     const handleEdgeClick = (e: any) => {
         const g = graphRef.current; if (!g) return
         if (lastFocusedNodeRef.current) { try { g.setElementState(lastFocusedNodeRef.current, []) } catch (_) {}; lastFocusedNodeRef.current = null }
@@ -255,8 +342,8 @@ export default function GraphPage() {
             const graph = new Graph({
                 container: containerRef.current, width: w, height: h, autoFit: 'view', autoResize: false,
                 behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element'],
-                layout: { type: 'force', preventOverlap: true, nodeSize: 40, linkDistance: 100, maxIteration: 300, minMovement: 0.5, damping: 0.9, gravity: 10 },
-                node: { style: { size: (d: any) => d.style?.size || 32, fill: (d: any) => d.style?.fill || '#94a3b8', stroke: '#fff', lineWidth: 2, radius: (d: any) => d.style?.radius, labelText: (d: any) => d.style?.labelText || shortenLabel(d.data?.label || d.id), labelPlacement: 'bottom', labelFontSize: 10, labelFill: '#374151' }, state: { hover: { fill: '#6366f1', shadowColor: '#4f46e5', shadowBlur: 10 }, selected: { stroke: '#f59e0b', lineWidth: 4, shadowColor: '#f59e0b', shadowBlur: 16 }, expanded: { stroke: '#10b981', lineWidth: 3 } } },
+                layout: { type: 'dagre', rankdir: 'TB', nodesep: 60, ranksep: 80, align: 'UL' },
+                node: { style: { size: (d: any) => d.style?.size || 48, fill: (d: any) => d.style?.fill || '#94a3b8', stroke: (d: any) => d.style?.stroke || '#fff', lineWidth: 2, radius: (d: any) => d.style?.radius, labelText: (d: any) => d.style?.labelText || shortenLabel(d.data?.label || d.id), labelPlacement: 'bottom', labelFontSize: 13, labelFill: '#374151', cursor: (d: any) => d.data?.type === '_overflow' ? 'pointer' : 'default' }, state: { hover: { fill: '#6366f1', shadowColor: '#4f46e5', shadowBlur: 10 }, selected: { stroke: '#f59e0b', lineWidth: 4, shadowColor: '#f59e0b', shadowBlur: 16 }, expanded: { stroke: '#10b981', lineWidth: 3 } } },
                 edge: { style: { stroke: (d: any) => d.style?.stroke || '#d1d5db', lineWidth: 1, lineDash: (d: any) => d.style?.lineDash, endArrow: true }, state: { highlight: { stroke: '#4f46e5', lineWidth: 2 }, selected: { stroke: '#f59e0b', lineWidth: 3 } } },
             })
             graph.on('node:click', handleNodeClick); graph.on('node:dblclick', handleNodeDblClick); graph.on('node:contextmenu', handleNodeContextMenu)
@@ -267,7 +354,7 @@ export default function GraphPage() {
             resizeHandlerRef.current = handleResize; window.addEventListener('resize', handleResize)
         }
         initGraph()
-        return () => { mounted = false; if (resizeHandlerRef.current) window.removeEventListener('resize', resizeHandlerRef.current); if (stopLayoutTimerRef.current) { window.clearTimeout(stopLayoutTimerRef.current); stopLayoutTimerRef.current = null }; if (graphRef.current) { graphRef.current.destroy(); graphRef.current = null } }
+        return () => { mounted = false; if (resizeHandlerRef.current) window.removeEventListener('resize', resizeHandlerRef.current); if (graphRef.current) { graphRef.current.destroy(); graphRef.current = null } }
     }, [])
 
     // ─── Data effects ───
@@ -286,11 +373,10 @@ export default function GraphPage() {
         if (graphRef.current) applyGraphData(payload); else pendingDataRef.current = payload
     }, [graphData])
 
-    useEffect(() => { if (!graphReady) return; graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showTopNodes(20) }, [selectedPackage, graphReady])
-    useEffect(() => { if (!graphReady) return; const id = lastFocusedNodeRef.current; if (!id) return; graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showNode(id, true) }, [maxDepth, graphReady])
+    useEffect(() => { if (!graphReady) return; showHierarchicalView() }, [selectedPackage, graphReady])
 
     // ─── Handlers ───
-    const handleReset = () => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showTopNodes(20); hideNodeDetail() }
+    const handleReset = () => { hideNodeDetail(); showHierarchicalView() }
     const handleSearch = () => {
         if (!searchQuery || searchQuery.length < 2) { setSearchResults([]); return }
         const lq = searchQuery.toLowerCase(); const sel = selectedPackageRef.current
@@ -323,9 +409,9 @@ export default function GraphPage() {
 
                 <GraphToolbar
                     searchQuery={searchQuery} onSearchQueryChange={setSearchQuery} onSearch={handleSearch} searchResults={searchResults}
-                    onSelectSearchResult={(node) => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showNode(node.id, true); setSearchQuery(''); setSearchResults([]) }}
+                    onSelectSearchResult={(node) => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); graphStateRef.current.overflowNodes.clear(); showNode(node.id, true); setSearchQuery(''); setSearchResults([]) }}
                     packageOptions={packageOptions} selectedPackage={selectedPackage} onPackageChange={setSelectedPackage}
-                    maxDepth={maxDepth} onMaxDepthChange={setMaxDepth} onReset={handleReset}
+                    onReset={handleReset}
                     hasProfiles={(profileList?.profiles?.length ?? 0) > 0} heatMode={heatMode}
                     onToggleHeat={() => { const next = !heatMode; setHeatMode(next); if (next && heatMap.size === 0) loadHeatMap() }}
                     insightsPanelOpen={insightsPanelOpen}
@@ -361,9 +447,9 @@ export default function GraphPage() {
                                 x={contextMenu.x} y={contextMenu.y} nodeId={contextMenu.nodeId}
                                 node={graphStateRef.current.nodeMap.get(contextMenu.nodeId)}
                                 isExpanded={graphStateRef.current.expandedNodes.has(contextMenu.nodeId)}
-                                onExpand={() => { expandNode(contextMenu.nodeId, maxDepthRef.current); renderVisibleGraph() }}
+                                onExpand={() => { expandNode(contextMenu.nodeId, 1); renderVisibleGraph() }}
                                 onCollapse={() => collapseNode(contextMenu.nodeId)}
-                                onFocus={() => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showNode(contextMenu.nodeId, true) }}
+                                onFocus={() => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); graphStateRef.current.overflowNodes.clear(); showNode(contextMenu.nodeId, true) }}
                                 onViewCFG={() => { const n = graphStateRef.current.nodeMap.get(contextMenu.nodeId); if (n?.raw?.id) handleViewCFG(n.raw.id as string) }}
                                 onHide={() => { graphStateRef.current.visibleNodes.delete(contextMenu.nodeId); graphStateRef.current.expandedNodes.delete(contextMenu.nodeId); renderVisibleGraph(); hideNodeDetail() }}
                                 onClose={() => setContextMenu(null)}
@@ -377,9 +463,9 @@ export default function GraphPage() {
                             detail={detail} activeInsight={activeInsight} drilldownData={drilldownData} drilldownLoading={drilldownLoading}
                             heatMode={heatMode} heatMap={heatMap} cfgLoading={cfgLoading} graphExpandedNodes={graphStateRef.current.expandedNodes}
                             onClose={hideNodeDetail}
-                            onExpandNode={() => { if (detail) { expandNode(detail.node.id, maxDepthRef.current); renderVisibleGraph() } }}
+                            onExpandNode={() => { if (detail) { expandNode(detail.node.id, 1); renderVisibleGraph() } }}
                             onCollapseNode={() => { if (detail) collapseNode(detail.node.id) }}
-                            onFocusNode={() => { if (detail) { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showNode(detail.node.id, true) } }}
+                            onFocusNode={() => { if (detail) { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); graphStateRef.current.overflowNodes.clear(); showNode(detail.node.id, true) } }}
                             onViewCFG={() => { if (detail?.node.raw?.id) handleViewCFG(detail.node.raw.id as string) }}
                             onHideNode={() => { if (detail) { graphStateRef.current.visibleNodes.delete(detail.node.id); graphStateRef.current.expandedNodes.delete(detail.node.id); renderVisibleGraph(); hideNodeDetail() } }}
                             onShowNode={showNode} onShowNodeDetail={showNodeDetail} onHighlightNode={highlightNode} getNodeLabel={getNodeLabel}
@@ -394,7 +480,7 @@ export default function GraphPage() {
                             onFocusNode={(id) => graphRef.current?.focusElement(id, { animation: true })}
                             onOpenInsight={(req) => { setInsightsPanelOpen(false); openInsight(req) }}
                             onSetPackage={setSelectedPackage}
-                            onShowAndFocusNode={(id) => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); showNode(id, true) }}
+                            onShowAndFocusNode={(id) => { graphStateRef.current.visibleNodes.clear(); graphStateRef.current.expandedNodes.clear(); graphStateRef.current.overflowNodes.clear(); showNode(id, true) }}
                             onClose={() => setInsightsPanelOpen(false)}
                             t={t} locale={locale}
                         />
