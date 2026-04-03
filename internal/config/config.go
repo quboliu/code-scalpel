@@ -72,6 +72,34 @@ type GenerationConfig struct {
 	DeepSeekMaxTokens   int           `env:"DEEPSEEK_MAX_TOKENS" envDefault:"4000"`
 	DeepSeekTemperature float64       `env:"DEEPSEEK_TEMPERATURE" envDefault:"0.2"`
 
+	// Multi-provider credentials (environment variables)
+	OpenAIAPIKey      string `env:"PROVIDER_OPENAI_API_KEY" envDefault:""`
+	OpenAIModel       string `env:"PROVIDER_OPENAI_MODEL" envDefault:"gpt-4o"`
+	OpenAIBaseURL     string `env:"PROVIDER_OPENAI_BASE_URL" envDefault:"https://api.openai.com"`
+
+	ClaudeAPIKey      string `env:"PROVIDER_CLAUDE_API_KEY" envDefault:""`
+	ClaudeModel       string `env:"PROVIDER_CLAUDE_MODEL" envDefault:"claude-sonnet-4-20250514"`
+	ClaudeBaseURL     string `env:"PROVIDER_CLAUDE_BASE_URL" envDefault:"https://api.anthropic.com"`
+
+	QwenAPIKey        string `env:"PROVIDER_QWEN_API_KEY" envDefault:""`
+	QwenModel         string `env:"PROVIDER_QWEN_MODEL" envDefault:"qwen-max"`
+	QwenBaseURL       string `env:"PROVIDER_QWEN_BASE_URL" envDefault:"https://dashscope.aliyuncs.com/compatible-mode"`
+
+	MiniMaxAPIKey     string `env:"PROVIDER_MINIMAX_API_KEY" envDefault:""`
+	MiniMaxModel      string `env:"PROVIDER_MINIMAX_MODEL" envDefault:"MiniMax-Text-01"`
+	MiniMaxBaseURL    string `env:"PROVIDER_MINIMAX_BASE_URL" envDefault:"https://api.minimax.chat"`
+
+	GLMAPIKey         string `env:"PROVIDER_GLM_API_KEY" envDefault:""`
+	GLMModel          string `env:"PROVIDER_GLM_MODEL" envDefault:"glm-4"`
+	GLMBaseURL        string `env:"PROVIDER_GLM_BASE_URL" envDefault:"https://open.bigmodel.cn/api/paas"`
+
+	// Custom/self-hosted provider (OpenAI-compatible)
+	CustomLLMName     string `env:"CUSTOM_LLM_NAME" envDefault:""`
+	CustomLLMAPIKey   string `env:"CUSTOM_LLM_API_KEY" envDefault:""`
+	CustomLLMModel    string `env:"CUSTOM_LLM_MODEL" envDefault:""`
+	CustomLLMBaseURL  string `env:"CUSTOM_LLM_BASE_URL" envDefault:""`
+	CustomLLMCtxSize  int    `env:"CUSTOM_LLM_CONTEXT_WINDOW" envDefault:"32000"`
+
 	// Per-component provider/model overrides (empty = use default)
 	LoopProvider        string `env:"AGENT_LOOP_PROVIDER" envDefault:""`
 	LoopModel           string `env:"AGENT_LOOP_MODEL" envDefault:""`

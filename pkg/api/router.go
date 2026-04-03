@@ -535,22 +535,122 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		// Build provider registry — register all available LLM providers
 		providerRegistry := agent.NewProviderRegistry()
 
-		var llmProvider generationruntime.CompletionProvider
-		llmModel := r.cfg.Generation.DefaultModel
-		if llmModel == "" {
-			llmModel = "deepseek-chat"
-		}
+		var firstLLMProvider generationruntime.CompletionProvider // for generation tools (backward compat)
+
+		// Register DeepSeek (backward-compatible with DEEPSEEK_* env vars)
 		if r.cfg.Generation.HasDeepSeekCredentials() {
-			llmProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
+			dsClient := generationruntime.NewDeepSeekClient(r.cfg.Generation)
+			if dsClient != nil && dsClient.Available() {
+				firstLLMProvider = dsClient
+				llmModel := r.cfg.Generation.DefaultModel
+				if llmModel == "" {
+					llmModel = "deepseek-chat"
+				}
+				_ = providerRegistry.Register(agent.ProviderEntry{
+					Name: "deepseek", Provider: agentLLMAdapter{dsClient},
+					Model: llmModel, ContextWindowSize: 128_000,
+				})
+			}
 		}
-		if llmProvider != nil && llmProvider.Available() {
-			_ = providerRegistry.Register(agent.ProviderEntry{
-				Name:              "deepseek",
-				Provider:          agentLLMAdapter{llmProvider},
-				Model:             llmModel,
-				Priority:          0,
-				ContextWindowSize: 128_000, // DeepSeek context window
+
+		// Register OpenAI
+		if key := r.cfg.Generation.OpenAIAPIKey; key != "" {
+			c := generationruntime.NewOpenAIClient(generationruntime.OpenAIClientConfig{
+				APIKey: key, Model: r.cfg.Generation.OpenAIModel,
+				BaseURL: r.cfg.Generation.OpenAIBaseURL,
+				MaxTokens: 4096, Temperature: 0.2, ContextWindowSize: 128_000,
 			})
+			if c.Available() {
+				if firstLLMProvider == nil { firstLLMProvider = c }
+				_ = providerRegistry.Register(agent.ProviderEntry{
+					Name: "openai", Provider: agentLLMAdapter{c},
+					Model: r.cfg.Generation.OpenAIModel, ContextWindowSize: 128_000,
+				})
+			}
+		}
+
+		// Register Claude (Anthropic)
+		if key := r.cfg.Generation.ClaudeAPIKey; key != "" {
+			c := generationruntime.NewAnthropicClient(generationruntime.AnthropicClientConfig{
+				APIKey: key, Model: r.cfg.Generation.ClaudeModel,
+				BaseURL: r.cfg.Generation.ClaudeBaseURL,
+				MaxTokens: 4096, Temperature: 0.2, ContextWindowSize: 200_000,
+			})
+			if c.Available() {
+				if firstLLMProvider == nil { firstLLMProvider = c }
+				_ = providerRegistry.Register(agent.ProviderEntry{
+					Name: "claude", Provider: agentLLMAdapter{c},
+					Model: r.cfg.Generation.ClaudeModel, ContextWindowSize: 200_000,
+				})
+			}
+		}
+
+		// Register Qwen (DashScope)
+		if key := r.cfg.Generation.QwenAPIKey; key != "" {
+			c := generationruntime.NewQwenClient(generationruntime.OpenAIClientConfig{
+				APIKey: key, Model: r.cfg.Generation.QwenModel,
+				BaseURL: r.cfg.Generation.QwenBaseURL,
+				MaxTokens: 4096, Temperature: 0.2, ContextWindowSize: 128_000,
+			})
+			if c.Available() {
+				if firstLLMProvider == nil { firstLLMProvider = c }
+				_ = providerRegistry.Register(agent.ProviderEntry{
+					Name: "qwen", Provider: agentLLMAdapter{c},
+					Model: r.cfg.Generation.QwenModel, ContextWindowSize: 128_000,
+				})
+			}
+		}
+
+		// Register MiniMax
+		if key := r.cfg.Generation.MiniMaxAPIKey; key != "" {
+			c := generationruntime.NewMiniMaxClient(generationruntime.OpenAIClientConfig{
+				APIKey: key, Model: r.cfg.Generation.MiniMaxModel,
+				BaseURL: r.cfg.Generation.MiniMaxBaseURL,
+				MaxTokens: 4096, Temperature: 0.2, ContextWindowSize: 128_000,
+			})
+			if c.Available() {
+				if firstLLMProvider == nil { firstLLMProvider = c }
+				_ = providerRegistry.Register(agent.ProviderEntry{
+					Name: "minimax", Provider: agentLLMAdapter{c},
+					Model: r.cfg.Generation.MiniMaxModel, ContextWindowSize: 128_000,
+				})
+			}
+		}
+
+		// Register GLM (ZhipuAI)
+		if key := r.cfg.Generation.GLMAPIKey; key != "" {
+			c := generationruntime.NewGLMClient(generationruntime.OpenAIClientConfig{
+				APIKey: key, Model: r.cfg.Generation.GLMModel,
+				BaseURL: r.cfg.Generation.GLMBaseURL,
+				MaxTokens: 4096, Temperature: 0.2, ContextWindowSize: 128_000,
+			})
+			if c.Available() {
+				if firstLLMProvider == nil { firstLLMProvider = c }
+				_ = providerRegistry.Register(agent.ProviderEntry{
+					Name: "glm", Provider: agentLLMAdapter{c},
+					Model: r.cfg.Generation.GLMModel, ContextWindowSize: 128_000,
+				})
+			}
+		}
+
+		// Register custom/self-hosted provider
+		if url := r.cfg.Generation.CustomLLMBaseURL; url != "" {
+			name := r.cfg.Generation.CustomLLMName
+			if name == "" { name = "custom" }
+			c := generationruntime.NewOpenAICompatibleClient(generationruntime.OpenAIClientConfig{
+				Name: name, APIKey: r.cfg.Generation.CustomLLMAPIKey,
+				Model: r.cfg.Generation.CustomLLMModel, BaseURL: url,
+				MaxTokens: 4096, Temperature: 0.2,
+				ContextWindowSize: r.cfg.Generation.CustomLLMCtxSize,
+			})
+			if c.Available() {
+				if firstLLMProvider == nil { firstLLMProvider = c }
+				_ = providerRegistry.Register(agent.ProviderEntry{
+					Name: name, Provider: agentLLMAdapter{c},
+					Model: r.cfg.Generation.CustomLLMModel,
+					ContextWindowSize: r.cfg.Generation.CustomLLMCtxSize,
+				})
+			}
 		}
 
 		// Apply per-component bindings from config
@@ -559,6 +659,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				_ = providerRegistry.SetBinding(comp, p)
 			}
 		}
+
+		llmProvider := firstLLMProvider // for generation tools backward compat
 
 		if providerRegistry.Len() > 0 {
 			sessionStore := agent.NewSessionStore(r.db)
@@ -596,8 +698,12 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				qaRetriever = rag.NewHybridRetriever(r.neo4jClient, embProvider)
 				qaAssembler = rag.NewContextAssembler(filesService, r.neo4jClient, 12000)
 			}
+			qaModel := r.cfg.Generation.DefaultModel
+			if qaModel == "" {
+				qaModel = "deepseek-chat"
+			}
 			agentQAPipeline := rag.NewAgentQAPipeline(
-				llmProvider, llmModel, neo4jExecutor,
+				llmProvider, qaModel, neo4jExecutor,
 				qaRetriever, qaAssembler,
 			)
 			graphService.SetAgentQAPipeline(agentQAPipeline)
