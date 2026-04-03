@@ -27,6 +27,8 @@ interface FileBrowserState {
     closeTab: (id: string) => void
     closeOtherTabs: (id: string) => void
     closeAllTabs: () => void
+    closeTabsToRight: (id: string) => void
+    reorderTabs: (fromId: string, toId: string) => void
     setActiveTab: (id: string) => void
     pinTab: (id: string) => void
     setSidebarVisible: (v: boolean) => void
@@ -128,6 +130,31 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
 
     closeAllTabs: () => {
         set({ tabs: [], activeTabId: null, previewTabId: null })
+    },
+
+    closeTabsToRight: (id) => {
+        const state = get()
+        const idx = state.tabs.findIndex(t => t.id === id)
+        if (idx === -1) return
+        const kept = state.tabs.slice(0, idx + 1)
+        const removedIds = new Set(state.tabs.slice(idx + 1).map(t => t.id))
+        set({
+            tabs: kept,
+            activeTabId: removedIds.has(state.activeTabId || '') ? id : state.activeTabId,
+            previewTabId: removedIds.has(state.previewTabId || '') ? null : state.previewTabId,
+        })
+    },
+
+    reorderTabs: (fromId, toId) => {
+        const state = get()
+        if (fromId === toId) return
+        const fromIdx = state.tabs.findIndex(t => t.id === fromId)
+        const toIdx = state.tabs.findIndex(t => t.id === toId)
+        if (fromIdx === -1 || toIdx === -1) return
+        const newTabs = [...state.tabs]
+        const [moved] = newTabs.splice(fromIdx, 1)
+        newTabs.splice(toIdx, 0, moved)
+        set({ tabs: newTabs })
     },
 
     setActiveTab: (id) => set({ activeTabId: id }),

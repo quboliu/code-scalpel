@@ -4,7 +4,7 @@ export type { FileNode, FileGraphResponse, FGNode, FGEdge }
 
 export type CodeTheme = 'dark' | 'light'
 export type ViewMode = 'code' | 'analysis'
-export type SidebarView = 'explorer' | 'search'
+export type SidebarView = 'explorer' | 'search' | 'outline'
 
 export interface Tab {
     id: string

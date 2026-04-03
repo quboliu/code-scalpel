@@ -18,6 +18,7 @@ import {
     BreadcrumbNav,
     CommandPalette,
     AnalysisView,
+    SymbolOutline,
     useFileBrowserStore,
     collectAllFilePaths,
     collectAncestorPaths,
@@ -41,7 +42,8 @@ export default function FileBrowserPage() {
         tabs, activeTabId, sidebarVisible, sidebarView, codeTheme, viewMode, minimapEnabled,
         commandPaletteOpen, quickOpenOpen,
         cursorLine, cursorColumn,
-        openTab, closeTab, setActiveTab, pinTab,
+        openTab, closeTab, closeOtherTabs, closeTabsToRight, closeAllTabs, reorderTabs,
+        setActiveTab, pinTab,
         setSidebarView, toggleSidebar, toggleCodeTheme, setViewMode,
         setCommandPaletteOpen, setQuickOpenOpen,
         setCursorPosition,
@@ -80,6 +82,13 @@ export default function FileBrowserPage() {
         queryKey: ['file-content', projectId, selectedPath],
         queryFn: () => api.files.content(projectId, selectedPath || ''),
         enabled: !!selectedPath && (knownFilePaths.size === 0 || knownFilePaths.has(selectedPath)),
+        staleTime: 5 * 60 * 1000,
+    })
+
+    const { data: declarationsData } = useQuery({
+        queryKey: ['file-declarations', projectId, selectedPath],
+        queryFn: () => api.graph.analysis.fileDeclarations(projectId, selectedPath!),
+        enabled: !!selectedPath,
         staleTime: 5 * 60 * 1000,
     })
 
@@ -222,6 +231,30 @@ export default function FileBrowserPage() {
         setCursorPosition(line, col)
     }, [setCursorPosition])
 
+    // Go to line (from Symbol Outline)
+    const handleGoToLine = useCallback((line: number) => {
+        const params = new URLSearchParams(searchParams.toString())
+        if (selectedPath) params.set('path', selectedPath)
+        params.set('line', String(line))
+        router.replace(`/codesets/${projectId}/files?${params.toString()}`)
+    }, [projectId, router, searchParams, selectedPath])
+
+    // Go to definition: open target file at specific line
+    const handleGoToDefinition = useCallback((file: string, line: number) => {
+        // Resolve file path — may be absolute, try to match against known paths
+        let targetPath = file
+        if (!knownFilePaths.has(targetPath)) {
+            const resolved = resolveRelativePath(targetPath, knownFilePaths)
+            if (resolved) targetPath = resolved
+        }
+        const name = targetPath.split('/').pop() || targetPath
+        openTab(targetPath, name, false)
+        const params = new URLSearchParams(searchParams.toString())
+        params.set('path', targetPath)
+        params.set('line', String(line))
+        router.replace(`/codesets/${projectId}/files?${params.toString()}`)
+    }, [projectId, router, searchParams, knownFilePaths, openTab])
+
     // Quick open: select file and close
     const handleQuickOpenSelect = useCallback((path: string) => {
         const name = path.split('/').pop() || path
@@ -336,7 +369,7 @@ export default function FileBrowserPage() {
             labelEn: 'Close All Tabs',
             labelZh: '关闭所有标签',
             category: 'Tab',
-            action: store.closeAllTabs,
+            action: closeAllTabs,
         },
         {
             id: 'quick-open',
@@ -433,6 +466,13 @@ export default function FileBrowserPage() {
                                     onDoubleClickFile={handleFileDoubleClick}
                                 />
                             )
+                        ) : sidebarView === 'outline' ? (
+                            <SymbolOutline
+                                projectId={projectId}
+                                filePath={selectedPath}
+                                locale={locale}
+                                onGoToLine={handleGoToLine}
+                            />
                         ) : (
                             /* Search panel placeholder */
                             <div className="flex h-full flex-col bg-[#252526] px-3 pt-3">
@@ -460,9 +500,14 @@ export default function FileBrowserPage() {
                     <TabBar
                         tabs={tabs}
                         activeTabId={activeTabId}
+                        locale={locale}
                         onActivate={handleTabActivate}
                         onClose={handleTabClose}
                         onDoubleClick={handleTabDoubleClick}
+                        onCloseOthers={closeOtherTabs}
+                        onCloseToRight={closeTabsToRight}
+                        onCloseAll={closeAllTabs}
+                        onReorder={reorderTabs}
                     />
 
                     {/* Breadcrumb */}
@@ -514,7 +559,9 @@ export default function FileBrowserPage() {
                                     minimapEnabled={minimapEnabled}
                                     truncated={contentData.truncated}
                                     locale={locale}
+                                    declarations={declarationsData || undefined}
                                     onCursorChange={handleCursorChange}
+                                    onGoToDefinition={handleGoToDefinition}
                                 />
                             )
                         ) : (

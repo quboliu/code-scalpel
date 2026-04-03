@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { Files, Search, GitBranch, Settings } from 'lucide-react'
+import { Files, Search, List } from 'lucide-react'
 import type { SidebarView } from './types'
 
 interface ActivityBarProps {
@@ -12,6 +12,7 @@ interface ActivityBarProps {
 const items: { view: SidebarView; icon: React.ElementType; labelEn: string; labelZh: string }[] = [
     { view: 'explorer', icon: Files, labelEn: 'Explorer', labelZh: '资源管理器' },
     { view: 'search', icon: Search, labelEn: 'Search', labelZh: '搜索' },
+    { view: 'outline', icon: List, labelEn: 'Outline', labelZh: '大纲' },
 ]
 
 export const ActivityBar = React.memo(function ActivityBar({

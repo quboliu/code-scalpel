@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import type { CodeTheme } from './types'
+import type { AnalysisEntity } from '@/lib/api'
 import { extToLanguage, filenameToLanguage } from './constants'
 
 const Editor = dynamic(() => import('@monaco-editor/react').then(mod => mod.default), {
@@ -23,7 +24,9 @@ interface MonacoViewerProps {
     minimapEnabled: boolean
     truncated?: boolean
     locale: string
+    declarations?: AnalysisEntity[]
     onCursorChange?: (line: number, col: number) => void
+    onGoToDefinition?: (file: string, line: number) => void
 }
 
 export const MonacoViewer = React.memo(function MonacoViewer({
@@ -35,13 +38,20 @@ export const MonacoViewer = React.memo(function MonacoViewer({
     minimapEnabled,
     truncated,
     locale,
+    declarations,
     onCursorChange,
+    onGoToDefinition,
 }: MonacoViewerProps) {
     const editorRef = useRef<any>(null)
+    const declarationsRef = useRef<AnalysisEntity[] | undefined>(declarations)
+    declarationsRef.current = declarations
+
+    const onGoToDefinitionRef = useRef(onGoToDefinition)
+    onGoToDefinitionRef.current = onGoToDefinition
 
     const language = filenameToLanguage(fileName) || extToLanguage(extension)
 
-    const handleMount = useCallback((editor: any) => {
+    const handleMount = useCallback((editor: any, monaco: any) => {
         editorRef.current = editor
 
         // Scroll to target line if specified
@@ -61,7 +71,41 @@ export const MonacoViewer = React.memo(function MonacoViewer({
         editor.onDidChangeCursorPosition((e: any) => {
             onCursorChange?.(e.position.lineNumber, e.position.column)
         })
-    }, [targetLine, onCursorChange])
+
+        // Register "Go to Definition" context menu action
+        editor.addAction({
+            id: 'code-scalpel-go-to-definition',
+            label: locale === 'zh' ? '转到定义' : 'Go to Definition',
+            keybindings: [monaco.KeyCode.F12],
+            contextMenuGroupId: 'navigation',
+            contextMenuOrder: 1,
+            run: (ed: any) => {
+                const pos = ed.getPosition()
+                if (!pos || !declarationsRef.current) return
+
+                // Find the word at cursor
+                const model = ed.getModel()
+                if (!model) return
+                const wordAtPos = model.getWordAtPosition(pos)
+                if (!wordAtPos) return
+
+                const word = wordAtPos.word
+                const cursorLine = pos.lineNumber
+
+                // Match against declarations: prefer exact line match, then name match
+                const decls = declarationsRef.current
+                let match = decls.find(d =>
+                    d.name === word && d.start_line && d.start_line <= cursorLine && (d.end_line ? d.end_line >= cursorLine : true)
+                )
+                if (!match) {
+                    match = decls.find(d => d.name === word)
+                }
+                if (match && match.file && match.start_line && onGoToDefinitionRef.current) {
+                    onGoToDefinitionRef.current(match.file, match.start_line)
+                }
+            },
+        })
+    }, [targetLine, onCursorChange, locale])
 
     // Update decorations when targetLine changes
     useEffect(() => {
@@ -127,6 +171,9 @@ export const MonacoViewer = React.memo(function MonacoViewer({
                         links: true,
                         renderWhitespace: 'selection',
                         domReadOnly: true,
+                        gotoLocation: {
+                            multiple: 'goto',
+                        },
                     }}
                 />
             </div>
