@@ -57,6 +57,7 @@ type ContextWindowManager struct {
 	mu                  sync.Mutex
 	cfg                 ContextWindowConfig
 	tracker             *TokenTracker
+	registry            *ProviderRegistry // optional: for per-provider window sizes
 	consecutiveFailures int
 	strategies          []CompactStrategy
 }
@@ -70,9 +71,26 @@ func NewContextWindowManager(cfg ContextWindowConfig, tracker *TokenTracker, str
 	}
 }
 
+// SetProviderRegistry sets the provider registry for dynamic window size lookup.
+func (m *ContextWindowManager) SetProviderRegistry(registry *ProviderRegistry) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.registry = registry
+}
+
 // EffectiveWindowSize returns the context window minus the output reservation.
+// If a provider registry is set, uses the active provider's window size.
 func (m *ContextWindowManager) EffectiveWindowSize() int {
-	return m.cfg.ContextWindowSize - m.cfg.ReservedOutputTokens
+	windowSize := m.cfg.ContextWindowSize
+	if m.registry != nil {
+		providerName := m.tracker.LastProvider()
+		if providerName != "" {
+			if entry, err := m.registry.Get(providerName); err == nil && entry.ContextWindowSize > 0 {
+				windowSize = entry.ContextWindowSize
+			}
+		}
+	}
+	return windowSize - m.cfg.ReservedOutputTokens
 }
 
 // ShouldCompact evaluates whether compaction is needed.

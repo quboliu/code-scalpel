@@ -905,6 +905,19 @@ export interface ProviderInfo {
     supports_tool_use: boolean;
     supports_streaming: boolean;
     priority: number;
+    context_window_size?: number;
+}
+
+export interface ProviderTokenStats {
+    total_input: number;
+    total_output: number;
+    call_count: number;
+}
+
+export interface TokenStatsResponse {
+    total_input: number;
+    total_output: number;
+    by_provider: Record<string, ProviderTokenStats>;
 }
 
 export interface BindingDetail {
@@ -937,6 +950,7 @@ export interface AgentConfigResponse {
     providers?: ProviderInfo[];
     bindings?: Record<string, BindingDetail>;
     default_provider?: string;
+    token_stats?: TokenStatsResponse;
 }
 
 export interface ProvidersResponse {

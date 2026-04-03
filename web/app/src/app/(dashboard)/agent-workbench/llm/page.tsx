@@ -83,6 +83,7 @@ export default function LLMConfigPage() {
     const providers = data.providers ?? []
     const bindings = data.bindings ?? {}
     const defaultProvider = data.default_provider ?? ''
+    const tokenStats = data.token_stats
 
     return (
         <div className="space-y-4">
@@ -109,6 +110,14 @@ export default function LLMConfigPage() {
                                         )}
                                     </div>
                                     <div className="flex items-center gap-1.5">
+                                        {p.context_window_size ? (
+                                            <Badge variant="outline" className="text-[10px]">{(p.context_window_size / 1000).toFixed(0)}K ctx</Badge>
+                                        ) : null}
+                                        {tokenStats?.by_provider?.[p.name] && (
+                                            <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                                {((tokenStats.by_provider[p.name].total_input + tokenStats.by_provider[p.name].total_output) / 1000).toFixed(1)}K tok
+                                            </Badge>
+                                        )}
                                         {p.supports_tool_use && <Badge variant="secondary" className="text-[10px]">tool_use</Badge>}
                                         {p.supports_streaming && <Badge variant="secondary" className="text-[10px]">streaming</Badge>}
                                     </div>

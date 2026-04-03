@@ -69,6 +69,53 @@ func TestEstimateTokens(t *testing.T) {
 	}
 }
 
+func TestTokenTracker_UpdateWithProvider(t *testing.T) {
+	tr := NewTokenTracker()
+
+	tr.UpdateWithProvider("deepseek", TokenUsage{InputTokens: 1000, OutputTokens: 500})
+	tr.UpdateWithProvider("deepseek", TokenUsage{InputTokens: 2000, OutputTokens: 800})
+	tr.UpdateWithProvider("claude", TokenUsage{InputTokens: 3000, OutputTokens: 1200})
+
+	// Check per-provider stats
+	stats := tr.ByProvider()
+	if stats["deepseek"].TotalInput != 3000 || stats["deepseek"].TotalOutput != 1300 {
+		t.Errorf("deepseek: got (%d, %d), want (3000, 1300)",
+			stats["deepseek"].TotalInput, stats["deepseek"].TotalOutput)
+	}
+	if stats["deepseek"].CallCount != 2 {
+		t.Errorf("deepseek call count: got %d, want 2", stats["deepseek"].CallCount)
+	}
+	if stats["claude"].TotalInput != 3000 || stats["claude"].TotalOutput != 1200 {
+		t.Errorf("claude: got (%d, %d), want (3000, 1200)",
+			stats["claude"].TotalInput, stats["claude"].TotalOutput)
+	}
+
+	// Check global totals still correct
+	input, output := tr.TotalTokens()
+	if input != 6000 || output != 2500 {
+		t.Errorf("totals: got (%d, %d), want (6000, 2500)", input, output)
+	}
+
+	// Check last provider
+	if got := tr.LastProvider(); got != "claude" {
+		t.Errorf("last provider: got %q, want 'claude'", got)
+	}
+}
+
+func TestTokenTracker_ByProviderSnapshot(t *testing.T) {
+	tr := NewTokenTracker()
+	tr.UpdateWithProvider("p1", TokenUsage{InputTokens: 100, OutputTokens: 50})
+
+	snap := tr.ByProvider()
+	snap["p1"].TotalInput = 999 // mutate snapshot
+
+	// Original should be unchanged
+	stats := tr.ByProvider()
+	if stats["p1"].TotalInput != 100 {
+		t.Errorf("snapshot mutation leaked: got %d, want 100", stats["p1"].TotalInput)
+	}
+}
+
 func TestEstimateMessagesTokens(t *testing.T) {
 	messages := []Message{
 		TextMessage(RoleUser, "analyze this code"),

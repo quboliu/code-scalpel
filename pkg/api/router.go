@@ -545,10 +545,11 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		}
 		if llmProvider != nil && llmProvider.Available() {
 			_ = providerRegistry.Register(agent.ProviderEntry{
-				Name:     "deepseek",
-				Provider: agentLLMAdapter{llmProvider},
-				Model:    llmModel,
-				Priority: 0,
+				Name:              "deepseek",
+				Provider:          agentLLMAdapter{llmProvider},
+				Model:             llmModel,
+				Priority:          0,
+				ContextWindowSize: 128_000, // DeepSeek context window
 			})
 		}
 

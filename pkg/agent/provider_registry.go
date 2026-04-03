@@ -22,10 +22,11 @@ var AllComponents = []string{
 
 // ProviderEntry is a registered LLM provider with metadata.
 type ProviderEntry struct {
-	Name     string             `json:"name"`
-	Provider CompletionProvider `json:"-"`
-	Model    string             `json:"model"`
-	Priority int               `json:"priority"`
+	Name              string             `json:"name"`
+	Provider          CompletionProvider `json:"-"`
+	Model             string             `json:"model"`
+	Priority          int                `json:"priority"`
+	ContextWindowSize int                `json:"context_window_size,omitempty"` // 0 = use default
 }
 
 // ProviderRegistry manages multiple LLM providers and per-component bindings.
@@ -172,6 +173,7 @@ type ProviderInfo struct {
 	SupportsToolUse   bool   `json:"supports_tool_use"`
 	SupportsStreaming  bool   `json:"supports_streaming"`
 	Priority          int    `json:"priority"`
+	ContextWindowSize int    `json:"context_window_size,omitempty"`
 }
 
 // Info returns a JSON-friendly summary of all providers.
@@ -181,10 +183,11 @@ func (r *ProviderRegistry) Info() []ProviderInfo {
 	result := make([]ProviderInfo, 0, len(r.entries))
 	for _, e := range r.entries {
 		info := ProviderInfo{
-			Name:      e.Name,
-			Model:     e.Model,
-			Available: e.Provider.Available(),
-			Priority:  e.Priority,
+			Name:              e.Name,
+			Model:             e.Model,
+			Available:         e.Provider.Available(),
+			Priority:          e.Priority,
+			ContextWindowSize: e.ContextWindowSize,
 		}
 		if chatP, ok := e.Provider.(ChatCompletionProvider); ok {
 			info.SupportsToolUse = chatP.SupportsToolUse()

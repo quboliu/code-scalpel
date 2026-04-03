@@ -720,6 +720,7 @@ func (h *Handler) GetConfigHandler(c *gin.Context) {
 		resp["bindings"] = reg.BindingDetails()
 		resp["default_provider"] = reg.Default()
 	}
+	resp["token_stats"] = h.engine.TokenStats()
 	c.JSON(http.StatusOK, resp)
 }
 

@@ -16,26 +16,56 @@ func (u TokenUsage) ContextTokens() int {
 	return u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens + u.OutputTokens
 }
 
-// TokenTracker tracks real token usage across a session.
+// ProviderTokenStats holds per-provider cumulative token statistics.
+type ProviderTokenStats struct {
+	TotalInput  int `json:"total_input"`
+	TotalOutput int `json:"total_output"`
+	CallCount   int `json:"call_count"`
+}
+
+// TokenTracker tracks real token usage across a session, with per-provider breakdown.
 type TokenTracker struct {
-	mu          sync.Mutex
-	lastUsage   *TokenUsage
-	totalInput  int
-	totalOutput int
+	mu           sync.Mutex
+	lastUsage    *TokenUsage
+	lastProvider string
+	totalInput   int
+	totalOutput  int
+	byProvider   map[string]*ProviderTokenStats
 }
 
 // NewTokenTracker creates an empty tracker.
 func NewTokenTracker() *TokenTracker {
-	return &TokenTracker{}
+	return &TokenTracker{
+		byProvider: make(map[string]*ProviderTokenStats),
+	}
 }
 
-// Update records a new API response's token usage.
+// Update records a new API response's token usage (provider-unaware, backward compat).
 func (t *TokenTracker) Update(usage TokenUsage) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.lastUsage = &usage
 	t.totalInput += usage.InputTokens
 	t.totalOutput += usage.OutputTokens
+}
+
+// UpdateWithProvider records token usage tagged with the provider name.
+func (t *TokenTracker) UpdateWithProvider(provider string, usage TokenUsage) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.lastUsage = &usage
+	t.lastProvider = provider
+	t.totalInput += usage.InputTokens
+	t.totalOutput += usage.OutputTokens
+
+	stats, ok := t.byProvider[provider]
+	if !ok {
+		stats = &ProviderTokenStats{}
+		t.byProvider[provider] = stats
+	}
+	stats.TotalInput += usage.InputTokens
+	stats.TotalOutput += usage.OutputTokens
+	stats.CallCount++
 }
 
 // UpdateFromCounts records usage from simple prompt/completion counts
@@ -61,11 +91,30 @@ func (t *TokenTracker) LastContextTokens() int {
 	return t.lastUsage.ContextTokens()
 }
 
+// LastProvider returns the provider name from the most recent API call.
+func (t *TokenTracker) LastProvider() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.lastProvider
+}
+
 // TotalTokens returns cumulative (input, output) tokens.
 func (t *TokenTracker) TotalTokens() (int, int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.totalInput, t.totalOutput
+}
+
+// ByProvider returns a snapshot of per-provider token statistics.
+func (t *TokenTracker) ByProvider() map[string]*ProviderTokenStats {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	result := make(map[string]*ProviderTokenStats, len(t.byProvider))
+	for k, v := range t.byProvider {
+		cp := *v
+		result[k] = &cp
+	}
+	return result
 }
 
 // EstimateTokens provides a rough token estimate from text.

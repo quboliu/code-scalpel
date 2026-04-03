@@ -131,6 +131,7 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 	loop.safetyClassifier = safetyClassifier
 	loop.permissionStore = permissionStore
 	loop.providerRegistry = registry
+	loop.contextWindowMgr.SetProviderRegistry(registry)
 
 	// Initialize memory store
 	var memStore MemoryStore
@@ -169,6 +170,24 @@ func (e *Engine) ProviderRegistry() *ProviderRegistry {
 }
 
 // Loop returns the AgentLoop for direct access if needed.
+// TokenStats returns the current session's token usage breakdown.
+func (e *Engine) TokenStats() map[string]any {
+	tracker := e.loop.tokenTracker
+	totalIn, totalOut := tracker.TotalTokens()
+	byProvider := tracker.ByProvider()
+
+	providerStats := make(map[string]any, len(byProvider))
+	for name, stats := range byProvider {
+		providerStats[name] = stats
+	}
+
+	return map[string]any{
+		"total_input":  totalIn,
+		"total_output": totalOut,
+		"by_provider":  providerStats,
+	}
+}
+
 func (e *Engine) Loop() *AgentLoop {
 	return e.loop
 }

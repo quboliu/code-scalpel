@@ -285,7 +285,9 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 
 		// Build final result from assembler
 		result := assembler.Result()
-		l.tokenTracker.UpdateFromCounts(result.PromptTokens, result.CompletionTokens)
+		l.tokenTracker.UpdateWithProvider(l.llm.Name(), TokenUsage{
+			InputTokens: result.PromptTokens, OutputTokens: result.CompletionTokens,
+		})
 		metrics.AgentLLMCallsTotal.WithLabelValues("native_stream", "success").Inc()
 
 		// Append assistant message
@@ -483,7 +485,9 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		metrics.AgentLLMCallDuration.WithLabelValues("native_loop").Observe(llmDuration.Seconds())
 
 		// --- Update token tracking ---
-		l.tokenTracker.UpdateFromCounts(result.PromptTokens, result.CompletionTokens)
+		l.tokenTracker.UpdateWithProvider(l.llm.Name(), TokenUsage{
+			InputTokens: result.PromptTokens, OutputTokens: result.CompletionTokens,
+		})
 
 		// Append assistant message
 		assistantMsg := Message{Role: RoleAssistant, Content: result.Content}
