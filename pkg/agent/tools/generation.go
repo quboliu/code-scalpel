@@ -124,7 +124,26 @@ func (t *RetrieveEvidenceTool) Execute(ctx context.Context, args map[string]any)
 
 // --- GenerateWithTemplateTool ---
 
-type GenerateWithTemplateTool struct{ Deps *GenerationDeps }
+type GenerateWithTemplateTool struct {
+	Deps        *GenerationDeps
+	overrideLLM generation.CompletionProvider // set by Per-Tool LLM routing
+}
+
+// SetLLMProvider implements agent.LLMAwareTool.
+// Accepts agent.CompletionProvider and unwraps to generation.CompletionProvider if possible.
+func (t *GenerateWithTemplateTool) SetLLMProvider(provider agent.CompletionProvider, model string) {
+	// Try ProviderUnwrapper first (agentLLMAdapter wraps generation.CompletionProvider)
+	if unwrapper, ok := provider.(agent.ProviderUnwrapper); ok {
+		if genProvider, ok := unwrapper.Unwrap().(generation.CompletionProvider); ok {
+			t.overrideLLM = genProvider
+			return
+		}
+	}
+	// If the provider itself satisfies generation.CompletionProvider, use directly
+	if genProvider, ok := any(provider).(generation.CompletionProvider); ok {
+		t.overrideLLM = genProvider
+	}
+}
 
 func (t *GenerateWithTemplateTool) Name() string        { return "generate_with_template" }
 func (t *GenerateWithTemplateTool) Description() string  { return "Generate a document or diagram artifact using a template and gathered evidence/insights via LLM or deterministic rendering." }
@@ -198,7 +217,12 @@ func (t *GenerateWithTemplateTool) Execute(ctx context.Context, args map[string]
 		systemPrompt, userPrompt, promptMeta, promptErr := generation.ExportedBuildDeepSeekPrompts(execData, requestConfig, insights, insightVersion, evidence)
 		if promptErr != nil { return nil, promptErr }
 
-		completion, completeErr := t.Deps.LLM.Complete(ctx, generation.CompletionRequest{
+		llm := t.Deps.LLM
+		if t.overrideLLM != nil {
+			llm = t.overrideLLM
+			t.overrideLLM = nil // consume: one-shot per dispatchTool call
+		}
+		completion, completeErr := llm.Complete(ctx, generation.CompletionRequest{
 			Model: selection.Model, SystemPrompt: systemPrompt, UserPrompt: userPrompt,
 		})
 		if completeErr != nil { return nil, completeErr }

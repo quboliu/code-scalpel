@@ -176,3 +176,89 @@ func TestProviderRegistry_NilProvider(t *testing.T) {
 		t.Fatal("expected error for nil provider")
 	}
 }
+
+// --- Per-Tool LLM Routing Tests ---
+
+func TestProviderRegistry_ForTool(t *testing.T) {
+	reg := NewProviderRegistry()
+	_ = reg.Register(ProviderEntry{
+		Name: "default-p", Provider: &stubProvider{name: "default-p"}, Model: "m1",
+	})
+	_ = reg.Register(ProviderEntry{
+		Name: "gen-p", Provider: &stubProvider{name: "gen-p"}, Model: "m2",
+	})
+
+	// No route → returns default
+	entry, err := reg.ForTool("generate_with_template")
+	if err != nil {
+		t.Fatalf("ForTool failed: %v", err)
+	}
+	if entry.Name != "default-p" {
+		t.Errorf("expected default-p, got %q", entry.Name)
+	}
+
+	// Set route
+	err = reg.SetToolRoute("generate_with_template", "gen-p")
+	if err != nil {
+		t.Fatalf("SetToolRoute failed: %v", err)
+	}
+	entry, err = reg.ForTool("generate_with_template")
+	if err != nil {
+		t.Fatalf("ForTool after route failed: %v", err)
+	}
+	if entry.Name != "gen-p" {
+		t.Errorf("expected gen-p, got %q", entry.Name)
+	}
+
+	// Other tools still use default
+	entry, err = reg.ForTool("search_entities")
+	if err != nil {
+		t.Fatalf("ForTool(search_entities) failed: %v", err)
+	}
+	if entry.Name != "default-p" {
+		t.Errorf("expected default-p, got %q", entry.Name)
+	}
+}
+
+func TestProviderRegistry_SetToolRouteNotRegistered(t *testing.T) {
+	reg := NewProviderRegistry()
+	err := reg.SetToolRoute("some_tool", "nonexistent")
+	if err == nil {
+		t.Fatal("expected error when routing to unregistered provider")
+	}
+}
+
+func TestProviderRegistry_RemoveToolRoute(t *testing.T) {
+	reg := NewProviderRegistry()
+	_ = reg.Register(ProviderEntry{
+		Name: "p1", Provider: &stubProvider{name: "p1"}, Model: "m1",
+	})
+	_ = reg.Register(ProviderEntry{
+		Name: "p2", Provider: &stubProvider{name: "p2"}, Model: "m2",
+	})
+	_ = reg.SetToolRoute("my_tool", "p2")
+
+	reg.RemoveToolRoute("my_tool")
+
+	entry, _ := reg.ForTool("my_tool")
+	if entry.Name != "p1" {
+		t.Errorf("after removal expected default p1, got %q", entry.Name)
+	}
+}
+
+func TestProviderRegistry_ToolRoutes(t *testing.T) {
+	reg := NewProviderRegistry()
+	_ = reg.Register(ProviderEntry{
+		Name: "p1", Provider: &stubProvider{name: "p1"}, Model: "m1",
+	})
+	_ = reg.SetToolRoute("tool_a", "p1")
+	_ = reg.SetToolRoute("tool_b", "p1")
+
+	routes := reg.ToolRoutes()
+	if len(routes) != 2 {
+		t.Errorf("expected 2 routes, got %d", len(routes))
+	}
+	if routes["tool_a"] != "p1" {
+		t.Errorf("expected tool_a → p1, got %q", routes["tool_a"])
+	}
+}

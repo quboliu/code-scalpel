@@ -1,7 +1,7 @@
 'use client'
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Settings, Cpu, ToggleLeft, Loader2, Info, Layers, Link2 } from 'lucide-react'
+import { Settings, Cpu, ToggleLeft, Loader2, Info, Layers, Link2, Route } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
@@ -44,6 +44,21 @@ export default function LLMConfigPage() {
             toast.success('Provider bindings updated')
         },
         onError: () => toast.error('Binding update failed'),
+    })
+
+    const { data: toolRoutesData } = useQuery({
+        queryKey: ['tool-routes'],
+        queryFn: () => api.agent.getToolRoutes(),
+    })
+
+    const toolRouteMutation = useMutation({
+        mutationFn: (routes: Record<string, string>) =>
+            api.agent.updateToolRoutes(routes),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['tool-routes'] })
+            toast.success('Tool route updated')
+        },
+        onError: () => toast.error('Tool route update failed'),
     })
 
     const toggleFlag = (key: string, current: unknown) => {
@@ -129,6 +144,42 @@ export default function LLMConfigPage() {
                                     isPending={bindingMutation.isPending}
                                 />
                             ))}
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* Per-Tool LLM Routes */}
+            {providers.length > 0 && toolRoutesData && toolRoutesData.routable_tools.length > 0 && (
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-base flex items-center gap-2">
+                            <Route className="h-4 w-4 text-orange-500" />
+                            Tool Routes
+                            <Badge variant="secondary" className="text-xs ml-auto">
+                                {toolRoutesData.routable_tools.length} routable
+                            </Badge>
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="space-y-2">
+                            {toolRoutesData.routable_tools.map((toolName) => {
+                                const route = toolRoutesData.routes[toolName]
+                                return (
+                                    <ComponentBindingRow
+                                        key={toolName}
+                                        component={toolName}
+                                        label={toolName}
+                                        currentProvider={route?.provider ?? defaultProvider}
+                                        currentModel={route?.model ?? providers[0]?.model ?? ''}
+                                        providers={providers}
+                                        onUpdate={(providerName) => {
+                                            toolRouteMutation.mutate({ [toolName]: providerName })
+                                        }}
+                                        isPending={toolRouteMutation.isPending}
+                                    />
+                                )
+                            })}
                         </div>
                     </CardContent>
                 </Card>

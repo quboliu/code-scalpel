@@ -130,6 +130,7 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 	loop.hookMgr = hookMgr
 	loop.safetyClassifier = safetyClassifier
 	loop.permissionStore = permissionStore
+	loop.providerRegistry = registry
 
 	// Initialize memory store
 	var memStore MemoryStore

@@ -949,6 +949,11 @@ export interface ProviderBindingsResponse {
     default_provider: string;
 }
 
+export interface ToolRoutesResponse {
+    routes: Record<string, BindingDetail>;
+    routable_tools: string[];
+}
+
 export interface AgentStrategyDetail {
     name: string;
     description: string;
@@ -1693,6 +1698,15 @@ export const api = {
         updateProviderBindings: (bindings: Record<string, string>) =>
             fetchApi<{ status: string; bindings: Record<string, BindingDetail> }>('/agent/provider-bindings', {
                 method: 'PUT', body: JSON.stringify(bindings),
+            }),
+
+        // Per-Tool LLM routing
+        getToolRoutes: () =>
+            fetchApi<ToolRoutesResponse>('/agent/tool-routes'),
+
+        updateToolRoutes: (routes: Record<string, string>) =>
+            fetchApi<{ status: string; routes: Record<string, BindingDetail> }>('/agent/tool-routes', {
+                method: 'PUT', body: JSON.stringify(routes),
             }),
 
         stream: async function* (sessionId: string): AsyncGenerator<{ event: string; data: unknown }> {

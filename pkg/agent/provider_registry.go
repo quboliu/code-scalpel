@@ -33,14 +33,16 @@ type ProviderRegistry struct {
 	mu              sync.RWMutex
 	entries         map[string]*ProviderEntry
 	bindings        map[string]string // component → provider name
+	toolRoutes      map[string]string // tool name → provider name (Per-Tool routing)
 	defaultProvider string
 }
 
 // NewProviderRegistry creates an empty registry.
 func NewProviderRegistry() *ProviderRegistry {
 	return &ProviderRegistry{
-		entries:  make(map[string]*ProviderEntry),
-		bindings: make(map[string]string),
+		entries:    make(map[string]*ProviderEntry),
+		bindings:   make(map[string]string),
+		toolRoutes: make(map[string]string),
 	}
 }
 
@@ -213,6 +215,72 @@ func (r *ProviderRegistry) BindingDetails() map[string]BindingDetail {
 		}
 		if e, ok := r.entries[name]; ok {
 			result[comp] = BindingDetail{Provider: e.Name, Model: e.Model}
+		}
+	}
+	return result
+}
+
+// --- Per-Tool LLM Routing ---
+
+// ForTool returns the provider routed for a specific tool.
+// Priority: tool route > default provider.
+func (r *ProviderRegistry) ForTool(toolName string) (*ProviderEntry, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	if name, ok := r.toolRoutes[toolName]; ok && name != "" {
+		if e, exists := r.entries[name]; exists {
+			return e, nil
+		}
+	}
+	// Fall back to default
+	if r.defaultProvider == "" {
+		return nil, fmt.Errorf("no default provider set")
+	}
+	e, ok := r.entries[r.defaultProvider]
+	if !ok {
+		return nil, fmt.Errorf("default provider %q not found", r.defaultProvider)
+	}
+	return e, nil
+}
+
+// SetToolRoute assigns a provider to a specific tool. Provider must be registered.
+func (r *ProviderRegistry) SetToolRoute(toolName, providerName string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.entries[providerName]; !ok {
+		return fmt.Errorf("provider %q not registered", providerName)
+	}
+	r.toolRoutes[toolName] = providerName
+	return nil
+}
+
+// RemoveToolRoute removes a tool-specific route (tool falls back to default).
+func (r *ProviderRegistry) RemoveToolRoute(toolName string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.toolRoutes, toolName)
+}
+
+// ToolRoutes returns a snapshot of all tool→provider routes.
+func (r *ProviderRegistry) ToolRoutes() map[string]string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	result := make(map[string]string, len(r.toolRoutes))
+	for k, v := range r.toolRoutes {
+		result[k] = v
+	}
+	return result
+}
+
+// ToolRouteDetails returns JSON-friendly route details with provider and model.
+func (r *ProviderRegistry) ToolRouteDetails() map[string]BindingDetail {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	result := make(map[string]BindingDetail, len(r.toolRoutes))
+	for tool, provName := range r.toolRoutes {
+		if e, ok := r.entries[provName]; ok {
+			result[tool] = BindingDetail{Provider: e.Name, Model: e.Model}
 		}
 	}
 	return result

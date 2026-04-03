@@ -43,6 +43,27 @@ type Tool interface {
 	Execute(ctx context.Context, args map[string]any) (any, error)
 }
 
+// LLMAwareTool is an optional interface for tools that need LLM access.
+// Tools implementing this interface receive a provider from the Per-Tool
+// LLM routing system before each execution via dispatchTool.
+//
+// The provider parameter is agent.CompletionProvider. Tools that need
+// generation.CompletionProvider should use the ProviderUnwrapper interface
+// to access the underlying provider.
+type LLMAwareTool interface {
+	Tool
+	// SetLLMProvider injects the routed LLM provider for the next execution.
+	SetLLMProvider(provider CompletionProvider, model string)
+}
+
+// ProviderUnwrapper is an optional interface for adapter providers that wrap
+// another provider from a different package (e.g., generation.CompletionProvider).
+// This allows tools to access the underlying provider for direct use.
+type ProviderUnwrapper interface {
+	// Unwrap returns the underlying provider instance.
+	Unwrap() any
+}
+
 // ToolParam describes a single parameter of a tool.
 type ToolParam struct {
 	Name        string   `json:"name"`

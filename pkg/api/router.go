@@ -52,6 +52,9 @@ type agentLLMAdapter struct {
 
 func (a agentLLMAdapter) Name() string      { return a.inner.Name() }
 func (a agentLLMAdapter) Available() bool    { return a.inner.Available() }
+
+// Unwrap returns the underlying generation.CompletionProvider for tools that need it directly.
+func (a agentLLMAdapter) Unwrap() any { return a.inner }
 func (a agentLLMAdapter) Complete(ctx context.Context, req agent.CompletionRequest) (*agent.CompletionResult, error) {
 	result, err := a.inner.Complete(ctx, generationruntime.CompletionRequest{
 		Model:        req.Model,

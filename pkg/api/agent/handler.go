@@ -85,6 +85,10 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	rg.GET("/agent/provider-bindings", authMiddleware, h.GetProviderBindingsHandler)
 	rg.PUT("/agent/provider-bindings", authMiddleware, h.UpdateProviderBindingsHandler)
 
+	// Per-Tool LLM routing
+	rg.GET("/agent/tool-routes", authMiddleware, h.GetToolRoutesHandler)
+	rg.PUT("/agent/tool-routes", authMiddleware, h.UpdateToolRoutesHandler)
+
 	// Legacy
 	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
 }
@@ -836,5 +840,72 @@ func (h *Handler) UpdateProviderBindingsHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status":   "updated",
 		"bindings": reg.BindingDetails(),
+	})
+}
+
+// GetToolRoutesHandler returns the Per-Tool LLM routing table.
+func (h *Handler) GetToolRoutesHandler(c *gin.Context) {
+	reg := h.engine.ProviderRegistry()
+	if reg == nil {
+		c.JSON(http.StatusOK, gin.H{"routes": map[string]any{}, "routable_tools": []string{}})
+		return
+	}
+
+	// Find all tools implementing LLMAwareTool
+	var routableTools []string
+	loop := h.engine.Loop()
+	if loop != nil && loop.Registry() != nil {
+		for _, tool := range loop.Registry().List() {
+			if _, ok := tool.(agent.LLMAwareTool); ok {
+				routableTools = append(routableTools, tool.Name())
+			}
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"routes":         reg.ToolRouteDetails(),
+		"routable_tools": routableTools,
+	})
+}
+
+// UpdateToolRoutesHandler updates Per-Tool LLM routes.
+func (h *Handler) UpdateToolRoutesHandler(c *gin.Context) {
+	reg := h.engine.ProviderRegistry()
+	if reg == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "provider registry not available"})
+		return
+	}
+
+	var req map[string]string
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	updated := make(map[string]string)
+	var errs []string
+	for toolName, providerName := range req {
+		if providerName == "" {
+			// Empty value = remove route
+			reg.RemoveToolRoute(toolName)
+			updated[toolName] = "(removed)"
+		} else if err := reg.SetToolRoute(toolName, providerName); err != nil {
+			errs = append(errs, err.Error())
+		} else {
+			updated[toolName] = providerName
+		}
+	}
+
+	if len(errs) > 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "some routes failed",
+			"details": errs,
+			"updated": updated,
+		})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"status": "updated",
+		"routes": reg.ToolRouteDetails(),
 	})
 }

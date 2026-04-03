@@ -46,8 +46,9 @@ type AgentLoop struct {
 	featureFlags *FeatureFlags   // runtime feature switches (set by Engine)
 	hookMgr          *HookManager      // runtime hooks (set by Engine)
 	memoryStore      MemoryStore       // optional file-based memory (set by Engine)
-	safetyClassifier *SafetyClassifier // tool risk classification (set by Engine)
-	permissionStore  *PermissionStore  // user permission checks (set by Engine)
+	safetyClassifier *SafetyClassifier   // tool risk classification (set by Engine)
+	permissionStore  *PermissionStore    // user permission checks (set by Engine)
+	providerRegistry *ProviderRegistry   // multi-LLM provider registry (set by Engine)
 
 	// Planner mode components (fallback when LLM doesn't support tool_use)
 	planner     *Planner
@@ -109,6 +110,9 @@ func NewAgentLoop(
 		synthesizer:      NewSynthesizer(llm, model),
 	}
 }
+
+// Registry returns the tool registry for introspection.
+func (l *AgentLoop) Registry() *ToolRegistry { return l.registry }
 
 // SupportsNativeToolUse returns true if the LLM supports native tool_use mode.
 func (l *AgentLoop) SupportsNativeToolUse() bool {
@@ -772,6 +776,17 @@ func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string)
 		result := l.safetyClassifier.ClassifyWithReason(toolName, tool, args)
 		if result.Blocked {
 			return "", fmt.Errorf("safety: tool %s blocked — %s", toolName, result.Reason)
+		}
+	}
+
+	// Per-Tool LLM routing: inject provider if tool is LLM-aware
+	if l.providerRegistry != nil && l.registry != nil {
+		if tool, ok := l.registry.Get(toolName); ok {
+			if llmTool, ok := tool.(LLMAwareTool); ok {
+				if entry, err := l.providerRegistry.ForTool(toolName); err == nil {
+					llmTool.SetLLMProvider(entry.Provider, entry.Model)
+				}
+			}
 		}
 	}
 
