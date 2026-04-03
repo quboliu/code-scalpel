@@ -105,3 +105,63 @@ export function filenameToLanguage(name: string): string | null {
     }
     return map[lower] || null
 }
+
+/* ─── Theme CSS variable maps ───────────────────────────────── */
+
+export type ThemeVars = Record<string, string>
+
+export const darkThemeVars: ThemeVars = {
+    '--fb-bg':            '#1e1e1e',
+    '--fb-bg-secondary':  '#252526',
+    '--fb-bg-tertiary':   '#2d2d2d',
+    '--fb-bg-activitybar':'#333333',
+    '--fb-bg-input':      '#3c3c3c',
+    '--fb-bg-hover':      '#2a2d2e',
+    '--fb-bg-status':     '#007acc',
+    '--fb-bg-warning':    '#352a05',
+    '--fb-bg-selection':  '#04395e',
+    '--fb-bg-ctx-hover':  '#094771',
+    '--fb-border':        '#3c3c3c',
+    '--fb-border-focus':  '#007fd4',
+    '--fb-text':          '#cccccc',
+    '--fb-text-heading':  '#bbbbbb',
+    '--fb-text-muted':    '#858585',
+    '--fb-text-active':   '#ffffff',
+    '--fb-text-inactive': '#969696',
+    '--fb-text-divider':  '#555555',
+    '--fb-text-warning':  '#cca700',
+    '--fb-text-status':   '#ffffff',
+    '--fb-indicator':     '#007fd4',
+    '--fb-drop-indicator':'#007fd4',
+    '--fb-scrollbar':     'rgba(255,255,255,0.1)',
+}
+
+export const lightThemeVars: ThemeVars = {
+    '--fb-bg':            '#ffffff',
+    '--fb-bg-secondary':  '#f3f3f3',
+    '--fb-bg-tertiary':   '#e8e8e8',
+    '--fb-bg-activitybar':'#2c2c2c',
+    '--fb-bg-input':      '#ffffff',
+    '--fb-bg-hover':      '#e8e8e8',
+    '--fb-bg-status':     '#007acc',
+    '--fb-bg-warning':    '#fff8e1',
+    '--fb-bg-selection':  '#add6ff',
+    '--fb-bg-ctx-hover':  '#0060c0',
+    '--fb-border':        '#cecece',
+    '--fb-border-focus':  '#007fd4',
+    '--fb-text':          '#333333',
+    '--fb-text-heading':  '#444444',
+    '--fb-text-muted':    '#717171',
+    '--fb-text-active':   '#333333',
+    '--fb-text-inactive': '#666666',
+    '--fb-text-divider':  '#cccccc',
+    '--fb-text-warning':  '#795e00',
+    '--fb-text-status':   '#ffffff',
+    '--fb-indicator':     '#007fd4',
+    '--fb-drop-indicator':'#007fd4',
+    '--fb-scrollbar':     'rgba(0,0,0,0.1)',
+}
+
+export function getThemeVars(theme: 'dark' | 'light'): ThemeVars {
+    return theme === 'dark' ? darkThemeVars : lightThemeVars
+}

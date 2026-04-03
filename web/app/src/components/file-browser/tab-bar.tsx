@@ -71,10 +71,10 @@ const TabItem = React.memo(function TabItem({
 
     return (
         <div
-            className={`group relative flex h-[35px] cursor-pointer items-center gap-1.5 border-r border-[#252526] px-3 text-[13px] transition-colors ${
+            className={`group relative flex h-[35px] cursor-pointer items-center gap-1.5 border-r border-[var(--fb-bg-secondary)] px-3 text-[13px] transition-colors ${
                 isActive
-                    ? 'bg-[#1e1e1e] text-[#ffffff]'
-                    : 'bg-[#2d2d2d] text-[#969696] hover:bg-[#2d2d2d]/80'
+                    ? 'bg-[var(--fb-bg)] text-[var(--fb-text-active)]'
+                    : 'bg-[var(--fb-bg-tertiary)] text-[var(--fb-text-inactive)] hover:bg-[var(--fb-bg-hover)]'
             }`}
             onClick={handleClick}
             onDoubleClick={handleDblClick}
@@ -87,10 +87,10 @@ const TabItem = React.memo(function TabItem({
         >
             {/* Drop indicator lines */}
             {dropIndicator === 'left' && (
-                <div className="absolute left-0 top-[4px] bottom-[4px] w-[2px] bg-[#007fd4] z-10" />
+                <div className="absolute left-0 top-[4px] bottom-[4px] w-[2px] bg-[var(--fb-drop-indicator)] z-10" />
             )}
             {dropIndicator === 'right' && (
-                <div className="absolute right-0 top-[4px] bottom-[4px] w-[2px] bg-[#007fd4] z-10" />
+                <div className="absolute right-0 top-[4px] bottom-[4px] w-[2px] bg-[var(--fb-drop-indicator)] z-10" />
             )}
             <FileIcon name={tab.name} className="h-4 w-4 shrink-0" />
             <span className={`max-w-[120px] truncate ${tab.isPreview ? 'italic' : ''}`}>
@@ -98,7 +98,7 @@ const TabItem = React.memo(function TabItem({
             </span>
             <button
                 type="button"
-                className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-0 hover:bg-[#3c3c3c] group-hover:opacity-100"
+                className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-0 hover:bg-[var(--fb-bg-input)] group-hover:opacity-100"
                 onClick={handleClose}
             >
                 <X className="h-3.5 w-3.5" />
@@ -202,7 +202,7 @@ export const TabBar = React.memo(function TabBar({
 
     return (
         <>
-            <div className="flex h-[35px] shrink-0 items-end overflow-x-auto bg-[#252526] scrollbar-none">
+            <div className="flex h-[35px] shrink-0 items-end overflow-x-auto bg-[var(--fb-bg-secondary)] scrollbar-none">
                 {tabs.map(tab => (
                     <TabItem
                         key={tab.id}
@@ -225,17 +225,17 @@ export const TabBar = React.memo(function TabBar({
             {ctxMenu && (
                 <div
                     ref={menuRef}
-                    className="fixed z-50 min-w-[180px] rounded-md border border-[#3c3c3c] bg-[#252526] py-1 shadow-xl"
+                    className="fixed z-50 min-w-[180px] rounded-md border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] py-1 shadow-xl"
                     style={{ left: ctxMenu.x, top: ctxMenu.y }}
                 >
                     {menuItems.map((item, i) =>
                         item.label === '---' ? (
-                            <div key={i} className="my-1 h-px bg-[#3c3c3c]" />
+                            <div key={i} className="my-1 h-px bg-[var(--fb-bg-input)]" />
                         ) : (
                             <button
                                 key={i}
                                 type="button"
-                                className="flex w-full items-center px-3 py-1.5 text-left text-[13px] text-[#cccccc] hover:bg-[#094771] transition-colors"
+                                className="flex w-full items-center px-3 py-1.5 text-left text-[13px] text-[var(--fb-text)] hover:bg-[var(--fb-bg-ctx-hover)] transition-colors"
                                 onClick={() => execCtx(item.action!)}
                             >
                                 {item.label}

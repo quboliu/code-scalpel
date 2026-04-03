@@ -40,8 +40,8 @@ export const FileTreeItem = React.memo(function FileTreeItem({
             type="button"
             className={`flex w-full items-center gap-1.5 py-[3px] text-left text-[13px] leading-[22px] transition-colors outline-none ${
                 isSelected
-                    ? 'bg-[#04395e] text-white'
-                    : 'text-[#cccccc] hover:bg-[#2a2d2e]'
+                    ? 'bg-[var(--fb-bg-selection)] text-[var(--fb-text-active)]'
+                    : 'text-[var(--fb-text)] hover:bg-[var(--fb-bg-hover)]'
             }`}
             style={{ paddingLeft }}
             onClick={handleClick}

@@ -101,7 +101,7 @@ const SymbolItem = React.memo(function SymbolItem({
     const Icon = cfg.icon
 
     return (
-        <div className="flex w-full items-center hover:bg-[#2a2d2e] transition-colors group">
+        <div className="flex w-full items-center hover:bg-[var(--fb-bg-hover)] transition-colors group">
             <button
                 type="button"
                 className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1 text-left text-[12px]"
@@ -109,14 +109,14 @@ const SymbolItem = React.memo(function SymbolItem({
                 title={entity.signature || entity.qualified_name || entity.name}
             >
                 <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: cfg.color }} strokeWidth={1.5} />
-                <span className="truncate text-[#cccccc]">
+                <span className="truncate text-[var(--fb-text)]">
                     {entity.name}
                 </span>
                 {entity.exported && (
                     <span className="shrink-0 text-[10px] text-[#4ec9b0] opacity-60">pub</span>
                 )}
                 {entity.start_line && (
-                    <span className="ml-auto shrink-0 text-[10px] text-[#858585] opacity-0 group-hover:opacity-100">
+                    <span className="ml-auto shrink-0 text-[10px] text-[var(--fb-text-muted)] opacity-0 group-hover:opacity-100">
                         :{entity.start_line}
                     </span>
                 )}
@@ -124,7 +124,7 @@ const SymbolItem = React.memo(function SymbolItem({
             {onFindReferences && (
                 <button
                     type="button"
-                    className="mr-2 flex h-4 w-4 shrink-0 items-center justify-center rounded opacity-0 hover:bg-[#3c3c3c] group-hover:opacity-100 text-[#858585] hover:text-[#cccccc]"
+                    className="mr-2 flex h-4 w-4 shrink-0 items-center justify-center rounded opacity-0 hover:bg-[var(--fb-bg-input)] group-hover:opacity-100 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]"
                     onClick={(e) => { e.stopPropagation(); onFindReferences(entity.id, entity.name, entity.kind) }}
                     title={`Find References: ${entity.name}`}
                 >
@@ -157,7 +157,7 @@ const SymbolGroupView = React.memo(function SymbolGroupView({
         <div className="mb-1">
             <button
                 type="button"
-                className="flex w-full items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#bbbbbb] hover:bg-[#2a2d2e]"
+                className="flex w-full items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--fb-text-heading)] hover:bg-[var(--fb-bg-hover)]"
                 onClick={() => setCollapsed(c => !c)}
             >
                 {collapsed
@@ -165,7 +165,7 @@ const SymbolGroupView = React.memo(function SymbolGroupView({
                     : <ChevronDown className="h-3 w-3 shrink-0" />
                 }
                 <span style={{ color: cfg.color }}>{getGroupLabel(kind, locale)}</span>
-                <span className="ml-auto text-[10px] font-normal text-[#858585]">{entities.length}</span>
+                <span className="ml-auto text-[10px] font-normal text-[var(--fb-text-muted)]">{entities.length}</span>
             </button>
             {!collapsed && entities.map(e => (
                 <SymbolItem key={e.id} entity={e} onGoToLine={onGoToLine} onFindReferences={onFindReferences} />
@@ -197,11 +197,11 @@ export const SymbolOutline = React.memo(function SymbolOutline({
 
     if (!filePath) {
         return (
-            <div className="flex h-full flex-col bg-[#252526] px-3 pt-3">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#bbbbbb] mb-2">
+            <div className="flex h-full flex-col bg-[var(--fb-bg-secondary)] px-3 pt-3">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fb-text-heading)] mb-2">
                     {locale === 'zh' ? '大纲' : 'Outline'}
                 </span>
-                <p className="text-[12px] text-[#858585]">
+                <p className="text-[12px] text-[var(--fb-text-muted)]">
                     {locale === 'zh' ? '选择文件以查看符号大纲' : 'Select a file to view its outline'}
                 </p>
             </div>
@@ -209,15 +209,15 @@ export const SymbolOutline = React.memo(function SymbolOutline({
     }
 
     return (
-        <div className="flex h-full flex-col bg-[#252526] overflow-hidden">
+        <div className="flex h-full flex-col bg-[var(--fb-bg-secondary)] overflow-hidden">
             <div className="shrink-0 px-3 pt-3 pb-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#bbbbbb]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fb-text-heading)]">
                     {locale === 'zh' ? '大纲' : 'Outline'}
                 </span>
             </div>
 
             {isLoading ? (
-                <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-[#858585]">
+                <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-[var(--fb-text-muted)]">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     {locale === 'zh' ? '加载中...' : 'Loading...'}
                 </div>
@@ -226,7 +226,7 @@ export const SymbolOutline = React.memo(function SymbolOutline({
                     {locale === 'zh' ? '加载符号失败' : 'Failed to load symbols'}
                 </div>
             ) : groups.length === 0 ? (
-                <div className="px-3 py-4 text-[12px] text-[#858585]">
+                <div className="px-3 py-4 text-[12px] text-[var(--fb-text-muted)]">
                     {locale === 'zh' ? '未找到符号。请确保文件已被分析。' : 'No symbols found. Make sure the file has been analyzed.'}
                 </div>
             ) : (

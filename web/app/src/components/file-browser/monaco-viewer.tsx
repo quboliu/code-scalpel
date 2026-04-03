@@ -9,7 +9,7 @@ import { extToLanguage, filenameToLanguage } from './constants'
 const Editor = dynamic(() => import('@monaco-editor/react').then(mod => mod.default), {
     ssr: false,
     loading: () => (
-        <div className="flex h-full items-center justify-center text-[13px] text-[#858585]">
+        <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">
             Loading editor...
         </div>
     ),
@@ -168,7 +168,7 @@ export const MonacoViewer = React.memo(function MonacoViewer({
     return (
         <div className="flex h-full flex-col">
             {truncated && (
-                <div className="shrink-0 border-b border-[#3c3c3c] bg-[#352a05] px-4 py-1.5 text-[11px] font-medium text-[#cca700]">
+                <div className="shrink-0 border-b border-[var(--fb-border)] bg-[var(--fb-bg-warning)] px-4 py-1.5 text-[11px] font-medium text-[var(--fb-text-warning)]">
                     {locale === 'zh'
                         ? '该文件已在服务端截断以保持浏览器流畅。'
                         : 'This file was truncated on the server to keep the browser responsive.'}

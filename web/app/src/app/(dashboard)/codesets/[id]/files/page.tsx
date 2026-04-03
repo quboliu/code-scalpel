@@ -27,6 +27,7 @@ import {
     findFirstBrowsableFile,
     resolveRelativePath,
     nodeHasGraphFile,
+    getThemeVars,
 } from '@/components/file-browser'
 
 import type { ViewMode } from '@/components/file-browser'
@@ -407,31 +408,32 @@ export default function FileBrowserPage() {
     const fileName = activeTab?.name || null
     const fileExtension = contentData?.extension || null
     const totalLines = contentData?.line_count ?? null
+    const themeVars = useMemo(() => getThemeVars(codeTheme), [codeTheme])
 
     // ─── Render ─────────────────────────────────────────────────────
 
     return (
-        <div className="flex flex-col bg-[#1e1e1e]" style={{ height: 'calc(100dvh - 11rem)' }}>
+        <div className="flex flex-col bg-[var(--fb-bg)]" style={{ height: 'calc(100dvh - 11rem)', ...themeVars } as React.CSSProperties}>
             {/* Page header — compact */}
-            <div className="flex shrink-0 items-center justify-between gap-2 bg-[#2d2d2d] border-b border-[#3c3c3c] px-3 py-1.5">
+            <div className="flex shrink-0 items-center justify-between gap-2 bg-[var(--fb-bg-tertiary)] border-b border-[var(--fb-border)] px-3 py-1.5">
                 <div className="flex items-center gap-2 text-[13px] min-w-0">
-                    <Link href={`/codesets/${projectId}`} className="text-[#858585] hover:text-[#cccccc] transition-colors shrink-0">
+                    <Link href={`/codesets/${projectId}`} className="text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors shrink-0">
                         {t('common.backToCodeset')}
                     </Link>
-                    <span className="text-[#555]">/</span>
-                    <span className="text-[#cccccc] font-medium truncate">{project?.name || t('files.title')}</span>
+                    <span className="text-[var(--fb-text-divider)]">/</span>
+                    <span className="text-[var(--fb-text)] font-medium truncate">{project?.name || t('files.title')}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                     {/* View mode toggle */}
                     {selectedPath && (
-                        <div className="inline-flex rounded border border-[#3c3c3c] bg-[#252526] p-0.5">
+                        <div className="inline-flex rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-0.5">
                             <button type="button" onClick={() => setViewMode('code')}
-                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'code' ? 'bg-[#1e1e1e] text-[#cccccc]' : 'text-[#858585] hover:text-[#cccccc]'}`}>
+                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'code' ? 'bg-[var(--fb-bg)] text-[var(--fb-text)]' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
                                 <Code2 className="h-3 w-3" />
                                 {locale === 'zh' ? '代码' : 'Code'}
                             </button>
                             <button type="button" onClick={() => setViewMode('analysis')}
-                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'analysis' ? 'bg-[#1e1e1e] text-[#cccccc]' : 'text-[#858585] hover:text-[#cccccc]'}`}>
+                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'analysis' ? 'bg-[var(--fb-bg)] text-[var(--fb-text)]' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
                                 <GitBranch className="h-3 w-3" />
                                 {locale === 'zh' ? '分析' : 'Analysis'}
                             </button>
@@ -439,11 +441,11 @@ export default function FileBrowserPage() {
                     )}
                     {/* Theme toggle */}
                     <button type="button" onClick={toggleCodeTheme}
-                        className="inline-flex items-center rounded border border-[#3c3c3c] bg-[#252526] p-1.5 text-[#858585] hover:text-[#cccccc] transition-colors">
+                        className="inline-flex items-center rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
                         {codeTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
                     </button>
                     <Link href={`/codesets/${projectId}/graph`}>
-                        <Button variant="outline" size="sm" className="h-7 text-[11px] border-[#3c3c3c] bg-[#252526] text-[#cccccc] hover:bg-[#3c3c3c]">
+                        <Button variant="outline" size="sm" className="h-7 text-[11px] border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
                             {t('common.openGraph')}
                         </Button>
                     </Link>
@@ -462,10 +464,10 @@ export default function FileBrowserPage() {
 
                 {/* Sidebar */}
                 {sidebarVisible && (
-                    <div className="w-[260px] shrink-0 border-r border-[#3c3c3c] overflow-hidden">
+                    <div className="w-[260px] shrink-0 border-r border-[var(--fb-border)] overflow-hidden">
                         {sidebarView === 'explorer' ? (
                             treeLoading ? (
-                                <div className="px-3 py-4 text-[13px] text-[#858585]">{t('files.loadingTree')}</div>
+                                <div className="px-3 py-4 text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingTree')}</div>
                             ) : treeError ? (
                                 <div className="px-3 py-4 text-[13px] text-red-400">{t('files.treeLoadError')}</div>
                             ) : (
@@ -524,10 +526,10 @@ export default function FileBrowserPage() {
                     <BreadcrumbNav path={selectedPath} locale={locale} />
 
                     {/* Content area + References panel */}
-                    <div className="min-h-0 flex-1 flex flex-col overflow-hidden bg-[#1e1e1e]">
+                    <div className="min-h-0 flex-1 flex flex-col overflow-hidden bg-[var(--fb-bg)]">
                     <div className="min-h-0 flex-1 overflow-hidden">
                         {!selectedPath ? (
-                            <div className="flex h-full flex-col items-center justify-center gap-3 text-[#858585]">
+                            <div className="flex h-full flex-col items-center justify-center gap-3 text-[var(--fb-text-muted)]">
                                 <div className="text-[48px] opacity-20">{ }</div>
                                 <p className="text-[14px]">{t('files.pickFile')}</p>
                                 <div className="flex flex-col items-center gap-1 text-[12px]">
@@ -538,26 +540,26 @@ export default function FileBrowserPage() {
                             </div>
                         ) : viewMode === 'analysis' ? (
                             fileGraphLoading ? (
-                                <div className="p-6 text-[13px] text-[#858585]">{locale === 'zh' ? '正在加载图谱数据...' : 'Loading graph data...'}</div>
+                                <div className="p-6 text-[13px] text-[var(--fb-text-muted)]">{locale === 'zh' ? '正在加载图谱数据...' : 'Loading graph data...'}</div>
                             ) : fileGraphData && fileGraphData.nodes && fileGraphData.nodes.length > 0 ? (
                                 <AnalysisView data={fileGraphData} locale={locale} />
                             ) : (
                                 <div className="flex h-full items-center justify-center">
-                                    <div className="rounded-lg border border-[#3c3c3c] bg-[#252526] p-6 text-center text-[13px] text-[#858585]">
+                                    <div className="rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-6 text-center text-[13px] text-[var(--fb-text-muted)]">
                                         {locale === 'zh' ? '该文件没有找到实体节点。请确保该文件已被分析。' : 'No entity nodes found for this file. Make sure it has been analyzed.'}
                                     </div>
                                 </div>
                             )
                         ) : contentLoading ? (
-                            <div className="flex h-full items-center justify-center text-[13px] text-[#858585]">{t('files.loadingContent')}</div>
+                            <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingContent')}</div>
                         ) : contentError ? (
                             <div className="p-6 text-[13px] text-red-400">{t('files.contentLoadError')}</div>
                         ) : contentData ? (
                             contentData.is_binary ? (
                                 <div className="flex h-full items-center justify-center">
-                                    <div className="rounded-lg border border-[#3c3c3c] bg-[#252526] p-6 text-center">
-                                        <p className="text-[14px] font-medium text-[#cccccc]">{t('files.binaryTitle')}</p>
-                                        <p className="mt-1 text-[12px] text-[#858585]">{t('files.binaryHint')}</p>
+                                    <div className="rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-6 text-center">
+                                        <p className="text-[14px] font-medium text-[var(--fb-text)]">{t('files.binaryTitle')}</p>
+                                        <p className="mt-1 text-[12px] text-[var(--fb-text-muted)]">{t('files.binaryHint')}</p>
                                     </div>
                                 </div>
                             ) : (
@@ -578,7 +580,7 @@ export default function FileBrowserPage() {
                                 />
                             )
                         ) : (
-                            <div className="flex h-full items-center justify-center text-[13px] text-[#858585]">{t('files.noContent')}</div>
+                            <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.noContent')}</div>
                         )}
                     </div>
 

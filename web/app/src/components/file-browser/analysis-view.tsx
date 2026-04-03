@@ -147,10 +147,10 @@ export const AnalysisView = React.memo(function AnalysisView({ data, locale }: A
         >
             {/* Graph area */}
             <div className="relative min-h-0 overflow-hidden transition-all duration-200">
-                <div className="flex h-8 shrink-0 items-center gap-2 border-b border-[#3c3c3c] bg-[#252526] px-3">
-                    <GitBranch className="h-3 w-3 text-[#858585]" />
-                    <span className="text-[10px] font-medium text-[#858585]">{locale === 'zh' ? '图谱' : 'Graph'}</span>
-                    <button type="button" onClick={toggleGraphCollapsed} className="ml-auto inline-flex items-center rounded p-0.5 text-[#858585] hover:text-[#cccccc] transition-colors">
+                <div className="flex h-8 shrink-0 items-center gap-2 border-b border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-3">
+                    <GitBranch className="h-3 w-3 text-[var(--fb-text-muted)]" />
+                    <span className="text-[10px] font-medium text-[var(--fb-text-muted)]">{locale === 'zh' ? '图谱' : 'Graph'}</span>
+                    <button type="button" onClick={toggleGraphCollapsed} className="ml-auto inline-flex items-center rounded p-0.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
                         {graphCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
                     </button>
                 </div>
@@ -158,55 +158,55 @@ export const AnalysisView = React.memo(function AnalysisView({ data, locale }: A
                     <div className={`absolute inset-0 top-8 ${layoutAnimating ? 'pointer-events-none' : ''}`}>
                         <FileGraphView allNodes={allNodes} allEdges={allEdges} visibleNodeIds={visibleNodeIds} locale={locale} onNodeClick={handleNodeClick} onEdgeClick={handleEdgeClick} />
                         {selectedNode && (
-                            <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border border-[#3c3c3c] bg-[#252526]/95 p-2.5 shadow-lg backdrop-blur-sm">
+                            <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)]/95 p-2.5 shadow-lg backdrop-blur-sm">
                                 <div className="flex items-center justify-between">
-                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#cccccc]">
+                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--fb-text)]">
                                         <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: (NODE_STYLES[selectedNode.type] || DEFAULT_NODE_STYLE).color }} />
                                         {selectedNode.type}
                                     </span>
-                                    <span className={`text-[9px] px-1.5 py-0.5 rounded ${selectedNode.internal ? 'bg-blue-900/40 text-blue-300' : 'bg-[#3c3c3c] text-[#858585]'}`}>
+                                    <span className={`text-[9px] px-1.5 py-0.5 rounded ${selectedNode.internal ? 'bg-blue-900/40 text-blue-300' : 'bg-[var(--fb-bg-input)] text-[var(--fb-text-muted)]'}`}>
                                         {selectedNode.internal ? (locale === 'zh' ? '内部' : 'Internal') : (locale === 'zh' ? '外部' : 'External')}
                                     </span>
                                 </div>
-                                <p className="mt-1 text-xs font-medium text-[#cccccc] break-all">{selectedNode.name}</p>
+                                <p className="mt-1 text-xs font-medium text-[var(--fb-text)] break-all">{selectedNode.name}</p>
                                 {selectedNode.qualified_name && selectedNode.qualified_name !== selectedNode.name && (
-                                    <p className="mt-0.5 text-[10px] text-[#858585] break-all font-mono">{selectedNode.qualified_name}</p>
+                                    <p className="mt-0.5 text-[10px] text-[var(--fb-text-muted)] break-all font-mono">{selectedNode.qualified_name}</p>
                                 )}
-                                <div className="mt-1.5 space-y-0.5 text-[10px] text-[#858585]">
+                                <div className="mt-1.5 space-y-0.5 text-[10px] text-[var(--fb-text-muted)]">
                                     <p className="font-mono truncate">{selectedNode.file}</p>
                                     {selectedNode.start_line > 0 && <p>{locale === 'zh' ? '行' : 'L'}: {selectedNode.start_line}\u2013{selectedNode.end_line}</p>}
                                 </div>
                             </div>
                         )}
                         {selectedEdge && !selectedNode && (
-                            <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border border-[#3c3c3c] bg-[#252526]/95 p-2.5 shadow-lg backdrop-blur-sm">
+                            <div className="absolute right-3 top-3 z-20 w-56 rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)]/95 p-2.5 shadow-lg backdrop-blur-sm">
                                 <div className="flex items-center justify-between mb-1.5">
-                                    <h3 className="text-xs font-semibold text-[#cccccc]">{locale === 'zh' ? '边属性' : 'Edge Properties'}</h3>
-                                    <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full text-[#858585] hover:bg-[#3c3c3c] hover:text-[#cccccc]" onClick={() => setSelectedEdge(null)}>
+                                    <h3 className="text-xs font-semibold text-[var(--fb-text)]">{locale === 'zh' ? '边属性' : 'Edge Properties'}</h3>
+                                    <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--fb-text-muted)] hover:bg-[var(--fb-bg-input)] hover:text-[var(--fb-text)]" onClick={() => setSelectedEdge(null)}>
                                         <span className="text-[10px]">✕</span>
                                     </button>
                                 </div>
                                 <div className="mt-2 space-y-1.5">
                                     <div className="flex gap-2 text-[10px]">
-                                        <span className="w-12 shrink-0 text-[#858585] font-medium">{locale === 'zh' ? '类型' : 'Type'}</span>
+                                        <span className="w-12 shrink-0 text-[var(--fb-text-muted)] font-medium">{locale === 'zh' ? '类型' : 'Type'}</span>
                                         <span className="inline-block rounded px-1.5 py-0.5 font-medium" style={{
                                             backgroundColor: (EDGE_STYLES[selectedEdge.type]?.color || '#d1d5db') + '20',
                                             color: EDGE_STYLES[selectedEdge.type]?.color || '#6b7280',
                                         }}>{selectedEdge.type}</span>
                                     </div>
                                     <div className="flex gap-2 text-[10px]">
-                                        <span className="w-12 shrink-0 text-[#858585] font-medium">{locale === 'zh' ? '来源' : 'Source'}</span>
+                                        <span className="w-12 shrink-0 text-[var(--fb-text-muted)] font-medium">{locale === 'zh' ? '来源' : 'Source'}</span>
                                         <span className="flex-1 min-w-0">
-                                            <button type="button" className="flex items-center gap-1 text-[#cccccc] hover:text-[#007fd4] truncate" onClick={() => { const n = nodeMap.get(selectedEdge.source); if (n) { handleNodeClick(n) } }}>
+                                            <button type="button" className="flex items-center gap-1 text-[var(--fb-text)] hover:text-[var(--fb-indicator)] truncate" onClick={() => { const n = nodeMap.get(selectedEdge.source); if (n) { handleNodeClick(n) } }}>
                                                 <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: (NODE_STYLES[nodeMap.get(selectedEdge.source)?.type || ''] || DEFAULT_NODE_STYLE).color }} />
                                                 <span className="truncate">{nodeMap.get(selectedEdge.source)?.name || selectedEdge.source}</span>
                                             </button>
                                         </span>
                                     </div>
                                     <div className="flex gap-2 text-[10px]">
-                                        <span className="w-12 shrink-0 text-[#858585] font-medium">{locale === 'zh' ? '目标' : 'Target'}</span>
+                                        <span className="w-12 shrink-0 text-[var(--fb-text-muted)] font-medium">{locale === 'zh' ? '目标' : 'Target'}</span>
                                         <span className="flex-1 min-w-0">
-                                            <button type="button" className="flex items-center gap-1 text-[#cccccc] hover:text-[#007fd4] truncate" onClick={() => { const n = nodeMap.get(selectedEdge.target); if (n) { handleNodeClick(n) } }}>
+                                            <button type="button" className="flex items-center gap-1 text-[var(--fb-text)] hover:text-[var(--fb-indicator)] truncate" onClick={() => { const n = nodeMap.get(selectedEdge.target); if (n) { handleNodeClick(n) } }}>
                                                 <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: (NODE_STYLES[nodeMap.get(selectedEdge.target)?.type || ''] || DEFAULT_NODE_STYLE).color }} />
                                                 <span className="truncate">{nodeMap.get(selectedEdge.target)?.name || selectedEdge.target}</span>
                                             </button>
@@ -221,20 +221,20 @@ export const AnalysisView = React.memo(function AnalysisView({ data, locale }: A
 
             {/* Resize handle */}
             {!graphCollapsed && !tableCollapsed && (
-                <div className="group relative z-10 flex h-2 shrink-0 cursor-row-resize items-center justify-center border-y border-[#3c3c3c] bg-[#252526] hover:bg-[#3c3c3c] transition-colors" onMouseDown={handleMouseDown}>
-                    <div className="h-0.5 w-10 rounded-full bg-[#555] group-hover:bg-[#858585] transition-colors" />
+                <div className="group relative z-10 flex h-2 shrink-0 cursor-row-resize items-center justify-center border-y border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] hover:bg-[var(--fb-bg-input)] transition-colors" onMouseDown={handleMouseDown}>
+                    <div className="h-0.5 w-10 rounded-full bg-[var(--fb-text-divider)] group-hover:bg-[var(--fb-text-muted)] transition-colors" />
                 </div>
             )}
 
             {/* Table area */}
-            <div className="flex min-h-0 flex-col overflow-hidden transition-all duration-200 bg-[#1e1e1e]">
-                <div className="shrink-0 flex h-8 items-center gap-2 border-b border-[#3c3c3c] px-3">
+            <div className="flex min-h-0 flex-col overflow-hidden transition-all duration-200 bg-[var(--fb-bg)]">
+                <div className="shrink-0 flex h-8 items-center gap-2 border-b border-[var(--fb-border)] px-3">
                     {!tableCollapsed && (
                         <>
-                            <div className="inline-flex rounded-md border border-[#3c3c3c] bg-[#252526] p-0.5">
+                            <div className="inline-flex rounded-md border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-0.5">
                                 {(['internal', 'external', 'edges'] as const).map(tab => (
                                     <button key={tab} type="button" onClick={() => setActiveTab(tab)}
-                                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${activeTab === tab ? 'bg-[#1e1e1e] text-[#cccccc] shadow-sm' : 'text-[#858585] hover:text-[#cccccc]'}`}>
+                                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${activeTab === tab ? 'bg-[var(--fb-bg)] text-[var(--fb-text)] shadow-sm' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
                                         {tab === 'internal' ? <Table2 className="h-3 w-3" /> : tab === 'external' ? <GitBranch className="h-3 w-3" /> : null}
                                         {tab === 'internal' ? `${locale === 'zh' ? '文件内' : 'Internal'} (${internalNodes.length})`
                                             : tab === 'external' ? `${locale === 'zh' ? '外部' : 'External'} (${externalNodes.length})`
@@ -242,22 +242,22 @@ export const AnalysisView = React.memo(function AnalysisView({ data, locale }: A
                                     </button>
                                 ))}
                             </div>
-                            <label className="ml-auto flex items-center gap-1.5 rounded-md border border-[#3c3c3c] bg-[#3c3c3c] px-2 py-1">
-                                <Search className="h-3 w-3 text-[#858585]" />
-                                <input type="text" className="w-24 bg-transparent text-[11px] text-[#cccccc] outline-none placeholder:text-[#858585]" placeholder={locale === 'zh' ? '筛选...' : 'Filter...'} value={tableFilter} onChange={(e) => setTableFilter(e.target.value)} />
+                            <label className="ml-auto flex items-center gap-1.5 rounded-md border border-[var(--fb-border)] bg-[var(--fb-bg-input)] px-2 py-1">
+                                <Search className="h-3 w-3 text-[var(--fb-text-muted)]" />
+                                <input type="text" className="w-24 bg-transparent text-[11px] text-[var(--fb-text)] outline-none placeholder:text-[var(--fb-text-muted)]" placeholder={locale === 'zh' ? '筛选...' : 'Filter...'} value={tableFilter} onChange={(e) => setTableFilter(e.target.value)} />
                             </label>
-                            <button type="button" onClick={resetDefault} className="inline-flex items-center gap-1 rounded-md border border-[#3c3c3c] px-2 py-1 text-[10px] font-medium text-[#858585] hover:text-[#cccccc] transition-colors">
+                            <button type="button" onClick={resetDefault} className="inline-flex items-center gap-1 rounded-md border border-[var(--fb-border)] px-2 py-1 text-[10px] font-medium text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
                                 <RotateCcw className="h-3 w-3" />
                             </button>
                         </>
                     )}
                     {tableCollapsed && (
                         <>
-                            <Table2 className="h-3 w-3 text-[#858585]" />
-                            <span className="text-[10px] font-medium text-[#858585]">{locale === 'zh' ? '数据表' : 'Tables'}</span>
+                            <Table2 className="h-3 w-3 text-[var(--fb-text-muted)]" />
+                            <span className="text-[10px] font-medium text-[var(--fb-text-muted)]">{locale === 'zh' ? '数据表' : 'Tables'}</span>
                         </>
                     )}
-                    <button type="button" onClick={toggleTableCollapsed} className={`${tableCollapsed ? 'ml-auto' : ''} inline-flex items-center rounded p-0.5 text-[#858585] hover:text-[#cccccc] transition-colors`}>
+                    <button type="button" onClick={toggleTableCollapsed} className={`${tableCollapsed ? 'ml-auto' : ''} inline-flex items-center rounded p-0.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors`}>
                         {tableCollapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                     </button>
                 </div>

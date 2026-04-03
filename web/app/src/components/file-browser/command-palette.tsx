@@ -128,18 +128,18 @@ export const CommandPalette = React.memo(function CommandPalette({
     return (
         <div className="fixed inset-0 z-50 flex justify-center pt-[15vh]" onClick={onClose}>
             <div
-                className="h-fit w-[600px] max-w-[90vw] overflow-hidden rounded-md border border-[#3c3c3c] bg-[#252526] shadow-2xl"
+                className="h-fit w-[600px] max-w-[90vw] overflow-hidden rounded-md border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] shadow-2xl"
                 onClick={e => e.stopPropagation()}
             >
                 {/* Input */}
-                <div className="flex items-center border-b border-[#3c3c3c] px-3">
+                <div className="flex items-center border-b border-[var(--fb-border)] px-3">
                     {mode === 'commands' && (
-                        <span className="mr-1 text-[14px] text-[#cccccc]">&gt;</span>
+                        <span className="mr-1 text-[14px] text-[var(--fb-text)]">&gt;</span>
                     )}
                     <input
                         ref={inputRef}
                         type="text"
-                        className="w-full bg-transparent py-2 text-[14px] text-[#cccccc] outline-none placeholder:text-[#858585]"
+                        className="w-full bg-transparent py-2 text-[14px] text-[var(--fb-text)] outline-none placeholder:text-[var(--fb-text-muted)]"
                         placeholder={
                             mode === 'files'
                                 ? (locale === 'zh' ? '输入文件名以搜索...' : 'Type a file name to search...')
@@ -154,7 +154,7 @@ export const CommandPalette = React.memo(function CommandPalette({
                 {/* Results */}
                 <div className="max-h-[300px] overflow-y-auto">
                     {filteredItems.length === 0 ? (
-                        <div className="px-3 py-6 text-center text-[13px] text-[#858585]">
+                        <div className="px-3 py-6 text-center text-[13px] text-[var(--fb-text-muted)]">
                             {locale === 'zh' ? '无匹配结果' : 'No matching results'}
                         </div>
                     ) : (
@@ -164,8 +164,8 @@ export const CommandPalette = React.memo(function CommandPalette({
                                 type="button"
                                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors ${
                                     index === selectedIndex
-                                        ? 'bg-[#04395e] text-white'
-                                        : 'text-[#cccccc] hover:bg-[#2a2d2e]'
+                                        ? 'bg-[var(--fb-bg-selection)] text-white'
+                                        : 'text-[var(--fb-text)] hover:bg-[var(--fb-bg-hover)]'
                                 }`}
                                 onClick={() => { item.action(); onClose() }}
                                 onMouseEnter={() => setSelectedIndex(index)}
@@ -174,7 +174,7 @@ export const CommandPalette = React.memo(function CommandPalette({
                                     <FileIcon name={item.label} className="h-4 w-4 shrink-0" />
                                 )}
                                 <span className="min-w-0 flex-1 truncate text-[13px]">{item.label}</span>
-                                <span className="shrink-0 text-[11px] text-[#858585]">{item.detail}</span>
+                                <span className="shrink-0 text-[11px] text-[var(--fb-text-muted)]">{item.detail}</span>
                             </button>
                         ))
                     )}
