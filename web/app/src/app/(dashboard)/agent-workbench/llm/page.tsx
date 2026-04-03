@@ -1,12 +1,21 @@
 'use client'
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Settings, Cpu, ToggleLeft, Loader2, Info } from 'lucide-react'
+import { Settings, Cpu, ToggleLeft, Loader2, Info, Layers, Link2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/lib/i18n'
+import { useState } from 'react'
+
+const COMPONENT_LABELS: Record<string, string> = {
+    loop: 'Agent Loop',
+    planner: 'Planner',
+    synthesizer: 'Synthesizer',
+    evaluator: 'Evaluator',
+    relay: 'Session Relay',
+}
 
 export default function LLMConfigPage() {
     const { t } = useI18n()
@@ -25,6 +34,16 @@ export default function LLMConfigPage() {
             toast.success(`Flag ${key} updated`)
         },
         onError: () => toast.error('Update failed'),
+    })
+
+    const bindingMutation = useMutation({
+        mutationFn: (bindings: Record<string, string>) =>
+            api.agent.updateProviderBindings(bindings),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['workbench-config'] })
+            toast.success('Provider bindings updated')
+        },
+        onError: () => toast.error('Binding update failed'),
     })
 
     const toggleFlag = (key: string, current: unknown) => {
@@ -46,10 +65,76 @@ export default function LLMConfigPage() {
     const gen = data.generation
     const agent = data.agent
     const flags = data.feature_flags ?? {}
+    const providers = data.providers ?? []
+    const bindings = data.bindings ?? {}
+    const defaultProvider = data.default_provider ?? ''
 
     return (
         <div className="space-y-4">
-            {/* LLM Provider */}
+            {/* Registered Providers */}
+            {providers.length > 0 && (
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-base flex items-center gap-2">
+                            <Layers className="h-4 w-4 text-violet-500" />
+                            LLM Providers
+                            <Badge variant="secondary" className="text-xs ml-auto">{providers.length} registered</Badge>
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="space-y-2">
+                            {providers.map((p) => (
+                                <div key={p.name} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                                    <div className="flex items-center gap-2">
+                                        <span className={`h-2 w-2 rounded-full ${p.available ? 'bg-green-500' : 'bg-red-400'}`} />
+                                        <span className="text-sm font-medium">{p.name}</span>
+                                        <span className="text-xs text-muted-foreground font-mono">{p.model}</span>
+                                        {p.name === defaultProvider && (
+                                            <Badge variant="outline" className="text-[10px] px-1.5">default</Badge>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                        {p.supports_tool_use && <Badge variant="secondary" className="text-[10px]">tool_use</Badge>}
+                                        {p.supports_streaming && <Badge variant="secondary" className="text-[10px]">streaming</Badge>}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* Component Bindings */}
+            {providers.length > 0 && Object.keys(bindings).length > 0 && (
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-base flex items-center gap-2">
+                            <Link2 className="h-4 w-4 text-cyan-500" />
+                            Component Bindings
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="space-y-2">
+                            {Object.entries(bindings).map(([comp, detail]) => (
+                                <ComponentBindingRow
+                                    key={comp}
+                                    component={comp}
+                                    label={COMPONENT_LABELS[comp] ?? comp}
+                                    currentProvider={detail.provider}
+                                    currentModel={detail.model}
+                                    providers={providers}
+                                    onUpdate={(providerName) => {
+                                        bindingMutation.mutate({ [comp]: providerName })
+                                    }}
+                                    isPending={bindingMutation.isPending}
+                                />
+                            ))}
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* LLM Provider (legacy single-provider view) */}
             <Card>
                 <CardHeader className="pb-3">
                     <CardTitle className="text-base flex items-center gap-2">
@@ -130,6 +215,61 @@ export default function LLMConfigPage() {
             <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
                 <Info className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{t('workbench.llm.envNote')}</span>
+            </div>
+        </div>
+    )
+}
+
+function ComponentBindingRow({
+    component,
+    label,
+    currentProvider,
+    currentModel,
+    providers,
+    onUpdate,
+    isPending,
+}: {
+    component: string
+    label: string
+    currentProvider: string
+    currentModel: string
+    providers: Array<{ name: string; model: string; available: boolean }>
+    onUpdate: (providerName: string) => void
+    isPending: boolean
+}) {
+    const [editing, setEditing] = useState(false)
+
+    return (
+        <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+            <div className="flex items-center gap-2">
+                <span className="text-sm font-medium w-28">{label}</span>
+            </div>
+            <div className="flex items-center gap-2">
+                {editing ? (
+                    <select
+                        className="text-xs border rounded px-2 py-1 bg-background"
+                        defaultValue={currentProvider}
+                        onChange={(e) => {
+                            onUpdate(e.target.value)
+                            setEditing(false)
+                        }}
+                        onBlur={() => setEditing(false)}
+                        disabled={isPending}
+                        autoFocus
+                    >
+                        {providers.filter(p => p.available).map(p => (
+                            <option key={p.name} value={p.name}>{p.name} ({p.model})</option>
+                        ))}
+                    </select>
+                ) : (
+                    <button
+                        onClick={() => setEditing(true)}
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    >
+                        <span className="font-mono">{currentProvider}</span>
+                        <span className="text-muted-foreground/50">({currentModel})</span>
+                    </button>
+                )}
             </div>
         </div>
     )

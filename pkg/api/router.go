@@ -529,11 +529,34 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 
 	// Unified agent engine with composite tool executor (Neo4j + Generation tools)
 	if r.neo4jClient != nil {
+		// Build provider registry — register all available LLM providers
+		providerRegistry := agent.NewProviderRegistry()
+
 		var llmProvider generationruntime.CompletionProvider
+		llmModel := r.cfg.Generation.DefaultModel
+		if llmModel == "" {
+			llmModel = "deepseek-chat"
+		}
 		if r.cfg.Generation.HasDeepSeekCredentials() {
 			llmProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
 		}
 		if llmProvider != nil && llmProvider.Available() {
+			_ = providerRegistry.Register(agent.ProviderEntry{
+				Name:     "deepseek",
+				Provider: agentLLMAdapter{llmProvider},
+				Model:    llmModel,
+				Priority: 0,
+			})
+		}
+
+		// Apply per-component bindings from config
+		for _, comp := range agent.AllComponents {
+			if p, _ := r.cfg.Generation.ComponentBinding(comp); p != "" {
+				_ = providerRegistry.SetBinding(comp, p)
+			}
+		}
+
+		if providerRegistry.Len() > 0 {
 			sessionStore := agent.NewSessionStore(r.db)
 
 			// Build unified ToolRegistry with all tools (graph + generation)
@@ -551,13 +574,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			neo4jExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, filesService)
 			neo4jExecutor.SetRegistry(registry)
 
-			llmModel := r.cfg.Generation.DefaultModel
-			if llmModel == "" {
-				llmModel = "deepseek-chat"
-			}
-			agentEngine := agent.NewEngine(
-				agentLLMAdapter{llmProvider},
-				llmModel,
+			agentEngine := agent.NewEngineWithRegistry(
+				providerRegistry,
 				neo4jExecutor,
 				sessionStore,
 				r.cfg.Agent,

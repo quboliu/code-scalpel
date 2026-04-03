@@ -66,20 +66,36 @@ type Engine struct {
 	hookMgr      *HookManager
 	skillLoader  *SkillLoader
 	memoryStore  MemoryStore
+	registry     *ProviderRegistry // Multi-LLM provider registry
 }
 
-// NewEngine creates an engine with all components wired.
+// NewEngine creates an engine with a single LLM provider (backward-compatible entry point).
+// It wraps the provider in a ProviderRegistry and delegates to NewEngineWithRegistry.
 func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, store *SessionStore, cfg config.AgentConfig) *Engine {
+	reg := NewProviderRegistry()
+	_ = reg.Register(ProviderEntry{
+		Name:     llm.Name(),
+		Provider: llm,
+		Model:    model,
+		Priority: 0,
+	})
+	return NewEngineWithRegistry(reg, executor, store, cfg)
+}
+
+// NewEngineWithRegistry creates an engine with multiple LLM providers.
+// Each sub-component (AgentLoop, Planner, Synthesizer, Evaluator, SessionRelay)
+// resolves its own provider from the registry via per-component bindings.
+func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, store *SessionStore, cfg config.AgentConfig) *Engine {
 	events := newBroadcaster()
 	contextMgr := NewContextManager(cfg.TokenBudget)
 
-	// Build registry from executor if it has one
-	var registry *ToolRegistry
+	// Build tool registry from executor if it has one
+	var toolRegistry *ToolRegistry
 	if neo4jExec, ok := executor.(*Neo4jToolExecutor); ok {
-		registry = neo4jExec.Registry()
+		toolRegistry = neo4jExec.Registry()
 	}
-	if registry == nil {
-		registry = NewToolRegistry()
+	if toolRegistry == nil {
+		toolRegistry = NewToolRegistry()
 	}
 
 	// Load feature flags (optional config file)
@@ -103,7 +119,13 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 	safetyClassifier := NewSafetyClassifier()
 	permissionStore := NewPermissionStore(RoleAdmin) // default admin for now
 
-	loop := NewAgentLoop(llm, model, registry, executor, store, events, contextMgr, cfg)
+	// Resolve per-component providers from registry
+	loopEntry, _ := registry.ForComponent(ComponentLoop)
+	plannerEntry, _ := registry.ForComponent(ComponentPlanner)
+	synthEntry, _ := registry.ForComponent(ComponentSynthesizer)
+	relayEntry, _ := registry.ForComponent(ComponentRelay)
+
+	loop := NewAgentLoop(loopEntry.Provider, loopEntry.Model, toolRegistry, executor, store, events, contextMgr, cfg)
 	loop.featureFlags = ff
 	loop.hookMgr = hookMgr
 	loop.safetyClassifier = safetyClassifier
@@ -118,10 +140,10 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 	}
 
 	e := &Engine{
-		planner:      NewPlanner(llm, model),
+		planner:      NewPlanner(plannerEntry.Provider, plannerEntry.Model),
 		executor:     executor,
-		synthesizer:  NewSynthesizer(llm, model),
-		relay:        NewSessionRelay(store, llm, model),
+		synthesizer:  NewSynthesizer(synthEntry.Provider, synthEntry.Model),
+		relay:        NewSessionRelay(store, relayEntry.Provider, relayEntry.Model),
 		store:        store,
 		cfg:          cfg,
 		events:       events,
@@ -131,11 +153,18 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 		hookMgr:      hookMgr,
 		skillLoader:  skillLoader,
 		memoryStore:  memStore,
+		registry:     registry,
 	}
 	if cfg.EnableEvaluation {
-		e.evaluator = NewEvaluator(llm, model)
+		evalEntry, _ := registry.ForComponent(ComponentEvaluator)
+		e.evaluator = NewEvaluator(evalEntry.Provider, evalEntry.Model)
 	}
 	return e
+}
+
+// ProviderRegistry returns the engine's provider registry.
+func (e *Engine) ProviderRegistry() *ProviderRegistry {
+	return e.registry
 }
 
 // Loop returns the AgentLoop for direct access if needed.

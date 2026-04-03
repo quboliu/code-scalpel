@@ -80,6 +80,11 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	rg.GET("/agent/memory", authMiddleware, h.ListAllMemoriesHandler)
 	rg.GET("/agent/strategies/:name", authMiddleware, h.GetStrategyHandler)
 
+	// Multi-LLM provider endpoints
+	rg.GET("/agent/providers", authMiddleware, h.ListProvidersHandler)
+	rg.GET("/agent/provider-bindings", authMiddleware, h.GetProviderBindingsHandler)
+	rg.PUT("/agent/provider-bindings", authMiddleware, h.UpdateProviderBindingsHandler)
+
 	// Legacy
 	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
 }
@@ -682,7 +687,7 @@ func (h *Handler) GetConfigHandler(c *gin.Context) {
 		maskedKey = "****"
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	resp := gin.H{
 		"agent": gin.H{
 			"max_steps":              agentCfg.MaxSteps,
 			"step_timeout":           agentCfg.StepTimeout.String(),
@@ -704,7 +709,14 @@ func (h *Handler) GetConfigHandler(c *gin.Context) {
 			"timeout":        h.genCfg.DeepSeekTimeout.String(),
 		},
 		"feature_flags": h.engine.GetFeatureFlags(),
-	})
+	}
+	// Include multi-provider info if registry is available
+	if reg := h.engine.ProviderRegistry(); reg != nil {
+		resp["providers"] = reg.Info()
+		resp["bindings"] = reg.BindingDetails()
+		resp["default_provider"] = reg.Default()
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // ListAllMemoriesHandler returns memories across all projects.
@@ -760,4 +772,69 @@ func (h *Handler) UpdateFlagHandler(c *gin.Context) {
 	}
 	h.engine.SetFeatureFlag(req.Key, req.Value)
 	c.JSON(http.StatusOK, gin.H{"status": "updated", "key": req.Key, "value": req.Value})
+}
+
+// ListProvidersHandler returns all registered LLM providers.
+func (h *Handler) ListProvidersHandler(c *gin.Context) {
+	reg := h.engine.ProviderRegistry()
+	if reg == nil {
+		c.JSON(http.StatusOK, gin.H{"providers": []any{}, "default": ""})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"providers": reg.Info(),
+		"default":   reg.Default(),
+	})
+}
+
+// GetProviderBindingsHandler returns the current component→provider bindings.
+func (h *Handler) GetProviderBindingsHandler(c *gin.Context) {
+	reg := h.engine.ProviderRegistry()
+	if reg == nil {
+		c.JSON(http.StatusOK, gin.H{"bindings": map[string]any{}, "default_provider": ""})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"bindings":         reg.BindingDetails(),
+		"default_provider": reg.Default(),
+	})
+}
+
+// UpdateProviderBindingsHandler updates component→provider bindings at runtime.
+// Only affects new sessions — running sessions keep their current provider.
+func (h *Handler) UpdateProviderBindingsHandler(c *gin.Context) {
+	reg := h.engine.ProviderRegistry()
+	if reg == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "provider registry not available"})
+		return
+	}
+
+	var req map[string]string
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	updated := make(map[string]string)
+	var errs []string
+	for component, providerName := range req {
+		if err := reg.SetBinding(component, providerName); err != nil {
+			errs = append(errs, err.Error())
+		} else {
+			updated[component] = providerName
+		}
+	}
+
+	if len(errs) > 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "some bindings failed",
+			"details": errs,
+			"updated": updated,
+		})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"status":   "updated",
+		"bindings": reg.BindingDetails(),
+	})
 }

@@ -898,6 +898,20 @@ export interface AgentMemoryEntry {
     use_count: number;
 }
 
+export interface ProviderInfo {
+    name: string;
+    model: string;
+    available: boolean;
+    supports_tool_use: boolean;
+    supports_streaming: boolean;
+    priority: number;
+}
+
+export interface BindingDetail {
+    provider: string;
+    model: string;
+}
+
 export interface AgentConfigResponse {
     agent: {
         max_steps: number;
@@ -920,6 +934,19 @@ export interface AgentConfigResponse {
         timeout: string;
     };
     feature_flags: Record<string, unknown>;
+    providers?: ProviderInfo[];
+    bindings?: Record<string, BindingDetail>;
+    default_provider?: string;
+}
+
+export interface ProvidersResponse {
+    providers: ProviderInfo[];
+    default: string;
+}
+
+export interface ProviderBindingsResponse {
+    bindings: Record<string, BindingDetail>;
+    default_provider: string;
 }
 
 export interface AgentStrategyDetail {
@@ -1655,6 +1682,18 @@ export const api = {
 
         getStrategy: (name: string) =>
             fetchApi<AgentStrategyDetail>(`/agent/strategies/${name}`),
+
+        // Multi-LLM provider endpoints
+        listProviders: () =>
+            fetchApi<ProvidersResponse>('/agent/providers'),
+
+        getProviderBindings: () =>
+            fetchApi<ProviderBindingsResponse>('/agent/provider-bindings'),
+
+        updateProviderBindings: (bindings: Record<string, string>) =>
+            fetchApi<{ status: string; bindings: Record<string, BindingDetail> }>('/agent/provider-bindings', {
+                method: 'PUT', body: JSON.stringify(bindings),
+            }),
 
         stream: async function* (sessionId: string): AsyncGenerator<{ event: string; data: unknown }> {
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;

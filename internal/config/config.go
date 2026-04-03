@@ -71,6 +71,37 @@ type GenerationConfig struct {
 	DeepSeekTimeout     time.Duration `env:"DEEPSEEK_TIMEOUT" envDefault:"90s"`
 	DeepSeekMaxTokens   int           `env:"DEEPSEEK_MAX_TOKENS" envDefault:"4000"`
 	DeepSeekTemperature float64       `env:"DEEPSEEK_TEMPERATURE" envDefault:"0.2"`
+
+	// Per-component provider/model overrides (empty = use default)
+	LoopProvider        string `env:"AGENT_LOOP_PROVIDER" envDefault:""`
+	LoopModel           string `env:"AGENT_LOOP_MODEL" envDefault:""`
+	PlannerProvider     string `env:"AGENT_PLANNER_PROVIDER" envDefault:""`
+	PlannerModel        string `env:"AGENT_PLANNER_MODEL" envDefault:""`
+	SynthesizerProvider string `env:"AGENT_SYNTHESIZER_PROVIDER" envDefault:""`
+	SynthesizerModel    string `env:"AGENT_SYNTHESIZER_MODEL" envDefault:""`
+	EvaluatorProvider   string `env:"AGENT_EVALUATOR_PROVIDER" envDefault:""`
+	EvaluatorModel      string `env:"AGENT_EVALUATOR_MODEL" envDefault:""`
+	RelayProvider       string `env:"AGENT_RELAY_PROVIDER" envDefault:""`
+	RelayModel          string `env:"AGENT_RELAY_MODEL" envDefault:""`
+}
+
+// ComponentBinding returns the provider and model configured for a given component.
+// Empty strings indicate "use default".
+func (c GenerationConfig) ComponentBinding(component string) (provider, model string) {
+	switch component {
+	case "loop":
+		return c.LoopProvider, c.LoopModel
+	case "planner":
+		return c.PlannerProvider, c.PlannerModel
+	case "synthesizer":
+		return c.SynthesizerProvider, c.SynthesizerModel
+	case "evaluator":
+		return c.EvaluatorProvider, c.EvaluatorModel
+	case "relay":
+		return c.RelayProvider, c.RelayModel
+	default:
+		return "", ""
+	}
 }
 
 // GraphConfig holds graph query and snapshot tuning configuration.

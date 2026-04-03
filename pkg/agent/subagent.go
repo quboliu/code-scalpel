@@ -94,8 +94,17 @@ func (e *Engine) SpawnChild(ctx context.Context, parentSessionID uuid.UUID, proj
 	childCfg := e.cfg
 	childCfg.MaxSteps = maxSteps
 
+	// Resolve provider from registry (inherits parent's component binding)
+	childLLM := e.loop.llm
+	childModel := e.loop.model
+	if e.registry != nil {
+		if entry, err := e.registry.ForComponent(ComponentLoop); err == nil {
+			childLLM = entry.Provider
+			childModel = entry.Model
+		}
+	}
 	childLoop := NewAgentLoop(
-		e.loop.llm, e.loop.model,
+		childLLM, childModel,
 		childRegistry, e.executor,
 		e.store, e.events, e.contextMgr, childCfg,
 	)
