@@ -22,7 +22,7 @@ export const ActivityBar = React.memo(function ActivityBar({
     locale,
 }: ActivityBarProps) {
     return (
-        <div className="flex h-full w-[48px] shrink-0 flex-col items-center bg-[#333333] py-1">
+        <div className="flex h-full w-[48px] shrink-0 flex-col items-center bg-[var(--fb-bg-activitybar)] py-1">
             {items.map(({ view, icon: Icon, labelEn, labelZh }) => {
                 const isActive = sidebarVisible && activeView === view
                 return (
@@ -31,14 +31,14 @@ export const ActivityBar = React.memo(function ActivityBar({
                         type="button"
                         className={`relative flex h-[48px] w-full items-center justify-center transition-colors ${
                             isActive
-                                ? 'text-white'
-                                : 'text-[#858585] hover:text-white'
+                                ? 'text-[var(--fb-text-active)]'
+                                : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text-active)]'
                         }`}
                         onClick={() => onViewChange(view)}
                         title={locale === 'zh' ? labelZh : labelEn}
                     >
                         {isActive && (
-                            <div className="absolute left-0 top-[25%] h-[50%] w-[2px] bg-white" />
+                            <div className="absolute left-0 top-[25%] h-[50%] w-[2px] bg-[var(--fb-text-active)]" />
                         )}
                         <Icon className="h-[22px] w-[22px]" strokeWidth={1.5} />
                     </button>

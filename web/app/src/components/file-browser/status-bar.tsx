@@ -29,7 +29,7 @@ export const StatusBar = React.memo(function StatusBar({
         : null
 
     return (
-        <div className="flex h-[22px] shrink-0 items-center justify-between bg-[#007acc] px-2 text-[12px] text-white">
+        <div className="flex h-[22px] shrink-0 items-center justify-between bg-[var(--fb-bg-status)] px-2 text-[12px] text-[var(--fb-text-status)]">
             {/* Left section */}
             <div className="flex items-center gap-3">
                 {projectName && (

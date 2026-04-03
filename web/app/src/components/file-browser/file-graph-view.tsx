@@ -247,7 +247,7 @@ export const FileGraphView = React.memo(function FileGraphView({
 
     if (!renderNodes.length) {
         return (
-            <div className="flex h-full items-center justify-center text-sm text-[#858585]">
+            <div className="flex h-full items-center justify-center text-sm text-[var(--fb-text-muted)]">
                 {locale === 'zh' ? '没有选中任何节点。请在下方表格中勾选。' : 'No nodes selected. Check nodes in the table below.'}
             </div>
         )
@@ -255,29 +255,29 @@ export const FileGraphView = React.memo(function FileGraphView({
 
     return (
         <div className="flex h-full flex-col">
-            <div className="shrink-0 flex flex-wrap items-center gap-2 border-b border-[#3c3c3c] bg-[#252526] px-3 py-1.5">
-                <span className="text-[10px] font-medium text-[#858585]">
+            <div className="shrink-0 flex flex-wrap items-center gap-2 border-b border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-3 py-1.5">
+                <span className="text-[10px] font-medium text-[var(--fb-text-muted)]">
                     {locale === 'zh' ? '图例' : 'Legend'}:
                 </span>
                 {visibleTypes.map(type => {
                     const s = NODE_STYLES[type] || DEFAULT_NODE_STYLE
                     return (
-                        <span key={type} className="inline-flex items-center gap-1 text-[10px] text-[#858585]">
+                        <span key={type} className="inline-flex items-center gap-1 text-[10px] text-[var(--fb-text-muted)]">
                             <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: s.color }} />
                             {s.label}
                         </span>
                     )
                 })}
-                <span className="mx-0.5 text-[#555]">|</span>
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#858585]">
+                <span className="mx-0.5 text-[var(--fb-text-divider)]">|</span>
+                <span className="inline-flex items-center gap-1 text-[10px] text-[var(--fb-text-muted)]">
                     <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-blue-500 bg-blue-500" />
                     {locale === 'zh' ? '内部' : 'Internal'}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#858585]">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[var(--fb-text-muted)]">
                     <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-dashed border-slate-400 bg-slate-400/40" />
                     {locale === 'zh' ? '外部' : 'External'}
                 </span>
-                <span className="ml-auto text-[10px] text-[#858585]">
+                <span className="ml-auto text-[10px] text-[var(--fb-text-muted)]">
                     {renderNodes.length} / {allNodes.length} {locale === 'zh' ? '节点' : 'nodes'} · {renderEdges.length} {locale === 'zh' ? '边' : 'edges'}
                 </span>
             </div>

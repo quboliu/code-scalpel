@@ -35,15 +35,15 @@ export const NodeTable = React.memo(function NodeTable({
 
     return (
         <div className="flex h-full flex-col">
-            <div className="shrink-0 flex items-center gap-2 border-b border-[#3c3c3c] px-3 py-1.5">
-                <span className="text-[10px] text-[#858585]">{checkedCount}/{filtered.length} {locale === 'zh' ? '已选' : 'selected'}</span>
-                <button type="button" onClick={onSelectAll} className="text-[10px] text-[#007fd4] hover:underline">{locale === 'zh' ? '全选' : 'All'}</button>
-                <button type="button" onClick={onClearAll} className="text-[10px] text-[#007fd4] hover:underline">{locale === 'zh' ? '清空' : 'None'}</button>
+            <div className="shrink-0 flex items-center gap-2 border-b border-[var(--fb-border)] px-3 py-1.5">
+                <span className="text-[10px] text-[var(--fb-text-muted)]">{checkedCount}/{filtered.length} {locale === 'zh' ? '已选' : 'selected'}</span>
+                <button type="button" onClick={onSelectAll} className="text-[10px] text-[var(--fb-indicator)] hover:underline">{locale === 'zh' ? '全选' : 'All'}</button>
+                <button type="button" onClick={onClearAll} className="text-[10px] text-[var(--fb-indicator)] hover:underline">{locale === 'zh' ? '清空' : 'None'}</button>
             </div>
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
                 <table className="w-full text-[11px]">
-                    <thead className="sticky top-0 z-10 bg-[#252526]">
-                        <tr className="border-b border-[#3c3c3c] text-left text-[#858585]">
+                    <thead className="sticky top-0 z-10 bg-[var(--fb-bg-secondary)]">
+                        <tr className="border-b border-[var(--fb-border)] text-left text-[var(--fb-text-muted)]">
                             <th className="w-8 px-2 py-1.5"></th>
                             <th className="px-2 py-1.5">{locale === 'zh' ? '类型' : 'Type'}</th>
                             <th className="px-2 py-1.5">{locale === 'zh' ? '名称' : 'Name'}</th>
@@ -57,25 +57,25 @@ export const NodeTable = React.memo(function NodeTable({
                             const isSelected = selectedNodeId === n.id
                             return (
                                 <tr key={n.id} data-node-id={n.id}
-                                    className={`border-b border-[#3c3c3c]/50 cursor-pointer transition-colors ${isSelected ? 'bg-[#04395e]' : isVisible ? 'bg-[#007fd4]/10' : 'hover:bg-[#2a2d2e]'}`}
+                                    className={`border-b border-[var(--fb-border)] cursor-pointer transition-colors ${isSelected ? 'bg-[var(--fb-bg-selection)]' : isVisible ? 'bg-[#007fd4]/10' : 'hover:bg-[var(--fb-bg-hover)]'}`}
                                     onClick={() => onRowClick(n)}>
                                     <td className="px-2 py-1" onClick={(e) => e.stopPropagation()}>
-                                        <input type="checkbox" checked={isVisible} onChange={() => onToggle(n.id)} className="h-3.5 w-3.5 rounded accent-[#007fd4]" />
+                                        <input type="checkbox" checked={isVisible} onChange={() => onToggle(n.id)} className="h-3.5 w-3.5 rounded accent-[var(--fb-indicator)]" />
                                     </td>
-                                    <td className="px-2 py-1 text-[#cccccc]">
+                                    <td className="px-2 py-1 text-[var(--fb-text)]">
                                         <span className="inline-flex items-center gap-1">
                                             <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: (NODE_STYLES[n.type] || DEFAULT_NODE_STYLE).color }} />
                                             <span className="font-medium">{n.type}</span>
                                         </span>
                                     </td>
-                                    <td className="px-2 py-1 font-mono text-[#cccccc] max-w-[180px] truncate">{n.name}</td>
-                                    <td className="hidden px-2 py-1 font-mono text-[#858585] max-w-[200px] truncate lg:table-cell">{n.qualified_name}</td>
-                                    <td className="px-2 py-1 text-[#858585]">{n.start_line > 0 ? `${n.start_line}\u2013${n.end_line}` : '\u2013'}</td>
+                                    <td className="px-2 py-1 font-mono text-[var(--fb-text)] max-w-[180px] truncate">{n.name}</td>
+                                    <td className="hidden px-2 py-1 font-mono text-[var(--fb-text-muted)] max-w-[200px] truncate lg:table-cell">{n.qualified_name}</td>
+                                    <td className="px-2 py-1 text-[var(--fb-text-muted)]">{n.start_line > 0 ? `${n.start_line}\u2013${n.end_line}` : '\u2013'}</td>
                                 </tr>
                             )
                         })}
                         {filtered.length === 0 && (
-                            <tr><td colSpan={5} className="px-3 py-4 text-center text-[#858585]">{locale === 'zh' ? '无匹配结果' : 'No results'}</td></tr>
+                            <tr><td colSpan={5} className="px-3 py-4 text-center text-[var(--fb-text-muted)]">{locale === 'zh' ? '无匹配结果' : 'No results'}</td></tr>
                         )}
                     </tbody>
                 </table>

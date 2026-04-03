@@ -108,25 +108,25 @@ export const SearchPanel = React.memo(function SearchPanel({
     }, [onNavigate])
 
     return (
-        <div className="flex h-full flex-col bg-[#252526] overflow-hidden">
+        <div className="flex h-full flex-col bg-[var(--fb-bg-secondary)] overflow-hidden">
             {/* Search input */}
             <div className="shrink-0 px-3 pt-3 pb-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#bbbbbb] mb-2 block">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fb-text-heading)] mb-2 block">
                     {locale === 'zh' ? '搜索' : 'Search'}
                 </span>
-                <label className="flex items-center gap-1.5 rounded bg-[#3c3c3c] px-2 py-1.5 border border-transparent focus-within:border-[#007fd4]">
-                    <Search className="h-3.5 w-3.5 shrink-0 text-[#858585]" />
+                <label className="flex items-center gap-1.5 rounded bg-[var(--fb-bg-input)] px-2 py-1.5 border border-transparent focus-within:border-[var(--fb-border-focus)]">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-[var(--fb-text-muted)]" />
                     <input
                         ref={inputRef}
                         type="text"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        className="w-full bg-transparent text-[13px] text-[#cccccc] outline-none placeholder:text-[#858585]"
+                        className="w-full bg-transparent text-[13px] text-[var(--fb-text)] outline-none placeholder:text-[var(--fb-text-muted)]"
                         placeholder={locale === 'zh' ? '搜索函数、类型、接口...' : 'Search functions, types, interfaces...'}
                     />
                 </label>
                 {hasSearched && !isLoading && (
-                    <div className="mt-1.5 text-[10px] text-[#858585]">
+                    <div className="mt-1.5 text-[10px] text-[var(--fb-text-muted)]">
                         {locale === 'zh' ? `找到 ${totalCount} 个结果` : `${totalCount} results found`}
                     </div>
                 )}
@@ -135,16 +135,16 @@ export const SearchPanel = React.memo(function SearchPanel({
             {/* Results */}
             <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
                 {!hasSearched ? (
-                    <div className="px-3 py-3 text-[12px] text-[#858585]">
+                    <div className="px-3 py-3 text-[12px] text-[var(--fb-text-muted)]">
                         {locale === 'zh' ? '输入至少 2 个字符开始搜索' : 'Type at least 2 characters to search'}
                     </div>
                 ) : isLoading ? (
-                    <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-[#858585]">
+                    <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-[var(--fb-text-muted)]">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         {locale === 'zh' ? '搜索中...' : 'Searching...'}
                     </div>
                 ) : items.length === 0 ? (
-                    <div className="px-3 py-4 text-[12px] text-[#858585]">
+                    <div className="px-3 py-4 text-[12px] text-[var(--fb-text-muted)]">
                         {locale === 'zh' ? '未找到匹配结果' : 'No matches found'}
                     </div>
                 ) : (
@@ -152,13 +152,13 @@ export const SearchPanel = React.memo(function SearchPanel({
                         <button
                             key={item.element_id}
                             type="button"
-                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#2a2d2e] transition-colors group"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[var(--fb-bg-hover)] transition-colors group"
                             onClick={() => handleSelect(item)}
                         >
                             <FileIcon name={item.file?.split('/').pop() || ''} className="h-3.5 w-3.5 shrink-0" />
                             <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5">
-                                    <span className="truncate text-[12px] text-[#cccccc]">{item.name}</span>
+                                    <span className="truncate text-[12px] text-[var(--fb-text)]">{item.name}</span>
                                     <span
                                         className="shrink-0 rounded px-1 py-0.5 text-[9px] font-medium"
                                         style={{
@@ -170,7 +170,7 @@ export const SearchPanel = React.memo(function SearchPanel({
                                     </span>
                                 </div>
                                 {item.file && (
-                                    <div className="truncate text-[10px] text-[#858585]">
+                                    <div className="truncate text-[10px] text-[var(--fb-text-muted)]">
                                         {item.file}{item.start_line ? `:${item.start_line}` : ''}
                                     </div>
                                 )}

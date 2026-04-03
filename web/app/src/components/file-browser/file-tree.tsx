@@ -54,22 +54,22 @@ export const FileTree = React.memo(function FileTree({
     ), [selectedPath, onToggleExpand, onSelectFile, onDoubleClickFile])
 
     return (
-        <div className="flex h-full flex-col bg-[#252526]">
+        <div className="flex h-full flex-col bg-[var(--fb-bg-secondary)]">
             {/* Header */}
             <div className="shrink-0 px-2 pt-2 pb-1 space-y-1.5">
                 <div className="flex items-center justify-between px-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#bbbbbb]">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fb-text-heading)]">
                         {locale === 'zh' ? '资源管理器' : 'Explorer'}
                     </span>
-                    <span className="text-[10px] text-[#858585]">
+                    <span className="text-[10px] text-[var(--fb-text-muted)]">
                         {totalFiles}F · {totalDirs}D
                     </span>
                 </div>
-                <label className="flex items-center gap-1.5 rounded bg-[#3c3c3c] px-2 py-1 border border-transparent focus-within:border-[#007fd4]">
-                    <Search className="h-3.5 w-3.5 text-[#858585]" />
+                <label className="flex items-center gap-1.5 rounded bg-[var(--fb-bg-input)] px-2 py-1 border border-transparent focus-within:border-[var(--fb-border-focus)]">
+                    <Search className="h-3.5 w-3.5 text-[var(--fb-text-muted)]" />
                     <input
                         type="text"
-                        className="w-full bg-transparent text-[12px] text-[#cccccc] outline-none placeholder:text-[#858585]"
+                        className="w-full bg-transparent text-[12px] text-[var(--fb-text)] outline-none placeholder:text-[var(--fb-text-muted)]"
                         placeholder={locale === 'zh' ? '搜索文件...' : 'Search files...'}
                         value={filter}
                         onChange={(e) => onFilterChange(e.target.value)}
@@ -80,17 +80,17 @@ export const FileTree = React.memo(function FileTree({
                         type="checkbox"
                         checked={graphFilterOn}
                         onChange={(e) => onGraphFilterChange(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded accent-[#007fd4]"
+                        className="h-3.5 w-3.5 rounded accent-[var(--fb-indicator)]"
                     />
-                    <Filter className="h-3 w-3 text-[#858585]" />
-                    <span className="text-[11px] text-[#858585]">{locale === 'zh' ? '仅图谱文件' : 'Graph files only'}</span>
+                    <Filter className="h-3 w-3 text-[var(--fb-text-muted)]" />
+                    <span className="text-[11px] text-[var(--fb-text-muted)]">{locale === 'zh' ? '仅图谱文件' : 'Graph files only'}</span>
                 </label>
             </div>
 
             {/* Virtualized tree */}
             <div className="min-h-0 flex-1">
                 {flatList.length === 0 ? (
-                    <div className="px-3 py-4 text-[12px] text-[#858585]">
+                    <div className="px-3 py-4 text-[12px] text-[var(--fb-text-muted)]">
                         {locale === 'zh' ? '无匹配文件' : 'No matching files'}
                     </div>
                 ) : (
