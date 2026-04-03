@@ -19,6 +19,8 @@ import {
     CommandPalette,
     AnalysisView,
     SymbolOutline,
+    ReferencesPanel,
+    SearchPanel,
     useFileBrowserStore,
     collectAllFilePaths,
     collectAncestorPaths,
@@ -47,6 +49,7 @@ export default function FileBrowserPage() {
         setSidebarView, toggleSidebar, toggleCodeTheme, setViewMode,
         setCommandPaletteOpen, setQuickOpenOpen,
         setCursorPosition,
+        referencesTarget, showReferences, setReferencesTarget, clearReferences,
     } = store
 
     // Local state
@@ -57,6 +60,8 @@ export default function FileBrowserPage() {
     const selectedPath = searchParams.get('path')
     const lineParam = searchParams.get('line')
     const targetLine = lineParam ? parseInt(lineParam, 10) : null
+    const colParam = searchParams.get('col')
+    const targetColumn = colParam ? parseInt(colParam, 10) : null
 
     // ─── Data fetching ──────────────────────────────────────────────
 
@@ -239,8 +244,8 @@ export default function FileBrowserPage() {
         router.replace(`/codesets/${projectId}/files?${params.toString()}`)
     }, [projectId, router, searchParams, selectedPath])
 
-    // Go to definition: open target file at specific line
-    const handleGoToDefinition = useCallback((file: string, line: number) => {
+    // Go to definition: open target file at specific line (and optionally column)
+    const handleGoToDefinition = useCallback((file: string, line: number, column?: number) => {
         // Resolve file path — may be absolute, try to match against known paths
         let targetPath = file
         if (!knownFilePaths.has(targetPath)) {
@@ -252,8 +257,23 @@ export default function FileBrowserPage() {
         const params = new URLSearchParams(searchParams.toString())
         params.set('path', targetPath)
         params.set('line', String(line))
+        if (column && column > 0) {
+            params.set('col', String(column))
+        } else {
+            params.delete('col')
+        }
         router.replace(`/codesets/${projectId}/files?${params.toString()}`)
     }, [projectId, router, searchParams, knownFilePaths, openTab])
+
+    // Search navigate: open file at line (name used for tab)
+    const handleSearchNavigate = useCallback((file: string, line: number, name: string) => {
+        handleGoToDefinition(file, line)
+    }, [handleGoToDefinition])
+
+    // Find all references
+    const handleFindReferences = useCallback((entityId: string, entityName: string, entityKind: string) => {
+        setReferencesTarget({ entityId, entityName, entityKind })
+    }, [setReferencesTarget])
 
     // Quick open: select file and close
     const handleQuickOpenSelect = useCallback((path: string) => {
@@ -472,24 +492,14 @@ export default function FileBrowserPage() {
                                 filePath={selectedPath}
                                 locale={locale}
                                 onGoToLine={handleGoToLine}
+                                onFindReferences={handleFindReferences}
                             />
                         ) : (
-                            /* Search panel placeholder */
-                            <div className="flex h-full flex-col bg-[#252526] px-3 pt-3">
-                                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#bbbbbb] mb-2">
-                                    {locale === 'zh' ? '搜索' : 'Search'}
-                                </span>
-                                <label className="flex items-center gap-1.5 rounded bg-[#3c3c3c] px-2 py-1.5 border border-transparent focus-within:border-[#007fd4]">
-                                    <input
-                                        type="text"
-                                        className="w-full bg-transparent text-[13px] text-[#cccccc] outline-none placeholder:text-[#858585]"
-                                        placeholder={locale === 'zh' ? '搜索文件内容...' : 'Search in files...'}
-                                    />
-                                </label>
-                                <p className="mt-3 text-[12px] text-[#858585]">
-                                    {locale === 'zh' ? '使用 Ctrl+P 快速打开文件' : 'Use Ctrl+P to quickly open files'}
-                                </p>
-                            </div>
+                            <SearchPanel
+                                projectId={projectId}
+                                locale={locale}
+                                onNavigate={handleSearchNavigate}
+                            />
                         )}
                     </div>
                 )}
@@ -513,8 +523,9 @@ export default function FileBrowserPage() {
                     {/* Breadcrumb */}
                     <BreadcrumbNav path={selectedPath} locale={locale} />
 
-                    {/* Content area */}
-                    <div className="min-h-0 flex-1 overflow-hidden bg-[#1e1e1e]">
+                    {/* Content area + References panel */}
+                    <div className="min-h-0 flex-1 flex flex-col overflow-hidden bg-[#1e1e1e]">
+                    <div className="min-h-0 flex-1 overflow-hidden">
                         {!selectedPath ? (
                             <div className="flex h-full flex-col items-center justify-center gap-3 text-[#858585]">
                                 <div className="text-[48px] opacity-20">{ }</div>
@@ -556,17 +567,33 @@ export default function FileBrowserPage() {
                                     extension={contentData.extension || ''}
                                     theme={codeTheme}
                                     targetLine={targetLine}
+                                    targetColumn={targetColumn}
                                     minimapEnabled={minimapEnabled}
                                     truncated={contentData.truncated}
                                     locale={locale}
                                     declarations={declarationsData || undefined}
                                     onCursorChange={handleCursorChange}
                                     onGoToDefinition={handleGoToDefinition}
+                                    onFindReferences={handleFindReferences}
                                 />
                             )
                         ) : (
                             <div className="flex h-full items-center justify-center text-[13px] text-[#858585]">{t('files.noContent')}</div>
                         )}
+                    </div>
+
+                    {/* References Panel */}
+                    {showReferences && referencesTarget && (
+                        <ReferencesPanel
+                            projectId={projectId}
+                            entityId={referencesTarget.entityId}
+                            entityName={referencesTarget.entityName}
+                            entityKind={referencesTarget.entityKind}
+                            locale={locale}
+                            onClose={clearReferences}
+                            onNavigate={handleGoToDefinition}
+                        />
+                    )}
                     </div>
                 </div>
             </div>

@@ -1,0 +1,184 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '@/lib/api'
+import type { CatalogEntitiesResponse } from '@/lib/api'
+
+// Augmented type with kind from the query type
+interface SearchResult {
+    element_id: string
+    name: string
+    qualified_name: string
+    file: string
+    start_line: number
+    kind: string
+}
+import { Search, Loader2 } from 'lucide-react'
+import { FileIcon } from './file-icon'
+
+interface SearchPanelProps {
+    projectId: string
+    locale: string
+    onNavigate: (file: string, line: number, name: string) => void
+}
+
+/* ─── Kind badge colors ─────────────────────────────────────── */
+
+const kindColors: Record<string, string> = {
+    Function: '#b180d7',
+    Method: '#b180d7',
+    Type: '#4fc1ff',
+    Struct: '#4fc1ff',
+    Interface: '#4ec9b0',
+    Variable: '#e2c08d',
+    Constant: '#e2c08d',
+}
+
+/* ─── Search types to query in parallel ─────────────────────── */
+
+const searchTypes = ['Function', 'Method', 'Type', 'Struct', 'Interface']
+
+export const SearchPanel = React.memo(function SearchPanel({
+    projectId,
+    locale,
+    onNavigate,
+}: SearchPanelProps) {
+    const [query, setQuery] = useState('')
+    const [debouncedQuery, setDebouncedQuery] = useState('')
+    const inputRef = useRef<HTMLInputElement>(null)
+
+    // Debounce input
+    useEffect(() => {
+        const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300)
+        return () => clearTimeout(timer)
+    }, [query])
+
+    // Auto-focus input on mount
+    useEffect(() => {
+        inputRef.current?.focus()
+    }, [])
+
+    // Query all types in parallel using a combined query
+    const r0 = useQuery({ queryKey: ['search-entities', projectId, 'Function', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Function', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
+    const r1 = useQuery({ queryKey: ['search-entities', projectId, 'Method', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Method', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
+    const r2 = useQuery({ queryKey: ['search-entities', projectId, 'Type', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Type', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
+    const r3 = useQuery({ queryKey: ['search-entities', projectId, 'Struct', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Struct', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
+    const r4 = useQuery({ queryKey: ['search-entities', projectId, 'Interface', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Interface', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
+
+    const queryResults: { data: CatalogEntitiesResponse | undefined; isLoading: boolean; type: string }[] = [
+        { data: r0.data, isLoading: r0.isLoading, type: 'Function' },
+        { data: r1.data, isLoading: r1.isLoading, type: 'Method' },
+        { data: r2.data, isLoading: r2.isLoading, type: 'Type' },
+        { data: r3.data, isLoading: r3.isLoading, type: 'Struct' },
+        { data: r4.data, isLoading: r4.isLoading, type: 'Interface' },
+    ]
+
+    const isLoading = queryResults.some(r => r.isLoading) && debouncedQuery.length >= 2
+    const hasSearched = debouncedQuery.length >= 2
+
+    // Merge and sort results
+    const items: SearchResult[] = []
+    for (const r of queryResults) {
+        if (r.data?.items) {
+            for (const item of r.data.items) {
+                items.push({
+                    element_id: item.element_id,
+                    name: item.name,
+                    qualified_name: item.qualified_name,
+                    file: item.file,
+                    start_line: item.start_line,
+                    kind: r.type,
+                })
+            }
+        }
+    }
+    // Sort by relevance: exact name match first, then alphabetical
+    items.sort((a, b) => {
+        const aExact = a.name.toLowerCase() === debouncedQuery.toLowerCase() ? 0 : 1
+        const bExact = b.name.toLowerCase() === debouncedQuery.toLowerCase() ? 0 : 1
+        if (aExact !== bExact) return aExact - bExact
+        return a.name.localeCompare(b.name)
+    })
+
+    const totalCount = queryResults.reduce((sum, r) => sum + (r.data?.total || 0), 0)
+
+    const handleSelect = useCallback((item: SearchResult) => {
+        if (item.file && item.start_line) {
+            onNavigate(item.file, item.start_line, item.name)
+        }
+    }, [onNavigate])
+
+    return (
+        <div className="flex h-full flex-col bg-[#252526] overflow-hidden">
+            {/* Search input */}
+            <div className="shrink-0 px-3 pt-3 pb-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#bbbbbb] mb-2 block">
+                    {locale === 'zh' ? '搜索' : 'Search'}
+                </span>
+                <label className="flex items-center gap-1.5 rounded bg-[#3c3c3c] px-2 py-1.5 border border-transparent focus-within:border-[#007fd4]">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-[#858585]" />
+                    <input
+                        ref={inputRef}
+                        type="text"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        className="w-full bg-transparent text-[13px] text-[#cccccc] outline-none placeholder:text-[#858585]"
+                        placeholder={locale === 'zh' ? '搜索函数、类型、接口...' : 'Search functions, types, interfaces...'}
+                    />
+                </label>
+                {hasSearched && !isLoading && (
+                    <div className="mt-1.5 text-[10px] text-[#858585]">
+                        {locale === 'zh' ? `找到 ${totalCount} 个结果` : `${totalCount} results found`}
+                    </div>
+                )}
+            </div>
+
+            {/* Results */}
+            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+                {!hasSearched ? (
+                    <div className="px-3 py-3 text-[12px] text-[#858585]">
+                        {locale === 'zh' ? '输入至少 2 个字符开始搜索' : 'Type at least 2 characters to search'}
+                    </div>
+                ) : isLoading ? (
+                    <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-[#858585]">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        {locale === 'zh' ? '搜索中...' : 'Searching...'}
+                    </div>
+                ) : items.length === 0 ? (
+                    <div className="px-3 py-4 text-[12px] text-[#858585]">
+                        {locale === 'zh' ? '未找到匹配结果' : 'No matches found'}
+                    </div>
+                ) : (
+                    items.map(item => (
+                        <button
+                            key={item.element_id}
+                            type="button"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#2a2d2e] transition-colors group"
+                            onClick={() => handleSelect(item)}
+                        >
+                            <FileIcon name={item.file?.split('/').pop() || ''} className="h-3.5 w-3.5 shrink-0" />
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="truncate text-[12px] text-[#cccccc]">{item.name}</span>
+                                    <span
+                                        className="shrink-0 rounded px-1 py-0.5 text-[9px] font-medium"
+                                        style={{
+                                            color: kindColors[item.kind] || '#858585',
+                                            backgroundColor: `${kindColors[item.kind] || '#858585'}20`,
+                                        }}
+                                    >
+                                        {item.kind}
+                                    </span>
+                                </div>
+                                {item.file && (
+                                    <div className="truncate text-[10px] text-[#858585]">
+                                        {item.file}{item.start_line ? `:${item.start_line}` : ''}
+                                    </div>
+                                )}
+                            </div>
+                        </button>
+                    ))
+                )}
+            </div>
+        </div>
+    )
+})

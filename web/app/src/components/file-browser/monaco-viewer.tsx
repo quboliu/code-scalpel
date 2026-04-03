@@ -21,12 +21,14 @@ interface MonacoViewerProps {
     extension: string
     theme: CodeTheme
     targetLine: number | null
+    targetColumn: number | null
     minimapEnabled: boolean
     truncated?: boolean
     locale: string
     declarations?: AnalysisEntity[]
     onCursorChange?: (line: number, col: number) => void
-    onGoToDefinition?: (file: string, line: number) => void
+    onGoToDefinition?: (file: string, line: number, column?: number) => void
+    onFindReferences?: (entityId: string, entityName: string, entityKind: string) => void
 }
 
 export const MonacoViewer = React.memo(function MonacoViewer({
@@ -35,12 +37,14 @@ export const MonacoViewer = React.memo(function MonacoViewer({
     extension,
     theme,
     targetLine,
+    targetColumn,
     minimapEnabled,
     truncated,
     locale,
     declarations,
     onCursorChange,
     onGoToDefinition,
+    onFindReferences,
 }: MonacoViewerProps) {
     const editorRef = useRef<any>(null)
     const declarationsRef = useRef<AnalysisEntity[] | undefined>(declarations)
@@ -48,15 +52,22 @@ export const MonacoViewer = React.memo(function MonacoViewer({
 
     const onGoToDefinitionRef = useRef(onGoToDefinition)
     onGoToDefinitionRef.current = onGoToDefinition
+    const onFindReferencesRef = useRef(onFindReferences)
+    onFindReferencesRef.current = onFindReferences
 
     const language = filenameToLanguage(fileName) || extToLanguage(extension)
 
     const handleMount = useCallback((editor: any, monaco: any) => {
         editorRef.current = editor
 
-        // Scroll to target line if specified
+        // Scroll to target line (and column) if specified
         if (targetLine && targetLine > 0) {
-            editor.revealLineInCenter(targetLine)
+            if (targetColumn && targetColumn > 0) {
+                editor.revealPositionInCenter({ lineNumber: targetLine, column: targetColumn })
+                editor.setPosition({ lineNumber: targetLine, column: targetColumn })
+            } else {
+                editor.revealLineInCenter(targetLine)
+            }
             editor.deltaDecorations([], [{
                 range: { startLineNumber: targetLine, startColumn: 1, endLineNumber: targetLine, endColumn: 1 },
                 options: {
@@ -101,7 +112,37 @@ export const MonacoViewer = React.memo(function MonacoViewer({
                     match = decls.find(d => d.name === word)
                 }
                 if (match && match.file && match.start_line && onGoToDefinitionRef.current) {
-                    onGoToDefinitionRef.current(match.file, match.start_line)
+                    onGoToDefinitionRef.current(match.file, match.start_line, match.start_column)
+                }
+            },
+        })
+
+        // Register "Find All References" context menu action (Shift+F12)
+        editor.addAction({
+            id: 'code-scalpel-find-all-references',
+            label: locale === 'zh' ? '查找所有引用' : 'Find All References',
+            keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
+            contextMenuGroupId: 'navigation',
+            contextMenuOrder: 2,
+            run: (ed: any) => {
+                const pos = ed.getPosition()
+                if (!pos || !declarationsRef.current) return
+                const model = ed.getModel()
+                if (!model) return
+                const wordAtPos = model.getWordAtPosition(pos)
+                if (!wordAtPos) return
+
+                const word = wordAtPos.word
+                const cursorLine = pos.lineNumber
+                const decls = declarationsRef.current
+                let match = decls.find(d =>
+                    d.name === word && d.start_line && d.start_line <= cursorLine && (d.end_line ? d.end_line >= cursorLine : true)
+                )
+                if (!match) {
+                    match = decls.find(d => d.name === word)
+                }
+                if (match && onFindReferencesRef.current) {
+                    onFindReferencesRef.current(match.id, match.name, match.kind)
                 }
             },
         })

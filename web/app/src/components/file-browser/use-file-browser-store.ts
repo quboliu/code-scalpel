@@ -22,6 +22,10 @@ interface FileBrowserState {
     cursorLine: number
     cursorColumn: number
 
+    // References panel
+    referencesTarget: { entityId: string; entityName: string; entityKind: string } | null
+    showReferences: boolean
+
     // Actions
     openTab: (path: string, name: string, preview?: boolean) => void
     closeTab: (id: string) => void
@@ -41,6 +45,8 @@ interface FileBrowserState {
     setCommandPaletteOpen: (v: boolean) => void
     setQuickOpenOpen: (v: boolean) => void
     setCursorPosition: (line: number, col: number) => void
+    setReferencesTarget: (target: { entityId: string; entityName: string; entityKind: string } | null) => void
+    clearReferences: () => void
 }
 
 function pathToId(path: string): string {
@@ -60,6 +66,8 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
     quickOpenOpen: false,
     cursorLine: 1,
     cursorColumn: 1,
+    referencesTarget: null,
+    showReferences: false,
 
     openTab: (path, name, preview = false) => {
         const id = pathToId(path)
@@ -193,4 +201,6 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
     setCommandPaletteOpen: (v) => set({ commandPaletteOpen: v }),
     setQuickOpenOpen: (v) => set({ quickOpenOpen: v }),
     setCursorPosition: (line, col) => set({ cursorLine: line, cursorColumn: col }),
+    setReferencesTarget: (target) => set({ referencesTarget: target, showReferences: !!target }),
+    clearReferences: () => set({ referencesTarget: null, showReferences: false }),
 }))

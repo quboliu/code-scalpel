@@ -121,6 +121,12 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 			props["file"] = loc.GetFilePath()
 			props["start_line"] = loc.GetStartLine()
 			props["end_line"] = loc.GetEndLine()
+			if col := loc.GetStartColumn(); col > 0 {
+				props["start_column"] = col
+			}
+			if col := loc.GetEndColumn(); col > 0 {
+				props["end_column"] = col
+			}
 		}
 		for k, v := range node.GetProperties() {
 			props[k] = v
@@ -393,6 +399,12 @@ func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.
 			props["file"] = loc.GetFilePath()
 			props["start_line"] = loc.GetStartLine()
 			props["end_line"] = loc.GetEndLine()
+			if col := loc.GetStartColumn(); col > 0 {
+				props["start_column"] = col
+			}
+			if col := loc.GetEndColumn(); col > 0 {
+				props["end_column"] = col
+			}
 		}
 		for k, v := range node.GetProperties() {
 			props[k] = v
