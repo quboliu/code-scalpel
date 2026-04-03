@@ -10,6 +10,8 @@ import {
     UploadCloud,
     GitBranch,
     FolderOpen,
+    MessageSquare,
+    Flame,
     Sparkles,
 } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -37,12 +39,14 @@ export default function CodesetDetailLayout({
         { href: `/codesets/${codesetId}/upload`, label: t('layout.upload'), icon: UploadCloud },
         { href: `/codesets/${codesetId}/graph`, label: t('layout.graph'), icon: GitBranch },
         { href: `/codesets/${codesetId}/files`, label: t('layout.files'), icon: FolderOpen },
-        { href: `/codesets/${codesetId}/agent`, label: t('layout.analysis'), icon: Bot },
+        { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
+        { href: `/codesets/${codesetId}/agent`, label: t('layout.agent'), icon: Bot },
+        { href: `/codesets/${codesetId}/profile`, label: t('layout.profile'), icon: Flame },
         { href: `/codesets/${codesetId}/studio`, label: t('layout.studio'), icon: Sparkles },
     ]
 
-    // Sub-routes that should activate the graph tab (includes QA)
-    const graphSubRoutes = ['/explorer', '/catalog', '/query', '/insights', '/qa']
+    // Sub-routes that should activate the graph tab
+    const graphSubRoutes = ['/explorer', '/catalog', '/query', '/insights']
 
     const isTabActive = (tab: { href: string; exact?: boolean }) => {
         if (tab.exact) return pathname === tab.href

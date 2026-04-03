@@ -39,21 +39,6 @@ const nextConfig = {
                 destination: '/tasks',
                 permanent: true,
             },
-            {
-                source: '/graph-db',
-                destination: '/codesets',
-                permanent: true,
-            },
-            {
-                source: '/graph-db/:codesetId/:path*',
-                destination: '/codesets/:codesetId/:path*',
-                permanent: true,
-            },
-            {
-                source: '/graph-db/:codesetId',
-                destination: '/codesets/:codesetId/graph',
-                permanent: true,
-            },
         ]
     },
 }

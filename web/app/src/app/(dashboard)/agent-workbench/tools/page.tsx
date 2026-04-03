@@ -10,8 +10,12 @@ import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
 
 const CATEGORIES = ['all', 'graph', 'file', 'meta', 'generation'] as const
-import { CATEGORY_BADGE_STYLES } from '@/lib/design-tokens'
-const CATEGORY_COLORS = CATEGORY_BADGE_STYLES
+const CATEGORY_COLORS: Record<string, string> = {
+    graph: 'bg-blue-100 text-blue-700',
+    file: 'bg-green-100 text-green-700',
+    meta: 'bg-amber-100 text-amber-700',
+    generation: 'bg-purple-100 text-purple-700',
+}
 
 export default function ToolsPage() {
     const { t } = useI18n()

@@ -11,11 +11,11 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
 
-import { MEMORY_TYPE_STYLES } from '@/lib/design-tokens'
-
 const MEMORY_TYPES = [
     { value: 'all', label: 'all', color: '' },
-    ...Object.entries(MEMORY_TYPE_STYLES).map(([value, color]) => ({ value, label: value, color })),
+    { value: 'project_insight', label: 'project_insight', color: 'bg-blue-100 text-blue-700' },
+    { value: 'analysis_pattern', label: 'analysis_pattern', color: 'bg-green-100 text-green-700' },
+    { value: 'entity_note', label: 'entity_note', color: 'bg-orange-100 text-orange-700' },
 ]
 
 export default function MemoryPage() {
