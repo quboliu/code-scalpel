@@ -12,8 +12,8 @@ func TestRegisterGraphToolsCount(t *testing.T) {
 	RegisterGraphTools(registry, nil, nil)
 
 	// We expect exactly 22 graph tools.
-	if got := registry.Len(); got != 22 {
-		t.Errorf("expected 22 graph tools, got %d", got)
+	if got := registry.Len(); got != 24 {
+		t.Errorf("expected 24 graph tools, got %d", got)
 		for _, name := range registry.Names() {
 			t.Logf("  registered: %s", name)
 		}
@@ -86,8 +86,8 @@ func TestToToolInfosBackwardCompatibility(t *testing.T) {
 	RegisterGraphTools(registry, nil, nil)
 
 	infos := registry.ToToolInfos()
-	if len(infos) != 22 {
-		t.Errorf("expected 22 ToolInfos, got %d", len(infos))
+	if len(infos) != 24 {
+		t.Errorf("expected 24 ToolInfos, got %d", len(infos))
 	}
 	for _, info := range infos {
 		if info.Name == "" {
@@ -104,8 +104,8 @@ func TestToToolDefinitions(t *testing.T) {
 	RegisterGraphTools(registry, nil, nil)
 
 	defs := registry.ToToolDefinitions()
-	if len(defs) != 22 {
-		t.Errorf("expected 22 ToolDefinitions, got %d", len(defs))
+	if len(defs) != 24 {
+		t.Errorf("expected 24 ToolDefinitions, got %d", len(defs))
 	}
 	for _, def := range defs {
 		if def.Name == "" {
@@ -137,7 +137,7 @@ func TestListByCategory(t *testing.T) {
 	}
 
 	// All others are graph tools (21)
-	if len(graphTools) != 21 {
-		t.Errorf("expected 21 graph tools, got %d", len(graphTools))
+	if len(graphTools) != 23 {
+		t.Errorf("expected 23 graph tools, got %d", len(graphTools))
 	}
 }

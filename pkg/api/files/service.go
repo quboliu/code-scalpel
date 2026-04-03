@@ -205,6 +205,44 @@ func (s *Service) GetContentByProjectID(ctx context.Context, projectIDStr, fileP
 	return content, nil
 }
 
+// GetTreeFlat returns a flat file list for agent tools (no auth check).
+// Implements tools.FileTreeProvider.
+func (s *Service) GetTreeFlat(ctx context.Context, projectIDStr string) ([]FlatFileEntry, int, int, error) {
+	projectID, err := uuid.Parse(projectIDStr)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("invalid project ID: %w", err)
+	}
+
+	cacheEntry, _, err := s.getProjectArchive(ctx, projectID)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+
+	var files []FlatFileEntry
+	flattenTree(cacheEntry.treeResponse.Root, &files)
+	return files, cacheEntry.treeResponse.TotalFiles, cacheEntry.treeResponse.TotalDirs, nil
+}
+
+// FlatFileEntry is a single file or directory entry.
+type FlatFileEntry struct {
+	Path  string `json:"path"`
+	Name  string `json:"name"`
+	IsDir bool   `json:"is_dir"`
+	Size  int64  `json:"size"`
+}
+
+func flattenTree(node FileNode, out *[]FlatFileEntry) {
+	if node.Path != "" {
+		*out = append(*out, FlatFileEntry{
+			Path: node.Path, Name: node.Name,
+			IsDir: node.Type == "dir", Size: node.Size,
+		})
+	}
+	for _, child := range node.Children {
+		flattenTree(child, out)
+	}
+}
+
 // InvalidateProject removes cached archive, tree, and content for a project.
 func (s *Service) InvalidateProject(projectID uuid.UUID) {
 	s.mu.Lock()

@@ -7,6 +7,18 @@ import (
 
 // RegisterGraphTools registers all Neo4j-backed graph analysis tools.
 func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, fileProvider FileContentProvider) {
+	// File tools (requires FileTreeProvider for list/search capabilities)
+	if treeProvider, ok := fileProvider.(FileTreeProvider); ok {
+		r.MustRegister(&ListFilesTool{Provider: treeProvider})
+		r.MustRegister(&SearchInFilesTool{Provider: treeProvider})
+		r.MustRegister(&GetFileMetadataTool{Provider: fileProvider})
+		r.MustRegister(&DiffFilesTool{Provider: fileProvider})
+	}
+
+	// Advanced graph tools
+	r.MustRegister(&GraphStatisticsTool{Client: client})
+	r.MustRegister(&FindAllPathsTool{Client: client})
+
 	r.MustRegister(&ListPackagesTool{Client: client})
 	r.MustRegister(&ListPackageContentsTool{Client: client})
 	r.MustRegister(&GetEntityDetailTool{Client: client})
