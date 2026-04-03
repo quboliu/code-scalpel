@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { GitBranch, Globe, BookOpen, Terminal, Lightbulb } from 'lucide-react'
+import { GitBranch, Globe, BookOpen, Terminal, Lightbulb, MessageSquare } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -16,6 +16,7 @@ export function GraphModuleNav({ codesetId }: { codesetId: string }) {
         { href: `/codesets/${codesetId}/catalog`, label: t('graphDb.catalog'), icon: BookOpen },
         { href: `/codesets/${codesetId}/query`, label: t('graphDb.text2cypher'), icon: Terminal },
         { href: `/codesets/${codesetId}/insights`, label: t('graphDb.insights'), icon: Lightbulb },
+        { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
     ]
 
     const isActive = (tab: { href: string; exact?: boolean }) => {

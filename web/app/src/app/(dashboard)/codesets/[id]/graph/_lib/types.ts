@@ -1,3 +1,5 @@
+import { NODE_TYPE_COLORS, DEFAULT_NODE_COLOR, EDGE_TYPE_COLORS } from '@/lib/design-tokens'
+
 export type KGNode = {
     id: string
     label: string
@@ -74,38 +76,41 @@ export type EdgeDetailData = {
     targetNode: KGNode | null
 }
 
-// 节点类型 → 形状 + 颜色映射
-export const NODE_TYPE_STYLES: Record<string, { shape: string; color: string; label: string }> = {
-    Package:    { shape: 'diamond', color: '#7c3aed', label: 'Package' },
-    File:       { shape: 'rect',    color: '#64748b', label: 'File' },
-    Class:      { shape: 'rect',    color: '#2563eb', label: 'Class' },
-    Struct:     { shape: 'rect',    color: '#0891b2', label: 'Struct' },
-    Interface:  { shape: 'diamond', color: '#8b5cf6', label: 'Interface' },
-    Function:   { shape: 'circle',  color: '#059669', label: 'Function' },
-    Method:     { shape: 'circle',  color: '#16a34a', label: 'Method' },
-    Variable:   { shape: 'circle',  color: '#d97706', label: 'Variable' },
-    Constant:   { shape: 'circle',  color: '#ea580c', label: 'Constant' },
-    Enum:       { shape: 'diamond', color: '#dc2626', label: 'Enum' },
-    TypeAlias:  { shape: 'rect',    color: '#6366f1', label: 'TypeAlias' },
-    Field:      { shape: 'circle',  color: '#f59e0b', label: 'Field' },
-    Parameter:  { shape: 'circle',  color: '#78716c', label: 'Parameter' },
-    BasicBlock: { shape: 'rect',    color: '#e11d48', label: 'BasicBlock' },
+// Node type → shape + color (colors from centralized design tokens)
+const NODE_SHAPES: Record<string, string> = {
+    Package: 'diamond', File: 'rect', Class: 'rect', Struct: 'rect',
+    Interface: 'diamond', Function: 'circle', Method: 'circle',
+    Variable: 'circle', Constant: 'circle', Enum: 'diamond',
+    TypeAlias: 'rect', Field: 'circle', Parameter: 'circle', BasicBlock: 'rect',
 }
 
-export const DEFAULT_NODE_STYLE = { shape: 'circle', color: '#94a3b8', label: 'Entity' }
+export const NODE_TYPE_STYLES: Record<string, { shape: string; color: string; label: string }> =
+    Object.fromEntries(
+        Object.entries(NODE_TYPE_COLORS).map(([type, color]) => [
+            type, { shape: NODE_SHAPES[type] || 'circle', color, label: type },
+        ])
+    )
+
+export const DEFAULT_NODE_STYLE = { shape: 'circle', color: DEFAULT_NODE_COLOR, label: 'Entity' }
 
 export type EdgeStyle = { color: string; label: string; dash?: number[] }
 
-export const EDGE_TYPE_STYLES: Record<string, EdgeStyle> = {
-    CALLS:     { color: '#94a3b8', label: 'Calls' },
-    CONTAINS:  { color: '#7c3aed', label: 'Contains', dash: [6, 3] },
-    DEFINES:   { color: '#0891b2', label: 'Defines', dash: [4, 4] },
-    READS:     { color: '#0ea5e9', label: 'Reads', dash: [3, 3] },
-    WRITES:    { color: '#f97316', label: 'Writes', dash: [3, 3] },
-    CFG_NEXT:  { color: '#64748b', label: 'Next' },
-    CFG_TRUE:  { color: '#16a34a', label: 'True' },
-    CFG_FALSE: { color: '#dc2626', label: 'False' },
+const EDGE_LABELS: Record<string, string> = {
+    CALLS: 'Calls', CONTAINS: 'Contains', DEFINES: 'Defines',
+    READS: 'Reads', WRITES: 'Writes', CFG_NEXT: 'Next', CFG_TRUE: 'True', CFG_FALSE: 'False',
 }
+const EDGE_DASHES: Record<string, number[]> = {
+    CONTAINS: [6, 3], DEFINES: [4, 4], READS: [3, 3], WRITES: [3, 3],
+}
+
+export const EDGE_TYPE_STYLES: Record<string, EdgeStyle> =
+    Object.fromEntries(
+        Object.entries(EDGE_TYPE_COLORS)
+            .filter(([type]) => EDGE_LABELS[type])
+            .map(([type, color]) => [
+                type, { color, label: EDGE_LABELS[type], ...(EDGE_DASHES[type] ? { dash: EDGE_DASHES[type] } : {}) },
+            ])
+    )
 
 export const DEFAULT_EDGE_STYLE: EdgeStyle = { color: '#d1d5db', label: 'Related' }
 

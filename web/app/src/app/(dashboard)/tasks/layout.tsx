@@ -33,21 +33,23 @@ export default function TasksLayout({
                 <p className="mt-1 text-sm text-muted-foreground">{t('tasks.subtitle')}</p>
             </div>
 
-            <div className="flex gap-1 overflow-x-auto rounded-lg bg-muted/50 p-1">
-                {tabs.map((tab) => (
-                    <Link
-                        key={tab.href}
-                        href={tab.href}
-                        className={cn(
-                            'whitespace-nowrap rounded-md px-3.5 py-1.5 text-sm transition-all duration-150',
-                            isTabActive(tab)
-                                ? 'bg-background font-medium text-foreground shadow-sm'
-                                : 'font-normal text-muted-foreground hover:text-foreground'
-                        )}
-                    >
-                        {tab.label}
-                    </Link>
-                ))}
+            <div className="border-b border-border">
+                <div className="-mb-px flex gap-0 overflow-x-auto">
+                    {tabs.map((tab) => (
+                        <Link
+                            key={tab.href}
+                            href={tab.href}
+                            className={cn(
+                                'whitespace-nowrap border-b-2 px-3.5 py-2 text-sm transition-colors duration-150',
+                                isTabActive(tab)
+                                    ? 'border-foreground font-medium text-foreground'
+                                    : 'border-transparent text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground'
+                            )}
+                        >
+                            {tab.label}
+                        </Link>
+                    ))}
+                </div>
             </div>
 
             {children}

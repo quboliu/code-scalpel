@@ -1,27 +1,21 @@
-export const NODE_STYLES: Record<string, { color: string; label: string }> = {
-    Package:   { color: '#7c3aed', label: 'Package' },
-    File:      { color: '#64748b', label: 'File' },
-    Class:     { color: '#2563eb', label: 'Class' },
-    Struct:    { color: '#0891b2', label: 'Struct' },
-    Interface: { color: '#8b5cf6', label: 'Interface' },
-    Function:  { color: '#22c55e', label: 'Function' },
-    Method:    { color: '#16a34a', label: 'Method' },
-    Variable:  { color: '#d97706', label: 'Variable' },
-    Constant:  { color: '#ea580c', label: 'Constant' },
-    TypeAlias: { color: '#6366f1', label: 'TypeAlias' },
-    Field:     { color: '#f59e0b', label: 'Field' },
-}
-export const DEFAULT_NODE_STYLE = { color: '#94a3b8', label: 'Entity' }
+import { NODE_TYPE_COLORS, DEFAULT_NODE_COLOR, EDGE_TYPE_COLORS } from '@/lib/design-tokens'
 
-export const EDGE_STYLES: Record<string, { color: string; dash?: number[] }> = {
-    CALLS:      { color: '#94a3b8' },
-    CONTAINS:   { color: '#7c3aed', dash: [6, 3] },
-    DEFINES:    { color: '#0891b2', dash: [4, 4] },
-    IMPORTS:    { color: '#f59e0b', dash: [8, 4] },
-    IMPLEMENTS: { color: '#22c55e', dash: [3, 3] },
-    EMBEDS:     { color: '#ea580c', dash: [5, 5] },
-    REFERENCES: { color: '#6366f1', dash: [2, 2] },
+export const NODE_STYLES: Record<string, { color: string; label: string }> =
+    Object.fromEntries(
+        Object.entries(NODE_TYPE_COLORS).map(([type, color]) => [type, { color, label: type }])
+    )
+export const DEFAULT_NODE_STYLE = { color: DEFAULT_NODE_COLOR, label: 'Entity' }
+
+const FB_EDGE_DASHES: Record<string, number[]> = {
+    CONTAINS: [6, 3], DEFINES: [4, 4], IMPORTS: [8, 4],
+    IMPLEMENTS: [3, 3], EMBEDS: [5, 5], REFERENCES: [2, 2],
 }
+export const EDGE_STYLES: Record<string, { color: string; dash?: number[] }> =
+    Object.fromEntries(
+        ['CALLS', 'CONTAINS', 'DEFINES', 'IMPORTS', 'IMPLEMENTS', 'EMBEDS', 'REFERENCES'].map(type => [
+            type, { color: EDGE_TYPE_COLORS[type] || DEFAULT_NODE_COLOR, ...(FB_EDGE_DASHES[type] ? { dash: FB_EDGE_DASHES[type] } : {}) },
+        ])
+    )
 
 export const MAX_DEFAULT_EXTERNAL = 20
 

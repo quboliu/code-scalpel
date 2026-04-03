@@ -11,22 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 
-/**
- * HuggingFace Spaces 风格渐变色板 —— 每张卡片分配一条顶部渐变色条。
- * 基于项目索引循环使用，视觉上让页面丰富多彩。
- */
-const CARD_GRADIENTS = [
-    'from-purple-500 via-pink-500 to-red-400',
-    'from-blue-500 via-cyan-400 to-teal-400',
-    'from-amber-400 via-orange-500 to-red-500',
-    'from-green-400 via-emerald-500 to-teal-500',
-    'from-indigo-500 via-purple-500 to-pink-400',
-    'from-rose-400 via-fuchsia-500 to-purple-500',
-    'from-sky-400 via-blue-500 to-indigo-500',
-    'from-yellow-400 via-amber-500 to-orange-500',
-    'from-teal-400 via-cyan-500 to-blue-500',
-    'from-pink-400 via-rose-400 to-orange-300',
-]
+import { CARD_GRADIENTS } from '@/lib/design-tokens'
 
 /**
  * 语言对应的 emoji 图标，给卡片增加识别度。
