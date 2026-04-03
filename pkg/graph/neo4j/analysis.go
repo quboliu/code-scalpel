@@ -20,6 +20,8 @@ type EntitySummary struct {
 	File          string `json:"file,omitempty"`
 	StartLine     int    `json:"start_line,omitempty"`
 	EndLine       int    `json:"end_line,omitempty"`
+	StartColumn   int    `json:"start_column,omitempty"`
+	EndColumn     int    `json:"end_column,omitempty"`
 	Exported      bool   `json:"exported,omitempty"`
 	Signature     string `json:"signature,omitempty"`
 }
@@ -255,6 +257,8 @@ func (c *Client) GetEntityDetail(ctx context.Context, projectID, entityID string
 				File:          getStringProp(n.Props, "file"),
 				StartLine:     getIntProp(n.Props, "start_line"),
 				EndLine:       getIntProp(n.Props, "end_line"),
+				StartColumn:   getIntProp(n.Props, "start_column"),
+				EndColumn:     getIntProp(n.Props, "end_column"),
 				Exported:      getStringProp(n.Props, "exported") == "true",
 				Signature:     getStringProp(n.Props, "signature"),
 			},
@@ -336,8 +340,9 @@ func (c *Client) GetFileDeclarations(ctx context.Context, projectID, filePath st
 		RETURN e.id AS id, e.name AS name,
 		       [l IN labels(e) WHERE l <> 'Entity' AND l <> 'Deleted' | l][0] AS kind,
 		       e.qualified_name AS qualified_name, e.file AS file,
-		       e.start_line AS start_line, e.exported AS exported,
-		       e.signature AS signature
+		       e.start_line AS start_line, e.end_line AS end_line,
+		       e.start_column AS start_column, e.end_column AS end_column,
+		       e.exported AS exported, e.signature AS signature
 		ORDER BY e.start_line
 	`, map[string]any{
 		"projectId": projectID,
@@ -1030,6 +1035,9 @@ func (c *Client) queryEntitySummaries(ctx context.Context, query string, params 
 				QualifiedName: getRecordString(r, "qualified_name"),
 				File:          getRecordString(r, "file"),
 				StartLine:     getRecordInt(r, "start_line"),
+				EndLine:       getRecordInt(r, "end_line"),
+				StartColumn:   getRecordInt(r, "start_column"),
+				EndColumn:     getRecordInt(r, "end_column"),
 				Exported:      getRecordString(r, "exported") == "true",
 				Signature:     getRecordString(r, "signature"),
 			})

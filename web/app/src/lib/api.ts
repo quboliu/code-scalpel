@@ -253,6 +253,8 @@ export interface AnalysisEntity {
     file?: string;
     start_line?: number;
     end_line?: number;
+    start_column?: number;
+    end_column?: number;
     exported?: boolean;
     signature?: string;
 }
