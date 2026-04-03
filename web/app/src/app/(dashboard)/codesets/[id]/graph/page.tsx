@@ -158,7 +158,7 @@ export default function GraphPage() {
             const sn = state.nodeMap.get(e.source)
             if (sn && (!sel || sn.package === sel) && !state.visibleNodes.has(e.source)) candidates.push(e.source)
         })
-        const unique = [...new Set(candidates)]
+        const unique = Array.from(new Set(candidates))
 
         // Apply fan-out limit
         const visible = unique.slice(0, MAX_HORIZONTAL)
