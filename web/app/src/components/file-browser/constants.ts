@@ -140,7 +140,7 @@ export const lightThemeVars: ThemeVars = {
     '--fb-bg':            '#ffffff',
     '--fb-bg-secondary':  '#f3f3f3',
     '--fb-bg-tertiary':   '#e8e8e8',
-    '--fb-bg-activitybar':'#2c2c2c',
+    '--fb-bg-activitybar':'#e0e0e0',
     '--fb-bg-input':      '#ffffff',
     '--fb-bg-hover':      '#e8e8e8',
     '--fb-bg-status':     '#007acc',
