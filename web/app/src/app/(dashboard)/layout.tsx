@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { TopNavbar } from '@/components/layout/top-navbar'
+import { ImmersiveProvider, ImmersiveLayout } from '@/components/layout/immersive-mode'
 
 export default function DashboardLayout({
     children,
@@ -47,11 +48,10 @@ export default function DashboardLayout({
     }
 
     return (
-        <div className="flex h-[100dvh] flex-col bg-gray-50/50">
-            <TopNavbar />
-            <main className="mx-auto w-full max-w-[1440px] flex-1 overflow-auto px-5 py-6 sm:px-8 lg:px-10">
+        <ImmersiveProvider>
+            <ImmersiveLayout>
                 {children}
-            </main>
-        </div>
+            </ImmersiveLayout>
+        </ImmersiveProvider>
     )
 }

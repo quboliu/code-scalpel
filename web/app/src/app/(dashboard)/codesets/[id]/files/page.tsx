@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Code2, GitBranch, Moon, Sun } from 'lucide-react'
+import { Code2, GitBranch, Maximize2, Minimize2, Moon, Sun } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
+import { useImmersive } from '@/components/layout/immersive-mode'
 
 import {
     FileTree,
@@ -34,6 +35,7 @@ import type { ViewMode } from '@/components/file-browser'
 
 export default function FileBrowserPage() {
     const { t, locale } = useI18n()
+    const { immersive, toggleImmersive } = useImmersive()
     const params = useParams()
     const router = useRouter()
     const searchParams = useSearchParams()
@@ -413,7 +415,7 @@ export default function FileBrowserPage() {
     // ─── Render ─────────────────────────────────────────────────────
 
     return (
-        <div className="flex flex-col bg-[var(--fb-bg)]" style={{ height: 'calc(100dvh - 11rem)', ...themeVars } as React.CSSProperties}>
+        <div className="flex flex-1 flex-col overflow-hidden bg-[var(--fb-bg)]" style={{ ...themeVars } as React.CSSProperties}>
             {/* Page header — compact */}
             <div className="flex shrink-0 items-center justify-between gap-2 bg-[var(--fb-bg-tertiary)] border-b border-[var(--fb-border)] px-3 py-1.5">
                 <div className="flex items-center gap-2 text-[13px] min-w-0">
@@ -443,6 +445,10 @@ export default function FileBrowserPage() {
                     <button type="button" onClick={toggleCodeTheme}
                         className="inline-flex items-center rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
                         {codeTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                    </button>
+                    <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+                        className="inline-flex items-center rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
+                        {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
                     </button>
                     <Link href={`/codesets/${projectId}/graph`}>
                         <Button variant="outline" size="sm" className="h-7 text-[11px] border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">

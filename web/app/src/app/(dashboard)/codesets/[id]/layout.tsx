@@ -17,6 +17,7 @@ import {
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { useImmersive } from '@/components/layout/immersive-mode'
 
 export default function CodesetDetailLayout({
     children,
@@ -61,10 +62,20 @@ export default function CodesetDetailLayout({
         return pathname === tab.href || pathname.startsWith(tab.href + '/')
     }
 
+    const { immersive } = useImmersive()
+
+    // In immersive mode, render only children (no breadcrumb/tabs)
+    if (immersive) {
+        return <div className="flex flex-1 flex-col overflow-hidden">{children}</div>
+    }
+
+    // Check if current page is a full-content page (files/graph)
+    const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph')
+
     return (
-        <div className="space-y-0">
+        <div className={cn('flex flex-col', isFullContentPage ? 'flex-1 overflow-hidden' : 'space-y-0')}>
             {/* Compact header: breadcrumb */}
-            <nav className="flex items-center gap-1.5 px-1 pb-3 text-sm text-muted-foreground">
+            <nav className="flex shrink-0 items-center gap-1.5 px-1 pb-2 text-sm text-muted-foreground">
                 <Link href="/codesets" className="hover:text-foreground transition-colors">
                     {t('layout.codesets')}
                 </Link>
@@ -75,7 +86,7 @@ export default function CodesetDetailLayout({
             </nav>
 
             {/* Tab navigation with icons and bottom border active indicator */}
-            <div className="border-b border-border">
+            <div className="shrink-0 border-b border-border">
                 <div className="-mb-px flex gap-0 overflow-x-auto">
                     {tabs.map((tab) => {
                         const Icon = tab.icon
@@ -85,7 +96,7 @@ export default function CodesetDetailLayout({
                                 key={tab.href}
                                 href={tab.href}
                                 className={cn(
-                                    'group flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm transition-colors duration-150',
+                                    'group flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2 text-sm transition-colors duration-150',
                                     active
                                         ? 'border-foreground font-medium text-foreground'
                                         : 'border-transparent text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground'
@@ -103,7 +114,7 @@ export default function CodesetDetailLayout({
             </div>
 
             {/* Page content */}
-            <div className="pt-5">
+            <div className={isFullContentPage ? 'flex flex-1 flex-col overflow-hidden pt-2' : 'pt-4'}>
                 {children}
             </div>
         </div>

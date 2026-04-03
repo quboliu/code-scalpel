@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Maximize2, Minimize2 } from 'lucide-react'
 import { api, type CFGData, type ProfileHotspotEntry } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,7 @@ import {
     createGraphState, derivePackage, deriveDisplayLabel, shortenLabel, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS, MAX_HORIZONTAL,
 } from './_lib/types'
 import { GraphModuleNav } from '@/components/graph-module-nav'
+import { useImmersive } from '@/components/layout/immersive-mode'
 import { GraphToolbar } from './_components/GraphToolbar'
 import { GraphStatsSidebar } from './_components/GraphStatsSidebar'
 import { NodeDetailPanel } from './_components/NodeDetailPanel'
@@ -23,6 +24,7 @@ import { CFGModal } from './_components/CFGModal'
 
 export default function GraphPage() {
     const { t, locale } = useI18n()
+    const { immersive, toggleImmersive } = useImmersive()
     const params = useParams()
     const projectId = params.id as string
     const containerRef = useRef<HTMLDivElement>(null)
@@ -390,20 +392,23 @@ export default function GraphPage() {
         <div className="flex flex-1 flex-col">
             <GraphModuleNav codesetId={projectId} />
 
-            <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card" style={{ height: 'calc(100vh - 160px)', minHeight: '680px' }}>
-                <header className="flex items-center justify-between border-b px-5 py-3">
+            <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card">
+                <header className="flex shrink-0 items-center justify-between border-b px-5 py-2">
                     <div>
-                        <h1 className="text-lg font-semibold tracking-tight text-foreground">{t('graph.title')}</h1>
+                        <h1 className="text-base font-semibold tracking-tight text-foreground">{t('graph.title')}</h1>
                         <p className="text-xs text-muted-foreground">{project?.name || projectId}</p>
                     </div>
                     <div className="flex items-center gap-3">
-                        <span className="text-xs text-muted-foreground">{t('graph.dataSource')}</span>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                             <Badge variant="outline">{stats.totalNodes} {t('graph.totalNodes')}</Badge>
                             <Badge variant="outline">{stats.totalEdges} {t('graph.totalEdges')}</Badge>
                             <Badge variant="secondary">{stats.visibleNodes} {locale === 'zh' ? '可见节点' : 'visible nodes'}</Badge>
                             <Badge variant="secondary">{stats.visibleEdges} {locale === 'zh' ? '可见边' : 'visible edges'}</Badge>
                         </div>
+                        <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+                            className="inline-flex items-center rounded border p-1.5 text-muted-foreground hover:text-foreground transition-colors">
+                            {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                        </button>
                     </div>
                 </header>
 
