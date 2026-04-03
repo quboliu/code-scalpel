@@ -25,16 +25,27 @@ export type DrilldownRequest = {
     target?: string
 }
 
+export type OverflowNode = {
+    id: string
+    parentId: string
+    hiddenCount: number
+    hiddenNodeIds: string[]
+}
+
 export type GraphState = {
     allNodes: KGNode[]
     allEdges: KGEdge[]
     visibleNodes: Set<string>
     expandedNodes: Set<string>
+    overflowNodes: Map<string, OverflowNode>
     nodeMap: Map<string, KGNode>
     edgesBySource: Map<string, KGEdge[]>
     edgesByTarget: Map<string, KGEdge[]>
     packages: Set<string>
 }
+
+/** 单层横向节点上限 */
+export const MAX_HORIZONTAL = 5
 
 export type GraphStats = {
     totalNodes: number
@@ -113,6 +124,7 @@ export const createGraphState = (): GraphState => ({
     allEdges: [],
     visibleNodes: new Set(),
     expandedNodes: new Set(),
+    overflowNodes: new Map(),
     nodeMap: new Map(),
     edgesBySource: new Map(),
     edgesByTarget: new Map(),
@@ -189,12 +201,12 @@ export const deriveDisplayLabel = (
 
 export const shortenLabel = (label: string): string => {
     if (!label) return ''
-    if (label.length > 20) {
+    if (label.length > 25) {
         const parts = label.split('.')
         if (parts.length > 1) {
-            return `...${parts[parts.length - 1].slice(0, 15)}`
+            return `...${parts[parts.length - 1].slice(0, 20)}`
         }
-        return `${label.slice(0, 17)}...`
+        return `${label.slice(0, 22)}...`
     }
     return label
 }

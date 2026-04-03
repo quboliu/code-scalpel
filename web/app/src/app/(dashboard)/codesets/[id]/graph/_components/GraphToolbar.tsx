@@ -14,8 +14,6 @@ type GraphToolbarProps = {
     packageOptions: string[]
     selectedPackage: string
     onPackageChange: (pkg: string) => void
-    maxDepth: number
-    onMaxDepthChange: (depth: number) => void
     onReset: () => void
     hasProfiles: boolean
     heatMode: boolean
@@ -35,8 +33,6 @@ export function GraphToolbar({
     packageOptions,
     selectedPackage,
     onPackageChange,
-    maxDepth,
-    onMaxDepthChange,
     onReset,
     hasProfiles,
     heatMode,
@@ -93,19 +89,6 @@ export function GraphToolbar({
                     </option>
                 ))}
             </select>
-
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span>{t('graph.expansionDepth')}</span>
-                <input
-                    type="range"
-                    min={1}
-                    max={5}
-                    value={maxDepth}
-                    className="w-20"
-                    onChange={(e) => onMaxDepthChange(Number(e.target.value))}
-                />
-                <span className="w-4 font-medium text-foreground">{maxDepth}</span>
-            </div>
 
             <Button variant="outline" size="sm" onClick={onReset}>
                 <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
