@@ -11,11 +11,10 @@ import (
 )
 
 // FileTreeProvider extends FileContentProvider with tree/search capabilities.
-// Implemented by files.Service (pkg/api/files).
 type FileTreeProvider interface {
 	FileContentProvider
-	// GetTreeFlat returns a flat file list for the project.
-	GetTreeFlat(ctx context.Context, projectID string) ([]FileEntry, int, int, error)
+	// ListProjectFiles returns a flat file list for the project.
+	ListProjectFiles(ctx context.Context, projectID string) ([]FileEntry, int, int, error)
 }
 
 // FileEntry describes a single file or directory.
@@ -60,7 +59,7 @@ func (t *ListFilesTool) Execute(ctx context.Context, args map[string]any) (any, 
 	pattern := getString(args, "pattern")
 	limit := getInt(args, "limit", 200)
 
-	files, totalFiles, totalDirs, err := t.Provider.GetTreeFlat(ctx, projectID)
+	files, totalFiles, totalDirs, err := t.Provider.ListProjectFiles(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +141,7 @@ func (t *SearchInFilesTool) Execute(ctx context.Context, args map[string]any) (a
 		return nil, fmt.Errorf("invalid regex: %w", err)
 	}
 
-	files, _, _, err := t.Provider.GetTreeFlat(ctx, projectID)
+	files, _, _, err := t.Provider.ListProjectFiles(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}

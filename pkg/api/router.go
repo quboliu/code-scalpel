@@ -42,6 +42,29 @@ import (
 var _ agent.ChatCompletionProvider = agentLLMAdapter{}
 var _ agent.StreamingChatCompletionProvider = agentLLMAdapter{}
 
+// fileTreeAdapter wraps files.Service to satisfy agenttools.FileTreeProvider.
+type fileTreeAdapter struct {
+	svc *files.Service
+}
+
+func (a *fileTreeAdapter) GetContentByProjectID(ctx context.Context, projectID, filePath string) (string, error) {
+	return a.svc.GetContentByProjectID(ctx, projectID, filePath)
+}
+
+func (a *fileTreeAdapter) ListProjectFiles(ctx context.Context, projectID string) ([]agenttools.FileEntry, int, int, error) {
+	flatFiles, totalFiles, totalDirs, err := a.svc.GetTreeFlat(ctx, projectID)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	entries := make([]agenttools.FileEntry, len(flatFiles))
+	for i, f := range flatFiles {
+		entries[i] = agenttools.FileEntry{
+			Path: f.Path, Name: f.Name, IsDir: f.IsDir, Size: f.Size,
+		}
+	}
+	return entries, totalFiles, totalDirs, nil
+}
+
 // agentLLMAdapter bridges generation.CompletionProvider to agent.CompletionProvider.
 // When the inner provider also implements generation.FunctionCallingProvider,
 // this adapter additionally satisfies agent.ChatCompletionProvider, enabling
@@ -667,7 +690,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 
 			// Build unified ToolRegistry with all tools (graph + generation)
 			registry := agent.NewToolRegistry()
-			agenttools.RegisterGraphTools(registry, r.neo4jClient, filesService)
+			agenttools.RegisterGraphTools(registry, r.neo4jClient, &fileTreeAdapter{svc: filesService})
 			agenttools.RegisterGenerationTools(registry, &agenttools.GenerationDeps{
 				DB:    r.db,
 				S3:    r.s3Client,
