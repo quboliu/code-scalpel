@@ -14,7 +14,7 @@ import {
 import { GraphModuleNav } from '@/components/graph-module-nav'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { KGGraphRenderer, useGraphState } from '@/components/kg-graph'
-import type { GraphRendererHandle } from '@/components/kg-graph'
+import type { GraphRendererHandle, LayoutType } from '@/components/kg-graph'
 import { GraphToolbar } from './_components/GraphToolbar'
 import { GraphStatsSidebar } from './_components/GraphStatsSidebar'
 import { NodeDetailPanel } from './_components/NodeDetailPanel'
@@ -61,6 +61,8 @@ export default function GraphPage() {
     const [explainOpen, setExplainOpen] = useState(false)
     const [catalogOpen, setCatalogOpen] = useState(false)
     const [catalogSelectedNode, setCatalogSelectedNode] = useState<string | null>(null)
+    const [currentLayout, setCurrentLayout] = useState<LayoutType>('dagre-TB')
+    const [minimapEnabled, setMinimapEnabled] = useState(false)
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -254,6 +256,22 @@ export default function GraphPage() {
         setAnalysisResult(null)
     }, [gs])
 
+    // ─── Layout & Export ───
+    const handleLayoutChange = useCallback((layout: LayoutType) => {
+        setCurrentLayout(layout)
+        graphRendererRef.current?.setLayout(layout)
+    }, [])
+
+    const handleExport = useCallback(async (format: 'png' | 'svg') => {
+        const mimeType = format === 'svg' ? 'image/svg+xml' : 'image/png'
+        const dataUrl = await graphRendererRef.current?.exportAsDataURL(mimeType as any)
+        if (!dataUrl) return
+        const link = document.createElement('a')
+        link.download = `graph-export.${format}`
+        link.href = dataUrl
+        link.click()
+    }, [])
+
     // ─── Data loading ───
     useEffect(() => {
         if (!graphData || graphData.nodes.length === 0) { setGraphReady(false); return }
@@ -321,6 +339,11 @@ export default function GraphPage() {
                     onExplain={() => setExplainOpen(true)}
                     catalogOpen={catalogOpen}
                     onToggleCatalog={() => setCatalogOpen(!catalogOpen)}
+                    currentLayout={currentLayout}
+                    onLayoutChange={handleLayoutChange}
+                    onExport={handleExport}
+                    minimapEnabled={minimapEnabled}
+                    onToggleMinimap={() => setMinimapEnabled(!minimapEnabled)}
                     t={t} locale={locale}
                 />
 
@@ -333,6 +356,8 @@ export default function GraphPage() {
                             edges={gs.visibleEdges}
                             extraG6Nodes={gs.overflowG6Nodes}
                             extraG6Edges={gs.overflowG6Edges}
+                            layout={currentLayout}
+                            minimap={minimapEnabled}
                             onNodeClick={handleNodeClick}
                             onNodeDblClick={handleNodeDblClick}
                             onEdgeClick={handleEdgeClick}

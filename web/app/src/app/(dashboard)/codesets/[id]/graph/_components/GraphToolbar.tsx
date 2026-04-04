@@ -1,9 +1,19 @@
 'use client'
 
 import { useState } from 'react'
-import { RotateCcw, Search, Flame, HelpCircle, BarChart3, Sparkles, TableIcon } from 'lucide-react'
+import { RotateCcw, Search, Flame, HelpCircle, BarChart3, Sparkles, TableIcon, Download, LayoutGrid } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { type KGNode, getNodeTypeStyle } from '../_lib/types'
+import type { LayoutType } from '@/components/kg-graph'
+
+const LAYOUT_OPTIONS: { value: LayoutType; label: string; labelZh: string }[] = [
+    { value: 'dagre-TB', label: 'Hierarchy (↓)', labelZh: '层次 (↓)' },
+    { value: 'dagre-LR', label: 'Hierarchy (→)', labelZh: '层次 (→)' },
+    { value: 'force', label: 'Force', labelZh: '力导向' },
+    { value: 'circular', label: 'Circular', labelZh: '环形' },
+    { value: 'radial', label: 'Radial', labelZh: '辐射' },
+    { value: 'grid', label: 'Grid', labelZh: '网格' },
+]
 
 type GraphToolbarProps = {
     searchQuery: string
@@ -24,6 +34,14 @@ type GraphToolbarProps = {
     explainLoading?: boolean
     catalogOpen?: boolean
     onToggleCatalog?: () => void
+    /** Layout controls */
+    currentLayout?: LayoutType
+    onLayoutChange?: (layout: LayoutType) => void
+    /** Export */
+    onExport?: (format: 'png' | 'svg') => void
+    /** Minimap */
+    minimapEnabled?: boolean
+    onToggleMinimap?: () => void
     t: (key: string) => string
     locale: string
 }
@@ -47,6 +65,11 @@ export function GraphToolbar({
     explainLoading,
     catalogOpen,
     onToggleCatalog,
+    currentLayout = 'dagre-TB',
+    onLayoutChange,
+    onExport,
+    minimapEnabled,
+    onToggleMinimap,
     t,
     locale,
 }: GraphToolbarProps) {
@@ -98,6 +121,22 @@ export function GraphToolbar({
                 ))}
             </select>
 
+            {/* Layout selector */}
+            {onLayoutChange && (
+                <select
+                    className="h-8 rounded-md border bg-background px-2 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    value={currentLayout}
+                    onChange={e => onLayoutChange(e.target.value as LayoutType)}
+                    title={locale === 'zh' ? '布局方式' : 'Layout'}
+                >
+                    {LAYOUT_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>
+                            {locale === 'zh' ? opt.labelZh : opt.label}
+                        </option>
+                    ))}
+                </select>
+            )}
+
             <Button variant="outline" size="sm" onClick={onReset}>
                 <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                 {t('graph.resetView')}
@@ -144,6 +183,32 @@ export function GraphToolbar({
                 >
                     <TableIcon className="mr-1.5 h-3.5 w-3.5" />
                     {locale === 'zh' ? '目录' : 'Catalog'}
+                </Button>
+            )}
+
+            {/* Minimap toggle */}
+            {onToggleMinimap && (
+                <Button
+                    variant={minimapEnabled ? 'secondary' : 'ghost'}
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={onToggleMinimap}
+                    title={locale === 'zh' ? '小地图' : 'Minimap'}
+                >
+                    <LayoutGrid className="h-4 w-4" />
+                </Button>
+            )}
+
+            {/* Export */}
+            {onExport && (
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={() => onExport('png')}
+                    title={locale === 'zh' ? '导出 PNG' : 'Export PNG'}
+                >
+                    <Download className="h-4 w-4" />
                 </Button>
             )}
 
