@@ -19,9 +19,15 @@ import { GraphToolbar } from './_components/GraphToolbar'
 import { GraphStatsSidebar } from './_components/GraphStatsSidebar'
 import { NodeDetailPanel } from './_components/NodeDetailPanel'
 import { EdgeDetailCard } from './_components/EdgeDetailCard'
-import { GraphContextMenu } from './_components/GraphContextMenu'
+import { GraphContextMenu, type AnalysisAction } from './_components/GraphContextMenu'
+import { AnalysisResultPanel } from './_components/AnalysisResultPanel'
 import { GraphLegend } from './_components/GraphLegend'
 import { CFGModal } from './_components/CFGModal'
+import {
+    callersToGraph, calleesToGraph, impactToGraph,
+    implementationsToGraph, interfacesOfToGraph, fieldAccessToGraph,
+    type AnalysisGraphResult,
+} from './_lib/analysisToGraph'
 
 export default function GraphPage() {
     const { t, locale } = useI18n()
@@ -47,6 +53,9 @@ export default function GraphPage() {
     const [heatMap, setHeatMap] = useState<Map<string, ProfileHotspotEntry>>(new Map())
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
     const [insightsPanelOpen, setInsightsPanelOpen] = useState(false)
+    const [analysisResult, setAnalysisResult] = useState<AnalysisGraphResult | null>(null)
+    const [analysisLoading, setAnalysisLoading] = useState(false)
+    const [analysisError, setAnalysisError] = useState<string | null>(null)
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -161,6 +170,84 @@ export default function GraphPage() {
         setDetail(null); setEdgeDetail(null); setActiveInsight(null)
     }, [])
 
+    // ─── Analysis handler ───
+    const handleAnalysis = useCallback(async (action: AnalysisAction) => {
+        setContextMenu(null)
+        setAnalysisLoading(true)
+        setAnalysisError(null)
+        setAnalysisResult(null)
+
+        const node = gs.getNode(action.nodeId)
+        if (!node) { setAnalysisLoading(false); return }
+        // Use raw.id (Neo4j element ID) for API calls, fallback to node.id
+        const entityId = (node.raw?.id as string) || node.id
+
+        try {
+            let result: AnalysisGraphResult
+            switch (action.type) {
+                case 'callers': {
+                    const data = await api.graph.analysis.callers(projectId, entityId)
+                    result = callersToGraph(data, node)
+                    break
+                }
+                case 'callees': {
+                    const data = await api.graph.analysis.callees(projectId, entityId)
+                    result = calleesToGraph(data, node)
+                    break
+                }
+                case 'impact': {
+                    const data = await api.graph.analysis.impact(projectId, entityId)
+                    result = impactToGraph(data, node)
+                    break
+                }
+                case 'implementations': {
+                    const data = await api.graph.analysis.implementations(projectId, entityId)
+                    result = implementationsToGraph(data, node)
+                    break
+                }
+                case 'interfacesOf': {
+                    const data = await api.graph.analysis.interfacesOf(projectId, entityId)
+                    result = interfacesOfToGraph(data, node)
+                    break
+                }
+                case 'fieldAccess': {
+                    const data = await api.graph.analysis.fieldAccess(projectId, entityId)
+                    result = fieldAccessToGraph(data, node)
+                    break
+                }
+            }
+            setAnalysisResult(result)
+        } catch (err) {
+            setAnalysisError(err instanceof Error ? err.message : String(err))
+        } finally {
+            setAnalysisLoading(false)
+        }
+    }, [projectId, gs])
+
+    const handleMergeToMainGraph = useCallback((nodes: KGNode[], edges: KGEdge[]) => {
+        const state = gs.stateRef.current
+        for (const n of nodes) {
+            if (!state.nodeMap.has(n.id)) {
+                state.allNodes.push(n)
+                state.nodeMap.set(n.id, n)
+                state.packages.add(n.package)
+            }
+            state.visibleNodes.add(n.id)
+        }
+        for (const e of edges) {
+            const exists = state.allEdges.some(ex => ex.source === e.source && ex.target === e.target && ex.label === e.label)
+            if (!exists) {
+                state.allEdges.push(e)
+                if (!state.edgesBySource.has(e.source)) state.edgesBySource.set(e.source, [])
+                state.edgesBySource.get(e.source)?.push(e)
+                if (!state.edgesByTarget.has(e.target)) state.edgesByTarget.set(e.target, [])
+                state.edgesByTarget.get(e.target)?.push(e)
+            }
+        }
+        gs.showNode(nodes[0]?.id || '', false)
+        setAnalysisResult(null)
+    }, [gs])
+
     // ─── Data loading ───
     useEffect(() => {
         if (!graphData || graphData.nodes.length === 0) { setGraphReady(false); return }
@@ -272,13 +359,26 @@ export default function GraphPage() {
                                 onFocus={() => { gs.clearVisible(); showAndFocusNode(contextMenu.nodeId, true) }}
                                 onViewCFG={() => { const n = gs.getNode(contextMenu.nodeId); if (n?.raw?.id) handleViewCFG(n.raw.id as string) }}
                                 onHide={() => { gs.hideNode(contextMenu.nodeId); hideNodeDetail() }}
+                                onAnalysis={handleAnalysis}
                                 onClose={() => setContextMenu(null)}
                                 locale={locale}
                             />
                         )}
                     </main>
 
-                    {(detail || activeInsight) && (
+                    {/* Analysis result panel (takes priority over other right panels) */}
+                    {(analysisResult || analysisLoading || analysisError) && (
+                        <AnalysisResultPanel
+                            result={analysisResult || { nodes: [], edges: [], title: '' }}
+                            loading={analysisLoading}
+                            error={analysisError || undefined}
+                            onClose={() => { setAnalysisResult(null); setAnalysisError(null) }}
+                            onMergeToMainGraph={handleMergeToMainGraph}
+                            locale={locale}
+                        />
+                    )}
+
+                    {!analysisResult && !analysisLoading && (detail || activeInsight) && (
                         <NodeDetailPanel
                             detail={detail} activeInsight={activeInsight} drilldownData={drilldownData} drilldownLoading={drilldownLoading}
                             heatMode={heatMode} heatMap={heatMap} cfgLoading={cfgLoading} graphExpandedNodes={gs.stateRef.current.expandedNodes}
@@ -294,7 +394,7 @@ export default function GraphPage() {
                         />
                     )}
 
-                    {insightsPanelOpen && !detail && !activeInsight && (
+                    {insightsPanelOpen && !detail && !activeInsight && !analysisResult && !analysisLoading && (
                         <GraphStatsSidebar
                             projectId={projectId} graphReady={graphReady} stats={gs.stats} graphState={gs.stateRef.current} insightsData={insightsData}
                             onHighlightNode={highlightNode} onShowNodeDetail={(id) => { setInsightsPanelOpen(false); showNodeDetail(id) }}
