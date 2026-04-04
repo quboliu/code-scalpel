@@ -1010,6 +1010,10 @@ func (s *Service) askQuestionAgent(ctx context.Context, projectID uuid.UUID, que
 	}
 
 	// Convert agent steps to pipeline steps (already included in result.Pipeline)
+
+	// Enrich with graph data from sources
+	s.enrichResponseWithGraph(ctx, projectID.String(), resp)
+
 	return resp, nil
 }
 
@@ -1055,6 +1059,9 @@ func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, quest
 			resp.TotalRows = queryResult.TotalRows
 		}
 	}
+
+	// Enrich with graph data from sources
+	s.enrichResponseWithGraph(ctx, projectID.String(), resp)
 
 	return resp, nil
 }
@@ -1104,6 +1111,129 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 	}
 
 	return resp, nil
+}
+
+// enrichResponseWithGraph populates resp.Graph by building a subgraph
+// from the QA sources (entities referenced in the answer).
+func (s *Service) enrichResponseWithGraph(ctx context.Context, projectID string, resp *QAResponse) {
+	if len(resp.Sources) == 0 {
+		return
+	}
+	// Collect unique entity IDs from sources
+	idSet := make(map[string]bool)
+	var entityIDs []string
+	for _, src := range resp.Sources {
+		// Source Name is used as a lookup key; we need element IDs
+		// The QASource doesn't carry element ID, so we'll try to use
+		// qualified_name-based lookup. But if we have enough sources,
+		// skip graph enrichment to avoid expensive queries.
+		if src.Name != "" {
+			idSet[src.Name] = true
+		}
+	}
+	if len(idSet) < 2 {
+		return // Need at least 2 entities to form a meaningful graph
+	}
+
+	// Try to find entities by their names and get their element IDs
+	entityIDs = make([]string, 0, len(idSet))
+	for name := range idSet {
+		entityIDs = append(entityIDs, name)
+	}
+
+	// Use a name-based subgraph query instead of element ID
+	graphData, err := s.neo4jClient.GetSubgraphByNames(ctx, projectID, entityIDs)
+	if err != nil {
+		slog.Warn("failed to enrich QA response with graph", "error", err)
+		return
+	}
+	if len(graphData.Nodes) > 0 {
+		resp.Graph = &QAGraphData{
+			Nodes: graphData.Nodes,
+			Edges: graphData.Edges,
+		}
+	}
+}
+
+// ExplainGraph generates an LLM explanation for a subgraph.
+// It streams tokens via tokenCb if non-nil.
+func (s *Service) ExplainGraph(ctx context.Context, req ExplainRequest, tokenCb generation.StreamCallback) (string, error) {
+	if s.llmProvider == nil || !s.llmProvider.Available() {
+		return "", fmt.Errorf("LLM provider is not configured")
+	}
+
+	// Build a structured prompt from the subgraph
+	locale := req.Locale
+	if locale == "" {
+		locale = "zh"
+	}
+
+	var sb strings.Builder
+	sb.WriteString("## Subgraph to Analyze\n\n")
+	sb.WriteString(fmt.Sprintf("### Nodes (%d)\n", len(req.Nodes)))
+	for _, n := range req.Nodes {
+		pkg := n.Package
+		if pkg == "" {
+			pkg = "unknown"
+		}
+		sb.WriteString(fmt.Sprintf("- [%s] %s (package: %s)\n", n.Type, n.Name, pkg))
+	}
+	sb.WriteString(fmt.Sprintf("\n### Edges (%d)\n", len(req.Edges)))
+	// Build name lookup
+	nameMap := make(map[string]string)
+	for _, n := range req.Nodes {
+		nameMap[n.ID] = n.Name
+	}
+	for _, e := range req.Edges {
+		srcName := nameMap[e.Source]
+		if srcName == "" {
+			srcName = e.Source
+		}
+		tgtName := nameMap[e.Target]
+		if tgtName == "" {
+			tgtName = e.Target
+		}
+		sb.WriteString(fmt.Sprintf("- %s -[%s]-> %s\n", srcName, e.Type, tgtName))
+	}
+
+	langInstr := "请用中文回答。"
+	if locale == "en" {
+		langInstr = "Please answer in English."
+	}
+
+	systemPrompt := fmt.Sprintf(`You are a senior software architect analyzing a code knowledge graph.
+Given the subgraph below, provide a concise but insightful analysis covering:
+
+1. **Architecture Summary** — What is the overall structure? What are the key modules/components?
+2. **Key Relationships** — What are the most important data flows and call chains?
+3. **Risk Points** — Are there high coupling, circular dependencies, god objects, or other code smells?
+4. **Design Patterns** — What design patterns can you identify (if any)?
+
+Keep the analysis concise (under 500 words). Use bullet points. %s`, langInstr)
+
+	// Try streaming first
+	if sp, ok := s.llmProvider.(generation.StreamingProvider); ok && tokenCb != nil {
+		err := sp.CompleteStream(ctx, generation.CompletionRequest{
+			Model:        s.llmModel,
+			SystemPrompt: systemPrompt,
+			UserPrompt:   sb.String(),
+		}, tokenCb)
+		if err != nil {
+			return "", fmt.Errorf("explain stream failed: %w", err)
+		}
+		return "", nil // content delivered via callback
+	}
+
+	// Fallback to non-streaming
+	result, err := s.llmProvider.Complete(ctx, generation.CompletionRequest{
+		Model:        s.llmModel,
+		SystemPrompt: systemPrompt,
+		UserPrompt:   sb.String(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("explain completion failed: %w", err)
+	}
+	return result.Content, nil
 }
 
 var cypherBlockRe = regexp.MustCompile("(?s)```(?:cypher)?\\s*\\n?(.*?)\\n?```")

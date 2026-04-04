@@ -1,0 +1,412 @@
+'use client'
+
+import { useCallback, useRef, useState } from 'react'
+import type { KGNode, KGEdge, GraphState, GraphStats, OverflowNode } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
+import { createGraphState, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS, MAX_HORIZONTAL } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
+
+/* ------------------------------------------------------------------ */
+/*  Types                                                              */
+/* ------------------------------------------------------------------ */
+
+export interface GraphStateActions {
+    /** Internal state ref – read-only access for rendering */
+    stateRef: React.MutableRefObject<GraphState>
+    /** Currently visible nodes as KGNode[] (for passing to GraphRenderer) */
+    visibleNodes: KGNode[]
+    /** Currently visible edges as KGEdge[] (filtered to visible nodes) */
+    visibleEdges: KGEdge[]
+    /** Extra G6-ready overflow nodes */
+    overflowG6Nodes: any[]
+    /** Extra G6-ready overflow edges */
+    overflowG6Edges: any[]
+    /** Computed stats */
+    stats: GraphStats
+    /** Available packages */
+    packageOptions: string[]
+    /** Whether data has been loaded */
+    hasData: boolean
+    /** Bump counter – changes when graph needs re-render */
+    version: number
+
+    /* ── Mutations ── */
+    /** Load raw data (from API response) into state */
+    loadData: (nodes: KGNode[], edges: KGEdge[]) => void
+    /** Expand a node's neighbors */
+    expandNode: (nodeId: string, depth?: number) => void
+    /** Collapse a node */
+    collapseNode: (nodeId: string) => void
+    /** Show a node (make visible + optionally expand) */
+    showNode: (nodeId: string, expand?: boolean) => void
+    /** Show hierarchical view (packages → children) */
+    showHierarchicalView: () => void
+    /** Handle overflow node click (reveal next batch) */
+    handleOverflowClick: (overflowNodeId: string) => void
+    /** Clear all visible nodes and expanded state */
+    clearVisible: () => void
+    /** Hide a single node */
+    hideNode: (nodeId: string) => void
+    /** Check if a node is expanded */
+    isExpanded: (nodeId: string) => boolean
+    /** Check if a node is an overflow virtual node */
+    isOverflowNode: (nodeId: string) => boolean
+    /** Get node by ID */
+    getNode: (nodeId: string) => KGNode | undefined
+    /** Get node label by ID */
+    getNodeLabel: (nodeId: string) => string
+    /** Get outgoing edges for a node */
+    getOutEdges: (nodeId: string) => KGEdge[]
+    /** Get incoming edges for a node */
+    getInEdges: (nodeId: string) => KGEdge[]
+    /** Set package filter */
+    setPackageFilter: (pkg: string) => void
+    /** Current package filter */
+    packageFilter: string
+    /** Search nodes by query */
+    searchNodes: (query: string) => KGNode[]
+}
+
+/* ------------------------------------------------------------------ */
+/*  Hook                                                               */
+/* ------------------------------------------------------------------ */
+
+export function useGraphState(): GraphStateActions {
+    const stateRef = useRef<GraphState>(createGraphState())
+    const packageFilterRef = useRef('')
+    const [version, setVersion] = useState(0)
+    const [stats, setStats] = useState<GraphStats>(EMPTY_STATS)
+    const [packageOptions, setPackageOptions] = useState<string[]>([])
+    const [packageFilter, setPackageFilterState] = useState('')
+    const [hasData, setHasData] = useState(false)
+
+    const bump = useCallback(() => setVersion(v => v + 1), [])
+
+    /* ── Stats ── */
+    const computeStats = useCallback(() => {
+        const state = stateRef.current
+        const visible = state.visibleNodes
+        const visibleEdgesList = state.allEdges.filter(e => visible.has(e.source) && visible.has(e.target))
+
+        const nodeTypeCounts = new Map<string, number>()
+        visible.forEach(id => {
+            const n = state.nodeMap.get(id)
+            if (n) { const t = n.type || 'Unknown'; nodeTypeCounts.set(t, (nodeTypeCounts.get(t) || 0) + 1) }
+        })
+
+        const edgeTypeCounts = new Map<string, number>()
+        visibleEdgesList.forEach(e => { const t = e.label || 'Unknown'; edgeTypeCounts.set(t, (edgeTypeCounts.get(t) || 0) + 1) })
+
+        const pkgCounts = new Map<string, number>()
+        visible.forEach(id => {
+            const n = state.nodeMap.get(id)
+            if (n) { const p = n.package || 'unknown'; pkgCounts.set(p, (pkgCounts.get(p) || 0) + 1) }
+        })
+
+        const inDeg = new Map<string, number>()
+        const outDeg = new Map<string, number>()
+        visible.forEach(id => { inDeg.set(id, 0); outDeg.set(id, 0) })
+        visibleEdgesList.forEach(e => {
+            outDeg.set(e.source, (outDeg.get(e.source) || 0) + 1)
+            inDeg.set(e.target, (inDeg.get(e.target) || 0) + 1)
+        })
+
+        let maxIn: { label: string; degree: number } | null = null
+        let maxOut: { label: string; degree: number } | null = null
+        let isolatedNodes = 0
+        let totalDeg = 0
+        visible.forEach(id => {
+            const ind = inDeg.get(id) || 0
+            const outd = outDeg.get(id) || 0
+            totalDeg += ind + outd
+            if (ind === 0 && outd === 0) isolatedNodes++
+            const label = state.nodeMap.get(id)?.displayLabel || id
+            if (!maxIn || ind > maxIn.degree) maxIn = { label, degree: ind }
+            if (!maxOut || outd > maxOut.degree) maxOut = { label, degree: outd }
+        })
+
+        const n = visible.size
+        setStats({
+            totalNodes: state.allNodes.length,
+            totalEdges: state.allEdges.length,
+            visibleNodes: n,
+            visibleEdges: visibleEdgesList.length,
+            nodeTypeDist: Array.from(nodeTypeCounts.entries()).map(([type, count]) => ({ type, count, color: getNodeTypeStyle(type).color })).sort((a, b) => b.count - a.count),
+            edgeTypeDist: Array.from(edgeTypeCounts.entries()).map(([type, count]) => ({ type, count, color: getEdgeTypeStyle(type).color })).sort((a, b) => b.count - a.count),
+            packageDist: Array.from(pkgCounts.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+            avgDegree: n > 0 ? totalDeg / n : 0,
+            maxInDegree: maxIn,
+            maxOutDegree: maxOut,
+            isolatedNodes,
+            density: n > 1 ? visibleEdgesList.length / (n * (n - 1)) : 0,
+        })
+    }, [])
+
+    /* ── Helpers ── */
+    const pickTopByDegree = useCallback((nodes: KGNode[], limit: number): KGNode[] => {
+        const state = stateRef.current
+        return nodes
+            .map(n => ({ node: n, degree: (state.edgesBySource.get(n.id) || []).length + (state.edgesByTarget.get(n.id) || []).length }))
+            .sort((a, b) => b.degree - a.degree)
+            .slice(0, limit)
+            .map(x => x.node)
+    }, [])
+
+    const isReachableWithout = useCallback((targetId: string, excludeNodeId: string): boolean => {
+        return (stateRef.current.edgesByTarget.get(targetId) || []).some(
+            e => e.source !== excludeNodeId && stateRef.current.visibleNodes.has(e.source)
+        )
+    }, [])
+
+    const collectDescendants = useCallback((nodeId: string, result: Set<string>) => {
+        (stateRef.current.edgesBySource.get(nodeId) || []).forEach(e => {
+            if (!result.has(e.target) && stateRef.current.visibleNodes.has(e.target)) {
+                result.add(e.target)
+                collectDescendants(e.target, result)
+            }
+        })
+    }, [])
+
+    /* ── Mutations ── */
+    const expandNode = useCallback((nodeId: string, depth = 1) => {
+        if (depth <= 0) return
+        const state = stateRef.current
+        state.expandedNodes.add(nodeId)
+        state.visibleNodes.add(nodeId)
+        const sel = packageFilterRef.current
+
+        const candidates: string[] = []
+        ;(state.edgesBySource.get(nodeId) || []).forEach(e => {
+            const tn = state.nodeMap.get(e.target)
+            if (tn && (!sel || tn.package === sel) && !state.visibleNodes.has(e.target)) candidates.push(e.target)
+        })
+        ;(state.edgesByTarget.get(nodeId) || []).forEach(e => {
+            const sn = state.nodeMap.get(e.source)
+            if (sn && (!sel || sn.package === sel) && !state.visibleNodes.has(e.source)) candidates.push(e.source)
+        })
+        const unique = Array.from(new Set(candidates))
+
+        const visible = unique.slice(0, MAX_HORIZONTAL)
+        visible.forEach(id => {
+            state.visibleNodes.add(id)
+            if (depth > 1 && !state.expandedNodes.has(id)) expandNode(id, depth - 1)
+        })
+
+        const overflowId = `${nodeId}-overflow`
+        if (unique.length > MAX_HORIZONTAL) {
+            state.overflowNodes.set(overflowId, { id: overflowId, parentId: nodeId, hiddenCount: unique.length - MAX_HORIZONTAL, hiddenNodeIds: unique.slice(MAX_HORIZONTAL) })
+        } else {
+            state.overflowNodes.delete(overflowId)
+        }
+    }, [])
+
+    const collapseNode = useCallback((nodeId: string) => {
+        const state = stateRef.current
+        state.expandedNodes.delete(nodeId)
+        const nodesToRemove = new Set<string>()
+        ;(state.edgesBySource.get(nodeId) || []).forEach(e => {
+            if (!isReachableWithout(e.target, nodeId)) {
+                nodesToRemove.add(e.target)
+                collectDescendants(e.target, nodesToRemove)
+            }
+        })
+        nodesToRemove.forEach(id => {
+            state.visibleNodes.delete(id)
+            state.expandedNodes.delete(id)
+            state.overflowNodes.delete(`${id}-overflow`)
+        })
+        state.overflowNodes.delete(`${nodeId}-overflow`)
+        computeStats()
+        bump()
+    }, [isReachableWithout, collectDescendants, computeStats, bump])
+
+    const showNode = useCallback((nodeId: string, expand = true) => {
+        const state = stateRef.current
+        if (!state.nodeMap.has(nodeId)) return
+        state.visibleNodes.add(nodeId)
+        if (expand) expandNode(nodeId, 1)
+        computeStats()
+        bump()
+    }, [expandNode, computeStats, bump])
+
+    const showHierarchicalView = useCallback(() => {
+        const state = stateRef.current
+        state.visibleNodes.clear()
+        state.expandedNodes.clear()
+        state.overflowNodes.clear()
+        const sel = packageFilterRef.current
+
+        // Layer 1: Package nodes
+        const packages = state.allNodes.filter(n => n.type === 'Package' && (!sel || n.package === sel || n.label === sel))
+        const topPackages = pickTopByDegree(packages, MAX_HORIZONTAL)
+        topPackages.forEach(pkg => { state.visibleNodes.add(pkg.id); state.expandedNodes.add(pkg.id) })
+
+        if (packages.length > MAX_HORIZONTAL) {
+            const hidden = packages.filter(p => !topPackages.some(tp => tp.id === p.id))
+            state.overflowNodes.set('packages-overflow', {
+                id: 'packages-overflow', parentId: topPackages[0]?.id || '',
+                hiddenCount: hidden.length, hiddenNodeIds: hidden.map(n => n.id),
+            })
+        }
+
+        // Layer 2: For each package, find direct children via CONTAINS edges
+        topPackages.forEach(pkg => {
+            const childIds = (state.edgesBySource.get(pkg.id) || [])
+                .filter(e => e.label === 'CONTAINS')
+                .map(e => e.target)
+                .filter(id => {
+                    const n = state.nodeMap.get(id)
+                    return n && ['Class', 'Struct', 'Interface', 'File', 'Function'].includes(n.type || '')
+                })
+            const childNodes = childIds.map(id => state.nodeMap.get(id)!).filter(Boolean)
+            const topChildren = pickTopByDegree(childNodes, MAX_HORIZONTAL)
+            topChildren.forEach(c => state.visibleNodes.add(c.id))
+
+            if (childNodes.length > MAX_HORIZONTAL) {
+                const overflowId = `${pkg.id}-overflow`
+                const hidden = childNodes.filter(c => !topChildren.some(tc => tc.id === c.id))
+                state.overflowNodes.set(overflowId, {
+                    id: overflowId, parentId: pkg.id,
+                    hiddenCount: hidden.length, hiddenNodeIds: hidden.map(n => n.id),
+                })
+            }
+        })
+
+        // Fallback: if no packages found, show top nodes by degree
+        if (topPackages.length === 0) {
+            const candidates = sel ? state.allNodes.filter(n => n.package === sel) : state.allNodes
+            const top = pickTopByDegree(candidates, MAX_HORIZONTAL * 3)
+            top.forEach(n => state.visibleNodes.add(n.id))
+        }
+
+        computeStats()
+        bump()
+    }, [pickTopByDegree, computeStats, bump])
+
+    const handleOverflowClick = useCallback((overflowNodeId: string) => {
+        const state = stateRef.current
+        const overflow = state.overflowNodes.get(overflowNodeId)
+        if (!overflow) return
+
+        const nextBatch = overflow.hiddenNodeIds.slice(0, MAX_HORIZONTAL)
+        const remaining = overflow.hiddenNodeIds.slice(MAX_HORIZONTAL)
+
+        nextBatch.forEach(id => state.visibleNodes.add(id))
+
+        if (remaining.length > 0) {
+            state.overflowNodes.set(overflowNodeId, { ...overflow, hiddenNodeIds: remaining, hiddenCount: remaining.length })
+        } else {
+            state.overflowNodes.delete(overflowNodeId)
+        }
+
+        computeStats()
+        bump()
+    }, [computeStats, bump])
+
+    const loadData = useCallback((nodes: KGNode[], edges: KGEdge[]) => {
+        const state = stateRef.current
+        state.allNodes = nodes
+        state.allEdges = edges
+        state.visibleNodes.clear()
+        state.expandedNodes.clear()
+        state.overflowNodes.clear()
+        state.nodeMap.clear()
+        state.edgesBySource.clear()
+        state.edgesByTarget.clear()
+        state.packages.clear()
+
+        nodes.forEach(n => { state.nodeMap.set(n.id, n); state.packages.add(n.package) })
+        edges.forEach(e => {
+            if (!state.edgesBySource.has(e.source)) state.edgesBySource.set(e.source, [])
+            state.edgesBySource.get(e.source)?.push(e)
+            if (!state.edgesByTarget.has(e.target)) state.edgesByTarget.set(e.target, [])
+            state.edgesByTarget.get(e.target)?.push(e)
+        })
+
+        setPackageOptions(Array.from(state.packages).sort())
+        setHasData(true)
+        showHierarchicalView()
+    }, [showHierarchicalView])
+
+    const clearVisible = useCallback(() => {
+        const state = stateRef.current
+        state.visibleNodes.clear()
+        state.expandedNodes.clear()
+        state.overflowNodes.clear()
+    }, [])
+
+    const hideNode = useCallback((nodeId: string) => {
+        stateRef.current.visibleNodes.delete(nodeId)
+        stateRef.current.expandedNodes.delete(nodeId)
+        computeStats()
+        bump()
+    }, [computeStats, bump])
+
+    const setPackageFilter = useCallback((pkg: string) => {
+        packageFilterRef.current = pkg
+        setPackageFilterState(pkg)
+    }, [])
+
+    const searchNodes = useCallback((query: string): KGNode[] => {
+        if (!query || query.length < 2) return []
+        const lq = query.toLowerCase()
+        const sel = packageFilterRef.current
+        return stateRef.current.allNodes
+            .filter(n => n.label.toLowerCase().includes(lq))
+            .filter(n => !sel || n.package === sel)
+            .slice(0, 20)
+    }, [])
+
+    /* ── Derived render data ── */
+    // Build visible nodes/edges arrays for GraphRenderer
+    // Uses version as dependency to recalculate when state mutates
+    const state = stateRef.current
+    const visibleNodes = version >= 0
+        ? Array.from(state.visibleNodes).map(id => state.nodeMap.get(id)!).filter(Boolean)
+        : []
+    const visibleEdges = version >= 0
+        ? state.allEdges.filter(e => state.visibleNodes.has(e.source) && state.visibleNodes.has(e.target))
+        : []
+
+    // Build overflow G6 nodes/edges
+    const overflowG6Nodes: any[] = []
+    const overflowG6Edges: any[] = []
+    state.overflowNodes.forEach((overflow: OverflowNode) => {
+        overflowG6Nodes.push({
+            id: overflow.id, type: 'rect',
+            data: { label: `+${overflow.hiddenCount}`, type: '_overflow', parentId: overflow.parentId },
+            style: { fill: '#e2e8f0', stroke: '#94a3b8', size: [56, 32], radius: 16, labelText: `+${overflow.hiddenCount} more`, labelFontSize: 11, cursor: 'pointer' },
+        })
+        overflowG6Edges.push({
+            id: `${overflow.parentId}-${overflow.id}`, source: overflow.parentId, target: overflow.id,
+            data: { label: 'overflow' }, style: { stroke: '#cbd5e1', lineDash: [4, 4] },
+        })
+    })
+
+    return {
+        stateRef,
+        visibleNodes,
+        visibleEdges,
+        overflowG6Nodes,
+        overflowG6Edges,
+        stats,
+        packageOptions,
+        hasData,
+        version,
+        loadData,
+        expandNode,
+        collapseNode,
+        showNode,
+        showHierarchicalView,
+        handleOverflowClick,
+        clearVisible,
+        hideNode,
+        isExpanded: (id: string) => stateRef.current.expandedNodes.has(id),
+        isOverflowNode: (id: string) => stateRef.current.overflowNodes.has(id),
+        getNode: (id: string) => stateRef.current.nodeMap.get(id),
+        getNodeLabel: (id: string) => stateRef.current.nodeMap.get(id)?.label || id,
+        getOutEdges: (id: string) => stateRef.current.edgesBySource.get(id) || [],
+        getInEdges: (id: string) => stateRef.current.edgesByTarget.get(id) || [],
+        setPackageFilter,
+        packageFilter,
+        searchNodes,
+    }
+}

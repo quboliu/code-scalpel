@@ -2043,6 +2043,231 @@ type CypherQueryResult struct {
 	TotalRows int      `json:"total_rows"`
 }
 
+// GetSubgraphByEntityIDs returns nodes and edges for a set of entity IDs.
+// It fetches the nodes by their element IDs and all edges between them.
+func (c *Client) GetSubgraphByEntityIDs(ctx context.Context, projectID string, entityIDs []string) (*GraphData, error) {
+	if len(entityIDs) == 0 {
+		return &GraphData{}, nil
+	}
+
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		// Fetch nodes by element ID
+		nodeCypher := `
+			MATCH (n)
+			WHERE n.project_id = $projectId
+			  AND elementId(n) IN $entityIds
+			RETURN elementId(n) AS id, labels(n) AS labels, n.name AS name, properties(n) AS props
+		`
+		cursor, err := tx.Run(ctx, nodeCypher, map[string]any{
+			"projectId": projectID,
+			"entityIds": entityIDs,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("subgraph node query failed: %w", err)
+		}
+
+		var nodes []Node
+		idSet := make(map[string]bool)
+		for cursor.Next(ctx) {
+			rec := cursor.Record()
+			id, _ := rec.Get("id")
+			labels, _ := rec.Get("labels")
+			name, _ := rec.Get("name")
+			props, _ := rec.Get("props")
+
+			idStr := fmt.Sprintf("%v", id)
+			idSet[idStr] = true
+
+			nodeType := ""
+			if lbls, ok := labels.([]any); ok && len(lbls) > 0 {
+				// Pick first non-"Entity" label
+				for _, l := range lbls {
+					s := fmt.Sprintf("%v", l)
+					if s != "Entity" && s != "" {
+						nodeType = s
+						break
+					}
+				}
+				if nodeType == "" {
+					nodeType = fmt.Sprintf("%v", lbls[0])
+				}
+			}
+
+			propMap := make(map[string]any)
+			if pm, ok := props.(map[string]any); ok {
+				for k, v := range pm {
+					propMap[k] = v
+				}
+			}
+
+			nameStr := ""
+			if name != nil {
+				nameStr = fmt.Sprintf("%v", name)
+			}
+
+			nodes = append(nodes, Node{
+				ID:         idStr,
+				Type:       nodeType,
+				Name:       nameStr,
+				Properties: propMap,
+			})
+		}
+		if err := cursor.Err(); err != nil {
+			return nil, err
+		}
+
+		// Fetch edges between these nodes
+		edgeCypher := `
+			MATCH (a)-[r]->(b)
+			WHERE a.project_id = $projectId
+			  AND elementId(a) IN $entityIds
+			  AND elementId(b) IN $entityIds
+			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS relType
+		`
+		cursor2, err := tx.Run(ctx, edgeCypher, map[string]any{
+			"projectId": projectID,
+			"entityIds": entityIDs,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("subgraph edge query failed: %w", err)
+		}
+
+		var edges []Edge
+		for cursor2.Next(ctx) {
+			rec := cursor2.Record()
+			src, _ := rec.Get("src")
+			tgt, _ := rec.Get("tgt")
+			relType, _ := rec.Get("relType")
+			edges = append(edges, Edge{
+				Source: fmt.Sprintf("%v", src),
+				Target: fmt.Sprintf("%v", tgt),
+				Type:   fmt.Sprintf("%v", relType),
+			})
+		}
+		if err := cursor2.Err(); err != nil {
+			return nil, err
+		}
+
+		return &GraphData{Nodes: nodes, Edges: edges}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*GraphData), nil
+}
+
+// GetSubgraphByNames returns nodes and edges for entities matched by name.
+// It looks up nodes by qualified_name or name, then fetches edges between them.
+func (c *Client) GetSubgraphByNames(ctx context.Context, projectID string, names []string) (*GraphData, error) {
+	if len(names) == 0 {
+		return &GraphData{}, nil
+	}
+
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		nodeCypher := `
+			MATCH (n)
+			WHERE n.project_id = $projectId
+			  AND (n.name IN $names OR n.qualified_name IN $names)
+			RETURN elementId(n) AS id, labels(n) AS labels, n.name AS name, properties(n) AS props
+			LIMIT 50
+		`
+		cursor, err := tx.Run(ctx, nodeCypher, map[string]any{
+			"projectId": projectID,
+			"names":     names,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("subgraph name query failed: %w", err)
+		}
+
+		var nodes []Node
+		var elementIDs []string
+		for cursor.Next(ctx) {
+			rec := cursor.Record()
+			id, _ := rec.Get("id")
+			labels, _ := rec.Get("labels")
+			name, _ := rec.Get("name")
+			props, _ := rec.Get("props")
+
+			idStr := fmt.Sprintf("%v", id)
+			elementIDs = append(elementIDs, idStr)
+
+			nodeType := ""
+			if lbls, ok := labels.([]any); ok {
+				for _, l := range lbls {
+					s := fmt.Sprintf("%v", l)
+					if s != "Entity" && s != "" {
+						nodeType = s
+						break
+					}
+				}
+			}
+
+			propMap := make(map[string]any)
+			if pm, ok := props.(map[string]any); ok {
+				for k, v := range pm {
+					propMap[k] = v
+				}
+			}
+
+			nameStr := ""
+			if name != nil {
+				nameStr = fmt.Sprintf("%v", name)
+			}
+
+			nodes = append(nodes, Node{
+				ID:         idStr,
+				Type:       nodeType,
+				Name:       nameStr,
+				Properties: propMap,
+			})
+		}
+		if err := cursor.Err(); err != nil {
+			return nil, err
+		}
+
+		if len(elementIDs) < 2 {
+			return &GraphData{Nodes: nodes}, nil
+		}
+
+		edgeCypher := `
+			MATCH (a)-[r]->(b)
+			WHERE a.project_id = $projectId
+			  AND elementId(a) IN $entityIds
+			  AND elementId(b) IN $entityIds
+			RETURN elementId(a) AS src, elementId(b) AS tgt, type(r) AS relType
+		`
+		cursor2, err := tx.Run(ctx, edgeCypher, map[string]any{
+			"projectId": projectID,
+			"entityIds": elementIDs,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("subgraph edge query failed: %w", err)
+		}
+
+		var edges []Edge
+		for cursor2.Next(ctx) {
+			rec := cursor2.Record()
+			src, _ := rec.Get("src")
+			tgt, _ := rec.Get("tgt")
+			relType, _ := rec.Get("relType")
+			edges = append(edges, Edge{
+				Source: fmt.Sprintf("%v", src),
+				Target: fmt.Sprintf("%v", tgt),
+				Type:   fmt.Sprintf("%v", relType),
+			})
+		}
+		if err := cursor2.Err(); err != nil {
+			return nil, err
+		}
+
+		return &GraphData{Nodes: nodes, Edges: edges}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*GraphData), nil
+}
+
 // ExecuteCypherQuery runs a read-only Cypher query scoped to a project.
 // The query must reference $projectId. Results are limited to maxRows.
 func (c *Client) ExecuteCypherQuery(ctx context.Context, projectID, cypher string, maxRows int) (*CypherQueryResult, error) {
