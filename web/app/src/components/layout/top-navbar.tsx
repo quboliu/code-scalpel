@@ -13,6 +13,7 @@ import {
     LogOut,
     Menu,
     Network,
+    PenTool,
     X,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -44,6 +45,7 @@ export function TopNavbar() {
         { href: '/analysis-templates', label: t('layout.analysisTemplates'), icon: ClipboardList },
         { href: '/agent-workbench', label: t('layout.agentWorkbench'), icon: Bot },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
+        { href: '/draw', label: t('layout.draw'), icon: PenTool },
     ]
 
     const handleLogout = () => {

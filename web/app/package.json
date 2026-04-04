@@ -12,7 +12,10 @@
     "smoke:studio": "node ../../scripts/studio-browser-smoke.mjs"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^3.0.50",
     "@antv/g6": "^5.0.25",
+    "@excalidraw/excalidraw": "^0.18.0",
+    "@excalidraw/mermaid-to-excalidraw": "^2.2.2",
     "@fontsource/maple-mono": "^5.2.6",
     "@monaco-editor/react": "^4.7.0",
     "@radix-ui/react-avatar": "^1.1.11",
@@ -28,6 +31,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@tanstack/react-query": "^5.62.11",
     "@viz-js/viz": "^3.25.0",
+    "ai": "^6.0.146",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.469.0",
