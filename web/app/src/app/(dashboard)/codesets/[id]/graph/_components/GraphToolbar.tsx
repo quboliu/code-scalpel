@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { RotateCcw, Search, Flame, HelpCircle, BarChart3, Sparkles } from 'lucide-react'
+import { RotateCcw, Search, Flame, HelpCircle, BarChart3, Sparkles, TableIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { type KGNode, getNodeTypeStyle } from '../_lib/types'
 
@@ -22,6 +22,8 @@ type GraphToolbarProps = {
     onToggleInsights: () => void
     onExplain?: () => void
     explainLoading?: boolean
+    catalogOpen?: boolean
+    onToggleCatalog?: () => void
     t: (key: string) => string
     locale: string
 }
@@ -43,6 +45,8 @@ export function GraphToolbar({
     onToggleInsights,
     onExplain,
     explainLoading,
+    catalogOpen,
+    onToggleCatalog,
     t,
     locale,
 }: GraphToolbarProps) {
@@ -131,6 +135,17 @@ export function GraphToolbar({
                 <BarChart3 className="mr-1.5 h-3.5 w-3.5" />
                 Insights
             </Button>
+
+            {onToggleCatalog && (
+                <Button
+                    variant={catalogOpen ? 'secondary' : 'outline'}
+                    size="sm"
+                    onClick={onToggleCatalog}
+                >
+                    <TableIcon className="mr-1.5 h-3.5 w-3.5" />
+                    {locale === 'zh' ? '目录' : 'Catalog'}
+                </Button>
+            )}
 
             {/* Help button with popover */}
             <div className="relative">

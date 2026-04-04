@@ -29,6 +29,7 @@ import {
     type AnalysisGraphResult,
 } from './_lib/analysisToGraph'
 import { GraphExplainPanel } from './_components/GraphExplainPanel'
+import { InlineCatalogPanel } from './_components/InlineCatalogPanel'
 
 export default function GraphPage() {
     const { t, locale } = useI18n()
@@ -58,6 +59,8 @@ export default function GraphPage() {
     const [analysisLoading, setAnalysisLoading] = useState(false)
     const [analysisError, setAnalysisError] = useState<string | null>(null)
     const [explainOpen, setExplainOpen] = useState(false)
+    const [catalogOpen, setCatalogOpen] = useState(false)
+    const [catalogSelectedNode, setCatalogSelectedNode] = useState<string | null>(null)
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -128,6 +131,7 @@ export default function GraphPage() {
         if (gs.isOverflowNode(nodeId)) { gs.handleOverflowClick(nodeId); return }
         highlightNode(nodeId)
         showNodeDetail(nodeId)
+        setCatalogSelectedNode(nodeId)
     }, [gs, highlightNode, showNodeDetail])
 
     const handleNodeDblClick = useCallback((nodeId: string) => {
@@ -315,11 +319,14 @@ export default function GraphPage() {
                     insightsPanelOpen={insightsPanelOpen}
                     onToggleInsights={() => setInsightsPanelOpen(!insightsPanelOpen)}
                     onExplain={() => setExplainOpen(true)}
+                    catalogOpen={catalogOpen}
+                    onToggleCatalog={() => setCatalogOpen(!catalogOpen)}
                     t={t} locale={locale}
                 />
 
                 <div className="relative flex flex-1 overflow-hidden" ref={containerRef}>
-                    <main className="graph-container relative flex-1 overflow-hidden bg-background">
+                    <main className="graph-container relative flex flex-1 flex-col overflow-hidden bg-background">
+                        <div className="relative flex-1 overflow-hidden">
                         <KGGraphRenderer
                             ref={graphRendererRef}
                             nodes={gs.visibleNodes}
@@ -364,6 +371,33 @@ export default function GraphPage() {
                                 onHide={() => { gs.hideNode(contextMenu.nodeId); hideNodeDetail() }}
                                 onAnalysis={handleAnalysis}
                                 onClose={() => setContextMenu(null)}
+                                locale={locale}
+                            />
+                        )}
+                        </div>{/* end graph canvas wrapper */}
+
+                        {/* Inline catalog panel (bottom of main area) */}
+                        {catalogOpen && (
+                            <InlineCatalogPanel
+                                allNodes={gs.stateRef.current.allNodes}
+                                visibleNodeIds={gs.stateRef.current.visibleNodes}
+                                selectedNodeId={catalogSelectedNode}
+                                onSelectNode={(id) => {
+                                    setCatalogSelectedNode(id)
+                                    highlightNode(id)
+                                    showNodeDetail(id)
+                                }}
+                                onFocusNode={(id) => {
+                                    if (!gs.stateRef.current.visibleNodes.has(id)) {
+                                        gs.showNode(id, true)
+                                    }
+                                    setTimeout(() => {
+                                        graphRendererRef.current?.focusElement(id, { animation: true })
+                                        highlightNode(id)
+                                    }, 100)
+                                    setCatalogSelectedNode(id)
+                                }}
+                                onClose={() => setCatalogOpen(false)}
                                 locale={locale}
                             />
                         )}
