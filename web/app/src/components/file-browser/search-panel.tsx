@@ -31,11 +31,13 @@ const kindColors: Record<string, string> = {
     Interface: '#4ec9b0',
     Variable: '#e2c08d',
     Constant: '#e2c08d',
+    Field: '#9cdcfe',
+    Package: '#c586c0',
 }
 
 /* ─── Search types to query in parallel ─────────────────────── */
 
-const searchTypes = ['Function', 'Method', 'Type', 'Struct', 'Interface']
+const searchTypes = ['Function', 'Method', 'Type', 'Struct', 'Interface', 'Variable', 'Constant', 'Field', 'Package'] as const
 
 export const SearchPanel = React.memo(function SearchPanel({
     projectId,
@@ -57,19 +59,29 @@ export const SearchPanel = React.memo(function SearchPanel({
         inputRef.current?.focus()
     }, [])
 
-    // Query all types in parallel using a combined query
-    const r0 = useQuery({ queryKey: ['search-entities', projectId, 'Function', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Function', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
-    const r1 = useQuery({ queryKey: ['search-entities', projectId, 'Method', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Method', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
-    const r2 = useQuery({ queryKey: ['search-entities', projectId, 'Type', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Type', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
-    const r3 = useQuery({ queryKey: ['search-entities', projectId, 'Struct', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Struct', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
-    const r4 = useQuery({ queryKey: ['search-entities', projectId, 'Interface', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Interface', search: debouncedQuery, page_size: 20 }), enabled: debouncedQuery.length >= 2, staleTime: 3 * 60 * 1000 })
+    // Query all entity types in parallel
+    const enabled = debouncedQuery.length >= 2
+    const staleTime = 3 * 60 * 1000
+    const rFunction = useQuery({ queryKey: ['search-entities', projectId, 'Function', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Function', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
+    const rMethod = useQuery({ queryKey: ['search-entities', projectId, 'Method', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Method', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
+    const rType = useQuery({ queryKey: ['search-entities', projectId, 'Type', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Type', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
+    const rStruct = useQuery({ queryKey: ['search-entities', projectId, 'Struct', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Struct', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
+    const rInterface = useQuery({ queryKey: ['search-entities', projectId, 'Interface', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Interface', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
+    const rVariable = useQuery({ queryKey: ['search-entities', projectId, 'Variable', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Variable', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
+    const rConstant = useQuery({ queryKey: ['search-entities', projectId, 'Constant', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Constant', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
+    const rField = useQuery({ queryKey: ['search-entities', projectId, 'Field', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Field', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
+    const rPackage = useQuery({ queryKey: ['search-entities', projectId, 'Package', debouncedQuery], queryFn: () => api.graph.catalogEntities(projectId, { type: 'Package', search: debouncedQuery, page_size: 20 }), enabled, staleTime })
 
     const queryResults: { data: CatalogEntitiesResponse | undefined; isLoading: boolean; type: string }[] = [
-        { data: r0.data, isLoading: r0.isLoading, type: 'Function' },
-        { data: r1.data, isLoading: r1.isLoading, type: 'Method' },
-        { data: r2.data, isLoading: r2.isLoading, type: 'Type' },
-        { data: r3.data, isLoading: r3.isLoading, type: 'Struct' },
-        { data: r4.data, isLoading: r4.isLoading, type: 'Interface' },
+        { data: rFunction.data, isLoading: rFunction.isLoading, type: 'Function' },
+        { data: rMethod.data, isLoading: rMethod.isLoading, type: 'Method' },
+        { data: rType.data, isLoading: rType.isLoading, type: 'Type' },
+        { data: rStruct.data, isLoading: rStruct.isLoading, type: 'Struct' },
+        { data: rInterface.data, isLoading: rInterface.isLoading, type: 'Interface' },
+        { data: rVariable.data, isLoading: rVariable.isLoading, type: 'Variable' },
+        { data: rConstant.data, isLoading: rConstant.isLoading, type: 'Constant' },
+        { data: rField.data, isLoading: rField.isLoading, type: 'Field' },
+        { data: rPackage.data, isLoading: rPackage.isLoading, type: 'Package' },
     ]
 
     const isLoading = queryResults.some(r => r.isLoading) && debouncedQuery.length >= 2

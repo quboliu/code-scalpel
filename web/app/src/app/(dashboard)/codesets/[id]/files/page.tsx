@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
@@ -169,15 +169,19 @@ export default function FileBrowserPage() {
         })
     }, [selectedPath])
 
-    // Sync selected path to tab
+    // Sync selected path to tab — only react to selectedPath changes.
+    // Using a ref for activeTabId avoids re-running when closing tabs
+    // (which changes activeTabId before URL updates, causing a stale reopen).
+    const activeTabIdRef = useRef(activeTabId)
+    activeTabIdRef.current = activeTabId
+
     useEffect(() => {
         if (!selectedPath) return
         const name = selectedPath.split('/').pop() || selectedPath
-        // Only open if not already the active tab
-        if (activeTabId !== selectedPath) {
+        if (activeTabIdRef.current !== selectedPath) {
             openTab(selectedPath, name, true)
         }
-    }, [selectedPath, activeTabId, openTab])
+    }, [selectedPath, openTab])
 
     // ─── Callbacks ──────────────────────────────────────────────────
 
@@ -579,6 +583,7 @@ export default function FileBrowserPage() {
                                     minimapEnabled={minimapEnabled}
                                     truncated={contentData.truncated}
                                     locale={locale}
+                                    projectId={projectId}
                                     declarations={declarationsData || undefined}
                                     onCursorChange={handleCursorChange}
                                     onGoToDefinition={handleGoToDefinition}
