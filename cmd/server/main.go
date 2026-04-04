@@ -76,6 +76,8 @@ func main() {
 		&models.CardDeck{},
 		&models.AgentSession{},
 		&models.AgentStep{},
+		&models.AdvisorConversation{},
+		&models.AdvisorMessage{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)

@@ -1,0 +1,189 @@
+package agent
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+// AdvisorEngine wraps the core Engine to provide global (non-project-scoped) advisor capabilities.
+// It manages advisor conversations, global memory, and platform-level tools.
+type AdvisorEngine struct {
+	engine      *Engine
+	db          *gorm.DB
+	globalMem   *GlobalMemoryStore
+}
+
+// NewAdvisorEngine creates an advisor engine.
+func NewAdvisorEngine(engine *Engine, db *gorm.DB, globalMem *GlobalMemoryStore) *AdvisorEngine {
+	return &AdvisorEngine{
+		engine:    engine,
+		db:        db,
+		globalMem: globalMem,
+	}
+}
+
+// Chat sends a message in an advisor conversation and starts an agent session.
+// Returns the session ID for SSE streaming.
+func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversationID *uuid.UUID, message string) (uuid.UUID, uuid.UUID, error) {
+	// Get or create conversation
+	var convID uuid.UUID
+	if conversationID != nil && *conversationID != uuid.Nil {
+		convID = *conversationID
+		// Verify conversation belongs to user
+		var conv models.AdvisorConversation
+		if err := a.db.First(&conv, "id = ? AND user_id = ?", convID, userID).Error; err != nil {
+			return uuid.Nil, uuid.Nil, fmt.Errorf("conversation not found")
+		}
+	} else {
+		// Create new conversation
+		conv := models.AdvisorConversation{
+			UserID: userID,
+			Title:  advisorTruncate(message, 100),
+		}
+		if err := a.db.Create(&conv).Error; err != nil {
+			return uuid.Nil, uuid.Nil, fmt.Errorf("create conversation: %w", err)
+		}
+		convID = conv.ID
+	}
+
+	// Save user message
+	now := time.Now().UTC()
+	userMsg := models.AdvisorMessage{
+		ConversationID: convID,
+		Role:           "user",
+		Content:        message,
+		CreatedAt:      now,
+	}
+	if err := a.db.Create(&userMsg).Error; err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("save user message: %w", err)
+	}
+
+	// Update conversation last_message_at
+	a.db.Model(&models.AdvisorConversation{}).Where("id = ?", convID).
+		Update("last_message_at", &now)
+
+	// Start agent session (no project binding)
+	sessionID, err := a.engine.RunAdvisorChat(ctx, userID, message, map[string]string{
+		"conversation_id": convID.String(),
+	})
+	if err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("start advisor session: %w", err)
+	}
+
+	// Save assistant message metadata (will be updated when session completes)
+	assistantMsg := models.AdvisorMessage{
+		ConversationID: convID,
+		Role:           "assistant",
+		Content:        "", // Will be filled when session completes
+		Metadata:       fmt.Sprintf(`{"session_id":"%s"}`, sessionID.String()),
+		CreatedAt:      now,
+	}
+	if err := a.db.Create(&assistantMsg).Error; err != nil {
+		slog.Warn("advisor: failed to save assistant message placeholder", "error", err)
+	}
+
+	// Background: listen for session completion and save result
+	go a.saveResultOnCompletion(convID, assistantMsg.ID, sessionID)
+
+	return sessionID, convID, nil
+}
+
+// saveResultOnCompletion polls for session completion and saves the result as a message.
+func (a *AdvisorEngine) saveResultOnCompletion(convID, msgID, sessionID uuid.UUID) {
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.After(10 * time.Minute)
+
+	for {
+		select {
+		case <-ticker.C:
+			session, err := a.engine.GetSession(sessionID)
+			if err != nil {
+				continue
+			}
+			if session.Status == "success" || session.Status == "failed" {
+				content := session.Result
+				if session.Status == "failed" {
+					content = "Error: " + session.ErrorMsg
+				}
+				a.db.Model(&models.AdvisorMessage{}).Where("id = ?", msgID).
+					Update("content", content)
+				now := time.Now().UTC()
+				a.db.Model(&models.AdvisorConversation{}).Where("id = ?", convID).
+					Update("last_message_at", &now)
+				return
+			}
+		case <-timeout:
+			slog.Warn("advisor: session completion timeout", "session_id", sessionID)
+			return
+		}
+	}
+}
+
+// ListConversations returns recent conversations for a user.
+func (a *AdvisorEngine) ListConversations(userID uuid.UUID, limit int) ([]models.AdvisorConversation, error) {
+	var convs []models.AdvisorConversation
+	err := a.db.Where("user_id = ?", userID).
+		Order("COALESCE(last_message_at, created_at) DESC").
+		Limit(limit).
+		Find(&convs).Error
+	return convs, err
+}
+
+// GetConversation returns a conversation with its messages.
+func (a *AdvisorEngine) GetConversation(userID, convID uuid.UUID) (*models.AdvisorConversation, []models.AdvisorMessage, error) {
+	var conv models.AdvisorConversation
+	if err := a.db.First(&conv, "id = ? AND user_id = ?", convID, userID).Error; err != nil {
+		return nil, nil, fmt.Errorf("conversation not found")
+	}
+	var msgs []models.AdvisorMessage
+	err := a.db.Where("conversation_id = ?", convID).
+		Order("created_at ASC").
+		Find(&msgs).Error
+	return &conv, msgs, err
+}
+
+// DeleteConversation deletes a conversation and its messages.
+func (a *AdvisorEngine) DeleteConversation(userID, convID uuid.UUID) error {
+	result := a.db.Where("id = ? AND user_id = ?", convID, userID).Delete(&models.AdvisorConversation{})
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("conversation not found")
+	}
+	return result.Error
+}
+
+// SubscribeSession delegates to the engine's event broadcaster.
+func (a *AdvisorEngine) SubscribeSession(sessionID uuid.UUID) chan Event {
+	return a.engine.SubscribeSession(sessionID)
+}
+
+// UnsubscribeSession delegates to the engine's event broadcaster.
+func (a *AdvisorEngine) UnsubscribeSession(sessionID uuid.UUID, ch chan Event) {
+	a.engine.UnsubscribeSession(sessionID, ch)
+}
+
+// GlobalMemory returns the global memory store for API access.
+func (a *AdvisorEngine) GlobalMemory() *GlobalMemoryStore {
+	return a.globalMem
+}
+
+// Engine returns the underlying engine for SSE streaming etc.
+func (a *AdvisorEngine) Engine() *Engine {
+	return a.engine
+}
+
+// advisorTruncate truncates a string to maxLen runes.
+func advisorTruncate(s string, maxLen int) string {
+	runes := []rune(s)
+	if len(runes) <= maxLen {
+		return s
+	}
+	return string(runes[:maxLen]) + "..."
+}

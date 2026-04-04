@@ -150,7 +150,7 @@ func (s *Service) collectAgentBrief(ctx context.Context, userID uuid.UUID) (Agen
 	var totalTokens int64
 
 	base := s.db.WithContext(ctx).Model(&models.AgentSession{}).
-		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
 		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic)
 
 	if err := base.Count(&total).Error; err != nil {
@@ -158,14 +158,14 @@ func (s *Service) collectAgentBrief(ctx context.Context, userID uuid.UUID) (Agen
 	}
 	base.Where("agent_sessions.status = ?", "running").Count(&active)
 	base2 := s.db.WithContext(ctx).Model(&models.AgentSession{}).
-		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
 		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
 		Where("agent_sessions.status = ?", "success")
 	base2.Count(&success)
 
 	// Sum tokens
 	s.db.WithContext(ctx).Model(&models.AgentSession{}).
-		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
 		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
 		Select("COALESCE(SUM(total_prompt_tokens + total_completion_tokens), 0)").
 		Scan(&totalTokens)
@@ -187,7 +187,7 @@ func (s *Service) collectAgentBrief(ctx context.Context, userID uuid.UUID) (Agen
 func (s *Service) collectAgentData(ctx context.Context, userID uuid.UUID) (*AgentResponse, error) {
 	var sessions []models.AgentSession
 	err := s.db.WithContext(ctx).Model(&models.AgentSession{}).
-		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
 		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
 		Preload("Project").
 		Order("agent_sessions.created_at DESC").
@@ -271,7 +271,7 @@ func (s *Service) collectToolCallStats(ctx context.Context, userID uuid.UUID) ([
 			AVG(agent_steps.duration_ms) as avg_dur_ms,
 			SUM(CASE WHEN agent_steps.status = 'failed' THEN 1 ELSE 0 END) as err_count`).
 		Joins("JOIN agent_sessions ON agent_sessions.id = agent_steps.session_id").
-		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
 		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
 		Where("agent_steps.step_type = ?", "act").
 		Where("agent_steps.tool_name != ''").
@@ -310,7 +310,7 @@ func (s *Service) collectWorkflowPatterns(ctx context.Context, userID uuid.UUID)
 		Model(&models.AgentStep{}).
 		Select("agent_steps.session_id, agent_steps.tool_name").
 		Joins("JOIN agent_sessions ON agent_sessions.id = agent_steps.session_id").
-		Joins("JOIN projects ON projects.id = agent_sessions.project_id").
+		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
 		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
 		Where("agent_steps.step_type = ? AND agent_steps.tool_name != ''", "act").
 		Order("agent_steps.session_id, agent_steps.step_number").

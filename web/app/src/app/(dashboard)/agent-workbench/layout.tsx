@@ -16,7 +16,8 @@ export default function WorkbenchLayout({
     const tabs = [
         { href: '/agent-workbench', label: t('workbench.tabOverview'), exact: true },
         { href: '/agent-workbench/tools', label: t('workbench.tabTools') },
-        { href: '/agent-workbench/strategies', label: t('workbench.tabStrategies') },
+        { href: '/agent-workbench/skills', label: t('workbench.tabSkills') },
+        { href: '/agent-workbench/workflows', label: t('workbench.tabWorkflows') },
         { href: '/agent-workbench/memory', label: t('workbench.tabMemory') },
         { href: '/agent-workbench/llm', label: t('workbench.tabLLM') },
     ]

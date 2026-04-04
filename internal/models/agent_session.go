@@ -21,8 +21,8 @@ const (
 // AgentSession represents an agent analysis session for a project.
 type AgentSession struct {
 	ID          uuid.UUID   `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	ProjectID   uuid.UUID   `gorm:"type:uuid;not null;index" json:"project_id"`
-	Project     Project     `gorm:"foreignKey:ProjectID" json:"-"`
+	ProjectID   *uuid.UUID  `gorm:"type:uuid;index" json:"project_id"`
+	Project     *Project    `gorm:"foreignKey:ProjectID" json:"-"`
 	UserID      uuid.UUID   `gorm:"type:uuid;not null;index" json:"user_id"`
 	User        User        `gorm:"foreignKey:UserID" json:"-"`
 	TaskType    string      `gorm:"not null;size:20" json:"task_type"`     // analyze, ask, card

@@ -83,7 +83,7 @@ type AskRequest struct {
 // SessionResult is returned when querying a session.
 type SessionResult struct {
 	ID             uuid.UUID  `json:"id"`
-	ProjectID      uuid.UUID  `json:"project_id"`
+	ProjectID      *uuid.UUID `json:"project_id"`
 	TaskType       string     `json:"task_type"`
 	Strategy       string     `json:"strategy,omitempty"`
 	Status         string     `json:"status"`

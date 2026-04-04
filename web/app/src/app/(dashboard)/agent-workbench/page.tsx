@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { Wrench, Layers, Brain, Settings, Loader2 } from 'lucide-react'
+import { Wrench, Zap, GitBranch, Brain, Settings } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -35,6 +35,8 @@ export default function WorkbenchOverview() {
         queryFn: () => api.agent.getConfig(),
     })
 
+    const workflows = (decksData?.card_decks ?? []).filter((d: any) => d.execution_mode === 'strategy')
+
     const cards = [
         {
             href: '/agent-workbench/tools',
@@ -45,12 +47,20 @@ export default function WorkbenchOverview() {
             stat: toolsData ? `${(toolsData as any).tools?.length ?? 0} tools` : '...',
         },
         {
-            href: '/agent-workbench/strategies',
-            icon: Layers,
+            href: '/agent-workbench/skills',
+            icon: Zap,
             iconColor: 'text-amber-600',
             bgColor: 'bg-amber-50',
-            title: t('workbench.tabStrategies'),
-            stat: `${strategiesData?.strategies?.length ?? 0} + ${decksData?.card_decks?.length ?? 0} decks`,
+            title: t('workbench.tabSkills'),
+            stat: '即将上线',
+        },
+        {
+            href: '/agent-workbench/workflows',
+            icon: GitBranch,
+            iconColor: 'text-indigo-600',
+            bgColor: 'bg-indigo-50',
+            title: t('workbench.tabWorkflows'),
+            stat: `${(strategiesData?.strategies?.length ?? 0) + workflows.length} workflows`,
         },
         {
             href: '/agent-workbench/memory',
@@ -71,7 +81,7 @@ export default function WorkbenchOverview() {
     ]
 
     return (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
             {cards.map((card) => (
                 <Link key={card.href} href={card.href}>
                     <Card className="transition-shadow hover:shadow-md cursor-pointer h-full">

@@ -494,7 +494,7 @@ export default function AgentPage() {
 
             {/* Strategy cards */}
             <div>
-                <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.strategies')}</h3>
+                <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.skills')}</h3>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {STRATEGIES.map((s) => {
                         const Icon = s.icon
@@ -555,60 +555,6 @@ export default function AgentPage() {
                     })}
                 </div>
             </div>
-
-            {/* Custom Card Decks */}
-            {customDecks.length > 0 && (
-                <div>
-                    <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.myDecks')}</h3>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {customDecks.map((deck) => (
-                            <button
-                                key={deck.slug}
-                                onClick={() => router.push(`/codesets/${projectId}/agent/run/${deck.slug}`)}
-                                className={cn(
-                                    'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
-                                    'from-purple-500/10 to-violet-500/10'
-                                )}
-                            >
-                                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm text-purple-600">
-                                    <Sparkles className="h-4 w-4" />
-                                </div>
-                                <p className="text-sm font-medium text-foreground">{deck.name}</p>
-                                <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">{deck.description}</p>
-                                <Badge variant="secondary" className="mt-2 text-[10px]">
-                                    {deck.execution_mode === 'freeform' ? 'Freeform' : 'Strategy'}
-                                </Badge>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {/* Generation card decks */}
-            {generationDecks.length > 0 && (
-                <div>
-                    <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.generationCards')}</h3>
-                    <p className="mb-3 text-xs text-muted-foreground">{t('agent.generationCardsDesc')}</p>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {generationDecks.map((deck) => (
-                            <button
-                                key={deck.slug}
-                                onClick={() => router.push(`/codesets/${projectId}/agent/run/${deck.slug}`)}
-                                className={cn(
-                                    'group relative rounded-xl border border-border/60 bg-gradient-to-br p-4 text-left transition-all hover:shadow-hf hover:border-border',
-                                    'from-emerald-500/10 to-green-500/10'
-                                )}
-                            >
-                                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm text-emerald-600">
-                                    <Sparkles className="h-4 w-4" />
-                                </div>
-                                <p className="text-sm font-medium text-foreground">{deck.name}</p>
-                                <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">{deck.description}</p>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-            )}
 
             {/* Pinned chains from Q&A */}
             {pinnedCards.length > 0 && (

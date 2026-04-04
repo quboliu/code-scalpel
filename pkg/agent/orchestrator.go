@@ -91,8 +91,9 @@ func (o *Orchestrator) Run(ctx context.Context, req OrchestrateRequest) (*Orches
 	}
 
 	// Create the parent session
+	pid := req.ProjectID
 	parentSession, err := o.engine.store.CreateSession(
-		req.ProjectID, req.UserID, "orchestrate", "multi-agent", "",
+		&pid, req.UserID, "orchestrate", "multi-agent", "",
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create orchestrate session: %w", err)

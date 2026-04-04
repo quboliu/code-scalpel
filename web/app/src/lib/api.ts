@@ -1767,7 +1767,78 @@ export const api = {
             }
         },
     },
+
+    advisor: {
+        chat: (data: { message: string; conversation_id?: string }) =>
+            fetchApi<{ session_id: string; conversation_id: string; status: string }>('/advisor/chat', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        listConversations: () =>
+            fetchApi<{ conversations: AdvisorConversation[] }>('/advisor/conversations'),
+
+        getConversation: (id: string) =>
+            fetchApi<{ conversation: AdvisorConversation; messages: AdvisorMessage[] }>(`/advisor/conversations/${id}`),
+
+        deleteConversation: (id: string) =>
+            fetchApi<{ status: string }>(`/advisor/conversations/${id}`, { method: 'DELETE' }),
+
+        cancel: (convId: string, sessionId: string) =>
+            fetchApi<{ status: string }>(`/advisor/conversations/${convId}/cancel/${sessionId}`, { method: 'POST' }),
+
+        stream: async function* (sessionId: string) {
+            const base = resolveApiBase();
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+            const resp = await fetch(`${base}/advisor/stream/${sessionId}`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (!resp.ok || !resp.body) return;
+            const reader = resp.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let currentEvent = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop() || '';
+                for (const line of lines) {
+                    if (line.startsWith('event: ')) {
+                        currentEvent = line.slice(7).trim();
+                    } else if (line.startsWith('data: ') && currentEvent) {
+                        const data = line.slice(6);
+                        try {
+                            yield { event: currentEvent, data: JSON.parse(data) };
+                        } catch {
+                            yield { event: currentEvent, data };
+                        }
+                        currentEvent = '';
+                    }
+                }
+            }
+        },
+    },
 };
+
+export interface AdvisorConversation {
+    id: string;
+    user_id: string;
+    title: string;
+    last_message_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface AdvisorMessage {
+    id: string;
+    conversation_id: string;
+    role: 'user' | 'assistant' | 'system' | 'tool';
+    content: string;
+    metadata: string;
+    created_at: string;
+}
 
 export interface AgentSessionStart {
     session_id: string;

@@ -1,0 +1,268 @@
+'use client'
+
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { api, type AdvisorConversation, type AdvisorMessage } from '@/lib/api'
+
+export type AdvisorMode = 'fullscreen' | 'widget' | 'hidden'
+
+export interface AdvisorStreamState {
+    textDelta: string
+    toolUses: Map<string, any>
+    toolResults: Map<string, any>
+    thinkingDelta: string
+    status: 'idle' | 'connecting' | 'streaming' | 'done' | 'failed'
+    result: string | null
+    error: string | null
+}
+
+interface AdvisorState {
+    // Conversation
+    conversationId: string | null
+    conversations: AdvisorConversation[]
+    messages: AdvisorMessage[]
+    currentSessionId: string | null
+
+    // Streaming
+    stream: AdvisorStreamState
+
+    // UI
+    mode: AdvisorMode
+    widgetOpen: boolean
+
+    // Actions
+    sendMessage: (content: string) => Promise<void>
+    loadConversations: () => Promise<void>
+    loadConversation: (id: string) => Promise<void>
+    setMode: (mode: AdvisorMode) => void
+    toggleWidget: () => void
+    setWidgetOpen: (open: boolean) => void
+    deleteConversation: (id: string) => Promise<void>
+    newConversation: () => void
+    cancelSession: () => Promise<void>
+}
+
+const initialStream: AdvisorStreamState = {
+    textDelta: '',
+    toolUses: new Map(),
+    toolResults: new Map(),
+    thinkingDelta: '',
+    status: 'idle',
+    result: null,
+    error: null,
+}
+
+export const useAdvisorStore = create<AdvisorState>()(
+    persist(
+        (set, get) => ({
+            conversationId: null,
+            conversations: [],
+            messages: [],
+            currentSessionId: null,
+            stream: { ...initialStream },
+            mode: 'hidden',
+            widgetOpen: false,
+
+            sendMessage: async (content: string) => {
+                const { conversationId } = get()
+
+                // Add optimistic user message
+                const userMsg: AdvisorMessage = {
+                    id: `temp-${Date.now()}`,
+                    conversation_id: conversationId || '',
+                    role: 'user',
+                    content,
+                    metadata: '{}',
+                    created_at: new Date().toISOString(),
+                }
+                set((s) => ({ messages: [...s.messages, userMsg] }))
+
+                // Reset stream state
+                set({
+                    stream: {
+                        ...initialStream,
+                        status: 'connecting',
+                    },
+                })
+
+                try {
+                    // Send to API
+                    const resp = await api.advisor.chat({
+                        message: content,
+                        conversation_id: conversationId || undefined,
+                    })
+
+                    set({
+                        conversationId: resp.conversation_id,
+                        currentSessionId: resp.session_id,
+                        stream: { ...get().stream, status: 'streaming' },
+                    })
+
+                    // Stream SSE events
+                    let fullText = ''
+                    for await (const { event, data } of api.advisor.stream(resp.session_id)) {
+                        const current = get().stream
+                        if (current.status !== 'streaming') break
+
+                        switch (event) {
+                            case 'text_delta': {
+                                const delta = typeof data === 'object' ? (data.text ?? data.delta ?? '') : String(data)
+                                fullText += delta
+                                set({ stream: { ...get().stream, textDelta: fullText } })
+                                break
+                            }
+                            case 'thinking_delta': {
+                                const delta = typeof data === 'object' ? (data.text ?? data.delta ?? '') : String(data)
+                                set((s) => ({
+                                    stream: { ...s.stream, thinkingDelta: s.stream.thinkingDelta + delta },
+                                }))
+                                break
+                            }
+                            case 'tool_use': {
+                                const newUses = new Map(get().stream.toolUses)
+                                newUses.set(data.tool_use_id || data.id, data)
+                                set({ stream: { ...get().stream, toolUses: newUses } })
+                                break
+                            }
+                            case 'tool_result': {
+                                const newResults = new Map(get().stream.toolResults)
+                                newResults.set(data.tool_use_id || data.id, data)
+                                set({ stream: { ...get().stream, toolResults: newResults } })
+                                break
+                            }
+                            case 'session_done': {
+                                const result = data.result || fullText
+                                const assistantMsg: AdvisorMessage = {
+                                    id: `assistant-${Date.now()}`,
+                                    conversation_id: get().conversationId || '',
+                                    role: 'assistant',
+                                    content: result,
+                                    metadata: JSON.stringify({ session_id: resp.session_id }),
+                                    created_at: new Date().toISOString(),
+                                }
+                                set((s) => ({
+                                    messages: [...s.messages, assistantMsg],
+                                    stream: { ...s.stream, status: 'done', result },
+                                    currentSessionId: null,
+                                }))
+                                break
+                            }
+                            case 'error': {
+                                set({
+                                    stream: {
+                                        ...get().stream,
+                                        status: 'failed',
+                                        error: data.error || 'Unknown error',
+                                    },
+                                    currentSessionId: null,
+                                })
+                                break
+                            }
+                        }
+                    }
+
+                    // If stream ended without session_done, finalize
+                    if (get().stream.status === 'streaming') {
+                        if (fullText) {
+                            const assistantMsg: AdvisorMessage = {
+                                id: `assistant-${Date.now()}`,
+                                conversation_id: get().conversationId || '',
+                                role: 'assistant',
+                                content: fullText,
+                                metadata: '{}',
+                                created_at: new Date().toISOString(),
+                            }
+                            set((s) => ({
+                                messages: [...s.messages, assistantMsg],
+                                stream: { ...s.stream, status: 'done', result: fullText },
+                                currentSessionId: null,
+                            }))
+                        } else {
+                            set({ stream: { ...get().stream, status: 'done' }, currentSessionId: null })
+                        }
+                    }
+                } catch (err) {
+                    set({
+                        stream: {
+                            ...get().stream,
+                            status: 'failed',
+                            error: err instanceof Error ? err.message : 'Unknown error',
+                        },
+                        currentSessionId: null,
+                    })
+                }
+            },
+
+            loadConversations: async () => {
+                try {
+                    const resp = await api.advisor.listConversations()
+                    set({ conversations: resp.conversations || [] })
+                } catch {
+                    // Silently fail
+                }
+            },
+
+            loadConversation: async (id: string) => {
+                try {
+                    const resp = await api.advisor.getConversation(id)
+                    set({
+                        conversationId: id,
+                        messages: resp.messages || [],
+                    })
+                } catch {
+                    // Silently fail
+                }
+            },
+
+            setMode: (mode: AdvisorMode) => set({ mode }),
+
+            toggleWidget: () => set((s) => ({ widgetOpen: !s.widgetOpen })),
+
+            setWidgetOpen: (open: boolean) => set({ widgetOpen: open }),
+
+            deleteConversation: async (id: string) => {
+                try {
+                    await api.advisor.deleteConversation(id)
+                    set((s) => ({
+                        conversations: s.conversations.filter((c) => c.id !== id),
+                        ...(s.conversationId === id
+                            ? { conversationId: null, messages: [] }
+                            : {}),
+                    }))
+                } catch {
+                    // Silently fail
+                }
+            },
+
+            newConversation: () =>
+                set({
+                    conversationId: null,
+                    messages: [],
+                    stream: { ...initialStream },
+                    currentSessionId: null,
+                }),
+
+            cancelSession: async () => {
+                const { conversationId, currentSessionId } = get()
+                if (conversationId && currentSessionId) {
+                    try {
+                        await api.advisor.cancel(conversationId, currentSessionId)
+                    } catch {
+                        // Silently fail
+                    }
+                }
+                set({
+                    stream: { ...initialStream, status: 'idle' },
+                    currentSessionId: null,
+                })
+            },
+        }),
+        {
+            name: 'advisor-storage',
+            partialize: (state) => ({
+                conversationId: state.conversationId,
+                mode: state.mode,
+            }),
+        },
+    ),
+)

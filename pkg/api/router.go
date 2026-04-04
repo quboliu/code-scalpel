@@ -30,6 +30,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/template"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
+	advisorapi "github.com/quboliu/code-scalpel/backend/pkg/api/advisor"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
@@ -711,6 +712,16 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			)
 			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation)
 			agentHandler.RegisterRoutes(rg, authMiddleware)
+
+			// Advisor (top-level global agent)
+			globalMemStore := agent.NewGlobalMemoryStore(r.cfg.Agent.MemoryBasePath)
+			agenttools.RegisterPlatformTools(registry, &agenttools.PlatformDeps{
+				DB:        r.db,
+				GlobalMem: globalMemStore,
+			})
+			advisorEngine := agent.NewAdvisorEngine(agentEngine, r.db, globalMemStore)
+			advisorHandler := advisorapi.NewHandler(advisorEngine)
+			advisorHandler.RegisterRoutes(rg, authMiddleware)
 
 			// Wire agentic QA pipeline into graph service
 			// Reuses the same Neo4j tool executor for QA tool-use loop

@@ -28,7 +28,7 @@ export default function LoginPage() {
         setError('')
         try {
             await login(email, password)
-            router.push('/codesets')
+            router.push('/assistant')
         } catch (err) {
             if (err instanceof ApiError) setError(err.message)
             else setError(t('login.errorFallback'))

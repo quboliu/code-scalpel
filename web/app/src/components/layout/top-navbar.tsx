@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
     Bot,
     ChevronDown,
+    ClipboardList,
     FileText,
     FolderGit2,
     ListTodo,
@@ -27,6 +28,7 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Logo } from './logo'
+import { AdvisorIcon } from '@/components/advisor/advisor-icon'
 
 export function TopNavbar() {
     const pathname = usePathname()
@@ -39,6 +41,7 @@ export function TopNavbar() {
         { href: '/codesets', label: t('layout.codesets'), icon: FolderGit2 },
         { href: '/doc-templates', label: t('layout.docTemplates'), icon: FileText },
         { href: '/graph-templates', label: t('layout.graphTemplates'), icon: Network },
+        { href: '/analysis-templates', label: t('layout.analysisTemplates'), icon: ClipboardList },
         { href: '/agent-workbench', label: t('layout.agentWorkbench'), icon: Bot },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
     ]
@@ -67,6 +70,12 @@ export function TopNavbar() {
                         <span className="hidden text-sm font-semibold text-foreground sm:inline">Code Scalpel</span>
                     </Link>
                 </div>
+
+                {/* Advisor icon */}
+                <AdvisorIcon />
+
+                {/* Separator */}
+                <div className="mx-1 h-5 w-px bg-border/50 hidden lg:block" />
 
                 {/* Center: Nav items (HuggingFace style - horizontal list) */}
                 <nav className="hidden items-center gap-0.5 lg:flex">

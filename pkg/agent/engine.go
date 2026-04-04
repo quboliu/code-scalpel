@@ -218,6 +218,8 @@ func (e *Engine) ListSessions(projectID uuid.UUID, limit int) ([]SessionResult, 
 
 // RunCard starts a card-deck-driven session and runs it asynchronously.
 func (e *Engine) RunCard(ctx context.Context, projectID, userID uuid.UUID, deck *models.CardDeck, inputJSON string, options map[string]string) (uuid.UUID, error) {
+	pid := projectID // copy for pointer
+	_ = pid
 	strat, err := CardDeckToStrategy(deck)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("parse card deck: %w", err)
@@ -236,7 +238,7 @@ func (e *Engine) RunCard(ctx context.Context, projectID, userID uuid.UUID, deck 
 		}
 	}
 
-	session, err := e.store.CreateCardSession(projectID, userID, deck, inputJSON, sourceJobID, outputLanguage)
+	session, err := e.store.CreateCardSession(&pid, userID, deck, inputJSON, sourceJobID, outputLanguage)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create card session: %w", err)
 	}
@@ -401,7 +403,11 @@ func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, descripti
 			continue
 		}
 		// Re-templatize: replace actual UUIDs with placeholders
-		argsTemplate := retemplatize(step.ToolInput, session.ProjectID.String(), sessionID.String())
+		pidStr := ""
+		if session.ProjectID != nil {
+			pidStr = session.ProjectID.String()
+		}
+		argsTemplate := retemplatize(step.ToolInput, pidStr, sessionID.String())
 		strategySteps = append(strategySteps, StrategyStep{
 			ToolName:     step.ToolName,
 			Description:  step.Reasoning,
@@ -463,6 +469,7 @@ func retemplatize(argsJSON, projectID, sessionID string) string {
 // RunAnalyze starts a strategy-based analysis session and runs it asynchronously.
 // Returns the session ID immediately.
 func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, strategy string, options map[string]string) (uuid.UUID, error) {
+	pid := projectID // copy for pointer
 	// Try loading from card deck first, fall back to builtin strategies
 	deck, deckErr := e.store.GetCardDeckBySlug(strategy)
 	if deckErr == nil {
@@ -483,7 +490,7 @@ func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, st
 		"options":  options,
 	})
 
-	session, err := e.store.CreateSession(projectID, userID, "analyze", strategy, inputJSON)
+	session, err := e.store.CreateSession(&pid, userID, "analyze", strategy, inputJSON)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create session: %w", err)
 	}
@@ -496,17 +503,41 @@ func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, st
 
 // RunAsk starts a free-form question session and runs it asynchronously.
 func (e *Engine) RunAsk(ctx context.Context, projectID, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
+	pid := projectID // copy for pointer
 	inputJSON := marshalJSON(map[string]any{
 		"query":   query,
 		"options": options,
 	})
 
-	session, err := e.store.CreateSession(projectID, userID, "ask", "free", inputJSON)
+	session, err := e.store.CreateSession(&pid, userID, "ask", "free", inputJSON)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create session: %w", err)
 	}
 
 	go e.executeFreeForm(context.Background(), session.ID, projectID.String(), query, options)
+
+	return session.ID, nil
+}
+
+// RunAdvisorChat starts a global advisor chat session (no project binding).
+func (e *Engine) RunAdvisorChat(ctx context.Context, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
+	// Inject advisor mode marker so the loop uses the advisor prompt
+	if options == nil {
+		options = make(map[string]string)
+	}
+	options["advisor_mode"] = "true"
+
+	inputJSON := marshalJSON(map[string]any{
+		"query":   query,
+		"options": options,
+	})
+
+	session, err := e.store.CreateSession(nil, userID, "advisor", "free", inputJSON)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create session: %w", err)
+	}
+
+	go e.executeFreeForm(context.Background(), session.ID, "", query, options)
 
 	return session.ID, nil
 }

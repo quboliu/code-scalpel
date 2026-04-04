@@ -25,7 +25,7 @@ func NewSessionStore(db *gorm.DB) *SessionStore {
 }
 
 // CreateSession inserts a new pending session.
-func (s *SessionStore) CreateSession(projectID, userID uuid.UUID, taskType, strategy, inputJSON string) (*models.AgentSession, error) {
+func (s *SessionStore) CreateSession(projectID *uuid.UUID, userID uuid.UUID, taskType, strategy, inputJSON string) (*models.AgentSession, error) {
 	session := models.AgentSession{
 		ProjectID: projectID,
 		UserID:    userID,
@@ -141,6 +141,16 @@ func (s *SessionStore) GetSteps(sessionID uuid.UUID) ([]models.AgentStep, error)
 }
 
 // ListSessions returns recent sessions for a project.
+// ListSessionsByUser returns recent sessions for a user (global, no project filter).
+func (s *SessionStore) ListSessionsByUser(userID uuid.UUID, limit int) ([]models.AgentSession, error) {
+	var sessions []models.AgentSession
+	err := s.db.Where("user_id = ?", userID).
+		Order("created_at DESC").
+		Limit(limit).
+		Find(&sessions).Error
+	return sessions, err
+}
+
 func (s *SessionStore) ListSessions(projectID uuid.UUID, limit int) ([]models.AgentSession, error) {
 	var sessions []models.AgentSession
 	err := s.db.Where("project_id = ?", projectID).
@@ -151,7 +161,7 @@ func (s *SessionStore) ListSessions(projectID uuid.UUID, limit int) ([]models.Ag
 }
 
 // CreateCardSession inserts a new session linked to a card deck.
-func (s *SessionStore) CreateCardSession(projectID, userID uuid.UUID, deck *models.CardDeck, inputJSON string, sourceJobID *uuid.UUID, outputLanguage string) (*models.AgentSession, error) {
+func (s *SessionStore) CreateCardSession(projectID *uuid.UUID, userID uuid.UUID, deck *models.CardDeck, inputJSON string, sourceJobID *uuid.UUID, outputLanguage string) (*models.AgentSession, error) {
 	session := models.AgentSession{
 		ProjectID:      projectID,
 		UserID:         userID,
@@ -317,7 +327,7 @@ func (s *SessionStore) aggregateStepMetrics(sessionID uuid.UUID) stepAggregation
 
 // CreateRelaySession creates a continuation session linked to a parent.
 func (s *SessionStore) CreateRelaySession(
-	projectID, userID uuid.UUID,
+	projectID *uuid.UUID, userID uuid.UUID,
 	taskType, strategy, inputJSON string,
 	parentSessionID, relayChainID *uuid.UUID,
 	relaySequence int,

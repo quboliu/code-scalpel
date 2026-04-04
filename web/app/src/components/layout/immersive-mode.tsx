@@ -69,7 +69,7 @@ export function ImmersiveLayout({ children }: { children: React.ReactNode }) {
             <main className={
                 isFullWidth
                     ? 'flex flex-1 flex-col overflow-hidden px-2 pb-2'
-                    : 'mx-auto w-full max-w-[1440px] flex-1 overflow-auto px-5 py-6 sm:px-8 lg:px-10'
+                    : 'mx-auto w-full max-w-[1440px] flex-1 min-h-0 overflow-auto px-5 py-6 sm:px-8 lg:px-10'
             }>
                 {children}
             </main>

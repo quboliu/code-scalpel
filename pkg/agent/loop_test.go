@@ -24,7 +24,7 @@ func createTestSession(t *testing.T, store *SessionStore) *models.AgentSession {
 	t.Helper()
 	projectID := uuid.New()
 	userID := uuid.New()
-	session, err := store.CreateSession(projectID, userID, "ask", "free", `{"query":"test"}`)
+	session, err := store.CreateSession(&projectID, userID, "ask", "free", `{"query":"test"}`)
 	if err != nil {
 		t.Fatalf("create test session: %v", err)
 	}

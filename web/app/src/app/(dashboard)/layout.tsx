@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, usePathname } from 'next/navigation'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { TopNavbar } from '@/components/layout/top-navbar'
 import { ImmersiveProvider, ImmersiveLayout } from '@/components/layout/immersive-mode'
+import { AdvisorWidget } from '@/components/advisor/advisor-widget'
+import { useAdvisorStore } from '@/stores/useAdvisorStore'
 
 export default function DashboardLayout({
     children,
@@ -12,8 +14,19 @@ export default function DashboardLayout({
     children: React.ReactNode
 }) {
     const router = useRouter()
+    const pathname = usePathname()
     const { isAuthenticated, checkAuth } = useAuthStore()
+    const setAdvisorMode = useAdvisorStore((s) => s.setMode)
     const [authResolved, setAuthResolved] = useState(false)
+
+    // Set advisor mode based on current route
+    useEffect(() => {
+        // The advisor fullscreen page sets its own mode
+        // For all other pages, set to widget mode
+        if (pathname !== '/assistant') {
+            setAdvisorMode('widget')
+        }
+    }, [pathname, setAdvisorMode])
 
     useEffect(() => {
         let active = true
@@ -51,6 +64,7 @@ export default function DashboardLayout({
         <ImmersiveProvider>
             <ImmersiveLayout>
                 {children}
+                <AdvisorWidget />
             </ImmersiveLayout>
         </ImmersiveProvider>
     )

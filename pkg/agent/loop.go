@@ -201,7 +201,7 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 			break
 		}
 
-		systemPromptBlocks := l.promptBuilder.BuildBlocks(&PromptContext{
+		promptCtx := &PromptContext{
 			ProjectID:        projectID,
 			Model:            l.model,
 			ToolNames:        l.registry.Names(),
@@ -209,7 +209,17 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 			ContextWindow:    l.contextWindowMgr.EffectiveWindowSize(),
 			TotalTokens:      l.tokenTracker.LastContextTokens(),
 			RelevantMemories: relevantMemories,
-		})
+		}
+		if cp, ok := options["custom_prompt"]; ok && cp != "" {
+			promptCtx.CustomPrompt = cp
+		}
+
+		// Use advisor prompt builder if running in advisor mode
+		promptBuilder := l.promptBuilder
+		if _, isAdvisor := options["advisor_mode"]; isAdvisor {
+			promptBuilder = NewAdvisorPromptBuilder()
+		}
+		systemPromptBlocks := promptBuilder.BuildBlocks(promptCtx)
 
 		// Start streaming
 		eventCh, err := streamLLM.ChatCompleteStream(ctx, ChatCompletionRequest{
@@ -438,8 +448,16 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 			TotalTokens:      l.tokenTracker.LastContextTokens(),
 			RelevantMemories: relevantMemories,
 		}
+		if cp, ok := options["custom_prompt"]; ok && cp != "" {
+			promptCtx.CustomPrompt = cp
+		}
+		// Use advisor prompt builder if running in advisor mode
+		nativePromptBuilder := l.promptBuilder
+		if _, isAdvisor := options["advisor_mode"]; isAdvisor {
+			nativePromptBuilder = NewAdvisorPromptBuilder()
+		}
 		// Use BuildBlocks for providers that support prompt cache, fall back to Build
-		systemPromptBlocks := l.promptBuilder.BuildBlocks(promptCtx)
+		systemPromptBlocks := nativePromptBuilder.BuildBlocks(promptCtx)
 
 		// --- Call LLM ---
 		llmStart := time.Now()
