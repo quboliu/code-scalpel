@@ -63,6 +63,9 @@ export default function GraphPage() {
     const [catalogSelectedNode, setCatalogSelectedNode] = useState<string | null>(null)
     const [currentLayout, setCurrentLayout] = useState<LayoutType>('dagre-TB')
     const [minimapEnabled, setMinimapEnabled] = useState(false)
+    const [selectedNodes, setSelectedNodes] = useState<string[]>([])
+
+
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -256,6 +259,26 @@ export default function GraphPage() {
         setAnalysisResult(null)
     }, [gs])
 
+    // ─── Batch operations ───
+    const handleBrushSelect = useCallback((nodeIds: string[]) => {
+        setSelectedNodes(nodeIds)
+    }, [])
+
+    const handleBatchHide = useCallback(() => {
+        selectedNodes.forEach(id => {
+            gs.stateRef.current.visibleNodes.delete(id)
+            gs.stateRef.current.expandedNodes.delete(id)
+        })
+        gs.showNode(gs.stateRef.current.visibleNodes.values().next().value || '', false)
+        setSelectedNodes([])
+    }, [selectedNodes, gs])
+
+    const handleBatchExpand = useCallback(() => {
+        selectedNodes.forEach(id => gs.expandNode(id, 1))
+        gs.showNode(selectedNodes[0] || '', false)
+        setSelectedNodes([])
+    }, [selectedNodes, gs])
+
     // ─── Layout & Export ───
     const handleLayoutChange = useCallback((layout: LayoutType) => {
         setCurrentLayout(layout)
@@ -367,6 +390,7 @@ export default function GraphPage() {
                             onEdgeClick={handleEdgeClick}
                             onNodeContextMenu={handleNodeContextMenu}
                             onCanvasClick={handleCanvasClick}
+                            onBrushSelect={handleBrushSelect}
                         />
                         {edgeDetail && (
                             <EdgeDetailCard
@@ -378,6 +402,24 @@ export default function GraphPage() {
                             />
                         )}
                         {graphReady && <GraphLegend />}
+                        {/* Batch selection bar */}
+                        {selectedNodes.length > 0 && (
+                            <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex items-center gap-2 rounded-lg border bg-card px-4 py-2 shadow-lg">
+                                <span className="text-xs font-medium">{selectedNodes.length} {locale === 'zh' ? '个节点已选中' : 'nodes selected'}</span>
+                                <button type="button" onClick={handleBatchExpand}
+                                    className="rounded bg-primary px-2.5 py-1 text-xs text-primary-foreground hover:bg-primary/90">
+                                    {locale === 'zh' ? '展开全部' : 'Expand All'}
+                                </button>
+                                <button type="button" onClick={handleBatchHide}
+                                    className="rounded bg-destructive px-2.5 py-1 text-xs text-destructive-foreground hover:bg-destructive/90">
+                                    {locale === 'zh' ? '隐藏全部' : 'Hide All'}
+                                </button>
+                                <button type="button" onClick={() => setSelectedNodes([])}
+                                    className="rounded border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted">
+                                    {locale === 'zh' ? '取消' : 'Cancel'}
+                                </button>
+                            </div>
+                        )}
                         {!graphReady && (
                             <div className="absolute inset-0 flex items-center justify-center">
                                 <div className="text-center">

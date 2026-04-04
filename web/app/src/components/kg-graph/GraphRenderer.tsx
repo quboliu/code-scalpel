@@ -31,6 +31,8 @@ export interface GraphRendererProps {
     onEdgeClick?: (edgeId: string, source: string, target: string, label: string) => void
     onNodeContextMenu?: (e: { clientX: number; clientY: number; nodeId: string; node: KGNode | undefined }) => void
     onCanvasClick?: () => void
+    /** Called when brush-select completes with selected node IDs */
+    onBrushSelect?: (nodeIds: string[]) => void
     /** CSS class for the wrapper div */
     className?: string
     /** Whether to auto-fit after render – default true */
@@ -115,7 +117,7 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
     const {
         nodes, edges, extraG6Nodes, extraG6Edges,
         layout, highlightNodes, minimap = false,
-        onNodeClick, onNodeDblClick, onEdgeClick, onNodeContextMenu, onCanvasClick,
+        onNodeClick, onNodeDblClick, onEdgeClick, onNodeContextMenu, onCanvasClick, onBrushSelect,
         className = '', autoFit = true,
     } = props
 
@@ -202,7 +204,10 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 height: h,
                 autoFit: autoFit ? 'view' : undefined,
                 autoResize: false,
-                behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element'],
+                behaviors: [
+                    'drag-canvas', 'zoom-canvas', 'drag-element',
+                    { type: 'brush-select', key: 'brush-select', trigger: ['shift'] },
+                ],
                 layout: layoutCfg,
                 plugins: plugins.length > 0 ? plugins : undefined,
                 node: {
@@ -272,6 +277,17 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 onEdgeClick?.(edgeId, source, target, label)
             })
             graph.on('canvas:click', () => onCanvasClick?.())
+
+            // Brush select
+            graph.on('afterbrushselect', (e: any) => {
+                const selectedIds: string[] = []
+                const nodes = e?.data?.nodes || e?.nodes || []
+                for (const n of nodes) {
+                    const id = typeof n === 'string' ? n : n?.id
+                    if (id) selectedIds.push(id)
+                }
+                if (selectedIds.length > 0) onBrushSelect?.(selectedIds)
+            })
 
             graphRef.current = graph
 
