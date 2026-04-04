@@ -89,6 +89,11 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	rg.GET("/agent/tool-routes", authMiddleware, h.GetToolRoutesHandler)
 	rg.PUT("/agent/tool-routes", authMiddleware, h.UpdateToolRoutesHandler)
 
+	// Skills
+	rg.GET("/agent/skills", authMiddleware, h.ListSkills)
+	rg.GET("/agent/skills/:slug", authMiddleware, h.GetSkill)
+	projects.POST("/skill", h.RunSkill)
+
 	// Legacy
 	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
 }
@@ -908,5 +913,56 @@ func (h *Handler) UpdateToolRoutesHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status": "updated",
 		"routes": reg.ToolRouteDetails(),
+	})
+}
+
+// ListSkills returns all loaded skill definitions.
+func (h *Handler) ListSkills(c *gin.Context) {
+	skills := h.engine.ListSkillDefinitions()
+	c.JSON(http.StatusOK, gin.H{"skills": skills})
+}
+
+// GetSkill returns a single skill definition.
+func (h *Handler) GetSkill(c *gin.Context) {
+	slug := c.Param("slug")
+	skill, ok := h.engine.GetSkillDefinition(slug)
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "skill not found: " + slug})
+		return
+	}
+	c.JSON(http.StatusOK, skill)
+}
+
+type runSkillRequest struct {
+	Skill string `json:"skill" binding:"required"`
+	Goal  string `json:"goal"`
+}
+
+// RunSkill executes a skill on a project.
+func (h *Handler) RunSkill(c *gin.Context) {
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project id"})
+		return
+	}
+
+	var req runSkillRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	userID, _ := middleware.GetUserID(c)
+
+	sessionID, err := h.engine.RunSkill(c.Request.Context(), &projectID, userID, req.Skill, req.Goal)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, gin.H{
+		"session_id": sessionID,
+		"status":     "pending",
+		"skill":      req.Skill,
 	})
 }

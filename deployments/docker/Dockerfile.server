@@ -34,6 +34,9 @@ COPY --from=builder /server /app/server
 # Copy migrations (optional, for container-based migrations)
 COPY --from=builder /app/scripts/migrations /app/migrations
 
+# Copy built-in skill definitions
+COPY --from=builder /app/skills /app/skills
+
 # Expose port
 EXPOSE 8080
 

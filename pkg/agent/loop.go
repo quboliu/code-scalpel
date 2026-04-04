@@ -155,7 +155,14 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 	}()
 
 	messages := []Message{TextMessage(RoleUser, query)}
-	tools := l.registry.ToToolDefinitions()
+
+	// Skill mode: filter tools to allowed set
+	activeRegistry := l.registry
+	if allowedCSV, ok := options["skill_allowed_tools"]; ok && allowedCSV != "" {
+		allowed := strings.Split(allowedCSV, ",")
+		activeRegistry = l.registry.Filter(allowed)
+	}
+	tools := activeRegistry.ToToolDefinitions()
 
 	// Memory recall for streaming path
 	var relevantMemories []MemoryEntry
@@ -204,8 +211,8 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 		promptCtx := &PromptContext{
 			ProjectID:        projectID,
 			Model:            l.model,
-			ToolNames:        l.registry.Names(),
-			ToolCount:        l.registry.Len(),
+			ToolNames:        activeRegistry.Names(),
+			ToolCount:        activeRegistry.Len(),
 			ContextWindow:    l.contextWindowMgr.EffectiveWindowSize(),
 			TotalTokens:      l.tokenTracker.LastContextTokens(),
 			RelevantMemories: relevantMemories,
@@ -213,11 +220,17 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 		if cp, ok := options["custom_prompt"]; ok && cp != "" {
 			promptCtx.CustomPrompt = cp
 		}
+		// Skill mode: inject skill prompt as custom prompt override
+		if skillPrompt, ok := options["skill_prompt"]; ok && skillPrompt != "" {
+			promptCtx.CustomPrompt = skillPrompt
+		}
 
-		// Use advisor prompt builder if running in advisor mode
+		// Select prompt builder based on execution mode
 		promptBuilder := l.promptBuilder
 		if _, isAdvisor := options["advisor_mode"]; isAdvisor {
 			promptBuilder = NewAdvisorPromptBuilder()
+		} else if _, isSkill := options["skill_mode"]; isSkill {
+			promptBuilder = NewSkillPromptBuilder()
 		}
 		systemPromptBlocks := promptBuilder.BuildBlocks(promptCtx)
 
@@ -368,13 +381,20 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 	// Initialize messages with user query
 	messages := []Message{TextMessage(RoleUser, query)}
 
+	// Skill mode: filter tools to allowed set
+	nativeActiveRegistry := l.registry
+	if allowedCSV, ok := options["skill_allowed_tools"]; ok && allowedCSV != "" {
+		allowed := strings.Split(allowedCSV, ",")
+		nativeActiveRegistry = l.registry.Filter(allowed)
+	}
+
 	// Get tool definitions — use deferred loading if feature flag enabled
 	var tools []ToolDefinition
 	var deferredNames []string
 	if l.featureFlags != nil && l.featureFlags.GetBool(FlagDeferredToolsEnabled, false) {
-		tools, deferredNames = l.registry.ToToolDefinitionsWithDefer()
+		tools, deferredNames = nativeActiveRegistry.ToToolDefinitionsWithDefer()
 	} else {
-		tools = l.registry.ToToolDefinitions()
+		tools = nativeActiveRegistry.ToToolDefinitions()
 	}
 
 	// Memory recall — search once before the loop
@@ -442,8 +462,8 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		promptCtx := &PromptContext{
 			ProjectID:        projectID,
 			Model:            l.model,
-			ToolNames:        l.registry.Names(),
-			ToolCount:        l.registry.Len(),
+			ToolNames:        nativeActiveRegistry.Names(),
+			ToolCount:        nativeActiveRegistry.Len(),
 			ContextWindow:    l.contextWindowMgr.EffectiveWindowSize(),
 			TotalTokens:      l.tokenTracker.LastContextTokens(),
 			RelevantMemories: relevantMemories,
@@ -451,10 +471,15 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		if cp, ok := options["custom_prompt"]; ok && cp != "" {
 			promptCtx.CustomPrompt = cp
 		}
-		// Use advisor prompt builder if running in advisor mode
+		if skillPrompt, ok := options["skill_prompt"]; ok && skillPrompt != "" {
+			promptCtx.CustomPrompt = skillPrompt
+		}
+		// Select prompt builder based on execution mode
 		nativePromptBuilder := l.promptBuilder
 		if _, isAdvisor := options["advisor_mode"]; isAdvisor {
 			nativePromptBuilder = NewAdvisorPromptBuilder()
+		} else if _, isSkill := options["skill_mode"]; isSkill {
+			nativePromptBuilder = NewSkillPromptBuilder()
 		}
 		// Use BuildBlocks for providers that support prompt cache, fall back to Build
 		systemPromptBlocks := nativePromptBuilder.BuildBlocks(promptCtx)

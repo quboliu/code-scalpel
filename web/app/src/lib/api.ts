@@ -1694,6 +1694,19 @@ export const api = {
         copyCardDeck: (id: string, data: { name: string; slug?: string }) =>
             fetchApi<CardDeck>(`/agent/card-decks/${id}/copy`, { method: 'POST', body: JSON.stringify(data) }),
 
+        // Skills
+        listSkills: () =>
+            fetchApi<{ skills: SkillDefinition[] }>('/agent/skills'),
+
+        getSkill: (slug: string) =>
+            fetchApi<SkillDefinition>(`/agent/skills/${slug}`),
+
+        runSkill: (projectId: string, data: { skill: string; goal?: string }) =>
+            fetchApi<AgentSessionStart>(`/projects/${projectId}/agent/skill`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
         listTools: () =>
             fetchApi<{ tools: ToolInfo[] }>('/agent/tools'),
 
@@ -1887,6 +1900,17 @@ export interface AdvisorMessage {
     content: string;
     metadata: string;
     created_at: string;
+}
+
+export interface SkillDefinition {
+    slug: string
+    name: string
+    description: string
+    allowed_tools: string[]
+    category: string
+    icon: string
+    color: string
+    prompt: string
 }
 
 export interface AgentSessionStart {

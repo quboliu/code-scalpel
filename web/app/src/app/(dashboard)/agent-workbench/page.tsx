@@ -20,6 +20,11 @@ export default function WorkbenchOverview() {
         queryFn: () => api.agent.strategies(),
     })
 
+    const { data: skillsData } = useQuery({
+        queryKey: ['workbench-skills-overview'],
+        queryFn: () => api.agent.listSkills(),
+    })
+
     const { data: decksData } = useQuery({
         queryKey: ['workbench-decks'],
         queryFn: () => api.agent.listCardDecks(),
@@ -52,7 +57,7 @@ export default function WorkbenchOverview() {
             iconColor: 'text-amber-600',
             bgColor: 'bg-amber-50',
             title: t('workbench.tabSkills'),
-            stat: '即将上线',
+            stat: `${skillsData?.skills?.length ?? 0} skills`,
         },
         {
             href: '/agent-workbench/workflows',

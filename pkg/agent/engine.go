@@ -64,9 +64,10 @@ type Engine struct {
 	loop         *AgentLoop // Unified agent loop (native tool_use + Planner fallback)
 	featureFlags *FeatureFlags
 	hookMgr      *HookManager
-	skillLoader  *SkillLoader
-	memoryStore  MemoryStore
-	registry     *ProviderRegistry // Multi-LLM provider registry
+	skillLoader     *SkillLoader
+	memoryStore     MemoryStore
+	registry        *ProviderRegistry // Multi-LLM provider registry
+	skillRegistry   *SkillRegistry    // Loaded skill definitions
 }
 
 // NewEngine creates an engine with a single LLM provider (backward-compatible entry point).
@@ -141,21 +142,35 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 		slog.Info("agent: memory store enabled", "path", cfg.MemoryBasePath)
 	}
 
+	// Load new-style skill definitions (SKILL.md with frontmatter)
+	skillReg := NewSkillRegistry()
+	for _, dir := range []string{"skills", ".code-scalpel/skills"} {
+		if defs, err := LoadSkillsFromDir(dir); err == nil {
+			for _, def := range defs {
+				skillReg.Register(def)
+			}
+		}
+	}
+	if skillReg.Len() > 0 {
+		slog.Info("agent: loaded skill definitions", "count", skillReg.Len())
+	}
+
 	e := &Engine{
-		planner:      NewPlanner(plannerEntry.Provider, plannerEntry.Model),
-		executor:     executor,
-		synthesizer:  NewSynthesizer(synthEntry.Provider, synthEntry.Model),
-		relay:        NewSessionRelay(store, relayEntry.Provider, relayEntry.Model),
-		store:        store,
-		cfg:          cfg,
-		events:       events,
-		contextMgr:   contextMgr,
-		loop:         loop,
-		featureFlags: ff,
-		hookMgr:      hookMgr,
-		skillLoader:  skillLoader,
-		memoryStore:  memStore,
-		registry:     registry,
+		planner:       NewPlanner(plannerEntry.Provider, plannerEntry.Model),
+		executor:      executor,
+		synthesizer:   NewSynthesizer(synthEntry.Provider, synthEntry.Model),
+		relay:         NewSessionRelay(store, relayEntry.Provider, relayEntry.Model),
+		store:         store,
+		cfg:           cfg,
+		events:        events,
+		contextMgr:    contextMgr,
+		loop:          loop,
+		featureFlags:  ff,
+		hookMgr:       hookMgr,
+		skillLoader:   skillLoader,
+		memoryStore:   memStore,
+		registry:      registry,
+		skillRegistry: skillReg,
 	}
 	if cfg.EnableEvaluation {
 		evalEntry, _ := registry.ForComponent(ComponentEvaluator)
@@ -540,6 +555,66 @@ func (e *Engine) RunAdvisorChat(ctx context.Context, userID uuid.UUID, query str
 	go e.executeFreeForm(context.Background(), session.ID, "", query, options)
 
 	return session.ID, nil
+}
+
+// RunSkill starts a skill-based freeform agent session.
+// The skill's prompt becomes the system prompt, and its allowed_tools filter the tool registry.
+func (e *Engine) RunSkill(ctx context.Context, projectID *uuid.UUID, userID uuid.UUID, skillSlug string, userGoal string) (uuid.UUID, error) {
+	skill, ok := e.skillRegistry.Get(skillSlug)
+	if !ok {
+		return uuid.Nil, fmt.Errorf("unknown skill: %s", skillSlug)
+	}
+
+	options := map[string]string{
+		"skill_mode":   "true",
+		"skill_slug":   skill.Slug,
+		"skill_prompt": skill.Prompt,
+	}
+	if len(skill.AllowedTools) > 0 {
+		options["skill_allowed_tools"] = strings.Join(skill.AllowedTools, ",")
+	}
+
+	inputJSON := marshalJSON(map[string]any{
+		"skill":   skillSlug,
+		"goal":    userGoal,
+		"options": options,
+	})
+
+	session, err := e.store.CreateSession(projectID, userID, "skill", skillSlug, inputJSON)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create skill session: %w", err)
+	}
+
+	pidStr := ""
+	if projectID != nil {
+		pidStr = projectID.String()
+	}
+
+	// Compose query: user goal + skill context
+	query := userGoal
+	if query == "" {
+		query = skill.Description
+	}
+
+	go e.executeFreeForm(context.Background(), session.ID, pidStr, query, options)
+
+	return session.ID, nil
+}
+
+// ListSkillDefinitions returns all loaded skill definitions.
+func (e *Engine) ListSkillDefinitions() []*SkillDefinition {
+	if e.skillRegistry == nil {
+		return nil
+	}
+	return e.skillRegistry.List()
+}
+
+// GetSkillDefinition returns a single skill definition by slug.
+func (e *Engine) GetSkillDefinition(slug string) (*SkillDefinition, bool) {
+	if e.skillRegistry == nil {
+		return nil, false
+	}
+	return e.skillRegistry.Get(slug)
 }
 
 // CancelSession cancels a running or pending session.
