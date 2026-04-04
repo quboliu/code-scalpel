@@ -53,6 +53,19 @@ interface ToolStep {
     durationMs?: number
 }
 
+interface QAGraphNode {
+    id: string
+    type: string
+    name: string
+    properties?: Record<string, unknown>
+}
+
+interface QAGraphEdge {
+    source: string
+    target: string
+    type: string
+}
+
 interface ChatMessage {
     id: string
     role: 'user' | 'assistant'
@@ -76,6 +89,8 @@ interface ChatMessage {
         steps: ChainStep[]
         duration?: number
     }
+    // Graph data from QA response
+    graph?: { nodes: QAGraphNode[]; edges: QAGraphEdge[] }
 }
 
 function CollapsibleSection({ title, icon, children, defaultOpen = false }: {
@@ -245,6 +260,62 @@ function AgentToolSteps({ steps, locale }: { steps: ToolStep[]; locale: string }
     )
 }
 
+function QAGraphPanel({ graph, locale }: {
+    graph: { nodes: QAGraphNode[]; edges: QAGraphEdge[] }
+    locale: string
+}) {
+    const zh = locale === 'zh'
+
+    // Convert QA graph data to KGNode/KGEdge format
+    const kgNodes = graph.nodes.map(n => ({
+        id: n.id,
+        label: n.properties?.qualified_name as string || n.name || n.id,
+        displayLabel: n.name || n.id,
+        package: (n.properties?.package as string) || 'unknown',
+        type: n.type,
+    }))
+    const kgEdges = graph.edges.map(e => ({
+        source: e.source,
+        target: e.target,
+        label: e.type || 'RELATED',
+    }))
+
+    return (
+        <CollapsibleSection
+            title={zh ? `关系图谱 (${graph.nodes.length} 节点)` : `Graph (${graph.nodes.length} nodes)`}
+            icon={<GitBranch className="h-3 w-3" />}
+            defaultOpen={true}
+        >
+            <div className="rounded-md border bg-background" style={{ height: 300 }}>
+                <QAGraphRendererLazy nodes={kgNodes} edges={kgEdges} />
+            </div>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+                {zh ? '可拖拽、缩放查看图谱' : 'Drag and zoom to explore'}
+            </p>
+        </CollapsibleSection>
+    )
+}
+
+/** Lazy-loaded graph renderer to avoid SSR issues with G6 */
+function QAGraphRendererLazy({ nodes, edges }: { nodes: any[]; edges: any[] }) {
+    const [GraphComponent, setGraphComponent] = useState<any>(null)
+
+    if (!GraphComponent) {
+        // Dynamic import
+        import('@/components/kg-graph').then(mod => {
+            setGraphComponent(() => mod.KGGraphRenderer)
+        })
+        return (
+            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Loading graph...
+            </div>
+        )
+    }
+
+    return <GraphComponent nodes={nodes} edges={edges} layout={{ type: 'dagre', rankdir: 'LR', nodesep: 30, ranksep: 50 }} />
+}
+
 function QueryResultsTable({ columns, rows, totalRows, locale }: {
     columns: string[]
     rows: unknown[][]
@@ -369,6 +440,10 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
                         totalRows={msg.totalRows || msg.rows.length}
                         locale={locale}
                     />
+                )}
+
+                {msg.graph && msg.graph.nodes.length > 0 && (
+                    <QAGraphPanel graph={msg.graph} locale={locale} />
                 )}
 
                 {msg.chain && <ExecutionChain chain={msg.chain} locale={locale} />}
@@ -667,6 +742,15 @@ export default function QAPage() {
                         setMessages(prev => prev.map(m =>
                             m.id === assistantId ? { ...m, sources } : m
                         ))
+                        break
+                    }
+                    case 'graph': {
+                        // Graph data: nodes + edges for interactive visualization
+                        if (d?.nodes && d.nodes.length > 0) {
+                            setMessages(prev => prev.map(m =>
+                                m.id === assistantId ? { ...m, graph: { nodes: d.nodes, edges: d.edges || [] } } : m
+                            ))
+                        }
                         break
                     }
                     case 'done': {
