@@ -1,16 +1,47 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
-import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useDrawingStore } from '../store/drawing-store'
 import { useSyncEngine } from '../store/sync-engine'
 
-export function ExcalidrawCanvas() {
-    const [Comp, setComp] = useState<React.ComponentType<any> | null>(null)
+// Error boundary to catch Excalidraw runtime errors
+class ExcalidrawErrorBoundary extends React.Component<
+    { children: React.ReactNode },
+    { error: Error | null }
+> {
+    constructor(props: { children: React.ReactNode }) {
+        super(props)
+        this.state = { error: null }
+    }
+    static getDerivedStateFromError(error: Error) {
+        return { error }
+    }
+    render() {
+        if (this.state.error) {
+            return (
+                <div className="flex h-full flex-col items-center justify-center gap-2 bg-white p-4">
+                    <p className="text-sm font-medium text-destructive">Canvas Error</p>
+                    <p className="max-w-md text-center text-xs text-muted-foreground">
+                        {this.state.error.message}
+                    </p>
+                    <button
+                        onClick={() => this.setState({ error: null })}
+                        className="mt-2 rounded bg-foreground px-3 py-1 text-xs text-background"
+                    >
+                        Retry
+                    </button>
+                </div>
+            )
+        }
+        return this.props.children
+    }
+}
+
+function ExcalidrawInner() {
+    const [ExcalidrawComp, setExcalidrawComp] = useState<React.ComponentType<any> | null>(null)
+    const isUpdatingFromCode = useRef(false)
 
     const {
-        elements,
         setElements,
         setAppState,
         setSelectedElementIds,
@@ -20,38 +51,35 @@ export function ExcalidrawCanvas() {
 
     const { debouncedSyncCanvasToCode } = useSyncEngine()
 
-    // Dynamic import — Excalidraw does not support SSR
     useEffect(() => {
+        let cancelled = false
         import('@excalidraw/excalidraw').then((mod) => {
-            setComp(() => mod.Excalidraw)
+            if (!cancelled) setExcalidrawComp(() => mod.Excalidraw)
+        }).catch((err) => {
+            console.error('Failed to load Excalidraw:', err)
         })
+        return () => { cancelled = true }
     }, [])
 
     const handleChange = useCallback(
-        (els: readonly ExcalidrawElement[]) => {
-            // Skip if currently syncing from another source
+        (elements: readonly any[], appState: any) => {
             if (isSyncing) return
 
-            setElements(els, 'canvas')
-            debouncedSyncCanvasToCode(els)
+            setElements(elements as any, 'canvas')
+            debouncedSyncCanvasToCode(elements as any)
+
+            // Track selected elements from appState
+            if (appState?.selectedElementIds) {
+                const selectedIds = Object.keys(appState.selectedElementIds).filter(
+                    (id: string) => appState.selectedElementIds[id],
+                )
+                setSelectedElementIds(selectedIds)
+            }
         },
-        [isSyncing, setElements, debouncedSyncCanvasToCode],
+        [isSyncing, setElements, debouncedSyncCanvasToCode, setSelectedElementIds],
     )
 
-    const handleAppStateChange = useCallback(
-        (appState: any) => {
-            setAppState(appState)
-
-            // Track selected elements
-            const selectedIds = Object.keys(appState.selectedElementIds || {}).filter(
-                (id) => appState.selectedElementIds[id],
-            )
-            setSelectedElementIds(selectedIds)
-        },
-        [setAppState, setSelectedElementIds],
-    )
-
-    if (!Comp) {
+    if (!ExcalidrawComp) {
         return (
             <div className="flex h-full items-center justify-center bg-white">
                 <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
@@ -61,29 +89,19 @@ export function ExcalidrawCanvas() {
 
     return (
         <div className="h-full w-full">
-            <Comp
-                excalidrawAPI={(api: ExcalidrawImperativeAPI) => setExcalidrawAPI(api)}
-                initialData={{
-                    elements: elements as ExcalidrawElement[],
-                    appState: {
-                        viewBackgroundColor: '#ffffff',
-                        currentItemFontFamily: 1,
-                    },
-                }}
+            <ExcalidrawComp
+                excalidrawAPI={(api: any) => setExcalidrawAPI(api)}
                 onChange={handleChange}
-                onPointerUpdate={() => {}}
-                UIOptions={{
-                    canvasActions: {
-                        changeViewBackgroundColor: true,
-                        clearCanvas: true,
-                        export: { saveFileToDisk: true },
-                        loadScene: true,
-                        saveToActiveFile: false,
-                        toggleTheme: true,
-                    },
-                }}
                 theme="light"
             />
         </div>
+    )
+}
+
+export function ExcalidrawCanvas() {
+    return (
+        <ExcalidrawErrorBoundary>
+            <ExcalidrawInner />
+        </ExcalidrawErrorBoundary>
     )
 }
