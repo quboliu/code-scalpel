@@ -1010,6 +1010,10 @@ func (s *Service) askQuestionAgent(ctx context.Context, projectID uuid.UUID, que
 	}
 
 	// Convert agent steps to pipeline steps (already included in result.Pipeline)
+
+	// Enrich with graph data from sources
+	s.enrichResponseWithGraph(ctx, projectID.String(), resp)
+
 	return resp, nil
 }
 
@@ -1055,6 +1059,9 @@ func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, quest
 			resp.TotalRows = queryResult.TotalRows
 		}
 	}
+
+	// Enrich with graph data from sources
+	s.enrichResponseWithGraph(ctx, projectID.String(), resp)
 
 	return resp, nil
 }
@@ -1104,6 +1111,48 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 	}
 
 	return resp, nil
+}
+
+// enrichResponseWithGraph populates resp.Graph by building a subgraph
+// from the QA sources (entities referenced in the answer).
+func (s *Service) enrichResponseWithGraph(ctx context.Context, projectID string, resp *QAResponse) {
+	if len(resp.Sources) == 0 {
+		return
+	}
+	// Collect unique entity IDs from sources
+	idSet := make(map[string]bool)
+	var entityIDs []string
+	for _, src := range resp.Sources {
+		// Source Name is used as a lookup key; we need element IDs
+		// The QASource doesn't carry element ID, so we'll try to use
+		// qualified_name-based lookup. But if we have enough sources,
+		// skip graph enrichment to avoid expensive queries.
+		if src.Name != "" {
+			idSet[src.Name] = true
+		}
+	}
+	if len(idSet) < 2 {
+		return // Need at least 2 entities to form a meaningful graph
+	}
+
+	// Try to find entities by their names and get their element IDs
+	entityIDs = make([]string, 0, len(idSet))
+	for name := range idSet {
+		entityIDs = append(entityIDs, name)
+	}
+
+	// Use a name-based subgraph query instead of element ID
+	graphData, err := s.neo4jClient.GetSubgraphByNames(ctx, projectID, entityIDs)
+	if err != nil {
+		slog.Warn("failed to enrich QA response with graph", "error", err)
+		return
+	}
+	if len(graphData.Nodes) > 0 {
+		resp.Graph = &QAGraphData{
+			Nodes: graphData.Nodes,
+			Edges: graphData.Edges,
+		}
+	}
 }
 
 var cypherBlockRe = regexp.MustCompile("(?s)```(?:cypher)?\\s*\\n?(.*?)\\n?```")

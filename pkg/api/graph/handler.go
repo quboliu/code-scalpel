@@ -389,6 +389,11 @@ func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, qu
 		writeSSEEvent(c, "retrieval", map[string]any{"sources": resp.Sources})
 	}
 
+	// Send graph data if available
+	if resp.Graph != nil && len(resp.Graph.Nodes) > 0 {
+		writeSSEEvent(c, "graph", resp.Graph)
+	}
+
 	// Send completion event
 	done := map[string]any{}
 	if resp.Cypher != "" {

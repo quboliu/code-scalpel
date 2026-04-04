@@ -187,6 +187,14 @@ type QAResponse struct {
 	Error     string              `json:"error,omitempty"`
 	Sources   []QASource          `json:"sources,omitempty"`
 	Pipeline  *rag.PipelineMetadata `json:"pipeline,omitempty"`
+	Graph     *QAGraphData        `json:"graph,omitempty"`
+}
+
+// QAGraphData contains graph nodes and edges extracted from QA query results,
+// enabling the frontend to render an interactive subgraph alongside the text answer.
+type QAGraphData struct {
+	Nodes []neo4j.Node `json:"nodes"`
+	Edges []neo4j.Edge `json:"edges"`
 }
 
 // QASource represents a retrieved code entity used as context for the QA answer.
