@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { RotateCcw, Search, Flame, HelpCircle, BarChart3, Sparkles, TableIcon, Download, LayoutGrid } from 'lucide-react'
+import { RotateCcw, Search, Flame, HelpCircle, BarChart3, Sparkles, TableIcon, Download, LayoutGrid, Undo2, Redo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { type KGNode, getNodeTypeStyle } from '../_lib/types'
 import type { LayoutType } from '@/components/kg-graph'
@@ -42,6 +42,11 @@ type GraphToolbarProps = {
     /** Minimap */
     minimapEnabled?: boolean
     onToggleMinimap?: () => void
+    /** Undo/Redo */
+    onUndo?: () => void
+    onRedo?: () => void
+    canUndo?: boolean
+    canRedo?: boolean
     t: (key: string) => string
     locale: string
 }
@@ -70,6 +75,10 @@ export function GraphToolbar({
     onExport,
     minimapEnabled,
     onToggleMinimap,
+    onUndo,
+    onRedo,
+    canUndo,
+    canRedo,
     t,
     locale,
 }: GraphToolbarProps) {
@@ -141,6 +150,20 @@ export function GraphToolbar({
                 <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                 {t('graph.resetView')}
             </Button>
+
+            {/* Undo / Redo */}
+            {onUndo && (
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onUndo} disabled={!canUndo}
+                    title={locale === 'zh' ? '撤销' : 'Undo'}>
+                    <Undo2 className="h-4 w-4" />
+                </Button>
+            )}
+            {onRedo && (
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRedo} disabled={!canRedo}
+                    title={locale === 'zh' ? '重做' : 'Redo'}>
+                    <Redo2 className="h-4 w-4" />
+                </Button>
+            )}
 
             {hasProfiles && (
                 <Button

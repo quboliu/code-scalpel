@@ -344,6 +344,10 @@ export default function GraphPage() {
                     onExport={handleExport}
                     minimapEnabled={minimapEnabled}
                     onToggleMinimap={() => setMinimapEnabled(!minimapEnabled)}
+                    onUndo={gs.undo}
+                    onRedo={gs.redo}
+                    canUndo={gs.canUndo}
+                    canRedo={gs.canRedo}
                     t={t} locale={locale}
                 />
 
