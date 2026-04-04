@@ -42,6 +42,13 @@ export default function GraphPage() {
     const lastFocusedEdgeRef = useRef<string | null>(null)
 
     const gs = useGraphState()
+    // Destructure stable function refs from gs to avoid dependency on the gs object itself.
+    // All these are useCallback-wrapped and reference stateRef internally, so they are stable.
+    const {
+        stateRef, loadData, expandNode, collapseNode, showNode, showHierarchicalView,
+        handleOverflowClick, clearVisible, hideNode, isExpanded, isOverflowNode,
+        getNode, getNodeLabel, getOutEdges, getInEdges, setPackageFilter, searchNodes, undo, redo,
+    } = gs
 
     const [searchQuery, setSearchQuery] = useState('')
     const [searchResults, setSearchResults] = useState<KGNode[]>([])
@@ -64,8 +71,6 @@ export default function GraphPage() {
     const [currentLayout, setCurrentLayout] = useState<LayoutType>('dagre-TB')
     const [minimapEnabled, setMinimapEnabled] = useState(false)
     const [selectedNodes, setSelectedNodes] = useState<string[]>([])
-
-
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -97,8 +102,8 @@ export default function GraphPage() {
     // ─── Search ───
     useEffect(() => {
         if (!searchQuery || searchQuery.length < 2) { setSearchResults([]); return }
-        setSearchResults(gs.searchNodes(searchQuery))
-    }, [searchQuery, gs.version, gs])
+        setSearchResults(searchNodes(searchQuery))
+    }, [searchQuery, gs.version, searchNodes])
 
     // ─── Graph event handlers ───
     const clearEdgeHighlight = () => {
@@ -117,33 +122,33 @@ export default function GraphPage() {
     }, [])
 
     const showNodeDetail = useCallback((nodeId: string) => {
-        const node = gs.getNode(nodeId)
+        const node = getNode(nodeId)
         if (!node) return
         setActiveInsight(null); setEdgeDetail(null)
-        setDetail({ node, outEdges: gs.getOutEdges(nodeId), inEdges: gs.getInEdges(nodeId) })
-    }, [gs])
+        setDetail({ node, outEdges: getOutEdges(nodeId), inEdges: getInEdges(nodeId) })
+    }, [getNode, getOutEdges, getInEdges])
 
     const showAndFocusNode = useCallback((nodeId: string, expand = true) => {
-        gs.showNode(nodeId, expand)
+        showNode(nodeId, expand)
         setTimeout(() => {
             graphRendererRef.current?.focusElement(nodeId, { animation: true })
             highlightNode(nodeId)
         }, 100)
-    }, [gs, highlightNode])
+    }, [showNode, highlightNode])
 
     const handleNodeClick = useCallback((nodeId: string) => {
         setContextMenu(null)
-        if (gs.isOverflowNode(nodeId)) { gs.handleOverflowClick(nodeId); return }
+        if (isOverflowNode(nodeId)) { handleOverflowClick(nodeId); return }
         highlightNode(nodeId)
         showNodeDetail(nodeId)
         setCatalogSelectedNode(nodeId)
-    }, [gs, highlightNode, showNodeDetail])
+    }, [isOverflowNode, handleOverflowClick, highlightNode, showNodeDetail])
 
     const handleNodeDblClick = useCallback((nodeId: string) => {
-        gs.clearVisible()
+        clearVisible()
         showAndFocusNode(nodeId, true)
         showNodeDetail(nodeId)
-    }, [gs, showAndFocusNode, showNodeDetail])
+    }, [clearVisible, showAndFocusNode, showNodeDetail])
 
     const handleNodeContextMenu = useCallback((e: { clientX: number; clientY: number; nodeId: string }) => {
         highlightNode(e.nodeId)
@@ -167,11 +172,11 @@ export default function GraphPage() {
         lastFocusedEdgeRef.current = edgeId
 
         if (source && target) {
-            const sn = gs.getNode(source) || null
-            const tn = gs.getNode(target) || null
+            const sn = getNode(source) || null
+            const tn = getNode(target) || null
             setEdgeDetail({ edge: { source, target, label }, sourceNode: sn, targetNode: tn })
         }
-    }, [gs])
+    }, [getNode])
 
     const handleCanvasClick = useCallback(() => {
         if (lastFocusedNodeRef.current) graphRendererRef.current?.setElementState(lastFocusedNodeRef.current, [])
@@ -188,9 +193,8 @@ export default function GraphPage() {
         setAnalysisError(null)
         setAnalysisResult(null)
 
-        const node = gs.getNode(action.nodeId)
+        const node = getNode(action.nodeId)
         if (!node) { setAnalysisLoading(false); return }
-        // Use raw.id (Neo4j element ID) for API calls, fallback to node.id
         const entityId = (node.raw?.id as string) || node.id
 
         try {
@@ -233,10 +237,10 @@ export default function GraphPage() {
         } finally {
             setAnalysisLoading(false)
         }
-    }, [projectId, gs])
+    }, [projectId, getNode])
 
     const handleMergeToMainGraph = useCallback((nodes: KGNode[], edges: KGEdge[]) => {
-        const state = gs.stateRef.current
+        const state = stateRef.current
         for (const n of nodes) {
             if (!state.nodeMap.has(n.id)) {
                 state.allNodes.push(n)
@@ -255,9 +259,9 @@ export default function GraphPage() {
                 state.edgesByTarget.get(e.target)?.push(e)
             }
         }
-        gs.showNode(nodes[0]?.id || '', false)
+        showNode(nodes[0]?.id || '', false)
         setAnalysisResult(null)
-    }, [gs])
+    }, [stateRef, showNode])
 
     // ─── Batch operations ───
     const handleBrushSelect = useCallback((nodeIds: string[]) => {
@@ -266,18 +270,18 @@ export default function GraphPage() {
 
     const handleBatchHide = useCallback(() => {
         selectedNodes.forEach(id => {
-            gs.stateRef.current.visibleNodes.delete(id)
-            gs.stateRef.current.expandedNodes.delete(id)
+            stateRef.current.visibleNodes.delete(id)
+            stateRef.current.expandedNodes.delete(id)
         })
-        gs.showNode(gs.stateRef.current.visibleNodes.values().next().value || '', false)
+        showNode(stateRef.current.visibleNodes.values().next().value || '', false)
         setSelectedNodes([])
-    }, [selectedNodes, gs])
+    }, [selectedNodes, stateRef, showNode])
 
     const handleBatchExpand = useCallback(() => {
-        selectedNodes.forEach(id => gs.expandNode(id, 1))
-        gs.showNode(selectedNodes[0] || '', false)
+        selectedNodes.forEach(id => expandNode(id, 1))
+        showNode(selectedNodes[0] || '', false)
         setSelectedNodes([])
-    }, [selectedNodes, gs])
+    }, [selectedNodes, expandNode, showNode])
 
     // ─── Layout & Export ───
     const handleLayoutChange = useCallback((layout: LayoutType) => {
@@ -307,20 +311,21 @@ export default function GraphPage() {
         })
         const nodeIds = new Set(nodes.map(n => n.id))
         const edges: KGEdge[] = graphData.edges.filter(e => nodeIds.has(e.source) && nodeIds.has(e.target)).map(e => ({ source: e.source, target: e.target, label: e.type || 'calls' }))
-        gs.loadData(nodes, edges)
+        loadData(nodes, edges)
         setGraphReady(true)
-    }, [graphData, gs])
+    }, [graphData, loadData])
 
     // Re-show hierarchical when package filter changes
     useEffect(() => {
         if (!graphReady) return
-        gs.showHierarchicalView()
-    }, [gs.packageFilter, graphReady, gs])
+        showHierarchicalView()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [gs.packageFilter, graphReady])
 
     // ─── Handlers ───
     const hideNodeDetail = () => { setDetail(null); setEdgeDetail(null); setActiveInsight(null) }
-    const handleReset = () => { hideNodeDetail(); gs.showHierarchicalView() }
-    const handleSearch = () => { setSearchResults(gs.searchNodes(searchQuery)) }
+    const handleReset = () => { hideNodeDetail(); showHierarchicalView() }
+    const handleSearch = () => { setSearchResults(searchNodes(searchQuery)) }
     const openInsight = (req: DrilldownRequest) => { setDetail(null); setActiveInsight(req) }
 
     const emptyTitle = isLoading ? t('graph.empty.loadingTitle') : error ? t('graph.empty.errorTitle') : graphData?.nodes.length === 0 ? t('graph.empty.noDataTitle') : t('graph.empty.preparingTitle')
@@ -352,8 +357,8 @@ export default function GraphPage() {
 
                 <GraphToolbar
                     searchQuery={searchQuery} onSearchQueryChange={setSearchQuery} onSearch={handleSearch} searchResults={searchResults}
-                    onSelectSearchResult={(node) => { gs.clearVisible(); showAndFocusNode(node.id, true); setSearchQuery(''); setSearchResults([]) }}
-                    packageOptions={gs.packageOptions} selectedPackage={gs.packageFilter} onPackageChange={gs.setPackageFilter}
+                    onSelectSearchResult={(node) => { clearVisible(); showAndFocusNode(node.id, true); setSearchQuery(''); setSearchResults([]) }}
+                    packageOptions={gs.packageOptions} selectedPackage={gs.packageFilter} onPackageChange={setPackageFilter}
                     onReset={handleReset}
                     hasProfiles={(profileList?.profiles?.length ?? 0) > 0} heatMode={heatMode}
                     onToggleHeat={() => { const next = !heatMode; setHeatMode(next); if (next && heatMap.size === 0) loadHeatMap() }}
@@ -367,8 +372,8 @@ export default function GraphPage() {
                     onExport={handleExport}
                     minimapEnabled={minimapEnabled}
                     onToggleMinimap={() => setMinimapEnabled(!minimapEnabled)}
-                    onUndo={gs.undo}
-                    onRedo={gs.redo}
+                    onUndo={undo}
+                    onRedo={redo}
                     canUndo={gs.canUndo}
                     canRedo={gs.canRedo}
                     t={t} locale={locale}
@@ -402,7 +407,6 @@ export default function GraphPage() {
                             />
                         )}
                         {graphReady && <GraphLegend />}
-                        {/* Batch selection bar */}
                         {selectedNodes.length > 0 && (
                             <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex items-center gap-2 rounded-lg border bg-card px-4 py-2 shadow-lg">
                                 <span className="text-xs font-medium">{selectedNodes.length} {locale === 'zh' ? '个节点已选中' : 'nodes selected'}</span>
@@ -433,25 +437,24 @@ export default function GraphPage() {
                         {contextMenu && (
                             <GraphContextMenu
                                 x={contextMenu.x} y={contextMenu.y} nodeId={contextMenu.nodeId}
-                                node={gs.getNode(contextMenu.nodeId)}
-                                isExpanded={gs.isExpanded(contextMenu.nodeId)}
-                                onExpand={() => { gs.expandNode(contextMenu.nodeId, 1); gs.showNode(contextMenu.nodeId, false) }}
-                                onCollapse={() => gs.collapseNode(contextMenu.nodeId)}
-                                onFocus={() => { gs.clearVisible(); showAndFocusNode(contextMenu.nodeId, true) }}
-                                onViewCFG={() => { const n = gs.getNode(contextMenu.nodeId); if (n?.raw?.id) handleViewCFG(n.raw.id as string) }}
-                                onHide={() => { gs.hideNode(contextMenu.nodeId); hideNodeDetail() }}
+                                node={getNode(contextMenu.nodeId)}
+                                isExpanded={isExpanded(contextMenu.nodeId)}
+                                onExpand={() => { expandNode(contextMenu.nodeId, 1); showNode(contextMenu.nodeId, false) }}
+                                onCollapse={() => collapseNode(contextMenu.nodeId)}
+                                onFocus={() => { clearVisible(); showAndFocusNode(contextMenu.nodeId, true) }}
+                                onViewCFG={() => { const n = getNode(contextMenu.nodeId); if (n?.raw?.id) handleViewCFG(n.raw.id as string) }}
+                                onHide={() => { hideNode(contextMenu.nodeId); hideNodeDetail() }}
                                 onAnalysis={handleAnalysis}
                                 onClose={() => setContextMenu(null)}
                                 locale={locale}
                             />
                         )}
-                        </div>{/* end graph canvas wrapper */}
+                        </div>
 
-                        {/* Inline catalog panel (bottom of main area) */}
                         {catalogOpen && (
                             <InlineCatalogPanel
-                                allNodes={gs.stateRef.current.allNodes}
-                                visibleNodeIds={gs.stateRef.current.visibleNodes}
+                                allNodes={stateRef.current.allNodes}
+                                visibleNodeIds={stateRef.current.visibleNodes}
                                 selectedNodeId={catalogSelectedNode}
                                 onSelectNode={(id) => {
                                     setCatalogSelectedNode(id)
@@ -459,8 +462,8 @@ export default function GraphPage() {
                                     showNodeDetail(id)
                                 }}
                                 onFocusNode={(id) => {
-                                    if (!gs.stateRef.current.visibleNodes.has(id)) {
-                                        gs.showNode(id, true)
+                                    if (!stateRef.current.visibleNodes.has(id)) {
+                                        showNode(id, true)
                                     }
                                     setTimeout(() => {
                                         graphRendererRef.current?.focusElement(id, { animation: true })
@@ -474,7 +477,6 @@ export default function GraphPage() {
                         )}
                     </main>
 
-                    {/* Explain panel */}
                     {explainOpen && (
                         <GraphExplainPanel
                             projectId={projectId}
@@ -485,7 +487,6 @@ export default function GraphPage() {
                         />
                     )}
 
-                    {/* Analysis result panel (takes priority over other right panels) */}
                     {!explainOpen && (analysisResult || analysisLoading || analysisError) && (
                         <AnalysisResultPanel
                             result={analysisResult || { nodes: [], edges: [], title: '' }}
@@ -500,27 +501,27 @@ export default function GraphPage() {
                     {!explainOpen && !analysisResult && !analysisLoading && (detail || activeInsight) && (
                         <NodeDetailPanel
                             detail={detail} activeInsight={activeInsight} drilldownData={drilldownData} drilldownLoading={drilldownLoading}
-                            heatMode={heatMode} heatMap={heatMap} cfgLoading={cfgLoading} graphExpandedNodes={gs.stateRef.current.expandedNodes}
+                            heatMode={heatMode} heatMap={heatMap} cfgLoading={cfgLoading} graphExpandedNodes={stateRef.current.expandedNodes}
                             onClose={hideNodeDetail}
-                            onExpandNode={() => { if (detail) { gs.expandNode(detail.node.id, 1); gs.showNode(detail.node.id, false) } }}
-                            onCollapseNode={() => { if (detail) gs.collapseNode(detail.node.id) }}
-                            onFocusNode={() => { if (detail) { gs.clearVisible(); showAndFocusNode(detail.node.id, true) } }}
+                            onExpandNode={() => { if (detail) { expandNode(detail.node.id, 1); showNode(detail.node.id, false) } }}
+                            onCollapseNode={() => { if (detail) collapseNode(detail.node.id) }}
+                            onFocusNode={() => { if (detail) { clearVisible(); showAndFocusNode(detail.node.id, true) } }}
                             onViewCFG={() => { if (detail?.node.raw?.id) handleViewCFG(detail.node.raw.id as string) }}
-                            onHideNode={() => { if (detail) { gs.hideNode(detail.node.id); hideNodeDetail() } }}
+                            onHideNode={() => { if (detail) { hideNode(detail.node.id); hideNodeDetail() } }}
                             onShowNode={(id) => showAndFocusNode(id)}
-                            onShowNodeDetail={showNodeDetail} onHighlightNode={highlightNode} getNodeLabel={gs.getNodeLabel}
+                            onShowNodeDetail={showNodeDetail} onHighlightNode={highlightNode} getNodeLabel={getNodeLabel}
                             t={t} locale={locale}
                         />
                     )}
 
                     {!explainOpen && insightsPanelOpen && !detail && !activeInsight && !analysisResult && !analysisLoading && (
                         <GraphStatsSidebar
-                            projectId={projectId} graphReady={graphReady} stats={gs.stats} graphState={gs.stateRef.current} insightsData={insightsData}
+                            projectId={projectId} graphReady={graphReady} stats={gs.stats} graphState={stateRef.current} insightsData={insightsData}
                             onHighlightNode={highlightNode} onShowNodeDetail={(id) => { setInsightsPanelOpen(false); showNodeDetail(id) }}
                             onFocusNode={(id) => graphRendererRef.current?.focusElement(id, { animation: true })}
                             onOpenInsight={(req) => { setInsightsPanelOpen(false); openInsight(req) }}
-                            onSetPackage={gs.setPackageFilter}
-                            onShowAndFocusNode={(id) => { gs.clearVisible(); showAndFocusNode(id, true) }}
+                            onSetPackage={setPackageFilter}
+                            onShowAndFocusNode={(id) => { clearVisible(); showAndFocusNode(id, true) }}
                             onClose={() => setInsightsPanelOpen(false)}
                             t={t} locale={locale}
                         />
