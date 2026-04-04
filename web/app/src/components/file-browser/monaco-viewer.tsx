@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import type { CodeTheme } from './types'
-import type { AnalysisEntity } from '@/lib/api'
+import type { AnalysisEntity, CatalogEntitiesResponse } from '@/lib/api'
+import { resolveApiBase } from '@/lib/api'
 import { extToLanguage, filenameToLanguage } from './constants'
 
 const Editor = dynamic(() => import('@monaco-editor/react').then(mod => mod.default), {
@@ -15,6 +16,28 @@ const Editor = dynamic(() => import('@monaco-editor/react').then(mod => mod.defa
     ),
 })
 
+// Search for an entity globally via catalogEntities API
+async function searchEntityGlobally(
+    projectId: string,
+    name: string,
+    types: string[] = ['Function', 'Method', 'Type', 'Struct', 'Interface', 'Variable', 'Constant', 'Field'],
+): Promise<{ id: string; name: string; kind: string; file: string; start_line: number; start_column?: number } | null> {
+    const base = resolveApiBase()
+    for (const type of types) {
+        try {
+            const params = new URLSearchParams({ type, search: name, page_size: '5' })
+            const res = await fetch(`${base}/projects/${projectId}/graph/catalog?${params}`, { credentials: 'include' })
+            if (!res.ok) continue
+            const data: CatalogEntitiesResponse = await res.json()
+            const exact = data.items?.find(i => i.name === name)
+            if (exact && exact.file && exact.start_line) {
+                return { id: exact.element_id, name: exact.name, kind: type, file: exact.file, start_line: exact.start_line }
+            }
+        } catch { /* ignore and try next type */ }
+    }
+    return null
+}
+
 interface MonacoViewerProps {
     content: string
     fileName: string
@@ -25,6 +48,7 @@ interface MonacoViewerProps {
     minimapEnabled: boolean
     truncated?: boolean
     locale: string
+    projectId?: string
     declarations?: AnalysisEntity[]
     onCursorChange?: (line: number, col: number) => void
     onGoToDefinition?: (file: string, line: number, column?: number) => void
@@ -41,6 +65,7 @@ export const MonacoViewer = React.memo(function MonacoViewer({
     minimapEnabled,
     truncated,
     locale,
+    projectId,
     declarations,
     onCursorChange,
     onGoToDefinition,
@@ -49,6 +74,8 @@ export const MonacoViewer = React.memo(function MonacoViewer({
     const editorRef = useRef<any>(null)
     const declarationsRef = useRef<AnalysisEntity[] | undefined>(declarations)
     declarationsRef.current = declarations
+    const projectIdRef = useRef(projectId)
+    projectIdRef.current = projectId
 
     const onGoToDefinitionRef = useRef(onGoToDefinition)
     onGoToDefinitionRef.current = onGoToDefinition
@@ -90,11 +117,10 @@ export const MonacoViewer = React.memo(function MonacoViewer({
             keybindings: [monaco.KeyCode.F12],
             contextMenuGroupId: 'navigation',
             contextMenuOrder: 1,
-            run: (ed: any) => {
+            run: async (ed: any) => {
                 const pos = ed.getPosition()
-                if (!pos || !declarationsRef.current) return
+                if (!pos) return
 
-                // Find the word at cursor
                 const model = ed.getModel()
                 if (!model) return
                 const wordAtPos = model.getWordAtPosition(pos)
@@ -103,16 +129,27 @@ export const MonacoViewer = React.memo(function MonacoViewer({
                 const word = wordAtPos.word
                 const cursorLine = pos.lineNumber
 
-                // Match against declarations: prefer exact line match, then name match
+                // 1. Try local declarations first
                 const decls = declarationsRef.current
-                let match = decls.find(d =>
-                    d.name === word && d.start_line && d.start_line <= cursorLine && (d.end_line ? d.end_line >= cursorLine : true)
-                )
-                if (!match) {
-                    match = decls.find(d => d.name === word)
+                if (decls) {
+                    let match = decls.find(d =>
+                        d.name === word && d.start_line && d.start_line <= cursorLine && (d.end_line ? d.end_line >= cursorLine : true)
+                    )
+                    if (!match) {
+                        match = decls.find(d => d.name === word)
+                    }
+                    if (match && match.file && match.start_line && onGoToDefinitionRef.current) {
+                        onGoToDefinitionRef.current(match.file, match.start_line, match.start_column)
+                        return
+                    }
                 }
-                if (match && match.file && match.start_line && onGoToDefinitionRef.current) {
-                    onGoToDefinitionRef.current(match.file, match.start_line, match.start_column)
+
+                // 2. Fall back to global search via catalogEntities API
+                if (projectIdRef.current && onGoToDefinitionRef.current) {
+                    const found = await searchEntityGlobally(projectIdRef.current, word)
+                    if (found) {
+                        onGoToDefinitionRef.current(found.file, found.start_line, found.start_column)
+                    }
                 }
             },
         })
@@ -124,9 +161,9 @@ export const MonacoViewer = React.memo(function MonacoViewer({
             keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
             contextMenuGroupId: 'navigation',
             contextMenuOrder: 2,
-            run: (ed: any) => {
+            run: async (ed: any) => {
                 const pos = ed.getPosition()
-                if (!pos || !declarationsRef.current) return
+                if (!pos) return
                 const model = ed.getModel()
                 if (!model) return
                 const wordAtPos = model.getWordAtPosition(pos)
@@ -134,15 +171,28 @@ export const MonacoViewer = React.memo(function MonacoViewer({
 
                 const word = wordAtPos.word
                 const cursorLine = pos.lineNumber
+
+                // 1. Try local declarations first
                 const decls = declarationsRef.current
-                let match = decls.find(d =>
-                    d.name === word && d.start_line && d.start_line <= cursorLine && (d.end_line ? d.end_line >= cursorLine : true)
-                )
-                if (!match) {
-                    match = decls.find(d => d.name === word)
+                if (decls) {
+                    let match = decls.find(d =>
+                        d.name === word && d.start_line && d.start_line <= cursorLine && (d.end_line ? d.end_line >= cursorLine : true)
+                    )
+                    if (!match) {
+                        match = decls.find(d => d.name === word)
+                    }
+                    if (match && onFindReferencesRef.current) {
+                        onFindReferencesRef.current(match.id, match.name, match.kind)
+                        return
+                    }
                 }
-                if (match && onFindReferencesRef.current) {
-                    onFindReferencesRef.current(match.id, match.name, match.kind)
+
+                // 2. Fall back to global search
+                if (projectIdRef.current && onFindReferencesRef.current) {
+                    const found = await searchEntityGlobally(projectIdRef.current, word)
+                    if (found) {
+                        onFindReferencesRef.current(found.id, found.name, found.kind)
+                    }
                 }
             },
         })
