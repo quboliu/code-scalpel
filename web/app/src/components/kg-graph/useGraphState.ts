@@ -63,11 +63,27 @@ export interface GraphStateActions {
     packageFilter: string
     /** Search nodes by query */
     searchNodes: (query: string) => KGNode[]
+    /** Undo last graph operation */
+    undo: () => void
+    /** Redo last undone operation */
+    redo: () => void
+    /** Whether undo is available */
+    canUndo: boolean
+    /** Whether redo is available */
+    canRedo: boolean
 }
 
 /* ------------------------------------------------------------------ */
 /*  Hook                                                               */
 /* ------------------------------------------------------------------ */
+
+type Snapshot = {
+    visibleNodes: Set<string>
+    expandedNodes: Set<string>
+    overflowNodes: Map<string, OverflowNode>
+}
+
+const MAX_HISTORY = 30
 
 export function useGraphState(): GraphStateActions {
     const stateRef = useRef<GraphState>(createGraphState())
@@ -76,9 +92,47 @@ export function useGraphState(): GraphStateActions {
     const [stats, setStats] = useState<GraphStats>(EMPTY_STATS)
     const [packageOptions, setPackageOptions] = useState<string[]>([])
     const [packageFilter, setPackageFilterState] = useState('')
+
+    // ─── Undo/Redo history ───
+    const historyRef = useRef<Snapshot[]>([])
+    const historyIndexRef = useRef(-1)
+    const [canUndo, setCanUndo] = useState(false)
+    const [canRedo, setCanRedo] = useState(false)
     const [hasData, setHasData] = useState(false)
 
     const bump = useCallback(() => setVersion(v => v + 1), [])
+
+    const takeSnapshot = useCallback((): Snapshot => {
+        const state = stateRef.current
+        return {
+            visibleNodes: new Set(state.visibleNodes),
+            expandedNodes: new Set(state.expandedNodes),
+            overflowNodes: new Map(state.overflowNodes),
+        }
+    }, [])
+
+    const pushHistory = useCallback(() => {
+        const snap = takeSnapshot()
+        const idx = historyIndexRef.current
+        // Truncate any future redo history
+        historyRef.current = historyRef.current.slice(0, idx + 1)
+        historyRef.current.push(snap)
+        // Limit history size
+        if (historyRef.current.length > MAX_HISTORY) {
+            historyRef.current = historyRef.current.slice(historyRef.current.length - MAX_HISTORY)
+        }
+        historyIndexRef.current = historyRef.current.length - 1
+        setCanUndo(historyIndexRef.current > 0)
+        setCanRedo(false)
+    }, [takeSnapshot])
+
+    // restoreSnapshot is defined after computeStats (used in undo/redo below)
+
+    // Wrap bump to also push history
+    const bumpWithHistory = useCallback(() => {
+        pushHistory()
+        bump()
+    }, [pushHistory, bump])
 
     /* ── Stats ── */
     const computeStats = useCallback(() => {
@@ -216,7 +270,7 @@ export function useGraphState(): GraphStateActions {
         state.overflowNodes.delete(`${nodeId}-overflow`)
         computeStats()
         bump()
-    }, [isReachableWithout, collectDescendants, computeStats, bump])
+    }, [isReachableWithout, collectDescendants, computeStats, bumpWithHistory])
 
     const showNode = useCallback((nodeId: string, expand = true) => {
         const state = stateRef.current
@@ -225,7 +279,7 @@ export function useGraphState(): GraphStateActions {
         if (expand) expandNode(nodeId, 1)
         computeStats()
         bump()
-    }, [expandNode, computeStats, bump])
+    }, [expandNode, computeStats, bumpWithHistory])
 
     const showHierarchicalView = useCallback(() => {
         const state = stateRef.current
@@ -279,7 +333,7 @@ export function useGraphState(): GraphStateActions {
 
         computeStats()
         bump()
-    }, [pickTopByDegree, computeStats, bump])
+    }, [pickTopByDegree, computeStats, bumpWithHistory])
 
     const handleOverflowClick = useCallback((overflowNodeId: string) => {
         const state = stateRef.current
@@ -298,8 +352,8 @@ export function useGraphState(): GraphStateActions {
         }
 
         computeStats()
-        bump()
-    }, [computeStats, bump])
+        bumpWithHistory()
+    }, [computeStats, bumpWithHistory])
 
     const loadData = useCallback((nodes: KGNode[], edges: KGEdge[]) => {
         const state = stateRef.current
@@ -337,8 +391,8 @@ export function useGraphState(): GraphStateActions {
         stateRef.current.visibleNodes.delete(nodeId)
         stateRef.current.expandedNodes.delete(nodeId)
         computeStats()
-        bump()
-    }, [computeStats, bump])
+        bumpWithHistory()
+    }, [computeStats, bumpWithHistory])
 
     const setPackageFilter = useCallback((pkg: string) => {
         packageFilterRef.current = pkg
@@ -354,6 +408,34 @@ export function useGraphState(): GraphStateActions {
             .filter(n => !sel || n.package === sel)
             .slice(0, 20)
     }, [])
+
+    /* ── Undo / Redo ── */
+    const restoreSnapshot = useCallback((snap: Snapshot) => {
+        const s = stateRef.current
+        s.visibleNodes = new Set(snap.visibleNodes)
+        s.expandedNodes = new Set(snap.expandedNodes)
+        s.overflowNodes = new Map(snap.overflowNodes)
+        computeStats()
+        bump()
+    }, [computeStats, bump])
+
+    const undo = useCallback(() => {
+        const idx = historyIndexRef.current
+        if (idx <= 0) return
+        historyIndexRef.current = idx - 1
+        restoreSnapshot(historyRef.current[historyIndexRef.current])
+        setCanUndo(historyIndexRef.current > 0)
+        setCanRedo(true)
+    }, [restoreSnapshot])
+
+    const redo = useCallback(() => {
+        const idx = historyIndexRef.current
+        if (idx >= historyRef.current.length - 1) return
+        historyIndexRef.current = idx + 1
+        restoreSnapshot(historyRef.current[historyIndexRef.current])
+        setCanUndo(true)
+        setCanRedo(historyIndexRef.current < historyRef.current.length - 1)
+    }, [restoreSnapshot])
 
     /* ── Derived render data ── */
     // Build visible nodes/edges arrays for GraphRenderer
@@ -408,5 +490,9 @@ export function useGraphState(): GraphStateActions {
         setPackageFilter,
         packageFilter,
         searchNodes,
+        undo,
+        redo,
+        canUndo,
+        canRedo,
     }
 }

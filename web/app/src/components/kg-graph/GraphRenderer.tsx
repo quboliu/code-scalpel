@@ -8,6 +8,8 @@ import { getNodeTypeStyle, getEdgeTypeStyle, shortenLabel } from '@/app/(dashboa
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
+export type LayoutType = 'dagre-TB' | 'dagre-LR' | 'force' | 'circular' | 'radial' | 'grid'
+
 export interface GraphRendererProps {
     /** Nodes to render (already in KGNode format) */
     nodes: KGNode[]
@@ -17,16 +19,20 @@ export interface GraphRendererProps {
     extraG6Nodes?: any[]
     /** Optional extra G6-ready edges (e.g. overflow edges) to merge */
     extraG6Edges?: any[]
-    /** Layout configuration – default dagre TB */
-    layout?: { type: string; rankdir?: string; nodesep?: number; ranksep?: number; [k: string]: unknown }
+    /** Layout configuration – default dagre TB. Can be a preset name or custom config. */
+    layout?: LayoutType | { type: string; [k: string]: unknown }
     /** Set of node IDs to highlight */
     highlightNodes?: Set<string>
+    /** Whether to show minimap – default false */
+    minimap?: boolean
     /** Callbacks */
     onNodeClick?: (nodeId: string, node: KGNode | undefined) => void
     onNodeDblClick?: (nodeId: string, node: KGNode | undefined) => void
     onEdgeClick?: (edgeId: string, source: string, target: string, label: string) => void
     onNodeContextMenu?: (e: { clientX: number; clientY: number; nodeId: string; node: KGNode | undefined }) => void
     onCanvasClick?: () => void
+    /** Called when brush-select completes with selected node IDs */
+    onBrushSelect?: (nodeIds: string[]) => void
     /** CSS class for the wrapper div */
     className?: string
     /** Whether to auto-fit after render – default true */
@@ -42,6 +48,29 @@ export interface GraphRendererHandle {
     getGraph: () => any | null
     /** Force re-render with current data */
     rerender: () => void
+    /** Export graph as data URL (PNG or SVG) */
+    exportAsDataURL: (type?: 'image/png' | 'image/svg+xml') => Promise<string | null>
+    /** Change layout dynamically */
+    setLayout: (layout: LayoutType) => void
+}
+
+/* ------------------------------------------------------------------ */
+/*  Layout presets                                                     */
+/* ------------------------------------------------------------------ */
+
+function resolveLayout(layout: LayoutType | { type: string; [k: string]: unknown } | undefined): Record<string, unknown> {
+    if (!layout) return { type: 'dagre', rankdir: 'TB', nodesep: 60, ranksep: 80, align: 'UL' }
+    if (typeof layout === 'object') return layout
+
+    switch (layout) {
+        case 'dagre-TB': return { type: 'dagre', rankdir: 'TB', nodesep: 60, ranksep: 80, align: 'UL' }
+        case 'dagre-LR': return { type: 'dagre', rankdir: 'LR', nodesep: 40, ranksep: 80 }
+        case 'force': return { type: 'd3-force', preventOverlap: true, nodeSpacing: 60, linkDistance: 120, forceSimulation: { alphaDecay: 0.05 } }
+        case 'circular': return { type: 'circular', radius: 250, divisions: 5, ordering: 'degree' }
+        case 'radial': return { type: 'radial', unitRadius: 100, linkDistance: 150, preventOverlap: true, nodeSpacing: 30 }
+        case 'grid': return { type: 'grid', sortBy: 'degree', cols: 6 }
+        default: return { type: 'dagre', rankdir: 'TB', nodesep: 60, ranksep: 80 }
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -87,15 +116,14 @@ function toG6Edges(edges: KGEdge[], visibleNodeIds: Set<string>): any[] {
 export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProps>(function KGGraphRenderer(props, ref) {
     const {
         nodes, edges, extraG6Nodes, extraG6Edges,
-        layout, highlightNodes,
-        onNodeClick, onNodeDblClick, onEdgeClick, onNodeContextMenu, onCanvasClick,
+        layout, highlightNodes, minimap = false,
+        onNodeClick, onNodeDblClick, onEdgeClick, onNodeContextMenu, onCanvasClick, onBrushSelect,
         className = '', autoFit = true,
     } = props
 
     const containerRef = useRef<HTMLDivElement>(null)
     const graphRef = useRef<any>(null)
     const resizeHandlerRef = useRef<(() => void) | null>(null)
-    // Keep a ref to the latest node map for callbacks
     const nodeMapRef = useRef<Map<string, KGNode>>(new Map())
 
     // Build node map
@@ -119,6 +147,22 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         rerender() {
             renderData()
         },
+        async exportAsDataURL(type = 'image/png') {
+            if (!graphRef.current) return null
+            try {
+                return await graphRef.current.toDataURL(type)
+            } catch (_) {
+                return null
+            }
+        },
+        setLayout(newLayout: LayoutType) {
+            if (!graphRef.current) return
+            const cfg = resolveLayout(newLayout)
+            try {
+                graphRef.current.setLayout(cfg)
+                graphRef.current.layout()
+            } catch (_) {}
+        },
     }))
 
     // ─── Render data into G6 ───
@@ -141,7 +185,18 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
 
             const w = containerRef.current.clientWidth || 800
             const h = containerRef.current.clientHeight || 600
-            const layoutCfg = layout ?? { type: 'dagre', rankdir: 'TB', nodesep: 60, ranksep: 80, align: 'UL' }
+            const layoutCfg = resolveLayout(layout) as any
+
+            // Build plugins list
+            const plugins: any[] = []
+            if (minimap) {
+                plugins.push({
+                    type: 'minimap',
+                    key: 'minimap',
+                    size: [160, 100],
+                    position: 'bottom-left' as const,
+                })
+            }
 
             const graph = new Graph({
                 container: containerRef.current,
@@ -149,8 +204,12 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 height: h,
                 autoFit: autoFit ? 'view' : undefined,
                 autoResize: false,
-                behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element'],
+                behaviors: [
+                    'drag-canvas', 'zoom-canvas', 'drag-element',
+                    { type: 'brush-select', key: 'brush-select', trigger: ['shift'] },
+                ],
                 layout: layoutCfg,
+                plugins: plugins.length > 0 ? plugins : undefined,
                 node: {
                     style: {
                         size: (d: any) => d.style?.size || 48,
@@ -218,6 +277,17 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 onEdgeClick?.(edgeId, source, target, label)
             })
             graph.on('canvas:click', () => onCanvasClick?.())
+
+            // Brush select
+            graph.on('afterbrushselect', (e: any) => {
+                const selectedIds: string[] = []
+                const nodes = e?.data?.nodes || e?.nodes || []
+                for (const n of nodes) {
+                    const id = typeof n === 'string' ? n : n?.id
+                    if (id) selectedIds.push(id)
+                }
+                if (selectedIds.length > 0) onBrushSelect?.(selectedIds)
+            })
 
             graphRef.current = graph
 
