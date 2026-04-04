@@ -300,6 +300,30 @@ type PackageInternalEdge struct {
 	Count  int    `json:"count"`
 }
 
+// --- Graph Explain DTOs ---
+
+// ExplainRequest is the request body for graph explanation.
+type ExplainRequest struct {
+	Nodes  []ExplainNode `json:"nodes"`
+	Edges  []ExplainEdge `json:"edges"`
+	Locale string        `json:"locale,omitempty"`
+}
+
+// ExplainNode is a simplified node for the explain prompt.
+type ExplainNode struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Package string `json:"package,omitempty"`
+}
+
+// ExplainEdge is a simplified edge for the explain prompt.
+type ExplainEdge struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+	Type   string `json:"type"`
+}
+
 // ErrorResponse represents an error response.
 type ErrorResponse struct {
 	Error   string `json:"error"`

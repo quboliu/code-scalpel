@@ -1155,6 +1155,87 @@ func (s *Service) enrichResponseWithGraph(ctx context.Context, projectID string,
 	}
 }
 
+// ExplainGraph generates an LLM explanation for a subgraph.
+// It streams tokens via tokenCb if non-nil.
+func (s *Service) ExplainGraph(ctx context.Context, req ExplainRequest, tokenCb generation.StreamCallback) (string, error) {
+	if s.llmProvider == nil || !s.llmProvider.Available() {
+		return "", fmt.Errorf("LLM provider is not configured")
+	}
+
+	// Build a structured prompt from the subgraph
+	locale := req.Locale
+	if locale == "" {
+		locale = "zh"
+	}
+
+	var sb strings.Builder
+	sb.WriteString("## Subgraph to Analyze\n\n")
+	sb.WriteString(fmt.Sprintf("### Nodes (%d)\n", len(req.Nodes)))
+	for _, n := range req.Nodes {
+		pkg := n.Package
+		if pkg == "" {
+			pkg = "unknown"
+		}
+		sb.WriteString(fmt.Sprintf("- [%s] %s (package: %s)\n", n.Type, n.Name, pkg))
+	}
+	sb.WriteString(fmt.Sprintf("\n### Edges (%d)\n", len(req.Edges)))
+	// Build name lookup
+	nameMap := make(map[string]string)
+	for _, n := range req.Nodes {
+		nameMap[n.ID] = n.Name
+	}
+	for _, e := range req.Edges {
+		srcName := nameMap[e.Source]
+		if srcName == "" {
+			srcName = e.Source
+		}
+		tgtName := nameMap[e.Target]
+		if tgtName == "" {
+			tgtName = e.Target
+		}
+		sb.WriteString(fmt.Sprintf("- %s -[%s]-> %s\n", srcName, e.Type, tgtName))
+	}
+
+	langInstr := "请用中文回答。"
+	if locale == "en" {
+		langInstr = "Please answer in English."
+	}
+
+	systemPrompt := fmt.Sprintf(`You are a senior software architect analyzing a code knowledge graph.
+Given the subgraph below, provide a concise but insightful analysis covering:
+
+1. **Architecture Summary** — What is the overall structure? What are the key modules/components?
+2. **Key Relationships** — What are the most important data flows and call chains?
+3. **Risk Points** — Are there high coupling, circular dependencies, god objects, or other code smells?
+4. **Design Patterns** — What design patterns can you identify (if any)?
+
+Keep the analysis concise (under 500 words). Use bullet points. %s`, langInstr)
+
+	// Try streaming first
+	if sp, ok := s.llmProvider.(generation.StreamingProvider); ok && tokenCb != nil {
+		err := sp.CompleteStream(ctx, generation.CompletionRequest{
+			Model:        s.llmModel,
+			SystemPrompt: systemPrompt,
+			UserPrompt:   sb.String(),
+		}, tokenCb)
+		if err != nil {
+			return "", fmt.Errorf("explain stream failed: %w", err)
+		}
+		return "", nil // content delivered via callback
+	}
+
+	// Fallback to non-streaming
+	result, err := s.llmProvider.Complete(ctx, generation.CompletionRequest{
+		Model:        s.llmModel,
+		SystemPrompt: systemPrompt,
+		UserPrompt:   sb.String(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("explain completion failed: %w", err)
+	}
+	return result.Content, nil
+}
+
 var cypherBlockRe = regexp.MustCompile("(?s)```(?:cypher)?\\s*\\n?(.*?)\\n?```")
 
 func extractCypherFromResponse(content string) string {

@@ -419,6 +419,69 @@ func writeSSEEvent(c *gin.Context, event string, data any) {
 	c.Writer.Flush()
 }
 
+// ExplainGraph handles LLM-based explanation of a subgraph.
+// Supports SSE streaming when Accept header includes text/event-stream.
+func (h *Handler) ExplainGraph(c *gin.Context) {
+	_, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+	_ = projectID // projectID not needed for explain, but validates route
+
+	var req ExplainRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body"})
+		return
+	}
+
+	if len(req.Nodes) == 0 {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "At least one node required"})
+		return
+	}
+
+	// Check if client wants streaming
+	accept := c.GetHeader("Accept")
+	if strings.Contains(accept, "text/event-stream") {
+		c.Header("Content-Type", "text/event-stream")
+		c.Header("Cache-Control", "no-cache")
+		c.Header("Connection", "keep-alive")
+		c.Header("X-Accel-Buffering", "no")
+
+		streamCtx, streamCancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer streamCancel()
+
+		tokenCb := func(content string, done bool) {
+			if content != "" {
+				writeSSEEvent(c, "delta", map[string]string{"content": content})
+			}
+			if done {
+				writeSSEEvent(c, "done", map[string]any{})
+			}
+		}
+
+		_, err := h.service.ExplainGraph(streamCtx, req, tokenCb)
+		if err != nil {
+			writeSSEEvent(c, "error", map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	// Non-streaming
+	answer, err := h.service.ExplainGraph(c.Request.Context(), req, nil)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"answer": answer})
+}
+
 // GetFileGraph handles retrieving graph data scoped to a file.
 func (h *Handler) GetFileGraph(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
@@ -570,6 +633,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/packages", h.GetPackageGraph)
 		projects.POST("/:id/graph/query", h.ExecuteQuery)
 		projects.POST("/:id/graph/qa", h.AskQuestion)
+		projects.POST("/:id/graph/explain", h.ExplainGraph)
 		projects.GET("/:id/graph/cfg", h.GetFunctionCFG)
 		projects.GET("/:id/graph/file", h.GetFileGraph)
 		projects.GET("/:id/graph/catalog/summary", h.GetCatalogSummary)

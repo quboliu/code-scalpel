@@ -1266,6 +1266,55 @@ export const api = {
             }
         },
 
+        explainStream: async function* (projectId: string, req: {
+            nodes: { id: string; name: string; type: string; package?: string }[];
+            edges: { source: string; target: string; type: string }[];
+            locale?: string;
+        }): AsyncGenerator<{ event: string; data: unknown }> {
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+            const headers: HeadersInit = {
+                'Content-Type': 'application/json',
+                'Accept': 'text/event-stream',
+            };
+            if (token) {
+                (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
+            }
+            const response = await fetch(`${resolveApiBase()}/projects/${projectId}/graph/explain`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(req),
+            });
+            if (!response.ok) {
+                const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+                throw new ApiError(response.status, error.error || 'Request failed', error);
+            }
+            const reader = response.body?.getReader();
+            if (!reader) return;
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop() || '';
+                let currentEvent = '';
+                for (const line of lines) {
+                    if (line.startsWith('event: ')) {
+                        currentEvent = line.slice(7).trim();
+                    } else if (line.startsWith('data: ')) {
+                        const data = line.slice(6);
+                        try {
+                            yield { event: currentEvent, data: JSON.parse(data) };
+                        } catch {
+                            yield { event: currentEvent, data };
+                        }
+                        currentEvent = '';
+                    }
+                }
+            }
+        },
+
         cfg: (projectId: string, functionId: string) =>
             fetchApi<CFGData>(`/projects/${projectId}/graph/cfg?function_id=${encodeURIComponent(functionId)}`),
 

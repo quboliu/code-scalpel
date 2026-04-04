@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { RotateCcw, Search, Flame, HelpCircle, BarChart3 } from 'lucide-react'
+import { RotateCcw, Search, Flame, HelpCircle, BarChart3, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { type KGNode, getNodeTypeStyle } from '../_lib/types'
 
@@ -20,6 +20,8 @@ type GraphToolbarProps = {
     onToggleHeat: () => void
     insightsPanelOpen: boolean
     onToggleInsights: () => void
+    onExplain?: () => void
+    explainLoading?: boolean
     t: (key: string) => string
     locale: string
 }
@@ -39,6 +41,8 @@ export function GraphToolbar({
     onToggleHeat,
     insightsPanelOpen,
     onToggleInsights,
+    onExplain,
+    explainLoading,
     t,
     locale,
 }: GraphToolbarProps) {
@@ -104,6 +108,18 @@ export function GraphToolbar({
                 >
                     <Flame className="mr-1.5 h-3.5 w-3.5" />
                     {locale === 'zh' ? '热力' : 'Heat'}
+                </Button>
+            )}
+
+            {onExplain && (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={onExplain}
+                    disabled={explainLoading}
+                >
+                    <Sparkles className={`mr-1.5 h-3.5 w-3.5 text-amber-500 ${explainLoading ? 'animate-pulse' : ''}`} />
+                    {locale === 'zh' ? '解说' : 'Explain'}
                 </Button>
             )}
 

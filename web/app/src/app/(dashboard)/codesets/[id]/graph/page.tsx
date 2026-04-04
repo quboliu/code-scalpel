@@ -28,6 +28,7 @@ import {
     implementationsToGraph, interfacesOfToGraph, fieldAccessToGraph,
     type AnalysisGraphResult,
 } from './_lib/analysisToGraph'
+import { GraphExplainPanel } from './_components/GraphExplainPanel'
 
 export default function GraphPage() {
     const { t, locale } = useI18n()
@@ -56,6 +57,7 @@ export default function GraphPage() {
     const [analysisResult, setAnalysisResult] = useState<AnalysisGraphResult | null>(null)
     const [analysisLoading, setAnalysisLoading] = useState(false)
     const [analysisError, setAnalysisError] = useState<string | null>(null)
+    const [explainOpen, setExplainOpen] = useState(false)
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -312,6 +314,7 @@ export default function GraphPage() {
                     onToggleHeat={() => { const next = !heatMode; setHeatMode(next); if (next && heatMap.size === 0) loadHeatMap() }}
                     insightsPanelOpen={insightsPanelOpen}
                     onToggleInsights={() => setInsightsPanelOpen(!insightsPanelOpen)}
+                    onExplain={() => setExplainOpen(true)}
                     t={t} locale={locale}
                 />
 
@@ -366,8 +369,19 @@ export default function GraphPage() {
                         )}
                     </main>
 
+                    {/* Explain panel */}
+                    {explainOpen && (
+                        <GraphExplainPanel
+                            projectId={projectId}
+                            visibleNodes={gs.visibleNodes}
+                            visibleEdges={gs.visibleEdges}
+                            onClose={() => setExplainOpen(false)}
+                            locale={locale}
+                        />
+                    )}
+
                     {/* Analysis result panel (takes priority over other right panels) */}
-                    {(analysisResult || analysisLoading || analysisError) && (
+                    {!explainOpen && (analysisResult || analysisLoading || analysisError) && (
                         <AnalysisResultPanel
                             result={analysisResult || { nodes: [], edges: [], title: '' }}
                             loading={analysisLoading}
@@ -378,7 +392,7 @@ export default function GraphPage() {
                         />
                     )}
 
-                    {!analysisResult && !analysisLoading && (detail || activeInsight) && (
+                    {!explainOpen && !analysisResult && !analysisLoading && (detail || activeInsight) && (
                         <NodeDetailPanel
                             detail={detail} activeInsight={activeInsight} drilldownData={drilldownData} drilldownLoading={drilldownLoading}
                             heatMode={heatMode} heatMap={heatMap} cfgLoading={cfgLoading} graphExpandedNodes={gs.stateRef.current.expandedNodes}
@@ -394,7 +408,7 @@ export default function GraphPage() {
                         />
                     )}
 
-                    {insightsPanelOpen && !detail && !activeInsight && !analysisResult && !analysisLoading && (
+                    {!explainOpen && insightsPanelOpen && !detail && !activeInsight && !analysisResult && !analysisLoading && (
                         <GraphStatsSidebar
                             projectId={projectId} graphReady={graphReady} stats={gs.stats} graphState={gs.stateRef.current} insightsData={insightsData}
                             onHighlightNode={highlightNode} onShowNodeDetail={(id) => { setInsightsPanelOpen(false); showNodeDetail(id) }}
