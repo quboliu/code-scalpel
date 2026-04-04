@@ -164,16 +164,26 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 	}
 	tools := activeRegistry.ToToolDefinitions()
 
-	// Memory recall for streaming path
+	// Memory recall for streaming path — search project + global memories
 	var relevantMemories []MemoryEntry
 	if l.memoryStore != nil {
-		if memories, err := l.memoryStore.Search(projectID, query, 5); err == nil && len(memories) > 0 {
-			relevantMemories = memories
-			for _, m := range memories {
+		// Project-specific memories
+		if projectID != "" {
+			if projMem, err := l.memoryStore.Search(projectID, query, 3); err == nil {
+				relevantMemories = append(relevantMemories, projMem...)
+			}
+		}
+		// Global memories (always recall)
+		if globalMem, err := l.memoryStore.Search("", query, 3); err == nil {
+			relevantMemories = append(relevantMemories, globalMem...)
+		}
+		// Touch recalled memories and emit event
+		if len(relevantMemories) > 0 {
+			for _, m := range relevantMemories {
 				_ = l.memoryStore.Touch(m.ID)
 			}
 			l.events.emit(sessionID, Event{Type: "memory_recall", Data: map[string]any{
-				"count": len(memories), "memories": memories,
+				"count": len(relevantMemories), "memories": relevantMemories,
 			}})
 		}
 	}
@@ -397,16 +407,23 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		tools = nativeActiveRegistry.ToToolDefinitions()
 	}
 
-	// Memory recall — search once before the loop
+	// Memory recall — search project + global memories once before the loop
 	var relevantMemories []MemoryEntry
 	if l.memoryStore != nil {
-		if memories, err := l.memoryStore.Search(projectID, query, 5); err == nil && len(memories) > 0 {
-			relevantMemories = memories
-			for _, m := range memories {
+		if projectID != "" {
+			if projMem, err := l.memoryStore.Search(projectID, query, 3); err == nil {
+				relevantMemories = append(relevantMemories, projMem...)
+			}
+		}
+		if globalMem, err := l.memoryStore.Search("", query, 3); err == nil {
+			relevantMemories = append(relevantMemories, globalMem...)
+		}
+		if len(relevantMemories) > 0 {
+			for _, m := range relevantMemories {
 				_ = l.memoryStore.Touch(m.ID)
 			}
 			l.events.emit(sessionID, Event{Type: "memory_recall", Data: map[string]any{
-				"count": len(memories), "memories": memories,
+				"count": len(relevantMemories), "memories": relevantMemories,
 			}})
 		}
 	}
@@ -1180,7 +1197,7 @@ type 可选值：project_insight（项目级洞察）、analysis_pattern（分�
 			case "entity_note":
 				memType = MemoryEntityNote
 			}
-			_ = l.memoryStore.Save(MemoryEntry{
+			if err := l.memoryStore.Save(MemoryEntry{
 				ID:        uuid.New().String(),
 				Type:      memType,
 				Title:     e.Title,
@@ -1188,7 +1205,9 @@ type 可选值：project_insight（项目级洞察）、analysis_pattern（分�
 				ProjectID: projectID,
 				CreatedAt: now,
 				LastUsed:  now,
-			})
+			}); err != nil {
+				slog.Warn("agent: memory save failed", "title", e.Title, "error", err)
+			}
 		}
 		if len(entries) > 0 {
 			slog.Info("agent: extracted memories", "count", len(entries), "project", projectID)

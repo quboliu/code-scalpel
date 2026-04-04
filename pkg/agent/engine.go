@@ -231,6 +231,19 @@ func (e *Engine) ListSessions(projectID uuid.UUID, limit int) ([]SessionResult, 
 	return results, nil
 }
 
+// ListActiveSessions returns all pending/running sessions for a user across all projects.
+func (e *Engine) ListActiveSessions(userID uuid.UUID) ([]SessionResult, error) {
+	sessions, err := e.store.ListActiveSessions(userID)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]SessionResult, len(sessions))
+	for i, s := range sessions {
+		results[i] = sessionToResult(s)
+	}
+	return results, nil
+}
+
 // RunCard starts a card-deck-driven session and runs it asynchronously.
 func (e *Engine) RunCard(ctx context.Context, projectID, userID uuid.UUID, deck *models.CardDeck, inputJSON string, options map[string]string) (uuid.UUID, error) {
 	pid := projectID // copy for pointer

@@ -54,6 +54,9 @@ func NewFileMemoryStore(basePath string) *FileMemoryStore {
 }
 
 func (s *FileMemoryStore) projectDir(projectID string) string {
+	if projectID == "" {
+		return filepath.Join(s.basePath, "_global")
+	}
 	return filepath.Join(s.basePath, projectID)
 }
 

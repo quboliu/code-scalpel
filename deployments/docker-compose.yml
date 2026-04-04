@@ -79,6 +79,18 @@ services:
       - codescalpel
     restart: "no"
 
+  # ===== Volume Initialization =====
+
+  memory-init:
+    image: alpine:latest
+    container_name: codescalpel-memory-init
+    volumes:
+      - server-memories:/data
+    command: sh -c "chown -R 65532:65532 /data && chmod -R 755 /data"
+    restart: "no"
+    networks:
+      - codescalpel
+
   # ===== Application Services =====
 
   server:
@@ -137,6 +149,7 @@ services:
       - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1536}
     volumes:
       - ../.api_key:/app/.api_key:ro
+      - server-memories:/app/.code-scalpel/memories
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,6 +157,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      memory-init:
+        condition: service_completed_successfully
     networks:
       - codescalpel
     restart: unless-stopped
@@ -438,6 +453,7 @@ volumes:
   minio_data:
   prometheus_data:
   grafana_data:
+  server-memories:
 
 networks:
   codescalpel:

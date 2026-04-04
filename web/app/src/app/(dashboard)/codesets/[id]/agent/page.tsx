@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTaskStore } from '@/stores/useTaskStore'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -197,6 +198,11 @@ export default function AgentPage() {
     const [activeSessions, setActiveSessions] = useState<ActiveSessionState[]>([])
     const [query, setQuery] = useState('')
 
+    // Global task store for cross-page persistence
+    const registerAgentTask = useTaskStore(s => s.registerAgentTask)
+    const updateAgentTask = useTaskStore(s => s.updateAgentTask)
+    const connectAgentStream = useTaskStore(s => s.connectAgentStream)
+
     // Pinned cards from Q&A
     const [pinnedCards, setPinnedCards] = useState<PinnedCard[]>([])
     useEffect(() => {
@@ -246,7 +252,17 @@ export default function AgentPage() {
 
     // Multi-session SSE streaming: each session manages its own stream independently
     const startStream = useCallback(async (sid: string, label: string) => {
-        // Add new active session
+        // Register in global task store for cross-page persistence and monitoring
+        const taskId = `agent-${sid}`
+        registerAgentTask(taskId, {
+            type: 'ask',
+            projectId,
+            sessionId: sid,
+            label,
+        })
+        connectAgentStream(taskId)
+
+        // Add new active session (local state for this page's detailed view)
         setActiveSessions(prev => [{
             id: sid, label, steps: [], result: null, status: 'running', error: null, artifactId: null, collapsed: false,
             textDelta: '', thinkingDelta: '', toolUses: new Map(), toolResults: new Map(), agents: [], compactEvents: [],
@@ -403,9 +419,11 @@ export default function AgentPage() {
     })
 
     // Cancel a specific session
+    const cancelTaskGlobal = useTaskStore(s => s.cancelTask)
     const cancelSession = (sid: string) => {
         api.agent.cancel(sid).then(() => {
             setActiveSessions(prev => prev.map(s => s.id === sid ? { ...s, status: 'cancelled' } : s))
+            cancelTaskGlobal(`agent-${sid}`)
         })
     }
 

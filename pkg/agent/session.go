@@ -141,6 +141,16 @@ func (s *SessionStore) GetSteps(sessionID uuid.UUID) ([]models.AgentStep, error)
 }
 
 // ListSessions returns recent sessions for a project.
+// ListActiveSessions returns all pending/running sessions for a user across all projects.
+func (s *SessionStore) ListActiveSessions(userID uuid.UUID) ([]models.AgentSession, error) {
+	var sessions []models.AgentSession
+	err := s.db.Where("user_id = ? AND status IN ?", userID,
+		[]string{string(models.AgentStatusPending), string(models.AgentStatusRunning)}).
+		Order("created_at DESC").
+		Find(&sessions).Error
+	return sessions, err
+}
+
 // ListSessionsByUser returns recent sessions for a user (global, no project filter).
 func (s *SessionStore) ListSessionsByUser(userID uuid.UUID, limit int) ([]models.AgentSession, error) {
 	var sessions []models.AgentSession

@@ -47,6 +47,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	sessions.GET("/:session_id/stream", h.StreamSession)
 	sessions.POST("/:session_id/cancel", h.CancelSession)
 
+	// Active sessions (cross-project, for Task Center)
+	rg.GET("/agent/sessions/active", authMiddleware, h.ListActiveSessions)
+
 	// Project-scoped session list
 	projects.GET("/sessions", h.ListSessions)
 
@@ -73,6 +76,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	memory.GET("", h.ListMemories)
 	memory.POST("", h.CreateMemory)
 	memory.DELETE("/:memory_id", h.DeleteMemory)
+	rg.GET("/agent/memory/search", authMiddleware, h.SearchMemories)
 
 	// Workbench endpoints
 	rg.GET("/agent/config", authMiddleware, h.GetConfigHandler)
@@ -212,6 +216,17 @@ func (h *Handler) CancelSession(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+}
+
+// ListActiveSessions returns all pending/running sessions for the current user.
+func (h *Handler) ListActiveSessions(c *gin.Context) {
+	userID, _ := middleware.GetUserID(c)
+	sessions, err := h.engine.ListActiveSessions(userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"sessions": sessions})
 }
 
 // StreamSession streams real-time events for a session via SSE.
@@ -741,6 +756,24 @@ func (h *Handler) ListAllMemoriesHandler(c *gin.Context) {
 		memories = []agent.MemoryEntry{}
 	}
 	c.JSON(http.StatusOK, gin.H{"memories": memories})
+}
+
+// SearchMemories searches memories across projects by keyword.
+func (h *Handler) SearchMemories(c *gin.Context) {
+	query := c.Query("q")
+	projectID := c.Query("project_id")
+	if projectID == "" {
+		projectID = "_global"
+	}
+	memories, err := h.engine.SearchMemories(projectID, query, 20)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"memories": []agent.MemoryEntry{}})
+		return
+	}
+	if memories == nil {
+		memories = []agent.MemoryEntry{}
+	}
+	c.JSON(http.StatusOK, gin.H{"memories": memories, "count": len(memories)})
 }
 
 // GetStrategyHandler returns the details of a named strategy.

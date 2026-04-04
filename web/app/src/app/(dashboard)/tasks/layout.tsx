@@ -15,6 +15,7 @@ export default function TasksLayout({
 
     const tabs = [
         { href: '/tasks', label: t('layout.tasksOverview'), exact: true },
+        { href: '/tasks/active', label: t('layout.tasksActive') },
         { href: '/tasks/jobs', label: t('layout.tasksJobs') },
         { href: '/tasks/generation', label: t('layout.tasksGeneration') },
         { href: '/tasks/agent', label: t('layout.tasksAgent') },

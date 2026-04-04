@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
@@ -21,6 +21,7 @@ import {
     Search,
     Send,
     Sparkles,
+    Square,
     WifiOff,
     Wrench,
     AlertTriangle,
@@ -34,6 +35,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/lib/i18n'
 import { toast } from 'sonner'
+import { useTaskStore, type QAMessage } from '@/stores/useTaskStore'
 
 interface ChainStep {
     name: string
@@ -595,10 +597,29 @@ export default function QAPage() {
     const projectId = params.id as string
     const zh = locale === 'zh'
 
-    const [messages, setMessages] = useState<ChatMessage[]>([])
     const [question, setQuestion] = useState('')
-    const [isLoading, setIsLoading] = useState(false)
     const messagesEndRef = useRef<HTMLDivElement>(null)
+
+    // Global task store — SSE connections survive navigation
+    const tasks = useTaskStore(s => s.tasks)
+    const startQATask = useTaskStore(s => s.startQATask)
+    const cancelTask = useTaskStore(s => s.cancelTask)
+
+    // Find the active or most recent QA task for this project
+    const activeTask = useMemo(() => {
+        const projectTasks = Object.values(tasks)
+            .filter(t => t.type === 'qa' && t.projectId === projectId)
+            .sort((a, b) => b.createdAt - a.createdAt)
+        return projectTasks[0] || null
+    }, [tasks, projectId])
+
+    const messages: ChatMessage[] = useMemo(() => {
+        if (!activeTask?.messages) return []
+        // Map QAMessage to ChatMessage (compatible types)
+        return activeTask.messages as unknown as ChatMessage[]
+    }, [activeTask?.messages])
+
+    const isLoading = activeTask?.status === 'running'
 
     const { data: project } = useQuery({
         queryKey: ['project', projectId],
@@ -609,6 +630,11 @@ export default function QAPage() {
         setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100)
     }, [])
 
+    // Auto-scroll when messages update (works across navigation)
+    useEffect(() => {
+        if (messages.length > 0) scrollToBottom()
+    }, [messages, scrollToBottom])
+
     // Build conversation history from messages for the backend
     const buildHistory = useCallback((msgs: ChatMessage[]): { role: string; content: string }[] => {
         return msgs
@@ -616,186 +642,20 @@ export default function QAPage() {
             .map(m => ({ role: m.role, content: m.content }))
     }, [])
 
-    const handleAsk = async (q?: string) => {
+    const handleAsk = (q?: string) => {
         const text = (q || question).trim()
         if (!text || isLoading) return
 
-        const userMsg: ChatMessage = {
-            id: `user-${Date.now()}`,
-            role: 'user',
-            content: text,
-        }
-        const assistantId = `assistant-${Date.now()}`
-        const assistantMsg: ChatMessage = {
-            id: assistantId,
-            role: 'assistant',
-            content: '',
-            question: text,
-            loading: true,
-            toolSteps: [],
-        }
-
-        // Build history from existing messages before adding new ones
         const history = buildHistory(messages)
+        const existingMessages = messages.filter(m => !m.loading) as unknown as QAMessage[]
 
-        setMessages(prev => [...prev, userMsg, assistantMsg])
+        startQATask(projectId, text, history, existingMessages)
         setQuestion('')
-        setIsLoading(true)
         scrollToBottom()
+    }
 
-        const startTime = performance.now()
-
-        try {
-            // Use SSE streaming for real-time agent events
-            let accumulatedContent = ''
-            const toolSteps: ToolStep[] = []
-
-            for await (const { event, data } of api.graph.qaStream(projectId, text, history)) {
-                const d = data as Record<string, any>
-
-                switch (event) {
-                    case 'thinking': {
-                        const reasoning = d?.reasoning || ''
-                        const toolName = d?.tool || ''
-                        const status = d?.status || ''
-                        const thinkingText = status === 'done'
-                            ? (zh ? '分析完成，正在生成回答...' : 'Analysis complete, generating answer...')
-                            : toolName
-                                ? (zh ? `思考中：准备调用 ${toolName}...` : `Thinking: preparing to call ${toolName}...`)
-                                : reasoning
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? { ...m, thinking: thinkingText } : m
-                        ))
-                        scrollToBottom()
-                        break
-                    }
-                    case 'tool_start': {
-                        const step: ToolStep = {
-                            toolName: d?.tool_name || 'unknown',
-                            reasoning: d?.reasoning || '',
-                            status: 'running',
-                        }
-                        toolSteps.push(step)
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? {
-                                ...m,
-                                thinking: zh ? `正在调用 ${step.toolName}...` : `Calling ${step.toolName}...`,
-                                toolSteps: [...toolSteps],
-                            } : m
-                        ))
-                        scrollToBottom()
-                        break
-                    }
-                    case 'tool_result': {
-                        const lastStep = toolSteps[toolSteps.length - 1]
-                        if (lastStep) {
-                            lastStep.status = d?.status || 'success'
-                            lastStep.output = d?.output || ''
-                            lastStep.error = d?.error || ''
-                            lastStep.durationMs = d?.duration_ms || 0
-                        }
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? { ...m, toolSteps: [...toolSteps] } : m
-                        ))
-                        scrollToBottom()
-                        break
-                    }
-                    case 'answering': {
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? {
-                                ...m,
-                                thinking: zh ? '正在综合推理生成回答...' : 'Synthesizing final answer...',
-                            } : m
-                        ))
-                        scrollToBottom()
-                        break
-                    }
-                    case 'delta': {
-                        accumulatedContent += (d?.content || '')
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? { ...m, content: accumulatedContent, thinking: undefined } : m
-                        ))
-                        scrollToBottom()
-                        break
-                    }
-                    case 'pipeline': {
-                        const steps: ChainStep[] = (d?.steps || []).map((step: any) => ({
-                            name: step.name,
-                            channel: step.channel as ChainStep['channel'],
-                            hitCount: step.hit_count,
-                            confidence: step.confidence,
-                            durationMs: step.duration_ms,
-                            detail: step.detail,
-                        }))
-                        const duration = Math.round(performance.now() - startTime)
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? {
-                                ...m,
-                                chain: { steps, duration: d?.total_ms ?? duration },
-                                usage: d?.usage || undefined,
-                            } : m
-                        ))
-                        break
-                    }
-                    case 'retrieval': {
-                        const sources = d?.sources || []
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? { ...m, sources } : m
-                        ))
-                        break
-                    }
-                    case 'graph': {
-                        // Graph data: nodes + edges for interactive visualization
-                        if (d?.nodes && d.nodes.length > 0) {
-                            setMessages(prev => prev.map(m =>
-                                m.id === assistantId ? { ...m, graph: { nodes: d.nodes, edges: d.edges || [] } } : m
-                            ))
-                        }
-                        break
-                    }
-                    case 'done': {
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? {
-                                ...m,
-                                loading: false,
-                                thinking: undefined,
-                                cypher: d?.cypher || undefined,
-                                columns: d?.columns || undefined,
-                                rows: d?.rows || undefined,
-                                totalRows: d?.total_rows || undefined,
-                                error: d?.error || undefined,
-                            } : m
-                        ))
-                        break
-                    }
-                    case 'error': {
-                        setMessages(prev => prev.map(m =>
-                            m.id === assistantId ? {
-                                ...m,
-                                loading: false,
-                                thinking: undefined,
-                                error: d?.error || (zh ? '请求失败' : 'Request failed'),
-                            } : m
-                        ))
-                        break
-                    }
-                }
-            }
-
-            // Ensure loading is cleared even if no 'done' event
-            setMessages(prev => prev.map(m =>
-                m.id === assistantId && m.loading ? { ...m, loading: false, thinking: undefined } : m
-            ))
-        } catch (err: any) {
-            setMessages(prev => prev.map(m =>
-                m.id === assistantId
-                    ? { ...m, content: '', question: text, error: err?.message || (zh ? '问答请求失败' : 'Request failed'), loading: false, thinking: undefined }
-                    : m
-            ))
-        } finally {
-            setIsLoading(false)
-            scrollToBottom()
-        }
+    const handleCancel = () => {
+        if (activeTask) cancelTask(activeTask.id)
     }
 
     const handlePinToAgent = (msg: ChatMessage) => {
@@ -963,10 +823,17 @@ export default function QAPage() {
                                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) handleAsk() }}
                                 disabled={isLoading}
                             />
-                            <Button onClick={() => handleAsk()} disabled={isLoading || !question.trim()} size="sm">
-                                {isLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
-                                {zh ? '提问' : 'Ask'}
-                            </Button>
+                            {isLoading ? (
+                                <Button onClick={handleCancel} variant="outline" size="sm" className="gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30">
+                                    <Square className="h-3.5 w-3.5" />
+                                    {zh ? '停止' : 'Stop'}
+                                </Button>
+                            ) : (
+                                <Button onClick={() => handleAsk()} disabled={!question.trim()} size="sm">
+                                    <Send className="mr-1.5 h-3.5 w-3.5" />
+                                    {zh ? '提问' : 'Ask'}
+                                </Button>
+                            )}
                         </div>
                     </CardContent>
                 </Card>

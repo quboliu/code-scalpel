@@ -1660,6 +1660,9 @@ export const api = {
                 method: 'POST',
             }),
 
+        listActiveSessions: () =>
+            fetchApi<{ sessions: AgentSession[] }>('/agent/sessions/active'),
+
         strategies: () =>
             fetchApi<{ strategies: string[] }>('/agent/strategies'),
 
