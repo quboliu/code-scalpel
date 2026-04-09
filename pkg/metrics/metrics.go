@@ -463,6 +463,33 @@ var (
 	)
 )
 
+// Analysis Pipeline Metrics — instrument each stage of analyzeWithOpts().
+var (
+	// AnalysisStageDuration measures individual analysis pipeline stages.
+	AnalysisStageDuration = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "analysis",
+			Name:      "stage_duration_seconds",
+			Help:      "Duration of individual analysis pipeline stages",
+			Buckets:   []float64{0.1, 0.5, 1, 2, 5, 10, 30, 60, 120},
+		},
+		[]string{"stage"},
+	)
+
+	// AnalysisResultSize records the size of analysis results.
+	AnalysisResultSize = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "analysis",
+			Name:      "result_size",
+			Help:      "Size of analysis results (nodes or edges)",
+			Buckets:   []float64{10, 50, 100, 500, 1000, 5000, 10000, 50000},
+		},
+		[]string{"kind"},
+	)
+)
+
 // SetBuildInfo sets the build info metric for a component.
 func SetBuildInfo(version, component string) {
 	BuildInfo.WithLabelValues(version, component).Set(1)

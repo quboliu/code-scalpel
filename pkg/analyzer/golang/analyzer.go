@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
 
@@ -87,6 +89,8 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 		return nil, err
 	}
 
+	stageStart := time.Now()
+
 	pkgs, err := LoadPackages(LoadConfig{
 		Context:  ctx,
 		Dir:      analysisRoot,
@@ -98,25 +102,36 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	if err != nil {
 		return nil, fmt.Errorf("failed to load packages: %w", err)
 	}
+	metrics.AnalysisStageDuration.WithLabelValues("load_packages").Observe(time.Since(stageStart).Seconds())
 
+	stageStart = time.Now()
 	prog, err := BuildSSA(pkgs, DefaultSSAConfig())
 	if err != nil {
 		return nil, fmt.Errorf("failed to build SSA: %w", err)
 	}
+	metrics.AnalysisStageDuration.WithLabelValues("build_ssa").Observe(time.Since(stageStart).Seconds())
 
+	stageStart = time.Now()
 	cg, err := BuildCallGraph(prog, algo)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build call graph: %w", err)
 	}
+	metrics.AnalysisStageDuration.WithLabelValues("build_callgraph").Observe(time.Since(stageStart).Seconds())
 
+	stageStart = time.Now()
 	collector := NewCollector(pkgs, prog, cg, collectorOpts...)
 	result := collector.Collect()
+	metrics.AnalysisStageDuration.WithLabelValues("collect").Observe(time.Since(stageStart).Seconds())
 
+	stageStart = time.Now()
 	// Extract CFG for all functions reachable via SSA.
 	cfgs := extractAllCFGs(prog, pkgs, result)
+	metrics.AnalysisStageDuration.WithLabelValues("extract_cfg").Observe(time.Since(stageStart).Seconds())
 
+	stageStart = time.Now()
 	// Extract data flow (field reads/writes) from SSA instructions.
 	dataFlow := extractDataFlow(prog, pkgs)
+	metrics.AnalysisStageDuration.WithLabelValues("extract_dataflow").Observe(time.Since(stageStart).Seconds())
 
 	// Extract AST info (end positions, doc comments) for enrichment.
 	var fset *token.FileSet
@@ -125,11 +140,14 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	}
 	astInfo := ExtractASTInfo(pkgs, fset)
 
+	stageStart = time.Now()
 	irResult, err := ToIR(result, a.version)
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert to IR: %w", err)
 	}
+	metrics.AnalysisStageDuration.WithLabelValues("to_ir").Observe(time.Since(stageStart).Seconds())
 
+	stageStart = time.Now()
 	// Enrich IR nodes with end_line and doc from AST.
 	enrichIRWithAST(irResult, astInfo)
 
@@ -153,6 +171,10 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 	// Extract and append CAPTURES/SENDS_TO/RECEIVES_FROM/TYPE_ASSERTS/SELECTS edges.
 	ssaEdges := extractSSAEdges(prog, pkgs)
 	appendSSAEdgesToIR(irResult, ssaEdges)
+	metrics.AnalysisStageDuration.WithLabelValues("enrichment").Observe(time.Since(stageStart).Seconds())
+
+	metrics.AnalysisResultSize.WithLabelValues("nodes").Observe(float64(len(irResult.GetNodes())))
+	metrics.AnalysisResultSize.WithLabelValues("edges").Observe(float64(len(irResult.GetEdges())))
 
 	return irResult, nil
 }

@@ -4,6 +4,8 @@
 .PHONY: all build build-cli build-server build-worker test lint clean help
 .PHONY: run-server docker-up docker-down docker-logs migrate
 .PHONY: test-unit test-integration test-e2e test-all test-coverage test-frontend
+.PHONY: bench bench-pkg bench-baseline bench-compare bench-report
+.PHONY: bench-analyzer-profile bench-integration bench-load bench-profile bench-regression
 
 # Variables
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -78,6 +80,80 @@ test-coverage:
 test-frontend:
 	@echo "Running frontend tests..."
 	cd web/app && npm test
+
+# ===== Benchmark Commands =====
+
+# Benchmark packages
+BENCH_PKGS = ./pkg/analyzer/golang/ ./pkg/graph/neo4j/ ./pkg/rag/ ./pkg/agent/ ./pkg/api/middleware/
+
+# Run all unit benchmarks (no infrastructure needed)
+bench:
+	@echo "Running unit benchmarks..."
+	@mkdir -p .tmp
+	go test -bench=. -benchmem -count=3 -timeout=20m $(BENCH_PKGS) | tee .tmp/bench_latest.txt
+
+# Run benchmarks for a specific package (usage: make bench-pkg PKG=./pkg/rag/)
+bench-pkg:
+	@echo "Running benchmarks for $(PKG)..."
+	go test -bench=. -benchmem -count=5 -timeout=10m $(PKG)
+
+# Save current benchmarks as baseline
+bench-baseline:
+	@echo "Saving benchmark baseline..."
+	@mkdir -p benchmarks/reporting .tmp
+	go test -bench=. -benchmem -count=5 -timeout=30m $(BENCH_PKGS) > benchmarks/reporting/baseline.txt 2>&1
+	@echo "Baseline saved to benchmarks/reporting/baseline.txt"
+
+# Compare benchmarks against baseline
+bench-compare:
+	@echo "Comparing against baseline..."
+	@if [ ! -f benchmarks/reporting/baseline.txt ]; then echo "No baseline found. Run 'make bench-baseline' first."; exit 1; fi
+	@mkdir -p .tmp
+	go test -bench=. -benchmem -count=5 -timeout=20m $(BENCH_PKGS) > .tmp/bench_current.txt 2>&1
+	benchstat benchmarks/reporting/baseline.txt .tmp/bench_current.txt
+
+# One-click benchmark + Markdown report
+bench-report:
+	@bash scripts/bench-report.sh
+
+# Benchmark report with baseline comparison
+bench-report-compare:
+	@bash scripts/bench-report.sh --compare --count 5
+
+# Run analyzer benchmarks with CPU/memory profiling
+bench-analyzer-profile:
+	@echo "Running analyzer benchmarks with profiling..."
+	@mkdir -p .tmp/profiles
+	go test -bench=BenchmarkFullAnalysisPipeline -benchmem -count=1 \
+		-cpuprofile=.tmp/profiles/cpu.out \
+		-memprofile=.tmp/profiles/mem.out \
+		./pkg/analyzer/golang/
+	@echo ""
+	@echo "View CPU profile: go tool pprof -http=:8081 .tmp/profiles/cpu.out"
+	@echo "View memory profile: go tool pprof -http=:8082 .tmp/profiles/mem.out"
+
+# Run integration benchmarks (requires infrastructure)
+bench-integration:
+	@echo "Running integration benchmarks..."
+	go test -bench=. -benchmem -tags=integration -count=1 -timeout=30m ./benchmarks/layer3_integration/...
+
+# Run k6 load tests (requires running server + env vars)
+bench-load:
+	@echo "Running k6 load tests..."
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer2_load/scripts/mixed_workload.js
+
+# Run k6 graph query load test
+bench-load-graph:
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer2_load/scripts/graph_queries.js
+
+# Capture pprof profiles from running server (requires -tags pprof build)
+bench-profile:
+	@echo "Capturing pprof profiles..."
+	@bash benchmarks/profiling/profile.sh
+
+# Check for benchmark regressions (CI use)
+bench-regression:
+	@bash benchmarks/ci/bench_regression.sh
 
 # Run linter
 lint:
@@ -175,4 +251,19 @@ help:
 	@echo "  make test-frontend    - Run frontend tests"
 	@echo ""
 	@echo "  make deps           - Install dependencies"
+	@echo ""
+	@echo "Benchmark Commands:"
+	@echo "  make bench                - Run all unit benchmarks (count=3)"
+	@echo "  make bench-pkg PKG=./x/   - Benchmark specific package (count=5)"
+	@echo "  make bench-report         - One-click benchmark + Markdown report"
+	@echo "  make bench-report-compare - Benchmark report with baseline comparison"
+	@echo "  make bench-baseline       - Save benchmark baseline"
+	@echo "  make bench-compare        - Compare with baseline (benchstat)"
+	@echo "  make bench-analyzer-profile - Analyzer benchmark with CPU/mem profiling"
+	@echo "  make bench-integration    - Integration benchmarks (needs infra)"
+	@echo "  make bench-load           - k6 mixed load test (needs server)"
+	@echo "  make bench-load-graph     - k6 graph query load test"
+	@echo "  make bench-profile        - Capture pprof profiles from server"
+	@echo "  make bench-regression     - CI regression check"
+	@echo ""
 	@echo "  make help           - Show this help"
