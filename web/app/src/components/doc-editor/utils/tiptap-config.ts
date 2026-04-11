@@ -20,6 +20,7 @@ import HorizontalRule from '@tiptap/extension-horizontal-rule'
 import { common, createLowlight } from 'lowlight'
 
 import { CalloutExtension } from '../extensions/callout'
+import { CodeEmbedExtension } from '../extensions/code-embed'
 import { DocLinkExtension } from '../extensions/doc-link'
 import { SlashCommandExtension } from '../extensions/slash-command'
 
@@ -59,6 +60,7 @@ export function getExtensions(placeholder?: string) {
     Underline,
     HorizontalRule,
     CalloutExtension,
+    CodeEmbedExtension,
     DocLinkExtension,
     SlashCommandExtension,
   ]
