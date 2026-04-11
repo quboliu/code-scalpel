@@ -7,6 +7,7 @@ import type { Editor, JSONContent } from '@tiptap/core'
 import { getExtensions } from './utils/tiptap-config'
 import { BubbleToolbar } from './BubbleToolbar'
 import { SlashCommand } from './SlashCommand'
+import { DocLinkSearch } from '../doc-links/DocLinkSearch'
 
 export interface TiptapEditorProps {
   content?: JSONContent | string
@@ -64,6 +65,7 @@ export function TiptapEditor({
     <div className={className}>
       <BubbleToolbar editor={editor} />
       <SlashCommand editor={editor} />
+      <DocLinkSearch editor={editor} />
       <EditorContent editor={editor} />
     </div>
   )

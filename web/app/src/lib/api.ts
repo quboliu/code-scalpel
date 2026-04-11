@@ -592,6 +592,29 @@ export interface TemplateVersion {
     created_at: string;
 }
 
+export interface DocLink {
+    id: string;
+    source_template_id: string;
+    target_template_id: string;
+    anchor_text: string;
+    context_snippet: string;
+    block_index: number;
+    template?: { id: string; name: string; slug: string; summary?: string };
+    created_at: string;
+}
+
+export interface GraphLinkNode {
+    id: string;
+    name: string;
+    slug: string;
+    link_count: number;
+}
+
+export interface GraphLinkEdge {
+    source: string;
+    target: string;
+}
+
 export interface GenerationTemplateSummary {
     id: string;
     name: string;
@@ -1498,6 +1521,30 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
+    },
+
+    doclinks: {
+        search: (q: string, limit = 10) =>
+            fetchApi<{ items: { id: string; name: string; slug: string; summary?: string }[] }>(
+                `/templates/search?q=${encodeURIComponent(q)}&limit=${limit}`
+            ),
+
+        getOutgoing: (templateId: string) =>
+            fetchApi<{ links: DocLink[]; total: number }>(`/templates/${templateId}/links/outgoing`),
+
+        getBacklinks: (templateId: string) =>
+            fetchApi<{ links: DocLink[]; total: number }>(`/templates/${templateId}/links/backlinks`),
+
+        syncLinks: (templateId: string, versionId: string, links: { target_template_id: string; anchor_text: string; block_index: number }[]) =>
+            fetchApi<{ added: number; removed: number; total: number }>(
+                `/templates/${templateId}/versions/${versionId}/links/sync`,
+                { method: 'POST', body: JSON.stringify({ links }) }
+            ),
+
+        getLinkGraph: (centerId: string, depth = 2) =>
+            fetchApi<{ nodes: GraphLinkNode[]; edges: GraphLinkEdge[] }>(
+                `/templates/link-graph?center_id=${centerId}&depth=${depth}`
+            ),
     },
 
     generation: {

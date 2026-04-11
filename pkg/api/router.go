@@ -28,6 +28,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/doclink"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/template"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
 	advisorapi "github.com/quboliu/code-scalpel/backend/pkg/api/advisor"
@@ -517,6 +518,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	}
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 	templateService := template.NewService(r.db)
+	doclinkService := doclink.NewService(r.db)
 	generationService := generation.NewService(r.db, r.cfg.Generation)
 	profileService := profile.NewService(r.db)
 	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client)
@@ -531,6 +533,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphHandler := graph.NewHandler(graphService)
 	filesHandler := files.NewHandler(filesService)
 	templateHandler := template.NewHandler(templateService)
+	doclinkHandler := doclink.NewHandler(doclinkService)
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
 	artifactHandler := artifactapi.NewHandler(artifactService)
@@ -545,6 +548,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
 	templateHandler.RegisterRoutes(rg, authMiddleware)
+	doclinkHandler.RegisterRoutes(rg, authMiddleware)
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)

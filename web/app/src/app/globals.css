@@ -245,6 +245,13 @@
     @apply text-primary underline cursor-pointer;
   }
 
+  /* Doc link [[]] */
+  .tiptap-editor span[data-doc-link] {
+    @apply inline-flex items-center gap-0.5 rounded px-1 py-0.5;
+    @apply text-primary bg-primary/10 cursor-pointer hover:bg-primary/20 transition-colors;
+    @apply text-[13px] font-medium;
+  }
+
   /* Highlight */
   .tiptap-editor mark {
     @apply bg-yellow-200 dark:bg-yellow-800/50 rounded-sm px-0.5;
