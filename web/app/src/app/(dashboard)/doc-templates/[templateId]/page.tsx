@@ -7,14 +7,15 @@ import dynamic from 'next/dynamic'
 import { useParams } from 'next/navigation'
 import { ArrowLeft, CheckCircle2, FolderPlus, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
-import type { JSONContent } from '@tiptap/core'
 import { api, type Project, type TemplateVersion } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { parseMarkdownToJSON, serializeToMarkdown } from '@/components/doc-editor'
+import { parseMarkdownToJSON } from '@/components/doc-editor/utils/markdown-parser'
+import { serializeToMarkdown } from '@/components/doc-editor/utils/markdown-serializer'
+import { EditorErrorBoundary } from '@/components/doc-editor/EditorErrorBoundary'
 import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
 import { ParamPanel, serializeParams } from '@/components/graph-renderer/param-panel'
 
@@ -79,11 +80,12 @@ export default function TemplateDetailPage() {
     const versions = versionsQuery.data?.versions || []
 
     // Build initial editor content from latest version
-    const initialContent = useMemo((): JSONContent | undefined => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const initialContent = useMemo((): any => {
         if (!latestVersion) return undefined
         // Prefer content_json if available, otherwise parse template_body
         if (latestVersion.content_json) {
-            return latestVersion.content_json as JSONContent
+            return latestVersion.content_json
         }
         if (latestVersion.template_body) {
             return parseMarkdownToJSON(latestVersion.template_body)
@@ -112,7 +114,7 @@ export default function TemplateDetailPage() {
 
     // Save handler for DocEditor auto-save
     const handleEditorSave = useCallback(
-        async (json: JSONContent, markdown: string) => {
+        async (json: any, markdown: string) => {
             await api.templates.createVersion(templateId, {
                 title: `${locale === 'zh' ? '自动保存' : 'Auto-save'} ${new Date().toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')}`,
                 template_body: markdown,
@@ -278,14 +280,16 @@ export default function TemplateDetailPage() {
                 </div>
             ) : (
                 /* Block Editor (new Tiptap-based editor) */
-                <DocEditor
-                    key={latestVersion?.id || 'new'}
-                    templateId={templateId}
-                    initialContent={initialContent}
-                    versionNo={latestVersion?.version_no}
-                    onSave={handleEditorSave}
-                    className="min-h-[500px]"
-                />
+                <EditorErrorBoundary>
+                    <DocEditor
+                        key={latestVersion?.id || 'new'}
+                        templateId={templateId}
+                        initialContent={initialContent}
+                        versionNo={latestVersion?.version_no}
+                        onSave={handleEditorSave}
+                        className="min-h-[500px]"
+                    />
+                </EditorErrorBoundary>
             )}
 
             {/* Parameter Panel (mermaid) */}
