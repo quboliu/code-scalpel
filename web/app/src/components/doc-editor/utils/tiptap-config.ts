@@ -22,6 +22,7 @@ import { common, createLowlight } from 'lowlight'
 import { CalloutExtension } from '../extensions/callout'
 import { CodeEmbedExtension } from '../extensions/code-embed'
 import { DocLinkExtension } from '../extensions/doc-link'
+import { ExtractionBlockExtension } from '../extensions/extraction-block'
 import { SlashCommandExtension } from '../extensions/slash-command'
 
 const lowlight = createLowlight(common)
@@ -62,6 +63,7 @@ export function getExtensions(placeholder?: string) {
     CalloutExtension,
     CodeEmbedExtension,
     DocLinkExtension,
+    ExtractionBlockExtension,
     SlashCommandExtension,
   ]
 }

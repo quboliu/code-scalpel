@@ -615,6 +615,23 @@ export interface GraphLinkEdge {
     target: string;
 }
 
+export interface Extraction {
+    id: string;
+    source_template_id: string;
+    source_version_id: string;
+    extraction_type: 'structure' | 'format' | 'reasoning';
+    status: 'pending' | 'processing' | 'completed' | 'failed';
+    extracted_content?: unknown;
+    edited_content?: unknown;
+    extracted_meta?: unknown;
+    saved_as_version_id?: string;
+    model_provider: string;
+    model_name: string;
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+}
+
 export interface GenerationTemplateSummary {
     id: string;
     name: string;
@@ -1544,6 +1561,32 @@ export const api = {
         getLinkGraph: (centerId: string, depth = 2) =>
             fetchApi<{ nodes: GraphLinkNode[]; edges: GraphLinkEdge[] }>(
                 `/templates/link-graph?center_id=${centerId}&depth=${depth}`
+            ),
+    },
+
+    extractions: {
+        create: (templateId: string, versionId: string, data: {
+            extraction_type: 'structure' | 'format' | 'reasoning';
+            model_provider?: string;
+            model_name?: string;
+        }) =>
+            fetchApi<Extraction>(`/templates/${templateId}/versions/${versionId}/extract`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        get: (extractionId: string) =>
+            fetchApi<Extraction>(`/extractions/${extractionId}`),
+
+        update: (extractionId: string, editedContent: unknown) =>
+            fetchApi<Extraction>(`/extractions/${extractionId}`, {
+                method: 'PUT',
+                body: JSON.stringify({ edited_content: editedContent }),
+            }),
+
+        list: (templateId: string, type?: string, page = 1, pageSize = 20) =>
+            fetchApi<{ extractions: Extraction[]; total: number }>(
+                `/templates/${templateId}/extractions?type=${type || ''}&page=${page}&page_size=${pageSize}`
             ),
     },
 
