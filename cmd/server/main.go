@@ -78,6 +78,8 @@ func main() {
 		&models.AgentStep{},
 		&models.AdvisorConversation{},
 		&models.AdvisorMessage{},
+		&models.DocumentLink{},
+		&models.TemplateExtraction{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)

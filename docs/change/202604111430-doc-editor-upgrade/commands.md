@@ -25,3 +25,14 @@
 | 14 | `npx tsc --noEmit` | Phase 4 TypeScript 检查 | ✅ 零错误 |
 | 15 | `npm run build` | Phase 4 Next.js 构建 | ✅ 通过 |
 | 16 | `git commit + push` | Phase 4 提交推送 | ✅ 18a9f32 |
+| 17 | `make build-server` | 重建 server 二进制 | ✅ 通过 |
+| 18 | `docker compose build server` | 重建 server Docker 镜像 | ✅ Built |
+| 19 | `docker compose build frontend` | 重建 frontend Docker 镜像 | ✅ Built |
+| 20 | `docker compose up -d server frontend` | 重启容器 | ✅ Recreated + Started |
+| 21 | `docker logs codescalpel-server` | 检查服务启动日志 | ✅ AutoMigrate 建表成功 |
+| 22 | `curl /templates/search` | API 端点验证 | ✅ 返回搜索结果 |
+| 23 | `curl POST /templates/:id/versions` | content_json 写入验证 | ✅ 正确存储返回 |
+| 24 | `curl /templates/:id/links/*` | 双链 API 验证 | ✅ 正常返回 |
+| 25 | `curl /templates/link-graph` | 图谱 API 验证 | ✅ 返回节点 |
+| 26 | `curl /templates/:id/extractions` | 提取 API 验证 | ✅ 正常返回 |
+| 27 | `curl http://localhost:3000/doc-templates/*` | 前端页面访问 | ✅ HTTP 200 |

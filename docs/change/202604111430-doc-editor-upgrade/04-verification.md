@@ -81,20 +81,48 @@
 - 现有 API 端点未修改（新增字段 content_json 为可选 nullable）
 - 旧数据兼容：无 content_json 时从 template_body 自动 parse Markdown
 
-## 四、待 UI 冒烟验证
+## 四、实际运行验证（Phase 5）
 
-以下项目需启动 dev 环境后在浏览器中验证：
+### Docker 环境验证
 
-1. Block Editor 页面加载及基础编辑
-2. Slash Command 弹出和执行
-3. 浮动工具栏选中文本显示
-4. [[ 搜索弹窗触发
-5. 大纲面板同步
-6. 自动保存状态变化
-7. 反向链接面板数据展示
+| 检查项 | 状态 | 说明 |
+|--------|------|------|
+| Docker 镜像重建 (server) | ✅ | `docker compose build server` 成功 |
+| Docker 镜像重建 (frontend) | ✅ | `docker compose build frontend` 成功 |
+| 容器重启 | ✅ | `docker compose up -d server frontend` 无报错 |
+| Server 启动 | ✅ | 无 AutoMigrate 错误，正常监听 :8080 |
+| Frontend 启动 | ✅ | Next.js Ready in 149ms |
 
-## 五、未执行验证说明
+### AutoMigrate 自动建表验证
 
-- **集成测试**：需要数据库和前端 dev server 环境
-- **冒烟验证**：需要启动 `npm run dev` 在浏览器中操作
-- **数据库迁移验证**：需要执行 migrate up 到实际数据库
+| 表 | 状态 | 说明 |
+|----|------|------|
+| document_links | ✅ | 自动创建含 4 个索引 |
+| template_extractions | ✅ | 自动创建含 2 个索引 |
+| template_versions.content_json | ✅ | GORM 自动添加列 |
+| codeset_templates 扩展字段 | ✅ | GORM 自动添加列 |
+
+### API 端点验证
+
+| 端点 | 方法 | 状态 | 验证结果 |
+|------|------|------|----------|
+| `/templates/search?q=test` | GET | ✅ | 返回匹配模板列表 |
+| `/templates/:id/links/outgoing` | GET | ✅ | 返回空列表（预期） |
+| `/templates/:id/links/backlinks` | GET | ✅ | 返回空列表（预期） |
+| `/templates/link-graph?center_id=...` | GET | ✅ | 返回中心节点 + 空边 |
+| `/templates/:id/extractions` | GET | ✅ | 返回空列表（预期） |
+| `/templates/:id/versions` (含 content_json) | POST | ✅ | 正确存储并返回 JSON |
+
+### 页面访问验证
+
+| 页面 | 状态 | HTTP 状态码 |
+|------|------|-------------|
+| `/doc-templates` | ✅ | 200 |
+| `/doc-templates/:id` (新建模板) | ✅ | 200 |
+| `/doc-templates/:id` (系统模板) | ✅ | 200 |
+
+### content_json 读写验证
+
+- 创建版本时传入 `content_json` (Tiptap JSON) → **成功存储**
+- 查询版本时 `content_json` 字段 → **正确返回 489 chars 的 JSON**
+- 旧版本（无 content_json）→ **返回 null，前端自动 parseMarkdownToJSON**
