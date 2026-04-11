@@ -17,6 +17,7 @@ type TemplateVersion struct {
 	InstructionPrompt string    `gorm:"type:text;not null;default:''" json:"instruction_prompt"`
 	ContentSchema     string    `gorm:"type:jsonb;not null;default:'{}'" json:"content_schema"`
 	TemplateBody      string    `gorm:"type:text;not null" json:"template_body"`
+	ContentJSON       *string   `gorm:"type:jsonb" json:"content_json,omitempty"`
 	ThemeConfig       string    `gorm:"type:jsonb;not null;default:'{}'" json:"theme_config"`
 	ValidationRules   string    `gorm:"type:jsonb;not null;default:'{}'" json:"validation_rules"`
 	IsDefault         bool      `gorm:"not null;default:false;index:idx_template_versions_default" json:"is_default"`

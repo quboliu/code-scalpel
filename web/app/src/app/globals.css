@@ -151,3 +151,102 @@
     animation: bounce-gentle 1.5s ease-in-out infinite;
   }
 }
+
+/* ── Tiptap Block Editor Styles ── */
+@layer components {
+  .tiptap-editor {
+    @apply focus:outline-none;
+  }
+
+  /* Block hover effect */
+  .tiptap-editor > * {
+    @apply relative rounded-sm transition-colors;
+  }
+  .tiptap-editor > *:hover {
+    @apply bg-accent/5;
+  }
+
+  /* Placeholder */
+  .tiptap-editor p.is-editor-empty:first-child::before {
+    @apply text-muted-foreground/40 pointer-events-none float-left h-0;
+    content: attr(data-placeholder);
+  }
+
+  /* Code block */
+  .tiptap-editor pre {
+    @apply bg-[#1e1e2e] text-[#cdd6f4] rounded-lg p-4 overflow-x-auto text-[13px] leading-6 my-3 font-mono;
+  }
+  .tiptap-editor pre code {
+    @apply bg-transparent p-0;
+  }
+
+  /* Table styles */
+  .tiptap-editor table {
+    @apply w-full border-collapse my-3 text-sm;
+  }
+  .tiptap-editor th,
+  .tiptap-editor td {
+    @apply border border-border px-3 py-2 text-left;
+  }
+  .tiptap-editor th {
+    @apply bg-muted/50 font-semibold;
+  }
+
+  /* Task list */
+  .tiptap-editor ul[data-type="taskList"] {
+    @apply list-none pl-0;
+  }
+  .tiptap-editor ul[data-type="taskList"] li {
+    @apply flex items-start gap-2;
+  }
+  .tiptap-editor ul[data-type="taskList"] li label {
+    @apply mt-1;
+  }
+
+  /* Callout */
+  .tiptap-editor div[data-callout] {
+    @apply rounded-lg border p-4 my-2;
+  }
+  .tiptap-editor div[data-callout][data-callout-type="info"] {
+    @apply bg-blue-50 border-blue-200 dark:bg-blue-950/30 dark:border-blue-800;
+  }
+  .tiptap-editor div[data-callout][data-callout-type="warning"] {
+    @apply bg-yellow-50 border-yellow-200 dark:bg-yellow-950/30 dark:border-yellow-800;
+  }
+  .tiptap-editor div[data-callout][data-callout-type="error"] {
+    @apply bg-red-50 border-red-200 dark:bg-red-950/30 dark:border-red-800;
+  }
+  .tiptap-editor div[data-callout][data-callout-type="success"] {
+    @apply bg-green-50 border-green-200 dark:bg-green-950/30 dark:border-green-800;
+  }
+
+  /* Image */
+  .tiptap-editor img {
+    @apply rounded-lg max-w-full h-auto my-3;
+  }
+
+  /* Horizontal rule */
+  .tiptap-editor hr {
+    @apply border-border my-6;
+  }
+
+  /* Blockquote */
+  .tiptap-editor blockquote {
+    @apply border-l-4 border-primary/30 pl-4 italic text-muted-foreground my-3;
+  }
+
+  /* Inline code */
+  .tiptap-editor :not(pre) > code {
+    @apply bg-muted px-1.5 py-0.5 rounded text-[12px] font-mono;
+  }
+
+  /* Link */
+  .tiptap-editor a {
+    @apply text-primary underline cursor-pointer;
+  }
+
+  /* Highlight */
+  .tiptap-editor mark {
+    @apply bg-yellow-200 dark:bg-yellow-800/50 rounded-sm px-0.5;
+  }
+}

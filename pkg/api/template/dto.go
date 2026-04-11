@@ -104,7 +104,8 @@ type CreateTemplateVersionRequest struct {
 	SystemPrompt      string          `json:"system_prompt"`
 	InstructionPrompt string          `json:"instruction_prompt"`
 	ContentSchema     json.RawMessage `json:"content_schema"`
-	TemplateBody      string          `json:"template_body" binding:"required,min=1"`
+	TemplateBody      string          `json:"template_body"`
+	ContentJSON       json.RawMessage `json:"content_json"`
 	ThemeConfig       json.RawMessage `json:"theme_config"`
 	ValidationRules   json.RawMessage `json:"validation_rules"`
 	IsDefault         bool            `json:"is_default"`
@@ -120,6 +121,7 @@ type TemplateVersionResponse struct {
 	InstructionPrompt string          `json:"instruction_prompt"`
 	ContentSchema     json.RawMessage `json:"content_schema"`
 	TemplateBody      string          `json:"template_body"`
+	ContentJSON       json.RawMessage `json:"content_json,omitempty"`
 	ThemeConfig       json.RawMessage `json:"theme_config"`
 	ValidationRules   json.RawMessage `json:"validation_rules"`
 	IsDefault         bool            `json:"is_default"`
@@ -205,6 +207,11 @@ func ToTemplateVersionResponse(version *models.TemplateVersion) TemplateVersionR
 		createdBy = &id
 	}
 
+	var contentJSON json.RawMessage
+	if version.ContentJSON != nil {
+		contentJSON = parseJSONPayload(*version.ContentJSON, "null")
+	}
+
 	return TemplateVersionResponse{
 		ID:                version.ID.String(),
 		TemplateID:        version.TemplateID.String(),
@@ -214,6 +221,7 @@ func ToTemplateVersionResponse(version *models.TemplateVersion) TemplateVersionR
 		InstructionPrompt: version.InstructionPrompt,
 		ContentSchema:     parseJSONPayload(version.ContentSchema, "{}"),
 		TemplateBody:      version.TemplateBody,
+		ContentJSON:       contentJSON,
 		ThemeConfig:       parseJSONPayload(version.ThemeConfig, "{}"),
 		ValidationRules:   parseJSONPayload(version.ValidationRules, "{}"),
 		IsDefault:         version.IsDefault,

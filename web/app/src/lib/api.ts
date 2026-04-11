@@ -584,6 +584,7 @@ export interface TemplateVersion {
     instruction_prompt: string;
     content_schema: unknown;
     template_body: string;
+    content_json?: unknown;
     theme_config: unknown;
     validation_rules: unknown;
     is_default: boolean;
@@ -1487,7 +1488,8 @@ export const api = {
             system_prompt?: string;
             instruction_prompt?: string;
             content_schema?: unknown;
-            template_body: string;
+            template_body?: string;
+            content_json?: unknown;
             theme_config?: unknown;
             validation_rules?: unknown;
             is_default?: boolean;

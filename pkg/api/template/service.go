@@ -237,6 +237,16 @@ func (s *Service) CreateVersion(templateID, userID uuid.UUID, req CreateTemplate
 	if err != nil {
 		return nil, err
 	}
+	var contentJSON *string
+	if len(req.ContentJSON) > 0 {
+		normalized, err := normalizeJSON(req.ContentJSON, "")
+		if err != nil {
+			return nil, err
+		}
+		if normalized != "" {
+			contentJSON = &normalized
+		}
+	}
 
 	var created models.TemplateVersion
 	err = s.db.Transaction(func(tx *gorm.DB) error {
@@ -268,6 +278,7 @@ func (s *Service) CreateVersion(templateID, userID uuid.UUID, req CreateTemplate
 			InstructionPrompt: req.InstructionPrompt,
 			ContentSchema:     contentSchema,
 			TemplateBody:      req.TemplateBody,
+			ContentJSON:       contentJSON,
 			ThemeConfig:       themeConfig,
 			ValidationRules:   validationRules,
 			IsDefault:         isDefault,
