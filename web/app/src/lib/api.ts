@@ -1628,6 +1628,12 @@ export const api = {
 
         delete: (id: string) =>
             fetchApi<void>(`/documents/${id}`, { method: 'DELETE' }),
+
+        runExtraction: (id: string, type: 'structure' | 'format' | 'reasoning') =>
+            fetchApi<DocumentItem>(`/documents/${id}/extract`, {
+                method: 'POST',
+                body: JSON.stringify({ type }),
+            }),
     },
 
     doclinks: {

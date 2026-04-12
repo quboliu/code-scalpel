@@ -350,6 +350,47 @@ func (h *Handler) DeleteDocument(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// RunExtraction handles POST /documents/:id/extract.
+// Triggers one of the predefined agent workflows (structure / format /
+// reasoning) against the document body and stores the result in the
+// matching attachments slot. Currently a stub: until the LLM agent loop
+// is wired, the service generates a placeholder markdown that documents
+// what the workflow WILL produce.
+func (h *Handler) RunExtraction(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+
+	var req RunExtractionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+
+	doc, err := h.service.RunExtraction(documentID, userID, req.Type)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrDocumentNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document not found"})
+		case errors.Is(err, ErrInvalidExtractionType):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid extraction type — must be structure / format / reasoning"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to run extraction"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, ToDocumentResponse(doc))
+}
+
 // RegisterRoutes registers document collection routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	collections := rg.Group("/document-collections")
@@ -371,5 +412,6 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		documents.GET("/:id", h.GetDocument)
 		documents.PATCH("/:id", h.UpdateDocument)
 		documents.DELETE("/:id", h.DeleteDocument)
+		documents.POST("/:id/extract", h.RunExtraction)
 	}
 }

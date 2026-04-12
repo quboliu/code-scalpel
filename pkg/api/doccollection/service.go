@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -24,6 +26,16 @@ var (
 	ErrSlugConflict = errors.New("document collection slug already exists")
 	// ErrInvalidParent indicates the parent document does not belong to the same collection.
 	ErrInvalidParent = errors.New("invalid parent document")
+	// ErrInvalidExtractionType is returned when an unknown extraction type is requested.
+	ErrInvalidExtractionType = errors.New("invalid extraction type")
+)
+
+// ExtractionType is one of the predefined agent workflows that produces an
+// attachment slot for a document.
+const (
+	ExtractionStructure = "structure"
+	ExtractionFormat    = "format"
+	ExtractionReasoning = "reasoning"
 )
 
 // Service handles document collection business logic.
@@ -277,6 +289,94 @@ func (s *Service) CreateDocument(collectionID, userID uuid.UUID, req CreateDocum
 // GetDocument fetches a document owned (via its collection) by the user.
 func (s *Service) GetDocument(documentID, userID uuid.UUID) (*models.Document, error) {
 	return s.findOwnedDocument(documentID, userID)
+}
+
+// RunExtraction triggers the named agent workflow against the document.
+//
+// The three workflows (structure / format / reasoning) were defined in the
+// original Plan as predefined agents that analyse the document body and
+// produce structured outputs. The actual LLM agent loop is not yet wired,
+// so this method currently writes a placeholder result that documents the
+// agent contract. When the LLM is hooked up, swap the body of
+// generateExtractionStub for a real agent dispatch.
+func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType string) (*models.Document, error) {
+	doc, err := s.findOwnedDocument(documentID, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	switch extractionType {
+	case ExtractionStructure, ExtractionFormat, ExtractionReasoning:
+	default:
+		return nil, ErrInvalidExtractionType
+	}
+
+	// Decode existing attachments dict
+	dict := map[string]interface{}{}
+	if doc.Attachments != "" && doc.Attachments != "{}" {
+		_ = json.Unmarshal([]byte(doc.Attachments), &dict)
+	}
+
+	dict[extractionType] = generateExtractionStub(extractionType, doc)
+
+	encoded, err := json.Marshal(dict)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.db.Model(&models.Document{}).
+		Where("id = ?", doc.ID).
+		Update("attachments", string(encoded)).Error; err != nil {
+		return nil, err
+	}
+
+	doc.Attachments = string(encoded)
+	return doc, nil
+}
+
+// generateExtractionStub returns a placeholder markdown describing what the
+// agent workflow WILL produce. Replace with the real agent invocation once
+// the LLM dispatch loop is wired.
+func generateExtractionStub(extractionType string, doc *models.Document) string {
+	now := time.Now().Format("2006-01-02 15:04:05")
+	wordCount := doc.WordCount
+	switch extractionType {
+	case ExtractionStructure:
+		return "# 结构提取（占位结果）\n\n" +
+			"> Agent 工作流尚未接入 LLM。这是「结构提取」agent 即将产出的 markdown 结构。\n\n" +
+			"## 元数据\n\n" +
+			"- 文档：`" + doc.Title + "`\n" +
+			"- 字数：" + itoa(wordCount) + "\n" +
+			"- 触发时间：" + now + "\n\n" +
+			"## 章节提纲\n\n" +
+			"- [ ] 第一节\n- [ ] 第二节\n- [ ] 第三节\n\n" +
+			"## 关键概念\n\n" +
+			"| 概念 | 来源段落 | 说明 |\n|---|---|---|\n| TODO | TODO | TODO |\n\n" +
+			"---\n\n*接入 LLM 后，本块将自动填充正文里的章节提纲、关键概念列表、概念图。*"
+	case ExtractionFormat:
+		return "# 格式规则（占位结果）\n\n" +
+			"> Agent 工作流尚未接入 LLM。这是「格式规则」agent 即将产出的 markdown 结构。\n\n" +
+			"## 文档采用的写作约定\n\n" +
+			"- 标题层级：H1 文档名 / H2 章节 / H3 子节\n" +
+			"- 列表风格：TODO（接入 LLM 后自动检测）\n" +
+			"- 代码块语言标注：TODO\n\n" +
+			"## 风格要点\n\n" +
+			"- 段落长度：TODO\n- 用词倾向：TODO\n\n" +
+			"---\n\n*触发时间：" + now + "*"
+	case ExtractionReasoning:
+		return "# 推理流（占位结果）\n\n" +
+			"> Agent 工作流尚未接入 LLM。这是「推理流」agent 即将产出的 markdown 结构。\n\n" +
+			"## 论证主线\n\n" +
+			"1. **前提**：TODO\n2. **推论**：TODO\n3. **结论**：TODO\n\n" +
+			"## 子论点拆解\n\n" +
+			"- 主张 A → 证据 → 反驳 → 回应\n- 主张 B → 证据 → 反驳 → 回应\n\n" +
+			"---\n\n*触发时间：" + now + "*"
+	}
+	return ""
+}
+
+func itoa(i int) string {
+	return strconv.Itoa(i)
 }
 
 // UpdateDocument applies a partial update to a user-owned document.

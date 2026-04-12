@@ -233,6 +233,19 @@ export default function DocumentEditPage() {
                     setSaveStatus('saving')
                     saveMutation.mutate(data)
                 }}
+                onRunExtraction={async (type) => {
+                    setSaveStatus('saving')
+                    try {
+                        await api.documents.runExtraction(documentId, type)
+                        await queryClient.invalidateQueries({ queryKey: ['document', documentId] })
+                        setSaveStatus('saved')
+                        setTimeout(() => setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev)), 2000)
+                    } catch (err) {
+                        setSaveStatus('error')
+                        toast.error(locale === 'zh' ? 'Agent 运行失败' : 'Agent run failed')
+                        throw err
+                    }
+                }}
             />
         </div>
     )

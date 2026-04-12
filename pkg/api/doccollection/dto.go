@@ -84,6 +84,14 @@ type ListTagsResponse struct {
 	Total int        `json:"total"`
 }
 
+// RunExtractionRequest is the body for POST /documents/:id/extract.
+// type ∈ {"structure", "format", "reasoning"} — one of the predefined
+// agent workflows that analyse the document body and write the result
+// into documents.attachments[type].
+type RunExtractionRequest struct {
+	Type string `json:"type" binding:"required"`
+}
+
 // DocumentResponse represents a document in API responses.
 type DocumentResponse struct {
 	ID           string          `json:"id"`
