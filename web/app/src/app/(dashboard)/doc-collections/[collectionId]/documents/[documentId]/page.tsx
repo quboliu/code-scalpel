@@ -5,8 +5,10 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useParams } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Loader2 } from 'lucide-react'
+import { ArrowLeft, Check, Eye, Loader2, Pencil, SplitSquareHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { api } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
@@ -20,6 +22,7 @@ const PlateDocEditor = dynamic(
 )
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+type ViewMode = 'edit' | 'preview' | 'split'
 
 export default function DocumentEditPage() {
     const { locale } = useI18n()
@@ -29,6 +32,8 @@ export default function DocumentEditPage() {
     const queryClient = useQueryClient()
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
     const [titleDraft, setTitleDraft] = useState<string | null>(null)
+    const [viewMode, setViewMode] = useState<ViewMode>('edit')
+    const [liveMarkdown, setLiveMarkdown] = useState<string | null>(null)
 
     const documentQuery = useQuery({
         queryKey: ['document', documentId],
@@ -59,10 +64,13 @@ export default function DocumentEditPage() {
     const handleEditorSave = useCallback(
         async (value: unknown, markdown: string) => {
             setSaveStatus('saving')
+            setLiveMarkdown(markdown)
             await saveMutation.mutateAsync({ content: value, markdown })
         },
         [saveMutation]
     )
+
+    const previewMarkdown = liveMarkdown ?? documentQuery.data?.markdown ?? ''
 
     const handleTitleBlur = useCallback(() => {
         if (titleDraft !== null && titleDraft !== documentQuery.data?.title && titleDraft.trim()) {
@@ -118,6 +126,33 @@ export default function DocumentEditPage() {
                         {collection?.name || '...'}
                     </Link>
                 </div>
+                <div className="flex items-center gap-3">
+                    <div className="flex overflow-hidden rounded-md border border-border">
+                        <button
+                            onClick={() => setViewMode('edit')}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'edit' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                            title={locale === 'zh' ? '编辑' : 'Edit'}
+                        >
+                            <Pencil className="h-3 w-3" />
+                            {locale === 'zh' ? '编辑' : 'Edit'}
+                        </button>
+                        <button
+                            onClick={() => setViewMode('split')}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'split' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                            title={locale === 'zh' ? '分屏' : 'Split'}
+                        >
+                            <SplitSquareHorizontal className="h-3 w-3" />
+                            {locale === 'zh' ? '分屏' : 'Split'}
+                        </button>
+                        <button
+                            onClick={() => setViewMode('preview')}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'preview' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                            title={locale === 'zh' ? '预览' : 'Preview'}
+                        >
+                            <Eye className="h-3 w-3" />
+                            {locale === 'zh' ? '预览' : 'Preview'}
+                        </button>
+                    </div>
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     {saveStatus === 'saving' && (
                         <>
@@ -134,6 +169,7 @@ export default function DocumentEditPage() {
                     {saveStatus === 'error' && (
                         <span className="text-destructive">{locale === 'zh' ? '保存失败' : 'Save failed'}</span>
                     )}
+                </div>
                 </div>
             </div>
 
@@ -160,13 +196,52 @@ export default function DocumentEditPage() {
                 placeholder={locale === 'zh' ? '新增标签，回车确认' : 'Add tag, press Enter'}
             />
 
-            <PlateDocEditor
-                key={doc.id}
-                documentId={doc.id}
-                initialValue={initialValue}
-                markdown={doc.markdown}
-                onSave={handleEditorSave}
-            />
+            {viewMode === 'edit' && (
+                <PlateDocEditor
+                    key={doc.id}
+                    documentId={doc.id}
+                    initialValue={initialValue}
+                    markdown={doc.markdown}
+                    onSave={handleEditorSave}
+                />
+            )}
+
+            {viewMode === 'preview' && (
+                <div className="min-h-[500px] rounded-lg border border-border bg-background px-6 py-4">
+                    {previewMarkdown ? (
+                        <div className="prose prose-neutral max-w-none dark:prose-invert">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewMarkdown}</ReactMarkdown>
+                        </div>
+                    ) : (
+                        <p className="py-12 text-center text-sm text-muted-foreground/60">
+                            {locale === 'zh' ? '暂无内容可预览' : 'Nothing to preview'}
+                        </p>
+                    )}
+                </div>
+            )}
+
+            {viewMode === 'split' && (
+                <div className="grid min-h-[500px] gap-3 lg:grid-cols-2">
+                    <PlateDocEditor
+                        key={doc.id}
+                        documentId={doc.id}
+                        initialValue={initialValue}
+                        markdown={doc.markdown}
+                        onSave={handleEditorSave}
+                    />
+                    <div className="overflow-y-auto rounded-lg border border-border bg-background px-6 py-4">
+                        {previewMarkdown ? (
+                            <div className="prose prose-neutral max-w-none dark:prose-invert">
+                                <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewMarkdown}</ReactMarkdown>
+                            </div>
+                        ) : (
+                            <p className="py-12 text-center text-sm text-muted-foreground/60">
+                                {locale === 'zh' ? '暂无内容可预览' : 'Nothing to preview'}
+                            </p>
+                        )}
+                    </div>
+                </div>
+            )}
 
             <AttachmentsDrawer
                 framework={doc.framework}
