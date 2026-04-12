@@ -92,6 +92,25 @@ type RunExtractionRequest struct {
 	Type string `json:"type" binding:"required"`
 }
 
+// ExtractionWorkflowInfo describes one of the predefined doc-analysis
+// agents for the agent workbench inventory.
+type ExtractionWorkflowInfo struct {
+	Slug         string   `json:"slug"`         // structure | format | reasoning
+	Name         string   `json:"name"`         // human label, zh
+	Description  string   `json:"description"`  // one-line summary
+	Icon         string   `json:"icon"`         // emoji
+	OutputShape  []string `json:"output_shape"` // bullet list of expected sections
+	SystemPrompt string   `json:"system_prompt"`
+	BoundTo      string   `json:"bound_to"`  // "document"
+	LLMProvider  string   `json:"llm_provider"`
+	LLMModel     string   `json:"llm_model"`
+}
+
+type ListExtractionWorkflowsResponse struct {
+	Workflows []ExtractionWorkflowInfo `json:"workflows"`
+	Total     int                      `json:"total"`
+}
+
 // DocumentResponse represents a document in API responses.
 type DocumentResponse struct {
 	ID           string          `json:"id"`

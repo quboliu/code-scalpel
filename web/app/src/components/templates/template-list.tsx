@@ -108,9 +108,27 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     }, [data, allTemplates, allEngineKeys])
 
     // ── Infinite scroll: IntersectionObserver ──
+    // The dashboard layout's <main> uses overflow-auto, so the actual scroll
+    // container is NOT the viewport. We need to find the nearest scrollable
+    // ancestor and pass it as `root`, otherwise the sentinel never "enters"
+    // and fetchNextPage never fires (the page gets stuck on page 1).
     useEffect(() => {
         const sentinel = sentinelRef.current
         if (!sentinel) return
+
+        const findScrollParent = (el: HTMLElement | null): HTMLElement | null => {
+            let cur: HTMLElement | null = el?.parentElement ?? null
+            while (cur) {
+                const style = window.getComputedStyle(cur)
+                const oy = style.overflowY
+                if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight) {
+                    return cur
+                }
+                cur = cur.parentElement
+            }
+            return null
+        }
+        const root = findScrollParent(sentinel)
 
         const observer = new IntersectionObserver(
             (entries) => {
@@ -118,7 +136,7 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                     fetchNextPage()
                 }
             },
-            { rootMargin: '200px' }
+            { root, rootMargin: '300px' }
         )
 
         observer.observe(sentinel)
@@ -126,8 +144,11 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
     // ── Scroll position restoration ──
-    // Restore once after data first loads (not on mount, which happens before
-    // useInfiniteQuery returns and the page has its full content height).
+    // The dashboard's main element is the scroll container, not the window.
+    const getScrollContainer = (): HTMLElement | Window => {
+        const main = typeof document !== 'undefined' ? document.querySelector('main') : null
+        return (main as HTMLElement) ?? window
+    }
     useEffect(() => {
         if (scrollRestored.current) return
         if (allTemplates.length === 0) return
@@ -138,13 +159,18 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
         sessionStorage.removeItem(SCROLL_KEY)
         const y = parseInt(saved, 10)
-        // Small delay lets React flush the DOM before we scroll.
-        setTimeout(() => { window.scrollTo(0, y) }, 80)
+        setTimeout(() => {
+            const container = getScrollContainer()
+            if (container instanceof Window) container.scrollTo(0, y)
+            else container.scrollTop = y
+        }, 80)
     }, [allTemplates])
 
     // Save scroll position on link click
     const saveScroll = useCallback(() => {
-        sessionStorage.setItem(SCROLL_KEY, String(window.scrollY))
+        const container = getScrollContainer()
+        const y = container instanceof Window ? container.scrollY : container.scrollTop
+        sessionStorage.setItem(SCROLL_KEY, String(y))
     }, [])
 
     if (isLoading) {

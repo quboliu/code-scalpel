@@ -350,6 +350,22 @@ func (h *Handler) DeleteDocument(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ListExtractionWorkflows handles GET /document-extraction-workflows.
+// Returns the inventory of predefined doc-analysis agents (structure /
+// format / reasoning) for the agent workbench. The list mirrors what
+// RunExtraction will execute, so the workbench shows ground-truth.
+func (h *Handler) ListExtractionWorkflows(c *gin.Context) {
+	if _, ok := middleware.GetUserID(c); !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	workflows := h.service.ListExtractionWorkflows()
+	c.JSON(http.StatusOK, ListExtractionWorkflowsResponse{
+		Workflows: workflows,
+		Total:     len(workflows),
+	})
+}
+
 // RunExtraction handles POST /documents/:id/extract.
 // Triggers one of the predefined agent workflows (structure / format /
 // reasoning) against the document body and stores the result in the
@@ -414,4 +430,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		documents.DELETE("/:id", h.DeleteDocument)
 		documents.POST("/:id/extract", h.RunExtraction)
 	}
+
+	// Inventory of doc-analysis agents shown on the agent workbench.
+	rg.GET("/document-extraction-workflows", authMiddleware, h.ListExtractionWorkflows)
 }

@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, ChevronDown, ChevronRight, GitBranch, Layers, Loader2 } from 'lucide-react'
-import { api, type CardDeck } from '@/lib/api'
+import { ArrowRight, ChevronDown, ChevronRight, FileText, GitBranch, Layers, Loader2 } from 'lucide-react'
+import { api, type CardDeck, type DocumentExtractionWorkflow } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/lib/i18n'
@@ -21,6 +21,12 @@ export default function WorkflowsPage() {
         queryKey: ['workbench-deck-workflows'],
         queryFn: () => api.agent.listCardDecks(),
     })
+
+    const { data: docExtractData } = useQuery({
+        queryKey: ['workbench-doc-extraction-workflows'],
+        queryFn: () => api.documents.listExtractionWorkflows(),
+    })
+    const docExtractWorkflows = docExtractData?.workflows ?? []
 
     const builtins = builtinNames?.strategies ?? []
     const deckWorkflows = (decksData?.card_decks ?? []).filter(
@@ -53,6 +59,24 @@ export default function WorkflowsPage() {
                     ))}
                 </div>
             </div>
+
+            {/* Document analysis agents (bound to a Document, triggered from doc edit page) */}
+            {docExtractWorkflows.length > 0 && (
+                <div>
+                    <h2 className="text-sm font-medium text-foreground mb-3 flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-emerald-500" />
+                        文档抽取工作流 ({docExtractWorkflows.length})
+                    </h2>
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        {docExtractWorkflows.map((wf: DocumentExtractionWorkflow) => (
+                            <DocExtractionWorkflowCard key={wf.slug} workflow={wf} />
+                        ))}
+                    </div>
+                    <p className="mt-2 text-[11px] text-muted-foreground/60">
+                        在「文档集」中打开任意文档，从右侧「附属资料」抽屉里点击「运行 agent」即可触发对应工作流。
+                    </p>
+                </div>
+            )}
 
             {/* User/system card deck workflows */}
             {deckWorkflows.length > 0 && (
@@ -166,6 +190,44 @@ function DeckWorkflowCard({ workflow }: { workflow: CardDeck }) {
                     <span>{steps.length} 步骤</span>
                     <span>格式: {workflow.output_format === 'artifact' ? '制品' : '报告'}</span>
                 </div>
+            </CardContent>
+        </Card>
+    )
+}
+
+function DocExtractionWorkflowCard({ workflow }: { workflow: DocumentExtractionWorkflow }) {
+    const [open, setOpen] = useState(false)
+    return (
+        <Card className="border-emerald-500/20 hover:border-emerald-500/40 transition-colors">
+            <CardContent className="p-4 space-y-2">
+                <div className="flex items-center gap-2">
+                    <span className="text-base">{workflow.icon}</span>
+                    <span className="font-medium text-sm text-foreground">{workflow.name}</span>
+                    <Badge variant="outline" className="text-[10px]">document</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground line-clamp-2">{workflow.description}</p>
+                <div className="flex flex-wrap items-center gap-1">
+                    {workflow.output_shape.map((s) => (
+                        <span key={s} className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[10px] font-mono text-muted-foreground">
+                            {s}
+                        </span>
+                    ))}
+                </div>
+                <div className="flex items-center gap-3 pt-1 border-t border-border/30 text-[11px] text-muted-foreground">
+                    <span>引擎: {workflow.llm_provider || 'stub'}{workflow.llm_model ? ` / ${workflow.llm_model}` : ''}</span>
+                    <button
+                        onClick={() => setOpen((v) => !v)}
+                        className="ml-auto inline-flex items-center gap-0.5 text-foreground hover:underline"
+                    >
+                        {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                        prompt
+                    </button>
+                </div>
+                {open && (
+                    <pre className="mt-1 max-h-64 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-2 text-[11px] leading-4 text-muted-foreground">
+                        {workflow.system_prompt}
+                    </pre>
+                )}
             </CardContent>
         </Card>
     )

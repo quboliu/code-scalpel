@@ -396,6 +396,56 @@ func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType str
 	return doc, nil
 }
 
+// ListExtractionWorkflows returns the inventory of doc-analysis agents
+// for display in the agent workbench. The list is hardcoded to mirror
+// the actual implementations in extractionSystemPrompt + RunExtraction.
+func (s *Service) ListExtractionWorkflows() []ExtractionWorkflowInfo {
+	provider := "stub"
+	model := ""
+	if s.llm != nil && s.llm.Available() {
+		provider = s.llm.Name()
+		model = s.llmModel
+		if model == "" {
+			model = "deepseek-chat"
+		}
+	}
+	return []ExtractionWorkflowInfo{
+		{
+			Slug:        ExtractionStructure,
+			Name:        "结构提取 Agent",
+			Description: "从文档正文提取章节提纲、关键概念表和概念关系",
+			Icon:        "🧱",
+			OutputShape: []string{"章节提纲", "关键概念", "概念关系"},
+			SystemPrompt: extractionSystemPrompt(ExtractionStructure),
+			BoundTo:     "document",
+			LLMProvider: provider,
+			LLMModel:    model,
+		},
+		{
+			Slug:        ExtractionFormat,
+			Name:        "格式规则 Agent",
+			Description: "归纳文档采用的写作约定与风格特征",
+			Icon:        "📐",
+			OutputShape: []string{"标题层级", "列表与表格风格", "代码与块结构", "语言风格要点"},
+			SystemPrompt: extractionSystemPrompt(ExtractionFormat),
+			BoundTo:     "document",
+			LLMProvider: provider,
+			LLMModel:    model,
+		},
+		{
+			Slug:        ExtractionReasoning,
+			Name:        "推理流 Agent",
+			Description: "拆解论证主线、子论点和反驳关系",
+			Icon:        "🧠",
+			OutputShape: []string{"论证主线", "子论点拆解", "推理类型标注"},
+			SystemPrompt: extractionSystemPrompt(ExtractionReasoning),
+			BoundTo:     "document",
+			LLMProvider: provider,
+			LLMModel:    model,
+		},
+	}
+}
+
 // extractionSystemPrompt returns a system prompt tailored to one of the
 // three predefined agent workflows. Each prompt asks for a markdown
 // response so the result can plug straight into the attachments slot.

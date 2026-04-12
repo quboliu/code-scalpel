@@ -593,6 +593,18 @@ export interface DocumentTagCount {
     count: number;
 }
 
+export interface DocumentExtractionWorkflow {
+    slug: string;            // structure | format | reasoning
+    name: string;
+    description: string;
+    icon: string;
+    output_shape: string[];
+    system_prompt: string;
+    bound_to: string;        // "document"
+    llm_provider: string;
+    llm_model: string;
+}
+
 export interface Template {
     id: string;
     kind: 'document' | 'diagram';
@@ -1634,6 +1646,9 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify({ type }),
             }),
+
+        listExtractionWorkflows: () =>
+            fetchApi<{ workflows: DocumentExtractionWorkflow[]; total: number }>(`/document-extraction-workflows`),
     },
 
     doclinks: {
