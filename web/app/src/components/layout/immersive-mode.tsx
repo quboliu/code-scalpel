@@ -45,14 +45,17 @@ export function ImmersiveProvider({ children }: { children: React.ReactNode }) {
 
 // --- Layout ---
 
-// Pages that should use full-width layout (no max-w, reduced padding)
-const FULL_WIDTH_PATTERNS = ['/files', '/graph']
+// Pages that should use full-width layout (no max-w, reduced padding).
+// Match by path segment, NOT substring: '/graph' must not match '/graph-templates'.
+const FULL_WIDTH_PATTERNS = ['/files', '/graph-db']
 
 export function ImmersiveLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname()
     const { immersive } = useImmersive()
 
-    const isFullWidth = FULL_WIDTH_PATTERNS.some(p => pathname.includes(p))
+    const isFullWidth = FULL_WIDTH_PATTERNS.some(
+        (p) => pathname === p || pathname.startsWith(p + '/')
+    )
 
     if (immersive) {
         // Immersive mode: no navbar, no padding, full viewport

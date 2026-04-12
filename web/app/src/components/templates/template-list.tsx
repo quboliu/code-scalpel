@@ -138,8 +138,6 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
             if (remaining < 600) fetchNextPage()
         }
 
-        // Initial pass after layout: if the current page doesn't fill the
-        // viewport (likely after switching engine filters), auto-fetch more.
         const raf = requestAnimationFrame(check)
         target.addEventListener('scroll', check, { passive: true })
         window.addEventListener('resize', check)
