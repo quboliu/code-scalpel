@@ -109,26 +109,20 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
 
     // ── Infinite scroll: IntersectionObserver ──
     // The dashboard layout's <main> uses overflow-auto, so the actual scroll
-    // container is NOT the viewport. We need to find the nearest scrollable
-    // ancestor and pass it as `root`, otherwise the sentinel never "enters"
-    // and fetchNextPage never fires (the page gets stuck on page 1).
+    // container is NOT the viewport. Bind the observer's root to <main>
+    // directly — walking ancestors and gating on `scrollHeight > clientHeight`
+    // is unreliable because main may not yet overflow when the effect first
+    // runs, in which case the observer falls back to viewport and never fires
+    // again even as the user scrolls inside main. Also re-run when the loaded
+    // count changes so the observer reattaches after content grows.
     useEffect(() => {
         const sentinel = sentinelRef.current
         if (!sentinel) return
 
-        const findScrollParent = (el: HTMLElement | null): HTMLElement | null => {
-            let cur: HTMLElement | null = el?.parentElement ?? null
-            while (cur) {
-                const style = window.getComputedStyle(cur)
-                const oy = style.overflowY
-                if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight) {
-                    return cur
-                }
-                cur = cur.parentElement
-            }
-            return null
-        }
-        const root = findScrollParent(sentinel)
+        const root =
+            (typeof document !== 'undefined'
+                ? (document.querySelector('main') as HTMLElement | null)
+                : null) ?? null
 
         const observer = new IntersectionObserver(
             (entries) => {
@@ -136,12 +130,12 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
                     fetchNextPage()
                 }
             },
-            { root, rootMargin: '300px' }
+            { root, rootMargin: '400px' }
         )
 
         observer.observe(sentinel)
         return () => observer.disconnect()
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+    }, [hasNextPage, isFetchingNextPage, fetchNextPage, allTemplates.length])
 
     // ── Scroll position restoration ──
     // The dashboard's main element is the scroll container, not the window.
