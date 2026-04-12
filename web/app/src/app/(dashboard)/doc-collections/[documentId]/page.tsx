@@ -43,7 +43,7 @@ export default function DocumentEditPage() {
     })
 
     const saveMutation = useMutation({
-        mutationFn: (data: { title?: string; markdown?: string; tags?: string[] }) =>
+        mutationFn: (data: { title?: string; markdown?: string; tags?: string[]; framework?: string; attachments?: Record<string, unknown> }) =>
             api.documents.update(documentId, data),
         onSuccess: () => {
             setSaveStatus('saved')
@@ -229,6 +229,10 @@ export default function DocumentEditPage() {
                 framework={doc.framework}
                 attachments={doc.attachments}
                 locale={locale}
+                onUpdate={(data) => {
+                    setSaveStatus('saving')
+                    saveMutation.mutate(data)
+                }}
             />
         </div>
     )
