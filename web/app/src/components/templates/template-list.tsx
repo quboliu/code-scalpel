@@ -305,7 +305,12 @@ function TemplateCard({ template, locale, basePath, onNavigate }: {
                 {hasGraphPreview ? (
                     <div className="relative h-[140px] overflow-hidden border-b border-border/30 bg-gray-50/50">
                         <div className="pointer-events-none h-full w-full origin-top-left scale-[0.55]">
-                            <GraphRenderer engine={engineKey} source={previewBody} className="h-[260px] border-0 rounded-none" />
+                            <GraphRenderer
+                                engine={engineKey}
+                                source={previewBody}
+                                interactionMode="static"
+                                className="h-[260px] border-0 rounded-none"
+                            />
                         </div>
                         <div className="absolute top-2 right-2 z-20">
                             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm ${meta.color}`}>

@@ -9,6 +9,7 @@ interface GraphRendererProps {
     engine: GraphEngine
     source: string
     className?: string
+    interactionMode?: 'interactive' | 'static'
 }
 
 /**
@@ -18,12 +19,18 @@ interface GraphRendererProps {
  * - d2: server-side rendering via d2-renderer container
  * - plantuml: server-side rendering via plantuml-server container
  */
-export function GraphRenderer({ engine, source, className = '' }: GraphRendererProps) {
+export function GraphRenderer({
+    engine,
+    source,
+    className = '',
+    interactionMode = 'interactive',
+}: GraphRendererProps) {
     const [svg, setSvg] = useState<string>('')
     const [error, setError] = useState<string>('')
     const [loading, setLoading] = useState(false)
     const containerRef = useRef<HTMLDivElement>(null)
     const renderIdRef = useRef(0)
+    const isStaticPreview = interactionMode === 'static'
 
     const render = useCallback(async (src: string, eng: GraphEngine) => {
         if (!src.trim()) {
@@ -76,7 +83,13 @@ export function GraphRenderer({ engine, source, className = '' }: GraphRendererP
     return (
         <div
             ref={containerRef}
-            className={`relative overflow-auto rounded-lg border border-border/50 bg-white ${className}`}
+            className={`relative rounded-lg border border-border/50 bg-white ${
+                // Static previews are used in template cards, where inner scroll/pointer
+                // handling must not steal the dashboard page scroll.
+                isStaticPreview
+                    ? 'overflow-hidden pointer-events-none select-none [&_*]:pointer-events-none'
+                    : 'overflow-auto'
+            } ${className}`}
         >
             {loading && (
                 <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/80">
