@@ -107,34 +107,42 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
         return counts
     }, [data, allTemplates, allEngineKeys])
 
-    // ── Infinite scroll: IntersectionObserver ──
-    // The dashboard layout's <main> uses overflow-auto, so the actual scroll
-    // container is NOT the viewport. Bind the observer's root to <main>
-    // directly — walking ancestors and gating on `scrollHeight > clientHeight`
-    // is unreliable because main may not yet overflow when the effect first
-    // runs, in which case the observer falls back to viewport and never fires
-    // again even as the user scrolls inside main. Also re-run when the loaded
-    // count changes so the observer reattaches after content grows.
+    // ── Infinite scroll ──
+    // The dashboard layout's <main> owns overflow-auto, so scroll events do
+    // NOT bubble to the window. Earlier attempts to use IntersectionObserver
+    // with various root detection strategies kept failing (stuck on page 1),
+    // so we use a straight scroll listener on <main> plus a scroll+resize
+    // pass on mount. This is boring but impossible to misroute.
     useEffect(() => {
-        const sentinel = sentinelRef.current
-        if (!sentinel) return
-
-        const root =
-            (typeof document !== 'undefined'
+        if (!hasNextPage) return
+        const main =
+            typeof document !== 'undefined'
                 ? (document.querySelector('main') as HTMLElement | null)
-                : null) ?? null
+                : null
+        const target: HTMLElement | Window = main ?? window
 
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
-                    fetchNextPage()
-                }
-            },
-            { root, rootMargin: '400px' }
-        )
+        const check = () => {
+            if (isFetchingNextPage || !hasNextPage) return
+            let remaining: number
+            if (target instanceof Window) {
+                remaining =
+                    document.documentElement.scrollHeight -
+                    window.innerHeight -
+                    window.scrollY
+            } else {
+                remaining = target.scrollHeight - target.clientHeight - target.scrollTop
+            }
+            if (remaining < 600) fetchNextPage()
+        }
 
-        observer.observe(sentinel)
-        return () => observer.disconnect()
+        // initial pass: if page 1 doesn't fill the viewport, auto-fetch more
+        check()
+        target.addEventListener('scroll', check, { passive: true })
+        window.addEventListener('resize', check)
+        return () => {
+            target.removeEventListener('scroll', check)
+            window.removeEventListener('resize', check)
+        }
     }, [hasNextPage, isFetchingNextPage, fetchNextPage, allTemplates.length])
 
     // ── Scroll position restoration ──
