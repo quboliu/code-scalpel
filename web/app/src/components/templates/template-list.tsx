@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { LayoutTemplate, Loader2, Search, Sparkles } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -44,7 +44,15 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
     const containerRef = useRef<HTMLDivElement>(null)
     const scrollRestored = useRef(false)
 
-    // ── Infinite query ──
+    // ── Overview query: stable engine_counts independent of the current filter.
+    // We fetch one record so the server still returns engine_counts on page 1 cheaply.
+    const { data: overview } = useQuery({
+        queryKey: ['templates-overview', kind],
+        queryFn: () => api.templates.list({ kind, page: 1, page_size: 1 }),
+        staleTime: 60_000,
+    })
+
+    // ── Infinite query (engine filter pushed down to the server) ──
     const {
         data,
         fetchNextPage,
@@ -53,9 +61,14 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
         isLoading,
         error,
     } = useInfiniteQuery({
-        queryKey: ['templates-infinite', kind],
+        queryKey: ['templates-infinite', kind, engineFilter],
         queryFn: ({ pageParam = 1 }) =>
-            api.templates.list({ kind, page: pageParam, page_size: PAGE_SIZE }),
+            api.templates.list({
+                kind,
+                engine: engineFilter ?? undefined,
+                page: pageParam,
+                page_size: PAGE_SIZE,
+            }),
         getNextPageParam: (lastPage, allPages) => {
             const loaded = allPages.reduce((sum, p) => sum + p.templates.length, 0)
             return loaded < lastPage.total ? allPages.length + 1 : undefined
@@ -68,44 +81,34 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
         [data]
     )
 
-    // ── Client-side filtering (engine + search) ──
+    // ── Search filter (client-side; engine filter is now server-side) ──
     const filteredTemplates = useMemo(() => {
-        let filtered = allTemplates
-        if (engineFilter) filtered = filtered.filter((t) => t.engine === engineFilter)
         const lower = search.trim().toLowerCase()
-        if (lower) {
-            filtered = filtered.filter((t) =>
-                [t.name, t.slug, t.summary || '', t.tags.join(' ')].join(' ').toLowerCase().includes(lower)
-            )
-        }
-        return filtered
-    }, [allTemplates, engineFilter, search])
+        if (!lower) return allTemplates
+        return allTemplates.filter((t) =>
+            [t.name, t.slug, t.summary || '', t.tags.join(' ')].join(' ').toLowerCase().includes(lower)
+        )
+    }, [allTemplates, search])
 
-    const totalCount = data?.pages[0]?.total || 0
+    const overviewTotal = overview?.total ?? 0
+    const totalCount = engineFilter ? data?.pages[0]?.total ?? 0 : overviewTotal
 
-    // Engine counts: prefer server-side totals from page-1 response (engine_counts),
-    // fall back to counting loaded templates when server data is unavailable.
+    // Engine list comes from the unfiltered overview so every engine button stays
+    // visible after the user picks a single-engine filter.
+    const overviewCounts = overview?.engine_counts
     const allEngineKeys = useMemo(() => {
         const engines = new Set<string>(ALL_ENGINES)
-        allTemplates.forEach((t) => engines.add(t.engine))
+        if (overviewCounts) Object.keys(overviewCounts).forEach((e) => engines.add(e))
         return Array.from(engines)
-    }, [allTemplates])
+    }, [overviewCounts])
 
     const engineCounts = useMemo(() => {
-        const serverCounts = data?.pages[0]?.engine_counts
-        if (serverCounts) {
-            const counts: Record<string, number> = { all: allTemplates.length }
-            for (const eng of allEngineKeys) {
-                counts[eng] = serverCounts[eng] ?? allTemplates.filter((t) => t.engine === eng).length
-            }
-            return counts
-        }
-        const counts: Record<string, number> = { all: allTemplates.length }
+        const counts: Record<string, number> = { all: overviewTotal }
         for (const eng of allEngineKeys) {
-            counts[eng] = allTemplates.filter((t) => t.engine === eng).length
+            counts[eng] = overviewCounts?.[eng] ?? 0
         }
         return counts
-    }, [data, allTemplates, allEngineKeys])
+    }, [overviewCounts, overviewTotal, allEngineKeys])
 
     // ── Infinite scroll ──
     // The dashboard layout's <main> owns overflow-auto, so scroll events do
@@ -135,15 +138,17 @@ export function TemplateList({ kind, basePath }: TemplateListProps) {
             if (remaining < 600) fetchNextPage()
         }
 
-        // initial pass: if page 1 doesn't fill the viewport, auto-fetch more
-        check()
+        // Initial pass after layout: if the current page doesn't fill the
+        // viewport (likely after switching engine filters), auto-fetch more.
+        const raf = requestAnimationFrame(check)
         target.addEventListener('scroll', check, { passive: true })
         window.addEventListener('resize', check)
         return () => {
+            cancelAnimationFrame(raf)
             target.removeEventListener('scroll', check)
             window.removeEventListener('resize', check)
         }
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage, allTemplates.length])
+    }, [hasNextPage, isFetchingNextPage, fetchNextPage, allTemplates.length, engineFilter])
 
     // ── Scroll position restoration ──
     // The dashboard's main element is the scroll container, not the window.
