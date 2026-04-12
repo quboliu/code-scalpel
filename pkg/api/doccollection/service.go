@@ -264,6 +264,9 @@ func (s *Service) CreateDocument(collectionID, userID uuid.UUID, req CreateDocum
 		WordCount:    computeWordCount(req.Markdown),
 		CreatedBy:    userID,
 	}
+	if req.Framework != nil {
+		doc.Framework = *req.Framework
+	}
 
 	if err := s.db.Create(&doc).Error; err != nil {
 		return nil, err
@@ -299,6 +302,16 @@ func (s *Service) UpdateDocument(documentID, userID uuid.UUID, req UpdateDocumen
 	if req.Markdown != nil {
 		updates["markdown"] = *req.Markdown
 		updates["word_count"] = computeWordCount(*req.Markdown)
+	}
+	if req.Framework != nil {
+		updates["framework"] = *req.Framework
+	}
+	if len(req.Attachments) > 0 {
+		var probe map[string]any
+		if err := json.Unmarshal(req.Attachments, &probe); err != nil {
+			return nil, fmt.Errorf("invalid attachments payload: %w", err)
+		}
+		updates["attachments"] = string(req.Attachments)
 	}
 	if req.IsArchived != nil {
 		updates["is_archived"] = *req.IsArchived

@@ -54,9 +54,10 @@ type CreateDocumentRequest struct {
 	Title    string          `json:"title" binding:"required,min=1,max=512"`
 	Icon     string          `json:"icon" binding:"omitempty,max=32"`
 	Tags     []string        `json:"tags"`
-	Content  json.RawMessage `json:"content"`
-	Markdown string          `json:"markdown"`
-	ParentID *string         `json:"parent_id" binding:"omitempty,uuid"`
+	Content   json.RawMessage `json:"content"`
+	Markdown  string          `json:"markdown"`
+	Framework *string         `json:"framework"`
+	ParentID  *string         `json:"parent_id" binding:"omitempty,uuid"`
 }
 
 // UpdateDocumentRequest represents a partial update of a document.
@@ -65,8 +66,10 @@ type UpdateDocumentRequest struct {
 	Icon       *string          `json:"icon" binding:"omitempty,max=32"`
 	Tags       *[]string        `json:"tags"`
 	Content    *json.RawMessage `json:"content"`
-	Markdown   *string          `json:"markdown"`
-	IsArchived *bool            `json:"is_archived"`
+	Markdown    *string          `json:"markdown"`
+	Framework   *string          `json:"framework"`
+	Attachments json.RawMessage  `json:"attachments"`
+	IsArchived  *bool            `json:"is_archived"`
 }
 
 // TagCount represents a tag with its document count.
@@ -91,6 +94,8 @@ type DocumentResponse struct {
 	Tags         json.RawMessage `json:"tags"`
 	Content      json.RawMessage `json:"content"`
 	Markdown     string          `json:"markdown,omitempty"`
+	Framework    string          `json:"framework,omitempty"`
+	Attachments  json.RawMessage `json:"attachments"`
 	SortOrder    int             `json:"sort_order"`
 	WordCount    int             `json:"word_count"`
 	IsArchived   bool            `json:"is_archived"`
@@ -139,6 +144,11 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 		tags = json.RawMessage("[]")
 	}
 
+	attachments := json.RawMessage(d.Attachments)
+	if len(attachments) == 0 {
+		attachments = json.RawMessage("{}")
+	}
+
 	return DocumentResponse{
 		ID:           d.ID.String(),
 		CollectionID: d.CollectionID.String(),
@@ -148,6 +158,8 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 		Tags:         tags,
 		Content:      content,
 		Markdown:     d.Markdown,
+		Framework:    d.Framework,
+		Attachments:  attachments,
 		SortOrder:    d.SortOrder,
 		WordCount:    d.WordCount,
 		IsArchived:   d.IsArchived,

@@ -11,6 +11,7 @@ import { api } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
 import { TagInput } from '@/components/doc-collection/TagInput'
+import { AttachmentsDrawer } from '@/components/doc-collection/AttachmentsDrawer'
 
 // Dynamically import the Plate editor to avoid SSR issues
 const PlateDocEditor = dynamic(
@@ -163,7 +164,14 @@ export default function DocumentEditPage() {
                 key={doc.id}
                 documentId={doc.id}
                 initialValue={initialValue}
+                markdown={doc.markdown}
                 onSave={handleEditorSave}
+            />
+
+            <AttachmentsDrawer
+                framework={doc.framework}
+                attachments={doc.attachments}
+                locale={locale}
             />
         </div>
     )

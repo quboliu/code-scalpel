@@ -117,6 +117,10 @@ func main() {
 		}
 	}
 
+	if err := bootstrap.BackfillDocumentFrameworks(db); err != nil {
+		slog.Warn("Backfill document frameworks failed", "error", err)
+	}
+
 	if err := bootstrap.EnsureSystemCardDecks(db); err != nil {
 		slog.Warn("Failed to seed system card decks", "error", err)
 	}

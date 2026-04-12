@@ -1,14 +1,17 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { Plate, PlateContent, usePlateEditor } from '@udecode/plate-core/react'
+import { useEffect, useMemo, useRef } from 'react'
+import { Plate, PlateContent, createPlateEditor, usePlateEditor } from '@udecode/plate-core/react'
 import { BasicElementsPlugin } from '@udecode/plate-basic-elements/react'
 import { BasicMarksPlugin } from '@udecode/plate-basic-marks/react'
+import { MarkdownPlugin, deserializeMd } from '@udecode/plate-markdown'
 import type { Value } from '@udecode/slate'
 
 export interface PlateDocEditorProps {
     documentId: string
     initialValue?: Value
+    /** Optional raw markdown — used to lazy-upgrade legacy single-paragraph content. */
+    markdown?: string
     onSave: (value: Value, markdown: string) => Promise<void>
     saveDelayMs?: number
     readOnly?: boolean
@@ -18,17 +21,58 @@ const DEFAULT_VALUE: Value = [
     { type: 'p', children: [{ text: '' }] },
 ]
 
+const PLUGINS = [BasicElementsPlugin, BasicMarksPlugin, MarkdownPlugin]
+
 /**
- * Minimum-viable Plate editor for P0:
+ * Detect content that was migrated from a flat markdown string and never
+ * properly parsed: a single paragraph node whose text contains markdown
+ * syntax (newlines + heading markers / list bullets / pipes).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function looksLikeUnparsedMarkdown(value: any): boolean {
+    if (!Array.isArray(value) || value.length !== 1) return false
+    const node = value[0]
+    if (!node || node.type !== 'p' || !Array.isArray(node.children)) return false
+    const text = node.children?.[0]?.text
+    if (typeof text !== 'string' || text.length < 40) return false
+    // Heading marker, fenced code, table pipes, or 3+ newlines = clearly markdown
+    return /(\n#+\s)|(\n```)|(\n\|.+\|)|(\n[-*+]\s)/.test(text) || text.split('\n').length > 6
+}
+
+function buildInitialValue(initialValue: Value | undefined, markdown: string | undefined): Value {
+    // Highest priority: if initialValue exists and is already structured, use it
+    if (initialValue && initialValue.length > 0 && !looksLikeUnparsedMarkdown(initialValue)) {
+        return initialValue
+    }
+    // Lazy upgrade: if we have markdown, parse it through Plate's markdown deserializer
+    if (markdown && markdown.trim().length > 0) {
+        try {
+            const tempEditor = createPlateEditor({ plugins: PLUGINS })
+            const parsed = deserializeMd(tempEditor, markdown) as Value
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed
+        } catch (err) {
+            console.warn('[PlateDocEditor] markdown deserialize failed:', err)
+        }
+    }
+    // Fallback: original initialValue (even if it's the unparsed paragraph) or default
+    if (initialValue && initialValue.length > 0) return initialValue
+    return DEFAULT_VALUE
+}
+
+/**
+ * Plate editor with lazy markdown→Plate JSON upgrade.
  * - Basic elements (headings, paragraphs, blockquote, code block, hr)
  * - Basic marks (bold, italic, underline, code)
- * - Debounced autosave via onChange
+ * - On first load, if initial content looks like unparsed markdown (single
+ *   paragraph wrapping a long string with heading markers), parses through
+ *   plate-markdown and persists the upgraded structure on next autosave.
  *
- * Wrapped at page level with dynamic({ ssr: false }) to avoid SSR issues.
+ * Wrapped at page level with dynamic({ ssr: false }).
  */
 export function PlateDocEditor({
     documentId,
     initialValue,
+    markdown,
     onSave,
     saveDelayMs = 1500,
     readOnly = false,
@@ -36,12 +80,39 @@ export function PlateDocEditor({
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const pendingValueRef = useRef<Value | null>(null)
     const initializedRef = useRef(false)
+    const upgradedRef = useRef(false)
+
+    const value = useMemo(
+        () => buildInitialValue(initialValue, markdown),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [documentId]
+    )
+
+    // If we upgraded from markdown, mark so we save once on first edit (or immediately if no edit happens)
+    const wasUpgraded = useMemo(
+        () => looksLikeUnparsedMarkdown(initialValue) && markdown && markdown.trim().length > 0,
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [documentId]
+    )
 
     const editor = usePlateEditor({
         id: documentId,
-        plugins: [BasicElementsPlugin, BasicMarksPlugin],
-        value: initialValue && initialValue.length > 0 ? initialValue : DEFAULT_VALUE,
+        plugins: PLUGINS,
+        value,
     })
+
+    // Persist upgraded structure shortly after mount so future loads skip the conversion.
+    useEffect(() => {
+        if (!wasUpgraded || upgradedRef.current) return
+        upgradedRef.current = true
+        const handle = setTimeout(() => {
+            onSave(value, markdown || '').catch((err) => {
+                console.warn('[PlateDocEditor] persist upgraded structure failed:', err)
+            })
+        }, 500)
+        return () => clearTimeout(handle)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [documentId])
 
     useEffect(() => {
         return () => {
@@ -49,21 +120,19 @@ export function PlateDocEditor({
         }
     }, [])
 
-    const handleChange = ({ value }: { value: Value }) => {
-        // Skip very first emit after mount to avoid saving on load
+    const handleChange = ({ value: next }: { value: Value }) => {
         if (!initializedRef.current) {
             initializedRef.current = true
             return
         }
-        pendingValueRef.current = value
+        pendingValueRef.current = next
         if (timerRef.current) clearTimeout(timerRef.current)
         timerRef.current = setTimeout(async () => {
             const v = pendingValueRef.current
             if (!v) return
-            // Derive lightweight markdown by flattening text (real markdown can be added later)
-            const markdown = valueToPlainText(v)
+            const md = valueToPlainText(v)
             try {
-                await onSave(v, markdown)
+                await onSave(v, md)
             } catch (err) {
                 console.warn('[PlateDocEditor] save failed:', err)
             }
@@ -73,7 +142,7 @@ export function PlateDocEditor({
     return (
         <Plate editor={editor} onChange={handleChange} readOnly={readOnly}>
             <PlateContent
-                className="plate-editor min-h-[500px] w-full rounded-lg border border-border bg-background px-6 py-4 text-[15px] leading-7 outline-none focus:ring-1 focus:ring-ring/40"
+                className="plate-editor min-h-[500px] w-full rounded-lg border border-border bg-background px-6 py-4 text-[15px] leading-7 outline-none focus:ring-1 focus:ring-ring/40 [&_h1]:mt-4 [&_h1]:mb-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mt-3 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-border [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_pre]:my-3 [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-[13px] [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[13px]"
                 placeholder="开始编写..."
                 spellCheck={false}
             />

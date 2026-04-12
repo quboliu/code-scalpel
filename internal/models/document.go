@@ -17,6 +17,8 @@ type Document struct {
 	Tags         string     `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
 	Content      string     `gorm:"type:jsonb;not null;default:'{}'" json:"content"`
 	Markdown     string     `gorm:"type:text" json:"markdown,omitempty"`
+	Framework    string     `gorm:"type:text" json:"framework,omitempty"`
+	Attachments  string     `gorm:"type:jsonb;not null;default:'{}'" json:"attachments"`
 	SortOrder    int        `gorm:"not null;default:0" json:"sort_order"`
 	WordCount    int        `gorm:"not null;default:0" json:"word_count"`
 	IsArchived   bool       `gorm:"not null;default:false;index" json:"is_archived"`

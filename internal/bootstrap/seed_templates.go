@@ -93,6 +93,11 @@ var DocTemplateRegistry = map[string]DocTemplateMeta{
 	},
 }
 
+// ReadDocFrameworkFile reads the embedded framework markdown for the given registry key.
+func ReadDocFrameworkFile(baseName string) ([]byte, error) {
+	return markdownFS.ReadFile("templates/markdown/" + baseName + ".md")
+}
+
 // EnsureSystemTemplates seeds built-in diagram and document templates into the database.
 // Reads embedded files from templates/ directories. Uses slug for dedup.
 func EnsureSystemTemplates(db *gorm.DB) error {

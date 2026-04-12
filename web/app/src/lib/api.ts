@@ -577,6 +577,8 @@ export interface DocumentItem {
     icon?: string;
     content: unknown; // Plate JSON
     markdown?: string;
+    framework?: string;
+    attachments?: Record<string, unknown>;
     tags: string[];
     sort_order: number;
     word_count: number;
@@ -1618,7 +1620,7 @@ export const api = {
     documents: {
         get: (id: string) => fetchApi<DocumentItem>(`/documents/${id}`),
 
-        update: (id: string, data: { title?: string; content?: unknown; markdown?: string; icon?: string; is_archived?: boolean; tags?: string[] }) =>
+        update: (id: string, data: { title?: string; content?: unknown; markdown?: string; icon?: string; is_archived?: boolean; tags?: string[]; framework?: string; attachments?: Record<string, unknown> }) =>
             fetchApi<DocumentItem>(`/documents/${id}`, {
                 method: 'PATCH',
                 body: JSON.stringify(data),
