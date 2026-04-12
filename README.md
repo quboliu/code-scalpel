@@ -4,6 +4,13 @@ Code Scalpel 是一个面向多语言项目的语义分析平台。它支持上�
 
 当前版本已支持：**Go + Java + Rust**（通过多语言 Worker 运行时）。
 
+## 项目承接关系
+
+本仓库承接自原始项目 [`quboliu/code-scalpel`](https://github.com/quboliu/code-scalpel)。
+
+- 历史层面：原始仓库提交历史已合并接入当前仓库，旧历史可在 Git 提交图中追溯。
+- 代码基线：当前默认代码基线以本仓库 `code-scalpel` 的实现为准，并未回退到原始项目旧版本。
+
 ---
 
 ## 1) 架构概览
