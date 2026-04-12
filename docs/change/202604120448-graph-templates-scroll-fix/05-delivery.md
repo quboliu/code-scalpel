@@ -58,6 +58,7 @@
 3. 线上模板接口返回 `total = 137`，证明确有多页数据。
 4. 本地修复后 `/graph-templates` 首个图预览容器已变为 `overflow-hidden pointer-events-none select-none`。
 5. 程序性滚动到底后，模板卡片数从 `30` 增加到 `60`。
+6. 本地 Docker `frontend` 已重建并启动，`http://127.0.0.1:3000/graph-templates` 返回 `200 OK`。
 
 ### 遗留问题
 

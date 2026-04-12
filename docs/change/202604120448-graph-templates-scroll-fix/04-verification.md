@@ -60,11 +60,14 @@
 
 ## 部署步骤记录
 
-本次未执行正式部署，仅完成：
+本次执行了本地 Docker 前端重部署：
 
-1. 前端代码修改
-2. 本地生产构建
-3. 本地构建产物启动验证
+1. `docker compose -f deployments/docker-compose.yml build frontend`
+2. `docker compose -f deployments/docker-compose.yml up -d frontend`
+3. `docker compose -f deployments/docker-compose.yml ps frontend`
+4. `curl -I -s http://127.0.0.1:3000/graph-templates | head`
+
+结果：`codescalpel-frontend` 已基于新镜像重建并重新启动，`3000` 端口返回 `200 OK`。
 
 ## 实际验证结果记录
 
@@ -76,4 +79,6 @@
 | 线上滚动到底可拉取第二页 | ✅ | 程序性滚动后 `30 -> 60` |
 | 本地修复后预览容器不再可交互 | ✅ | DOM class 已切换为 `overflow-hidden + pointer-events-none` |
 | 本地修复后滚动仍可拉取第二页 | ✅ | 程序性滚动后 `30 -> 60` |
+| 本地 Docker 前端已重部署 | ✅ | `codescalpel-frontend` 已重建并启动 |
+| Docker 暴露页面可访问 | ✅ | `http://127.0.0.1:3000/graph-templates` 返回 `200 OK` |
 | 前端全量测试 | ⚠️ | 存在既有失败，与本次改动无关 |

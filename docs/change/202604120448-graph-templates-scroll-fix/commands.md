@@ -43,3 +43,13 @@
 | 32 | `git add docs/change/202604120448-graph-templates-scroll-fix/commands.md && git commit -m "docs(templates): update command log for scroll fix"` | 补充命令记录文档 | ✅ 预期执行 |
 | 33 | `git push origin main` | 推送本次任务提交到远端 | ✅ 预期执行 |
 | 34 | `git status --short --branch` | 确认推送后工作区干净 | ✅ 预期执行 |
+| 35 | `sed -n '340,390p' deployments/docker-compose.yml` | 确认前端 Docker 服务定义 | ✅ 完成 |
+| 36 | `docker compose -f deployments/docker-compose.yml ps` | 查看当前容器运行状态 | ✅ 完成 |
+| 37 | `docker compose -f deployments/docker-compose.yml build frontend` | 使用最新代码重建前端镜像 | ✅ 完成 |
+| 38 | `docker image inspect code-scalpel:latest --format '{{.Id}} {{.Created}}'` | 确认新镜像已生成 | ✅ 完成 |
+| 39 | `docker compose -f deployments/docker-compose.yml up -d frontend` | 以新镜像重建并启动前端容器 | ✅ 完成 |
+| 40 | `docker compose -f deployments/docker-compose.yml ps frontend` | 检查前端容器已正常启动 | ✅ 完成 |
+| 41 | `curl -I -s http://127.0.0.1:3000/graph-templates | head` | 验证 Docker 暴露页面可访问 | ✅ 返回 `200 OK` |
+| 42 | `docker logs --tail 40 codescalpel-frontend` | 检查前端容器启动日志 | ✅ Ready |
+| 43 | `git add docs/change/202604120448-graph-templates-scroll-fix/{04-verification.md,05-delivery.md,commands.md} && git commit -m "docs(templates): record docker redeploy verification"` | 记录本地 Docker 重部署验证 | ✅ 预期执行 |
+| 44 | `git push origin main` | 推送 Docker 重部署验证文档 | ✅ 预期执行 |
