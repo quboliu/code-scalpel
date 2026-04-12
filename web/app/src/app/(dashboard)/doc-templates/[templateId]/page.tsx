@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
-import dynamic from 'next/dynamic'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, CheckCircle2, FolderPlus, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type Project, type TemplateVersion } from '@/lib/api'
@@ -13,30 +12,20 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { parseMarkdownToJSON } from '@/components/doc-editor/utils/markdown-parser'
-import { serializeToMarkdown } from '@/components/doc-editor/utils/markdown-serializer'
-import { EditorErrorBoundary } from '@/components/doc-editor/EditorErrorBoundary'
 import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
 import { ParamPanel, serializeParams } from '@/components/graph-renderer/param-panel'
 
-// Dynamically import DocEditor to avoid SSR issues with Tiptap
-const DocEditor = dynamic(
-    () => import('@/components/doc-editor/DocEditor').then((mod) => mod.DocEditor),
-    { ssr: false, loading: () => <Skeleton className="h-[500px] rounded-xl" /> }
-)
-
 const DOC_ENGINE_META: Record<string, { label: string; color: string; icon: string }> = {
-    markdown: { label: 'Markdown', color: 'bg-slate-500', icon: '📝' },
     mermaid: ENGINE_META.mermaid,
 }
 
 export default function TemplateDetailPage() {
     const { t, locale } = useI18n()
     const params = useParams()
+    const router = useRouter()
     const templateId = params.templateId as string
     const queryClient = useQueryClient()
 
-    // Mermaid-specific state (kept for diagram templates)
     const [mermaidSource, setMermaidSource] = useState('')
     const [paramValues, setParamValues] = useState<Record<string, Record<string, any>>>({})
 
@@ -70,30 +59,21 @@ export default function TemplateDetailPage() {
         queryFn: () => api.templates.versions(templateId),
     })
 
-    const engineKey = templateQuery.data?.engine || 'markdown'
+    const engineKey = templateQuery.data?.engine || 'mermaid'
     const isMermaid = engineKey === 'mermaid'
-    const isMarkdown = engineKey === 'markdown'
-    const meta = DOC_ENGINE_META[engineKey] || DOC_ENGINE_META.markdown
+    const meta = DOC_ENGINE_META[engineKey] || DOC_ENGINE_META.mermaid
 
-    // Get the latest version content
+    // Markdown documents now live in /doc-collections. Redirect away.
+    useEffect(() => {
+        if (templateQuery.data && !isMermaid) {
+            toast.info(locale === 'zh' ? '文档类模板已迁移到文档集' : 'Document templates moved to collections')
+            router.replace('/doc-collections')
+        }
+    }, [templateQuery.data, isMermaid, router, locale])
+
     const latestVersion = versionsQuery.data?.versions?.[0] ?? null
     const versions = versionsQuery.data?.versions || []
 
-    // Build initial editor content from latest version
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const initialContent = useMemo((): any => {
-        if (!latestVersion) return undefined
-        // Prefer content_json if available, otherwise parse template_body
-        if (latestVersion.content_json) {
-            return latestVersion.content_json
-        }
-        if (latestVersion.template_body) {
-            return parseMarkdownToJSON(latestVersion.template_body)
-        }
-        return undefined
-    }, [latestVersion])
-
-    // Initialize mermaid source
     useEffect(() => {
         if (isMermaid && latestVersion?.template_body && !mermaidSource) {
             setMermaidSource(latestVersion.template_body)
@@ -112,35 +92,14 @@ export default function TemplateDetailPage() {
         }))
     }, [])
 
-    // Save handler for DocEditor auto-save
-    const handleEditorSave = useCallback(
-        async (json: any, markdown: string) => {
-            await api.templates.createVersion(templateId, {
-                title: `${locale === 'zh' ? '自动保存' : 'Auto-save'} ${new Date().toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')}`,
-                template_body: markdown,
-                content_json: json,
-                is_default: true,
-            })
-            queryClient.invalidateQueries({ queryKey: ['template-versions', templateId] })
-            queryClient.invalidateQueries({ queryKey: ['template', templateId] })
-        },
-        [templateId, locale, queryClient]
-    )
-
-    // Manual save (checkpoint)
     const saveMutation = useMutation({
         mutationFn: async () => {
-            if (isMermaid) {
-                return api.templates.createVersion(templateId, {
-                    title: saveName.trim() || `${locale === 'zh' ? '存档' : 'Checkpoint'} ${new Date().toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')}`,
-                    template_body: mermaidPreamble + mermaidSource,
-                    theme_config: { params: paramValues },
-                    is_default: true,
-                })
-            }
-            // For markdown/block editor: we need to get the current editor state
-            // This is handled by broadcasting an event that the DocEditor listens to
-            throw new Error('Use editor auto-save or trigger manual save from editor')
+            return api.templates.createVersion(templateId, {
+                title: saveName.trim() || `${locale === 'zh' ? '存档' : 'Checkpoint'} ${new Date().toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')}`,
+                template_body: mermaidPreamble + mermaidSource,
+                theme_config: { params: paramValues },
+                is_default: true,
+            })
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['template-versions', templateId] })
@@ -156,14 +115,10 @@ export default function TemplateDetailPage() {
     })
 
     const handleRestore = useCallback((version: TemplateVersion) => {
-        if (isMermaid) {
-            setMermaidSource(version.template_body)
-            setParamValues({})
-        }
-        // For block editor, force re-render with new content via key change
-        // This is handled by queryClient invalidation triggering a re-mount
+        setMermaidSource(version.template_body)
+        setParamValues({})
         toast.info(locale === 'zh' ? '已恢复到该版本' : 'Restored to this version')
-    }, [isMermaid, locale])
+    }, [locale])
 
     if (templateQuery.isLoading || versionsQuery.isLoading) {
         return (
@@ -179,6 +134,14 @@ export default function TemplateDetailPage() {
         return (
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm font-medium text-destructive">
                 {t('templateDetail.notFound')}
+            </div>
+        )
+    }
+
+    if (!isMermaid) {
+        return (
+            <div className="p-6 text-sm text-muted-foreground">
+                {locale === 'zh' ? '正在跳转到文档集…' : 'Redirecting to document collections…'}
             </div>
         )
     }
@@ -219,94 +182,75 @@ export default function TemplateDetailPage() {
                         </select>
                     </div>
 
-                    {isMermaid && (
-                        showSaveDialog ? (
-                            <div className="flex items-center gap-2">
-                                <input
-                                    type="text"
-                                    className="h-8 w-48 rounded-md border border-input bg-background px-2.5 text-[13px] outline-none focus:ring-1 focus:ring-ring/40"
-                                    placeholder={locale === 'zh' ? '存档名称（可选）' : 'Checkpoint name (optional)'}
-                                    value={saveName}
-                                    onChange={(e) => setSaveName(e.target.value)}
-                                    onKeyDown={(e) => e.key === 'Enter' && saveMutation.mutate()}
-                                    autoFocus
-                                />
-                                <Button size="sm" onClick={() => saveMutation.mutate()} isLoading={saveMutation.isPending}>
-                                    <Save className="mr-1 h-3.5 w-3.5" />
-                                    {locale === 'zh' ? '确认' : 'Save'}
-                                </Button>
-                                <Button size="sm" variant="ghost" onClick={() => setShowSaveDialog(false)}>
-                                    {t('common.cancel')}
-                                </Button>
-                            </div>
-                        ) : (
-                            <Button size="sm" variant="outline" onClick={() => setShowSaveDialog(true)}>
-                                <Save className="mr-1.5 h-3.5 w-3.5" />
-                                {locale === 'zh' ? '保存存档' : 'Save Checkpoint'}
+                    {showSaveDialog ? (
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="text"
+                                className="h-8 w-48 rounded-md border border-input bg-background px-2.5 text-[13px] outline-none focus:ring-1 focus:ring-ring/40"
+                                placeholder={locale === 'zh' ? '存档名称（可选）' : 'Checkpoint name (optional)'}
+                                value={saveName}
+                                onChange={(e) => setSaveName(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && saveMutation.mutate()}
+                                autoFocus
+                            />
+                            <Button size="sm" onClick={() => saveMutation.mutate()} isLoading={saveMutation.isPending}>
+                                <Save className="mr-1 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '确认' : 'Save'}
                             </Button>
-                        )
+                            <Button size="sm" variant="ghost" onClick={() => setShowSaveDialog(false)}>
+                                {t('common.cancel')}
+                            </Button>
+                        </div>
+                    ) : (
+                        <Button size="sm" variant="outline" onClick={() => setShowSaveDialog(true)}>
+                            <Save className="mr-1.5 h-3.5 w-3.5" />
+                            {locale === 'zh' ? '保存存档' : 'Save Checkpoint'}
+                        </Button>
                     )}
                 </div>
             </div>
             {saveError && <p className="text-sm text-destructive">{saveError}</p>}
 
-            {/* Main Content */}
-            {isMermaid ? (
-                /* Mermaid diagram editor (unchanged) */
-                <div className="grid gap-4 lg:grid-cols-2" style={{ minHeight: 420 }}>
-                    <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
-                        <div className="flex items-center justify-between border-b border-border/40 bg-muted/30 px-4 py-2">
-                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Source</span>
-                            <span className="text-[11px] text-muted-foreground">{meta.label}</span>
-                        </div>
-                        <textarea
-                            className="flex-1 resize-none bg-[#1e1e2e] p-4 font-mono text-[13px] leading-6 text-[#cdd6f4] outline-none placeholder:text-[#6c7086]"
-                            value={mermaidSource}
-                            onChange={(e) => setMermaidSource(e.target.value)}
-                            placeholder={`${locale === 'zh' ? '输入' : 'Enter'} ${meta.label} ${locale === 'zh' ? '源码...' : 'source code...'}`}
-                            spellCheck={false}
-                        />
+            {/* Mermaid diagram editor */}
+            <div className="grid gap-4 lg:grid-cols-2" style={{ minHeight: 420 }}>
+                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
+                    <div className="flex items-center justify-between border-b border-border/40 bg-muted/30 px-4 py-2">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Source</span>
+                        <span className="text-[11px] text-muted-foreground">{meta.label}</span>
                     </div>
-                    <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
-                        <div className="flex items-center border-b border-border/40 bg-muted/30 px-4 py-2">
-                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Preview</span>
-                        </div>
-                        <GraphRenderer
-                            engine="mermaid"
-                            source={mermaidPreamble + mermaidSource}
-                            className="flex-1 border-0 rounded-none min-h-[380px]"
-                        />
-                    </div>
-                </div>
-            ) : (
-                /* Block Editor (new Tiptap-based editor) */
-                <EditorErrorBoundary>
-                    <DocEditor
-                        key={latestVersion?.id || 'new'}
-                        templateId={templateId}
-                        initialContent={initialContent}
-                        versionNo={latestVersion?.version_no}
-                        onSave={handleEditorSave}
-                        className="min-h-[500px]"
+                    <textarea
+                        className="flex-1 resize-none bg-[#1e1e2e] p-4 font-mono text-[13px] leading-6 text-[#cdd6f4] outline-none placeholder:text-[#6c7086]"
+                        value={mermaidSource}
+                        onChange={(e) => setMermaidSource(e.target.value)}
+                        placeholder={`${locale === 'zh' ? '输入' : 'Enter'} ${meta.label} ${locale === 'zh' ? '源码...' : 'source code...'}`}
+                        spellCheck={false}
                     />
-                </EditorErrorBoundary>
-            )}
-
-            {/* Parameter Panel (mermaid) */}
-            {isMermaid && (
-                <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
-                    <div className="border-b border-border/40 bg-muted/30 px-4 py-2.5">
-                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                            {meta.icon} {meta.label} {locale === 'zh' ? '属性参数' : 'Parameters'}
-                        </span>
-                    </div>
-                    <div className="p-3">
-                        <ParamPanel engine="mermaid" values={paramValues} onChange={handleParamChange} />
-                    </div>
                 </div>
-            )}
+                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
+                    <div className="flex items-center border-b border-border/40 bg-muted/30 px-4 py-2">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Preview</span>
+                    </div>
+                    <GraphRenderer
+                        engine="mermaid"
+                        source={mermaidPreamble + mermaidSource}
+                        className="flex-1 border-0 rounded-none min-h-[380px]"
+                    />
+                </div>
+            </div>
 
-            {/* Checkpoints / Version History */}
+            {/* Parameter Panel */}
+            <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+                <div className="border-b border-border/40 bg-muted/30 px-4 py-2.5">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        {meta.icon} {meta.label} {locale === 'zh' ? '属性参数' : 'Parameters'}
+                    </span>
+                </div>
+                <div className="p-3">
+                    <ParamPanel engine="mermaid" values={paramValues} onChange={handleParamChange} />
+                </div>
+            </div>
+
+            {/* Version History */}
             <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
                 <div className="border-b border-border/40 bg-muted/30 px-4 py-2.5">
                     <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">

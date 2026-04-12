@@ -80,6 +80,8 @@ func main() {
 		&models.AdvisorMessage{},
 		&models.DocumentLink{},
 		&models.TemplateExtraction{},
+		&models.DocumentCollection{},
+		&models.Document{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
+    BookOpen,
     Bot,
     ChevronDown,
     ClipboardList,
@@ -40,6 +41,7 @@ export function TopNavbar() {
 
     const navItems = [
         { href: '/codesets', label: t('layout.codesets'), icon: FolderGit2 },
+        { href: '/doc-collections', label: t('layout.docCollections'), icon: BookOpen },
         { href: '/doc-templates', label: t('layout.docTemplates'), icon: FileText },
         { href: '/graph-templates', label: t('layout.graphTemplates'), icon: Network },
         { href: '/analysis-templates', label: t('layout.analysisTemplates'), icon: ClipboardList },

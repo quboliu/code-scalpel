@@ -1,0 +1,137 @@
+// Package doccollection provides handlers and services for user-owned
+// document collections and their documents.
+package doccollection
+
+import (
+	"encoding/json"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+// ErrorResponse represents an error response.
+type ErrorResponse struct {
+	Error   string `json:"error"`
+	Details string `json:"details,omitempty"`
+}
+
+// CreateCollectionRequest represents a request to create a document collection.
+type CreateCollectionRequest struct {
+	Name        string `json:"name" binding:"required,min=1,max=255"`
+	Slug        string `json:"slug" binding:"omitempty,max=255"`
+	Icon        string `json:"icon" binding:"omitempty,max=32"`
+	Description string `json:"description" binding:"omitempty,max=4000"`
+}
+
+// UpdateCollectionRequest represents a request to update a collection.
+type UpdateCollectionRequest struct {
+	Name        *string `json:"name" binding:"omitempty,min=1,max=255"`
+	Icon        *string `json:"icon" binding:"omitempty,max=32"`
+	Description *string `json:"description" binding:"omitempty,max=4000"`
+}
+
+// CollectionResponse represents a collection in API responses.
+type CollectionResponse struct {
+	ID          string `json:"id"`
+	OwnerID     string `json:"owner_id"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	Icon        string `json:"icon,omitempty"`
+	Description string `json:"description,omitempty"`
+	Visibility  string `json:"visibility"`
+	SortOrder   int    `json:"sort_order"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+// ListCollectionsResponse represents a collection list response.
+type ListCollectionsResponse struct {
+	Collections []CollectionResponse `json:"collections"`
+	Total       int64                `json:"total"`
+}
+
+// CreateDocumentRequest represents a request to create a document.
+type CreateDocumentRequest struct {
+	Title    string          `json:"title" binding:"required,min=1,max=512"`
+	Icon     string          `json:"icon" binding:"omitempty,max=32"`
+	Content  json.RawMessage `json:"content"`
+	Markdown string          `json:"markdown"`
+	ParentID *string         `json:"parent_id" binding:"omitempty,uuid"`
+}
+
+// UpdateDocumentRequest represents a partial update of a document.
+type UpdateDocumentRequest struct {
+	Title      *string          `json:"title" binding:"omitempty,min=1,max=512"`
+	Icon       *string          `json:"icon" binding:"omitempty,max=32"`
+	Content    *json.RawMessage `json:"content"`
+	Markdown   *string          `json:"markdown"`
+	IsArchived *bool            `json:"is_archived"`
+}
+
+// DocumentResponse represents a document in API responses.
+type DocumentResponse struct {
+	ID           string          `json:"id"`
+	CollectionID string          `json:"collection_id"`
+	ParentID     *string         `json:"parent_id,omitempty"`
+	Title        string          `json:"title"`
+	Icon         string          `json:"icon,omitempty"`
+	Content      json.RawMessage `json:"content"`
+	Markdown     string          `json:"markdown,omitempty"`
+	SortOrder    int             `json:"sort_order"`
+	WordCount    int             `json:"word_count"`
+	IsArchived   bool            `json:"is_archived"`
+	CreatedBy    string          `json:"created_by"`
+	CreatedAt    string          `json:"created_at"`
+	UpdatedAt    string          `json:"updated_at"`
+}
+
+// ListDocumentsResponse represents a document list response.
+type ListDocumentsResponse struct {
+	Documents []DocumentResponse `json:"documents"`
+	Total     int64              `json:"total"`
+}
+
+// ToCollectionResponse converts a collection model to an API response.
+func ToCollectionResponse(c *models.DocumentCollection) CollectionResponse {
+	return CollectionResponse{
+		ID:          c.ID.String(),
+		OwnerID:     c.OwnerID.String(),
+		Name:        c.Name,
+		Slug:        c.Slug,
+		Icon:        c.Icon,
+		Description: c.Description,
+		Visibility:  c.Visibility,
+		SortOrder:   c.SortOrder,
+		CreatedAt:   c.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:   c.UpdatedAt.Format("2006-01-02T15:04:05Z"),
+	}
+}
+
+// ToDocumentResponse converts a document model to an API response.
+func ToDocumentResponse(d *models.Document) DocumentResponse {
+	var parentID *string
+	if d.ParentID != nil {
+		id := d.ParentID.String()
+		parentID = &id
+	}
+
+	content := json.RawMessage(d.Content)
+	if len(content) == 0 {
+		content = json.RawMessage("{}")
+	}
+
+	return DocumentResponse{
+		ID:           d.ID.String(),
+		CollectionID: d.CollectionID.String(),
+		ParentID:     parentID,
+		Title:        d.Title,
+		Icon:         d.Icon,
+		Content:      content,
+		Markdown:     d.Markdown,
+		SortOrder:    d.SortOrder,
+		WordCount:    d.WordCount,
+		IsArchived:   d.IsArchived,
+		CreatedBy:    d.CreatedBy.String(),
+		CreatedAt:    d.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:    d.UpdatedAt.Format("2006-01-02T15:04:05Z"),
+	}
+}

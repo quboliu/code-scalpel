@@ -556,6 +556,35 @@ export interface TemplateVersionSummary {
     created_at: string;
 }
 
+export interface DocumentCollection {
+    id: string;
+    owner_id: string;
+    name: string;
+    slug: string;
+    icon?: string;
+    description?: string;
+    visibility: 'private' | 'public';
+    sort_order: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DocumentItem {
+    id: string;
+    collection_id: string;
+    parent_id?: string | null;
+    title: string;
+    icon?: string;
+    content: unknown; // Plate JSON
+    markdown?: string;
+    sort_order: number;
+    word_count: number;
+    is_archived: boolean;
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+}
+
 export interface Template {
     id: string;
     kind: 'document' | 'diagram';
@@ -1538,6 +1567,52 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
+    },
+
+    docCollections: {
+        list: () =>
+            fetchApi<{ collections: DocumentCollection[]; total: number }>(`/document-collections`),
+
+        get: (id: string) => fetchApi<DocumentCollection>(`/document-collections/${id}`),
+
+        create: (data: { name: string; slug?: string; icon?: string; description?: string }) =>
+            fetchApi<DocumentCollection>(`/document-collections`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        update: (id: string, data: { name?: string; icon?: string; description?: string }) =>
+            fetchApi<DocumentCollection>(`/document-collections/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify(data),
+            }),
+
+        delete: (id: string) =>
+            fetchApi<void>(`/document-collections/${id}`, { method: 'DELETE' }),
+
+        listDocuments: (collectionId: string) =>
+            fetchApi<{ documents: DocumentItem[]; total: number }>(
+                `/document-collections/${collectionId}/documents`
+            ),
+
+        createDocument: (collectionId: string, data: { title: string; content?: unknown; parent_id?: string }) =>
+            fetchApi<DocumentItem>(`/document-collections/${collectionId}/documents`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+    },
+
+    documents: {
+        get: (id: string) => fetchApi<DocumentItem>(`/documents/${id}`),
+
+        update: (id: string, data: { title?: string; content?: unknown; markdown?: string; icon?: string; is_archived?: boolean }) =>
+            fetchApi<DocumentItem>(`/documents/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify(data),
+            }),
+
+        delete: (id: string) =>
+            fetchApi<void>(`/documents/${id}`, { method: 'DELETE' }),
     },
 
     doclinks: {
