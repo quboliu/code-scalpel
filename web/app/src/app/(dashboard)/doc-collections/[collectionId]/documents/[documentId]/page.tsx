@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useParams } from 'next/navigation'
@@ -15,10 +15,10 @@ import { useI18n } from '@/lib/i18n'
 import { TagInput } from '@/components/doc-collection/TagInput'
 import { AttachmentsDrawer } from '@/components/doc-collection/AttachmentsDrawer'
 
-// Dynamically import the Plate editor to avoid SSR issues
-const PlateDocEditor = dynamic(
-    () => import('@/components/doc-collection/PlateEditor').then((m) => m.PlateDocEditor),
-    { ssr: false, loading: () => <Skeleton className="h-[500px] rounded-lg" /> }
+// Monaco-based markdown source editor; SSR-incompatible.
+const MarkdownSourceEditor = dynamic(
+    () => import('@/components/doc-collection/MarkdownSourceEditor').then((m) => m.MarkdownSourceEditor),
+    { ssr: false, loading: () => <Skeleton className="h-[70vh] rounded-lg" /> }
 )
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
@@ -32,7 +32,7 @@ export default function DocumentEditPage() {
     const queryClient = useQueryClient()
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
     const [titleDraft, setTitleDraft] = useState<string | null>(null)
-    const [viewMode, setViewMode] = useState<ViewMode>('edit')
+    const [viewMode, setViewMode] = useState<ViewMode>('split')
     const [liveMarkdown, setLiveMarkdown] = useState<string | null>(null)
 
     const documentQuery = useQuery({
@@ -46,7 +46,7 @@ export default function DocumentEditPage() {
     })
 
     const saveMutation = useMutation({
-        mutationFn: (data: { title?: string; content?: unknown; markdown?: string; tags?: string[] }) =>
+        mutationFn: (data: { title?: string; markdown?: string; tags?: string[] }) =>
             api.documents.update(documentId, data),
         onSuccess: () => {
             setSaveStatus('saved')
@@ -62,13 +62,17 @@ export default function DocumentEditPage() {
     })
 
     const handleEditorSave = useCallback(
-        async (value: unknown, markdown: string) => {
+        async (markdown: string) => {
             setSaveStatus('saving')
-            setLiveMarkdown(markdown)
-            await saveMutation.mutateAsync({ content: value, markdown })
+            await saveMutation.mutateAsync({ markdown })
         },
         [saveMutation]
     )
+
+    const handleEditorChange = useCallback((markdown: string) => {
+        // Live-sync the preview pane without waiting for the autosave to land.
+        setLiveMarkdown(markdown)
+    }, [])
 
     const previewMarkdown = liveMarkdown ?? documentQuery.data?.markdown ?? ''
 
@@ -80,24 +84,12 @@ export default function DocumentEditPage() {
         setTitleDraft(null)
     }, [titleDraft, documentQuery.data?.title, saveMutation])
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const initialValue = useMemo((): any => {
-        const content = documentQuery.data?.content
-        if (!content) return undefined
-        if (Array.isArray(content)) return content
-        if (typeof content === 'object' && content !== null && 'children' in (content as object)) {
-            // Fallback for single-node shape — rare
-            return [content]
-        }
-        return undefined
-    }, [documentQuery.data?.content])
-
     if (documentQuery.isLoading) {
         return (
             <div className="space-y-4 p-6">
                 <Skeleton className="h-5 w-32" />
                 <Skeleton className="h-9 w-80" />
-                <Skeleton className="h-[500px] rounded-lg" />
+                <Skeleton className="h-[70vh] rounded-lg" />
             </div>
         )
     }
@@ -114,7 +106,7 @@ export default function DocumentEditPage() {
     const collection = collectionQuery.data
 
     return (
-        <div className="mx-auto max-w-4xl space-y-4 p-6">
+        <div className="mx-auto max-w-6xl space-y-4 p-6">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Link href="/doc-collections" className="hover:text-foreground">
@@ -131,10 +123,10 @@ export default function DocumentEditPage() {
                         <button
                             onClick={() => setViewMode('edit')}
                             className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'edit' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
-                            title={locale === 'zh' ? '编辑' : 'Edit'}
+                            title={locale === 'zh' ? '源码' : 'Source'}
                         >
                             <Pencil className="h-3 w-3" />
-                            {locale === 'zh' ? '编辑' : 'Edit'}
+                            {locale === 'zh' ? '源码' : 'Source'}
                         </button>
                         <button
                             onClick={() => setViewMode('split')}
@@ -153,23 +145,23 @@ export default function DocumentEditPage() {
                             {locale === 'zh' ? '预览' : 'Preview'}
                         </button>
                     </div>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    {saveStatus === 'saving' && (
-                        <>
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                            {locale === 'zh' ? '保存中...' : 'Saving...'}
-                        </>
-                    )}
-                    {saveStatus === 'saved' && (
-                        <>
-                            <Check className="h-3 w-3 text-green-500" />
-                            {locale === 'zh' ? '已保存' : 'Saved'}
-                        </>
-                    )}
-                    {saveStatus === 'error' && (
-                        <span className="text-destructive">{locale === 'zh' ? '保存失败' : 'Save failed'}</span>
-                    )}
-                </div>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        {saveStatus === 'saving' && (
+                            <>
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                {locale === 'zh' ? '保存中...' : 'Saving...'}
+                            </>
+                        )}
+                        {saveStatus === 'saved' && (
+                            <>
+                                <Check className="h-3 w-3 text-green-500" />
+                                {locale === 'zh' ? '已保存' : 'Saved'}
+                            </>
+                        )}
+                        {saveStatus === 'error' && (
+                            <span className="text-destructive">{locale === 'zh' ? '保存失败' : 'Save failed'}</span>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -197,21 +189,20 @@ export default function DocumentEditPage() {
             />
 
             {viewMode === 'edit' && (
-                <PlateDocEditor
-                    key={doc.id}
+                <MarkdownSourceEditor
                     documentId={doc.id}
-                    initialValue={initialValue}
-                    markdown={doc.markdown}
+                    initialValue={doc.markdown || ''}
+                    onChange={handleEditorChange}
                     onSave={handleEditorSave}
                 />
             )}
 
             {viewMode === 'preview' && (
-                <div className="min-h-[500px] rounded-lg border border-border bg-background px-6 py-4">
+                <div className="min-h-[70vh] rounded-lg border border-border bg-background px-8 py-6">
                     {previewMarkdown ? (
-                        <div className="prose prose-neutral max-w-none dark:prose-invert">
+                        <article className="prose prose-neutral max-w-none dark:prose-invert">
                             <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewMarkdown}</ReactMarkdown>
-                        </div>
+                        </article>
                     ) : (
                         <p className="py-12 text-center text-sm text-muted-foreground/60">
                             {locale === 'zh' ? '暂无内容可预览' : 'Nothing to preview'}
@@ -221,19 +212,18 @@ export default function DocumentEditPage() {
             )}
 
             {viewMode === 'split' && (
-                <div className="grid min-h-[500px] gap-3 lg:grid-cols-2">
-                    <PlateDocEditor
-                        key={doc.id}
+                <div className="grid gap-3 lg:grid-cols-2">
+                    <MarkdownSourceEditor
                         documentId={doc.id}
-                        initialValue={initialValue}
-                        markdown={doc.markdown}
+                        initialValue={doc.markdown || ''}
+                        onChange={handleEditorChange}
                         onSave={handleEditorSave}
                     />
-                    <div className="overflow-y-auto rounded-lg border border-border bg-background px-6 py-4">
+                    <div className="max-h-[70vh] overflow-y-auto rounded-lg border border-border bg-background px-8 py-6">
                         {previewMarkdown ? (
-                            <div className="prose prose-neutral max-w-none dark:prose-invert">
+                            <article className="prose prose-neutral max-w-none dark:prose-invert">
                                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewMarkdown}</ReactMarkdown>
-                            </div>
+                            </article>
                         ) : (
                             <p className="py-12 text-center text-sm text-muted-foreground/60">
                                 {locale === 'zh' ? '暂无内容可预览' : 'Nothing to preview'}
