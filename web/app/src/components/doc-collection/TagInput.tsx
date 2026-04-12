@@ -45,14 +45,14 @@ export function TagInput({ value, onChange, placeholder = '新增标签，回车
             {value.map((tag) => (
                 <span
                     key={tag}
-                    className={`inline-flex items-center gap-1 rounded-full bg-primary/10 font-medium text-primary ${chipClass}`}
+                    className={`inline-flex items-center gap-1 rounded-full bg-muted font-medium text-foreground ${chipClass}`}
                 >
                     #{tag}
                     {!readOnly && (
                         <button
                             type="button"
                             onClick={() => removeTag(tag)}
-                            className="rounded-full text-primary/60 hover:text-primary"
+                            className="rounded-full text-muted-foreground/60 hover:text-foreground"
                             aria-label={`remove ${tag}`}
                         >
                             <X className="h-3 w-3" />

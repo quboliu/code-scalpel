@@ -112,8 +112,8 @@ export default function DocCollectionsPage() {
                             key={c.id}
                             className={`group relative rounded-xl border bg-card p-4 transition-colors ${
                                 c.slug === 'default'
-                                    ? 'border-primary/40 ring-1 ring-primary/20'
-                                    : 'border-border/70 hover:border-primary/40'
+                                    ? 'border-foreground/30 ring-1 ring-foreground/10'
+                                    : 'border-border/70 hover:border-foreground/30'
                             }`}
                         >
                             <Link href={`/doc-collections/${c.id}`} className="block">
@@ -122,7 +122,7 @@ export default function DocCollectionsPage() {
                                     <h3 className="truncate text-base font-semibold text-foreground">{c.name}</h3>
                                 </div>
                                 {c.slug === 'default' && (
-                                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                                         {locale === 'zh' ? '内置' : 'Built-in'}
                                     </p>
                                 )}

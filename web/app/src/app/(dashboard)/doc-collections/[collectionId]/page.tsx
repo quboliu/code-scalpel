@@ -102,7 +102,7 @@ export default function CollectionDetailPage() {
                                 {formatDate(doc.updated_at, locale)} · {doc.word_count} {locale === 'zh' ? '字' : 'words'}
                             </span>
                             {doc.tags?.slice(0, 4).map((t) => (
-                                <span key={t} className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                                <span key={t} className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground/70">
                                     #{t}
                                 </span>
                             ))}
@@ -157,7 +157,7 @@ export default function CollectionDetailPage() {
                         onClick={() => setActiveTag(null)}
                         className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                             activeTag === null
-                                ? 'bg-primary text-primary-foreground'
+                                ? 'bg-foreground text-background'
                                 : 'bg-background text-muted-foreground hover:text-foreground'
                         }`}
                     >
@@ -169,7 +169,7 @@ export default function CollectionDetailPage() {
                             onClick={() => setActiveTag(t.name === activeTag ? null : t.name)}
                             className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                                 activeTag === t.name
-                                    ? 'bg-primary text-primary-foreground'
+                                    ? 'bg-foreground text-background'
                                     : 'bg-background text-foreground/80 hover:text-foreground'
                             }`}
                         >
@@ -191,12 +191,12 @@ export default function CollectionDetailPage() {
                 <div className="flex items-center gap-3">
                     <p className="text-sm text-muted-foreground">
                         {locale === 'zh' ? `${documents.length} 份文档` : `${documents.length} document${documents.length !== 1 ? 's' : ''}`}
-                        {activeTag && <span className="ml-1 text-primary">· #{activeTag}</span>}
+                        {activeTag && <span className="ml-1 text-foreground">· #{activeTag}</span>}
                     </p>
                     <div className="flex overflow-hidden rounded-md border border-border">
                         <button
                             onClick={() => setViewMode('flat')}
-                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'flat' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'flat' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
                             title={locale === 'zh' ? '平铺视图（默认）' : 'Flat view (default)'}
                         >
                             <LayoutList className="h-3 w-3" />
@@ -204,7 +204,7 @@ export default function CollectionDetailPage() {
                         </button>
                         <button
                             onClick={() => setViewMode('tree')}
-                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'tree' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'tree' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
                             title={locale === 'zh' ? '层级视图（按父子关系）' : 'Tree view (hierarchical)'}
                         >
                             <FolderTree className="h-3 w-3" />

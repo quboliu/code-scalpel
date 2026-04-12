@@ -130,7 +130,7 @@ export default function DocumentEditPage() {
                     <div className="flex overflow-hidden rounded-md border border-border">
                         <button
                             onClick={() => setViewMode('edit')}
-                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'edit' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'edit' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
                             title={locale === 'zh' ? '编辑' : 'Edit'}
                         >
                             <Pencil className="h-3 w-3" />
@@ -138,7 +138,7 @@ export default function DocumentEditPage() {
                         </button>
                         <button
                             onClick={() => setViewMode('split')}
-                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'split' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'split' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
                             title={locale === 'zh' ? '分屏' : 'Split'}
                         >
                             <SplitSquareHorizontal className="h-3 w-3" />
@@ -146,7 +146,7 @@ export default function DocumentEditPage() {
                         </button>
                         <button
                             onClick={() => setViewMode('preview')}
-                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'preview' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'preview' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
                             title={locale === 'zh' ? '预览' : 'Preview'}
                         >
                             <Eye className="h-3 w-3" />

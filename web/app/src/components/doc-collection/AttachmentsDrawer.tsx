@@ -48,7 +48,7 @@ export function AttachmentsDrawer({ framework, attachments, locale = 'zh' }: Att
             {!open && (
                 <button
                     onClick={() => setOpen(true)}
-                    className="fixed right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 rounded-l-md border border-r-0 border-primary/30 bg-primary/10 px-2 py-3 text-xs font-medium text-primary hover:bg-primary/20"
+                    className="fixed right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 rounded-l-md border border-r-0 border-border bg-muted px-2 py-3 text-xs font-medium text-foreground hover:bg-muted/70"
                     title={locale === 'zh' ? '展开附属资料' : 'Open attachments'}
                 >
                     <ChevronLeft className="h-3.5 w-3.5" />
@@ -61,7 +61,7 @@ export function AttachmentsDrawer({ framework, attachments, locale = 'zh' }: Att
                 <div className="fixed right-0 top-0 z-30 flex h-full w-[420px] flex-col border-l border-border bg-card shadow-xl">
                     <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
                         <div className="flex items-center gap-2">
-                            <Layers className="h-4 w-4 text-primary" />
+                            <Layers className="h-4 w-4 text-foreground" />
                             <h2 className="text-sm font-semibold text-foreground">
                                 {locale === 'zh' ? '📎 附属资料' : '📎 Attachments'}
                             </h2>
@@ -147,7 +147,7 @@ function SectionTab({
             disabled={disabled}
             className={`flex flex-1 items-center justify-center gap-1 px-2 py-2 transition-colors ${
                 active
-                    ? 'border-b-2 border-primary bg-background text-primary font-semibold'
+                    ? 'border-b-2 border-foreground bg-background text-foreground font-semibold'
                     : disabled
                         ? 'text-muted-foreground/30 cursor-not-allowed'
                         : 'text-muted-foreground hover:text-foreground'
