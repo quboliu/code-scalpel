@@ -21,3 +21,6 @@ deployments/.next/
 deployments/d2-renderer
 web/app/tsconfig.tsbuildinfo
 **/.DS_Store
+
+# Node dependencies
+**/node_modules/
