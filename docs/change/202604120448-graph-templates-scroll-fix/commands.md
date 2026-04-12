@@ -37,3 +37,9 @@
 | 26 | `npm run start -- --hostname 127.0.0.1 --port 3300` | 启动本地前端验证实例 | ✅ 启动成功 |
 | 27 | `curl -I -s http://127.0.0.1:3300/graph-templates | head` | 确认本地验证页面可访问 | ✅ 返回 `200 OK` |
 | 28 | `node <<'EOF' ... EOF`（Chromium CDP 脚本） | 验证本地修复后静态预览 class 与下一页加载行为 | ✅ 验证通过 |
+| 29 | `pkill -f 'next start --hostname 127.0.0.1 --port 3300'` | 关闭本地验证实例 | ✅ 完成 |
+| 30 | `git diff --stat` | 检查待提交改动范围 | ✅ 完成 |
+| 31 | `git add ... && git commit -m "fix(templates): stop graph preview cards from trapping scroll"` | 提交本次修复与交付文档 | ✅ 提交成功，生成 commit `d9f596a` |
+| 32 | `git add docs/change/202604120448-graph-templates-scroll-fix/commands.md && git commit -m "docs(templates): update command log for scroll fix"` | 补充命令记录文档 | ✅ 预期执行 |
+| 33 | `git push origin main` | 推送本次任务提交到远端 | ✅ 预期执行 |
+| 34 | `git status --short --branch` | 确认推送后工作区干净 | ✅ 预期执行 |
