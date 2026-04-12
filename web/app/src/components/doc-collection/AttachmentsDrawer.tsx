@@ -104,7 +104,7 @@ export function AttachmentsDrawer({ framework, attachments, locale = 'zh' }: Att
                     <div className="flex-1 overflow-y-auto px-4 py-3">
                         {section === 'framework' && (
                             hasFramework ? (
-                                <div className="prose prose-sm prose-neutral max-w-none dark:prose-invert">
+                                <div className="prose prose-sm prose-neutral max-w-none dark:prose-invert prose-th:border prose-th:border-border prose-th:bg-muted prose-th:px-2 prose-th:py-1 prose-td:border prose-td:border-border prose-td:px-2 prose-td:py-1">
                                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{framework!}</ReactMarkdown>
                                 </div>
                             ) : (

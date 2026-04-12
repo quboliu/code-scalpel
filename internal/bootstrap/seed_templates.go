@@ -103,10 +103,15 @@ func ReadDocFrameworkFile(baseName string) ([]byte, error) {
 func EnsureSystemTemplates(db *gorm.DB) error {
 	var created int
 
-	created += seedFromFS(db, mermaidFS, "templates/mermaid", "mermaid", ".mmd")
-	created += seedFromFS(db, graphvizFS, "templates/graphviz", "graphviz", ".dot")
-	created += seedFromFS(db, d2FS, "templates/d2", "d2", ".d2")
-	created += seedFromFS(db, plantumlFS, "templates/plantuml", "plantuml", ".puml")
+	// Diagram templates (kind='diagram') are no longer seeded; they have been
+	// migrated to the per-user default document collection as fenced markdown
+	// code blocks. See bootstrap.MigrateDiagramTemplatesToCollections.
+	// The embed FS variables above and seedFromFS helper are retained as dead
+	// code for historical reference and potential future re-seeding.
+	_ = mermaidFS
+	_ = graphvizFS
+	_ = d2FS
+	_ = plantumlFS
 	// Document templates (kind='document') are no longer seeded as templates;
 	// they have been migrated to the per-user default document collection.
 	// See bootstrap.MigrateDocTemplatesToCollections.

@@ -24,10 +24,12 @@ const MarkdownSourceEditor = dynamic(
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 type ViewMode = 'edit' | 'preview' | 'split'
 
+const PROSE_CLASS =
+    'prose prose-neutral max-w-none dark:prose-invert prose-headings:scroll-mt-20 prose-table:my-4 prose-th:border prose-th:border-border prose-th:bg-muted prose-th:px-3 prose-th:py-2 prose-th:text-left prose-td:border prose-td:border-border prose-td:px-3 prose-td:py-2 prose-pre:bg-muted prose-pre:text-foreground prose-code:before:content-none prose-code:after:content-none prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:font-normal prose-img:rounded-lg prose-blockquote:border-l-4 prose-blockquote:border-foreground/20'
+
 export default function DocumentEditPage() {
     const { locale } = useI18n()
     const params = useParams()
-    const collectionId = params.collectionId as string
     const documentId = params.documentId as string
     const queryClient = useQueryClient()
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
@@ -40,18 +42,13 @@ export default function DocumentEditPage() {
         queryFn: () => api.documents.get(documentId),
     })
 
-    const collectionQuery = useQuery({
-        queryKey: ['doc-collection', collectionId],
-        queryFn: () => api.docCollections.get(collectionId),
-    })
-
     const saveMutation = useMutation({
         mutationFn: (data: { title?: string; markdown?: string; tags?: string[] }) =>
             api.documents.update(documentId, data),
         onSuccess: () => {
             setSaveStatus('saved')
-            queryClient.invalidateQueries({ queryKey: ['doc-collection-documents', collectionId] })
-            queryClient.invalidateQueries({ queryKey: ['doc-collection-tags', collectionId] })
+            queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
+            queryClient.invalidateQueries({ queryKey: ['doc-flat-tags'] })
             queryClient.invalidateQueries({ queryKey: ['document', documentId] })
             setTimeout(() => setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev)), 2000)
         },
@@ -70,7 +67,6 @@ export default function DocumentEditPage() {
     )
 
     const handleEditorChange = useCallback((markdown: string) => {
-        // Live-sync the preview pane without waiting for the autosave to land.
         setLiveMarkdown(markdown)
     }, [])
 
@@ -103,21 +99,17 @@ export default function DocumentEditPage() {
     }
 
     const doc = documentQuery.data
-    const collection = collectionQuery.data
 
     return (
         <div className="mx-auto max-w-6xl space-y-4 p-6">
             <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Link href="/doc-collections" className="hover:text-foreground">
-                        {locale === 'zh' ? '文档集' : 'Collections'}
-                    </Link>
-                    <span>/</span>
-                    <Link href={`/doc-collections/${collectionId}`} className="flex items-center gap-1 hover:text-foreground">
-                        <ArrowLeft className="h-3 w-3" />
-                        {collection?.name || '...'}
-                    </Link>
-                </div>
+                <Link
+                    href="/doc-collections"
+                    className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    {locale === 'zh' ? '文档集' : 'Documents'}
+                </Link>
                 <div className="flex items-center gap-3">
                     <div className="flex overflow-hidden rounded-md border border-border">
                         <button
@@ -200,7 +192,7 @@ export default function DocumentEditPage() {
             {viewMode === 'preview' && (
                 <div className="min-h-[70vh] rounded-lg border border-border bg-background px-8 py-6">
                     {previewMarkdown ? (
-                        <article className="prose prose-neutral max-w-none dark:prose-invert">
+                        <article className={PROSE_CLASS}>
                             <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewMarkdown}</ReactMarkdown>
                         </article>
                     ) : (
@@ -221,7 +213,7 @@ export default function DocumentEditPage() {
                     />
                     <div className="max-h-[70vh] overflow-y-auto rounded-lg border border-border bg-background px-8 py-6">
                         {previewMarkdown ? (
-                            <article className="prose prose-neutral max-w-none dark:prose-invert">
+                            <article className={PROSE_CLASS}>
                                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewMarkdown}</ReactMarkdown>
                             </article>
                         ) : (
