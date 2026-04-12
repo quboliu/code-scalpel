@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Plate, PlateContent, createPlateEditor, usePlateEditor } from '@udecode/plate-core/react'
 import { BasicElementsPlugin } from '@udecode/plate-basic-elements/react'
-import { BasicMarksPlugin } from '@udecode/plate-basic-marks/react'
+import { BasicMarksPlugin, BoldPlugin, CodePlugin, ItalicPlugin, UnderlinePlugin } from '@udecode/plate-basic-marks/react'
+import { BulletedListPlugin, ListItemPlugin, ListPlugin, NumberedListPlugin } from '@udecode/plate-list/react'
+import { AutoformatPlugin } from '@udecode/plate-autoformat/react'
+import type { AutoformatRule } from '@udecode/plate-autoformat'
 import { MarkdownPlugin, deserializeMd } from '@udecode/plate-markdown'
 import type { Value } from '@udecode/slate'
 
@@ -21,7 +24,61 @@ const DEFAULT_VALUE: Value = [
     { type: 'p', children: [{ text: '' }] },
 ]
 
-const PLUGINS = [BasicElementsPlugin, BasicMarksPlugin, MarkdownPlugin]
+/**
+ * Autoformat rules — markdown shortcuts that fire while typing.
+ * Each rule rewrites a syntactic prefix/wrap into a structured Plate node.
+ */
+const autoformatRules: AutoformatRule[] = [
+    // Headings
+    { mode: 'block', type: 'h1', match: '# ' },
+    { mode: 'block', type: 'h2', match: '## ' },
+    { mode: 'block', type: 'h3', match: '### ' },
+    { mode: 'block', type: 'h4', match: '#### ' },
+    { mode: 'block', type: 'h5', match: '##### ' },
+    { mode: 'block', type: 'h6', match: '###### ' },
+    // Blockquote
+    { mode: 'block', type: 'blockquote', match: '> ' },
+    // Code block (fenced)
+    { mode: 'block', type: 'code_block', match: '```' },
+    // Horizontal rule
+    { mode: 'block', type: 'hr', match: ['---', '***', '___'], format: (editor) => editor.tf.insertNodes({ type: 'hr', children: [{ text: '' }] }) },
+    // Bulleted list
+    { mode: 'block', type: 'li', match: ['- ', '* ', '+ '], preFormat: (editor) => editor.tf.toggleBlock?.('ul') },
+    // Numbered list
+    { mode: 'block', type: 'li', match: ['1. ', '1) '], preFormat: (editor) => editor.tf.toggleBlock?.('ol') },
+    // Marks (inline)
+    { mode: 'mark', type: 'bold', match: '**' },
+    { mode: 'mark', type: 'bold', match: '__' },
+    { mode: 'mark', type: 'italic', match: '*' },
+    { mode: 'mark', type: 'italic', match: '_' },
+    { mode: 'mark', type: 'code', match: '`' },
+    // strikethrough — only if mark exists; safe-cast type
+    { mode: 'mark', type: 'strikethrough', match: '~~' },
+]
+
+const PLUGINS = [
+    // Marks
+    BoldPlugin,
+    ItalicPlugin,
+    UnderlinePlugin,
+    CodePlugin,
+    BasicMarksPlugin,
+    // Block elements
+    BasicElementsPlugin,
+    // Lists (markdown -)
+    ListPlugin,
+    BulletedListPlugin,
+    NumberedListPlugin,
+    ListItemPlugin,
+    // Markdown serialization + autoformat
+    MarkdownPlugin,
+    AutoformatPlugin.configure({
+        options: {
+            enableUndoOnDelete: true,
+            rules: autoformatRules,
+        },
+    }),
+]
 
 /**
  * Detect content that was migrated from a flat markdown string and never
