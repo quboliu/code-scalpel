@@ -1,9 +1,11 @@
 package doccollection
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
 // DefaultCollectionSlug is the reserved slug for each user's built-in collection.
@@ -40,12 +43,22 @@ const (
 
 // Service handles document collection business logic.
 type Service struct {
-	db *gorm.DB
+	db       *gorm.DB
+	llm      generationruntime.CompletionProvider
+	llmModel string
 }
 
 // NewService creates a new document collection service.
 func NewService(db *gorm.DB) *Service {
 	return &Service{db: db}
+}
+
+// WithLLM injects a CompletionProvider so RunExtraction can call a real model.
+// Pass nil (or skip the call) to fall back to the placeholder stubs.
+func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model string) *Service {
+	s.llm = provider
+	s.llmModel = model
+	return s
 }
 
 // ListCollections lists collections owned by the current user. The built-in
@@ -293,12 +306,12 @@ func (s *Service) GetDocument(documentID, userID uuid.UUID) (*models.Document, e
 
 // RunExtraction triggers the named agent workflow against the document.
 //
-// The three workflows (structure / format / reasoning) were defined in the
-// original Plan as predefined agents that analyse the document body and
-// produce structured outputs. The actual LLM agent loop is not yet wired,
-// so this method currently writes a placeholder result that documents the
-// agent contract. When the LLM is hooked up, swap the body of
-// generateExtractionStub for a real agent dispatch.
+// The three workflows (structure / format / reasoning) call the configured
+// LLM (DeepSeek by default) with a system prompt tailored to the workflow
+// type and the document body as user content. The model's reply is stored
+// as markdown in documents.attachments[type]. When the LLM is unavailable
+// (no provider injected, missing credentials, etc.) the function falls
+// back to a placeholder stub so the API contract still holds.
 func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType string) (*models.Document, error) {
 	doc, err := s.findOwnedDocument(documentID, userID)
 	if err != nil {
@@ -311,13 +324,62 @@ func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType str
 		return nil, ErrInvalidExtractionType
 	}
 
-	// Decode existing attachments dict
+	var content string
+	if s.llm != nil && s.llm.Available() {
+		// Hard cap on prompt length so we don't blow the model context.
+		// DeepSeek-chat handles ~64K tokens; 32K characters of body is plenty
+		// for the extraction agents and keeps cost predictable.
+		body := doc.Markdown
+		if len(body) > 32000 {
+			body = body[:32000] + "\n\n[…内容超长，已截断…]"
+		}
+		systemPrompt := extractionSystemPrompt(extractionType)
+		userPrompt := fmt.Sprintf("文档标题：%s\n\n文档正文：\n%s", doc.Title, body)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer cancel()
+
+		model := s.llmModel
+		if model == "" {
+			model = "deepseek-chat"
+		}
+
+		result, llmErr := s.llm.Complete(ctx, generationruntime.CompletionRequest{
+			Model:        model,
+			SystemPrompt: systemPrompt,
+			UserPrompt:   userPrompt,
+		})
+		if llmErr != nil {
+			slog.Warn("doc-extraction LLM call failed, falling back to stub",
+				"document_id", doc.ID, "type", extractionType, "error", llmErr)
+			content = generateExtractionStub(extractionType, doc)
+		} else {
+			content = strings.TrimSpace(result.Content)
+			if content == "" {
+				slog.Warn("doc-extraction LLM returned empty content, falling back to stub",
+					"document_id", doc.ID, "type", extractionType)
+				content = generateExtractionStub(extractionType, doc)
+			} else {
+				slog.Info("doc-extraction LLM call success",
+					"document_id", doc.ID,
+					"type", extractionType,
+					"provider", result.Provider,
+					"model", result.Model,
+					"prompt_tokens", result.Usage.PromptTokens,
+					"completion_tokens", result.Usage.CompletionTokens)
+			}
+		}
+	} else {
+		slog.Info("doc-extraction LLM not configured, using stub", "type", extractionType)
+		content = generateExtractionStub(extractionType, doc)
+	}
+
+	// Decode existing attachments dict and merge the new key.
 	dict := map[string]interface{}{}
 	if doc.Attachments != "" && doc.Attachments != "{}" {
 		_ = json.Unmarshal([]byte(doc.Attachments), &dict)
 	}
-
-	dict[extractionType] = generateExtractionStub(extractionType, doc)
+	dict[extractionType] = content
 
 	encoded, err := json.Marshal(dict)
 	if err != nil {
@@ -332,6 +394,73 @@ func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType str
 
 	doc.Attachments = string(encoded)
 	return doc, nil
+}
+
+// extractionSystemPrompt returns a system prompt tailored to one of the
+// three predefined agent workflows. Each prompt asks for a markdown
+// response so the result can plug straight into the attachments slot.
+func extractionSystemPrompt(extractionType string) string {
+	switch extractionType {
+	case ExtractionStructure:
+		return `你是一个结构提取 agent。给你一篇 markdown 文档，请输出一份关于该文档结构的 markdown 报告，包含以下三个章节，使用 GFM markdown 格式：
+
+## 章节提纲
+列出文档的所有章节标题（h1~h3）以及每个章节的一句话摘要，使用嵌套列表呈现层级关系。
+
+## 关键概念
+列出文档中出现的核心概念、术语和实体，每个概念用一行简短解释，必要时用 markdown 表格展示。
+
+## 概念关系
+描述上面这些概念之间的关系（依赖、对比、推导、对立等），可以用 markdown 列表或简短段落表达。
+
+要求：
+- 仅输出 markdown，不要任何前后缀说明（不要写"好的"、"以下是"等）
+- 不要自己编造文档没有的内容
+- 内容用中文回答`
+	case ExtractionFormat:
+		return `你是一个格式规则归纳 agent。给你一篇 markdown 文档，请分析这篇文档采用的写作约定与风格，输出一份 markdown 报告，包含以下章节：
+
+## 标题层级
+说明文档使用了哪几级标题，每级的命名风格是怎样的。
+
+## 列表与表格风格
+描述列表（有序/无序）、表格的使用频率和典型形态。
+
+## 代码与块结构
+分析代码块的语言标注、引用块、注释块等结构性元素的使用方式。
+
+## 语言风格要点
+- 段落长度倾向（短/中/长）
+- 用词风格（正式 / 口语 / 学术 / 工程师向）
+- 句式特点
+
+要求：
+- 仅输出 markdown，不要前后缀说明
+- 不要编造文档里不存在的特征
+- 内容用中文回答`
+	case ExtractionReasoning:
+		return `你是一个推理流提取 agent。给你一篇 markdown 文档，请抽取出文档背后的论证主线和推理结构，输出 markdown 报告，包含以下章节：
+
+## 论证主线
+用编号列表呈现核心推理链条：前提 → 推论 → 结论。每一步用一句话总结。
+
+## 子论点拆解
+列出文档中出现的主要子主张（claim），每个子主张配上：
+- 支持证据 / 例子
+- 可能的反驳
+- 文档对反驳的回应（如果有）
+
+可以用 markdown 列表或表格呈现。
+
+## 推理类型标注
+为每个主要推论标注其推理类型（演绎 / 归纳 / 类比 / 因果），并简要说明。
+
+要求：
+- 仅输出 markdown，不要前后缀说明
+- 严格基于文档内容，不要外推
+- 内容用中文回答`
+	}
+	return ""
 }
 
 // generateExtractionStub returns a placeholder markdown describing what the

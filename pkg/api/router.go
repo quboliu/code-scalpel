@@ -521,6 +521,19 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 	templateService := template.NewService(r.db)
 	docCollectionService := doccollectionapi.NewService(r.db)
+	// Wire DeepSeek (or whichever default provider is configured) into the
+	// document extraction agents so structure / format / reasoning workflows
+	// produce real LLM output instead of placeholder stubs.
+	if r.cfg.Generation.HasDeepSeekCredentials() {
+		dsClient := generationruntime.NewDeepSeekClient(r.cfg.Generation)
+		if dsClient != nil && dsClient.Available() {
+			docExtractionModel := r.cfg.Generation.DefaultModel
+			if docExtractionModel == "" {
+				docExtractionModel = "deepseek-chat"
+			}
+			docCollectionService.WithLLM(dsClient, docExtractionModel)
+		}
+	}
 	doclinkService := doclink.NewService(r.db)
 	extractionService := extraction.NewService(r.db)
 	generationService := generation.NewService(r.db, r.cfg.Generation)
