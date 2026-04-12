@@ -577,12 +577,18 @@ export interface DocumentItem {
     icon?: string;
     content: unknown; // Plate JSON
     markdown?: string;
+    tags: string[];
     sort_order: number;
     word_count: number;
     is_archived: boolean;
     created_by: string;
     created_at: string;
     updated_at: string;
+}
+
+export interface DocumentTagCount {
+    name: string;
+    count: number;
 }
 
 export interface Template {
@@ -1590,12 +1596,19 @@ export const api = {
         delete: (id: string) =>
             fetchApi<void>(`/document-collections/${id}`, { method: 'DELETE' }),
 
-        listDocuments: (collectionId: string) =>
-            fetchApi<{ documents: DocumentItem[]; total: number }>(
-                `/document-collections/${collectionId}/documents`
+        listDocuments: (collectionId: string, params?: { tag?: string }) => {
+            const qs = params?.tag ? `?tag=${encodeURIComponent(params.tag)}` : ''
+            return fetchApi<{ documents: DocumentItem[]; total: number }>(
+                `/document-collections/${collectionId}/documents${qs}`
+            )
+        },
+
+        listTags: (collectionId: string) =>
+            fetchApi<{ tags: DocumentTagCount[]; total: number }>(
+                `/document-collections/${collectionId}/tags`
             ),
 
-        createDocument: (collectionId: string, data: { title: string; content?: unknown; parent_id?: string }) =>
+        createDocument: (collectionId: string, data: { title: string; content?: unknown; parent_id?: string; tags?: string[] }) =>
             fetchApi<DocumentItem>(`/document-collections/${collectionId}/documents`, {
                 method: 'POST',
                 body: JSON.stringify(data),
@@ -1605,7 +1618,7 @@ export const api = {
     documents: {
         get: (id: string) => fetchApi<DocumentItem>(`/documents/${id}`),
 
-        update: (id: string, data: { title?: string; content?: unknown; markdown?: string; icon?: string; is_archived?: boolean }) =>
+        update: (id: string, data: { title?: string; content?: unknown; markdown?: string; icon?: string; is_archived?: boolean; tags?: string[] }) =>
             fetchApi<DocumentItem>(`/documents/${id}`, {
                 method: 'PATCH',
                 body: JSON.stringify(data),

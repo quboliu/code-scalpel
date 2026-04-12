@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
+import { TagInput } from '@/components/doc-collection/TagInput'
 
 // Dynamically import the Plate editor to avoid SSR issues
 const PlateDocEditor = dynamic(
@@ -39,11 +40,13 @@ export default function DocumentEditPage() {
     })
 
     const saveMutation = useMutation({
-        mutationFn: (data: { title?: string; content?: unknown; markdown?: string }) =>
+        mutationFn: (data: { title?: string; content?: unknown; markdown?: string; tags?: string[] }) =>
             api.documents.update(documentId, data),
         onSuccess: () => {
             setSaveStatus('saved')
             queryClient.invalidateQueries({ queryKey: ['doc-collection-documents', collectionId] })
+            queryClient.invalidateQueries({ queryKey: ['doc-collection-tags', collectionId] })
+            queryClient.invalidateQueries({ queryKey: ['document', documentId] })
             setTimeout(() => setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev)), 2000)
         },
         onError: () => {
@@ -145,6 +148,15 @@ export default function DocumentEditPage() {
                 }}
                 placeholder={locale === 'zh' ? '无标题' : 'Untitled'}
                 className="w-full border-none bg-transparent px-0 text-3xl font-bold text-foreground outline-none placeholder:text-muted-foreground/40"
+            />
+
+            <TagInput
+                value={doc.tags || []}
+                onChange={(tags) => {
+                    setSaveStatus('saving')
+                    saveMutation.mutate({ tags })
+                }}
+                placeholder={locale === 'zh' ? '新增标签，回车确认' : 'Add tag, press Enter'}
             />
 
             <PlateDocEditor

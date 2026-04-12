@@ -1,6 +1,7 @@
 package doccollection
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
+
+// DefaultCollectionSlug is the reserved slug for each user's built-in collection.
+const DefaultCollectionSlug = "default"
 
 var (
 	// ErrCollectionNotFound is returned when a collection is not visible to the user.
@@ -32,8 +36,14 @@ func NewService(db *gorm.DB) *Service {
 	return &Service{db: db}
 }
 
-// ListCollections lists collections owned by the current user.
+// ListCollections lists collections owned by the current user. The built-in
+// default collection is lazily created on first access so every user always
+// has at least one collection available.
 func (s *Service) ListCollections(userID uuid.UUID) ([]models.DocumentCollection, error) {
+	if _, err := s.EnsureDefaultCollection(userID); err != nil {
+		return nil, err
+	}
+
 	var collections []models.DocumentCollection
 	if err := s.db.Where("owner_id = ?", userID).
 		Order("sort_order ASC, created_at ASC").
@@ -41,6 +51,39 @@ func (s *Service) ListCollections(userID uuid.UUID) ([]models.DocumentCollection
 		return nil, err
 	}
 	return collections, nil
+}
+
+// EnsureDefaultCollection returns the user's default collection, creating it
+// if missing. The default collection has slug "default" scoped per-user.
+func (s *Service) EnsureDefaultCollection(userID uuid.UUID) (*models.DocumentCollection, error) {
+	var existing models.DocumentCollection
+	err := s.db.Where("owner_id = ? AND slug = ?", userID, DefaultCollectionSlug).
+		First(&existing).Error
+	if err == nil {
+		return &existing, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+
+	collection := models.DocumentCollection{
+		OwnerID:     userID,
+		Name:        "我的文档",
+		Slug:        DefaultCollectionSlug,
+		Icon:        "📚",
+		Description: "内置文档集",
+		Visibility:  "private",
+	}
+	if err := s.db.Create(&collection).Error; err != nil {
+		// Tolerate race: if another request created it in parallel, re-fetch.
+		var retry models.DocumentCollection
+		if ferr := s.db.Where("owner_id = ? AND slug = ?", userID, DefaultCollectionSlug).
+			First(&retry).Error; ferr == nil {
+			return &retry, nil
+		}
+		return nil, err
+	}
+	return &collection, nil
 }
 
 // CreateCollection creates a new collection owned by the user. A unique slug
@@ -56,7 +99,11 @@ func (s *Service) CreateCollection(userID uuid.UUID, req CreateCollectionRequest
 		baseSlug = "collection"
 	}
 
-	slug, err := s.resolveUniqueSlug(baseSlug)
+	if baseSlug == DefaultCollectionSlug {
+		baseSlug = "collection"
+	}
+
+	slug, err := s.resolveUniqueSlug(userID, baseSlug)
 	if err != nil {
 		return nil, err
 	}
@@ -127,20 +174,58 @@ func (s *Service) DeleteCollection(collectionID, userID uuid.UUID) error {
 	})
 }
 
-// ListDocuments lists documents belonging to a user-owned collection.
-func (s *Service) ListDocuments(collectionID, userID uuid.UUID) ([]models.Document, error) {
+// ListDocuments lists documents belonging to a user-owned collection. If tag
+// is non-empty, only documents whose tags jsonb array contains that tag are
+// returned.
+func (s *Service) ListDocuments(collectionID, userID uuid.UUID, tag string) ([]models.Document, error) {
 	collection, err := s.findOwnedCollection(collectionID, userID)
 	if err != nil {
 		return nil, err
 	}
 
+	query := s.db.Where("collection_id = ?", collection.ID)
+	if tag = strings.TrimSpace(tag); tag != "" {
+		tagJSON, _ := json.Marshal([]string{tag})
+		query = query.Where("tags::jsonb @> ?::jsonb", string(tagJSON))
+	}
+
 	var docs []models.Document
-	if err := s.db.Where("collection_id = ?", collection.ID).
-		Order("sort_order ASC, created_at ASC").
-		Find(&docs).Error; err != nil {
+	if err := query.Order("sort_order ASC, created_at ASC").Find(&docs).Error; err != nil {
 		return nil, err
 	}
 	return docs, nil
+}
+
+// ListTags aggregates tag occurrences across non-archived documents in a
+// user-owned collection, ordered by descending count then name ascending.
+func (s *Service) ListTags(collectionID, userID uuid.UUID) ([]TagCount, error) {
+	collection, err := s.findOwnedCollection(collectionID, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	type row struct {
+		Tag   string
+		Count int64
+	}
+	var rows []row
+	sql := `SELECT jsonb_array_elements_text(tags) AS tag, COUNT(*) AS count
+		FROM documents
+		WHERE collection_id = ? AND is_archived = false
+		GROUP BY tag
+		ORDER BY count DESC, tag ASC`
+	if err := s.db.Raw(sql, collection.ID).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	result := make([]TagCount, 0, len(rows))
+	for _, r := range rows {
+		if r.Tag == "" {
+			continue
+		}
+		result = append(result, TagCount{Name: r.Tag, Count: r.Count})
+	}
+	return result, nil
 }
 
 // CreateDocument creates a new document inside a user-owned collection.
@@ -173,6 +258,7 @@ func (s *Service) CreateDocument(collectionID, userID uuid.UUID, req CreateDocum
 		ParentID:     parentID,
 		Title:        strings.TrimSpace(req.Title),
 		Icon:         req.Icon,
+		Tags:         normalizeTags(req.Tags),
 		Content:      content,
 		Markdown:     req.Markdown,
 		WordCount:    computeWordCount(req.Markdown),
@@ -203,6 +289,9 @@ func (s *Service) UpdateDocument(documentID, userID uuid.UUID, req UpdateDocumen
 	}
 	if req.Icon != nil {
 		updates["icon"] = *req.Icon
+	}
+	if req.Tags != nil {
+		updates["tags"] = normalizeTags(*req.Tags)
 	}
 	if req.Content != nil {
 		updates["content"] = normalizeContent(*req.Content)
@@ -271,12 +360,12 @@ func (s *Service) findOwnedDocument(documentID, userID uuid.UUID) (*models.Docum
 
 // resolveUniqueSlug returns a slug that does not collide with existing rows,
 // retrying with numeric suffixes until a free slot is found.
-func (s *Service) resolveUniqueSlug(baseSlug string) (string, error) {
+func (s *Service) resolveUniqueSlug(ownerID uuid.UUID, baseSlug string) (string, error) {
 	candidate := baseSlug
 	for i := 2; i < 100; i++ {
 		var count int64
 		if err := s.db.Model(&models.DocumentCollection{}).
-			Where("slug = ?", candidate).
+			Where("owner_id = ? AND slug = ?", ownerID, candidate).
 			Count(&count).Error; err != nil {
 			return "", err
 		}
@@ -322,4 +411,32 @@ func normalizeContent(raw []byte) string {
 		return "{}"
 	}
 	return string(raw)
+}
+
+// normalizeTags serializes a slice of tags to a JSON string, defaulting to "[]".
+func normalizeTags(tags []string) string {
+	if len(tags) == 0 {
+		return "[]"
+	}
+	cleaned := make([]string, 0, len(tags))
+	seen := make(map[string]struct{}, len(tags))
+	for _, t := range tags {
+		t = strings.TrimSpace(t)
+		if t == "" {
+			continue
+		}
+		if _, ok := seen[t]; ok {
+			continue
+		}
+		seen[t] = struct{}{}
+		cleaned = append(cleaned, t)
+	}
+	if len(cleaned) == 0 {
+		return "[]"
+	}
+	b, err := json.Marshal(cleaned)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
 }

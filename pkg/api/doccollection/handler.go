@@ -175,7 +175,8 @@ func (h *Handler) ListDocuments(c *gin.Context) {
 		return
 	}
 
-	docs, err := h.service.ListDocuments(collectionID, userID)
+	tag := c.Query("tag")
+	docs, err := h.service.ListDocuments(collectionID, userID, tag)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrCollectionNotFound):
@@ -194,6 +195,34 @@ func (h *Handler) ListDocuments(c *gin.Context) {
 		Documents: responses,
 		Total:     int64(len(responses)),
 	})
+}
+
+// ListTags handles GET /document-collections/:id/tags.
+func (h *Handler) ListTags(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	collectionID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid collection ID"})
+		return
+	}
+
+	tags, err := h.service.ListTags(collectionID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrCollectionNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document collection not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list tags"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, ListTagsResponse{Tags: tags, Total: len(tags)})
 }
 
 // CreateDocument handles POST /document-collections/:id/documents.
@@ -333,6 +362,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		collections.DELETE("/:id", h.DeleteCollection)
 		collections.GET("/:id/documents", h.ListDocuments)
 		collections.POST("/:id/documents", h.CreateDocument)
+		collections.GET("/:id/tags", h.ListTags)
 	}
 
 	documents := rg.Group("/documents")

@@ -11,9 +11,9 @@ import (
 // editable documents.
 type DocumentCollection struct {
 	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	OwnerID     uuid.UUID `gorm:"type:uuid;not null;index" json:"owner_id"`
+	OwnerID     uuid.UUID `gorm:"type:uuid;not null;index;uniqueIndex:idx_doc_coll_owner_slug,priority:1" json:"owner_id"`
 	Name        string    `gorm:"size:255;not null" json:"name"`
-	Slug        string    `gorm:"size:255;not null;uniqueIndex" json:"slug"`
+	Slug        string    `gorm:"size:255;not null;uniqueIndex:idx_doc_coll_owner_slug,priority:2" json:"slug"`
 	Icon        string    `gorm:"size:32" json:"icon,omitempty"`
 	Description string    `gorm:"type:text" json:"description,omitempty"`
 	Visibility  string    `gorm:"size:32;not null;default:'private';index" json:"visibility"`

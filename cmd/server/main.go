@@ -58,6 +58,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Drop the legacy global unique index on document_collections.slug so that
+	// AutoMigrate can recreate the new per-owner composite unique index.
+	if err := db.Exec("DROP INDEX IF EXISTS idx_document_collections_slug").Error; err != nil {
+		slog.Warn("Failed to drop legacy document_collections.slug index", "error", err)
+	}
+
 	// Auto-migrate database schema
 	if err := db.AutoMigrate(
 		&models.User{},
@@ -95,6 +101,20 @@ func main() {
 
 	if err := bootstrap.EnsureSystemTemplates(db); err != nil {
 		slog.Warn("Failed to seed system templates", "error", err)
+	}
+
+	// Migrate kind='document' templates into the demo/admin user's default
+	// document collection. Idempotent; failures are logged and non-fatal.
+	if cfg.DemoUser.Email != "" {
+		var demoUser models.User
+		if err := db.Where("email = ?", cfg.DemoUser.Email).First(&demoUser).Error; err != nil {
+			slog.Warn("Skipping doc-template migration: demo user lookup failed",
+				"email", cfg.DemoUser.Email, "error", err)
+		} else {
+			if err := bootstrap.MigrateDocTemplatesToCollections(db, demoUser.ID); err != nil {
+				slog.Warn("Failed to migrate document templates to collections", "error", err)
+			}
+		}
 	}
 
 	if err := bootstrap.EnsureSystemCardDecks(db); err != nil {

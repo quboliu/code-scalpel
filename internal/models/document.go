@@ -14,6 +14,7 @@ type Document struct {
 	ParentID     *uuid.UUID `gorm:"type:uuid;index" json:"parent_id,omitempty"`
 	Title        string     `gorm:"size:512;not null" json:"title"`
 	Icon         string     `gorm:"size:32" json:"icon,omitempty"`
+	Tags         string     `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
 	Content      string     `gorm:"type:jsonb;not null;default:'{}'" json:"content"`
 	Markdown     string     `gorm:"type:text" json:"markdown,omitempty"`
 	SortOrder    int        `gorm:"not null;default:0" json:"sort_order"`

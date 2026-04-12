@@ -53,6 +53,7 @@ type ListCollectionsResponse struct {
 type CreateDocumentRequest struct {
 	Title    string          `json:"title" binding:"required,min=1,max=512"`
 	Icon     string          `json:"icon" binding:"omitempty,max=32"`
+	Tags     []string        `json:"tags"`
 	Content  json.RawMessage `json:"content"`
 	Markdown string          `json:"markdown"`
 	ParentID *string         `json:"parent_id" binding:"omitempty,uuid"`
@@ -62,9 +63,22 @@ type CreateDocumentRequest struct {
 type UpdateDocumentRequest struct {
 	Title      *string          `json:"title" binding:"omitempty,min=1,max=512"`
 	Icon       *string          `json:"icon" binding:"omitempty,max=32"`
+	Tags       *[]string        `json:"tags"`
 	Content    *json.RawMessage `json:"content"`
 	Markdown   *string          `json:"markdown"`
 	IsArchived *bool            `json:"is_archived"`
+}
+
+// TagCount represents a tag with its document count.
+type TagCount struct {
+	Name  string `json:"name"`
+	Count int64  `json:"count"`
+}
+
+// ListTagsResponse represents an aggregated tag list response.
+type ListTagsResponse struct {
+	Tags  []TagCount `json:"tags"`
+	Total int        `json:"total"`
 }
 
 // DocumentResponse represents a document in API responses.
@@ -74,6 +88,7 @@ type DocumentResponse struct {
 	ParentID     *string         `json:"parent_id,omitempty"`
 	Title        string          `json:"title"`
 	Icon         string          `json:"icon,omitempty"`
+	Tags         json.RawMessage `json:"tags"`
 	Content      json.RawMessage `json:"content"`
 	Markdown     string          `json:"markdown,omitempty"`
 	SortOrder    int             `json:"sort_order"`
@@ -119,12 +134,18 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 		content = json.RawMessage("{}")
 	}
 
+	tags := json.RawMessage(d.Tags)
+	if len(tags) == 0 {
+		tags = json.RawMessage("[]")
+	}
+
 	return DocumentResponse{
 		ID:           d.ID.String(),
 		CollectionID: d.CollectionID.String(),
 		ParentID:     parentID,
 		Title:        d.Title,
 		Icon:         d.Icon,
+		Tags:         tags,
 		Content:      content,
 		Markdown:     d.Markdown,
 		SortOrder:    d.SortOrder,

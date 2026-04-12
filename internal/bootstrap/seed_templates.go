@@ -32,15 +32,15 @@ var markdownFS embed.FS
 //go:embed templates/markdown_examples/*.md
 var markdownExamplesFS embed.FS
 
-// docTemplateMeta holds display metadata for a built-in document template.
-type docTemplateMeta struct {
+// DocTemplateMeta holds display metadata for a built-in document template.
+type DocTemplateMeta struct {
 	Name    string
 	Summary string
 	Tags    []string
 }
 
-// docTemplateRegistry maps filename (without extension) to display metadata.
-var docTemplateRegistry = map[string]docTemplateMeta{
+// DocTemplateRegistry maps filename (without extension) to display metadata.
+var DocTemplateRegistry = map[string]DocTemplateMeta{
 	"transformer-paper-roadmap": {
 		Name:    "Transformer 架构深入学习：论文阅读路线图",
 		Summary: "系统化的 Transformer 论文阅读路径，从奠基工作到前沿研究",
@@ -102,7 +102,9 @@ func EnsureSystemTemplates(db *gorm.DB) error {
 	created += seedFromFS(db, graphvizFS, "templates/graphviz", "graphviz", ".dot")
 	created += seedFromFS(db, d2FS, "templates/d2", "d2", ".d2")
 	created += seedFromFS(db, plantumlFS, "templates/plantuml", "plantuml", ".puml")
-	created += seedDocTemplates(db)
+	// Document templates (kind='document') are no longer seeded as templates;
+	// they have been migrated to the per-user default document collection.
+	// See bootstrap.MigrateDocTemplatesToCollections.
 
 	if created > 0 {
 		slog.Info("系统模板导入完成", "created", created)
@@ -125,7 +127,7 @@ func seedDocTemplates(db *gorm.DB) int {
 		}
 
 		baseName := strings.TrimSuffix(entry.Name(), ".md")
-		meta, ok := docTemplateRegistry[baseName]
+		meta, ok := DocTemplateRegistry[baseName]
 		if !ok {
 			continue
 		}
