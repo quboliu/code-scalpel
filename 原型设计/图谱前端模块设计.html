@@ -1,0 +1,3416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>kg-visualizer 设计预览 · 地图框架</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --bg-2: #11161e;
+  --card: #161b22;
+  --card-2: #1c2230;
+  --border: #30363d;
+  --border-strong: #4a525e;
+  --text: #f0f6fc;
+  --text-mid: #c9d1d9;
+  --muted: #8b949e;
+  --muted-2: #6e7681;
+  --accent: #f0f6fc;
+  --hl: #facc15;
+  /* map-style colors */
+  --map-route: #4285F4;        /* Google-blue route line */
+  --map-route-soft: #93c5fd;
+  --map-road: #4a525e;
+  --map-park: #1f3d2c;
+  --map-water: #0d3b66;
+  /* node-type palette */
+  --pkg: #5B8FF9;
+  --file: #5AD8A6;
+  --func: #F6BD16;
+  --method: #E8684A;
+  --struct: #9270CA;
+  --iface: #5D7092;
+  --type: #6DC8EC;
+  --var: #945FB9;
+  --const: #FF99C3;
+  --ok: #4ade80;
+  --warn: #fb923c;
+  --err: #f87171;
+  --grid-line: rgba(255,255,255,0.04);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 15px; line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.mono { font-family: 'SF Mono', 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace; }
+a { color: inherit; text-decoration: none; }
+
+/* ======== App layout ======== */
+.app { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
+
+aside.sidebar {
+  position: sticky; top: 0; height: 100vh;
+  background: var(--bg-2);
+  border-right: 1px solid var(--border);
+  padding: 24px 16px;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 22px;
+}
+.brand { display: flex; align-items: flex-start; gap: 11px; }
+.brand .logo {
+  width: 38px; height: 38px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--map-route), var(--struct));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; flex-shrink: 0;
+}
+.brand .title { font-size: 15px; font-weight: 600; letter-spacing: 0.3px; }
+.brand .sub { font-size: 11px; color: var(--muted); letter-spacing: 0.5px; margin-top: 2px; }
+
+nav.toc { display: flex; flex-direction: column; gap: 1px; }
+nav.toc a {
+  font-size: 13px; color: var(--text-mid);
+  padding: 9px 12px; border-radius: 6px;
+  display: flex; align-items: center; gap: 10px;
+  letter-spacing: 0.3px;
+  transition: all .12s;
+  border-left: 2px solid transparent;
+}
+nav.toc a:hover { background: var(--card); color: var(--accent); }
+nav.toc a.active { background: var(--card); color: var(--accent); border-left-color: var(--hl); }
+nav.toc a .num { color: var(--muted-2); font-family: 'SF Mono', monospace; font-size: 11px; min-width: 16px; }
+
+.side-foot {
+  margin-top: auto; font-size: 11px; color: var(--muted-2);
+  padding-top: 14px; border-top: 1px solid var(--border);
+}
+.side-foot a { display: block; padding: 4px 0; color: var(--muted); }
+.side-foot a:hover { color: var(--text-mid); }
+
+main { min-width: 0; }
+
+/* ======== Hero ======== */
+.hero {
+  padding: 64px 56px 52px;
+  background:
+    radial-gradient(60% 60% at 30% 0%, rgba(66,133,244,0.10) 0%, transparent 70%),
+    radial-gradient(50% 60% at 80% 30%, rgba(146,112,202,0.07) 0%, transparent 70%),
+    var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.hero .equation {
+  font-size: 13px; color: var(--muted); letter-spacing: 4px;
+  text-transform: uppercase; margin-bottom: 14px;
+}
+.hero h1 {
+  font-size: 48px; font-weight: 700; letter-spacing: 1px;
+  margin-bottom: 20px; line-height: 1.15;
+}
+.hero h1 .eq { color: var(--map-route); margin: 0 12px; font-weight: 400; }
+.hero h1 .right { color: var(--text-mid); }
+.hero .tagline {
+  font-size: 17px; color: var(--text-mid);
+  max-width: 720px; margin-bottom: 28px; line-height: 1.6;
+}
+.hero .tagline b { color: var(--text); font-weight: 600; }
+.hero .capabilities {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px; max-width: 880px;
+}
+.hero .cap {
+  background: var(--card); border: 1px solid var(--border); border-radius: 9px;
+  padding: 12px 14px; display: flex; align-items: center; gap: 10px;
+  font-size: 13px;
+}
+.hero .cap .ic {
+  width: 32px; height: 32px; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-2); font-size: 16px; flex-shrink: 0;
+}
+.hero .cap .label { color: var(--text); font-weight: 500; line-height: 1.3; }
+.hero .cap .label .sub { color: var(--muted); font-size: 11px; font-weight: 400; display: block; margin-top: 1px; }
+
+/* ======== Section ======== */
+section.section {
+  padding: 56px 56px; border-bottom: 1px solid var(--border);
+  scroll-margin-top: 0;
+}
+section.section:last-child { padding-bottom: 96px; border-bottom: none; }
+
+.section-head { margin-bottom: 24px; max-width: 880px; }
+.section-head .num {
+  display: inline-block; font-family: 'SF Mono', monospace; font-size: 11px;
+  color: var(--muted); letter-spacing: 1px;
+  border: 1px solid var(--border); border-radius: 4px;
+  padding: 2px 9px; margin-bottom: 10px;
+}
+.section-head h2 { font-size: 26px; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 8px; }
+.section-head .lead { font-size: 14px; color: var(--text-mid); }
+
+/* Map analogy callout (sticky header for each section) */
+.analogy {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 16px; align-items: stretch;
+  background: linear-gradient(135deg, rgba(66,133,244,0.06), rgba(146,112,202,0.04));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 28px;
+}
+.analogy .side {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 14px; color: var(--text-mid);
+}
+.analogy .side .ic {
+  width: 38px; height: 38px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; flex-shrink: 0;
+}
+.analogy .side.map .ic { background: rgba(66,133,244,0.15); border: 1px solid rgba(66,133,244,0.3); }
+.analogy .side.code .ic { background: rgba(250,204,21,0.12); border: 1px solid rgba(250,204,21,0.3); }
+.analogy .side .lbl-cap { font-size: 10px; color: var(--muted); letter-spacing: 0.8px; text-transform: uppercase; display: block; margin-bottom: 1px; }
+.analogy .side .lbl-main { font-weight: 500; color: var(--text); }
+.analogy .arrow {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; color: var(--map-route);
+  width: 36px;
+}
+
+.caption { font-size: 12px; color: var(--muted); margin-top: 16px; line-height: 1.7; }
+.caption b { color: var(--text-mid); font-weight: 500; }
+
+/* ======== Cards / panels ======== */
+.card-wrap {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px;
+}
+
+/* ======== § 1 缩放层级 ======== */
+.zooms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.zoom-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px;
+}
+.zoom-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin-bottom: 6px; gap: 8px;
+}
+.zoom-head .scale {
+  font-family: 'SF Mono', monospace; font-size: 11px;
+  color: var(--map-route); letter-spacing: 0.3px;
+}
+.zoom-head .map-name { font-size: 14px; font-weight: 500; }
+.zoom-card .equiv { font-size: 11px; color: var(--muted); margin-bottom: 12px; }
+.zoom-canvas {
+  background: var(--bg);
+  border: 1px solid var(--border); border-radius: 8px;
+  aspect-ratio: 4 / 3; overflow: hidden;
+  position: relative;
+}
+.zoom-canvas svg { width: 100%; height: 100%; display: block; }
+.zoom-canvas .compass {
+  position: absolute; top: 8px; right: 8px;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: rgba(13,17,23,0.7); border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: var(--text-mid); font-weight: 600;
+}
+.zoom-card .info { margin-top: 12px; font-size: 12px; color: var(--text-mid); line-height: 1.6; }
+.zoom-card .info b { color: var(--text); }
+.zoom-card .count {
+  font-family: 'SF Mono', monospace; font-size: 11px;
+  color: var(--muted); margin-top: 6px;
+}
+
+/* ======== § 2 Icon legend / encoding ======== */
+.icon-compare {
+  display: grid; grid-template-columns: 1fr 60px 1fr; gap: 16px;
+  margin-bottom: 24px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px;
+}
+.icon-side h4 {
+  font-size: 12px; color: var(--muted); letter-spacing: 0.8px;
+  text-transform: uppercase; margin-bottom: 14px;
+}
+.icon-side .ic-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 0; border-bottom: 1px dashed var(--border);
+  font-size: 13px; color: var(--text-mid);
+}
+.icon-side .ic-row:last-child { border-bottom: none; }
+.icon-side .ic-row .glyph {
+  font-size: 20px; width: 28px; text-align: center; flex-shrink: 0;
+}
+.icon-side .ic-row b { color: var(--text); font-weight: 500; }
+.icon-compare .arrow-mid {
+  display: flex; align-items: center; justify-content: center;
+  color: var(--map-route); font-size: 24px;
+}
+
+.nodes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.node-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  padding: 18px 14px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+}
+.node-card .shape-box {
+  width: 72px; height: 72px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg); border-radius: 8px; margin-bottom: 8px;
+}
+.node-card .shape-box svg { width: 56px; height: 56px; display: block; }
+.node-card .name { font-size: 14px; font-weight: 500; }
+.node-card .map-eq { font-size: 11px; color: var(--map-route); margin-top: 2px; }
+.node-card .hex { font-family: 'SF Mono', monospace; font-size: 10px; color: var(--muted); }
+.node-card .example {
+  font-family: 'SF Mono', monospace; font-size: 10px;
+  color: var(--text-mid); background: var(--bg-2);
+  border: 1px solid var(--border); border-radius: 4px;
+  padding: 3px 8px; margin-top: 4px;
+}
+
+/* ======== § 3 Layouts / map layers ======== */
+.layouts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.layout-card {
+  position: relative;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px;
+}
+.layout-card.recommended {
+  border-color: var(--hl);
+  box-shadow: 0 0 0 1px rgba(250,204,21,0.18);
+}
+.layout-card .recommend-tag {
+  position: absolute; top: -10px; right: 16px;
+  background: var(--hl); color: #0a0a0a; font-size: 10px; font-weight: 700;
+  padding: 3px 10px; border-radius: 99px; letter-spacing: 0.4px;
+}
+.layout-card .lh {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; margin-bottom: 4px;
+}
+.layout-card .lh .map { font-size: 12px; color: var(--map-route); font-weight: 500; }
+.layout-card .lh .arrow { color: var(--muted-2); font-size: 12px; }
+.layout-card .layout-title { font-size: 14px; font-weight: 500; }
+.layout-card .layout-meta { font-size: 11px; color: var(--muted); margin-bottom: 12px; }
+.layout-canvas {
+  background: var(--bg); border-radius: 6px; aspect-ratio: 16 / 9; overflow: hidden;
+}
+.layout-canvas svg { width: 100%; height: 100%; display: block; }
+.layout-card .when { font-size: 12px; color: var(--text-mid); margin-top: 12px; line-height: 1.6; }
+.layout-card .when b { color: var(--text); }
+
+/* ======== § 4 Map interactions ======== */
+.interactions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.interact-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px;
+}
+.interact-card .step {
+  display: inline-block; font-family: 'SF Mono', monospace; font-size: 11px;
+  color: var(--muted); margin-bottom: 6px; letter-spacing: 0.5px;
+}
+.interact-card h4 { font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+.interact-card .map-action { font-size: 11px; color: var(--map-route); margin-bottom: 12px; }
+.interact-canvas { background: var(--bg); border-radius: 8px; aspect-ratio: 4 / 3; overflow: hidden; }
+.interact-canvas svg { width: 100%; height: 100%; display: block; }
+.interact-card .note { font-size: 12px; color: var(--text-mid); margin-top: 12px; line-height: 1.6; }
+
+/* ======== § 5 Navigation ======== */
+.nav-frame {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px;
+}
+.nav-canvas {
+  background: var(--bg); border-radius: 8px; aspect-ratio: 16 / 9; overflow: hidden;
+  position: relative;
+}
+.nav-canvas svg { width: 100%; height: 100%; display: block; }
+.nav-canvas .nav-banner {
+  position: absolute; top: 12px; left: 12px; right: 12px;
+  background: var(--map-route); color: #fff;
+  border-radius: 8px; padding: 10px 14px;
+  display: flex; align-items: center; gap: 12px;
+  font-size: 13px;
+  box-shadow: 0 4px 12px rgba(66,133,244,0.3);
+}
+.nav-canvas .nav-banner .ic { font-size: 22px; }
+.nav-canvas .nav-banner .info { flex: 1; }
+.nav-canvas .nav-banner .info .step { font-size: 11px; opacity: 0.85; letter-spacing: 0.3px; }
+.nav-canvas .nav-banner .info .next { font-weight: 600; margin-top: 2px; }
+
+.turn-by-turn {
+  margin-top: 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px; overflow: hidden;
+}
+.turn-by-turn .turn {
+  display: grid; grid-template-columns: 80px 36px 1fr;
+  gap: 12px; align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.turn-by-turn .turn:last-child { border-bottom: none; }
+.turn-by-turn .turn .dist {
+  font-family: 'SF Mono', monospace; font-size: 11px;
+  color: var(--map-route); text-align: right;
+}
+.turn-by-turn .turn .ic {
+  font-size: 18px; text-align: center;
+}
+.turn-by-turn .turn .text { color: var(--text-mid); }
+.turn-by-turn .turn .text b { color: var(--text); font-weight: 500; }
+.turn-by-turn .turn .text .rel {
+  font-family: 'SF Mono', monospace; font-size: 10px;
+  color: var(--muted); padding: 1px 6px;
+  border: 1px solid var(--border); border-radius: 4px;
+  margin: 0 4px;
+}
+.turn-by-turn .turn.start { background: rgba(74,222,128,0.04); }
+.turn-by-turn .turn.end { background: rgba(248,113,113,0.04); }
+.turn-by-turn .turn.start .dist { color: var(--ok); }
+.turn-by-turn .turn.end .dist { color: var(--err); }
+
+/* Multiple routes */
+.routes-multi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+.route-pill {
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 14px;
+}
+.route-pill .label { font-size: 11px; color: var(--muted); letter-spacing: 0.4px; text-transform: uppercase; }
+.route-pill .name { font-size: 14px; font-weight: 500; margin: 4px 0; }
+.route-pill .stats { font-size: 11px; color: var(--text-mid); display: flex; gap: 12px; margin-top: 6px; }
+.route-pill .stats .stat b { color: var(--text); font-family: 'SF Mono', monospace; }
+.route-pill.recommended { border-color: var(--map-route); }
+.route-pill.recommended .name { color: var(--map-route); }
+.route-pill .badge {
+  display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 4px;
+  background: var(--map-route); color: #fff; margin-left: 6px;
+}
+
+/* ======== § 6 Phone (Maps-style) ======== */
+.phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.phone {
+  position: relative; width: 100%; max-width: 280px; aspect-ratio: 9 / 19;
+  background: var(--bg);
+  border: 12px solid #0a0a0a; border-radius: 36px; overflow: hidden;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.5), inset 0 0 0 1px #1c1c1c;
+}
+.phone::before {
+  content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 110px; height: 22px; background: #0a0a0a; border-radius: 0 0 14px 14px; z-index: 20;
+}
+.phone-screen { width: 100%; height: 100%; position: relative; overflow: hidden; }
+.phone-status {
+  height: 32px; padding: 8px 16px 0;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  font-size: 9px; color: var(--text-mid); font-weight: 600;
+}
+
+/* Maps top search */
+.maps-search-top {
+  position: absolute; top: 38px; left: 8px; right: 8px;
+  height: 38px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  display: flex; align-items: center; padding: 0 12px; gap: 8px;
+  font-size: 11px; color: var(--muted);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  z-index: 8;
+}
+.maps-search-top .icon { font-size: 14px; }
+.maps-search-top .voice { margin-left: auto; color: var(--map-route); font-size: 14px; }
+
+/* "Map" canvas inside phone */
+.maps-canvas {
+  position: absolute; top: 88px; left: 0; right: 0; bottom: 60px;
+  background:
+    radial-gradient(ellipse at 30% 40%, rgba(31,61,44,0.35) 0%, transparent 60%),
+    radial-gradient(ellipse at 70% 70%, rgba(13,59,102,0.3) 0%, transparent 60%),
+    var(--bg);
+  overflow: hidden;
+}
+.maps-canvas svg { width: 100%; height: 100%; display: block; }
+.maps-canvas.dim { opacity: 0.42; }
+.maps-canvas.shorter { bottom: 55%; }
+
+/* Bottom action bar (Maps-style: 4 chips) */
+.maps-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 60px;
+  background: var(--card); border-top: 1px solid var(--border);
+  display: flex; z-index: 6;
+}
+.maps-bar .chip {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 8px; color: var(--muted); border-right: 1px solid var(--border);
+  gap: 3px;
+}
+.maps-bar .chip:last-child { border-right: none; }
+.maps-bar .chip .ic { font-size: 14px; line-height: 1; color: var(--text-mid); }
+.maps-bar .chip.active { background: var(--card-2); }
+.maps-bar .chip.active .ic, .maps-bar .chip.active span { color: var(--hl); }
+
+/* My-location floating button */
+.maps-fab {
+  position: absolute; right: 12px; bottom: 76px; z-index: 7;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--card); border: 1px solid var(--border-strong);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; color: var(--map-route);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+}
+
+/* POI detail card sliding from bottom */
+.poi-card {
+  position: absolute; left: 0; right: 0; bottom: 60px;
+  height: 55%;
+  background: var(--card); border-top: 1px solid var(--border-strong);
+  border-top-left-radius: 16px; border-top-right-radius: 16px;
+  padding: 14px; z-index: 5;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.poi-card::before {
+  content: ''; display: block; width: 30px; height: 3px; border-radius: 2px;
+  background: var(--border-strong); margin: 0 auto 4px;
+}
+.poi-card .poi-head {
+  display: flex; align-items: center; gap: 10px;
+}
+.poi-card .poi-head .marker {
+  width: 32px; height: 32px; border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--method);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; color: #0a0a0a; font-weight: 700;
+  flex-shrink: 0;
+}
+.poi-card .poi-head .marker span { transform: rotate(45deg); }
+.poi-card .poi-name { font-size: 12px; font-weight: 600; }
+.poi-card .poi-addr { font-size: 9px; color: var(--muted); }
+.poi-card .poi-rating { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-mid); }
+.poi-card .poi-rating .stars { color: var(--hl); letter-spacing: 1px; }
+.poi-card .poi-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.poi-card .chip2 {
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 4px; text-align: center; font-size: 9px; color: var(--text-mid);
+}
+.poi-card .chip2.primary { background: var(--map-route); color: #fff; border-color: var(--map-route); font-weight: 500; }
+.poi-card .nearby { font-size: 9px; color: var(--text-mid); line-height: 1.55; }
+.poi-card .nearby .row { padding: 3px 0; border-bottom: 1px dashed var(--border); display: flex; gap: 6px; }
+
+/* Navigation mode banner inside phone */
+.nav-banner-phone {
+  position: absolute; top: 38px; left: 8px; right: 8px;
+  background: var(--map-route); color: #fff;
+  border-radius: 12px; padding: 10px 12px;
+  display: flex; align-items: center; gap: 10px;
+  font-size: 10px; box-shadow: 0 4px 12px rgba(66,133,244,0.4);
+  z-index: 8;
+}
+.nav-banner-phone .ic-arrow { font-size: 22px; }
+.nav-banner-phone .meta { flex: 1; }
+.nav-banner-phone .meta .dist { font-size: 9px; opacity: 0.85; }
+.nav-banner-phone .meta .instr { font-weight: 600; margin-top: 1px; }
+
+/* Speed/info chip at bottom of phone in nav mode */
+.nav-info-bar {
+  position: absolute; left: 0; right: 0; bottom: 60px;
+  height: 64px;
+  background: var(--card); border-top: 1px solid var(--border);
+  display: grid; grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  padding: 0 14px;
+  z-index: 6;
+}
+.nav-info-bar .col { text-align: center; }
+.nav-info-bar .col .num { font-size: 16px; font-weight: 600; color: var(--text); }
+.nav-info-bar .col .label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+.phone-label {
+  font-size: 12px; color: var(--text-mid); text-align: center; letter-spacing: 0.3px;
+}
+.phone-label .sub { font-size: 11px; color: var(--muted); display: block; margin-top: 4px; }
+.phone-label .map-eq {
+  display: inline-block; margin-top: 6px;
+  font-size: 10px; color: var(--map-route);
+  border: 1px solid rgba(66,133,244,0.3); border-radius: 4px;
+  padding: 2px 8px;
+}
+
+/* ======== § 7 Layered abstraction ======== */
+.layers-wrap {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px;
+}
+.layers {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 24px;
+}
+.layer-side h4 {
+  font-size: 12px; color: var(--muted); letter-spacing: 0.8px;
+  text-transform: uppercase; margin-bottom: 14px;
+}
+.layer-stack { display: flex; flex-direction: column; gap: 10px; }
+.layer-row {
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px 16px;
+  display: grid; grid-template-columns: 60px 1fr 70px;
+  gap: 12px; align-items: center;
+}
+.layer-row .scale {
+  font-family: 'SF Mono', monospace; font-size: 11px;
+  color: var(--map-route); text-align: center;
+  background: rgba(66,133,244,0.08); border-radius: 5px;
+  padding: 4px 6px;
+}
+.layer-row .what { font-size: 13px; }
+.layer-row .what .name { font-weight: 500; }
+.layer-row .what .detail { color: var(--muted); font-size: 11px; margin-top: 2px; }
+.layer-row .count {
+  font-family: 'SF Mono', monospace; font-size: 11px;
+  color: var(--text-mid); text-align: right;
+}
+
+/* ======== § 8 Bookmarks ======== */
+.bookmarks-wrap { display: grid; grid-template-columns: 280px 1fr; gap: 18px; }
+@media (max-width: 768px) { .bookmarks-wrap { grid-template-columns: 1fr; } }
+.bookmark-list-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  overflow: hidden;
+}
+.bookmark-head {
+  padding: 14px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.bookmark-head .title { font-size: 13px; font-weight: 500; }
+.bookmark-head .count {
+  font-family: 'SF Mono', monospace; font-size: 11px; color: var(--muted);
+}
+.bookmark-tabs {
+  display: flex; padding: 8px 12px;
+  border-bottom: 1px solid var(--border); gap: 4px;
+}
+.bookmark-tabs .tab {
+  font-size: 11px; padding: 5px 10px; border-radius: 99px;
+  border: 1px solid var(--border); color: var(--muted); cursor: default;
+}
+.bookmark-tabs .tab.active { background: var(--card-2); color: var(--text); border-color: var(--border-strong); }
+.bookmark-list { padding: 6px; }
+.bookmark-item {
+  display: grid; grid-template-columns: 28px 1fr auto;
+  gap: 8px; align-items: center;
+  padding: 10px 8px; border-radius: 6px;
+  font-size: 12px;
+}
+.bookmark-item:hover { background: var(--card-2); }
+.bookmark-item .star { font-size: 14px; color: var(--hl); }
+.bookmark-item .info .name { font-weight: 500; color: var(--text); }
+.bookmark-item .info .meta { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.bookmark-item .tag {
+  font-size: 9px; padding: 2px 6px; border-radius: 4px;
+  background: var(--bg-2); color: var(--text-mid);
+  border: 1px solid var(--border);
+}
+.bookmark-item .tag.entry  { color: var(--ok); border-color: rgba(74,222,128,0.3); }
+.bookmark-item .tag.hot    { color: var(--err); border-color: rgba(248,113,113,0.3); }
+.bookmark-item .tag.churn  { color: var(--warn); border-color: rgba(251,146,60,0.3); }
+.bookmark-item .tag.iface  { color: var(--map-route); border-color: rgba(66,133,244,0.3); }
+
+.bookmark-explain {
+  display: flex; flex-direction: column; gap: 12px;
+}
+.bookmark-explain .row {
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px 16px;
+  display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: flex-start;
+}
+.bookmark-explain .row .ic {
+  width: 36px; height: 36px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px;
+}
+.bookmark-explain .row .ic.entry { background: rgba(74,222,128,0.12); }
+.bookmark-explain .row .ic.hot { background: rgba(248,113,113,0.12); }
+.bookmark-explain .row .ic.churn { background: rgba(251,146,60,0.12); }
+.bookmark-explain .row .ic.iface { background: rgba(66,133,244,0.12); }
+.bookmark-explain .row .body { font-size: 13px; color: var(--text-mid); line-height: 1.6; }
+.bookmark-explain .row .body b { color: var(--text); }
+
+/* ======== § 9 Voice navigation ======== */
+.voice-frame {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+}
+@media (max-width: 900px) { .voice-frame { grid-template-columns: 1fr; } }
+.voice-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px;
+}
+.voice-card h4 {
+  font-size: 13px; font-weight: 500; margin-bottom: 4px;
+  display: flex; align-items: center; gap: 8px;
+}
+.voice-card h4 .ic { font-size: 18px; }
+.voice-card .sub { font-size: 11px; color: var(--muted); margin-bottom: 14px; }
+
+.voice-line {
+  display: grid; grid-template-columns: 36px 1fr;
+  gap: 12px; align-items: flex-start;
+  padding: 14px 0; border-bottom: 1px dashed var(--border);
+}
+.voice-line:last-child { border-bottom: none; }
+.voice-line .step-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--card-2); border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; color: var(--map-route);
+  font-family: 'SF Mono', monospace;
+}
+.voice-line.start .step-num { background: rgba(74,222,128,0.12); border-color: rgba(74,222,128,0.4); color: var(--ok); }
+.voice-line.end   .step-num { background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.4); color: var(--err); }
+.voice-line .text { font-size: 13px; color: var(--text-mid); line-height: 1.5; }
+.voice-line .text .quote { font-style: italic; color: var(--text); display: block; margin-top: 3px; }
+
+/* Speech bubble */
+.speech {
+  position: relative;
+  background: var(--map-route); color: #fff;
+  border-radius: 14px; padding: 12px 14px;
+  font-size: 13px; line-height: 1.5;
+  margin-left: 44px; margin-top: 8px;
+  max-width: 320px;
+}
+.speech::before {
+  content: ''; position: absolute; left: -8px; top: 14px;
+  width: 0; height: 0;
+  border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+  border-right: 8px solid var(--map-route);
+}
+.speech .meta {
+  font-size: 10px; opacity: 0.85; letter-spacing: 0.4px;
+  text-transform: uppercase; margin-bottom: 4px;
+}
+
+.notice {
+  margin: 0 0 18px;
+  padding: 14px 18px;
+  background: linear-gradient(135deg, rgba(66,133,244,0.06), rgba(146,112,202,0.04));
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--map-route);
+  border-radius: 8px;
+  font-size: 13px; color: var(--text-mid);
+}
+.notice b { color: var(--text); }
+
+/* ======== Mobile ======== */
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; }
+  aside.sidebar {
+    position: sticky; top: 0; height: auto;
+    flex-direction: row; align-items: center; gap: 14px;
+    padding: 12px 16px; z-index: 100;
+    background: rgba(13,17,23,0.95); backdrop-filter: blur(8px);
+  }
+  .brand { flex-direction: row; align-items: center; gap: 10px; }
+  .brand .logo { width: 30px; height: 30px; font-size: 16px; border-radius: 7px; }
+  .brand .title { font-size: 14px; }
+  .brand .sub { display: none; }
+  nav.toc {
+    flex-direction: row; overflow-x: auto; flex: 1;
+    scrollbar-width: thin; gap: 0;
+  }
+  nav.toc a {
+    flex-shrink: 0; padding: 6px 10px; border-left: none; border-bottom: 2px solid transparent;
+    border-radius: 0; font-size: 12px;
+  }
+  nav.toc a.active { border-left: none; border-bottom-color: var(--hl); background: transparent; }
+  nav.toc a span:not(.num) { display: none; }
+  .side-foot { display: none; }
+  .hero { padding: 36px 20px 32px; }
+  .hero h1 { font-size: 30px; }
+  .hero h1 .eq { display: inline; }
+  .hero .tagline { font-size: 14px; }
+  section.section { padding: 36px 20px; }
+  .section-head h2 { font-size: 20px; }
+  .analogy { grid-template-columns: 1fr; gap: 10px; padding: 14px; }
+  .analogy .arrow { transform: rotate(90deg); width: auto; height: 24px; }
+  .icon-compare { grid-template-columns: 1fr; gap: 12px; padding: 14px; }
+  .icon-compare .arrow-mid { transform: rotate(90deg); height: 24px; }
+}
+@media (max-width: 768px) {
+  .zooms, .interactions, .phones { grid-template-columns: 1fr; }
+  .layouts { grid-template-columns: 1fr; }
+  .layers { grid-template-columns: 1fr; }
+  .nodes-grid { grid-template-columns: repeat(2, 1fr); }
+  .node-card { padding: 14px 10px; }
+  .node-card .shape-box { width: 56px; height: 56px; }
+  .node-card .shape-box svg { width: 42px; height: 42px; }
+  .node-card .name { font-size: 13px; }
+  .phone { max-width: 240px; }
+  .turn-by-turn .turn { grid-template-columns: 60px 28px 1fr; padding: 10px 12px; font-size: 12px; }
+  .routes-multi { grid-template-columns: 1fr; }
+}
+
+/* ======== §10-14 · 代码独有能力 ======== */
+
+/* "地图无法覆盖 → 代码独有能力" framing (inverted analogy) */
+.analogy.unique {
+  background: linear-gradient(135deg, rgba(250,204,21,0.06), rgba(248,113,113,0.04));
+  border: 1px dashed var(--border-strong);
+}
+.analogy.unique .side.map .ic {
+  background: rgba(110,118,129,0.18); border: 1px solid rgba(110,118,129,0.35);
+  filter: grayscale(0.4);
+}
+.analogy.unique .side.map .lbl-cap { color: var(--muted-2); }
+.analogy.unique .side.map .lbl-main { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted-2); }
+.analogy.unique .side.code .ic { background: rgba(250,204,21,0.18); border: 1px solid rgba(250,204,21,0.4); }
+.analogy.unique .arrow { color: var(--hl); }
+
+.side-foot .note {
+  margin-top: 12px; padding: 10px 12px;
+  background: rgba(250,204,21,0.06);
+  border: 1px dashed rgba(250,204,21,0.25);
+  border-radius: 6px;
+  font-size: 10.5px; line-height: 1.55;
+  color: var(--muted);
+}
+.side-foot .note b { color: var(--hl); font-weight: 500; }
+
+/* generic two-column / three-column wrap for new sections */
+.unique-grid {
+  display: grid; gap: 16px;
+  grid-template-columns: 1fr 1fr;
+}
+.unique-grid .panel {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px;
+}
+.unique-grid .panel h4 {
+  font-size: 13px; font-weight: 600; color: var(--text);
+  margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+}
+.unique-grid .panel .sub-h { font-size: 11px; color: var(--muted); margin-bottom: 12px; }
+
+/* ----- §10 时间维度 ----- */
+.time-section { display: flex; flex-direction: column; gap: 18px; }
+.time-slider-wrap {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px 20px;
+}
+.time-slider-wrap .head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-bottom: 14px; font-size: 12px; color: var(--muted);
+}
+.time-slider-wrap .head .yr {
+  font-family: 'SF Mono', monospace; color: var(--hl); font-size: 14px;
+}
+.time-slider {
+  position: relative; height: 10px;
+  background: linear-gradient(90deg, #1f3d2c 0%, #0d3b66 25%, #5B8FF9 50%, #F6BD16 80%, #E8684A 100%);
+  border-radius: 5px;
+  margin: 14px 0 8px;
+}
+.time-slider .track-grid {
+  position: absolute; inset: 0;
+  background-image: repeating-linear-gradient(90deg, transparent 0 19.9%, rgba(255,255,255,0.12) 19.9% 20%);
+}
+.time-slider .cursor {
+  position: absolute; top: -6px; width: 4px; height: 22px;
+  background: var(--hl); border-radius: 2px;
+  box-shadow: 0 0 8px rgba(250,204,21,0.6);
+}
+.time-slider .cursor::after {
+  content: ''; position: absolute; top: 26px; left: 50%; transform: translateX(-50%);
+  width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent;
+  border-top: 6px solid var(--hl);
+}
+.time-ticks {
+  display: flex; justify-content: space-between;
+  font-family: 'SF Mono', monospace; font-size: 10.5px; color: var(--muted-2);
+  padding: 0 2px;
+}
+
+.legend-row {
+  display: flex; gap: 14px; flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 11.5px; color: var(--muted);
+}
+.legend-row .sw {
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.legend-row .sw .dot {
+  width: 11px; height: 11px; border-radius: 50%;
+  display: inline-block; flex-shrink: 0;
+}
+
+.snapshot-diff {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 14px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px;
+}
+.snapshot-diff .snap {
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px; position: relative;
+}
+.snapshot-diff .snap .label {
+  font-size: 11px; color: var(--muted); margin-bottom: 6px;
+  display: flex; justify-content: space-between;
+  font-family: 'SF Mono', monospace; letter-spacing: 0.5px;
+}
+.snapshot-diff .snap .label .tag {
+  color: var(--hl);
+}
+.snapshot-diff .vs {
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'SF Mono', monospace; color: var(--muted);
+  font-size: 13px; padding: 0 4px;
+}
+
+/* ----- §11 调用链 ----- */
+.callgraph-wrap {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px;
+}
+.callgraph-wrap svg { display: block; width: 100%; height: auto; }
+.legend-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px 18px; margin-top: 14px;
+  font-size: 11.5px; color: var(--text-mid);
+}
+.legend-grid .item {
+  display: flex; align-items: center; gap: 10px;
+}
+.legend-grid .item .mark {
+  width: 28px; flex-shrink: 0; display: flex; justify-content: center;
+}
+
+/* ----- §12 影响分析 ----- */
+.impact-layout {
+  display: grid; grid-template-columns: 1fr 240px; gap: 18px;
+}
+.impact-svg-wrap {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px;
+}
+.impact-svg-wrap svg { display: block; width: 100%; height: auto; }
+.impact-side {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px; display: flex; flex-direction: column; gap: 12px;
+}
+.impact-side h4 {
+  font-size: 12px; font-weight: 600; letter-spacing: 0.4px;
+  color: var(--muted); text-transform: uppercase;
+  display: flex; justify-content: space-between;
+}
+.impact-side h4 .count {
+  font-family: 'SF Mono', monospace; color: var(--hl);
+  background: rgba(250,204,21,0.1); padding: 1px 7px; border-radius: 10px; font-size: 10.5px;
+}
+.impact-list { display: flex; flex-direction: column; gap: 5px; }
+.impact-list .row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; border-radius: 5px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  font-size: 11.5px; font-family: 'SF Mono', monospace;
+}
+.impact-list .row .hop {
+  font-size: 9.5px; color: var(--bg);
+  background: var(--map-route); padding: 1px 5px; border-radius: 8px;
+  flex-shrink: 0;
+}
+.impact-list .row .hop.h2 { background: var(--struct); }
+.impact-list .row .hop.h3 { background: var(--muted); }
+.impact-list .row .name { color: var(--text-mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.impact-list .row.upstream .hop { background: var(--map-route); }
+.impact-list .row.downstream .hop { background: var(--method); }
+.impact-actions {
+  display: flex; gap: 8px; margin-top: auto;
+  padding-top: 8px; border-top: 1px solid var(--border);
+}
+.impact-actions .btn {
+  flex: 1; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px;
+  font-size: 11px; color: var(--text-mid); background: var(--bg-2);
+  text-align: center;
+}
+
+/* ----- §13 分支拓扑 ----- */
+.branches {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+}
+.branch-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px;
+}
+.branch-card .branch-head {
+  display: flex; align-items: center; gap: 8px;
+  font-family: 'SF Mono', monospace; font-size: 13px;
+  margin-bottom: 10px;
+}
+.branch-card .branch-head .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  display: inline-block;
+}
+.branch-card .branch-head .name { color: var(--text); font-weight: 500; }
+.branch-card .branch-head .meta { color: var(--muted-2); font-size: 11px; margin-left: auto; }
+.branch-card.main .branch-head .dot { background: var(--map-route); }
+.branch-card.feature .branch-head .dot { background: var(--hl); }
+.branch-card svg { display: block; width: 100%; height: auto; }
+
+.branch-switcher {
+  margin-top: 18px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 16px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.branch-switcher .label {
+  font-size: 11px; color: var(--muted); letter-spacing: 0.8px; text-transform: uppercase;
+  font-family: 'SF Mono', monospace;
+}
+.branch-switcher .tabs {
+  display: flex; gap: 4px; flex-wrap: wrap;
+}
+.branch-switcher .tab {
+  padding: 5px 11px; border-radius: 6px;
+  font-size: 12px; font-family: 'SF Mono', monospace;
+  border: 1px solid var(--border); color: var(--text-mid);
+  background: var(--bg-2); display: inline-flex; align-items: center; gap: 6px;
+}
+.branch-switcher .tab .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+}
+.branch-switcher .tab.active {
+  background: rgba(250,204,21,0.1); border-color: rgba(250,204,21,0.4); color: var(--hl);
+}
+.branch-switcher .merge-preview {
+  margin-left: auto; font-size: 11.5px; color: var(--text-mid);
+}
+.branch-switcher .merge-preview b { color: var(--hl); }
+
+/* ----- §14 质量指标 ----- */
+.quality-layout {
+  display: grid; grid-template-columns: 1fr 260px; gap: 18px;
+}
+.quality-canvas {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px;
+}
+.quality-canvas svg { display: block; width: 100%; height: auto; }
+.quality-side {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px; display: flex; flex-direction: column; gap: 12px;
+}
+.quality-side .filter-head {
+  font-size: 11px; color: var(--muted); letter-spacing: 0.8px; text-transform: uppercase;
+  font-family: 'SF Mono', monospace;
+}
+.quality-side .pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  padding: 5px 10px; border-radius: 12px; font-size: 11px;
+  font-family: 'SF Mono', monospace; color: var(--text-mid);
+}
+.quality-side .pill.on { background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.35); color: var(--err); }
+.quality-side .pill .dot { width: 6px; height: 6px; border-radius: 50%; }
+
+.filter-result { display: flex; flex-direction: column; gap: 5px; }
+.filter-result .row {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 8px;
+  padding: 6px 8px; border-radius: 5px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  font-size: 11px; font-family: 'SF Mono', monospace;
+  align-items: center;
+}
+.filter-result .row .nm { color: var(--text-mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-result .row .m1 { color: var(--err); font-size: 10.5px; }
+.filter-result .row .m2 { color: var(--muted); font-size: 10.5px; }
+
+.bivariate-legend {
+  margin-top: 12px;
+  display: grid; grid-template-columns: 1fr; gap: 8px;
+  font-size: 11px; color: var(--muted);
+}
+.bivariate-legend .matrix {
+  display: grid; grid-template-columns: 28px repeat(3, 1fr);
+  grid-template-rows: 22px repeat(3, 24px);
+  gap: 2px; align-items: center; justify-items: center;
+  margin: 4px 0;
+}
+.bivariate-legend .matrix .cell {
+  width: 100%; height: 100%; border-radius: 3px;
+}
+.bivariate-legend .matrix .h {
+  font-family: 'SF Mono', monospace; font-size: 10px; color: var(--muted-2);
+}
+
+@media (max-width: 900px) {
+  .impact-layout, .quality-layout { grid-template-columns: 1fr; }
+  .impact-side, .quality-side { order: 2; }
+}
+@media (max-width: 768px) {
+  .unique-grid { grid-template-columns: 1fr; }
+  .branches { grid-template-columns: 1fr; }
+  .snapshot-diff { grid-template-columns: 1fr; }
+  .snapshot-diff .vs { transform: rotate(90deg); padding: 4px 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============ Sidebar ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">🗺</div>
+      <div>
+        <div class="title">kg-visualizer</div>
+        <div class="sub">设计预览 · 地图框架 v2</div>
+      </div>
+    </div>
+
+    <nav class="toc" id="toc">
+      <a href="#hero"><span class="num">§</span><span>类比框架</span></a>
+      <a href="#zoom"><span class="num">1</span><span>缩放层级</span></a>
+      <a href="#nodes"><span class="num">2</span><span>POI 编码</span></a>
+      <a href="#layers"><span class="num">3</span><span>图层切换</span></a>
+      <a href="#interact"><span class="num">4</span><span>地图交互</span></a>
+      <a href="#nav"><span class="num">5</span><span>导航规划</span></a>
+      <a href="#mobile"><span class="num">6</span><span>手机操作</span></a>
+      <a href="#layered"><span class="num">7</span><span>层级抽象</span></a>
+      <a href="#bookmark"><span class="num">8</span><span>收藏 / 书签</span></a>
+      <a href="#voice"><span class="num">9</span><span>语音引导</span></a>
+      <a href="#evolution"><span class="num">10</span><span>代码演化</span></a>
+      <a href="#callchain"><span class="num">11</span><span>调用链分析</span></a>
+      <a href="#impact"><span class="num">12</span><span>影响分析</span></a>
+      <a href="#branches"><span class="num">13</span><span>分支拓扑</span></a>
+      <a href="#quality"><span class="num">14</span><span>质量指标</span></a>
+    </nav>
+
+    <div class="side-foot">
+      <a href="DESIGN.md">完整设计文档 ↗</a>
+      <a href="/kg/">v0 实现 ↗</a>
+      <div class="note">
+        <b>§10–14 是代码图谱独有能力</b>，地图框架没有等价物。<br/>
+        这些功能源于代码的本质：<b>时间演化 · 执行语义 · 多变体 · 质量维度</b>。
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ Main ============ -->
+  <main>
+
+    <!-- Hero -->
+    <section id="hero" class="hero">
+      <div class="equation">CORE METAPHOR</div>
+      <h1>代码图谱<span class="eq">=</span><span class="right">城市地图</span></h1>
+      <p class="tagline">
+        <b>kg-visualizer 不是"图谱浏览器"，是你的代码城市导航仪。</b>
+        就像你打开地图 App 一样：缩放层级 · 搜索 POI · 导航路线 · 查看周边 · 切换图层 · 收藏地点。
+        每个交互都对应一个真实的地图能力。
+      </p>
+      <div class="capabilities">
+        <div class="cap"><span class="ic">🔍</span><span class="label">缩放层级<span class="sub">城市 → 街区 → 建筑</span></span></div>
+        <div class="cap"><span class="ic">📍</span><span class="label">搜索 POI<span class="sub">输入函数名直达</span></span></div>
+        <div class="cap"><span class="ic">🛣</span><span class="label">导航路线<span class="sub">A→B 最短调用路径</span></span></div>
+        <div class="cap"><span class="ic">🌐</span><span class="label">查看周边<span class="sub">1-hop 邻居</span></span></div>
+        <div class="cap"><span class="ic">🗺</span><span class="label">切换图层<span class="sub">力 / 层次 / 环 / 同心</span></span></div>
+        <div class="cap"><span class="ic">⭐</span><span class="label">收藏地点<span class="sub">星标关键节点</span></span></div>
+      </div>
+    </section>
+
+    <!-- ============ § 1 缩放层级 ============ -->
+    <section id="zoom" class="section">
+      <div class="section-head">
+        <span class="num">§ 1</span>
+        <h2>缩放层级 · 同一区域、三种比例尺</h2>
+        <p class="lead">
+          地图 App 不会在所有缩放级别都显示所有信息。城市级看不到具体建筑，建筑级看不到全城——这是抽象的智慧。
+          代码图谱完全照搬：项目 → 文件 → 函数 三档缩放。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">三档缩放：城市级 / 街区级 / 建筑级</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">三层抽象：Package / File / Function</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="zooms">
+        <div class="zoom-card">
+          <div class="zoom-head">
+            <div class="map-name">🏙️ 城市级</div>
+            <div class="scale">1 : 500k</div>
+          </div>
+          <div class="equiv">→ Layer 1: 项目概览（Package）</div>
+          <div class="zoom-canvas">
+            <div class="compass">N</div>
+            <svg viewBox="0 0 320 240">
+              <!-- thin grid -->
+              <defs>
+                <pattern id="grid1" width="40" height="40" patternUnits="userSpaceOnUse">
+                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+                </pattern>
+              </defs>
+              <rect width="320" height="240" fill="url(#grid1)"/>
+              <!-- main "roads" between districts -->
+              <line x1="60"  y1="60"  x2="160" y2="60"  stroke="#5B8FF9" stroke-width="2.5" opacity="0.7"/>
+              <line x1="160" y1="60"  x2="260" y2="60"  stroke="#5B8FF9" stroke-width="2.5" opacity="0.7"/>
+              <line x1="60"  y1="60"  x2="60"  y2="160" stroke="#5B8FF9" stroke-width="2.5" opacity="0.7"/>
+              <line x1="160" y1="60"  x2="160" y2="160" stroke="#5B8FF9" stroke-width="2.5" opacity="0.7"/>
+              <line x1="260" y1="60"  x2="260" y2="160" stroke="#5B8FF9" stroke-width="2.5" opacity="0.7"/>
+              <line x1="60"  y1="160" x2="160" y2="160" stroke="#5B8FF9" stroke-width="2.5" opacity="0.7"/>
+              <line x1="160" y1="160" x2="260" y2="160" stroke="#5B8FF9" stroke-width="2.5" opacity="0.7"/>
+              <line x1="160" y1="160" x2="160" y2="200" stroke="#5B8FF9" stroke-width="2.5" opacity="0.7"/>
+              <!-- districts (Package) -->
+              <circle cx="60"  cy="60"  r="14" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.25" stroke-width="1.2"/>
+              <circle cx="160" cy="60"  r="14" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.25" stroke-width="1.2"/>
+              <circle cx="260" cy="60"  r="14" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.25" stroke-width="1.2"/>
+              <circle cx="60"  cy="160" r="14" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.25" stroke-width="1.2"/>
+              <circle cx="160" cy="160" r="14" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.25" stroke-width="1.2"/>
+              <circle cx="260" cy="160" r="14" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.25" stroke-width="1.2"/>
+              <circle cx="160" cy="200" r="11" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.25" stroke-width="1.2"/>
+              <!-- labels -->
+              <text x="60"  y="90"  text-anchor="middle" fill="#c9d1d9" font-size="10" font-weight="500">gin</text>
+              <text x="160" y="90"  text-anchor="middle" fill="#c9d1d9" font-size="10" font-weight="500">routing</text>
+              <text x="260" y="90"  text-anchor="middle" fill="#c9d1d9" font-size="10" font-weight="500">render</text>
+              <text x="60"  y="190" text-anchor="middle" fill="#c9d1d9" font-size="10" font-weight="500">codec</text>
+              <text x="160" y="190" text-anchor="middle" fill="#c9d1d9" font-size="10" font-weight="500">middleware</text>
+              <text x="260" y="190" text-anchor="middle" fill="#c9d1d9" font-size="10" font-weight="500">internal</text>
+              <text x="160" y="226" text-anchor="middle" fill="#c9d1d9" font-size="9" font-weight="500">json</text>
+              <!-- you-are-here marker -->
+              <circle cx="160" cy="160" r="22" fill="none" stroke="#facc15" stroke-width="1.2" opacity="0.5"/>
+            </svg>
+          </div>
+          <div class="info"><b>看到</b>：7 个 package 的整体拓扑 + 主要依赖。<br><b>看不到</b>：内部的 file、function 细节。</div>
+          <div class="count">7 节点 · 8 主干路</div>
+        </div>
+
+        <div class="zoom-card">
+          <div class="zoom-head">
+            <div class="map-name">🏘️ 街区级</div>
+            <div class="scale">1 : 10k</div>
+          </div>
+          <div class="equiv">→ Layer 2: 某 Package 的 File 结构</div>
+          <div class="zoom-canvas">
+            <div class="compass">N</div>
+            <svg viewBox="0 0 320 240">
+              <defs>
+                <pattern id="grid2" width="20" height="20" patternUnits="userSpaceOnUse">
+                  <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1c2230" stroke-width="0.4"/>
+                </pattern>
+              </defs>
+              <rect width="320" height="240" fill="url(#grid2)"/>
+              <!-- larger area background suggesting we are zoomed in -->
+              <ellipse cx="160" cy="120" rx="110" ry="90" fill="rgba(91,143,249,0.05)" stroke="#5B8FF9" stroke-width="0.6" stroke-dasharray="4,3"/>
+              <text x="160" y="34" text-anchor="middle" fill="#5B8FF9" font-size="11" font-weight="600">↓ middleware</text>
+              <!-- "streets" -->
+              <line x1="80"  y1="80" x2="240" y2="80"  stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <line x1="80"  y1="80" x2="60"  y2="160" stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <line x1="240" y1="80" x2="260" y2="160" stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <line x1="60"  y1="160" x2="260" y2="160" stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <line x1="160" y1="120" x2="80"  y2="80"  stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <line x1="160" y1="120" x2="240" y2="80"  stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <line x1="160" y1="120" x2="60"  y2="160" stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <line x1="160" y1="120" x2="260" y2="160" stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <line x1="160" y1="120" x2="160" y2="200" stroke="#5AD8A6" stroke-width="1.5" opacity="0.6"/>
+              <!-- file "buildings" (rounded squares) -->
+              <rect x="68"  y="68" width="24" height="24" rx="4" fill="#5AD8A6" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <rect x="228" y="68" width="24" height="24" rx="4" fill="#5AD8A6" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <rect x="48"  y="148" width="24" height="24" rx="4" fill="#5AD8A6" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <rect x="248" y="148" width="24" height="24" rx="4" fill="#5AD8A6" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <rect x="148" y="188" width="24" height="24" rx="4" fill="#5AD8A6" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <!-- center: opened file (highlighted) -->
+              <rect x="146" y="106" width="28" height="28" rx="4" fill="#5AD8A6" stroke="#facc15" stroke-width="2"/>
+              <text x="80"  y="62"  text-anchor="middle" fill="#c9d1d9" font-size="8">logger.go</text>
+              <text x="240" y="62"  text-anchor="middle" fill="#c9d1d9" font-size="8">recovery.go</text>
+              <text x="40"  y="142" text-anchor="middle" fill="#c9d1d9" font-size="8">cors.go</text>
+              <text x="280" y="142" text-anchor="middle" fill="#c9d1d9" font-size="8">auth.go</text>
+              <text x="160" y="225" text-anchor="middle" fill="#c9d1d9" font-size="8">limiter.go</text>
+              <text x="160" y="148" text-anchor="middle" fill="#facc15" font-size="9" font-weight="600">engine.go</text>
+            </svg>
+          </div>
+          <div class="info"><b>看到</b>：进入 middleware 街区，6 个 file（建筑物）+ 它们的依赖路。<br><b>看不到</b>：每个 file 内部的函数。</div>
+          <div class="count">6 节点 · 9 街道</div>
+        </div>
+
+        <div class="zoom-card">
+          <div class="zoom-head">
+            <div class="map-name">🏢 建筑级</div>
+            <div class="scale">1 : 1k</div>
+          </div>
+          <div class="equiv">→ Layer 3: 某 File 的 Function/Struct</div>
+          <div class="zoom-canvas">
+            <div class="compass">N</div>
+            <svg viewBox="0 0 320 240">
+              <defs>
+                <pattern id="grid3" width="10" height="10" patternUnits="userSpaceOnUse">
+                  <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#1c2230" stroke-width="0.3"/>
+                </pattern>
+              </defs>
+              <rect width="320" height="240" fill="url(#grid3)"/>
+              <ellipse cx="160" cy="120" rx="120" ry="100" fill="rgba(90,216,166,0.05)" stroke="#5AD8A6" stroke-width="0.6" stroke-dasharray="4,3"/>
+              <text x="160" y="34" text-anchor="middle" fill="#5AD8A6" font-size="11" font-weight="600">↓ engine.go 内部</text>
+              <!-- a struct (hexagon) at top center -->
+              <polygon points="160,55 178,65 178,85 160,95 142,85 142,65" fill="#9270CA" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <text x="160" y="78" text-anchor="middle" fill="#fff" font-size="9" font-weight="600">Engine</text>
+              <!-- methods (diamond w/ notch) around it -->
+              <polygon points="80,140 95,155 80,170 65,155" fill="#E8684A" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <polygon points="160,180 175,195 160,210 145,195" fill="#E8684A" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <polygon points="240,140 255,155 240,170 225,155" fill="#E8684A" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <!-- functions (diamonds) -->
+              <polygon points="40,100 55,115 40,130 25,115" fill="#F6BD16" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <polygon points="280,100 295,115 280,130 265,115" fill="#F6BD16" stroke="#fff" stroke-opacity="0.25" stroke-width="0.8"/>
+              <!-- arrows from struct to methods -->
+              <line x1="160" y1="95" x2="80"  y2="140" stroke="#9270CA" stroke-width="1" opacity="0.5"/>
+              <line x1="160" y1="95" x2="160" y2="180" stroke="#9270CA" stroke-width="1" opacity="0.5"/>
+              <line x1="160" y1="95" x2="240" y2="140" stroke="#9270CA" stroke-width="1" opacity="0.5"/>
+              <line x1="80"  y1="155" x2="40"  y2="115" stroke="#5e5e5e" stroke-width="0.8" opacity="0.5"/>
+              <line x1="240" y1="155" x2="280" y2="115" stroke="#5e5e5e" stroke-width="0.8" opacity="0.5"/>
+              <!-- labels -->
+              <text x="80"  y="186" text-anchor="middle" fill="#c9d1d9" font-size="8">Run()</text>
+              <text x="160" y="226" text-anchor="middle" fill="#c9d1d9" font-size="8">handleHTTPRequest</text>
+              <text x="240" y="186" text-anchor="middle" fill="#c9d1d9" font-size="8">ServeHTTP</text>
+              <text x="40"  y="146" text-anchor="middle" fill="#c9d1d9" font-size="8">New()</text>
+              <text x="280" y="146" text-anchor="middle" fill="#c9d1d9" font-size="8">Default()</text>
+            </svg>
+          </div>
+          <div class="info"><b>看到</b>：1 struct (Engine) + 3 method + 2 function 的内部结构。<br><b>这就是用户最终的"目的地"</b>——具体的代码符号。</div>
+          <div class="count">6 节点 · 5 内联</div>
+        </div>
+      </div>
+
+      <div class="caption">
+        <b>地图 App 设计原则</b>：每档缩放只保留<b>当前比例尺下能看清的信息</b>，其它降级为模糊轮廓或完全隐藏。
+        我们的 v1 完全照搬这个理念——拒绝 v0 那种"500 节点全平铺"。
+      </div>
+    </section>
+
+    <!-- ============ § 2 节点编码 / POI ============ -->
+    <section id="nodes" class="section">
+      <div class="section-head">
+        <span class="num">§ 2</span>
+        <h2>POI 编码 · 形状 + 颜色二维识别</h2>
+        <p class="lead">
+          地图 App 用图标区分 POI（酒店 / 餐厅 / 学校 / 加油站）；代码图谱用形状+颜色区分节点类型（Package / File / Function …）。
+          原理一致：<b>颜色"是什么"，形状"区分什么"</b>，色盲也能识别。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">POI 图标系统：酒店蓝 / 商店绿 / 学校黄</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">9 种 node-type 的形状+颜色编码</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="icon-compare">
+        <div class="icon-side">
+          <h4>地图 POI 图例</h4>
+          <div class="ic-row"><span class="glyph">🏨</span><span><b>酒店</b> · 蓝色 #4285F4</span></div>
+          <div class="ic-row"><span class="glyph">🏪</span><span><b>便利店</b> · 绿色 #34A853</span></div>
+          <div class="ic-row"><span class="glyph">🏫</span><span><b>学校</b> · 黄色 #FBBC04</span></div>
+          <div class="ic-row"><span class="glyph">⛽</span><span><b>加油站</b> · 橙色 #FF6D00</span></div>
+          <div class="ic-row"><span class="glyph">🏥</span><span><b>医院</b> · 紫色 #9C27B0</span></div>
+        </div>
+        <div class="arrow-mid">⟷</div>
+        <div class="icon-side">
+          <h4>代码 Node 图例</h4>
+          <div class="ic-row"><span class="glyph" style="color:var(--pkg)">○</span><span><b>Package</b> · 蓝色 #5B8FF9 · 模块边界</span></div>
+          <div class="ic-row"><span class="glyph" style="color:var(--file)">▢</span><span><b>File</b> · 绿色 #5AD8A6 · 物理文件</span></div>
+          <div class="ic-row"><span class="glyph" style="color:var(--func)">◇</span><span><b>Function</b> · 黄色 #F6BD16 · 函数</span></div>
+          <div class="ic-row"><span class="glyph" style="color:var(--method)">◈</span><span><b>Method</b> · 橙色 #E8684A · 方法</span></div>
+          <div class="ic-row"><span class="glyph" style="color:var(--struct)">⬡</span><span><b>Struct</b> · 紫色 #9270CA · 结构体</span></div>
+        </div>
+      </div>
+
+      <div class="nodes-grid">
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.2" stroke-width="1"/></svg>
+          </div>
+          <div class="name">Package</div>
+          <div class="map-eq">≈ 街区</div>
+          <div class="hex">#5B8FF9</div>
+          <div class="example">○ gin</div>
+        </div>
+
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><rect x="6" y="6" width="44" height="44" rx="8" fill="#5AD8A6" stroke="#fff" stroke-opacity="0.2" stroke-width="1"/></svg>
+          </div>
+          <div class="name">File</div>
+          <div class="map-eq">≈ 楼栋</div>
+          <div class="hex">#5AD8A6</div>
+          <div class="example">▢ server.go</div>
+        </div>
+
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><polygon points="28,5 51,28 28,51 5,28" fill="#F6BD16" stroke="#fff" stroke-opacity="0.2" stroke-width="1"/></svg>
+          </div>
+          <div class="name">Function</div>
+          <div class="map-eq">≈ 商铺</div>
+          <div class="hex">#F6BD16</div>
+          <div class="example">◇ ServeHTTP</div>
+        </div>
+
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><polygon points="28,5 51,28 28,51 5,28" fill="#E8684A" stroke="#fff" stroke-opacity="0.2" stroke-width="1"/><rect x="22" y="22" width="12" height="12" fill="#0d1117"/></svg>
+          </div>
+          <div class="name">Method</div>
+          <div class="map-eq">≈ 连锁店</div>
+          <div class="hex">#E8684A</div>
+          <div class="example">◈ Run</div>
+        </div>
+
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><polygon points="28,4 49,16 49,40 28,52 7,40 7,16" fill="#9270CA" stroke="#fff" stroke-opacity="0.2" stroke-width="1"/></svg>
+          </div>
+          <div class="name">Struct</div>
+          <div class="map-eq">≈ 公共建筑</div>
+          <div class="hex">#9270CA</div>
+          <div class="example">⬡ Engine</div>
+        </div>
+
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><polygon points="6,6 6,50 50,28" fill="#5D7092" stroke="#fff" stroke-opacity="0.2" stroke-width="1"/></svg>
+          </div>
+          <div class="name">Interface</div>
+          <div class="map-eq">≈ 路标</div>
+          <div class="hex">#5D7092</div>
+          <div class="example">▷ Handler</div>
+        </div>
+
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><polygon points="28,4 49,16 49,40 28,52 7,40 7,16" fill="none" stroke="#6DC8EC" stroke-width="2.5"/></svg>
+          </div>
+          <div class="name">Type</div>
+          <div class="map-eq">≈ 区域名</div>
+          <div class="hex">#6DC8EC</div>
+          <div class="example">⬡ Context</div>
+        </div>
+
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><polygon points="6,8 50,8 28,50" fill="#945FB9" stroke="#fff" stroke-opacity="0.2" stroke-width="1"/></svg>
+          </div>
+          <div class="name">Variable</div>
+          <div class="map-eq">≈ 临时摊点</div>
+          <div class="hex">#945FB9</div>
+          <div class="example">▽ logger</div>
+        </div>
+
+        <div class="node-card">
+          <div class="shape-box">
+            <svg viewBox="0 0 56 56"><rect x="6" y="6" width="44" height="44" fill="#FF99C3" stroke="#fff" stroke-opacity="0.2" stroke-width="1"/><circle cx="28" cy="28" r="10" fill="#0d1117"/></svg>
+          </div>
+          <div class="name">Constant</div>
+          <div class="map-eq">≈ 永久地标</div>
+          <div class="hex">#FF99C3</div>
+          <div class="example">▣ MaxClients</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ § 3 图层切换 ============ -->
+    <section id="layers" class="section">
+      <div class="section-head">
+        <span class="num">§ 3</span>
+        <h2>图层切换 · 不同视角看同一个城市</h2>
+        <p class="lead">
+          地图 App 提供标准/卫星/交通/3D 四种图层；代码图谱也提供 force / dagre / circular / concentric 四种布局——
+          每种揭示不同维度。<b>层次布局 (Dagre) ★ 是代码图谱的"卫星图"</b>，最能体现调用方向。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">4 种图层：标准 / 卫星 / 交通 / 3D 建筑</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">4 种布局：力导向 / 层次★ / 环形 / 同心圆</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="layouts">
+        <div class="layout-card">
+          <div class="lh">
+            <span class="map">🗺 标准地图</span>
+            <span class="arrow">→</span>
+            <span class="layout-title">力导向 (Force)</span>
+          </div>
+          <div class="layout-meta">节点自然集聚 · 默认</div>
+          <div class="layout-canvas">
+            <svg viewBox="0 0 320 180">
+              <line x1="80"  y1="60"  x2="160" y2="90"  stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="160" y1="90"  x2="240" y2="60"  stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="160" y1="90"  x2="100" y2="140" stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="160" y1="90"  x2="220" y2="140" stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="80"  y1="60"  x2="100" y2="140" stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="240" y1="60"  x2="220" y2="140" stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="50"  y1="100" x2="80"  y2="60"  stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="270" y1="100" x2="240" y2="60"  stroke="#5e5e5e" stroke-width="0.8"/>
+              <circle cx="80"  cy="60"  r="9" fill="#5B8FF9"/>
+              <circle cx="240" cy="60"  r="9" fill="#5B8FF9"/>
+              <circle cx="160" cy="90"  r="11" fill="#E8684A"/>
+              <circle cx="100" cy="140" r="8" fill="#F6BD16"/>
+              <circle cx="220" cy="140" r="8" fill="#F6BD16"/>
+              <circle cx="50"  cy="100" r="7" fill="#9270CA"/>
+              <circle cx="270" cy="100" r="7" fill="#9270CA"/>
+              <circle cx="160" cy="30"  r="6" fill="#5AD8A6"/>
+            </svg>
+          </div>
+          <div class="when"><b>看到什么</b>：自然依赖关系 / 同类节点自动成簇 · 适合<b>探索局部结构</b></div>
+        </div>
+
+        <div class="layout-card recommended">
+          <div class="recommend-tag">★ 代码城市推荐</div>
+          <div class="lh">
+            <span class="map">🛰 卫星视图</span>
+            <span class="arrow">→</span>
+            <span class="layout-title">层次 (Dagre)</span>
+          </div>
+          <div class="layout-meta">从上到下的有向无环树形排列</div>
+          <div class="layout-canvas">
+            <svg viewBox="0 0 320 180">
+              <line x1="160" y1="20" x2="160" y2="160" stroke="#30363d" stroke-width="0.4" stroke-dasharray="2,3"/>
+              <rect x="148" y="20" width="24" height="16" rx="3" fill="#5B8FF9"/>
+              <line x1="160" y1="36" x2="80"  y2="74" stroke="#5e5e5e" stroke-width="0.8" marker-end="url(#arr3)"/>
+              <line x1="160" y1="36" x2="160" y2="74" stroke="#5e5e5e" stroke-width="0.8" marker-end="url(#arr3)"/>
+              <line x1="160" y1="36" x2="240" y2="74" stroke="#5e5e5e" stroke-width="0.8" marker-end="url(#arr3)"/>
+              <rect x="68"  y="74" width="24" height="16" rx="3" fill="#5AD8A6"/>
+              <rect x="148" y="74" width="24" height="16" rx="3" fill="#5AD8A6"/>
+              <rect x="228" y="74" width="24" height="16" rx="3" fill="#5AD8A6"/>
+              <line x1="80"  y1="90" x2="50"  y2="128" stroke="#5e5e5e" stroke-width="0.8" marker-end="url(#arr3)"/>
+              <line x1="80"  y1="90" x2="110" y2="128" stroke="#5e5e5e" stroke-width="0.8" marker-end="url(#arr3)"/>
+              <line x1="160" y1="90" x2="160" y2="128" stroke="#5e5e5e" stroke-width="0.8" marker-end="url(#arr3)"/>
+              <line x1="240" y1="90" x2="270" y2="128" stroke="#5e5e5e" stroke-width="0.8" marker-end="url(#arr3)"/>
+              <line x1="240" y1="90" x2="210" y2="128" stroke="#5e5e5e" stroke-width="0.8" marker-end="url(#arr3)"/>
+              <circle cx="50"  cy="138" r="7" fill="#F6BD16"/>
+              <circle cx="110" cy="138" r="7" fill="#F6BD16"/>
+              <circle cx="160" cy="138" r="7" fill="#F6BD16"/>
+              <circle cx="210" cy="138" r="7" fill="#F6BD16"/>
+              <circle cx="270" cy="138" r="7" fill="#F6BD16"/>
+              <defs>
+                <marker id="arr3" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <polygon points="0 0, 6 3, 0 6" fill="#8b949e"/>
+                </marker>
+              </defs>
+            </svg>
+          </div>
+          <div class="when" style="color:var(--text);"><b>看到什么</b>：调用方向、依赖层级一目了然——CALL/IMPORTS/DEFINES 都有方向。<b>★ v1 默认</b>。</div>
+        </div>
+
+        <div class="layout-card">
+          <div class="lh">
+            <span class="map">🚦 交通图层</span>
+            <span class="arrow">→</span>
+            <span class="layout-title">环形 (Circular)</span>
+          </div>
+          <div class="layout-meta">节点排列成圆环</div>
+          <div class="layout-canvas">
+            <svg viewBox="0 0 320 180">
+              <circle cx="160" cy="90" r="60" fill="none" stroke="#30363d" stroke-width="0.6" stroke-dasharray="3,3"/>
+              <line x1="160" y1="30"  x2="220" y2="60"  stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="220" y1="60"  x2="220" y2="120" stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="220" y1="120" x2="160" y2="150" stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="160" y1="150" x2="100" y2="120" stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="100" y1="120" x2="100" y2="60"  stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="100" y1="60"  x2="160" y2="30"  stroke="#5e5e5e" stroke-width="0.8"/>
+              <line x1="160" y1="30"  x2="160" y2="150" stroke="#f87171" stroke-width="1.5" stroke-dasharray="3,2"/>
+              <text x="184" y="92" fill="#f87171" font-size="9" font-family="ui-monospace,monospace">↑ 循环依赖</text>
+              <circle cx="160" cy="30"  r="8" fill="#5B8FF9"/>
+              <circle cx="220" cy="60"  r="8" fill="#5AD8A6"/>
+              <circle cx="220" cy="120" r="8" fill="#F6BD16"/>
+              <circle cx="160" cy="150" r="8" fill="#E8684A"/>
+              <circle cx="100" cy="120" r="8" fill="#9270CA"/>
+              <circle cx="100" cy="60"  r="8" fill="#5D7092"/>
+            </svg>
+          </div>
+          <div class="when"><b>看到什么</b>：循环依赖（圆环上的红色对角线）、互调强度 · 适合<b>≤ 20 个节点</b></div>
+        </div>
+
+        <div class="layout-card">
+          <div class="lh">
+            <span class="map">🏙 3D 建筑</span>
+            <span class="arrow">→</span>
+            <span class="layout-title">同心圆 (Concentric)</span>
+          </div>
+          <div class="layout-meta">按重要性 / 中心度分层</div>
+          <div class="layout-canvas">
+            <svg viewBox="0 0 320 180">
+              <circle cx="160" cy="90" r="62" fill="none" stroke="#30363d" stroke-width="0.4" stroke-dasharray="2,3"/>
+              <circle cx="160" cy="90" r="34" fill="none" stroke="#30363d" stroke-width="0.4" stroke-dasharray="2,3"/>
+              <line x1="160" y1="90" x2="160" y2="56"  stroke="#5e5e5e" stroke-width="0.6"/>
+              <line x1="160" y1="90" x2="194" y2="105" stroke="#5e5e5e" stroke-width="0.6"/>
+              <line x1="160" y1="90" x2="126" y2="105" stroke="#5e5e5e" stroke-width="0.6"/>
+              <line x1="160" y1="90" x2="222" y2="42"  stroke="#5e5e5e" stroke-width="0.6"/>
+              <line x1="160" y1="90" x2="98"  y2="42"  stroke="#5e5e5e" stroke-width="0.6"/>
+              <line x1="160" y1="90" x2="222" y2="138" stroke="#5e5e5e" stroke-width="0.6"/>
+              <line x1="160" y1="90" x2="98"  y2="138" stroke="#5e5e5e" stroke-width="0.6"/>
+              <circle cx="160" cy="90" r="10" fill="#E8684A"/>
+              <circle cx="160" cy="56"  r="6" fill="#F6BD16"/>
+              <circle cx="194" cy="105" r="6" fill="#F6BD16"/>
+              <circle cx="126" cy="105" r="6" fill="#F6BD16"/>
+              <circle cx="222" cy="42"  r="5" fill="#5B8FF9"/>
+              <circle cx="98"  cy="42"  r="5" fill="#5B8FF9"/>
+              <circle cx="222" cy="138" r="5" fill="#5B8FF9"/>
+              <circle cx="98"  cy="138" r="5" fill="#5B8FF9"/>
+            </svg>
+          </div>
+          <div class="when"><b>看到什么</b>：以一个 hub 为中心的影响半径 · 适合<b>探索单点的辐射</b></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ § 4 地图交互操作 ============ -->
+    <section id="interact" class="section">
+      <div class="section-head">
+        <span class="num">§ 4</span>
+        <h2>地图交互操作 · 三种地图手势的对应</h2>
+        <p class="lead">
+          点击 POI / 搜索周边 / 长按收藏——这是地图 App 的三种核心操作。
+          代码图谱完全照搬：点击节点 / 1-hop 邻居展开 / 星标节点。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">点 POI · 搜周边 · 长按收藏</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">点节点 · 展邻居 · 星标节点</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="interactions">
+        <div class="interact-card">
+          <span class="step">INTERACT 01</span>
+          <h4>点击 POI</h4>
+          <div class="map-action">📍 地图：点商家弹出信息卡 → 代码：点节点高亮 + 详情面板</div>
+          <div class="interact-canvas">
+            <svg viewBox="0 0 320 240">
+              <line x1="100" y1="80"  x2="160" y2="120" stroke="#facc15" stroke-width="2"/>
+              <line x1="220" y1="80"  x2="160" y2="120" stroke="#facc15" stroke-width="2"/>
+              <line x1="100" y1="160" x2="160" y2="120" stroke="#facc15" stroke-width="2"/>
+              <line x1="220" y1="160" x2="160" y2="120" stroke="#facc15" stroke-width="2"/>
+              <circle cx="100" cy="80"  r="10" fill="#5B8FF9" stroke="#facc15" stroke-width="1.5"/>
+              <circle cx="220" cy="80"  r="10" fill="#5B8FF9" stroke="#facc15" stroke-width="1.5"/>
+              <circle cx="100" cy="160" r="10" fill="#9270CA" stroke="#facc15" stroke-width="1.5"/>
+              <circle cx="220" cy="160" r="10" fill="#9270CA" stroke="#facc15" stroke-width="1.5"/>
+              <!-- focus halo -->
+              <circle cx="160" cy="120" r="22" fill="none" stroke="#facc15" stroke-width="1.4" opacity="0.45">
+                <animate attributeName="r" values="20;28;20" dur="1.6s" repeatCount="indefinite"/>
+                <animate attributeName="opacity" values="0.45;0.15;0.45" dur="1.6s" repeatCount="indefinite"/>
+              </circle>
+              <circle cx="160" cy="120" r="14" fill="#E8684A" stroke="#facc15" stroke-width="2"/>
+              <!-- info card popup (Maps style) -->
+              <g transform="translate(180,140)">
+                <rect x="0" y="0" width="120" height="60" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+                <circle cx="14" cy="14" r="6" fill="#E8684A"/>
+                <text x="26" y="18" fill="#f0f6fc" font-size="9" font-weight="600">handleHTTPRequest</text>
+                <text x="26" y="32" fill="#8b949e" font-size="7">Method · routing · ⭐ 4.5</text>
+                <rect x="6" y="42" width="50" height="14" rx="3" fill="#4285F4"/>
+                <text x="31" y="52" text-anchor="middle" fill="#fff" font-size="8" font-weight="500">导航到此</text>
+                <rect x="62" y="42" width="50" height="14" rx="3" fill="none" stroke="#30363d" stroke-width="1"/>
+                <text x="87" y="52" text-anchor="middle" fill="#c9d1d9" font-size="8">收藏</text>
+              </g>
+            </svg>
+          </div>
+          <div class="note">焦点节点放大 + halo pulse 动画，邻居和边变亮，弹出信息卡——和地图 App 点 POI 一模一样。</div>
+        </div>
+
+        <div class="interact-card">
+          <span class="step">INTERACT 02</span>
+          <h4>搜索"附近的 X"</h4>
+          <div class="map-action">📍 地图：搜"附近咖啡馆" → 代码：1-hop 邻居展开</div>
+          <div class="interact-canvas">
+            <svg viewBox="0 0 320 240">
+              <!-- 涟漪扩散 -->
+              <circle cx="160" cy="120" r="30" fill="none" stroke="#4285F4" stroke-width="1.5" opacity="0.7">
+                <animate attributeName="r" values="20;90;20" dur="2.4s" repeatCount="indefinite"/>
+                <animate attributeName="opacity" values="0.7;0;0.7" dur="2.4s" repeatCount="indefinite"/>
+              </circle>
+              <circle cx="160" cy="120" r="50" fill="none" stroke="#4285F4" stroke-width="1.2" opacity="0.5">
+                <animate attributeName="r" values="40;100;40" dur="2.4s" repeatCount="indefinite" begin="0.6s"/>
+                <animate attributeName="opacity" values="0.5;0;0.5" dur="2.4s" repeatCount="indefinite" begin="0.6s"/>
+              </circle>
+              <!-- center node -->
+              <circle cx="160" cy="120" r="14" fill="#E8684A" stroke="#facc15" stroke-width="2"/>
+              <!-- nearby POIs (邻居) -->
+              <g opacity="0.95">
+                <line x1="160" y1="120" x2="80"  y2="60"  stroke="#facc15" stroke-width="1.2"/>
+                <line x1="160" y1="120" x2="240" y2="60"  stroke="#facc15" stroke-width="1.2"/>
+                <line x1="160" y1="120" x2="80"  y2="180" stroke="#facc15" stroke-width="1.2"/>
+                <line x1="160" y1="120" x2="240" y2="180" stroke="#facc15" stroke-width="1.2"/>
+                <circle cx="80"  cy="60"  r="8" fill="#5B8FF9"/>
+                <circle cx="240" cy="60"  r="8" fill="#F6BD16"/>
+                <circle cx="80"  cy="180" r="8" fill="#9270CA"/>
+                <circle cx="240" cy="180" r="8" fill="#5AD8A6"/>
+                <text x="80"  y="42"  text-anchor="middle" fill="#c9d1d9" font-size="8">Engine.Run</text>
+                <text x="240" y="42"  text-anchor="middle" fill="#c9d1d9" font-size="8">Context.Next</text>
+                <text x="80"  y="200" text-anchor="middle" fill="#c9d1d9" font-size="8">RouterGroup</text>
+                <text x="240" y="200" text-anchor="middle" fill="#c9d1d9" font-size="8">Handler</text>
+              </g>
+              <text x="160" y="222" text-anchor="middle" fill="#4285F4" font-size="10" font-weight="500">"附近的调用关系"</text>
+            </svg>
+          </div>
+          <div class="note">从焦点节点向外扩散涟漪，命中的 1-hop 邻居（≤ 8 个）显式列出，类型分布一目了然。</div>
+        </div>
+
+        <div class="interact-card">
+          <span class="step">INTERACT 03</span>
+          <h4>长按收藏</h4>
+          <div class="map-action">📍 地图：长按地点加星标 → 代码：长按节点加书签</div>
+          <div class="interact-canvas">
+            <svg viewBox="0 0 320 240">
+              <line x1="80"  y1="80"  x2="160" y2="120" stroke="#5e5e5e" stroke-width="1" opacity="0.3"/>
+              <line x1="240" y1="80"  x2="160" y2="120" stroke="#5e5e5e" stroke-width="1" opacity="0.3"/>
+              <line x1="80"  y1="160" x2="160" y2="120" stroke="#5e5e5e" stroke-width="1" opacity="0.3"/>
+              <line x1="240" y1="160" x2="160" y2="120" stroke="#5e5e5e" stroke-width="1" opacity="0.3"/>
+              <circle cx="80"  cy="80"  r="9" fill="#5B8FF9" opacity="0.5"/>
+              <circle cx="240" cy="80"  r="9" fill="#5B8FF9" opacity="0.5"/>
+              <circle cx="80"  cy="160" r="9" fill="#9270CA" opacity="0.5"/>
+              <circle cx="240" cy="160" r="9" fill="#9270CA" opacity="0.5"/>
+              <!-- the bookmarked node with star marker -->
+              <circle cx="160" cy="120" r="14" fill="#E8684A" stroke="#facc15" stroke-width="2"/>
+              <!-- star badge top-right -->
+              <circle cx="174" cy="106" r="10" fill="#facc15" stroke="#0a0a0a" stroke-width="1.2"/>
+              <text x="174" y="111" text-anchor="middle" fill="#0a0a0a" font-size="13" font-weight="700">★</text>
+              <!-- pulse around star to indicate "just bookmarked" -->
+              <circle cx="174" cy="106" r="14" fill="none" stroke="#facc15" stroke-width="1" opacity="0.5">
+                <animate attributeName="r" values="12;22;12" dur="1.6s" repeatCount="indefinite"/>
+                <animate attributeName="opacity" values="0.6;0;0.6" dur="1.6s" repeatCount="indefinite"/>
+              </circle>
+              <!-- toast at bottom -->
+              <g transform="translate(60,200)">
+                <rect x="0" y="0" width="200" height="28" rx="14" fill="#161b22" stroke="#facc15" stroke-width="1"/>
+                <text x="100" y="18" text-anchor="middle" fill="#facc15" font-size="10" font-weight="500">⭐ 已加入"入口函数"收藏夹</text>
+              </g>
+            </svg>
+          </div>
+          <div class="note">长按 800ms 触发，节点右上角出现金色星标 + toast 提示。详细见 §8 收藏与书签。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ § 5 导航规划 ============ -->
+    <section id="nav" class="section">
+      <div class="section-head">
+        <span class="num">§ 5</span>
+        <h2>导航规划 · 起点 → 终点的最短路径</h2>
+        <p class="lead">
+          这是地图 App 的灵魂功能，也是 kg-visualizer 的杀手特性。
+          A 函数到 B 函数的最短调用路径 + <b>逐段引导</b> + 多路线对比。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">A→B 路线 · 多方案 · 逐段语音引导</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">最短调用路径 · DFS/BFS 路线 · turn-by-turn</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-frame">
+        <div class="nav-canvas">
+          <div class="nav-banner">
+            <span class="ic">⬆</span>
+            <div class="info">
+              <div class="step">200ms 后 · 沿 CALL 方向</div>
+              <div class="next">进入 RouterGroup.Use</div>
+            </div>
+            <div style="font-family:'SF Mono',monospace;font-size:11px;opacity:0.85;">2/4 段</div>
+          </div>
+          <svg viewBox="0 0 720 320" preserveAspectRatio="xMidYMid meet">
+            <!-- background "roads" -->
+            <line x1="80"  y1="160" x2="200" y2="100" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+            <line x1="200" y1="100" x2="320" y2="160" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+            <line x1="80"  y1="160" x2="200" y2="240" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+            <line x1="320" y1="160" x2="320" y2="240" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+            <line x1="320" y1="240" x2="200" y2="240" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+            <line x1="440" y1="240" x2="320" y2="240" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+            <line x1="560" y1="180" x2="440" y2="240" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+            <line x1="560" y1="80"  x2="660" y2="120" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+            <line x1="660" y1="120" x2="560" y2="180" stroke="#4a525e" stroke-width="1" opacity="0.4"/>
+
+            <!-- main route (Maps blue), thick -->
+            <path d="M 80 160 Q 140 180, 240 160 T 440 120 T 660 240" fill="none" stroke="#4285F4" stroke-width="6" stroke-linecap="round" opacity="0.18"/>
+            <path d="M 80 160 Q 140 180, 240 160 T 440 120 T 660 240" fill="none" stroke="#4285F4" stroke-width="3.5" stroke-linecap="round"/>
+
+            <!-- direction chevrons along the path -->
+            <g fill="#4285F4">
+              <polygon points="170,162 180,156 178,168"/>
+              <polygon points="320,142 330,135 327,148"/>
+              <polygon points="490,148 499,143 495,156"/>
+              <polygon points="600,210 608,202 605,215"/>
+            </g>
+
+            <!-- inactive nodes -->
+            <circle cx="200" cy="100" r="8" fill="#5B8FF9" opacity="0.25"/>
+            <circle cx="320" cy="160" r="8" fill="#5AD8A6" opacity="0.25"/>
+            <circle cx="200" cy="240" r="8" fill="#9270CA" opacity="0.25"/>
+            <circle cx="320" cy="240" r="8" fill="#F6BD16" opacity="0.25"/>
+            <circle cx="560" cy="80"  r="8" fill="#E8684A" opacity="0.25"/>
+            <circle cx="560" cy="180" r="8" fill="#5AD8A6" opacity="0.25"/>
+
+            <!-- start A: green pin -->
+            <g transform="translate(80,160)">
+              <circle r="22" fill="none" stroke="#4ade80" stroke-width="1.5" opacity="0.4"/>
+              <path d="M 0 -22 C -12 -22, -16 -10, 0 8 C 16 -10, 12 -22, 0 -22 Z" fill="#4ade80" stroke="#fff" stroke-opacity="0.4" stroke-width="1.5"/>
+              <text y="-8" text-anchor="middle" fill="#0a0a0a" font-size="14" font-weight="700" font-family="ui-monospace,monospace">A</text>
+            </g>
+            <text x="80" y="200" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="500">起点 · gin.Use</text>
+
+            <!-- waypoint 1 -->
+            <circle cx="240" cy="160" r="13" fill="#4285F4" stroke="#fff" stroke-width="1.5"/>
+            <text x="240" y="164" text-anchor="middle" fill="#fff" font-size="11" font-weight="700" font-family="ui-monospace,monospace">1</text>
+            <text x="240" y="195" text-anchor="middle" fill="#c9d1d9" font-size="10">RouterGroup.Use</text>
+
+            <!-- waypoint 2 -->
+            <circle cx="440" cy="120" r="13" fill="#4285F4" stroke="#fff" stroke-width="1.5"/>
+            <text x="440" y="124" text-anchor="middle" fill="#fff" font-size="11" font-weight="700" font-family="ui-monospace,monospace">2</text>
+            <text x="440" y="105" text-anchor="middle" fill="#c9d1d9" font-size="10">handlersChain</text>
+
+            <!-- waypoint 3 -->
+            <circle cx="560" cy="180" r="13" fill="#4285F4" stroke="#fff" stroke-width="1.5"/>
+            <text x="560" y="184" text-anchor="middle" fill="#fff" font-size="11" font-weight="700" font-family="ui-monospace,monospace">3</text>
+            <text x="560" y="215" text-anchor="middle" fill="#c9d1d9" font-size="10">Context.Next</text>
+
+            <!-- end B: red pin -->
+            <g transform="translate(660,240)">
+              <circle r="22" fill="none" stroke="#f87171" stroke-width="1.5" opacity="0.4"/>
+              <path d="M 0 -22 C -12 -22, -16 -10, 0 8 C 16 -10, 12 -22, 0 -22 Z" fill="#f87171" stroke="#fff" stroke-opacity="0.4" stroke-width="1.5"/>
+              <text y="-8" text-anchor="middle" fill="#0a0a0a" font-size="14" font-weight="700" font-family="ui-monospace,monospace">B</text>
+            </g>
+            <text x="660" y="280" text-anchor="middle" fill="#f87171" font-size="11" font-weight="500">终点 · handleHTTPRequest</text>
+          </svg>
+        </div>
+
+        <div class="turn-by-turn">
+          <div class="turn start">
+            <span class="dist">起点</span>
+            <span class="ic">🟢</span>
+            <span class="text">从 <b>gin.Use</b> 出发，准备进入调用链。</span>
+          </div>
+          <div class="turn">
+            <span class="dist">200ms</span>
+            <span class="ic">↗</span>
+            <span class="text">沿 <span class="rel">CALL</span> 方向 → 进入 <b>RouterGroup.Use</b>（中转 1）</span>
+          </div>
+          <div class="turn">
+            <span class="dist">400ms</span>
+            <span class="ic">⬆</span>
+            <span class="text">继续 <span class="rel">CALL</span> → <b>handlersChain</b>（中转 2 · 责任链构建处）</span>
+          </div>
+          <div class="turn">
+            <span class="dist">600ms</span>
+            <span class="ic">↘</span>
+            <span class="text">沿 <span class="rel">CALL</span> → <b>Context.Next</b>（中转 3 · 真正派发请求）</span>
+          </div>
+          <div class="turn end">
+            <span class="dist">终点</span>
+            <span class="ic">🔴</span>
+            <span class="text">到达 <b>handleHTTPRequest</b>。完成调用链跳转。</span>
+          </div>
+        </div>
+
+        <div class="routes-multi">
+          <div class="route-pill recommended">
+            <div class="label">方案 1 · 最短路径</div>
+            <div class="name">CALL 链 (5 节点)<span class="badge">推荐</span></div>
+            <div class="stats"><span class="stat"><b>4</b> 跳</span><span class="stat"><b>~1.2k</b> LOC</span><span class="stat"><b>低</b> 复杂度</span></div>
+          </div>
+          <div class="route-pill">
+            <div class="label">方案 2 · 经过 middleware</div>
+            <div class="name">CALL + middleware (7 节点)</div>
+            <div class="stats"><span class="stat"><b>6</b> 跳</span><span class="stat"><b>~2.8k</b> LOC</span><span class="stat"><b>中</b> 复杂度</span></div>
+          </div>
+          <div class="route-pill">
+            <div class="label">方案 3 · 全展开</div>
+            <div class="name">CALL + IMPLEMENTS (12 节点)</div>
+            <div class="stats"><span class="stat"><b>11</b> 跳</span><span class="stat"><b>~5.4k</b> LOC</span><span class="stat"><b>高</b> 复杂度</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="caption">
+        <b>逐段动画 (200ms / 段)</b>：让眼睛跟着路径走一遍——这是知识图谱最值钱的体验，
+        和地图 App "前方 200 米左转" 的语音引导本质上是同一种交互。详见 §9 语音引导。
+      </div>
+    </section>
+
+    <!-- ============ § 6 手机地图 App 操作 ============ -->
+    <section id="mobile" class="section">
+      <div class="section-head">
+        <span class="num">§ 6</span>
+        <h2>手机操作 · 像用地图 App 一样用代码图谱</h2>
+        <p class="lead">
+          三个真机外壳示意：缩放/平移 · POI 详情卡 · 导航模式。
+          每个状态都对应一个你已经在地图 App 里学过的手势。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">缩放平移 · POI 卡片 · 导航模式</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">三档缩放 · 节点详情 · 路径引导</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="phones">
+
+        <!-- ① 缩放与控制 -->
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="phone-screen">
+              <div class="phone-status">
+                <span>9:41</span>
+                <span>● ▲ ▮▮▮</span>
+              </div>
+              <div class="maps-search-top">
+                <span class="icon">⌕</span>
+                <span>搜索函数、类型、包...</span>
+                <span class="voice">🎙</span>
+              </div>
+              <div class="maps-canvas">
+                <svg viewBox="0 0 240 320" preserveAspectRatio="xMidYMid meet">
+                  <!-- map-style background streets -->
+                  <line x1="0" y1="60"  x2="240" y2="60"  stroke="#4a525e" stroke-width="0.4" opacity="0.5"/>
+                  <line x1="0" y1="160" x2="240" y2="160" stroke="#4a525e" stroke-width="0.4" opacity="0.5"/>
+                  <line x1="0" y1="260" x2="240" y2="260" stroke="#4a525e" stroke-width="0.4" opacity="0.5"/>
+                  <line x1="60"  y1="0" x2="60"  y2="320" stroke="#4a525e" stroke-width="0.4" opacity="0.5"/>
+                  <line x1="180" y1="0" x2="180" y2="320" stroke="#4a525e" stroke-width="0.4" opacity="0.5"/>
+
+                  <!-- POI markers (Package nodes as map pins) -->
+                  <g>
+                    <circle cx="60"  cy="60"  r="11" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.5" stroke-width="1"/>
+                    <text x="60" y="84" text-anchor="middle" fill="#c9d1d9" font-size="8" font-weight="500">gin</text>
+                  </g>
+                  <g>
+                    <circle cx="180" cy="60"  r="11" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.5" stroke-width="1"/>
+                    <text x="180" y="84" text-anchor="middle" fill="#c9d1d9" font-size="8" font-weight="500">routing</text>
+                  </g>
+                  <g>
+                    <circle cx="60"  cy="160" r="11" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.5" stroke-width="1"/>
+                    <text x="60" y="184" text-anchor="middle" fill="#c9d1d9" font-size="8" font-weight="500">render</text>
+                  </g>
+                  <g>
+                    <circle cx="180" cy="160" r="11" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.5" stroke-width="1"/>
+                    <text x="180" y="184" text-anchor="middle" fill="#c9d1d9" font-size="8" font-weight="500">codec</text>
+                  </g>
+                  <g>
+                    <circle cx="60"  cy="260" r="11" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.5" stroke-width="1"/>
+                    <text x="60" y="284" text-anchor="middle" fill="#c9d1d9" font-size="8" font-weight="500">middleware</text>
+                  </g>
+                  <g>
+                    <circle cx="180" cy="260" r="11" fill="#5B8FF9" stroke="#fff" stroke-opacity="0.5" stroke-width="1"/>
+                    <text x="180" y="284" text-anchor="middle" fill="#c9d1d9" font-size="8" font-weight="500">internal</text>
+                  </g>
+
+                  <!-- a "+" zoom hint at center -->
+                  <text x="120" y="216" text-anchor="middle" fill="#6e7681" font-size="9" font-style="italic">双指捏合 = 切层</text>
+                </svg>
+              </div>
+              <div class="maps-fab" title="My Location">⊕</div>
+              <div class="maps-bar">
+                <div class="chip"><span class="ic">☰</span><span>菜单</span></div>
+                <div class="chip"><span class="ic">⌕</span><span>搜索</span></div>
+                <div class="chip"><span class="ic">⤢</span><span>视图</span></div>
+                <div class="chip"><span class="ic">↺</span><span>重置</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="phone-label">
+            ① 缩放与控制
+            <span class="sub">城市级 · 7 个 package POI</span>
+            <span class="map-eq">≈ 高德/Google Maps 主界面</span>
+          </div>
+        </div>
+
+        <!-- ② POI 详情卡 -->
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="phone-screen">
+              <div class="phone-status">
+                <span>9:41</span>
+                <span>● ▲ ▮▮▮</span>
+              </div>
+              <div class="maps-search-top">
+                <span class="icon">⌕</span>
+                <span>routing › engine.go</span>
+                <span class="voice">🎙</span>
+              </div>
+
+              <div class="maps-canvas shorter">
+                <svg viewBox="0 0 240 100" preserveAspectRatio="xMidYMid meet">
+                  <line x1="40"  y1="50" x2="200" y2="50" stroke="#facc15" stroke-width="2"/>
+                  <line x1="120" y1="50" x2="80"  y2="80" stroke="#facc15" stroke-width="1.5"/>
+                  <line x1="120" y1="50" x2="160" y2="80" stroke="#facc15" stroke-width="1.5"/>
+                  <circle cx="40"  cy="50" r="8" fill="#F6BD16" opacity="0.7"/>
+                  <circle cx="200" cy="50" r="8" fill="#F6BD16" opacity="0.7"/>
+                  <circle cx="80"  cy="80" r="6" fill="#9270CA" opacity="0.7"/>
+                  <circle cx="160" cy="80" r="6" fill="#5AD8A6" opacity="0.7"/>
+                  <circle cx="120" cy="50" r="14" fill="#E8684A" stroke="#facc15" stroke-width="2"/>
+                </svg>
+              </div>
+
+              <div class="poi-card">
+                <div class="poi-head">
+                  <div class="marker"><span>◈</span></div>
+                  <div>
+                    <div class="poi-name">Engine.handleHTTPRequest</div>
+                    <div class="poi-addr">Method · routing › engine.go</div>
+                  </div>
+                </div>
+                <div class="poi-rating">
+                  <span class="stars">★★★★☆</span>
+                  <span>圈复杂度 12 · 调用频次 高</span>
+                </div>
+                <div class="poi-actions">
+                  <span class="chip2 primary">🛣 导航到此</span>
+                  <span class="chip2">⊕ Pivot</span>
+                  <span class="chip2">⭐ 收藏</span>
+                  <span class="chip2">🌐 周边</span>
+                </div>
+                <div class="nearby">
+                  <div class="row"><span style="color:#F6BD16">●</span> Engine.Run <span style="margin-left:auto;color:#8b949e;">→ CALL</span></div>
+                  <div class="row"><span style="color:#5AD8A6">▢</span> Context.Next <span style="margin-left:auto;color:#8b949e;">← CALL</span></div>
+                  <div class="row"><span style="color:#9270CA">⬡</span> Context.reset <span style="margin-left:auto;color:#8b949e;">→ CALL</span></div>
+                </div>
+              </div>
+
+              <div class="maps-bar">
+                <div class="chip"><span class="ic">☰</span><span>菜单</span></div>
+                <div class="chip"><span class="ic">⌕</span><span>搜索</span></div>
+                <div class="chip"><span class="ic">⤢</span><span>视图</span></div>
+                <div class="chip"><span class="ic">↺</span><span>重置</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="phone-label">
+            ② POI 详情卡
+            <span class="sub">tap POI → 底部信息卡 + 4 操作 chip</span>
+            <span class="map-eq">≈ Google Maps 商家详情卡</span>
+          </div>
+        </div>
+
+        <!-- ③ 导航模式 -->
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="phone-screen">
+              <div class="phone-status">
+                <span>9:41</span>
+                <span>● ▲ ▮▮▮</span>
+              </div>
+
+              <div class="nav-banner-phone">
+                <span class="ic-arrow">↗</span>
+                <div class="meta">
+                  <div class="dist">200ms · 沿 CALL</div>
+                  <div class="instr">进入 RouterGroup.Use</div>
+                </div>
+                <div style="font-size:9px;opacity:0.85;font-family:'SF Mono',monospace;">2/4</div>
+              </div>
+
+              <div class="maps-canvas" style="top: 92px; bottom: 124px;">
+                <svg viewBox="0 0 240 200" preserveAspectRatio="xMidYMid meet">
+                  <!-- background fade -->
+                  <line x1="0"  y1="100" x2="240" y2="100" stroke="#4a525e" stroke-width="0.4" opacity="0.4"/>
+                  <line x1="120" y1="0"   x2="120" y2="200" stroke="#4a525e" stroke-width="0.4" opacity="0.4"/>
+
+                  <!-- main route blue -->
+                  <path d="M 30 160 Q 80 120, 120 100 T 210 40" fill="none" stroke="#4285F4" stroke-width="6" opacity="0.18" stroke-linecap="round"/>
+                  <path d="M 30 160 Q 80 120, 120 100 T 210 40" fill="none" stroke="#4285F4" stroke-width="3" stroke-linecap="round"/>
+
+                  <!-- direction chevron at "current position" -->
+                  <polygon points="76,128 86,122 84,134" fill="#4285F4"/>
+
+                  <!-- start green pin -->
+                  <g transform="translate(30,160)">
+                    <path d="M 0 -16 C -8 -16, -10 -8, 0 6 C 10 -8, 8 -16, 0 -16 Z" fill="#4ade80" stroke="#fff" stroke-opacity="0.4"/>
+                  </g>
+                  <!-- waypoints -->
+                  <circle cx="120" cy="100" r="9" fill="#4285F4" stroke="#fff" stroke-width="1.5"/>
+                  <text x="120" y="103" text-anchor="middle" fill="#fff" font-size="9" font-weight="700" font-family="ui-monospace,monospace">2</text>
+                  <!-- end red pin -->
+                  <g transform="translate(210,40)">
+                    <path d="M 0 -16 C -8 -16, -10 -8, 0 6 C 10 -8, 8 -16, 0 -16 Z" fill="#f87171" stroke="#fff" stroke-opacity="0.4"/>
+                  </g>
+                  <!-- you-are-here triangle -->
+                  <polygon points="80,124 90,118 90,130" fill="#4285F4"/>
+                  <circle cx="80" cy="124" r="14" fill="none" stroke="#4285F4" stroke-width="1" opacity="0.3"/>
+                </svg>
+              </div>
+
+              <div class="nav-info-bar">
+                <div class="col">
+                  <div class="num">4</div>
+                  <div class="label">总跳</div>
+                </div>
+                <div class="col">
+                  <div class="num">800ms</div>
+                  <div class="label">预计</div>
+                </div>
+                <div class="col">
+                  <div class="num">低</div>
+                  <div class="label">复杂度</div>
+                </div>
+              </div>
+
+              <div class="maps-bar">
+                <div class="chip"><span class="ic">⏸</span><span>暂停</span></div>
+                <div class="chip"><span class="ic">📋</span><span>步骤</span></div>
+                <div class="chip"><span class="ic">↻</span><span>重规划</span></div>
+                <div class="chip active"><span class="ic">✕</span><span>结束</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="phone-label">
+            ③ 导航模式
+            <span class="sub">蓝色顶栏 turn-by-turn + 路径高亮 + 底部数据条</span>
+            <span class="map-eq">≈ 高德/Google Maps 导航中</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============ § 7 层级抽象 ============ -->
+    <section id="layered" class="section">
+      <div class="section-head">
+        <span class="num">§ 7</span>
+        <h2>层级抽象 · 不在所有缩放都画所有信息</h2>
+        <p class="lead">
+          地图 App 在城市级隐藏了门牌号，街区级隐藏了室内布局——这不是性能问题，是<b>认知问题</b>。
+          代码图谱完全照搬：每层只显示当前比例尺下能看清的信息。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">分级抽象：城市/街区/建筑 显示不同密度</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">L1/L2/L3 三档：30 / 30 / 30 节点上限</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="layers-wrap">
+        <div class="layers">
+          <div class="layer-side">
+            <h4>🗺 地图的层级抽象</h4>
+            <div class="layer-stack">
+              <div class="layer-row">
+                <div class="scale">1:500k</div>
+                <div class="what">
+                  <div class="name">城市级</div>
+                  <div class="detail">主干道 + 行政区 + 地标 + 高速</div>
+                </div>
+                <div class="count">~50 元素</div>
+              </div>
+              <div class="layer-row">
+                <div class="scale">1:10k</div>
+                <div class="what">
+                  <div class="name">街区级</div>
+                  <div class="detail">次要道路 + 街道名 + 主要建筑物</div>
+                </div>
+                <div class="count">~30 元素</div>
+              </div>
+              <div class="layer-row">
+                <div class="scale">1:1k</div>
+                <div class="what">
+                  <div class="name">建筑级</div>
+                  <div class="detail">具体门牌 + 商铺名 + 室内</div>
+                </div>
+                <div class="count">~30 元素</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="layer-side">
+            <h4>⚡ 代码图谱的层级抽象</h4>
+            <div class="layer-stack">
+              <div class="layer-row">
+                <div class="scale">L1</div>
+                <div class="what">
+                  <div class="name">Package 级</div>
+                  <div class="detail">所有 package + 主要 IMPORT 关系</div>
+                </div>
+                <div class="count">~30 节点</div>
+              </div>
+              <div class="layer-row">
+                <div class="scale">L2</div>
+                <div class="what">
+                  <div class="name">File 级</div>
+                  <div class="detail">某 package 的 file + 内部依赖</div>
+                </div>
+                <div class="count">~20 节点</div>
+              </div>
+              <div class="layer-row">
+                <div class="scale">L3</div>
+                <div class="what">
+                  <div class="name">Function 级</div>
+                  <div class="detail">某 file 的 function/struct/method</div>
+                </div>
+                <div class="count">~30 节点</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="notice" style="margin-top: 24px;">
+          <b>地图 App 不会让你看"全国所有建筑"</b>——37,851 节点的全图也不该展示给你。
+          每层 ≤ 30 节点是<b>设计的下限承诺</b>，不是实现的妥协。
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ § 8 收藏与书签 ============ -->
+    <section id="bookmark" class="section">
+      <div class="section-head">
+        <span class="num">§ 8</span>
+        <h2>收藏与书签 · 把关键节点钉在地图上</h2>
+        <p class="lead">
+          地图 App 让你收藏家、公司、常去的咖啡馆。
+          代码图谱让你收藏入口函数、热点路径、经常修改的模块——下次直接跳转，不用重新探索。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">⭐ 收藏地点 · 标签分组 · 快速跳转</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">⭐ 收藏节点 · 标签语义 · 直达探索</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bookmarks-wrap">
+        <div class="bookmark-list-card">
+          <div class="bookmark-head">
+            <div class="title">⭐ 我的收藏</div>
+            <div class="count">8 项</div>
+          </div>
+          <div class="bookmark-tabs">
+            <span class="tab active">全部</span>
+            <span class="tab">入口</span>
+            <span class="tab">热点</span>
+            <span class="tab">高 churn</span>
+          </div>
+          <div class="bookmark-list">
+            <div class="bookmark-item">
+              <span class="star">★</span>
+              <div class="info">
+                <div class="name">main.main</div>
+                <div class="meta">cmd/server · 入口</div>
+              </div>
+              <span class="tag entry">入口</span>
+            </div>
+            <div class="bookmark-item">
+              <span class="star">★</span>
+              <div class="info">
+                <div class="name">Engine.Run</div>
+                <div class="meta">routing · 启动</div>
+              </div>
+              <span class="tag entry">入口</span>
+            </div>
+            <div class="bookmark-item">
+              <span class="star">★</span>
+              <div class="info">
+                <div class="name">handleHTTPRequest</div>
+                <div class="meta">routing · 中枢</div>
+              </div>
+              <span class="tag hot">热点</span>
+            </div>
+            <div class="bookmark-item">
+              <span class="star">★</span>
+              <div class="info">
+                <div class="name">Context.Next</div>
+                <div class="meta">routing · 责任链</div>
+              </div>
+              <span class="tag hot">热点</span>
+            </div>
+            <div class="bookmark-item">
+              <span class="star">★</span>
+              <div class="info">
+                <div class="name">RouterGroup.Use</div>
+                <div class="meta">routing · 中间件挂载</div>
+              </div>
+              <span class="tag churn">常改</span>
+            </div>
+            <div class="bookmark-item">
+              <span class="star">★</span>
+              <div class="info">
+                <div class="name">Handler</div>
+                <div class="meta">routing · 接口</div>
+              </div>
+              <span class="tag iface">接口</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bookmark-explain">
+          <div class="row">
+            <div class="ic entry">🚪</div>
+            <div class="body">
+              <b>入口 (entry)</b> · 程序的起点，类似地图上的"家"。
+              收藏后，用户从任意位置可一键回到 <code class="mono" style="color:var(--text);background:var(--bg-2);padding:2px 6px;border-radius:3px;font-size:11px;">main.main</code> 或 <code class="mono" style="color:var(--text);background:var(--bg-2);padding:2px 6px;border-radius:3px;font-size:11px;">Engine.Run</code>，重新启动探索。
+            </div>
+          </div>
+          <div class="row">
+            <div class="ic hot">🔥</div>
+            <div class="body">
+              <b>热点 (hotspot)</b> · 调用频次极高、被多处依赖的核心节点。
+              类似地图上的"市中心"。这些节点改坏了影响面巨大，收藏后可以做<b>影响分析</b>的常用起点。
+            </div>
+          </div>
+          <div class="row">
+            <div class="ic churn">🌀</div>
+            <div class="body">
+              <b>常改 (churn)</b> · 最近 3 个月修改频率高的节点。
+              类似地图上的"在建工地"——每次修改可能改变其行为，需要密切关注。
+              数据来自 git log + 提交频率聚合。
+            </div>
+          </div>
+          <div class="row">
+            <div class="ic iface">🚏</div>
+            <div class="body">
+              <b>接口 (interface)</b> · 跨模块边界的契约节点（Go interface / 公开 API）。
+              类似地图上的"高速出口"——它们是其它模块进入本模块的必经之路，是阅读架构的关键路标。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ § 9 语音引导 ============ -->
+    <section id="voice" class="section">
+      <div class="section-head">
+        <span class="num">§ 9</span>
+        <h2>语音引导 · turn-by-turn 步骤说明</h2>
+        <p class="lead">
+          地图 App 的"前方 200 米左转，进入西大街"是其独有的引导方式。
+          代码图谱有等价物：<b>"调用 routes.go 后进入 Engine.Run"</b>——让用户跟着路径走一遍，而不是面对一张高亮地图自己琢磨。
+        </p>
+      </div>
+
+      <div class="analogy">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图 App 能力</span>
+            <span class="lbl-main">逐段语音 · "下一个路口右转"</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⚡</div>
+          <div>
+            <span class="lbl-cap">代码图谱等价</span>
+            <span class="lbl-main">逐段说明 · "进入 X 函数后调用 Y"</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="voice-frame">
+        <div class="voice-card">
+          <h4><span class="ic">🗺</span> 地图 App · 真实语音示例</h4>
+          <div class="sub">从家 → 公司，4 段 turn-by-turn</div>
+
+          <div class="voice-line start">
+            <div class="step-num">A</div>
+            <div class="text">从 <b>家</b> 出发，沿天府大道辅路向北。
+              <span class="quote">"导航开始，全程 8.2 公里。"</span>
+            </div>
+          </div>
+          <div class="voice-line">
+            <div class="step-num">1</div>
+            <div class="text">300 米后，进入主路。
+              <span class="quote">"前方 300 米，请通过路口直行。"</span>
+            </div>
+          </div>
+          <div class="voice-line">
+            <div class="step-num">2</div>
+            <div class="text">在五一路口右转。
+              <span class="quote">"前方 200 米右转，进入五一路。"</span>
+            </div>
+          </div>
+          <div class="voice-line">
+            <div class="step-num">3</div>
+            <div class="text">沿五一路直行到底。
+              <span class="quote">"沿当前道路直行 1.5 公里。"</span>
+            </div>
+          </div>
+          <div class="voice-line end">
+            <div class="step-num">B</div>
+            <div class="text">到达 <b>公司</b>。
+              <span class="quote">"已到达终点附近，本次导航结束。"</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="voice-card">
+          <h4><span class="ic">⚡</span> 代码图谱 · turn-by-turn 等价</h4>
+          <div class="sub">从 gin.Use → handleHTTPRequest，4 跳调用链</div>
+
+          <div class="voice-line start">
+            <div class="step-num">A</div>
+            <div class="text">从 <b>gin.Use</b> 出发，沿 CALL 关系。
+              <span class="quote">"导航开始，4 跳到达 handleHTTPRequest。"</span>
+            </div>
+          </div>
+          <div class="voice-line">
+            <div class="step-num">1</div>
+            <div class="text">200ms 后，进入 <b>RouterGroup.Use</b>。
+              <span class="quote">"沿 CALL 进入 routing 包的 RouterGroup.Use。"</span>
+            </div>
+          </div>
+          <div class="voice-line">
+            <div class="step-num">2</div>
+            <div class="text">继续 CALL，到达 <b>handlersChain</b>。
+              <span class="quote">"在 RouterGroup.Use 调用 handlersChain（责任链构建）。"</span>
+            </div>
+          </div>
+          <div class="voice-line">
+            <div class="step-num">3</div>
+            <div class="text">沿 CALL，到达 <b>Context.Next</b>。
+              <span class="quote">"进入 Context.Next（真正派发请求的入口）。"</span>
+            </div>
+          </div>
+          <div class="voice-line end">
+            <div class="step-num">B</div>
+            <div class="text">到达 <b>handleHTTPRequest</b>。
+              <span class="quote">"已到达目标节点 handleHTTPRequest。"</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="speech">
+        <div class="meta">📢 NEXT INSTRUCTION</div>
+        前方 200 ms · 沿 <b>CALL</b> 关系 → 进入 <b>RouterGroup.Use</b>
+      </div>
+
+      <div class="caption" style="margin-top: 32px;">
+        <b>turn-by-turn 的本质</b>：把"路径"从一张静态图谱变成一系列"下一步动作"。
+        用户不必"看完整张图理解全貌"——他可以像跟着导航开车一样，每次只关心下一步。
+        这是把"地图 App 设计"完整继承到"代码图谱设计"的最深一层映射。
+      </div>
+    </section>
+
+    <!-- ============ § 10 时间维度 · 代码演化热力图 ============ -->
+    <section id="evolution" class="section">
+      <div class="section-head">
+        <span class="num">§ 10</span>
+        <h2>时间维度 · 代码演化热力图</h2>
+        <p class="lead">
+          地图是静态的，路网几年才变一次。代码每天都在变——有人提交、有人重构、有人删改。
+          引入时间轴：拖动滑块回到任意时间点，看到那一刻的图谱、看到哪些地方"最近很烫"。
+        </p>
+      </div>
+
+      <div class="analogy unique">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图无法覆盖</span>
+            <span class="lbl-main">没有"时间维度"——地图永远是"现在"</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">⏱</div>
+          <div>
+            <span class="lbl-cap">代码独有能力</span>
+            <span class="lbl-main">时间滑块 + 变更热力 + 快照 diff</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="time-section">
+
+        <!-- (1) time slider -->
+        <div class="time-slider-wrap">
+          <div class="head">
+            <div><b style="color:var(--text);">时间游标</b> · 拖动查看任意时间点的图谱状态</div>
+            <div class="yr">2025-11 · -30d</div>
+          </div>
+          <div class="time-slider">
+            <div class="track-grid"></div>
+            <div class="cursor" style="left: 72%;"></div>
+          </div>
+          <div class="time-ticks">
+            <span>2024-Q1</span><span>Q2</span><span>Q3</span><span>Q4</span><span>2025-Q1</span><span>now</span>
+          </div>
+          <div class="legend-row">
+            <span class="sw"><span class="dot" style="background:#1f3d2c;"></span>稳定 (90d 未动)</span>
+            <span class="sw"><span class="dot" style="background:#0d3b66;"></span>偶有改动</span>
+            <span class="sw"><span class="dot" style="background:#5B8FF9;"></span>定期维护</span>
+            <span class="sw"><span class="dot" style="background:#F6BD16;"></span>近期活跃</span>
+            <span class="sw"><span class="dot" style="background:#E8684A;"></span>本周热点</span>
+            <span class="sw"><span class="dot" style="background:#5AD8A6;"></span>新增节点</span>
+          </div>
+        </div>
+
+        <!-- (2) heatmap nodes with commit-count bubbles -->
+        <div class="card-wrap">
+          <div style="font-size: 12px; color: var(--muted); margin-bottom: 10px;">
+            <b style="color:var(--text);">变更频率热力图</b> · 颜色 = 近 30 天 commit 次数 · 气泡 = commit 数
+          </div>
+          <svg viewBox="0 0 760 220" style="display:block;width:100%;height:auto;">
+            <defs>
+              <pattern id="ev-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+              </pattern>
+              <filter id="ev-glow"><feGaussianBlur stdDeviation="3"/></filter>
+            </defs>
+            <rect width="760" height="220" fill="url(#ev-grid)"/>
+
+            <!-- connections (calls) -->
+            <g stroke="#4a525e" stroke-width="1" opacity="0.5" fill="none">
+              <line x1="100" y1="110" x2="220" y2="60"/>
+              <line x1="100" y1="110" x2="220" y2="160"/>
+              <line x1="220" y1="60"  x2="380" y2="100"/>
+              <line x1="220" y1="160" x2="380" y2="100"/>
+              <line x1="380" y1="100" x2="540" y2="60"/>
+              <line x1="380" y1="100" x2="540" y2="160"/>
+              <line x1="540" y1="60"  x2="680" y2="110"/>
+              <line x1="540" y1="160" x2="680" y2="110"/>
+            </g>
+
+            <!-- 1: cold stable node -->
+            <g>
+              <circle cx="100" cy="110" r="22" fill="#0d3b66" stroke="#1c2230" stroke-width="2"/>
+              <text x="100" y="115" text-anchor="middle" fill="#c9d1d9" font-size="10" font-family="SF Mono,monospace">utils</text>
+              <circle cx="118" cy="92"  r="8" fill="#1c2230" stroke="#4a525e" stroke-width="1"/>
+              <text x="118" y="95" text-anchor="middle" fill="#8b949e" font-size="9" font-family="SF Mono,monospace">2</text>
+            </g>
+            <!-- 2: warming -->
+            <g>
+              <circle cx="220" cy="60" r="22" fill="#5B8FF9" stroke="#1c2230" stroke-width="2"/>
+              <text x="220" y="65" text-anchor="middle" fill="#0d1117" font-size="10" font-family="SF Mono,monospace" font-weight="600">config</text>
+              <circle cx="238" cy="42"  r="9" fill="#1c2230" stroke="#5B8FF9" stroke-width="1"/>
+              <text x="238" y="45" text-anchor="middle" fill="#c9d1d9" font-size="9" font-family="SF Mono,monospace">7</text>
+            </g>
+            <!-- 3: active (yellow) -->
+            <g>
+              <circle cx="220" cy="160" r="22" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+              <text x="220" y="165" text-anchor="middle" fill="#0d1117" font-size="10" font-family="SF Mono,monospace" font-weight="600">router</text>
+              <circle cx="238" cy="142"  r="10" fill="#1c2230" stroke="#F6BD16" stroke-width="1"/>
+              <text x="238" y="145" text-anchor="middle" fill="#F6BD16" font-size="9" font-family="SF Mono,monospace">14</text>
+            </g>
+            <!-- 4: hot center -->
+            <g>
+              <circle cx="380" cy="100" r="26" fill="#E8684A" stroke="#1c2230" stroke-width="2" filter="url(#ev-glow)" opacity="0.6"/>
+              <circle cx="380" cy="100" r="22" fill="#E8684A" stroke="#1c2230" stroke-width="2"/>
+              <text x="380" y="105" text-anchor="middle" fill="#0d1117" font-size="10" font-family="SF Mono,monospace" font-weight="700">handler</text>
+              <circle cx="400" cy="80"  r="11" fill="#1c2230" stroke="#E8684A" stroke-width="1.5"/>
+              <text x="400" y="84" text-anchor="middle" fill="#E8684A" font-size="9.5" font-family="SF Mono,monospace" font-weight="600">29</text>
+            </g>
+            <!-- 5: warming again -->
+            <g>
+              <circle cx="540" cy="60" r="22" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+              <text x="540" y="65" text-anchor="middle" fill="#0d1117" font-size="10" font-family="SF Mono,monospace" font-weight="600">auth</text>
+              <circle cx="558" cy="42"  r="10" fill="#1c2230" stroke="#F6BD16" stroke-width="1"/>
+              <text x="558" y="45" text-anchor="middle" fill="#F6BD16" font-size="9" font-family="SF Mono,monospace">11</text>
+            </g>
+            <!-- 6: new (green dashed) -->
+            <g>
+              <circle cx="540" cy="160" r="22" fill="#1c2230" stroke="#5AD8A6" stroke-width="2" stroke-dasharray="3 2"/>
+              <text x="540" y="165" text-anchor="middle" fill="#5AD8A6" font-size="10" font-family="SF Mono,monospace" font-weight="600">tracer</text>
+              <text x="540" y="178" text-anchor="middle" fill="#5AD8A6" font-size="8" font-family="SF Mono,monospace">+new</text>
+              <circle cx="558" cy="142"  r="9" fill="#1c2230" stroke="#5AD8A6" stroke-width="1"/>
+              <text x="558" y="145" text-anchor="middle" fill="#5AD8A6" font-size="9" font-family="SF Mono,monospace">5</text>
+            </g>
+            <!-- 7: stable -->
+            <g>
+              <circle cx="680" cy="110" r="22" fill="#1f3d2c" stroke="#1c2230" stroke-width="2"/>
+              <text x="680" y="115" text-anchor="middle" fill="#5AD8A6" font-size="10" font-family="SF Mono,monospace">logger</text>
+              <circle cx="698" cy="92"  r="8" fill="#1c2230" stroke="#4a525e" stroke-width="1"/>
+              <text x="698" y="95" text-anchor="middle" fill="#8b949e" font-size="9" font-family="SF Mono,monospace">0</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- (3) snapshot diff -->
+        <div class="snapshot-diff">
+          <div class="snap">
+            <div class="label"><span>📸 SNAPSHOT A</span><span class="tag">30 天前</span></div>
+            <svg viewBox="0 0 320 180" style="display:block;width:100%;height:auto;">
+              <defs>
+                <pattern id="snap-grid-a" width="32" height="32" patternUnits="userSpaceOnUse">
+                  <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+                </pattern>
+              </defs>
+              <rect width="320" height="180" fill="url(#snap-grid-a)"/>
+              <g stroke="#4a525e" stroke-width="1" opacity="0.5">
+                <line x1="60" y1="90" x2="160" y2="50"/>
+                <line x1="60" y1="90" x2="160" y2="130"/>
+                <line x1="160" y1="50" x2="260" y2="90"/>
+                <line x1="160" y1="130" x2="260" y2="90"/>
+              </g>
+              <g font-family="SF Mono,monospace" font-size="9" font-weight="600">
+                <circle cx="60" cy="90" r="16" fill="#5B8FF9"/>
+                <text x="60" y="93" text-anchor="middle" fill="#0d1117">a</text>
+                <circle cx="160" cy="50" r="16" fill="#5AD8A6"/>
+                <text x="160" y="53" text-anchor="middle" fill="#0d1117">b</text>
+                <circle cx="160" cy="130" r="16" fill="#F6BD16"/>
+                <text x="160" y="133" text-anchor="middle" fill="#0d1117">c</text>
+                <circle cx="260" cy="90" r="16" fill="#9270CA"/>
+                <text x="260" y="93" text-anchor="middle" fill="#0d1117">d</text>
+              </g>
+            </svg>
+          </div>
+          <div class="vs">DIFF →</div>
+          <div class="snap">
+            <div class="label"><span>📸 SNAPSHOT B</span><span class="tag">现在</span></div>
+            <svg viewBox="0 0 320 180" style="display:block;width:100%;height:auto;">
+              <defs>
+                <pattern id="snap-grid-b" width="32" height="32" patternUnits="userSpaceOnUse">
+                  <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+                </pattern>
+              </defs>
+              <rect width="320" height="180" fill="url(#snap-grid-b)"/>
+              <g stroke="#4a525e" stroke-width="1" opacity="0.5">
+                <line x1="60" y1="90" x2="160" y2="50"/>
+                <line x1="60" y1="90" x2="160" y2="130"/>
+                <line x1="160" y1="50" x2="260" y2="90"/>
+                <line x1="160" y1="50" x2="260" y2="40"/>
+              </g>
+              <g font-family="SF Mono,monospace" font-size="9" font-weight="600">
+                <!-- unchanged -->
+                <circle cx="60" cy="90" r="16" fill="#5B8FF9"/>
+                <text x="60" y="93" text-anchor="middle" fill="#0d1117">a</text>
+                <!-- modified (yellow ring) -->
+                <circle cx="160" cy="50" r="20" fill="none" stroke="#F6BD16" stroke-width="2" stroke-dasharray="2 2"/>
+                <circle cx="160" cy="50" r="16" fill="#5AD8A6"/>
+                <text x="160" y="53" text-anchor="middle" fill="#0d1117">b'</text>
+                <!-- deleted (red ×) -->
+                <g opacity="0.4">
+                  <circle cx="160" cy="130" r="16" fill="#F6BD16"/>
+                  <text x="160" y="133" text-anchor="middle" fill="#0d1117">c</text>
+                </g>
+                <line x1="148" y1="118" x2="172" y2="142" stroke="#f87171" stroke-width="2.5"/>
+                <line x1="172" y1="118" x2="148" y2="142" stroke="#f87171" stroke-width="2.5"/>
+                <!-- unchanged -->
+                <circle cx="260" cy="90" r="16" fill="#9270CA"/>
+                <text x="260" y="93" text-anchor="middle" fill="#0d1117">d</text>
+                <!-- new (green outline) -->
+                <circle cx="260" cy="40" r="18" fill="none" stroke="#5AD8A6" stroke-width="2.5" stroke-dasharray="4 2"/>
+                <circle cx="260" cy="40" r="14" fill="#1c2230"/>
+                <text x="260" y="43" text-anchor="middle" fill="#5AD8A6">e+</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="caption" style="margin-top: 24px;">
+        <b>核心洞见：</b>代码图谱不是"现在的快照"，而是"一段历史的电影"。
+        把每个 commit 当作"地图的一帧"，时间轴让你倒回 review 任意时刻——也让你看清"哪些地方最近一直在烫"。
+        新人接手项目时，第一眼就该知道"哪片代码是火山口，哪片是冷僻角落"。
+      </div>
+    </section>
+
+    <!-- ============ § 11 调用链分析 · 执行路径探测 ============ -->
+    <section id="callchain" class="section">
+      <div class="section-head">
+        <span class="num">§ 11</span>
+        <h2>调用链分析 · 执行路径探测</h2>
+        <p class="lead">
+          地图能告诉你"有几条路"，但不告诉你"哪条路堵"。代码图谱必须知道：
+          哪些调用路径是热点（每秒被执行），哪些是冷僻（一年只走一次），哪里有循环依赖、哪里有死代码。
+        </p>
+      </div>
+
+      <div class="analogy unique">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图无法覆盖</span>
+            <span class="lbl-main">不区分"路有多忙"——只告诉你"路存在"</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">🌡</div>
+          <div>
+            <span class="lbl-cap">代码独有能力</span>
+            <span class="lbl-main">热路径 / 冷路径 / 循环依赖 / 死代码</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="callgraph-wrap">
+        <svg viewBox="0 0 880 360" style="display:block;width:100%;height:auto;">
+          <defs>
+            <pattern id="cg-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+            </pattern>
+            <marker id="arrow-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#E8684A"/>
+            </marker>
+            <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#F6BD16"/>
+            </marker>
+            <marker id="arrow-cold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#4a525e"/>
+            </marker>
+            <marker id="arrow-cycle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#f87171"/>
+            </marker>
+          </defs>
+          <rect width="880" height="360" fill="url(#cg-grid)"/>
+
+          <!-- ===== Cold paths (background) ===== -->
+          <g stroke="#4a525e" stroke-width="1" opacity="0.55" fill="none" marker-end="url(#arrow-cold)">
+            <path d="M 120 180 L 260 110" stroke-dasharray="3 3"/>
+            <path d="M 260 110 L 380 70" stroke-dasharray="3 3"/>
+            <path d="M 380 70  L 540 100"/>
+            <path d="M 260 250 L 380 280" stroke-dasharray="3 3"/>
+            <path d="M 380 280 L 520 290" stroke-dasharray="3 3"/>
+            <path d="M 540 100 L 680 70" stroke-dasharray="3 3"/>
+          </g>
+
+          <!-- ===== Warm path (medium) ===== -->
+          <g stroke="#F6BD16" stroke-width="2.5" opacity="0.85" fill="none" marker-end="url(#arrow-warm)">
+            <path d="M 120 180 L 260 180"/>
+            <path d="M 260 180 L 400 180"/>
+            <path d="M 400 180 L 540 200"/>
+            <path d="M 540 200 L 680 200"/>
+          </g>
+          <text x="190" y="170" font-size="10" font-family="SF Mono,monospace" fill="#F6BD16" font-weight="600">~120 req/s</text>
+          <text x="595" y="195" font-size="9" font-family="SF Mono,monospace" fill="#F6BD16">depth: 3</text>
+
+          <!-- ===== Hot path (thick) ===== -->
+          <g stroke="#E8684A" stroke-width="4.5" fill="none" marker-end="url(#arrow-hot)">
+            <path d="M 120 180 L 260 180" opacity="0.9"/>
+            <path d="M 260 180 L 400 180" opacity="0.9"/>
+            <path d="M 400 180 L 540 160" opacity="0.9"/>
+            <path d="M 540 160 L 680 160" opacity="0.9"/>
+          </g>
+          <text x="290" y="148" font-size="11" font-family="SF Mono,monospace" fill="#E8684A" font-weight="700">🔥 HOT · ~3.2k req/s</text>
+          <text x="595" y="155" font-size="9" font-family="SF Mono,monospace" fill="#E8684A">depth: 3</text>
+
+          <!-- ===== Cycle (top-right corner) ===== -->
+          <g stroke="#f87171" stroke-width="2" fill="none" marker-end="url(#arrow-cycle)">
+            <path d="M 760 75 L 820 110"/>
+            <path d="M 820 110 L 760 145"/>
+            <path d="M 760 145 L 720 110"/>
+            <path d="M 720 110 L 760 75"/>
+          </g>
+          <text x="755" y="60" font-size="11" text-anchor="middle" fill="#f87171" font-family="SF Mono,monospace" font-weight="700">⚠ CYCLE</text>
+
+          <!-- ===== Nodes ===== -->
+          <g font-family="SF Mono,monospace" font-size="10" font-weight="600">
+            <!-- entry -->
+            <circle cx="120" cy="180" r="20" fill="#5B8FF9" stroke="#1c2230" stroke-width="2"/>
+            <text x="120" y="184" text-anchor="middle" fill="#0d1117">entry</text>
+
+            <!-- mid layer -->
+            <circle cx="260" cy="110" r="16" fill="#5D7092" stroke="#1c2230" stroke-width="1.5"/>
+            <text x="260" y="114" text-anchor="middle" fill="#0d1117">init</text>
+
+            <circle cx="260" cy="180" r="18" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+            <text x="260" y="184" text-anchor="middle" fill="#0d1117">parse</text>
+
+            <circle cx="260" cy="250" r="16" fill="#5D7092" stroke="#1c2230" stroke-width="1.5"/>
+            <text x="260" y="254" text-anchor="middle" fill="#0d1117">trace</text>
+
+            <!-- 2nd layer -->
+            <circle cx="380" cy="70" r="14" fill="#5D7092" stroke="#1c2230" stroke-width="1.5"/>
+            <text x="380" y="74" text-anchor="middle" fill="#0d1117">log</text>
+
+            <circle cx="400" cy="180" r="20" fill="#E8684A" stroke="#1c2230" stroke-width="2"/>
+            <text x="400" y="184" text-anchor="middle" fill="#0d1117">route</text>
+
+            <circle cx="380" cy="280" r="14" fill="#5D7092" stroke="#1c2230" stroke-width="1.5"/>
+            <text x="380" y="284" text-anchor="middle" fill="#0d1117">dbg</text>
+
+            <!-- 3rd layer -->
+            <circle cx="540" cy="100" r="14" fill="#5D7092" stroke="#1c2230" stroke-width="1.5"/>
+            <text x="540" y="104" text-anchor="middle" fill="#0d1117">io</text>
+
+            <circle cx="540" cy="160" r="18" fill="#E8684A" stroke="#1c2230" stroke-width="2"/>
+            <text x="540" y="164" text-anchor="middle" fill="#0d1117">exec</text>
+
+            <circle cx="540" cy="200" r="16" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+            <text x="540" y="204" text-anchor="middle" fill="#0d1117">store</text>
+
+            <circle cx="520" cy="290" r="14" fill="#5D7092" stroke="#1c2230" stroke-width="1.5"/>
+            <text x="520" y="294" text-anchor="middle" fill="#0d1117">audit</text>
+
+            <!-- right end -->
+            <circle cx="680" cy="70" r="14" fill="#5D7092" stroke="#1c2230" stroke-width="1.5"/>
+            <text x="680" y="74" text-anchor="middle" fill="#0d1117">sink</text>
+
+            <circle cx="680" cy="160" r="18" fill="#E8684A" stroke="#1c2230" stroke-width="2"/>
+            <text x="680" y="164" text-anchor="middle" fill="#0d1117">db</text>
+
+            <circle cx="680" cy="200" r="16" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+            <text x="680" y="204" text-anchor="middle" fill="#0d1117">cache</text>
+
+            <!-- cycle 3-node ring -->
+            <circle cx="760" cy="75" r="14" fill="#9270CA" stroke="#f87171" stroke-width="2"/>
+            <text x="760" y="79" text-anchor="middle" fill="#0d1117">A</text>
+            <circle cx="820" cy="110" r="14" fill="#9270CA" stroke="#f87171" stroke-width="2"/>
+            <text x="820" y="114" text-anchor="middle" fill="#0d1117">B</text>
+            <circle cx="760" cy="145" r="14" fill="#9270CA" stroke="#f87171" stroke-width="2"/>
+            <text x="760" y="149" text-anchor="middle" fill="#0d1117">C</text>
+            <circle cx="720" cy="110" r="14" fill="#9270CA" stroke="#f87171" stroke-width="2"/>
+            <text x="720" y="114" text-anchor="middle" fill="#0d1117">D</text>
+
+            <!-- isolated dead-code node -->
+            <g>
+              <circle cx="810" cy="290" r="20" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="4 3"/>
+              <text x="810" y="294" text-anchor="middle" fill="#6e7681">legacy</text>
+              <text x="810" y="324" text-anchor="middle" fill="#6e7681" font-size="9" font-weight="400">💀 dead-code · 0 in-edge</text>
+            </g>
+          </g>
+        </svg>
+
+        <div class="legend-grid">
+          <div class="item">
+            <span class="mark"><svg width="28" height="6"><line x1="0" y1="3" x2="28" y2="3" stroke="#E8684A" stroke-width="4"/></svg></span>
+            <span>🔥 热路径 · 高频调用（高亮加粗）</span>
+          </div>
+          <div class="item">
+            <span class="mark"><svg width="28" height="6"><line x1="0" y1="3" x2="28" y2="3" stroke="#F6BD16" stroke-width="2.5"/></svg></span>
+            <span>温路径 · 常规流量</span>
+          </div>
+          <div class="item">
+            <span class="mark"><svg width="28" height="6"><line x1="0" y1="3" x2="28" y2="3" stroke="#4a525e" stroke-width="1" stroke-dasharray="3 3"/></svg></span>
+            <span>冷路径 · 极少触发（淡化）</span>
+          </div>
+          <div class="item">
+            <span class="mark"><svg width="28" height="14"><circle cx="14" cy="7" r="6" fill="#9270CA" stroke="#f87171" stroke-width="2"/></svg></span>
+            <span>⚠ 循环依赖 · 需要解开</span>
+          </div>
+          <div class="item">
+            <span class="mark"><svg width="28" height="14"><circle cx="14" cy="7" r="6" fill="none" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="3 2"/></svg></span>
+            <span>💀 死代码 · 无入边孤岛</span>
+          </div>
+          <div class="item">
+            <span class="mark" style="color:var(--muted);font-family:'SF Mono',monospace;font-size:11px;">depth: 3</span>
+            <span>调用深度标记</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="caption" style="margin-top: 20px;">
+        <b>关键差异：</b>地图上"高速公路"和"乡间小路"靠几何区分；
+        代码图谱里的"高速 vs 小路"靠 <b>运行时频率</b>（trace / metrics 采样）区分——同一条边在压测下变粗、在凌晨变细。
+        死代码和循环依赖是只能在调用图上才看得见的"病灶"，地图里没有等价物。
+      </div>
+    </section>
+
+    <!-- ============ § 12 影响分析 · "改这里会波及谁" ============ -->
+    <section id="impact" class="section">
+      <div class="section-head">
+        <span class="num">§ 12</span>
+        <h2>影响分析 · "改这里会波及谁"</h2>
+        <p class="lead">
+          没有地图 App 会告诉你"改这个路口会影响哪些地方"——但这是代码图谱最实用的工程能力：
+          点一个函数，立刻看到所有调用它的人（上游）和它依赖的所有人（下游），按 N-hop 展开影响范围。
+        </p>
+      </div>
+
+      <div class="analogy unique">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图无法覆盖</span>
+            <span class="lbl-main">"改一个路口会波及哪些地方"</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">💥</div>
+          <div>
+            <span class="lbl-cap">代码独有能力</span>
+            <span class="lbl-main">上游 / 下游 · N-hop 影响圈 · 变更集导出</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="impact-layout">
+        <div class="impact-svg-wrap">
+          <svg viewBox="0 0 700 420" style="display:block;width:100%;height:auto;">
+            <defs>
+              <pattern id="im-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+              </pattern>
+              <marker id="im-arrow-up" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#5B8FF9"/>
+              </marker>
+              <marker id="im-arrow-down" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#E8684A"/>
+              </marker>
+            </defs>
+            <rect width="700" height="420" fill="url(#im-grid)"/>
+
+            <!-- impact rings (concentric) -->
+            <g fill="none">
+              <circle cx="350" cy="210" r="105" stroke="#F6BD16" stroke-width="1.5" opacity="0.6"/>
+              <circle cx="350" cy="210" r="170" stroke="#F6BD16" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.35"/>
+              <circle cx="350" cy="210" r="220" stroke="#F6BD16" stroke-width="1" stroke-dasharray="2 4" opacity="0.2"/>
+            </g>
+            <!-- ring labels -->
+            <text x="450" y="125" font-size="10" fill="#F6BD16" font-family="SF Mono,monospace" font-weight="600">1-hop</text>
+            <text x="510" y="80"  font-size="10" fill="#F6BD16" font-family="SF Mono,monospace" opacity="0.7">2-hop</text>
+            <text x="560" y="40"  font-size="10" fill="#F6BD16" font-family="SF Mono,monospace" opacity="0.5">3-hop</text>
+
+            <!-- upstream arrows (3 nodes → center) -->
+            <g stroke="#5B8FF9" stroke-width="2.5" fill="none" marker-end="url(#im-arrow-up)" opacity="0.85">
+              <path d="M 90 90  L 305 195"/>
+              <path d="M 60 210 L 295 210"/>
+              <path d="M 90 330 L 305 225"/>
+            </g>
+
+            <!-- downstream arrows (center → 4 nodes) -->
+            <g stroke="#E8684A" stroke-width="2.5" fill="none" marker-end="url(#im-arrow-down)" opacity="0.85">
+              <path d="M 395 195 L 605 100"/>
+              <path d="M 400 205 L 615 175"/>
+              <path d="M 400 220 L 615 245"/>
+              <path d="M 395 230 L 605 320"/>
+            </g>
+
+            <!-- 2-hop downstream (from one of the downstream) -->
+            <g stroke="#945FB9" stroke-width="1.5" fill="none" marker-end="url(#im-arrow-down)" opacity="0.6" stroke-dasharray="3 2">
+              <path d="M 625 175 L 660 130"/>
+              <path d="M 625 175 L 660 220"/>
+            </g>
+
+            <g font-family="SF Mono,monospace" font-size="10" font-weight="600">
+              <!-- upstream nodes -->
+              <circle cx="80" cy="90"  r="18" fill="#5B8FF9" stroke="#1c2230" stroke-width="2"/>
+              <text x="80" y="94" text-anchor="middle" fill="#0d1117">A.svc</text>
+              <text x="80" y="65" text-anchor="middle" fill="#5B8FF9" font-size="9" font-weight="400">↓ 上游</text>
+
+              <circle cx="50" cy="210" r="18" fill="#5B8FF9" stroke="#1c2230" stroke-width="2"/>
+              <text x="50" y="214" text-anchor="middle" fill="#0d1117">B.api</text>
+
+              <circle cx="80" cy="330" r="18" fill="#5B8FF9" stroke="#1c2230" stroke-width="2"/>
+              <text x="80" y="334" text-anchor="middle" fill="#0d1117">C.job</text>
+
+              <!-- center selected node -->
+              <circle cx="350" cy="210" r="36" fill="none" stroke="#F6BD16" stroke-width="2" opacity="0.4"/>
+              <circle cx="350" cy="210" r="30" fill="#F6BD16" stroke="#0d1117" stroke-width="3"/>
+              <text x="350" y="207" text-anchor="middle" fill="#0d1117" font-size="11" font-weight="700">parse</text>
+              <text x="350" y="222" text-anchor="middle" fill="#0d1117" font-size="9" font-weight="500" opacity="0.7">SELECTED</text>
+
+              <!-- downstream nodes -->
+              <circle cx="620" cy="95"  r="18" fill="#E8684A" stroke="#1c2230" stroke-width="2"/>
+              <text x="620" y="99" text-anchor="middle" fill="#0d1117">db.q</text>
+              <text x="620" y="70" text-anchor="middle" fill="#E8684A" font-size="9" font-weight="400">↓ 下游</text>
+
+              <circle cx="625" cy="175" r="18" fill="#E8684A" stroke="#1c2230" stroke-width="2"/>
+              <text x="625" y="179" text-anchor="middle" fill="#0d1117">log</text>
+
+              <circle cx="625" cy="245" r="18" fill="#E8684A" stroke="#1c2230" stroke-width="2"/>
+              <text x="625" y="249" text-anchor="middle" fill="#0d1117">cache</text>
+
+              <circle cx="620" cy="325" r="18" fill="#E8684A" stroke="#1c2230" stroke-width="2"/>
+              <text x="620" y="329" text-anchor="middle" fill="#0d1117">metr</text>
+
+              <!-- 2-hop nodes -->
+              <circle cx="670" cy="125" r="13" fill="#945FB9" stroke="#1c2230" stroke-width="1.5" opacity="0.7"/>
+              <text x="670" y="129" text-anchor="middle" fill="#0d1117" font-size="9">io</text>
+              <circle cx="670" cy="225" r="13" fill="#945FB9" stroke="#1c2230" stroke-width="1.5" opacity="0.7"/>
+              <text x="670" y="229" text-anchor="middle" fill="#0d1117" font-size="9">fs</text>
+            </g>
+
+            <!-- summary banner -->
+            <g>
+              <rect x="20" y="380" width="660" height="30" rx="6" fill="#1c2230" stroke="#30363d"/>
+              <text x="34" y="400" font-size="11" font-family="SF Mono,monospace" fill="#c9d1d9">
+                <tspan fill="#5B8FF9" font-weight="600">3 upstream</tspan> may break ·
+                <tspan fill="#E8684A" font-weight="600">4 downstream</tspan> are touched ·
+                <tspan fill="#945FB9" font-weight="600">+2 transitive</tspan> at 2-hop ·
+                total blast radius: <tspan fill="#F6BD16" font-weight="700">9 functions</tspan>
+              </text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="impact-side">
+          <h4>变更集预览 <span class="count">9</span></h4>
+
+          <div style="font-size:10.5px;color:var(--muted-2);letter-spacing:0.5px;margin-top:-4px;">↑ UPSTREAM · 谁调我</div>
+          <div class="impact-list">
+            <div class="row upstream"><span class="hop">1↑</span><span class="name">order.svc.Create</span></div>
+            <div class="row upstream"><span class="hop">1↑</span><span class="name">api.v1.Submit</span></div>
+            <div class="row upstream"><span class="hop">1↑</span><span class="name">cron.NightlyJob</span></div>
+          </div>
+
+          <div style="font-size:10.5px;color:var(--muted-2);letter-spacing:0.5px;">↓ DOWNSTREAM · 我调谁</div>
+          <div class="impact-list">
+            <div class="row downstream"><span class="hop">1↓</span><span class="name">db.Query</span></div>
+            <div class="row downstream"><span class="hop">1↓</span><span class="name">log.Write</span></div>
+            <div class="row downstream"><span class="hop">1↓</span><span class="name">cache.Set</span></div>
+            <div class="row downstream"><span class="hop">1↓</span><span class="name">metric.Emit</span></div>
+            <div class="row downstream" style="opacity:0.65;"><span class="hop h2">2↓</span><span class="name">io.Reader</span></div>
+            <div class="row downstream" style="opacity:0.65;"><span class="hop h2">2↓</span><span class="name">fs.Tmp</span></div>
+          </div>
+
+          <div class="impact-actions">
+            <span class="btn">📋 Copy</span>
+            <span class="btn">📤 Export</span>
+            <span class="btn">🔗 Share</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="caption" style="margin-top: 20px;">
+        <b>工程价值最大化的功能：</b>
+        改一个函数前，先看影响范围——9 个函数受影响，意味着这个 PR 需要 9 处回归测试。
+        把"凭印象"改成"看图谱"——这是代码图谱真正替工程师省时间的地方，地图 App 没有任何对应的能力。
+      </div>
+    </section>
+
+    <!-- ============ § 13 Git 分支拓扑 · 多版本并行 ============ -->
+    <section id="branches" class="section">
+      <div class="section-head">
+        <span class="num">§ 13</span>
+        <h2>Git 分支拓扑 · 多版本并行</h2>
+        <p class="lead">
+          地图没有"平行宇宙"的概念——同一个地点不会同时存在两个版本。
+          但代码有：main、feature-A、release-v2，每个分支的依赖关系都不同。
+          分支切换 = 切换到"另一个平行宇宙"的地图。
+        </p>
+      </div>
+
+      <div class="analogy unique">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图无法覆盖</span>
+            <span class="lbl-main">"同一个城市存在 N 个平行版本"</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">🌿</div>
+          <div>
+            <span class="lbl-cap">代码独有能力</span>
+            <span class="lbl-main">分支切换 · 并排 diff · 合并预览</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="branches">
+        <!-- LEFT: main -->
+        <div class="branch-card main">
+          <div class="branch-head">
+            <span class="dot"></span><span class="name">main</span>
+            <span class="meta">@ 8f3a91c · stable</span>
+          </div>
+          <svg viewBox="0 0 380 280">
+            <defs>
+              <pattern id="br-grid-a" width="38" height="38" patternUnits="userSpaceOnUse">
+                <path d="M 38 0 L 0 0 0 38" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+              </pattern>
+            </defs>
+            <rect width="380" height="280" fill="url(#br-grid-a)"/>
+
+            <g stroke="#4a525e" stroke-width="1.2" opacity="0.6" fill="none">
+              <line x1="70"  y1="140" x2="180" y2="80"/>
+              <line x1="70"  y1="140" x2="180" y2="200"/>
+              <line x1="180" y1="80"  x2="300" y2="80"/>
+              <line x1="180" y1="200" x2="300" y2="200"/>
+              <line x1="180" y1="80"  x2="300" y2="200"/>
+            </g>
+
+            <g font-family="SF Mono,monospace" font-size="10" font-weight="600">
+              <circle cx="70"  cy="140" r="18" fill="#5B8FF9" stroke="#1c2230" stroke-width="2"/>
+              <text x="70"  y="144" text-anchor="middle" fill="#0d1117">api</text>
+              <circle cx="180" cy="80"  r="16" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+              <text x="180" y="84" text-anchor="middle" fill="#0d1117">auth</text>
+              <circle cx="180" cy="200" r="16" fill="#5AD8A6" stroke="#1c2230" stroke-width="2"/>
+              <text x="180" y="204" text-anchor="middle" fill="#0d1117">cfg</text>
+              <circle cx="300" cy="80"  r="16" fill="#9270CA" stroke="#1c2230" stroke-width="2"/>
+              <text x="300" y="84" text-anchor="middle" fill="#0d1117">user</text>
+              <circle cx="300" cy="200" r="16" fill="#9270CA" stroke="#1c2230" stroke-width="2"/>
+              <text x="300" y="204" text-anchor="middle" fill="#0d1117">db</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- RIGHT: feature -->
+        <div class="branch-card feature">
+          <div class="branch-head">
+            <span class="dot"></span><span class="name">feature/oauth2</span>
+            <span class="meta">@ a91d4ef · +3 / -1</span>
+          </div>
+          <svg viewBox="0 0 380 280">
+            <defs>
+              <pattern id="br-grid-b" width="38" height="38" patternUnits="userSpaceOnUse">
+                <path d="M 38 0 L 0 0 0 38" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+              </pattern>
+            </defs>
+            <rect width="380" height="280" fill="url(#br-grid-b)"/>
+
+            <g stroke="#4a525e" stroke-width="1.2" opacity="0.6" fill="none">
+              <line x1="70"  y1="140" x2="180" y2="80"/>
+              <line x1="70"  y1="140" x2="180" y2="200"/>
+              <line x1="180" y1="80"  x2="300" y2="80"/>
+              <line x1="180" y1="200" x2="300" y2="200"/>
+            </g>
+            <!-- new edge (green dashed) -->
+            <g stroke="#5AD8A6" stroke-width="2" fill="none" stroke-dasharray="4 2">
+              <line x1="180" y1="80" x2="300" y2="40"/>
+              <line x1="300" y1="40" x2="300" y2="80"/>
+            </g>
+
+            <g font-family="SF Mono,monospace" font-size="10" font-weight="600">
+              <!-- unchanged -->
+              <circle cx="70"  cy="140" r="18" fill="#5B8FF9" stroke="#1c2230" stroke-width="2"/>
+              <text x="70"  y="144" text-anchor="middle" fill="#0d1117">api</text>
+              <!-- modified (yellow ring) -->
+              <circle cx="180" cy="80"  r="22" fill="none" stroke="#F6BD16" stroke-width="2.5" stroke-dasharray="3 2"/>
+              <circle cx="180" cy="80"  r="16" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+              <text x="180" y="84" text-anchor="middle" fill="#0d1117">auth'</text>
+              <!-- unchanged cfg -->
+              <circle cx="180" cy="200" r="16" fill="#5AD8A6" stroke="#1c2230" stroke-width="2"/>
+              <text x="180" y="204" text-anchor="middle" fill="#0d1117">cfg</text>
+              <!-- unchanged user -->
+              <circle cx="300" cy="80"  r="16" fill="#9270CA" stroke="#1c2230" stroke-width="2"/>
+              <text x="300" y="84" text-anchor="middle" fill="#0d1117">user</text>
+              <!-- deleted db (red ×) -->
+              <g opacity="0.4">
+                <circle cx="300" cy="200" r="16" fill="#9270CA" stroke="#1c2230" stroke-width="2"/>
+                <text x="300" y="204" text-anchor="middle" fill="#0d1117">db</text>
+              </g>
+              <line x1="288" y1="188" x2="312" y2="212" stroke="#f87171" stroke-width="2.5"/>
+              <line x1="312" y1="188" x2="288" y2="212" stroke="#f87171" stroke-width="2.5"/>
+              <!-- new oauth node (green outline) -->
+              <circle cx="300" cy="40"  r="18" fill="none" stroke="#5AD8A6" stroke-width="2.5" stroke-dasharray="4 2"/>
+              <circle cx="300" cy="40"  r="14" fill="#1c2230"/>
+              <text x="300" y="44" text-anchor="middle" fill="#5AD8A6">oauth+</text>
+              <!-- new token node -->
+              <circle cx="70" cy="40"  r="14" fill="none" stroke="#5AD8A6" stroke-width="2" stroke-dasharray="3 2"/>
+              <text x="70" y="44" text-anchor="middle" fill="#5AD8A6" font-size="9">token+</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- branch switcher -->
+      <div class="branch-switcher">
+        <span class="label">BRANCH</span>
+        <div class="tabs">
+          <span class="tab"><span class="dot" style="background:var(--map-route);"></span>main</span>
+          <span class="tab active"><span class="dot" style="background:var(--hl);"></span>feature/oauth2</span>
+          <span class="tab"><span class="dot" style="background:var(--struct);"></span>release/v2</span>
+          <span class="tab"><span class="dot" style="background:var(--method);"></span>hotfix/log</span>
+        </div>
+        <div class="merge-preview">
+          🔀 合并预览：<b>+2 新增节点</b> · <b>1 修改</b> · <b>1 删除</b>
+        </div>
+      </div>
+
+      <div class="caption" style="margin-top: 20px;">
+        <b>独有的"切换世界"语义：</b>
+        切换分支不只是切换文件——是切换整张图谱的拓扑。
+        新增节点（绿色虚线）/ 修改节点（黄色环）/ 删除节点（红 ×）的视觉编码与 §10 的快照对比一致：
+        <b>时间维度（commit 演化）</b>和<b>空间维度（分支并行）</b>本质上是同一种 diff，只是坐标轴不同。
+      </div>
+    </section>
+
+    <!-- ============ § 14 质量指标叠加 · 代码健康度 ============ -->
+    <section id="quality" class="section">
+      <div class="section-head">
+        <span class="num">§ 14</span>
+        <h2>质量指标叠加 · 代码健康度</h2>
+        <p class="lead">
+          地图不关心"这个建筑健不健康"，但代码有圈复杂度、测试覆盖率、lint 错误、code smell 等质量维度。
+          把这些指标叠加到图谱上：<b>大 + 红 = 危险区</b>（高复杂度 / 低覆盖），<b>小 + 绿 = 健康区</b>。
+          一眼看到"哪里要重构"。
+        </p>
+      </div>
+
+      <div class="analogy unique">
+        <div class="side map">
+          <div class="ic">🗺</div>
+          <div>
+            <span class="lbl-cap">地图无法覆盖</span>
+            <span class="lbl-main">"建筑物的健康状态"——只关心位置和形状</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="side code">
+          <div class="ic">🩺</div>
+          <div>
+            <span class="lbl-cap">代码独有能力</span>
+            <span class="lbl-main">复杂度 + 覆盖率 + smell + TODO 全维度叠加</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="quality-layout">
+        <div class="quality-canvas">
+          <svg viewBox="0 0 700 380" style="display:block;width:100%;height:auto;">
+            <defs>
+              <pattern id="ql-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1c2230" stroke-width="0.5"/>
+              </pattern>
+            </defs>
+            <rect width="700" height="380" fill="url(#ql-grid)"/>
+
+            <g stroke="#4a525e" stroke-width="1" opacity="0.45" fill="none">
+              <line x1="100" y1="80"  x2="240" y2="160"/>
+              <line x1="240" y1="160" x2="420" y2="100"/>
+              <line x1="240" y1="160" x2="380" y2="280"/>
+              <line x1="420" y1="100" x2="580" y2="180"/>
+              <line x1="380" y1="280" x2="580" y2="300"/>
+              <line x1="100" y1="280" x2="240" y2="160"/>
+              <line x1="100" y1="280" x2="380" y2="280"/>
+            </g>
+
+            <g font-family="SF Mono,monospace">
+              <!-- healthy small green -->
+              <circle cx="100" cy="80"  r="16" fill="#4ade80" stroke="#1c2230" stroke-width="2"/>
+              <text x="100" y="84" text-anchor="middle" fill="#0d1117" font-size="9" font-weight="600">isOK</text>
+              <text x="100" y="50" text-anchor="middle" fill="#4ade80" font-size="9">CC:1 · 95%</text>
+
+              <!-- small green-blue -->
+              <circle cx="100" cy="280" r="18" fill="#5AD8A6" stroke="#1c2230" stroke-width="2"/>
+              <text x="100" y="284" text-anchor="middle" fill="#0d1117" font-size="10" font-weight="600">log</text>
+              <text x="100" y="310" text-anchor="middle" fill="#5AD8A6" font-size="9">CC:3 · 88%</text>
+
+              <!-- medium blue -->
+              <circle cx="240" cy="160" r="24" fill="#5B8FF9" stroke="#1c2230" stroke-width="2"/>
+              <text x="240" y="164" text-anchor="middle" fill="#0d1117" font-size="10" font-weight="600">parse</text>
+              <text x="240" y="200" text-anchor="middle" fill="#5B8FF9" font-size="9">CC:6 · 71%</text>
+
+              <!-- medium-large yellow -->
+              <circle cx="420" cy="100" r="30" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+              <text x="420" y="104" text-anchor="middle" fill="#0d1117" font-size="10" font-weight="600">router</text>
+              <text x="420" y="60"  text-anchor="middle" fill="#F6BD16" font-size="9">CC:11 · 52%</text>
+              <text x="455" y="80"  font-size="14">📌</text>
+              <title>contains: TODO · refactor before v2</title>
+
+              <!-- large orange -->
+              <circle cx="380" cy="280" r="34" fill="#fb923c" stroke="#1c2230" stroke-width="2"/>
+              <text x="380" y="284" text-anchor="middle" fill="#0d1117" font-size="10" font-weight="700">handler</text>
+              <text x="380" y="328" text-anchor="middle" fill="#fb923c" font-size="9">CC:18 · 34%</text>
+              <text x="415" y="260" font-size="14">🐛</text>
+
+              <!-- huge red (危险) -->
+              <circle cx="580" cy="180" r="42" fill="#f87171" stroke="#1c2230" stroke-width="2.5"/>
+              <circle cx="580" cy="180" r="48" fill="none" stroke="#f87171" stroke-width="1" opacity="0.4"/>
+              <text x="580" y="180" text-anchor="middle" fill="#0d1117" font-size="11" font-weight="700">orderSvc</text>
+              <text x="580" y="195" text-anchor="middle" fill="#0d1117" font-size="9" font-weight="500" opacity="0.7">god-class</text>
+              <text x="580" y="142" text-anchor="middle" fill="#f87171" font-size="10" font-weight="700">CC:27 · 18%</text>
+              <text x="623" y="160" font-size="14">⚠️</text>
+              <text x="623" y="200" font-size="14">📌</text>
+
+              <!-- bottom right (medium-low cov yellow) -->
+              <circle cx="580" cy="300" r="22" fill="#F6BD16" stroke="#1c2230" stroke-width="2"/>
+              <text x="580" y="304" text-anchor="middle" fill="#0d1117" font-size="10" font-weight="600">cache</text>
+              <text x="580" y="335" text-anchor="middle" fill="#F6BD16" font-size="9">CC:8 · 60%</text>
+            </g>
+
+            <!-- axis hint -->
+            <g font-family="SF Mono,monospace" font-size="9.5" fill="#6e7681">
+              <text x="14" y="20">↕ 节点大小 = 圈复杂度</text>
+              <text x="14" y="36">⬤ 颜色 = 测试覆盖率</text>
+              <text x="14" y="370">🐛 code smell · 📌 TODO · ⚠️ god-class</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="quality-side">
+          <div class="filter-head">⚙ 过滤条件</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <span class="pill on">CC &gt; 10</span>
+            <span class="pill on">cov &lt; 50%</span>
+            <span class="pill">+ smell</span>
+          </div>
+
+          <div class="filter-head" style="margin-top:6px;">命中 (3)</div>
+          <div class="filter-result">
+            <div class="row">
+              <span class="nm">orderSvc.Process</span>
+              <span class="m1">CC 27</span>
+              <span class="m2">18%</span>
+            </div>
+            <div class="row">
+              <span class="nm">handler.Dispatch</span>
+              <span class="m1">CC 18</span>
+              <span class="m2">34%</span>
+            </div>
+            <div class="row">
+              <span class="nm">router.Build</span>
+              <span class="m1">CC 11</span>
+              <span class="m2">52%</span>
+            </div>
+          </div>
+
+          <div class="bivariate-legend">
+            <div style="display:flex;justify-content:space-between;color:var(--muted-2);font-size:10px;font-family:'SF Mono',monospace;">
+              <span>低复杂度</span><span>高复杂度</span>
+            </div>
+            <div class="matrix">
+              <span class="h"></span>
+              <span class="h">小</span><span class="h">中</span><span class="h">大</span>
+
+              <span class="h">高</span>
+              <span class="cell" style="background:#4ade80;"></span>
+              <span class="cell" style="background:#5AD8A6;"></span>
+              <span class="cell" style="background:#5B8FF9;"></span>
+
+              <span class="h">中</span>
+              <span class="cell" style="background:#5AD8A6;"></span>
+              <span class="cell" style="background:#F6BD16;"></span>
+              <span class="cell" style="background:#fb923c;"></span>
+
+              <span class="h">低</span>
+              <span class="cell" style="background:#F6BD16;"></span>
+              <span class="cell" style="background:#fb923c;"></span>
+              <span class="cell" style="background:#f87171;"></span>
+            </div>
+            <div style="text-align:center;color:var(--muted);font-size:10px;">覆盖率（左轴）× 复杂度（顶轴）</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="caption" style="margin-top: 20px;">
+        <b>双变量编码：</b>同时把"复杂度（尺寸）"和"覆盖率（颜色）"映射到节点视觉——
+        一眼就能定位<b>大 + 红</b>的危险区（高复杂度 + 低覆盖 = 改起来最容易踩雷的地方）。
+        这是地图 App 完全没有的能力：地图只在乎"位置和路径"，代码图谱必须在乎"代码本身的质量"。
+        §10-14 合起来构成了"代码图谱独有"的能力集：<b>时间（演化）+ 执行（频率）+ 影响（波及）+ 多版本（分支）+ 质量（健康度）</b>。
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+// ============ TOC active state on scroll ============
+function setupTocHighlight() {
+  const links = Array.from(document.querySelectorAll('nav.toc a'));
+  const sections = links
+    .map(a => document.querySelector(a.getAttribute('href')))
+    .filter(Boolean);
+  if (!sections.length) return;
+  const linkFor = id => links.find(a => a.getAttribute('href') === '#' + id);
+  const obs = new IntersectionObserver((entries) => {
+    const visible = entries
+      .filter(e => e.isIntersecting)
+      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+    if (visible) {
+      links.forEach(a => a.classList.remove('active'));
+      const a = linkFor(visible.target.id);
+      if (a) a.classList.add('active');
+    }
+  }, {
+    rootMargin: '-20% 0px -60% 0px',
+    threshold: [0, 0.1, 0.3, 0.5, 0.8]
+  });
+  sections.forEach(s => obs.observe(s));
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupTocHighlight);
+} else {
+  setupTocHighlight();
+}
+</script>
+
+</body>
+</html>
