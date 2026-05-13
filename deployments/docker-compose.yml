@@ -11,7 +11,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ./.data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -32,8 +32,8 @@ services:
       - "7474:7474"  # HTTP Browser
       - "7687:7687"  # Bolt Protocol
     volumes:
-      - neo4j_data:/data
-      - neo4j_logs:/logs
+      - ./.data/neo4j/data:/data
+      - ./.data/neo4j/logs:/logs
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --spider http://localhost:7474 || exit 1"]
       interval: 10s
@@ -55,7 +55,7 @@ services:
       - "9000:9000"   # S3 API
       - "9001:9001"   # Web Console
     volumes:
-      - minio_data:/data
+      - ./.data/minio:/data
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -85,7 +85,7 @@ services:
     image: alpine:latest
     container_name: codescalpel-memory-init
     volumes:
-      - server-memories:/data
+      - ./.data/server-memories:/data
     command: sh -c "chown -R 65532:65532 /data && chmod -R 755 /data"
     restart: "no"
     networks:
@@ -149,7 +149,7 @@ services:
       - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1536}
     volumes:
       - ../.api_key:/app/.api_key:ro
-      - server-memories:/app/.code-scalpel/memories
+      - ./.data/server-memories:/app/.code-scalpel/memories
     depends_on:
       postgres:
         condition: service_healthy
@@ -393,7 +393,7 @@ services:
       - "9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus_data:/prometheus
+      - ./.data/prometheus:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
@@ -414,7 +414,7 @@ services:
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - grafana_data:/var/lib/grafana
+      - ./.data/grafana:/var/lib/grafana
     depends_on:
       - prometheus
     networks:
@@ -445,15 +445,6 @@ services:
     networks:
       - codescalpel
     restart: unless-stopped
-
-volumes:
-  postgres_data:
-  neo4j_data:
-  neo4j_logs:
-  minio_data:
-  prometheus_data:
-  grafana_data:
-  server-memories:
 
 networks:
   codescalpel:
