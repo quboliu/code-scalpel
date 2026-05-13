@@ -1,7 +1,7 @@
 'use client'
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useCallback } from 'react'
-import type { KGNode, KGEdge } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
+import type { KGNode, KGEdge, NodeColorMode } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
 import { getNodeTypeStyle, getEdgeTypeStyle, shortenLabel } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
 
 /* ------------------------------------------------------------------ */
@@ -37,6 +37,12 @@ export interface GraphRendererProps {
     className?: string
     /** Whether to auto-fit after render – default true */
     autoFit?: boolean
+    /**
+     * Color & shape encoding mode.
+     * - 'legacy' (default): 既有调色板 + 3 种几何形状，保持向后兼容
+     * - 'city': "代码城市地图" 模式，9 种形状 + 原型调色板，色盲友好
+     */
+    colorMode?: NodeColorMode
 }
 
 export interface GraphRendererHandle {
@@ -77,17 +83,36 @@ function resolveLayout(layout: LayoutType | { type: string; [k: string]: unknown
 /*  Helper: build G6 data from KG data                                 */
 /* ------------------------------------------------------------------ */
 
-function toG6Nodes(nodes: KGNode[]): any[] {
+/**
+ * Default size per G6 v5 built-in shape used by the graph module.
+ * Keep `rect` / `diamond` / `circle` identical to legacy values for backwards compatibility.
+ */
+function defaultSizeForShape(shape: string): number | [number, number] {
+    switch (shape) {
+        case 'rect':     return [64, 40]
+        case 'ellipse':  return [64, 40]
+        case 'diamond':  return 52
+        case 'triangle': return 52
+        case 'hexagon':  return 48
+        case 'star':     return 56
+        case 'circle':
+        default:         return 48
+    }
+}
+
+function toG6Nodes(nodes: KGNode[], mode: NodeColorMode = 'legacy'): any[] {
     return nodes.map(node => {
-        const ts = getNodeTypeStyle(node.type)
+        const ts = getNodeTypeStyle(node.type, mode)
+        const size = defaultSizeForShape(ts.shape)
         return {
             id: node.id,
             type: ts.shape,
             data: { label: node.displayLabel, package: node.package, type: node.type },
             style: {
                 fill: ts.color,
-                size: ts.shape === 'rect' ? [64, 40] : ts.shape === 'diamond' ? 52 : 48,
-                radius: ts.shape === 'rect' ? 6 : undefined,
+                size,
+                radius: ts.radius ?? (ts.shape === 'rect' ? 6 : undefined),
+                lineWidth: ts.lineWidth,
                 labelText: shortenLabel(node.displayLabel),
             },
         }
@@ -118,7 +143,7 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         nodes, edges, extraG6Nodes, extraG6Edges,
         layout, highlightNodes, minimap = false,
         onNodeClick, onNodeDblClick, onEdgeClick, onNodeContextMenu, onCanvasClick, onBrushSelect,
-        className = '', autoFit = true,
+        className = '', autoFit = true, colorMode = 'legacy',
     } = props
 
     const containerRef = useRef<HTMLDivElement>(null)
@@ -169,11 +194,11 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
     const renderData = useCallback(() => {
         if (!graphRef.current) return
         const visibleIds = new Set(nodes.map(n => n.id))
-        const g6Nodes = [...toG6Nodes(nodes), ...(extraG6Nodes || [])]
+        const g6Nodes = [...toG6Nodes(nodes, colorMode), ...(extraG6Nodes || [])]
         const g6Edges = [...toG6Edges(edges, visibleIds), ...(extraG6Edges || [])]
         graphRef.current.setData({ nodes: g6Nodes, edges: g6Edges })
         graphRef.current.render()
-    }, [nodes, edges, extraG6Nodes, extraG6Edges])
+    }, [nodes, edges, extraG6Nodes, extraG6Edges, colorMode])
 
     // ─── G6 Initialization ───
     useEffect(() => {
@@ -215,7 +240,7 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                         size: (d: any) => d.style?.size || 48,
                         fill: (d: any) => d.style?.fill || '#94a3b8',
                         stroke: (d: any) => d.style?.stroke || '#fff',
-                        lineWidth: 2,
+                        lineWidth: (d: any) => d.style?.lineWidth ?? 2,
                         radius: (d: any) => d.style?.radius,
                         labelText: (d: any) => d.style?.labelText || shortenLabel(d.data?.label || d.id),
                         labelPlacement: 'bottom',

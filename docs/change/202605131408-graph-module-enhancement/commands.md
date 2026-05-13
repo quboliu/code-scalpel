@@ -29,3 +29,16 @@
 | 18 | `grep -n 'NODE_TYPE_STYLES' .../_lib/types.ts` | 找节点类型样式映射 | ✅ types.ts:78–93，仅 3 形状 |
 
 > 后续实施阶段补充 build / test / verify 类命令。
+
+## M2 + M6 切片实施命令
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 19 | `grep` G6 内置节点目录（`@antv/g6/lib/elements/nodes/`） | 确认 v5 自带 circle/rect/diamond/donut/ellipse/hexagon/triangle/star | ✅ 9 类形状全部可用 |
+| 20 | `cat web/app/tsconfig.json` | 确认 `@/*` paths alias 指向 ./src/* | ✅ |
+| 21 | `ln -sf ../../code-scalpel/web/app/node_modules web/app/node_modules` | worktree 复用主仓库依赖，省去 npm install | ✅ |
+| 22 | `npx tsc --noEmit`（web/app） | TypeScript 类型检查 | ✅ Exit 0 |
+| 23 | `npx vitest run src/__tests__/lib/graph-types.test.ts` | 类型单测 | ⚠️ 22/23（1 预存在失败 shortenLabel，不阻塞本次） |
+| 24 | `npx vitest run src/__tests__/components/graph-renderer.test.tsx` | Renderer 单测 | ✅ 1/1 |
+| 25 | `git stash && npx vitest ... && git stash pop` | 验证预存在失败与本次改动无关 | ✅ stash 后仍失败，确认无关 |
+| 26 | `npm run lint`（next lint） | 项目 ESLint | ⚠️ 项目未配置 ESLint，暂跳过 |

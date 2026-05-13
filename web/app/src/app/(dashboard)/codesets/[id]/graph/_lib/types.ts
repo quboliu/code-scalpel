@@ -75,7 +75,17 @@ export type EdgeDetailData = {
 }
 
 // 节点类型 → 形状 + 颜色映射
-export const NODE_TYPE_STYLES: Record<string, { shape: string; color: string; label: string }> = {
+export type NodeTypeStyle = {
+    shape: string
+    color: string
+    label: string
+    /** 仅供 city-map 模式：自定义 stroke width；缺省 2 */
+    lineWidth?: number
+    /** 仅供 city-map 模式：rect 的圆角 */
+    radius?: number
+}
+
+export const NODE_TYPE_STYLES: Record<string, NodeTypeStyle> = {
     Package:    { shape: 'diamond', color: '#7c3aed', label: 'Package' },
     File:       { shape: 'rect',    color: '#64748b', label: 'File' },
     Class:      { shape: 'rect',    color: '#2563eb', label: 'Class' },
@@ -92,7 +102,32 @@ export const NODE_TYPE_STYLES: Record<string, { shape: string; color: string; la
     BasicBlock: { shape: 'rect',    color: '#e11d48', label: 'BasicBlock' },
 }
 
-export const DEFAULT_NODE_STYLE = { shape: 'circle', color: '#94a3b8', label: 'Entity' }
+/**
+ * "地图模式" 样式：与 原型设计/图谱前端模块设计.html §2 对齐。
+ * 9 类核心节点用 9 种不同形状（基于 G6 v5 内置：circle/rect/diamond/hexagon/triangle/star/ellipse），
+ * 配合 Google 地图调色板，满足色盲友好（形状 + 颜色二维识别）。
+ *
+ * 启用条件由 lib/featureFlags.ts 的 city-map flag 控制。
+ */
+export const CITY_MAP_NODE_STYLES: Record<string, NodeTypeStyle> = {
+    Package:    { shape: 'circle',   color: '#5B8FF9', label: 'Package' },
+    File:       { shape: 'rect',     color: '#5AD8A6', radius: 8, label: 'File' },
+    Class:      { shape: 'rect',     color: '#2563EB', radius: 12, label: 'Class' },
+    Struct:     { shape: 'hexagon',  color: '#9270CA', label: 'Struct' },
+    Interface:  { shape: 'triangle', color: '#5D7092', label: 'Interface' },
+    Function:   { shape: 'diamond',  color: '#F6BD16', label: 'Function' },
+    Method:     { shape: 'diamond',  color: '#E8684A', lineWidth: 4, label: 'Method' },
+    Variable:   { shape: 'star',     color: '#945FB9', label: 'Variable' },
+    Constant:   { shape: 'rect',     color: '#FF99C3', radius: 0, label: 'Constant' },
+    Enum:       { shape: 'hexagon',  color: '#DC2626', label: 'Enum' },
+    TypeAlias:  { shape: 'ellipse',  color: '#6DC8EC', label: 'TypeAlias' },
+    Field:      { shape: 'star',     color: '#F59E0B', label: 'Field' },
+    Parameter:  { shape: 'circle',   color: '#78716C', label: 'Parameter' },
+    BasicBlock: { shape: 'rect',     color: '#E11D48', radius: 4, label: 'BasicBlock' },
+}
+
+export const DEFAULT_NODE_STYLE: NodeTypeStyle = { shape: 'circle', color: '#94a3b8', label: 'Entity' }
+export const DEFAULT_CITY_MAP_NODE_STYLE: NodeTypeStyle = { shape: 'circle', color: '#94a3b8', label: 'Entity' }
 
 export type EdgeStyle = { color: string; label: string; dash?: number[] }
 
@@ -114,9 +149,13 @@ export const getEdgeTypeStyle = (type?: string) => {
     return EDGE_TYPE_STYLES[type] || DEFAULT_EDGE_STYLE
 }
 
-export const getNodeTypeStyle = (type?: string) => {
-    if (!type) return DEFAULT_NODE_STYLE
-    return NODE_TYPE_STYLES[type] || DEFAULT_NODE_STYLE
+export type NodeColorMode = 'legacy' | 'city'
+
+export const getNodeTypeStyle = (type?: string, mode: NodeColorMode = 'legacy'): NodeTypeStyle => {
+    const table = mode === 'city' ? CITY_MAP_NODE_STYLES : NODE_TYPE_STYLES
+    const fallback = mode === 'city' ? DEFAULT_CITY_MAP_NODE_STYLE : DEFAULT_NODE_STYLE
+    if (!type) return fallback
+    return table[type] || fallback
 }
 
 export const createGraphState = (): GraphState => ({

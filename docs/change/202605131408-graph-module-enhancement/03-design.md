@@ -6,7 +6,7 @@
 - 任务分级: **P 级**（含本文档"高风险附加要求"小节）
 - 日期: 2026-05-13
 - 关联文档: [01-requirements.md](01-requirements.md)、[02-current-state.md](02-current-state.md)
-- 状态: **草案，待用户在 §10 决策点确认后进入实施**
+- 状态: **已确认（2026-05-13 用户在 §10 决策点对 1–4 全部按推荐项确认）**
 
 ## 1. 总体设计原则
 
@@ -235,14 +235,16 @@ CREATE INDEX idx_graph_bookmarks_user_project ON graph_bookmarks (user_id, proje
 - 性能：
   - 首屏渲染时间 P50 / P95（前端 RUM 或 Lighthouse）
 
-## 10. 待用户确认事项（进入实施前必答）
+## 10. 用户决策结果（2026-05-13 确认）
 
-1. **M7 选哪个？** A=§10 时间滑块（推荐） / B=§14 质量叠加 / C=§11 死代码 + 循环依赖专项。
-2. **是否允许新增 PostgreSQL 表 `graph_bookmarks`？** 默认 yes；如否则 M4 降级到 LocalStorage（不满足 AC-4）。
-3. **是否启用 feature flag 灰度？** 默认 yes；如否则一次性替换旧体验。
-4. **色板策略：** 「保留旧色为默认 + 原型色作专用模式」 / 「直接切换到原型色」？
-5. **移动端是否进硬验收？** 默认否；如 yes 需要把 §6 加入 Phase 1，预计工作量上升 40%。
-6. **本期是否需要把"地图隐喻"写进 ADR？** 推荐 yes（这是心智模型层级的决策），ADR 编号待分配。
+| # | 决策点 | 选择 | 落地说明 |
+| --- | --- | --- | --- |
+| 1 | M7 选项 | **§10 时间滑块** | 后端补 `/graph/snapshots/{a}/diff/{b}`，前端 TimelineSlider |
+| 2 | M4 存储 | **新增 graph_bookmarks 表** | gorm AutoMigrate + 显式 SQL migration |
+| 3 | Flag 策略 | **启用 flag + `?legacy=1` 退路** | `NEXT_PUBLIC_GRAPH_CITY_MAP_V2` 默认 OFF |
+| 4 | 色板 | **保留旧色默认 + 原型色作"地图模式"专用** | "地图模式"开关切换色板 + 形状（与 flag 联动） |
+| 5 | 移动端硬验收 | 否（未问） | 本期保留桌面端不破坏即可，平板可看不可改 |
+| 6 | ADR 立项 | 推荐立（未问） | 实施时若空间允许，落 `docs/adr/NNNN-graph-city-map-metaphor.md` |
 
 ## 11. 结论
 

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { api, type CFGData, type ProfileHotspotEntry } from '@/lib/api'
+import { resolveGraphColorMode } from '@/lib/featureFlags'
 import { useI18n } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -71,6 +72,13 @@ export default function GraphPage() {
     const [currentLayout, setCurrentLayout] = useState<LayoutType>('dagre-TB')
     const [minimapEnabled, setMinimapEnabled] = useState(false)
     const [selectedNodes, setSelectedNodes] = useState<string[]>([])
+
+    // "代码城市地图" 模式：由 feature flag + URL 参数决定。挂载后解析一次（SSR 时返回 legacy）。
+    // 用户在 URL 加 ?legacy=1 可强制回到旧体验；?city_map=1 可在 flag 未启用时小流量试用。
+    const [colorMode, setColorMode] = useState<'legacy' | 'city'>('legacy')
+    useEffect(() => {
+        setColorMode(resolveGraphColorMode())
+    }, [])
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -390,6 +398,7 @@ export default function GraphPage() {
                             extraG6Edges={gs.overflowG6Edges}
                             layout={currentLayout}
                             minimap={minimapEnabled}
+                            colorMode={colorMode}
                             onNodeClick={handleNodeClick}
                             onNodeDblClick={handleNodeDblClick}
                             onEdgeClick={handleEdgeClick}
