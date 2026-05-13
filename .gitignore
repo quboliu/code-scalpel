@@ -24,3 +24,7 @@ web/app/tsconfig.tsbuildinfo
 
 # Node dependencies
 **/node_modules/
+
+# Local runtime data and backups
+deployments/.data/
+*.bak
