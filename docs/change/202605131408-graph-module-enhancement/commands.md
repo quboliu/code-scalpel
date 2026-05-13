@@ -1,0 +1,31 @@
+# 命令与工具记录
+
+## 文档信息
+
+- Task ID: 202605131408-graph-module-enhancement
+- 日期: 2026-05-13
+
+## 命令记录
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 1 | `git status` / `git log --oneline -10` / `git branch -vv` | 提交前盘点工作区与分支状态 | ✅ 发现 docker-compose 改动、原型 HTML 未跟踪、feat/workbench 未 push |
+| 2 | `git diff deployments/docker-compose.yml` | 查看 docker-compose 卷绑定改动 | ✅ 6 项卷从命名卷切换到 ./.data/<svc> |
+| 3 | `git add .gitignore && git commit -m ...` | 提交 gitignore 更新（忽略 .data/ 和 *.bak） | ✅ commit a893702 |
+| 4 | `git add deployments/docker-compose.yml example/output/go_result.json && git commit -m ...` | 提交 docker-compose 卷改动 + 删除陈旧样例（用户破例直接提交） | ✅ commit 7850d92 |
+| 5 | `git add 原型设计/ && git commit -m ...` | 提交图谱前端模块设计原型 HTML | ✅ commit d54c3ac |
+| 6 | `git push origin main` | 推送主分支到远端 | ✅ 三个 commit 都已 push |
+| 7 | `git push -u origin feat/workbench` | 给孤立分支建立 upstream | ✅ 新建 origin/feat/workbench |
+| 8 | `git fetch origin && git worktree add -b feat/graph-enhance ../feat/graph-enhance origin/main` | 从最新 main 拉出 worktree + feat/graph-enhance 分支 | ✅ HEAD d54c3ac |
+| 9 | `mkdir -p docs/change/202605131408-graph-module-enhancement` | 创建任务目录 | ✅ |
+| 10 | Read `原型设计/图谱前端模块设计.html`（多段） | 提取需求 | ✅ 14 章节心智模型已掌握 |
+| 11 | `grep -nE '<body\|<section\|<h2...'` | 定位 HTML 章节锚点 | ✅ 14 个 section ID + 行号锁定 |
+| 12 | Agent (Explore) | 调研当前图谱模块前后端实现 | ✅ 路径、API、组件、Schema 已盘点 |
+| 13 | `find web/app/src -path '*codesets*graph*' -type d` | 验证图谱页目录 | ✅ 路径正确 |
+| 14 | `ls web/app/src/components/kg-graph/` | 列出 kg-graph 共享组件 | ✅ GraphRenderer / useGraphState / index |
+| 15 | `wc -l ...` 关键文件行数 | 评估改造规模 | ✅ page 535 / Renderer 329 / service 1540 / client 3006 |
+| 16 | `grep -n 'graph: {' web/app/src/lib/api.ts` | 定位 graph API client 起点 | ✅ line 1276 |
+| 17 | `grep -n showHierarchicalView ...` | 找现有 hierarchical view 实现 | ✅ useGraphState.ts:284–336 |
+| 18 | `grep -n 'NODE_TYPE_STYLES' .../_lib/types.ts` | 找节点类型样式映射 | ✅ types.ts:78–93，仅 3 形状 |
+
+> 后续实施阶段补充 build / test / verify 类命令。
