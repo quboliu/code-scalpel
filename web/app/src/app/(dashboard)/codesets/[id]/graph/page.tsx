@@ -31,6 +31,7 @@ import { EdgeDetailCard } from './_components/EdgeDetailCard'
 import { GraphContextMenu, type AnalysisAction } from './_components/GraphContextMenu'
 import { AnalysisResultPanel } from './_components/AnalysisResultPanel'
 import { GraphLegend } from './_components/GraphLegend'
+import { ZoomControl } from './_components/ZoomControl'
 import { CFGModal } from './_components/CFGModal'
 import {
     callersToGraph, calleesToGraph, impactToGraph,
@@ -95,10 +96,13 @@ export default function GraphPage() {
 
     // M1 重做：视口信息（连续缩放 + LOD）。仅 city-map 模式由 GraphRenderer 回填。
     const [viewportInfo, setViewportInfo] = useState<ViewportInfo | null>(null)
+    // 两种模式都接收 viewport 变化：city-map 用来驱动 LOD，两种模式都用来同步缩放控件条。
     const handleViewportChange = useCallback((info: ViewportInfo) => {
         setViewportInfo(info)
-        setZoomLevel(lodLevelForZoom(info.zoom))
-    }, [])
+        if (colorMode === 'city') setZoomLevel(lodLevelForZoom(info.zoom))
+    }, [colorMode])
+    // 当前 zoom（缩放控件条显示用）；首屏 viewportInfo 未就绪时给 1
+    const currentZoom = viewportInfo?.zoom ?? 1
 
     // M3 导航：起点 / 终点 / 路径结果。后端走 graph.analysis.callPath（已存在）
     const [navOrigin, setNavOrigin] = useState<NavTarget>(null)
@@ -640,7 +644,7 @@ export default function GraphPage() {
                             minimap={minimapEnabled}
                             colorMode={colorMode}
                             fixedPositions={colorMode === 'city' ? gs.worldLayout?.nodeWorld : undefined}
-                            onViewportChange={colorMode === 'city' ? handleViewportChange : undefined}
+                            onViewportChange={handleViewportChange}
                             highlightNodes={pathHighlight.size > 0 ? pathHighlight : undefined}
                             onNodeClick={handleNodeClick}
                             onNodeDblClick={handleNodeDblClick}
@@ -710,6 +714,15 @@ export default function GraphPage() {
                             />
                         )}
                         {graphReady && <GraphLegend />}
+                        {graphReady && (
+                            <div className="absolute bottom-3 right-3 z-20">
+                                <ZoomControl
+                                    zoom={currentZoom}
+                                    onZoom={(z) => graphRendererRef.current?.zoomTo(z, false)}
+                                    locale={locale}
+                                />
+                            </div>
+                        )}
                         {selectedNodes.length > 0 && (
                             <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex items-center gap-2 rounded-lg border bg-card px-4 py-2 shadow-lg">
                                 <span className="text-xs font-medium">{selectedNodes.length} {locale === 'zh' ? '个节点已选中' : 'nodes selected'}</span>

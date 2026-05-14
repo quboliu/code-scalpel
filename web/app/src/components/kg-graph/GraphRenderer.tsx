@@ -254,6 +254,8 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         zoomTo(zoom, animate = true) {
             if (!graphRef.current) return
             try {
+                // eslint-disable-next-line no-console
+                console.log('[zoom-debug] zoomTo() called', { zoom, animate, before: (() => { try { return graphRef.current.getZoom() } catch { return 'n/a' } })() })
                 graphRef.current.zoomTo(zoom, animate ? { duration: 320, easing: 'ease' } : false)
             } catch (_) {}
         },
@@ -307,11 +309,13 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 const visibleIds = new Set(d.nodes.map(n => n.id))
                 const g6Nodes = [...toG6Nodes(d.nodes, d.colorMode, d.fixedPositions), ...(d.extraG6Nodes || [])]
                 const g6Edges = [...toG6Edges(d.edges, visibleIds), ...(d.extraG6Edges || [])]
+                // [zoom-debug] 记录 setData/render 前后的 zoom，定位谁把 zoom 拉回去
+                let zoomBefore: number | string = 'n/a'
+                try { zoomBefore = graphRef.current.getZoom() } catch { /* noop */ }
                 graphRef.current.setData({ nodes: g6Nodes, edges: g6Edges })
                 await graphRef.current.render()
-                // [zoom-debug] render 完成后 camera 应已就绪
                 // eslint-disable-next-line no-console
-                try { console.log('[zoom-debug] render() complete', { nodes: g6Nodes.length, zoom: graphRef.current.getZoom() }) }
+                try { console.log('[zoom-debug] renderData: zoom before/after', { nodes: g6Nodes.length, before: zoomBefore, after: graphRef.current.getZoom(), fitted: hasFittedRef.current }) }
                 catch (e) { /* eslint-disable-next-line no-console */ console.error('[zoom-debug] getZoom() after render threw', e) }
                 // 固定坐标模式：仅首屏 fitView 一次，之后视口交给用户（视口恒常）。
                 if (d.fixedPositions && !hasFittedRef.current) {
@@ -324,9 +328,9 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                         console.error('[zoom-debug] fitView() THREW', e)
                     }
                     hasFittedRef.current = true
-                    // 首屏定位后把初始视口告诉调用方，触发首次 LOD + culling
-                    emitViewport()
                 }
+                // 每次成功渲染后吐一次视口，保证缩放控件条 / LOD 拿到最新 zoom（两种模式通用）
+                emitViewport()
             }
         } catch (err) {
             // [zoom-debug] 改成 error 级别 + 不再静默：render 失败会让 camera 不初始化，
@@ -460,10 +464,10 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 if (selectedIds.length > 0) onBrushSelect?.(selectedIds)
             })
 
-            // 视口变换（缩放/平移）→ 通知调用方做 LOD + culling。仅固定坐标模式需要。
-            if (useFixedLayout) {
-                graph.on('aftertransform', () => emitViewport())
-            }
+            // 视口变换（缩放/平移）→ 通知调用方。两种模式都吐出：
+            // - city-map：驱动 LOD + viewport culling
+            // - 两种模式通用：驱动头部的缩放控件条同步显示当前 zoom
+            graph.on('aftertransform', () => emitViewport())
 
             // [zoom-debug] 临时探针：诊断 Mac 触控板/滚轮缩放无响应
             // 上线前需删除（task 202605131408 / 202605140158）
