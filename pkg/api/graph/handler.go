@@ -684,6 +684,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 
 			// Snapshots
 			analysis.GET("/snapshots", h.ListSnapshots)
+			analysis.GET("/snapshots/diff", h.GetSnapshotDiff)
 		}
 
 		// Bookmarks（M4 收藏书签）

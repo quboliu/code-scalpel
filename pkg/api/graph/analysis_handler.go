@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -384,6 +385,65 @@ func (h *Handler) ListSnapshots(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, result)
+}
+
+// GetSnapshotDiff returns the diff (added/removed/modified entities) between
+// two snapshots of the same project (M7-A 时间滑块）.
+//
+// Query params:
+//   - from: snapshot id (older)
+//   - to:   snapshot id (newer)
+//
+// 既存 neo4j.GetSnapshotDiff 接受 oldTime / newTime；这里用 ListSnapshots 把
+// snapshot id 解析成对应的 created_at，再委派给已有 diff 实现，避免重复 Cypher。
+func (h *Handler) GetSnapshotDiff(c *gin.Context) {
+	projectID, client, ok := h.resolveProject(c)
+	if !ok {
+		return
+	}
+	fromID := c.Query("from")
+	toID := c.Query("to")
+	if fromID == "" || toID == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "from and to query params are required"})
+		return
+	}
+	if fromID == toID {
+		c.JSON(http.StatusOK, gin.H{"old_snapshot_id": fromID, "new_snapshot_id": toID, "added": []any{}, "removed": []any{}, "modified": []any{}})
+		return
+	}
+	snaps, err := client.ListSnapshots(c.Request.Context(), projectID.String())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		return
+	}
+	var fromTime, toTime *time.Time
+	for i := range snaps {
+		s := snaps[i]
+		if s.ID == fromID {
+			t := s.CreatedAt
+			fromTime = &t
+		}
+		if s.ID == toID {
+			t := s.CreatedAt
+			toTime = &t
+		}
+	}
+	if fromTime == nil || toTime == nil {
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "snapshot not found"})
+		return
+	}
+	// 调用 Cypher 时确保 oldTime <= newTime（diff 语义 added/modified 依赖单向时间窗）
+	if fromTime.After(*toTime) {
+		fromTime, toTime = toTime, fromTime
+	}
+	diff, err := client.GetSnapshotDiff(c.Request.Context(), projectID.String(), *fromTime, *toTime)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		return
+	}
+	diff.OldSnapshotID = fromID
+	diff.NewSnapshotID = toID
+	c.JSON(http.StatusOK, diff)
 }
 
 // ──────────────────────────────────────────────

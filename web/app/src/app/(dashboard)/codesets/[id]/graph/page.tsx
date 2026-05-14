@@ -21,8 +21,9 @@ import { ZoomLevelSwitcher } from './_components/ZoomLevelSwitcher'
 import { type ZoomLevel, DEFAULT_ZOOM_LEVEL } from './_lib/zoomLevels'
 import { NavigationPanel, navTargetFromNode, type NavTarget } from './_components/NavigationPanel'
 import { BookmarkPanel } from './_components/BookmarkPanel'
+import { TimelineSlider } from './_components/TimelineSlider'
 import type { AnalysisCallPath } from '@/lib/api'
-import { Star } from 'lucide-react'
+import { Star, Clock } from 'lucide-react'
 import { GraphStatsSidebar } from './_components/GraphStatsSidebar'
 import { NodeDetailPanel } from './_components/NodeDetailPanel'
 import { EdgeDetailCard } from './_components/EdgeDetailCard'
@@ -122,6 +123,35 @@ export default function GraphPage() {
         const raw = n.raw as { qualified_name?: string } | undefined
         return raw?.qualified_name || n.label || null
     }, [getNode])
+
+    // M7-A 时间维度 / Snapshot Diff
+    const [timelinePanelOpen, setTimelinePanelOpen] = useState(false)
+    const [snapFromIdx, setSnapFromIdx] = useState(0)
+    const [snapToIdx, setSnapToIdx] = useState(0)
+    const { data: snapshotsData } = useQuery({
+        queryKey: ['graph-snapshots', projectId],
+        queryFn: () => api.graph.analysis.snapshots(projectId),
+        enabled: timelinePanelOpen,
+    })
+    // 列表按 version DESC；时间轴按 ASC，所以也要排序后取 from/to
+    const sortedSnaps = useMemo(() => {
+        if (!snapshotsData) return []
+        return [...snapshotsData].sort((a, b) => a.version - b.version)
+    }, [snapshotsData])
+    // 默认 from=oldest, to=newest
+    useEffect(() => {
+        if (sortedSnaps.length > 0) {
+            setSnapFromIdx(0)
+            setSnapToIdx(sortedSnaps.length - 1)
+        }
+    }, [sortedSnaps.length])
+    const fromSnapId = sortedSnaps[snapFromIdx]?.id
+    const toSnapId = sortedSnaps[snapToIdx]?.id
+    const { data: snapDiff, isLoading: snapDiffLoading, error: snapDiffError } = useQuery({
+        queryKey: ['graph-snapshot-diff', projectId, fromSnapId, toSnapId],
+        queryFn: () => api.graph.analysis.snapshotDiff(projectId, fromSnapId!, toSnapId!),
+        enabled: timelinePanelOpen && !!fromSnapId && !!toSnapId && fromSnapId !== toSnapId,
+    })
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -511,6 +541,14 @@ export default function GraphPage() {
                                 </span>
                             )}
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => setTimelinePanelOpen(o => !o)}
+                            title={locale === 'zh' ? '时间维度' : 'Timeline'}
+                            className={`inline-flex items-center rounded border p-1.5 transition-colors ${timelinePanelOpen ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <Clock className="h-3.5 w-3.5" />
+                        </button>
                         <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
                             className="inline-flex items-center rounded border p-1.5 text-muted-foreground hover:text-foreground transition-colors">
                             {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -562,6 +600,20 @@ export default function GraphPage() {
                             onCanvasClick={handleCanvasClick}
                             onBrushSelect={handleBrushSelect}
                         />
+                        {timelinePanelOpen && (
+                            <TimelineSlider
+                                snapshots={snapshotsData ?? []}
+                                fromIndex={snapFromIdx}
+                                toIndex={snapToIdx}
+                                onChangeFrom={setSnapFromIdx}
+                                onChangeTo={setSnapToIdx}
+                                diff={snapDiff ?? null}
+                                diffLoading={snapDiffLoading}
+                                diffError={snapDiffError ? String(snapDiffError) : null}
+                                onClose={() => setTimelinePanelOpen(false)}
+                                locale={locale}
+                            />
+                        )}
                         {bookmarkPanelOpen && (
                             <BookmarkPanel
                                 bookmarks={bookmarksData?.items ?? []}

@@ -365,6 +365,23 @@ export interface ListGraphBookmarksResponse {
     total: number;
 }
 
+export interface SnapshotDiffEntry {
+    entity_id: string;
+    name: string;
+    kind: string;
+    file?: string;
+    change_type: 'added' | 'removed' | 'modified';
+    change_summary?: string;
+}
+
+export interface SnapshotDiff {
+    old_snapshot_id: string;
+    new_snapshot_id: string;
+    added: SnapshotDiffEntry[] | null;
+    removed: SnapshotDiffEntry[] | null;
+    modified: SnapshotDiffEntry[] | null;
+}
+
 export interface AnalysisSnapshot {
     id: string;
     project_id: string;
@@ -1506,6 +1523,8 @@ export const api = {
                 fetchApi<AnalysisGoroutineLaunch[]>(`/projects/${projectId}/graph/analysis/goroutines`),
             snapshots: (projectId: string) =>
                 fetchApi<AnalysisSnapshot[]>(`/projects/${projectId}/graph/analysis/snapshots`),
+            snapshotDiff: (projectId: string, fromSnapshotId: string, toSnapshotId: string) =>
+                fetchApi<SnapshotDiff>(`/projects/${projectId}/graph/analysis/snapshots/diff?from=${encodeURIComponent(fromSnapshotId)}&to=${encodeURIComponent(toSnapshotId)}`),
         },
 
         // M4 收藏书签（每用户 × 每项目 × 每节点 unique）

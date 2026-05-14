@@ -181,6 +181,47 @@ cd deployments && docker compose build server && docker compose up -d server
 | Tag 过滤 | 面板内点 tag chip | 列表只剩匹配项 |
 | 鉴权 | 用别人账号登录 → 看不到自己的书签 | 后端 user_id 隔离生效 |
 
+## 6. M7-A 时间滑块切片验证
+
+### 6.1 变更摘要
+
+**后端**：
+| 文件 | 变更 |
+| --- | --- |
+| `pkg/api/graph/analysis_handler.go` | 新增 `GetSnapshotDiff` handler；解析 from/to snapshot id → 查 ListSnapshots 取 created_at → 委派已存在的 `neo4j.GetSnapshotDiff(ctx, projectID, oldTime, newTime)`，避免重复 Cypher |
+| `pkg/api/graph/handler.go` | 新增路由 `GET /:id/graph/analysis/snapshots/diff?from=&to=` |
+
+**前端**：
+| 文件 | 变更 |
+| --- | --- |
+| `web/app/src/lib/api.ts` | 新增 `SnapshotDiffEntry` / `SnapshotDiff` 类型 + `graph.analysis.snapshotDiff(projectId, from, to)` 方法 |
+| `_components/TimelineSlider.tsx` (新) | 底部居中浮窗：双 range slider 选 from/to + 摘要统计 + Top-15 diff 列表（+/−/~ 图标 + 颜色） |
+| `page.tsx` | 头部 Clock 按钮；snapshots / snapshotDiff 两个 useQuery（按 panel open 控制 enabled）；默认 from=oldest, to=newest |
+
+### 6.2 关键依赖
+
+- 后端 `:Snapshot` schema + `valid_from / valid_to / last_updated` 时间字段在 d54c3ac 之前已存在（`pkg/graph/neo4j/snapshot.go`）
+- 后端 `GetSnapshotDiff` Cypher 在 d54c3ac 之前已存在；本次仅暴露为 HTTP
+- 当前数据库只有每个项目 1 个 :Snapshot 节点（gin / etcd 各 1）；要看到 diff 必须重新解析一次以触发新快照写入
+
+### 6.3 代码级验证
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| Go build | `go build ./...` | ✅ Exit 0 |
+| TypeScript | `npx tsc --noEmit` | ✅ Exit 0 |
+| 单测 | `npx vitest run` | ✅ renderer 1/1；types 22/23（同预存） |
+
+### 6.4 症状级验证（待用户）
+
+依赖与 M4 相同：必须先把后端 main 部署起来（docker rebuild 或本地 go run）。
+
+| AC | 操作 | 期望 |
+| --- | --- | --- |
+| AC-5 时间滑块 | 头部 Clock → 打开 → 拖左/右 slider | 节点数 / +/− 统计实时变化；diff 列表更新 |
+| 单快照空状态 | 项目只解析过 1 次 | 面板显示 "暂无快照差异，重新解析后回来" |
+| 同一档 from=to | 拖到同位置 | diff 显示全 0，不发额外请求（前端已 short-circuit） |
+
 ## 3. 部署步骤（最终上线时）
 
 1. 后端：构建 + 部署 Go binary（如本期实施了 M4 / M7-A 的后端改动）。

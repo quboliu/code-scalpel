@@ -74,3 +74,13 @@
 | 41 | `go build ./...` | 后端编译 | ✅ Exit 0 |
 | 42 | `npx tsc --noEmit` | 前端类型检查 | ✅ Exit 0 |
 | 43 | `go test ./pkg/api/graph/... ./internal/models/...` | 后端测试 | ⚠️ no test files（项目原本就没单测） |
+
+## M7-A 时间滑块切片实施命令
+
+| 序号 | 命令/工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| 44 | grep `func.*GetSnapshotDiff\|SnapshotDiff` | 找已有 diff 实现 | ✅ neo4j/snapshot.go 早就有 |
+| 45 | head analysis_handler.go | 找 resolveProject helper | ✅ |
+| 46 | `go build ./...` | 后端编译 | ✅ Exit 0 |
+| 47 | `npx tsc --noEmit` | 前端类型 | ✅ Exit 0 |
+| 48 | `npx vitest run` | 回归 | ✅ 23/24（同预存） |
