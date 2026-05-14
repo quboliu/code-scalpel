@@ -20,16 +20,22 @@ export function GraphExplainPanel({ projectId, visibleNodes, visibleEdges, onClo
     const [content, setContent] = useState('')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const abortRef = useRef(false)
+    // 当前在跑的请求的 AbortController：新请求 / 卸载时真正掐断底层 fetch。
+    const abortCtrlRef = useRef<AbortController | null>(null)
     const contentRef = useRef<HTMLDivElement>(null)
 
     const runExplain = useCallback(async () => {
         if (visibleNodes.length === 0) return
 
+        // 掉旧请求：StrictMode 双挂载 / 用户连点"重新生成"时，先 abort 上一个，
+        // 杜绝并发悬挂的 SSE 连接（"unexpected EOF" 的根因）。
+        abortCtrlRef.current?.abort()
+        const ctrl = new AbortController()
+        abortCtrlRef.current = ctrl
+
         setLoading(true)
         setError(null)
         setContent('')
-        abortRef.current = false
 
         const req = {
             nodes: visibleNodes.map(n => ({
@@ -48,8 +54,8 @@ export function GraphExplainPanel({ projectId, visibleNodes, visibleEdges, onClo
 
         try {
             let acc = ''
-            for await (const { event, data } of api.graph.explainStream(projectId, req)) {
-                if (abortRef.current) break
+            for await (const { event, data } of api.graph.explainStream(projectId, req, ctrl.signal)) {
+                if (ctrl.signal.aborted) break
                 const d = data as any
                 switch (event) {
                     case 'delta':
@@ -66,17 +72,20 @@ export function GraphExplainPanel({ projectId, visibleNodes, visibleEdges, onClo
                 }
             }
         } catch (err) {
-            if (!abortRef.current) {
+            // abort 触发的 AbortError 不是真错误，不展示给用户
+            const aborted = ctrl.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')
+            if (!aborted) {
                 setError(err instanceof Error ? err.message : String(err))
             }
         } finally {
-            setLoading(false)
+            // 只有"自己"还是当前请求时才结束 loading（避免被后发请求的 finally 误清）
+            if (abortCtrlRef.current === ctrl) setLoading(false)
         }
     }, [projectId, visibleNodes, visibleEdges, locale, zh])
 
     useEffect(() => {
         runExplain()
-        return () => { abortRef.current = true }
+        return () => { abortCtrlRef.current?.abort() }
     }, []) // Only run on mount
 
     // Auto-scroll to bottom as content streams

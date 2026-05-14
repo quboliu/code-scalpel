@@ -1394,7 +1394,7 @@ export const api = {
             nodes: { id: string; name: string; type: string; package?: string }[];
             edges: { source: string; target: string; type: string }[];
             locale?: string;
-        }): AsyncGenerator<{ event: string; data: unknown }> {
+        }, signal?: AbortSignal): AsyncGenerator<{ event: string; data: unknown }> {
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
             const headers: HeadersInit = {
                 'Content-Type': 'application/json',
@@ -1403,10 +1403,13 @@ export const api = {
             if (token) {
                 (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
             }
+            // signal 透传给 fetch：调用方 abort 时真正掐断底层连接，
+            // 避免 React StrictMode 双挂载留下并发悬挂请求（root cause of "unexpected EOF"）。
             const response = await fetch(`${resolveApiBase()}/projects/${projectId}/graph/explain`, {
                 method: 'POST',
                 headers,
                 body: JSON.stringify(req),
+                signal,
             });
             if (!response.ok) {
                 const error = await response.json().catch(() => ({ error: 'Unknown error' }));
