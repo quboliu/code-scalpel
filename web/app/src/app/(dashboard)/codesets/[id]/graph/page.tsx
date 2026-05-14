@@ -15,10 +15,11 @@ import {
 import { GraphModuleNav } from '@/components/graph-module-nav'
 import { useImmersive } from '@/components/layout/immersive-mode'
 import { KGGraphRenderer, useGraphState } from '@/components/kg-graph'
-import type { GraphRendererHandle, LayoutType } from '@/components/kg-graph'
+import type { GraphRendererHandle, LayoutType, ViewportInfo } from '@/components/kg-graph'
 import { GraphToolbar } from './_components/GraphToolbar'
 import { ZoomLevelSwitcher } from './_components/ZoomLevelSwitcher'
 import { type ZoomLevel, DEFAULT_ZOOM_LEVEL } from './_lib/zoomLevels'
+import { lodLevelForZoom, zoomForLodLevel, cullToViewport } from './_lib/lodPolicy'
 import { NavigationPanel, navTargetFromNode, type NavTarget } from './_components/NavigationPanel'
 import { BookmarkPanel } from './_components/BookmarkPanel'
 import { TimelineSlider } from './_components/TimelineSlider'
@@ -87,9 +88,17 @@ export default function GraphPage() {
         setColorMode(resolveGraphColorMode())
     }, [])
 
-    // 三档缩放档位（city/district/building）。仅控制画布上 "看到哪些类型节点"，
-    // 与 colorMode 正交（哪种调色板）。组件渲染在头部，用户随时切换。
+    // 三档缩放档位（city/district/building）。
+    // - legacy 模式：用户用 ZoomLevelSwitcher 直接切换，触发 showHierarchicalView 重排（旧行为）
+    // - city-map 模式：由实际 zoom 经 lodLevelForZoom 派生；切换器变成"飞到对应 zoom"
     const [zoomLevel, setZoomLevel] = useState<ZoomLevel>(DEFAULT_ZOOM_LEVEL)
+
+    // M1 重做：视口信息（连续缩放 + LOD）。仅 city-map 模式由 GraphRenderer 回填。
+    const [viewportInfo, setViewportInfo] = useState<ViewportInfo | null>(null)
+    const handleViewportChange = useCallback((info: ViewportInfo) => {
+        setViewportInfo(info)
+        setZoomLevel(lodLevelForZoom(info.zoom))
+    }, [])
 
     // M3 导航：起点 / 终点 / 路径结果。后端走 graph.analysis.callPath（已存在）
     const [navOrigin, setNavOrigin] = useState<NavTarget>(null)
@@ -396,16 +405,54 @@ export default function GraphPage() {
         setGraphReady(true)
     }, [graphData, loadData])
 
-    // Re-show hierarchical when package filter or zoom level changes
+    // Re-show hierarchical when package filter or zoom level changes.
+    // city-map 模式下不再走 showHierarchicalView（改由 viewport culling 驱动可见集），
+    // 否则会和固定坐标 + LOD 双重过滤打架。
     useEffect(() => {
         if (!graphReady) return
+        if (colorMode === 'city') return
         showHierarchicalView(zoomLevel)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [gs.packageFilter, graphReady, zoomLevel])
+    }, [gs.packageFilter, graphReady, zoomLevel, colorMode])
+
+    // city-map 模式：根据视口 + LOD 裁剪出本帧要渲染的节点/边（空间恒常性 · 不重排）。
+    // viewportInfo 为空时（首屏 fitView 之前）用世界包围盒 + city LOD 兜底 → 显示所有 Package。
+    const cityRenderData = useMemo(() => {
+        if (colorMode !== 'city' || !gs.worldLayout) return null
+        const wl = gs.worldLayout
+        const lod = viewportInfo ? lodLevelForZoom(viewportInfo.zoom) : 'city'
+        const viewport = viewportInfo ? viewportInfo.viewport : wl.bounds
+        const { visibleIds } = cullToViewport({
+            allNodes: stateRef.current.allNodes,
+            nodeWorld: wl.nodeWorld,
+            viewport,
+            lod,
+        })
+        const nodes = stateRef.current.allNodes.filter(n => visibleIds.has(n.id))
+        const edges = stateRef.current.allEdges.filter(e => visibleIds.has(e.source) && visibleIds.has(e.target))
+        return { nodes, edges }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [colorMode, gs.worldLayout, viewportInfo, gs.version])
 
     // ─── Handlers ───
     const hideNodeDetail = () => { setDetail(null); setEdgeDetail(null); setActiveInsight(null) }
-    const handleReset = () => { hideNodeDetail(); showHierarchicalView(zoomLevel) }
+    const handleReset = () => {
+        hideNodeDetail()
+        if (colorMode === 'city') {
+            // city-map：reset = 飞回 city 档总览，坐标不动
+            graphRendererRef.current?.zoomTo(zoomForLodLevel('city'))
+        } else {
+            showHierarchicalView(zoomLevel)
+        }
+    }
+    // ZoomLevelSwitcher 切档：city-map 模式 = 飞到对应 zoom（LOD 自动跟随）；legacy = 直接切档重排
+    const handleZoomLevelChange = useCallback((level: ZoomLevel) => {
+        if (colorMode === 'city') {
+            graphRendererRef.current?.zoomTo(zoomForLodLevel(level))
+        } else {
+            setZoomLevel(level)
+        }
+    }, [colorMode])
 
     // M3 导航 handlers
     const handleSetNavOrigin = useCallback((nodeId: string) => {
@@ -521,7 +568,7 @@ export default function GraphPage() {
                         <p className="text-xs text-muted-foreground">{project?.name || projectId}</p>
                     </div>
                     <div className="flex items-center gap-3">
-                        <ZoomLevelSwitcher value={zoomLevel} onChange={setZoomLevel} disabled={!graphReady} locale={locale} />
+                        <ZoomLevelSwitcher value={zoomLevel} onChange={handleZoomLevelChange} disabled={!graphReady} locale={locale} />
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                             <Badge variant="outline">{gs.stats.totalNodes} {t('graph.totalNodes')}</Badge>
                             <Badge variant="outline">{gs.stats.totalEdges} {t('graph.totalEdges')}</Badge>
@@ -585,14 +632,15 @@ export default function GraphPage() {
                         <div className="relative flex-1 overflow-hidden">
                         <KGGraphRenderer
                             ref={graphRendererRef}
-                            nodes={gs.visibleNodes}
-                            edges={gs.visibleEdges}
-                            extraG6Nodes={gs.overflowG6Nodes}
-                            extraG6Edges={gs.overflowG6Edges}
+                            nodes={cityRenderData ? cityRenderData.nodes : gs.visibleNodes}
+                            edges={cityRenderData ? cityRenderData.edges : gs.visibleEdges}
+                            extraG6Nodes={cityRenderData ? [] : gs.overflowG6Nodes}
+                            extraG6Edges={cityRenderData ? [] : gs.overflowG6Edges}
                             layout={currentLayout}
                             minimap={minimapEnabled}
                             colorMode={colorMode}
                             fixedPositions={colorMode === 'city' ? gs.worldLayout?.nodeWorld : undefined}
+                            onViewportChange={colorMode === 'city' ? handleViewportChange : undefined}
                             highlightNodes={pathHighlight.size > 0 ? pathHighlight : undefined}
                             onNodeClick={handleNodeClick}
                             onNodeDblClick={handleNodeDblClick}

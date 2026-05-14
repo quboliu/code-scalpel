@@ -3,6 +3,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useCallback } from 'react'
 import type { KGNode, KGEdge, NodeColorMode } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
 import { getNodeTypeStyle, getEdgeTypeStyle, shortenLabel } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
+import type { WorldRect } from '@/app/(dashboard)/codesets/[id]/graph/_lib/worldLayout'
+
+/** 视口变化回调载荷：当前 zoom + 视口对应的世界矩形 */
+export type ViewportInfo = { zoom: number; viewport: WorldRect }
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -50,6 +54,11 @@ export interface GraphRendererProps {
      * 不提供时走旧的 "每次跑 layout" 路径。
      */
     fixedPositions?: Map<string, { x: number; y: number }>
+    /**
+     * 视口变化回调（M1 连续缩放 + LOD）。仅固定坐标模式下触发；
+     * rAF 节流后给出当前 zoom + 视口世界矩形，调用方据此做 LOD + viewport culling。
+     */
+    onViewportChange?: (info: ViewportInfo) => void
 }
 
 export interface GraphRendererHandle {
@@ -65,6 +74,8 @@ export interface GraphRendererHandle {
     exportAsDataURL: (type?: 'image/png' | 'image/svg+xml') => Promise<string | null>
     /** Change layout dynamically */
     setLayout: (layout: LayoutType) => void
+    /** Zoom the viewport to an absolute zoom ratio (M1 "fly to" 三档预设) */
+    zoomTo: (zoom: number, animate?: boolean) => void
 }
 
 /* ------------------------------------------------------------------ */
@@ -157,11 +168,14 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         nodes, edges, extraG6Nodes, extraG6Edges,
         layout, highlightNodes, minimap = false,
         onNodeClick, onNodeDblClick, onEdgeClick, onNodeContextMenu, onCanvasClick, onBrushSelect,
-        className = '', autoFit = true, colorMode = 'legacy', fixedPositions,
+        className = '', autoFit = true, colorMode = 'legacy', fixedPositions, onViewportChange,
     } = props
 
     // 是否启用"固定坐标空间"渲染：有 fixedPositions 即启用，G6 layout 被禁用。
     const useFixedLayout = !!fixedPositions
+    // onViewportChange 用 ref 持有，避免把它放进 init effect 依赖导致 G6 重建
+    const onViewportChangeRef = useRef(onViewportChange)
+    useEffect(() => { onViewportChangeRef.current = onViewportChange }, [onViewportChange])
 
     const containerRef = useRef<HTMLDivElement>(null)
     const graphRef = useRef<any>(null)
@@ -220,7 +234,41 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 graphRef.current.layout()
             } catch (_) {}
         },
+        zoomTo(zoom, animate = true) {
+            if (!graphRef.current) return
+            try {
+                graphRef.current.zoomTo(zoom, animate ? { duration: 320, easing: 'ease' } : false)
+            } catch (_) {}
+        },
     }))
+
+    // ─── 视口变化 → 回调（M1 连续缩放 + LOD） ───
+    // rAF 节流：缩放/平移手势期间 aftertransform 高频触发，合并到下一帧
+    const viewportRafRef = useRef<number | null>(null)
+    const emitViewport = useCallback(() => {
+        const g = graphRef.current
+        if (!g || !onViewportChangeRef.current) return
+        if (viewportRafRef.current != null) return
+        viewportRafRef.current = requestAnimationFrame(() => {
+            viewportRafRef.current = null
+            const cb = onViewportChangeRef.current
+            const graph = graphRef.current
+            if (!cb || !graph) return
+            try {
+                const zoom = graph.getZoom()
+                const [w, h] = graph.getSize()
+                // 屏幕四角 → 世界坐标，得到视口对应的世界矩形
+                const tl = graph.getCanvasByViewport({ x: 0, y: 0 })
+                const br = graph.getCanvasByViewport({ x: w, y: h })
+                const x = Math.min(tl.x, br.x)
+                const y = Math.min(tl.y, br.y)
+                cb({
+                    zoom,
+                    viewport: { x, y, w: Math.abs(br.x - tl.x), h: Math.abs(br.y - tl.y) },
+                })
+            } catch (_) { /* G6 坐标 API 在极端时机可能抛，忽略 */ }
+        })
+    }, [])
 
     // ─── Render data into G6 ───
     //
@@ -246,8 +294,10 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 await graphRef.current.render()
                 // 固定坐标模式：仅首屏 fitView 一次，之后视口交给用户（视口恒常）。
                 if (d.fixedPositions && !hasFittedRef.current) {
-                    try { graphRef.current.fitView() } catch (_) {}
+                    try { await graphRef.current.fitView() } catch (_) {}
                     hasFittedRef.current = true
+                    // 首屏定位后把初始视口告诉调用方，触发首次 LOD + culling
+                    emitViewport()
                 }
             }
         } catch (err) {
@@ -376,6 +426,11 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 if (selectedIds.length > 0) onBrushSelect?.(selectedIds)
             })
 
+            // 视口变换（缩放/平移）→ 通知调用方做 LOD + culling。仅固定坐标模式需要。
+            if (useFixedLayout) {
+                graph.on('aftertransform', () => emitViewport())
+            }
+
             graphRef.current = graph
 
             // Resize handler
@@ -400,6 +455,7 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         return () => {
             mounted = false
             if (resizeHandlerRef.current) window.removeEventListener('resize', resizeHandlerRef.current)
+            if (viewportRafRef.current != null) { cancelAnimationFrame(viewportRafRef.current); viewportRafRef.current = null }
             if (graphRef.current) { graphRef.current.destroy(); graphRef.current = null }
             hasFittedRef.current = false
         }
