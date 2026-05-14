@@ -1,7 +1,7 @@
 # P2 架构增强设计方案
 
 > **日期**: 2026-04-02  
-> **前置文档**: `docs/agent-gap-analysis-vs-claude-code.md`  
+> **前置文档**: `docs/insights/agent-gap-analysis-vs-claude-code.md`  
 > **依赖**: P0（ContextWindowManager, Streaming）、P1（TokenTracker, SystemPromptBuilder）  
 > **涉及模块**: `pkg/agent/`、前端  
 > **优先级**: P2 — 性能、功能完整度、架构合理性

@@ -1,7 +1,7 @@
 # P0 致命差距修复设计方案
 
 > **日期**: 2026-04-02  
-> **前置文档**: `docs/agent-gap-analysis-vs-claude-code.md`  
+> **前置文档**: `docs/insights/agent-gap-analysis-vs-claude-code.md`  
 > **涉及模块**: `pkg/agent/`、`internal/config/`、前端 SSE 消费层  
 > **优先级**: P0 — 不修复则长对话必崩、用户体验根本缺失
 

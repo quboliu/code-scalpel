@@ -2,7 +2,7 @@
 
 ## 需求背景
 
-根據 `docs/go-graph-analysis-capability-report.md` 的評估，當前調用圖實現完成度約 70%，存在三個明確短板：
+根據 `docs/insights/go-graph-analysis-capability-report.md` 的評估，當前調用圖實現完成度約 70%，存在三個明確短板：
 1. 缺少精度最高的 VTA（Variable Type Analysis）算法
 2. `parseLocation()` 未正確解析行列號，導致 IR 中的位置信息丟失
 3. 調用圖包含大量標準庫噪音，無法按包路徑過濾

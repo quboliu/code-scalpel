@@ -1,7 +1,7 @@
 # P3 功能扩展设计方案
 
 > **日期**: 2026-04-02  
-> **前置文档**: `docs/agent-gap-analysis-vs-claude-code.md`  
+> **前置文档**: `docs/insights/agent-gap-analysis-vs-claude-code.md`  
 > **依赖**: P0-P2 基础设施  
 > **涉及模块**: `pkg/agent/`、`internal/config/`、前端  
 > **优先级**: P3 — 长期改进空间，按需实施

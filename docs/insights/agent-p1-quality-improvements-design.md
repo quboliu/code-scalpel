@@ -1,7 +1,7 @@
 # P1 严重差距修复设计方案
 
 > **日期**: 2026-04-02  
-> **前置文档**: `docs/agent-gap-analysis-vs-claude-code.md`  
+> **前置文档**: `docs/insights/agent-gap-analysis-vs-claude-code.md`  
 > **依赖**: P0 设计中的 `ContextWindowManager`、`StreamingChatCompletionProvider`  
 > **涉及模块**: `pkg/agent/`、`internal/config/`、LLM Provider 层  
 > **优先级**: P1 — 分析质量天花板、可靠性问题

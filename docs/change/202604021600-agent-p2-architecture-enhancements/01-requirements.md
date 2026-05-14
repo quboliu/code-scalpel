@@ -21,4 +21,4 @@
 
 ## 设计文档
 
-详见 `docs/agent-p2-architecture-enhancements-design.md`
+详见 `docs/insights/agent-p2-architecture-enhancements-design.md`

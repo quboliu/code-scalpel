@@ -8,7 +8,7 @@
 
 ## 需求背景
 
-基于 `docs/agent-gap-analysis-vs-claude-code.md` 和 `docs/agent-p0-critical-fixes-design.md` 的分析，当前 Agent 系统存在三项致命差距。
+基于 `docs/insights/agent-gap-analysis-vs-claude-code.md` 和 `docs/insights/agent-p0-critical-fixes-design.md` 的分析，当前 Agent 系统存在三项致命差距。
 
 ## 目标
 
@@ -26,4 +26,4 @@
 
 ## 设计文档
 
-详细设计见 `docs/agent-p0-critical-fixes-design.md`
+详细设计见 `docs/insights/agent-p0-critical-fixes-design.md`

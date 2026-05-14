@@ -57,7 +57,7 @@
 
 ### 为什么这么改
 
-参考 Claude Code 2.1.88 逆向源码，对标其 Agent 架构在上下文管理、工具执行、system prompt 工程方面的设计。详见 `docs/agent-gap-analysis-vs-claude-code.md`。
+参考 Claude Code 2.1.88 逆向源码，对标其 Agent 架构在上下文管理、工具执行、system prompt 工程方面的设计。详见 `docs/insights/agent-gap-analysis-vs-claude-code.md`。
 
 ## 闭环验收
 

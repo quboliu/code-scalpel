@@ -11,8 +11,8 @@
 
 | 文档 | 路径 | 内容 |
 |------|------|------|
-| 图 Schema 设计 | `docs/go-graph-schema-design.md` | 完整节点/边清单、Schema 设计、时间属性版本化、增量更新、功能能力设计、应用场景 |
-| MCP/Agent 设计 | `docs/graph-agent-mcp-design.md` | 21 个 MCP Tool 定义、Agent 架构、Service 层映射、实施路线 |
+| 图 Schema 设计 | `docs/insights/go-graph-schema-design.md` | 完整节点/边清单、Schema 设计、时间属性版本化、增量更新、功能能力设计、应用场景 |
+| MCP/Agent 设计 | `docs/insights/graph-agent-mcp-design.md` | 21 个 MCP Tool 定义、Agent 架构、Service 层映射、实施路线 |
 
 ### 代码实施（10 个 commit，24 个文件，+4,386 行）
 

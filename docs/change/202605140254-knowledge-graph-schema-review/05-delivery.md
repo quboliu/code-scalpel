@@ -16,7 +16,7 @@
 
 ## 结论
 
-- 评审已完成,完整内容见同目录 `schema-review.md`。
+- 评审已完成,完整内容见 `docs/insights/knowledge-graph-schema-review.md`。
 - schema 整体分层合理(IR → Neo4j 属性图),但存在 12 项缺陷,其中 2 项为 P0 级数据正确性问题。
 - 本任务为纯分析,未产生任何代码改动,无需回滚预案。
 

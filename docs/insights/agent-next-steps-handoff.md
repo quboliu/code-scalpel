@@ -187,8 +187,8 @@ native loop 的 `TokenTracker` 追踪了真实 token 用量，但 `store.SetSucc
 
 | 文档 | 内容 |
 |------|------|
-| `docs/agent-gap-analysis-vs-claude-code.md` | 28 项差距分析（对标 Claude Code 2.1.88 源码） |
-| `docs/agent-p0-critical-fixes-design.md` | P0 设计：上下文管理、Streaming、Tool Result Budget |
-| `docs/agent-p1-quality-improvements-design.md` | P1 设计：System Prompt、Token 计数、Recovery、Dispatcher、并发 |
-| `docs/agent-p2-architecture-enhancements-design.md` | P2 设计：Cache、Thinking、MicroCompact、Memory、Hooks、Deferred、Messages、Abort |
-| `docs/agent-p3-feature-expansion-design.md` | P3 设计：SubAgent、Skills、ToolExtensions、FeatureFlags、Telemetry |
+| `docs/insights/agent-gap-analysis-vs-claude-code.md` | 28 项差距分析（对标 Claude Code 2.1.88 源码） |
+| `docs/insights/agent-p0-critical-fixes-design.md` | P0 设计：上下文管理、Streaming、Tool Result Budget |
+| `docs/insights/agent-p1-quality-improvements-design.md` | P1 设计：System Prompt、Token 计数、Recovery、Dispatcher、并发 |
+| `docs/insights/agent-p2-architecture-enhancements-design.md` | P2 设计：Cache、Thinking、MicroCompact、Memory、Hooks、Deferred、Messages、Abort |
+| `docs/insights/agent-p3-feature-expansion-design.md` | P3 设计：SubAgent、Skills、ToolExtensions、FeatureFlags、Telemetry |
