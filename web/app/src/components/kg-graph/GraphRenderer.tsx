@@ -151,6 +151,17 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
     const resizeHandlerRef = useRef<(() => void) | null>(null)
     const nodeMapRef = useRef<Map<string, KGNode>>(new Map())
 
+    // 始终持有"最新一帧"的渲染输入。renderData 的串行 drain 循环只读这个 ref，
+    // 避免闭包捕获过期的 nodes/edges。
+    const latestDataRef = useRef({ nodes, edges, extraG6Nodes, extraG6Edges, colorMode })
+    useEffect(() => {
+        latestDataRef.current = { nodes, edges, extraG6Nodes, extraG6Edges, colorMode }
+    }, [nodes, edges, extraG6Nodes, extraG6Edges, colorMode])
+    // 渲染串行化：generation 计数 + in-flight 标志，防止 G6 异步 layout 与
+    // 下一次 setData 竞态（症状：Node not found for id ... LayoutController.updateElementPosition）。
+    const renderGenRef = useRef(0)
+    const renderingRef = useRef(false)
+
     // Build node map
     useEffect(() => {
         const m = new Map<string, KGNode>()
@@ -191,14 +202,37 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
     }))
 
     // ─── Render data into G6 ───
-    const renderData = useCallback(() => {
+    //
+    // 串行 drain：每次调用 bump generation。若已有 render 在跑，新调用只 bump 计数后返回；
+    // 正在跑的 drain 循环检测到 generation 变化会用 latestDataRef 的最新数据再渲染一轮，
+    // 直到 generation 稳定。这样 G6 的 setData + 异步 layout 永远一次只跑一帧，
+    // 杜绝 "Node not found for id" 这类 stale-layout 竞态。
+    const renderData = useCallback(async () => {
         if (!graphRef.current) return
-        const visibleIds = new Set(nodes.map(n => n.id))
-        const g6Nodes = [...toG6Nodes(nodes, colorMode), ...(extraG6Nodes || [])]
-        const g6Edges = [...toG6Edges(edges, visibleIds), ...(extraG6Edges || [])]
-        graphRef.current.setData({ nodes: g6Nodes, edges: g6Edges })
-        graphRef.current.render()
-    }, [nodes, edges, extraG6Nodes, extraG6Edges, colorMode])
+        renderGenRef.current += 1
+        if (renderingRef.current) return // 已有 drain 循环在跑，会自动追上最新数据
+        renderingRef.current = true
+        try {
+            let appliedGen = -1
+            while (appliedGen !== renderGenRef.current) {
+                appliedGen = renderGenRef.current
+                const d = latestDataRef.current
+                if (d.nodes.length === 0) break
+                const visibleIds = new Set(d.nodes.map(n => n.id))
+                const g6Nodes = [...toG6Nodes(d.nodes, d.colorMode), ...(d.extraG6Nodes || [])]
+                const g6Edges = [...toG6Edges(d.edges, visibleIds), ...(d.extraG6Edges || [])]
+                graphRef.current.setData({ nodes: g6Nodes, edges: g6Edges })
+                await graphRef.current.render()
+            }
+        } catch (err) {
+            // 极端情况下 G6 内部仍可能抛 stale-layout 错误；吞掉避免红屏 overlay，
+            // 下一次数据变更会重新触发一次干净的 render。
+            // eslint-disable-next-line no-console
+            console.warn('[kg-graph] render race swallowed:', err)
+        } finally {
+            renderingRef.current = false
+        }
+    }, [])
 
     // ─── G6 Initialization ───
     useEffect(() => {
@@ -338,9 +372,11 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
     }, [])
 
     // ─── Re-render when data changes ───
+    // colorMode 也纳入依赖：切换地图/旧色板时节点 type/fill 变化需重渲染。
+    // renderData 现在是稳定引用（useCallback []），靠 latestDataRef 读最新数据。
     useEffect(() => {
         if (graphRef.current && nodes.length > 0) renderData()
-    }, [renderData, nodes, edges, extraG6Nodes, extraG6Edges])
+    }, [renderData, nodes, edges, extraG6Nodes, extraG6Edges, colorMode])
 
     // ─── Apply highlight states ───
     useEffect(() => {
