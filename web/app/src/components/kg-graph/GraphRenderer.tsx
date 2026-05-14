@@ -123,23 +123,6 @@ function toG6Nodes(
     mode: NodeColorMode = 'legacy',
     fixedPositions?: Map<string, { x: number; y: number }>,
 ): any[] {
-    // [zoom-debug] 固定坐标模式下，统计有多少节点缺坐标 / 坐标 NaN —— 这类节点会让
-    // fitView 算出 NaN 包围盒，进而把 G6 camera 矩阵搞坏（mat4.multiply null 崩溃）。
-    if (fixedPositions) {
-        let missing = 0, nan = 0
-        for (const n of nodes) {
-            const p = fixedPositions.get(n.id)
-            if (!p) { missing++; continue }
-            if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) nan++
-        }
-        if (missing > 0 || nan > 0) {
-            // eslint-disable-next-line no-console
-            console.error('[zoom-debug] BAD COORDS', { total: nodes.length, missing, nan })
-        } else {
-            // eslint-disable-next-line no-console
-            console.log('[zoom-debug] toG6Nodes coords OK', { total: nodes.length })
-        }
-    }
     return nodes.map(node => {
         const ts = getNodeTypeStyle(node.type, mode)
         const size = defaultSizeForShape(ts.shape)
@@ -254,8 +237,6 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         zoomTo(zoom, animate = true) {
             if (!graphRef.current) return
             try {
-                // eslint-disable-next-line no-console
-                console.log('[zoom-debug] zoomTo() called', { zoom, animate, before: (() => { try { return graphRef.current.getZoom() } catch { return 'n/a' } })() })
                 graphRef.current.zoomTo(zoom, animate ? { duration: 320, easing: 'ease' } : false)
             } catch (_) {}
         },
@@ -309,34 +290,20 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 const visibleIds = new Set(d.nodes.map(n => n.id))
                 const g6Nodes = [...toG6Nodes(d.nodes, d.colorMode, d.fixedPositions), ...(d.extraG6Nodes || [])]
                 const g6Edges = [...toG6Edges(d.edges, visibleIds), ...(d.extraG6Edges || [])]
-                // [zoom-debug] 记录 setData/render 前后的 zoom，定位谁把 zoom 拉回去
-                let zoomBefore: number | string = 'n/a'
-                try { zoomBefore = graphRef.current.getZoom() } catch { /* noop */ }
                 graphRef.current.setData({ nodes: g6Nodes, edges: g6Edges })
                 await graphRef.current.render()
-                // eslint-disable-next-line no-console
-                try { console.log('[zoom-debug] renderData: zoom before/after', { nodes: g6Nodes.length, before: zoomBefore, after: graphRef.current.getZoom(), fitted: hasFittedRef.current }) }
-                catch (e) { /* eslint-disable-next-line no-console */ console.error('[zoom-debug] getZoom() after render threw', e) }
                 // 固定坐标模式：仅首屏 fitView 一次，之后视口交给用户（视口恒常）。
                 if (d.fixedPositions && !hasFittedRef.current) {
-                    try {
-                        await graphRef.current.fitView()
-                        // eslint-disable-next-line no-console
-                        console.log('[zoom-debug] fitView() ok', { zoom: graphRef.current.getZoom() })
-                    } catch (e) {
-                        // eslint-disable-next-line no-console
-                        console.error('[zoom-debug] fitView() THREW', e)
-                    }
+                    try { await graphRef.current.fitView() } catch (_) { /* noop */ }
                     hasFittedRef.current = true
                 }
                 // 每次成功渲染后吐一次视口，保证缩放控件条 / LOD 拿到最新 zoom（两种模式通用）
                 emitViewport()
             }
         } catch (err) {
-            // [zoom-debug] 改成 error 级别 + 不再静默：render 失败会让 camera 不初始化，
-            // 进而 zoom 崩 mat4.multiply null。必须看到这条。
+            // render 失败会让 camera 不初始化；保留 error 级别日志便于排查，但不再静默吞。
             // eslint-disable-next-line no-console
-            console.error('[zoom-debug] renderData FAILED (was silently swallowed before):', err)
+            console.error('[kg-graph] renderData failed:', err)
         } finally {
             renderingRef.current = false
         }
@@ -468,34 +435,6 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
             // - city-map：驱动 LOD + viewport culling
             // - 两种模式通用：驱动头部的缩放控件条同步显示当前 zoom
             graph.on('aftertransform', () => emitViewport())
-
-            // [zoom-debug] 临时探针：诊断 Mac 触控板/滚轮缩放无响应
-            // 上线前需删除（task 202605131408 / 202605140158）
-            try {
-                // eslint-disable-next-line no-console
-                console.log('[zoom-debug] graph created', {
-                    useFixedLayout,
-                    containerW: containerRef.current?.clientWidth,
-                    containerH: containerRef.current?.clientHeight,
-                    zoom: (() => { try { return graph.getZoom() } catch { return 'n/a' } })(),
-                })
-                const dbgEl = containerRef.current
-                if (dbgEl) {
-                    dbgEl.addEventListener('wheel', (ev: WheelEvent) => {
-                        // eslint-disable-next-line no-console
-                        console.log('[zoom-debug] DOM wheel on container', {
-                            ctrlKey: ev.ctrlKey, deltaY: Math.round(ev.deltaY), deltaMode: ev.deltaMode,
-                            defaultPrevented: ev.defaultPrevented,
-                            targetTag: (ev.target as HTMLElement)?.tagName,
-                        })
-                    }, { passive: true, capture: true })
-                }
-                graph.on('wheel', () => { /* eslint-disable-next-line no-console */ console.log('[zoom-debug] G6 emitted wheel') })
-                graph.on('aftertransform', () => {
-                    // eslint-disable-next-line no-console
-                    try { console.log('[zoom-debug] aftertransform → zoom =', graph.getZoom()) } catch { /* noop */ }
-                })
-            } catch (_) { /* noop */ }
 
             graphRef.current = graph
 

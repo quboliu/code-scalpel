@@ -243,9 +243,11 @@ export const shortenLabel = (label: string): string => {
     if (label.length > 25) {
         const parts = label.split('.')
         if (parts.length > 1) {
-            return `...${parts[parts.length - 1].slice(0, 20)}`
+            // 点分名：保留最后一段，前缀省略号；输出恒 ≤ 20
+            return `...${parts[parts.length - 1].slice(0, 17)}`
         }
-        return `${label.slice(0, 22)}...`
+        // 纯名：截断到 17 + 省略号，输出恒 = 20
+        return `${label.slice(0, 17)}...`
     }
     return label
 }
