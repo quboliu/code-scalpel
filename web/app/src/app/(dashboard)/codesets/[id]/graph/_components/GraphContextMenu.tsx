@@ -1,6 +1,6 @@
 'use client'
 
-import { Expand, Shrink, Crosshair, GitBranch, EyeOff, ArrowUpRight, ArrowDownRight, Zap, Layers, BookOpen, FileEdit, MapPin, Flag } from 'lucide-react'
+import { Expand, Shrink, Crosshair, GitBranch, EyeOff, ArrowUpRight, ArrowDownRight, Zap, Layers, BookOpen, FileEdit, MapPin, Flag, Star, StarOff } from 'lucide-react'
 import type { KGNode } from '../_lib/types'
 
 export type AnalysisAction =
@@ -27,6 +27,10 @@ type GraphContextMenuProps = {
     /** "导航规划" 入口（M3）；可选，未传则不显示 */
     onSetOrigin?: (nodeId: string) => void
     onSetDestination?: (nodeId: string) => void
+    /** "收藏书签" 入口（M4）；可选 */
+    isBookmarked?: boolean
+    onAddBookmark?: (nodeId: string) => void
+    onRemoveBookmark?: (nodeId: string) => void
     locale: string
 }
 
@@ -35,6 +39,7 @@ export function GraphContextMenu({
     onExpand, onCollapse, onFocus, onViewCFG, onHide, onClose,
     onAnalysis,
     onSetOrigin, onSetDestination,
+    isBookmarked, onAddBookmark, onRemoveBookmark,
     locale,
 }: GraphContextMenuProps) {
     const isFuncOrMethod = node?.type === 'Function' || node?.type === 'Method'
@@ -46,6 +51,8 @@ export function GraphContextMenu({
     const hasAnalysis = onAnalysis && (isFuncOrMethod || isInterface || isStructOrClass || isField)
     // 导航：仅 Function/Method 节点是 CALLS 链上的"地点"，其他类型不能用作起点/终点
     const hasNav = (onSetOrigin || onSetDestination) && isFuncOrMethod
+    // 书签：所有节点都可收藏（Package/File/Function 都是常用入口）
+    const hasBookmark = (onAddBookmark || onRemoveBookmark) && !!node
 
     return (
         <div
@@ -190,6 +197,34 @@ export function GraphContextMenu({
                             {zh ? '设为终点' : 'Set as Destination'}
                         </button>
                     )}
+                </>
+            )}
+
+            {/* Bookmark section（M4 收藏书签） */}
+            {hasBookmark && (
+                <>
+                    <div className="my-1 border-t" />
+                    {isBookmarked
+                        ? (
+                            <button
+                                type="button"
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                onClick={() => onRemoveBookmark?.(nodeId)}
+                            >
+                                <StarOff className="h-3.5 w-3.5 text-muted-foreground" />
+                                {zh ? '取消收藏' : 'Remove Bookmark'}
+                            </button>
+                        )
+                        : (
+                            <button
+                                type="button"
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                                onClick={() => onAddBookmark?.(nodeId)}
+                            >
+                                <Star className="h-3.5 w-3.5 text-amber-500" />
+                                {zh ? '添加到书签' : 'Add to Bookmarks'}
+                            </button>
+                        )}
                 </>
             )}
 

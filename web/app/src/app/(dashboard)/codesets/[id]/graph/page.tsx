@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { api, type CFGData, type ProfileHotspotEntry } from '@/lib/api'
@@ -20,7 +20,9 @@ import { GraphToolbar } from './_components/GraphToolbar'
 import { ZoomLevelSwitcher } from './_components/ZoomLevelSwitcher'
 import { type ZoomLevel, DEFAULT_ZOOM_LEVEL } from './_lib/zoomLevels'
 import { NavigationPanel, navTargetFromNode, type NavTarget } from './_components/NavigationPanel'
+import { BookmarkPanel } from './_components/BookmarkPanel'
 import type { AnalysisCallPath } from '@/lib/api'
+import { Star } from 'lucide-react'
 import { GraphStatsSidebar } from './_components/GraphStatsSidebar'
 import { NodeDetailPanel } from './_components/NodeDetailPanel'
 import { EdgeDetailCard } from './_components/EdgeDetailCard'
@@ -99,6 +101,27 @@ export default function GraphPage() {
     const navPanelOpen = !!navOrigin || !!navDestination || !!navPath || navLoading
     // 路径节点 id 集合 → 透传 GraphRenderer.highlightNodes 复用现有 'selected' 视觉
     const [pathHighlight, setPathHighlight] = useState<Set<string>>(new Set())
+
+    // M4 收藏书签
+    const [bookmarkPanelOpen, setBookmarkPanelOpen] = useState(false)
+    const queryClient = useQueryClient()
+    const { data: bookmarksData, isLoading: bookmarksLoading, error: bookmarksError } = useQuery({
+        queryKey: ['graph-bookmarks', projectId],
+        queryFn: () => api.graph.bookmarks.list(projectId),
+    })
+    // 已收藏 qname 集合：右键菜单 isBookmarked 判断 + qname → bookmark.id 反查
+    const bookmarkedQnames = useMemo(() => {
+        const m = new Map<string, string>()
+        bookmarksData?.items?.forEach(b => m.set(b.node_qname, b.id))
+        return m
+    }, [bookmarksData])
+    // KGNode → qualified_name：优先 raw.qualified_name，缺省退化为 label
+    const nodeQName = useCallback((nodeId: string): string | null => {
+        const n = getNode(nodeId)
+        if (!n) return null
+        const raw = n.raw as { qualified_name?: string } | undefined
+        return raw?.qualified_name || n.label || null
+    }, [getNode])
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -374,6 +397,59 @@ export default function GraphPage() {
     const handleClearNav = useCallback(() => {
         setNavOrigin(null); setNavDestination(null); setNavPath(null); setNavError(null); setPathHighlight(new Set())
     }, [])
+    // M4 bookmark handlers
+    const handleAddBookmark = useCallback(async (nodeId: string) => {
+        const qname = nodeQName(nodeId)
+        const node = getNode(nodeId)
+        if (!qname || !node) return
+        try {
+            await api.graph.bookmarks.create(projectId, {
+                node_qname: qname,
+                label: node.displayLabel || node.label,
+                tags: node.type ? [node.type] : [],
+            })
+            queryClient.invalidateQueries({ queryKey: ['graph-bookmarks', projectId] })
+        } catch (err) {
+            console.error('[bookmark] create failed', err)
+        }
+    }, [nodeQName, getNode, projectId, queryClient])
+    const handleRemoveBookmark = useCallback(async (nodeId: string) => {
+        const qname = nodeQName(nodeId)
+        if (!qname) return
+        const bookmarkId = bookmarkedQnames.get(qname)
+        if (!bookmarkId) return
+        try {
+            await api.graph.bookmarks.remove(projectId, bookmarkId)
+            queryClient.invalidateQueries({ queryKey: ['graph-bookmarks', projectId] })
+        } catch (err) {
+            console.error('[bookmark] remove failed', err)
+        }
+    }, [nodeQName, bookmarkedQnames, projectId, queryClient])
+    const handleDeleteBookmark = useCallback(async (bookmarkId: string) => {
+        try {
+            await api.graph.bookmarks.remove(projectId, bookmarkId)
+            queryClient.invalidateQueries({ queryKey: ['graph-bookmarks', projectId] })
+        } catch (err) {
+            console.error('[bookmark] delete failed', err)
+        }
+    }, [projectId, queryClient])
+    const handleJumpBookmark = useCallback((qname: string) => {
+        // 反查可见节点；若不可见则尝试 showNode；都不行就提示
+        const match = stateRef.current.allNodes.find(n => {
+            const raw = n.raw as { qualified_name?: string } | undefined
+            return raw?.qualified_name === qname || n.label === qname
+        })
+        if (!match) return
+        if (!stateRef.current.visibleNodes.has(match.id)) {
+            showNode(match.id, true)
+        }
+        setTimeout(() => {
+            graphRendererRef.current?.focusElement(match.id, { animation: true })
+            highlightNode(match.id)
+            showNodeDetail(match.id)
+        }, 100)
+    }, [stateRef, showNode, highlightNode, showNodeDetail])
+
     const handleFindRoute = useCallback(async () => {
         if (!navOrigin || !navDestination) return
         setNavLoading(true); setNavError(null); setNavPath(null); setPathHighlight(new Set())
@@ -422,6 +498,19 @@ export default function GraphPage() {
                             <Badge variant="secondary">{gs.stats.visibleNodes} {locale === 'zh' ? '可见节点' : 'visible nodes'}</Badge>
                             <Badge variant="secondary">{gs.stats.visibleEdges} {locale === 'zh' ? '可见边' : 'visible edges'}</Badge>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => setBookmarkPanelOpen(o => !o)}
+                            title={locale === 'zh' ? '收藏书签' : 'Bookmarks'}
+                            className={`relative inline-flex items-center rounded border p-1.5 transition-colors ${bookmarkPanelOpen ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <Star className="h-3.5 w-3.5" />
+                            {bookmarksData && bookmarksData.total > 0 && (
+                                <span className="absolute -top-1 -right-1 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">
+                                    {bookmarksData.total}
+                                </span>
+                            )}
+                        </button>
                         <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
                             className="inline-flex items-center rounded border p-1.5 text-muted-foreground hover:text-foreground transition-colors">
                             {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -473,6 +562,17 @@ export default function GraphPage() {
                             onCanvasClick={handleCanvasClick}
                             onBrushSelect={handleBrushSelect}
                         />
+                        {bookmarkPanelOpen && (
+                            <BookmarkPanel
+                                bookmarks={bookmarksData?.items ?? []}
+                                loading={bookmarksLoading}
+                                error={bookmarksError ? String(bookmarksError) : null}
+                                onJump={handleJumpBookmark}
+                                onDelete={handleDeleteBookmark}
+                                onClose={() => setBookmarkPanelOpen(false)}
+                                locale={locale}
+                            />
+                        )}
                         {navPanelOpen && (
                             <NavigationPanel
                                 origin={navOrigin}
@@ -549,6 +649,9 @@ export default function GraphPage() {
                                 onAnalysis={handleAnalysis}
                                 onSetOrigin={handleSetNavOrigin}
                                 onSetDestination={handleSetNavDestination}
+                                isBookmarked={(() => { const q = nodeQName(contextMenu.nodeId); return q ? bookmarkedQnames.has(q) : false })()}
+                                onAddBookmark={handleAddBookmark}
+                                onRemoveBookmark={handleRemoveBookmark}
                                 onClose={() => setContextMenu(null)}
                                 locale={locale}
                             />

@@ -685,5 +685,11 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 			// Snapshots
 			analysis.GET("/snapshots", h.ListSnapshots)
 		}
+
+		// Bookmarks（M4 收藏书签）
+		projects.GET("/:id/graph/bookmarks", h.ListBookmarks)
+		projects.POST("/:id/graph/bookmarks", h.CreateBookmark)
+		projects.PATCH("/:id/graph/bookmarks/:bookmarkID", h.UpdateBookmark)
+		projects.DELETE("/:id/graph/bookmarks/:bookmarkID", h.DeleteBookmark)
 	}
 }

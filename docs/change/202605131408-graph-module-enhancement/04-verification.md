@@ -118,6 +118,69 @@
 | Swap | 点 ⇅ | origin/dest 交换；结果清空 |
 | 退路 | 关闭面板 → 重新打开 | 状态完全清零 |
 
+## 5. M4 收藏书签切片验证
+
+### 5.1 变更摘要
+
+**后端**：
+| 文件 | 变更 |
+| --- | --- |
+| `internal/models/graph_bookmark.go` (新) | GORM model：UUID PK + 复合 unique (user_id, project_id, node_qname) + tags JSON 字符串 |
+| `cmd/server/main.go` | AutoMigrate 列表新增 `&models.GraphBookmark{}` |
+| `pkg/api/graph/bookmark_handler.go` (新) | 4 个 service 方法 + 4 个 HTTP handler；DTO（含 tags []string ↔ JSON 字符串互转）；统一 error mapping（404/403/500）；create 走 upsert 语义避免 unique 冲突 |
+| `pkg/api/graph/handler.go` | RegisterRoutes 新增 4 条路由：GET / POST `/graph/bookmarks`；PATCH / DELETE `/graph/bookmarks/:bookmarkID` |
+
+**前端**：
+| 文件 | 变更 |
+| --- | --- |
+| `web/app/src/lib/api.ts` | 新增 `GraphBookmark` / `ListGraphBookmarksResponse` 类型；`graph.bookmarks` 命名空间含 list / create / update / remove |
+| `_components/BookmarkPanel.tsx` (新) | 右上浮层：列表 + tag chips 过滤 + 跳转 + 删除；空状态文案 |
+| `_components/GraphContextMenu.tsx` | 新增可选 props isBookmarked / onAddBookmark / onRemoveBookmark；UI 出现 "Add to Bookmarks" / "Remove Bookmark"（Star/StarOff 图标） |
+| `page.tsx` | useQuery 拉书签；qname 反查 helper；header 顶部加 Star toggle 按钮（带数量徽标）；右键菜单透传 isBookmarked + 添加/移除回调；BookmarkPanel 渲染 |
+
+### 5.2 数据 / 接口变更（高风险，P 级附加要点）
+
+| 项 | 详情 |
+| --- | --- |
+| 新增表 | `graph_bookmarks(id uuid PK, user_id uuid, project_id uuid, node_qname text, label text, tags text='[]', notes text, created_at, updated_at)` + `idx_graph_bookmarks_unique`(user_id, project_id, node_qname) + `idx_graph_bookmarks_user_project` |
+| Migration 方式 | gorm AutoMigrate（沿用项目惯例）；上线只需重启服务，无人工 SQL |
+| 接口新增 | 4 条 REST，均遵循现有鉴权模式（loadAccessibleProject） |
+| 接口删除 / 修改 | 无 |
+| 回滚 | 注释 RegisterRoutes 中 4 行 + 重启；DB 表保留无副作用 |
+
+### 5.3 代码级验证
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| Go build | `go build ./...` | ✅ Exit 0 |
+| Go test (touched packages) | `go test ./pkg/api/graph/... ./internal/models/...` | ⚠️ no test files（这些包从来没有单测；本任务不补，单独立 task） |
+| TypeScript | `npx tsc --noEmit` | ✅ Exit 0 |
+| 单测（renderer） | `npx vitest run` | ✅ 1/1 |
+
+### 5.4 部署 / 症状级验证（待用户）
+
+**关键限制**：当前 docker 中的 `codescalpel-server` 镜像是旧 main 分支，**不含** bookmark API。要在浏览器看到效果必须先重新构建后端镜像或本地起 Go server：
+
+```bash
+# 选项 A：临时本地 Go server（占用 8081 避免与 docker 8080 冲突）
+PORT=8081 NEO4J_URI=bolt://localhost:7687 NEO4J_USER=neo4j NEO4J_PASSWORD='Admin123456!' \
+  POSTGRES_DSN='postgres://postgres:postgres@localhost:5433/codescalpel?sslmode=disable' \
+  go run ./cmd/server
+# 然后改前端 .env.local：NEXT_PUBLIC_API_URL=http://localhost:8081
+# 重启 next dev
+
+# 选项 B：重建 docker frontend + server（用 deployments/docker-compose.yml）
+cd deployments && docker compose build server && docker compose up -d server
+```
+
+| AC | 操作 | 期望 |
+| --- | --- | --- |
+| AC-4 收藏 | 右键节点 → "Add to Bookmarks" → 头部 Star 按钮数字 +1 → 点开面板看到条目 | 跨刷新持久化（来自 PG 表） |
+| 跳转 | BookmarkPanel 中点条目 | 画布聚焦该节点 |
+| 取消收藏 | 已收藏节点右键 → "Remove Bookmark" | 数字 -1，列表少一条 |
+| Tag 过滤 | 面板内点 tag chip | 列表只剩匹配项 |
+| 鉴权 | 用别人账号登录 → 看不到自己的书签 | 后端 user_id 隔离生效 |
+
 ## 3. 部署步骤（最终上线时）
 
 1. 后端：构建 + 部署 Go binary（如本期实施了 M4 / M7-A 的后端改动）。

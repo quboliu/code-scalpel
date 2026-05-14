@@ -88,6 +88,7 @@ func main() {
 		&models.TemplateExtraction{},
 		&models.DocumentCollection{},
 		&models.Document{},
+		&models.GraphBookmark{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)

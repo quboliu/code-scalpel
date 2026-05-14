@@ -63,3 +63,14 @@
 | 35 | 移除 NavigationPanel 未用 import | 清 useState / ArrowRight | ✅ tsc 通过 |
 | 36 | `npx tsc --noEmit` | 类型检查 M3 | ✅ Exit 0 |
 | 37 | `npx vitest run` 单测 | 回归 | ✅ 23/24（同预存） |
+
+## M4 收藏书签切片实施命令
+
+| 序号 | 命令/工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| 38 | grep `func NewService\|loadAccessibleProject` | 找鉴权方法签名 | ✅ |
+| 39 | grep `RegisterRoutes` 模式 | 找路由注册位置 | ✅ |
+| 40 | grep ErrorResponse 字段 | 错误响应结构 | ✅ Error/Details 与 handler 一致 |
+| 41 | `go build ./...` | 后端编译 | ✅ Exit 0 |
+| 42 | `npx tsc --noEmit` | 前端类型检查 | ✅ Exit 0 |
+| 43 | `go test ./pkg/api/graph/... ./internal/models/...` | 后端测试 | ⚠️ no test files（项目原本就没单测） |

@@ -348,6 +348,23 @@ export interface AnalysisGoroutineLaunch {
     start_line?: number;
 }
 
+/** M4 GraphBookmark — 一条用户在某项目对某节点的书签（按 qualified_name 唯一） */
+export interface GraphBookmark {
+    id: string;
+    project_id: string;
+    node_qname: string;
+    label?: string;
+    tags: string[];
+    notes?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface ListGraphBookmarksResponse {
+    items: GraphBookmark[];
+    total: number;
+}
+
 export interface AnalysisSnapshot {
     id: string;
     project_id: string;
@@ -1489,6 +1506,26 @@ export const api = {
                 fetchApi<AnalysisGoroutineLaunch[]>(`/projects/${projectId}/graph/analysis/goroutines`),
             snapshots: (projectId: string) =>
                 fetchApi<AnalysisSnapshot[]>(`/projects/${projectId}/graph/analysis/snapshots`),
+        },
+
+        // M4 收藏书签（每用户 × 每项目 × 每节点 unique）
+        bookmarks: {
+            list: (projectId: string) =>
+                fetchApi<ListGraphBookmarksResponse>(`/projects/${projectId}/graph/bookmarks`),
+            create: (projectId: string, data: { node_qname: string; label?: string; tags?: string[]; notes?: string }) =>
+                fetchApi<GraphBookmark>(`/projects/${projectId}/graph/bookmarks`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
+            update: (projectId: string, bookmarkId: string, data: { label?: string; tags?: string[]; notes?: string }) =>
+                fetchApi<GraphBookmark>(`/projects/${projectId}/graph/bookmarks/${bookmarkId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(data),
+                }),
+            remove: (projectId: string, bookmarkId: string) =>
+                fetchApi<{ success: boolean }>(`/projects/${projectId}/graph/bookmarks/${bookmarkId}`, {
+                    method: 'DELETE',
+                }),
         },
     },
 
