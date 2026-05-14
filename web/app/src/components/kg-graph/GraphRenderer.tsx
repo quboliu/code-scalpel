@@ -437,6 +437,34 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 graph.on('aftertransform', () => emitViewport())
             }
 
+            // [zoom-debug] 临时探针：诊断 Mac 触控板/滚轮缩放无响应
+            // 上线前需删除（task 202605131408 / 202605140158）
+            try {
+                // eslint-disable-next-line no-console
+                console.log('[zoom-debug] graph created', {
+                    useFixedLayout,
+                    containerW: containerRef.current?.clientWidth,
+                    containerH: containerRef.current?.clientHeight,
+                    zoom: (() => { try { return graph.getZoom() } catch { return 'n/a' } })(),
+                })
+                const dbgEl = containerRef.current
+                if (dbgEl) {
+                    dbgEl.addEventListener('wheel', (ev: WheelEvent) => {
+                        // eslint-disable-next-line no-console
+                        console.log('[zoom-debug] DOM wheel on container', {
+                            ctrlKey: ev.ctrlKey, deltaY: Math.round(ev.deltaY), deltaMode: ev.deltaMode,
+                            defaultPrevented: ev.defaultPrevented,
+                            targetTag: (ev.target as HTMLElement)?.tagName,
+                        })
+                    }, { passive: true, capture: true })
+                }
+                graph.on('wheel', () => { /* eslint-disable-next-line no-console */ console.log('[zoom-debug] G6 emitted wheel') })
+                graph.on('aftertransform', () => {
+                    // eslint-disable-next-line no-console
+                    try { console.log('[zoom-debug] aftertransform → zoom =', graph.getZoom()) } catch { /* noop */ }
+                })
+            } catch (_) { /* noop */ }
+
             graphRef.current = graph
 
             // Resize handler
