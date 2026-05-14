@@ -341,7 +341,13 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 autoFit: useFixedLayout ? undefined : (autoFit ? 'view' : undefined),
                 autoResize: false,
                 behaviors: [
-                    'drag-canvas', 'zoom-canvas', 'drag-element',
+                    'drag-canvas',
+                    // 滚轮缩放（G6 默认 trigger 只绑裸 wheel）
+                    { type: 'zoom-canvas', key: 'zoom-wheel' },
+                    // Mac 触控板双指捏合：浏览器合成的是 ctrl+wheel，不匹配裸 wheel 快捷键，
+                    // 必须额外挂一个 trigger:['pinch'] 的 zoom-canvas 才能响应触控板缩放手势。
+                    { type: 'zoom-canvas', key: 'zoom-pinch', trigger: ['pinch'] },
+                    'drag-element',
                     { type: 'brush-select', key: 'brush-select', trigger: ['shift'] },
                 ],
                 // 固定坐标模式：彻底禁用 G6 内置 layout —— 节点直接渲染在 style.x/y（空间恒常性的核心）
