@@ -123,6 +123,23 @@ function toG6Nodes(
     mode: NodeColorMode = 'legacy',
     fixedPositions?: Map<string, { x: number; y: number }>,
 ): any[] {
+    // [zoom-debug] 固定坐标模式下，统计有多少节点缺坐标 / 坐标 NaN —— 这类节点会让
+    // fitView 算出 NaN 包围盒，进而把 G6 camera 矩阵搞坏（mat4.multiply null 崩溃）。
+    if (fixedPositions) {
+        let missing = 0, nan = 0
+        for (const n of nodes) {
+            const p = fixedPositions.get(n.id)
+            if (!p) { missing++; continue }
+            if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) nan++
+        }
+        if (missing > 0 || nan > 0) {
+            // eslint-disable-next-line no-console
+            console.error('[zoom-debug] BAD COORDS', { total: nodes.length, missing, nan })
+        } else {
+            // eslint-disable-next-line no-console
+            console.log('[zoom-debug] toG6Nodes coords OK', { total: nodes.length })
+        }
+    }
     return nodes.map(node => {
         const ts = getNodeTypeStyle(node.type, mode)
         const size = defaultSizeForShape(ts.shape)
@@ -292,19 +309,30 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 const g6Edges = [...toG6Edges(d.edges, visibleIds), ...(d.extraG6Edges || [])]
                 graphRef.current.setData({ nodes: g6Nodes, edges: g6Edges })
                 await graphRef.current.render()
+                // [zoom-debug] render 完成后 camera 应已就绪
+                // eslint-disable-next-line no-console
+                try { console.log('[zoom-debug] render() complete', { nodes: g6Nodes.length, zoom: graphRef.current.getZoom() }) }
+                catch (e) { /* eslint-disable-next-line no-console */ console.error('[zoom-debug] getZoom() after render threw', e) }
                 // 固定坐标模式：仅首屏 fitView 一次，之后视口交给用户（视口恒常）。
                 if (d.fixedPositions && !hasFittedRef.current) {
-                    try { await graphRef.current.fitView() } catch (_) {}
+                    try {
+                        await graphRef.current.fitView()
+                        // eslint-disable-next-line no-console
+                        console.log('[zoom-debug] fitView() ok', { zoom: graphRef.current.getZoom() })
+                    } catch (e) {
+                        // eslint-disable-next-line no-console
+                        console.error('[zoom-debug] fitView() THREW', e)
+                    }
                     hasFittedRef.current = true
                     // 首屏定位后把初始视口告诉调用方，触发首次 LOD + culling
                     emitViewport()
                 }
             }
         } catch (err) {
-            // 极端情况下 G6 内部仍可能抛 stale-layout 错误；吞掉避免红屏 overlay，
-            // 下一次数据变更会重新触发一次干净的 render。
+            // [zoom-debug] 改成 error 级别 + 不再静默：render 失败会让 camera 不初始化，
+            // 进而 zoom 崩 mat4.multiply null。必须看到这条。
             // eslint-disable-next-line no-console
-            console.warn('[kg-graph] render race swallowed:', err)
+            console.error('[zoom-debug] renderData FAILED (was silently swallowed before):', err)
         } finally {
             renderingRef.current = false
         }
