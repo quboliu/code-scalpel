@@ -52,9 +52,39 @@
 | AC-7 现有接口不破坏 | Network 面板查看 `/api/v1/projects/:id/graph?max_nodes=800` 请求与响应 | 请求 URL / 响应结构 100% 一致 | ⏳ 等用户验证 |
 | AC-9 性能不退化 | DevTools Performance 录屏：分别在 legacy / city 模式打开 800 节点项目，记录首屏渲染耗时 | city 模式不超过 legacy 的 110% | ⏳ 等用户验证 |
 
-### 2.4 待 M1/M3/M4/M7-A 完成后补充
+### 2.4 用户决定（2026-05-13）
 
-剩余 AC（AC-1 三档缩放 / AC-3 导航 / AC-4 收藏 / AC-5 时间滑块 / AC-8 色盲 / AC-10 文档完整度）由后续模块切片实现后补充验证记录。
+用户在初次直接访问 `?city_map=1` 看到新形状后，选择"不再做症状级验证、继续推进进度"。
+按 CLAUDE.md 调试纪律：05-delivery 此模块状态须标记为"代码已就绪 + 用户决定跳过浏览器症状级验证"，不得写"可发布"。
+
+## 3. M1 三档缩放切片验证
+
+### 3.1 变更摘要
+
+| 文件 | 变更 |
+| --- | --- |
+| `web/app/src/app/(dashboard)/codesets/[id]/graph/_lib/zoomLevels.ts` (新) | 定义 `ZoomLevel`、`ZOOM_LEVEL_TYPES`（city/district/building 各允许的节点类型）、`ZOOM_LEVEL_LIMITS`、`ZOOM_LEVEL_META`（emoji + map analogy 文案） |
+| `web/app/src/components/kg-graph/useGraphState.ts` | `showHierarchicalView(level?: ZoomLevel)` 新参数；city 仅显示 Package 顶层；district 沿用旧行为；building 同档增加 Function/Method/Field 等执行节点 + 上限提到 30 |
+| `web/app/src/app/(dashboard)/codesets/[id]/graph/_components/ZoomLevelSwitcher.tsx` (新) | radiogroup pill UI，三档 City/District/Building，含 emoji 与 map 隐喻 tooltip |
+| `web/app/src/app/(dashboard)/codesets/[id]/graph/page.tsx` | `useState<ZoomLevel>` + 头部渲染 ZoomLevelSwitcher；`useEffect` deps 加 zoomLevel；handleReset 透传 zoomLevel |
+
+### 3.2 代码级验证
+
+| 验证项 | 命令 | 结果 |
+| --- | --- | --- |
+| TypeScript 类型检查 | `npx tsc --noEmit` | ✅ Exit 0（修了一次 Button variant 的 'default'→'primary'） |
+| graph-renderer 单测 | `npx vitest run src/__tests__/components/graph-renderer.test.tsx` | ✅ 1/1 |
+| graph-types 单测 | `npx vitest run src/__tests__/lib/graph-types.test.ts` | ⚠️ 22/23（仍是预存在 shortenLabel 失败，与本次无关） |
+
+### 3.3 症状级验证
+
+待用户在浏览器手动验证（与 M2+M6 同样跳过）：
+
+| AC | 浏览器操作 | 期望 |
+| --- | --- | --- |
+| AC-1 三档缩放 | 切到 city：只剩 Package；切到 district：恢复旧两层；切到 building：每个 Package 内部出现 Function/Method | 节点数随档位变化、stat badge "可见节点" 数同步 |
+| 缩放与缩放联动 | 选中某档位后切换 colorMode/?legacy=1 | 形状随调色板变化但 zoomLevel 不重置 |
+| Reset 按钮 | 点 reset | 当前 zoomLevel 重新应用（不是回 district） |
 
 ## 3. 部署步骤（最终上线时）
 

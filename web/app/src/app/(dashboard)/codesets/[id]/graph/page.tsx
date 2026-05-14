@@ -17,6 +17,8 @@ import { useImmersive } from '@/components/layout/immersive-mode'
 import { KGGraphRenderer, useGraphState } from '@/components/kg-graph'
 import type { GraphRendererHandle, LayoutType } from '@/components/kg-graph'
 import { GraphToolbar } from './_components/GraphToolbar'
+import { ZoomLevelSwitcher } from './_components/ZoomLevelSwitcher'
+import { type ZoomLevel, DEFAULT_ZOOM_LEVEL } from './_lib/zoomLevels'
 import { GraphStatsSidebar } from './_components/GraphStatsSidebar'
 import { NodeDetailPanel } from './_components/NodeDetailPanel'
 import { EdgeDetailCard } from './_components/EdgeDetailCard'
@@ -79,6 +81,10 @@ export default function GraphPage() {
     useEffect(() => {
         setColorMode(resolveGraphColorMode())
     }, [])
+
+    // 三档缩放档位（city/district/building）。仅控制画布上 "看到哪些类型节点"，
+    // 与 colorMode 正交（哪种调色板）。组件渲染在头部，用户随时切换。
+    const [zoomLevel, setZoomLevel] = useState<ZoomLevel>(DEFAULT_ZOOM_LEVEL)
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -323,16 +329,16 @@ export default function GraphPage() {
         setGraphReady(true)
     }, [graphData, loadData])
 
-    // Re-show hierarchical when package filter changes
+    // Re-show hierarchical when package filter or zoom level changes
     useEffect(() => {
         if (!graphReady) return
-        showHierarchicalView()
+        showHierarchicalView(zoomLevel)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [gs.packageFilter, graphReady])
+    }, [gs.packageFilter, graphReady, zoomLevel])
 
     // ─── Handlers ───
     const hideNodeDetail = () => { setDetail(null); setEdgeDetail(null); setActiveInsight(null) }
-    const handleReset = () => { hideNodeDetail(); showHierarchicalView() }
+    const handleReset = () => { hideNodeDetail(); showHierarchicalView(zoomLevel) }
     const handleSearch = () => { setSearchResults(searchNodes(searchQuery)) }
     const openInsight = (req: DrilldownRequest) => { setDetail(null); setActiveInsight(req) }
 
@@ -350,6 +356,7 @@ export default function GraphPage() {
                         <p className="text-xs text-muted-foreground">{project?.name || projectId}</p>
                     </div>
                     <div className="flex items-center gap-3">
+                        <ZoomLevelSwitcher value={zoomLevel} onChange={setZoomLevel} disabled={!graphReady} locale={locale} />
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                             <Badge variant="outline">{gs.stats.totalNodes} {t('graph.totalNodes')}</Badge>
                             <Badge variant="outline">{gs.stats.totalEdges} {t('graph.totalEdges')}</Badge>

@@ -42,3 +42,14 @@
 | 24 | `npx vitest run src/__tests__/components/graph-renderer.test.tsx` | Renderer 单测 | ✅ 1/1 |
 | 25 | `git stash && npx vitest ... && git stash pop` | 验证预存在失败与本次改动无关 | ✅ stash 后仍失败，确认无关 |
 | 26 | `npm run lint`（next lint） | 项目 ESLint | ⚠️ 项目未配置 ESLint，暂跳过 |
+
+## M1 三档缩放切片实施命令
+
+| 序号 | 命令/工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| 27 | grep `showHierarchicalView` 调用点 | 找出 useGraphState 与 page.tsx 的耦合 | ✅ 3 处调用 |
+| 28 | head GraphToolbar.tsx | 看 toolbar 的设计风格以保持一致 | ✅ |
+| 29 | `npx tsc --noEmit` (1st) | 类型检查 | ❌ Button variant 'default' 无效 |
+| 30 | 修 ZoomLevelSwitcher.tsx 'default' → 'primary' | 适配项目 Button.variant 枚举 | ✅ |
+| 31 | `npx tsc --noEmit` (2nd) | 类型检查 | ✅ Exit 0 |
+| 32 | `npx vitest run` 单测 | renderer + types | ✅ renderer 1/1；types 22/23（同预存在失败） |

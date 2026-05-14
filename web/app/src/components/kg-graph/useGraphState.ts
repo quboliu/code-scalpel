@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { KGNode, KGEdge, GraphState, GraphStats, OverflowNode } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
 import { createGraphState, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS, MAX_HORIZONTAL } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
+import { type ZoomLevel, DEFAULT_ZOOM_LEVEL, ZOOM_LEVEL_TYPES, ZOOM_LEVEL_LIMITS, isTypeVisibleAt } from '@/app/(dashboard)/codesets/[id]/graph/_lib/zoomLevels'
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -37,8 +38,11 @@ export interface GraphStateActions {
     collapseNode: (nodeId: string) => void
     /** Show a node (make visible + optionally expand) */
     showNode: (nodeId: string, expand?: boolean) => void
-    /** Show hierarchical view (packages → children) */
-    showHierarchicalView: () => void
+    /**
+     * Show hierarchical view (packages → children).
+     * @param level 可选的缩放档位（city/district/building）。缺省 'district'，等同旧行为。
+     */
+    showHierarchicalView: (level?: ZoomLevel) => void
     /** Handle overflow node click (reveal next batch) */
     handleOverflowClick: (overflowNodeId: string) => void
     /** Clear all visible nodes and expanded state */
@@ -281,15 +285,43 @@ export function useGraphState(): GraphStateActions {
         bump()
     }, [expandNode, computeStats, bumpWithHistory])
 
-    const showHierarchicalView = useCallback(() => {
+    const showHierarchicalView = useCallback((level: ZoomLevel = DEFAULT_ZOOM_LEVEL) => {
         const state = stateRef.current
         state.visibleNodes.clear()
         state.expandedNodes.clear()
         state.overflowNodes.clear()
         const sel = packageFilterRef.current
+        const allowedChildTypes = ZOOM_LEVEL_TYPES[level]
+        const cityCap = ZOOM_LEVEL_LIMITS[level]
 
-        // Layer 1: Package nodes
+        // Layer 1: Package nodes（所有档位都需要）
         const packages = state.allNodes.filter(n => n.type === 'Package' && (!sel || n.package === sel || n.label === sel))
+
+        if (level === 'city') {
+            // 城市级：只画 Package + 它们之间的依赖；不展开任何子节点。
+            // 上限按 ZOOM_LEVEL_LIMITS.city；超出走顶层 overflow。
+            const topPackages = pickTopByDegree(packages, cityCap)
+            topPackages.forEach(pkg => state.visibleNodes.add(pkg.id))
+            if (packages.length > cityCap) {
+                const hidden = packages.filter(p => !topPackages.some(tp => tp.id === p.id))
+                state.overflowNodes.set('packages-overflow', {
+                    id: 'packages-overflow', parentId: topPackages[0]?.id || '',
+                    hiddenCount: hidden.length, hiddenNodeIds: hidden.map(n => n.id),
+                })
+            }
+            // Fallback：项目里完全没有 Package 节点（罕见，但发生时退化为 top-degree）
+            if (topPackages.length === 0) {
+                const candidates = sel ? state.allNodes.filter(n => n.package === sel) : state.allNodes
+                pickTopByDegree(candidates, cityCap).forEach(n => state.visibleNodes.add(n.id))
+            }
+            computeStats()
+            bump()
+            return
+        }
+
+        // district / building：Package 顶层 + 按 CONTAINS 展开一层子，子节点类型受 allowedChildTypes 限制。
+        // district 沿用旧 MAX_HORIZONTAL；building 用 ZOOM_LEVEL_LIMITS.building 让用户在每个 Package 看到更多内部节点。
+        const perLayerLimit = level === 'building' ? cityCap : MAX_HORIZONTAL
         const topPackages = pickTopByDegree(packages, MAX_HORIZONTAL)
         topPackages.forEach(pkg => { state.visibleNodes.add(pkg.id); state.expandedNodes.add(pkg.id) })
 
@@ -301,20 +333,19 @@ export function useGraphState(): GraphStateActions {
             })
         }
 
-        // Layer 2: For each package, find direct children via CONTAINS edges
         topPackages.forEach(pkg => {
             const childIds = (state.edgesBySource.get(pkg.id) || [])
                 .filter(e => e.label === 'CONTAINS')
                 .map(e => e.target)
                 .filter(id => {
                     const n = state.nodeMap.get(id)
-                    return n && ['Class', 'Struct', 'Interface', 'File', 'Function'].includes(n.type || '')
+                    return n && isTypeVisibleAt(level, n.type)
                 })
             const childNodes = childIds.map(id => state.nodeMap.get(id)!).filter(Boolean)
-            const topChildren = pickTopByDegree(childNodes, MAX_HORIZONTAL)
+            const topChildren = pickTopByDegree(childNodes, perLayerLimit)
             topChildren.forEach(c => state.visibleNodes.add(c.id))
 
-            if (childNodes.length > MAX_HORIZONTAL) {
+            if (childNodes.length > perLayerLimit) {
                 const overflowId = `${pkg.id}-overflow`
                 const hidden = childNodes.filter(c => !topChildren.some(tc => tc.id === c.id))
                 state.overflowNodes.set(overflowId, {
@@ -324,11 +355,11 @@ export function useGraphState(): GraphStateActions {
             }
         })
 
-        // Fallback: if no packages found, show top nodes by degree
+        // Fallback：项目里没有 Package（罕见），按 type 白名单 + degree 取 top
         if (topPackages.length === 0) {
-            const candidates = sel ? state.allNodes.filter(n => n.package === sel) : state.allNodes
-            const top = pickTopByDegree(candidates, MAX_HORIZONTAL * 3)
-            top.forEach(n => state.visibleNodes.add(n.id))
+            const candidates = (sel ? state.allNodes.filter(n => n.package === sel) : state.allNodes)
+                .filter(n => isTypeVisibleAt(level, n.type))
+            pickTopByDegree(candidates, perLayerLimit * 3).forEach(n => state.visibleNodes.add(n.id))
         }
 
         computeStats()
