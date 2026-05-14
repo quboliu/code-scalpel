@@ -20,7 +20,7 @@ type GraphBookmark struct {
 	ID        uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	UserID    uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_graph_bookmarks_unique;index:idx_graph_bookmarks_user_project,priority:1" json:"user_id"`
 	ProjectID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_graph_bookmarks_unique;index:idx_graph_bookmarks_user_project,priority:2" json:"project_id"`
-	NodeQName string    `gorm:"size:1024;not null;uniqueIndex:idx_graph_bookmarks_unique" json:"node_qname"`
+	NodeQName string    `gorm:"column:node_qname;size:1024;not null;uniqueIndex:idx_graph_bookmarks_unique" json:"node_qname"`
 	Label     string    `gorm:"size:512" json:"label,omitempty"`
 	Tags      string    `gorm:"type:text;default:'[]'" json:"-"`
 	Notes     string    `gorm:"type:text" json:"notes,omitempty"`

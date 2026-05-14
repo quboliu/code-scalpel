@@ -84,3 +84,18 @@
 | 46 | `go build ./...` | 后端编译 | ✅ Exit 0 |
 | 47 | `npx tsc --noEmit` | 前端类型 | ✅ Exit 0 |
 | 48 | `npx vitest run` | 回归 | ✅ 23/24（同预存） |
+
+## 后端镜像部署 + 症状级初验（M4 bookmark fix）
+
+| 序号 | 命令/工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| 49 | `docker build -t code-scalpel-server:latest -f deployments/docker/Dockerfile.server .` (worktree) | 构建含 M4/M7-A 的后端镜像 | ✅ 14s（缓存命中后） |
+| 50 | `docker compose up -d --no-deps --force-recreate server` (main repo) | 用新镜像替换 docker server 容器，不动 postgres/neo4j | ✅ 启动健康 |
+| 51 | `curl POST /graph/bookmarks` | 症状级冒烟 | ❌ ERROR: column "node_qname" does not exist (SQLSTATE 42703) |
+| 52 | 根因：GORM 默认 NamingStrategy 把 `NodeQName` 字段命名为列 `node_q_name`（按驼峰断词）；service WHERE 子句用 `node_qname` 与之不匹配 | — | — |
+| 53 | 修：model 加 `gorm:"column:node_qname"` tag 强制对齐 + DROP 表让 AutoMigrate 重建 | — | — |
+| 54 | `docker exec postgres ... DROP TABLE IF EXISTS graph_bookmarks CASCADE` | 删旧表 | ✅ |
+| 55 | rebuild + recreate server | — | ✅ |
+| 56 | `\d graph_bookmarks` | 验列名 | ✅ `node_qname` 出现，`idx_graph_bookmarks_unique` 在 (user_id, project_id, node_qname) 上 |
+| 57 | `curl POST/GET/DELETE /graph/bookmarks` 走通 | 症状级 | ✅ create 返回 200；list 看到条目；delete 返回 success |
+| 58 | `curl GET /graph/analysis/snapshots/diff?from=fake&to=fake2` | M7-A 路由验证 | ✅ 返回 `{"error":"snapshot not found"}`（404 而非 500，证明路由 + handler 接通） |
