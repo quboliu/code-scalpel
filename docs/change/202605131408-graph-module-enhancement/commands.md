@@ -53,3 +53,13 @@
 | 30 | 修 ZoomLevelSwitcher.tsx 'default' → 'primary' | 适配项目 Button.variant 枚举 | ✅ |
 | 31 | `npx tsc --noEmit` (2nd) | 类型检查 | ✅ Exit 0 |
 | 32 | `npx vitest run` 单测 | renderer + types | ✅ renderer 1/1；types 22/23（同预存在失败） |
+
+## M3 导航规划切片实施命令
+
+| 序号 | 命令/工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| 33 | grep `AnalysisCallPath` 类型 | 找返回结构 | ✅ `{ found, path: AnalysisEntity[], depth }` |
+| 34 | head GraphContextMenu.tsx | 看现有右键菜单结构 | ✅ |
+| 35 | 移除 NavigationPanel 未用 import | 清 useState / ArrowRight | ✅ tsc 通过 |
+| 36 | `npx tsc --noEmit` | 类型检查 M3 | ✅ Exit 0 |
+| 37 | `npx vitest run` 单测 | 回归 | ✅ 23/24（同预存） |

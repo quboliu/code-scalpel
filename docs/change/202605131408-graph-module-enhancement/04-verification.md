@@ -86,6 +86,38 @@
 | 缩放与缩放联动 | 选中某档位后切换 colorMode/?legacy=1 | 形状随调色板变化但 zoomLevel 不重置 |
 | Reset 按钮 | 点 reset | 当前 zoomLevel 重新应用（不是回 district） |
 
+## 4. M3 导航规划切片验证
+
+### 4.1 变更摘要
+
+| 文件 | 变更 |
+| --- | --- |
+| `_components/NavigationPanel.tsx` (新) | 起点 + 终点 slot + 最大跳数 + Find Route + 步骤面板（turn-by-turn）；纯展示组件，所有 state 由 page.tsx 管理 |
+| `_components/GraphContextMenu.tsx` | 新增可选 props `onSetOrigin` / `onSetDestination`；仅 Function/Method 节点显示导航分组；MapPin/Flag 图标 |
+| `page.tsx` | 引入 nav 状态（origin / destination / path / loading / error / maxDepth）+ 5 个 handler（setOrigin/setDest/swap/clear/findRoute）；NavigationPanel 渲染在画布左上；highlightNodes 复用为路径高亮 |
+
+### 4.2 后端
+
+**零新增**——复用 `api.graph.analysis.callPath(projectId, from, to, maxDepth)`（api.ts:1453）；后端 endpoint `/projects/:id/graph/analysis/call-path` 已在 d54c3ac 之前就存在。
+
+### 4.3 代码级验证
+
+| 验证项 | 命令 | 结果 |
+| --- | --- | --- |
+| TypeScript | `npx tsc --noEmit` | ✅ Exit 0 |
+| 单测（renderer） | `npx vitest run src/__tests__/components/graph-renderer.test.tsx` | ✅ 1/1 |
+| 单测（types） | `npx vitest run src/__tests__/lib/graph-types.test.ts` | ⚠️ 22/23（仍是预存 shortenLabel） |
+
+### 4.4 症状级验证（待用户）
+
+| AC | 浏览器操作 | 期望 |
+| --- | --- | --- |
+| AC-3 导航 | 在 Function/Method 节点上右键 → "Set as Origin" → 在另一个节点右键 → "Set as Destination" → 点 Find Route | 2 秒内返回路径或 "Not found"；步骤面板列出 N 站 |
+| 路径高亮 | Find Route 成功后 | 起点和终点节点显示 'selected' 描边色 |
+| Step 跳转 | 点击步骤面板中某一站 | 画布聚焦到该节点 |
+| Swap | 点 ⇅ | origin/dest 交换；结果清空 |
+| 退路 | 关闭面板 → 重新打开 | 状态完全清零 |
+
 ## 3. 部署步骤（最终上线时）
 
 1. 后端：构建 + 部署 Go binary（如本期实施了 M4 / M7-A 的后端改动）。

@@ -1,6 +1,6 @@
 'use client'
 
-import { Expand, Shrink, Crosshair, GitBranch, EyeOff, ArrowUpRight, ArrowDownRight, Zap, Layers, BookOpen, FileEdit } from 'lucide-react'
+import { Expand, Shrink, Crosshair, GitBranch, EyeOff, ArrowUpRight, ArrowDownRight, Zap, Layers, BookOpen, FileEdit, MapPin, Flag } from 'lucide-react'
 import type { KGNode } from '../_lib/types'
 
 export type AnalysisAction =
@@ -24,6 +24,9 @@ type GraphContextMenuProps = {
     onHide: () => void
     onClose: () => void
     onAnalysis?: (action: AnalysisAction) => void
+    /** "导航规划" 入口（M3）；可选，未传则不显示 */
+    onSetOrigin?: (nodeId: string) => void
+    onSetDestination?: (nodeId: string) => void
     locale: string
 }
 
@@ -31,6 +34,7 @@ export function GraphContextMenu({
     x, y, nodeId, node, isExpanded,
     onExpand, onCollapse, onFocus, onViewCFG, onHide, onClose,
     onAnalysis,
+    onSetOrigin, onSetDestination,
     locale,
 }: GraphContextMenuProps) {
     const isFuncOrMethod = node?.type === 'Function' || node?.type === 'Method'
@@ -40,6 +44,8 @@ export function GraphContextMenu({
     const zh = locale === 'zh'
 
     const hasAnalysis = onAnalysis && (isFuncOrMethod || isInterface || isStructOrClass || isField)
+    // 导航：仅 Function/Method 节点是 CALLS 链上的"地点"，其他类型不能用作起点/终点
+    const hasNav = (onSetOrigin || onSetDestination) && isFuncOrMethod
 
     return (
         <div
@@ -152,6 +158,36 @@ export function GraphContextMenu({
                         >
                             <FileEdit className="h-3.5 w-3.5 text-orange-500" />
                             {zh ? '字段读写' : 'Field Access'}
+                        </button>
+                    )}
+                </>
+            )}
+
+            {/* Navigation section（M3 导航规划入口） */}
+            {hasNav && (
+                <>
+                    <div className="my-1 border-t" />
+                    <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                        {zh ? '导航' : 'Navigation'}
+                    </div>
+                    {onSetOrigin && (
+                        <button
+                            type="button"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                            onClick={() => onSetOrigin(nodeId)}
+                        >
+                            <MapPin className="h-3.5 w-3.5 text-emerald-500" />
+                            {zh ? '设为起点' : 'Set as Origin'}
+                        </button>
+                    )}
+                    {onSetDestination && (
+                        <button
+                            type="button"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors"
+                            onClick={() => onSetDestination(nodeId)}
+                        >
+                            <Flag className="h-3.5 w-3.5 text-rose-500" />
+                            {zh ? '设为终点' : 'Set as Destination'}
                         </button>
                     )}
                 </>

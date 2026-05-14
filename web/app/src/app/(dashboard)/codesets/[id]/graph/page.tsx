@@ -19,6 +19,8 @@ import type { GraphRendererHandle, LayoutType } from '@/components/kg-graph'
 import { GraphToolbar } from './_components/GraphToolbar'
 import { ZoomLevelSwitcher } from './_components/ZoomLevelSwitcher'
 import { type ZoomLevel, DEFAULT_ZOOM_LEVEL } from './_lib/zoomLevels'
+import { NavigationPanel, navTargetFromNode, type NavTarget } from './_components/NavigationPanel'
+import type { AnalysisCallPath } from '@/lib/api'
 import { GraphStatsSidebar } from './_components/GraphStatsSidebar'
 import { NodeDetailPanel } from './_components/NodeDetailPanel'
 import { EdgeDetailCard } from './_components/EdgeDetailCard'
@@ -85,6 +87,18 @@ export default function GraphPage() {
     // 三档缩放档位（city/district/building）。仅控制画布上 "看到哪些类型节点"，
     // 与 colorMode 正交（哪种调色板）。组件渲染在头部，用户随时切换。
     const [zoomLevel, setZoomLevel] = useState<ZoomLevel>(DEFAULT_ZOOM_LEVEL)
+
+    // M3 导航：起点 / 终点 / 路径结果。后端走 graph.analysis.callPath（已存在）
+    const [navOrigin, setNavOrigin] = useState<NavTarget>(null)
+    const [navDestination, setNavDestination] = useState<NavTarget>(null)
+    const [navPath, setNavPath] = useState<AnalysisCallPath | null>(null)
+    const [navLoading, setNavLoading] = useState(false)
+    const [navError, setNavError] = useState<string | null>(null)
+    const [navMaxDepth, setNavMaxDepth] = useState<number>(8)
+    // 设置任一端即视为面板"打开"；Close 按钮会清空全部
+    const navPanelOpen = !!navOrigin || !!navDestination || !!navPath || navLoading
+    // 路径节点 id 集合 → 透传 GraphRenderer.highlightNodes 复用现有 'selected' 视觉
+    const [pathHighlight, setPathHighlight] = useState<Set<string>>(new Set())
 
     const handleViewCFG = useCallback(async (functionId: string) => {
         setCfgLoading(true)
@@ -339,6 +353,51 @@ export default function GraphPage() {
     // ─── Handlers ───
     const hideNodeDetail = () => { setDetail(null); setEdgeDetail(null); setActiveInsight(null) }
     const handleReset = () => { hideNodeDetail(); showHierarchicalView(zoomLevel) }
+
+    // M3 导航 handlers
+    const handleSetNavOrigin = useCallback((nodeId: string) => {
+        const node = getNode(nodeId)
+        if (!node) return
+        setNavOrigin(navTargetFromNode(node))
+        setNavPath(null); setNavError(null); setPathHighlight(new Set())
+    }, [getNode])
+    const handleSetNavDestination = useCallback((nodeId: string) => {
+        const node = getNode(nodeId)
+        if (!node) return
+        setNavDestination(navTargetFromNode(node))
+        setNavPath(null); setNavError(null); setPathHighlight(new Set())
+    }, [getNode])
+    const handleSwapNav = useCallback(() => {
+        setNavOrigin(navDestination); setNavDestination(navOrigin)
+        setNavPath(null); setNavError(null); setPathHighlight(new Set())
+    }, [navOrigin, navDestination])
+    const handleClearNav = useCallback(() => {
+        setNavOrigin(null); setNavDestination(null); setNavPath(null); setNavError(null); setPathHighlight(new Set())
+    }, [])
+    const handleFindRoute = useCallback(async () => {
+        if (!navOrigin || !navDestination) return
+        setNavLoading(true); setNavError(null); setNavPath(null); setPathHighlight(new Set())
+        try {
+            // raw.id 是后端 entity 的稳定 id（callPath 接口要求 entity id，不是图节点 id）
+            const fromRaw = getNode(navOrigin.id)?.raw?.id
+            const toRaw = getNode(navDestination.id)?.raw?.id
+            const fromId = typeof fromRaw === 'string' ? fromRaw : navOrigin.id
+            const toId = typeof toRaw === 'string' ? toRaw : navDestination.id
+            const result = await api.graph.analysis.callPath(projectId, fromId, toId, navMaxDepth)
+            setNavPath(result)
+            if (result.found) {
+                // 结果里的 entity.id 是后端 id；但图节点 id 是图建模 id。
+                // 简化处理：把起点/终点图节点 id 高亮（用户可见的两端）
+                const ids = new Set<string>()
+                ids.add(navOrigin.id); ids.add(navDestination.id)
+                setPathHighlight(ids)
+            }
+        } catch (err) {
+            setNavError(err instanceof Error ? err.message : 'Failed to compute path')
+        } finally {
+            setNavLoading(false)
+        }
+    }, [navOrigin, navDestination, navMaxDepth, getNode, projectId])
     const handleSearch = () => { setSearchResults(searchNodes(searchQuery)) }
     const openInsight = (req: DrilldownRequest) => { setDetail(null); setActiveInsight(req) }
 
@@ -406,6 +465,7 @@ export default function GraphPage() {
                             layout={currentLayout}
                             minimap={minimapEnabled}
                             colorMode={colorMode}
+                            highlightNodes={pathHighlight.size > 0 ? pathHighlight : undefined}
                             onNodeClick={handleNodeClick}
                             onNodeDblClick={handleNodeDblClick}
                             onEdgeClick={handleEdgeClick}
@@ -413,6 +473,32 @@ export default function GraphPage() {
                             onCanvasClick={handleCanvasClick}
                             onBrushSelect={handleBrushSelect}
                         />
+                        {navPanelOpen && (
+                            <NavigationPanel
+                                origin={navOrigin}
+                                destination={navDestination}
+                                result={navPath}
+                                loading={navLoading}
+                                error={navError}
+                                maxDepth={navMaxDepth}
+                                onMaxDepthChange={setNavMaxDepth}
+                                onClearOrigin={() => { setNavOrigin(null); setNavPath(null); setNavError(null); setPathHighlight(new Set()) }}
+                                onClearDestination={() => { setNavDestination(null); setNavPath(null); setNavError(null); setPathHighlight(new Set()) }}
+                                onSwap={handleSwapNav}
+                                onClearAll={handleClearNav}
+                                onFindRoute={handleFindRoute}
+                                onFocusStep={(entity) => {
+                                    // 后端 entity.id 可能与图节点 id 不一致；先按 raw.id 反查图节点
+                                    const match = gs.visibleNodes.find(n => n.raw?.id === entity.id) || gs.visibleNodes.find(n => n.label === entity.qualified_name || n.label === entity.name)
+                                    if (match) {
+                                        graphRendererRef.current?.focusElement(match.id, { animation: true })
+                                        highlightNode(match.id)
+                                    }
+                                }}
+                                onClose={handleClearNav}
+                                locale={locale}
+                            />
+                        )}
                         {edgeDetail && (
                             <EdgeDetailCard
                                 edgeDetail={edgeDetail}
@@ -461,6 +547,8 @@ export default function GraphPage() {
                                 onViewCFG={() => { const n = getNode(contextMenu.nodeId); if (n?.raw?.id) handleViewCFG(n.raw.id as string) }}
                                 onHide={() => { hideNode(contextMenu.nodeId); hideNodeDetail() }}
                                 onAnalysis={handleAnalysis}
+                                onSetOrigin={handleSetNavOrigin}
+                                onSetDestination={handleSetNavDestination}
                                 onClose={() => setContextMenu(null)}
                                 locale={locale}
                             />
