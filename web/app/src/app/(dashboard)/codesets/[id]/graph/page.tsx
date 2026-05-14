@@ -592,6 +592,7 @@ export default function GraphPage() {
                             layout={currentLayout}
                             minimap={minimapEnabled}
                             colorMode={colorMode}
+                            fixedPositions={colorMode === 'city' ? gs.worldLayout?.nodeWorld : undefined}
                             highlightNodes={pathHighlight.size > 0 ? pathHighlight : undefined}
                             onNodeClick={handleNodeClick}
                             onNodeDblClick={handleNodeDblClick}

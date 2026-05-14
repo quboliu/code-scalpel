@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { KGNode, KGEdge, GraphState, GraphStats, OverflowNode } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
 import { createGraphState, getNodeTypeStyle, getEdgeTypeStyle, EMPTY_STATS, MAX_HORIZONTAL } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
 import { type ZoomLevel, DEFAULT_ZOOM_LEVEL, ZOOM_LEVEL_TYPES, ZOOM_LEVEL_LIMITS, isTypeVisibleAt } from '@/app/(dashboard)/codesets/[id]/graph/_lib/zoomLevels'
+import { computeWorldLayout, type WorldLayout } from '@/app/(dashboard)/codesets/[id]/graph/_lib/worldLayout'
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -75,6 +76,12 @@ export interface GraphStateActions {
     canUndo: boolean
     /** Whether redo is available */
     canRedo: boolean
+    /**
+     * 固定世界坐标布局（空间恒常性）。loadData 时对全量图算一次，之后永不重算。
+     * city-map 模式下 GraphRenderer 用它做"禁用 G6 layout + 节点读固定 x/y"。
+     * 数据未加载时为 null。
+     */
+    worldLayout: WorldLayout | null
 }
 
 /* ------------------------------------------------------------------ */
@@ -103,6 +110,8 @@ export function useGraphState(): GraphStateActions {
     const [canUndo, setCanUndo] = useState(false)
     const [canRedo, setCanRedo] = useState(false)
     const [hasData, setHasData] = useState(false)
+    // 固定世界坐标：loadData 时算一次，存 ref；version bump 后随 return 对象透出
+    const worldLayoutRef = useRef<WorldLayout | null>(null)
 
     const bump = useCallback(() => setVersion(v => v + 1), [])
 
@@ -406,6 +415,9 @@ export function useGraphState(): GraphStateActions {
             state.edgesByTarget.get(e.target)?.push(e)
         })
 
+        // 空间恒常性：对全量图算一次固定世界坐标，之后任何操作都不重算。
+        worldLayoutRef.current = computeWorldLayout(nodes, edges)
+
         setPackageOptions(Array.from(state.packages).sort())
         setHasData(true)
         showHierarchicalView()
@@ -525,5 +537,6 @@ export function useGraphState(): GraphStateActions {
         redo,
         canUndo,
         canRedo,
+        worldLayout: worldLayoutRef.current,
     }
 }

@@ -43,6 +43,13 @@ export interface GraphRendererProps {
      * - 'city': "代码城市地图" 模式，9 种形状 + 原型调色板，色盲友好
      */
     colorMode?: NodeColorMode
+    /**
+     * 固定世界坐标（空间恒常性）。一旦提供：
+     * - G6 内置 layout 被**彻底禁用**，节点直接渲染在 fixedPositions 给的 x/y
+     * - 缩放/平移/展开/折叠都不再重排，节点位置恒定
+     * 不提供时走旧的 "每次跑 layout" 路径。
+     */
+    fixedPositions?: Map<string, { x: number; y: number }>
 }
 
 export interface GraphRendererHandle {
@@ -100,10 +107,16 @@ function defaultSizeForShape(shape: string): number | [number, number] {
     }
 }
 
-function toG6Nodes(nodes: KGNode[], mode: NodeColorMode = 'legacy'): any[] {
+function toG6Nodes(
+    nodes: KGNode[],
+    mode: NodeColorMode = 'legacy',
+    fixedPositions?: Map<string, { x: number; y: number }>,
+): any[] {
     return nodes.map(node => {
         const ts = getNodeTypeStyle(node.type, mode)
         const size = defaultSizeForShape(ts.shape)
+        // 空间恒常性：有固定坐标就喂给 G6 的 style.x/y，G6 不跑 layout 直接渲染在此处
+        const fixed = fixedPositions?.get(node.id)
         return {
             id: node.id,
             type: ts.shape,
@@ -114,6 +127,7 @@ function toG6Nodes(nodes: KGNode[], mode: NodeColorMode = 'legacy'): any[] {
                 radius: ts.radius ?? (ts.shape === 'rect' ? 6 : undefined),
                 lineWidth: ts.lineWidth,
                 labelText: shortenLabel(node.displayLabel),
+                ...(fixed ? { x: fixed.x, y: fixed.y } : {}),
             },
         }
     })
@@ -143,8 +157,11 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         nodes, edges, extraG6Nodes, extraG6Edges,
         layout, highlightNodes, minimap = false,
         onNodeClick, onNodeDblClick, onEdgeClick, onNodeContextMenu, onCanvasClick, onBrushSelect,
-        className = '', autoFit = true, colorMode = 'legacy',
+        className = '', autoFit = true, colorMode = 'legacy', fixedPositions,
     } = props
+
+    // 是否启用"固定坐标空间"渲染：有 fixedPositions 即启用，G6 layout 被禁用。
+    const useFixedLayout = !!fixedPositions
 
     const containerRef = useRef<HTMLDivElement>(null)
     const graphRef = useRef<any>(null)
@@ -153,10 +170,12 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
 
     // 始终持有"最新一帧"的渲染输入。renderData 的串行 drain 循环只读这个 ref，
     // 避免闭包捕获过期的 nodes/edges。
-    const latestDataRef = useRef({ nodes, edges, extraG6Nodes, extraG6Edges, colorMode })
+    const latestDataRef = useRef({ nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions })
     useEffect(() => {
-        latestDataRef.current = { nodes, edges, extraG6Nodes, extraG6Edges, colorMode }
-    }, [nodes, edges, extraG6Nodes, extraG6Edges, colorMode])
+        latestDataRef.current = { nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions }
+    }, [nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions])
+    // 固定坐标模式：首屏 fitView 一次后就不再自动 fit，保证视口恒常（用户平移/缩放后视口不被夺走）
+    const hasFittedRef = useRef(false)
     // 渲染串行化：generation 计数 + in-flight 标志，防止 G6 异步 layout 与
     // 下一次 setData 竞态（症状：Node not found for id ... LayoutController.updateElementPosition）。
     const renderGenRef = useRef(0)
@@ -193,6 +212,8 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         },
         setLayout(newLayout: LayoutType) {
             if (!graphRef.current) return
+            // 固定坐标模式下 layout 被禁用，切换布局是无意义的（会破坏空间恒常性）—— 直接忽略。
+            if (useFixedLayout) return
             const cfg = resolveLayout(newLayout)
             try {
                 graphRef.current.setLayout(cfg)
@@ -219,10 +240,15 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 const d = latestDataRef.current
                 if (d.nodes.length === 0) break
                 const visibleIds = new Set(d.nodes.map(n => n.id))
-                const g6Nodes = [...toG6Nodes(d.nodes, d.colorMode), ...(d.extraG6Nodes || [])]
+                const g6Nodes = [...toG6Nodes(d.nodes, d.colorMode, d.fixedPositions), ...(d.extraG6Nodes || [])]
                 const g6Edges = [...toG6Edges(d.edges, visibleIds), ...(d.extraG6Edges || [])]
                 graphRef.current.setData({ nodes: g6Nodes, edges: g6Edges })
                 await graphRef.current.render()
+                // 固定坐标模式：仅首屏 fitView 一次，之后视口交给用户（视口恒常）。
+                if (d.fixedPositions && !hasFittedRef.current) {
+                    try { graphRef.current.fitView() } catch (_) {}
+                    hasFittedRef.current = true
+                }
             }
         } catch (err) {
             // 极端情况下 G6 内部仍可能抛 stale-layout 错误；吞掉避免红屏 overlay，
@@ -261,13 +287,15 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 container: containerRef.current,
                 width: w,
                 height: h,
-                autoFit: autoFit ? 'view' : undefined,
+                // 固定坐标模式：不让 G6 自动 fit（renderData 里只首屏 fit 一次），保证视口恒常
+                autoFit: useFixedLayout ? undefined : (autoFit ? 'view' : undefined),
                 autoResize: false,
                 behaviors: [
                     'drag-canvas', 'zoom-canvas', 'drag-element',
                     { type: 'brush-select', key: 'brush-select', trigger: ['shift'] },
                 ],
-                layout: layoutCfg,
+                // 固定坐标模式：彻底禁用 G6 内置 layout —— 节点直接渲染在 style.x/y（空间恒常性的核心）
+                layout: useFixedLayout ? undefined : layoutCfg,
                 plugins: plugins.length > 0 ? plugins : undefined,
                 node: {
                     style: {
@@ -361,15 +389,24 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
             }
             resizeHandlerRef.current = handleResize
             window.addEventListener('resize', handleResize)
+
+            // 初始化完成后，若已有数据立即渲染一次。
+            // 关键：useFixedLayout 翻转触发重新 init 时，data effect 可能在 initGraph 的
+            // async import 完成前就跑过了（那时 graphRef 还是 null，renderData 直接 return），
+            // 所以必须在这里补一次 render，否则重新 init 后是空图。
+            if (latestDataRef.current.nodes.length > 0) renderData()
         }
         initGraph()
         return () => {
             mounted = false
             if (resizeHandlerRef.current) window.removeEventListener('resize', resizeHandlerRef.current)
             if (graphRef.current) { graphRef.current.destroy(); graphRef.current = null }
+            hasFittedRef.current = false
         }
+    // useFixedLayout 纳入依赖：colorMode 在挂载后从 legacy 翻到 city 时，
+    // 需要销毁并以"禁用 layout"重新初始化 G6（layout 是 init-time 选项，无法热切换）。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, [useFixedLayout])
 
     // ─── Re-render when data changes ───
     // colorMode 也纳入依赖：切换地图/旧色板时节点 type/fill 变化需重渲染。
