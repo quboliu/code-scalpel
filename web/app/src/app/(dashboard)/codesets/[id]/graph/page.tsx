@@ -764,6 +764,7 @@ export default function GraphPage() {
                             fixedPositions={colorMode === 'city' ? gs.worldLayout?.nodeWorld : undefined}
                             onViewportChange={handleViewportChange}
                             highlightNodes={pathHighlight.size > 0 ? pathHighlight : undefined}
+                            theme={theme}
                             onNodeClick={handleNodeClick}
                             onNodeDblClick={handleNodeDblClick}
                             onEdgeClick={handleEdgeClick}

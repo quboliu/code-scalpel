@@ -5,6 +5,28 @@ import type { KGNode, KGEdge, NodeColorMode } from '@/app/(dashboard)/codesets/[
 import { getNodeTypeStyle, getEdgeTypeStyle, shortenLabel } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
 import type { WorldRect } from '@/app/(dashboard)/codesets/[id]/graph/_lib/worldLayout'
 
+/** 视觉主题。canvas 内部无法响应 CSS var，所以由父组件显式注入。
+ *  与 ThemePicker 的 GraphTheme 一致；本类型在 GraphRenderer 内独立维护，避免循环依赖。 */
+export type GraphRendererTheme = 'light' | 'dark-luxury'
+
+/** dark-luxury 主题下 G6 canvas 节点的默认配色（与 globals.css 的 --color-node-* token 同源）。
+ *  覆盖 NodeTypeStyle.color。形状不变；颜色更柔和、与黑底协调。*/
+const LUXURY_NODE_FILL: Record<string, string> = {
+    File: '#4a7c9b', Function: '#5a9e6f', Method: '#5a9e6f',
+    Class: '#8b6fb0', Struct: '#8b6fb0', Interface: '#a78bfa',
+    Package: '#c9a06c', Module: '#c9a06c',
+    Variable: '#fdba74', Constant: '#fdba74', Field: '#fcd34d',
+    Enum: '#fda4af', TypeAlias: '#5eead4', Parameter: '#a39787',
+    BasicBlock: '#fda4af',
+}
+
+const LUXURY_ACCENT = '#d4a574'
+const LUXURY_ACCENT_DIM = 'rgba(212, 165, 116, 0.30)'
+const LUXURY_ACCENT_GLOW = 'rgba(212, 165, 116, 0.40)'
+const LUXURY_EDGE_DEFAULT = 'rgba(212, 165, 116, 0.30)'
+const LUXURY_DIFF_CHANGED = '#e05252'
+const LUXURY_DIFF_AFFECTED = '#d4a030'
+
 /** 视口变化回调载荷：当前 zoom + 视口对应的世界矩形 */
 export type ViewportInfo = { zoom: number; viewport: WorldRect }
 
@@ -59,6 +81,13 @@ export interface GraphRendererProps {
      * rAF 节流后给出当前 zoom + 视口世界矩形，调用方据此做 LOD + viewport culling。
      */
     onViewportChange?: (info: ViewportInfo) => void
+    /**
+     * 视觉主题：light（默认）/ dark-luxury。
+     * 进入 dark-luxury 时：节点 fill 走 13 种语义色 token，stroke 走金棕半透明，
+     * 选中态走金棕强光晕，边走半透明金棕。
+     * theme 是 init-time 选项；切换主题需要重新 mount KGGraphRenderer。
+     */
+    theme?: GraphRendererTheme
 }
 
 export interface GraphRendererHandle {
@@ -122,29 +151,37 @@ function toG6Nodes(
     nodes: KGNode[],
     mode: NodeColorMode = 'legacy',
     fixedPositions?: Map<string, { x: number; y: number }>,
+    theme: GraphRendererTheme = 'light',
 ): any[] {
     return nodes.map(node => {
         const ts = getNodeTypeStyle(node.type, mode)
         const size = defaultSizeForShape(ts.shape)
         // 空间恒常性：有固定坐标就喂给 G6 的 style.x/y，G6 不跑 layout 直接渲染在此处
         const fixed = fixedPositions?.get(node.id)
+        // dark-luxury 下覆盖 fill 为节点语义色 token；保留 city-map 已设的 fill（视觉冲突时优先 city）
+        const fill = theme === 'dark-luxury' && mode !== 'city'
+            ? (LUXURY_NODE_FILL[node.type || ''] || ts.color)
+            : ts.color
         return {
             id: node.id,
             type: ts.shape,
             data: { label: node.displayLabel, package: node.package, type: node.type },
             style: {
-                fill: ts.color,
+                fill,
                 size,
                 radius: ts.radius ?? (ts.shape === 'rect' ? 6 : undefined),
                 lineWidth: ts.lineWidth,
+                // dark-luxury 下加一道微弱的金棕外描边，让节点在深底上更突出
+                ...(theme === 'dark-luxury' ? { stroke: LUXURY_ACCENT_DIM, lineWidth: ts.lineWidth ?? 1.5 } : {}),
                 labelText: shortenLabel(node.displayLabel),
+                ...(theme === 'dark-luxury' ? { labelFill: '#f5f0eb' } : {}),
                 ...(fixed ? { x: fixed.x, y: fixed.y } : {}),
             },
         }
     })
 }
 
-function toG6Edges(edges: KGEdge[], visibleNodeIds: Set<string>): any[] {
+function toG6Edges(edges: KGEdge[], visibleNodeIds: Set<string>, theme: GraphRendererTheme = 'light'): any[] {
     return edges
         .filter(e => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target))
         .map(e => {
@@ -154,7 +191,10 @@ function toG6Edges(edges: KGEdge[], visibleNodeIds: Set<string>): any[] {
                 source: e.source,
                 target: e.target,
                 data: { label: e.label },
-                style: { stroke: es.color, lineDash: es.dash },
+                // dark-luxury 下边走半透明金棕，统一基调；保留 lineDash（区分边类型仍有效）
+                style: theme === 'dark-luxury'
+                    ? { stroke: LUXURY_EDGE_DEFAULT, lineDash: es.dash }
+                    : { stroke: es.color, lineDash: es.dash },
             }
         })
 }
@@ -169,6 +209,7 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
         layout, highlightNodes, minimap = false,
         onNodeClick, onNodeDblClick, onEdgeClick, onNodeContextMenu, onCanvasClick, onBrushSelect,
         className = '', autoFit = true, colorMode = 'legacy', fixedPositions, onViewportChange,
+        theme = 'light',
     } = props
 
     // 是否启用"固定坐标空间"渲染：有 fixedPositions 即启用，G6 layout 被禁用。
@@ -184,10 +225,10 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
 
     // 始终持有"最新一帧"的渲染输入。renderData 的串行 drain 循环只读这个 ref，
     // 避免闭包捕获过期的 nodes/edges。
-    const latestDataRef = useRef({ nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions })
+    const latestDataRef = useRef({ nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions, theme })
     useEffect(() => {
-        latestDataRef.current = { nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions }
-    }, [nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions])
+        latestDataRef.current = { nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions, theme }
+    }, [nodes, edges, extraG6Nodes, extraG6Edges, colorMode, fixedPositions, theme])
     // 固定坐标模式：首屏 fitView 一次后就不再自动 fit，保证视口恒常（用户平移/缩放后视口不被夺走）
     const hasFittedRef = useRef(false)
     // 渲染串行化：generation 计数 + in-flight 标志，防止 G6 异步 layout 与
@@ -288,8 +329,8 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 const d = latestDataRef.current
                 if (d.nodes.length === 0) break
                 const visibleIds = new Set(d.nodes.map(n => n.id))
-                const g6Nodes = [...toG6Nodes(d.nodes, d.colorMode, d.fixedPositions), ...(d.extraG6Nodes || [])]
-                const g6Edges = [...toG6Edges(d.edges, visibleIds), ...(d.extraG6Edges || [])]
+                const g6Nodes = [...toG6Nodes(d.nodes, d.colorMode, d.fixedPositions, d.theme), ...(d.extraG6Nodes || [])]
+                const g6Edges = [...toG6Edges(d.edges, visibleIds, d.theme), ...(d.extraG6Edges || [])]
                 graphRef.current.setData({ nodes: g6Nodes, edges: g6Edges })
                 await graphRef.current.render()
                 // 固定坐标模式：仅首屏 fitView 一次，之后视口交给用户（视口恒常）。
@@ -355,33 +396,47 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
                 node: {
                     style: {
                         size: (d: any) => d.style?.size || 48,
-                        fill: (d: any) => d.style?.fill || '#94a3b8',
-                        stroke: (d: any) => d.style?.stroke || '#fff',
-                        lineWidth: (d: any) => d.style?.lineWidth ?? 2,
+                        fill: (d: any) => d.style?.fill || (theme === 'dark-luxury' ? '#1a1a1a' : '#94a3b8'),
+                        stroke: (d: any) => d.style?.stroke || (theme === 'dark-luxury' ? LUXURY_ACCENT_DIM : '#fff'),
+                        lineWidth: (d: any) => d.style?.lineWidth ?? (theme === 'dark-luxury' ? 1.5 : 2),
                         radius: (d: any) => d.style?.radius,
                         labelText: (d: any) => d.style?.labelText || shortenLabel(d.data?.label || d.id),
                         labelPlacement: 'bottom',
                         labelFontSize: 13,
-                        labelFill: '#374151',
+                        labelFill: theme === 'dark-luxury' ? '#f5f0eb' : '#374151',
                         cursor: (d: any) => d.data?.type === '_overflow' ? 'pointer' : 'default',
                     },
-                    state: {
-                        hover: { fill: '#6366f1', shadowColor: '#4f46e5', shadowBlur: 10 },
-                        selected: { stroke: '#f59e0b', lineWidth: 4, shadowColor: '#f59e0b', shadowBlur: 16 },
-                        expanded: { stroke: '#10b981', lineWidth: 3 },
-                    },
+                    state: theme === 'dark-luxury'
+                        ? {
+                            hover: { stroke: LUXURY_ACCENT, lineWidth: 2, shadowColor: LUXURY_ACCENT, shadowBlur: 12 },
+                            selected: { stroke: LUXURY_ACCENT, lineWidth: 2.5, shadowColor: LUXURY_ACCENT, shadowBlur: 24 },
+                            expanded: { stroke: '#5a9e6f', lineWidth: 2 },
+                            'diff-changed': { stroke: LUXURY_DIFF_CHANGED, shadowColor: LUXURY_DIFF_CHANGED, shadowBlur: 18 },
+                            'diff-affected': { stroke: LUXURY_DIFF_AFFECTED, shadowColor: LUXURY_DIFF_AFFECTED, shadowBlur: 14 },
+                            dimmed: { opacity: 0.25 },
+                        }
+                        : {
+                            hover: { fill: '#6366f1', shadowColor: '#4f46e5', shadowBlur: 10 },
+                            selected: { stroke: '#f59e0b', lineWidth: 4, shadowColor: '#f59e0b', shadowBlur: 16 },
+                            expanded: { stroke: '#10b981', lineWidth: 3 },
+                        },
                 },
                 edge: {
                     style: {
-                        stroke: (d: any) => d.style?.stroke || '#d1d5db',
+                        stroke: (d: any) => d.style?.stroke || (theme === 'dark-luxury' ? LUXURY_EDGE_DEFAULT : '#d1d5db'),
                         lineWidth: 1,
                         lineDash: (d: any) => d.style?.lineDash,
                         endArrow: true,
                     },
-                    state: {
-                        highlight: { stroke: '#4f46e5', lineWidth: 2 },
-                        selected: { stroke: '#f59e0b', lineWidth: 3 },
-                    },
+                    state: theme === 'dark-luxury'
+                        ? {
+                            highlight: { stroke: LUXURY_ACCENT, lineWidth: 2 },
+                            selected: { stroke: LUXURY_ACCENT, lineWidth: 2.5, shadowColor: LUXURY_ACCENT, shadowBlur: 12 },
+                        }
+                        : {
+                            highlight: { stroke: '#4f46e5', lineWidth: 2 },
+                            selected: { stroke: '#f59e0b', lineWidth: 3 },
+                        },
                 },
             })
 
@@ -464,17 +519,17 @@ export const KGGraphRenderer = forwardRef<GraphRendererHandle, GraphRendererProp
             if (graphRef.current) { graphRef.current.destroy(); graphRef.current = null }
             hasFittedRef.current = false
         }
-    // useFixedLayout 纳入依赖：colorMode 在挂载后从 legacy 翻到 city 时，
-    // 需要销毁并以"禁用 layout"重新初始化 G6（layout 是 init-time 选项，无法热切换）。
+    // useFixedLayout 与 theme 纳入依赖：layout 是 init-time 选项，theme 影响 init-time 的 node.state
+    // 配色（dark-luxury 走金棕；light 走旧调），所以也需要重建 G6 instance。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [useFixedLayout])
+    }, [useFixedLayout, theme])
 
     // ─── Re-render when data changes ───
-    // colorMode 也纳入依赖：切换地图/旧色板时节点 type/fill 变化需重渲染。
-    // renderData 现在是稳定引用（useCallback []），靠 latestDataRef 读最新数据。
+    // colorMode / theme 都纳入依赖：切换地图模式或主题时节点 fill / stroke / labelFill 变化，需重渲染。
+    // renderData 是稳定引用（useCallback []），靠 latestDataRef 读最新数据。
     useEffect(() => {
         if (graphRef.current && nodes.length > 0) renderData()
-    }, [renderData, nodes, edges, extraG6Nodes, extraG6Edges, colorMode])
+    }, [renderData, nodes, edges, extraG6Nodes, extraG6Edges, colorMode, theme])
 
     // ─── Apply highlight states ───
     useEffect(() => {
