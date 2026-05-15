@@ -40,6 +40,7 @@ import {
 } from './_lib/analysisToGraph'
 import { GraphExplainPanel } from './_components/GraphExplainPanel'
 import { InlineCatalogPanel } from './_components/InlineCatalogPanel'
+import { ThemePicker, useGraphTheme } from './_components/ThemePicker'
 
 export default function GraphPage() {
     const { t, locale } = useI18n()
@@ -50,6 +51,10 @@ export default function GraphPage() {
     const graphRendererRef = useRef<GraphRendererHandle>(null)
     const lastFocusedNodeRef = useRef<string | null>(null)
     const lastFocusedEdgeRef = useRef<string | null>(null)
+
+    // 图谱主题（dark-luxury / light），仅作用于本路由。
+    // 首次挂载后由 useGraphTheme 从 URL ?legacy=1 / localStorage 解析。
+    const { theme, setTheme } = useGraphTheme()
 
     const gs = useGraphState()
     // Destructure stable function refs from gs to avoid dependency on the gs object itself.
@@ -562,7 +567,7 @@ export default function GraphPage() {
     const emptyHint = isLoading ? t('graph.empty.loadingHint') : error ? t('graph.empty.errorHint') : graphData?.nodes.length === 0 ? t('graph.empty.noDataHint') : t('graph.empty.preparingHint')
 
     return (
-        <div className="flex flex-1 flex-col">
+        <div className="flex flex-1 flex-col" data-theme={theme}>
             <GraphModuleNav codesetId={projectId} />
 
             <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card">
@@ -600,6 +605,7 @@ export default function GraphPage() {
                         >
                             <Clock className="h-3.5 w-3.5" />
                         </button>
+                        <ThemePicker theme={theme} onThemeChange={setTheme} locale={locale} />
                         <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
                             className="inline-flex items-center rounded border p-1.5 text-muted-foreground hover:text-foreground transition-colors">
                             {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}

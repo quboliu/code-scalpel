@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* DM Serif Display — 仅图谱模块 (data-theme="dark-luxury") 使用衬线大字标题，全站其他位置不参与。 */
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&display=swap');
+
 @layer base {
   :root {
     /* ── HuggingFace-inspired palette ── */
@@ -36,6 +39,98 @@
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 11%;
+  }
+
+  /* ── Dark Luxury 主题：仅在 [data-theme="dark-luxury"] 子树下生效 ──
+     灵感来自 Understand-Anything 原型；图谱模块默认主题。
+     主品调：深黑 #0a0a0a + 金棕 #d4a574 + 暖白 #f5f0eb */
+  [data-theme="dark-luxury"] {
+    color-scheme: dark;
+
+    /* 基础（HSL）*/
+    --background: 0 0% 4%;                /* #0a0a0a */
+    --foreground: 36 36% 94%;             /* #f5f0eb */
+    --card: 0 0% 8%;                      /* #141414 */
+    --card-foreground: 36 36% 94%;
+    --primary: 32 50% 64%;                /* #d4a574 金棕 */
+    --primary-foreground: 0 0% 4%;
+    --secondary: 0 0% 10%;                /* #1a1a1a */
+    --secondary-foreground: 36 36% 94%;
+    --muted: 0 0% 10%;
+    --muted-foreground: 30 14% 59%;       /* #a39787 */
+    --accent: 32 50% 64%;
+    --accent-foreground: 0 0% 4%;
+    --destructive: 0 70% 60%;             /* 红色保留 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 32 50% 64%;                 /* hsl(...) 在 hsl(var(--border) / .12) 形式下用 */
+    --input: 0 0% 12%;
+    --ring: 32 50% 64%;
+    --success: 160 60% 50%;
+    --success-foreground: 0 0% 4%;
+    --warning: 38 80% 60%;
+    --warning-foreground: 0 0% 4%;
+
+    /* Direct hex tokens 给 G6 canvas / graph utilities 用 */
+    --color-root: #0a0a0a;
+    --color-surface: #111111;
+    --color-elevated: #1a1a1a;
+    --color-panel: #141414;
+    --color-accent: #d4a574;
+    --color-accent-dim: #c9a96e;
+    --color-accent-bright: #e8c49a;
+    --color-text-primary: #f5f0eb;
+    --color-text-secondary: #a39787;
+    --color-text-muted: #6b5f53;
+    --color-border-subtle: rgba(212, 165, 116, 0.12);
+    --color-border-medium: rgba(212, 165, 116, 0.25);
+
+    /* 节点（结构图，13 种）*/
+    --color-node-file: #4a7c9b;
+    --color-node-function: #5a9e6f;
+    --color-node-class: #8b6fb0;
+    --color-node-module: #c9a06c;
+    --color-node-concept: #b07a8a;
+    --color-node-config: #5eead4;
+    --color-node-document: #7dd3fc;
+    --color-node-service: #a78bfa;
+    --color-node-table: #6ee7b7;
+    --color-node-endpoint: #fdba74;
+    --color-node-pipeline: #fda4af;
+    --color-node-schema: #fcd34d;
+    --color-node-resource: #a5b4fc;
+
+    /* 节点（知识图，5 种）*/
+    --color-node-article: #d4a574;
+    --color-node-entity: #7ba4c9;
+    --color-node-topic: #c9b06c;
+    --color-node-claim: #6fb07a;
+    --color-node-source: #8a8a8a;
+
+    /* Diff */
+    --color-diff-changed: #e05252;
+    --color-diff-affected: #d4a030;
+    --color-diff-changed-dim: rgba(224, 82, 82, 0.25);
+    --color-diff-affected-dim: rgba(212, 160, 48, 0.25);
+
+    /* 玻璃 / 光晕 / Kbd / 滚动条 */
+    --glass-bg: rgba(20, 20, 20, 0.8);
+    --glass-bg-heavy: rgba(20, 20, 20, 0.95);
+    --glass-border: rgba(212, 165, 116, 0.1);
+    --glass-border-heavy: rgba(212, 165, 116, 0.15);
+    --glow-accent: rgba(212, 165, 116, 0.15);
+    --glow-accent-strong: rgba(212, 165, 116, 0.4);
+    --glow-accent-pulse: rgba(212, 165, 116, 0.6);
+    --kbd-bg: rgba(212, 165, 116, 0.1);
+    --scrollbar-thumb: rgba(212, 165, 116, 0.2);
+    --scrollbar-thumb-hover: rgba(212, 165, 116, 0.35);
+
+    /* 边 */
+    --color-edge: rgba(212, 165, 116, 0.3);
+    --color-edge-dim: rgba(212, 165, 116, 0.08);
+    --color-edge-dot: rgba(212, 165, 116, 0.15);
+
+    /* 字体（覆盖默认 font-sans 不变，但提供 serif 标题字） */
+    --font-serif: 'DM Serif Display', Georgia, 'Times New Roman', serif;
   }
 
   * {
@@ -89,6 +184,14 @@
   background: hsl(220 9% 46% / 0.35);
 }
 
+/* dark-luxury 主题下的滚动条 */
+[data-theme="dark-luxury"] ::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+}
+[data-theme="dark-luxury"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
 /* ── Graph container ── */
 .graph-container {
   width: 100%;
@@ -96,6 +199,103 @@
   min-height: 500px;
   border-radius: 0.75rem;
   overflow: hidden;
+}
+
+[data-theme="dark-luxury"] .graph-container {
+  background: var(--color-root);
+}
+
+/* ── Dark Luxury 通用 utility ── */
+[data-theme="dark-luxury"] .font-heading,
+[data-theme="dark-luxury"] .font-serif {
+  font-family: var(--font-serif);
+}
+
+[data-theme="dark-luxury"] .glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+[data-theme="dark-luxury"] .glass-heavy {
+  background: var(--glass-bg-heavy);
+  border: 1px solid var(--glass-border-heavy);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+[data-theme="dark-luxury"] .node-glow {
+  box-shadow: 0 0 20px var(--glow-accent);
+}
+
+[data-theme="dark-luxury"] .diff-changed-glow {
+  box-shadow: 0 0 16px rgba(224, 82, 82, 0.25);
+}
+
+[data-theme="dark-luxury"] .diff-affected-glow {
+  box-shadow: 0 0 12px rgba(212, 160, 48, 0.2);
+}
+
+[data-theme="dark-luxury"] .diff-faded {
+  opacity: 0.25;
+  filter: saturate(0.3);
+  transition: opacity 0.3s ease, filter 0.3s ease;
+}
+
+/* Keyboard 键帽样式 */
+[data-theme="dark-luxury"] .kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-accent);
+  background: var(--kbd-bg);
+  border: 1px solid var(--color-border-medium);
+  border-radius: 0.25rem;
+  box-shadow: 0 1px 0 var(--scrollbar-thumb);
+}
+
+/* 噪点纹理 overlay（可选挂在最外层 div 上）*/
+[data-theme="dark-luxury"] .noise-overlay::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.03;
+  pointer-events: none;
+  z-index: 9999;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+
+/* 动画 keyframes & utility */
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes slideUpDrawer {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+@keyframes accentPulse {
+  0%, 100% { box-shadow: 0 0 8px var(--glow-accent-strong); }
+  50%      { box-shadow: 0 0 20px var(--glow-accent-pulse); }
+}
+.animate-fade-slide-in {
+  animation: fadeSlideIn 0.3s ease-out forwards;
+}
+.animate-slide-up-drawer {
+  animation: slideUpDrawer 0.3s ease-out forwards;
+}
+.animate-accent-pulse {
+  animation: accentPulse 2s ease-in-out infinite;
 }
 
 /* ── HuggingFace utilities ── */

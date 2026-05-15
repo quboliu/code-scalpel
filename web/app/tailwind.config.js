@@ -37,6 +37,42 @@ module.exports = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
+        // Dark Luxury 节点配色（结构图 13 + 知识图 5）。
+        // 仅在 [data-theme="dark-luxury"] 子树下绑定真实值；
+        // 亮色主题下访问这些类的样式会落到 fallback（透明），不影响其他页面。
+        node: {
+          file: 'var(--color-node-file)',
+          function: 'var(--color-node-function)',
+          class: 'var(--color-node-class)',
+          module: 'var(--color-node-module)',
+          concept: 'var(--color-node-concept)',
+          config: 'var(--color-node-config)',
+          document: 'var(--color-node-document)',
+          service: 'var(--color-node-service)',
+          table: 'var(--color-node-table)',
+          endpoint: 'var(--color-node-endpoint)',
+          pipeline: 'var(--color-node-pipeline)',
+          schema: 'var(--color-node-schema)',
+          resource: 'var(--color-node-resource)',
+          article: 'var(--color-node-article)',
+          entity: 'var(--color-node-entity)',
+          topic: 'var(--color-node-topic)',
+          claim: 'var(--color-node-claim)',
+          source: 'var(--color-node-source)',
+        },
+        // 暖白 / 金棕文本与边框 token，供 dark-luxury 子树使用
+        luxury: {
+          text: 'var(--color-text-primary)',
+          'text-secondary': 'var(--color-text-secondary)',
+          'text-muted': 'var(--color-text-muted)',
+          accent: 'var(--color-accent)',
+          'accent-dim': 'var(--color-accent-dim)',
+          'accent-bright': 'var(--color-accent-bright)',
+          panel: 'var(--color-panel)',
+          elevated: 'var(--color-elevated)',
+          surface: 'var(--color-surface)',
+          root: 'var(--color-root)',
+        },
       },
       borderRadius: {
         lg: 'var(--radius)',
@@ -46,11 +82,14 @@ module.exports = {
       fontFamily: {
         sans: ['var(--font-sans)', 'Inter', 'system-ui', 'sans-serif'],
         mono: ['"Maple Mono"', '"Source Code Pro"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        serif: ['"DM Serif Display"', 'Georgia', '"Times New Roman"', 'serif'],
       },
       boxShadow: {
         'hf': '0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.03)',
         'hf-hover': '0 8px 25px -5px rgba(0,0,0,0.1), 0 4px 10px -5px rgba(0,0,0,0.04)',
         'hf-lg': '0 10px 40px -10px rgba(0,0,0,0.12)',
+        'glow-accent': '0 0 20px var(--glow-accent)',
+        'glow-accent-strong': '0 0 24px var(--glow-accent-strong)',
       },
     },
   },
