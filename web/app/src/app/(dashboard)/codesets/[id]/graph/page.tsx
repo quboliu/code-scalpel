@@ -677,7 +677,7 @@ export default function GraphPage() {
             <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card">
                 <header className="flex shrink-0 items-center justify-between border-b px-5 py-2">
                     <div>
-                        <h1 className="text-base font-semibold tracking-tight text-foreground">{t('graph.title')}</h1>
+                        <h1 className="font-serif text-xl leading-tight text-foreground">{t('graph.title')}</h1>
                         <p className="text-xs text-muted-foreground">{project?.name || projectId}</p>
                     </div>
                     <div className="flex items-center gap-3">

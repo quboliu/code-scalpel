@@ -33,3 +33,21 @@
 ## 已知副作用
 
 - 步骤 11 中 pnpm 检测到没有 pnpm-lock.yaml 但有 package-lock.json，将共享 `code-scalpel/web/app/node_modules` 视为不一致并清空了。Docker 容器内的依赖在镜像层内，未受影响。已通过步骤 12 在 feat 工作树独立 `npm install` 恢复。后续阶段一律使用 `./node_modules/.bin/next` 直接调用，**避免再次使用 `pnpm exec`**。
+
+## P2–P5 追加命令记录
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 21 | `next build`（P2） | TS 编译 + Tailwind 生成 + 路由 manifest | ❌ Map for-of 触发 `downlevelIteration` → 改 forEach 修复 |
+| 22 | 重新 `next build`（P2）| 重试 | ✅ graph 路由 38.x kB |
+| 23 | `curl /api/v1/projects/<id>/graph` + python3 解析 properties | 摸清后端 graph 节点字段（确认无 file_path）| ✅ 发现需要 qualified_name fallback |
+| 24 | `node scripts/graph-screenshot.mjs ... files` | 截 Files Tab | ✅ qualified_name 派生树状路径完整呈现 |
+| 25 | `next build`（P3）| 验证 CodeViewer / Help / 快捷键 | ❌ FileContentResponse.language 字段不存在 → 删除字段引用 |
+| 26 | 重新 `next build`（P3）| 重试 | ✅ |
+| 27 | `node scripts/graph-screenshot.mjs ... help` | 截 KeyboardShortcutsHelp Modal | ✅ kbd 键帽 + 衬线标题 + 三类分组 |
+| 28 | `next build`（P4）| KGGraphRenderer 主题感知 | ✅ |
+| 29 | `node scripts/graph-screenshot.mjs ... dark-luxury` 与 `... light` | 对照 P4 节点 spec | ✅ light 紫色菱形 vs dark 蓝色小点 |
+| 30 | `next build`（P5）| H1 改 font-serif 后构建验证 | ✅ |
+| 31 | `for spec in idle:.. files:.. help:..; do node scripts/graph-screenshot.mjs ...; done` | 终版三连屏 | ✅ |
+| 32 | `cp /tmp/*.png docs/change/.../screenshots/` | 归档 10 张证据截图 | ✅ |
+| 33 | `git log d7ed66e..HEAD --oneline` | 列阶段 commit | ✅ d7ed66e / d35b735 / fc730b0 / 0119838 + P5 待提交 |
