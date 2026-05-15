@@ -41,6 +41,11 @@ import {
 import { GraphExplainPanel } from './_components/GraphExplainPanel'
 import { InlineCatalogPanel } from './_components/InlineCatalogPanel'
 import { ThemePicker, useGraphTheme } from './_components/ThemePicker'
+import { Sidebar, type SidebarTab } from './_components/sidebar/Sidebar'
+import { ProjectOverview } from './_components/sidebar/ProjectOverview'
+import { NodeInfo } from './_components/sidebar/NodeInfo'
+import { EdgeInfo } from './_components/sidebar/EdgeInfo'
+import { FileTree } from './_components/sidebar/FileTree'
 
 export default function GraphPage() {
     const { t, locale } = useI18n()
@@ -55,6 +60,9 @@ export default function GraphPage() {
     // 图谱主题（dark-luxury / light），仅作用于本路由。
     // 首次挂载后由 useGraphTheme 从 URL ?legacy=1 / localStorage 解析。
     const { theme, setTheme } = useGraphTheme()
+
+    // P2 新增：右侧 360px 侧栏的 Tab 状态（Info / Files）
+    const [sidebarTab, setSidebarTab] = useState<SidebarTab>('info')
 
     const gs = useGraphState()
     // Destructure stable function refs from gs to avoid dependency on the gs object itself.
@@ -710,15 +718,7 @@ export default function GraphPage() {
                                 locale={locale}
                             />
                         )}
-                        {edgeDetail && (
-                            <EdgeDetailCard
-                                edgeDetail={edgeDetail}
-                                onClose={() => { setEdgeDetail(null); clearEdgeHighlight() }}
-                                onClickSource={() => { if (edgeDetail.sourceNode) { setEdgeDetail(null); highlightNode(edgeDetail.sourceNode.id); showNodeDetail(edgeDetail.sourceNode.id) } }}
-                                onClickTarget={() => { if (edgeDetail.targetNode) { setEdgeDetail(null); highlightNode(edgeDetail.targetNode.id); showNodeDetail(edgeDetail.targetNode.id) } }}
-                                locale={locale}
-                            />
-                        )}
+                        {/* P2：画布内 EdgeDetailCard 已迁入右侧 Sidebar.EdgeInfo，不再画布内浮层 */}
                         {graphReady && <GraphLegend />}
                         {graphReady && (
                             <div className="absolute bottom-3 right-3 z-20">
@@ -825,16 +825,14 @@ export default function GraphPage() {
                         />
                     )}
 
-                    {!explainOpen && !analysisResult && !analysisLoading && (detail || activeInsight) && (
+                    {/* activeInsight 走旧 NodeDetailPanel 的 DrilldownView，作为 GraphStatsSidebar 的子流程，临时保留至 P5 收敛 */}
+                    {!explainOpen && !analysisResult && !analysisLoading && activeInsight && (
                         <NodeDetailPanel
-                            detail={detail} activeInsight={activeInsight} drilldownData={drilldownData} drilldownLoading={drilldownLoading}
+                            detail={null} activeInsight={activeInsight} drilldownData={drilldownData} drilldownLoading={drilldownLoading}
                             heatMode={heatMode} heatMap={heatMap} cfgLoading={cfgLoading} graphExpandedNodes={stateRef.current.expandedNodes}
                             onClose={hideNodeDetail}
-                            onExpandNode={() => { if (detail) { expandNode(detail.node.id, 1); showNode(detail.node.id, false) } }}
-                            onCollapseNode={() => { if (detail) collapseNode(detail.node.id) }}
-                            onFocusNode={() => { if (detail) { clearVisible(); showAndFocusNode(detail.node.id, true) } }}
-                            onViewCFG={() => { if (detail?.node.raw?.id) handleViewCFG(detail.node.raw.id as string) }}
-                            onHideNode={() => { if (detail) { hideNode(detail.node.id); hideNodeDetail() } }}
+                            onExpandNode={() => {}} onCollapseNode={() => {}} onFocusNode={() => {}}
+                            onViewCFG={() => {}} onHideNode={() => {}}
                             onShowNode={(id) => showAndFocusNode(id)}
                             onShowNodeDetail={showNodeDetail} onHighlightNode={highlightNode} getNodeLabel={getNodeLabel}
                             t={t} locale={locale}
@@ -852,6 +850,60 @@ export default function GraphPage() {
                             onClose={() => setInsightsPanelOpen(false)}
                             t={t} locale={locale}
                         />
+                    )}
+
+                    {/* P2：通用右侧 Sidebar —— 360px Info | Files Tab，覆盖空闲态 / 选中节点 / 选中边 */}
+                    {!explainOpen && !analysisResult && !analysisLoading && !insightsPanelOpen && !activeInsight && (
+                        <Sidebar tab={sidebarTab} onTabChange={setSidebarTab} locale={locale}>
+                            {sidebarTab === 'info' && edgeDetail && (
+                                <EdgeInfo
+                                    edgeDetail={edgeDetail}
+                                    onClose={() => { setEdgeDetail(null); clearEdgeHighlight() }}
+                                    onClickSource={() => { if (edgeDetail.sourceNode) { setEdgeDetail(null); highlightNode(edgeDetail.sourceNode.id); showNodeDetail(edgeDetail.sourceNode.id) } }}
+                                    onClickTarget={() => { if (edgeDetail.targetNode) { setEdgeDetail(null); highlightNode(edgeDetail.targetNode.id); showNodeDetail(edgeDetail.targetNode.id) } }}
+                                    locale={locale}
+                                />
+                            )}
+                            {sidebarTab === 'info' && !edgeDetail && detail && (
+                                <NodeInfo
+                                    detail={detail}
+                                    isExpandedInGraph={stateRef.current.expandedNodes.has(detail.node.id)}
+                                    heatMode={heatMode} heatMap={heatMap} cfgLoading={cfgLoading}
+                                    onClose={hideNodeDetail}
+                                    onExpandNode={() => { expandNode(detail.node.id, 1); showNode(detail.node.id, false) }}
+                                    onCollapseNode={() => collapseNode(detail.node.id)}
+                                    onFocusNode={() => { clearVisible(); showAndFocusNode(detail.node.id, true) }}
+                                    onViewCFG={() => { if (detail.node.raw?.id) handleViewCFG(detail.node.raw.id as string) }}
+                                    onHideNode={() => { hideNode(detail.node.id); hideNodeDetail() }}
+                                    onShowNode={(id) => showAndFocusNode(id)}
+                                    getNodeLabel={getNodeLabel}
+                                    t={t} locale={locale}
+                                />
+                            )}
+                            {sidebarTab === 'info' && !edgeDetail && !detail && (
+                                <ProjectOverview
+                                    projectName={project?.name || projectId}
+                                    stats={gs.stats}
+                                    packages={gs.packageOptions}
+                                    onSelectPackage={setPackageFilter}
+                                    locale={locale}
+                                />
+                            )}
+                            {sidebarTab === 'files' && (
+                                <FileTree
+                                    nodes={stateRef.current.allNodes}
+                                    selectedNodeId={detail?.node.id ?? null}
+                                    onSelectFile={(entry) => {
+                                        if (entry.nodeId) {
+                                            showAndFocusNode(entry.nodeId, true)
+                                            showNodeDetail(entry.nodeId)
+                                            setSidebarTab('info')
+                                        }
+                                    }}
+                                    locale={locale}
+                                />
+                            )}
+                        </Sidebar>
                     )}
                 </div>
             </div>
