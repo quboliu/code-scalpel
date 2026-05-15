@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
-import { Maximize2, Minimize2 } from 'lucide-react'
+import { Maximize2, Minimize2, Keyboard } from 'lucide-react'
 import { api, type CFGData, type ProfileHotspotEntry } from '@/lib/api'
 import { resolveGraphColorMode } from '@/lib/featureFlags'
 import { useI18n } from '@/lib/i18n'
@@ -46,6 +46,9 @@ import { ProjectOverview } from './_components/sidebar/ProjectOverview'
 import { NodeInfo } from './_components/sidebar/NodeInfo'
 import { EdgeInfo } from './_components/sidebar/EdgeInfo'
 import { FileTree } from './_components/sidebar/FileTree'
+import { CodeViewerDrawer } from './_components/CodeViewerDrawer'
+import { KeyboardShortcutsHelp } from './_components/KeyboardShortcutsHelp'
+import { useKeyboardShortcuts, type KeyboardShortcut } from './_hooks/useKeyboardShortcuts'
 
 export default function GraphPage() {
     const { t, locale } = useI18n()
@@ -63,6 +66,11 @@ export default function GraphPage() {
 
     // P2 新增：右侧 360px 侧栏的 Tab 状态（Info / Files）
     const [sidebarTab, setSidebarTab] = useState<SidebarTab>('info')
+
+    // P3 新增：底部 CodeViewer 抽屉 + 快捷键 Help Modal
+    const [codeViewerPath, setCodeViewerPath] = useState<string | null>(null)
+    const [codeViewerExpanded, setCodeViewerExpanded] = useState(false)
+    const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false)
 
     const gs = useGraphState()
     // Destructure stable function refs from gs to avoid dependency on the gs object itself.
@@ -571,6 +579,94 @@ export default function GraphPage() {
     const handleSearch = () => { setSearchResults(searchNodes(searchQuery)) }
     const openInsight = (req: DrilldownRequest) => { setDetail(null); setActiveInsight(req) }
 
+    // P3：键盘快捷键。Esc 走分层关闭策略，从最临时的浮层向外清理。
+    const shortcuts = useMemo<KeyboardShortcut[]>(() => [
+        {
+            key: '?', shiftKey: true,
+            description: locale === 'zh' ? '显示 / 关闭快捷键帮助' : 'Show / hide shortcuts',
+            category: 'General',
+            action: () => setKeyboardHelpOpen((v) => !v),
+        },
+        {
+            key: 'Escape',
+            description: locale === 'zh' ? '分层关闭（抽屉 → 节点详情 → 浮层）' : 'Layered close (drawer → detail → overlays)',
+            category: 'Navigation',
+            action: () => {
+                if (keyboardHelpOpen) { setKeyboardHelpOpen(false); return }
+                if (codeViewerExpanded) { setCodeViewerExpanded(false); return }
+                if (codeViewerPath) { setCodeViewerPath(null); return }
+                if (contextMenu) { setContextMenu(null); return }
+                if (catalogOpen) { setCatalogOpen(false); return }
+                if (bookmarkPanelOpen) { setBookmarkPanelOpen(false); return }
+                if (timelinePanelOpen) { setTimelinePanelOpen(false); return }
+                if (insightsPanelOpen) { setInsightsPanelOpen(false); return }
+                if (explainOpen) { setExplainOpen(false); return }
+                if (analysisResult || analysisError) { setAnalysisResult(null); setAnalysisError(null); return }
+                if (activeInsight) { setActiveInsight(null); return }
+                if (detail || edgeDetail) { setDetail(null); setEdgeDetail(null); return }
+                if (immersive) { toggleImmersive(); return }
+            },
+        },
+        {
+            key: '/',
+            description: locale === 'zh' ? '聚焦搜索框' : 'Focus search input',
+            category: 'Navigation',
+            action: () => {
+                const el = document.querySelector<HTMLInputElement>('input[placeholder*="Search" i], input[placeholder*="搜索"]')
+                el?.focus()
+            },
+        },
+        {
+            key: 'i',
+            description: locale === 'zh' ? '沉浸模式' : 'Immersive mode',
+            category: 'View',
+            action: () => toggleImmersive(),
+        },
+        {
+            key: 'b',
+            description: locale === 'zh' ? '收藏面板' : 'Bookmarks panel',
+            category: 'View',
+            action: () => setBookmarkPanelOpen((v) => !v),
+        },
+        {
+            key: 't',
+            description: locale === 'zh' ? '时间维度面板' : 'Timeline panel',
+            category: 'View',
+            action: () => setTimelinePanelOpen((v) => !v),
+        },
+        {
+            key: 'c',
+            description: locale === 'zh' ? '目录面板' : 'Catalog panel',
+            category: 'View',
+            action: () => setCatalogOpen((v) => !v),
+        },
+        {
+            key: 'e',
+            description: locale === 'zh' ? 'AI 解释面板' : 'AI Explain panel',
+            category: 'View',
+            action: () => setExplainOpen((v) => !v),
+        },
+        {
+            key: 'n',
+            description: locale === 'zh' ? '洞察面板' : 'Insights panel',
+            category: 'View',
+            action: () => setInsightsPanelOpen((v) => !v),
+        },
+        {
+            key: '1',
+            description: locale === 'zh' ? '侧栏 → 信息' : 'Sidebar → Info',
+            category: 'Navigation',
+            action: () => setSidebarTab('info'),
+        },
+        {
+            key: '2',
+            description: locale === 'zh' ? '侧栏 → 文件' : 'Sidebar → Files',
+            category: 'Navigation',
+            action: () => setSidebarTab('files'),
+        },
+    ], [locale, keyboardHelpOpen, codeViewerExpanded, codeViewerPath, contextMenu, catalogOpen, bookmarkPanelOpen, timelinePanelOpen, insightsPanelOpen, explainOpen, analysisResult, analysisError, activeInsight, detail, edgeDetail, immersive, toggleImmersive])
+    useKeyboardShortcuts(shortcuts)
+
     const emptyTitle = isLoading ? t('graph.empty.loadingTitle') : error ? t('graph.empty.errorTitle') : graphData?.nodes.length === 0 ? t('graph.empty.noDataTitle') : t('graph.empty.preparingTitle')
     const emptyHint = isLoading ? t('graph.empty.loadingHint') : error ? t('graph.empty.errorHint') : graphData?.nodes.length === 0 ? t('graph.empty.noDataHint') : t('graph.empty.preparingHint')
 
@@ -612,6 +708,14 @@ export default function GraphPage() {
                             className={`inline-flex items-center rounded border p-1.5 transition-colors ${timelinePanelOpen ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                         >
                             <Clock className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setKeyboardHelpOpen(true)}
+                            title={locale === 'zh' ? '键盘快捷键 (Shift + ?)' : 'Keyboard shortcuts (Shift + ?)'}
+                            className="inline-flex items-center rounded border p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                            <Keyboard className="h-3.5 w-3.5" />
                         </button>
                         <ThemePicker theme={theme} onThemeChange={setTheme} locale={locale} />
                         <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
@@ -802,6 +906,17 @@ export default function GraphPage() {
                                 locale={locale}
                             />
                         )}
+
+                        {/* P3：底部 CodeViewer 抽屉。expanded=false 走 absolute bottom 抽屉；true 升级为 Dialog */}
+                        <CodeViewerDrawer
+                            projectId={projectId}
+                            filePath={codeViewerPath}
+                            expanded={codeViewerExpanded}
+                            onClose={() => { setCodeViewerPath(null); setCodeViewerExpanded(false) }}
+                            onExpand={() => setCodeViewerExpanded(true)}
+                            onCollapse={() => setCodeViewerExpanded(false)}
+                            locale={locale}
+                        />
                     </main>
 
                     {explainOpen && (
@@ -876,6 +991,7 @@ export default function GraphPage() {
                                     onViewCFG={() => { if (detail.node.raw?.id) handleViewCFG(detail.node.raw.id as string) }}
                                     onHideNode={() => { hideNode(detail.node.id); hideNodeDetail() }}
                                     onShowNode={(id) => showAndFocusNode(id)}
+                                    onViewSource={(fp) => { setCodeViewerPath(fp); setCodeViewerExpanded(false) }}
                                     getNodeLabel={getNodeLabel}
                                     t={t} locale={locale}
                                 />
@@ -909,6 +1025,14 @@ export default function GraphPage() {
             </div>
 
             {cfgData && <CFGModal cfgData={cfgData} onClose={() => setCfgData(null)} locale={locale} />}
+
+            {/* P3：键盘快捷键速查表 */}
+            <KeyboardShortcutsHelp
+                open={keyboardHelpOpen}
+                onClose={() => setKeyboardHelpOpen(false)}
+                shortcuts={shortcuts}
+                locale={locale}
+            />
         </div>
     )
 }
