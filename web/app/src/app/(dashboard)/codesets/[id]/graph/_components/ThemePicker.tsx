@@ -12,7 +12,7 @@ import {
 export type GraphTheme = 'dark-luxury' | 'light'
 
 const STORAGE_KEY = 'graph-theme'
-const DEFAULT_THEME: GraphTheme = 'dark-luxury'
+const DEFAULT_THEME: GraphTheme = 'light'
 
 /** Resolve the initial theme: ?legacy=1 forces light; otherwise read localStorage; otherwise default. */
 export function resolveInitialGraphTheme(): GraphTheme {
