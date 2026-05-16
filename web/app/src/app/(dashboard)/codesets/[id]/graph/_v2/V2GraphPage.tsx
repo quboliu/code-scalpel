@@ -7,9 +7,9 @@
 //   - 不 import 任何 _legacy/ 路径，不依赖 G6 / city-map / Snapshot / Analysis 等旧能力
 //   - 全部 state 与 handler 限定在 V2 范式内（LayerTabs + Container 折叠 + 节点选中）
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
-import { Maximize2, Minimize2, Keyboard, ChevronsDownUp, ChevronsUpDown, ChevronRight, Sparkles } from 'lucide-react'
+import { Maximize2, Minimize2, Keyboard, ChevronsDownUp, ChevronsUpDown, ChevronRight, Sparkles, Star } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
@@ -33,6 +33,7 @@ import { KeyboardShortcutsHelp } from './components/KeyboardShortcutsHelp'
 import { ThemePicker, useGraphTheme } from './components/ThemePicker'
 import { GraphExplainPanel } from './components/GraphExplainPanel'
 import { SearchBox } from './components/SearchBox'
+import { BookmarkPanel } from './components/BookmarkPanel'
 import { useKeyboardShortcuts, type KeyboardShortcut } from './hooks/useKeyboardShortcuts'
 import { detectNodeLayer } from './lib/layerDetector'
 
@@ -51,6 +52,8 @@ export default function V2GraphPage() {
     const [codeViewerExpanded, setCodeViewerExpanded] = useState(false)
     const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false)
     const [explainOpen, setExplainOpen] = useState(false)
+    const [bookmarkPanelOpen, setBookmarkPanelOpen] = useState(false)
+    const queryClient = useQueryClient()
 
     // ── V2 节点选中 / 边选中 state ──
     const [detail, setDetail] = useState<NodeDetail | null>(null)
@@ -70,6 +73,24 @@ export default function V2GraphPage() {
         queryKey: ['graph', projectId],
         queryFn: () => api.graph.get(projectId, 800),
     })
+
+    // ── B2 Bookmark ──
+    const { data: bookmarksData, isLoading: bookmarksLoading, error: bookmarksError } = useQuery({
+        queryKey: ['graph-bookmarks', projectId],
+        queryFn: () => api.graph.bookmarks.list(projectId),
+    })
+    /** qualified_name → bookmark.id 反查；当前节点是否已收藏直接查这个 map */
+    const bookmarkedQnames = useMemo(() => {
+        const m = new Map<string, string>()
+        bookmarksData?.items?.forEach(b => m.set(b.node_qname, b.id))
+        return m
+    }, [bookmarksData])
+    /** KGNode → qualified_name：优先 raw.qualified_name，fallback label */
+    const nodeQname = useCallback((node: { raw?: unknown; label: string }): string => {
+        const raw = node.raw as { qualified_name?: unknown } | undefined
+        const q = typeof raw?.qualified_name === 'string' ? raw.qualified_name : null
+        return q || node.label
+    }, [])
 
     // ── 派生：把 KGNode 形态全部装入内存（V2 没有 G6 的 useGraphState 复杂 state 容器）──
     const allNodes = useMemo<KGNode[]>(() => {
@@ -174,7 +195,38 @@ export default function V2GraphPage() {
         setExpandedContainers(new Set())
     }, [])
 
-    /** Search 跳转：
+    /** B2: 添加 / 移除当前选中节点的书签 */
+    const handleToggleBookmark = useCallback(async () => {
+        if (!detail) return
+        const q = nodeQname(detail.node)
+        const existingId = bookmarkedQnames.get(q)
+        try {
+            if (existingId) {
+                await api.graph.bookmarks.remove(projectId, existingId)
+            } else {
+                await api.graph.bookmarks.create(projectId, {
+                    node_qname: q,
+                    label: detail.node.displayLabel || detail.node.label,
+                    tags: detail.node.type ? [detail.node.type] : [],
+                })
+            }
+            queryClient.invalidateQueries({ queryKey: ['graph-bookmarks', projectId] })
+        } catch (err) {
+            console.error('[bookmark] toggle failed', err)
+        }
+    }, [detail, nodeQname, bookmarkedQnames, projectId, queryClient])
+
+    /** B2: 删除指定 bookmark */
+    const handleDeleteBookmark = useCallback(async (bookmarkId: string) => {
+        try {
+            await api.graph.bookmarks.remove(projectId, bookmarkId)
+            queryClient.invalidateQueries({ queryKey: ['graph-bookmarks', projectId] })
+        } catch (err) {
+            console.error('[bookmark] delete failed', err)
+        }
+    }, [projectId, queryClient])
+
+    /** Search 跳转的实际实现（被 SearchBox 和 BookmarkPanel 共用）：
      *  1. 检测节点所在 Layer → setActiveLayerId（让 LayerTabs 切到那一档）
      *  2. 在该 Layer 内 deriveContainers 找出节点所在 container → 仅展开这一个
      *  3. setDetail（Sidebar.NodeInfo 显示 + 节点在画布上高亮）
@@ -200,6 +252,17 @@ export default function V2GraphPage() {
         showNodeDetail(node.id)
         setSidebarTab('info')
     }, [allNodes, allEdges, showNodeDetail])
+
+    /** B2: 从 bookmark 列表跳到节点 —— 复用 search 的跳转链路（一次性展开 layer/container + 选中节点）*/
+    const handleJumpBookmark = useCallback((qname: string) => {
+        const node = allNodes.find(n => nodeQname(n) === qname)
+        if (!node) {
+            console.warn('[bookmark] node not found for qname:', qname)
+            return
+        }
+        handleSearchSelect(node)
+        setBookmarkPanelOpen(false)  // 跳过去之后关闭浮层
+    }, [allNodes, nodeQname, handleSearchSelect])
 
     // 当前 Layer 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
     const v2ActiveLayerContainerIds = useMemo<string[]>(() => {
@@ -255,6 +318,7 @@ export default function V2GraphPage() {
                 if (keyboardHelpOpen) { setKeyboardHelpOpen(false); return }
                 if (codeViewerExpanded) { setCodeViewerExpanded(false); return }
                 if (codeViewerPath) { setCodeViewerPath(null); return }
+                if (bookmarkPanelOpen) { setBookmarkPanelOpen(false); return }
                 if (explainOpen) { setExplainOpen(false); return }
                 if (detail || edgeDetail) { setDetail(null); setEdgeDetail(null); return }
                 if (activeLayerId) { handleLayerSelect(null); return }
@@ -281,6 +345,12 @@ export default function V2GraphPage() {
             description: locale === 'zh' ? 'AI 解释面板' : 'AI Explain panel',
             category: 'View',
             action: () => setExplainOpen(v => !v),
+        },
+        {
+            key: 'b',
+            description: locale === 'zh' ? '收藏书签面板' : 'Bookmarks panel',
+            category: 'View',
+            action: () => setBookmarkPanelOpen(v => !v),
         },
         {
             key: '1',
@@ -325,6 +395,19 @@ export default function V2GraphPage() {
                         >
                             <Sparkles className="h-3.5 w-3.5" />
                             {locale === 'zh' ? '解说' : 'Explain'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setBookmarkPanelOpen(v => !v)}
+                            title={locale === 'zh' ? '收藏书签' : 'Bookmarks'}
+                            className={`relative inline-flex items-center rounded border p-1.5 transition-colors ${bookmarkPanelOpen ? 'bg-primary/15 text-foreground border-primary/40' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <Star className="h-3.5 w-3.5" fill={bookmarkPanelOpen ? 'currentColor' : 'none'} />
+                            {bookmarksData && bookmarksData.total > 0 && (
+                                <span className="absolute -top-1 -right-1 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">
+                                    {bookmarksData.total}
+                                </span>
+                            )}
                         </button>
                         <button
                             type="button"
@@ -428,6 +511,7 @@ export default function V2GraphPage() {
                         </div>
                     </main>
 
+                    {/* 右侧三种独占面板按优先级：Explain > Bookmark > Sidebar (默认) */}
                     {explainOpen && (
                         <GraphExplainPanel
                             projectId={projectId}
@@ -438,7 +522,19 @@ export default function V2GraphPage() {
                         />
                     )}
 
-                    {!explainOpen && (
+                    {!explainOpen && bookmarkPanelOpen && (
+                        <BookmarkPanel
+                            bookmarks={bookmarksData?.items ?? []}
+                            loading={bookmarksLoading}
+                            error={bookmarksError ? String(bookmarksError) : null}
+                            onJump={handleJumpBookmark}
+                            onDelete={handleDeleteBookmark}
+                            onClose={() => setBookmarkPanelOpen(false)}
+                            locale={locale}
+                        />
+                    )}
+
+                    {!explainOpen && !bookmarkPanelOpen && (
                         <Sidebar tab={sidebarTab} onTabChange={setSidebarTab} locale={locale}>
                             {sidebarTab === 'info' && edgeDetail && (
                                 <EdgeInfo
@@ -464,6 +560,8 @@ export default function V2GraphPage() {
                                     onHideNode={() => {}}
                                     onShowNode={(id) => showNodeDetail(id)}
                                     onViewSource={(fp) => { setCodeViewerPath(fp); setCodeViewerExpanded(false) }}
+                                    isBookmarked={bookmarkedQnames.has(nodeQname(detail.node))}
+                                    onToggleBookmark={handleToggleBookmark}
                                     getNodeLabel={getNodeLabel}
                                     t={t} locale={locale}
                                 />

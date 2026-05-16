@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import {
     ChevronDown, ChevronRight, Expand, Shrink, Crosshair, GitBranch,
-    EyeOff, Flame, FileCode, X,
+    EyeOff, Flame, FileCode, X, Star,
 } from 'lucide-react'
 import { type NodeDetail, getNodeTypeStyle, shortenLabel } from '../lib/types'
 import type { ProfileHotspotEntry } from '@/lib/api'
@@ -23,6 +23,9 @@ interface NodeInfoProps {
     onHideNode: () => void
     onShowNode: (id: string, expand: boolean) => void
     onViewSource?: (filePath: string) => void
+    /** B2：节点是否已收藏（按 qualified_name 比对）。undefined 表示功能未启用，不显示 Star 按钮。 */
+    isBookmarked?: boolean
+    onToggleBookmark?: () => void
     getNodeLabel: (id: string) => string
     t: (key: string, params?: Record<string, any>) => string
     locale: string
@@ -47,6 +50,8 @@ export function NodeInfo({
     onHideNode,
     onShowNode,
     onViewSource,
+    isBookmarked,
+    onToggleBookmark,
     getNodeLabel,
     t,
     locale,
@@ -66,14 +71,30 @@ export function NodeInfo({
     return (
         <div className="flex flex-col gap-3 p-4">
             <header className="relative">
-                <button
-                    type="button"
-                    aria-label={isZh ? '关闭' : 'Close'}
-                    onClick={onClose}
-                    className="absolute right-0 top-0 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                    <X className="h-3.5 w-3.5" />
-                </button>
+                <div className="absolute right-0 top-0 flex items-center gap-0.5">
+                    {onToggleBookmark && (
+                        <button
+                            type="button"
+                            aria-label={isBookmarked ? (isZh ? '取消收藏' : 'Remove bookmark') : (isZh ? '收藏节点' : 'Bookmark node')}
+                            title={isBookmarked ? (isZh ? '取消收藏' : 'Remove bookmark') : (isZh ? '收藏节点' : 'Bookmark node')}
+                            onClick={onToggleBookmark}
+                            className={isBookmarked
+                                ? 'flex h-6 w-6 items-center justify-center rounded-md text-amber-500 transition-colors hover:bg-muted'
+                                : 'flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-amber-500'
+                            }
+                        >
+                            <Star className="h-3.5 w-3.5" fill={isBookmarked ? 'currentColor' : 'none'} />
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        aria-label={isZh ? '关闭' : 'Close'}
+                        onClick={onClose}
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                </div>
 
                 <div className="mb-1.5 flex items-center gap-2">
                     <span
@@ -84,7 +105,7 @@ export function NodeInfo({
                     </span>
                 </div>
 
-                <h3 className="pr-8 font-serif text-xl leading-tight text-foreground break-all">
+                <h3 className="pr-16 font-serif text-xl leading-tight text-foreground break-all">
                     {node.displayLabel || t('graph.detail.defaultTitle')}
                 </h3>
                 {node.label !== node.displayLabel && (
