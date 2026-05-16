@@ -32,7 +32,9 @@ import { CodeViewerDrawer } from './components/CodeViewerDrawer'
 import { KeyboardShortcutsHelp } from './components/KeyboardShortcutsHelp'
 import { ThemePicker, useGraphTheme } from './components/ThemePicker'
 import { GraphExplainPanel } from './components/GraphExplainPanel'
+import { SearchBox } from './components/SearchBox'
 import { useKeyboardShortcuts, type KeyboardShortcut } from './hooks/useKeyboardShortcuts'
+import { detectNodeLayer } from './lib/layerDetector'
 
 export default function V2GraphPage() {
     const { t, locale } = useI18n()
@@ -172,6 +174,33 @@ export default function V2GraphPage() {
         setExpandedContainers(new Set())
     }, [])
 
+    /** Search 跳转：
+     *  1. 检测节点所在 Layer → setActiveLayerId（让 LayerTabs 切到那一档）
+     *  2. 在该 Layer 内 deriveContainers 找出节点所在 container → 仅展开这一个
+     *  3. setDetail（Sidebar.NodeInfo 显示 + 节点在画布上高亮）
+     *  4. Sidebar Tab 强切到 Info
+     */
+    const handleSearchSelect = useCallback((node: KGNode) => {
+        const layerId = detectNodeLayer(node)
+        let containerToExpand: string | null = null
+        if (layerId) {
+            const lg = groupByLayer(allNodes)
+            const inLayer = lg.layers.find(l => l.layer.id === layerId)
+            if (inLayer) {
+                const layerNodeIdSet = new Set(inLayer.nodeIds)
+                const layerNodes = allNodes.filter(n => layerNodeIdSet.has(n.id))
+                const layerEdges = allEdges.filter(e => layerNodeIdSet.has(e.source) && layerNodeIdSet.has(e.target))
+                const { containers } = deriveContainers(layerNodes, layerEdges)
+                const c = containers.find(c => c.nodeIds.includes(node.id))
+                if (c) containerToExpand = c.id
+            }
+        }
+        setActiveLayerId(layerId)
+        setExpandedContainers(containerToExpand ? new Set([containerToExpand]) : new Set())
+        showNodeDetail(node.id)
+        setSidebarTab('info')
+    }, [allNodes, allEdges, showNodeDetail])
+
     // 当前 Layer 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
     const v2ActiveLayerContainerIds = useMemo<string[]>(() => {
         if (!activeLayerId) return []
@@ -233,6 +262,15 @@ export default function V2GraphPage() {
             },
         },
         {
+            key: '/',
+            description: locale === 'zh' ? '聚焦搜索框' : 'Focus search box',
+            category: 'Navigation',
+            action: () => {
+                const el = document.querySelector<HTMLInputElement>('[data-testid="v2-search-input"]')
+                el?.focus()
+            },
+        },
+        {
             key: 'i',
             description: locale === 'zh' ? '沉浸模式' : 'Immersive mode',
             category: 'View',
@@ -274,6 +312,7 @@ export default function V2GraphPage() {
                         <p className="text-xs text-muted-foreground">{project?.name || projectId}</p>
                     </div>
                     <div className="flex items-center gap-3">
+                        <SearchBox nodes={allNodes} onSelect={handleSearchSelect} locale={locale} />
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                             <Badge variant="outline">{stats.totalNodes} {t('graph.totalNodes')}</Badge>
                             <Badge variant="outline">{stats.totalEdges} {t('graph.totalEdges')}</Badge>
