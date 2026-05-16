@@ -36,6 +36,8 @@ import { SearchBox } from './components/SearchBox'
 import { BookmarkPanel } from './components/BookmarkPanel'
 import { AnalysisPanel } from './components/AnalysisPanel'
 import { PathFinderPanel } from './components/PathFinderPanel'
+import { NodeContextMenu } from './components/NodeContextMenu'
+import { getNodeFilePath } from './lib/buildFileTree'
 import {
     type AnalysisDisplayResult, type AnalysisKind,
     normalizeCallers, normalizeCallees, normalizeImpact,
@@ -70,6 +72,9 @@ export default function V2GraphPage() {
 
     // ── B4 PathFinder ──
     const [pathFinderOpen, setPathFinderOpen] = useState(false)
+
+    // ── B5 节点右键菜单 ──
+    const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
 
     // ── V2 节点选中 / 边选中 state ──
     const [detail, setDetail] = useState<NodeDetail | null>(null)
@@ -347,6 +352,20 @@ export default function V2GraphPage() {
         setAnalysisPanelOpen(false)
     }, [allNodes, nodeQname, handleSearchSelect])
 
+    /** B5: 右键节点上抛到 page。在 V2GraphView 已经 preventDefault 浏览器原生菜单。
+     *  同时把节点选中（setDetail）—— 让 NodeContextMenu 弹出时 Sidebar 也展示节点详情。*/
+    const handleNodeContextMenu = useCallback((e: { clientX: number; clientY: number; nodeId: string }) => {
+        setContextMenu({ x: e.clientX, y: e.clientY, nodeId: e.nodeId })
+        showNodeDetail(e.nodeId)
+        setSidebarTab('info')
+    }, [showNodeDetail])
+
+    /** 取得右键命中节点的当前 KGNode（用 useMemo 避免每次重渲染重算）*/
+    const contextMenuNode = useMemo(() => {
+        if (!contextMenu) return null
+        return allNodes.find(n => n.id === contextMenu.nodeId) ?? null
+    }, [contextMenu, allNodes])
+
     /** B4: 从 PathFinder 路径上跳节点（AnalysisEntity 通过 id / qname / name 反查 KGNode）*/
     const handleJumpPathEntity = useCallback((entity: { id: string; qualified_name?: string; name: string }) => {
         const node = allNodes.find(n => {
@@ -414,6 +433,7 @@ export default function V2GraphPage() {
             description: locale === 'zh' ? '分层关闭（抽屉 → 节点详情 → 浮层）' : 'Layered close',
             category: 'Navigation',
             action: () => {
+                if (contextMenu) { setContextMenu(null); return }
                 if (keyboardHelpOpen) { setKeyboardHelpOpen(false); return }
                 if (codeViewerExpanded) { setCodeViewerExpanded(false); return }
                 if (codeViewerPath) { setCodeViewerPath(null); return }
@@ -598,6 +618,7 @@ export default function V2GraphPage() {
                                         onContainerToggle={handleContainerToggle}
                                         onNodeClick={handleNodeClick}
                                         onCanvasClick={handleCanvasClick}
+                                        onNodeContextMenu={handleNodeContextMenu}
                                         onLayersDerived={setV2Layers}
                                     />
                                 ) : (
@@ -736,6 +757,48 @@ export default function V2GraphPage() {
                 shortcuts={shortcuts}
                 locale={locale}
             />
+
+            {/* B5: 节点右键菜单 —— fixed 屏幕坐标，挂在最外层避免被容器 clip */}
+            {contextMenu && contextMenuNode && (
+                <NodeContextMenu
+                    x={contextMenu.x}
+                    y={contextMenu.y}
+                    node={contextMenuNode}
+                    filePath={getNodeFilePath(contextMenuNode)}
+                    isBookmarked={bookmarkedQnames.has(nodeQname(contextMenuNode))}
+                    onFocus={() => {
+                        // 触发"focus"——切到节点所在 layer + 展开 container + 高亮
+                        handleSearchSelect(contextMenuNode)
+                    }}
+                    onViewSource={(fp) => { setCodeViewerPath(fp); setCodeViewerExpanded(false) }}
+                    onToggleBookmark={async () => {
+                        const q = nodeQname(contextMenuNode)
+                        const existingId = bookmarkedQnames.get(q)
+                        try {
+                            if (existingId) {
+                                await api.graph.bookmarks.remove(projectId, existingId)
+                            } else {
+                                await api.graph.bookmarks.create(projectId, {
+                                    node_qname: q,
+                                    label: contextMenuNode.displayLabel || contextMenuNode.label,
+                                    tags: contextMenuNode.type ? [contextMenuNode.type] : [],
+                                })
+                            }
+                            queryClient.invalidateQueries({ queryKey: ['graph-bookmarks', projectId] })
+                        } catch (err) {
+                            console.error('[ctx-menu] toggle bookmark failed', err)
+                        }
+                    }}
+                    onRunAnalysis={(kind) => {
+                        // 右键 → analysis 必须先 setDetail（handleRunAnalysis 依赖 detail）
+                        // contextMenu 上抛时已经 showNodeDetail 了，这里直接调
+                        handleRunAnalysis(kind)
+                    }}
+                    onExplain={() => setExplainOpen(true)}
+                    onClose={() => setContextMenu(null)}
+                    locale={locale}
+                />
+            )}
         </div>
     )
 }

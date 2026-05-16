@@ -58,6 +58,8 @@ interface V2GraphViewProps {
     onContainerToggle: (containerId: string) => void
     onNodeClick?: (nodeId: string) => void
     onCanvasClick?: () => void
+    /** B5: 节点右键回调，给 page 拿屏幕坐标 + nodeId 用于渲染 NodeContextMenu */
+    onNodeContextMenu?: (e: { clientX: number; clientY: number; nodeId: string }) => void
     /** 派生的 layer 列表给 LayerTabs 用 */
     onLayersDerived?: (layers: Array<{ layer: LayerDef; nodeCount: number }>) => void
 }
@@ -80,6 +82,7 @@ function V2GraphInner({
     onContainerToggle,
     onNodeClick,
     onCanvasClick,
+    onNodeContextMenu,
     onLayersDerived,
 }: V2GraphViewProps) {
     const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([])
@@ -200,6 +203,19 @@ function V2GraphInner({
         }
     }, [onContainerToggle, onLayerSelect, onNodeClick])
 
+    /** B5: 右键节点 → 上抛屏幕坐标给 page 渲染 NodeContextMenu。
+     *  React Flow 默认会触发浏览器右键菜单，必须 preventDefault。
+     *  仅对 custom 节点弹菜单——LayerCluster / Container 没有节点操作。*/
+    const handleNodeContextMenuRF = useCallback((event: React.MouseEvent, node: Node) => {
+        if (node.type !== 'custom') return
+        event.preventDefault()
+        onNodeContextMenu?.({
+            clientX: event.clientX,
+            clientY: event.clientY,
+            nodeId: node.id,
+        })
+    }, [onNodeContextMenu])
+
     return (
         <div className="relative h-full w-full">
             {layoutPending && (
@@ -216,6 +232,7 @@ function V2GraphInner({
                 onEdgesChange={onEdgesChange}
                 onPaneClick={handlePaneClick}
                 onNodeClick={handleNodeClickRF}
+                onNodeContextMenu={handleNodeContextMenuRF}
                 nodeTypes={nodeTypes}
                 fitView
                 fitViewOptions={{ padding: 0.18, maxZoom: 1.4 }}
