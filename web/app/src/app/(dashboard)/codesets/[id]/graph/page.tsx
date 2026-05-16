@@ -50,6 +50,8 @@ import { CodeViewerDrawer } from './_components/CodeViewerDrawer'
 import { KeyboardShortcutsHelp } from './_components/KeyboardShortcutsHelp'
 import { useKeyboardShortcuts, type KeyboardShortcut } from './_hooks/useKeyboardShortcuts'
 import { V2GraphView } from './_components/v2/V2GraphView'
+import { LayerTabs } from './_components/v2/LayerTabs'
+import type { LayerDef } from './_lib/v2/layerDetector'
 
 /** 渲染引擎：默认 'rf'（React Flow）；?engine=g6 回退旧 G6 路径以保留 city-map/Snapshot/CFG 等深度功能 */
 type GraphEngine = 'rf' | 'g6'
@@ -86,6 +88,23 @@ export default function GraphPage() {
     // v2 React Flow 引擎切换（默认 rf；?engine=g6 回 G6 看 city-map/Snapshot/CFG）
     const [engine, setEngine] = useState<GraphEngine>('rf')
     useEffect(() => { setEngine(resolveEngine()) }, [])
+
+    // v2 LOD 状态：当前激活的 Layer / 展开的 Container（Day 2-3）
+    const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
+    const [expandedContainers, setExpandedContainers] = useState<Set<string>>(new Set())
+    const [v2Layers, setV2Layers] = useState<Array<{ layer: LayerDef; nodeCount: number }>>([])
+    const handleContainerToggle = useCallback((id: string) => {
+        setExpandedContainers((prev) => {
+            const next = new Set(prev)
+            if (next.has(id)) next.delete(id); else next.add(id)
+            return next
+        })
+    }, [])
+    // 切换 Layer 时清空已展开的 container（不同 Layer 的 container id 不冲突，但清空避免视觉迷惑）
+    const handleLayerSelect = useCallback((id: string | null) => {
+        setActiveLayerId(id)
+        setExpandedContainers(new Set())
+    }, [])
 
     const gs = useGraphState()
     // Destructure stable function refs from gs to avoid dependency on the gs object itself.
@@ -768,13 +787,28 @@ export default function GraphPage() {
                     <main className="graph-container relative flex flex-1 flex-col overflow-hidden bg-background">
                         <div className="relative flex-1 overflow-hidden">
                         {engine === 'rf' ? (
-                            <V2GraphView
-                                nodes={gs.visibleNodes}
-                                edges={gs.visibleEdges}
-                                selectedNodeId={detail?.node.id ?? null}
-                                onNodeClick={handleNodeClick}
-                                onCanvasClick={handleCanvasClick}
-                            />
+                            <div className="flex h-full w-full flex-col">
+                                <LayerTabs
+                                    layers={v2Layers}
+                                    activeLayerId={activeLayerId}
+                                    onChange={handleLayerSelect}
+                                    locale={locale}
+                                />
+                                <div className="relative flex-1">
+                                    <V2GraphView
+                                        nodes={stateRef.current.allNodes}
+                                        edges={stateRef.current.allEdges}
+                                        selectedNodeId={detail?.node.id ?? null}
+                                        activeLayerId={activeLayerId}
+                                        expandedContainers={expandedContainers}
+                                        onLayerSelect={handleLayerSelect}
+                                        onContainerToggle={handleContainerToggle}
+                                        onNodeClick={handleNodeClick}
+                                        onCanvasClick={handleCanvasClick}
+                                        onLayersDerived={setV2Layers}
+                                    />
+                                </div>
+                            </div>
                         ) : (
                             <KGGraphRenderer
                                 ref={graphRendererRef}

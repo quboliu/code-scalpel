@@ -4,6 +4,18 @@ import type { KGNode, KGEdge } from '../types'
 import { getNodeFilePath } from '../buildFileTree'
 import { detectCommunities } from './louvain'
 
+/** 与 buildFileTree.deriveSyntheticPath 同源——后端 graph 接口暂未返回 file_path 时
+ *  用 qualified_name 派生包路径（"a.b.c" → "a/b/c"），让节点能按"包路径前缀"自然聚合。*/
+function getNodePathLike(node: KGNode): string | null {
+    const realPath = getNodeFilePath(node)
+    if (realPath) return realPath
+    const raw = node.raw as { qualified_name?: unknown } | undefined
+    const q = typeof raw?.qualified_name === 'string' ? raw.qualified_name : null
+    const base = q || node.label || node.displayLabel || node.id
+    if (!base) return null
+    return base.replace(/\./g, '/').replace(/\/+/g, '/').replace(/^\/+/, '')
+}
+
 export interface DerivedContainer {
     id: string
     name: string
@@ -50,13 +62,13 @@ function groupByFolder(nodes: KGNode[]): {
     rooted: string[]
 } {
     const withPath = nodes
-        .map((n) => ({ id: n.id, path: getNodeFilePath(n) }))
+        .map((n) => ({ id: n.id, path: getNodePathLike(n) }))
         .filter((x): x is { id: string; path: string } => !!x.path)
     const lcp = commonPrefix(withPath.map((n) => n.path))
     const groups = new Map<string, string[]>()
     const rooted: string[] = []
     for (const n of nodes) {
-        const path = getNodeFilePath(n)
+        const path = getNodePathLike(n)
         if (!path) {
             rooted.push(n.id)
             continue
