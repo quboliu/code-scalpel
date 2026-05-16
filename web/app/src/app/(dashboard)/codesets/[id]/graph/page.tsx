@@ -10,6 +10,7 @@ import { useI18n } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import {
     type KGNode, type KGEdge, type DrilldownRequest, type NodeDetail, type EdgeDetailData,
+    type BreadcrumbItem, type ViewLevel,
     derivePackage, deriveDisplayLabel,
 } from './_lib/types'
 import { GraphModuleNav } from '@/components/graph-module-nav'
@@ -51,7 +52,9 @@ import { KeyboardShortcutsHelp } from './_components/KeyboardShortcutsHelp'
 import { useKeyboardShortcuts, type KeyboardShortcut } from './_hooks/useKeyboardShortcuts'
 import { V2GraphView } from './_components/v2/V2GraphView'
 import { LayerTabs } from './_components/v2/LayerTabs'
-import type { LayerDef } from './_lib/v2/layerDetector'
+import { LAYER_DEFS, groupByLayer, type LayerDef } from './_lib/v2/layerDetector'
+import { deriveContainers } from './_lib/v2/containers'
+import { ChevronsDownUp, ChevronsUpDown, ChevronRight } from 'lucide-react'
 
 /** 渲染引擎：默认 'rf'（React Flow）；?engine=g6 回退旧 G6 路径以保留 city-map/Snapshot/CFG 等深度功能 */
 type GraphEngine = 'rf' | 'g6'
@@ -701,6 +704,51 @@ export default function GraphPage() {
     ], [locale, keyboardHelpOpen, codeViewerExpanded, codeViewerPath, contextMenu, catalogOpen, bookmarkPanelOpen, timelinePanelOpen, insightsPanelOpen, explainOpen, analysisResult, analysisError, activeInsight, detail, edgeDetail, immersive, toggleImmersive])
     useKeyboardShortcuts(shortcuts)
 
+    // ── V2 LOD 范式辅助派生 ──
+    // Breadcrumb: 始终带 "🏛️ Architecture"（点击回 Overview），进入 Layer 时追加 Layer 名
+    const v2BreadcrumbItems = useMemo<BreadcrumbItem[]>(() => {
+        if (engine !== 'rf') return []
+        const items: BreadcrumbItem[] = [{
+            label: '🏛️ Architecture',
+            level: 'packages' as ViewLevel,
+            onClick: () => handleLayerSelect(null),
+        }]
+        if (activeLayerId) {
+            const layer = LAYER_DEFS.find(l => l.id === activeLayerId)
+            items.push({
+                label: `📦 ${layer?.name ?? activeLayerId}`,
+                level: 'package-detail' as ViewLevel,
+            })
+        }
+        return items
+    }, [engine, activeLayerId, handleLayerSelect])
+
+    // 当前 Layer 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
+    const v2ActiveLayerContainerIds = useMemo<string[]>(() => {
+        if (engine !== 'rf' || !activeLayerId) return []
+        const lg = groupByLayer(stateRef.current.allNodes)
+        const inLayer = lg.layers.find(l => l.layer.id === activeLayerId)
+        if (!inLayer) return []
+        const layerNodeIdSet = new Set(inLayer.nodeIds)
+        const layerNodes = stateRef.current.allNodes.filter(n => layerNodeIdSet.has(n.id))
+        const layerEdges = stateRef.current.allEdges.filter(e => layerNodeIdSet.has(e.source) && layerNodeIdSet.has(e.target))
+        const { containers } = deriveContainers(layerNodes, layerEdges)
+        return containers.map(c => c.id)
+    // gs.version 是 useGraphState 的脏数据 generation 信号——allNodes/allEdges 一变就 bump
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [engine, activeLayerId, gs.version, stateRef])
+
+    const v2AllExpanded = v2ActiveLayerContainerIds.length > 0
+        && v2ActiveLayerContainerIds.every(id => expandedContainers.has(id))
+
+    const handleToggleExpandAll = useCallback(() => {
+        if (v2AllExpanded) {
+            setExpandedContainers(new Set())
+        } else {
+            setExpandedContainers(new Set(v2ActiveLayerContainerIds))
+        }
+    }, [v2AllExpanded, v2ActiveLayerContainerIds])
+
     const emptyTitle = isLoading ? t('graph.empty.loadingTitle') : error ? t('graph.empty.errorTitle') : graphData?.nodes.length === 0 ? t('graph.empty.noDataTitle') : t('graph.empty.preparingTitle')
     const emptyHint = isLoading ? t('graph.empty.loadingHint') : error ? t('graph.empty.errorHint') : graphData?.nodes.length === 0 ? t('graph.empty.noDataHint') : t('graph.empty.preparingHint')
 
@@ -719,7 +767,11 @@ export default function GraphPage() {
                         <p className="text-xs text-muted-foreground">{project?.name || projectId}</p>
                     </div>
                     <div className="flex items-center gap-3">
-                        <ZoomLevelSwitcher value={zoomLevel} onChange={handleZoomLevelChange} disabled={!graphReady} locale={locale} />
+                        {/* City/District/Building 是 G6 city-map LOD 的产物，只在 ?engine=g6 兜底通道下显示。
+                            V2 引擎下不再渲染——LOD 由 LayerTabs + Container 折叠展开统一负责。*/}
+                        {engine === 'g6' && (
+                            <ZoomLevelSwitcher value={zoomLevel} onChange={handleZoomLevelChange} disabled={!graphReady} locale={locale} />
+                        )}
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                             <Badge variant="outline">{gs.stats.totalNodes} {t('graph.totalNodes')}</Badge>
                             <Badge variant="outline">{gs.stats.totalEdges} {t('graph.totalEdges')}</Badge>
@@ -792,6 +844,45 @@ export default function GraphPage() {
                         <div className="relative flex-1 overflow-hidden">
                         {engine === 'rf' ? (
                             <div className="flex h-full w-full flex-col">
+                                {/* V2 LOD 范式：Breadcrumb (Scope 路径) + 可选 "全部展开/折叠" 按钮 */}
+                                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/40 bg-muted/30 px-3 py-1.5 text-xs">
+                                    <nav className="flex flex-1 items-center gap-1">
+                                        {v2BreadcrumbItems.map((item, i) => {
+                                            const isLast = i === v2BreadcrumbItems.length - 1
+                                            return (
+                                                <span key={i} className="flex items-center gap-1">
+                                                    {i > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground/60" />}
+                                                    {isLast || !item.onClick ? (
+                                                        <span className="font-medium text-foreground">{item.label}</span>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={item.onClick}
+                                                            className="text-muted-foreground transition-colors hover:text-foreground hover:underline"
+                                                        >
+                                                            {item.label}
+                                                        </button>
+                                                    )}
+                                                </span>
+                                            )
+                                        })}
+                                    </nav>
+                                    {activeLayerId && v2ActiveLayerContainerIds.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={handleToggleExpandAll}
+                                            className="inline-flex shrink-0 items-center gap-1 rounded border border-border/60 bg-background px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                            title={v2AllExpanded ? (locale === 'zh' ? '全部折叠' : 'Collapse all') : (locale === 'zh' ? '全部展开' : 'Expand all')}
+                                        >
+                                            {v2AllExpanded ? <ChevronsDownUp className="h-3 w-3" /> : <ChevronsUpDown className="h-3 w-3" />}
+                                            <span>
+                                                {v2AllExpanded
+                                                    ? (locale === 'zh' ? '全部折叠' : 'Collapse all')
+                                                    : (locale === 'zh' ? '全部展开' : 'Expand all')}
+                                            </span>
+                                        </button>
+                                    )}
+                                </div>
                                 <LayerTabs
                                     layers={v2Layers}
                                     activeLayerId={activeLayerId}
