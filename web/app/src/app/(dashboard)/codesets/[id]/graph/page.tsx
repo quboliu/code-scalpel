@@ -49,6 +49,17 @@ import { FileTree } from './_components/sidebar/FileTree'
 import { CodeViewerDrawer } from './_components/CodeViewerDrawer'
 import { KeyboardShortcutsHelp } from './_components/KeyboardShortcutsHelp'
 import { useKeyboardShortcuts, type KeyboardShortcut } from './_hooks/useKeyboardShortcuts'
+import { V2GraphView } from './_components/v2/V2GraphView'
+
+/** 渲染引擎：默认 'rf'（React Flow）；?engine=g6 回退旧 G6 路径以保留 city-map/Snapshot/CFG 等深度功能 */
+type GraphEngine = 'rf' | 'g6'
+function resolveEngine(): GraphEngine {
+    if (typeof window === 'undefined') return 'rf'
+    const params = new URLSearchParams(window.location.search)
+    const v = params.get('engine')
+    if (v === 'g6' || v === 'rf') return v
+    return 'rf'
+}
 
 export default function GraphPage() {
     const { t, locale } = useI18n()
@@ -71,6 +82,10 @@ export default function GraphPage() {
     const [codeViewerPath, setCodeViewerPath] = useState<string | null>(null)
     const [codeViewerExpanded, setCodeViewerExpanded] = useState(false)
     const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false)
+
+    // v2 React Flow 引擎切换（默认 rf；?engine=g6 回 G6 看 city-map/Snapshot/CFG）
+    const [engine, setEngine] = useState<GraphEngine>('rf')
+    useEffect(() => { setEngine(resolveEngine()) }, [])
 
     const gs = useGraphState()
     // Destructure stable function refs from gs to avoid dependency on the gs object itself.
@@ -752,25 +767,35 @@ export default function GraphPage() {
                 <div className="relative flex flex-1 overflow-hidden" ref={containerRef}>
                     <main className="graph-container relative flex flex-1 flex-col overflow-hidden bg-background">
                         <div className="relative flex-1 overflow-hidden">
-                        <KGGraphRenderer
-                            ref={graphRendererRef}
-                            nodes={cityRenderData ? cityRenderData.nodes : gs.visibleNodes}
-                            edges={cityRenderData ? cityRenderData.edges : gs.visibleEdges}
-                            extraG6Nodes={cityRenderData ? [] : gs.overflowG6Nodes}
-                            extraG6Edges={cityRenderData ? [] : gs.overflowG6Edges}
-                            layout={currentLayout}
-                            minimap={minimapEnabled}
-                            colorMode={colorMode}
-                            fixedPositions={colorMode === 'city' ? gs.worldLayout?.nodeWorld : undefined}
-                            onViewportChange={handleViewportChange}
-                            highlightNodes={pathHighlight.size > 0 ? pathHighlight : undefined}
-                            onNodeClick={handleNodeClick}
-                            onNodeDblClick={handleNodeDblClick}
-                            onEdgeClick={handleEdgeClick}
-                            onNodeContextMenu={handleNodeContextMenu}
-                            onCanvasClick={handleCanvasClick}
-                            onBrushSelect={handleBrushSelect}
-                        />
+                        {engine === 'rf' ? (
+                            <V2GraphView
+                                nodes={gs.visibleNodes}
+                                edges={gs.visibleEdges}
+                                selectedNodeId={detail?.node.id ?? null}
+                                onNodeClick={handleNodeClick}
+                                onCanvasClick={handleCanvasClick}
+                            />
+                        ) : (
+                            <KGGraphRenderer
+                                ref={graphRendererRef}
+                                nodes={cityRenderData ? cityRenderData.nodes : gs.visibleNodes}
+                                edges={cityRenderData ? cityRenderData.edges : gs.visibleEdges}
+                                extraG6Nodes={cityRenderData ? [] : gs.overflowG6Nodes}
+                                extraG6Edges={cityRenderData ? [] : gs.overflowG6Edges}
+                                layout={currentLayout}
+                                minimap={minimapEnabled}
+                                colorMode={colorMode}
+                                fixedPositions={colorMode === 'city' ? gs.worldLayout?.nodeWorld : undefined}
+                                onViewportChange={handleViewportChange}
+                                highlightNodes={pathHighlight.size > 0 ? pathHighlight : undefined}
+                                onNodeClick={handleNodeClick}
+                                onNodeDblClick={handleNodeDblClick}
+                                onEdgeClick={handleEdgeClick}
+                                onNodeContextMenu={handleNodeContextMenu}
+                                onCanvasClick={handleCanvasClick}
+                                onBrushSelect={handleBrushSelect}
+                            />
+                        )}
                         {timelinePanelOpen && (
                             <TimelineSlider
                                 snapshots={snapshotsData ?? []}
