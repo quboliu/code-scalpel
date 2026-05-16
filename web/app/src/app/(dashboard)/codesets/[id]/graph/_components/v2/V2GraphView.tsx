@@ -144,7 +144,10 @@ function V2GraphInner({
 
         ;(async () => {
             try {
+                const elkStart = performance.now()
                 const positions = await applyElkLayout(buildResult.elkInput!)
+                const elkMs = Math.round(performance.now() - elkStart)
+                console.log(`[V2GraphView] ELK layout: ${buildResult.rfNodes.length} nodes / ${buildResult.rfEdges.length} edges in ${elkMs}ms`)
                 if (cancelled) return
                 const positioned = buildResult.rfNodes.map((n) => {
                     const p = positions.get(n.id)
