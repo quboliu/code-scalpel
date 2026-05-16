@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
-import { Maximize2, Minimize2, Keyboard, ChevronsDownUp, ChevronsUpDown, ChevronRight, Sparkles, Star, Route } from 'lucide-react'
+import { Maximize2, Minimize2, Keyboard, ChevronsDownUp, ChevronsUpDown, ChevronRight, Sparkles, Star, Route, BarChart3 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
@@ -36,6 +36,7 @@ import { SearchBox } from './components/SearchBox'
 import { BookmarkPanel } from './components/BookmarkPanel'
 import { AnalysisPanel } from './components/AnalysisPanel'
 import { PathFinderPanel } from './components/PathFinderPanel'
+import { InsightsPanel } from './components/InsightsPanel'
 import { NodeContextMenu } from './components/NodeContextMenu'
 import { getNodeFilePath } from './lib/buildFileTree'
 import {
@@ -72,6 +73,8 @@ export default function V2GraphPage() {
 
     // ── B4 PathFinder ──
     const [pathFinderOpen, setPathFinderOpen] = useState(false)
+    // ── B6 Insights ──
+    const [insightsPanelOpen, setInsightsPanelOpen] = useState(false)
 
     // ── B5 节点右键菜单 ──
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
@@ -382,6 +385,27 @@ export default function V2GraphPage() {
         // 不关闭 PathFinder——用户可能继续看路径其他步骤
     }, [allNodes, nodeQname, handleSearchSelect])
 
+    // ── B6 Insights：把 hotspot name/qname 解析回 KGNode 并 focus ──
+    const handleJumpByInsightName = useCallback((name: string, qname?: string) => {
+        const target = (qname || name).toLowerCase()
+        // qname 精确匹配优先；否则按 name 模糊匹配（含 endsWith / suffix on qname）
+        let node = allNodes.find(n => nodeQname(n).toLowerCase() === target)
+        if (!node && qname) {
+            node = allNodes.find(n => nodeQname(n).toLowerCase().endsWith(qname.toLowerCase()))
+        }
+        if (!node) {
+            const lower = name.toLowerCase()
+            node = allNodes.find(n => (n.displayLabel || n.label || '').toLowerCase() === lower)
+                ?? allNodes.find(n => (n.label || '').toLowerCase().includes(lower))
+        }
+        if (!node) {
+            console.warn('[insights] node not found for', { name, qname })
+            return
+        }
+        handleSearchSelect(node)
+        // 不关闭 InsightsPanel——用户可能继续浏览其他热点
+    }, [allNodes, nodeQname, handleSearchSelect])
+
     // 当前 Layer 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
     const v2ActiveLayerContainerIds = useMemo<string[]>(() => {
         if (!activeLayerId) return []
@@ -439,6 +463,7 @@ export default function V2GraphPage() {
                 if (codeViewerPath) { setCodeViewerPath(null); return }
                 if (analysisPanelOpen) { setAnalysisPanelOpen(false); return }
                 if (pathFinderOpen) { setPathFinderOpen(false); return }
+                if (insightsPanelOpen) { setInsightsPanelOpen(false); return }
                 if (bookmarkPanelOpen) { setBookmarkPanelOpen(false); return }
                 if (explainOpen) { setExplainOpen(false); return }
                 if (detail || edgeDetail) { setDetail(null); setEdgeDetail(null); return }
@@ -530,6 +555,14 @@ export default function V2GraphPage() {
                             className={`inline-flex items-center rounded border p-1.5 transition-colors ${pathFinderOpen ? 'bg-primary/15 text-foreground border-primary/40' : 'text-muted-foreground hover:text-foreground'}`}
                         >
                             <Route className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setInsightsPanelOpen(v => !v)}
+                            title={locale === 'zh' ? '图谱洞察' : 'Graph Insights'}
+                            className={`inline-flex items-center rounded border p-1.5 transition-colors ${insightsPanelOpen ? 'bg-primary/15 text-foreground border-primary/40' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <BarChart3 className="h-3.5 w-3.5" />
                         </button>
                         <button
                             type="button"
@@ -691,7 +724,16 @@ export default function V2GraphPage() {
                         />
                     )}
 
-                    {!explainOpen && !bookmarkPanelOpen && !analysisPanelOpen && !pathFinderOpen && (
+                    {!explainOpen && !bookmarkPanelOpen && !analysisPanelOpen && !pathFinderOpen && insightsPanelOpen && (
+                        <InsightsPanel
+                            projectId={projectId}
+                            onJumpByName={handleJumpByInsightName}
+                            onClose={() => setInsightsPanelOpen(false)}
+                            locale={locale}
+                        />
+                    )}
+
+                    {!explainOpen && !bookmarkPanelOpen && !analysisPanelOpen && !pathFinderOpen && !insightsPanelOpen && (
                         <Sidebar tab={sidebarTab} onTabChange={setSidebarTab} locale={locale}>
                             {sidebarTab === 'info' && edgeDetail && (
                                 <EdgeInfo
