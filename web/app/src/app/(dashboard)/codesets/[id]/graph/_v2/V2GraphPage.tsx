@@ -34,6 +34,12 @@ import { ThemePicker, useGraphTheme } from './components/ThemePicker'
 import { GraphExplainPanel } from './components/GraphExplainPanel'
 import { SearchBox } from './components/SearchBox'
 import { BookmarkPanel } from './components/BookmarkPanel'
+import { AnalysisPanel } from './components/AnalysisPanel'
+import {
+    type AnalysisDisplayResult, type AnalysisKind,
+    normalizeCallers, normalizeCallees, normalizeImpact,
+    normalizeImplementations, normalizeInterfacesOf, normalizeFieldAccess,
+} from './lib/analysisAdapter'
 import { useKeyboardShortcuts, type KeyboardShortcut } from './hooks/useKeyboardShortcuts'
 import { detectNodeLayer } from './lib/layerDetector'
 
@@ -54,6 +60,12 @@ export default function V2GraphPage() {
     const [explainOpen, setExplainOpen] = useState(false)
     const [bookmarkPanelOpen, setBookmarkPanelOpen] = useState(false)
     const queryClient = useQueryClient()
+
+    // ── B3 Analysis ──
+    const [analysisResult, setAnalysisResult] = useState<AnalysisDisplayResult | null>(null)
+    const [analysisLoading, setAnalysisLoading] = useState(false)
+    const [analysisError, setAnalysisError] = useState<string | null>(null)
+    const [analysisPanelOpen, setAnalysisPanelOpen] = useState(false)
 
     // ── V2 节点选中 / 边选中 state ──
     const [detail, setDetail] = useState<NodeDetail | null>(null)
@@ -264,6 +276,73 @@ export default function V2GraphPage() {
         setBookmarkPanelOpen(false)  // 跳过去之后关闭浮层
     }, [allNodes, nodeQname, handleSearchSelect])
 
+    /** B3: 触发某种 analysis。后端 entity id 来自 KGNode.raw.id；若缺则报错。*/
+    const handleRunAnalysis = useCallback(async (kind: AnalysisKind) => {
+        if (!detail) return
+        const entityId = (detail.node.raw as { id?: string } | undefined)?.id || detail.node.id
+        const nodeName = detail.node.displayLabel || detail.node.label
+        setAnalysisPanelOpen(true)
+        setAnalysisLoading(true)
+        setAnalysisError(null)
+        setAnalysisResult(null)
+        try {
+            let normalized: AnalysisDisplayResult
+            switch (kind) {
+                case 'callers': {
+                    const data = await api.graph.analysis.callers(projectId, entityId)
+                    normalized = normalizeCallers(data, nodeName, locale)
+                    break
+                }
+                case 'callees': {
+                    const data = await api.graph.analysis.callees(projectId, entityId)
+                    normalized = normalizeCallees(data, nodeName, locale)
+                    break
+                }
+                case 'impact': {
+                    const data = await api.graph.analysis.impact(projectId, entityId)
+                    normalized = normalizeImpact(data, nodeName, locale)
+                    break
+                }
+                case 'implementations': {
+                    const data = await api.graph.analysis.implementations(projectId, entityId)
+                    normalized = normalizeImplementations(data, nodeName, locale)
+                    break
+                }
+                case 'interfacesOf': {
+                    const data = await api.graph.analysis.interfacesOf(projectId, entityId)
+                    normalized = normalizeInterfacesOf(data, nodeName, locale)
+                    break
+                }
+                case 'fieldAccess': {
+                    const data = await api.graph.analysis.fieldAccess(projectId, entityId)
+                    normalized = normalizeFieldAccess(data, nodeName, locale)
+                    break
+                }
+            }
+            setAnalysisResult(normalized)
+        } catch (err) {
+            setAnalysisError(err instanceof Error ? err.message : String(err))
+        } finally {
+            setAnalysisLoading(false)
+        }
+    }, [detail, projectId, locale])
+
+    /** B3: 从 analysis row 跳到对应节点（按 id / qname 反查 allNodes，复用 search 链路）*/
+    const handleJumpAnalysisItem = useCallback((item: { id?: string; qualifiedName?: string; name: string }) => {
+        const node = allNodes.find(n => {
+            const raw = n.raw as { id?: string } | undefined
+            return (item.id && raw?.id === item.id)
+                || (item.qualifiedName && nodeQname(n) === item.qualifiedName)
+                || nodeQname(n) === item.name
+        })
+        if (!node) {
+            console.warn('[analysis] node not found for', item)
+            return
+        }
+        handleSearchSelect(node)
+        setAnalysisPanelOpen(false)
+    }, [allNodes, nodeQname, handleSearchSelect])
+
     // 当前 Layer 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
     const v2ActiveLayerContainerIds = useMemo<string[]>(() => {
         if (!activeLayerId) return []
@@ -318,6 +397,7 @@ export default function V2GraphPage() {
                 if (keyboardHelpOpen) { setKeyboardHelpOpen(false); return }
                 if (codeViewerExpanded) { setCodeViewerExpanded(false); return }
                 if (codeViewerPath) { setCodeViewerPath(null); return }
+                if (analysisPanelOpen) { setAnalysisPanelOpen(false); return }
                 if (bookmarkPanelOpen) { setBookmarkPanelOpen(false); return }
                 if (explainOpen) { setExplainOpen(false); return }
                 if (detail || edgeDetail) { setDetail(null); setEdgeDetail(null); return }
@@ -534,7 +614,18 @@ export default function V2GraphPage() {
                         />
                     )}
 
-                    {!explainOpen && !bookmarkPanelOpen && (
+                    {!explainOpen && !bookmarkPanelOpen && analysisPanelOpen && (
+                        <AnalysisPanel
+                            result={analysisResult}
+                            loading={analysisLoading}
+                            error={analysisError}
+                            onJumpItem={handleJumpAnalysisItem}
+                            onClose={() => { setAnalysisPanelOpen(false); setAnalysisResult(null); setAnalysisError(null) }}
+                            locale={locale}
+                        />
+                    )}
+
+                    {!explainOpen && !bookmarkPanelOpen && !analysisPanelOpen && (
                         <Sidebar tab={sidebarTab} onTabChange={setSidebarTab} locale={locale}>
                             {sidebarTab === 'info' && edgeDetail && (
                                 <EdgeInfo
@@ -562,6 +653,7 @@ export default function V2GraphPage() {
                                     onViewSource={(fp) => { setCodeViewerPath(fp); setCodeViewerExpanded(false) }}
                                     isBookmarked={bookmarkedQnames.has(nodeQname(detail.node))}
                                     onToggleBookmark={handleToggleBookmark}
+                                    onRunAnalysis={handleRunAnalysis}
                                     getNodeLabel={getNodeLabel}
                                     t={t} locale={locale}
                                 />

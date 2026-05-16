@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import {
     ChevronDown, ChevronRight, Expand, Shrink, Crosshair, GitBranch,
-    EyeOff, Flame, FileCode, X, Star,
+    EyeOff, Flame, FileCode, X, Star, Microscope,
 } from 'lucide-react'
+import type { AnalysisKind } from '../lib/analysisAdapter'
 import { type NodeDetail, getNodeTypeStyle, shortenLabel } from '../lib/types'
 import type { ProfileHotspotEntry } from '@/lib/api'
 import { getNodeFilePath } from '../lib/buildFileTree'
@@ -26,6 +27,8 @@ interface NodeInfoProps {
     /** B2：节点是否已收藏（按 qualified_name 比对）。undefined 表示功能未启用，不显示 Star 按钮。 */
     isBookmarked?: boolean
     onToggleBookmark?: () => void
+    /** B3：触发某种 analysis；callback 内部由 page 调对应 api 并显示 AnalysisPanel */
+    onRunAnalysis?: (kind: AnalysisKind) => void
     getNodeLabel: (id: string) => string
     t: (key: string, params?: Record<string, any>) => string
     locale: string
@@ -52,6 +55,7 @@ export function NodeInfo({
     onViewSource,
     isBookmarked,
     onToggleBookmark,
+    onRunAnalysis,
     getNodeLabel,
     t,
     locale,
@@ -169,6 +173,11 @@ export function NodeInfo({
                     {isZh ? '隐藏节点' : 'Hide Node'}
                 </button>
             </CollapsibleSection>
+
+            {/* B3: 深入分析（6 种 Analysis）—— 按 node.type 显示相关项 */}
+            {onRunAnalysis && (
+                <AnalysisSection nodeType={node.type} onRun={onRunAnalysis} locale={locale} />
+            )}
 
             {heatEntry && (
                 <section className="rounded-md border border-orange-500/30 bg-orange-500/5 p-2">
@@ -297,5 +306,55 @@ function EdgeList({
                 )}
             </div>
         </section>
+    )
+}
+
+/** B3：根据 node.type 显示可用的 analysis 按钮组。
+ *  - Function/Method: callers / callees / impact
+ *  - Interface: implementations
+ *  - Class/Struct/TypeAlias: interfacesOf / impact
+ *  - Field/Variable: fieldAccess / impact
+ *  - 其他: 仅 impact
+ */
+function AnalysisSection({ nodeType, onRun, locale }: { nodeType?: string; onRun: (k: AnalysisKind) => void; locale: string }) {
+    const [open, setOpen] = useState(false)
+    const isZh = locale === 'zh'
+    const t = (nodeType || '').toLowerCase()
+    const items: { kind: AnalysisKind; label: string }[] = []
+    if (t === 'function' || t === 'method') {
+        items.push({ kind: 'callers', label: isZh ? '调用者' : 'Callers' })
+        items.push({ kind: 'callees', label: isZh ? '被调用者' : 'Callees' })
+        items.push({ kind: 'impact', label: isZh ? '影响范围' : 'Impact' })
+    } else if (t === 'interface') {
+        items.push({ kind: 'implementations', label: isZh ? '实现者' : 'Implementations' })
+        items.push({ kind: 'impact', label: isZh ? '影响范围' : 'Impact' })
+    } else if (t === 'class' || t === 'struct' || t === 'typealias') {
+        items.push({ kind: 'interfacesOf', label: isZh ? '实现的接口' : 'Interfaces' })
+        items.push({ kind: 'impact', label: isZh ? '影响范围' : 'Impact' })
+    } else if (t === 'field' || t === 'variable') {
+        items.push({ kind: 'fieldAccess', label: isZh ? '字段访问' : 'Field access' })
+        items.push({ kind: 'impact', label: isZh ? '影响范围' : 'Impact' })
+    } else {
+        items.push({ kind: 'impact', label: isZh ? '影响范围' : 'Impact' })
+    }
+    if (items.length === 0) return null
+    return (
+        <CollapsibleSection
+            open={open}
+            onToggle={() => setOpen(!open)}
+            title={isZh ? '深入分析' : 'Deep analysis'}
+        >
+            {items.map(it => (
+                <button
+                    key={it.kind}
+                    type="button"
+                    onClick={() => onRun(it.kind)}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground transition-colors hover:bg-muted"
+                >
+                    <Microscope className="h-3.5 w-3.5 text-primary/70" />
+                    {it.label}
+                </button>
+            ))}
+        </CollapsibleSection>
     )
 }
