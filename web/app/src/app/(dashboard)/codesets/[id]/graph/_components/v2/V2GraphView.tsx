@@ -17,6 +17,7 @@ import {
     BackgroundVariant,
     Controls,
     MiniMap,
+    MarkerType,
     type Node,
     type Edge,
     useNodesState,
@@ -93,6 +94,23 @@ function V2GraphInner({
         onLayersDerived(layerGroups.layers.map(({ layer, nodeIds }) => ({ layer, nodeCount: nodeIds.length })))
     }, [layerGroups, onLayersDerived])
 
+    /** 选中节点对应的邻居集合（含自身），用于"选中态高亮入出边 + dim 不相关节点" */
+    const neighborhood = useMemo(() => {
+        if (!selectedNodeId) return { neighbors: new Set<string>(), incidentEdgeKeys: new Set<string>() }
+        const neighbors = new Set<string>([selectedNodeId])
+        const incidentEdgeKeys = new Set<string>()
+        for (const e of kgEdges) {
+            if (e.source === selectedNodeId) {
+                neighbors.add(e.target)
+                incidentEdgeKeys.add(`${e.source}|${e.target}|${e.label}`)
+            } else if (e.target === selectedNodeId) {
+                neighbors.add(e.source)
+                incidentEdgeKeys.add(`${e.source}|${e.target}|${e.label}`)
+            }
+        }
+        return { neighbors, incidentEdgeKeys }
+    }, [selectedNodeId, kgEdges])
+
     /** 步骤 2：根据 viewMode 算出本帧要渲染的 (RF nodes, RF edges) */
     const buildResult = useMemo(() => {
         if (kgNodes.length === 0) return { rfNodes: [] as Node[], rfEdges: [] as Edge[], elkInput: null as ElkInput | null }
@@ -110,8 +128,8 @@ function V2GraphInner({
         const layerNodes = kgNodes.filter((n) => layerNodeIdSet.has(n.id))
         const layerEdges = kgEdges.filter((e) => layerNodeIdSet.has(e.source) && layerNodeIdSet.has(e.target))
 
-        return buildLayerDetail(layerNodes, layerEdges, expandedContainers, selectedNodeId, onContainerToggle, onNodeClick)
-    }, [kgNodes, kgEdges, layerGroups, activeLayerId, expandedContainers, selectedNodeId, onLayerSelect, onContainerToggle, onNodeClick])
+        return buildLayerDetail(layerNodes, layerEdges, expandedContainers, selectedNodeId, neighborhood, onContainerToggle, onNodeClick)
+    }, [kgNodes, kgEdges, layerGroups, activeLayerId, expandedContainers, selectedNodeId, neighborhood, onLayerSelect, onContainerToggle, onNodeClick])
 
     /** 步骤 3：ELK 异步布局 → 回填位置 */
     useEffect(() => {
@@ -259,16 +277,16 @@ function buildOverview(
     }
     const rfEdges: Edge[] = Array.from(aggregated.entries()).map(([key, count]) => {
         const [src, tgt] = key.split('→')
+        const stroke = 'var(--color-edge, rgba(212,165,116,0.30))'
+        const w = Math.min(1 + Math.log2(count + 1), 5)
         return {
             id: `agg-${key}`,
             source: src,
             target: tgt,
             type: 'smoothstep',
             data: { label: String(count) },
-            style: {
-                stroke: 'var(--color-edge, rgba(212,165,116,0.30))',
-                strokeWidth: Math.min(1 + Math.log2(count + 1), 5),
-            },
+            style: { stroke, strokeWidth: w },
+            markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 16, height: 16 },
             label: count > 1 ? `${count}` : undefined,
             labelStyle: { fill: 'var(--color-text-muted, #6b5f53)', fontSize: 10 },
             labelBgStyle: { fill: 'var(--color-panel, #141414)' },
@@ -298,6 +316,7 @@ function buildLayerDetail(
     layerEdges: KGEdge[],
     expandedContainers: Set<string>,
     selectedNodeId: string | null,
+    neighborhood: { neighbors: Set<string>; incidentEdgeKeys: Set<string> },
     onContainerToggle: (id: string) => void,
     onNodeClick?: (id: string) => void,
 ): { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput } {
@@ -371,12 +390,18 @@ function buildLayerDetail(
             for (const nid of c.nodeIds) {
                 const n = nodeMap.get(nid)
                 if (!n) continue
+                const isSelected = nid === selectedNodeId
+                const isNeighbor = !isSelected && neighborhood.neighbors.has(nid)
+                // selectionFaded：有选中节点但本节点既不是选中也不是邻居
+                const isSelectionFaded = !!selectedNodeId && !isSelected && !isNeighbor
                 rfNodes.push({
                     id: nid,
                     type: 'custom',
                     position: { x: 0, y: 0 },
                     data: kgNodeToCustomNodeData(n, layerEdges, {
-                        isSelected: nid === selectedNodeId,
+                        isSelected,
+                        isNeighbor,
+                        isSelectionFaded,
                         onNodeClick,
                     }),
                 })
@@ -388,30 +413,41 @@ function buildLayerDetail(
     for (const nid of ungrouped) {
         const n = nodeMap.get(nid)
         if (!n) continue
+        const isSelected = nid === selectedNodeId
+        const isNeighbor = !isSelected && neighborhood.neighbors.has(nid)
+        const isSelectionFaded = !!selectedNodeId && !isSelected && !isNeighbor
         rfNodes.push({
             id: nid,
             type: 'custom',
             position: { x: 0, y: 0 },
             data: kgNodeToCustomNodeData(n, layerEdges, {
-                isSelected: nid === selectedNodeId,
+                isSelected, isNeighbor, isSelectionFaded,
                 onNodeClick,
             }),
         })
         elkChildren.push({ id: nid, width: NODE_WIDTH, height: NODE_HEIGHT })
     }
 
-    // 边（只渲染同层内边）
-    const rfEdges: Edge[] = layerEdges.map((e, i) => ({
-        id: `${e.source}-${e.target}-${e.label}-${i}`,
-        source: e.source,
-        target: e.target,
-        type: 'smoothstep',
-        data: { label: e.label },
-        style: {
-            stroke: 'var(--color-edge, rgba(212,165,116,0.30))',
-            strokeWidth: 1,
-        },
-    }))
+    // 边（只渲染同层内边）。selected 状态下相关边金棕高亮，其余 dim
+    const rfEdges: Edge[] = layerEdges.map((e, i) => {
+        const key = `${e.source}|${e.target}|${e.label}`
+        const isIncident = neighborhood.incidentEdgeKeys.has(key)
+        const hasSelection = !!selectedNodeId
+        const stroke = hasSelection
+            ? (isIncident ? 'var(--color-accent, #d4a574)' : 'var(--color-edge-dim, rgba(212,165,116,0.08))')
+            : 'var(--color-edge, rgba(212,165,116,0.30))'
+        const strokeWidth = hasSelection && isIncident ? 2 : 1
+        return {
+            id: `${e.source}-${e.target}-${e.label}-${i}`,
+            source: e.source,
+            target: e.target,
+            type: 'smoothstep',
+            data: { label: e.label },
+            style: { stroke, strokeWidth },
+            markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 14, height: 14 },
+            animated: hasSelection && isIncident,
+        }
+    })
 
     const elkInput: ElkInput = {
         id: 'root',
