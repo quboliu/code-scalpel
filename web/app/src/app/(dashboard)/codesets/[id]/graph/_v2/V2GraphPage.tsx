@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
-import { Maximize2, Minimize2, Keyboard, ChevronsDownUp, ChevronsUpDown, ChevronRight, Sparkles, Star } from 'lucide-react'
+import { Maximize2, Minimize2, Keyboard, ChevronsDownUp, ChevronsUpDown, ChevronRight, Sparkles, Star, Route } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
@@ -35,6 +35,7 @@ import { GraphExplainPanel } from './components/GraphExplainPanel'
 import { SearchBox } from './components/SearchBox'
 import { BookmarkPanel } from './components/BookmarkPanel'
 import { AnalysisPanel } from './components/AnalysisPanel'
+import { PathFinderPanel } from './components/PathFinderPanel'
 import {
     type AnalysisDisplayResult, type AnalysisKind,
     normalizeCallers, normalizeCallees, normalizeImpact,
@@ -66,6 +67,9 @@ export default function V2GraphPage() {
     const [analysisLoading, setAnalysisLoading] = useState(false)
     const [analysisError, setAnalysisError] = useState<string | null>(null)
     const [analysisPanelOpen, setAnalysisPanelOpen] = useState(false)
+
+    // ── B4 PathFinder ──
+    const [pathFinderOpen, setPathFinderOpen] = useState(false)
 
     // ── V2 节点选中 / 边选中 state ──
     const [detail, setDetail] = useState<NodeDetail | null>(null)
@@ -343,6 +347,22 @@ export default function V2GraphPage() {
         setAnalysisPanelOpen(false)
     }, [allNodes, nodeQname, handleSearchSelect])
 
+    /** B4: 从 PathFinder 路径上跳节点（AnalysisEntity 通过 id / qname / name 反查 KGNode）*/
+    const handleJumpPathEntity = useCallback((entity: { id: string; qualified_name?: string; name: string }) => {
+        const node = allNodes.find(n => {
+            const raw = n.raw as { id?: string } | undefined
+            return raw?.id === entity.id
+                || (entity.qualified_name && nodeQname(n) === entity.qualified_name)
+                || nodeQname(n) === entity.name
+        })
+        if (!node) {
+            console.warn('[pathfinder] node not found for', entity)
+            return
+        }
+        handleSearchSelect(node)
+        // 不关闭 PathFinder——用户可能继续看路径其他步骤
+    }, [allNodes, nodeQname, handleSearchSelect])
+
     // 当前 Layer 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
     const v2ActiveLayerContainerIds = useMemo<string[]>(() => {
         if (!activeLayerId) return []
@@ -398,6 +418,7 @@ export default function V2GraphPage() {
                 if (codeViewerExpanded) { setCodeViewerExpanded(false); return }
                 if (codeViewerPath) { setCodeViewerPath(null); return }
                 if (analysisPanelOpen) { setAnalysisPanelOpen(false); return }
+                if (pathFinderOpen) { setPathFinderOpen(false); return }
                 if (bookmarkPanelOpen) { setBookmarkPanelOpen(false); return }
                 if (explainOpen) { setExplainOpen(false); return }
                 if (detail || edgeDetail) { setDetail(null); setEdgeDetail(null); return }
@@ -431,6 +452,12 @@ export default function V2GraphPage() {
             description: locale === 'zh' ? '收藏书签面板' : 'Bookmarks panel',
             category: 'View',
             action: () => setBookmarkPanelOpen(v => !v),
+        },
+        {
+            key: 'p',
+            description: locale === 'zh' ? '路径分析面板' : 'Path Finder panel',
+            category: 'View',
+            action: () => setPathFinderOpen(v => !v),
         },
         {
             key: '1',
@@ -475,6 +502,14 @@ export default function V2GraphPage() {
                         >
                             <Sparkles className="h-3.5 w-3.5" />
                             {locale === 'zh' ? '解说' : 'Explain'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setPathFinderOpen(v => !v)}
+                            title={locale === 'zh' ? '路径分析' : 'Path Finder'}
+                            className={`inline-flex items-center rounded border p-1.5 transition-colors ${pathFinderOpen ? 'bg-primary/15 text-foreground border-primary/40' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <Route className="h-3.5 w-3.5" />
                         </button>
                         <button
                             type="button"
@@ -625,7 +660,17 @@ export default function V2GraphPage() {
                         />
                     )}
 
-                    {!explainOpen && !bookmarkPanelOpen && !analysisPanelOpen && (
+                    {!explainOpen && !bookmarkPanelOpen && !analysisPanelOpen && pathFinderOpen && (
+                        <PathFinderPanel
+                            projectId={projectId}
+                            allNodes={allNodes}
+                            onJumpEntity={handleJumpPathEntity}
+                            onClose={() => setPathFinderOpen(false)}
+                            locale={locale}
+                        />
+                    )}
+
+                    {!explainOpen && !bookmarkPanelOpen && !analysisPanelOpen && !pathFinderOpen && (
                         <Sidebar tab={sidebarTab} onTabChange={setSidebarTab} locale={locale}>
                             {sidebarTab === 'info' && edgeDetail && (
                                 <EdgeInfo
