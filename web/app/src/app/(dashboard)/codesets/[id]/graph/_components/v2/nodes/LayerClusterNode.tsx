@@ -7,7 +7,16 @@ import type { NodeProps } from '@xyflow/react'
 import { cn } from '@/lib/utils'
 import type { LayerClusterFlowNode } from '../../../_lib/v2/types'
 
+function isDarkLuxury(): boolean {
+    if (typeof document === 'undefined') return false
+    return document.documentElement.getAttribute('data-theme') === 'dark-luxury'
+}
+
 function LayerClusterNodeComponent({ data, width, height }: NodeProps<LayerClusterFlowNode>) {
+    const dark = isDarkLuxury()
+    const borderAlpha = dark ? '55' : 'cc'  // light 下白底要更深 alpha 才看见
+    const bgClass = dark ? 'bg-card/40 hover:bg-card/70' : 'bg-white hover:bg-slate-50 shadow-[0_2px_8px_rgba(15,23,42,0.06)]'
+
     return (
         <div
             role="button"
@@ -21,12 +30,12 @@ function LayerClusterNodeComponent({ data, width, height }: NodeProps<LayerClust
             }}
             className={cn(
                 'cursor-pointer rounded-2xl backdrop-blur-sm transition-all focus:outline-none focus:ring-2 focus:ring-primary/60',
-                'bg-card/40 hover:bg-card/70',
+                bgClass,
             )}
             style={{
                 width,
                 height,
-                border: `1.5px solid ${data.accent}55`,
+                border: `1.5px solid ${data.accent}${borderAlpha}`,
                 boxShadow: data.isActive ? `0 0 24px ${data.accent}44` : undefined,
             }}
         >

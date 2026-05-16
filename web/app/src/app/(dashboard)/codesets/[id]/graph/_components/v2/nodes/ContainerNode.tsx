@@ -23,9 +23,16 @@ function paletteColor(i: number): string {
     return CLUSTER_PALETTE[i % CLUSTER_PALETTE.length]
 }
 
+/** 用 useTheme 检测当前是 dark-luxury 还是 light，给 ContainerNode 内联 style 选合适的不透明度。 */
+function isDarkLuxury(): boolean {
+    if (typeof document === 'undefined') return false
+    return document.documentElement.getAttribute('data-theme') === 'dark-luxury'
+}
+
 function ContainerNodeComponent({ data, width, height }: NodeProps<ContainerFlowNode>) {
     const accent = paletteColor(data.colorIndex)
     const expanded = data.isExpanded
+    const dark = isDarkLuxury()
 
     const labelDimmed = data.name === '~'
     const labelText = labelDimmed ? '(root)' : data.name
@@ -34,6 +41,14 @@ function ContainerNodeComponent({ data, width, height }: NodeProps<ContainerFlow
         e.stopPropagation()
         data.onToggle(data.containerId)
     }
+
+    // 边框：dark 下 33% / 53% 半透明已经够亮；light 下白底必须用更高 opacity 才能看清
+    const borderAlpha = dark ? (expanded ? '88' : '55') : (expanded ? 'ee' : 'aa')
+    const borderWidth = expanded ? 1.5 : 1
+    // 折叠态背景：dark 下走玻璃半透明面板；light 下走浅灰色面板让边框立体
+    const bgClass = dark
+        ? (expanded ? 'bg-background/30' : 'bg-card/60 hover:bg-card/80')
+        : (expanded ? 'bg-slate-50/60' : 'bg-white hover:bg-slate-50 shadow-[0_2px_6px_rgba(15,23,42,0.06)]')
 
     return (
         <div
@@ -44,14 +59,12 @@ function ContainerNodeComponent({ data, width, height }: NodeProps<ContainerFlow
             className={cn(
                 'rounded-xl cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-primary/60',
                 'backdrop-blur-sm',
-                expanded ? 'bg-background/30' : 'bg-card/60 hover:bg-card/80',
+                bgClass,
             )}
             style={{
                 width,
                 height,
-                border: expanded
-                    ? `1.5px solid ${accent}88`
-                    : `1px solid ${accent}55`,
+                border: `${borderWidth}px solid ${accent}${borderAlpha}`,
                 boxShadow: data.isDiffAffected ? '0 0 14px rgba(244,63,94,0.25)' : undefined,
             }}
             onClick={handleToggle}

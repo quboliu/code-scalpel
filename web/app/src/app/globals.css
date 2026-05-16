@@ -39,6 +39,53 @@
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 11%;
+
+    /* ── 图谱模块 V2 共享 token (light 主题) ──
+       V2 React Flow 渲染层用这些 CSS var 决定节点 / 边 / 容器的色值。
+       dark-luxury 子树下会被同名变量覆盖。两套主题各自有适合该背景的可见度。*/
+
+    /* 节点 13 + 5 种语义色：light 下用饱和度稍高 / 对比更强的版本 */
+    --color-node-file: #2563eb;
+    --color-node-function: #16a34a;
+    --color-node-class: #7c3aed;
+    --color-node-module: #b45309;
+    --color-node-concept: #be185d;
+    --color-node-config: #0891b2;
+    --color-node-document: #0284c7;
+    --color-node-service: #6d28d9;
+    --color-node-table: #059669;
+    --color-node-endpoint: #ea580c;
+    --color-node-pipeline: #db2777;
+    --color-node-schema: #ca8a04;
+    --color-node-resource: #4f46e5;
+    --color-node-article: #b45309;
+    --color-node-entity: #2563eb;
+    --color-node-topic: #ca8a04;
+    --color-node-claim: #16a34a;
+    --color-node-source: #525252;
+
+    /* 强调色 / 高亮：light 下用 HuggingFace 鹅黄系的深变种（fall 棕橙） */
+    --color-accent: #b45309;
+    --color-accent-dim: #92400e;
+    --color-accent-bright: #d97706;
+
+    /* 边 / 边 dim / 背景点 (light 下用中性灰 + 中等不透明度) */
+    --color-edge: rgba(71, 85, 105, 0.45);
+    --color-edge-dim: rgba(71, 85, 105, 0.12);
+    --color-edge-dot: rgba(71, 85, 105, 0.18);
+
+    /* 面板 / 文本辅助 */
+    --color-panel: #f3f4f6;
+    --color-surface: #ffffff;
+    --color-elevated: #ffffff;
+    --color-root: #ffffff;
+    --color-text-primary: #111827;
+    --color-text-secondary: #6b7280;
+    --color-text-muted: #94a3b8;
+
+    /* 选中态光晕 (light 下用比 accent 更浅的橙色阴影，避免太刺眼) */
+    --glow-accent: rgba(180, 83, 9, 0.18);
+    --glow-accent-strong: rgba(180, 83, 9, 0.32);
   }
 
   /* ── Dark Luxury 主题：仅在 [data-theme="dark-luxury"] 子树下生效 ──

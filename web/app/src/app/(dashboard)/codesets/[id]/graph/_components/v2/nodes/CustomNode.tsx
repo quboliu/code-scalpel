@@ -69,9 +69,12 @@ function CustomNodeComponent({ id, data }: NodeProps<CustomFlowNode>) {
     return (
         <div
             className={cn(
-                'relative min-w-[200px] max-w-[240px] overflow-hidden rounded-lg border border-border/40 bg-card/95 backdrop-blur-sm',
-                'transition-[box-shadow,outline,opacity,filter] duration-200 cursor-pointer',
-                'shadow-[0_2px_8px_rgba(0,0,0,0.25)] hover:shadow-[0_4px_16px_rgba(0,0,0,0.35)]',
+                'relative min-w-[200px] max-w-[240px] overflow-hidden rounded-lg cursor-pointer',
+                'transition-[box-shadow,outline,opacity,filter] duration-200',
+                // light：白底 + 中性深灰边 + 中等阴影
+                'border border-slate-300 bg-white shadow-[0_2px_6px_rgba(15,23,42,0.08)] hover:shadow-[0_4px_14px_rgba(15,23,42,0.16)]',
+                // dark-luxury：玻璃面板 + 金棕半透明边 + 深阴影
+                'dark:border-border/40 dark:bg-card/95 dark:backdrop-blur-sm dark:shadow-[0_2px_8px_rgba(0,0,0,0.25)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.35)]',
                 ringClasses,
                 diffClasses,
                 selectionFade,
