@@ -29,7 +29,8 @@ type GraphToolbarProps = {
     heatMode: boolean
     onToggleHeat: () => void
     insightsPanelOpen: boolean
-    onToggleInsights: () => void
+    /** V2 React Flow 引擎下不传——Insights 浮层依赖 G6 数据流，V2 暂未移植 */
+    onToggleInsights?: () => void
     onExplain?: () => void
     explainLoading?: boolean
     catalogOpen?: boolean
@@ -199,14 +200,16 @@ export function GraphToolbar({
                 </Button>
             )}
 
-            <Button
-                variant={insightsPanelOpen ? 'secondary' : 'outline'}
-                size="sm"
-                onClick={onToggleInsights}
-            >
-                <BarChart3 className="mr-1.5 h-3.5 w-3.5" />
-                Insights
-            </Button>
+            {onToggleInsights && (
+                <Button
+                    variant={insightsPanelOpen ? 'secondary' : 'outline'}
+                    size="sm"
+                    onClick={onToggleInsights}
+                >
+                    <BarChart3 className="mr-1.5 h-3.5 w-3.5" />
+                    Insights
+                </Button>
+            )}
 
             {onToggleCatalog && (
                 <Button

@@ -778,6 +778,8 @@ export default function GraphPage() {
                             <Badge variant="secondary">{gs.stats.visibleNodes} {locale === 'zh' ? '可见节点' : 'visible nodes'}</Badge>
                             <Badge variant="secondary">{gs.stats.visibleEdges} {locale === 'zh' ? '可见边' : 'visible edges'}</Badge>
                         </div>
+                        {/* Bookmarks / Timeline 入口：V2 下浮层是 G6 数据流，砍掉避免 silent failure */}
+                        {engine === 'g6' && (<>
                         <button
                             type="button"
                             onClick={() => setBookmarkPanelOpen(o => !o)}
@@ -799,6 +801,7 @@ export default function GraphPage() {
                         >
                             <Clock className="h-3.5 w-3.5" />
                         </button>
+                        </>)}
                         <button
                             type="button"
                             onClick={() => setKeyboardHelpOpen(true)}
@@ -820,21 +823,24 @@ export default function GraphPage() {
                     onSelectSearchResult={(node) => { clearVisible(); showAndFocusNode(node.id, true); setSearchQuery(''); setSearchResults([]) }}
                     packageOptions={gs.packageOptions} selectedPackage={gs.packageFilter} onPackageChange={setPackageFilter}
                     hideFilters={engine === 'rf'}
-                    onReset={handleReset}
-                    hasProfiles={(profileList?.profiles?.length ?? 0) > 0} heatMode={heatMode}
+                    // V2 下 Reset 改成"回到 Overview"（清 activeLayer + 折叠所有 container）
+                    onReset={engine === 'rf' ? () => { handleLayerSelect(null) } : handleReset}
+                    // 以下所有按钮 V2 下 silent failure（依赖 G6 ref / G6 visibleNodes），全部传 undefined 让 GraphToolbar 不渲染
+                    hasProfiles={engine === 'rf' ? false : (profileList?.profiles?.length ?? 0) > 0}
+                    heatMode={heatMode}
                     onToggleHeat={() => { const next = !heatMode; setHeatMode(next); if (next && heatMap.size === 0) loadHeatMap() }}
                     insightsPanelOpen={insightsPanelOpen}
-                    onToggleInsights={() => setInsightsPanelOpen(!insightsPanelOpen)}
+                    onToggleInsights={engine === 'rf' ? undefined : () => setInsightsPanelOpen(!insightsPanelOpen)}
                     onExplain={() => setExplainOpen(true)}
                     catalogOpen={catalogOpen}
-                    onToggleCatalog={() => setCatalogOpen(!catalogOpen)}
+                    onToggleCatalog={engine === 'rf' ? undefined : () => setCatalogOpen(!catalogOpen)}
                     currentLayout={currentLayout}
-                    onLayoutChange={handleLayoutChange}
-                    onExport={handleExport}
+                    onLayoutChange={engine === 'rf' ? undefined : handleLayoutChange}
+                    onExport={engine === 'rf' ? undefined : handleExport}
                     minimapEnabled={minimapEnabled}
-                    onToggleMinimap={() => setMinimapEnabled(!minimapEnabled)}
-                    onUndo={undo}
-                    onRedo={redo}
+                    onToggleMinimap={engine === 'rf' ? undefined : () => setMinimapEnabled(!minimapEnabled)}
+                    onUndo={engine === 'rf' ? undefined : undo}
+                    onRedo={engine === 'rf' ? undefined : redo}
                     canUndo={gs.canUndo}
                     canRedo={gs.canRedo}
                     t={t} locale={locale}
@@ -926,7 +932,7 @@ export default function GraphPage() {
                                 onBrushSelect={handleBrushSelect}
                             />
                         )}
-                        {timelinePanelOpen && (
+                        {engine === 'g6' && timelinePanelOpen && (
                             <TimelineSlider
                                 snapshots={snapshotsData ?? []}
                                 fromIndex={snapFromIdx}
@@ -940,7 +946,7 @@ export default function GraphPage() {
                                 locale={locale}
                             />
                         )}
-                        {bookmarkPanelOpen && (
+                        {engine === 'g6' && bookmarkPanelOpen && (
                             <BookmarkPanel
                                 bookmarks={bookmarksData?.items ?? []}
                                 loading={bookmarksLoading}
@@ -951,7 +957,7 @@ export default function GraphPage() {
                                 locale={locale}
                             />
                         )}
-                        {navPanelOpen && (
+                        {engine === 'g6' && navPanelOpen && (
                             <NavigationPanel
                                 origin={navOrigin}
                                 destination={navDestination}
@@ -977,9 +983,10 @@ export default function GraphPage() {
                                 locale={locale}
                             />
                         )}
-                        {/* P2：画布内 EdgeDetailCard 已迁入右侧 Sidebar.EdgeInfo，不再画布内浮层 */}
-                        {graphReady && <GraphLegend />}
-                        {graphReady && (
+                        {/* GraphLegend / ZoomControl 都是 G6 时代产物：V2 节点信息卡片自带类型徽章+左色条；
+                            ZoomControl onZoom 调 G6 ref → V2 下 null silent failure。V2 下不渲染。*/}
+                        {engine === 'g6' && graphReady && <GraphLegend />}
+                        {engine === 'g6' && graphReady && (
                             <div className="absolute bottom-3 right-3 z-20">
                                 <ZoomControl
                                     zoom={currentZoom}
@@ -988,7 +995,7 @@ export default function GraphPage() {
                                 />
                             </div>
                         )}
-                        {selectedNodes.length > 0 && (
+                        {engine === 'g6' && selectedNodes.length > 0 && (
                             <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex items-center gap-2 rounded-lg border bg-card px-4 py-2 shadow-lg">
                                 <span className="text-xs font-medium">{selectedNodes.length} {locale === 'zh' ? '个节点已选中' : 'nodes selected'}</span>
                                 <button type="button" onClick={handleBatchExpand}
@@ -1015,7 +1022,7 @@ export default function GraphPage() {
                                 </div>
                             </div>
                         )}
-                        {contextMenu && (
+                        {engine === 'g6' && contextMenu && (
                             <GraphContextMenu
                                 x={contextMenu.x} y={contextMenu.y} nodeId={contextMenu.nodeId}
                                 node={getNode(contextMenu.nodeId)}
