@@ -1,0 +1,467 @@
+'use client'
+
+// V2GraphPage —— 知识图谱 React Flow 引擎完整版（默认前端架构）
+//
+// 设计原则（与 LegacyGraphPage 物理隔离）：
+//   - 自带一套 Sidebar / CodeViewer / Keyboard / Theme / ExplainPanel 等 chrome
+//   - 不 import 任何 _legacy/ 路径，不依赖 G6 / city-map / Snapshot / Analysis 等旧能力
+//   - 全部 state 与 handler 限定在 V2 范式内（LayerTabs + Container 折叠 + 节点选中）
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useParams } from 'next/navigation'
+import { Maximize2, Minimize2, Keyboard, ChevronsDownUp, ChevronsUpDown, ChevronRight, Sparkles } from 'lucide-react'
+import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
+import { Badge } from '@/components/ui/badge'
+import { GraphModuleNav } from '@/components/graph-module-nav'
+import { useImmersive } from '@/components/layout/immersive-mode'
+
+import type { KGNode, KGEdge, NodeDetail, EdgeDetailData, BreadcrumbItem, ViewLevel } from './lib/types'
+import { derivePackage, deriveDisplayLabel } from './lib/types'
+import { LAYER_DEFS, groupByLayer, type LayerDef } from './lib/layerDetector'
+import { deriveContainers } from './lib/containers'
+
+import { V2GraphView } from './components/V2GraphView'
+import { LayerTabs } from './components/LayerTabs'
+import { Sidebar, type SidebarTab } from './components/Sidebar'
+import { ProjectOverview } from './components/ProjectOverview'
+import { NodeInfo } from './components/NodeInfo'
+import { EdgeInfo } from './components/EdgeInfo'
+import { FileTree } from './components/FileTree'
+import { CodeViewerDrawer } from './components/CodeViewerDrawer'
+import { KeyboardShortcutsHelp } from './components/KeyboardShortcutsHelp'
+import { ThemePicker, useGraphTheme } from './components/ThemePicker'
+import { GraphExplainPanel } from './components/GraphExplainPanel'
+import { useKeyboardShortcuts, type KeyboardShortcut } from './hooks/useKeyboardShortcuts'
+
+export default function V2GraphPage() {
+    const { t, locale } = useI18n()
+    const { immersive, toggleImmersive } = useImmersive()
+    const params = useParams()
+    const projectId = params.id as string
+
+    // 主题（dark-luxury / light），作用域限定在本页 <html> data-theme
+    const { theme, setTheme } = useGraphTheme()
+
+    // ── V2 chrome state（独立维护，不与 Legacy 共享）──
+    const [sidebarTab, setSidebarTab] = useState<SidebarTab>('info')
+    const [codeViewerPath, setCodeViewerPath] = useState<string | null>(null)
+    const [codeViewerExpanded, setCodeViewerExpanded] = useState(false)
+    const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false)
+    const [explainOpen, setExplainOpen] = useState(false)
+
+    // ── V2 节点选中 / 边选中 state ──
+    const [detail, setDetail] = useState<NodeDetail | null>(null)
+    const [edgeDetail, setEdgeDetail] = useState<EdgeDetailData | null>(null)
+
+    // ── V2 LOD state ──
+    const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
+    const [expandedContainers, setExpandedContainers] = useState<Set<string>>(new Set())
+    const [v2Layers, setV2Layers] = useState<Array<{ layer: LayerDef; nodeCount: number }>>([])
+
+    // ── 数据获取 ──
+    const { data: project } = useQuery({
+        queryKey: ['project', projectId],
+        queryFn: () => api.projects.get(projectId),
+    })
+    const { data: graphData, isLoading, error } = useQuery({
+        queryKey: ['graph', projectId],
+        queryFn: () => api.graph.get(projectId, 800),
+    })
+
+    // ── 派生：把 KGNode 形态全部装入内存（V2 没有 G6 的 useGraphState 复杂 state 容器）──
+    const allNodes = useMemo<KGNode[]>(() => {
+        if (!graphData?.nodes) return []
+        return graphData.nodes.map(node => {
+            const props = node.properties || {}
+            const fullLabel = (typeof props.qualified_name === 'string' && props.qualified_name.trim()) || node.name || node.id
+            const pkg = derivePackage(fullLabel, node.type, props)
+            const displayLabel = deriveDisplayLabel(fullLabel, node.type, { ...props, name: node.name })
+            return {
+                id: node.id,
+                label: fullLabel,
+                displayLabel: displayLabel || fullLabel,
+                package: pkg || 'unknown',
+                type: node.type,
+                raw: props,
+            }
+        })
+    }, [graphData])
+
+    const allEdges = useMemo<KGEdge[]>(() => {
+        if (!graphData?.edges) return []
+        const ids = new Set(allNodes.map(n => n.id))
+        return graphData.edges
+            .filter(e => ids.has(e.source) && ids.has(e.target))
+            .map(e => ({ source: e.source, target: e.target, label: e.type || 'calls' }))
+    }, [graphData, allNodes])
+
+    const graphReady = allNodes.length > 0
+
+    // 节点 / 边查询 helper
+    const getNode = useCallback((id: string) => allNodes.find(n => n.id === id), [allNodes])
+    const getOutEdges = useCallback((id: string) => allEdges.filter(e => e.source === id), [allEdges])
+    const getInEdges = useCallback((id: string) => allEdges.filter(e => e.target === id), [allEdges])
+    const getNodeLabel = useCallback((id: string) => getNode(id)?.displayLabel || id, [getNode])
+
+    // 统计（给 ProjectOverview 用）
+    const stats = useMemo(() => {
+        const typeMap = new Map<string, number>()
+        const pkgs = new Set<string>()
+        for (const n of allNodes) {
+            const t = n.type || 'Unknown'
+            typeMap.set(t, (typeMap.get(t) ?? 0) + 1)
+            if (n.package) pkgs.add(n.package)
+        }
+        const nodeTypeDist = Array.from(typeMap.entries())
+            .map(([type, count]) => ({ type, count, color: 'var(--color-text-secondary)' }))
+            .sort((a, b) => b.count - a.count)
+        return {
+            totalNodes: allNodes.length,
+            totalEdges: allEdges.length,
+            visibleNodes: allNodes.length,
+            visibleEdges: allEdges.length,
+            nodeTypeDist,
+            edgeTypeDist: [],
+            packageDist: [],
+            avgDegree: allNodes.length === 0 ? 0 : (allEdges.length * 2) / allNodes.length,
+            maxInDegree: null,
+            maxOutDegree: null,
+            isolatedNodes: 0,
+            density: allNodes.length <= 1 ? 0 : allEdges.length / (allNodes.length * (allNodes.length - 1)),
+        }
+    }, [allNodes, allEdges])
+    const packageOptions = useMemo(() => {
+        const s = new Set<string>()
+        for (const n of allNodes) if (n.package) s.add(n.package)
+        return Array.from(s).sort()
+    }, [allNodes])
+
+    // ── handlers ──
+    const showNodeDetail = useCallback((nodeId: string) => {
+        const node = getNode(nodeId)
+        if (!node) return
+        setEdgeDetail(null)
+        setDetail({ node, outEdges: getOutEdges(nodeId), inEdges: getInEdges(nodeId) })
+    }, [getNode, getOutEdges, getInEdges])
+
+    const hideNodeDetail = useCallback(() => {
+        setDetail(null)
+        setEdgeDetail(null)
+    }, [])
+
+    const handleNodeClick = useCallback((nodeId: string) => {
+        showNodeDetail(nodeId)
+        setSidebarTab('info')
+    }, [showNodeDetail])
+
+    const handleCanvasClick = useCallback(() => {
+        hideNodeDetail()
+    }, [hideNodeDetail])
+
+    const handleContainerToggle = useCallback((id: string) => {
+        setExpandedContainers(prev => {
+            const next = new Set(prev)
+            if (next.has(id)) next.delete(id); else next.add(id)
+            return next
+        })
+    }, [])
+
+    const handleLayerSelect = useCallback((id: string | null) => {
+        setActiveLayerId(id)
+        setExpandedContainers(new Set())
+    }, [])
+
+    // 当前 Layer 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
+    const v2ActiveLayerContainerIds = useMemo<string[]>(() => {
+        if (!activeLayerId) return []
+        const lg = groupByLayer(allNodes)
+        const inLayer = lg.layers.find(l => l.layer.id === activeLayerId)
+        if (!inLayer) return []
+        const layerNodeIdSet = new Set(inLayer.nodeIds)
+        const layerNodes = allNodes.filter(n => layerNodeIdSet.has(n.id))
+        const layerEdges = allEdges.filter(e => layerNodeIdSet.has(e.source) && layerNodeIdSet.has(e.target))
+        const { containers } = deriveContainers(layerNodes, layerEdges)
+        return containers.map(c => c.id)
+    }, [activeLayerId, allNodes, allEdges])
+
+    const v2AllExpanded = v2ActiveLayerContainerIds.length > 0
+        && v2ActiveLayerContainerIds.every(id => expandedContainers.has(id))
+
+    const handleToggleExpandAll = useCallback(() => {
+        if (v2AllExpanded) setExpandedContainers(new Set())
+        else setExpandedContainers(new Set(v2ActiveLayerContainerIds))
+    }, [v2AllExpanded, v2ActiveLayerContainerIds])
+
+    // Breadcrumb 派生
+    const v2BreadcrumbItems = useMemo<BreadcrumbItem[]>(() => {
+        const items: BreadcrumbItem[] = [{
+            label: '🏛️ Architecture',
+            level: 'packages' as ViewLevel,
+            onClick: () => handleLayerSelect(null),
+        }]
+        if (activeLayerId) {
+            const layer = LAYER_DEFS.find(l => l.id === activeLayerId)
+            items.push({
+                label: `📦 ${layer?.name ?? activeLayerId}`,
+                level: 'package-detail' as ViewLevel,
+            })
+        }
+        return items
+    }, [activeLayerId, handleLayerSelect])
+
+    // ── 键盘快捷键 ──
+    const shortcuts = useMemo<KeyboardShortcut[]>(() => [
+        {
+            key: '?', shiftKey: true,
+            description: locale === 'zh' ? '显示 / 关闭快捷键帮助' : 'Show / hide shortcuts',
+            category: 'General',
+            action: () => setKeyboardHelpOpen(v => !v),
+        },
+        {
+            key: 'Escape',
+            description: locale === 'zh' ? '分层关闭（抽屉 → 节点详情 → 浮层）' : 'Layered close',
+            category: 'Navigation',
+            action: () => {
+                if (keyboardHelpOpen) { setKeyboardHelpOpen(false); return }
+                if (codeViewerExpanded) { setCodeViewerExpanded(false); return }
+                if (codeViewerPath) { setCodeViewerPath(null); return }
+                if (explainOpen) { setExplainOpen(false); return }
+                if (detail || edgeDetail) { setDetail(null); setEdgeDetail(null); return }
+                if (activeLayerId) { handleLayerSelect(null); return }
+                if (immersive) { toggleImmersive(); return }
+            },
+        },
+        {
+            key: 'i',
+            description: locale === 'zh' ? '沉浸模式' : 'Immersive mode',
+            category: 'View',
+            action: () => toggleImmersive(),
+        },
+        {
+            key: 'e',
+            description: locale === 'zh' ? 'AI 解释面板' : 'AI Explain panel',
+            category: 'View',
+            action: () => setExplainOpen(v => !v),
+        },
+        {
+            key: '1',
+            description: locale === 'zh' ? '侧栏 → 信息' : 'Sidebar → Info',
+            category: 'Navigation',
+            action: () => setSidebarTab('info'),
+        },
+        {
+            key: '2',
+            description: locale === 'zh' ? '侧栏 → 文件' : 'Sidebar → Files',
+            category: 'Navigation',
+            action: () => setSidebarTab('files'),
+        },
+    ], [locale, keyboardHelpOpen, codeViewerExpanded, codeViewerPath, explainOpen, detail, edgeDetail, activeLayerId, immersive, toggleImmersive, handleLayerSelect])
+    useKeyboardShortcuts(shortcuts)
+
+    const emptyTitle = isLoading ? t('graph.empty.loadingTitle') : error ? t('graph.empty.errorTitle') : graphData?.nodes.length === 0 ? t('graph.empty.noDataTitle') : t('graph.empty.preparingTitle')
+    const emptyHint = isLoading ? t('graph.empty.loadingHint') : error ? t('graph.empty.errorHint') : graphData?.nodes.length === 0 ? t('graph.empty.noDataHint') : t('graph.empty.preparingHint')
+
+    return (
+        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden" data-theme={theme}>
+            <GraphModuleNav codesetId={projectId} />
+
+            <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card">
+                {/* V2 极简 header：标题 + 节点/边计数 + 主题切换 + 键盘帮助 + 沉浸 + Explain */}
+                <header className="flex shrink-0 items-center justify-between border-b px-5 py-2">
+                    <div>
+                        <h1 className="font-serif text-xl leading-tight text-foreground">{t('graph.title')}</h1>
+                        <p className="text-xs text-muted-foreground">{project?.name || projectId}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <Badge variant="outline">{stats.totalNodes} {t('graph.totalNodes')}</Badge>
+                            <Badge variant="outline">{stats.totalEdges} {t('graph.totalEdges')}</Badge>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setExplainOpen(v => !v)}
+                            title={locale === 'zh' ? 'AI 解释' : 'AI Explain'}
+                            className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-xs transition-colors ${explainOpen ? 'bg-primary/15 text-foreground border-primary/40' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            {locale === 'zh' ? '解说' : 'Explain'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setKeyboardHelpOpen(true)}
+                            title={locale === 'zh' ? '键盘快捷键 (Shift + ?)' : 'Keyboard shortcuts (Shift + ?)'}
+                            className="inline-flex items-center rounded border p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                            <Keyboard className="h-3.5 w-3.5" />
+                        </button>
+                        <ThemePicker theme={theme} onThemeChange={setTheme} locale={locale} />
+                        <button
+                            type="button"
+                            onClick={toggleImmersive}
+                            title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+                            className="inline-flex items-center rounded border p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                            {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                        </button>
+                    </div>
+                </header>
+
+                <div className="relative flex flex-1 overflow-hidden">
+                    <main className="graph-container relative flex flex-1 flex-col overflow-hidden bg-background">
+                        <div className="relative flex flex-1 flex-col overflow-hidden">
+                            {/* Breadcrumb + 全部展开/折叠 */}
+                            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/40 bg-muted/30 px-3 py-1.5 text-xs">
+                                <nav className="flex flex-1 items-center gap-1">
+                                    {v2BreadcrumbItems.map((item, i) => {
+                                        const isLast = i === v2BreadcrumbItems.length - 1
+                                        return (
+                                            <span key={i} className="flex items-center gap-1">
+                                                {i > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground/60" />}
+                                                {isLast || !item.onClick ? (
+                                                    <span className="font-medium text-foreground">{item.label}</span>
+                                                ) : (
+                                                    <button type="button" onClick={item.onClick} className="text-muted-foreground transition-colors hover:text-foreground hover:underline">
+                                                        {item.label}
+                                                    </button>
+                                                )}
+                                            </span>
+                                        )
+                                    })}
+                                </nav>
+                                {activeLayerId && v2ActiveLayerContainerIds.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={handleToggleExpandAll}
+                                        className="inline-flex shrink-0 items-center gap-1 rounded border border-border/60 bg-background px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        title={v2AllExpanded ? (locale === 'zh' ? '全部折叠' : 'Collapse all') : (locale === 'zh' ? '全部展开' : 'Expand all')}
+                                    >
+                                        {v2AllExpanded ? <ChevronsDownUp className="h-3 w-3" /> : <ChevronsUpDown className="h-3 w-3" />}
+                                        <span>{v2AllExpanded ? (locale === 'zh' ? '全部折叠' : 'Collapse all') : (locale === 'zh' ? '全部展开' : 'Expand all')}</span>
+                                    </button>
+                                )}
+                            </div>
+
+                            <LayerTabs
+                                layers={v2Layers}
+                                activeLayerId={activeLayerId}
+                                onChange={handleLayerSelect}
+                                locale={locale}
+                            />
+
+                            <div className="relative flex-1">
+                                {graphReady ? (
+                                    <V2GraphView
+                                        nodes={allNodes}
+                                        edges={allEdges}
+                                        selectedNodeId={detail?.node.id ?? null}
+                                        activeLayerId={activeLayerId}
+                                        expandedContainers={expandedContainers}
+                                        onLayerSelect={handleLayerSelect}
+                                        onContainerToggle={handleContainerToggle}
+                                        onNodeClick={handleNodeClick}
+                                        onCanvasClick={handleCanvasClick}
+                                        onLayersDerived={setV2Layers}
+                                    />
+                                ) : (
+                                    <div className="absolute inset-0 flex items-center justify-center">
+                                        <div className="text-center">
+                                            <div className="text-4xl text-muted-foreground/40">&#9676;</div>
+                                            <h2 className="mt-2 text-lg font-semibold text-foreground">{emptyTitle}</h2>
+                                            <p className="mt-1 text-sm text-muted-foreground">{emptyHint}</p>
+                                            {!isLoading && !error && graphData?.nodes.length === 0 && (
+                                                <p className="mt-2 text-xs text-muted-foreground">{t('graph.empty.generateHint')}</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <CodeViewerDrawer
+                                projectId={projectId}
+                                filePath={codeViewerPath}
+                                expanded={codeViewerExpanded}
+                                onClose={() => { setCodeViewerPath(null); setCodeViewerExpanded(false) }}
+                                onExpand={() => setCodeViewerExpanded(true)}
+                                onCollapse={() => setCodeViewerExpanded(false)}
+                                locale={locale}
+                            />
+                        </div>
+                    </main>
+
+                    {explainOpen && (
+                        <GraphExplainPanel
+                            projectId={projectId}
+                            visibleNodes={allNodes}
+                            visibleEdges={allEdges}
+                            onClose={() => setExplainOpen(false)}
+                            locale={locale}
+                        />
+                    )}
+
+                    {!explainOpen && (
+                        <Sidebar tab={sidebarTab} onTabChange={setSidebarTab} locale={locale}>
+                            {sidebarTab === 'info' && edgeDetail && (
+                                <EdgeInfo
+                                    edgeDetail={edgeDetail}
+                                    onClose={() => setEdgeDetail(null)}
+                                    onClickSource={() => { if (edgeDetail.sourceNode) { setEdgeDetail(null); showNodeDetail(edgeDetail.sourceNode.id) } }}
+                                    onClickTarget={() => { if (edgeDetail.targetNode) { setEdgeDetail(null); showNodeDetail(edgeDetail.targetNode.id) } }}
+                                    locale={locale}
+                                />
+                            )}
+                            {sidebarTab === 'info' && !edgeDetail && detail && (
+                                <NodeInfo
+                                    detail={detail}
+                                    isExpandedInGraph={false}
+                                    heatMode={false}
+                                    heatMap={new Map()}
+                                    cfgLoading={false}
+                                    onClose={hideNodeDetail}
+                                    onExpandNode={() => {}}
+                                    onCollapseNode={() => {}}
+                                    onFocusNode={() => {}}
+                                    onViewCFG={() => {}}
+                                    onHideNode={() => {}}
+                                    onShowNode={(id) => showNodeDetail(id)}
+                                    onViewSource={(fp) => { setCodeViewerPath(fp); setCodeViewerExpanded(false) }}
+                                    getNodeLabel={getNodeLabel}
+                                    t={t} locale={locale}
+                                />
+                            )}
+                            {sidebarTab === 'info' && !edgeDetail && !detail && (
+                                <ProjectOverview
+                                    projectName={project?.name || projectId}
+                                    stats={stats}
+                                    packages={packageOptions}
+                                    onSelectPackage={() => { /* V2 暂不接 package filter，留 P5+ */ }}
+                                    locale={locale}
+                                />
+                            )}
+                            {sidebarTab === 'files' && (
+                                <FileTree
+                                    nodes={allNodes}
+                                    selectedNodeId={detail?.node.id ?? null}
+                                    onSelectFile={(entry) => {
+                                        if (entry.nodeId) {
+                                            showNodeDetail(entry.nodeId)
+                                            setSidebarTab('info')
+                                        }
+                                    }}
+                                    locale={locale}
+                                />
+                            )}
+                        </Sidebar>
+                    )}
+                </div>
+            </div>
+
+            <KeyboardShortcutsHelp
+                open={keyboardHelpOpen}
+                onClose={() => setKeyboardHelpOpen(false)}
+                shortcuts={shortcuts}
+                locale={locale}
+            />
+        </div>
+    )
+}
