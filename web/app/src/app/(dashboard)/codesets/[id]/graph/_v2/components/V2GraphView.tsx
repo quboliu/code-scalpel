@@ -29,7 +29,7 @@ import '@xyflow/react/dist/style.css'
 import type { KGNode, KGEdge } from '../lib/types'
 import { kgNodeToCustomNodeData } from '../lib/kgNodeAdapter'
 import { applyElkLayout, NODE_WIDTH, NODE_HEIGHT, type ElkInput, type ElkInputNode } from '../lib/elkLayout'
-import { groupByLayer, LAYER_DEFS, type LayerDef } from '../lib/layerDetector'
+import { deriveGroups, type GraphGroup, type GraphViewMode, type GroupDerivation } from '../lib/graphGroup'
 import { deriveContainers, type DerivedContainer } from '../lib/containers'
 import CustomNode from './nodes/CustomNode'
 import ContainerNode from './nodes/ContainerNode'
@@ -52,6 +52,8 @@ interface V2GraphViewProps {
     nodes: KGNode[]
     edges: KGEdge[]
     selectedNodeId: string | null
+    /** 'package'（默认）或 'layer'（启发式）；决定 deriveGroups 走哪条路径 */
+    viewMode: GraphViewMode
     activeLayerId: string | null
     expandedContainers: Set<string>
     onLayerSelect: (layerId: string | null) => void
@@ -60,8 +62,8 @@ interface V2GraphViewProps {
     onCanvasClick?: () => void
     /** B5: 节点右键回调，给 page 拿屏幕坐标 + nodeId 用于渲染 NodeContextMenu */
     onNodeContextMenu?: (e: { clientX: number; clientY: number; nodeId: string }) => void
-    /** 派生的 layer 列表给 LayerTabs 用 */
-    onLayersDerived?: (layers: Array<{ layer: LayerDef; nodeCount: number }>) => void
+    /** 派生的 group 列表给 LayerTabs 用 */
+    onGroupsDerived?: (groups: GraphGroup[]) => void
 }
 
 export function V2GraphView(props: V2GraphViewProps) {
@@ -76,6 +78,7 @@ function V2GraphInner({
     nodes: kgNodes,
     edges: kgEdges,
     selectedNodeId,
+    viewMode,
     activeLayerId,
     expandedContainers,
     onLayerSelect,
@@ -83,19 +86,19 @@ function V2GraphInner({
     onNodeClick,
     onCanvasClick,
     onNodeContextMenu,
-    onLayersDerived,
+    onGroupsDerived,
 }: V2GraphViewProps) {
     const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([])
     const [flowEdges, setFlowEdges, onEdgesChange] = useEdgesState<Edge>([])
     const [layoutPending, setLayoutPending] = useState(true)
     const { fitView } = useReactFlow()
 
-    /** 步骤 1：按 Layer 分组（用于 overview 模式 + 顶部 LayerTabs）*/
-    const layerGroups = useMemo(() => groupByLayer(kgNodes), [kgNodes])
+    /** 步骤 1：按 viewMode 派生顶层分组（package or layer）—— 喂 overview 模式 + LayerTabs */
+    const groupDerivation = useMemo<GroupDerivation>(() => deriveGroups(kgNodes, viewMode), [kgNodes, viewMode])
     useEffect(() => {
-        if (!onLayersDerived) return
-        onLayersDerived(layerGroups.layers.map(({ layer, nodeIds }) => ({ layer, nodeCount: nodeIds.length })))
-    }, [layerGroups, onLayersDerived])
+        if (!onGroupsDerived) return
+        onGroupsDerived(groupDerivation.groups)
+    }, [groupDerivation, onGroupsDerived])
 
     /** 选中节点对应的邻居集合（含自身），用于"选中态高亮入出边 + dim 不相关节点" */
     const neighborhood = useMemo(() => {
@@ -119,20 +122,19 @@ function V2GraphInner({
         if (kgNodes.length === 0) return { rfNodes: [] as Node[], rfEdges: [] as Edge[], elkInput: null as ElkInput | null }
 
         if (activeLayerId === null) {
-            // ── Overview 模式：每个 Layer 一个大盒子 ──
-            return buildOverview(layerGroups, kgEdges, onLayerSelect)
+            // ── Overview 模式：每个 group 一个大盒子 ──
+            return buildOverview(groupDerivation.groups, kgEdges, onLayerSelect)
         }
 
-        // ── Layer detail 模式 ──
-        const layerDef = LAYER_DEFS.find((l) => l.id === activeLayerId)
-        const inLayer = layerGroups.layers.find((l) => l.layer.id === activeLayerId)
-        if (!layerDef || !inLayer) return { rfNodes: [], rfEdges: [], elkInput: null }
-        const layerNodeIdSet = new Set(inLayer.nodeIds)
-        const layerNodes = kgNodes.filter((n) => layerNodeIdSet.has(n.id))
-        const layerEdges = kgEdges.filter((e) => layerNodeIdSet.has(e.source) && layerNodeIdSet.has(e.target))
+        // ── Group detail 模式 ──
+        const inGroup = groupDerivation.groups.find((g) => g.id === activeLayerId)
+        if (!inGroup) return { rfNodes: [], rfEdges: [], elkInput: null }
+        const groupNodeIdSet = new Set(inGroup.nodeIds)
+        const groupNodes = kgNodes.filter((n) => groupNodeIdSet.has(n.id))
+        const groupEdges = kgEdges.filter((e) => groupNodeIdSet.has(e.source) && groupNodeIdSet.has(e.target))
 
-        return buildLayerDetail(layerNodes, layerEdges, expandedContainers, selectedNodeId, neighborhood, onContainerToggle, onNodeClick)
-    }, [kgNodes, kgEdges, layerGroups, activeLayerId, expandedContainers, selectedNodeId, neighborhood, onLayerSelect, onContainerToggle, onNodeClick])
+        return buildLayerDetail(groupNodes, groupEdges, expandedContainers, selectedNodeId, neighborhood, onContainerToggle, onNodeClick)
+    }, [kgNodes, kgEdges, groupDerivation, activeLayerId, expandedContainers, selectedNodeId, neighborhood, onLayerSelect, onContainerToggle, onNodeClick])
 
     /** 步骤 3：ELK 异步布局 → 回填位置 */
     useEffect(() => {
@@ -260,27 +262,27 @@ function V2GraphInner({
     )
 }
 
-/** Overview：N 个 LayerClusterNode 大盒子 + 跨层聚合边 */
+/** Overview：N 个 LayerClusterNode 大盒子 + 跨组聚合边 */
 function buildOverview(
-    layerGroups: ReturnType<typeof groupByLayer>,
+    groups: GraphGroup[],
     kgEdges: KGEdge[],
     onLayerSelect: (id: string | null) => void,
 ): { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput } {
     const nodeIdToLayer = new Map<string, string>()
-    for (const { layer, nodeIds } of layerGroups.layers) {
-        for (const id of nodeIds) nodeIdToLayer.set(id, layer.id)
+    for (const g of groups) {
+        for (const id of g.nodeIds) nodeIdToLayer.set(id, g.id)
     }
-    const rfNodes: Node[] = layerGroups.layers.map(({ layer, nodeIds }) => ({
-        id: layer.id,
+    const rfNodes: Node[] = groups.map((g) => ({
+        id: g.id,
         type: 'layer-cluster',
         position: { x: 0, y: 0 },
         style: { width: LAYER_CLUSTER_WIDTH, height: LAYER_CLUSTER_HEIGHT },
         data: {
-            layerId: layer.id,
-            name: layer.name,
-            description: layer.description,
-            accent: layer.accent,
-            childCount: nodeIds.length,
+            layerId: g.id,
+            name: g.name,
+            description: g.description,
+            accent: g.accent,
+            childCount: g.nodeIds.length,
             isActive: false,
             onClick: onLayerSelect,
         },

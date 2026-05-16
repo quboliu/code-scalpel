@@ -26,38 +26,49 @@
 
 ---
 
-## 2. 主视图的两种状态：Overview 与 Layer Detail
+## 2. 主视图的两种状态：Overview 与 Group Detail
 
-V2 用"两段式 LOD（细节层级）"组织节点，避免一次把成千上万节点全画出来：
+V2 用"两段式 LOD（细节层级）"组织节点，避免一次把成千上万节点全画出来。
 
-### 2.1 Overview（鸟瞰，默认状态）
+### 2.1 两种顶层分组方式（View Mode）
 
-刚进图谱时看到的是 Overview：画布上是若干个 **大方块**，每块代表一个"架构层"（Layer）。
+LayerTabs 最左侧有一个二选一切换器：
 
-- 大方块上写着：层名（API Layer / Data Layer / Infrastructure Layer / Utility Layer / Entrypoints / ...）+ 中文副标题 + 节点数
-- **点击大方块** 即可进入该层的细节视图
+- **📦 Packages（默认）**：按 Go 项目原生结构。顶层 tab 是项目内的一级包名（如 etcd 的 `tools / contrib / server / client / api`），第三方依赖/stdlib 合并为 `External`。
+- **🏛️ Architecture**：按启发式架构层（API Layer / Data Layer / Infrastructure Layer / Utility Layer / Entrypoints / Service Layer / UI Layer / Middleware Layer）。基于路径/包名/节点名关键字推断，仅对显示了节点的层名进行展示。
 
-### 2.2 Layer Detail（层细节）
+切换会写到 URL 的 `?view=` 参数（默认 package 不写入）。切换的同时会回到 Overview（清空当前选中的 group），避免两种 mode 的 id 冲突。
 
-进入某层后，画布显示：
+> Package 算法说明：识别"主域"（节点最多的 qname 第一段，通常是项目 module 域）→ 取主域内所有 qname 的最长公共前缀作为项目根 → 剥根后跳过 Go 版本段（`v3 / v3.5`）→ 取第一段作为顶层 tab。若 LCP 被少数 outlier 拉短导致单 tab 持有 > 70% 节点，会自动下钻一层。节点数 < 5 的小包合并为 `Other`。
 
-- 该层内的 **Container 节点**（折叠态，看起来是中等矩形，写着"包名 + 节点数"）
+### 2.2 Overview（鸟瞰，默认状态）
+
+刚进图谱时看到的是 Overview：画布上是若干个 **大方块**，每块代表一个 **顶层分组**（package 或 layer，取决于当前 view mode）。
+
+- 大方块上写着：分组名 + 节点数（package mode 还会显示包描述如有）
+- **点击大方块** 即可进入该分组的细节视图
+
+### 2.3 Group Detail（分组细节）
+
+进入某个分组后，画布显示：
+
+- 该组内的 **Container 节点**（折叠态，看起来是中等矩形，写着子包名 + 节点数）
 - Container 之间的连线（包之间的调用 / 依赖关系）
 
 **点击 Container** 可以折叠/展开。展开后：
 
 - Container 内部显示具体的 **业务节点**（Function / Method / Struct / Interface / ...，每个是带类型标记的圆角卡片）
-- 卡片上有节点名、节点类型、所在包简要描述
 
-### 2.3 如何切换层
+### 2.4 如何切换分组
 
-正文顶部有一排 **LayerTabs**（"Overview / API Layer / Data Layer / ..."）：
+正文顶部一排 **LayerTabs**：
 
-- 点 **Overview** 回到鸟瞰
-- 点任意 layer 名进入该层细节
-- 当前进入某个 layer 后，会出现两个新按钮：**Expand all**（一键展开本层所有 Container）/ **Collapse all**
+- 左侧 **📦 Packages / 🏛️ Architecture** 切换 view mode
+- 中间 **Overview** 回到鸟瞰
+- 右侧各分组 tab（包名 / 架构层名）
+- 当前进入某个分组后，工具栏会出现 **Expand all** / **Collapse all** 一键操作
 
-> Container 自动按 file_path / Louvain 社区聚类生成，每个 Container 对应一个代码包或一个紧密耦合的子模块。
+> Container 自动按 file_path / qname / Louvain 社区聚类生成。当 Container 子路径前缀不够长或单一桶占比过高时会自动 fallback 到 Louvain，显示为 `Cluster A / B / C ...`。
 
 ---
 

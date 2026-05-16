@@ -8,7 +8,7 @@
 //   - 全部 state 与 handler 限定在 V2 范式内（LayerTabs + Container 折叠 + 节点选中）
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'next/navigation'
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Maximize2, Minimize2, Keyboard, ChevronsDownUp, ChevronsUpDown, ChevronRight, Sparkles, Star, Route, BarChart3 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -18,7 +18,7 @@ import { useImmersive } from '@/components/layout/immersive-mode'
 
 import type { KGNode, KGEdge, NodeDetail, EdgeDetailData, BreadcrumbItem, ViewLevel } from './lib/types'
 import { derivePackage, deriveDisplayLabel } from './lib/types'
-import { LAYER_DEFS, groupByLayer, type LayerDef } from './lib/layerDetector'
+import { deriveGroups, type GraphGroup, type GraphViewMode } from './lib/graphGroup'
 import { deriveContainers } from './lib/containers'
 
 import { V2GraphView } from './components/V2GraphView'
@@ -45,7 +45,6 @@ import {
     normalizeImplementations, normalizeInterfacesOf, normalizeFieldAccess,
 } from './lib/analysisAdapter'
 import { useKeyboardShortcuts, type KeyboardShortcut } from './hooks/useKeyboardShortcuts'
-import { detectNodeLayer } from './lib/layerDetector'
 
 export default function V2GraphPage() {
     const { t, locale } = useI18n()
@@ -86,7 +85,23 @@ export default function V2GraphPage() {
     // ── V2 LOD state ──
     const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
     const [expandedContainers, setExpandedContainers] = useState<Set<string>>(new Set())
-    const [v2Layers, setV2Layers] = useState<Array<{ layer: LayerDef; nodeCount: number }>>([])
+    const [v2Groups, setV2Groups] = useState<GraphGroup[]>([])
+
+    // ── View mode：URL ?view=layer 切到启发式架构层；默认 'package' ──
+    const searchParams = useSearchParams()
+    const router = useRouter()
+    const pathname = usePathname()
+    const viewMode: GraphViewMode = searchParams?.get('view') === 'layer' ? 'layer' : 'package'
+    const handleViewModeChange = useCallback((mode: GraphViewMode) => {
+        const sp = new URLSearchParams(searchParams?.toString() ?? '')
+        if (mode === 'package') sp.delete('view')          // 默认值不写入 URL，保持裸链接
+        else sp.set('view', mode)
+        const qs = sp.toString()
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+        // 切换 mode 时清空 activeLayerId（两种 mode 的 id namespace 不通用）
+        setActiveLayerId(null)
+        setExpandedContainers(new Set())
+    }, [searchParams, router, pathname])
 
     // ── 数据获取 ──
     const { data: project } = useQuery({
@@ -257,25 +272,23 @@ export default function V2GraphPage() {
      *  4. Sidebar Tab 强切到 Info
      */
     const handleSearchSelect = useCallback((node: KGNode) => {
-        const layerId = detectNodeLayer(node)
+        // 用当前 viewMode 派生分组：从中找节点所在的 group + container
+        const { groups } = deriveGroups(allNodes, viewMode)
+        const inGroup = groups.find(g => g.nodeIds.includes(node.id))
         let containerToExpand: string | null = null
-        if (layerId) {
-            const lg = groupByLayer(allNodes)
-            const inLayer = lg.layers.find(l => l.layer.id === layerId)
-            if (inLayer) {
-                const layerNodeIdSet = new Set(inLayer.nodeIds)
-                const layerNodes = allNodes.filter(n => layerNodeIdSet.has(n.id))
-                const layerEdges = allEdges.filter(e => layerNodeIdSet.has(e.source) && layerNodeIdSet.has(e.target))
-                const { containers } = deriveContainers(layerNodes, layerEdges)
-                const c = containers.find(c => c.nodeIds.includes(node.id))
-                if (c) containerToExpand = c.id
-            }
+        if (inGroup) {
+            const groupNodeIdSet = new Set(inGroup.nodeIds)
+            const groupNodes = allNodes.filter(n => groupNodeIdSet.has(n.id))
+            const groupEdges = allEdges.filter(e => groupNodeIdSet.has(e.source) && groupNodeIdSet.has(e.target))
+            const { containers } = deriveContainers(groupNodes, groupEdges)
+            const c = containers.find(c => c.nodeIds.includes(node.id))
+            if (c) containerToExpand = c.id
         }
-        setActiveLayerId(layerId)
+        setActiveLayerId(inGroup?.id ?? null)
         setExpandedContainers(containerToExpand ? new Set([containerToExpand]) : new Set())
         showNodeDetail(node.id)
         setSidebarTab('info')
-    }, [allNodes, allEdges, showNodeDetail])
+    }, [allNodes, allEdges, viewMode, showNodeDetail])
 
     /** B2: 从 bookmark 列表跳到节点 —— 复用 search 的跳转链路（一次性展开 layer/container + 选中节点）*/
     const handleJumpBookmark = useCallback((qname: string) => {
@@ -406,18 +419,17 @@ export default function V2GraphPage() {
         // 不关闭 InsightsPanel——用户可能继续浏览其他热点
     }, [allNodes, nodeQname, handleSearchSelect])
 
-    // 当前 Layer 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
+    // 当前 group 内的所有 container ids，用于"全部展开 / 全部折叠"按钮
     const v2ActiveLayerContainerIds = useMemo<string[]>(() => {
         if (!activeLayerId) return []
-        const lg = groupByLayer(allNodes)
-        const inLayer = lg.layers.find(l => l.layer.id === activeLayerId)
-        if (!inLayer) return []
-        const layerNodeIdSet = new Set(inLayer.nodeIds)
-        const layerNodes = allNodes.filter(n => layerNodeIdSet.has(n.id))
-        const layerEdges = allEdges.filter(e => layerNodeIdSet.has(e.source) && layerNodeIdSet.has(e.target))
-        const { containers } = deriveContainers(layerNodes, layerEdges)
+        const inGroup = v2Groups.find(g => g.id === activeLayerId)
+        if (!inGroup) return []
+        const groupNodeIdSet = new Set(inGroup.nodeIds)
+        const groupNodes = allNodes.filter(n => groupNodeIdSet.has(n.id))
+        const groupEdges = allEdges.filter(e => groupNodeIdSet.has(e.source) && groupNodeIdSet.has(e.target))
+        const { containers } = deriveContainers(groupNodes, groupEdges)
         return containers.map(c => c.id)
-    }, [activeLayerId, allNodes, allEdges])
+    }, [activeLayerId, v2Groups, allNodes, allEdges])
 
     const v2AllExpanded = v2ActiveLayerContainerIds.length > 0
         && v2ActiveLayerContainerIds.every(id => expandedContainers.has(id))
@@ -435,14 +447,14 @@ export default function V2GraphPage() {
             onClick: () => handleLayerSelect(null),
         }]
         if (activeLayerId) {
-            const layer = LAYER_DEFS.find(l => l.id === activeLayerId)
+            const group = v2Groups.find(g => g.id === activeLayerId)
             items.push({
-                label: `📦 ${layer?.name ?? activeLayerId}`,
+                label: `📦 ${group?.name ?? activeLayerId}`,
                 level: 'package-detail' as ViewLevel,
             })
         }
         return items
-    }, [activeLayerId, handleLayerSelect])
+    }, [activeLayerId, v2Groups, handleLayerSelect])
 
     // ── 键盘快捷键 ──
     const shortcuts = useMemo<KeyboardShortcut[]>(() => [
@@ -633,9 +645,11 @@ export default function V2GraphPage() {
                             </div>
 
                             <LayerTabs
-                                layers={v2Layers}
-                                activeLayerId={activeLayerId}
+                                groups={v2Groups}
+                                activeId={activeLayerId}
                                 onChange={handleLayerSelect}
+                                viewMode={viewMode}
+                                onViewModeChange={handleViewModeChange}
                                 locale={locale}
                             />
 
@@ -645,6 +659,7 @@ export default function V2GraphPage() {
                                         nodes={allNodes}
                                         edges={allEdges}
                                         selectedNodeId={detail?.node.id ?? null}
+                                        viewMode={viewMode}
                                         activeLayerId={activeLayerId}
                                         expandedContainers={expandedContainers}
                                         onLayerSelect={handleLayerSelect}
@@ -652,7 +667,7 @@ export default function V2GraphPage() {
                                         onNodeClick={handleNodeClick}
                                         onCanvasClick={handleCanvasClick}
                                         onNodeContextMenu={handleNodeContextMenu}
-                                        onLayersDerived={setV2Layers}
+                                        onGroupsDerived={setV2Groups}
                                     />
                                 ) : (
                                     <div className="absolute inset-0 flex items-center justify-center">
