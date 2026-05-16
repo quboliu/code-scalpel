@@ -7,7 +7,6 @@ interface ProjectOverviewProps {
     projectName: string
     stats: GraphStats
     packages: string[]
-    onSelectPackage?: (pkg: string) => void
     locale: string
 }
 
@@ -19,7 +18,6 @@ export function ProjectOverview({
     projectName,
     stats,
     packages,
-    onSelectPackage,
     locale,
 }: ProjectOverviewProps) {
     const isZh = locale === 'zh'
@@ -56,7 +54,6 @@ export function ProjectOverview({
                     icon={<Layers className="h-3.5 w-3.5" />}
                     label={isZh ? '包数量' : 'Packages'}
                     value={packages.length}
-                    sub={isZh ? '点击下方包名以过滤' : 'Click below to filter'}
                 />
                 <StatCard
                     icon={<Sparkles className="h-3.5 w-3.5" />}
@@ -89,25 +86,6 @@ export function ProjectOverview({
                 </div>
             </section>
 
-            {packages.length > 0 && (
-                <section>
-                    <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                        {isZh ? '包（点击过滤）' : 'Packages (click to filter)'}
-                    </h3>
-                    <div className="flex flex-wrap gap-1">
-                        {packages.slice(0, 20).map((pkg) => (
-                            <button
-                                key={pkg}
-                                type="button"
-                                onClick={() => onSelectPackage?.(pkg)}
-                                className="rounded-md border border-border/40 bg-background/40 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-                            >
-                                {pkg}
-                            </button>
-                        ))}
-                    </div>
-                </section>
-            )}
         </div>
     )
 }
@@ -121,7 +99,7 @@ function StatCard({
     icon: React.ReactNode
     label: string
     value: number | string
-    sub: string
+    sub?: string
 }) {
     return (
         <div className="rounded-lg border border-border/40 bg-background/40 px-3 py-2">
@@ -130,7 +108,7 @@ function StatCard({
                 <span className="text-[10px] uppercase tracking-wider">{label}</span>
             </div>
             <div className="mt-1 font-serif text-2xl text-foreground leading-none">{value}</div>
-            <div className="mt-1 text-[10px] text-muted-foreground/70">{sub}</div>
+            {sub && <div className="mt-1 text-[10px] text-muted-foreground/70">{sub}</div>}
         </div>
     )
 }

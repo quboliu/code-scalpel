@@ -771,7 +771,6 @@ export default function V2GraphPage() {
                                     projectName={project?.name || projectId}
                                     stats={stats}
                                     packages={packageOptions}
-                                    onSelectPackage={() => { /* V2 暂不接 package filter，留 P5+ */ }}
                                     locale={locale}
                                 />
                             )}
