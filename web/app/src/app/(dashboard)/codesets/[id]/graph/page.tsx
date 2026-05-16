@@ -819,6 +819,7 @@ export default function GraphPage() {
                     searchQuery={searchQuery} onSearchQueryChange={setSearchQuery} onSearch={handleSearch} searchResults={searchResults}
                     onSelectSearchResult={(node) => { clearVisible(); showAndFocusNode(node.id, true); setSearchQuery(''); setSearchResults([]) }}
                     packageOptions={gs.packageOptions} selectedPackage={gs.packageFilter} onPackageChange={setPackageFilter}
+                    hideFilters={engine === 'rf'}
                     onReset={handleReset}
                     hasProfiles={(profileList?.profiles?.length ?? 0) > 0} heatMode={heatMode}
                     onToggleHeat={() => { const next = !heatMode; setHeatMode(next); if (next && heatMap.size === 0) loadHeatMap() }}

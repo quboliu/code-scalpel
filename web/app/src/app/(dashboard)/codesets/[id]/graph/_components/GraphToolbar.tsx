@@ -47,6 +47,13 @@ type GraphToolbarProps = {
     onRedo?: () => void
     canUndo?: boolean
     canRedo?: boolean
+    /**
+     * V2 React Flow 引擎下隐藏 package filter + layout 下拉。
+     * 这两个 G6 时代的控件在 V2 下 silent failure（V2GraphView 用 stateRef.current.allNodes
+     * 不读 gs.packageFilter；graphRendererRef 是 G6 ref，setLayout 调用 no-op）。
+     * V2 的过滤入口是 ProjectOverview 里的 PACKAGES tag；layout 由 ELK 全自动。
+     */
+    hideFilters?: boolean
     t: (key: string) => string
     locale: string
 }
@@ -79,6 +86,7 @@ export function GraphToolbar({
     onRedo,
     canUndo,
     canRedo,
+    hideFilters = false,
     t,
     locale,
 }: GraphToolbarProps) {
@@ -117,21 +125,23 @@ export function GraphToolbar({
                 )}
             </div>
 
-            <select
-                className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                value={selectedPackage}
-                onChange={(e) => onPackageChange(e.target.value)}
-            >
-                <option value="">{t('graph.allPackages')}</option>
-                {packageOptions.map((pkg) => (
-                    <option key={pkg} value={pkg}>
-                        {pkg}
-                    </option>
-                ))}
-            </select>
+            {!hideFilters && (
+                <select
+                    className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    value={selectedPackage}
+                    onChange={(e) => onPackageChange(e.target.value)}
+                >
+                    <option value="">{t('graph.allPackages')}</option>
+                    {packageOptions.map((pkg) => (
+                        <option key={pkg} value={pkg}>
+                            {pkg}
+                        </option>
+                    ))}
+                </select>
+            )}
 
-            {/* Layout selector */}
-            {onLayoutChange && (
+            {/* Layout selector (G6 only —— V2 用 ELK 全自动) */}
+            {!hideFilters && onLayoutChange && (
                 <select
                     className="h-8 rounded-md border bg-background px-2 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                     value={currentLayout}
