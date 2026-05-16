@@ -705,7 +705,11 @@ export default function GraphPage() {
     const emptyHint = isLoading ? t('graph.empty.loadingHint') : error ? t('graph.empty.errorHint') : graphData?.nodes.length === 0 ? t('graph.empty.noDataHint') : t('graph.empty.preparingHint')
 
     return (
-        <div className="flex flex-1 flex-col" data-theme={theme}>
+        // min-h-0 + overflow-hidden：codeset layout 给的父容器是 flex-1 限高，
+        // 必须在这里把高度约束传递下去，否则内部任何 overflow-auto 都会被撑爆。
+        // GraphExplainPanel 的滚动 bug 根因就在这——这层默认 min-height:auto 被
+        // 内容撑大、把父限高溢出。
+        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden" data-theme={theme}>
             <GraphModuleNav codesetId={projectId} />
 
             <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card">

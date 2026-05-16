@@ -96,7 +96,9 @@ export function GraphExplainPanel({ projectId, visibleNodes, visibleEdges, onClo
     }, [content])
 
     return (
-        <aside className="flex w-[380px] shrink-0 flex-col border-l bg-card">
+        // h-full + min-h-0：flex item 的 min-height 默认是 auto，会被内容撑大反过来超出父容器，
+        // 导致里头的 overflow-auto 永远不触发滚动条。这两个一起加是 flex + 滚动容器的标准修复。
+        <aside className="flex h-full min-h-0 w-[380px] shrink-0 flex-col border-l bg-card">
             <header className="flex items-center justify-between border-b px-4 py-2">
                 <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-amber-500" />
@@ -124,7 +126,7 @@ export function GraphExplainPanel({ projectId, visibleNodes, visibleEdges, onClo
                 {loading && <Loader2 className="h-3 w-3 animate-spin" />}
             </div>
 
-            <div ref={contentRef} className="flex-1 overflow-auto px-4 py-3">
+            <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
                 {error && (
                     <div className="rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2 mb-3">
                         <p className="text-xs text-amber-600 dark:text-amber-500">{error}</p>
