@@ -38,8 +38,19 @@
 | 16 | `go mod tidy` | 整理依赖 | ✅ |
 | 17 | `go vet ./internal/models/... ./internal/bootstrap/... ./cmd/server/...` | 静态检查 | ✅ 无告 |
 
+## P1-β 命令补充
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 18 | `grep "templateHandler\\|template\\." pkg/api/router.go` | 找现有 handler 注册模式 | ✅ 3 处定位 |
+| 19 | Read `pkg/api/template/{service,handler,dto}.go` | 摸 service/handler/dto 三件套范式 | ✅ |
+| 20 | `go build ./...` | P1-β 编译校验 | ✅ 无错 |
+
 ## 备注
 
 - 01-03 + 调研专题已于 commit `6e0b1e2` 落盘
-- P1-α 落 amendments 文档 + 3 个新 model + Job 扩展 + AutoMigrate + 6 模板种子；本次未进入服务层（P1-β）与索引器（P1-γ）
+- P1-α (`c8c0a81`) 落 amendments 文档 + 3 个新 model + Job 扩展 + AutoMigrate + 6 模板种子
+- P1-β 落 `pkg/api/diagramset/{dto,service,handler}.go` + router 接线（7 endpoints：list / create / get / update / delete / reindex / search）
+- Search 当前为 SQL-only 启发式排序；reindex 返回 placeholder JobID；两者均在 P1-γ 接 pgvector / 后台 indexer
+- 23 模板完整 seed 推迟到 P1-γ（需要 indexer 验证数据完整性 round-trip）
 - 04-verification.md / 05-delivery.md 仍在后续阶段产出

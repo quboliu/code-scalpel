@@ -23,6 +23,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
@@ -520,6 +521,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	}
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 	templateService := template.NewService(r.db)
+	diagramSetService := diagramset.NewService(r.db)
 	docCollectionService := doccollectionapi.NewService(r.db)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
@@ -550,6 +552,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphHandler := graph.NewHandler(graphService)
 	filesHandler := files.NewHandler(filesService)
 	templateHandler := template.NewHandler(templateService)
+	diagramSetHandler := diagramset.NewHandler(diagramSetService)
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
 	doclinkHandler := doclink.NewHandler(doclinkService)
 	extractionHandler := extraction.NewHandler(extractionService)
@@ -567,6 +570,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
 	templateHandler.RegisterRoutes(rg, authMiddleware)
+	diagramSetHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)
 	doclinkHandler.RegisterRoutes(rg, authMiddleware)
 	extractionHandler.RegisterRoutes(rg, authMiddleware)
