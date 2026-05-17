@@ -28,3 +28,10 @@ web/app/tsconfig.tsbuildinfo
 # Local runtime data and backups
 deployments/.data/
 *.bak
+
+# Python bytecode (e.g. layer4_capacity detect-knee.py)
+__pycache__/
+*.pyc
+
+# Layer 4 capacity-discovery corpus cache (multi-GB OSS repos)
+.cache/corpus/
