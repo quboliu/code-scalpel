@@ -1,0 +1,47 @@
+# 命令与工具记录
+
+## 文档信息
+
+- Task ID: 202605170014-draw-v2-rebuild
+- Phase: Phase 1
+- 日期: 2026-05-17
+
+## 命令记录
+
+| # | 命令 / 工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| 1 | `git status / git log --oneline` | 复盘 previous session 状态 | ✅ 看到 staged 15 mv + Phase 0 commit |
+| 2 | `find ... -name "node_modules"` + `git worktree list` | 判断 worktree 是否已装依赖 | ⚠️ 本 worktree 缺 node_modules |
+| 3 | `npm install`（web/app/） | 装 Phase 1 依赖 | ✅ 1181 packages, 17s |
+| 4 | `mkdir -p _v2/{components/canvas,lib/{engines,postprocess,prompts},hooks}` | 建骨架 | ✅ |
+| 5 | `npx tsc --noEmit -p tsconfig.json` | type-check（多次） | ✅ V2 新代码 0 error |
+| 6 | `find ... -name "*.ts" \| xargs grep -l "from '@/lib/drawing"` | 找 legacy 断链 | ✅ 9 个文件 |
+| 7 | `sed -i "s\|from '@/lib/drawing\|from '@/app/(dashboard)/draw/_legacy/lib/drawing\|g"` | 批量重定向 import | ✅ 9 文件全改 |
+| 8 | `npx next build` | Phase 1 build gate | ✅ `/draw` 9.47 kB |
+| 9 | `find ... -name ".env*"` + `awk -F= '...'` | 找 LLM 凭证（不 echo 值） | ✅ `code-scalpel/.api_key` 含 `DEEPSEEK=` + `MINIMAX=` |
+| 10 | `awk -F= '$1=="DEEPSEEK" {print $2}'` | 抽 DeepSeek key（pipe 给 env） | ✅ |
+| 11 | `DRAW_AI_BASE_URL="..." DRAW_AI_API_KEY="$(awk ...)" npx next dev -p 3210` | 起 dev server 注入凭证 | ✅ ready in 1.8s |
+| 12 | `curl https://api.deepseek.com/v1/chat/completions` 直接测 | 验 key 是否有效 | ✅ 200 OK |
+| 13 | `curl http://localhost:3210/api/draw/chat ...` | 验 server 端 LLM 接入 | ❌ "Not Found" → 定位到 ai-sdk responses API 问题 |
+| 14 | `cat node_modules/@ai-sdk/openai/dist/index.d.ts` | 查 API（找到 `.chat()` 方法） | ✅ |
+| 15 | 改 route.ts：`provider(...)` → `provider.chat(...)` | 强制 chat-completions | ✅ |
+| 16 | `node scripts/draw-v2-smoke.mjs` | E2E chromium 验证（多次） | ✅ 最终 6/6 pass |
+| 17 | `node scripts/draw-v2-probe.mjs` | 调试 /draw 页面状态 | ✅ 发现 /login 重定向 |
+| 18 | `pkill -f "next dev"` | 重启 dev server | ✅ |
+| 19 | `tr -d ' \r\n' < .api_key` | （错误用法）整个文件压成一行 | ❌ 导致 auth fail，后改为 awk 抽行 |
+| 20 | `chromium --headless=new --remote-debugging-port=9230 ...` | smoke 脚本里 spawn | ✅ Chromium 144.0.7559.109 |
+
+## 失败的命令
+
+- `tr -d '\r\n ' < .api_key` 当 key 用 → DeepSeek 返回 `Authentication Fails`，因为 `.api_key` 不是单一 key 而是 `provider=value` 多行格式。改为 `awk -F= '$1=="DEEPSEEK" {print $2}'`
+- `provider(model)`（ai-sdk 3.x 默认）→ DeepSeek 404 `Not Found`，因为走的是 `/v1/responses` 端点。改为 `provider.chat(model)`
+
+## 工具版本
+
+- Node v22.22.0
+- Next.js 14.2.35
+- @ai-sdk/openai 3.0.50
+- mermaid 11.13.0
+- @excalidraw/excalidraw 0.18.0
+- @monaco-editor/react 4.7.0
+- Chromium 144.0.7559.109

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { MCP_TOOLS, type MCPToolResult } from '@/lib/drawing/mcp/tools'
-import { DIAGRAM_TEMPLATES } from '@/lib/drawing/templates'
+import { MCP_TOOLS, type MCPToolResult } from '@/app/(dashboard)/draw/_legacy/lib/drawing/mcp/tools'
+import { DIAGRAM_TEMPLATES } from '@/app/(dashboard)/draw/_legacy/lib/drawing/templates'
 
 /**
  * HTTP endpoint that exposes MCP-compatible tool interfaces.
