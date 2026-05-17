@@ -14,7 +14,17 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
+
+// timeS3Op returns a deferred function that observes S3 operation latency.
+// Usage: `defer timeS3Op("put")()` at the top of an S3-calling method.
+func timeS3Op(op string) func() {
+	start := time.Now()
+	return func() {
+		metrics.S3OperationDuration.WithLabelValues(op).Observe(time.Since(start).Seconds())
+	}
+}
 
 // ObjectInfo is the subset of object metadata needed by application logic.
 type ObjectInfo struct {
@@ -75,6 +85,7 @@ func NewClient(cfg config.MinIOConfig) (*Client, error) {
 
 // EnsureBucket creates the bucket if it doesn't exist.
 func (c *Client) EnsureBucket(ctx context.Context) error {
+	defer timeS3Op("make_bucket")()
 	exists, err := c.client.BucketExists(ctx, c.bucket)
 	if err != nil {
 		return fmt.Errorf("failed to check bucket existence: %w", err)
@@ -93,11 +104,13 @@ func (c *Client) EnsureBucket(ctx context.Context) error {
 
 // BucketExists returns whether the configured bucket exists.
 func (c *Client) BucketExists(ctx context.Context) (bool, error) {
+	defer timeS3Op("bucket_exists")()
 	return c.client.BucketExists(ctx, c.bucket)
 }
 
 // GetPresignedUploadURL generates a presigned URL for uploading an object.
 func (c *Client) GetPresignedUploadURL(ctx context.Context, objectKey string) (string, error) {
+	defer timeS3Op("presign_put")()
 	presignedURL, err := c.presignClient.PresignedPutObject(ctx, c.bucket, objectKey, c.presignedExpiry)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate presigned upload URL: %w", err)
@@ -107,6 +120,7 @@ func (c *Client) GetPresignedUploadURL(ctx context.Context, objectKey string) (s
 
 // GetPresignedDownloadURL generates a presigned URL for downloading an object.
 func (c *Client) GetPresignedDownloadURL(ctx context.Context, objectKey string) (string, error) {
+	defer timeS3Op("presign_get")()
 	reqParams := make(url.Values)
 	presignedURL, err := c.presignClient.PresignedGetObject(ctx, c.bucket, objectKey, c.presignedExpiry, reqParams)
 	if err != nil {
@@ -148,6 +162,7 @@ func parseEndpoint(endpoint string, defaultSecure bool) (string, bool) {
 
 // ObjectExists checks if an object exists.
 func (c *Client) ObjectExists(ctx context.Context, objectKey string) (bool, error) {
+	defer timeS3Op("stat")()
 	_, err := c.client.StatObject(ctx, c.bucket, objectKey, minio.StatObjectOptions{})
 	if err != nil {
 		errResp := minio.ToErrorResponse(err)
@@ -161,6 +176,7 @@ func (c *Client) ObjectExists(ctx context.Context, objectKey string) (bool, erro
 
 // StatObject returns normalized object metadata for the given key.
 func (c *Client) StatObject(ctx context.Context, objectKey string) (*ObjectInfo, error) {
+	defer timeS3Op("stat")()
 	info, err := c.client.StatObject(ctx, c.bucket, objectKey, minio.StatObjectOptions{})
 	if err != nil {
 		return nil, err
@@ -175,17 +191,20 @@ func (c *Client) StatObject(ctx context.Context, objectKey string) (*ObjectInfo,
 
 // Upload uploads data to S3.
 func (c *Client) Upload(ctx context.Context, objectKey string, reader io.Reader, size int64, contentType string) error {
+	defer timeS3Op("put")()
 	_, err := c.client.PutObject(ctx, c.bucket, objectKey, reader, size, minio.PutObjectOptions{
 		ContentType: contentType,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to upload object: %w", err)
 	}
+	metrics.S3BytesTransferred.WithLabelValues("upload").Add(float64(size))
 	return nil
 }
 
 // Download downloads data from S3.
 func (c *Client) Download(ctx context.Context, objectKey string) (io.ReadCloser, error) {
+	defer timeS3Op("get")()
 	obj, err := c.client.GetObject(ctx, c.bucket, objectKey, minio.GetObjectOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to download object: %w", err)
@@ -195,6 +214,7 @@ func (c *Client) Download(ctx context.Context, objectKey string) (io.ReadCloser,
 
 // DownloadToFile downloads an object from S3 to a local file.
 func (c *Client) DownloadToFile(ctx context.Context, objectKey, destPath string) error {
+	defer timeS3Op("get_file")()
 	err := c.client.FGetObject(ctx, c.bucket, objectKey, destPath, minio.GetObjectOptions{})
 	if err != nil {
 		return fmt.Errorf("failed to download object to file: %w", err)
@@ -204,6 +224,7 @@ func (c *Client) DownloadToFile(ctx context.Context, objectKey, destPath string)
 
 // Delete deletes an object from S3.
 func (c *Client) Delete(ctx context.Context, objectKey string) error {
+	defer timeS3Op("delete")()
 	err := c.client.RemoveObject(ctx, c.bucket, objectKey, minio.RemoveObjectOptions{})
 	if err != nil {
 		return fmt.Errorf("failed to delete object: %w", err)

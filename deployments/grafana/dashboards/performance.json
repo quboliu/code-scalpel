@@ -334,6 +334,27 @@
           "legendFormat": "{{language}} P99"
         }
       ]
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 55 },
+      "id": 700,
+      "title": "队列状态",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 56 },
+      "id": 701,
+      "title": "Pending Jobs Over Time (按语言)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (language) (codescalpel_worker_job_queue_depth)",
+          "legendFormat": "{{language}}"
+        }
+      ]
     }
   ],
   "refresh": "30s",
