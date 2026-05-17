@@ -435,3 +435,19 @@ task: 202603110902-agents-md-rules-update-20260311
 6. 闭环说明
 
 即使无法完整实施，也必须先交付分析、设计和风险说明。
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+议题跟踪在 GitHub Issues（仓库 `quboliu/code-scalpel`），通过 `gh` CLI 读写。See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+使用默认五标签：`needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `wontfix`。See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+单上下文布局：根目录一份 `CONTEXT.md` + `docs/adr/`（按需产出，缺失时静默继续）。See `docs/agents/domain.md`.
