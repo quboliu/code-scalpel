@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import Editor from '@monaco-editor/react'
 import { useDrawingStore } from '../store/drawing-store'
 import { useSyncEngine } from '../store/sync-engine'
-import type { DiagramFormat } from '@/lib/drawing/types'
+import type { DiagramFormat } from '@/app/(dashboard)/draw/_legacy/lib/drawing/types'
 
 const FORMAT_LANGUAGE_MAP: Record<DiagramFormat, string> = {
     mermaid: 'markdown',

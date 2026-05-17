@@ -45,3 +45,21 @@
 - @excalidraw/excalidraw 0.18.0
 - @monaco-editor/react 4.7.0
 - Chromium 144.0.7559.109
+
+## Phase 2 命令追加
+
+| # | 命令 / 工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| P21 | `npm view @hpcc-js/wasm-graphviz / @terrastruct/d2 version` | 调研 WASM 包可用性 | ✅ 1.21.5 / 0.1.33 |
+| P22 | `npm install @hpcc-js/wasm-graphviz @terrastruct/d2` | 装 deps | ✅ |
+| P23 | `grep -E "class Graphviz \| ..." node_modules/.../types/*.d.ts` | 看 Graphviz API | ✅ Graphviz.load() + layout(src,'svg','dot') |
+| P24 | `head node_modules/@terrastruct/d2/index.d.ts` | 看 D2 API | ✅ new D2().compile(src) → render(diagram) |
+| P25 | `npx next build`（多次） | Phase 2 build gate | ❌ "Default condition should be last one" → 加 next.config.js alias 后 ✅ |
+| P26 | `grep "Worker\|d2.wasm" node_modules/@terrastruct/d2/dist/browser/index.js` | 验证 D2 browser dist 是否 self-contained | ✅ wasm + worker 全内联在 JS 里 |
+| P27 | `node scripts/d2-probe.mjs` | 调试 D2 是否真渲染（首次 smoke 误报） | ✅ 看到 svg.d2-svg 12679 字节 |
+| P28 | `node scripts/draw-v2-phase2-smoke.mjs`（最终） | Phase 2 端到端 chromium 验证 | ✅ 8/8 |
+
+## Phase 2 失败命令
+
+- `import('@terrastruct/d2/dist/browser/index.js')` 不带 webpack 配置 → `Package path ... is not exported`，改用 next.config.js webpack alias 绕开
+- 第一版 smoke 的 SVG 选择器 `outerHTML.length > 400` 抓到了 lucide-react 图标（D2 tab 上的 boxes icon），改为 `> 2000` + `svg.d2-svg` 类优先

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
-import type { DiagramFormat, EditMode, ChatMessage, ElementProperties } from '@/lib/drawing/types'
+import type { DiagramFormat, EditMode, ChatMessage, ElementProperties } from '@/app/(dashboard)/draw/_legacy/lib/drawing/types'
 
 interface DrawingState {
     // Canvas state

@@ -137,3 +137,61 @@ node scripts/draw-v2-smoke.mjs http://localhost:3210
 
 - `/draw?engine=legacy` 直接打开旧 LegacyDrawPage（Excalidraw loader），未受 V2 改动影响（共用 chromium 测试时未单独验，但 dispatcher 代码逻辑直接 import LegacyDrawPage 默认导出，纯路由分发）。
 - 如需整盘回滚 V2：`git restore --staged` + 删除 `_v2/` 目录 + 还原 `page.tsx` 即可，`_legacy/` 不动。
+
+---
+
+# 04-bis Phase 2 验证（Graphviz / D2 / Draw.io）
+
+## 构建 / 编译
+
+| 项 | 结果 | 说明 |
+| --- | --- | --- |
+| `npm install @hpcc-js/wasm-graphviz @terrastruct/d2` | ✅ | 新增 2 个 deps |
+| `npx tsc --noEmit` | ✅ | V2 新代码 0 error；仍剩 pre-existing 5 graph 测试错误 |
+| `npx next build` | ✅ | `/draw` 9.47 kB → **12 kB**（含 3 个新 adapter；WASM 在 chunk 里懒加载） |
+
+## 症状级 E2E 验证
+
+`scripts/draw-v2-phase2-smoke.mjs` 跑 8 个 case，**全 ✅**：
+
+| Case | 证据 | 截图 |
+| --- | --- | --- |
+| 切到 Graphviz tab | EngineSelector 渲染 ✓ | — |
+| P2.1 Graphviz 默认 DOT → SVG | `<svg>` 3393 字节，截图显示 Start/判断/处理/End 流程图 | `p2_1-graphviz.png` |
+| 切到 D2 tab | EngineSelector ✓ | — |
+| P2.2 D2 默认 D2 源码 → SVG | `<svg class="d2-svg">` 12679 字节，截图显示 D2 风格大方框 "开始" 节点 | `p2_2-d2.png` |
+| 切到 Draw.io tab | EngineSelector ✓ | — |
+| P2.3a Draw.io iframe mount | `<iframe src="https://embed.diagrams.net/?embed=1&proto=json…">` | `p2_3a-drawio-init.png` |
+| Monaco 编辑 XML（"开始" → "START"） | source 长度 1256，包含 "START" | — |
+| P2.3b Draw.io 防环路（autosave 不打回 source） | 编辑后 source 仍含 "START" 不含 "开始"（drawio 收到 load 后 autosave 没把原 XML 灌回来） | `p2_3b-drawio-after-edit.png`（截图证明 Draw.io 画布显示 "START" 而非 "开始"，**source → canvas 同步成功**） |
+
+`docs/change/202605170014-draw-v2-rebuild/screenshots/phase2-smoke-result.json` 是结构化结果。
+
+## 真实 bug 及修复（Phase 2）
+
+### Bug 4: @terrastruct/d2 package.json exports 字段顺序错误（FIX）
+
+**症状**：`next build` 报 `Module not found: Default condition should be last one`。
+
+**根因**：@terrastruct/d2 0.1.33 的 `exports['.'].import` 把 `types` 放在了 `default` 之后，webpack 严格校验下被拒绝。
+
+**修复**：`next.config.js` 加 `transpilePackages: ['@terrastruct/d2']` + webpack alias `'@terrastruct/d2$' → 'node_modules/@terrastruct/d2/dist/browser/index.js'`，绕开顶层 exports 字段直接指到浏览器构件。
+
+### Bug 5: D2 浏览器构件不含独立 .wasm 文件（FYI，不是 bug）
+
+`@terrastruct/d2/dist/browser/index.js` 是 self-contained——把 `wasm_exec.js` + `d2.wasm` 全 base64 内联在 JS 里，通过 Blob URL 启动 Web Worker，再 postMessage 把 wasm buffer 传给 worker 运行。所以**不需要任何外部文件**，dev server 不用配额外静态资源。
+
+### Bug 6: smoke 选择器抓 lucide icon SVG（FIX）
+
+**症状**：Phase 2 smoke 报 `D2 SVG size 653 bytes` —— 太小，疑似没渲染。
+
+**根因**：`querySelector('svg')` 抓到了 lucide-react 的 `<svg class="lucide-boxes h-3.5 w-3.5">` 图标（D2 tab 上的引擎 icon）。
+
+**修复**：选择器加 `outerHTML.length > 2000` 过滤；D2 优先按 `svg.d2-svg` class 找。修后 D2 真实 size 12679 字节，Graphviz 3393 字节。
+
+## Phase 2 已知限制
+
+- **AI 测试未自动化**：smoke 没涵盖 AI generate / modify 3 个新引擎（已知 prompts.ts 三个 pack 落地、端到端代码路径与 Phase 1 一致；Phase 4 重点验证 prompt 质量时统一补测）。
+- **PlantUML 暂未实现**：依赖 Phase 3 Kroki 容器。
+- **Draw.io 必须有外网**：iframe 加载 `embed.diagrams.net`，离线环境暂无 fallback。Phase 4 可考虑 self-host drawio。
+- **Draw.io export 用 iframe 自带，没接到我们的 `export()`**：Phase 4 实现统一导出时补 `iframe.postMessage({action:'export'...})`。

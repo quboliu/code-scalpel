@@ -3,8 +3,19 @@ const nextConfig = {
     // Enable standalone output for Docker
     output: 'standalone',
 
-    // Transpile Excalidraw packages (they use ESM + browser APIs)
-    transpilePackages: ['@excalidraw/excalidraw', '@excalidraw/mermaid-to-excalidraw'],
+    // Transpile Excalidraw / D2 packages (ESM + browser APIs; @terrastruct/d2 also has a
+    // broken package.json exports field that webpack rejects unless transpiled)
+    transpilePackages: ['@excalidraw/excalidraw', '@excalidraw/mermaid-to-excalidraw', '@terrastruct/d2'],
+
+    // Webpack: D2 wasm + workaround for @terrastruct/d2 exports field bug
+    webpack: (config) => {
+        const path = require('path')
+        config.resolve.alias = {
+            ...(config.resolve.alias || {}),
+            '@terrastruct/d2$': path.resolve(__dirname, 'node_modules/@terrastruct/d2/dist/browser/index.js'),
+        }
+        return config
+    },
 
     // Environment variables
     env: {

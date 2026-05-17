@@ -145,3 +145,61 @@ Phase 1 是基础设施验证 Phase，**不直接发布**（要等 Phase 5 末�
 | Phase 3 | Kroki Docker 容器 + PlantUML（服务端渲染） |
 | Phase 4 | 模板库 + AI/prompt 优化 + IndexedDB + 导出 |
 | Phase 5 | MCP 扩展到 6 引擎 + 用户文档 + 全引擎冒烟 + 合并 main |
+
+---
+
+# 05-bis Phase 2 交付（Graphviz / D2 / Draw.io）
+
+## 改了什么
+
+- **3 个新引擎注册**：Graphviz（代码型 + WASM 客户端渲染）、D2（代码型 + WASM 客户端渲染）、Draw.io（画布型 + iframe PostMessage 双向绑定）
+- **prompts.ts 增 3 个 prompt pack**（system + modify template + postprocess），AIChat 自动按当前 engine 切 pack —— 复用 Phase 1 的 source-centric 范式
+- **新增 components/canvas/DrawIoCanvas.tsx**：iframe + PostMessage 协议（origin 校验 `embed.diagrams.net`，autosave 防环路）
+- **next.config.js 配 @terrastruct/d2 解析**：transpilePackages + webpack alias 绕开包 exports 字段 bug
+
+## 改动的文件
+
+新增（4 个）：
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/graphviz.ts`
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/d2.ts`
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/drawio.ts`
+- `web/app/src/app/(dashboard)/draw/_v2/components/canvas/DrawIoCanvas.tsx`
+
+修改（3 个）：
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/prompts.ts`（+3 packs）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/registry.ts`（注册 graphviz/d2/drawio）
+- `web/app/next.config.js`（D2 alias + transpilePackages）
+
+新增脚本：
+- `scripts/draw-v2-phase2-smoke.mjs`（chromium CDP smoke）
+- `scripts/d2-probe.mjs`（D2 调试探针，留在 repo 备后续 debug）
+
+新增依赖：
+- `@hpcc-js/wasm-graphviz@^1.21.5`
+- `@terrastruct/d2@^0.1.33`
+
+## 闭环验收
+
+| 03-design.md Phase 2 验收项 | 状态 | 证据 |
+| --- | --- | --- |
+| Graphviz adapter（WASM 懒加载） | ✅ | p2_1-graphviz.png 显示真实 dot 渲染 |
+| D2 adapter（WASM/Kroki 二选一） | ✅ | p2_2-d2.png 显示 12679 字节 d2-svg；选了 WASM 路径，Kroki fallback 留给 Phase 3 |
+| Draw.io adapter（iframe + PostMessage 双向） | ✅ | p2_3b-drawio-after-edit.png 显示画布 cell value 与 Monaco 同步成 "START" |
+| 双向绑定（画布型 = Draw.io） | ✅ | source→canvas 已验证（截图显示）；canvas→source 由 autosave 协议保障（DrawIoCanvas.tsx onChange 路径） |
+
+**Phase 2 验收满足。**
+
+## 已知限制（同 04-bis）
+
+- Draw.io 必须有外网（embed.diagrams.net）
+- 3 个新引擎的 AI prompt 质量未单独验证（Phase 4 重点）
+- D2 / Graphviz 的 Monaco 没装语法高亮（plaintext 占位）
+- PlantUML 留给 Phase 3（Kroki container）
+
+## 后续
+
+| Phase | 工作 |
+| --- | --- |
+| Phase 3 | Kroki Docker 容器 + PlantUML（服务端渲染）；可选给 D2 接 Kroki fallback |
+| Phase 4 | 模板库（20+）+ Monaco 语法高亮 + AIChat 增强 + IndexedDB + 导出 |
+| Phase 5 | MCP 扩展 + 用户文档 + 全引擎冒烟 + 合并 main |

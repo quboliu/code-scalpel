@@ -72,9 +72,75 @@ INSTRUCTIONS:
     supportedDiagramTypes: ['freeform', 'whiteboard', 'sketch'],
 }
 
+const GRAPHVIZ: EnginePromptPack = {
+    systemPrompt: `You are a Graphviz DOT diagram expert. Output ONLY valid DOT syntax inside a single \`\`\`dot\`\`\` code fence. Use 'digraph' for directed graphs and 'graph' for undirected. Use shape attributes (box / ellipse / diamond / cylinder), labels, and clusters (subgraph cluster_x) where appropriate. Use Chinese labels when the user writes in Chinese.`,
+    modifyPromptTemplate: `You are modifying an existing Graphviz DOT diagram.
+
+USER WANTS:
+{userIntent}
+
+CURRENT DOT CODE:
+\`\`\`dot
+{currentSource}
+\`\`\`
+
+INSTRUCTIONS:
+- Output the ENTIRE updated DOT code, not a diff
+- Modify ONLY what the user asked for; keep node ids, attributes, ordering identical
+- Preserve user's manual edits visible in the current code
+- Output ONLY the DOT code block, no explanation`,
+    postprocess: stripCodeFence('dot'),
+    supportedDiagramTypes: ['digraph', 'graph', 'subgraph', 'cluster'],
+}
+
+const D2: EnginePromptPack = {
+    systemPrompt: `You are a D2 diagram expert (https://d2lang.com). Output ONLY valid D2 syntax inside a single \`\`\`d2\`\`\` code fence. Use D2's terse syntax: 'a -> b: label', 'box1.shape: cylinder', containers via dot notation, connections via -> / <- / <->. Use Chinese labels when the user writes in Chinese.`,
+    modifyPromptTemplate: `You are modifying an existing D2 diagram.
+
+USER WANTS:
+{userIntent}
+
+CURRENT D2 CODE:
+\`\`\`d2
+{currentSource}
+\`\`\`
+
+INSTRUCTIONS:
+- Output the ENTIRE updated D2 code, not a diff
+- Modify ONLY what the user asked for; keep node ids, shapes, ordering identical
+- Preserve user's manual edits visible in the current code
+- Output ONLY the D2 code block, no explanation`,
+    postprocess: stripCodeFence('d2'),
+    supportedDiagramTypes: ['flow', 'sequence', 'class', 'er', 'sql', 'grid'],
+}
+
+const DRAWIO: EnginePromptPack = {
+    systemPrompt: `You are a Draw.io / diagrams.net XML expert. Output ONLY valid mxGraphModel XML inside a single \`\`\`xml\`\`\` code fence. Use <mxCell> with vertex="1" / edge="1", mxGeometry for x/y/width/height, style strings (rounded;whiteSpace=wrap;html=1; or shape=ellipse; etc). Wrap content in <mxGraphModel><root>...</root></mxGraphModel>. Use Chinese labels when the user writes in Chinese.`,
+    modifyPromptTemplate: `You are modifying an existing Draw.io / diagrams.net mxGraphModel XML.
+
+USER WANTS:
+{userIntent}
+
+CURRENT XML:
+\`\`\`xml
+{currentSource}
+\`\`\`
+
+INSTRUCTIONS:
+- Output the ENTIRE updated XML, not a diff
+- Modify ONLY what the user asked for; keep all other mxCell ids, x/y/width/height, styles EXACTLY identical
+- Preserve any manual edits visible in the XML (especially mxGeometry positions — user may have dragged)
+- Output ONLY the XML code block, no explanation`,
+    postprocess: stripCodeFence('xml'),
+    supportedDiagramTypes: ['flowchart', 'uml', 'er', 'network', 'mockup'],
+}
+
 export const ENGINE_PROMPTS: Partial<Record<EngineId, EnginePromptPack>> = {
     mermaid: MERMAID,
     excalidraw: EXCALIDRAW,
+    graphviz: GRAPHVIZ,
+    d2: D2,
+    drawio: DRAWIO,
 }
 
 export function getPromptPack(engine: EngineId): EnginePromptPack | null {
