@@ -364,8 +364,15 @@ services:
       - NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1
       - NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL=admin@codescalpel.local
       - NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD=Admin123456!
+      # Draw V2 服务端渲染：用 docker service name，不是 localhost
+      - PLANTUML_BASE_URL=${PLANTUML_BASE_URL:-http://plantuml-server:8080}
+      # Draw V2 AI Chat / MCP：OpenAI-compatible LLM，凭证由 shell env 注入
+      - DRAW_AI_BASE_URL=${DRAW_AI_BASE_URL:-https://api.deepseek.com}
+      - DRAW_AI_MODEL=${DRAW_AI_MODEL:-deepseek-chat}
+      - DRAW_AI_API_KEY=${DRAW_AI_API_KEY:-}
     depends_on:
       - server
+      - plantuml-server
     networks:
       - codescalpel
     restart: unless-stopped

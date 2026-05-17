@@ -14,3 +14,6 @@ deployments/grafana
 verification_docs
 .api_key
 *.log
+
+# perf: grafana 创建的目录 root only，本地 user 无读权，build context 扫描失败
+deployments/.data
