@@ -23,6 +23,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
+	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
@@ -753,6 +754,13 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				LLM:   llmProvider,
 				Cfg:   r.cfg.Generation,
 				Store: sessionStore,
+			})
+
+			// Draw V3 DrawAgent — register diagram-specific tools onto the
+			// same registry; the SKILL.md whitelist filters what the agent
+			// can actually call. LLM tools receive their provider per-call.
+			drawtools.RegisterDrawTools(registry, drawtools.Deps{
+				DiagramService: diagramSetService,
 			})
 
 			// Create executor backed by registry

@@ -71,4 +71,24 @@
 - 自动 enqueue：`DiagramSet` Create / Update 内容字段后即入队（best-effort，错误只记日志不阻断主路径）
 - `EnqueueReindex` 改为真入队，返回 job UUID
 - 23 模板完整 seed 仍未做（与 indexer 解耦，可单独一个 commit 完成；当前 6 引擎各 1 模板已足够走通端到端冒烟）
+
+## P2 命令补充
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 26 | Read `pkg/agent/tool.go` | 摸 Tool / LLMAwareTool / ToolParam / ToolCategory 定义 | ✅ |
+| 27 | Read `pkg/agent/tools/{register,search,helpers}.go` | 摸现有 21 个工具的注册与实现模式 | ✅ |
+| 28 | `find skills/ -name SKILL.md` | 看现有 6 个 skill 的目录结构与 YAML frontmatter | ✅ |
+| 29 | Read `pkg/agent/types.go` | 摸 CompletionProvider / CompletionRequest / CompletionResult | ✅ |
+| 30 | `go build ./...` | P2 编译校验 | ✅ 无错 |
+| 31 | `go vet ./pkg/agent/tools/drawtools/...` | 静态检查 | ✅ |
+
+## 备注
+
+- P2 落 `skills/draw_agent/SKILL.md`（DrawAgent 系统提示 + 14 个 allowed_tools 白名单）
+- `pkg/agent/tools/drawtools/` 9 个文件：prompts / helpers / 5 个 Tool 实现 + context_resolver + register
+- 3 个 LLM-aware 工具（explain / generate / modify）通过项目的 LLMAwareTool 接口接收 per-call 路由的 provider；不依赖固定 LLM 配置
+- `context_resolver` 是一个 hooks-based 解析器：消费方（P6 接入时）注入 4 类 resolver（project / symbol / file / diagram），返回拼好的「[已解析引用]」附加块
+- 现有 `pkg/agent` Skill 模型是「Markdown frontmatter + Tool 白名单」非 Go 注册（与原设计 03 §4.1 假设不同），03-amendments §1 已记录；SKILL.md 由 `LoadSkillsFromDir` 在引擎启动时加载
+- `RegisterDrawTools` 已挂到 `pkg/api/router.go` 现有 ToolRegistry 构建链
 - 04-verification.md / 05-delivery.md 仍在后续阶段产出
