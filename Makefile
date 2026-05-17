@@ -161,6 +161,11 @@ bench-regression:
 fetch-corpus:
 	@bash benchmarks/layer4_capacity/scripts/fetch-corpus.sh
 
+# Register test user + batch-create N projects/lang + real ZIP upload.
+# Writes .env.capacity (source before running k6 capacity-* targets).
+setup-projects:
+	@bash benchmarks/layer4_capacity/scripts/setup-projects.sh
+
 # Scenario A — Storage capacity (project upload ramp-up)
 capacity-A:
 	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer4_capacity/scripts/capacity_a_storage.js

@@ -87,11 +87,13 @@ export default function () {
     return;
   }
 
-  const res = http.post(`${BASE_URL}/api/v1/projects/${projectId}/analyze`, null, {
-    headers: headers(),
-    timeout: '15s',
-    tags: { language: LANGUAGE },
-  });
+  // force=true bypasses per-project job dedup so we can drive arbitrary arrival
+  // rates to find worker-pool / Neo4j-lock saturation, not just "one in-flight".
+  const res = http.post(
+    `${BASE_URL}/api/v1/projects/${projectId}/analyze`,
+    JSON.stringify({ language: LANGUAGE, force: true }),
+    { headers: headers(), timeout: '15s', tags: { language: LANGUAGE } }
+  );
 
   analyzeLatency.add(res.timings.duration, { language: LANGUAGE });
   const ok = check(res, { 'analyze 2xx/202': (r) => r.status >= 200 && r.status < 300 });

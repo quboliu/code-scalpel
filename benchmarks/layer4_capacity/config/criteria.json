@@ -44,10 +44,10 @@
     }
   },
   "knee_detection": {
-    "window_minutes": 5,
-    "second_diff_pct": 0.30,
-    "confirm_windows": 2,
-    "comment": "Sliding-window mean + 2nd-order diff > pct of prior window mean + 2 consecutive windows. Initial-guess values per v2 §3.3."
+    "window_minutes": 2,
+    "second_diff_pct": 2.00,
+    "confirm_windows": 1,
+    "comment": "Calibrated 2026-05-17 on real B-go run (γ task 202605171300). Old defaults (5min/0.30/2) were too sensitive for bursty signals like lockwait_p95 (early 10ms→35ms bump tripped it; later saturation jumps got smoothed by 5min window). New defaults: 2min window catches bursty jumps; 200% threshold filters noise; 1-window confirm is enough if threshold is high. Per-signal tuning may still be needed: gradual signals like pending_jobs may prefer larger window + smaller threshold."
   },
   "soak_defaults": {
     "hours": 12,

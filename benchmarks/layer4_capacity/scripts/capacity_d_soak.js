@@ -74,10 +74,11 @@ export default function () {
   const flip = __ITER % 2 === 0;
   let res;
   if (flip) {
-    res = http.post(`${BASE_URL}/api/v1/projects/${projectId}/analyze`, null, {
-      headers: headers(),
-      timeout: '15s',
-    });
+    res = http.post(
+      `${BASE_URL}/api/v1/projects/${projectId}/analyze`,
+      JSON.stringify({ language: __ENV.LANGUAGE || 'go', force: true }),
+      { headers: headers(), timeout: '15s' }
+    );
   } else {
     res = http.get(`${BASE_URL}/api/v1/projects/${projectId}/graph/catalog`, {
       headers: headers(),

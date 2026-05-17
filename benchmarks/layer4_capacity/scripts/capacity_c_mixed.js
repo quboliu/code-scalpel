@@ -103,11 +103,12 @@ function doAnalyze(language, idsKey, latencyMetric) {
   const projectId = ids[__ITER % ids.length];
 
   analyzeRequests.add(1, { language });
-  const res = http.post(`${BASE_URL}/api/v1/projects/${projectId}/analyze`, null, {
-    headers: headers(),
-    timeout: '15s',
-    tags: { language },
-  });
+  // force=true bypasses per-project job dedup
+  const res = http.post(
+    `${BASE_URL}/api/v1/projects/${projectId}/analyze`,
+    JSON.stringify({ language, force: true }),
+    { headers: headers(), timeout: '15s', tags: { language } }
+  );
   latencyMetric.add(res.timings.duration);
   const ok = check(res, { 'analyze 2xx/202': (r) => r.status >= 200 && r.status < 300 });
   errorRate.add(!ok);
