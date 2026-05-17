@@ -108,4 +108,20 @@
 - 三栏弹性布局（Group/Panel/Separator v4 API）+ 折叠 / 全屏 / 持久化（localStorage `drawV3LayoutV1`）+ 主题切换（light/dark/system → `data-theme` + `.dark` class）
 - 中栏垂直分屏：Canvas 主区（默认 70%）+ Code（默认 30%，可折叠为 24px 状态条）
 - 引擎层 / 项目 hook / 引擎 adapter 100% 复用 V2，仅做 shell 重组；本阶段 AIChat / DiagramLibrary 也复用 V2，等 P4 / P5 替换为 V3 专版
+
+## P4 命令补充
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 36 | Read `pkg/api/project/handler.go` | 摸 /api/v1/projects 形态以接 @project 候选 | ✅ |
+| 37 | `npm exec tsc -- --noEmit` (P4) | 类型检查 | ✅（仅剩与 P4 无关的 codesets test 错） |
+
+## 备注
+
+- P4 落 `_v3/components/chat/`（4 个）+ `_v3/hooks/`（2 个）+ `_v3/lib/types.ts` 共 7 个新文件，并改 RightPanel 接入 AIChatV3
+- `MentionInput`：@ popover，diagram / project 走真 API，symbol / file 当前 stub（P6 接通时换实路）
+- `useDrawAgentChat`：本期仍走 V2 `/api/draw/chat` endpoint，把 0:JSON 流累成 assistant 消息；若检测到 ```engine 围栏，提取出源码 push 给 onSourceChange 同步 Monaco / Canvas
+- `AgentInspector`：折叠组件、当前空态（P6 接通 SSE 后填充 thought / tool_use / tool_result 时间线）
+- `AttachmentTabs`：text 实装 / file & image 占位 P4-β
+- 设计层面：useDrawAgentChat 已接受 `SubmitPayload.attachments` 与 ChatMessage.events，P6 切换到 V3 SSE 协议只是 body 改写，不动 API 形状
 - 04-verification.md / 05-delivery.md 仍在后续阶段产出

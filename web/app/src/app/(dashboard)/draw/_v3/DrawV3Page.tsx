@@ -94,6 +94,7 @@ export default function DrawV3Page() {
                         engineId={engineId}
                         source={source}
                         onSourceChange={setSource}
+                        activeProjectId={project.activeId}
                     />
                 }
             />
