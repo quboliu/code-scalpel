@@ -91,4 +91,21 @@
 - `context_resolver` 是一个 hooks-based 解析器：消费方（P6 接入时）注入 4 类 resolver（project / symbol / file / diagram），返回拼好的「[已解析引用]」附加块
 - 现有 `pkg/agent` Skill 模型是「Markdown frontmatter + Tool 白名单」非 Go 注册（与原设计 03 §4.1 假设不同），03-amendments §1 已记录；SKILL.md 由 `LoadSkillsFromDir` 在引擎启动时加载
 - `RegisterDrawTools` 已挂到 `pkg/api/router.go` 现有 ToolRegistry 构建链
+
+## P3 命令补充
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 32 | `npm --prefix web/app install react-resizable-panels` | 引入 resizable 库 | ✅ v4.11.1 |
+| 33 | `node -e "Object.keys(require('react-resizable-panels'))"` | 确认实际导出（v4 API：Group/Panel/Separator） | ✅ 识别出 v4 与初稿写法不符 |
+| 34 | Read `node_modules/react-resizable-panels/dist/*.d.ts` | 摸 v4 API 与 GroupImperativeHandle | ✅ |
+| 35 | `npm --prefix web/app exec tsc -- --noEmit` | 前端类型检查 | ✅（与 P3 无关的 codesets test 错保留） |
+
+## 备注
+
+- P3 落 `web/app/src/app/(dashboard)/draw/_v3/` 共 8 个新文件（lib/hooks/components/layout + DrawV3Page）
+- `page.tsx` dispatcher 改为 V3 默认；`?engine=v2` / `?engine=legacy` 保留回退
+- 三栏弹性布局（Group/Panel/Separator v4 API）+ 折叠 / 全屏 / 持久化（localStorage `drawV3LayoutV1`）+ 主题切换（light/dark/system → `data-theme` + `.dark` class）
+- 中栏垂直分屏：Canvas 主区（默认 70%）+ Code（默认 30%，可折叠为 24px 状态条）
+- 引擎层 / 项目 hook / 引擎 adapter 100% 复用 V2，仅做 shell 重组；本阶段 AIChat / DiagramLibrary 也复用 V2，等 P4 / P5 替换为 V3 专版
 - 04-verification.md / 05-delivery.md 仍在后续阶段产出
