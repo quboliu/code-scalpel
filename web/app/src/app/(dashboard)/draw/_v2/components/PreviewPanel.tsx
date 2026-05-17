@@ -10,15 +10,32 @@ export function PreviewPanel({ adapter, source }: { adapter: EngineAdapter; sour
     const [rendering, setRendering] = useState(false)
 
     useEffect(() => {
-        if (!adapter.renderClient) {
-            setError(`${adapter.name} 不支持客户端渲染（Phase 1 暂不支持服务端 Kroki）`)
+        const hasClient = !!adapter.renderClient
+        const hasServer = !!adapter.renderServer
+        if (!hasClient && !hasServer) {
+            setError(`${adapter.name} 没声明 renderClient 也没声明 renderServer`)
             return
         }
         let cancelled = false
         const handle = setTimeout(async () => {
             setRendering(true)
             try {
-                const result = await adapter.renderClient!(source)
+                let result: string
+                if (hasClient) {
+                    result = await adapter.renderClient!(source)
+                } else {
+                    // 服务端渲染走 /api/draw/render 代理
+                    const res = await fetch('/api/draw/render', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ engine: adapter.id, source, format: 'svg' }),
+                    })
+                    if (!res.ok) {
+                        const errBody = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
+                        throw new Error((errBody as { error?: string; hint?: string }).error || `HTTP ${res.status}`)
+                    }
+                    result = await res.text()
+                }
                 if (cancelled) return
                 setSvg(result)
                 setError(null)

@@ -203,3 +203,57 @@ Phase 1 是基础设施验证 Phase，**不直接发布**（要等 Phase 5 末�
 | Phase 3 | Kroki Docker 容器 + PlantUML（服务端渲染）；可选给 D2 接 Kroki fallback |
 | Phase 4 | 模板库（20+）+ Monaco 语法高亮 + AIChat 增强 + IndexedDB + 导出 |
 | Phase 5 | MCP 扩展 + 用户文档 + 全引擎冒烟 + 合并 main |
+
+---
+
+# 05-ter Phase 3 交付（PlantUML / 服务端渲染）
+
+## 改了什么
+
+1. **`/api/draw/render` 服务端代理路由**：POST `{engine, source, format}` → 转发到 `PLANTUML_BASE_URL/svg`（默认 http://localhost:8180）→ 返回 SVG；带进程内 LRU 缓存（50 条 / 5 分钟 TTL）+ `X-Render-Cache` header
+2. **PlantUML adapter**：纯服务端渲染（`renderServer: 'plantuml-server'`），无客户端 WASM
+3. **PreviewPanel 加 renderServer 分支**：检测到 `adapter.renderServer` 时改走 `/api/draw/render` 而非 `adapter.renderClient`
+4. **types.ts 泛化 `renderServer` 字段类型**：`'plantuml-server' | 'kroki' | 'd2-renderer'`（为 Phase 4 可能的 fallback 留位置）
+5. **prompts.ts 加 PlantUML pack**：system + modify template + postprocess（fence stripping）
+
+**关键设计偏离**：原计划起 Kroki 容器，实际发现现有 docker-compose 已有 plantuml-server :8180 和 d2-renderer :3003，直接复用，**跳过 Kroki**。
+
+## 改动文件
+
+新增（3 个）：
+- `web/app/src/app/api/draw/render/route.ts`
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/plantuml.ts`
+- `scripts/draw-v2-phase3-smoke.mjs`
+- `scripts/plantuml-probe.mjs`（debug 用，留在 repo）
+
+修改（4 个）：
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/types.ts`（renderServer 泛化）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/prompts.ts`（+plantuml pack）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/registry.ts`（注册 plantuml）
+- `web/app/src/app/(dashboard)/draw/_v2/components/PreviewPanel.tsx`（renderServer 分支）
+
+## 闭环验收
+
+| 03-design.md Phase 3 验收项 | 状态 | 证据 |
+| --- | --- | --- |
+| docker-compose 加 yuzutech/kroki | ⚠️ 偏离 | 复用现有 plantuml-server :8180，跳过 Kroki |
+| `/api/draw/render` 路由（带 cache） | ✅ | 在线 cache hit 验证：P3.3 second-call 返 `X-Render-Cache: hit` |
+| PlantUML adapter（纯 Kroki / server-render） | ✅ | plantuml.ts，PreviewPanel 走 /api/draw/render，截图显示 4-actor 中文序列图 |
+| 给 D2 也加 Kroki fallback | ⏸️ 留 Phase 4 | D2 当前 WASM 路径稳定（Phase 2 已验证 12679-byte 真渲染），fallback 暂不必要 |
+| chromium 验证 PlantUML 端到端 | ✅ | smoke 5/5：P3.1 默认 SVG + P3.2 编辑重渲染 + P3.3 缓存命中 |
+
+**Phase 3 验收满足**（除 Kroki 容器外的所有功能均通过；Kroki 用复用方案替代）。
+
+## 已知限制
+
+- PlantUML 依赖 codescalpel-plantuml 容器（外部依赖）
+- /api/draw/render 只支持 svg 格式
+- 进程内 cache HMR 重启会清空
+- AI 测试未单独自动化（Phase 4 统一补）
+
+## 后续
+
+| Phase | 工作 |
+| --- | --- |
+| Phase 4 | 20+ 模板库 + Monaco 语法高亮 + AIChat 增强（重发 / 编辑 / markdown）+ IndexedDB 持久化 + 统一导出 (SVG/PNG/PDF) |
+| Phase 5 | MCP 扩展到 6 引擎 + docs/draw-user-guide.md + 全 6 引擎冒烟 + 合并 main |

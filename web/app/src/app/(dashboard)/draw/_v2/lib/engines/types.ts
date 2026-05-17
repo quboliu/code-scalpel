@@ -55,7 +55,8 @@ export interface EngineAdapter {
     validate?(source: string): ValidationIssue[] | null
 
     renderClient?(source: string): Promise<string>
-    renderServer?: 'kroki'
+    /** 走服务端渲染 /api/draw/render；Phase 3 仅 plantuml；Phase 4+ 可加 'kroki' / 'd2-renderer' 等 */
+    renderServer?: 'plantuml-server' | 'kroki' | 'd2-renderer'
 
     CanvasComponent?: React.ComponentType<CanvasComponentProps>
 

@@ -195,3 +195,58 @@ node scripts/draw-v2-smoke.mjs http://localhost:3210
 - **PlantUML 暂未实现**：依赖 Phase 3 Kroki 容器。
 - **Draw.io 必须有外网**：iframe 加载 `embed.diagrams.net`，离线环境暂无 fallback。Phase 4 可考虑 self-host drawio。
 - **Draw.io export 用 iframe 自带，没接到我们的 `export()`**：Phase 4 实现统一导出时补 `iframe.postMessage({action:'export'...})`。
+
+---
+
+# 04-ter Phase 3 验证（PlantUML / 服务端渲染）
+
+## 关键设计偏离：不起 Kroki，复用现有 plantuml-server
+
+03-design.md 原计划起 `yuzutech/kroki` 容器。**实际发现 deployments/docker-compose.yml 已有**：
+
+- `codescalpel-plantuml`（`plantuml/plantuml-server:jetty`） :8180 —— PlantUML 渲染
+- `codescalpel-d2-renderer`（自建 Go service） :3003 —— D2 渲染（Phase 4 可用作 fallback）
+
+直接复用 plantuml-server（POST /svg 接受 raw 源码），跳过 Kroki 容器。Phase 4 / 5 如需扩展更多引擎（如 BPMN / WaveDrom）再考虑 Kroki。
+
+## 构建 / 编译
+
+| 项 | 结果 | 说明 |
+| --- | --- | --- |
+| `npx tsc --noEmit` | ✅ | V2 新代码 0 error |
+| `npx next build` | ✅ | `/draw` 12 kB → 12.7 kB；新增 `/api/draw/render` 路由 |
+
+## 症状级 E2E 验证
+
+`scripts/draw-v2-phase3-smoke.mjs` 跑 5 case，**全 ✅**：
+
+| Case | 证据 | 截图 |
+| --- | --- | --- |
+| 切到 PlantUML tab | EngineSelector ✓ | — |
+| P3.1 PlantUML 默认 → SVG | data-diagram-type="SEQUENCE"，8948 bytes，截图显示用户/前端/后端/数据库完整序列图 | `p3_1-plantuml.png` |
+| Monaco 替换为新 source | setValue 成功 | — |
+| P3.2 编辑 → 自动重渲染（300ms debounce） | 新 SVG 6200 bytes，含 User + Database 新 actor 名 | `p3_2-plantuml-edited.png` |
+| P3.3 /api/draw/render 缓存命中 | 第二次同 source 返回 `X-Render-Cache: hit` | — |
+
+`docs/change/202605170014-draw-v2-rebuild/screenshots/phase3-smoke-result.json` 是结构化结果。
+
+## 真实 bug 及修复（Phase 3）
+
+### Bug 7: plantuml-server (jetty) 默认按 ISO-8859-1 解码 POST body，中文 mojibake（FIX）
+
+**症状**：smoke 报 `/api/draw/render` 502；plantuml-server 直接返回 400 + 一个"Syntax Error?"的错误 SVG，里面 actor 名变成了 `actor &#231;&#148;&#168;&#230;&#136;&#183; as U`（双重编码的 mojibake）。
+
+**根因**：proxy 的 fetch 用 `Content-Type: text/plain` 没声明 charset。Jetty servlet 默认按 ISO-8859-1 解 body 字节，UTF-8 中文被错读。
+
+**修复**：`Content-Type: text/plain; charset=UTF-8`。改完中文 actor 正常渲染（`&#29992;&#25143;` = "用户" 出现在 SVG）。
+
+### Bug 8: smoke first-call vs subsequent-call cache TTL（FYI）
+
+进程内 LRU cache 没遇到 bug，但触发 X-Render-Cache hit/miss header 的设计帮 P3.3 case 直接验证缓存生效。
+
+## Phase 3 已知限制
+
+- **PlantUML 必须有 codescalpel-plantuml 容器在跑**（不像 Phase 1/2 引擎纯前端）。容器挂了 → PreviewPanel 显示 fetch error。
+- **只支持 SVG 输出**：PNG / PDF 在 Phase 4 export 模块统一实现
+- **进程内 cache 跨 Next dev HMR 重启会清空**：production 一次会丢一次缓存
+- **AI 测试未自动化**：PlantUML 的 AIChat generate/modify 与 Phase 1 路径同构（验证已在 Phase 1 case #2/#4 完成），Phase 4 重点优化 prompt 质量时统一补测

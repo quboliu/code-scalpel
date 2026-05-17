@@ -63,3 +63,19 @@
 
 - `import('@terrastruct/d2/dist/browser/index.js')` 不带 webpack 配置 → `Package path ... is not exported`，改用 next.config.js webpack alias 绕开
 - 第一版 smoke 的 SVG 选择器 `outerHTML.length > 400` 抓到了 lucide-react 图标（D2 tab 上的 boxes icon），改为 `> 2000` + `svg.d2-svg` 类优先
+
+## Phase 3 命令追加
+
+| # | 命令 / 工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| P31 | `docker ps`；`grep -nE "^  [a-z-]+:" deployments/docker-compose.yml` | 调研现有容器和服务 | ✅ 发现 plantuml-server :8180 + d2-renderer :3003 已在跑 |
+| P32 | `curl -sI -X POST http://localhost:8180/svg --data-raw '@startuml...'` | 验证 plantuml-server POST API | ✅ 200 + 3049 字节 SVG |
+| P33 | `curl http://localhost:3210/api/draw/render -d '{...}'` | 验 Next 代理路由 | 首次 ✅（英文 source）；中文 source ❌ 502 → 定位到 jetty 默认 ISO-8859-1 |
+| P34 | `curl -sI -X POST http://localhost:8180/svg -H "Content-Type: text/plain; charset=UTF-8"` | 直接验 charset 修复假设 | ✅ 200 + 中文渲染正常 |
+| P35 | `node scripts/plantuml-probe.mjs` | 浏览器侧 Network 日志探针，找到 502 from browser | ✅ 抓到 `[net] 502 http://localhost:3210/api/draw/render` |
+| P36 | `node scripts/draw-v2-phase3-smoke.mjs` | 最终 chromium 端到端 | ✅ 5/5 pass |
+| P37 | `npx next build` | Phase 3 build gate | ✅ /draw 12 kB → 12.7 kB；+/api/draw/render |
+
+## Phase 3 失败命令
+
+- 第一版 render/route.ts 用 `Content-Type: text/plain` 没声明 charset → plantuml-server (jetty) 按 ISO-8859-1 解 UTF-8 中文字节，返回 400 + Syntax Error SVG。修为 `text/plain; charset=UTF-8`

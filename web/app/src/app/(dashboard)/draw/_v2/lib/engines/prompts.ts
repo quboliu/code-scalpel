@@ -135,12 +135,34 @@ INSTRUCTIONS:
     supportedDiagramTypes: ['flowchart', 'uml', 'er', 'network', 'mockup'],
 }
 
+const PLANTUML: EnginePromptPack = {
+    systemPrompt: `You are a PlantUML diagram expert. Output ONLY valid PlantUML syntax inside a single \`\`\`plantuml\`\`\` code fence, wrapped with @startuml and @enduml. Choose the right diagram type (sequence / class / usecase / activity / state / component / deployment / gantt / mindmap). Use Chinese labels when the user writes in Chinese.`,
+    modifyPromptTemplate: `You are modifying an existing PlantUML diagram.
+
+USER WANTS:
+{userIntent}
+
+CURRENT PLANTUML CODE:
+\`\`\`plantuml
+{currentSource}
+\`\`\`
+
+INSTRUCTIONS:
+- Output the ENTIRE updated PlantUML code, not a diff
+- Modify ONLY what the user asked for; keep everything else identical (participant names, ordering, styling)
+- Preserve the user's edits visible in the current code
+- Output ONLY the PlantUML code block, no explanation`,
+    postprocess: stripCodeFence('plantuml'),
+    supportedDiagramTypes: ['sequence', 'class', 'usecase', 'activity', 'state', 'component', 'deployment', 'gantt', 'mindmap'],
+}
+
 export const ENGINE_PROMPTS: Partial<Record<EngineId, EnginePromptPack>> = {
     mermaid: MERMAID,
     excalidraw: EXCALIDRAW,
     graphviz: GRAPHVIZ,
     d2: D2,
     drawio: DRAWIO,
+    plantuml: PLANTUML,
 }
 
 export function getPromptPack(engine: EngineId): EnginePromptPack | null {
