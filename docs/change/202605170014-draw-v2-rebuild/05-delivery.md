@@ -257,3 +257,71 @@ Phase 1 是基础设施验证 Phase，**不直接发布**（要等 Phase 5 末�
 | --- | --- |
 | Phase 4 | 20+ 模板库 + Monaco 语法高亮 + AIChat 增强（重发 / 编辑 / markdown）+ IndexedDB 持久化 + 统一导出 (SVG/PNG/PDF) |
 | Phase 5 | MCP 扩展到 6 引擎 + docs/draw-user-guide.md + 全 6 引擎冒烟 + 合并 main |
+
+---
+
+# 05-quater Phase 4 交付（模板库 / IndexedDB / 导出 / Monaco 高亮 / AIChat 增强）
+
+## 改了什么
+
+1. **IndexedDB 持久化层**：`lib/persistence.ts` + `idb` 包；2 个 store（projects + history with byProject index）；CRUD + autosave 1s debounce
+2. **项目侧栏**：`components/ProjectSidebar.tsx`（240px 左固定列）+ `hooks/useDrawProject.ts`；列表/新建/双击重命名/删除/切换
+3. **23 个图表模板**：`lib/templates.ts` + `components/DiagramLibrary.tsx`；7 分类 dialog；点击注入起始代码（必要时切引擎）
+4. **统一导出 SVG/PNG/PDF**：`lib/export.ts`（SVG via adapter / PNG via Canvas / PDF via jsPDF）+ `components/ExportMenu.tsx`
+5. **Monaco 语法高亮**：`lib/monaco-languages.ts` 注册 4 个 Monarch tokenizer（mermaid/dot/d2/plantuml）；adapter 的 monacoLanguage 从 'plaintext' 改为对应 id
+6. **AIChat UI 增强**：react-markdown 渲染 assistant 消息；用户消息可编辑重发；assistant 消息可 regenerate（重发上一条 user）；自动滚到底部
+7. **postprocess 结构修复**：`lib/postprocess/fixUnclosed.ts` 精简移植 smart-draw `lib/fixUnclosed.js`（370 行 → 100 行 TS）；只保留 JSON/XML 自动闭合两个核心函数；按 engine 路由调用
+8. **useEngine refactor**：engineId 收入 hook 内，新增 setEngine / loadProject 原子操作，消除项目加载竞态
+
+## 改动文件
+
+新增（10 个）：
+- `web/app/src/app/(dashboard)/draw/_v2/lib/persistence.ts`（IndexedDB 包装）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/templates.ts`（23 模板）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/export.ts`（SVG/PNG/PDF）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/monaco-languages.ts`（4 DSL tokenizer）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/postprocess/fixUnclosed.ts`（移植 smart-draw）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/postprocess/index.ts`（engine 路由）
+- `web/app/src/app/(dashboard)/draw/_v2/hooks/useDrawProject.ts`
+- `web/app/src/app/(dashboard)/draw/_v2/components/ProjectSidebar.tsx`
+- `web/app/src/app/(dashboard)/draw/_v2/components/DiagramLibrary.tsx`
+- `web/app/src/app/(dashboard)/draw/_v2/components/ExportMenu.tsx`
+- `scripts/draw-v2-phase4-smoke.mjs`
+
+修改（5 个）：
+- `web/app/src/app/(dashboard)/draw/_v2/DrawV2Page.tsx`（240px 左 sidebar + 3 列 + DiagramLibrary/ExportMenu 上接、loadProject 接入）
+- `web/app/src/app/(dashboard)/draw/_v2/hooks/useEngine.ts`（refactor: engineId 收入 + setEngine/loadProject）
+- `web/app/src/app/(dashboard)/draw/_v2/components/CodeEditorPanel.tsx`（beforeMount 注册语法）
+- `web/app/src/app/(dashboard)/draw/_v2/components/AIChat.tsx`（react-markdown + 编辑/重发/滚动 + postprocessSource 接入）
+- `web/app/src/app/(dashboard)/draw/_v2/lib/engines/{mermaid,plantuml,graphviz,d2}.ts`（monacoLanguage 从 plaintext 改对应 id）
+
+新增依赖：
+- `idb@^8.0.3`（IndexedDB 包装）
+- `jspdf`（PDF 导出）
+- `react-markdown`（AIChat markdown 渲染）
+
+## 闭环验收
+
+| 03-design.md Phase 4 验收项 | 状态 | 证据 |
+| --- | --- | --- |
+| 移植 smart-draw lib/prompts/*.js | ✅ Phase 1 已做 6 个引擎更完整版（我们的 prompts.ts） | — |
+| 移植 smart-draw lib/postprocess/* | ⚠️ 精简移植 | fixUnclosed.ts（JSON/XML 自动闭合）；optimizeArrows (283 行) 留 Phase 5 |
+| 移植 20+ 图表类型模板 | ✅ 改造为代码模板 | 23 个，覆盖 smart-draw 全部 22 分类 + whiteboard；引擎分布合理 |
+| 多 engine AIChat 完整实现 | ✅ | markdown / 编辑 / 重发 / Cmd+Enter；6 engine 都跑 |
+| IndexedDB 持久化 + Project Sidebar | ✅ | 自动保存 1s debounce + 重载后恢复 + history index |
+| 导出 SVG/PNG/PDF | ✅ | jsPDF + html-to-image（直接 SVG→canvas→PNG→jsPDF.addImage） |
+
+**Phase 4 验收满足**。
+
+## 已知限制（同 04-quater）
+
+- Draw.io 导出留 Phase 5（iframe action='export'）
+- Monaco 高亮极简（只 4 token 大类）
+- postprocess 不含 optimizeArrows（283 行 Excalidraw 几何）
+- AIChat history 不持久化
+
+## 后续
+
+| Phase | 工作 |
+| --- | --- |
+| **Phase 5** | MCP 扩展到 6 引擎（每 engine 一个 tool family） + docs/draw-user-guide.md 中文用户文档 + 全 6 引擎冒烟 + Phase 5 末合并到 main |

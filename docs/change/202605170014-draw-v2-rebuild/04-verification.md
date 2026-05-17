@@ -250,3 +250,71 @@ node scripts/draw-v2-smoke.mjs http://localhost:3210
 - **只支持 SVG 输出**：PNG / PDF 在 Phase 4 export 模块统一实现
 - **进程内 cache 跨 Next dev HMR 重启会清空**：production 一次会丢一次缓存
 - **AI 测试未自动化**：PlantUML 的 AIChat generate/modify 与 Phase 1 路径同构（验证已在 Phase 1 case #2/#4 完成），Phase 4 重点优化 prompt 质量时统一补测
+
+---
+
+# 04-quater Phase 4 验证（模板库 / IndexedDB / 导出 / Monaco 高亮 / AIChat 增强）
+
+## 构建 / 编译
+
+| 项 | 结果 | 说明 |
+| --- | --- | --- |
+| `npm install idb jspdf react-markdown` | ✅ | 新增 3 个 deps |
+| `npx tsc --noEmit` | ✅ | V2 新代码 0 error |
+| `npx next build` | ✅ | `/draw` 12.7 → **24.4 kB**（+templates/sidebar/library/export/AIChat/jspdf chunk） |
+
+## 症状级 E2E 验证
+
+`scripts/draw-v2-phase4-smoke.mjs` 跑 11 case，**11/11 ✅**：
+
+| Case | 证据 | 备注 |
+| --- | --- | --- |
+| P4.1 ProjectSidebar 空态 "项目 (0)" | sidebar 渲染 + 空态文案 | — |
+| P4.2a 模板库按钮存在 + 点开 | 按钮文案 "模板库 (23)" | 23 个模板覆盖 7 大类 |
+| P4.2b 模板库总数 ≥20 | total=23 | 流程/UML/数据建模/项目管理/业务分析/架构/其他 |
+| P4.3a 点击 ER 模板（数据建模） | dialog 内"ER 图"卡片可点 | — |
+| P4.3b source 替换为 ER 模板 | source 含 `erDiagram` 关键字 | 截图 `p4_3-er-rendered.png` 显示 4 实体真实渲染 |
+| P4.4 新建项目后 sidebar +1 | sidebar 显示 "项目 (1)" | — |
+| P4.5 IndexedDB 持久化 | 编辑 source → 刷新页面 → 项目自动恢复 + PERSISTED_TOKEN 在 | 1s debounce 自动保存 |
+| P4.6 Monaco 语法高亮 | mtk1 + mtk6 多种 token class | 4 个 DSL (mermaid/dot/d2/plantuml) Monarch tokenizer 注入 |
+| P4.7a 导出菜单含 SVG/PNG/PDF | 3 个选项可见 | — |
+| P4.7b 点 SVG 触发 download | 拦截 createObjectURL 抓到 `image/svg+xml` blob 10992 字节 | 通过 a.click() → download attribute |
+| P4.8 AIChat 增强 UI | textarea + Cmd/Ctrl+Enter placeholder | markdown 渲染 + 重发 + 编辑就位 |
+
+`docs/change/202605170014-draw-v2-rebuild/screenshots/phase4-smoke-result.json` 是结构化结果。
+
+## 重要架构改动
+
+### useEngine refactor（必须）
+
+Phase 1-3 把 engineId 放在外层 state、useEngine 内 useEffect 监听 adapter 变化重置 source。Phase 4 加载项目时会出现竞态：
+- 父层 setEngineId(p.engine) → useEngine effect 异步将 source 重置为 defaultSource
+- 父层 setSource(p.source) → 被随后的 effect 覆盖
+
+**修复**：engineId 收回 useEngine 内，新增 `setEngine(id)`（带 default reset）和 `loadProject(engine, source)`（原子设置不 reset）两个独立方法。EngineSelector 用 setEngine，ProjectSidebar 加载项目用 loadProject。竞态消除。
+
+### renderServer 类型泛化
+
+`'kroki' | 'plantuml-server' | 'd2-renderer'` ——为未来 d2 Kroki fallback / 加更多服务端引擎留位置。
+
+## Phase 4 真实 bug 及修复
+
+### Bug 9: next build + next dev 并存破坏 .next/（FYI）
+
+跑 `npx next build` 后 dev server 报 MODULE_NOT_FOUND for _document.js（500 错）。原因：build 和 dev 共用 `.next/` 目录，build 产物覆盖了 dev 期望的运行时。修复：`rm -rf .next` + 重启 dev。Phase 5 起 build 验证应在独立 worktree 或停掉 dev 后做。
+
+### Bug 10: smoke 选择器抓到当前分类卡片数（FIX）
+
+P4.2b 把"模板库 dialog 含 ≥20 卡片" 用 `[class*="grid"] button` 选择器，只抓到当前 active tab（"流程类"4 个）。改为读模板库按钮的 `(23)` 总数。
+
+### Bug 11: smoke download 拦截 createObjectURL 比 appendChild 更稳（FIX）
+
+第一版 hook `document.body.appendChild` 没生效（React 路径可能用 DocumentFragment）；改为 hook `URL.createObjectURL` —— 这是 `downloadBlob` 必经路径，100% 触发。
+
+## Phase 4 已知限制
+
+- **Draw.io 导出不支持**：`exportDiagram` 对 drawio 抛错 "请使用 File→Export"；Phase 5 用 iframe `action='export'` 协议补
+- **Monaco 语法高亮极简**：只有 keyword/comment/string/operator 4 大类色；完整 DSL LSP 留长期 polish
+- **postprocess 仅修 JSON/XML 未闭合**：smart-draw 的 optimizeArrows.js (283 行 Excalidraw 几何优化) 没移植；当前 Excalidraw AI 输出依赖 LLM 直接给合理坐标
+- **AIChat history 不持久化**：消息历史仍是 React state，刷新丢；下一轮 polish 时按 project 存 IndexedDB
+- **markdown 渲染没装 syntax-highlighter**：代码块只显示 monospace 字符，无语法色；可选 `rehype-highlight` polish

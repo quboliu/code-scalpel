@@ -1,6 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import { registerDrawLanguages } from '../lib/monaco-languages'
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), {
     ssr: false,
@@ -32,6 +33,7 @@ export function CodeEditorPanel({
                     language={language}
                     onChange={(v) => onChange(v ?? '')}
                     theme="vs"
+                    beforeMount={(monaco) => registerDrawLanguages(monaco)}
                     options={{
                         fontSize: 13,
                         minimap: { enabled: false },

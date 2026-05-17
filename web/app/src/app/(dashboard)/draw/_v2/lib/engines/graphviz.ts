@@ -51,7 +51,7 @@ export const graphvizAdapter: EngineAdapter = {
     kind: 'code',
 
     sourceFormat: 'dot',
-    monacoLanguage: 'plaintext', // Monaco 无内置 dot；Phase 4 注入
+    monacoLanguage: 'dot', // Phase 4 注入 Monarch tokenizer
     defaultSource: DEFAULT_SOURCE,
     sourceContextLabel: 'Current Graphviz DOT code',
 

@@ -79,3 +79,21 @@
 ## Phase 3 失败命令
 
 - 第一版 render/route.ts 用 `Content-Type: text/plain` 没声明 charset → plantuml-server (jetty) 按 ISO-8859-1 解 UTF-8 中文字节，返回 400 + Syntax Error SVG。修为 `text/plain; charset=UTF-8`
+
+## Phase 4 命令追加
+
+| # | 命令 / 工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| P41 | `git clone --depth 1 https://github.com/liujuntao123/smart-draw /tmp/smart-draw` | 抽 smart-draw 资产 | ✅ 发现只有 22 CHART_TYPE_LABELS（无代码模板）+ fixUnclosed/optimizeArrows utility |
+| P42 | `npm install idb jspdf react-markdown` | Phase 4 deps | ✅ |
+| P43 | `npx tsc --noEmit`（多次） | type-check | ✅ V2 新代码 0 error |
+| P44 | `npx next build` | Phase 4 build | ✅ /draw 12.7 → 24.4 kB |
+| P45 | `pkill -f "next dev" && rm -rf .next && next dev` | 修 build/dev 共用 .next 导致的 MODULE_NOT_FOUND | ✅ |
+| P46 | `node scripts/draw-v2-phase4-smoke.mjs`（最终） | 11 case 端到端 | ✅ 11/11 pass |
+
+## Phase 4 失败命令 / 调试
+
+- 第一版 smoke `[class*="grid"] button` 抓 dialog 卡片只抓到当前 tab（流程类 4 个），改为读模板库按钮 `(23)` 总数
+- 第一版 smoke download 拦截 `document.body.appendChild` 没生效，改为 hook `URL.createObjectURL`（downloadBlob 必经）
+- evaluate IIFE `(() => ...)` 漏 `()` invocation，返回函数对象不是字符串，JSON.parse "[object Object]" 报错 —— 改为直接 expression `JSON.stringify(...)`
+- useEngine 原 effect 在 adapter 变化时重置 source，与 loadProject(engine, source) 发生竞态 —— refactor 收 engineId 入 hook + 拆 setEngine/loadProject 两个独立方法

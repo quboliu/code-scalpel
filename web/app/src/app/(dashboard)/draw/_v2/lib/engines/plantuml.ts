@@ -45,7 +45,7 @@ export const plantumlAdapter: EngineAdapter = {
     kind: 'code',
 
     sourceFormat: 'plantuml',
-    monacoLanguage: 'plaintext',
+    monacoLanguage: 'plantuml', // Phase 4 注入 Monarch tokenizer
     defaultSource: DEFAULT_SOURCE,
     sourceContextLabel: 'Current PlantUML code',
 

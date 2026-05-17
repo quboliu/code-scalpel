@@ -55,7 +55,7 @@ export const d2Adapter: EngineAdapter = {
     kind: 'code',
 
     sourceFormat: 'd2',
-    monacoLanguage: 'plaintext',
+    monacoLanguage: 'd2', // Phase 4 注入 Monarch tokenizer
     defaultSource: DEFAULT_SOURCE,
     sourceContextLabel: 'Current D2 code',
 

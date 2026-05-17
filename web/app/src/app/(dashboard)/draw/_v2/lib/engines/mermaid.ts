@@ -64,7 +64,7 @@ export const mermaidAdapter: EngineAdapter = {
     kind: 'code',
 
     sourceFormat: 'mermaid',
-    monacoLanguage: 'plaintext', // Monaco 无内置 mermaid 语法；Phase 4 可注入
+    monacoLanguage: 'mermaid', // Phase 4 注入 Monarch tokenizer，见 lib/monaco-languages.ts
     defaultSource: DEFAULT_SOURCE,
     sourceContextLabel: 'Current Mermaid code',
 

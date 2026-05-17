@@ -1,9 +1,11 @@
 'use client'
 
-import { Send } from 'lucide-react'
-import { useState } from 'react'
+import { Pencil, RefreshCw, Send } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { getPromptPack } from '../lib/engines/prompts'
+import { postprocessSource } from '../lib/postprocess'
 import type { EngineId } from '../lib/engines/types'
 
 interface ChatMessage {
@@ -24,15 +26,28 @@ export function AIChat({ engine, source, onSourceChange }: Props) {
     const [input, setInput] = useState('')
     const [streaming, setStreaming] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [editingIdx, setEditingIdx] = useState<number | null>(null)
+    const [editValue, setEditValue] = useState('')
+    const messageListRef = useRef<HTMLDivElement | null>(null)
 
     const hasSource = source.trim().length > 0
 
-    async function send() {
-        const userMessage = input.trim()
+    // 自动滚到最底部
+    useEffect(() => {
+        const el = messageListRef.current
+        if (el) el.scrollTop = el.scrollHeight
+    }, [messages, streaming])
+
+    async function send(textOverride?: string, replaceFromIdx?: number) {
+        const userMessage = (textOverride ?? input).trim()
         if (!userMessage || streaming) return
-        setInput('')
+        if (textOverride === undefined) setInput('')
         setError(null)
-        const baseMessages: ChatMessage[] = [...messages, { role: 'user', text: userMessage }]
+
+        const baseMessages: ChatMessage[] =
+            replaceFromIdx !== undefined
+                ? [...messages.slice(0, replaceFromIdx), { role: 'user', text: userMessage }]
+                : [...messages, { role: 'user', text: userMessage }]
         setMessages([...baseMessages, { role: 'assistant', text: '' }])
         setStreaming(true)
 
@@ -92,7 +107,9 @@ export function AIChat({ engine, source, onSourceChange }: Props) {
 
             // 收完了：postprocess + 写回 source
             const pack = getPromptPack(engine)
-            const clean = pack?.postprocess ? pack.postprocess(accumulated) : accumulated
+            // 两层 postprocess：先 stripCodeFence (markdown 围栏)，再结构修复 (JSON/XML 自动闭合)
+            const stripped = pack?.postprocess ? pack.postprocess(accumulated) : accumulated
+            const clean = postprocessSource(engine, stripped)
             if (clean) {
                 onSourceChange(clean)
                 setMessages((prev) => {
@@ -115,32 +132,93 @@ export function AIChat({ engine, source, onSourceChange }: Props) {
                 <span className="text-[10px]">{hasSource ? 'modify' : 'generate'} 模式</span>
             </div>
 
-            <div className="flex-1 overflow-auto p-3 text-xs">
+            <div ref={messageListRef} className="flex-1 overflow-auto p-3 text-xs">
                 {messages.length === 0 && (
                     <div className="text-muted-foreground">
-                        描述你想要的图，AI 会基于当前源码增量修改。
+                        描述你想要的图，AI 会基于当前源码增量修改。Cmd/Ctrl+Enter 发送。
                     </div>
                 )}
-                {messages.map((m, i) => (
-                    <div
-                        key={i}
-                        className={`mb-2 rounded px-2 py-1.5 ${
-                            m.role === 'user'
-                                ? 'ml-auto max-w-[85%] bg-primary/10 text-foreground'
-                                : 'mr-auto max-w-[85%] bg-muted text-foreground'
-                        }`}
-                    >
-                        <div className="text-[10px] uppercase text-muted-foreground">{m.role}</div>
-                        <pre className="mt-1 whitespace-pre-wrap break-words font-sans">
-                            {m.text || (streaming && i === messages.length - 1 ? '…' : '')}
-                        </pre>
-                        {m.appliedSource && (
-                            <div className="mt-1 text-[10px] text-emerald-600">
-                                ✓ 已写回源码 ({m.appliedSource.length} 字符)
+                {messages.map((m, i) => {
+                    const isLast = i === messages.length - 1
+                    const isLastAssistant = m.role === 'assistant' && isLast && !streaming
+                    const userPrevIdx = m.role === 'assistant' && i > 0 ? i - 1 : -1
+                    return (
+                        <div
+                            key={i}
+                            className={`group mb-2 rounded px-2 py-1.5 ${
+                                m.role === 'user'
+                                    ? 'ml-auto max-w-[88%] bg-primary/10 text-foreground'
+                                    : 'mr-auto max-w-[88%] bg-muted text-foreground'
+                            }`}
+                        >
+                            <div className="flex items-center justify-between text-[10px] uppercase text-muted-foreground">
+                                <span>{m.role}</span>
+                                {m.role === 'user' && !streaming && editingIdx !== i && (
+                                    <button
+                                        onClick={() => { setEditingIdx(i); setEditValue(m.text) }}
+                                        title="编辑并重发"
+                                        className="invisible group-hover:visible flex h-5 w-5 items-center justify-center rounded hover:bg-background"
+                                    >
+                                        <Pencil className="h-3 w-3" />
+                                    </button>
+                                )}
+                                {isLastAssistant && userPrevIdx >= 0 && (
+                                    <button
+                                        onClick={() => send(messages[userPrevIdx].text, userPrevIdx)}
+                                        title="重新生成"
+                                        className="invisible group-hover:visible flex h-5 w-5 items-center justify-center rounded hover:bg-background"
+                                    >
+                                        <RefreshCw className="h-3 w-3" />
+                                    </button>
+                                )}
                             </div>
-                        )}
-                    </div>
-                ))}
+                            {editingIdx === i ? (
+                                <div className="mt-1 space-y-1">
+                                    <textarea
+                                        value={editValue}
+                                        onChange={(e) => setEditValue(e.target.value)}
+                                        autoFocus
+                                        className="h-16 w-full resize-none rounded border border-border bg-background px-2 py-1 text-xs"
+                                    />
+                                    <div className="flex gap-1">
+                                        <Button
+                                            size="sm"
+                                            className="h-6 text-[10px]"
+                                            onClick={() => {
+                                                setEditingIdx(null)
+                                                send(editValue, i)
+                                            }}
+                                            disabled={!editValue.trim()}
+                                        >
+                                            重发
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="h-6 text-[10px]"
+                                            onClick={() => setEditingIdx(null)}
+                                        >
+                                            取消
+                                        </Button>
+                                    </div>
+                                </div>
+                            ) : m.role === 'assistant' && m.text ? (
+                                <div className="mt-1 prose prose-xs max-w-none [&_pre]:my-1 [&_pre]:bg-background/60 [&_pre]:p-2 [&_pre]:text-[10px] [&_code]:text-[10px]">
+                                    <ReactMarkdown>{m.text}</ReactMarkdown>
+                                </div>
+                            ) : (
+                                <pre className="mt-1 whitespace-pre-wrap break-words font-sans">
+                                    {m.text || (streaming && isLast ? '…' : '')}
+                                </pre>
+                            )}
+                            {m.appliedSource && (
+                                <div className="mt-1 text-[10px] text-emerald-600">
+                                    ✓ 已写回源码 ({m.appliedSource.length} 字符)
+                                </div>
+                            )}
+                        </div>
+                    )
+                })}
                 {error && (
                     <pre className="mt-2 whitespace-pre-wrap rounded border border-destructive/40 bg-destructive/5 p-2 text-[11px] text-destructive">
                         {error}
@@ -162,7 +240,7 @@ export function AIChat({ engine, source, onSourceChange }: Props) {
                     className="h-16 flex-1 resize-none rounded border border-border bg-background px-2 py-1.5 text-xs"
                     disabled={streaming}
                 />
-                <Button size="sm" onClick={send} disabled={streaming || !input.trim()}>
+                <Button size="sm" onClick={() => send()} disabled={streaming || !input.trim()}>
                     <Send className="h-3.5 w-3.5" />
                 </Button>
             </div>
