@@ -25,6 +25,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
+	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
@@ -441,6 +442,7 @@ type Router struct {
 	s3Client            *s3Client.Client
 	graphSvc            *graph.Service
 	generationProcessor *generationruntime.Processor
+	diagramRunner       *diagramsets.Runner
 }
 
 // NewRouter creates a new Router with all dependencies.
@@ -521,7 +523,31 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	}
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 	templateService := template.NewService(r.db)
-	diagramSetService := diagramset.NewService(r.db)
+
+	// Draw V3: Diagram Sets domain — wire indexer queue (always on) and embedder
+	// (only when credentials configured). The runner is started later from
+	// StartBackgroundTasks so its lifetime tracks the API server's ctx.
+	diagramQueue := diagramsets.NewQueue(r.db)
+	var diagramEmbedder diagramsets.EmbedProvider
+	diagramEmbModel := r.cfg.Embedding.Model
+	if diagramEmbModel == "" {
+		diagramEmbModel = "text-embedding-3-small"
+	}
+	if r.cfg.Embedding.HasEmbeddingCredentials() {
+		if p := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding); p != nil && p.Available() {
+			diagramEmbedder = p
+		}
+	}
+	diagramSetService := diagramset.NewService(r.db).WithIndexer(diagramQueue)
+	if diagramEmbedder != nil {
+		diagramSetService = diagramSetService.WithEmbedder(diagramEmbedder, diagramEmbModel)
+	}
+	diagramIndexer := diagramsets.NewIndexer(r.db, diagramEmbedder, diagramEmbModel)
+	r.diagramRunner = diagramsets.NewRunner(diagramsets.RunnerConfig{
+		Queue:   diagramQueue,
+		Indexer: diagramIndexer,
+	})
+
 	docCollectionService := doccollectionapi.NewService(r.db)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
@@ -787,6 +813,9 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	}
 	if r.generationProcessor != nil && r.cfg.Generation.RunsInAPI() {
 		r.generationProcessor.Start(ctx)
+	}
+	if r.diagramRunner != nil {
+		go r.diagramRunner.Run(ctx)
 	}
 }
 

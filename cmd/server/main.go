@@ -102,6 +102,7 @@ func main() {
 		&models.DiagramSet{},
 		&models.DiagramTag{},
 		&models.DiagramEmbedding{},
+		&models.DiagramIndexJob{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)

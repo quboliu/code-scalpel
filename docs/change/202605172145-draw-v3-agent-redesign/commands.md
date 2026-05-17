@@ -52,5 +52,23 @@
 - P1-α (`c8c0a81`) 落 amendments 文档 + 3 个新 model + Job 扩展 + AutoMigrate + 6 模板种子
 - P1-β 落 `pkg/api/diagramset/{dto,service,handler}.go` + router 接线（7 endpoints：list / create / get / update / delete / reindex / search）
 - Search 当前为 SQL-only 启发式排序；reindex 返回 placeholder JobID；两者均在 P1-γ 接 pgvector / 后台 indexer
-- 23 模板完整 seed 推迟到 P1-γ（需要 indexer 验证数据完整性 round-trip）
+
+## P1-γ 命令补充
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 21 | `grep "type EmbeddingConfig" internal/config/config.go` | 拿 EMBEDDING_MODEL 配置字段 | ✅ Model / Dimensions |
+| 22 | `grep "StartBackgroundTasks\\|embProvider" pkg/api/router.go` | 摸后台任务与 embedding provider 接线模式 | ✅ |
+| 23 | Read `pkg/generation/embedding.go` | 摸 EmbeddingProvider interface | ✅ Embed / Dimensions / Available 三个公共方法 |
+| 24 | `go build ./...` | P1-γ 编译校验 | ✅ 无错 |
+| 25 | `go vet ./internal/... ./pkg/diagramsets/... ./pkg/api/diagramset/... ./pkg/api/ ./cmd/server/...` | 静态检查 | ✅ 无告 |
+
+## 备注
+
+- P1-γ 落 `internal/models/diagram_index_job.go` + `pkg/diagramsets/` 5 个文件（queue / style_features / tagger / indexer / runner）
+- pgvector 真 cosine 检索（content / style 两路加权 + SQL baseline）已接通；embedder 未配置时优雅退回 P1-β 启发式
+- 后台 runner 在 `Router.StartBackgroundTasks` 中以 goroutine 起，跟随 API server 生命周期
+- 自动 enqueue：`DiagramSet` Create / Update 内容字段后即入队（best-effort，错误只记日志不阻断主路径）
+- `EnqueueReindex` 改为真入队，返回 job UUID
+- 23 模板完整 seed 仍未做（与 indexer 解耦，可单独一个 commit 完成；当前 6 引擎各 1 模板已足够走通端到端冒烟）
 - 04-verification.md / 05-delivery.md 仍在后续阶段产出

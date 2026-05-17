@@ -1,13 +1,17 @@
 package diagramset
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/pgvector/pgvector-go"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 )
 
 // Sentinel errors returned by the service layer.
@@ -27,17 +31,48 @@ type ListFilter struct {
 
 // Service holds DB-coupled CRUD + search logic for Diagram Sets.
 //
-// Vector retrieval is intentionally absent at this layer: the indexer in
-// pkg/diagramsets writes embeddings out-of-band and the γ-phase Search will
-// query them through a sibling method. This keeps the synchronous request
-// path independent of embedding availability.
+// Optional wires (set via WithIndexer / WithEmbedder) light up:
+//   - auto-enqueue on Create / Update / Reindex (via *diagramsets.Queue)
+//   - pgvector cosine path in Search (via diagramsets.EmbedProvider)
+//
+// When unset, the service degrades gracefully: Reindex returns a placeholder
+// and Search falls back to its SQL heuristic ranking.
 type Service struct {
-	db *gorm.DB
+	db       *gorm.DB
+	queue    *diagramsets.Queue
+	embedder diagramsets.EmbedProvider
+	embModel string
+	logger   *slog.Logger
 }
 
-// NewService returns a service bound to the given DB handle.
+// NewService returns a service bound to the given DB handle. Call WithIndexer
+// / WithEmbedder on the result to enable background indexing and vector search.
 func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+	return &Service{db: db, logger: slog.Default()}
+}
+
+// WithIndexer attaches a queue so Create / Update / Reindex enqueue work for
+// the background runner. Returns the receiver so calls can chain.
+func (s *Service) WithIndexer(q *diagramsets.Queue) *Service {
+	s.queue = q
+	return s
+}
+
+// WithEmbedder attaches an embedding provider + model id for the pgvector
+// cosine path in Search. model is recorded in diagram_embeddings.model so
+// vectors written by a different model are filtered out.
+func (s *Service) WithEmbedder(p diagramsets.EmbedProvider, model string) *Service {
+	s.embedder = p
+	s.embModel = model
+	return s
+}
+
+// WithLogger overrides the default slog handler.
+func (s *Service) WithLogger(l *slog.Logger) *Service {
+	if l != nil {
+		s.logger = l
+	}
+	return s
 }
 
 // List returns a page of diagram sets matching the filter.
@@ -101,7 +136,7 @@ func (s *Service) Get(id uuid.UUID) (*models.DiagramSet, error) {
 }
 
 // Create inserts a user-authored diagram and any user-namespace tags supplied
-// in the request. Author is the requesting user's id rendered as string.
+// in the request, then queues a re-index job (if an indexer is wired).
 func (s *Service) Create(req CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error) {
 	row := models.DiagramSet{
 		Name:        req.Name,
@@ -118,11 +153,13 @@ func (s *Service) Create(req CreateDiagramSetRequest, userID uuid.UUID) (*models
 	if err := s.replaceUserTags(row.ID, req.Tags); err != nil {
 		return nil, err
 	}
+	s.enqueueReindexBestEffort(row.ID)
 	return s.Get(row.ID)
 }
 
 // Update patches mutable fields. If req.Tags is non-nil the user-namespace
-// tag set is replaced (auto tags are not touched).
+// tag set is replaced (auto tags are not touched). Re-indexing is queued
+// only when content-relevant fields actually changed.
 func (s *Service) Update(id uuid.UUID, req UpdateDiagramSetRequest) (*models.DiagramSet, error) {
 	row, err := s.Get(id)
 	if err != nil {
@@ -152,10 +189,16 @@ func (s *Service) Update(id uuid.UUID, req UpdateDiagramSetRequest) (*models.Dia
 			return nil, err
 		}
 	}
+
+	// Only re-embed when something the indexer actually consumes changed.
+	// Thumbnail-only edits skip the queue.
+	if req.Name != nil || req.Source != nil || req.Description != nil || req.Tags != nil {
+		s.enqueueReindexBestEffort(id)
+	}
 	return s.Get(id)
 }
 
-// Delete removes a diagram and cascades to its tags / embeddings.
+// Delete removes a diagram and cascades to its tags / embeddings / index jobs.
 func (s *Service) Delete(id uuid.UUID) error {
 	res := s.db.Where("id = ?", id).Delete(&models.DiagramSet{})
 	if res.Error != nil {
@@ -167,16 +210,123 @@ func (s *Service) Delete(id uuid.UUID) error {
 	return nil
 }
 
-// Search is the P1-β SQL-only path: applies the List filter then bumps each
-// hit's score by a small heuristic (engine match / name-contains-intent /
-// tag overlap). P1-γ swaps the body for a two-path pgvector cosine merge
-// with the existing filter still applied at SQL.
+// EnqueueReindex queues a single explicit re-index job. Returns the job id,
+// or a placeholder string when no indexer is wired (development without
+// embedder credentials, etc.).
+func (s *Service) EnqueueReindex(id uuid.UUID) (string, error) {
+	if _, err := s.Get(id); err != nil {
+		return "", err
+	}
+	if s.queue == nil {
+		return "indexer-not-configured", nil
+	}
+	jobID, err := s.queue.Enqueue(id)
+	if err != nil {
+		return "", err
+	}
+	return jobID.String(), nil
+}
+
+// Search applies the SQL filter; if an embedder is wired and req.Intent is
+// non-empty, it additionally ranks by pgvector cosine distance on the content
+// embedding. Style-path ranking (when StyleRefID is set) is layered in by
+// reading the referenced diagram's style vector and ordering by cosine
+// distance against it; results from both paths are merged with weighted
+// scoring (content 0.6, style 0.3, sql baseline 0.1).
 func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 	topK := req.TopK
 	if topK <= 0 || topK > 50 {
 		topK = 6
 	}
 
+	useVector := s.embedder != nil && s.embedder.Available() &&
+		(strings.TrimSpace(req.Intent) != "" || req.StyleRefID != "")
+
+	if !useVector {
+		return s.heuristicSearch(req, topK)
+	}
+
+	ctx := context.Background()
+	contentScores := map[uuid.UUID]float32{}
+	styleScores := map[uuid.UUID]float32{}
+
+	if strings.TrimSpace(req.Intent) != "" {
+		hits, err := s.vectorSearch(ctx, models.DiagramEmbeddingContent, req.Intent, req.Engine, topK*3)
+		if err != nil {
+			s.logger.Warn("content vector search failed; falling back to heuristic", "error", err)
+			return s.heuristicSearch(req, topK)
+		}
+		for _, h := range hits {
+			contentScores[h.DiagramID] = cosineScore(h.Distance)
+		}
+	}
+	if req.StyleRefID != "" {
+		refID, err := uuid.Parse(req.StyleRefID)
+		if err == nil {
+			hits, err := s.styleSearchByRef(ctx, refID, req.Engine, topK*3)
+			if err == nil {
+				for _, h := range hits {
+					if h.DiagramID == refID {
+						continue // don't score the reference itself
+					}
+					styleScores[h.DiagramID] = cosineScore(h.Distance)
+				}
+			} else {
+				s.logger.Warn("style vector search failed", "error", err)
+			}
+		}
+	}
+
+	// Union of candidate ids
+	ids := map[uuid.UUID]struct{}{}
+	for id := range contentScores {
+		ids[id] = struct{}{}
+	}
+	for id := range styleScores {
+		ids[id] = struct{}{}
+	}
+	if len(ids) == 0 {
+		return s.heuristicSearch(req, topK)
+	}
+
+	idList := make([]uuid.UUID, 0, len(ids))
+	for id := range ids {
+		idList = append(idList, id)
+	}
+	var rows []models.DiagramSet
+	if err := s.db.Preload("Tags").Where("id IN ?", idList).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	rowByID := make(map[uuid.UUID]*models.DiagramSet, len(rows))
+	for i := range rows {
+		rowByID[rows[i].ID] = &rows[i]
+	}
+
+	matches := make([]SearchMatch, 0, len(rowByID))
+	for id, r := range rowByID {
+		c := contentScores[id]
+		st := styleScores[id]
+		final := 0.6*c + 0.3*st + 0.1 // baseline SQL hit
+		if final > 1.0 {
+			final = 1.0
+		}
+		matches = append(matches, SearchMatch{
+			Diagram: ToDiagramResponse(r),
+			Scores:  map[string]float32{"content": c, "style": st},
+			Final:   final,
+		})
+	}
+
+	// Sort by Final desc, truncate to topK
+	sortMatchesDesc(matches)
+	if len(matches) > topK {
+		matches = matches[:topK]
+	}
+	return matches, nil
+}
+
+// heuristicSearch is the no-embedder fallback originally written in P1-β.
+func (s *Service) heuristicSearch(req SearchDiagramSetRequest, topK int) ([]SearchMatch, error) {
 	rows, _, err := s.List(ListFilter{
 		Engine:   req.Engine,
 		Tags:     req.Tags,
@@ -191,7 +341,7 @@ func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 	matches := make([]SearchMatch, 0, len(rows))
 	for i := range rows {
 		r := rows[i]
-		score := float32(0.5) // baseline for any SQL hit
+		score := float32(0.5)
 		if req.Engine != "" && r.Engine == req.Engine {
 			score += 0.2
 		}
@@ -226,14 +376,91 @@ func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 	return matches, nil
 }
 
-// EnqueueReindex is a P1-β placeholder. P1-γ wires this to an actual
-// diagramset-index job queue (likely a dedicated diagram_index_jobs table to
-// avoid the project_id NOT NULL constraint on models.Job — see amendments §4).
-func (s *Service) EnqueueReindex(id uuid.UUID) (string, error) {
-	if _, err := s.Get(id); err != nil {
-		return "", err
+type vectorHit struct {
+	DiagramID uuid.UUID `gorm:"column:diagram_id"`
+	Distance  float32   `gorm:"column:distance"`
+}
+
+// vectorSearch embeds the query string and runs a pgvector cosine search
+// against the (kind, embModel) embedding column, optionally filtered by engine.
+func (s *Service) vectorSearch(ctx context.Context, kind models.DiagramEmbeddingKind, query, engine string, limit int) ([]vectorHit, error) {
+	vecs, err := s.embedder.Embed(ctx, []string{query})
+	if err != nil {
+		return nil, err
 	}
-	return "pending-implementation-in-p1-gamma", nil
+	if len(vecs) == 0 || len(vecs[0]) == 0 {
+		return nil, errors.New("embedder returned empty vector")
+	}
+	qv := pgvector.NewVector(vecs[0])
+	return s.vectorSearchByVec(kind, qv, engine, limit)
+}
+
+// styleSearchByRef loads the reference diagram's style vector and ranks
+// candidates by cosine distance against it.
+func (s *Service) styleSearchByRef(ctx context.Context, refID uuid.UUID, engine string, limit int) ([]vectorHit, error) {
+	_ = ctx
+	var ref models.DiagramEmbedding
+	err := s.db.Where("diagram_id = ? AND kind = ? AND model = ?",
+		refID, models.DiagramEmbeddingStyle, s.embModel).First(&ref).Error
+	if err != nil {
+		return nil, err
+	}
+	return s.vectorSearchByVec(models.DiagramEmbeddingStyle, ref.Vector, engine, limit)
+}
+
+func (s *Service) vectorSearchByVec(kind models.DiagramEmbeddingKind, qv pgvector.Vector, engine string, limit int) ([]vectorHit, error) {
+	var hits []vectorHit
+	sql := `
+SELECT de.diagram_id AS diagram_id,
+       (de.vector <=> ?) AS distance
+FROM diagram_embeddings de
+JOIN diagram_sets ds ON ds.id = de.diagram_id
+WHERE de.kind = ? AND de.model = ?`
+	args := []any{qv, kind, s.embModel}
+	if engine != "" {
+		sql += ` AND ds.engine = ?`
+		args = append(args, engine)
+	}
+	sql += `
+ORDER BY distance ASC
+LIMIT ?`
+	args = append(args, limit)
+	if err := s.db.Raw(sql, args...).Scan(&hits).Error; err != nil {
+		return nil, err
+	}
+	return hits, nil
+}
+
+// cosineScore maps pgvector's cosine distance ∈ [0, 2] to a similarity score
+// ∈ [0, 1], with 0 distance → score 1.
+func cosineScore(distance float32) float32 {
+	s := 1.0 - distance/2.0
+	if s < 0 {
+		return 0
+	}
+	if s > 1 {
+		return 1
+	}
+	return s
+}
+
+func sortMatchesDesc(m []SearchMatch) {
+	for i := 1; i < len(m); i++ {
+		for j := i; j > 0 && m[j].Final > m[j-1].Final; j-- {
+			m[j], m[j-1] = m[j-1], m[j]
+		}
+	}
+}
+
+// enqueueReindexBestEffort fires an index job without bubbling errors up to
+// the request path — a temporarily wedged queue must not break Create / Update.
+func (s *Service) enqueueReindexBestEffort(id uuid.UUID) {
+	if s.queue == nil {
+		return
+	}
+	if _, err := s.queue.Enqueue(id); err != nil {
+		s.logger.Warn("enqueue reindex failed", "diagram_id", id, "error", err)
+	}
 }
 
 // replaceUserTags swaps the entire user-namespace tag set for one diagram.
