@@ -73,6 +73,7 @@ export default function DrawV3Page() {
                         currentEngine={engineId}
                         currentSource={source}
                         project={project}
+                        onInsertTemplate={handleInsertTemplate}
                     />
                 }
                 center={

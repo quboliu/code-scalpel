@@ -3,38 +3,60 @@
 import { ProjectSidebar } from '@/app/(dashboard)/draw/_v2/components/ProjectSidebar'
 import type { useDrawProject } from '@/app/(dashboard)/draw/_v2/hooks/useDrawProject'
 import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v2/lib/engines/registry'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DiagramLibraryPanel } from '../library/DiagramLibraryPanel'
 
 type Props = {
     currentEngine: RegisteredEngineId
     currentSource: string
     project: ReturnType<typeof useDrawProject>
+    onInsertTemplate: (engine: RegisteredEngineId, source: string) => void
 }
 
 /**
- * Draw V3 左栏。P3 阶段先全量沿用 V2 的 ProjectSidebar，并预留另外两个 Tab
- * 的位置（我的图集 / 模板库），它们会在 P5 里换成真正的 DiagramLibraryPanel。
+ * Draw V3 左栏 —— 三个 Tab：项目 / 我的图集 / 模板库。
  *
- * 出于 P3 范围限制，这里没有 Tab 切换 —— 只展示 ProjectSidebar；
- * 顶端那条「P5 即将引入」的 hint 让评审者一眼看到这是占位。
+ * - 项目：复用 V2 ProjectSidebar
+ * - 我的图集：DiagramLibraryPanel(sourceKind='user')
+ * - 模板库：DiagramLibraryPanel(sourceKind='builtin')
+ *
+ * 默认 Tab 是「模板库」，因为对新会话来说这是发现点；老用户切回项目 Tab
+ * 后 Tabs state 不持久化（V3-α 接受），可在 P5-β 加 useLayoutPersistence 持久化。
  */
-export function LeftPanel({ currentEngine, currentSource, project }: Props) {
+export function LeftPanel({ currentEngine, currentSource, project, onInsertTemplate }: Props) {
     return (
         <div className="flex h-full flex-col bg-background">
-            <div className="border-b border-border bg-muted/40 px-3 py-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-                项目 · 图集 / 模板库（P5）
-            </div>
-            <div className="min-h-0 flex-1">
-                <ProjectSidebar
-                    projects={project.projects}
-                    activeId={project.activeId}
-                    currentEngine={currentEngine}
-                    currentSource={currentSource}
-                    onSelect={project.select}
-                    onCreate={project.create}
-                    onDelete={project.remove}
-                    onRename={project.rename}
-                />
-            </div>
+            <Tabs defaultValue="templates" className="flex h-full flex-col">
+                <TabsList className="mx-2 mt-2 grid h-8 grid-cols-3">
+                    <TabsTrigger value="templates" className="text-xs">
+                        模板库
+                    </TabsTrigger>
+                    <TabsTrigger value="mine" className="text-xs">
+                        我的图集
+                    </TabsTrigger>
+                    <TabsTrigger value="projects" className="text-xs">
+                        项目
+                    </TabsTrigger>
+                </TabsList>
+                <TabsContent value="templates" className="min-h-0 flex-1 overflow-hidden">
+                    <DiagramLibraryPanel sourceKind="builtin" onInsert={onInsertTemplate} />
+                </TabsContent>
+                <TabsContent value="mine" className="min-h-0 flex-1 overflow-hidden">
+                    <DiagramLibraryPanel sourceKind="user" onInsert={onInsertTemplate} />
+                </TabsContent>
+                <TabsContent value="projects" className="min-h-0 flex-1 overflow-hidden">
+                    <ProjectSidebar
+                        projects={project.projects}
+                        activeId={project.activeId}
+                        currentEngine={currentEngine}
+                        currentSource={currentSource}
+                        onSelect={project.select}
+                        onCreate={project.create}
+                        onDelete={project.remove}
+                        onRename={project.rename}
+                    />
+                </TabsContent>
+            </Tabs>
         </div>
     )
 }
