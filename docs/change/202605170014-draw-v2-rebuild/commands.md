@@ -97,3 +97,15 @@
 - 第一版 smoke download 拦截 `document.body.appendChild` 没生效，改为 hook `URL.createObjectURL`（downloadBlob 必经）
 - evaluate IIFE `(() => ...)` 漏 `()` invocation，返回函数对象不是字符串，JSON.parse "[object Object]" 报错 —— 改为直接 expression `JSON.stringify(...)`
 - useEngine 原 effect 在 adapter 变化时重置 source，与 loadProject(engine, source) 发生竞态 —— refactor 收 engineId 入 hook + 拆 setEngine/loadProject 两个独立方法
+
+## Phase 5 命令追加
+
+| # | 命令 / 工具 | 用途 | 结果 |
+| --- | --- | --- | --- |
+| P51 | `cat _legacy/.../mcp/tools.ts; cat api/draw/mcp/route.ts` | 看现有 MCP 结构 | ✅ 6 mermaid-only tools；MCP-compatible result format |
+| P52 | `npx tsc --noEmit` | type-check V2 mcp-tools | ✅ |
+| P53 | `curl http://localhost:3210/api/draw/mcp` | GET 验证 24 tools | ✅ |
+| P54 | `curl -X POST .../mcp -d '{"tool_name":"draw_v2_generate_mermaid",...}'` | 各 engine 各一次 | ✅ 5/6 一遍过；d2 因正则 bug fall through 到 legacy |
+| P55 | `node scripts/draw-v2-phase5-smoke.mjs` (×2) | 14 case 全引擎冒烟（修 D2 正则后） | ✅ 14/14 |
+| P56 | `rm -rf .next && npx next build` | Phase 5 production build | ✅ /draw 24.4 kB stable |
+| P57 | `git merge --no-ff feat/draw-rebuild` (on main) | 合并到主线 | — 紧随其后 |

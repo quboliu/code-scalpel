@@ -325,3 +325,60 @@ Phase 1 是基础设施验证 Phase，**不直接发布**（要等 Phase 5 末�
 | Phase | 工作 |
 | --- | --- |
 | **Phase 5** | MCP 扩展到 6 引擎（每 engine 一个 tool family） + docs/draw-user-guide.md 中文用户文档 + 全 6 引擎冒烟 + Phase 5 末合并到 main |
+
+---
+
+# 05-quinque Phase 5 交付（MCP V2 + 用户文档 + 全引擎冒烟）
+
+## 改了什么
+
+1. **MCP V2 工具集**（`_v2/lib/mcp-tools.ts`）：6 engine × 3 verb = 18 个新 tool；naming `draw_v2_<verb>_<engine>`
+2. **`/api/draw/mcp` 升级到 v2.0.0**：
+   - GET 返回 18 V2 + 6 legacy = 24 tools
+   - POST 优先 V2 路径（LLM 调用通过 `generateText` + `provider.chat()`）；不匹配再 fallthrough 到 legacy
+   - V2 调用流：`parseV2ToolName → buildLLMRequest(verb, engine, args) → generateText → postprocess → MCPToolResult{content:[{text}]}`
+3. **`docs/draw-user-guide.md`** 完整中文用户文档：
+   - 13 章节：架构概览 / 6 引擎对比 / 源码作为真相 / AI Chat / 模板库 / 持久化 / 导出 / Monaco / MCP / 服务端渲染 / env / 路线图 / license
+
+## 改动文件
+
+新增（3 个）：
+- `web/app/src/app/(dashboard)/draw/_v2/lib/mcp-tools.ts`（V2 tool schemas + parser + LLM request builder）
+- `docs/draw-user-guide.md`（中文用户文档）
+- `scripts/draw-v2-phase5-smoke.mjs`（14 case 全引擎冒烟）
+
+修改（1 个）：
+- `web/app/src/app/api/draw/mcp/route.ts`（V2 dispatch + LLM 集成；保留 legacy）
+
+## 闭环验收
+
+| 03-design.md Phase 5 验收项 | 状态 | 证据 |
+| --- | --- | --- |
+| `/api/draw/mcp` 扩展到 6 engine | ✅ | 24 tools (18 V2 + 6 legacy)；6 engine generate 全 chromium 验过 |
+| `docs/draw-user-guide.md` 中文用户文档 | ✅ | 13 章节完整 |
+| 04 / 05 文档收尾 | ✅ | Phase 0-5 五次增量段落齐全 |
+| chromium 全引擎冒烟 | ✅ | 14/14；6 引擎渲染 + 6 MCP generate + Excalidraw 双向 + MCP GET |
+| 合并到主线 | ⏳ 接下来 | Phase 5 commit 后立即 `git merge --no-ff` 到 main + push |
+
+**Phase 5 验收满足**。
+
+## 路线图（Phase 5 之后）
+
+| Phase | 工作 | 状态 |
+| --- | --- | --- |
+| Phase 6+ | self-host drawio / Monaco LSP / AI 历史持久化 / Excalidraw few-shot 优化 / Draw.io action='export' / D2 prompt 加 few-shot / MCP Inspector 真实 e2e / 性能压测落地 | 视需求排期 |
+
+## 全任务最终交付总结
+
+| Phase | Commit | 引擎 | 关键产物 | chromium 验证 |
+| --- | --- | --- | --- | --- |
+| 0 设计 | `0ee37c2` | — | 3 份设计文档 | — |
+| 1 骨架 + 2 引擎 + AI | `e21011f` | Mermaid + Excalidraw | EngineAdapter / useEngine / 双向绑定 / AIChat | 6/6 |
+| 2 + 3 代码型引擎 + 1 画布型 | `7157570` | + Graphviz + D2 + Draw.io | WASM 客户端渲染 + iframe PostMessage | 8/8 |
+| 3 服务端渲染 | `5e113bb` | + PlantUML | /api/draw/render + plantuml-server 代理 + LRU 缓存 | 5/5 |
+| 4 模板 / 持久化 / 导出 / 高亮 / AIChat | `cd922cd` | — | 23 模板 + IndexedDB + jsPDF + Monarch tokenizer | 11/11 |
+| 5 MCP V2 + 用户文档 + 全引擎冒烟 | （本 commit） | 6 全引擎 | MCP 24 tools + draw-user-guide.md | 14/14 |
+| **合并 main** | 紧随其后 | — | feat/draw-rebuild → main | — |
+
+**累计 chromium 验证 44/44 pass**。
+**累计交付**：约 25 个新文件 / 6 commits / 5 个 Phase / 6 个引擎 / 23 个模板 / 24 个 MCP tools / 4 个 API 路由 / IndexedDB 持久化 / 统一导出 / Monaco 4 DSL 语法。

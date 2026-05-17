@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server'
+import { createOpenAI } from '@ai-sdk/openai'
+import { generateText } from 'ai'
 import { MCP_TOOLS, type MCPToolResult } from '@/app/(dashboard)/draw/_legacy/lib/drawing/mcp/tools'
 import { DIAGRAM_TEMPLATES } from '@/app/(dashboard)/draw/_legacy/lib/drawing/templates'
+import { ENGINE_PROMPTS } from '@/app/(dashboard)/draw/_v2/lib/engines/prompts'
+import {
+    V2_MCP_TOOLS,
+    buildLLMRequest,
+    parseV2ToolName,
+} from '@/app/(dashboard)/draw/_v2/lib/mcp-tools'
 
 /**
  * HTTP endpoint that exposes MCP-compatible tool interfaces.
@@ -19,30 +27,77 @@ import { DIAGRAM_TEMPLATES } from '@/app/(dashboard)/draw/_legacy/lib/drawing/te
 export async function GET() {
     return NextResponse.json({
         name: 'code-scalpel-drawing-agent',
-        version: '1.0.0',
-        description: 'Drawing Agent MCP tools for diagram creation and manipulation',
-        tools: MCP_TOOLS,
+        version: '2.0.0',
+        description: 'Drawing Agent MCP tools. V2: 6-engine source-centric tools (generate/modify/explain). Legacy: mermaid-only.',
+        tools: [...V2_MCP_TOOLS, ...MCP_TOOLS],
     })
+}
+
+function getModel() {
+    const provider = createOpenAI({
+        baseURL: process.env.DRAW_AI_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com',
+        apiKey: process.env.DRAW_AI_API_KEY || process.env.OPENAI_API_KEY || '',
+    })
+    // 同 /api/draw/chat 走 chat-completions（ai-sdk 3.x 默认 /responses）
+    return provider.chat(process.env.DRAW_AI_MODEL || process.env.OPENAI_MODEL || 'gpt-4o-mini')
+}
+
+async function callLLM(systemPrompt: string, userPrompt: string): Promise<string> {
+    const result = await generateText({
+        model: getModel(),
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userPrompt }],
+    })
+    return result.text || ''
 }
 
 export async function POST(req: Request) {
     const body = await req.json()
     const { tool_name, arguments: args, current_state } = body as {
         tool_name: string
-        arguments: Record<string, any>
+        arguments: Record<string, unknown>
         current_state?: {
             mermaid_code?: string
-            elements?: any[]
+            elements?: unknown[]
             element_count?: number
         }
     }
 
     try {
+        // V2 source-centric tools 优先匹配
+        const v2 = parseV2ToolName(tool_name)
+        if (v2) {
+            const { systemPrompt, userPrompt } = buildLLMRequest(v2.verb, v2.engine, args as Record<string, string>)
+            const raw = await callLLM(systemPrompt, userPrompt)
+            if (v2.verb === 'explain') {
+                return NextResponse.json({
+                    content: [{ type: 'text', text: raw }],
+                } satisfies MCPToolResult)
+            }
+            // generate / modify: 跑 postprocess（去 markdown 围栏）
+            const pack = ENGINE_PROMPTS[v2.engine]
+            const cleaned = pack?.postprocess ? pack.postprocess(raw) : raw
+            return NextResponse.json({
+                content: [
+                    {
+                        type: 'text',
+                        text: JSON.stringify({
+                            engine: v2.engine,
+                            verb: v2.verb,
+                            source: cleaned,
+                            length: cleaned.length,
+                        }),
+                    },
+                ],
+            } satisfies MCPToolResult)
+        }
+        // Legacy mermaid-only path
         const result = handleToolCall(tool_name, args, current_state)
         return NextResponse.json(result)
-    } catch (err: any) {
+    } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err)
         const errorResult: MCPToolResult = {
-            content: [{ type: 'text', text: `Error: ${err.message}` }],
+            content: [{ type: 'text', text: `Error: ${msg}` }],
             isError: true,
         }
         return NextResponse.json(errorResult, { status: 400 })
@@ -51,8 +106,8 @@ export async function POST(req: Request) {
 
 function handleToolCall(
     toolName: string,
-    args: Record<string, any>,
-    currentState?: Record<string, any>,
+    args: Record<string, unknown>,
+    currentState?: Record<string, unknown>,
 ): MCPToolResult {
     switch (toolName) {
         case 'drawing_create_diagram':

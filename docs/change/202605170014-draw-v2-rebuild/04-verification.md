@@ -318,3 +318,62 @@ P4.2b 把"模板库 dialog 含 ≥20 卡片" 用 `[class*="grid"] button` 选择
 - **postprocess 仅修 JSON/XML 未闭合**：smart-draw 的 optimizeArrows.js (283 行 Excalidraw 几何优化) 没移植；当前 Excalidraw AI 输出依赖 LLM 直接给合理坐标
 - **AIChat history 不持久化**：消息历史仍是 React state，刷新丢；下一轮 polish 时按 project 存 IndexedDB
 - **markdown 渲染没装 syntax-highlighter**：代码块只显示 monospace 字符，无语法色；可选 `rehype-highlight` polish
+
+---
+
+# 04-quinque Phase 5 验证（MCP V2 扩展 + 全引擎冒烟 + 用户文档）
+
+## 构建 / 编译
+
+| 项 | 结果 | 说明 |
+| --- | --- | --- |
+| `npx tsc --noEmit` | ✅ | V2 新代码 0 error |
+| `npx next build` | ✅ | `/draw` 24.4 kB（无变化，MCP/render 是 API 路由不进客户端 bundle） |
+
+## 症状级 E2E 验证
+
+`scripts/draw-v2-phase5-smoke.mjs`：14 case，**14/14 ✅**
+
+### 6 引擎默认源码渲染（P5.1 - P5.6）
+
+| Engine | Size | 类型 |
+| --- | --- | --- |
+| Mermaid | 11904 字节 SVG | 客户端 mermaid.render |
+| PlantUML | 8948 字节 SVG (data-diagram-type=SEQUENCE) | 服务端 /api/draw/render → plantuml-server :8180 |
+| Graphviz | 3393 字节 SVG | 客户端 @hpcc-js/wasm-graphviz |
+| D2 | 12679 字节 svg.d2-svg | 客户端 @terrastruct/d2 (Worker + WASM) |
+| Excalidraw | 5 canvas | React 画布 mount |
+| Draw.io | iframe[src*=embed.diagrams.net] | iframe mount |
+
+### MCP V2 端点（P5.7 - P5.12 + P5.15）
+
+| 引擎 | MCP generate → source 头 | 验证 |
+| --- | --- | --- |
+| mermaid | `flowchart LR\n    start[开始] --> process[处理] --> finish[结束]` (57 字符) | ✅ |
+| plantuml | `@startuml\nstart\n:处理;\nstop\n@enduml` (33 字符) | ✅ |
+| graphviz | `digraph simple_flow {\n    node [shape=box, ...]` (184 字符) | ✅ |
+| d2 | `开始 -> 处理 -> 结束` (14 字符) | ✅ |
+| excalidraw | `{\n  "elements": [\n    {\n      "id": "rect1", ...` (2890 字符) | ✅ |
+| drawio | `<mxGraphModel>\n  <root>\n    <mxCell id="0" ...` (630 字符) | ✅ |
+
+`MCP GET /api/draw/mcp` 返回 24 tools（18 V2 + 6 legacy）。
+
+### 双向绑定（P5.13）
+
+Excalidraw Monaco setValue (733 字符 JSON) → canvas DOM 5 个 canvas 元素同步生成。
+
+## 真实 bug 及修复（Phase 5）
+
+### Bug 12: parseV2ToolName 正则 `[a-z]+` 不匹配 D2 (FIX)
+
+**症状**：smoke P5.10 报 D2 generate 返回 length=0；直接 curl 报 `Unknown tool: draw_v2_generate_d2`。
+
+**根因**：`/^draw_v2_(generate|modify|explain)_([a-z]+)$/.exec(name)` 的 engine 段用 `[a-z]+` 只匹字母，D2 的 `2` 不在内。函数返回 null → 路由 fallthrough 到 legacy → 不认 d2 tool name → "Unknown tool"。
+
+**修复**：`[a-z]+` → `[a-z0-9]+`。修后 D2 generate 返 `A -> B -> C` 合法 D2 source。
+
+## Phase 5 已知限制
+
+- D2 LLM 输出极简（14 字符），缺 shape/style 修饰；可在 Phase 6 优化 D2 prompt pack 加 few-shot example
+- MCP explain tool 没在 smoke 自动测；手测调通即可
+- 没接 MCP Inspector / Claude Desktop 真实 e2e；标 Phase 6 polish
