@@ -1,0 +1,127 @@
+# Draw V3 smoke 隔离 stack。
+#
+# 与主 docker-compose.yml 并存：
+#   - 不同 container_name 前缀 drawv3-*
+#   - 不同 host 端口（5533 / 8280 / 3200）
+#   - 不同数据卷路径 ./.data-drawv3/*
+#   - 不同 image tag :drawv3（不覆盖 :latest）
+#   - 不同 docker network drawv3-smoke
+#   - restart: "no"（手动停止后不僵尸式拉起，避免长期占资源）
+#
+# 最小 3 服务（postgres + server + frontend）。Neo4j / MinIO / Workers /
+# Prometheus / Grafana / Plantuml / D2-renderer 全跳过 —— 当前 V3 chat 不依赖。
+#
+# 用法：
+#   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml build
+#   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml up -d
+#   # 等 postgres healthy 后 server 启动 → frontend 启动
+#   curl http://localhost:8280/health         # server 健康检查
+#   curl http://localhost:3200                 # 前端首页
+#   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml logs -f
+#   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml down
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: drawv3-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: codescalpel
+    ports:
+      - "5533:5432"
+    volumes:
+      - ./.data-drawv3/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: "no"
+    networks:
+      - drawv3-smoke
+
+  server:
+    build:
+      context: ..
+      dockerfile: deployments/docker/Dockerfile.server
+    image: code-scalpel-server:drawv3
+    container_name: drawv3-server
+    ports:
+      - "8280:8080"
+    environment:
+      - SERVER_PORT=8080
+      - ENVIRONMENT=development
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=codescalpel
+      - DB_SSLMODE=disable
+      # Neo4j / MinIO 配置留空 —— main.go 对这两个 client 失败容错（slog.Warn + 继续），
+      # @symbol/@file 引用与缩略图功能本来就还是 stub，本次 smoke 用不到。
+      - NEO4J_URI=
+      - NEO4J_USERNAME=
+      - NEO4J_PASSWORD=
+      - NEO4J_DATABASE=
+      - MINIO_ENDPOINT=
+      - MINIO_ACCESS_KEY=
+      - MINIO_SECRET_KEY=
+      - MINIO_BUCKET=
+      - MINIO_USE_SSL=false
+      - JWT_SECRET=drawv3-smoke-jwt-not-for-prod
+      - JWT_EXPIRATION=24h
+      - DEMO_USER_ENABLED=true
+      - DEMO_USER_EMAIL=admin@codescalpel.local
+      - DEMO_USER_PASSWORD=Admin123456!
+      - DEMO_USER_DISPLAY_NAME=Platform Admin
+      # LLM / Embedding：免凭证 smoke 不必配；为空时 drawchat.Service 返回友好 hint
+      - GENERATION_DEFAULT_PROVIDER=auto
+      - GENERATION_DEFAULT_MODEL=deepseek-chat
+      - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - EMBEDDING_PROVIDER=openai
+      - EMBEDDING_MODEL=text-embedding-3-small
+      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-}
+      - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
+      - EMBEDDING_DIMENSIONS=1536
+    # 不挂 ../.api_key（仓库根没这个文件；带凭证跑全集 smoke 时再补）
+    # memories 卷给 server 写内存目录用，但 smoke 不依赖；本次也跳过避免新增卷路径
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - drawv3-smoke
+    restart: "no"
+
+  frontend:
+    build:
+      context: ../web/app
+      dockerfile: Dockerfile
+    image: code-scalpel:drawv3
+    container_name: drawv3-frontend
+    ports:
+      - "3200:3000"
+    environment:
+      # 前端 fetch 走 NEXT_PUBLIC_API_URL（详见 web/app/src/lib/api.ts::resolveApiBase）；
+      # 浏览器从 host 看到 server 暴露在 localhost:8280。
+      - NEXT_PUBLIC_API_URL=http://localhost:8280
+      - NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL=admin@codescalpel.local
+      - NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD=Admin123456!
+      # 老 Draw V2 的 AI Chat 走 Next.js 自己的 route.ts，凭证缺失时它会自己处理；
+      # 这里给空字符串避免 startup 校验报错。
+      - DRAW_AI_BASE_URL=
+      - DRAW_AI_MODEL=
+      - DRAW_AI_API_KEY=
+      # PlantUML 服务端渲染：smoke 不测，但 Next API route 启动时读这个；指向不可达地址即可
+      - PLANTUML_BASE_URL=http://localhost:0
+    depends_on:
+      - server
+    networks:
+      - drawv3-smoke
+    restart: "no"
+
+networks:
+  drawv3-smoke:
+    name: drawv3-smoke
+    driver: bridge

@@ -17,3 +17,5 @@ verification_docs
 
 # perf: grafana 创建的目录 root only，本地 user 无读权，build context 扫描失败
 deployments/.data
+# Draw V3 smoke 独立数据卷（postgres 容器以 root 写入，本地 user 删不掉）
+deployments/.data-drawv3

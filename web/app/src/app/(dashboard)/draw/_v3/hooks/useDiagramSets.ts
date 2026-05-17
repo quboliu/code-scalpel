@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { resolveApiBase } from '@/lib/api'
 
 /** Response shape mirrors pkg/api/diagramset/dto.go::DiagramSetResponse. */
 export type DiagramSetRow = {
@@ -54,7 +55,7 @@ export function useDiagramSets(filter: DiagramListFilter) {
                 if (filter.tags && filter.tags.length) params.set('tags', filter.tags.join(','))
                 if (filter.page) params.set('page', String(filter.page))
                 if (filter.pageSize) params.set('page_size', String(filter.pageSize))
-                const res = await fetch(`/api/v1/diagrams?${params.toString()}`, {
+                const res = await fetch(`${resolveApiBase()}/diagrams?${params.toString()}`, {
                     credentials: 'include',
                 })
                 if (!res.ok) {
@@ -90,7 +91,7 @@ export function useDiagramSets(filter: DiagramListFilter) {
 // --- one-off mutation helpers (no caching layer, callers refetch if needed) ---
 
 export async function deleteDiagramSet(id: string): Promise<void> {
-    const res = await fetch(`/api/v1/diagrams/${id}`, {
+    const res = await fetch(`${resolveApiBase()}/diagrams/${id}`, {
         method: 'DELETE',
         credentials: 'include',
     })
@@ -100,7 +101,7 @@ export async function deleteDiagramSet(id: string): Promise<void> {
 }
 
 export async function reindexDiagramSet(id: string): Promise<{ job_id: string; status: string }> {
-    const res = await fetch(`/api/v1/diagrams/${id}/reindex`, {
+    const res = await fetch(`${resolveApiBase()}/diagrams/${id}/reindex`, {
         method: 'POST',
         credentials: 'include',
     })
@@ -119,7 +120,7 @@ export type UpdateDiagramPayload = {
 }
 
 export async function updateDiagramSet(id: string, payload: UpdateDiagramPayload): Promise<DiagramSetRow> {
-    const res = await fetch(`/api/v1/diagrams/${id}`, {
+    const res = await fetch(`${resolveApiBase()}/diagrams/${id}`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

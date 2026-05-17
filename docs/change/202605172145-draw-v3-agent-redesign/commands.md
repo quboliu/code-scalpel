@@ -172,3 +172,30 @@
 - 04 文档明确区分「代码层 / 单元层 ✅」与「端到端 ⏸ 待部署执行」；smoke 脚本断言全部 V1-V9 列项
 - 05 文档对照 01 / 03 验收项 + 已知限制 + 上线建议；建议初期 V3 为 opt-in feature flag，逐步切默认
 - P6.5 / 其余遗留留待新 task-id；本任务以 7 实施 + 1 文档 = 8 commit 收口
+
+## 部署 smoke（drawv3-smoke 隔离 stack）
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 48 | `docker ps` | 摸现有 13 个 codescalpel-* 容器 + 占用端口 | ✅ 识别压测在跑，规划独立 project/端口/卷 |
+| 49 | Read `next.config.js` + `src/lib/api.ts` | 摸前端 API base 模式（`resolveApiBase` + `NEXT_PUBLIC_API_URL`） | ✅ 修我 V3 hooks 里的 3 个相对 fetch 路径 |
+| 50 | 写 `deployments/docker-compose.drawv3-smoke.yml` | 3 服务最小集（postgres + server + frontend），独立 project/端口/卷/镜像 tag/网络 | ✅ |
+| 51 | `docker compose -p drawv3-smoke ... build` | server / frontend `:drawv3` tag | ✅ server 缓存命中秒级 / frontend ~2 分 |
+| 52 | `docker compose ... up -d` + 等 health | postgres healthy → server AutoMigrate → frontend | ✅ 3 容器全 up |
+| 53 | `docker logs drawv3-server` | 看 `CREATE EXTENSION vector` + 4 张表 + 6 模板 seed | ✅ vector(1536) 列建好 |
+| 54 | `curl /api/v1/auth/login` + GET `/diagrams` | V4 验证：login → 列 builtin（6 条）→ q=流程 命中 2 | ✅ |
+| 55 | `curl /draw` `?engine=v2` `?engine=legacy` `/diagram-sets` | V1 + V7 dispatcher 不崩 | ✅ 4 路由全 200 |
+| 56 | POST `/diagrams/:id/reindex` + 等 12s + 查 jobs / tags | 手动验 runner 端到端 | ✅ status=success / auto tags 写入 |
+| 57 | `docker run --rm -v ...:/d alpine rm -rf /d/postgres` | 擦 postgres root-owned 数据卷重跑 | ✅ |
+| 58 | Wipe + 重 build + re-up + 验全 6 builtin auto-tagged | 验 bootstrap 修补 | ✅ 6/6 全部 auto tag 出 |
+
+## 部署 smoke 发现 + 修补
+
+- **Bug**：`internal/bootstrap/seed_diagrams.go::EnsureSystemDiagrams` 直接 `db.Create` 6 模板，**跳过了 service 层的 auto-enqueue 路径** —— 冷启动后 builtin 永远不会被 indexer 处理，除非用户手动点 reindex。
+- **修补**：seed_diagrams.go 里在 tags 循环之后，对每个新插入的 builtin 额外 `db.Create(&models.DiagramIndexJob{Status: pending})`，让 runner 接管。
+- **验证**：wipe → 重 up → 等 12s → 6/6 builtin 全部 `[engine, chart_type]` auto tag 写入，diagram_index_jobs 6 行 success。
+- **副产物**：`.dockerignore` 加 `deployments/.data-drawv3` 避免 build context 把 root-owned 数据夹塞进去。
+
+## 部署 smoke 未验项
+
+需要 LLM / Embedding 凭证：V2（chat 真触发）/ V3（@diagram 解析结果在 chat 中可见）/ V5（pgvector cosine style 检索）/ V6（auto tag 加 content/style embedding 双路）。在 shell 注入 `DEEPSEEK_API_KEY` + `EMBEDDING_API_KEY` 后 restart server 即可补全。

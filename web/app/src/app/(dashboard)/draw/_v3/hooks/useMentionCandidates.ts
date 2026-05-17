@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { resolveApiBase } from '@/lib/api'
 import type { MentionCandidate } from '../lib/types'
 
 /**
@@ -8,8 +9,8 @@ import type { MentionCandidate } from '../lib/types'
  * filtered by the user's current query.
  *
  * Sources by kind:
- *   - @diagram → calls `/api/v1/diagrams?q=...` (P1-β endpoint)
- *   - @project → calls `/api/v1/projects?q=...` (existing project list)
+ *   - @diagram → calls `${resolveApiBase()}/diagrams?q=...` (P1-β endpoint)
+ *   - @project → calls `${resolveApiBase()}/projects?q=...` (existing project list)
  *   - @symbol  → P6 hookup; for now returns a single hint candidate
  *   - @file    → P6 hookup; same hint behaviour
  *
@@ -52,7 +53,7 @@ export function useMentionCandidates(query: string, activeProjectId: string | nu
 
 async function fetchDiagrams(q: string): Promise<MentionCandidate[]> {
     try {
-        const res = await fetch(`/api/v1/diagrams?q=${encodeURIComponent(q)}&page_size=8`, {
+        const res = await fetch(`${resolveApiBase()}/diagrams?q=${encodeURIComponent(q)}&page_size=8`, {
             credentials: 'include',
         })
         if (!res.ok) return []
@@ -71,7 +72,7 @@ async function fetchDiagrams(q: string): Promise<MentionCandidate[]> {
 
 async function fetchProjects(q: string): Promise<MentionCandidate[]> {
     try {
-        const res = await fetch(`/api/v1/projects?q=${encodeURIComponent(q)}&page_size=8`, {
+        const res = await fetch(`${resolveApiBase()}/projects?q=${encodeURIComponent(q)}&page_size=8`, {
             credentials: 'include',
         })
         if (!res.ok) return []

@@ -139,6 +139,20 @@ func EnsureSystemDiagrams(db *gorm.DB) error {
 				return fmt.Errorf("insert builtin diagram tag %q/%q: %w", d.Name, tag, err)
 			}
 		}
+
+		// Enqueue an index job so the background runner produces auto tags +
+		// (when an embedder is configured) content / style vectors for this
+		// seeded row. Without this the builtin set never gets indexed unless
+		// someone manually hits POST /diagrams/:id/reindex — bug surfaced by
+		// the drawv3-smoke run, see commands.md note in P7.
+		job := models.DiagramIndexJob{
+			DiagramID: row.ID,
+			Status:    models.DiagramIndexJobPending,
+		}
+		if err := db.Create(&job).Error; err != nil {
+			return fmt.Errorf("enqueue index job for builtin diagram %q: %w", d.Name, err)
+		}
+
 		created++
 	}
 

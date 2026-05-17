@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
+import { resolveApiBase } from '@/lib/api'
 import type { AgentEvent, ChatMessage, SubmitPayload } from '../lib/types'
 
 /**
@@ -56,7 +57,7 @@ export function useDrawAgentChat(opts: Options = {}) {
             setSending(true)
 
             try {
-                const res = await fetch('/api/v1/draw-agent/chat', {
+                const res = await fetch(`${resolveApiBase()}/draw-agent/chat`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
