@@ -12,7 +12,7 @@ import {
     Rows3,
 } from 'lucide-react'
 import { useDrawingStore } from '../store/drawing-store'
-import type { ElementProperties } from '@/lib/drawing/types'
+import type { ElementProperties } from '@/app/(dashboard)/draw/_legacy/lib/drawing/types'
 
 interface PropertyFieldProps {
     label: string

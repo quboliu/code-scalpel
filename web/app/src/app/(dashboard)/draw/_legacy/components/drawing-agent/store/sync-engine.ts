@@ -1,8 +1,8 @@
 import { useCallback, useRef } from 'react'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { useDrawingStore } from './drawing-store'
-import { excalidrawToMermaid, canConvertToMermaid } from '@/lib/drawing/excalidraw-to-mermaid'
-import type { EditMode } from '@/lib/drawing/types'
+import { excalidrawToMermaid, canConvertToMermaid } from '@/app/(dashboard)/draw/_legacy/lib/drawing/excalidraw-to-mermaid'
+import type { EditMode } from '@/app/(dashboard)/draw/_legacy/lib/drawing/types'
 
 /**
  * Sync engine: coordinates bidirectional sync between code editor and canvas.

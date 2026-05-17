@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Send, Sparkles, Trash2 } from 'lucide-react'
 import { useDrawingStore } from '../store/drawing-store'
 import { useSyncEngine } from '../store/sync-engine'
-import type { ChatMessage } from '@/lib/drawing/types'
+import type { ChatMessage } from '@/app/(dashboard)/draw/_legacy/lib/drawing/types'
 
 interface StreamState {
     isStreaming: boolean

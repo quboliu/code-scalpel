@@ -6,7 +6,7 @@ import {
     DIAGRAM_TEMPLATES,
     TEMPLATE_CATEGORIES,
     type DiagramTemplate,
-} from '@/lib/drawing/templates'
+} from '@/app/(dashboard)/draw/_legacy/lib/drawing/templates'
 
 interface TemplateDialogProps {
     open: boolean

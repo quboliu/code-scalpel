@@ -9,7 +9,7 @@ import { DrawingToolbar, type PanelVisibility } from './toolbar/DrawingToolbar'
 import { TemplateDialog } from './toolbar/TemplateDialog'
 import { useDrawingStore } from './store/drawing-store'
 import { useSyncEngine } from './store/sync-engine'
-import type { DiagramTemplate } from '@/lib/drawing/templates'
+import type { DiagramTemplate } from '@/app/(dashboard)/draw/_legacy/lib/drawing/templates'
 
 export function DrawingWorkspace() {
     const [panels, setPanels] = useState<PanelVisibility>({
