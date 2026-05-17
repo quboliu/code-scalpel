@@ -157,4 +157,18 @@
 - 前端 useDrawAgentChat 切到 V3 协议：fetch + reader 解析 `event:\ndata:` 帧 → applyEvent 分派；AgentInspector 现在能真正显示工具时间线
 - **P6.5 留待**：Engine + 真 ReAct 工具循环（pkg/agent 需新增 RunSkill 公开方法）；symbol / file 引用真接（neo4j search + file tree）；streaming provider 接入（替换 chunkText 合成式流）
 - AdvisorEngine 走「POST kick → GET stream」两步；drawchat 选「单 POST SSE」更简洁，session 持久化需要时再升级
-- 04-verification.md / 05-delivery.md 仍在后续阶段产出
+
+## P7 命令补充
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 45 | `go test ./pkg/diagramsets/... ./pkg/agent/tools/drawtools/... -v` | 跑 P7 新增 3 文件 12 unit case | ✅ 全 pass |
+| 46 | 写 `scripts/draw-v3-smoke.mjs` | 部署后端到端 smoke 脚本（chromium CDP + REST + SSE） | ✅ 落盘，待部署后执行 |
+| 47 | 写 `04-verification.md` / `05-delivery.md` | A 级任务必交付 | ✅ 闭环 |
+
+## 备注
+
+- P7 加 12 unit case 覆盖 style_features / tagger / context_resolver 三个纯函数模块；不依赖 DB / LLM，离线可重复
+- 04 文档明确区分「代码层 / 单元层 ✅」与「端到端 ⏸ 待部署执行」；smoke 脚本断言全部 V1-V9 列项
+- 05 文档对照 01 / 03 验收项 + 已知限制 + 上线建议；建议初期 V3 为 opt-in feature flag，逐步切默认
+- P6.5 / 其余遗留留待新 task-id；本任务以 7 实施 + 1 文档 = 8 commit 收口
