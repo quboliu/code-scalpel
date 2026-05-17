@@ -45,17 +45,25 @@ export function ImmersiveProvider({ children }: { children: React.ReactNode }) {
 
 // --- Layout ---
 
-// Pages that should use full-width layout (no max-w, reduced padding).
-// Match by path segment, NOT substring: '/graph' must not match '/graph-templates'.
-const FULL_WIDTH_PATTERNS = ['/files', '/graph-db']
+// 需要"全宽 + 撑满视口高度"布局的页面（IDE 风格、画布类）。
+// 必须按**路径段**匹配，不能用 substring：
+//   - '/codesets/<id>/files'        → 段含 'files'
+//   - '/codesets/<id>/graph'(/...)  → 段含 'graph'
+//   - '/graph-db/<id>'              → 首段为 'graph-db'
+//   - '/graph-templates'            → 段为 'graph-templates'，不含 'graph'，正确排除
+// 旧实现写的是顶层路由 '/files'，根本匹配不到嵌套的 '/codesets/<id>/files'，
+// 导致 <main> 不是 flex 容器、子布局 flex-1 失效、编辑器高度塌缩。
+function isFullWidthPath(pathname: string): boolean {
+    const segments = pathname.split('/').filter(Boolean)
+    if (segments[0] === 'graph-db') return true
+    return segments.includes('files') || segments.includes('graph')
+}
 
 export function ImmersiveLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname()
     const { immersive } = useImmersive()
 
-    const isFullWidth = FULL_WIDTH_PATTERNS.some(
-        (p) => pathname === p || pathname.startsWith(p + '/')
-    )
+    const isFullWidth = isFullWidthPath(pathname)
 
     if (immersive) {
         // Immersive mode: no navbar, no padding, full viewport

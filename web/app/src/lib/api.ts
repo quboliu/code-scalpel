@@ -348,6 +348,40 @@ export interface AnalysisGoroutineLaunch {
     start_line?: number;
 }
 
+/** M4 GraphBookmark — 一条用户在某项目对某节点的书签（按 qualified_name 唯一） */
+export interface GraphBookmark {
+    id: string;
+    project_id: string;
+    node_qname: string;
+    label?: string;
+    tags: string[];
+    notes?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface ListGraphBookmarksResponse {
+    items: GraphBookmark[];
+    total: number;
+}
+
+export interface SnapshotDiffEntry {
+    entity_id: string;
+    name: string;
+    kind: string;
+    file?: string;
+    change_type: 'added' | 'removed' | 'modified';
+    change_summary?: string;
+}
+
+export interface SnapshotDiff {
+    old_snapshot_id: string;
+    new_snapshot_id: string;
+    added: SnapshotDiffEntry[] | null;
+    removed: SnapshotDiffEntry[] | null;
+    modified: SnapshotDiffEntry[] | null;
+}
+
 export interface AnalysisSnapshot {
     id: string;
     project_id: string;
@@ -1360,7 +1394,7 @@ export const api = {
             nodes: { id: string; name: string; type: string; package?: string }[];
             edges: { source: string; target: string; type: string }[];
             locale?: string;
-        }): AsyncGenerator<{ event: string; data: unknown }> {
+        }, signal?: AbortSignal): AsyncGenerator<{ event: string; data: unknown }> {
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
             const headers: HeadersInit = {
                 'Content-Type': 'application/json',
@@ -1369,10 +1403,13 @@ export const api = {
             if (token) {
                 (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
             }
+            // signal 透传给 fetch：调用方 abort 时真正掐断底层连接，
+            // 避免 React StrictMode 双挂载留下并发悬挂请求（root cause of "unexpected EOF"）。
             const response = await fetch(`${resolveApiBase()}/projects/${projectId}/graph/explain`, {
                 method: 'POST',
                 headers,
                 body: JSON.stringify(req),
+                signal,
             });
             if (!response.ok) {
                 const error = await response.json().catch(() => ({ error: 'Unknown error' }));
@@ -1489,6 +1526,28 @@ export const api = {
                 fetchApi<AnalysisGoroutineLaunch[]>(`/projects/${projectId}/graph/analysis/goroutines`),
             snapshots: (projectId: string) =>
                 fetchApi<AnalysisSnapshot[]>(`/projects/${projectId}/graph/analysis/snapshots`),
+            snapshotDiff: (projectId: string, fromSnapshotId: string, toSnapshotId: string) =>
+                fetchApi<SnapshotDiff>(`/projects/${projectId}/graph/analysis/snapshots/diff?from=${encodeURIComponent(fromSnapshotId)}&to=${encodeURIComponent(toSnapshotId)}`),
+        },
+
+        // M4 收藏书签（每用户 × 每项目 × 每节点 unique）
+        bookmarks: {
+            list: (projectId: string) =>
+                fetchApi<ListGraphBookmarksResponse>(`/projects/${projectId}/graph/bookmarks`),
+            create: (projectId: string, data: { node_qname: string; label?: string; tags?: string[]; notes?: string }) =>
+                fetchApi<GraphBookmark>(`/projects/${projectId}/graph/bookmarks`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
+            update: (projectId: string, bookmarkId: string, data: { label?: string; tags?: string[]; notes?: string }) =>
+                fetchApi<GraphBookmark>(`/projects/${projectId}/graph/bookmarks/${bookmarkId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(data),
+                }),
+            remove: (projectId: string, bookmarkId: string) =>
+                fetchApi<{ success: boolean }>(`/projects/${projectId}/graph/bookmarks/${bookmarkId}`, {
+                    method: 'DELETE',
+                }),
         },
     },
 
