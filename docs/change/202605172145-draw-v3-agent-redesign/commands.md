@@ -1,0 +1,32 @@
+# 命令与工具记录
+
+## 文档信息
+
+- Task ID: 202605172145-draw-v3-agent-redesign
+- 日期: 2026-05-17
+
+## 命令记录
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 1 | `git remote -v` | 探查 GitHub 远端 | ✅ origin = quboliu/code-scalpel |
+| 2 | `ls / find draw` 等 | 摸 Draw 模块目录结构 | ✅ 发现 _v2 / _legacy 两套 |
+| 3 | `git log --all --oneline \| grep draw` | 列出 Draw 相关 commits | ✅ 找到 Phase 0-5 与压测系列 commit |
+| 4 | `git fetch --all --prune` | 拉远端最新 | ✅ |
+| 5 | `git rebase main` | 把 skill 配置 commit 重放到 main 顶上 | ✅ 单 commit 重放成功 |
+| 6 | `git checkout -b feat/draw-v3-agent-redesign` | 新建任务分支 | ✅ |
+| 7 | `mkdir -p docs/change/202605172145-draw-v3-agent-redesign` | 建任务目录 | ✅ |
+| 8 | Agent: smart-excalidraw-next 调研 | `git clone --depth 1` + Read 主要源文件 + 摘要 | ✅ 报告约 2400 字 |
+| 9 | Agent (Explore): code-scalpel 现状盘点 | grep / Read 多模块 | ✅ 报告约 3000 字 |
+| 10 | WebFetch `https://ai-draw-nexus.aizhi.site/` | 取在线演示首页 | ⚠️ 仅得 SPA 空壳；据此判定与开源仓库非同源 |
+
+## 工具记录
+
+- Anthropic Claude（DrawAgent 调研主对话） —— Opus 4.7 (1M context)
+- shell: bash / git / find / grep
+- 本任务未执行任何代码改动；未启动任何 dev server；未运行任何测试
+
+## 备注
+
+本任务为 A 级文档交付（仅 01 / 02 / 03 + 调研专题 + commands），未进入代码改动阶段。
+04-verification.md 与 05-delivery.md 在后续实施 PR 中产出。
