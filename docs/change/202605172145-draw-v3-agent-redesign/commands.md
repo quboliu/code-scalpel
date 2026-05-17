@@ -124,4 +124,18 @@
 - `AgentInspector`：折叠组件、当前空态（P6 接通 SSE 后填充 thought / tool_use / tool_result 时间线）
 - `AttachmentTabs`：text 实装 / file & image 占位 P4-β
 - 设计层面：useDrawAgentChat 已接受 `SubmitPayload.attachments` 与 ChatMessage.events，P6 切换到 V3 SSE 协议只是 body 改写，不动 API 形状
+
+## P5 命令补充
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 38 | `ls web/app/src/components/ui/` | 确认 shadcn 基件可用（badge/button/card/dialog/tabs/...） | ✅ 15 个 |
+| 39 | `npm exec tsc -- --noEmit`（P5-α / β） | 类型检查 | ✅ |
+
+## 备注
+
+- P5-α：左栏 3 Tab（模板库 / 我的图集 / 项目），DiagramLibraryPanel 复用同一组件传 sourceKind；TagFilter chip 行动态从当前 items 推导；DiagramCard 默认两种展示模式 + 3 可选 action
+- P5-β：`/diagram-sets` 管理页，引擎 / 来源筛选 + 标签 chip + grid 卡片 + DiagramDetailDrawer（dialog 风格抽屉）+ TagEditor（user 命名空间编辑、auto 只读）
+- 抽屉的「重新索引」直接调 reindex API，触发 P1-γ 的后台 runner 重跑当前条目；前端 1.5s 后 refetch 反馈 待索引 计数变化
+- 抽屉里的「在 Draw 中打开」走 `/draw?engine=v3#load-diagram=<id>` —— `#load-diagram` 锚的解析由后续 commit 在 DrawV3Page 里接通
 - 04-verification.md / 05-delivery.md 仍在后续阶段产出
