@@ -127,9 +127,26 @@
 
 ### 2.3 高性能 (HP) — 评分 **3/5**
 
-#### 当前数据点（粗略 / 未压测）
+#### 当前数据点（基于 2026-05-17 真实 baseline）
 
-> 以下数字是 dev 模式肉眼观察 + chromium DevTools 偶发记录，**没有正式 benchmark**。Phase 5 后立即跑下文 §3 的压测方案补齐。
+> **已跑过一次完整 baseline 压测**（k6 / lighthouse / playwright），详细数据见 `perf-reports/baseline-2026-05-17.md`。
+> 早期文档里的"估计 / 肉眼观察"被本节真实数字替换。
+
+**关键测量**：
+
+| 指标 | 真实值 | 来源 |
+| --- | --- | --- |
+| /api/draw/render p95 (cache hit) | 8.3 ms | S2 k6 |
+| /api/draw/render p99 (cache hit) | 13.3 ms | S2 k6 |
+| /api/draw/render 100 RPS 持续 1.5 min | 0 错 | S2 k6 |
+| /api/draw/chat p95 (DeepSeek SSE) | 1843 ms | S3 k6 |
+| /api/draw/chat 内容合规率 (含 mermaid 关键字) | 73.6% | S3 k6 |
+| Lighthouse /draw 首屏 perf 分 | 52/100 | S1 |
+| Lighthouse LCP | 4124 ms | S1 |
+| 20 用户并发首屏成功率 | **5/20 = 25%** | S4 playwright |
+| 20 并发下 login 平均耗时 | 18.1 s | S4 |
+| SVG 导出单次 | ~85 ms | S5 |
+| 30 次连续导出 JSHeap 增长 | 13 MB（无泄漏） | S5 |
 
 | 操作 | 估计耗时 | 备注 |
 | --- | --- | --- |
