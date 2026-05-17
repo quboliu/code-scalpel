@@ -65,7 +65,7 @@ func (t *GenerateSourceTool) Execute(ctx context.Context, args map[string]any) (
 	contextInfo := stringArg(args, "context")
 	styleHint := stringArg(args, "style_hint")
 
-	sys := promptCommon + engineCheatsheet(engine)
+	sys := PromptCommon + EngineCheatsheet(engine)
 
 	var userPrompt strings.Builder
 	if chartType != "" {

@@ -26,9 +26,9 @@ func IsSupportedEngine(name string) bool {
 	return false
 }
 
-// promptCommon is prepended to every generator call; it sets the protocol
+// PromptCommon is prepended to every generator call; it sets the protocol
 // expectations independent of engine.
-const promptCommon = `你是 code-scalpel 项目里的 DrawAgent 源码生成器。
+const PromptCommon = `你是 code-scalpel 项目里的 DrawAgent 源码生成器。
 
 约束：
 - 输出必须是目标引擎可直接渲染的 DSL；不要 markdown fence，不要解释文字
@@ -37,10 +37,10 @@ const promptCommon = `你是 code-scalpel 项目里的 DrawAgent 源码生成器
 - 如果输入信息不足（没有节点列表 / 不知道字段），用合理占位（'TODO' 等）而非凭空捏造
 `
 
-// engineCheatsheet returns a per-engine syntax + style cheatsheet appended to
+// EngineCheatsheet returns a per-engine syntax + style cheatsheet appended to
 // the system prompt. Each is intentionally short — the goal is "enough to
 // disambiguate", not "complete language reference."
-func engineCheatsheet(engine string) string {
+func EngineCheatsheet(engine string) string {
 	switch strings.ToLower(strings.TrimSpace(engine)) {
 	case "mermaid":
 		return cheatMermaid

@@ -25,6 +25,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/drawchat"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
@@ -598,6 +599,22 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	filesHandler.RegisterRoutes(rg, authMiddleware)
 	templateHandler.RegisterRoutes(rg, authMiddleware)
 	diagramSetHandler.RegisterRoutes(rg, authMiddleware)
+
+	// Draw V3 chat endpoint (P6). Single-POST SSE; uses the first available
+	// generation LLM provider + per-engine prompt cheatsheet from drawtools.
+	// Tool-using ReAct loop is deferred (P6.5 will swap Service.Run to use
+	// pkg/agent.Engine once a public RunSkill method exists).
+	var drawChatProvider generationruntime.CompletionProvider
+	if r.cfg.Generation.HasDeepSeekCredentials() {
+		drawChatProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
+	}
+	drawChatModel := r.cfg.Generation.DefaultModel
+	if drawChatModel == "" {
+		drawChatModel = "deepseek-chat"
+	}
+	drawChatService := drawchat.NewService(drawChatProvider, drawChatModel, diagramSetService)
+	drawChatHandler := drawchat.NewHandler(drawChatService)
+	drawChatHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)
 	doclinkHandler.RegisterRoutes(rg, authMiddleware)
 	extractionHandler.RegisterRoutes(rg, authMiddleware)

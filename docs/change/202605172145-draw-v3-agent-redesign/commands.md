@@ -138,4 +138,23 @@
 - P5-β：`/diagram-sets` 管理页，引擎 / 来源筛选 + 标签 chip + grid 卡片 + DiagramDetailDrawer（dialog 风格抽屉）+ TagEditor（user 命名空间编辑、auto 只读）
 - 抽屉的「重新索引」直接调 reindex API，触发 P1-γ 的后台 runner 重跑当前条目；前端 1.5s 后 refetch 反馈 待索引 计数变化
 - 抽屉里的「在 Draw 中打开」走 `/draw?engine=v3#load-diagram=<id>` —— `#load-diagram` 锚的解析由后续 commit 在 DrawV3Page 里接通
+
+## P6 命令补充
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 40 | Read `pkg/agent/advisor.go` + `pkg/api/advisor/handler.go` | 摸 AdvisorEngine + SSE handler 模式 | ✅ |
+| 41 | Read `pkg/generation/provider.go` | 摸 CompletionRequest 实际字段（Model / SystemPrompt / UserPrompt / History） | ✅ |
+| 42 | grep Engine API | 确认无 RunSkill 公开方法；决定 P6 不接 Engine，直接调 provider.Complete | ✅ |
+| 43 | `go build ./...`（多轮迭代） | P6 后端编译校验 | ✅ |
+| 44 | `tsc --noEmit` | P6 前端类型检查 | ✅ |
+
+## 备注
+
+- P6 落 `pkg/api/drawchat/`（dto + service + handler）+ router 接入，新增 `POST /api/v1/draw-agent/chat` 单 SSE 端点
+- Service 流程：@ 引用解析（drawtools.ResolveAndAppend，diagram 真接 P1-β）→ system = drawtools.PromptCommon + EngineCheatsheet(engine) → user = message + chart_type + 当前源码 → provider.Complete → 拆 fenced source / prose → SSE 事件（agent.thought / agent.tool_use / source.delta / source.final / chat.delta / done / error）
+- drawtools 中 `promptCommon` / `engineCheatsheet` 改为 `PromptCommon` / `EngineCheatsheet` 以便跨包复用
+- 前端 useDrawAgentChat 切到 V3 协议：fetch + reader 解析 `event:\ndata:` 帧 → applyEvent 分派；AgentInspector 现在能真正显示工具时间线
+- **P6.5 留待**：Engine + 真 ReAct 工具循环（pkg/agent 需新增 RunSkill 公开方法）；symbol / file 引用真接（neo4j search + file tree）；streaming provider 接入（替换 chunkText 合成式流）
+- AdvisorEngine 走「POST kick → GET stream」两步；drawchat 选「单 POST SSE」更简洁，session 持久化需要时再升级
 - 04-verification.md / 05-delivery.md 仍在后续阶段产出

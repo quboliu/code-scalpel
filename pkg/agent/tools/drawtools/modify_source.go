@@ -62,10 +62,10 @@ func (t *ModifySourceTool) Execute(ctx context.Context, args map[string]any) (an
 	current := stringArg(args, "current_source")
 	instruction := stringArg(args, "instruction")
 
-	sys := promptCommon +
+	sys := PromptCommon +
 		"\n本次任务是「增量修改」：保持原 DSL 风格 / 命名 / 缩进，只做指令要求的最小改动。" +
 		"\n返回完整的新源码，不要 diff 格式。" +
-		engineCheatsheet(engine)
+		EngineCheatsheet(engine)
 	user := fmt.Sprintf(
 		"当前源码：\n%s\n\n修改指令：\n%s\n\n请输出修改后的完整 %s 源码，不要 markdown 围栏。",
 		current, instruction, engine,

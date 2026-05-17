@@ -1,25 +1,24 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
-import type { ChatMessage, SubmitPayload } from '../lib/types'
+import type { AgentEvent, ChatMessage, SubmitPayload } from '../lib/types'
 
 /**
- * useDrawAgentChat: chat thread + send logic for AIChatV3.
+ * useDrawAgentChat — V3 chat thread + send logic for AIChatV3.
  *
- * P4-α posts to the V2 /api/draw/chat endpoint with the V2 payload shape so
- * the chat is functional immediately. P6 will:
- *   - switch to the V3 protocol (`v: 3`, `engine`, `message`, `attachments`)
- *   - parse SSE events (agent.thought / tool_use / tool_result / source.delta)
- *     into `events` on the assistant message and into the editor via onSourceDelta.
+ * P6 connects to the Go-side V3 endpoint at /api/v1/draw-agent/chat which
+ * streams `event: <type>\ndata: <json>\n\n` SSE frames. We parse them into:
+ *   - chat.delta            → append to assistant message.content
+ *   - source.delta / .final → emit via onSourceDelta to push into Monaco / Canvas
+ *   - agent.{thought,tool_use,tool_result} → push to message.events for the
+ *     AgentInspector timeline
+ *   - error                 → push as an error event + surface in inspector
  *
- * The hook is shaped to make that swap a body change, not an API change:
- * `send` already accepts a SubmitPayload with attachments, and the assistant
- * ChatMessage carries an `events` array consumers (AgentInspector) read.
+ * P6.5 will swap the backend Service to drive a real ReAct loop through
+ * pkg/agent.Engine; the SSE event names already match Engine's vocabulary
+ * so the frontend code here will not need to change.
  */
 type Options = {
-    /** Called with assistant source chunks for live Monaco / Canvas update.
-     *  P4-α: invoked once with the final source if a code fence is detected.
-     *  P6: invoked progressively for every source.delta event. */
     onSourceDelta?: (chunk: string, final: boolean) => void
 }
 
@@ -57,15 +56,15 @@ export function useDrawAgentChat(opts: Options = {}) {
             setSending(true)
 
             try {
-                const res = await fetch('/api/draw/chat', {
+                const res = await fetch('/api/v1/draw-agent/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
                     body: JSON.stringify({
-                        // V2 protocol — P6 swaps to V3.
+                        v: 3,
                         engine: payload.engine,
-                        currentDiagramCode: payload.source,
-                        messages: [{ role: 'user', content: payload.text }],
+                        message: payload.text,
+                        source: payload.source,
                     }),
                 })
                 if (!res.ok || !res.body) {
@@ -74,32 +73,25 @@ export function useDrawAgentChat(opts: Options = {}) {
 
                 const reader = res.body.getReader()
                 const decoder = new TextDecoder()
-                let accumulated = ''
+                let buffer = ''
 
                 while (true) {
                     const { value, done } = await reader.read()
                     if (done) break
-                    const chunk = decoder.decode(value, { stream: true })
-                    accumulated += chunk
-                    // V2 stream is `<channel>:<json>\n` lines. We strip channel
-                    // prefix and concatenate text payloads. P6 replaces this
-                    // with proper SSE event parsing.
-                    const decoded = decodeV2Stream(chunk)
-                    if (decoded) {
-                        setMessages((prev) =>
-                            prev.map((m) =>
-                                m.id === asstId ? { ...m, content: m.content + decoded } : m,
-                            ),
-                        )
-                    }
-                }
+                    buffer += decoder.decode(value, { stream: true })
 
-                // Post-stream: if the assistant output contained a fenced code
-                // block, hand the inner content to the canvas. P6 will do this
-                // progressively per source.delta event.
-                const final = extractFencedSource(accumulated)
-                if (final && opts.onSourceDelta) {
-                    opts.onSourceDelta(final, true)
+                    // SSE frames terminate with \n\n; parse complete frames out of buffer.
+                    let frameEnd: number
+                    while ((frameEnd = buffer.indexOf('\n\n')) >= 0) {
+                        const frame = buffer.slice(0, frameEnd)
+                        buffer = buffer.slice(frameEnd + 2)
+                        const parsed = parseSSEFrame(frame)
+                        if (!parsed) continue
+                        applyEvent(parsed, asstId, setMessages, opts)
+                        if (parsed.type === 'done' || parsed.type === 'error') {
+                            return // server-driven termination
+                        }
+                    }
                 }
             } catch (err) {
                 setMessages((prev) =>
@@ -129,30 +121,95 @@ export function useDrawAgentChat(opts: Options = {}) {
     return { messages, sending, send, reset }
 }
 
-// --- V2 stream helpers (temporary, P6 replaces with SSE event parser) ----
+// --- SSE parsing helpers ---
 
-function decodeV2Stream(raw: string): string {
-    // Lines are "0:" followed by JSON-encoded string for text chunks, "e:" for errors.
-    let out = ''
-    for (const line of raw.split('\n')) {
-        const trimmed = line.trim()
-        if (!trimmed) continue
-        const colon = trimmed.indexOf(':')
-        if (colon < 0) continue
-        const channel = trimmed.slice(0, colon)
-        const json = trimmed.slice(colon + 1)
-        if (channel !== '0') continue
-        try {
-            const parsed = JSON.parse(json)
-            if (typeof parsed === 'string') out += parsed
-        } catch {
-            // tolerate partial chunks; the next read should complete the line
+type ParsedSSE = { type: string; data: unknown }
+
+function parseSSEFrame(frame: string): ParsedSSE | null {
+    // A frame is a sequence of "event: X" and "data: Y" lines.
+    let eventType = ''
+    let dataLines: string[] = []
+    for (const line of frame.split('\n')) {
+        if (line.startsWith('event:')) {
+            eventType = line.slice(6).trim()
+        } else if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trim())
         }
     }
-    return out
+    if (!eventType) return null
+    let data: unknown = null
+    if (dataLines.length > 0) {
+        try {
+            data = JSON.parse(dataLines.join('\n'))
+        } catch {
+            data = dataLines.join('\n')
+        }
+    }
+    return { type: eventType, data }
 }
 
-function extractFencedSource(text: string): string | null {
-    const m = text.match(/```[a-zA-Z0-9_+-]*\n([\s\S]*?)```/)
-    return m ? m[1] : null
+function applyEvent(
+    parsed: ParsedSSE,
+    asstId: string,
+    setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>,
+    opts: Options,
+) {
+    const data = (parsed.data ?? {}) as Record<string, unknown>
+    const now = Date.now()
+    switch (parsed.type) {
+        case 'chat.delta':
+            setMessages((prev) =>
+                prev.map((m) =>
+                    m.id === asstId
+                        ? { ...m, content: m.content + String(data.text ?? '') }
+                        : m,
+                ),
+            )
+            break
+        case 'source.delta':
+            if (opts.onSourceDelta) opts.onSourceDelta(String(data.chunk ?? ''), false)
+            pushEvent(setMessages, asstId, { type: 'source_delta', chunk: String(data.chunk ?? ''), at: now })
+            break
+        case 'source.final':
+            if (opts.onSourceDelta) opts.onSourceDelta(String(data.source ?? ''), true)
+            break
+        case 'agent.thought':
+            pushEvent(setMessages, asstId, { type: 'thought', text: String(data.text ?? ''), at: now })
+            break
+        case 'agent.tool_use':
+            pushEvent(setMessages, asstId, {
+                type: 'tool_use',
+                id: String(data.id ?? ''),
+                name: String(data.name ?? 'unknown'),
+                args: data.args ?? null,
+                at: now,
+            })
+            break
+        case 'agent.tool_result':
+            pushEvent(setMessages, asstId, {
+                type: 'tool_result',
+                id: String(data.id ?? ''),
+                summary: String(data.summary ?? ''),
+                at: now,
+            })
+            break
+        case 'error':
+            pushEvent(setMessages, asstId, { type: 'error', message: String(data.message ?? 'unknown'), at: now })
+            break
+        case 'done':
+            // server-side completion signal; no UI mutation needed beyond stopping the stream loop
+            break
+    }
+}
+
+function pushEvent(
+    setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>,
+    asstId: string,
+    ev: AgentEvent,
+) {
+    setMessages((prev) =>
+        prev.map((m) =>
+            m.id === asstId ? { ...m, events: [...(m.events ?? []), ev] } : m,
+        ),
+    )
 }
