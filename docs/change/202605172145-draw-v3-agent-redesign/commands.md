@@ -26,7 +26,20 @@
 - shell: bash / git / find / grep
 - 本任务未执行任何代码改动；未启动任何 dev server；未运行任何测试
 
+## P1-α 命令补充（2026-05-17）
+
+| 序号 | 命令 / 工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 11 | Agent (Explore): 实施前置摸基础设施 | 摸 PG / migration / Skill / worker / S3 / 路由 / embedding | ✅ 报告约 2000 字，识别 7 处设计偏差 |
+| 12 | `grep "postgres\|pgvector" deployments/docker-compose.yml` | 确认当前镜像 | ✅ postgres:16-alpine（无 pgvector） |
+| 13 | `find . -name "SKILL.md"` | 摸 skill 文件位置 | ✅ ./skills/<slug>/SKILL.md，6 个已有 |
+| 14 | `go get github.com/pgvector/pgvector-go` | 添加 pgvector Go 客户端 | ✅ v0.3.0；pgx 顺带升级到 v5.7.2 |
+| 15 | `go build ./...` | P1-α 编译校验 | ✅ 无错 |
+| 16 | `go mod tidy` | 整理依赖 | ✅ |
+| 17 | `go vet ./internal/models/... ./internal/bootstrap/... ./cmd/server/...` | 静态检查 | ✅ 无告 |
+
 ## 备注
 
-本任务为 A 级文档交付（仅 01 / 02 / 03 + 调研专题 + commands），未进入代码改动阶段。
-04-verification.md 与 05-delivery.md 在后续实施 PR 中产出。
+- 01-03 + 调研专题已于 commit `6e0b1e2` 落盘
+- P1-α 落 amendments 文档 + 3 个新 model + Job 扩展 + AutoMigrate + 6 模板种子；本次未进入服务层（P1-β）与索引器（P1-γ）
+- 04-verification.md / 05-delivery.md 仍在后续阶段产出

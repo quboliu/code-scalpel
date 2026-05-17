@@ -64,6 +64,15 @@ func main() {
 		slog.Warn("Failed to drop legacy document_collections.slug index", "error", err)
 	}
 
+	// Draw V3: ensure pgvector extension exists before AutoMigrate, otherwise
+	// the VECTOR column type in models.DiagramEmbedding can't be created.
+	// Image is pgvector/pgvector:pg16, so the extension files are on disk;
+	// this just registers it in the current database.
+	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
+		slog.Error("Failed to create pgvector extension", "error", err)
+		os.Exit(1)
+	}
+
 	// Auto-migrate database schema
 	if err := db.AutoMigrate(
 		&models.User{},
@@ -89,6 +98,10 @@ func main() {
 		&models.DocumentCollection{},
 		&models.Document{},
 		&models.GraphBookmark{},
+		// Draw V3: Diagram Sets domain
+		&models.DiagramSet{},
+		&models.DiagramTag{},
+		&models.DiagramEmbedding{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
@@ -124,6 +137,10 @@ func main() {
 
 	if err := bootstrap.EnsureSystemCardDecks(db); err != nil {
 		slog.Warn("Failed to seed system card decks", "error", err)
+	}
+
+	if err := bootstrap.EnsureSystemDiagrams(db); err != nil {
+		slog.Warn("Failed to seed system diagram sets", "error", err)
 	}
 
 	// Connect to Neo4j

@@ -2,7 +2,10 @@ services:
   # ===== Infrastructure Services =====
 
   postgres:
-    image: postgres:16-alpine
+    # 注：原镜像为 postgres:16-alpine。Draw V3 引入 pgvector 用于 Diagram Sets 向量检索，
+    # 换成 pgvector 官方镜像（基于同样的 pg16，data volume 兼容）。
+    # 参见 docs/change/202605172145-draw-v3-agent-redesign/03-design-amendments.md §1
+    image: pgvector/pgvector:pg16
     container_name: codescalpel-postgres
     environment:
       POSTGRES_USER: postgres

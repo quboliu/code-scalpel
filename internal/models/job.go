@@ -17,12 +17,35 @@ const (
 	JobStatusTimeout    JobStatus = "timeout"
 )
 
+// JobType distinguishes which background processor should pick up a job. The
+// existing code-analysis pipeline keeps the default so unmigrated rows continue
+// to flow through `pkg/worker`; new domains (diagram indexing, etc.) get their
+// own type and are dispatched by separate goroutines / services.
+//
+// Lower-priority types should set Priority to a higher integer (see PriorityDefault).
+type JobType string
+
+const (
+	JobTypeCodeAnalysis    JobType = "code_analysis"
+	JobTypeDiagramSetIndex JobType = "diagramset_index"
+)
+
+// Job queue priority. Lower integer = higher priority. The indexer goroutine
+// orders by (priority ASC, created_at ASC), so backfill / re-index jobs that
+// must not steal capacity from interactive analysis should use a higher number.
+const (
+	PriorityDefault         = 5
+	PriorityDiagramSetIndex = 9
+)
+
 // Job represents an analysis job for a project.
 type Job struct {
 	ID              uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	ProjectID       uuid.UUID  `gorm:"type:uuid;not null;index" json:"project_id"`
 	Project         Project    `gorm:"foreignKey:ProjectID" json:"-"`
 	Status          JobStatus  `gorm:"not null;size:20;default:'pending';index" json:"status"`
+	JobType         JobType    `gorm:"not null;size:32;default:'code_analysis';index:idx_jobs_type_status_priority,priority:1" json:"job_type"`
+	Priority        int        `gorm:"not null;default:5;index:idx_jobs_type_status_priority,priority:3" json:"priority"`
 	Language        string     `gorm:"not null;size:20" json:"language"`
 	CommitHash      string     `gorm:"size:64" json:"commit_hash,omitempty"`
 	AnalyzerVersion string     `gorm:"size:32" json:"analyzer_version,omitempty"`

@@ -1,0 +1,82 @@
+package models
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/pgvector/pgvector-go"
+)
+
+// DiagramSourceKind describes how a DiagramSet was created.
+type DiagramSourceKind string
+
+const (
+	DiagramSourceBuiltin     DiagramSourceKind = "builtin"
+	DiagramSourceUser        DiagramSourceKind = "user"
+	DiagramSourceAIGenerated DiagramSourceKind = "ai_generated"
+)
+
+// DiagramTagNamespace separates LLM-derived tags from user-curated tags so
+// re-indexing never clobbers human input.
+type DiagramTagNamespace string
+
+const (
+	DiagramTagAuto DiagramTagNamespace = "auto"
+	DiagramTagUser DiagramTagNamespace = "user"
+)
+
+// DiagramEmbeddingKind selects which axis a vector represents.
+//
+//	content: semantic intent (description + tags + name) — drives "我想画 X" retrieval
+//	style:   stylistic fingerprint extracted from source DSL — drives "风格参考某模板" retrieval
+type DiagramEmbeddingKind string
+
+const (
+	DiagramEmbeddingContent DiagramEmbeddingKind = "content"
+	DiagramEmbeddingStyle   DiagramEmbeddingKind = "style"
+)
+
+// DiagramSet is one reusable diagram template, persistable user creation or
+// AI-generated artifact. The source string is the engine DSL itself.
+type DiagramSet struct {
+	ID          uuid.UUID         `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	Name        string            `gorm:"size:255;not null" json:"name"`
+	Engine      string            `gorm:"size:32;not null;index:idx_diagram_sets_engine" json:"engine"`
+	Source      string            `gorm:"type:text;not null" json:"source"`
+	Description string            `gorm:"type:text" json:"description,omitempty"`
+	Thumbnail   string            `gorm:"size:512" json:"thumbnail,omitempty"`
+	Author      string            `gorm:"size:255" json:"author,omitempty"`
+	SourceKind  DiagramSourceKind `gorm:"size:32;not null;default:'user';index:idx_diagram_sets_source_kind" json:"source_kind"`
+	CreatedAt   time.Time         `json:"created_at"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+
+	Tags       []DiagramTag       `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"tags,omitempty"`
+	Embeddings []DiagramEmbedding `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (DiagramSet) TableName() string { return "diagram_sets" }
+
+// DiagramTag carries one tag in a given namespace. Locked tags survive re-indexing.
+type DiagramTag struct {
+	DiagramID uuid.UUID           `gorm:"type:uuid;primaryKey" json:"diagram_id"`
+	Namespace DiagramTagNamespace `gorm:"size:16;primaryKey" json:"namespace"`
+	Tag       string              `gorm:"size:64;primaryKey" json:"tag"`
+	Weight    float32             `gorm:"default:1.0" json:"weight"`
+	Locked    bool                `gorm:"default:false" json:"locked"`
+}
+
+func (DiagramTag) TableName() string { return "diagram_tags" }
+
+// DiagramEmbedding holds one (kind, model) vector for a diagram. Multiple kinds
+// per diagram are expected (typically content + style). Model is stored so
+// re-indexing under a new embedding model leaves old vectors retrievable.
+type DiagramEmbedding struct {
+	DiagramID uuid.UUID            `gorm:"type:uuid;primaryKey" json:"diagram_id"`
+	Kind      DiagramEmbeddingKind `gorm:"size:16;primaryKey" json:"kind"`
+	Model     string               `gorm:"size:64;primaryKey" json:"model"`
+	Dim       int                  `gorm:"not null" json:"dim"`
+	Vector    pgvector.Vector      `gorm:"type:vector(1536)" json:"-"`
+	IndexedAt time.Time            `gorm:"autoCreateTime" json:"indexed_at"`
+}
+
+func (DiagramEmbedding) TableName() string { return "diagram_embeddings" }
