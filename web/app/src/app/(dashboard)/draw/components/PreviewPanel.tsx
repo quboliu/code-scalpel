@@ -101,9 +101,18 @@ export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
                     </div>
                 </div>
             ) : (
+                // SVG 强制 100% × 100% fit-to-container；带 preserveAspectRatio=xMidYMid meet
+                // 默认行为做等比 letterbox 不会拉伸。zoom 通过把这层容器的 width/height
+                // 放大 N 倍，再让 SVG 100% 撑满它，最后外层 overflow-auto 允许滚动大图。
+                // ! 前缀强制 !important 覆盖 mermaid/d2 自带的 width="800" 等 HTML 属性。
                 <div
-                    className="origin-top-left p-4 [&>svg]:!h-auto [&>svg]:!max-h-none [&>svg]:!max-w-none [&>svg]:!w-auto"
-                    style={{ transform: `scale(${z})` }}
+                    style={{
+                        width: `${z * 100}%`,
+                        height: `${z * 100}%`,
+                        minHeight: '100%',
+                        minWidth: '100%',
+                    }}
+                    className="p-4 [&>svg]:!h-full [&>svg]:!max-h-full [&>svg]:!max-w-full [&>svg]:!w-full"
                     // eslint-disable-next-line react/no-danger
                     dangerouslySetInnerHTML={{ __html: svg }}
                 />
