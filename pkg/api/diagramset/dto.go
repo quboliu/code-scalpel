@@ -1,0 +1,135 @@
+// Package diagramset exposes Diagram Sets CRUD + search over HTTP.
+//
+// Persistence model lives in internal/models/diagram_set.go.
+// Indexing (LLM auto-tag + embedding) is handled out-of-band by the indexer
+// in pkg/diagramsets (P1-γ); this package only owns synchronous request paths.
+package diagramset
+
+import (
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+// ErrorResponse is the standard error envelope used by all handlers in this package.
+type ErrorResponse struct {
+	Error string `json:"error"`
+}
+
+// DiagramTagInput is the user-facing tag shape on create / update. Namespace
+// is implicitly "user" for all inputs — "auto" tags are produced server-side
+// by the indexer.
+type DiagramTagInput struct {
+	Tag    string  `json:"tag" binding:"required,min=1,max=64"`
+	Weight float32 `json:"weight"`
+}
+
+// CreateDiagramSetRequest creates a new user-authored Diagram Set.
+type CreateDiagramSetRequest struct {
+	Name        string            `json:"name" binding:"required,min=1,max=255"`
+	Engine      string            `json:"engine" binding:"required,oneof=mermaid plantuml graphviz d2 excalidraw drawio"`
+	Source      string            `json:"source" binding:"required"`
+	Description string            `json:"description" binding:"max=2000"`
+	Thumbnail   string            `json:"thumbnail" binding:"max=512"`
+	Tags        []DiagramTagInput `json:"tags"`
+}
+
+// UpdateDiagramSetRequest patches mutable fields. nil = leave unchanged.
+// Tags, if non-nil, fully replaces the user-namespace tag set (auto tags untouched).
+type UpdateDiagramSetRequest struct {
+	Name        *string            `json:"name" binding:"omitempty,min=1,max=255"`
+	Source      *string            `json:"source"`
+	Description *string            `json:"description"`
+	Thumbnail   *string            `json:"thumbnail"`
+	Tags        *[]DiagramTagInput `json:"tags"`
+}
+
+// SearchDiagramSetRequest drives two-path retrieval. In P1-β, only Engine /
+// Tags / Intent (LIKE) filters apply; StyleRefID is parsed but ignored until
+// P1-γ wires in pgvector cosine.
+type SearchDiagramSetRequest struct {
+	Intent     string   `json:"intent"`
+	Engine     string   `json:"engine" binding:"omitempty,oneof=mermaid plantuml graphviz d2 excalidraw drawio"`
+	Tags       []string `json:"tags"`
+	StyleRefID string   `json:"style_ref_id" binding:"omitempty,uuid"`
+	TopK       int      `json:"top_k"`
+}
+
+// DiagramSetResponse is the public shape of one diagram in API responses.
+type DiagramSetResponse struct {
+	ID          string               `json:"id"`
+	Name        string               `json:"name"`
+	Engine      string               `json:"engine"`
+	Source      string               `json:"source"`
+	Description string               `json:"description,omitempty"`
+	Thumbnail   string               `json:"thumbnail,omitempty"`
+	Author      string               `json:"author,omitempty"`
+	SourceKind  string               `json:"source_kind"`
+	Tags        []DiagramTagResponse `json:"tags"`
+	CreatedAt   string               `json:"created_at"`
+	UpdatedAt   string               `json:"updated_at"`
+}
+
+// DiagramTagResponse mirrors models.DiagramTag, separating namespace so the
+// frontend can render user vs auto chips differently.
+type DiagramTagResponse struct {
+	Namespace string  `json:"namespace"`
+	Tag       string  `json:"tag"`
+	Weight    float32 `json:"weight"`
+	Locked    bool    `json:"locked"`
+}
+
+// ListDiagramSetsResponse paginates a list call.
+type ListDiagramSetsResponse struct {
+	Items    []DiagramSetResponse `json:"items"`
+	Total    int64                `json:"total"`
+	Page     int                  `json:"page"`
+	PageSize int                  `json:"page_size"`
+}
+
+// SearchMatch is one ranked hit from the search endpoint.
+//
+// In P1-β, Scores has a single "sql" key reflecting the heuristic SQL ranking.
+// P1-γ extends this to {"content": ..., "style": ..., "tag": ...} with vector
+// cosine values and a weighted Final.
+type SearchMatch struct {
+	Diagram DiagramSetResponse `json:"diagram"`
+	Scores  map[string]float32 `json:"scores"`
+	Final   float32            `json:"final"`
+}
+
+// SearchDiagramSetsResponse wraps the ranked hits.
+type SearchDiagramSetsResponse struct {
+	Matches []SearchMatch `json:"matches"`
+}
+
+// ReindexResponse is the placeholder return from POST /diagrams/:id/reindex.
+// P1-γ will populate JobID with a real job id once the indexer is wired up.
+type ReindexResponse struct {
+	JobID  string `json:"job_id"`
+	Status string `json:"status"`
+}
+
+// ToDiagramResponse converts a model row into the public response shape.
+func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
+	tags := make([]DiagramTagResponse, 0, len(d.Tags))
+	for _, t := range d.Tags {
+		tags = append(tags, DiagramTagResponse{
+			Namespace: string(t.Namespace),
+			Tag:       t.Tag,
+			Weight:    t.Weight,
+			Locked:    t.Locked,
+		})
+	}
+	return DiagramSetResponse{
+		ID:          d.ID.String(),
+		Name:        d.Name,
+		Engine:      d.Engine,
+		Source:      d.Source,
+		Description: d.Description,
+		Thumbnail:   d.Thumbnail,
+		Author:      d.Author,
+		SourceKind:  string(d.SourceKind),
+		Tags:        tags,
+		CreatedAt:   d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:   d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+	}
+}

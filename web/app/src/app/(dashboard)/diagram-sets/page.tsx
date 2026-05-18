@@ -1,0 +1,170 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
+import { DiagramCard } from '@/app/(dashboard)/draw/components/library/DiagramCard'
+import { TagFilter } from '@/app/(dashboard)/draw/components/library/TagFilter'
+import {
+    useDiagramSets,
+    type DiagramSetRow,
+} from '@/app/(dashboard)/draw/hooks/useDiagramSets'
+import { DiagramDetailDrawer } from './_components/DiagramDetailDrawer'
+
+const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'excalidraw', 'drawio'] as const
+const KIND_OPTIONS = [
+    { value: '', label: '全部来源' },
+    { value: 'builtin', label: '内置' },
+    { value: 'user', label: '用户' },
+    { value: 'ai_generated', label: 'AI 生成' },
+] as const
+
+/**
+ * /diagram-sets — Diagram Sets 管理页。
+ *
+ * 与 /draw 内 DiagramLibrary modal 的差别：
+ *  · 全屏 grid（modal 是分类 tab + 行卡）
+ *  · 全部 sourceKind 都可见，并增加引擎筛选
+ *  · 详情抽屉支持编辑名称 / 描述 / 标签、重新索引、删除
+ *
+ * 创建新条目当前由「在 /draw 中另存为图集」流程承担（P5 范围；UI 暂未实装），
+ * 此页 P5-β 仅做读 / 编辑 / 删除 / 重索引。
+ */
+export default function DiagramSetsPage() {
+    const [q, setQ] = useState('')
+    const [engine, setEngine] = useState<string>('')
+    const [sourceKind, setSourceKind] = useState<string>('')
+    const [selectedTags, setSelectedTags] = useState<string[]>([])
+    const [detailId, setDetailId] = useState<string | null>(null)
+
+    const { items, total, loading, error, refetch } = useDiagramSets({
+        q: q.trim() || undefined,
+        engine: engine || undefined,
+        sourceKind: (sourceKind as 'builtin' | 'user' | 'ai_generated' | undefined) || undefined,
+        tags: selectedTags.length ? selectedTags : undefined,
+        // 管理页一次拉全：现 builtin 库 ~150 条，预留 3× 增长。
+        // 真正的分页 / 虚拟滚动列入 P5-γ 待办（见 03-design.md §9）。
+        pageSize: 200,
+    })
+
+    const availableTags = useMemo(() => {
+        const counts = new Map<string, number>()
+        for (const d of items) {
+            for (const t of d.tags) counts.set(t.tag, (counts.get(t.tag) ?? 0) + 1)
+        }
+        return Array.from(counts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .map(([t]) => t)
+    }, [items])
+
+    const detail: DiagramSetRow | null = detailId
+        ? items.find((d) => d.id === detailId) ?? null
+        : null
+
+    return (
+        <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
+            <header className="border-b border-border px-6 py-3">
+                <h1 className="text-lg font-semibold">Diagram Sets</h1>
+                <p className="text-xs text-muted-foreground">
+                    管理项目内的全部图集模板与生成图。`/draw` 左栏会按来源筛选后展示这里的子集。
+                </p>
+            </header>
+
+            <section className="space-y-3 border-b border-border px-6 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[240px] flex-1">
+                        <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
+                        <input
+                            type="search"
+                            value={q}
+                            onChange={(e) => setQ(e.target.value)}
+                            placeholder="搜索名称 / 描述…"
+                            className="w-full rounded-md border border-border bg-background pl-7 pr-2 py-1.5 text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+                        />
+                    </div>
+                    <select
+                        value={engine}
+                        onChange={(e) => setEngine(e.target.value)}
+                        className="rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:border-primary focus:outline-none"
+                    >
+                        <option value="">全部引擎</option>
+                        {ENGINE_OPTIONS.map((e) => (
+                            <option key={e} value={e}>
+                                {e}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        value={sourceKind}
+                        onChange={(e) => setSourceKind(e.target.value)}
+                        className="rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:border-primary focus:outline-none"
+                    >
+                        {KIND_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>
+                                {o.label}
+                            </option>
+                        ))}
+                    </select>
+                    <span className="ml-auto text-xs text-muted-foreground">{total} 条</span>
+                </div>
+                {availableTags.length > 0 ? (
+                    <TagFilter
+                        available={availableTags}
+                        selected={selectedTags}
+                        onToggle={(tag) =>
+                            setSelectedTags((prev) =>
+                                prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+                            )
+                        }
+                        onClear={() => setSelectedTags([])}
+                        max={20}
+                    />
+                ) : null}
+            </section>
+
+            <main className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+                {loading && items.length === 0 ? (
+                    <PageMessage text="加载中…" />
+                ) : error ? (
+                    <PageMessage text={`加载失败：${error}`} />
+                ) : items.length === 0 ? (
+                    <PageMessage text="没有匹配的图集" />
+                ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        {items.map((d) => (
+                            <DiagramCard
+                                key={d.id}
+                                diagram={d}
+                                onEdit={(id) => setDetailId(id)}
+                                onReindex={async (id) => {
+                                    // Fire-and-forget; refetch lets the user see "待索引" tick down
+                                    // shortly after the runner finishes.
+                                    const { reindexDiagramSet } = await import(
+                                        '@/app/(dashboard)/draw/hooks/useDiagramSets'
+                                    )
+                                    await reindexDiagramSet(id).catch(() => {})
+                                    setTimeout(refetch, 1500)
+                                }}
+                            />
+                        ))}
+                    </div>
+                )}
+            </main>
+
+            <DiagramDetailDrawer
+                diagram={detail}
+                open={!!detail}
+                onClose={() => setDetailId(null)}
+                onChanged={refetch}
+                onDeleted={refetch}
+            />
+        </div>
+    )
+}
+
+function PageMessage({ text }: { text: string }) {
+    return (
+        <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+            {text}
+        </div>
+    )
+}

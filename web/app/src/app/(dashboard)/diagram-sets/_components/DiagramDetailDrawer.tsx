@@ -1,0 +1,198 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { ExternalLink, Loader2, RefreshCcw, Trash2 } from 'lucide-react'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+    deleteDiagramSet,
+    reindexDiagramSet,
+    updateDiagramSet,
+    type DiagramSetRow,
+    type UpdateDiagramPayload,
+} from '@/app/(dashboard)/draw/hooks/useDiagramSets'
+import { TagEditor } from './TagEditor'
+
+type Props = {
+    diagram: DiagramSetRow | null
+    open: boolean
+    onClose: () => void
+    onChanged: () => void
+    onDeleted: () => void
+}
+
+/**
+ * DiagramDetailDrawer is a modal-style detail / edit pane shown from the
+ * /diagram-sets management page when a card is clicked.
+ *
+ * Sections:
+ *   - 名称 / 描述 输入（saved on blur via patch）
+ *   - 源码预览（pre 块；只读 —— 修改源码请在 /draw 编辑器内做）
+ *   - 标签编辑（TagEditor）
+ *   - 操作：重新索引 / 删除 / 在 /draw 中打开
+ */
+export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDeleted }: Props) {
+    const [name, setName] = useState('')
+    const [description, setDescription] = useState('')
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+
+    useEffect(() => {
+        if (diagram) {
+            setName(diagram.name)
+            setDescription(diagram.description ?? '')
+            setError(null)
+        }
+    }, [diagram?.id])
+
+    if (!diagram) return null
+
+    const patch = async (payload: UpdateDiagramPayload) => {
+        setBusy(true)
+        setError(null)
+        try {
+            await updateDiagramSet(diagram.id, payload)
+            onChanged()
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err))
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    const doReindex = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+            await reindexDiagramSet(diagram.id)
+            onChanged()
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err))
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    const doDelete = async () => {
+        if (!confirm(`确认删除「${diagram.name}」？此操作不可撤销。`)) return
+        setBusy(true)
+        setError(null)
+        try {
+            await deleteDiagramSet(diagram.id)
+            onDeleted()
+            onClose()
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err))
+            setBusy(false)
+        }
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>
+                        <span className="mr-2">{diagram.name}</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                            {diagram.engine}
+                        </span>
+                        {diagram.source_kind === 'builtin' ? (
+                            <span className="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-600 dark:text-amber-300">
+                                builtin
+                            </span>
+                        ) : null}
+                    </DialogTitle>
+                </DialogHeader>
+
+                <div className="grid max-h-[60vh] grid-cols-2 gap-4 overflow-y-auto">
+                    <div className="space-y-3">
+                        <div>
+                            <label className="mb-1 block text-xs font-medium">名称</label>
+                            <input
+                                type="text"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                onBlur={() => {
+                                    if (name.trim() && name !== diagram.name) patch({ name: name.trim() })
+                                }}
+                                disabled={busy || diagram.source_kind === 'builtin'}
+                                className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-medium">描述</label>
+                            <textarea
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                onBlur={() => {
+                                    if (description !== (diagram.description ?? ''))
+                                        patch({ description })
+                                }}
+                                disabled={busy || diagram.source_kind === 'builtin'}
+                                rows={3}
+                                className="w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
+                            />
+                        </div>
+                        <TagEditor
+                            tags={diagram.tags}
+                            onChange={(tags) => patch({ tags })}
+                            busy={busy || diagram.source_kind === 'builtin'}
+                        />
+                    </div>
+                    <div>
+                        <div className="mb-1 flex items-center gap-2 text-xs font-medium">
+                            源码（只读）
+                            <a
+                                href={`/draw#load-diagram=${diagram.id}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                            >
+                                在 Draw 中打开 <ExternalLink size={11} />
+                            </a>
+                        </div>
+                        <pre className="max-h-80 overflow-auto rounded-md border border-border bg-muted/30 p-2 text-[11px] leading-relaxed">
+                            {diagram.source}
+                        </pre>
+                        <div className="mt-1 text-[10px] text-muted-foreground">
+                            {diagram.source.length} 字符 · {diagram.source.split('\n').length} 行
+                        </div>
+                    </div>
+                </div>
+
+                {error ? (
+                    <div className="mt-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs text-red-600 dark:text-red-300">
+                        {error}
+                    </div>
+                ) : null}
+
+                <DialogFooter className="flex items-center gap-2">
+                    {busy ? (
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                            <Loader2 size={12} className="animate-spin" /> 处理中…
+                        </span>
+                    ) : null}
+                    <div className="ml-auto flex items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={doReindex}
+                            disabled={busy}
+                            className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
+                        >
+                            <RefreshCcw size={12} /> 重新索引
+                        </button>
+                        {diagram.source_kind !== 'builtin' ? (
+                            <button
+                                type="button"
+                                onClick={doDelete}
+                                disabled={busy}
+                                className="inline-flex items-center gap-1 rounded-md border border-red-500/40 px-2 py-1 text-xs text-red-600 hover:bg-red-500/10 disabled:opacity-50 dark:text-red-300"
+                            >
+                                <Trash2 size={12} /> 删除
+                            </button>
+                        ) : null}
+                    </div>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    )
+}

@@ -23,7 +23,11 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
+	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/drawchat"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
+	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
@@ -440,6 +444,7 @@ type Router struct {
 	s3Client            *s3Client.Client
 	graphSvc            *graph.Service
 	generationProcessor *generationruntime.Processor
+	diagramRunner       *diagramsets.Runner
 }
 
 // NewRouter creates a new Router with all dependencies.
@@ -520,6 +525,31 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	}
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
 	templateService := template.NewService(r.db)
+
+	// Draw V3: Diagram Sets domain — wire indexer queue (always on) and embedder
+	// (only when credentials configured). The runner is started later from
+	// StartBackgroundTasks so its lifetime tracks the API server's ctx.
+	diagramQueue := diagramsets.NewQueue(r.db)
+	var diagramEmbedder diagramsets.EmbedProvider
+	diagramEmbModel := r.cfg.Embedding.Model
+	if diagramEmbModel == "" {
+		diagramEmbModel = "text-embedding-3-small"
+	}
+	if r.cfg.Embedding.HasEmbeddingCredentials() {
+		if p := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding); p != nil && p.Available() {
+			diagramEmbedder = p
+		}
+	}
+	diagramSetService := diagramset.NewService(r.db).WithIndexer(diagramQueue)
+	if diagramEmbedder != nil {
+		diagramSetService = diagramSetService.WithEmbedder(diagramEmbedder, diagramEmbModel)
+	}
+	diagramIndexer := diagramsets.NewIndexer(r.db, diagramEmbedder, diagramEmbModel)
+	r.diagramRunner = diagramsets.NewRunner(diagramsets.RunnerConfig{
+		Queue:   diagramQueue,
+		Indexer: diagramIndexer,
+	})
+
 	docCollectionService := doccollectionapi.NewService(r.db)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
@@ -550,6 +580,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphHandler := graph.NewHandler(graphService)
 	filesHandler := files.NewHandler(filesService)
 	templateHandler := template.NewHandler(templateService)
+	diagramSetHandler := diagramset.NewHandler(diagramSetService)
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
 	doclinkHandler := doclink.NewHandler(doclinkService)
 	extractionHandler := extraction.NewHandler(extractionService)
@@ -567,6 +598,23 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
 	templateHandler.RegisterRoutes(rg, authMiddleware)
+	diagramSetHandler.RegisterRoutes(rg, authMiddleware)
+
+	// Draw V3 chat endpoint (P6). Single-POST SSE; uses the first available
+	// generation LLM provider + per-engine prompt cheatsheet from drawtools.
+	// Tool-using ReAct loop is deferred (P6.5 will swap Service.Run to use
+	// pkg/agent.Engine once a public RunSkill method exists).
+	var drawChatProvider generationruntime.CompletionProvider
+	if r.cfg.Generation.HasDeepSeekCredentials() {
+		drawChatProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
+	}
+	drawChatModel := r.cfg.Generation.DefaultModel
+	if drawChatModel == "" {
+		drawChatModel = "deepseek-chat"
+	}
+	drawChatService := drawchat.NewService(drawChatProvider, drawChatModel, diagramSetService)
+	drawChatHandler := drawchat.NewHandler(drawChatService)
+	drawChatHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)
 	doclinkHandler.RegisterRoutes(rg, authMiddleware)
 	extractionHandler.RegisterRoutes(rg, authMiddleware)
@@ -725,6 +773,13 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				Store: sessionStore,
 			})
 
+			// Draw V3 DrawAgent — register diagram-specific tools onto the
+			// same registry; the SKILL.md whitelist filters what the agent
+			// can actually call. LLM tools receive their provider per-call.
+			drawtools.RegisterDrawTools(registry, drawtools.Deps{
+				DiagramService: diagramSetService,
+			})
+
 			// Create executor backed by registry
 			neo4jExecutor := agent.NewNeo4jToolExecutor(r.neo4jClient, filesService)
 			neo4jExecutor.SetRegistry(registry)
@@ -783,6 +838,9 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	}
 	if r.generationProcessor != nil && r.cfg.Generation.RunsInAPI() {
 		r.generationProcessor.Start(ctx)
+	}
+	if r.diagramRunner != nil {
+		go r.diagramRunner.Run(ctx)
 	}
 }
 

@@ -2,6 +2,7 @@
 package config
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -53,6 +54,15 @@ type EmbeddingConfig struct {
 	BaseURL    string `env:"EMBEDDING_BASE_URL" envDefault:"https://api.openai.com/v1"`
 	APIKey     string `env:"EMBEDDING_API_KEY" envDefault:""`
 	Dimensions int    `env:"EMBEDDING_DIMENSIONS" envDefault:"1536"`
+}
+
+// Validate ensures Dimensions is a sane pgvector column width.
+// pgvector hard limit: 16000 dimensions per column (v0.6+).
+func (c EmbeddingConfig) Validate() error {
+	if c.Dimensions < 1 || c.Dimensions > 16000 {
+		return fmt.Errorf("EMBEDDING_DIMENSIONS must be in [1, 16000], got %d", c.Dimensions)
+	}
+	return nil
 }
 
 // HasEmbeddingCredentials reports whether embedding API credentials are configured.
@@ -264,6 +274,9 @@ func Load() (*Config, error) {
 	}
 	applyS3Overrides(cfg)
 	applyGenerationSecrets(cfg)
+	if err := cfg.Embedding.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid embedding config: %w", err)
+	}
 	return cfg, nil
 }
 

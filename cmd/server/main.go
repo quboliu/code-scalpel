@@ -29,6 +29,8 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
+
+	"gorm.io/gorm"
 )
 
 func main() {
@@ -64,6 +66,15 @@ func main() {
 		slog.Warn("Failed to drop legacy document_collections.slug index", "error", err)
 	}
 
+	// Draw V3: ensure pgvector extension exists before AutoMigrate, otherwise
+	// the VECTOR column type in models.DiagramEmbedding can't be created.
+	// Image is pgvector/pgvector:pg16, so the extension files are on disk;
+	// this just registers it in the current database.
+	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
+		slog.Error("Failed to create pgvector extension", "error", err)
+		os.Exit(1)
+	}
+
 	// Auto-migrate database schema
 	if err := db.AutoMigrate(
 		&models.User{},
@@ -89,11 +100,25 @@ func main() {
 		&models.DocumentCollection{},
 		&models.Document{},
 		&models.GraphBookmark{},
+		// Draw V3: Diagram Sets domain
+		&models.DiagramSet{},
+		&models.DiagramTag{},
+		&models.DiagramEmbedding{},
+		&models.DiagramIndexJob{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
 	}
 	slog.Info("Database migration completed")
+
+	// Align diagram_embeddings.vector column width with EMBEDDING_DIMENSIONS.
+	// Empty table → safe to ALTER; non-empty table with dim mismatch → fatal
+	// (operator must drop/dump before changing dim; we don't silently cast,
+	// because pgvector has no lossless cross-dim cast).
+	if err := ensureVectorDim(db, "diagram_embeddings", "vector", cfg.Embedding.Dimensions); err != nil {
+		slog.Error("Vector column dim alignment failed", "error", err)
+		os.Exit(1)
+	}
 
 	if err := bootstrap.EnsureDemoUser(db, cfg.DemoUser); err != nil {
 		slog.Error("Failed to ensure demo user", "error", err)
@@ -115,6 +140,14 @@ func main() {
 			if err := bootstrap.MigrateDocTemplatesToCollections(db, demoUser.ID); err != nil {
 				slog.Warn("Failed to migrate document templates to collections", "error", err)
 			}
+			// task 202605181126 修正：图源进 diagram_sets，markdown 仍进 documents
+			// （上个任务 202605181059 把图源 fenced 进 documents 是需求理解错误）
+			if err := bootstrap.EnsureBuiltinDiagramSetsFromTemplates(db); err != nil {
+				slog.Warn("Failed to seed builtin diagram sets from templates", "error", err)
+			}
+			if err := bootstrap.MigrateMarkdownTemplatesToCollections(db, demoUser.ID); err != nil {
+				slog.Warn("Failed to migrate markdown templates to collections", "error", err)
+			}
 		}
 	}
 
@@ -124,6 +157,10 @@ func main() {
 
 	if err := bootstrap.EnsureSystemCardDecks(db); err != nil {
 		slog.Warn("Failed to seed system card decks", "error", err)
+	}
+
+	if err := bootstrap.EnsureSystemDiagrams(db); err != nil {
+		slog.Warn("Failed to seed system diagram sets", "error", err)
 	}
 
 	// Connect to Neo4j
@@ -207,4 +244,47 @@ func main() {
 	}
 
 	slog.Info("Server exited")
+}
+
+// ensureVectorDim aligns a pgvector column's declared dimension with want.
+// pgvector stores the declared dim in pg_attribute.atttypmod directly (no
+// header offset); typmod = -1 means "no dim declared" (the model-side tag
+// "vector" without (N) — see internal/models/diagram_set.go::DiagramEmbedding).
+//
+// If the table is empty we ALTER unconditionally; if non-empty we refuse,
+// because pgvector has no lossless cross-dim cast and silent truncation /
+// padding would corrupt cosine similarity results.
+func ensureVectorDim(db *gorm.DB, table, column string, want int) error {
+	var cur int
+	err := db.Raw(`
+        SELECT COALESCE(atttypmod, -1)
+        FROM pg_attribute
+        WHERE attrelid = ?::regclass AND attname = ? AND NOT attisdropped
+    `, table, column).Scan(&cur).Error
+	if err != nil {
+		return fmt.Errorf("read %s.%s typmod: %w", table, column, err)
+	}
+	if cur == want {
+		slog.Info("Vector column dim already aligned",
+			"table", table, "column", column, "dim", want)
+		return nil
+	}
+	var rows int64
+	if err := db.Table(table).Count(&rows).Error; err != nil {
+		return fmt.Errorf("count rows in %s: %w", table, err)
+	}
+	if rows > 0 {
+		return fmt.Errorf(
+			"vector dim mismatch in %s.%s (current=%d, want=%d) but table has %d rows; "+
+				"refusing to ALTER to avoid data loss — drop or dump the table manually, then restart",
+			table, column, cur, want, rows,
+		)
+	}
+	sql := fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s TYPE vector(%d)", table, column, want)
+	if err := db.Exec(sql).Error; err != nil {
+		return fmt.Errorf("alter %s.%s to vector(%d): %w", table, column, want, err)
+	}
+	slog.Info("Vector column dim aligned",
+		"table", table, "column", column, "from", cur, "to", want)
+	return nil
 }
