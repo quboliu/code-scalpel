@@ -92,7 +92,7 @@ export default function DrawShell() {
                 <FloatingSourcePanel
                     engineId={engineId}
                     source={source}
-                    onApply={setSource}
+                    onChange={setSource}
                     onClose={() => setSourceOpen(false)}
                 />
             ) : null}

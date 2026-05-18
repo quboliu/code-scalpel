@@ -96,12 +96,14 @@ export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
                         </div>
                     </div>
                 ) : (
-                    <div
-                        className="origin-top-left p-4 [&_svg]:max-w-none"
-                        style={{ transform: `scale(${z})`, width: `${100 / z}%`, height: `${100 / z}%` }}
-                        // eslint-disable-next-line react/no-danger
-                        dangerouslySetInnerHTML={{ __html: svg }}
-                    />
+                    <div className="flex h-full w-full items-center justify-center p-4">
+                        <div
+                            className="origin-center [&_svg]:block [&_svg]:max-h-full [&_svg]:max-w-full [&_svg]:object-contain"
+                            style={{ transform: `scale(${z})` }}
+                            // eslint-disable-next-line react/no-danger
+                            dangerouslySetInnerHTML={{ __html: svg }}
+                        />
+                    </div>
                 )}
             </div>
             {rendering ? (

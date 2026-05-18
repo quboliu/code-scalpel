@@ -26,7 +26,7 @@ const DEFAULT_LAYOUT = {
  */
 export function ResizableShell({ left, right }: Props) {
     return (
-        <div className="h-[calc(100vh-3.5rem-3.5rem)] bg-background text-foreground">
+        <div className="min-h-0 flex-1 bg-background text-foreground">
             <Group
                 orientation="horizontal"
                 defaultLayout={DEFAULT_LAYOUT}

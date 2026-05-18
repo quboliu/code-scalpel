@@ -21,6 +21,14 @@
 #   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml down
 
 services:
+  plantuml:
+    image: plantuml/plantuml-server:tomcat
+    container_name: drawv3-plantuml
+    # 不暴露 host 端口 —— 仅 frontend 容器内部 fetch 走 docker network 名 plantuml:8080
+    restart: "no"
+    networks:
+      - drawv3-smoke
+
   postgres:
     image: pgvector/pgvector:pg16
     container_name: drawv3-postgres
@@ -118,8 +126,8 @@ services:
       - DRAW_AI_BASE_URL=
       - DRAW_AI_MODEL=
       - DRAW_AI_API_KEY=
-      # PlantUML 服务端渲染：smoke 不测，但 Next API route 启动时读这个；指向不可达地址即可
-      - PLANTUML_BASE_URL=http://localhost:0
+      # PlantUML 服务端渲染：用 docker network 名 plantuml:8080（容器内可达）
+      - PLANTUML_BASE_URL=http://plantuml:8080
     depends_on:
       - server
     networks:
