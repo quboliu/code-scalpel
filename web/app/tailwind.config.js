@@ -40,6 +40,17 @@ module.exports = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
+        // Draw UI 视觉对齐 ai-draw-nexus：在 shadcn 默认 token 之外补一组
+        // brand-soft / brand-hover / brand-active + surface 三色阶。
+        // 仅 draw 模块的子组件会用到这些类；其他模块继续走 shadcn 默认 token。
+        'brand-soft': '#f1f5f9',
+        'brand-hover': '#5753d0',
+        'brand-active': '#4440bf',
+        surface: {
+          lowest: 'var(--color-surface-lowest)',
+          low: 'var(--color-surface-low)',
+          high: 'var(--color-surface-high)',
+        },
         // Dark Luxury 节点配色（结构图 13 + 知识图 5）。
         // 仅在 [data-theme="dark-luxury"] 子树下绑定真实值；
         // 亮色主题下访问这些类的样式会落到 fallback（透明），不影响其他页面。
@@ -93,6 +104,10 @@ module.exports = {
         'hf-lg': '0 10px 40px -10px rgba(0,0,0,0.12)',
         'glow-accent': '0 0 20px var(--glow-accent)',
         'glow-accent-strong': '0 0 24px var(--glow-accent-strong)',
+        // Draw UI: 与 ai-draw-nexus 三档 soft elevation 对齐
+        soft: '0 20px 40px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.02)',
+        strong: '0 30px 60px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.04)',
+        float: '0 24px 50px rgba(0,0,0,0.12), 0 10px 22px rgba(0,0,0,0.06)',
       },
     },
   },

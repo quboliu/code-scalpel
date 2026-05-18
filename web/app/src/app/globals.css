@@ -34,6 +34,13 @@
     --ring: 47 100% 55%;
     --radius: 0.75rem;
 
+    /* Draw UI: ai-draw-nexus 对齐的 surface 三色阶 + soft elevation。
+       draw 模块的子组件可用 `bg-surface-lowest/low/high` `shadow-soft/strong/float`。
+       Tailwind config 里把 surface.* 映射到这三个 CSS var。 */
+    --color-surface-lowest: #ffffff;
+    --color-surface-low: #fafafa;
+    --color-surface-high: #f1f5f9;
+
     /* Extended palette */
     --success: 160 84% 39%;
     --success-foreground: 0 0% 100%;
@@ -115,6 +122,11 @@
     --success: 160 60% 50%;
     --success-foreground: 0 0% 4%;
     --warning: 38 80% 60%;
+
+    /* Draw UI dark mode 三色阶（深底层次） */
+    --color-surface-lowest: #0a0a0a;
+    --color-surface-low: #141414;
+    --color-surface-high: #1a1a1a;
     --warning-foreground: 0 0% 4%;
 
     /* Direct hex tokens 给 G6 canvas / graph utilities 用 */

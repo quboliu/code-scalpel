@@ -1,21 +1,25 @@
 'use client'
 
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useDrawProject } from '@/app/(dashboard)/draw/hooks/useDrawProject'
 import { useEngine } from '@/app/(dashboard)/draw/hooks/useEngine'
 import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
-import { CenterPanel } from './components/layout/CenterPanel'
-import { LeftPanel } from './components/layout/LeftPanel'
+import { CanvasArea } from './components/layout/CanvasArea'
+import { FloatingSourcePanel } from './components/layout/FloatingSourcePanel'
 import { ResizableShell } from './components/layout/ResizableShell'
 import { RightPanel } from './components/layout/RightPanel'
 import { TopToolbar } from './components/layout/TopToolbar'
 import { useLayoutPersistence } from './hooks/useLayoutPersistence'
 
 /**
- * Draw shell —— 编排 useEngine / useDrawProject / useLayoutPersistence，
- * 把状态向下注入 TopToolbar / 三栏组件。不持有任何 DOM；所有可见 UI
- * 都在子组件里。被 server-side page.tsx 包裹（page.tsx 负责 searchParams
- * 校验 + 404 拒绝旧 ?engine= 入口）。
+ * Draw shell —— 两栏架构（视觉对齐 ai-draw-nexus）。
+ *
+ * 左栏：AIChat（RightPanel 复用——名字偏旧，但内容已经是 AIChat 组件）
+ * 右栏：CanvasArea（顶 toolbar + 中 Canvas + 底 status hint）
+ * 浮窗：FloatingSourcePanel（点 TopToolbar 的 Source 按钮触发，右下角浮起）
+ *
+ * 三 Tab（模板库 / 我的图集 / 项目）将下放到左侧细 dock + slide-over drawer
+ * （后续 commit 5 落地）。当前先保证「两栏 + Source 浮窗」主视觉成立。
  */
 export default function DrawShell() {
     const {
@@ -37,13 +41,13 @@ export default function DrawShell() {
         },
     })
 
-    const { state, toggleCollapsed, toggleFullscreen, setTheme } = useLayoutPersistence()
+    const { state, setTheme } = useLayoutPersistence()
+    const [sourceOpen, setSourceOpen] = useState(false)
 
     const handleInsertTemplate = useCallback(
         (target: RegisteredEngineId, code: string) => {
             if (target !== engineId) {
                 setEngine(target)
-                // setSource 与 setEngine 同 tick，让 React 在 effect 阶段合并
                 setTimeout(() => setSource(code), 0)
             } else {
                 setSource(code)
@@ -56,24 +60,23 @@ export default function DrawShell() {
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
             <TopToolbar
                 state={state}
-                onToggleLeft={() => toggleCollapsed('left')}
-                onToggleRight={() => toggleCollapsed('right')}
-                onToggleFullscreen={toggleFullscreen}
                 onSetTheme={setTheme}
-                engineLabel={`${adapter.name} · ${adapter.kind}`}
+                engineId={engineId}
+                title={project.activeId ? 'Diagram' : 'Untitled'}
+                onSourceClick={() => setSourceOpen((v) => !v)}
+                canSave={!!project.activeId}
             />
             <ResizableShell
-                state={state}
                 left={
-                    <LeftPanel
-                        currentEngine={engineId}
-                        currentSource={source}
-                        project={project}
-                        onInsertTemplate={handleInsertTemplate}
+                    <RightPanel
+                        engineId={engineId}
+                        source={source}
+                        onSourceChange={setSource}
+                        activeProjectId={project.activeId}
                     />
                 }
-                center={
-                    <CenterPanel
+                right={
+                    <CanvasArea
                         engineId={engineId}
                         adapter={adapter}
                         source={source}
@@ -82,19 +85,17 @@ export default function DrawShell() {
                         onInsertTemplate={handleInsertTemplate}
                         onCanvasChange={handleCanvasChange}
                         canvasApiRef={canvasApiRef}
-                        codeCollapsed={state.collapsed.code}
-                        onToggleCode={() => toggleCollapsed('code')}
-                    />
-                }
-                right={
-                    <RightPanel
-                        engineId={engineId}
-                        source={source}
-                        onSourceChange={setSource}
-                        activeProjectId={project.activeId}
                     />
                 }
             />
+            {sourceOpen ? (
+                <FloatingSourcePanel
+                    engineId={engineId}
+                    source={source}
+                    onApply={setSource}
+                    onClose={() => setSourceOpen(false)}
+                />
+            ) : null}
         </div>
     )
 }

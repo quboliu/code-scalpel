@@ -1,32 +1,61 @@
 'use client'
 
-import { Maximize2, Minimize2, Moon, PanelLeftClose, PanelRightClose, Sun } from 'lucide-react'
+import {
+    Code2,
+    Download,
+    History,
+    Menu,
+    Moon,
+    Pencil,
+    Save,
+    Sun,
+} from 'lucide-react'
 import type { LayoutState } from '../../hooks/useLayoutPersistence'
+import type { RegisteredEngineId } from '../../lib/engines/registry'
 
 type Props = {
     state: LayoutState
-    onToggleLeft: () => void
-    onToggleRight: () => void
-    onToggleFullscreen: () => void
     onSetTheme: (theme: LayoutState['theme']) => void
-    engineLabel?: string
+    engineId?: RegisteredEngineId
+    title?: string
+    onTitleClick?: () => void
+    onMenuClick?: () => void
+    onExportClick?: () => void
+    onSourceClick?: () => void
+    onSaveClick?: () => void
+    canSave?: boolean
+    onVersionHistoryClick?: () => void
+}
+
+// 引擎 chip 配色：照对方淡彩 small badge 风
+const ENGINE_CHIP: Record<RegisteredEngineId, string> = {
+    mermaid: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
+    plantuml: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
+    graphviz: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+    d2: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300',
+    excalidraw: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
+    drawio: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
 }
 
 /**
- * Draw V3 顶部工具条。本阶段（P3）刻意保持窄：只暴露与布局 / 主题直接相关
- * 的控件。模型切换、引擎切换、模板抽屉这些跟内容相关的入口仍住在中栏 /
- * 左栏的子组件内，让顶部专注于「窗口管理」。
+ * Draw 顶部工具条 —— 视觉对齐 ai-draw-nexus。
  *
- * 后续 P6 可在 ml-auto 之后插入「模型 ▾」与「帮助」按钮；P5 引入路由跳转
- * 到 /diagram-sets 管理页时再加「图集库 ↗」。
+ * 左：☰ menu + 标题（可点编辑）+ 引擎 chip + ✏️ 编辑笔
+ * 右：📥 Export / `<>` Source / 💾 Save / 🕐 Version History 4 个 toolbar button
+ * 末尾：主题切换（对方没有但我方保留）
  */
 export function TopToolbar({
     state,
-    onToggleLeft,
-    onToggleRight,
-    onToggleFullscreen,
     onSetTheme,
-    engineLabel,
+    engineId,
+    title = 'Untitled',
+    onTitleClick,
+    onMenuClick,
+    onExportClick,
+    onSourceClick,
+    onSaveClick,
+    canSave = false,
+    onVersionHistoryClick,
 }: Props) {
     const isDark =
         state.theme === 'dark' ||
@@ -35,44 +64,59 @@ export function TopToolbar({
             window.matchMedia?.('(prefers-color-scheme: dark)').matches)
 
     return (
-        <div className="flex h-10 items-center gap-2 border-b border-border bg-background px-3 text-sm">
-            <div className="flex items-center gap-2">
-                <span className="font-semibold tracking-tight">Draw V3</span>
-                {engineLabel ? (
-                    <span className="text-xs text-muted-foreground">· {engineLabel}</span>
+        <div className="flex h-14 items-center gap-3 border-b border-border/60 bg-background px-4">
+            <button
+                type="button"
+                aria-label="菜单"
+                onClick={onMenuClick}
+                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+                <Menu size={18} />
+            </button>
+
+            <div className="flex flex-col gap-0.5 leading-none">
+                <button
+                    type="button"
+                    onClick={onTitleClick}
+                    className="text-left text-base font-semibold tracking-tight hover:underline"
+                >
+                    {title}
+                </button>
+                {engineId ? (
+                    <span
+                        className={`mt-0.5 inline-flex w-fit items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${ENGINE_CHIP[engineId]}`}
+                    >
+                        {engineId}
+                    </span>
                 ) : null}
             </div>
 
-            <div className="ml-auto flex items-center gap-1">
+            {onTitleClick ? (
                 <button
                     type="button"
-                    aria-label={state.collapsed.left ? '展开左栏' : '折叠左栏'}
-                    title={state.collapsed.left ? '展开左栏' : '折叠左栏'}
-                    onClick={onToggleLeft}
-                    disabled={state.fullscreen}
-                    className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                    aria-label="编辑标题"
+                    onClick={onTitleClick}
+                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                    <PanelLeftClose size={16} />
+                    <Pencil size={14} />
                 </button>
-                <button
-                    type="button"
-                    aria-label={state.collapsed.right ? '展开右栏' : '折叠右栏'}
-                    title={state.collapsed.right ? '展开右栏' : '折叠右栏'}
-                    onClick={onToggleRight}
-                    disabled={state.fullscreen}
-                    className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                >
-                    <PanelRightClose size={16} />
-                </button>
-                <button
-                    type="button"
-                    aria-label={state.fullscreen ? '退出全屏画布' : '全屏画布'}
-                    title={state.fullscreen ? '退出全屏画布' : '全屏画布'}
-                    onClick={onToggleFullscreen}
-                    className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                    {state.fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                </button>
+            ) : null}
+
+            <div className="ml-auto flex items-center gap-1.5">
+                <ToolbarButton icon={<Download size={15} />} label="Export" onClick={onExportClick} />
+                <ToolbarButton icon={<Code2 size={15} />} label="Source" onClick={onSourceClick} />
+                <ToolbarButton
+                    icon={<Save size={15} />}
+                    label="Save"
+                    onClick={onSaveClick}
+                    disabled={!canSave}
+                />
+                <ToolbarButton
+                    icon={<History size={15} />}
+                    label="Version History"
+                    onClick={onVersionHistoryClick}
+                />
+                <div className="mx-1 h-5 w-px bg-border/60" />
                 <button
                     type="button"
                     aria-label="切换主题"
@@ -86,11 +130,35 @@ export function TopToolbar({
                                   : 'light'
                         onSetTheme(next)
                     }}
-                    className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                     {isDark ? <Sun size={16} /> : <Moon size={16} />}
                 </button>
             </div>
         </div>
+    )
+}
+
+function ToolbarButton({
+    icon,
+    label,
+    onClick,
+    disabled,
+}: {
+    icon: React.ReactNode
+    label: string
+    onClick?: () => void
+    disabled?: boolean
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+        >
+            {icon}
+            <span>{label}</span>
+        </button>
     )
 }
