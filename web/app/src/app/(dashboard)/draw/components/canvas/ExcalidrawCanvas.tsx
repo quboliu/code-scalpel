@@ -1,5 +1,12 @@
 'use client'
 
+// Excalidraw 0.18 把 stylesheet 拆成独立 export entry（`./index.css`），
+// 默认 dynamic import('@excalidraw/excalidraw') 只拉 JS，不会自动注入 CSS。
+// 不加这行 → `.ToolIcon__icon`/`.ToolIcon__icon svg` 没有 width/height
+// 约束（CSS 里写的是 `width: var(--default-button-size)` / `1.5rem`），
+// SVG 退回 intrinsic size，再被外层 flex 拉成 588×588 巨型工具图标，
+// Stack 高度算成 7647。导入这份 CSS 即可消除症状。
+import '@excalidraw/excalidraw/index.css'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { CanvasComponentProps, CanvasImperativeApi } from '../../lib/engines/types'
 import { serializeExcalidraw, deserializeExcalidraw } from '../../lib/engines/excalidraw-serde'
