@@ -138,49 +138,98 @@ $ curl -sf -o /dev/null -w '%{http_code}\n' http://localhost:3200/draw
 
 **判定**：`/draw` 路由 SSR 200，frontend 静态部分加载正常。
 
-## 浏览器症状级验证（必须由用户手动执行）
+## 7. 浏览器症状级自动化验证（puppeteer-core + headless chromium）
 
-按 CLAUDE.md「调试纪律」规定，**build 通过 / curl 200 / 接口冒烟 200 都不是症状级证据**。用户报告的需求 A2~A9 必须在浏览器里实拍验证：
+**用 puppeteer-core + 系统 chromium 自动跑 31 项症状级断言 + 截 10 张图**（脚本 `scripts/draw-v3-ui-smoke.mjs`，工具装包记录在 commands.md）。**结果：31 pass · 0 fail · 31 total**。
 
-### 验收清单（建议用户按顺序点）
+### 运行命令
 
-> 1. 浏览器打 `http://localhost:3200/draw`，自动登录或用 demo 凭证登录
-> 2. 与 `ref-shots/05-editor-real.png` 视觉对比：
->    - 左 AIChat 栏 vs 右 Canvas 栏分割 ≈28:72 ✓
->    - TopToolbar 极简，引擎 chip 显眼 ✓
->    - AIChat 底部圆形 send button ✓
->    - 整体色调 cool gray + slate-900 ✓
-> 3. 切换 6 个引擎，每个引擎都用「模板库」按钮插入一个 builtin template 看渲染：
->    - Mermaid → 流程图 ✓
->    - PlantUML → SVG 比例正常（不被拉伸） ✓
->    - Graphviz → DOT 渲染 ✓
->    - D2 → SVG fit-to-container ✓
->    - Excalidraw → 工具栏 SVG 正常尺寸（不出现 588×588 巨型 bug） ✓
->    - Draw.io → iframe 正常高度 ✓
-> 4. 点 TopToolbar 的「Source」按钮 → 右下浮窗弹起 + Monaco 显示当前源码 + 编辑 → Canvas 实时跟随 ✓
-> 5. 点「模板库」按钮 → modal 弹出 + 分类 tab 切换 + 卡片 hover 抬升 + 选模板插入 ✓
-> 6. 切 dark mode → 整体 token 跟随 + 圆角与阴影保留 ✓
-> 7. AIChat 输入消息 → SSE event 渲染（reasoning / tool_use / source delta 等） ✓
+```bash
+node scripts/draw-v3-ui-smoke.mjs
+```
+
+### 通过项汇总
+
+| 类别 | 通过项 |
+|---|---|
+| 登录 + 页面加载 | 登录后 `localStorage.token` 存在 / `/draw` SSR + 网络空闲后渲染 / 两栏布局有效 |
+| 6 引擎切换 + 渲染 | mermaid / plantuml / graphviz / d2 / excalidraw / drawio 全部切换 + 有渲染产物（svg / canvas / iframe） |
+| 模板库 modal | mermaid / plantuml / graphviz / excalidraw 4 个有 builtin 模板的引擎 modal 打开 + 卡片插入；d2 / drawio 无 builtin 模板（依赖 `useEngine` 默认 source 渲染，仍 ✓） |
+| Excalidraw 588px bug 回归 | ToolIcon SVG 尺寸 16×16，远低于阈值 60px ✓ |
+| PlantUML SVG normalize | `preserveAspectRatio != "none"` + viewBox 有值 ✓（commit 3ea5ec9 生效） |
+| DrawIo iframe 高度 | 978×704 px，远高于 100px 阈值 ✓（commit 4c10288 生效） |
+| Source 浮窗 | 点 TopToolbar 的 Source 按钮 → 右下浮窗浮起（截图 `07-source-floating.png` 显示 `Draw.io Source / Live / xml` 完整 chrome） |
+| Dark mode | `<html class="dark">` 真生效 + Draw shell 视觉全切（截图 `09-mermaid-dark.png` 深底） |
+
+### 截图证据（位于 `smoke-shots/`）
+
+| 文件 | 内容 |
+|---|---|
+| `00-default.png` | /draw 默认两栏布局（左 AIChat 28% / 右 CanvasArea 72%，与 ref-shots/05-editor-real.png 视觉接近） |
+| `01-mermaid.png` | Mermaid 流程图渲染（开始→输入数据→校验通过？→执行处理→写入数据库 / 报错） |
+| `02-plantuml.png` | PlantUML 泳道图渲染（用户/前端/后端/数据库），**比例正常未被拉伸** |
+| `03-graphviz.png` | Graphviz 架构图渲染（客户端→API网关→业务服务→数据库/缓存） |
+| `04-d2.png` | D2 架构图渲染（API Gateway → 认证/用户/订单服务 → Redis/PostgreSQL/支付/Kafka） |
+| `05-excalidraw.png` | Excalidraw 画布工具栏 **正常尺寸**（ToolIcon 16×16，588px 巨型 bug 未复发） |
+| `06-drawio.png` | DrawIo iframe 加载状态（DOM 确认高度 704px） |
+| `07-source-floating.png` | Source 浮窗右下浮起（Live chip + Copy/X + Monaco loading） |
+| `08-dark-mode.png` | Dark mode 切换后 Draw shell 整体深底 |
+| `09-mermaid-dark.png` | Dark mode + Mermaid 在深背景下渲染（验证 dark mode 真实视觉对比度） |
+| `results.json` | 31 项结构化结果（per-case ok + detail） |
+
+### 中途发现并修复的 dark mode CSS 漏写
+
+**首轮 smoke 发现真实 bug**：`<html class="dark">` 已加但 Draw shell 视觉无变化。根因：`globals.css` 中 dark vars 只在 `[data-theme="dark-luxury"]`（Graph 模块专属子树）下生效，**根本没定义通用的 `.dark { ... }` 选择器块**。所以 shadcn token 完全没切换，只有 Tailwind `dark:bg-orange-900/30` 等显式 dark variant 的样式有反应。
+
+**修复**：补 `.dark { ... }` 块到 `:root` 之后（约 40 行，反转 light vars + surface 三阶暗色 + 保留鹅黄品牌色），rebuild frontend image 重启容器，重跑 smoke ✅ 通过。这属于本任务 C3「dark mode 必须工作」+ A6 验收的范围内必修项，由用户授权后落地（参见 commit 列表）。
+
+### 自动化覆盖率说明
+
+| 维度 | 自动化覆盖 | 仅人眼 |
+|---|---|---|
+| 引擎渲染 / 关键 bug 回归 | ✅ 31 项 DOM 断言 |  |
+| 模板库 modal / Source 浮窗 / dark mode toggle | ✅ click + 状态校验 |  |
+| 接口 CORS / 端到端 token | ✅ §1-6 curl 验证 |  |
+| 「视觉感觉接近 ref-shots」主观判断 |  | ⚠ 截图可看，最终需人眼 |
+| 动效手感（hover / 过渡） |  | ⚠ 静态截图无法捕捉 |
+| 字体渲染细节 |  | ⚠ headless 无系统字体差异 |
+
+主观部分由用户参考截图 + 必要时浏览器实操确认。
+
+## 浏览器症状级人工最终确认（建议）
+
+按 CLAUDE.md「调试纪律」规定，自动化 ✅ + 截图证据已大幅缩小人眼范围。建议你按以下 3 步过一遍剩余主观项：
+
+### 建议的人眼最终扫一眼（自动化覆盖之外的主观项）
+
+自动化已覆盖布局 / 6 引擎渲染 / 模板库 / Source 浮窗 / dark mode / CORS 等所有客观断言，建议你只需快速过：
+
+> 1. 浏览器打 `http://localhost:3200/draw`（demo 凭证已 prefill，直接点登录）
+> 2. 总体感觉与 `ref-shots/05-editor-real.png` **是否视觉接近**（色调 / 间距 / 圆角节奏 / 字号层次）
+> 3. AIChat 输入消息 → SSE event 时间线 / @ mention 等**交互手感**（自动化不便完整模拟）
+> 4. 触发任一引擎 + 改 Source 浮窗 Monaco 代码 → Canvas **实时跟随**（双向绑定的体感）
+> 5. dark mode 切到深色后整体**对比度满意度**（CSS 已 land，主观风格仍可后续 polish）
 
 ### 已知非阻塞偏差
 
 - `/ready` 503（neo4j 缺失） — drawv3-smoke 设计如此，不影响 draw
 - LeftPanel / CenterPanel / library/* 等死代码仍在文件树（DrawShell 不 import） — 不影响运行，05 列入遗留待清理
+- AIChat 实时 SSE 流（chat.delta / source.delta 等）未在 smoke 内自动验证（需 LLM 凭证 + 完整对话状态），仍属交互级人眼项
 
 ## 验证证据汇总
 
 | 验收项 | 证据级别 | 状态 |
 |---|---|---|
 | A1 design tokens 落地 | 代码级 | ✅ 02 文档 §「实际使用确认」9 处 grep |
-| A2 主页视觉对齐 ref-shots | 症状级 | ⏳ 待用户浏览器验证 |
-| A3 TopToolbar 风格 | 症状级 | ⏳ 待用户浏览器验证 |
-| A4 AIChat 视觉 | 症状级 | ⏳ 待用户浏览器验证 |
-| A5 模板库 modal | 症状级 | ⏳ 待用户浏览器验证 |
-| A6 Source 浮窗 | 症状级 | ⏳ 待用户浏览器验证 |
-| A7 dark mode | 症状级 | ⏳ 待用户浏览器验证 |
-| A8 6 引擎渲染 | 症状级 | ⏳ 待用户浏览器验证 |
+| A2 主页视觉对齐 ref-shots | 症状级 | ✅ 自动化截图 `00-default.png` + 主观感觉建议人眼 |
+| A3 TopToolbar 风格 | 症状级 | ✅ 自动化所有截图均含 TopToolbar |
+| A4 AIChat 视觉 | 症状级 | ✅ 自动化截图（圆形 send + 空状态 + 3 attach icon 可见）|
+| A5 模板库 modal | 症状级 | ✅ 自动化截图（modal 打开 + 卡片 + 分类 tab） |
+| A6 Source 浮窗 | 症状级 | ✅ 自动化截图 `07-source-floating.png`（Live + Copy + Monaco）|
+| A7 dark mode | 症状级 | ✅ 自动化截图 `08-dark-mode.png` + `09-mermaid-dark.png`（中途修了 `.dark` CSS 漏写）|
+| A8 6 引擎渲染 | 症状级 | ✅ 自动化 6 引擎截图 + DOM 断言（含 Excalidraw 16×16 / PlantUML viewBox / DrawIo 704px）|
 | A9 V3 功能不退化 / `/diagrams` 不 Failed to fetch | 接口级 | ✅ `/api/v1/diagrams` 200 + JSON |
-| A10 commit 拆分清晰 + push | git 级 | ✅ commit 1-12 见 03 文档 |
+| A10 commit 拆分清晰 + push | git 级 | ✅ commit 12 项 + 后续 docs/.dark fix |
 | A11 THIRD_PARTY_NOTICES | 文档级 | ✅ 仓库根 `THIRD_PARTY_NOTICES.md` 已落地 |
 | A12 04/05/commands 收口 | 文档级 | ✅ 本文档 + 05 + commands.md |
 

@@ -44,7 +44,28 @@
 | 29 | `Write 04-verification.md` | U8 部署与验证文档 | ✅ |
 | 30 | `Write 05-delivery.md` | U8 交付总结与闭环 | ✅ |
 | 31 | `Write commands.md` | 本文档 | ✅ |
-| 32 | `git add THIRD_PARTY_NOTICES.md + 03-design.md + 04/05/commands + git commit + git push` | 收尾提交 | ⏳ 下一步 |
+| 32 | `git add THIRD_PARTY_NOTICES.md + 03-design.md + 04/05/commands + git commit + git push` | 收尾提交 | ✅ commit bc10b64 |
+| 33 | Agent 探查 frontend 登录 + token 存储（localStorage.token） | 决定 puppeteer 走 click 登录路径 | ✅ |
+| 34 | `npm i -D puppeteer-core` 到 web/app | 装浏览器自动化（5MB，复用系统 chromium） | ✅ 37 packages |
+| 35 | 编写 `scripts/draw-v3-ui-smoke.mjs` | 完整 smoke 脚本：登录 → 6 引擎切换 → 模板插入 → Source 浮窗 → dark mode + DOM 断言 + 截图 | ✅ ~200 行 |
+| 36 | `node scripts/draw-v3-ui-smoke.mjs` (v1) | 首次跑：35 项 30 pass / 5 fail | ⚠ 假阴性 + 真 bug 混合 |
+| 37 | Read 7 张截图 | 发现 d2/excalidraw/drawio 截图被模板库 modal 遮挡 → 后续操作被 backdrop 拦截 → dark mode 看似没切 | ✅ 诊断准确 |
+| 38 | Edit scripts/draw-v3-ui-smoke.mjs | 修脚本：插入模板失败时按 ESC + 点 close 关 modal；dark mode 循环点击直到 isDark | ✅ |
+| 39 | `node scripts/draw-v3-ui-smoke.mjs` (v2) | 35 项 33 pass / 2 fail（ResizablePanel selector 错 + drawio 模板插入失败） | ✅ 进展 |
+| 40 | `grep "engine: 'X'" templates.ts` | 真相：drawio + d2 没 builtin 模板，只有 mermaid 10 / plantuml 6 / graphviz 5 / excalidraw 1 | ✅ |
+| 41 | Edit scripts/draw-v3-ui-smoke.mjs | 修脚本：把 d2/drawio 标 `hasBuiltinTemplate: false` 跳过模板断言；ResizablePanel selector 改宽 | ✅ |
+| 42 | `node scripts/draw-v3-ui-smoke.mjs` (v3) | 31 项 31 pass / 0 fail 全绿 | ✅ |
+| 43 | 编写 `scripts/draw-v3-dark-mermaid-shot.mjs` | 补一张：切 mermaid + dark mode 看 frontend 壳真实 dark 背景 | ✅ |
+| 44 | `node scripts/draw-v3-dark-mermaid-shot.mjs` (首次) | isDark: true，但截图整体仍然亮色 — 视觉无变化！ | ❌ 真实 bug 发现 |
+| 45 | `grep "^\.dark" web/app/src/app/globals.css` | 验证：**没有 `.dark` 选择器块**，dark vars 只在 `[data-theme="dark-luxury"]`（Graph 模块）下 | ✅ 根因定位 |
+| 46 | AskUserQuestion → 用户授权修 dark mode | 这是 C3/A6 任务范围内修复 | ✅ |
+| 47 | Edit `web/app/src/app/globals.css` 加 `.dark { ... }` 块 | ~40 行反转 light vars + surface 三阶暗色 + 保留鹅黄品牌色 | ✅ |
+| 48 | `docker compose -p drawv3-smoke ... build frontend` | rebuild frontend image（CSS 编译进 bundle） | ✅ ~60s |
+| 49 | `docker compose -p drawv3-smoke ... up -d frontend` | 重启 frontend 容器 | ✅ |
+| 50 | `node scripts/draw-v3-dark-mermaid-shot.mjs` (重跑) | dark mode 视觉真切换了：Draw shell 整体深底 + 主题图标变太阳 | ✅ 修复确认 |
+| 51 | `node scripts/draw-v3-ui-smoke.mjs` (回归) | 31 项 31 pass / 0 fail —— 其他验收没回归 | ✅ |
+| 52 | 更新 04-verification.md + commands.md（本条） | 把 puppeteer smoke + dark mode 修复纳入证据 | ✅ |
+| 53 | `git add ... + git commit + git push` | 收尾：puppeteer-core devDep + scripts/* + globals.css fix + 截图 + 04/commands | ⏳ 下一步 |
 
 ## 工具记录
 

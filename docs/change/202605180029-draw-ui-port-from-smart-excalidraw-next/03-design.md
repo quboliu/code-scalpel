@@ -152,7 +152,9 @@ extend: {
 | 9 | fix(draw): /diagram-sets Failed to fetch —— CORS credentials 冲突 | e6d83d7 | CORS 修，详见 [[feedback-cors-credentials]] |
 | 10 | feat(draw): U7 模板库 modal + Diagram 卡片视觉重做 | 53850a5 | DiagramLibrary modal + 卡片 + 引擎彩色 thumbnail |
 | 11 | chore(deploy): pin EMBEDDING_DIMENSIONS default to 1024 in drawv3-smoke | f2b611f | embed 维度钉死，DB 已写入 1024 维 SiliconFlow bge-m3 |
-| 12 | docs(draw): U1b/U2b/U3/U8 文档回填 + 收口 | （本提交） | 01/02/03 回填 + THIRD_PARTY_NOTICES + 04/05/commands |
+| 12 | docs(draw): U1b/U2b 回填 01/02/03 反映两栏架构 + 6 引擎现状 | eae8512 | docs 仅；不影响镜像 |
+| 13 | docs(draw): U3 THIRD_PARTY_NOTICES + U8 收口（04/05/commands） | bc10b64 | 合规 + 文档收口（首版） |
+| 14 | test(draw)+fix(draw): puppeteer-core smoke + dark mode .dark CSS 补齐 | （本提交） | scripts/draw-v3-ui-smoke.mjs（31 项断言 + 10 截图）+ globals.css 加 .dark 块 + frontend rebuild |
 
 实际拆分比原计划 5/6 commit 多出 6 个，因为穿插了 6 引擎 bug 修复 + CORS 修复 + embed 维度对齐。每个独立可回滚。
 

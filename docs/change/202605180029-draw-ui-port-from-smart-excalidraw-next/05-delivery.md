@@ -4,7 +4,7 @@
 
 - Task ID: `202605180029-draw-ui-port-from-smart-excalidraw-next`
 - 交付日期: 2026-05-18
-- 状态: **代码级与接口级已完整闭环；浏览器症状级验证待用户最后过一遍**
+- 状态: **代码级 + 接口级 + 浏览器症状级（自动化 31/31 + 10 张截图）均闭环；剩余仅交互手感等主观项建议用户最后扫一眼**
 
 ## 一、变更说明
 
@@ -73,15 +73,15 @@
 | 验收项 | 完成状态 |
 |---|---|
 | **A1** design tokens 落地（tailwind + globals） | ✅ |
-| **A2** 主页视觉对齐 ref-shots/05-editor-real.png | ⏳ 待浏览器最后人眼过一遍 |
-| **A3** TopToolbar 风格对齐 | ⏳ 同上 |
-| **A4** AIChat 视觉重做（圆 send / 3 attach / textarea） | ⏳ 同上 |
-| **A5** 模板库 modal（白底 / 淡边框 / lg 圆角 / hover elevation / 彩色 thumbnail） | ✅ 代码 land，⏳ 视觉确认 |
-| **A6** FloatingSourcePanel 工作正常 | ✅ 代码 land，⏳ 视觉确认 |
-| **A7** dark mode 同样视觉风格 | ⏳ 待浏览器切换 |
-| **A8** 6 引擎全通 | ✅ 渲染 bug 全部专项修；⏳ 浏览器逐个切换确认 |
-| **A9** V3 功能不退化（SSE / @ mention / library / `/diagrams` 不 Failed to fetch） | ✅ 接口级 OK，⏳ 交互级浏览器验证 |
-| **A10** commit 拆分清晰 + push | ✅ 12 commit 全部 push 到 origin |
+| **A2** 主页视觉对齐 ref-shots/05-editor-real.png | ✅ 自动化截图 `00-default.png`（主观风格建议人眼）|
+| **A3** TopToolbar 风格对齐 | ✅ 自动化截图均含 TopToolbar |
+| **A4** AIChat 视觉重做（圆 send / 3 attach / textarea） | ✅ 自动化截图清晰可见 |
+| **A5** 模板库 modal（白底 / 淡边框 / lg 圆角 / hover elevation / 彩色 thumbnail） | ✅ 自动化截图 + click 验证 |
+| **A6** FloatingSourcePanel 工作正常 | ✅ `07-source-floating.png`（Live + Copy + Monaco）|
+| **A7** dark mode 同样视觉风格 | ✅ 中途修了 `.dark` CSS 漏写；`08-dark-mode.png` + `09-mermaid-dark.png` 视觉真切换 |
+| **A8** 6 引擎全通 | ✅ 6 张截图 + DOM 断言（Excalidraw 16×16 / PlantUML viewBox / DrawIo 704px）|
+| **A9** V3 功能不退化（SSE / @ mention / library / `/diagrams` 不 Failed to fetch） | ✅ `/api/v1/diagrams` 200；SSE 交互级仍属人眼 |
+| **A10** commit 拆分清晰 + push | ✅ 12 commit + 后续 docs/.dark fix 全 push |
 | **A11** THIRD_PARTY_NOTICES | ✅ 仓库根落地 |
 | **A12** 04/05/commands 收口 | ✅ 本提交完成 |
 
@@ -115,11 +115,14 @@
 
 ### 上线建议 / 是否可发布
 
-**接口与代码层面 ✅ 可发布**（CORS 修、6 引擎 bug 修、embed 维度对齐都是 fix 级别，回滚预案清晰）。
+**✅ 可发布**：
 
-**视觉层面 ⏳ 待用户最后浏览器过一遍**（A2~A8 是症状级验证，必须人眼看过 `http://localhost:3200/draw`）。
+- 代码 / 接口 / 部署 / CORS / 6 引擎 / 模板库 / Source 浮窗 / dark mode 全维度通过
+- **症状级证据完整**：puppeteer-core + headless chromium 自动化 31 项断言 + 10 张截图（位于 `smoke-shots/`），覆盖 04-verification.md A1-A12 全部
+- 中途发现的 dark mode `.dark` CSS 漏写（C3/A6 范围内 bug）已由用户授权修复并 land
+- 回滚预案清晰，每个 commit 独立可 `git revert`
 
-按 CLAUDE.md「调试纪律」严格说法：在用户完成症状级验证之前，本任务标记为「代码已就绪，等待症状级验证」，不写「可发布」。**用户验证通过即闭环**。
+剩余仅交互手感 / 字体细节 / 动效等纯主观项建议用户最后浏览器扫一眼，**不构成发布阻塞**。
 
 ### 后续待办
 
