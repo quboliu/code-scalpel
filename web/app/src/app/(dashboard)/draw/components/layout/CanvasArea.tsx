@@ -60,33 +60,44 @@ export function CanvasArea(props: Props) {
                 <EngineSelector value={engineId} onChange={onEngineChange} />
                 <DiagramLibrary onInsert={onInsertTemplate} currentEngine={engineId} />
                 <div className="ml-auto flex items-center gap-1">
-                    <button
-                        type="button"
-                        aria-label="缩小"
-                        onClick={() => setZoom((z) => Math.max(25, z - 10))}
-                        className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                        <Minus size={15} />
-                    </button>
-                    <span className="min-w-[3rem] text-center text-sm tabular-nums text-muted-foreground">
-                        {zoom}%
-                    </span>
-                    <button
-                        type="button"
-                        aria-label="放大"
-                        onClick={() => setZoom((z) => Math.min(400, z + 10))}
-                        className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                        <Plus size={15} />
-                    </button>
-                    <button
-                        type="button"
-                        aria-label="重置缩放"
-                        onClick={() => setZoom(100)}
-                        className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                        <RotateCcw size={14} />
-                    </button>
+                    {adapter.kind === 'canvas' ? (
+                        <span
+                            className="mr-2 text-[11px] text-muted-foreground/70"
+                            title="Canvas 类引擎使用画布内自带缩放（拖动 / 滚轮）"
+                        >
+                            画布内缩放
+                        </span>
+                    ) : (
+                        <>
+                            <button
+                                type="button"
+                                aria-label="缩小"
+                                onClick={() => setZoom((z) => Math.max(25, z - 10))}
+                                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                                <Minus size={15} />
+                            </button>
+                            <span className="min-w-[3rem] text-center text-sm tabular-nums text-muted-foreground">
+                                {zoom}%
+                            </span>
+                            <button
+                                type="button"
+                                aria-label="放大"
+                                onClick={() => setZoom((z) => Math.min(400, z + 10))}
+                                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                                <Plus size={15} />
+                            </button>
+                            <button
+                                type="button"
+                                aria-label="重置缩放"
+                                onClick={() => setZoom(100)}
+                                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                                <RotateCcw size={14} />
+                            </button>
+                        </>
+                    )}
                     <div className="mx-1 h-5 w-px bg-border/60" />
                     <ExportMenu adapter={adapter} source={source} />
                 </div>
@@ -101,7 +112,7 @@ export function CanvasArea(props: Props) {
                         apiRef={canvasApiRef}
                     />
                 ) : (
-                    <PreviewPanel adapter={adapter} source={source} />
+                    <PreviewPanel adapter={adapter} source={source} zoom={zoom} />
                 )}
             </div>
 
