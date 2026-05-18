@@ -1,7 +1,9 @@
 'use client'
 
 import { Pencil, RefreshCcw } from 'lucide-react'
+import { ENGINE_REGISTRY, type RegisteredEngineId } from '../../lib/engines/registry'
 import type { DiagramSetRow } from '../../hooks/useDiagramSets'
+import { cn } from '@/lib/utils'
 
 type Props = {
     diagram: DiagramSetRow
@@ -11,95 +13,187 @@ type Props = {
     onReindex?: (id: string) => void
     /** Open detail / edit drawer (management page use). */
     onEdit?: (id: string) => void
-    /** When true, action buttons render compactly without text labels. */
+    /** When true, action buttons render compactly without text labels (left-rail row mode). */
     compact?: boolean
 }
 
-/**
- * DiagramCard is the unit row shared by the left-rail DiagramLibraryPanel
- * and the standalone /diagram-sets management page. It surfaces:
- *   - name + engine badge
- *   - short description (first 80 chars)
- *   - up to 6 tag chips with namespace marker (· auto vs · user)
- *   - actions (insert / edit / reindex) depending on which onXxx the parent wires
+/** 引擎 ID → 顶部 thumbnail 渐变 tint。与 DiagramLibrary 一致，方便瞬间识别。 */
+const ENGINE_TINT: Record<string, string> = {
+    mermaid: 'from-rose-100 to-rose-50',
+    plantuml: 'from-sky-100 to-sky-50',
+    graphviz: 'from-violet-100 to-violet-50',
+    d2: 'from-emerald-100 to-emerald-50',
+    excalidraw: 'from-amber-100 to-amber-50',
+    drawio: 'from-slate-200 to-slate-50',
+}
+
+/** DiagramCard —— /diagram-sets 管理页 (grid 模式) + 左栏 DiagramLibraryPanel (compact 行模式)。
  *
- * Thumbnail is intentionally skipped in P5-α — the backend has the column
- * but the indexer doesn't generate thumbnails yet (future S3-backed task).
- */
+ * 视觉对齐 ai-draw-nexus 风格：
+ *  · grid 模式：rounded-xl 卡，顶部 thumbnail 区（有 thumbnail 用 img；无则引擎彩色 tint + icon），
+ *    下方 name + engine chip + description + tag chips；hover 轻浮 + 软阴影
+ *  · compact 模式：保留原本横排紧凑行（左栏要塞很多条），但配色统一到 design token */
 export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: Props) {
     const userTags = diagram.tags.filter((t) => t.namespace === 'user').slice(0, 4)
     const autoTags = diagram.tags.filter((t) => t.namespace === 'auto').slice(0, 3)
-    return (
-        <div className="group rounded-md border border-border bg-card p-2.5 text-card-foreground transition hover:border-primary/50">
-            <div className="flex items-start gap-2">
-                <button
-                    type="button"
-                    onClick={() => onInsert?.(diagram.engine, diagram.source)}
-                    disabled={!onInsert}
-                    className="min-w-0 flex-1 text-left disabled:cursor-default"
-                >
-                    <div className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-medium">{diagram.name}</span>
-                        <span className="flex-shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                            {diagram.engine}
-                        </span>
-                        {diagram.source_kind === 'builtin' ? (
-                            <span className="flex-shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-600 dark:text-amber-300">
-                                builtin
+    const adapter = ENGINE_REGISTRY[diagram.engine as RegisteredEngineId]
+    const Icon = adapter?.icon
+    const tint = ENGINE_TINT[diagram.engine] ?? 'from-muted to-background'
+
+    if (compact) {
+        // 紧凑行模式（用于左栏 panel） —— 不带 thumbnail，单行更密集
+        return (
+            <div className="group rounded-md border border-border/70 bg-background p-2.5 transition hover:border-foreground/30 hover:shadow-soft">
+                <div className="flex items-start gap-2">
+                    <button
+                        type="button"
+                        onClick={() => onInsert?.(diagram.engine, diagram.source)}
+                        disabled={!onInsert}
+                        className="min-w-0 flex-1 text-left disabled:cursor-default"
+                    >
+                        <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-medium">{diagram.name}</span>
+                            <span className="flex-shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                {diagram.engine}
                             </span>
+                            {diagram.source_kind === 'builtin' ? (
+                                <span className="flex-shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                                    builtin
+                                </span>
+                            ) : null}
+                        </div>
+                        {diagram.description ? (
+                            <div className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+                                {diagram.description}
+                            </div>
                         ) : null}
-                    </div>
-                    {diagram.description ? (
-                        <div className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
-                            {diagram.description}
+                    </button>
+                    {(onEdit || onReindex) ? (
+                        <div className="flex flex-shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
+                            {onReindex ? (
+                                <button
+                                    type="button"
+                                    onClick={() => onReindex(diagram.id)}
+                                    title="重新索引"
+                                    className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                >
+                                    <RefreshCcw size={12} />
+                                </button>
+                            ) : null}
+                            {onEdit ? (
+                                <button
+                                    type="button"
+                                    onClick={() => onEdit(diagram.id)}
+                                    title="编辑 / 详情"
+                                    className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                >
+                                    <Pencil size={12} />
+                                </button>
+                            ) : null}
                         </div>
                     ) : null}
-                </button>
-                {onEdit || onReindex ? (
-                    <div className="flex flex-shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
-                        {onReindex ? (
-                            <button
-                                type="button"
-                                onClick={() => onReindex(diagram.id)}
-                                title="重新索引"
-                                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                </div>
+            </div>
+        )
+    }
+
+    // Grid 模式（用于 /diagram-sets 管理页）
+    return (
+        <div className="group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background transition-all hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-soft">
+            {/* Thumbnail 区：优先用 row.thumbnail (URL)；否则引擎 tinted 占位 */}
+            <button
+                type="button"
+                onClick={() => (onInsert ? onInsert(diagram.engine, diagram.source) : onEdit?.(diagram.id))}
+                className="block aspect-[16/9] w-full overflow-hidden border-b border-border/60"
+            >
+                {diagram.thumbnail ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                        src={diagram.thumbnail}
+                        alt={diagram.name}
+                        className="h-full w-full object-cover transition group-hover:scale-105"
+                    />
+                ) : (
+                    <div className={cn('flex h-full w-full items-center justify-center bg-gradient-to-br', tint)}>
+                        {Icon ? (
+                            <Icon className="h-9 w-9 text-foreground/60" />
+                        ) : (
+                            <span className="text-xs font-medium uppercase tracking-wide text-foreground/60">
+                                {diagram.engine}
+                            </span>
+                        )}
+                    </div>
+                )}
+            </button>
+
+            {/* Body */}
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-3">
+                <div className="flex items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium" title={diagram.name}>
+                        {diagram.name}
+                    </span>
+                    <span className="flex-shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {diagram.engine}
+                    </span>
+                </div>
+                {diagram.description ? (
+                    <p className="line-clamp-2 text-[11px] text-muted-foreground">{diagram.description}</p>
+                ) : (
+                    <p className="line-clamp-2 text-[11px] italic text-muted-foreground/50">no description</p>
+                )}
+                {(userTags.length > 0 || autoTags.length > 0) ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {userTags.map((t) => (
+                            <span
+                                key={`u:${t.tag}`}
+                                className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary"
+                                title="user tag"
                             >
-                                <RefreshCcw size={12} />
-                            </button>
-                        ) : null}
-                        {onEdit ? (
-                            <button
-                                type="button"
-                                onClick={() => onEdit(diagram.id)}
-                                title="编辑 / 详情"
-                                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                {t.tag}
+                                {t.locked ? ' 🔒' : ''}
+                            </span>
+                        ))}
+                        {autoTags.map((t) => (
+                            <span
+                                key={`a:${t.tag}`}
+                                className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                                title="auto namespace"
                             >
-                                <Pencil size={12} />
-                            </button>
-                        ) : null}
+                                {t.tag}
+                            </span>
+                        ))}
                     </div>
                 ) : null}
+                {diagram.source_kind === 'builtin' ? (
+                    <span className="mt-1 inline-flex w-fit items-center rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                        builtin
+                    </span>
+                ) : null}
             </div>
-            {!compact && (userTags.length > 0 || autoTags.length > 0) ? (
-                <div className="mt-2 flex flex-wrap items-center gap-1">
-                    {userTags.map((t) => (
-                        <span
-                            key={`u:${t.tag}`}
-                            className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary"
+
+            {/* 卡片底部 action row（仅 grid 模式 + onEdit/onReindex 有挂时显示） */}
+            {(onEdit || onReindex) ? (
+                <div className="flex items-center justify-end gap-1 border-t border-border/60 bg-surface-lowest/40 px-2 py-1.5">
+                    {onReindex ? (
+                        <button
+                            type="button"
+                            onClick={() => onReindex(diagram.id)}
+                            title="重新索引"
+                            className="rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
                         >
-                            {t.tag}
-                            {t.locked ? ' 🔒' : ''}
-                        </span>
-                    ))}
-                    {autoTags.map((t) => (
-                        <span
-                            key={`a:${t.tag}`}
-                            className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                            title="auto namespace"
+                            <RefreshCcw size={13} />
+                        </button>
+                    ) : null}
+                    {onEdit ? (
+                        <button
+                            type="button"
+                            onClick={() => onEdit(diagram.id)}
+                            title="编辑 / 详情"
+                            className="rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
                         >
-                            {t.tag} ·
-                        </span>
-                    ))}
+                            <Pencil size={13} />
+                        </button>
+                    ) : null}
                 </div>
             ) : null}
         </div>

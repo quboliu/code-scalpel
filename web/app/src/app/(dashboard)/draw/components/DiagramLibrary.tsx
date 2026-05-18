@@ -1,6 +1,6 @@
 'use client'
 
-import { LibraryBig, Sparkles } from 'lucide-react'
+import { LibraryBig, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -12,6 +12,21 @@ interface Props {
     onInsert: (engine: RegisteredEngineId, code: string) => void
 }
 
+/** 引擎 ID → 顶部 thumbnail 渐变色调；与 TopToolbar / EngineSelector 配色保持一致家族。 */
+const ENGINE_TINT: Record<RegisteredEngineId, string> = {
+    mermaid: 'from-rose-100 to-rose-50',
+    plantuml: 'from-sky-100 to-sky-50',
+    graphviz: 'from-violet-100 to-violet-50',
+    d2: 'from-emerald-100 to-emerald-50',
+    excalidraw: 'from-amber-100 to-amber-50',
+    drawio: 'from-slate-200 to-slate-50',
+}
+
+/** Templates browser modal —— 视觉对齐 ai-draw-nexus 的 Engine card grid（rounded-xl / soft border / 白底）。
+ *  · backdrop 软化（black/30 + backdrop-blur）
+ *  · 卡片：顶部彩色 thumbnail 区（引擎 icon）+ 名称 + 描述；去掉过去的代码预览块（噪点过多）
+ *  · 选中态：右上角 dot；切换引擎时在角落用 micro chip 提示「会切到 X」
+ */
 export function DiagramLibrary({ currentEngine, onInsert }: Props) {
     const [open, setOpen] = useState(false)
     const [cat, setCat] = useState<TemplateCategory>('流程类')
@@ -35,48 +50,62 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
 
             {open && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6 backdrop-blur-sm"
                     onClick={() => setOpen(false)}
                 >
                     <div
-                        className="flex h-[80vh] w-[min(960px,90vw)] flex-col rounded-lg border border-border bg-background shadow-xl"
+                        className="flex h-[80vh] w-[min(1040px,92vw)] flex-col overflow-hidden rounded-2xl border border-border/60 bg-background shadow-float"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {/* header */}
-                        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                            <div className="flex items-center gap-2">
-                                <Sparkles className="h-4 w-4 text-primary" />
-                                <h2 className="text-sm font-medium">模板库</h2>
-                                <span className="text-xs text-muted-foreground">
-                                    点击注入起始代码到当前项目
-                                </span>
+                        <div className="flex items-start justify-between border-b border-border/60 px-6 py-4">
+                            <div className="flex items-start gap-3">
+                                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                    <Sparkles className="h-4 w-4" />
+                                </div>
+                                <div>
+                                    <h2 className="text-base font-semibold leading-tight">模板库</h2>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        点击任意模板，起始代码即注入当前项目
+                                    </p>
+                                </div>
                             </div>
-                            <Button size="sm" variant="ghost" onClick={() => setOpen(false)} className="h-7">
-                                ✕
-                            </Button>
+                            <button
+                                type="button"
+                                onClick={() => setOpen(false)}
+                                aria-label="关闭"
+                                className="rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
                         </div>
 
-                        {/* category tabs */}
-                        <div className="flex gap-1 border-b border-border px-3 py-1.5 overflow-x-auto">
-                            {TEMPLATE_CATEGORIES.map((c) => (
-                                <button
-                                    key={c}
-                                    onClick={() => setCat(c)}
-                                    className={cn(
-                                        'whitespace-nowrap rounded px-2.5 py-1 text-xs transition-colors',
-                                        c === cat
-                                            ? 'bg-primary text-primary-foreground'
-                                            : 'text-muted-foreground hover:bg-muted',
-                                    )}
-                                >
-                                    {c} ({TEMPLATES.filter((t) => t.category === c).length})
-                                </button>
-                            ))}
+                        <div className="flex gap-1 overflow-x-auto border-b border-border/60 px-5 py-2">
+                            {TEMPLATE_CATEGORIES.map((c) => {
+                                const count = TEMPLATES.filter((t) => t.category === c).length
+                                const active = c === cat
+                                return (
+                                    <button
+                                        key={c}
+                                        type="button"
+                                        onClick={() => setCat(c)}
+                                        className={cn(
+                                            'whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition',
+                                            active
+                                                ? 'bg-foreground text-background'
+                                                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                        )}
+                                    >
+                                        {c}
+                                        <span className={cn('ml-1 text-[10px]', active ? 'opacity-70' : 'opacity-60')}>
+                                            {count}
+                                        </span>
+                                    </button>
+                                )
+                            })}
                         </div>
 
-                        {/* grid */}
-                        <div className="flex-1 overflow-auto p-4">
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="flex-1 overflow-auto bg-surface-lowest/40 px-5 py-5">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                                 {TEMPLATES.filter((t) => t.category === cat).map((t) => {
                                     const adapter = ENGINE_REGISTRY[t.engine]
                                     const Icon = adapter?.icon
@@ -84,23 +113,40 @@ export function DiagramLibrary({ currentEngine, onInsert }: Props) {
                                     return (
                                         <button
                                             key={t.id}
+                                            type="button"
                                             onClick={() => pick(t)}
-                                            className="group flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-left transition-all hover:border-primary/50 hover:shadow-sm"
+                                            className="group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background text-left transition-all hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-soft"
                                         >
-                                            <div className="flex items-center gap-2">
-                                                {Icon && <Icon className="h-4 w-4 text-muted-foreground" />}
-                                                <span className="text-sm font-medium">{t.name}</span>
-                                                {wouldSwitch && (
-                                                    <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                                                        切到 {adapter?.name}
+                                            <div
+                                                className={cn(
+                                                    'flex h-20 items-center justify-center bg-gradient-to-br',
+                                                    ENGINE_TINT[t.engine],
+                                                )}
+                                            >
+                                                {Icon ? (
+                                                    <Icon className="h-7 w-7 text-foreground/70" />
+                                                ) : (
+                                                    <span className="text-xs font-medium uppercase tracking-wide text-foreground/60">
+                                                        {t.engine}
                                                     </span>
                                                 )}
                                             </div>
-                                            <p className="text-xs text-muted-foreground">{t.description}</p>
-                                            <pre className="mt-1 max-h-24 overflow-hidden rounded bg-muted/50 p-2 text-[10px] leading-tight text-muted-foreground">
-                                                {t.code.split('\n').slice(0, 6).join('\n')}
-                                                {t.code.split('\n').length > 6 && '\n  ...'}
-                                            </pre>
+                                            <div className="flex flex-1 flex-col gap-1 px-3 py-2.5">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="truncate text-sm font-medium">{t.name}</span>
+                                                    <span className="flex-shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                                        {t.engine}
+                                                    </span>
+                                                </div>
+                                                <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                                                    {t.description}
+                                                </p>
+                                                {wouldSwitch ? (
+                                                    <span className="mt-1 inline-flex w-fit items-center rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">
+                                                        将切换到 {adapter?.name}
+                                                    </span>
+                                                ) : null}
+                                            </div>
                                         </button>
                                     )
                                 })}
