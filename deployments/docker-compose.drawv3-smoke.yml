@@ -92,7 +92,13 @@ services:
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
       - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-}
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
-      - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1536}
+      # 默认 1024：当前数据库 diagram_embeddings.vector 是 1024 维（SiliconFlow
+      # bge-m3 写入的，见 N5 任务 docs/change/2026...-...siliconflow.../05-delivery.md）。
+      # server 启动时 dim 不匹配会 refuse to ALTER（怕丢已写入的 12 行 embedding）
+      # → 容器直接 Exit(1)。如果以后切回 OpenAI text-embedding-3-small 或别的
+      # 1536 维 provider，必须先 `TRUNCATE diagram_embeddings` 再启动，或显式
+      # 覆盖 `EMBEDDING_DIMENSIONS=1536` 并接受会重算 embedding。
+      - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1024}
     # 不挂 ../.api_key（仓库根没这个文件；带凭证跑全集 smoke 时再补）
     # memories 卷给 server 写内存目录用，但 smoke 不依赖；本次也跳过避免新增卷路径
     depends_on:
