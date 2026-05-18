@@ -86,18 +86,70 @@ export function ExcalidrawCanvas({ initialData, onChange, apiRef }: CanvasCompon
     // flex 链路里若任一层只有 h-full 没有 explicit / min-h-0，Excalidraw 会拿到 0 高度
     // → 只显示「To move canvas, hold mouse wheel...」hint 而看不到画布。
     // 用 absolute fill 把它从父 flex 高度计算里拽出来，强制贴满包裹容器。
+    // 用 ResizeObserver 等容器拿到非零 size 才 mount Excalidraw —— Excalidraw 内部
+    // Stack/ToolIcon 在初始 mount 时 query 父尺寸，如果还是 0，会 cache 爆炸值
+    // （Stack height = 7647，SVG icon 按比例 588×588）。等 size 稳定再挂载。
+    return <DelayedExcalidraw Comp={Comp} initial={initial} onChange={handleChange} apiInstanceRef={apiInstanceRef} />
+}
+
+function DelayedExcalidraw({
+    Comp,
+    initial,
+    onChange,
+    apiInstanceRef,
+}: {
+    Comp: React.ComponentType<Record<string, unknown>>
+    initial: { elements?: unknown[]; appState?: Record<string, unknown> } | undefined
+    onChange: (elements: readonly unknown[], appState: Record<string, unknown>) => void
+    apiInstanceRef: React.MutableRefObject<ExcalidrawApi | null>
+}) {
+    // 单一 ResizeObserver：拿到 px 尺寸后给 Excalidraw 父一个 explicit px
+    // width/height（而不是 100% / flex）。Excalidraw 内部 JS 测父尺寸算
+    // Stack/ToolIcon layout，父是 flex item 时会拿到 NaN 或抖动值，cache
+    // 出 588px 巨型工具图标。给 px 它就稳定。
+    const containerRef = useRef<HTMLDivElement | null>(null)
+    const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
+
+    useEffect(() => {
+        const el = containerRef.current
+        if (!el) return
+        const update = () => {
+            const r = el.getBoundingClientRect()
+            setSize({ w: Math.round(r.width), h: Math.round(r.height) })
+        }
+        update()
+        const ro = new ResizeObserver(update)
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [])
+
+    const ready = size.w > 50 && size.h > 50
+
+    // key 锁定到具体 px 尺寸：当父容器 size 变化（最常见：用户拖动分割线 / 关闭 Source 浮窗）
+    // 时强制 Excalidraw 卸载重挂，让它用最新尺寸初始化 layout —— 避免它 cache 出 588px
+    // 巨型工具图标。debounce-key 用 100px 粒度，避免每像素都 remount 闪烁。
+    const keyW = Math.round(size.w / 100) * 100
+    const keyH = Math.round(size.h / 100) * 100
+
     return (
-        <div className="relative h-full w-full">
-            <div className="absolute inset-0">
-                <Comp
-                    initialData={initial ? { elements: initial.elements ?? [], appState: initial.appState ?? {} } : undefined}
-                    excalidrawAPI={(api: ExcalidrawApi) => {
-                        apiInstanceRef.current = api
-                    }}
-                    onChange={handleChange}
-                    theme="light"
-                />
-            </div>
+        <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-background">
+            {ready ? (
+                <div style={{ width: size.w, height: size.h, position: 'relative' }}>
+                    <Comp
+                        key={`exc-${keyW}-${keyH}`}
+                        initialData={initial ? { elements: initial.elements ?? [], appState: initial.appState ?? {} } : undefined}
+                        excalidrawAPI={(api: ExcalidrawApi) => {
+                            apiInstanceRef.current = api
+                        }}
+                        onChange={onChange}
+                        theme="light"
+                    />
+                </div>
+            ) : (
+                <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                    Preparing canvas...
+                </div>
+            )}
         </div>
     )
 }
