@@ -53,8 +53,9 @@ export function useMentionCandidates(query: string, activeProjectId: string | nu
 
 async function fetchDiagrams(q: string): Promise<MentionCandidate[]> {
     try {
+        const token = typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
         const res = await fetch(`${resolveApiBase()}/diagrams?q=${encodeURIComponent(q)}&page_size=8`, {
-            credentials: 'include',
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
         if (!res.ok) return []
         const data = await res.json()
@@ -72,8 +73,9 @@ async function fetchDiagrams(q: string): Promise<MentionCandidate[]> {
 
 async function fetchProjects(q: string): Promise<MentionCandidate[]> {
     try {
+        const token = typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
         const res = await fetch(`${resolveApiBase()}/projects?q=${encodeURIComponent(q)}&page_size=8`, {
-            credentials: 'include',
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
         if (!res.ok) return []
         const data = await res.json()

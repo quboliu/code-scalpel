@@ -3,6 +3,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { resolveApiBase } from '@/lib/api'
 
+/** 项目通用约定：JWT 存在 localStorage 'token'，按 Bearer 注入 Authorization header。
+ *  与 lib/api.ts::fetchRaw 一致。SSR 没有 localStorage，返回空对象。 */
+function authHeaders(): Record<string, string> {
+    if (typeof window === 'undefined') return {}
+    const token = window.localStorage.getItem('token')
+    return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 /** Response shape mirrors pkg/api/diagramset/dto.go::DiagramSetResponse. */
 export type DiagramSetRow = {
     id: string
@@ -55,8 +63,11 @@ export function useDiagramSets(filter: DiagramListFilter) {
                 if (filter.tags && filter.tags.length) params.set('tags', filter.tags.join(','))
                 if (filter.page) params.set('page', String(filter.page))
                 if (filter.pageSize) params.set('page_size', String(filter.pageSize))
+                // 与 lib/api.ts::fetchRaw 一致：仅用 Bearer token，不使用 cookie credentials。
+                // 之前 `credentials: 'include'` + server CORS 默认 AllowCredentials=false →
+                // 浏览器丢弃响应抛 "Failed to fetch"（CORS spec 强制要求）。
                 const res = await fetch(`${resolveApiBase()}/diagrams?${params.toString()}`, {
-                    credentials: 'include',
+                    headers: { ...authHeaders() },
                 })
                 if (!res.ok) {
                     throw new Error(`HTTP ${res.status}`)
@@ -93,7 +104,7 @@ export function useDiagramSets(filter: DiagramListFilter) {
 export async function deleteDiagramSet(id: string): Promise<void> {
     const res = await fetch(`${resolveApiBase()}/diagrams/${id}`, {
         method: 'DELETE',
-        credentials: 'include',
+        headers: { ...authHeaders() },
     })
     if (!res.ok && res.status !== 204) {
         throw new Error(`delete failed: HTTP ${res.status}`)
@@ -103,7 +114,7 @@ export async function deleteDiagramSet(id: string): Promise<void> {
 export async function reindexDiagramSet(id: string): Promise<{ job_id: string; status: string }> {
     const res = await fetch(`${resolveApiBase()}/diagrams/${id}/reindex`, {
         method: 'POST',
-        credentials: 'include',
+        headers: { ...authHeaders() },
     })
     if (!res.ok && res.status !== 202) {
         throw new Error(`reindex failed: HTTP ${res.status}`)
@@ -122,8 +133,7 @@ export type UpdateDiagramPayload = {
 export async function updateDiagramSet(id: string, payload: UpdateDiagramPayload): Promise<DiagramSetRow> {
     const res = await fetch(`${resolveApiBase()}/diagrams/${id}`, {
         method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(payload),
     })
     if (!res.ok) {
