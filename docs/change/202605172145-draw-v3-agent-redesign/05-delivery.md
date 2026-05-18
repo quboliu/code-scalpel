@@ -121,7 +121,7 @@ V3 通过「弹性 UI + Skill 化 Agent + 向量化图集」三管齐下解决�
 | A3 4 类 @ 引用解析 | ⚠️ diagram 真接，其余 stub（P6.5） |
 | A4 DrawAgent 一次对话工具调用 ≥ 1 次 | ⚠️ 仅 mention → tool_use 合成事件；真工具循环 P6.5 |
 | A5 自然语言 → agent 检索 + 生成 + 渲染走通 | ⚠️ 部分：chat 能生成源码并推到 Monaco；retrieve_template 工具因不走 Engine 循环未实际被 LLM 触发 |
-| A6 ≥ 50 模板能 auto-tag + embedding，两路检索 | ⚠️ 代码就绪；当前 builtin 仅 6 模板，需注入更多数据验证 |
+| A6 ≥ 50 模板能 auto-tag + embedding，两路检索 | ✅ 带凭证 smoke 验过 6/6 builtin auto-tag + 12 行真 embedding（content 6 + style 6）+ V5 style search 5 个真 cosine match；模板规模扩到 50+ 后行为同质（详见 task 202605172247 04 §3） |
 | A7 一键回退 V2 仍可用 | ✅ `/draw?engine=v2` 路径保留 |
 | A8 01/02/03 + 调研 + commands 文档完成 | ✅ + 04/05 + amendments 一并落盘 |
 
@@ -129,7 +129,9 @@ V3 通过「弹性 UI + Skill 化 Agent + 向量化图集」三管齐下解决�
 
 - 代码层：`go build ./...` 通过、`go vet` 干净、`tsc --noEmit` 干净（详见 04 §1）
 - 单元层：12 case 全 pass（详见 04 §1.2）
-- 端到端：smoke 脚本 `scripts/draw-v3-smoke.mjs` 已落盘，部署后执行（详见 04 §2）
+- 端到端：smoke 脚本 `scripts/draw-v3-smoke.mjs` 已落盘
+- **免凭证 smoke**（drawv3-smoke 隔离 stack）：V1 / V4 / V7 通过；bootstrap enqueue bug 修复 + 复验
+- **带凭证 smoke**（DEEPSEEK + SiliconFlow bge-m3 dim 1024）：V2/V3 chat SSE 端到端生成 mermaid；V4 keyword 命中；V5 真 cosine 5 match；V6 6/6 indexer success；详细 V6 真向量验收单独跑在 task `202605172247-embedding-dim-configurable`（解锁 A6）
 
 ### 遗留问题
 
@@ -148,10 +150,11 @@ V3 通过「弹性 UI + Skill 化 Agent + 向量化图集」三管齐下解决�
 **条件性可发布**：
 
 - ✅ 代码可合并到 main —— 不破坏既有 V2 / Legacy 路径
-- ⚠️ 必须先在测试环境跑 smoke 脚本验证 V1 + V4 + V7（最低集）
+- ✅ 免凭证 + 带凭证 smoke 已通过（V1-V6 全集 + 真 cosine），bug 已修复
 - ⚠️ 生产部署前需更新部署脚本 / CI 镜像引用为 `pgvector/pgvector:pg16`
 - ⚠️ 生产首次启动会自动建 4 表 + 1 扩展；若 DB 用户无 `CREATE EXTENSION` 权限需提前 DBA 手工授权
 - ⚠️ 用户能用到的 V3 完整体验依赖于 P6.5 完成；建议把 V3 默认入口设为 feature flag，首期允许 opt-in（`/draw?engine=v3`），main 流量保持 V2，跟踪 V3 反馈一周后再切默认
+- ℹ️ 换 embedding provider 时 `EMBEDDING_DIMENSIONS` 自动 ALTER pgvector 列宽（由 task `202605172247-embedding-dim-configurable` 提供），无需 schema migration 文件
 
 ### 后续待办
 

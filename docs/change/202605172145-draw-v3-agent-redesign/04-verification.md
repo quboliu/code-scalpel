@@ -86,8 +86,8 @@ node scripts/draw-v3-smoke.mjs
 ## 4. 验证结论
 
 - **代码层 / 单元层**：✅ 通过（编译 / vet / tsc / 12 unit case 全 pass）
-- **接入层 / 端到端**：⏸ 待部署后执行 `scripts/draw-v3-smoke.mjs`
-- **建议**：合并 PR 前在测试环境跑 smoke 至少覆盖 V1 / V4 / V7；V2–V6 可作为 PR 合入后第一次 staging 部署的回归项
+- **接入层 / 端到端（免凭证子集）**：✅ V1 / V4 / V7 通过；bootstrap auto-enqueue bug 已修复并复验
+- **接入层 / 端到端（带凭证全集）**：✅ V2/V3 chat SSE 真生成 mermaid（DEEPSEEK）；V4 keyword 命中；V6 6/6 indexer success + 12 行真 embedding；V5 真 cosine 5 个 match。**V5/V6 真向量验收需 embedding dim 可配置**（pgvector 列宽硬编码 1536 不允许 SiliconFlow 1024 维数据写入）；该问题作为单独 P 级任务 `202605172247-embedding-dim-configurable` 解决（feat(embedding) commit `af23557`），解锁 A6。
 - 本任务范围内，无证据表明任何已实现路径有 bug；所有静态可验证项均通过
 
 ## 5. 失败模式回顾

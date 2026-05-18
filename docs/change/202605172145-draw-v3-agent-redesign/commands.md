@@ -196,6 +196,21 @@
 - **验证**：wipe → 重 up → 等 12s → 6/6 builtin 全部 `[engine, chart_type]` auto tag 写入，diagram_index_jobs 6 行 success。
 - **副产物**：`.dockerignore` 加 `deployments/.data-drawv3` 避免 build context 把 root-owned 数据夹塞进去。
 
-## 部署 smoke 未验项
+## 部署 smoke 未验项（已被后续带凭证 smoke 补齐）
 
 需要 LLM / Embedding 凭证：V2（chat 真触发）/ V3（@diagram 解析结果在 chat 中可见）/ V5（pgvector cosine style 检索）/ V6（auto tag 加 content/style embedding 双路）。在 shell 注入 `DEEPSEEK_API_KEY` + `EMBEDDING_API_KEY` 后 restart server 即可补全。
+
+## 带凭证 smoke 补测（2026-05-17 后续）
+
+| # | 命令/操作 | 用途 | 结果 |
+|---|---|---|---|
+| 59 | `awk -F= '{print $1}' code-scalpel/.api_key \| sort -u` | check 4 providers 在 | DEEPSEEK / EMBEDDING / EMBEDDING_BASE / MINIMAX |
+| 60 | `set -a; DEEPSEEK_API_KEY=$(awk ...); EMBEDDING_API_KEY=...; ...; set +a` + `docker compose up -d server --force-recreate` | 注入凭证起 server（不 echo 值） | env len 35/35/27 |
+| 61 | POST /api/v1/auth/login (admin@codescalpel.local) | 拿 JWT | token len 327 |
+| 62 | POST /api/v1/draw-agent/chat with Bearer | V2/V3 SSE 端到端 | ✅ DEEPSEEK 真生成 mermaid 流程图 6 节点 + 4 类 SSE 事件（agent.thought / source.delta / source.final / done） |
+| 63 | GET /api/v1/diagrams?q=流程 | V4 keyword 搜索 | ✅ 命中 2 条（基础流程图 / 基础流程 D2） |
+| 64 | GET /api/v1/diagrams?source_kind=builtin&page_size=20 | 验 auto tag | ✅ 6/6 全有 auto namespace tag（mermaid/flowchart、d2/flow 等） |
+| 65 | POST /api/v1/diagrams/search { style_ref_id } | V5 style search | ⚠️ 首次 matches=[]（无 embedding 数据；解锁见 task 202605172247） |
+| 66 | 改 .api_key BASE_URL→SiliconFlow + dim=1024 + 跑 task 202605172247 全流程 | embedding dim 可配置 | ✅ 6/6 indexer success + 12 行 embedding（content + style 各 6）+ V5 5 个真 cosine match |
+
+详细凭证抽取 + ALTER + V5 端到端流程见 `docs/change/202605172247-embedding-dim-configurable/commands.md`。本任务现场触发的「embedding dim 写死 1536 阻塞带凭证 smoke」问题已通过新 P 级 task 解决并解锁 A6 验收。
