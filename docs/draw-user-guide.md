@@ -1,28 +1,24 @@
-# Draw V2 用户文档
+# Draw 用户文档
 
-> **新加坡中文** · Code Scalpel 内的 6 引擎统一绘图模块。
-> 入口：`/draw`（自动用 V2）；旧版回退：`/draw?engine=legacy`
+> **新加坡中文** · Code Scalpel 单引擎绘图模块（DrawAgent + 弹性三栏 + Diagram Sets 向量化）。
+> 入口：`/draw`。旧的 `?engine=v2 / v3 / legacy` 已停用，命中即 404。
 
-## 1. 一图速览
+## 1. 界面速览
 
 ```
-┌────────────┬──────────────────────────────────────────────────────────────┐
-│ 项目侧栏    │ EngineSelector │ 模板库 │            导出 │ /draw V2 · ENG  │
-│ (220px)    ├──────────────────────────────────────────────────────────────┤
-│            │                │                  │                          │
-│ 项目 (N)   │   源码          │   预览 / 画布     │      AI Chat            │
-│ + 新建按钮  │   (Monaco)     │                  │                          │
-│            │   30%          │   ~42%           │      28%                 │
-│ 项目卡片    │                │                  │                          │
-│ ... 双击改名│                │                  │                          │
-└────────────┴────────────────┴──────────────────┴──────────────────────────┘
+┌─ TopToolbar ──────────────────────────────────────────────────────────────┐
+│ [折叠左] [折叠右] [全屏]  · 引擎: Mermaid · 流程   · 主题: light/dark/system │
+├──────────────┬─────────────────────────────────────┬──────────────────────┤
+│ 左栏 3 Tab    │ 中间：Monaco 源码 + Canvas 预览     │ 右栏：AIChat         │
+│ • 模板库      │  ┌─────────────┬─────────────────┐  │  ┌────────────────┐  │
+│ • 我的图集    │  │  Monaco     │  Preview / 画布 │  │  │ 时间线 / 消息   │  │
+│ • 项目        │  │  ~30% 宽    │  ~70% 宽        │  │  │                │  │
+│              │  └─────────────┴─────────────────┘  │  │ MentionInput   │  │
+│ 可折叠 + 持久 │  EngineSelector 在 Canvas 上方       │  │ @ 候选 popover  │  │
+└──────────────┴─────────────────────────────────────┴──────────────────────┘
 ```
 
-四栏布局：
-- **项目侧栏**：所有项目列表（IndexedDB 持久化），点切换、+ 新建、双击改名、hover 出现 🗑 删除
-- **源码栏 (Monaco)**：所有数据的"真相"。你写的、画布拖的、AI 改的，最终都汇聚到这里
-- **主视图**：代码型引擎显示 SVG 预览；画布型引擎显示交互画布（Excalidraw / Draw.io）
-- **AI Chat**：用自然语言增量改源码
+三栏可拖拽 / 折叠 / 全屏；layout 状态 + 主题持久化到 localStorage `drawV3LayoutV1`。
 
 ---
 
@@ -30,207 +26,118 @@
 
 | 引擎 | 类型 | 适合场景 | 渲染方式 |
 | --- | --- | --- | --- |
-| **Mermaid** | 代码型 | 流程/时序/类/ER/甘特/思维导图（GitHub README 标配） | 客户端 `mermaid` npm |
-| **PlantUML** | 代码型 | UML 全家桶（序列/类/用例/活动/组件） | 服务端 `plantuml-server` :8180 |
-| **Graphviz** | 代码型 | 任意有向图/网络拓扑/SWOT 矩阵 | 客户端 `@hpcc-js/wasm-graphviz` (WASM) |
-| **D2** | 代码型 | 现代风简洁图，shape 丰富 | 客户端 `@terrastruct/d2` (WASM + Worker) |
-| **Excalidraw** | 画布型 | 手绘风白板，自由布局 | 客户端 + JSON 双向绑定 |
-| **Draw.io** | 画布型 | 专业流程图/网络图，资产丰富 | iframe + `embed.diagrams.net` + PostMessage 双向绑定 |
+| **Mermaid** | 代码型 | 流程/时序/类/ER/甘特/思维导图 | 客户端 `mermaid` npm |
+| **PlantUML** | 代码型 | UML 全家桶 | 服务端 `plantuml-server` :8180 |
+| **Graphviz** | 代码型 | 任意有向图 / 网络拓扑 | 客户端 `@hpcc-js/wasm-graphviz` |
+| **D2** | 代码型 | 现代风简洁图 | 客户端 `@terrastruct/d2` WASM |
+| **Excalidraw** | 画布型 | 手绘风白板 | 客户端 + JSON 双向绑定 |
+| **Draw.io** | 画布型 | 专业流程图 / 网络图 | iframe + `embed.diagrams.net` + PostMessage |
 
-切引擎：顶栏 EngineSelector tab 直接点。**切引擎会重置源码为该引擎的 defaultSource**（除非通过模板库带模板切）。
+切引擎：Canvas 上方 EngineSelector 直接点。**切引擎会重置源码为该引擎的 defaultSource**（除非从模板库点了模板切）。
 
 ---
 
-## 3. 核心范式：源码是 Single Source of Truth
+## 3. 源码是 Single Source of Truth
 
-整个 V2 围绕一句话设计：**每个图都有一份机器/人都能读写的源码；AI 和人在源码上协作迭代**。
+整个模块围绕一句话：**每个图都有一份机器/人都能读写的源码；AI 和人在源码上协作迭代**。
 
 - 代码型（Mermaid/PlantUML/Graphviz/D2）：原生就是文本 DSL
 - Excalidraw：JSON（`{ elements, appState }`）
 - Draw.io：XML（`<mxGraphModel>...`）
 
-**任何修改都写 source**，画布和预览都被动响应：
+Monaco 是唯一可信副本；Canvas 改动通过 `onCanvasChange` 序列化回 Monaco。
 
-| 改动来源 | 数据流 |
+---
+
+## 4. DrawAgent + 流式 SSE
+
+右栏 AIChat 走 `POST /api/v1/draw-agent/chat`，单 POST + SSE 7 类事件：
+
+| event | 用途 |
 | --- | --- |
-| Monaco 里编辑 | `setSource(text)` 直接更新 |
-| 画布里拖动/改属性 | `canvas.onChange(data) → adapter.serialize(data) → setSource(...)` |
-| AI Chat 增量生成 | `LLM 输出 → postprocess → setSource(...)` |
-| 加载历史项目 | `loadProject(engine, source)` 原子设置 |
+| `agent.thought` | 步骤说明文本（如「正在以 mermaid 引擎生成…」） |
+| `agent.tool_use` | 工具被调用（id / name / args） |
+| `agent.tool_result` | 工具返回（summary） |
+| `source.delta` | 增量源码写入 Monaco |
+| `source.final` | 最终完整源码（兜底覆盖） |
+| `chat.delta` | LLM 增量自然语言（流式） |
+| `done` | server 端流终结 |
 
-**双向绑定**（仅画布型）：
-- source 变 → 画布通过 `apiRef.updateFromSource(source)` 自动同步
-- 防环路：`lastSourceFromCanvasRef` 记录"画布刚序列化产生的 source"，避免回灌
+请求 body：`{ engine, message, source, chart_type?, project_id?, history? }`。
 
----
+### @ 引用
 
-## 4. AI Chat 增量改源码
-
-右侧 AIChat 面板：
-
-- **空 source + 描述** → AI generate 模式（从零生成）
-- **有 source + 描述** → AI modify 模式（基于当前 source 增量改）
-
-请求体：
-```json
-{
-    "engine": "mermaid",
-    "currentSource": "<当前完整源码或空>",
-    "userMessage": "再加一个圆形节点"
-}
-```
-
-服务端按 engine 选 prompt pack（systemPrompt + modifyPromptTemplate），通过 SSE 流式返回，前端边收边显示。完整接收后：
-1. `postprocess`：去 markdown 围栏（```mermaid 等）
-2. JSON/XML 结构修复：`fixUnclosedJSON / fixUnclosedXML` 处理 LLM 截断
-3. `setSource(clean)` 写回源码 → 画布 / 预览自动重渲染
-
-**关键纪律**：LLM 永远输出完整 source（不是 diff）；客户端整体替换。
-- 优点：实现简单，长 source 用 prompt caching 抵消 token
-- 系统 prompt 明确："Modify ONLY what user asked; preserve everything else, especially user's manual edits like positions"
-
-**消息操作**：
-- 用户消息 hover → ✏️ 编辑重发
-- AI 消息（最后一条）→ 🔄 regenerate（按上一条 user 重发）
-- Cmd/Ctrl + Enter 发送
-
-**AI 模型**：当前接 DeepSeek (`deepseek-chat`)，通过 `DRAW_AI_*` env 配置。要切到其他 OpenAI-compatible endpoint（如 packycode/Claude）改 env 即可。
-
----
-
-## 5. 模板库（23 个起始模板）
-
-顶栏「模板库 (23)」按钮 → dialog 显示 7 大分类：
-
-| 分类 | 数量 | 包含 |
-| --- | --- | --- |
-| 流程类 | 4 | 流程图 / 泳道图 / 活动图 / 数据流图 |
-| UML | 5 | 类图 / 时序 / 状态机 / 用例 / 组件 |
-| 数据建模 | 1 | ER 图 |
-| 项目管理 | 3 | 甘特 / 思维导图 / 时间线 |
-| 业务分析 | 3 | SWOT / 鱼骨 / 决策矩阵 |
-| 架构 | 3 | C4 / 微服务 / 网络拓扑 |
-| 其他 | 4 | 饼图 / 用户旅程 / Git 流程 / 自由白板 |
-
-点击卡片：
-1. （如必要）切到模板指定的引擎
-2. 注入起始代码到当前项目
-3. 关闭 dialog；预览自动渲染
-
----
-
-## 6. 项目持久化（IndexedDB）
-
-**自动保存**：source 或 engine 变化 → 1s debounce → 写入 IndexedDB `projects` store + `history` 一条记录。无需点保存。
-
-**项目操作**（左侧 ProjectSidebar）：
-- `+` 新建：用当前 engine + source 创建项目
-- 单击：切到该项目（同时切 engine + source，原子操作不竞态）
-- 双击名字：行内重命名
-- hover → 🗑：删除（带确认）
-
-**IndexedDB schema**：
-```
-db: 'draw-v2'
-├─ projects (keyPath 'id'): { id, name, engine, source, createdAt, updatedAt }
-└─ history  (keyPath 'id', index 'byProject'):
-            { id, projectId, at, source, author }
-```
-
-数据完全在浏览器本地，不上传后端。
-
----
-
-## 7. 导出 SVG / PNG / PDF
-
-顶栏「导出」按钮 → 选格式：
-
-| 格式 | 实现 |
+| 语法 | 行为 |
 | --- | --- |
-| SVG | `adapter.export(source, 'svg')` 直接产出 |
-| PNG | SVG → `<canvas>` (`Image.onload` + `ctx.drawImage`) → `toBlob('image/png')`，2x DPR |
-| PDF | PNG → `jsPDF.addImage`（A4 居中适配，等比缩放） |
+| `@diagram:<id>` | 直接拼接模板源码（已实装） |
+| `@symbol:<name>` | neo4j SearchEntities（stub） |
+| `@file:<path>` | filesService（stub） |
+| `@project:<name>` | 项目元信息（stub） |
 
-**例外**：
-- **Draw.io** 暂不接入统一导出 —— 用画布内置 File → Export 菜单（drawio 原生支持 SVG/PNG/PDF/HTML/XML 全格式）
-
----
-
-## 8. Monaco 语法高亮
-
-Monaco 默认没有 mermaid/dot/d2/plantuml 的语法。V2 在 `beforeMount` 注入 4 个 Monarch tokenizer（极简：keyword / comment / string / operator），让源码不再全黑。
-
-不追求完整 LSP（光标处补全 / 错误诊断）；要做需引入 Monarch 之上的 LSP server（Phase 6+ 规划）。
+popover 候选实时拉 `/api/v1/diagrams` + 项目列表。
 
 ---
 
-## 9. MCP 集成（外部 agent 调用）
+## 5. 左栏 3 Tab
 
-`/api/draw/mcp` 端点供其他 MCP-aware agent（如 Claude Desktop / 自建工具链）调用。
+### Tab 1：模板库
 
-**GET /api/draw/mcp** —— 列出 23 个 tool schema（18 V2 + 5 legacy）。
+- 拉 `/api/v1/diagrams?q=<keyword>&engine=<engineId>`，按 cosine + heuristic 排序
+- 点卡片 → 把源码灌入 Monaco（同步切引擎）
+- 双路检索：内容 + 风格（pgvector cosine）；keyword 仅做 fallback
 
-V2 tools 按 6 engine × 3 verb 组织：
-- `draw_v2_generate_<engine>(intent)` —— 从描述生成完整 source
-- `draw_v2_modify_<engine>(current_source, intent)` —— 增量改
-- `draw_v2_explain_<engine>(source)` —— 自然语言解释
+### Tab 2：我的图集
 
-引擎 ∈ { `mermaid`, `plantuml`, `graphviz`, `d2`, `excalidraw`, `drawio` }
+- 用户保存的图（暂留 placeholder；写入流程跟随 `/api/v1/diagrams` POST）
 
-**POST /api/draw/mcp** —— 执行：
-```json
-{
-  "tool_name": "draw_v2_generate_mermaid",
-  "arguments": { "intent": "登录→验证→主页流程" }
-}
-```
+### Tab 3：项目
 
-返回：
-```json
-{
-  "content": [{
-    "type": "text",
-    "text": "{\"engine\":\"mermaid\",\"verb\":\"generate\",\"source\":\"flowchart LR\\nA[登录] --> B[验证] --> C[主页]\",\"length\":50}"
-  }]
-}
-```
-
-外部 agent 拿到 `source` 后可：
-- 自己调 `/api/draw/render` 拿 SVG
-- 或扔回 `/api/draw/mcp draw_v2_explain_*` 让 LLM 解释
-- 或塞进 `/draw` UI 让用户继续编辑
+- IndexedDB 持久化的项目列表（来自 hooks/useDrawProject）；切项目 = 切 source + engine
 
 ---
 
-## 10. 服务端渲染代理 `/api/draw/render`
+## 6. Diagram Sets 向量化
 
-PlantUML 是 6 引擎里唯一无法纯浏览器跑的（Java 实现 + 体积大）。`/api/draw/render` 是其代理：
+入库每条 diagram 自动跑：
 
-```bash
-POST /api/draw/render
-{ "engine": "plantuml", "source": "@startuml\nA->B: hi\n@enduml", "format": "svg" }
-↓
-fetch ${PLANTUML_BASE_URL}/svg with Content-Type: text/plain; charset=UTF-8
-↓
-返回 image/svg+xml 二进制 + X-Render-Cache: hit/miss
-```
+| 步骤 | 产出 |
+| --- | --- |
+| **风格特征提取** | engine + chart type + 节点 / 边数等 → 启发式标签 |
+| **content embedding** | description + source 摘要 → pgvector(N) |
+| **style embedding** | 风格特征序列化 → pgvector(N) |
+| **auto tags** | tagger 规则匹配引擎 + 图类型 → namespace=`auto` |
 
-**进程内 LRU 缓存**：50 条 / 5 分钟 TTL；同 `(engine, source)` SHA-256 hash 共享。
+后台 goroutine（`pkg/diagramsets/runner.go`）每 5s 取 pending job；失败 retry 由 reset SQL 触发。
 
-**配置**：
-- `PLANTUML_BASE_URL`（默认 `http://localhost:8180`）
+### 双路检索
+
+`POST /api/v1/diagrams/search { intent: 'similar'|'topic', style_ref_id?, q?, top_k }`：
+
+- intent=`similar`：用 style_ref_id 取该图的 style embedding 做 cosine
+- intent=`topic`：用 q embedding 走 content cosine
+- 返回前 K 条 + content / style 双路 score + final 融合
 
 ---
 
-## 11. 环境变量速查
+## 7. 导出
+
+EngineSelector 旁有 ExportMenu，按引擎能力暴露 SVG / PNG / PDF；大图 PNG 可能 OOM（客户端 Canvas），未来改服务端 rasterize。
+
+---
+
+## 8. 服务端渲染代理 `/api/draw/render`
+
+仅 PlantUML 需要服务端（PlantUML 是 Java 进程）。Next.js route 转 GET 到 `${PLANTUML_BASE_URL}/svg/<encoded>`，返 SVG 流。
+
+---
+
+## 9. 环境变量速查
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `DRAW_AI_BASE_URL` | `https://api.openai.com` | LLM 端点（OpenAI-compatible） |
-| `DRAW_AI_API_KEY` | （空） | LLM API key |
-| `DRAW_AI_MODEL` | `gpt-4o-mini` | 模型名 |
+| `NEXT_PUBLIC_API_URL` | （build-time inline） | 前端 fetch 后端 API 的 base URL（Go server :8080） |
 | `PLANTUML_BASE_URL` | `http://localhost:8180` | PlantUML 服务端 |
-| `EMBEDDING_PROVIDER` | `openai` | Embedding provider 标识（语义保留） |
+| `EMBEDDING_PROVIDER` | `openai` | Embedding provider 标识 |
 | `EMBEDDING_BASE_URL` | `https://api.openai.com/v1` | Embedding 端点，须含 `/v1`，embedder 内部拼 `/embeddings` |
 | `EMBEDDING_API_KEY` | （空） | Embedding key |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | Embedding 模型名 |
@@ -263,23 +170,24 @@ DRAW_AI_API_KEY="$(awk -F= '$1==\"DEEPSEEK\" {print $2}' .api_key | tr -d '\r\n 
 
 ---
 
-## 12. 已知限制 / 路线图
+## 10. 已知限制 / 路线图
 
 | 限制 | 当前 | 计划 |
 | --- | --- | --- |
-| Draw.io 必须外网 | 加载 embed.diagrams.net | Phase 6 self-host drawio |
-| Monaco 语法高亮极简 | 4 token 大类 | 接入 LSP（mermaid / d2 已有官方 LSP） |
-| AI 消息历史不持久化 | React state，刷新丢 | 写入 IndexedDB history store 按 project |
-| Excalidraw AI 输出弱（DeepSeek） | 偶尔生成空 elements | 换更强模型 / 切换 packycode/Claude / 优化 Excalidraw few-shot |
-| PNG/PDF 导出依赖客户端 Canvas | 大图可能 OOM | 服务端 rasterize 备份方案 |
-| 没接 Kroki | 用现有 plantuml-server 替代 | 需要 BPMN/WaveDrom 等再加 |
+| chat 不走 ReAct 工具循环 | 单次 LLM + mention 注入 | P6.5：pkg/agent.Engine 加公开 RunSkill |
+| `@symbol` / `@file` 真接 | popover 出现但不解析 | P6.5：接 neo4j + filesService |
+| streaming provider | `chunkText` 合成式分片 | 接真 StreamingProvider |
+| 23 模板完整 seed | 6 builtin | bootstrap 扩 |
+| 模板缩略图 | 无 | indexer 加 PNG / SVG + S3 |
+| AttachmentTabs file / image | 仅文本 | base64 + 多模态 prompt |
+| Excalidraw AI 输出弱（DeepSeek） | 偶尔生成空 elements | 换更强 model / 优化 few-shot |
+| PNG/PDF 大图 OOM | 客户端 Canvas | 服务端 rasterize 备份 |
 
 ---
 
-## 13. License
+## 11. License
 
-V2 复用了 [smart-draw](https://github.com/liujuntao123/smart-draw)（**PolyForm Noncommercial 1.0.0**）的：
-- `lib/postprocess/fixUnclosed.ts`（精简移植自 `lib/fixUnclosed.js`，370→100 行）
-- 23 个模板的设计灵感（smart-draw 的 22 个 CHART_TYPE_LABELS）
+复用了 [smart-draw](https://github.com/liujuntao123/smart-draw)（**PolyForm Noncommercial 1.0.0**）的：
+- 模板灵感（23 个 CHART_TYPE_LABELS）
 
-**当前项目仅限非商用**。商用化前必须法务复审 + 替换或重写复用的代码部分。
+详见 `THIRD_PARTY_NOTICES.md`。
