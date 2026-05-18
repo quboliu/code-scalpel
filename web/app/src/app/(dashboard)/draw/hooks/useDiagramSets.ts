@@ -130,6 +130,30 @@ export type UpdateDiagramPayload = {
     tags?: { tag: string; weight?: number }[]
 }
 
+/** Mirror of pkg/api/diagramset/dto.go::CreateDiagramSetRequest.
+ *  服务端会强制把 sourceKind 设为 user，前端无需传。
+ *  tags 字段对齐 DiagramTagInput{tag, weight}，仅 user-namespace 写入。 */
+export type CreateDiagramSetRequest = {
+    name: string
+    engine: string
+    source: string
+    description?: string
+    thumbnail?: string
+    tags?: { tag: string; weight?: number }[]
+}
+
+export async function createDiagramSet(payload: CreateDiagramSetRequest): Promise<DiagramSetRow> {
+    const res = await fetch(`${resolveApiBase()}/diagrams`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify(payload),
+    })
+    if (!res.ok) {
+        throw new Error(`create failed: HTTP ${res.status}`)
+    }
+    return res.json()
+}
+
 export async function updateDiagramSet(id: string, payload: UpdateDiagramPayload): Promise<DiagramSetRow> {
     const res = await fetch(`${resolveApiBase()}/diagrams/${id}`, {
         method: 'PATCH',

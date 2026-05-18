@@ -3,6 +3,7 @@
 import {
     Code2,
     Download,
+    FolderOpen,
     History,
     Menu,
     Moon,
@@ -10,6 +11,7 @@ import {
     Save,
     Sun,
 } from 'lucide-react'
+import Link from 'next/link'
 import type { LayoutState } from '../../hooks/useLayoutPersistence'
 import type { RegisteredEngineId } from '../../lib/engines/registry'
 
@@ -73,6 +75,17 @@ export function TopToolbar({
             >
                 <Menu size={18} />
             </button>
+
+            <Link
+                href="/diagram-sets"
+                aria-label="我的图集"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+                <FolderOpen size={15} />
+                <span>我的图集</span>
+            </Link>
+
+            <div className="mx-1 h-5 w-px bg-border/60" />
 
             <div className="flex flex-col gap-0.5 leading-none">
                 <button
