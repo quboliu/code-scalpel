@@ -83,8 +83,10 @@ func (s *Service) List(filter ListFilter) ([]models.DiagramSet, int64, error) {
 	if filter.PageSize < 1 {
 		filter.PageSize = 30
 	}
-	if filter.PageSize > 100 {
-		filter.PageSize = 100
+	// 上限 500：管理页 /diagram-sets 一次拉全 builtin 库（现 ~150 条），预留 3× 增长。
+	// 客户端正常分页（modal / 普通调用）继续传 60 / 30，不受影响。
+	if filter.PageSize > 500 {
+		filter.PageSize = 500
 	}
 
 	query := s.db.Model(&models.DiagramSet{}).Preload("Tags")

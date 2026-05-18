@@ -41,7 +41,9 @@ export default function DiagramSetsPage() {
         engine: engine || undefined,
         sourceKind: (sourceKind as 'builtin' | 'user' | 'ai_generated' | undefined) || undefined,
         tags: selectedTags.length ? selectedTags : undefined,
-        pageSize: 60,
+        // 管理页一次拉全：现 builtin 库 ~150 条，预留 3× 增长。
+        // 真正的分页 / 虚拟滚动列入 P5-γ 待办（见 03-design.md §9）。
+        pageSize: 200,
     })
 
     const availableTags = useMemo(() => {
