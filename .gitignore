@@ -27,4 +27,5 @@ web/app/tsconfig.tsbuildinfo
 
 # Local runtime data and backups
 deployments/.data/
+deployments/.data-drawv3/
 *.bak

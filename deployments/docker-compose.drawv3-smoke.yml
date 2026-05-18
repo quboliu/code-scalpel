@@ -8,8 +8,9 @@
 #   - 不同 docker network drawv3-smoke
 #   - restart: "no"（手动停止后不僵尸式拉起，避免长期占资源）
 #
-# 最小 3 服务（postgres + server + frontend）。Neo4j / MinIO / Workers /
-# Prometheus / Grafana / Plantuml / D2-renderer 全跳过 —— 当前 V3 chat 不依赖。
+# 5 服务（postgres + server + frontend + plantuml + minio）。Neo4j / Workers /
+# Prometheus / Grafana / D2-renderer 仍跳过。MinIO 自 task 202605181059 起加入，
+# 是 Codesets 上传走 presigned URL 的必备后端。
 #
 # 用法：
 #   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml build
@@ -25,6 +26,27 @@ services:
     image: plantuml/plantuml-server:tomcat
     container_name: drawv3-plantuml
     # 不暴露 host 端口 —— 仅 frontend 容器内部 fetch 走 docker network 名 plantuml:8080
+    restart: "no"
+    networks:
+      - drawv3-smoke
+
+  minio:
+    image: minio/minio:RELEASE.2024-11-07T00-52-20Z
+    container_name: drawv3-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: Admin123456!
+    ports:
+      - "9100:9000"   # S3 API（容器内 minio:9000；host 9100；presigned URL 给浏览器/外部 client 用 host）
+      - "9101:9001"   # web console
+    volumes:
+      - ./.data-drawv3/minio:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     restart: "no"
     networks:
       - drawv3-smoke
@@ -66,16 +88,19 @@ services:
       - DB_PASSWORD=postgres
       - DB_NAME=codescalpel
       - DB_SSLMODE=disable
-      # Neo4j / MinIO 配置留空 —— main.go 对这两个 client 失败容错（slog.Warn + 继续），
-      # @symbol/@file 引用与缩略图功能本来就还是 stub，本次 smoke 用不到。
+      # Neo4j 仍留空（@symbol/@file stub 不用，main.go 容错）
       - NEO4J_URI=
       - NEO4J_USERNAME=
       - NEO4J_PASSWORD=
       - NEO4J_DATABASE=
-      - MINIO_ENDPOINT=
-      - MINIO_ACCESS_KEY=
-      - MINIO_SECRET_KEY=
-      - MINIO_BUCKET=
+      # MinIO：task 202605181059 起在 compose 内起服务。
+      # MINIO_ENDPOINT 是 server 容器内部访问（docker network 名 minio:9000）。
+      # MINIO_PUBLIC_ENDPOINT 是 presigned URL 返给客户端用（浏览器 / curl 从 host 看到的 9100）。
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_PUBLIC_ENDPOINT=http://localhost:9100
+      - MINIO_ACCESS_KEY=admin
+      - MINIO_SECRET_KEY=Admin123456!
+      - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
       - JWT_SECRET=drawv3-smoke-jwt-not-for-prod
       - JWT_EXPIRATION=24h
@@ -103,6 +128,8 @@ services:
     # memories 卷给 server 写内存目录用，但 smoke 不依赖；本次也跳过避免新增卷路径
     depends_on:
       postgres:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     networks:
       - drawv3-smoke

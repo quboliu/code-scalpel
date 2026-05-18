@@ -140,6 +140,15 @@ func main() {
 			if err := bootstrap.MigrateDocTemplatesToCollections(db, demoUser.ID); err != nil {
 				slog.Warn("Failed to migrate document templates to collections", "error", err)
 			}
+			// 新增（task 202605181059）：把 templates/{mermaid,d2,graphviz,plantuml}/* 与
+			// templates/markdown{,_examples}/* 全量 walk + fenced markdown 入 documents 表。
+			// 这两个函数补 seed 路径断裂 — 详见 docs/change/202605181059-deploy-seed-overhaul/。
+			if err := bootstrap.MigrateDiagramTemplatesToCollections(db, demoUser.ID); err != nil {
+				slog.Warn("Failed to migrate diagram templates to collections", "error", err)
+			}
+			if err := bootstrap.MigrateMarkdownTemplatesToCollections(db, demoUser.ID); err != nil {
+				slog.Warn("Failed to migrate markdown templates to collections", "error", err)
+			}
 		}
 	}
 
