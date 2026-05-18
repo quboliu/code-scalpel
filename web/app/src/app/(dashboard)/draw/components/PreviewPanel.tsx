@@ -11,6 +11,27 @@ type Props = {
     zoom?: number
 }
 
+/** Normalize 渲染出来的 SVG，让外层 CSS 100%×100% fit 不会被某些引擎的属性破坏比例：
+ *
+ *  - PlantUML 默认输出 `preserveAspectRatio="none"`，叠加 CSS `!w-full !h-full`
+ *    会把图按容器尺寸非等比拉伸（横向把文字撑宽）。
+ *  - D2 / mermaid 自带 `width="800"` / `height="600"` 这种像素属性，
+ *    会和 CSS `!w-full` 打架（CSS 已经用 `!important` 赢了，但删干净更稳）。
+ *
+ *  策略：拿到 viewBox 后，删 width/height/preserveAspectRatio，再补一份
+ *  `preserveAspectRatio="xMidYMid meet"`。此时 viewBox 决定原始比例，CSS 决定容器
+ *  覆盖，meet 做等比 letterbox。对已经合规的 SVG 是幂等的。 */
+function normalizeSvg(raw: string): string {
+    return raw.replace(/<svg\b([^>]*)>/i, (_match, attrs: string) => {
+        let next = attrs
+            .replace(/\s+width="[^"]*"/i, '')
+            .replace(/\s+height="[^"]*"/i, '')
+            .replace(/\s+preserveAspectRatio="[^"]*"/i, '')
+        next += ' preserveAspectRatio="xMidYMid meet"'
+        return `<svg${next}>`
+    })
+}
+
 /** 代码型引擎的 SVG 预览栏。
  *
  *  布局策略（避免之前 D2 不渲染 / 撑爆容器两种错误）：
@@ -55,7 +76,7 @@ export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
                     result = await res.text()
                 }
                 if (cancelled) return
-                setSvg(result)
+                setSvg(normalizeSvg(result))
                 setError(null)
             } catch (err: unknown) {
                 if (cancelled) return
