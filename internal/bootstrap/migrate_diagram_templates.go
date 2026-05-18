@@ -2,21 +2,19 @@ package bootstrap
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-// 注意：与 seed_templates.go 中的 mermaidFS / graphvizFS / d2FS / plantumlFS 是
-// 同样的 //go:embed 声明。Go 编译器对相同 embed 路径会复用同一份 binary 数据，
-// 不会真的占用两份空间。这里独立 embed 是为了让本文件不依赖 seed_templates.go
-// 内部变量的可见性。
-//
+// 4 个引擎 //go:embed —— 与 seed_templates.go 中的 embed 同路径，Go 编译器复用
+// 同一份 binary 数据，不会真的多占空间。
+
 //go:embed templates/mermaid/*.mmd
 var diagMermaidFS embed.FS
 
@@ -29,34 +27,35 @@ var diagD2FS embed.FS
 //go:embed templates/plantuml/*.puml
 var diagPlantumlFS embed.FS
 
-type diagFenceSpec struct {
-	Lang   string // markdown fence 语言标识
+type diagSpec struct {
 	FS     embed.FS
 	Dir    string
 	Ext    string
 	Engine string
 }
 
-var diagSpecs = []diagFenceSpec{
-	{Lang: "mermaid", FS: diagMermaidFS, Dir: "templates/mermaid", Ext: ".mmd", Engine: "mermaid"},
-	{Lang: "dot", FS: diagGraphvizFS, Dir: "templates/graphviz", Ext: ".dot", Engine: "graphviz"},
-	{Lang: "d2", FS: diagD2FS, Dir: "templates/d2", Ext: ".d2", Engine: "d2"},
-	{Lang: "plantuml", FS: diagPlantumlFS, Dir: "templates/plantuml", Ext: ".puml", Engine: "plantuml"},
+var diagSpecs = []diagSpec{
+	{FS: diagMermaidFS, Dir: "templates/mermaid", Ext: ".mmd", Engine: "mermaid"},
+	{FS: diagGraphvizFS, Dir: "templates/graphviz", Ext: ".dot", Engine: "graphviz"},
+	{FS: diagD2FS, Dir: "templates/d2", Ext: ".d2", Engine: "d2"},
+	{FS: diagPlantumlFS, Dir: "templates/plantuml", Ext: ".puml", Engine: "plantuml"},
 }
 
-// MigrateDiagramTemplatesToCollections 把 internal/bootstrap/templates/ 下的
-// mermaid / graphviz / d2 / plantuml 全部样例源码 walk 一遍，每个文件作为一篇
-// markdown 文档（fenced code block）插入到 demo admin 的默认 collection。
+// EnsureBuiltinDiagramSetsFromTemplates walks internal/bootstrap/templates/
+// {mermaid,d2,graphviz,plantuml} and inserts one DiagramSet (source_kind=builtin)
+// per source file. Each row gets two locked user-namespace tags: the engine name
+// and "sample", so the auto-indexer (if later enabled) won't strip them.
 //
-// 幂等：以 (collection_id, title) 去重，重复 boot 不会重复 insert。
-// 失败：单文件失败不阻塞整体；最终用 slog.Info 汇报 created 计数。
+// 与 EnsureSystemDiagrams（6 个手写最小集）共存 — 后者覆盖每引擎 1 个最基础例子
+// 用于 schema 端到端 validation；本函数提供仓库 templates/ 下完整 137 个图源。
 //
-// 设计动机：seed_templates.go 注释指向本函数（"See MigrateDiagramTemplatesToCollections"）
-// 但该函数从未实装，导致 157 个样例文件躺在 repo 不入库 — 本函数补这个缺口。
-func MigrateDiagramTemplatesToCollections(db *gorm.DB, adminUserID uuid.UUID) error {
-	collection, err := ensureDefaultCollectionForMigration(db, adminUserID)
-	if err != nil {
-		return err
+// 幂等：以 (name, source_kind=builtin) 去重，重复 boot no-op。
+//
+// 不入 diagram_index_jobs 队列 —— drawv3-smoke 当前未配 embedding provider，
+// 跳过 enqueue 避免 jobs 堆积；后续若要全文检索这批 builtin，独立任务起。
+func EnsureBuiltinDiagramSetsFromTemplates(db *gorm.DB) error {
+	if db == nil {
+		return errors.New("db is nil")
 	}
 
 	totalCreated := 0
@@ -75,53 +74,54 @@ func MigrateDiagramTemplatesToCollections(db *gorm.DB, adminUserID uuid.UUID) er
 				continue
 			}
 			baseName := strings.TrimSuffix(e.Name(), spec.Ext)
-			title := fmt.Sprintf("%s (%s)", baseName, spec.Engine)
+			// name 含 engine：避免跨引擎同 basename 冲突（如 ceshi.mmd + ceshi.dot 都存在）
+			name := fmt.Sprintf("%s (%s)", baseName, spec.Engine)
 
-			// 去重
-			var existing models.Document
-			if err := db.Where("collection_id = ? AND title = ?", collection.ID, title).
-				First(&existing).Error; err == nil {
+			// 去重：(name, source_kind=builtin)
+			var existing models.DiagramSet
+			err = db.Where("name = ? AND source_kind = ?", name, models.DiagramSourceBuiltin).
+				First(&existing).Error
+			if err == nil {
+				continue
+			}
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				slog.Warn("查询 builtin diagram 失败", "name", name, "error", err)
 				continue
 			}
 
-			md := fmt.Sprintf("# %s\n\n```%s\n%s\n```\n", title, spec.Lang, string(body))
-			tagsJSON := fmt.Sprintf(`["%s","sample","builtin"]`, spec.Engine)
-
-			doc := models.Document{
-				CollectionID: collection.ID,
-				Title:        title,
-				Icon:         engineIcon(spec.Engine),
-				Tags:         tagsJSON,
-				Content:      buildMinimalPlateContent(md),
-				Markdown:     md,
-				WordCount:    len(strings.Fields(md)),
-				CreatedBy:    adminUserID,
+			row := models.DiagramSet{
+				Name:        name,
+				Engine:      spec.Engine,
+				Source:      string(body),
+				Description: fmt.Sprintf("内置样例（来自 %s）", spec.Dir),
+				SourceKind:  models.DiagramSourceBuiltin,
+				Author:      "system",
 			}
-			if err := db.Create(&doc).Error; err != nil {
-				slog.Warn("插入 diagram 样例 doc 失败", "title", title, "error", err)
+			if err := db.Create(&row).Error; err != nil {
+				slog.Warn("插入 builtin diagram 失败", "name", name, "error", err)
 				continue
+			}
+
+			// 与 EnsureSystemDiagrams 同模式：user-namespace 锁定 tags，
+			// 这样未来 indexer 跑起来时也不会把这些 tag 删掉。
+			for _, tagName := range []string{spec.Engine, "sample"} {
+				t := models.DiagramTag{
+					DiagramID: row.ID,
+					Namespace: models.DiagramTagUser,
+					Tag:       tagName,
+					Weight:    1.0,
+					Locked:    true,
+				}
+				if err := db.Create(&t).Error; err != nil {
+					slog.Warn("插入 builtin diagram tag 失败", "name", name, "tag", tagName, "error", err)
+				}
 			}
 			totalCreated++
 		}
 	}
 
 	if totalCreated > 0 {
-		slog.Info("Seeded diagram template documents", "count", totalCreated, "collection_id", collection.ID)
+		slog.Info("Seeded builtin diagram sets from templates/", "count", totalCreated)
 	}
 	return nil
-}
-
-func engineIcon(engine string) string {
-	switch engine {
-	case "mermaid":
-		return "🧜"
-	case "graphviz":
-		return "🌳"
-	case "d2":
-		return "📐"
-	case "plantuml":
-		return "🌿"
-	default:
-		return "📄"
-	}
 }
