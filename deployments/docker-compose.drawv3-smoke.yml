@@ -80,11 +80,11 @@ services:
       - GENERATION_DEFAULT_MODEL=deepseek-chat
       - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-}
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
-      - EMBEDDING_PROVIDER=openai
-      - EMBEDDING_MODEL=text-embedding-3-small
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-openai}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
       - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-}
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
-      - EMBEDDING_DIMENSIONS=1536
+      - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1536}
     # 不挂 ../.api_key（仓库根没这个文件；带凭证跑全集 smoke 时再补）
     # memories 卷给 server 写内存目录用，但 smoke 不依赖；本次也跳过避免新增卷路径
     depends_on:

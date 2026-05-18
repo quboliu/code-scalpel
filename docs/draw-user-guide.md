@@ -230,11 +230,36 @@ fetch ${PLANTUML_BASE_URL}/svg with Content-Type: text/plain; charset=UTF-8
 | `DRAW_AI_API_KEY` | （空） | LLM API key |
 | `DRAW_AI_MODEL` | `gpt-4o-mini` | 模型名 |
 | `PLANTUML_BASE_URL` | `http://localhost:8180` | PlantUML 服务端 |
+| `EMBEDDING_PROVIDER` | `openai` | Embedding provider 标识（语义保留） |
+| `EMBEDDING_BASE_URL` | `https://api.openai.com/v1` | Embedding 端点，须含 `/v1`，embedder 内部拼 `/embeddings` |
+| `EMBEDDING_API_KEY` | （空） | Embedding key |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | Embedding 模型名 |
+| `EMBEDDING_DIMENSIONS` | `1536` | 向量维度（同时控制 pgvector 列宽，启动期自动 ALTER） |
 
 凭证安全：**不要 cat 整个文件当 key**——`code-scalpel/.api_key` 是 `<provider>=<value>` 多行格式：
 ```bash
 DRAW_AI_API_KEY="$(awk -F= '$1==\"DEEPSEEK\" {print $2}' .api_key | tr -d '\r\n ')"
 ```
+
+### Embedding provider 切换速查
+
+`EMBEDDING_DIMENSIONS` 与 provider 主流模型对照（换 provider 时必须同步改）：
+
+| Provider | EMBEDDING_BASE_URL | EMBEDDING_MODEL | EMBEDDING_DIMENSIONS |
+| --- | --- | --- | --- |
+| OpenAI | `https://api.openai.com/v1` | `text-embedding-3-small` | `1536` |
+| 硅基流动 SiliconFlow | `https://api.siliconflow.cn/v1` | `BAAI/bge-m3` | `1024` |
+| 智谱 BigModel | `https://open.bigmodel.cn/api/paas/v4` | `embedding-3` | `2048` |
+| 通义 DashScope | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `text-embedding-v3` | `1024` |
+
+切换流程：
+
+1. 改 `EMBEDDING_*` 全套 env（或 `.api_key` 里 `EMBEDDING=` / `EMBEDDING_BASE=` 行）
+2. 重启 server：启动期 `ensureVectorDim` 会把 `diagram_embeddings.vector` 列宽自动 ALTER 到新 dim（仅当表为空时；非空表会 fatal 退出，需先 `TRUNCATE diagram_embeddings` 或 dump 备份）
+3. 把现存 `diagram_index_jobs` 重置为 pending：`UPDATE diagram_index_jobs SET status='pending', completed_at=NULL, attempts=0`
+4. runner 自动重跑，30s 内 6 条 builtin embedding 应当全部成功
+
+启动日志会打印 `Vector column dim aligned, from=<旧>, to=<新>`（首次切换）或 `already aligned`（无变化）。`EMBEDDING_DIMENSIONS` 超出 `[1, 16000]` 时 server 启动 fatal。
 
 ---
 

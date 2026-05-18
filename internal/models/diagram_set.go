@@ -75,7 +75,12 @@ type DiagramEmbedding struct {
 	Kind      DiagramEmbeddingKind `gorm:"size:16;primaryKey" json:"kind"`
 	Model     string               `gorm:"size:64;primaryKey" json:"model"`
 	Dim       int                  `gorm:"not null" json:"dim"`
-	Vector    pgvector.Vector      `gorm:"type:vector(1536)" json:"-"`
+	// Column type is "vector" (no dim) at AutoMigrate time; the actual width is
+	// aligned to cfg.Embedding.Dimensions at server startup by ensureVectorDim
+	// in cmd/server/main.go. Keeping the GORM tag dim-less lets us switch
+	// embedding providers (whose native dims differ — 1536/1024/2048/...) by
+	// changing only EMBEDDING_DIMENSIONS env, no schema migration file needed.
+	Vector pgvector.Vector `gorm:"type:vector" json:"-"`
 	IndexedAt time.Time            `gorm:"autoCreateTime" json:"indexed_at"`
 }
 
