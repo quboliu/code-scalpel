@@ -155,6 +155,39 @@ bench-profile:
 bench-regression:
 	@bash benchmarks/ci/bench_regression.sh
 
+# === Layer 4: Capacity Discovery (see benchmarks/layer4_capacity/README.md) ===
+
+# Download the 5 OSS corpus repos and bundle as ZIP
+fetch-corpus:
+	@bash benchmarks/layer4_capacity/scripts/fetch-corpus.sh
+
+# Register test user + batch-create N projects/lang + real ZIP upload.
+# Writes .env.capacity (source before running k6 capacity-* targets).
+setup-projects:
+	@bash benchmarks/layer4_capacity/scripts/setup-projects.sh
+
+# Scenario A — Storage capacity (project upload ramp-up)
+capacity-A:
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer4_capacity/scripts/capacity_a_storage.js
+
+# Scenario B — Single-language KG analysis concurrency (set LANGUAGE=go|java|rust)
+capacity-B:
+	@test -n "$(LANGUAGE)" || (echo "Usage: make capacity-B LANGUAGE=go|java|rust" && exit 2)
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} --env LANGUAGE=$(LANGUAGE) benchmarks/layer4_capacity/scripts/capacity_b_concurrency.js
+
+# Scenario C — Multi-language mixed concurrency
+capacity-C:
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer4_capacity/scripts/capacity_c_mixed.js
+
+# Scenario D — Soak (long-duration stability; SOAK_HOURS defaults to 12)
+capacity-D:
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} --env SOAK_HOURS=$${SOAK_HOURS:-12} --env SOAK_TARGET_VUS=$${SOAK_TARGET_VUS:-4} benchmarks/layer4_capacity/scripts/capacity_d_soak.js
+
+# Knee detection on an exported time-series CSV (ARGS for passing flags)
+detect-knee:
+	@test -n "$(ARGS)" || (echo "Usage: make detect-knee ARGS='--input run.csv --primary-col pending_jobs'" && exit 2)
+	python3 benchmarks/layer4_capacity/scripts/detect-knee.py $(ARGS)
+
 # Run linter
 lint:
 	@echo "Running linter..."

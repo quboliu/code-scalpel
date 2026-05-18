@@ -29,3 +29,14 @@ web/app/tsconfig.tsbuildinfo
 deployments/.data/
 deployments/.data-drawv3/
 *.bak
+
+# Python bytecode (e.g. layer4_capacity detect-knee.py)
+__pycache__/
+*.pyc
+
+# Layer 4 capacity-discovery corpus cache (multi-GB OSS repos)
+.cache/corpus/
+
+# Layer 4 capacity-discovery generated env file (contains AUTH_TOKEN)
+.env.capacity
+/runs/
