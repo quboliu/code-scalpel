@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Send } from 'lucide-react'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
 import { useDrawAgentChat } from '../../hooks/useDrawAgentChat'
 import type { ChatMessage } from '../../lib/types'
 import { AgentInspector } from './AgentInspector'
@@ -17,7 +17,7 @@ type Props = {
 }
 
 /**
- * AIChatV3 — Draw V3 右栏的会话面板。
+ * AIChat — Draw V3 右栏的会话面板。
  *
  * P4-α 形态：
  *   - AttachmentTabs（文本 ✅ / 文件 P4-β / 图片 P4-β）
@@ -30,7 +30,7 @@ type Props = {
  * 提取出源码 push 给 onSourceChange（让 Monaco / Canvas 同步刷新）。
  * P6 会替换为 SSE 事件解析 + DrawAgent V3 协议。
  */
-export function AIChatV3({ engineId, source, onSourceChange, activeProjectId }: Props) {
+export function AIChat({ engineId, source, onSourceChange, activeProjectId }: Props) {
     const [text, setText] = useState('')
     const [tab, setTab] = useState<AttachmentTab>('text')
     const scrollerRef = useRef<HTMLDivElement | null>(null)

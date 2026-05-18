@@ -2,13 +2,13 @@
 
 import { useMemo } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { CodeEditorPanel } from '@/app/(dashboard)/draw/_v3/_internal/components/CodeEditorPanel'
-import { DiagramLibrary } from '@/app/(dashboard)/draw/_v3/_internal/components/DiagramLibrary'
-import { EngineSelector } from '@/app/(dashboard)/draw/_v3/_internal/components/EngineSelector'
-import { ExportMenu } from '@/app/(dashboard)/draw/_v3/_internal/components/ExportMenu'
-import { PreviewPanel } from '@/app/(dashboard)/draw/_v3/_internal/components/PreviewPanel'
-import type { EngineAdapter, CanvasImperativeApi } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/types'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
+import { CodeEditorPanel } from '@/app/(dashboard)/draw/components/CodeEditorPanel'
+import { DiagramLibrary } from '@/app/(dashboard)/draw/components/DiagramLibrary'
+import { EngineSelector } from '@/app/(dashboard)/draw/components/EngineSelector'
+import { ExportMenu } from '@/app/(dashboard)/draw/components/ExportMenu'
+import { PreviewPanel } from '@/app/(dashboard)/draw/components/PreviewPanel'
+import type { EngineAdapter, CanvasImperativeApi } from '@/app/(dashboard)/draw/lib/engines/types'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
 import { DEFAULT_CENTER_SIZES } from '../../lib/layout-defaults'
 
 type Props = {

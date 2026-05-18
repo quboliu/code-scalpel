@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
 import { useDiagramSets } from '../../hooks/useDiagramSets'
 import { DiagramCard } from './DiagramCard'
 import { TagFilter } from './TagFilter'

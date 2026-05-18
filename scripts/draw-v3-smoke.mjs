@@ -1,4 +1,4 @@
-// Draw V3 端到端 smoke 测试模板 —— 使用 Chrome DevTools Protocol 控制 headless Chromium。
+// Draw 单引擎端到端 smoke 测试模板 —— 使用 Chrome DevTools Protocol 控制 headless Chromium。
 //
 // 前置：
 //   1) docker compose up -d postgres neo4j minio
@@ -12,7 +12,7 @@
 // 验收项（对应 docs/change/202605172145-draw-v3-agent-redesign/03-design.md §11）：
 //   V1 三栏拖拽 / 折叠 / 全屏
 //   V2 DrawAgent 工具调用（暂时只能验证 mention → tool_use 事件）
-//   V3 @ 引用解析（diagram 真接，其余 stub）
+//   @ 引用解析（diagram 真接，其余 stub）
 //   V4 内容路检索（builtin 6 模板 → "我要画状态机" 命中）
 //   V5 风格路检索（取 1 模板做 styleRef）
 //   V6 worker 闲时索引（注入 N 模板 → 等 indexer 跑过 → 看 auto tags 出现）
@@ -40,11 +40,11 @@ function record(name, ok, detail = '') {
 }
 
 async function main() {
-    console.log('## Draw V3 smoke')
+    console.log('## Draw smoke')
 
     await verifyDiagramsetsAPI()
     await verifyChatAPI()
-    await verifyDrawV3Page()
+    await verifyDrawPage()
 
     console.log(`\nSummary: ${pass} pass · ${fail} fail · ${cases.length} total`)
     process.exit(fail === 0 ? 0 : 1)
@@ -114,7 +114,7 @@ async function verifyDiagramsetsAPI() {
     }
 }
 
-// ---- V2 / V3 ----------------------------------------------------------------
+// ---- chat ----------------------------------------------------------------
 
 async function verifyChatAPI() {
     console.log('\n## Draw Chat SSE')
@@ -168,7 +168,7 @@ async function verifyChatAPI() {
 
 // ---- V1 / V7 ----------------------------------------------------------------
 
-async function verifyDrawV3Page() {
+async function verifyDrawPage() {
     console.log('\n## /draw 页面（浏览器）')
     let client
     try {
@@ -180,15 +180,20 @@ async function verifyDrawV3Page() {
     const { Page, Runtime } = client
     try {
         await Page.enable()
-        await Page.navigate({ url: `${BASE_URL}/draw?engine=v3` })
+        // 新单引擎入口：/draw 应渲染出 Draw shell
+        await Page.navigate({ url: `${BASE_URL}/draw` })
         await Page.loadEventFired()
-        const v3Title = await Runtime.evaluate({ expression: "document.querySelector('span')?.textContent ?? ''" })
-        record('/draw?engine=v3 渲染出 Draw V3 顶部', String(v3Title.result.value).includes('Draw V3'))
+        const drawOK = await Runtime.evaluate({ expression: "document.body.innerText.length > 100" })
+        record('/draw 单引擎入口渲染', !!drawOK.result.value)
 
-        await Page.navigate({ url: `${BASE_URL}/draw?engine=v2` })
-        await Page.loadEventFired()
-        const v2OK = await Runtime.evaluate({ expression: "document.body.innerText.length > 0" })
-        record('/draw?engine=v2 回退仍能渲染', !!v2OK.result.value)
+        // 旧 ?engine= 入口应硬 404（不重定向、不软降级）
+        for (const ng of ['v2', 'v3', 'legacy']) {
+            const resp = await Page.navigate({ url: `${BASE_URL}/draw?engine=${ng}` })
+            await Page.loadEventFired()
+            const txt = await Runtime.evaluate({ expression: 'document.body.innerText.slice(0, 200)' })
+            const looks404 = /404|not.?found/i.test(String(txt.result.value || ''))
+            record(`/draw?engine=${ng} 旧入口 404`, looks404, looks404 ? '' : '页面未呈现 404 字样')
+        }
     } catch (e) {
         record('浏览器自动化', false, e.message)
     } finally {

@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
-import { DiagramCard } from '@/app/(dashboard)/draw/_v3/components/library/DiagramCard'
-import { TagFilter } from '@/app/(dashboard)/draw/_v3/components/library/TagFilter'
+import { DiagramCard } from '@/app/(dashboard)/draw/components/library/DiagramCard'
+import { TagFilter } from '@/app/(dashboard)/draw/components/library/TagFilter'
 import {
     useDiagramSets,
     type DiagramSetRow,
-} from '@/app/(dashboard)/draw/_v3/hooks/useDiagramSets'
+} from '@/app/(dashboard)/draw/hooks/useDiagramSets'
 import { DiagramDetailDrawer } from './_components/DiagramDetailDrawer'
 
 const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'excalidraw', 'drawio'] as const
@@ -137,7 +137,7 @@ export default function DiagramSetsPage() {
                                     // Fire-and-forget; refetch lets the user see "待索引" tick down
                                     // shortly after the runner finishes.
                                     const { reindexDiagramSet } = await import(
-                                        '@/app/(dashboard)/draw/_v3/hooks/useDiagramSets'
+                                        '@/app/(dashboard)/draw/hooks/useDiagramSets'
                                     )
                                     await reindexDiagramSet(id).catch(() => {})
                                     setTimeout(refetch, 1500)

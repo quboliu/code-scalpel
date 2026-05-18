@@ -3,7 +3,7 @@
 // the chat UI itself manipulates (messages, attachments, mention chips, agent
 // events).
 
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
 
 /** A single mention recognised in the input text, after parser pass. */
 export type Mention = {
@@ -51,7 +51,7 @@ export type AgentEvent =
     | { type: 'source_delta'; chunk: string; at: number }
     | { type: 'error'; message: string; at: number }
 
-/** Submit payload assembled by AIChatV3 + handed to useDrawAgentChat.send(). */
+/** Submit payload assembled by AIChat + handed to useDrawAgentChat.send(). */
 export type SubmitPayload = {
     text: string
     engine: RegisteredEngineId

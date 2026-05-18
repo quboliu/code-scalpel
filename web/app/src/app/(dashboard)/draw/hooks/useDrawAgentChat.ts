@@ -5,7 +5,7 @@ import { resolveApiBase } from '@/lib/api'
 import type { AgentEvent, ChatMessage, SubmitPayload } from '../lib/types'
 
 /**
- * useDrawAgentChat — V3 chat thread + send logic for AIChatV3.
+ * useDrawAgentChat — V3 chat thread + send logic for AIChat.
  *
  * P6 connects to the Go-side V3 endpoint at /api/v1/draw-agent/chat which
  * streams `event: <type>\ndata: <json>\n\n` SSE frames. We parse them into:

@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback } from 'react'
-import { useDrawProject } from '@/app/(dashboard)/draw/_v3/_internal/hooks/useDrawProject'
-import { useEngine } from '@/app/(dashboard)/draw/_v3/_internal/hooks/useEngine'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
+import { useDrawProject } from '@/app/(dashboard)/draw/hooks/useDrawProject'
+import { useEngine } from '@/app/(dashboard)/draw/hooks/useEngine'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
 import { CenterPanel } from './components/layout/CenterPanel'
 import { LeftPanel } from './components/layout/LeftPanel'
 import { ResizableShell } from './components/layout/ResizableShell'
@@ -12,16 +12,12 @@ import { TopToolbar } from './components/layout/TopToolbar'
 import { useLayoutPersistence } from './hooks/useLayoutPersistence'
 
 /**
- * Draw V3 顶层页面。
- *
- * 职责：
- *   - 编排 useEngine / useDrawProject / useLayoutPersistence
- *   - 把状态向下注入 TopToolbar / 三栏组件
- *   - 不持有任何 DOM —— 所有可见 UI 都在子组件里
- *
- * 引擎层（hooks + engines + canvas components）整体复用 V2，V3 只换 shell。
+ * Draw shell —— 编排 useEngine / useDrawProject / useLayoutPersistence，
+ * 把状态向下注入 TopToolbar / 三栏组件。不持有任何 DOM；所有可见 UI
+ * 都在子组件里。被 server-side page.tsx 包裹（page.tsx 负责 searchParams
+ * 校验 + 404 拒绝旧 ?engine= 入口）。
  */
-export default function DrawV3Page() {
+export default function DrawShell() {
     const {
         engineId,
         adapter,

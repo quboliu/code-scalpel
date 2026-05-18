@@ -1,8 +1,8 @@
 'use client'
 
-import { ProjectSidebar } from '@/app/(dashboard)/draw/_v3/_internal/components/ProjectSidebar'
-import type { useDrawProject } from '@/app/(dashboard)/draw/_v3/_internal/hooks/useDrawProject'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
+import { ProjectSidebar } from '@/app/(dashboard)/draw/components/ProjectSidebar'
+import type { useDrawProject } from '@/app/(dashboard)/draw/hooks/useDrawProject'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DiagramLibraryPanel } from '../library/DiagramLibraryPanel'
 

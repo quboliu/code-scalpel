@@ -1,7 +1,7 @@
 'use client'
 
-import { AIChatV3 } from '../chat/AIChatV3'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
+import { AIChat } from '../chat/AIChat'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
 
 type Props = {
     engineId: RegisteredEngineId
@@ -11,7 +11,7 @@ type Props = {
 }
 
 /**
- * Draw V3 右栏。P4 起切到 AIChatV3 —— 支持 @ 引用、AgentInspector 时间线、
+ * Draw V3 右栏。P4 起切到 AIChat —— 支持 @ 引用、AgentInspector 时间线、
  * 流式 source delta 注入。P4-α 仍走 V2 chat endpoint；P6 切到 DrawAgent SSE。
  */
 export function RightPanel({ engineId, source, onSourceChange, activeProjectId }: Props) {
@@ -24,7 +24,7 @@ export function RightPanel({ engineId, source, onSourceChange, activeProjectId }
                 </span>
             </div>
             <div className="min-h-0 flex-1">
-                <AIChatV3
+                <AIChat
                     engineId={engineId}
                     source={source}
                     onSourceChange={onSourceChange}

@@ -22,7 +22,7 @@ const ENGINES = ['mermaid', 'plantuml', 'graphviz', 'd2', 'excalidraw', 'drawio'
 async function runOne(engineId) {
     // Lighthouse 直接跑 /draw，不模拟 tab 切换（lighthouse 模型不擅长交互）
     // 我们的实际 perf 关注点是首屏。引擎切换走 playwright 测。
-    const url = `${baseUrl}/draw?engine=v2` // 默认就 v2
+    const url = `${baseUrl}/draw` // 单引擎入口
     const chrome = await launch({ chromeFlags: ['--headless=new', '--no-sandbox'] })
     const opts = {
         logLevel: 'error',
