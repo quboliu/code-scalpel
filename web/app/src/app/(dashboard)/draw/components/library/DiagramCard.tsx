@@ -27,7 +27,7 @@ const ENGINE_TINT: Record<string, string> = {
     drawio: 'from-slate-200 to-slate-50',
 }
 
-/** DiagramCard —— /diagram-sets 管理页 (grid 模式) + 左栏 DiagramLibraryPanel (compact 行模式)。
+/** DiagramCard —— /diagram-sets 管理页 (grid 模式) + DiagramLibrary modal (compact 行模式)。
  *
  * 视觉对齐 ai-draw-nexus 风格：
  *  · grid 模式：rounded-xl 卡，顶部 thumbnail 区（有 thumbnail 用 img；无则引擎彩色 tint + icon），

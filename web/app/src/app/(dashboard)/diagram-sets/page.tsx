@@ -21,8 +21,8 @@ const KIND_OPTIONS = [
 /**
  * /diagram-sets — Diagram Sets 管理页。
  *
- * 与 /draw 左栏 DiagramLibraryPanel 的差别：
- *  · 全屏 grid（左栏只能竖滑）
+ * 与 /draw 内 DiagramLibrary modal 的差别：
+ *  · 全屏 grid（modal 是分类 tab + 行卡）
  *  · 全部 sourceKind 都可见，并增加引擎筛选
  *  · 详情抽屉支持编辑名称 / 描述 / 标签、重新索引、删除
  *
