@@ -199,40 +199,40 @@
   .dark {
     color-scheme: dark;
 
-    /* 基础 */
+    /* 基础（task 202605180848 polish：拉大灰度阶差距 + 提亮 border + 提亮次要文字） */
     --background: 0 0% 4%;
     --foreground: 0 0% 95%;
 
-    --card: 0 0% 7%;
+    --card: 0 0% 9%;                      /* 与 background Δ5，可见 elevation */
     --card-foreground: 0 0% 95%;
 
-    --popover: 0 0% 7%;
+    --popover: 0 0% 10%;                  /* 浮层比 card 高一阶 */
     --popover-foreground: 0 0% 95%;
 
-    /* 主色保持鹅黄品牌色，仅 foreground 改深 */
+    /* 主色保持鹅黄品牌色 */
     --primary: 47 100% 55%;
     --primary-foreground: 0 0% 11%;
 
-    --secondary: 0 0% 14%;
-    --secondary-foreground: 0 0% 90%;
+    --secondary: 0 0% 16%;                /* 与 muted 区分 */
+    --secondary-foreground: 0 0% 92%;
 
-    --muted: 0 0% 14%;
-    --muted-foreground: 0 0% 65%;
+    --muted: 0 0% 13%;                    /* hover bg */
+    --muted-foreground: 0 0% 72%;         /* 次要文字提亮 65% → 72% */
 
-    --accent: 0 0% 14%;
+    --accent: 0 0% 16%;
     --accent-foreground: 0 0% 95%;
 
     --destructive: 0 62% 45%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 0 0% 18%;
-    --input: 0 0% 18%;
+    --border: 0 0% 24%;                   /* 关键：18% → 24%，加 /60 透明仍可见 */
+    --input: 0 0% 24%;
     --ring: 47 100% 55%;
 
-    /* Draw surface 三阶（暗色对应） */
-    --color-surface-lowest: #0a0a0a;
-    --color-surface-low: #141414;
-    --color-surface-high: #1f1f1f;
+    /* Draw surface 三阶（拉大差距：low-high 从 Δ11 提到 Δ15） */
+    --color-surface-lowest: #080808;
+    --color-surface-low: #171717;
+    --color-surface-high: #262626;
 
     /* Extended */
     --success: 160 70% 40%;

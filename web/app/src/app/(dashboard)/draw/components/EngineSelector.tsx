@@ -24,7 +24,7 @@ export function EngineSelector({
                         className={cn(
                             'inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors',
                             active
-                                ? 'bg-background text-foreground shadow-sm'
+                                ? 'bg-background text-foreground shadow-sm dark:bg-primary/15 dark:text-primary dark:shadow-none'
                                 : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
                         )}
                     >
