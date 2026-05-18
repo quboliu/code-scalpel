@@ -82,16 +82,22 @@ export function ExcalidrawCanvas({ initialData, onChange, apiRef }: CanvasCompon
     // initialData 是给 Excalidraw 用的，必须只在首次有效
     const initial = initialData as { elements?: unknown[]; appState?: Record<string, unknown> } | undefined
 
+    // Excalidraw 强依赖父容器有可量度的 height（内部用 ResizeObserver）；
+    // flex 链路里若任一层只有 h-full 没有 explicit / min-h-0，Excalidraw 会拿到 0 高度
+    // → 只显示「To move canvas, hold mouse wheel...」hint 而看不到画布。
+    // 用 absolute fill 把它从父 flex 高度计算里拽出来，强制贴满包裹容器。
     return (
-        <div className="h-full w-full">
-            <Comp
-                initialData={initial ? { elements: initial.elements ?? [], appState: initial.appState ?? {} } : undefined}
-                excalidrawAPI={(api: ExcalidrawApi) => {
-                    apiInstanceRef.current = api
-                }}
-                onChange={handleChange}
-                theme="light"
-            />
+        <div className="relative h-full w-full">
+            <div className="absolute inset-0">
+                <Comp
+                    initialData={initial ? { elements: initial.elements ?? [], appState: initial.appState ?? {} } : undefined}
+                    excalidrawAPI={(api: ExcalidrawApi) => {
+                        apiInstanceRef.current = api
+                    }}
+                    onChange={handleChange}
+                    theme="light"
+                />
+            </div>
         </div>
     )
 }

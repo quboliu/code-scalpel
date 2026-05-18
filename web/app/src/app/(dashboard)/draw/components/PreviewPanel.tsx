@@ -7,17 +7,18 @@ import type { EngineAdapter } from '../lib/engines/types'
 type Props = {
     adapter: EngineAdapter
     source: string
-    /** 0-400 整数百分比；默认 100。仅对 SVG 类引擎（mermaid/plantuml/graphviz/d2）生效；
-     *  Canvas 类（excalidraw/drawio）有自带的画布内缩放，本 prop 不影响它们。 */
+    /** 0-400 整数百分比；默认 100。仅对 SVG 类引擎生效；Canvas 类用画布内自带缩放。 */
     zoom?: number
 }
 
-/** 代码型引擎的 SVG 预览栏。300ms debounce 后调用 adapter.renderClient / renderServer。
+/** 代码型引擎的 SVG 预览栏。
  *
- *  失败模式：
- *    - 服务端渲染依赖 (PlantUML) 不可达 → 显示「服务未配置」友好提示，非 destructive 错误框
- *    - 渲染中：底部细 spinner
- *    - 空源：什么都不渲染 */
+ *  布局策略（避免之前 D2 不渲染 / 撑爆容器两种错误）：
+ *  - 外层 overflow-auto，让大图可滚
+ *  - 内层 inline-block 跟着 SVG intrinsic size；transform: scale 在它上面做缩放
+ *  - 用 inline style 给 SVG 写死 max-width/height: 100%（zoom=100 时 fit 容器），
+ *    避免 D2 类引擎默认输出 width=800 这种属性把容器撑出 viewport
+ */
 export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
     const [svg, setSvg] = useState<string>('')
     const [error, setError] = useState<string | null>(null)
@@ -60,7 +61,6 @@ export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
                 if (cancelled) return
                 setSvg('')
                 const raw = err instanceof Error ? err.message : String(err)
-                // PlantUML 服务不可达 / Fetch failed 一律归类为「未配置」，避免吓人
                 if (/fetch failed|TypeError|ECONNREFUSED|EAI_AGAIN|503|502|504/i.test(raw)) {
                     setError(
                         `${adapter.name} 需要服务端渲染依赖。当前部署未配置该服务，预览暂不可用——切到 mermaid / graphviz / d2 / excalidraw / drawio 等可在客户端渲染的引擎。`,
@@ -81,34 +81,36 @@ export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
     const z = Math.max(10, Math.min(400, zoom)) / 100
 
     return (
-        <div className="relative flex h-full flex-col bg-background">
-            <div className="min-h-0 flex-1 overflow-auto">
-                {error ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-                        <AlertCircle className="h-8 w-8 text-muted-foreground/60" />
-                        <p className="max-w-md text-sm text-muted-foreground">{error}</p>
+        <div className="relative h-full w-full overflow-auto bg-background">
+            {error ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                    <AlertCircle className="h-8 w-8 text-muted-foreground/60" />
+                    <p className="max-w-md text-sm text-muted-foreground">{error}</p>
+                </div>
+            ) : !source.trim() || !svg ? (
+                <div className="flex h-full items-center justify-center">
+                    <div className="text-center">
+                        <p className="text-sm font-medium text-muted-foreground">
+                            {rendering ? '渲染中…' : 'No diagram yet'}
+                        </p>
+                        {!rendering ? (
+                            <p className="mt-1 text-xs text-muted-foreground/70">
+                                Use AI to generate one
+                            </p>
+                        ) : null}
                     </div>
-                ) : !source.trim() ? (
-                    <div className="flex h-full items-center justify-center">
-                        <div className="text-center">
-                            <p className="text-sm font-medium text-muted-foreground">No diagram yet</p>
-                            <p className="mt-1 text-xs text-muted-foreground/70">Use AI to generate one</p>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="flex h-full w-full items-center justify-center p-4">
-                        <div
-                            className="origin-center [&_svg]:block [&_svg]:max-h-full [&_svg]:max-w-full [&_svg]:object-contain"
-                            style={{ transform: `scale(${z})` }}
-                            // eslint-disable-next-line react/no-danger
-                            dangerouslySetInnerHTML={{ __html: svg }}
-                        />
-                    </div>
-                )}
-            </div>
-            {rendering ? (
+                </div>
+            ) : (
+                <div
+                    className="origin-top-left p-4 [&>svg]:!h-auto [&>svg]:!max-h-none [&>svg]:!max-w-none [&>svg]:!w-auto"
+                    style={{ transform: `scale(${z})` }}
+                    // eslint-disable-next-line react/no-danger
+                    dangerouslySetInnerHTML={{ __html: svg }}
+                />
+            )}
+            {rendering && svg ? (
                 <div className="pointer-events-none absolute right-3 top-3 rounded-full bg-background/80 px-2 py-0.5 text-[10px] text-muted-foreground shadow-soft backdrop-blur">
-                    渲染中…
+                    刷新中…
                 </div>
             ) : null}
         </div>

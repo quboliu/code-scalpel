@@ -74,13 +74,15 @@ export function DrawIoCanvas({ initialData, onChange, apiRef }: CanvasComponentP
         }
     }, [apiRef])
 
+    // 用 relative+absolute fill 把 iframe 从 flex 高度计算里拽出来；
+    // 跟 ExcalidrawCanvas 同理，避免 h-full 在 flex 链路里坍缩到 0。
     return (
-        <div className="h-full w-full">
+        <div className="relative h-full w-full">
             <iframe
                 ref={iframeRef}
                 src={DRAWIO_URL}
                 title="Draw.io"
-                className="h-full w-full border-0"
+                className="absolute inset-0 h-full w-full border-0"
                 allow="clipboard-read; clipboard-write"
             />
         </div>
