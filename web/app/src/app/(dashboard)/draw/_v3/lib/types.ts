@@ -1,9 +1,9 @@
-// Local types for the V3 chat surface. Kept narrow on purpose: the canonical
-// engine + diagram model lives in _v2/lib; this file only describes what the
-// chat UI itself manipulates (messages, attachments, mention chips, agent
-// events). P6 will overlap with these when wiring the V3 SSE protocol.
+// Local types for the chat surface. Kept narrow on purpose: the canonical
+// engine + diagram model lives in lib/engines; this file only describes what
+// the chat UI itself manipulates (messages, attachments, mention chips, agent
+// events).
 
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v2/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
 
 /** A single mention recognised in the input text, after parser pass. */
 export type Mention = {

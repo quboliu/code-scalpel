@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Send } from 'lucide-react'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v2/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
 import { useDrawAgentChat } from '../../hooks/useDrawAgentChat'
 import type { ChatMessage } from '../../lib/types'
 import { AgentInspector } from './AgentInspector'

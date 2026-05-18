@@ -1,20 +1,12 @@
-import LegacyDrawPage from './_legacy/LegacyDrawPage'
-import DrawV2Page from './_v2/DrawV2Page'
+import { notFound } from 'next/navigation'
+
 import DrawV3Page from './_v3/DrawV3Page'
 
-type SearchParams = { engine?: string }
-
-// V3 是默认；?engine=v2 回退到 V2；?engine=legacy 回退到 V1。
-// 见 docs/change/202605172145-draw-v3-agent-redesign/03-design.md §9 兼容性影响。
-export default function DrawPage({ searchParams }: { searchParams?: SearchParams }) {
-    const engine = searchParams?.engine
-
-    if (engine === 'legacy') {
-        return <LegacyDrawPage />
+// 旧的 ?engine=v2 / v3 / legacy 已停用 —— 命中即 404，硬切单引擎。
+// 实际页面体仍由 _v3 渲染；commit 2 会把 _v3 提到 draw/ 根并去掉 V3 命名。
+export default function DrawPage({ searchParams }: { searchParams?: { engine?: string } }) {
+    if (searchParams?.engine) {
+        notFound()
     }
-    if (engine === 'v2') {
-        return <DrawV2Page />
-    }
-
     return <DrawV3Page />
 }

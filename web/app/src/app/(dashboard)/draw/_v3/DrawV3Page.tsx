@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback } from 'react'
-import { useDrawProject } from '@/app/(dashboard)/draw/_v2/hooks/useDrawProject'
-import { useEngine } from '@/app/(dashboard)/draw/_v2/hooks/useEngine'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v2/lib/engines/registry'
+import { useDrawProject } from '@/app/(dashboard)/draw/_v3/_internal/hooks/useDrawProject'
+import { useEngine } from '@/app/(dashboard)/draw/_v3/_internal/hooks/useEngine'
+import type { RegisteredEngineId } from '@/app/(dashboard)/draw/_v3/_internal/lib/engines/registry'
 import { CenterPanel } from './components/layout/CenterPanel'
 import { LeftPanel } from './components/layout/LeftPanel'
 import { ResizableShell } from './components/layout/ResizableShell'
