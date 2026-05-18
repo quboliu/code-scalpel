@@ -125,7 +125,6 @@ async function verifyChatAPI() {
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify({
-                v: 3,
                 engine: 'mermaid',
                 message: '画一个简单的登录流程',
                 source: '',

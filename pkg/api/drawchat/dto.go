@@ -10,13 +10,12 @@
 // as "P6.5 Engine integration").
 package drawchat
 
-// Request is the V3 protocol body. Mirrors what useDrawAgentChat sends.
+// Request is the chat protocol body. Mirrors what useDrawAgentChat sends.
 //
 // The shape is forward-compatible with the eventual Engine-based path: when
 // that lands, the handler reads the same fields and routes through Engine
 // rather than calling Complete directly.
 type Request struct {
-	V          int      `json:"v"`                   // protocol version; must be 3
 	Engine     string   `json:"engine" binding:"required"`
 	ChartType  string   `json:"chart_type,omitempty"`
 	Source     string   `json:"source,omitempty"`    // current editor contents (for modify-style asks)

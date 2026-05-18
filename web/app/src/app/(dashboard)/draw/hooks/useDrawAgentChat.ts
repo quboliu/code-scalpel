@@ -62,7 +62,6 @@ export function useDrawAgentChat(opts: Options = {}) {
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
                     body: JSON.stringify({
-                        v: 3,
                         engine: payload.engine,
                         message: payload.text,
                         source: payload.source,

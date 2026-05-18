@@ -45,10 +45,6 @@ func (h *Handler) Chat(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if req.V != 3 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "this endpoint only accepts v: 3 requests"})
-		return
-	}
 
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
