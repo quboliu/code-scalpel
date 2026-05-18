@@ -98,6 +98,11 @@ services:
     build:
       context: ../web/app
       dockerfile: Dockerfile
+      args:
+        # 必须以 build arg 传：NEXT_PUBLIC_API_URL 是 Next build-time inline 的，
+        # 只在 environment 里塞 runtime 不生效（前端 bundle 已经把空值或默认 fallback
+        # 烧进 chunk）。drawv3-smoke 把 server 暴露在 host :8280。
+        NEXT_PUBLIC_API_URL: http://localhost:8280
     image: code-scalpel:drawv3
     container_name: drawv3-frontend
     ports:
