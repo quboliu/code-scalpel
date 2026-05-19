@@ -57,9 +57,16 @@ func (s *Service) BindDiagramSet(projectID, diagramSetID, userID uuid.UUID) (*mo
 
 	var defaultVersion models.DiagramSetVersion
 	var versionID *uuid.UUID
-	if err := s.db.Where("diagram_set_id = ? AND is_default = ?", diagramSetID, true).
-		First(&defaultVersion).Error; err == nil {
+	err = s.db.Where("diagram_set_id = ? AND is_default = ?", diagramSetID, true).
+		First(&defaultVersion).Error
+	switch {
+	case err == nil:
 		versionID = &defaultVersion.ID
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		// no default version yet — bind without version_id (legal)
+	default:
+		// DB connection / table error — don't silently swallow (task 202605190202 P1-5)
+		return nil, err
 	}
 
 	binding := models.CodesetDiagramSet{

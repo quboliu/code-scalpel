@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { useSearchParams } from 'next/navigation'
+import { Search, X } from 'lucide-react'
 import { DiagramCard } from '@/app/(dashboard)/draw/components/library/DiagramCard'
 import { TagFilter } from '@/app/(dashboard)/draw/components/library/TagFilter'
 import {
@@ -30,6 +31,12 @@ const KIND_OPTIONS = [
  * 此页 P5-β 仅做读 / 编辑 / 删除 / 重索引。
  */
 export default function DiagramSetsPage() {
+    // task 202605190202 P1-6: 旧 /graph-templates/:id 跳转过来时带 query
+    // ?from=legacy&legacy_id=<uuid>。显示一行可关闭的 banner 告诉用户根因。
+    const searchParams = useSearchParams()
+    const legacyId = searchParams.get('from') === 'legacy' ? searchParams.get('legacy_id') : null
+    const [legacyDismissed, setLegacyDismissed] = useState(false)
+
     const [q, setQ] = useState('')
     const [engine, setEngine] = useState<string>('')
     const [sourceKind, setSourceKind] = useState<string>('')
@@ -78,6 +85,25 @@ export default function DiagramSetsPage() {
                     + 新建空白图
                 </a>
             </header>
+
+            {/* legacy redirect banner (task 202605190202 P1-6) */}
+            {legacyId && !legacyDismissed && (
+                <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800 dark:border-amber-700/30 dark:bg-amber-900/20 dark:text-amber-200">
+                    <span>
+                        你从旧地址 <code className="rounded bg-amber-100 px-1 dark:bg-amber-800/40">/graph-templates/{legacyId.slice(0, 8)}…</code>{' '}
+                        跳转过来。该 ID 是旧 templates 体系遗留的标识，在新图集系统里没有对应行。
+                        请在下方列表里重新挑选。
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setLegacyDismissed(true)}
+                        className="ml-auto rounded p-1 hover:bg-amber-200/50 dark:hover:bg-amber-700/30"
+                        aria-label="关闭提示"
+                    >
+                        <X size={12} />
+                    </button>
+                </div>
+            )}
 
             <section className="space-y-3 border-b border-border px-6 py-3">
                 <div className="flex flex-wrap items-center gap-2">

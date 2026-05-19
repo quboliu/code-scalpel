@@ -159,6 +159,10 @@ func (h *Handler) Update(c *gin.Context) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
 			return
 		}
+		if errors.Is(err, ErrBuiltinReadOnly) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to update diagram"})
 		return
 	}
@@ -181,6 +185,10 @@ func (h *Handler) Delete(c *gin.Context) {
 	if err := h.service.Delete(id); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
+			return
+		}
+		if errors.Is(err, ErrBuiltinReadOnly) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to delete diagram"})

@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -172,7 +173,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	// 4 endpoints below get tagged; the new diagram-set binding endpoints
 	// remain header-clean.
 	dep := middleware.Deprecation(
-		"2026-06-18",
+		time.Date(2026, 6, 18, 0, 0, 0, 0, time.UTC),
 		"/projects/:id/workspace/diagram-sets",
 		"templates → diagram-sets fusion (task 202605182307)",
 	)

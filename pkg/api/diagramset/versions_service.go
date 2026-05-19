@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -47,18 +48,24 @@ func (s *Service) GetVersion(diagramSetID, versionID uuid.UUID) (*models.Diagram
 // based on MAX(version_no) within the parent's children. If IsDefault is true
 // (or the new version is v1), clears IsDefault on siblings first.
 //
-// Mirrors templates.Service.CreateVersion semantics, modulo:
-//   - userID is the new version's created_by (may be nil if anonymous test)
-//   - parent ownership is NOT enforced here; callers decide whether to allow
-//     versioning on builtin (typically: forbid, force "复制为我的" first)
+// task 202605190202 fixes:
+//   - builtin guard: rejects with ErrBuiltinReadOnly before any write
+//   - concurrency: SELECT FOR UPDATE on the parent row so two concurrent
+//     saves can't race on MAX(version_no) or overwrite each other's source
 func (s *Service) CreateVersion(
 	diagramSetID uuid.UUID,
 	userID *uuid.UUID,
 	req CreateDiagramSetVersionRequest,
 ) (*models.DiagramSetVersion, error) {
+	// Outside-tx existence + builtin guard. Cheap fast-path; the tx will
+	// re-read with a row lock anyway.
 	parent, err := s.Get(diagramSetID)
 	if err != nil {
 		return nil, err
+	}
+	if parent.SourceKind == models.DiagramSourceBuiltin {
+		s.logger.Warn("attempted to mutate builtin diagram", "op", "create_version", "id", diagramSetID)
+		return nil, ErrBuiltinReadOnly
 	}
 
 	contentSchema, err := normalizeJSON(req.ContentSchema, "{}")
@@ -86,6 +93,20 @@ func (s *Service) CreateVersion(
 
 	var created models.DiagramSetVersion
 	err = s.db.Transaction(func(tx *gorm.DB) error {
+		// SELECT FOR UPDATE on the parent — serializes concurrent
+		// CreateVersion against the same diagram_set, so the MAX(version_no)
+		// read and the main-table source overwrite are atomic.
+		var locked models.DiagramSet
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&locked, "id = ?", diagramSetID).Error; err != nil {
+			return err
+		}
+		// Re-check inside lock — defensive against TOCTOU if the row turned
+		// builtin between the outside Get and the transaction start.
+		if locked.SourceKind == models.DiagramSourceBuiltin {
+			return ErrBuiltinReadOnly
+		}
+
 		var maxVersionNo int
 		if err := tx.Model(&models.DiagramSetVersion{}).
 			Where("diagram_set_id = ?", diagramSetID).
@@ -123,9 +144,9 @@ func (s *Service) CreateVersion(
 		}
 
 		// 同步刷主表 source 为最新版本的 body（"latest 快照"语义），
-		// 同时更新 latest_version_no。
+		// 同时更新 latest_version_no。行锁已持有，无竞态。
 		if err := tx.Model(&models.DiagramSet{}).
-			Where("id = ?", parent.ID).
+			Where("id = ?", diagramSetID).
 			Updates(map[string]any{
 				"source":            req.TemplateBody,
 				"latest_version_no": nextVersionNo,

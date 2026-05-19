@@ -31,41 +31,48 @@ func EnsureBuiltinDiagramSetVersions(db *gorm.DB) error {
 
 	created := 0
 	for _, id := range ids {
-		var existing models.DiagramSetVersion
-		err := db.Where("diagram_set_id = ? AND version_no = ?", id, 1).First(&existing).Error
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			slog.Warn("lookup diagram_set_version failed", "diagram_set_id", id, "error", err)
-			continue
-		}
+		// 单 diagram 的 (insert v1 + update latest_version_no) 在同一事务内，
+		// 避免"v1 已建、latest 未刷"的半态导致下次启动 skip 但 latest 永远停在 0。
+		// (task 202605190202 P1-7)
+		err := db.Transaction(func(tx *gorm.DB) error {
+			var existing models.DiagramSetVersion
+			err := tx.Where("diagram_set_id = ? AND version_no = ?", id, 1).First(&existing).Error
+			if err == nil {
+				return nil // already backfilled — no-op
+			}
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
 
-		var ds models.DiagramSet
-		if err := db.Where("id = ?", id).First(&ds).Error; err != nil {
-			slog.Warn("load diagram_set for v1 backfill failed", "id", id, "error", err)
-			continue
-		}
+			var ds models.DiagramSet
+			if err := tx.Where("id = ?", id).First(&ds).Error; err != nil {
+				return err
+			}
 
-		v1 := models.DiagramSetVersion{
-			DiagramSetID:    id,
-			VersionNo:       1,
-			Title:           "v1 — 初始版本",
-			TemplateBody:    ds.Source,
-			ContentSchema:   "{}",
-			ThemeConfig:     "{}",
-			ValidationRules: "{}",
-			IsDefault:       true,
+			v1 := models.DiagramSetVersion{
+				DiagramSetID:    id,
+				VersionNo:       1,
+				Title:           "v1 — 初始版本",
+				TemplateBody:    ds.Source,
+				ContentSchema:   "{}",
+				ThemeConfig:     "{}",
+				ValidationRules: "{}",
+				IsDefault:       true,
+			}
+			if err := tx.Create(&v1).Error; err != nil {
+				return err
+			}
+			if ds.LatestVersionNo < 1 {
+				if err := tx.Model(&ds).Update("latest_version_no", 1).Error; err != nil {
+					return err
+				}
+			}
+			created++
+			return nil
+		})
+		if err != nil {
+			slog.Warn("backfill v1 failed", "diagram_set_id", id, "error", err)
 		}
-		if err := db.Create(&v1).Error; err != nil {
-			slog.Warn("insert diagram_set_version v1 failed", "diagram_set_id", id, "error", err)
-			continue
-		}
-
-		if ds.LatestVersionNo < 1 {
-			db.Model(&ds).Update("latest_version_no", 1)
-		}
-		created++
 	}
 
 	if created > 0 {

@@ -75,8 +75,12 @@ func (h *Handler) CreateVersion(c *gin.Context) {
 
 	v, err := h.service.CreateVersion(id, &userID, req)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
+			return
+		}
+		if errors.Is(err, ErrBuiltinReadOnly) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 			return
 		}
 		if errors.Is(err, ErrInvalidJSONPayload) {

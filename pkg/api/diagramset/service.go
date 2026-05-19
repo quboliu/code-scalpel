@@ -17,6 +17,11 @@ import (
 // Sentinel errors returned by the service layer.
 var (
 	ErrNotFound = errors.New("diagram set not found")
+	// ErrBuiltinReadOnly is returned when an attempt is made to mutate a
+	// source_kind='builtin' DiagramSet (Update / Delete / CreateVersion).
+	// 03-design.md §1 归一化规则 #5 "builtin 不可编辑"在 service 层的强制点。
+	// (task 202605190202)
+	ErrBuiltinReadOnly = errors.New("builtin diagram is read-only")
 )
 
 // ListFilter holds the supported list / search filters at the SQL layer.
@@ -167,6 +172,10 @@ func (s *Service) Update(id uuid.UUID, req UpdateDiagramSetRequest) (*models.Dia
 	if err != nil {
 		return nil, err
 	}
+	if row.SourceKind == models.DiagramSourceBuiltin {
+		s.logger.Warn("attempted to mutate builtin diagram", "op", "update", "id", id)
+		return nil, ErrBuiltinReadOnly
+	}
 
 	updates := map[string]any{}
 	if req.Name != nil {
@@ -201,7 +210,19 @@ func (s *Service) Update(id uuid.UUID, req UpdateDiagramSetRequest) (*models.Dia
 }
 
 // Delete removes a diagram and cascades to its tags / embeddings / index jobs.
+// Builtin rows are read-only (task 202605190202).
 func (s *Service) Delete(id uuid.UUID) error {
+	var row models.DiagramSet
+	if err := s.db.First(&row, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if row.SourceKind == models.DiagramSourceBuiltin {
+		s.logger.Warn("attempted to mutate builtin diagram", "op", "delete", "id", id)
+		return ErrBuiltinReadOnly
+	}
 	res := s.db.Where("id = ?", id).Delete(&models.DiagramSet{})
 	if res.Error != nil {
 		return res.Error

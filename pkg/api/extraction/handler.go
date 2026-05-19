@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -163,7 +164,7 @@ func (h *Handler) List(c *gin.Context) {
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	// templates → diagram-sets fusion M6 (task 202605182307)
 	dep := middleware.Deprecation(
-		"2026-06-18",
+		time.Date(2026, 6, 18, 0, 0, 0, 0, time.UTC),
 		"/diagrams",
 		"templates → diagram-sets fusion (task 202605182307)",
 	)

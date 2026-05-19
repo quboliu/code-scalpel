@@ -58,8 +58,11 @@ type DiagramSet struct {
 
 	// merge: short list-card summary (≤200 chars; falls back to first line of Description)
 	Summary string `gorm:"type:text" json:"summary,omitempty"`
-	// merge: stable slug for deep links / URL refs; unique across all diagrams
-	Slug string `gorm:"size:255;uniqueIndex:idx_diagram_sets_slug" json:"slug,omitempty"`
+	// merge: stable slug for deep links / URL refs; unique across all diagrams.
+	// Nullable because PG UNIQUE allows multiple NULLs but not multiple empty
+	// strings; using *string lets callers omit slug without colliding. Writers
+	// must convert "" → nil before save. (task 202605190202)
+	Slug *string `gorm:"size:255;uniqueIndex:idx_diagram_sets_slug;default:NULL" json:"slug,omitempty"`
 	// merge: lifecycle status. builtin defaults to 'active'; user-created start 'draft'
 	Status string `gorm:"size:32;not null;default:'active';index:idx_diagram_sets_status" json:"status"`
 	// merge: real ownership FK (nullable for builtin)
