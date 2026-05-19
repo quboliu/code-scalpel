@@ -62,11 +62,21 @@ export default function DiagramSetsPage() {
 
     return (
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
-            <header className="border-b border-border px-6 py-3">
-                <h1 className="text-lg font-semibold">Diagram Sets</h1>
-                <p className="text-xs text-muted-foreground">
-                    管理项目内的全部图集模板与生成图。`/draw` 左栏会按来源筛选后展示这里的子集。
-                </p>
+            <header className="flex items-center justify-between border-b border-border px-6 py-3">
+                <div>
+                    <h1 className="text-lg font-semibold">Diagram Sets</h1>
+                    <p className="text-xs text-muted-foreground">
+                        管理项目内的全部图集模板与生成图。`/draw` 左栏会按来源筛选后展示这里的子集。
+                    </p>
+                </div>
+                {/* templates → diagram-sets 融合 M4：列表页"新建空白图"快捷入口；
+                    进 /draw 由用户选引擎写代码，画完用"另存为图集"持久化为 user 图。 */}
+                <a
+                    href="/draw"
+                    className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10"
+                >
+                    + 新建空白图
+                </a>
             </header>
 
             <section className="space-y-3 border-b border-border px-6 py-3">

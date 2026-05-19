@@ -675,6 +675,56 @@ export interface TemplateVersion {
     created_at: string;
 }
 
+// templates → diagram-sets fusion M4 (task 202605182307)
+export interface DiagramSetDetail {
+    id: string;
+    name: string;
+    engine: string;
+    source: string;
+    description?: string;
+    thumbnail?: string;
+    author?: string;
+    source_kind: 'builtin' | 'user' | 'ai_generated';
+    tags: { namespace: 'auto' | 'user'; tag: string; weight: number; locked: boolean }[];
+    summary?: string;
+    slug?: string;
+    status?: string;
+    latest_version_no?: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DiagramSetVersion {
+    id: string;
+    diagram_set_id: string;
+    version_no: number;
+    title?: string;
+    system_prompt: string;
+    instruction_prompt: string;
+    content_schema: unknown;
+    template_body: string;
+    content_json?: unknown;
+    theme_config: unknown;
+    validation_rules: unknown;
+    is_default: boolean;
+    created_by?: string;
+    created_at: string;
+}
+
+export interface DiagramSetBinding {
+    id: string;
+    project_id: string;
+    diagram_set_id: string;
+    version_id?: string;
+    created_at: string;
+    diagram_set?: {
+        id: string;
+        name: string;
+        engine: string;
+        source_kind: 'builtin' | 'user' | 'ai_generated';
+    };
+}
+
 export interface DocLink {
     id: string;
     source_template_id: string;
@@ -1648,6 +1698,39 @@ export const api = {
             }),
     },
 
+    // templates → diagram-sets fusion M4 (task 202605182307):
+    // New namespace mirrors `api.templates` shape so the new /diagram-sets/[id]
+    // detail page can swap the API calls 1:1.
+    diagramSets: {
+        // List / create / patch / delete are served by the existing useDiagramSets
+        // hook in app/(dashboard)/draw/hooks/useDiagramSets.ts — not duplicated here.
+
+        get: (id: string) =>
+            fetchApi<DiagramSetDetail>(`/diagrams/${id}`),
+
+        versions: (id: string) =>
+            fetchApi<{ versions: DiagramSetVersion[]; total: number }>(`/diagrams/${id}/versions`),
+
+        getVersion: (id: string, versionId: string) =>
+            fetchApi<DiagramSetVersion>(`/diagrams/${id}/versions/${versionId}`),
+
+        createVersion: (id: string, data: {
+            title?: string;
+            system_prompt?: string;
+            instruction_prompt?: string;
+            content_schema?: unknown;
+            template_body?: string;
+            content_json?: unknown;
+            theme_config?: unknown;
+            validation_rules?: unknown;
+            is_default?: boolean;
+        }) =>
+            fetchApi<DiagramSetVersion>(`/diagrams/${id}/versions`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+    },
+
     docCollections: {
         list: () =>
             fetchApi<{ collections: DocumentCollection[]; total: number }>(`/document-collections`),
@@ -1878,6 +1961,21 @@ export const api = {
 
         unbindTemplate: (projectId: string, bindingId: string) =>
             fetchApi<{ status: string }>(`/projects/${projectId}/workspace/templates/${bindingId}`, {
+                method: 'DELETE',
+            }),
+
+        // templates → diagram-sets fusion M4 (task 202605182307)
+        listDiagramSetBindings: (projectId: string) =>
+            fetchApi<{ bindings: DiagramSetBinding[]; total: number }>(`/projects/${projectId}/workspace/diagram-sets`),
+
+        bindDiagramSet: (projectId: string, diagramSetId: string) =>
+            fetchApi<{ id: string }>(`/projects/${projectId}/workspace/diagram-sets`, {
+                method: 'POST',
+                body: JSON.stringify({ diagram_set_id: diagramSetId }),
+            }),
+
+        unbindDiagramSet: (projectId: string, bindingId: string) =>
+            fetchApi<void>(`/projects/${projectId}/workspace/diagram-sets/${bindingId}`, {
                 method: 'DELETE',
             }),
 

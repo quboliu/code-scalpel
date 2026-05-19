@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ExternalLink, Loader2, RefreshCcw, Trash2 } from 'lucide-react'
+import Link from 'next/link'
+import { ExternalLink, Loader2, Maximize2, RefreshCcw, Trash2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
     deleteDiagramSet,
@@ -172,6 +173,13 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                         </span>
                     ) : null}
                     <div className="ml-auto flex items-center gap-1">
+                        {/* templates → diagram-sets 融合 M4：跳全屏详情页（参数化预览 + 版本时间线 + 绑定 codeset） */}
+                        <Link
+                            href={`/diagram-sets/${diagram.id}`}
+                            className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-2 py-1 text-xs text-primary hover:bg-primary/10"
+                        >
+                            <Maximize2 size={12} /> 打开完整编辑器
+                        </Link>
                         <button
                             type="button"
                             onClick={doReindex}
