@@ -217,9 +217,8 @@ services:
     restart: unless-stopped
 
   worker-java-runtime:
-    build:
-      context: ..
-      dockerfile: deployments/docker/Dockerfile.worker
+    # 复用 worker service 构建的镜像，避免 BuildKit 并行 export 时撞同 tag。
+    # 见 docs/change/202605182225-seed-builtin-verify-and-fix/03-design.md
     image: code-scalpel-worker:latest
     container_name: codescalpel-worker-java
     environment:
@@ -265,9 +264,7 @@ services:
     restart: unless-stopped
 
   worker-rust-runtime:
-    build:
-      context: ..
-      dockerfile: deployments/docker/Dockerfile.worker
+    # 复用 worker service 构建的镜像（同 worker-java-runtime）
     image: code-scalpel-worker:latest
     container_name: codescalpel-worker-rust
     environment:
@@ -313,9 +310,7 @@ services:
     restart: unless-stopped
 
   generation-worker:
-    build:
-      context: ..
-      dockerfile: deployments/docker/Dockerfile.worker
+    # 复用 worker service 构建的镜像（同 worker-java-runtime）
     image: code-scalpel-worker:latest
     container_name: codescalpel-generation-worker
     environment:
