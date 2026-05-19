@@ -172,12 +172,15 @@ func (t *GenerateWithTemplateTool) Validate(args map[string]any) error {
 func (t *GenerateWithTemplateTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	projectID, err := parseUUID(args, "project_id")
 	if err != nil { return nil, err }
-	templateID, err := parseUUID(args, "template_id")
+	diagramSetID, err := parseUUID(args, "diagram_set_id")
 	if err != nil { return nil, err }
-	templateVersionID, err := parseUUID(args, "template_version_id")
+	diagramSetVersionID, err := parseUUID(args, "diagram_set_version_id")
 	if err != nil { return nil, err }
 	sourceJobID, err := parseUUID(args, "source_job_id")
 	if err != nil { return nil, err }
+
+	// task 202605191058 D3: optional reference document UUIDs (comma-separated)
+	refDocIDs := parseCommaSeparatedUUIDs(getStringArg(args, "reference_document_ids"))
 
 	goal := getStringArg(args, "goal")
 	outputLanguage := getStringArg(args, "output_language")
@@ -185,13 +188,13 @@ func (t *GenerateWithTemplateTool) Execute(ctx context.Context, args map[string]
 		outputLanguage = "zh"
 	}
 
-	execData, err := generation.LoadExecutionDataFromDB(ctx, t.Deps.DB, projectID, templateID, templateVersionID, sourceJobID)
+	execData, err := generation.LoadExecutionDataFromDB(ctx, t.Deps.DB, projectID, diagramSetID, diagramSetVersionID, sourceJobID, refDocIDs)
 	if err != nil { return nil, err }
 
 	execData.Run = models.GenerationRun{
 		ProjectID:         projectID,
 		Mode:              "document",
-		TargetKind:        execData.Template.Kind,
+		TargetKind:        "diagram",
 		OutputLanguage:    outputLanguage,
 		SourceFingerprint: execData.SourceJob.CommitHash,
 		RequestConfig:     fmt.Sprintf(`{"goal":%q}`, goal),

@@ -574,7 +574,7 @@ func toObservedGenerationRun(run models.GenerationRun, artifactCount int64) Obse
 		Status:        run.Status,
 		Mode:          run.Mode,
 		TargetKind:    run.TargetKind,
-		TemplateName:  run.Template.Name,
+		TemplateName:  run.DiagramSet.Name,
 		ModelProvider: run.ModelProvider,
 		ModelName:     run.ModelName,
 		ArtifactCount: artifactCount,

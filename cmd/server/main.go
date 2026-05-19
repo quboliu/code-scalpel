@@ -75,6 +75,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202605191058: rename generation_runs / card_decks template_id columns
+	// to diagram_set_id BEFORE AutoMigrate so GORM sees the new schema directly.
+	if err := bootstrap.MigrateTemplateColumnsToDiagramSet(db); err != nil {
+		slog.Error("Failed to migrate template_id columns to diagram_set_id", "error", err)
+		os.Exit(1)
+	}
+
 	// Auto-migrate database schema
 	if err := db.AutoMigrate(
 		&models.User{},

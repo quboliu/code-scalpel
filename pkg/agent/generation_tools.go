@@ -73,11 +73,12 @@ func (g *GenerationToolExecutor) ListToolInfos() []ToolInfo {
 		},
 		{
 			Name:        "generate_with_template",
-			Description: "Generate a document or diagram artifact using a template and gathered evidence/insights via LLM or deterministic rendering.",
+			Description: "Generate a document or diagram artifact using a diagram-set template + optional reference documents and gathered evidence/insights via LLM or deterministic rendering.",
 			Args: []ToolArgInfo{
 				{Name: "project_id", Type: "string", Required: true, Description: "Project UUID"},
-				{Name: "template_id", Type: "string", Required: true, Description: "Template UUID"},
-				{Name: "template_version_id", Type: "string", Required: true, Description: "Template version UUID"},
+				{Name: "diagram_set_id", Type: "string", Required: true, Description: "DiagramSet UUID (replaces legacy template_id)"},
+				{Name: "diagram_set_version_id", Type: "string", Required: true, Description: "DiagramSet version UUID"},
+				{Name: "reference_document_ids", Type: "string", Required: false, Description: "Comma-separated Document UUIDs to attach as supplementary context (D3, max 5)"},
 				{Name: "goal", Type: "string", Required: true, Description: "Generation goal/prompt"},
 				{Name: "output_language", Type: "string", Required: false, Description: "Output language: zh or en (default zh)"},
 				{Name: "source_job_id", Type: "string", Required: true, Description: "Source analysis job UUID"},
@@ -191,11 +192,11 @@ func (g *GenerationToolExecutor) execGenerateWithTemplate(ctx context.Context, a
 	if err != nil {
 		return "", err
 	}
-	templateID, err := parseUUID(args, "template_id")
+	diagramSetID, err := parseUUID(args, "diagram_set_id")
 	if err != nil {
 		return "", err
 	}
-	templateVersionID, err := parseUUID(args, "template_version_id")
+	diagramSetVersionID, err := parseUUID(args, "diagram_set_version_id")
 	if err != nil {
 		return "", err
 	}
@@ -204,6 +205,9 @@ func (g *GenerationToolExecutor) execGenerateWithTemplate(ctx context.Context, a
 		return "", err
 	}
 
+	// D3 reference document ids — comma-separated string in args
+	refDocIDs := parseCommaSeparatedUUIDs(getStringArg(args, "reference_document_ids"))
+
 	goal := getStringArg(args, "goal")
 	outputLanguage := getStringArg(args, "output_language")
 	if outputLanguage == "" {
@@ -211,16 +215,17 @@ func (g *GenerationToolExecutor) execGenerateWithTemplate(ctx context.Context, a
 	}
 
 	// Load execution data
-	execData, err := generation.LoadExecutionDataFromDB(ctx, g.db, projectID, templateID, templateVersionID, sourceJobID)
+	execData, err := generation.LoadExecutionDataFromDB(ctx, g.db, projectID, diagramSetID, diagramSetVersionID, sourceJobID, refDocIDs)
 	if err != nil {
 		return "", err
 	}
 
-	// Synthesize a virtual GenerationRun for prompt/renderer compatibility
+	// Synthesize a virtual GenerationRun for prompt/renderer compatibility.
+	// DiagramSet has no Kind field — it's always "diagram" in the new world.
 	execData.Run = models.GenerationRun{
 		ProjectID:         projectID,
 		Mode:              "document",
-		TargetKind:        execData.Template.Kind,
+		TargetKind:        "diagram",
 		OutputLanguage:    outputLanguage,
 		SourceFingerprint: execData.SourceJob.CommitHash,
 		RequestConfig:     fmt.Sprintf(`{"goal":%q}`, goal),
@@ -433,6 +438,32 @@ func parseUUID(args map[string]any, key string) (uuid.UUID, error) {
 		return uuid.Nil, fmt.Errorf("invalid UUID for %s: %w", key, err)
 	}
 	return id, nil
+}
+
+// parseCommaSeparatedUUIDs splits a comma-separated string of UUIDs and
+// returns those that parse cleanly. Empty input and invalid entries yield
+// an empty slice (silent) — caller should validate count separately.
+//
+// task 202605191058 D3: helper for reference_document_ids tool arg.
+func parseCommaSeparatedUUIDs(raw string) []uuid.UUID {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]uuid.UUID, 0, len(parts))
+	for _, p := range parts {
+		trimmed := strings.TrimSpace(p)
+		if trimmed == "" {
+			continue
+		}
+		id, err := uuid.Parse(trimmed)
+		if err != nil {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 func getStringArg(args map[string]any, key string) string {

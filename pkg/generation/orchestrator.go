@@ -27,6 +27,15 @@ const (
 
 var ErrRunCancelled = errors.New("generation run cancelled")
 
+// ptrStr safely dereferences a *string, returning "" for nil. Used because
+// DiagramSet.Slug is nullable.
+func ptrStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
 // Orchestrator loads generation run inputs and persists deterministic artifacts.
 type Orchestrator struct {
 	db       *gorm.DB
@@ -269,19 +278,27 @@ func (o *Orchestrator) ensureRunNotCancelled(ctx context.Context, runID uuid.UUI
 	return nil
 }
 
+// executionData carries everything a single generation run needs.
+//
+// task 202605191058: Template / TemplateVersion replaced by DiagramSet /
+// DiagramSetVersion (templates → diagram-sets fusion finalization). The
+// optional ReferenceDocuments slice carries D3 doc-as-context: documents
+// attached to the run are appended to the LLM prompt as supplementary context,
+// not as the prompt template itself.
 type executionData struct {
-	Run       models.GenerationRun
-	Project   models.Project
-	Template  models.Template
-	Version   models.TemplateVersion
-	SourceJob models.Job
+	Run                models.GenerationRun
+	Project            models.Project
+	DiagramSet         models.DiagramSet
+	Version            models.DiagramSetVersion
+	SourceJob          models.Job
+	ReferenceDocuments []models.Document
 }
 
 func (o *Orchestrator) loadExecutionData(ctx context.Context, runID uuid.UUID) (*executionData, error) {
 	var run models.GenerationRun
 	err := o.db.WithContext(ctx).
-		Preload("Template").
-		Preload("TemplateVersion").
+		Preload("DiagramSet").
+		Preload("DiagramSetVersion").
 		Preload("SourceJob").
 		First(&run, "id = ?", runID).Error
 	if err != nil {
@@ -297,13 +314,53 @@ func (o *Orchestrator) loadExecutionData(ctx context.Context, runID uuid.UUID) (
 		return nil, err
 	}
 
+	// Resolve D3 reference documents (best-effort: missing docs are silently
+	// dropped — the run already committed so we don't want to fail it because
+	// a document was deleted between create and execute).
+	refDocs, err := loadReferenceDocumentsForRun(ctx, o.db, run.ReferenceDocumentIDs)
+	if err != nil {
+		return nil, err
+	}
+
 	return &executionData{
-		Run:       run,
-		Project:   project,
-		Template:  run.Template,
-		Version:   run.TemplateVersion,
-		SourceJob: *run.SourceJob,
+		Run:                run,
+		Project:            project,
+		DiagramSet:         run.DiagramSet,
+		Version:            run.DiagramSetVersion,
+		SourceJob:          *run.SourceJob,
+		ReferenceDocuments: refDocs,
 	}, nil
+}
+
+// loadReferenceDocumentsForRun parses the jsonb array of document UUIDs on a
+// GenerationRun and loads each one. Missing documents are silently skipped.
+func loadReferenceDocumentsForRun(ctx context.Context, db *gorm.DB, raw string) ([]models.Document, error) {
+	if strings.TrimSpace(raw) == "" || raw == "[]" {
+		return nil, nil
+	}
+	var ids []string
+	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		return nil, fmt.Errorf("parse reference_document_ids: %w", err)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	parsed := make([]uuid.UUID, 0, len(ids))
+	for _, s := range ids {
+		u, err := uuid.Parse(strings.TrimSpace(s))
+		if err != nil {
+			continue
+		}
+		parsed = append(parsed, u)
+	}
+	if len(parsed) == 0 {
+		return nil, nil
+	}
+	var docs []models.Document
+	if err := db.WithContext(ctx).Where("id IN ?", parsed).Find(&docs).Error; err != nil {
+		return nil, fmt.Errorf("load reference documents: %w", err)
+	}
+	return docs, nil
 }
 
 func (o *Orchestrator) loadInsightSnapshot(ctx context.Context, projectID uuid.UUID, sourceJob models.Job) (*graphInsightsSnapshot, string, error) {
@@ -389,11 +446,12 @@ func (o *Orchestrator) generateArtifact(ctx context.Context, execData *execution
 		"generation_mode":            execData.Run.Mode,
 		"target_kind":                execData.Run.TargetKind,
 		"output_language":            execData.Run.OutputLanguage,
-		"template_id":                execData.Template.ID,
-		"template_slug":              execData.Template.Slug,
-		"template_engine":            execData.Template.Engine,
-		"template_version_id":        execData.Version.ID,
-		"template_version_no":        execData.Version.VersionNo,
+		"diagram_set_id":             execData.DiagramSet.ID,
+		"diagram_set_slug":           ptrStr(execData.DiagramSet.Slug),
+		"diagram_set_engine":         execData.DiagramSet.Engine,
+		"diagram_set_version_id":     execData.Version.ID,
+		"diagram_set_version_no":     execData.Version.VersionNo,
+		"reference_document_count":   len(execData.ReferenceDocuments),
 		"source_job_id":              execData.SourceJob.ID,
 		"source_fingerprint":         execData.Run.SourceFingerprint,
 		"insight_snapshot_available": insights != nil,

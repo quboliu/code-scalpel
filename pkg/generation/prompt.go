@@ -27,10 +27,10 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 			"source_fingerprint": execData.Run.SourceFingerprint,
 		},
 		"template": map[string]any{
-			"name":               execData.Template.Name,
-			"slug":               execData.Template.Slug,
-			"kind":               execData.Template.Kind,
-			"engine":             execData.Template.Engine,
+			"name":               execData.DiagramSet.Name,
+			"slug":               ptrStr(execData.DiagramSet.Slug),
+			"kind":               "diagram",
+			"engine":             execData.DiagramSet.Engine,
 			"version_no":         execData.Version.VersionNo,
 			"title":              execData.Version.Title,
 			"system_prompt":      truncateString(execData.Version.SystemPrompt, 2400),
@@ -68,6 +68,22 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 		}
 	} else {
 		promptContext["retrieved_evidence"] = "No bounded source-code evidence excerpts were retrieved for this run."
+	}
+
+	// task 202605191058 D3: documents attached to the run are appended as
+	// supplementary prompt context — they are NOT prompt templates themselves.
+	// Capped at 5 documents and 1500 chars/document to bound prompt size.
+	if len(execData.ReferenceDocuments) > 0 {
+		refs := make([]map[string]any, 0, len(execData.ReferenceDocuments))
+		for _, doc := range execData.ReferenceDocuments {
+			refs = append(refs, map[string]any{
+				"id":       doc.ID,
+				"title":    doc.Title,
+				"tags":     doc.Tags,
+				"markdown": truncateString(doc.Markdown, 1500),
+			})
+		}
+		promptContext["reference_documents"] = refs
 	}
 
 	contextJSON, err := json.MarshalIndent(promptContext, "", "  ")

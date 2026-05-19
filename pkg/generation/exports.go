@@ -98,20 +98,25 @@ func LoadInsightSnapshotFromDB(ctx context.Context, db *gorm.DB, projectID uuid.
 }
 
 // LoadExecutionDataFromDB loads execution data for a generation-style tool call.
-func LoadExecutionDataFromDB(ctx context.Context, db *gorm.DB, projectID, templateID, templateVersionID, sourceJobID uuid.UUID) (*ExecutionData, error) {
+//
+// task 202605191058: templateID / templateVersionID → diagramSetID /
+// diagramSetVersionID; added referenceDocumentIDs for D3 doc-as-context.
+// Missing reference documents are silently dropped — losing one between
+// schedule and execution should not fail the whole run.
+func LoadExecutionDataFromDB(ctx context.Context, db *gorm.DB, projectID, diagramSetID, diagramSetVersionID, sourceJobID uuid.UUID, referenceDocumentIDs []uuid.UUID) (*ExecutionData, error) {
 	var project models.Project
 	if err := db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
 		return nil, fmt.Errorf("load project: %w", err)
 	}
 
-	var tmpl models.Template
-	if err := db.WithContext(ctx).First(&tmpl, "id = ?", templateID).Error; err != nil {
-		return nil, fmt.Errorf("load template: %w", err)
+	var ds models.DiagramSet
+	if err := db.WithContext(ctx).First(&ds, "id = ?", diagramSetID).Error; err != nil {
+		return nil, fmt.Errorf("load diagram set: %w", err)
 	}
 
-	var version models.TemplateVersion
-	if err := db.WithContext(ctx).First(&version, "id = ?", templateVersionID).Error; err != nil {
-		return nil, fmt.Errorf("load template version: %w", err)
+	var version models.DiagramSetVersion
+	if err := db.WithContext(ctx).First(&version, "id = ?", diagramSetVersionID).Error; err != nil {
+		return nil, fmt.Errorf("load diagram set version: %w", err)
 	}
 
 	var sourceJob models.Job
@@ -119,11 +124,19 @@ func LoadExecutionDataFromDB(ctx context.Context, db *gorm.DB, projectID, templa
 		return nil, fmt.Errorf("load source job: %w", err)
 	}
 
+	var refDocs []models.Document
+	if len(referenceDocumentIDs) > 0 {
+		if err := db.WithContext(ctx).Where("id IN ?", referenceDocumentIDs).Find(&refDocs).Error; err != nil {
+			return nil, fmt.Errorf("load reference documents: %w", err)
+		}
+	}
+
 	return &ExecutionData{
-		Project:   project,
-		Template:  tmpl,
-		Version:   version,
-		SourceJob: sourceJob,
+		Project:            project,
+		DiagramSet:         ds,
+		Version:            version,
+		SourceJob:          sourceJob,
+		ReferenceDocuments: refDocs,
 	}, nil
 }
 

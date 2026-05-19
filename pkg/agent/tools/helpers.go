@@ -78,6 +78,30 @@ func getStringArg(args map[string]any, key string) string {
 	return ""
 }
 
+// parseCommaSeparatedUUIDs splits a comma-separated UUID string into a slice,
+// silently dropping invalid entries. Used for the reference_document_ids tool
+// arg (task 202605191058 D3).
+func parseCommaSeparatedUUIDs(raw string) []uuid.UUID {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]uuid.UUID, 0, len(parts))
+	for _, p := range parts {
+		trimmed := strings.TrimSpace(p)
+		if trimmed == "" {
+			continue
+		}
+		id, err := uuid.Parse(trimmed)
+		if err != nil {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
 func getStringFromMap(m map[string]any, key string) string {
 	if v, ok := m[key]; ok {
 		if s, ok := v.(string); ok {

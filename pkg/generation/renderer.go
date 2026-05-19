@@ -144,8 +144,9 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 		"engine":                     selection.Engine,
 		"deterministic":              selection.Deterministic,
 		"artifact_type":              "markdown",
-		"template_id":                execData.Template.ID,
-		"template_version_id":        execData.Version.ID,
+		"diagram_set_id":             execData.DiagramSet.ID,
+		"diagram_set_version_id":     execData.Version.ID,
+		"reference_document_count":   len(execData.ReferenceDocuments),
 		"source_job_id":              execData.SourceJob.ID,
 		"source_fingerprint":         execData.Run.SourceFingerprint,
 		"insight_snapshot_available": insightAvailable,
@@ -166,10 +167,10 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 	title, summary := buildArtifactIdentity(execData, requestConfig, true)
 	goal := strings.TrimSpace(asString(requestConfig["goal"]))
 	scopeNotes := strings.TrimSpace(asString(requestConfig["scope_notes"]))
-	templateSlug := strings.TrimSpace(execData.Template.Slug)
+	templateSlug := strings.TrimSpace(ptrStr(execData.DiagramSet.Slug))
 	templateTitle := strings.TrimSpace(execData.Version.Title)
 	if templateTitle == "" {
-		templateTitle = execData.Template.Name
+		templateTitle = execData.DiagramSet.Name
 	}
 
 	var builder strings.Builder
@@ -183,8 +184,11 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 	builder.WriteString(fmt.Sprintf("- Mode: `%s`\n", execData.Run.Mode))
 	builder.WriteString(fmt.Sprintf("- Target Kind: `%s`\n", execData.Run.TargetKind))
 	builder.WriteString(fmt.Sprintf("- Output Language: `%s`\n", execData.Run.OutputLanguage))
-	builder.WriteString(fmt.Sprintf("- Template: `%s` (`%s`)\n", execData.Template.Name, templateSlug))
+	builder.WriteString(fmt.Sprintf("- Template: `%s` (`%s`)\n", execData.DiagramSet.Name, templateSlug))
 	builder.WriteString(fmt.Sprintf("- Template Version: `%d`\n", execData.Version.VersionNo))
+	if len(execData.ReferenceDocuments) > 0 {
+		builder.WriteString(fmt.Sprintf("- Reference Documents: `%d`\n", len(execData.ReferenceDocuments)))
+	}
 	builder.WriteString(fmt.Sprintf("- Source Job: `%s`\n", execData.SourceJob.ID))
 	builder.WriteString(fmt.Sprintf("- Source Fingerprint: `%s`\n", execData.Run.SourceFingerprint))
 	builder.WriteString(fmt.Sprintf("- Execution Engine: `%s`\n", ruleBasedEngine))
@@ -293,11 +297,12 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 			"generation_mode":            execData.Run.Mode,
 			"target_kind":                execData.Run.TargetKind,
 			"output_language":            execData.Run.OutputLanguage,
-			"template_id":                execData.Template.ID,
-			"template_slug":              execData.Template.Slug,
-			"template_engine":            execData.Template.Engine,
-			"template_version_id":        execData.Version.ID,
-			"template_version_no":        execData.Version.VersionNo,
+			"diagram_set_id":             execData.DiagramSet.ID,
+			"diagram_set_slug":           ptrStr(execData.DiagramSet.Slug),
+			"diagram_set_engine":         execData.DiagramSet.Engine,
+			"diagram_set_version_id":     execData.Version.ID,
+			"diagram_set_version_no":     execData.Version.VersionNo,
+			"reference_document_count":   len(execData.ReferenceDocuments),
 			"source_job_id":              execData.SourceJob.ID,
 			"source_fingerprint":         execData.Run.SourceFingerprint,
 			"insight_snapshot_available": insights != nil,
@@ -316,7 +321,7 @@ func buildArtifactIdentity(execData *executionData, requestConfig map[string]any
 	goal := strings.TrimSpace(asString(requestConfig["goal"]))
 	templateTitle := strings.TrimSpace(execData.Version.Title)
 	if templateTitle == "" {
-		templateTitle = execData.Template.Name
+		templateTitle = execData.DiagramSet.Name
 	}
 
 	title := fmt.Sprintf("%s - %s", execData.Project.Name, templateTitle)

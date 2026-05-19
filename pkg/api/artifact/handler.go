@@ -381,10 +381,10 @@ func (h *Handler) CreateRevision(c *gin.Context) {
 			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
 		case errors.Is(err, ErrArtifactNotFound), errors.Is(err, generationapi.ErrGenerationArtifactNotFound):
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Artifact not found"})
-		case errors.Is(err, generationapi.ErrGenerationTemplateNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Template not found"})
-		case errors.Is(err, generationapi.ErrGenerationTemplateVersionNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Template version not found"})
+		case errors.Is(err, generationapi.ErrGenerationDiagramSetNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
+		case errors.Is(err, generationapi.ErrGenerationDiagramSetVersionNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set version not found"})
 		case errors.Is(err, generationapi.ErrGenerationSourceJobNotFound):
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source analysis job not found"})
 		case errors.Is(err, generationapi.ErrGenerationSourceJobNotSuccessful):

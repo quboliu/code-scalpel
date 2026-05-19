@@ -10,18 +10,21 @@ import (
 )
 
 // ArtifactRunSummary stores compact run metadata needed by artifact views.
+//
+// task 202605191058: template_* fields renamed to diagram_set_* (templates →
+// diagram-sets fusion finalization).
 type ArtifactRunSummary struct {
-	ID                string     `json:"id"`
-	Status            string     `json:"status"`
-	Mode              string     `json:"mode"`
-	TargetKind        string     `json:"target_kind"`
-	TemplateID        string     `json:"template_id"`
-	TemplateName      string     `json:"template_name"`
-	TemplateSlug      string     `json:"template_slug"`
-	TemplateVersionID string     `json:"template_version_id"`
-	TemplateVersionNo int        `json:"template_version_no"`
-	TemplateTitle     string     `json:"template_title,omitempty"`
-	CompletedAt       *time.Time `json:"completed_at,omitempty"`
+	ID                   string     `json:"id"`
+	Status               string     `json:"status"`
+	Mode                 string     `json:"mode"`
+	TargetKind           string     `json:"target_kind"`
+	DiagramSetID         string     `json:"diagram_set_id"`
+	DiagramSetName       string     `json:"diagram_set_name"`
+	DiagramSetSlug       string     `json:"diagram_set_slug,omitempty"`
+	DiagramSetVersionID  string     `json:"diagram_set_version_id"`
+	DiagramSetVersionNo  int        `json:"diagram_set_version_no"`
+	DiagramSetTitle      string     `json:"diagram_set_title,omitempty"`
+	CompletedAt          *time.Time `json:"completed_at,omitempty"`
 }
 
 // ArtifactResponse represents a generation artifact.
@@ -206,18 +209,22 @@ func ToArtifactResponse(artifact *models.GenerationArtifact) ArtifactResponse {
 	}
 
 	if artifact.GenerationRun.ID != uuid.Nil {
+		slug := ""
+		if artifact.GenerationRun.DiagramSet.Slug != nil {
+			slug = *artifact.GenerationRun.DiagramSet.Slug
+		}
 		response.Run = &ArtifactRunSummary{
-			ID:                artifact.GenerationRun.ID.String(),
-			Status:            artifact.GenerationRun.Status,
-			Mode:              artifact.GenerationRun.Mode,
-			TargetKind:        artifact.GenerationRun.TargetKind,
-			TemplateID:        artifact.GenerationRun.TemplateID.String(),
-			TemplateName:      artifact.GenerationRun.Template.Name,
-			TemplateSlug:      artifact.GenerationRun.Template.Slug,
-			TemplateVersionID: artifact.GenerationRun.TemplateVersionID.String(),
-			TemplateVersionNo: artifact.GenerationRun.TemplateVersion.VersionNo,
-			TemplateTitle:     artifact.GenerationRun.TemplateVersion.Title,
-			CompletedAt:       artifact.GenerationRun.CompletedAt,
+			ID:                  artifact.GenerationRun.ID.String(),
+			Status:              artifact.GenerationRun.Status,
+			Mode:                artifact.GenerationRun.Mode,
+			TargetKind:          artifact.GenerationRun.TargetKind,
+			DiagramSetID:        artifact.GenerationRun.DiagramSetID.String(),
+			DiagramSetName:      artifact.GenerationRun.DiagramSet.Name,
+			DiagramSetSlug:      slug,
+			DiagramSetVersionID: artifact.GenerationRun.DiagramSetVersionID.String(),
+			DiagramSetVersionNo: artifact.GenerationRun.DiagramSetVersion.VersionNo,
+			DiagramSetTitle:     artifact.GenerationRun.DiagramSetVersion.Title,
+			CompletedAt:         artifact.GenerationRun.CompletedAt,
 		}
 	}
 

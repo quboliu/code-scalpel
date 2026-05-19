@@ -14,21 +14,22 @@ import (
 )
 
 var (
-	ErrGenerationRunNotFound              = errors.New("generation run not found")
-	ErrGenerationArtifactNotFound         = errors.New("generation artifact not found")
-	ErrGenerationProjectNotFound          = errors.New("project not found")
-	ErrGenerationNotAuthorized            = errors.New("not authorized to access this generation run")
-	ErrGenerationRunNotCancellable        = errors.New("generation run is not cancellable")
-	ErrGenerationRunNotRetryable          = errors.New("generation run is not retryable")
-	ErrGenerationTemplateNotFound         = errors.New("template not found")
-	ErrGenerationTemplateVersionNotFound  = errors.New("template version not found")
-	ErrGenerationTemplateVersionMismatch  = errors.New("template version does not belong to template")
-	ErrGenerationSourceJobNotFound        = errors.New("source analysis job not found")
-	ErrGenerationSourceJobRequired        = errors.New("successful source analysis job required")
-	ErrGenerationSourceJobNotSuccessful   = errors.New("source analysis job is not successful")
-	ErrGenerationSourceFingerprintMissing = errors.New("source fingerprint missing")
-	ErrGenerationUnsupportedProvider      = errors.New("unsupported generation provider")
-	ErrInvalidJSONPayload                 = errors.New("invalid JSON payload")
+	ErrGenerationRunNotFound                 = errors.New("generation run not found")
+	ErrGenerationArtifactNotFound            = errors.New("generation artifact not found")
+	ErrGenerationProjectNotFound             = errors.New("project not found")
+	ErrGenerationNotAuthorized               = errors.New("not authorized to access this generation run")
+	ErrGenerationRunNotCancellable           = errors.New("generation run is not cancellable")
+	ErrGenerationRunNotRetryable             = errors.New("generation run is not retryable")
+	ErrGenerationDiagramSetNotFound          = errors.New("diagram set not found")
+	ErrGenerationDiagramSetVersionNotFound   = errors.New("diagram set version not found")
+	ErrGenerationDiagramSetVersionMismatch   = errors.New("diagram set version does not belong to diagram set")
+	ErrGenerationReferenceDocumentNotFound   = errors.New("reference document not found")
+	ErrGenerationSourceJobNotFound           = errors.New("source analysis job not found")
+	ErrGenerationSourceJobRequired           = errors.New("successful source analysis job required")
+	ErrGenerationSourceJobNotSuccessful      = errors.New("source analysis job is not successful")
+	ErrGenerationSourceFingerprintMissing    = errors.New("source fingerprint missing")
+	ErrGenerationUnsupportedProvider         = errors.New("unsupported generation provider")
+	ErrInvalidJSONPayload                    = errors.New("invalid JSON payload")
 )
 
 // Service handles generation run business logic.
@@ -49,25 +50,31 @@ func (s *Service) CreateRun(projectID, userID uuid.UUID, req CreateGenerationRun
 		return nil, err
 	}
 
-	templateID, err := uuid.Parse(strings.TrimSpace(req.TemplateID))
+	diagramSetID, err := uuid.Parse(strings.TrimSpace(req.DiagramSetID))
 	if err != nil {
-		return nil, ErrGenerationTemplateNotFound
+		return nil, ErrGenerationDiagramSetNotFound
 	}
-	template, err := s.findVisibleTemplate(templateID, userID)
+	diagramSet, err := s.findVisibleDiagramSet(diagramSetID, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	templateVersionID, err := uuid.Parse(strings.TrimSpace(req.TemplateVersionID))
+	versionID, err := uuid.Parse(strings.TrimSpace(req.DiagramSetVersionID))
 	if err != nil {
-		return nil, ErrGenerationTemplateVersionNotFound
+		return nil, ErrGenerationDiagramSetVersionNotFound
 	}
-	templateVersion, err := s.findTemplateVersion(templateVersionID)
+	version, err := s.findDiagramSetVersion(versionID)
 	if err != nil {
 		return nil, err
 	}
-	if templateVersion.TemplateID != template.ID {
-		return nil, ErrGenerationTemplateVersionMismatch
+	if version.DiagramSetID != diagramSet.ID {
+		return nil, ErrGenerationDiagramSetVersionMismatch
+	}
+
+	// D3 reference documents (0~5)
+	refDocIDsJSON, err := s.validateAndSerializeReferenceDocumentIDs(req.ReferenceDocumentIDs)
+	if err != nil {
+		return nil, err
 	}
 
 	sourceJob, err := s.resolveSourceJob(project.ID, req.SourceJobID)
@@ -89,20 +96,21 @@ func (s *Service) CreateRun(projectID, userID uuid.UUID, req CreateGenerationRun
 	}
 
 	run := models.GenerationRun{
-		ProjectID:         project.ID,
-		RequestedBy:       userID,
-		Mode:              req.Mode,
-		TargetKind:        strings.TrimSpace(req.TargetKind),
-		Status:            "pending",
-		TemplateID:        template.ID,
-		TemplateVersionID: templateVersion.ID,
-		SourceJobID:       &sourceJob.ID,
-		SourceFingerprint: strings.TrimSpace(sourceJob.CommitHash),
-		ModelProvider:     modelProvider,
-		ModelName:         modelName,
-		OutputLanguage:    defaultString(req.OutputLanguage, "zh"),
-		RequestConfig:     requestConfig,
-		ContextPlan:       "{}",
+		ProjectID:            project.ID,
+		RequestedBy:          userID,
+		Mode:                 req.Mode,
+		TargetKind:           strings.TrimSpace(req.TargetKind),
+		Status:               "pending",
+		DiagramSetID:         diagramSet.ID,
+		DiagramSetVersionID:  version.ID,
+		ReferenceDocumentIDs: refDocIDsJSON,
+		SourceJobID:          &sourceJob.ID,
+		SourceFingerprint:    strings.TrimSpace(sourceJob.CommitHash),
+		ModelProvider:        modelProvider,
+		ModelName:            modelName,
+		OutputLanguage:       defaultString(req.OutputLanguage, "zh"),
+		RequestConfig:        requestConfig,
+		ContextPlan:          "{}",
 	}
 
 	if err := s.db.Create(&run).Error; err != nil {
@@ -121,8 +129,8 @@ func (s *Service) ListRuns(projectID, userID uuid.UUID) ([]models.GenerationRun,
 
 	var runs []models.GenerationRun
 	if err := s.db.
-		Preload("Template").
-		Preload("TemplateVersion").
+		Preload("DiagramSet").
+		Preload("DiagramSetVersion").
 		Preload("SourceJob").
 		Where("project_id = ?", project.ID).
 		Order("created_at DESC").
@@ -211,17 +219,17 @@ func (s *Service) RetryRun(runID, userID uuid.UUID) (*models.GenerationRun, erro
 		return nil, ErrGenerationRunNotRetryable
 	}
 
-	template, err := s.findVisibleTemplate(run.TemplateID, userID)
+	diagramSet, err := s.findVisibleDiagramSet(run.DiagramSetID, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	templateVersion, err := s.findTemplateVersion(run.TemplateVersionID)
+	version, err := s.findDiagramSetVersion(run.DiagramSetVersionID)
 	if err != nil {
 		return nil, err
 	}
-	if templateVersion.TemplateID != template.ID {
-		return nil, ErrGenerationTemplateVersionMismatch
+	if version.DiagramSetID != diagramSet.ID {
+		return nil, ErrGenerationDiagramSetVersionMismatch
 	}
 
 	if run.SourceJobID == nil {
@@ -237,21 +245,22 @@ func (s *Service) RetryRun(runID, userID uuid.UUID) (*models.GenerationRun, erro
 	}
 
 	cloned := models.GenerationRun{
-		ProjectID:         project.ID,
-		RequestedBy:       userID,
-		Mode:              run.Mode,
-		TargetKind:        run.TargetKind,
-		Status:            "pending",
-		TemplateID:        template.ID,
-		TemplateVersionID: templateVersion.ID,
-		SourceJobID:       &sourceJob.ID,
-		SourceFingerprint: strings.TrimSpace(sourceJob.CommitHash),
-		ModelProvider:     run.ModelProvider,
-		ModelName:         run.ModelName,
-		OutputLanguage:    run.OutputLanguage,
-		RequestConfig:     defaultString(run.RequestConfig, "{}"),
-		ContextPlan:       "{}",
-		ErrorMessage:      "",
+		ProjectID:            project.ID,
+		RequestedBy:          userID,
+		Mode:                 run.Mode,
+		TargetKind:           run.TargetKind,
+		Status:               "pending",
+		DiagramSetID:         diagramSet.ID,
+		DiagramSetVersionID:  version.ID,
+		ReferenceDocumentIDs: defaultString(run.ReferenceDocumentIDs, "[]"),
+		SourceJobID:          &sourceJob.ID,
+		SourceFingerprint:    strings.TrimSpace(sourceJob.CommitHash),
+		ModelProvider:        run.ModelProvider,
+		ModelName:            run.ModelName,
+		OutputLanguage:       run.OutputLanguage,
+		RequestConfig:        defaultString(run.RequestConfig, "{}"),
+		ContextPlan:          "{}",
+		ErrorMessage:         "",
 	}
 
 	if err := s.db.Create(&cloned).Error; err != nil {
@@ -287,17 +296,17 @@ func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, co
 		return nil, err
 	}
 
-	template, err := s.findVisibleTemplate(run.TemplateID, userID)
+	diagramSet, err := s.findVisibleDiagramSet(run.DiagramSetID, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	templateVersion, err := s.findTemplateVersion(run.TemplateVersionID)
+	version, err := s.findDiagramSetVersion(run.DiagramSetVersionID)
 	if err != nil {
 		return nil, err
 	}
-	if templateVersion.TemplateID != template.ID {
-		return nil, ErrGenerationTemplateVersionMismatch
+	if version.DiagramSetID != diagramSet.ID {
+		return nil, ErrGenerationDiagramSetVersionMismatch
 	}
 
 	if run.SourceJobID == nil {
@@ -318,21 +327,22 @@ func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, co
 	}
 
 	cloned := models.GenerationRun{
-		ProjectID:         project.ID,
-		RequestedBy:       userID,
-		Mode:              run.Mode,
-		TargetKind:        run.TargetKind,
-		Status:            "pending",
-		TemplateID:        template.ID,
-		TemplateVersionID: templateVersion.ID,
-		SourceJobID:       &sourceJob.ID,
-		SourceFingerprint: strings.TrimSpace(sourceJob.CommitHash),
-		ModelProvider:     run.ModelProvider,
-		ModelName:         run.ModelName,
-		OutputLanguage:    run.OutputLanguage,
-		RequestConfig:     requestConfig,
-		ContextPlan:       "{}",
-		ErrorMessage:      "",
+		ProjectID:            project.ID,
+		RequestedBy:          userID,
+		Mode:                 run.Mode,
+		TargetKind:           run.TargetKind,
+		Status:               "pending",
+		DiagramSetID:         diagramSet.ID,
+		DiagramSetVersionID:  version.ID,
+		ReferenceDocumentIDs: defaultString(run.ReferenceDocumentIDs, "[]"),
+		SourceJobID:          &sourceJob.ID,
+		SourceFingerprint:    strings.TrimSpace(sourceJob.CommitHash),
+		ModelProvider:        run.ModelProvider,
+		ModelName:            run.ModelName,
+		OutputLanguage:       run.OutputLanguage,
+		RequestConfig:        requestConfig,
+		ContextPlan:          "{}",
+		ErrorMessage:         "",
 	}
 
 	if err := s.db.Create(&cloned).Error; err != nil {
@@ -345,8 +355,8 @@ func (s *Service) CreateRevisionRunFromArtifact(artifactID, userID uuid.UUID, co
 func (s *Service) getRunWithRelations(runID uuid.UUID) (*models.GenerationRun, error) {
 	var run models.GenerationRun
 	if err := s.db.
-		Preload("Template").
-		Preload("TemplateVersion").
+		Preload("DiagramSet").
+		Preload("DiagramSetVersion").
 		Preload("SourceJob").
 		First(&run, "id = ?", runID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -386,29 +396,68 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 	return &project, nil
 }
 
-func (s *Service) findVisibleTemplate(templateID, userID uuid.UUID) (*models.Template, error) {
-	var template models.Template
-	if err := s.db.
-		Model(&models.Template{}).
-		Where("id = ? AND (visibility IN ? OR owner_id = ?)", templateID, []string{"system", "public"}, userID).
-		First(&template).Error; err != nil {
+// findVisibleDiagramSet returns a DiagramSet visible to the given user. Builtin
+// sets are visible to everyone; user-owned sets are visible only to the owner.
+//
+// task 202605191058: replaces findVisibleTemplate. DiagramSet has no
+// "visibility" column (legacy templates did) — visibility is derived from
+// SourceKind (builtin = visible to all) + OwnerID.
+func (s *Service) findVisibleDiagramSet(diagramSetID, userID uuid.UUID) (*models.DiagramSet, error) {
+	var ds models.DiagramSet
+	if err := s.db.First(&ds, "id = ?", diagramSetID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrGenerationTemplateNotFound
+			return nil, ErrGenerationDiagramSetNotFound
 		}
 		return nil, err
 	}
-	return &template, nil
+	if ds.SourceKind == models.DiagramSourceBuiltin {
+		return &ds, nil
+	}
+	if ds.OwnerID != nil && *ds.OwnerID == userID {
+		return &ds, nil
+	}
+	return nil, ErrGenerationDiagramSetNotFound
 }
 
-func (s *Service) findTemplateVersion(versionID uuid.UUID) (*models.TemplateVersion, error) {
-	var version models.TemplateVersion
+func (s *Service) findDiagramSetVersion(versionID uuid.UUID) (*models.DiagramSetVersion, error) {
+	var version models.DiagramSetVersion
 	if err := s.db.First(&version, "id = ?", versionID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrGenerationTemplateVersionNotFound
+			return nil, ErrGenerationDiagramSetVersionNotFound
 		}
 		return nil, err
 	}
 	return &version, nil
+}
+
+// validateAndSerializeReferenceDocumentIDs verifies each id exists and returns
+// a jsonb-ready string array. Returns "[]" for empty input.
+//
+// task 202605191058 D3: documents are attached as supplementary prompt context.
+func (s *Service) validateAndSerializeReferenceDocumentIDs(rawIDs []string) (string, error) {
+	if len(rawIDs) == 0 {
+		return "[]", nil
+	}
+	parsed := make([]uuid.UUID, 0, len(rawIDs))
+	for _, raw := range rawIDs {
+		id, err := uuid.Parse(strings.TrimSpace(raw))
+		if err != nil {
+			return "", ErrGenerationReferenceDocumentNotFound
+		}
+		parsed = append(parsed, id)
+	}
+	var count int64
+	if err := s.db.Model(&models.Document{}).Where("id IN ?", parsed).Count(&count).Error; err != nil {
+		return "", err
+	}
+	if int(count) != len(parsed) {
+		return "", ErrGenerationReferenceDocumentNotFound
+	}
+	encoded, err := json.Marshal(rawIDs)
+	if err != nil {
+		return "", ErrInvalidJSONPayload
+	}
+	return string(encoded), nil
 }
 
 func (s *Service) resolveSourceJob(projectID uuid.UUID, rawSourceJobID *string) (*models.Job, error) {

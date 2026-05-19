@@ -50,12 +50,14 @@ func (h *Handler) CreateRun(c *gin.Context) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
 		case errors.Is(err, ErrGenerationNotAuthorized):
 			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
-		case errors.Is(err, ErrGenerationTemplateNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Template not found"})
-		case errors.Is(err, ErrGenerationTemplateVersionNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Template version not found"})
-		case errors.Is(err, ErrGenerationTemplateVersionMismatch):
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Template version does not belong to the selected template"})
+		case errors.Is(err, ErrGenerationDiagramSetNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
+		case errors.Is(err, ErrGenerationDiagramSetVersionNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set version not found"})
+		case errors.Is(err, ErrGenerationDiagramSetVersionMismatch):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Diagram set version does not belong to the selected diagram set"})
+		case errors.Is(err, ErrGenerationReferenceDocumentNotFound):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "One or more reference documents could not be resolved"})
 		case errors.Is(err, ErrGenerationSourceJobNotFound):
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source analysis job not found"})
 		case errors.Is(err, ErrGenerationSourceJobNotSuccessful):
@@ -200,12 +202,12 @@ func (h *Handler) RetryRun(c *gin.Context) {
 			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
 		case errors.Is(err, ErrGenerationRunNotRetryable):
 			c.JSON(http.StatusConflict, ErrorResponse{Error: "Generation run can only be retried after it reaches a terminal state"})
-		case errors.Is(err, ErrGenerationTemplateNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Template not found"})
-		case errors.Is(err, ErrGenerationTemplateVersionNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Template version not found"})
-		case errors.Is(err, ErrGenerationTemplateVersionMismatch):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "Template version no longer belongs to the source template"})
+		case errors.Is(err, ErrGenerationDiagramSetNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
+		case errors.Is(err, ErrGenerationDiagramSetVersionNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set version not found"})
+		case errors.Is(err, ErrGenerationDiagramSetVersionMismatch):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "Diagram set version no longer belongs to the source diagram set"})
 		case errors.Is(err, ErrGenerationSourceJobNotFound):
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source analysis job not found"})
 		case errors.Is(err, ErrGenerationSourceJobNotSuccessful):

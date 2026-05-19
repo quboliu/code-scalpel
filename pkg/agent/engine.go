@@ -841,12 +841,27 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		}
 	}
 
-	// Add card deck metadata
-	if deck.TemplateID != nil {
-		vars["template_id"] = deck.TemplateID.String()
+	// task 202605191058: paper card runtime variables.
+	// diagram_set_id / diagram_set_version_id come from options (caller-provided
+	// at runCard time), with deck-level defaults as fallback.
+	// reference_document_ids is a comma-separated string for the
+	// generate_with_template tool's parseCommaSeparatedUUIDs helper.
+	if v, ok := options["diagram_set_id"]; ok && v != "" {
+		vars["diagram_set_id"] = v
+	} else if deck.DiagramSetID != nil {
+		vars["diagram_set_id"] = deck.DiagramSetID.String()
 	}
-	if deck.TemplateVersionID != nil {
-		vars["template_version_id"] = deck.TemplateVersionID.String()
+	if v, ok := options["diagram_set_version_id"]; ok && v != "" {
+		vars["diagram_set_version_id"] = v
+	} else if deck.DiagramSetVersionID != nil {
+		vars["diagram_set_version_id"] = deck.DiagramSetVersionID.String()
+	}
+	if v, ok := options["reference_document_ids"]; ok {
+		vars["reference_document_ids"] = v
+	} else {
+		// Always set to empty string so {{reference_document_ids}} placeholder
+		// resolves cleanly when no documents are attached.
+		vars["reference_document_ids"] = ""
 	}
 
 	// Default output language

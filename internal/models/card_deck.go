@@ -19,9 +19,9 @@ type CardDeck struct {
 	Steps             string     `gorm:"type:jsonb;not null;default:'[]'" json:"steps"`                         // StrategyStep[] JSON
 	SynthesisPrompt   string     `gorm:"type:text" json:"synthesis_prompt,omitempty"`
 	OutputFormat      string     `gorm:"size:32;not null;default:'markdown_report'" json:"output_format"`       // markdown_report, artifact
-	TemplateID        *uuid.UUID `gorm:"type:uuid" json:"template_id,omitempty"`
-	Template          *Template  `gorm:"foreignKey:TemplateID" json:"-"`
-	TemplateVersionID *uuid.UUID `gorm:"type:uuid" json:"template_version_id,omitempty"`
+	DiagramSetID        *uuid.UUID  `gorm:"type:uuid;column:diagram_set_id" json:"diagram_set_id,omitempty"`
+	DiagramSet          *DiagramSet `gorm:"foreignKey:DiagramSetID" json:"-"`
+	DiagramSetVersionID *uuid.UUID  `gorm:"type:uuid;column:diagram_set_version_id" json:"diagram_set_version_id,omitempty"`
 	ModelProvider     string     `gorm:"size:64" json:"model_provider,omitempty"`
 	ModelName         string     `gorm:"size:128" json:"model_name,omitempty"`
 	Visibility        string     `gorm:"size:32;not null;default:'system';index" json:"visibility"`             // system, public, private

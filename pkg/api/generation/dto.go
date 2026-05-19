@@ -8,50 +8,56 @@ import (
 )
 
 // CreateGenerationRunRequest represents a request to create a generation run.
+//
+// task 202605191058: template_id / template_version_id → diagram_set_id /
+// diagram_set_version_id; reference_document_ids is the D3 doc-as-context list
+// (up to 5 documents attached as supplementary prompt context).
 type CreateGenerationRunRequest struct {
-	Mode              string          `json:"mode" binding:"required,oneof=document diagram"`
-	TargetKind        string          `json:"target_kind" binding:"required,min=1,max=64"`
-	TemplateID        string          `json:"template_id" binding:"required,uuid"`
-	TemplateVersionID string          `json:"template_version_id" binding:"required,uuid"`
-	SourceJobID       *string         `json:"source_job_id" binding:"omitempty,uuid"`
-	OutputLanguage    string          `json:"output_language" binding:"omitempty,oneof=zh en"`
-	ModelProvider     string          `json:"model_provider" binding:"omitempty,max=64"`
-	ModelName         string          `json:"model_name" binding:"omitempty,max=128"`
-	RequestConfig     json.RawMessage `json:"request_config"`
+	Mode                  string          `json:"mode" binding:"required,oneof=document diagram"`
+	TargetKind            string          `json:"target_kind" binding:"required,min=1,max=64"`
+	DiagramSetID          string          `json:"diagram_set_id" binding:"required,uuid"`
+	DiagramSetVersionID   string          `json:"diagram_set_version_id" binding:"required,uuid"`
+	ReferenceDocumentIDs  []string        `json:"reference_document_ids" binding:"omitempty,max=5,dive,uuid"`
+	SourceJobID           *string         `json:"source_job_id" binding:"omitempty,uuid"`
+	OutputLanguage        string          `json:"output_language" binding:"omitempty,oneof=zh en"`
+	ModelProvider         string          `json:"model_provider" binding:"omitempty,max=64"`
+	ModelName             string          `json:"model_name" binding:"omitempty,max=128"`
+	RequestConfig         json.RawMessage `json:"request_config"`
 }
 
 // GenerationRunResponse represents a generation run in API responses.
 type GenerationRunResponse struct {
-	ID                string                      `json:"id"`
-	ProjectID         string                      `json:"project_id"`
-	RequestedBy       string                      `json:"requested_by"`
-	Mode              string                      `json:"mode"`
-	TargetKind        string                      `json:"target_kind"`
-	Status            string                      `json:"status"`
-	TemplateID        string                      `json:"template_id"`
-	TemplateVersionID string                      `json:"template_version_id"`
-	SourceJobID       *string                     `json:"source_job_id,omitempty"`
-	SourceFingerprint string                      `json:"source_fingerprint"`
-	ModelProvider     string                      `json:"model_provider,omitempty"`
-	ModelName         string                      `json:"model_name,omitempty"`
-	OutputLanguage    string                      `json:"output_language"`
-	RequestConfig     json.RawMessage             `json:"request_config"`
-	ContextPlan       json.RawMessage             `json:"context_plan"`
-	ErrorMessage      string                      `json:"error_message,omitempty"`
-	StartedAt         *string                     `json:"started_at,omitempty"`
-	CompletedAt       *string                     `json:"completed_at,omitempty"`
-	CreatedAt         string                      `json:"created_at"`
-	UpdatedAt         string                      `json:"updated_at"`
-	Template          *GenerationTemplateSummary  `json:"template,omitempty"`
-	SourceJob         *GenerationSourceJobSummary `json:"source_job,omitempty"`
+	ID                    string                        `json:"id"`
+	ProjectID             string                        `json:"project_id"`
+	RequestedBy           string                        `json:"requested_by"`
+	Mode                  string                        `json:"mode"`
+	TargetKind            string                        `json:"target_kind"`
+	Status                string                        `json:"status"`
+	DiagramSetID          string                        `json:"diagram_set_id"`
+	DiagramSetVersionID   string                        `json:"diagram_set_version_id"`
+	ReferenceDocumentIDs  []string                      `json:"reference_document_ids,omitempty"`
+	SourceJobID           *string                       `json:"source_job_id,omitempty"`
+	SourceFingerprint     string                        `json:"source_fingerprint"`
+	ModelProvider         string                        `json:"model_provider,omitempty"`
+	ModelName             string                        `json:"model_name,omitempty"`
+	OutputLanguage        string                        `json:"output_language"`
+	RequestConfig         json.RawMessage               `json:"request_config"`
+	ContextPlan           json.RawMessage               `json:"context_plan"`
+	ErrorMessage          string                        `json:"error_message,omitempty"`
+	StartedAt             *string                       `json:"started_at,omitempty"`
+	CompletedAt           *string                       `json:"completed_at,omitempty"`
+	CreatedAt             string                        `json:"created_at"`
+	UpdatedAt             string                        `json:"updated_at"`
+	DiagramSet            *GenerationDiagramSetSummary  `json:"diagram_set,omitempty"`
+	SourceJob             *GenerationSourceJobSummary   `json:"source_job,omitempty"`
 }
 
-// GenerationTemplateSummary is a compact template summary embedded into run responses.
-type GenerationTemplateSummary struct {
+// GenerationDiagramSetSummary is a compact diagram set summary embedded in run responses.
+// Replaces the legacy GenerationTemplateSummary.
+type GenerationDiagramSetSummary struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
-	Slug         string `json:"slug"`
-	Kind         string `json:"kind"`
+	Slug         string `json:"slug,omitempty"`
 	Engine       string `json:"engine"`
 	VersionID    string `json:"version_id"`
 	VersionNo    int    `json:"version_no"`
@@ -87,25 +93,32 @@ func ToGenerationRunResponse(run *models.GenerationRun) GenerationRunResponse {
 		sourceJobID = &value
 	}
 
+	// reference_document_ids is stored as a jsonb string array
+	var refDocIDs []string
+	if run.ReferenceDocumentIDs != "" && run.ReferenceDocumentIDs != "[]" {
+		_ = json.Unmarshal([]byte(run.ReferenceDocumentIDs), &refDocIDs)
+	}
+
 	response := GenerationRunResponse{
-		ID:                run.ID.String(),
-		ProjectID:         run.ProjectID.String(),
-		RequestedBy:       run.RequestedBy.String(),
-		Mode:              run.Mode,
-		TargetKind:        run.TargetKind,
-		Status:            run.Status,
-		TemplateID:        run.TemplateID.String(),
-		TemplateVersionID: run.TemplateVersionID.String(),
-		SourceJobID:       sourceJobID,
-		SourceFingerprint: run.SourceFingerprint,
-		ModelProvider:     run.ModelProvider,
-		ModelName:         run.ModelName,
-		OutputLanguage:    run.OutputLanguage,
-		RequestConfig:     parseJSONPayload(run.RequestConfig, "{}"),
-		ContextPlan:       parseJSONPayload(run.ContextPlan, "{}"),
-		ErrorMessage:      run.ErrorMessage,
-		CreatedAt:         run.CreatedAt.Format("2006-01-02T15:04:05Z"),
-		UpdatedAt:         run.UpdatedAt.Format("2006-01-02T15:04:05Z"),
+		ID:                   run.ID.String(),
+		ProjectID:            run.ProjectID.String(),
+		RequestedBy:          run.RequestedBy.String(),
+		Mode:                 run.Mode,
+		TargetKind:           run.TargetKind,
+		Status:               run.Status,
+		DiagramSetID:         run.DiagramSetID.String(),
+		DiagramSetVersionID:  run.DiagramSetVersionID.String(),
+		ReferenceDocumentIDs: refDocIDs,
+		SourceJobID:          sourceJobID,
+		SourceFingerprint:    run.SourceFingerprint,
+		ModelProvider:        run.ModelProvider,
+		ModelName:            run.ModelName,
+		OutputLanguage:       run.OutputLanguage,
+		RequestConfig:        parseJSONPayload(run.RequestConfig, "{}"),
+		ContextPlan:          parseJSONPayload(run.ContextPlan, "{}"),
+		ErrorMessage:         run.ErrorMessage,
+		CreatedAt:            run.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:            run.UpdatedAt.Format("2006-01-02T15:04:05Z"),
 	}
 
 	if run.StartedAt != nil {
@@ -116,16 +129,19 @@ func ToGenerationRunResponse(run *models.GenerationRun) GenerationRunResponse {
 		value := run.CompletedAt.Format("2006-01-02T15:04:05Z")
 		response.CompletedAt = &value
 	}
-	if run.Template.ID != [16]byte{} && run.TemplateVersion.ID != [16]byte{} {
-		response.Template = &GenerationTemplateSummary{
-			ID:           run.Template.ID.String(),
-			Name:         run.Template.Name,
-			Slug:         run.Template.Slug,
-			Kind:         run.Template.Kind,
-			Engine:       run.Template.Engine,
-			VersionID:    run.TemplateVersion.ID.String(),
-			VersionNo:    run.TemplateVersion.VersionNo,
-			VersionTitle: run.TemplateVersion.Title,
+	if run.DiagramSet.ID != [16]byte{} && run.DiagramSetVersion.ID != [16]byte{} {
+		slug := ""
+		if run.DiagramSet.Slug != nil {
+			slug = *run.DiagramSet.Slug
+		}
+		response.DiagramSet = &GenerationDiagramSetSummary{
+			ID:           run.DiagramSet.ID.String(),
+			Name:         run.DiagramSet.Name,
+			Slug:         slug,
+			Engine:       run.DiagramSet.Engine,
+			VersionID:    run.DiagramSetVersion.ID.String(),
+			VersionNo:    run.DiagramSetVersion.VersionNo,
+			VersionTitle: run.DiagramSetVersion.Title,
 		}
 	}
 	if run.SourceJob != nil {

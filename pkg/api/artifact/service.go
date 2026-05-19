@@ -65,8 +65,8 @@ func (s *Service) ListArtifacts(projectID, userID uuid.UUID, filter ListArtifact
 	offset := (filter.Page - 1) * filter.PageSize
 	if err := query.
 		Preload("GenerationRun").
-		Preload("GenerationRun.Template").
-		Preload("GenerationRun.TemplateVersion").
+		Preload("GenerationRun.DiagramSet").
+		Preload("GenerationRun.DiagramSetVersion").
 		Order("created_at DESC").
 		Offset(offset).
 		Limit(filter.PageSize).
@@ -161,8 +161,8 @@ ORDER BY version_no ASC, created_at ASC
 	var artifacts []models.GenerationArtifact
 	if err := s.db.
 		Preload("GenerationRun").
-		Preload("GenerationRun.Template").
-		Preload("GenerationRun.TemplateVersion").
+		Preload("GenerationRun.DiagramSet").
+		Preload("GenerationRun.DiagramSetVersion").
 		Preload("GenerationRun.SourceJob").
 		Where("id IN ?", orderedIDs).
 		Find(&artifacts).Error; err != nil {
@@ -350,8 +350,8 @@ func (s *Service) getArtifactWithRelations(artifactID uuid.UUID) (*models.Genera
 	var artifact models.GenerationArtifact
 	if err := s.db.
 		Preload("GenerationRun").
-		Preload("GenerationRun.Template").
-		Preload("GenerationRun.TemplateVersion").
+		Preload("GenerationRun.DiagramSet").
+		Preload("GenerationRun.DiagramSetVersion").
 		Preload("GenerationRun.SourceJob").
 		First(&artifact, "id = ?", artifactID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -380,8 +380,8 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 func (s *Service) loadRunForReport(runID uuid.UUID) (*models.GenerationRun, error) {
 	var run models.GenerationRun
 	if err := s.db.
-		Preload("Template").
-		Preload("TemplateVersion").
+		Preload("DiagramSet").
+		Preload("DiagramSetVersion").
 		Preload("SourceJob").
 		First(&run, "id = ?", runID).Error; err != nil {
 		return nil, err
@@ -476,9 +476,9 @@ func buildReportDataSources(
 ) []ArtifactReportDataSource {
 	sources := []ArtifactReportDataSource{
 		{
-			Key:         "template_version",
-			Label:       "Template Version",
-			Description: fmt.Sprintf("%s v%d", run.Template.Name, run.TemplateVersion.VersionNo),
+			Key:         "diagram_set_version",
+			Label:       "Diagram Set Version",
+			Description: fmt.Sprintf("%s v%d", run.DiagramSet.Name, run.DiagramSetVersion.VersionNo),
 		},
 		{
 			Key:         "request_config",
@@ -594,11 +594,15 @@ func buildArtifactReportMarkdown(
 	}
 
 	b.WriteString("\n## Template Basis\n\n")
-	fmt.Fprintf(&b, "- Template: `%s`\n", run.Template.Name)
-	fmt.Fprintf(&b, "- Template Slug: `%s`\n", run.Template.Slug)
-	fmt.Fprintf(&b, "- Template Version: `%d`\n", run.TemplateVersion.VersionNo)
-	if strings.TrimSpace(run.TemplateVersion.Title) != "" {
-		fmt.Fprintf(&b, "- Template Version Title: `%s`\n", run.TemplateVersion.Title)
+	slug := ""
+	if run.DiagramSet.Slug != nil {
+		slug = *run.DiagramSet.Slug
+	}
+	fmt.Fprintf(&b, "- Diagram Set: `%s`\n", run.DiagramSet.Name)
+	fmt.Fprintf(&b, "- Diagram Set Slug: `%s`\n", slug)
+	fmt.Fprintf(&b, "- Diagram Set Version: `%d`\n", run.DiagramSetVersion.VersionNo)
+	if strings.TrimSpace(run.DiagramSetVersion.Title) != "" {
+		fmt.Fprintf(&b, "- Diagram Set Version Title: `%s`\n", run.DiagramSetVersion.Title)
 	}
 
 	b.WriteString("\n## Source Analysis Basis\n\n")

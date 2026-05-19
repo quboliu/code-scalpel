@@ -17,11 +17,20 @@ type strategyStepJSON struct {
 }
 
 // EnsureSystemCardDecks seeds the builtin analysis and generation card decks.
+//
+// task 202605191058: replace legacy gen-document / gen-diagram decks with the
+// unified `paper` deck — paper accepts a diagram_set as the prompt template and
+// optional reference_document_ids as context (D3 model).
 func EnsureSystemCardDecks(db *gorm.DB) error {
-	// Archive old auto-generated gen-* decks (from previous one-template-per-deck logic)
+	// Hard-delete legacy gen-* decks so they no longer appear in the agent UI.
+	db.Where("slug IN ? AND visibility = ?",
+		[]string{"gen-document", "gen-diagram"}, models.CardDeckVisibilitySystem).
+		Delete(&models.CardDeck{})
+
+	// Archive any other auto-generated gen-* decks from prior schemes.
 	db.Model(&models.CardDeck{}).
 		Where("slug LIKE ? AND visibility = ? AND slug NOT IN ?",
-			"gen-%", models.CardDeckVisibilitySystem, []string{"gen-document", "gen-diagram"}).
+			"gen-%", models.CardDeckVisibilitySystem, []string{"paper"}).
 		Update("status", models.CardDeckStatusArchived)
 
 	decks := builtinCardDecks()
@@ -197,43 +206,27 @@ mutex/channel 死锁分析、注入漏洞检测等动态安全问题。
 			Icon:         "Gauge",
 			Color:        "purple",
 		},
-		// --- Generation Workflow Decks ---
+		// --- Paper Generation Deck (task 202605191058) ---
+		// Replaces legacy gen-document + gen-diagram. The "template" is now a
+		// DiagramSet version (engine determines whether output is a diagram or
+		// document) and 0~5 reference documents may be attached as prompt context.
 		{
-			Slug:          "gen-document",
-			Name:          "文档生成工作流",
-			Description:   "从代码分析图谱生成文档：加载分析快照 → 检索源码证据 → 基于模板生成 → 保存产物。运行时选择模板和填写生成目标。",
+			Slug:          "paper",
+			Name:          "Paper 生成（图集模板 + 参考文档）",
+			Description:   "选择一个图集模板作为生成骨架，可选附加 0~5 个参考文档作为上下文。图集 engine 决定产物形态：图引擎→图，markdown→文档。",
 			Category:      models.CardDeckCategoryGeneration,
 			ExecutionMode: models.CardDeckModeStrategy,
 			AllowedTools:  mustJSON([]string{"load_graph_insights", "retrieve_evidence", "generate_with_template", "persist_artifact"}),
 			Steps: mustJSON([]strategyStepJSON{
 				{ToolName: "load_graph_insights", Description: "加载图分析快照", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}"}`},
 				{ToolName: "retrieve_evidence", Description: "检索源码证据", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}","max_files":4}`},
-				{ToolName: "generate_with_template", Description: "基于模板生成文档", ArgsTemplate: `{"project_id":"{{project_id}}","template_id":"{{template_id}}","template_version_id":"{{template_version_id}}","goal":"{{goal}}","output_language":"{{output_language}}","source_job_id":"{{source_job_id}}"}`},
+				{ToolName: "generate_with_template", Description: "基于图集模板 + 参考文档生成产物", ArgsTemplate: `{"project_id":"{{project_id}}","diagram_set_id":"{{diagram_set_id}}","diagram_set_version_id":"{{diagram_set_version_id}}","reference_document_ids":"{{reference_document_ids}}","goal":"{{goal}}","output_language":"{{output_language}}","source_job_id":"{{source_job_id}}"}`},
 				{ToolName: "persist_artifact", Description: "保存生成产物", ArgsTemplate: `{"session_id":"{{session_id}}","project_id":"{{project_id}}"}`},
 			}),
 			OutputFormat: models.CardDeckOutputArtifact,
 			Visibility:   models.CardDeckVisibilitySystem,
 			Status:       models.CardDeckStatusActive,
 			Icon:         "FileText",
-			Color:        "emerald",
-		},
-		{
-			Slug:          "gen-diagram",
-			Name:          "图表生成工作流",
-			Description:   "从代码结构生成架构图、流程图等可视化图表。运行时选择图表模板和填写生成目标。",
-			Category:      models.CardDeckCategoryGeneration,
-			ExecutionMode: models.CardDeckModeStrategy,
-			AllowedTools:  mustJSON([]string{"load_graph_insights", "retrieve_evidence", "generate_with_template", "persist_artifact"}),
-			Steps: mustJSON([]strategyStepJSON{
-				{ToolName: "load_graph_insights", Description: "加载图分析快照", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}"}`},
-				{ToolName: "retrieve_evidence", Description: "检索源码证据", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}","max_files":4}`},
-				{ToolName: "generate_with_template", Description: "基于图表模板生成图表", ArgsTemplate: `{"project_id":"{{project_id}}","template_id":"{{template_id}}","template_version_id":"{{template_version_id}}","goal":"{{goal}}","output_language":"{{output_language}}","source_job_id":"{{source_job_id}}"}`},
-				{ToolName: "persist_artifact", Description: "保存生成产物", ArgsTemplate: `{"session_id":"{{session_id}}","project_id":"{{project_id}}"}`},
-			}),
-			OutputFormat: models.CardDeckOutputArtifact,
-			Visibility:   models.CardDeckVisibilitySystem,
-			Status:       models.CardDeckStatusActive,
-			Icon:         "PieChart",
 			Color:        "violet",
 		},
 	}
