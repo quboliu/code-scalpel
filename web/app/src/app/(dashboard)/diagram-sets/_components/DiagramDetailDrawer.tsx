@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Loader2, Maximize2, RefreshCcw, Trash2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+
+const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
 import {
     deleteDiagramSet,
     reindexDiagramSet,
@@ -139,7 +142,23 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                             busy={busy || diagram.source_kind === 'builtin'}
                         />
                     </div>
-                    <div>
+                    <div className="flex flex-col gap-2">
+                        {/* C: 内嵌实时预览（task 202605190252）。引擎可渲染时显示真图，
+                            否则 fallback 提示「该引擎不支持内嵌预览」。 */}
+                        {RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0 ? (
+                            <div className="overflow-hidden rounded-md border border-border bg-white">
+                                <GraphRenderer
+                                    engine={diagram.engine as GraphEngine}
+                                    source={diagram.source}
+                                    interactionMode="static"
+                                    className="h-44 border-0 rounded-none"
+                                />
+                            </div>
+                        ) : (
+                            <div className="flex h-44 items-center justify-center rounded-md border border-dashed border-border bg-muted/20 text-[11px] text-muted-foreground">
+                                该引擎（{diagram.engine}）暂无内嵌预览，请在 Draw 中打开查看
+                            </div>
+                        )}
                         <div className="mb-1 flex items-center gap-2 text-xs font-medium">
                             源码（只读）
                             <a
@@ -151,10 +170,10 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                                 在 Draw 中打开 <ExternalLink size={11} />
                             </a>
                         </div>
-                        <pre className="max-h-80 overflow-auto rounded-md border border-border bg-muted/30 p-2 text-[11px] leading-relaxed">
+                        <pre className="max-h-48 overflow-auto rounded-md border border-border bg-muted/30 p-2 text-[11px] leading-relaxed">
                             {diagram.source}
                         </pre>
-                        <div className="mt-1 text-[10px] text-muted-foreground">
+                        <div className="text-[10px] text-muted-foreground">
                             {diagram.source.length} 字符 · {diagram.source.split('\n').length} 行
                         </div>
                     </div>
