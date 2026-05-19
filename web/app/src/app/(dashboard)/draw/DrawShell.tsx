@@ -1,6 +1,8 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { api } from '@/lib/api'
 import { useDrawProject } from '@/app/(dashboard)/draw/hooks/useDrawProject'
 import { useEngine } from '@/app/(dashboard)/draw/hooks/useEngine'
 import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
@@ -55,6 +57,51 @@ export default function DrawShell() {
         },
         [engineId, setEngine, setSource],
     )
+
+    /**
+     * Activate the #load-diagram=<uuid> hash protocol that DiagramDetailDrawer
+     * has been emitting all along (web/app/src/app/(dashboard)/diagram-sets/
+     * _components/DiagramDetailDrawer.tsx → "在 Draw 中打开"). The receiver
+     * end was missing — clicking the link landed users on a blank canvas.
+     *
+     * Behavior:
+     *   - On mount: parse hash; if `load-diagram=<uuid>` present, GET the
+     *     diagram, call loadProject(engine, source) which atomically swaps
+     *     both, and clear the hash so reload doesn't re-trigger.
+     *   - On hashchange (rare; users navigate within /draw): same path.
+     *
+     * task 202605190252-draw-hash-thumbnail-drawer-fixes A.
+     */
+    useEffect(() => {
+        const apply = () => {
+            const hash = window.location.hash.replace(/^#/, '')
+            if (!hash) return
+            const params = new URLSearchParams(hash)
+            const id = params.get('load-diagram')
+            if (!id) return
+
+            api.diagramSets
+                .get(id)
+                .then((d) => {
+                    if (!d || !d.engine || !d.source) {
+                        toast.error('该图集为空，无法加载')
+                        return
+                    }
+                    loadProject(d.engine as RegisteredEngineId, d.source)
+                    toast.success(`已加载图集：${d.name}`)
+                    // Clear hash so a refresh doesn't re-load.
+                    history.replaceState(null, '', window.location.pathname + window.location.search)
+                })
+                .catch((err) => {
+                    toast.error(err instanceof Error ? err.message : '加载图集失败')
+                })
+        }
+        apply()
+        window.addEventListener('hashchange', apply)
+        return () => window.removeEventListener('hashchange', apply)
+        // loadProject identity stable from useEngine — no need to depend.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
     return (
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
