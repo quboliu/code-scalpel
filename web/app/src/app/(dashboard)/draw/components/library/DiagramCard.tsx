@@ -1,5 +1,6 @@
 'use client'
 
+import { useRef, useState, useEffect } from 'react'
 import { Pencil, RefreshCcw } from 'lucide-react'
 import { ENGINE_REGISTRY, type RegisteredEngineId } from '../../lib/engines/registry'
 import type { DiagramSetRow } from '../../hooks/useDiagramSets'
@@ -44,6 +45,29 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     const adapter = ENGINE_REGISTRY[diagram.engine as RegisteredEngineId]
     const Icon = adapter?.icon
     const tint = ENGINE_TINT[diagram.engine] ?? 'from-muted to-background'
+
+    const buttonRef = useRef<HTMLButtonElement>(null)
+    const [hasBeenSeen, setHasBeenSeen] = useState(false)
+
+    // Lazy render observer must sit before any early return so React's hook
+    // call order stays identical across compact / grid paths (Rules of Hooks).
+    // The observer is a no-op when buttonRef is null (compact path doesn't
+    // assign the ref), so the early disconnect in cleanup is harmless.
+    useEffect(() => {
+        const el = buttonRef.current
+        if (!el) return
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (entry.isIntersecting) {
+                    setHasBeenSeen(true)
+                    observer.disconnect()
+                }
+            },
+            { threshold: 0 },
+        )
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [])
 
     if (compact) {
         // 紧凑行模式（用于左栏 panel） —— 不带 thumbnail，单行更密集
@@ -109,9 +133,22 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     //      static 模式 + scale-0.55，照搬 graph-templates TemplateList 的方案
     //   3. 引擎彩色 tint + icon 占位（excalidraw/drawio 或空 source）
     const canRender = !diagram.thumbnail && RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0
+    const placeholder = (
+        <div className={cn('flex h-full w-full items-center justify-center bg-gradient-to-br', tint)}>
+            {Icon ? (
+                <Icon className="h-9 w-9 text-foreground/60" />
+            ) : (
+                <span className="text-xs font-medium uppercase tracking-wide text-foreground/60">
+                    {diagram.engine}
+                </span>
+            )}
+        </div>
+    )
+
     return (
         <div className="group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background transition-all hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-soft">
             <button
+                ref={buttonRef}
                 type="button"
                 onClick={() => (onInsert ? onInsert(diagram.engine, diagram.source) : onEdit?.(diagram.id))}
                 className="block aspect-[16/9] w-full overflow-hidden border-b border-border/60"
@@ -124,26 +161,22 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                         className="h-full w-full object-cover transition group-hover:scale-105"
                     />
                 ) : canRender ? (
-                    <div className="pointer-events-none relative h-full w-full overflow-hidden bg-gray-50/70 dark:bg-zinc-900/60">
-                        <div className="absolute inset-0 origin-top-left scale-[0.55]">
-                            <GraphRenderer
-                                engine={diagram.engine as GraphEngine}
-                                source={diagram.source}
-                                interactionMode="static"
-                                className="h-[182%] w-[182%] border-0 rounded-none bg-transparent"
-                            />
+                    hasBeenSeen ? (
+                        <div className="pointer-events-none relative h-full w-full overflow-hidden bg-gray-50/70 dark:bg-zinc-900/60">
+                            <div className="absolute inset-0 origin-top-left scale-[0.55]">
+                                <GraphRenderer
+                                    engine={diagram.engine as GraphEngine}
+                                    source={diagram.source}
+                                    interactionMode="static"
+                                    className="h-[182%] w-[182%] border-0 rounded-none bg-transparent"
+                                />
+                            </div>
                         </div>
-                    </div>
+                    ) : (
+                        placeholder
+                    )
                 ) : (
-                    <div className={cn('flex h-full w-full items-center justify-center bg-gradient-to-br', tint)}>
-                        {Icon ? (
-                            <Icon className="h-9 w-9 text-foreground/60" />
-                        ) : (
-                            <span className="text-xs font-medium uppercase tracking-wide text-foreground/60">
-                                {diagram.engine}
-                            </span>
-                        )}
-                    </div>
+                    placeholder
                 )}
             </button>
 
