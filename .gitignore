@@ -40,3 +40,6 @@ __pycache__/
 # Layer 4 capacity-discovery generated env file (contains AUTH_TOKEN)
 .env.capacity
 /runs/
+
+# Local debugging artifacts (browser console dumps, error stacks, screenshots)
+errors/
