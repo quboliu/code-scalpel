@@ -105,6 +105,10 @@ func main() {
 		&models.DiagramTag{},
 		&models.DiagramEmbedding{},
 		&models.DiagramIndexJob{},
+		// templates → diagram-sets fusion (task 202605182307)
+		&models.DiagramSetVersion{},
+		&models.DiagramSetExtraction{},
+		&models.CodesetDiagramSet{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
@@ -161,6 +165,12 @@ func main() {
 
 	if err := bootstrap.EnsureSystemDiagrams(db); err != nil {
 		slog.Warn("Failed to seed system diagram sets", "error", err)
+	}
+
+	// templates → diagram-sets fusion (task 202605182307): every DiagramSet
+	// must have a v1 in diagram_set_versions so the UI version timeline works.
+	if err := bootstrap.EnsureBuiltinDiagramSetVersions(db); err != nil {
+		slog.Warn("Failed to backfill diagram_set_versions v1", "error", err)
 	}
 
 	// Connect to Neo4j

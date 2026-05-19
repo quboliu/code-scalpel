@@ -38,6 +38,14 @@ const (
 
 // DiagramSet is one reusable diagram template, persistable user creation or
 // AI-generated artifact. The source string is the engine DSL itself.
+//
+// Fields with `// merge:` comments were added as part of the templates →
+// diagram-sets fusion (task 202605182307). See docs/change for the mapping
+// rules; in short:
+//   - Slug / Status / Summary / CategoryID / OwnerID / LatestVersionNo
+//     mirror the deprecated `templates` table so the legacy Template-based
+//     features (versioning, codeset binding, categories, doc-links) can hang
+//     on diagram_sets without losing semantics.
 type DiagramSet struct {
 	ID          uuid.UUID         `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	Name        string            `gorm:"size:255;not null" json:"name"`
@@ -47,11 +55,27 @@ type DiagramSet struct {
 	Thumbnail   string            `gorm:"size:512" json:"thumbnail,omitempty"`
 	Author      string            `gorm:"size:255" json:"author,omitempty"`
 	SourceKind  DiagramSourceKind `gorm:"size:32;not null;default:'user';index:idx_diagram_sets_source_kind" json:"source_kind"`
-	CreatedAt   time.Time         `json:"created_at"`
-	UpdatedAt   time.Time         `json:"updated_at"`
 
-	Tags       []DiagramTag       `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"tags,omitempty"`
-	Embeddings []DiagramEmbedding `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"-"`
+	// merge: short list-card summary (≤200 chars; falls back to first line of Description)
+	Summary string `gorm:"type:text" json:"summary,omitempty"`
+	// merge: stable slug for deep links / URL refs; unique across all diagrams
+	Slug string `gorm:"size:255;uniqueIndex:idx_diagram_sets_slug" json:"slug,omitempty"`
+	// merge: lifecycle status. builtin defaults to 'active'; user-created start 'draft'
+	Status string `gorm:"size:32;not null;default:'active';index:idx_diagram_sets_status" json:"status"`
+	// merge: real ownership FK (nullable for builtin)
+	OwnerID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_owner" json:"owner_id,omitempty"`
+	// merge: category grouping for browsing UIs; reuses the legacy template_categories table
+	CategoryID *uuid.UUID        `gorm:"type:uuid;index:idx_diagram_sets_category" json:"category_id,omitempty"`
+	Category   *TemplateCategory `gorm:"foreignKey:CategoryID" json:"-"`
+	// merge: pointer to latest version_no in diagram_set_versions
+	LatestVersionNo int `gorm:"not null;default:1" json:"latest_version_no"`
+
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	Tags       []DiagramTag         `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"tags,omitempty"`
+	Embeddings []DiagramEmbedding   `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"-"`
+	Versions   []DiagramSetVersion  `gorm:"foreignKey:DiagramSetID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
 func (DiagramSet) TableName() string { return "diagram_sets" }
