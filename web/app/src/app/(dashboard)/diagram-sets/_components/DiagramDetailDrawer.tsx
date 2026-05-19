@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ExternalLink, Loader2, Maximize2, RefreshCcw, Trash2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { useI18n } from '@/lib/i18n'
 
 const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
 import {
@@ -35,6 +36,7 @@ type Props = {
  *   - 操作：重新索引 / 删除 / 在 /draw 中打开
  */
 export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDeleted }: Props) {
+    const { t } = useI18n()
     const [name, setName] = useState('')
     const [description, setDescription] = useState('')
     const [busy, setBusy] = useState(false)
@@ -156,7 +158,7 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                             </div>
                         ) : (
                             <div className="flex h-44 items-center justify-center rounded-md border border-dashed border-border bg-muted/20 text-[11px] text-muted-foreground">
-                                该引擎（{diagram.engine}）暂无内嵌预览，请在 Draw 中打开查看
+                                {t('diagramSets.noInlinePreview', { engine: diagram.engine })}
                             </div>
                         )}
                         <div className="mb-1 flex items-center gap-2 text-xs font-medium">

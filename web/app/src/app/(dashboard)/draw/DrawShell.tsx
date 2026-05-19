@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { useDrawProject } from '@/app/(dashboard)/draw/hooks/useDrawProject'
 import { useEngine } from '@/app/(dashboard)/draw/hooks/useEngine'
 import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
@@ -24,6 +25,7 @@ import { useLayoutPersistence } from './hooks/useLayoutPersistence'
  * （后续 commit 5 落地）。当前先保证「两栏 + Source 浮窗」主视觉成立。
  */
 export default function DrawShell() {
+    const { t } = useI18n()
     const {
         engineId,
         adapter,
@@ -84,16 +86,16 @@ export default function DrawShell() {
                 .get(id)
                 .then((d) => {
                     if (!d || !d.engine || !d.source) {
-                        toast.error('该图集为空，无法加载')
+                        toast.error(t('draw.emptyDiagram'))
                         return
                     }
                     loadProject(d.engine as RegisteredEngineId, d.source)
-                    toast.success(`已加载图集：${d.name}`)
+                    toast.success(t('draw.loadedDiagram', { name: d.name }))
                     // Clear hash so a refresh doesn't re-load.
                     history.replaceState(null, '', window.location.pathname + window.location.search)
                 })
                 .catch((err) => {
-                    toast.error(err instanceof Error ? err.message : '加载图集失败')
+                    toast.error(err instanceof Error ? err.message : t('draw.loadFailed'))
                 })
         }
         apply()

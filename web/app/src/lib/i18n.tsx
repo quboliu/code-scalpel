@@ -37,6 +37,11 @@ const messages: Record<Locale, Messages> = {
         'layout.tasks': 'Tasks',
         'layout.agentWorkbench': 'Agent Workbench',
         'layout.draw': 'Draw',
+        // task 202605190346 — i18n A toast + C placeholder
+        'draw.loadedDiagram': 'Loaded diagram: {name}',
+        'draw.emptyDiagram': 'Diagram is empty, cannot load',
+        'draw.loadFailed': 'Failed to load diagram',
+        'diagramSets.noInlinePreview': 'Engine ({engine}) has no inline preview. Open in Draw to view.',
         'layout.tasksOverview': 'Overview',
         'layout.tasksActive': 'In Progress',
         'layout.tasksJobs': 'Analysis Jobs',
@@ -815,6 +820,11 @@ const messages: Record<Locale, Messages> = {
         'layout.tasks': '任务中心',
         'layout.agentWorkbench': 'Agent 工作台',
         'layout.draw': '绘图',
+        // task 202605190346 — i18n A toast + C placeholder
+        'draw.loadedDiagram': '已加载图集：{name}',
+        'draw.emptyDiagram': '该图集为空，无法加载',
+        'draw.loadFailed': '加载图集失败',
+        'diagramSets.noInlinePreview': '该引擎（{engine}）暂无内嵌预览，请在 Draw 中打开查看',
         'layout.tasksOverview': '总览',
         'layout.tasksActive': '进行中',
         'layout.tasksJobs': '分析任务',
