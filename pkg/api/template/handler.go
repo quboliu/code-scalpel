@@ -332,14 +332,25 @@ func (h *Handler) GetVersion(c *gin.Context) {
 
 // RegisterRoutes registers template routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+	// templates → diagram-sets fusion M6 (task 202605182307): tag every
+	// /templates response with Deprecation/Sunset/Link headers and warn
+	// per call so operators can identify lingering callers before deletion.
+	dep := middleware.Deprecation(
+		"2026-06-18",
+		"/diagrams",
+		"templates → diagram-sets fusion (task 202605182307)",
+	)
+
 	categories := rg.Group("/template-categories")
 	categories.Use(authMiddleware)
+	categories.Use(dep)
 	{
 		categories.GET("", h.ListCategories)
 	}
 
 	templates := rg.Group("/templates")
 	templates.Use(authMiddleware)
+	templates.Use(dep)
 	{
 		templates.GET("", h.ListTemplates)
 		templates.POST("", h.CreateTemplate)

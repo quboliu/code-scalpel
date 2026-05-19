@@ -199,8 +199,15 @@ func (h *Handler) GetGraph(c *gin.Context) {
 
 // RegisterRoutes registers doclink routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+	// templates → diagram-sets fusion M6 (task 202605182307)
+	dep := middleware.Deprecation(
+		"2026-06-18",
+		"/diagrams",
+		"templates → diagram-sets fusion (task 202605182307)",
+	)
 	links := rg.Group("")
 	links.Use(authMiddleware)
+	links.Use(dep)
 	{
 		links.GET("/templates/:id/links/outgoing", h.GetOutgoing)
 		links.GET("/templates/:id/links/backlinks", h.GetBacklinks)

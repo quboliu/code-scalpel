@@ -161,8 +161,15 @@ func (h *Handler) List(c *gin.Context) {
 
 // RegisterRoutes registers extraction routes.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+	// templates → diagram-sets fusion M6 (task 202605182307)
+	dep := middleware.Deprecation(
+		"2026-06-18",
+		"/diagrams",
+		"templates → diagram-sets fusion (task 202605182307)",
+	)
 	ext := rg.Group("")
 	ext.Use(authMiddleware)
+	ext.Use(dep)
 	{
 		ext.POST("/templates/:id/versions/:versionId/extract", h.Create)
 		ext.GET("/extractions/:id", h.Get)

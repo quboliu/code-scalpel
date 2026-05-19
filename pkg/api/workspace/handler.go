@@ -166,11 +166,21 @@ func (h *Handler) UploadTemplate(c *gin.Context) {
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	ws := rg.Group("/projects/:id/workspace")
 	ws.Use(authMiddleware)
+
+	// templates → diagram-sets fusion M6 (task 202605182307): deprecate the
+	// /templates binding endpoints but NOT the sibling /diagram-sets ones.
+	// 4 endpoints below get tagged; the new diagram-set binding endpoints
+	// remain header-clean.
+	dep := middleware.Deprecation(
+		"2026-06-18",
+		"/projects/:id/workspace/diagram-sets",
+		"templates → diagram-sets fusion (task 202605182307)",
+	)
 	{
-		ws.GET("/templates", h.ListBindings)
-		ws.POST("/templates", h.BindTemplate)
-		ws.DELETE("/templates/:bindingId", h.UnbindTemplate)
-		ws.POST("/upload-template", h.UploadTemplate)
+		ws.GET("/templates", dep, h.ListBindings)
+		ws.POST("/templates", dep, h.BindTemplate)
+		ws.DELETE("/templates/:bindingId", dep, h.UnbindTemplate)
+		ws.POST("/upload-template", dep, h.UploadTemplate)
 
 		// templates → diagram-sets fusion M2 (task 202605182307):
 		// new diagram-set binding endpoints, sibling to /templates ones.
