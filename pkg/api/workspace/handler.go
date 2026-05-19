@@ -171,5 +171,11 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		ws.POST("/templates", h.BindTemplate)
 		ws.DELETE("/templates/:bindingId", h.UnbindTemplate)
 		ws.POST("/upload-template", h.UploadTemplate)
+
+		// templates → diagram-sets fusion M2 (task 202605182307):
+		// new diagram-set binding endpoints, sibling to /templates ones.
+		ws.GET("/diagram-sets", h.ListDiagramSetBindingsHandler)
+		ws.POST("/diagram-sets", h.BindDiagramSetHandler)
+		ws.DELETE("/diagram-sets/:bindingId", h.UnbindDiagramSetHandler)
 	}
 }

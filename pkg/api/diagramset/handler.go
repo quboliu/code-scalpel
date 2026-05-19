@@ -36,6 +36,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		g.POST("/:id/reindex", h.Reindex)
 		g.POST("/search", h.Search)
 	}
+	// templates → diagram-sets fusion M2 (task 202605182307):
+	// versions sub-tree mirrors /templates/:id/versions semantics.
+	h.RegisterVersionRoutes(g)
 }
 
 // List implements GET /diagrams.
