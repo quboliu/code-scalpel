@@ -4,6 +4,11 @@ import { Pencil, RefreshCcw } from 'lucide-react'
 import { ENGINE_REGISTRY, type RegisteredEngineId } from '../../lib/engines/registry'
 import type { DiagramSetRow } from '../../hooks/useDiagramSets'
 import { cn } from '@/lib/utils'
+import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+
+// GraphRenderer 当前只支持 4 个 DSL 引擎；excalidraw / drawio 是 JSON 文件，
+// 它们没有 server-side / client-side 渲染管线，继续走彩色 tint 占位。
+const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
 
 type Props = {
     diagram: DiagramSetRow
@@ -98,9 +103,14 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     }
 
     // Grid 模式（用于 /diagram-sets 管理页）
+    // Thumbnail 优先级（task 202605190252 B）：
+    //   1. diagram.thumbnail (URL) — seed/上传时显式产出，最快
+    //   2. 客户端按需渲染：engine ∈ {mermaid,graphviz,d2,plantuml} → GraphRenderer
+    //      static 模式 + scale-0.55，照搬 graph-templates TemplateList 的方案
+    //   3. 引擎彩色 tint + icon 占位（excalidraw/drawio 或空 source）
+    const canRender = !diagram.thumbnail && RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0
     return (
         <div className="group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background transition-all hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-soft">
-            {/* Thumbnail 区：优先用 row.thumbnail (URL)；否则引擎 tinted 占位 */}
             <button
                 type="button"
                 onClick={() => (onInsert ? onInsert(diagram.engine, diagram.source) : onEdit?.(diagram.id))}
@@ -113,6 +123,17 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                         alt={diagram.name}
                         className="h-full w-full object-cover transition group-hover:scale-105"
                     />
+                ) : canRender ? (
+                    <div className="pointer-events-none relative h-full w-full overflow-hidden bg-gray-50/70 dark:bg-zinc-900/60">
+                        <div className="absolute inset-0 origin-top-left scale-[0.55]">
+                            <GraphRenderer
+                                engine={diagram.engine as GraphEngine}
+                                source={diagram.source}
+                                interactionMode="static"
+                                className="h-[182%] w-[182%] border-0 rounded-none bg-transparent"
+                            />
+                        </div>
+                    </div>
                 ) : (
                     <div className={cn('flex h-full w-full items-center justify-center bg-gradient-to-br', tint)}>
                         {Icon ? (
