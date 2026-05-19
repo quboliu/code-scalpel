@@ -1702,8 +1702,27 @@ export const api = {
     // New namespace mirrors `api.templates` shape so the new /diagram-sets/[id]
     // detail page can swap the API calls 1:1.
     diagramSets: {
-        // List / create / patch / delete are served by the existing useDiagramSets
-        // hook in app/(dashboard)/draw/hooks/useDiagramSets.ts — not duplicated here.
+        // task 202605191058: add list() so Studio + agent run pages can pull
+        // diagram sets without going through the useDiagramSets hook (which is
+        // tied to the draw library UI's filter shape).
+        list: (params?: {
+            q?: string;
+            engine?: string;
+            source_kind?: 'builtin' | 'user' | 'ai_generated';
+            tags?: string[];
+            page?: number;
+            page_size?: number;
+        }) => {
+            const qs = new URLSearchParams()
+            if (params?.q) qs.set('q', params.q)
+            if (params?.engine) qs.set('engine', params.engine)
+            if (params?.source_kind) qs.set('source_kind', params.source_kind)
+            if (params?.tags && params.tags.length) qs.set('tags', params.tags.join(','))
+            if (params?.page) qs.set('page', String(params.page))
+            if (params?.page_size) qs.set('page_size', String(params.page_size))
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<{ items: DiagramSetDetail[]; total: number }>(`/diagrams${query}`)
+        },
 
         get: (id: string) =>
             fetchApi<DiagramSetDetail>(`/diagrams/${id}`),
@@ -1844,11 +1863,15 @@ export const api = {
     },
 
     generation: {
+        // task 202605191058: template_id / template_version_id → diagram_set_id /
+        // diagram_set_version_id; reference_document_ids attaches 0~5 documents
+        // as supplementary prompt context (D3 model).
         create: (projectId: string, data: {
             mode: 'document' | 'diagram';
             target_kind: string;
-            template_id: string;
-            template_version_id: string;
+            diagram_set_id: string;
+            diagram_set_version_id: string;
+            reference_document_ids?: string[];
             source_job_id?: string;
             output_language?: 'zh' | 'en';
             model_provider?: string;

@@ -7,13 +7,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
     Eye,
     FileText,
-    Loader2,
     PlayCircle,
     Sparkles,
     Zap,
+    X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type Template, type TemplateVersion } from '@/lib/api'
+import { api, type DiagramSetDetail, type DiagramSetVersion, type DocumentItem } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -23,15 +23,13 @@ import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useI18n } from '@/lib/i18n'
-import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
+import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 import {
     ArtifactListCard,
     RunListCard,
-    canCancelRun,
-    canRetryRun,
-    getGenerationStatusIcon,
-    getTranslatedRunStatus,
 } from './_components'
+
+const MAX_REFERENCE_DOCS = 5
 
 export default function StudioPage() {
     const { t, locale } = useI18n()
@@ -40,42 +38,52 @@ export default function StudioPage() {
     const queryClient = useQueryClient()
 
     // ── Form state ──
-    const [mode, setMode] = useState<'document' | 'diagram'>('document')
-    const [selectedTemplateId, setSelectedTemplateId] = useState('')
+    // task 202605191058: mode 是输出形态（diagram = 出图, document = 出文档）
+    // 但「模板」永远是 diagram_set —— DiagramSet 的 engine 决定产物形态。
+    // documents 仅作为「参考资料」附入 prompt（D3 模型）。
+    const [selectedDiagramSetId, setSelectedDiagramSetId] = useState('')
     const [selectedVersionId, setSelectedVersionId] = useState('')
+    const [selectedRefDocIds, setSelectedRefDocIds] = useState<string[]>([])
     const [goal, setGoal] = useState('')
     const [scopeNotes, setScopeNotes] = useState('')
     const [outputLanguage, setOutputLanguage] = useState<'zh' | 'en'>('zh')
 
     // ── Data fetching ──
 
-    // Load all templates (both document and diagram)
-    const docTemplatesQuery = useQuery({
-        queryKey: ['templates', 'document'],
-        queryFn: () => api.templates.list({ kind: 'document', page: 1, page_size: 100 }),
+    // diagram-sets list (replaces api.templates.list)
+    const diagramSetsQuery = useQuery({
+        queryKey: ['diagram-sets-all'],
+        queryFn: () => api.diagramSets.list({ page: 1, page_size: 200 }),
     })
-    const diagramTemplatesQuery = useQuery({
-        queryKey: ['templates', 'diagram'],
-        queryFn: () => api.templates.list({ kind: 'diagram', page: 1, page_size: 100 }),
+    const diagramSets: DiagramSetDetail[] = useMemo(
+        () => diagramSetsQuery.data?.items || [],
+        [diagramSetsQuery.data]
+    )
+
+    // documents (across all collections) — flatten doc-collections → documents
+    const documentsQuery = useQuery({
+        queryKey: ['documents-all'],
+        queryFn: async () => {
+            const { collections } = await api.docCollections.list()
+            const lists = await Promise.all(
+                collections.map((c) => api.docCollections.listDocuments(c.id))
+            )
+            return lists.flatMap((r) => r.documents)
+        },
     })
+    const allDocuments: DocumentItem[] = documentsQuery.data || []
 
-    const templates = useMemo(() => {
-        const docs = (docTemplatesQuery.data?.templates || []).filter((t) => t.kind === 'document')
-        const diagrams = (diagramTemplatesQuery.data?.templates || []).filter((t) => t.kind === 'diagram')
-        return mode === 'document' ? docs : diagrams
-    }, [docTemplatesQuery.data, diagramTemplatesQuery.data, mode])
-
-    // Load versions for selected template
+    // Load versions for selected diagram-set
     const versionsQuery = useQuery({
-        queryKey: ['template-versions', selectedTemplateId],
-        queryFn: () => api.templates.versions(selectedTemplateId),
-        enabled: !!selectedTemplateId,
+        queryKey: ['diagram-set-versions', selectedDiagramSetId],
+        queryFn: () => api.diagramSets.versions(selectedDiagramSetId),
+        enabled: !!selectedDiagramSetId,
     })
 
-    const versions = versionsQuery.data?.versions || []
-    const selectedTemplate = useMemo(
-        () => templates.find((t) => t.id === selectedTemplateId),
-        [templates, selectedTemplateId]
+    const versions: DiagramSetVersion[] = versionsQuery.data?.versions || []
+    const selectedDiagramSet = useMemo(
+        () => diagramSets.find((d) => d.id === selectedDiagramSetId),
+        [diagramSets, selectedDiagramSetId]
     )
 
     // Auto-select default version when versions load
@@ -86,22 +94,16 @@ export default function StudioPage() {
         }
     }, [versions, selectedVersionId])
 
-    // Reset version when template changes
+    // Reset version when diagram-set changes
     useEffect(() => {
         setSelectedVersionId('')
-    }, [selectedTemplateId])
-
-    // Reset template when mode changes
-    useEffect(() => {
-        setSelectedTemplateId('')
-        setSelectedVersionId('')
-    }, [mode])
+    }, [selectedDiagramSetId])
 
     // Load generation runs
     const runsQuery = useQuery({
         queryKey: ['generation-runs', projectId],
         queryFn: () => api.generation.list(projectId),
-        refetchInterval: 5000, // poll every 5s for status updates
+        refetchInterval: 5000,
     })
     const runs = runsQuery.data?.runs || []
 
@@ -112,27 +114,32 @@ export default function StudioPage() {
     })
     const artifacts = artifactsQuery.data?.artifacts || []
 
-    // ── Template preview ──
+    // ── Diagram-set preview ──
     const selectedVersion = useMemo(
         () => versions.find((v) => v.id === selectedVersionId),
         [versions, selectedVersionId]
     )
-    const previewBody = selectedVersion?.template_body
-        || selectedTemplate?.default_version?.template_body
-        || selectedTemplate?.latest_version?.template_body
-        || ''
-    const engineKey = (selectedTemplate?.engine || 'mermaid') as GraphEngine
-    const isGraphEngine = ['mermaid', 'graphviz', 'd2', 'plantuml'].includes(engineKey)
+    const previewBody = selectedVersion?.template_body || ''
+    const rawEngine = selectedDiagramSet?.engine || 'mermaid'
+    const isGraphEngine = ['mermaid', 'graphviz', 'd2', 'plantuml'].includes(rawEngine)
+    // engineKey is only used when feeding GraphRenderer, which only accepts the
+    // 4 graph engines; non-graph engines render template_body as text instead.
+    const engineKey = (isGraphEngine ? rawEngine : 'mermaid') as GraphEngine
+
+    // Output target_kind/mode is derived from the diagram_set's engine.
+    // markdown engine = document output, anything else = diagram output.
+    const derivedMode: 'document' | 'diagram' = rawEngine === 'markdown' ? 'document' : 'diagram'
 
     // ── Mutations ──
 
     const generateMutation = useMutation({
         mutationFn: () =>
             api.generation.create(projectId, {
-                mode,
-                target_kind: mode === 'document' ? 'document' : 'diagram',
-                template_id: selectedTemplateId,
-                template_version_id: selectedVersionId,
+                mode: derivedMode,
+                target_kind: derivedMode,
+                diagram_set_id: selectedDiagramSetId,
+                diagram_set_version_id: selectedVersionId,
+                reference_document_ids: selectedRefDocIds,
                 output_language: outputLanguage,
                 request_config: {
                     goal: goal.trim(),
@@ -166,9 +173,23 @@ export default function StudioPage() {
         },
     })
 
-    const canSubmit = selectedTemplateId && selectedVersionId && goal.trim()
+    const canSubmit = selectedDiagramSetId && selectedVersionId && goal.trim()
 
-    const isLoading = docTemplatesQuery.isLoading || diagramTemplatesQuery.isLoading
+    const isLoading = diagramSetsQuery.isLoading || documentsQuery.isLoading
+
+    // D3 ref docs handlers
+    const toggleRefDoc = (docId: string) => {
+        setSelectedRefDocIds((prev) => {
+            if (prev.includes(docId)) {
+                return prev.filter((id) => id !== docId)
+            }
+            if (prev.length >= MAX_REFERENCE_DOCS) {
+                toast.error(t('studio.tooManyRefDocs'))
+                return prev
+            }
+            return [...prev, docId]
+        })
+    }
 
     if (isLoading) {
         return (
@@ -200,7 +221,7 @@ export default function StudioPage() {
 
             <Separator />
 
-            {/* ── Top: Generation Form + Template Preview ── */}
+            {/* ── Top: Generation Form + Diagram-Set Preview ── */}
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
                 {/* Left: Configuration form */}
                 <Card>
@@ -212,36 +233,26 @@ export default function StudioPage() {
                         <CardDescription>{t('studio.configureDescription')}</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-5">
-                        {/* Mode */}
+                        {/* Diagram Set */}
                         <Select
-                            label={t('studio.fields.mode')}
-                            value={mode}
-                            onChange={(e) => setMode(e.target.value as 'document' | 'diagram')}
+                            label={t('studio.fields.diagramSet')}
+                            value={selectedDiagramSetId}
+                            onChange={(e) => setSelectedDiagramSetId(e.target.value)}
                         >
-                            <option value="document">📝 {t('studio.modeDocument')}</option>
-                            <option value="diagram">📊 {t('studio.modeDiagram')}</option>
-                        </Select>
-
-                        {/* Template */}
-                        <Select
-                            label={t('studio.fields.template')}
-                            value={selectedTemplateId}
-                            onChange={(e) => setSelectedTemplateId(e.target.value)}
-                        >
-                            <option value="">{t('studio.templateSelectPlaceholder')}</option>
-                            {templates.map((tmpl) => (
-                                <option key={tmpl.id} value={tmpl.id}>
-                                    {tmpl.name} ({tmpl.engine})
+                            <option value="">{t('studio.diagramSetSelectPlaceholder')}</option>
+                            {diagramSets.map((ds) => (
+                                <option key={ds.id} value={ds.id}>
+                                    {ds.name} ({ds.engine})
                                 </option>
                             ))}
                         </Select>
 
-                        {templates.length === 0 && (
-                            <p className="text-xs text-muted-foreground">{t('studio.noTemplates')}</p>
+                        {diagramSets.length === 0 && (
+                            <p className="text-xs text-muted-foreground">{t('studio.noDiagramSets')}</p>
                         )}
 
-                        {/* Version (if template selected) */}
-                        {selectedTemplateId && versions.length > 0 && (
+                        {/* Version (if diagram-set selected) */}
+                        {selectedDiagramSetId && versions.length > 0 && (
                             <Select
                                 label={t('studio.fields.version')}
                                 value={selectedVersionId}
@@ -255,7 +266,54 @@ export default function StudioPage() {
                             </Select>
                         )}
 
-                        {/* Goal (prompt) */}
+                        {/* D3: Reference documents multi-select */}
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium text-foreground">
+                                {t('studio.fields.referenceDocs')}
+                            </label>
+                            <p className="text-xs text-muted-foreground">{t('studio.referenceDocsHint')}</p>
+                            {selectedRefDocIds.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {selectedRefDocIds.map((docId) => {
+                                        const doc = allDocuments.find((d) => d.id === docId)
+                                        return (
+                                            <Badge key={docId} variant="secondary" className="gap-1">
+                                                {doc?.title || docId.slice(0, 8)}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleRefDoc(docId)}
+                                                    className="ml-0.5 inline-flex h-3 w-3 items-center justify-center rounded-full hover:bg-foreground/10"
+                                                >
+                                                    <X className="h-3 w-3" />
+                                                </button>
+                                            </Badge>
+                                        )
+                                    })}
+                                </div>
+                            )}
+                            <Select
+                                label=""
+                                value=""
+                                onChange={(e) => {
+                                    if (e.target.value) toggleRefDoc(e.target.value)
+                                }}
+                            >
+                                <option value="">
+                                    {t('studio.referenceDocsAddPlaceholder', {
+                                        max: MAX_REFERENCE_DOCS - selectedRefDocIds.length,
+                                    })}
+                                </option>
+                                {allDocuments
+                                    .filter((d) => !selectedRefDocIds.includes(d.id))
+                                    .map((d) => (
+                                        <option key={d.id} value={d.id}>
+                                            {d.title}
+                                        </option>
+                                    ))}
+                            </Select>
+                        </div>
+
+                        {/* Goal */}
                         <Textarea
                             label={t('studio.fields.goal')}
                             className="min-h-[100px]"
@@ -302,7 +360,7 @@ export default function StudioPage() {
                     </CardContent>
                 </Card>
 
-                {/* Right: Template preview */}
+                {/* Right: Diagram-set preview */}
                 <Card>
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
@@ -312,31 +370,31 @@ export default function StudioPage() {
                         <CardDescription>{t('studio.previewDescription')}</CardDescription>
                     </CardHeader>
                     <CardContent>
-                        {!selectedTemplateId ? (
+                        {!selectedDiagramSetId ? (
                             <div className="flex h-[300px] items-center justify-center rounded-lg border border-dashed border-border/60 bg-muted/10">
                                 <div className="text-center">
                                     <FileText className="mx-auto h-8 w-8 text-muted-foreground/30" />
                                     <p className="mt-2 text-sm text-muted-foreground/60">
-                                        {t('studio.previewSelectTemplate')}
+                                        {t('studio.previewSelectDiagramSet')}
                                     </p>
                                 </div>
                             </div>
                         ) : (
                             <div className="space-y-3">
-                                {/* Template info badge row */}
+                                {/* Info badge row */}
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                    <Badge variant="outline">{selectedTemplate?.engine}</Badge>
-                                    <Badge variant="secondary">{selectedTemplate?.kind}</Badge>
-                                    {selectedTemplate?.tags?.slice(0, 3).map((tag) => (
-                                        <Badge key={tag} variant="secondary" className="text-[10px]">{tag}</Badge>
+                                    <Badge variant="outline">{selectedDiagramSet?.engine}</Badge>
+                                    <Badge variant="secondary">{selectedDiagramSet?.source_kind}</Badge>
+                                    {selectedDiagramSet?.tags?.slice(0, 3).map((tag) => (
+                                        <Badge key={tag.tag} variant="secondary" className="text-[10px]">{tag.tag}</Badge>
                                     ))}
                                 </div>
 
-                                {/* Template name and summary */}
+                                {/* Name and summary */}
                                 <div>
-                                    <p className="text-sm font-semibold text-foreground">{selectedTemplate?.name}</p>
-                                    {selectedTemplate?.summary && (
-                                        <p className="mt-0.5 text-xs text-muted-foreground">{selectedTemplate.summary}</p>
+                                    <p className="text-sm font-semibold text-foreground">{selectedDiagramSet?.name}</p>
+                                    {selectedDiagramSet?.summary && (
+                                        <p className="mt-0.5 text-xs text-muted-foreground">{selectedDiagramSet.summary}</p>
                                     )}
                                 </div>
 
