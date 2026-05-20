@@ -7,7 +7,6 @@ import {
     Bot,
     ChevronRight,
     LayoutDashboard,
-    UploadCloud,
     GitBranch,
     FolderOpen,
     MessageSquare,
@@ -33,9 +32,9 @@ export default function CodesetDetailLayout({
         queryFn: () => api.projects.get(codesetId),
     })
 
+    // task 202605201047: 「上传」不再作为独立标签页，上传能力收进概览页弹窗。
     const tabs = [
         { href: `/codesets/${codesetId}`, label: t('layout.overview'), exact: true, icon: LayoutDashboard },
-        { href: `/codesets/${codesetId}/upload`, label: t('layout.upload'), icon: UploadCloud },
         { href: `/codesets/${codesetId}/graph`, label: t('layout.graph'), icon: GitBranch },
         { href: `/codesets/${codesetId}/files`, label: t('layout.files'), icon: FolderOpen },
         { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
