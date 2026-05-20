@@ -3,7 +3,7 @@
 import { PencilLine } from 'lucide-react'
 import type { EngineAdapter, ExportFormat } from './types'
 import { ExcalidrawCanvas } from '../../components/canvas/ExcalidrawCanvas'
-import { deserializeExcalidraw, serializeExcalidraw } from './excalidraw-serde'
+import { deserializeExcalidraw, serializeExcalidraw, parseExcalidrawStrict } from './excalidraw-serde'
 import { ENGINE_PROMPTS } from './prompts'
 
 const DEFAULT_SOURCE = JSON.stringify(
@@ -21,7 +21,8 @@ async function exportFn(source: string, format: ExportFormat): Promise<Blob> {
     if (format !== 'svg') {
         throw new Error(`Excalidraw ${format} export not implemented in Phase 1`)
     }
-    const data = deserializeExcalidraw(source)
+    // 导出走严格解析：source 不合法时直接报错，不应把畸形 JSON 容错成空场景导出。
+    const data = parseExcalidrawStrict(source)
     if (!data) throw new Error('Invalid Excalidraw source')
     const mod = await import('@excalidraw/excalidraw')
     const svg = await (mod as unknown as { exportToSvg: (opts: unknown) => Promise<SVGSVGElement> }).exportToSvg({
@@ -44,7 +45,8 @@ export const excalidrawAdapter: EngineAdapter = {
     sourceContextLabel: 'Current Excalidraw scene (JSON)',
 
     validate: (source) => {
-        const data = deserializeExcalidraw(source)
+        // 校验走严格解析：编辑器需要如实反馈 JSON 是否合法，不做容错修复。
+        const data = parseExcalidrawStrict(source)
         if (data === null) return [{ line: 0, message: 'Invalid JSON' }]
         return null
     },

@@ -52,8 +52,24 @@ INSTRUCTIONS:
 }
 
 const EXCALIDRAW: EnginePromptPack = {
-    systemPrompt: `You generate Excalidraw scene JSON. Output ONLY a single JSON code fence with the shape { "elements": [...], "appState": { ... } } following Excalidraw's element schema (id, type, x, y, width, height, strokeColor, backgroundColor, etc). Use type 'rectangle' / 'ellipse' / 'diamond' / 'text' / 'arrow' / 'line'. For arrows use 'startBinding' / 'endBinding' to attach to elements.`,
-    modifyPromptTemplate: `You are modifying an existing Excalidraw scene (JSON).
+    // 骨架格式提示词：前端用 convertToExcalidrawElements 把骨架转成完整元素，
+    // 因此只描述语义字段，不要 LLM 写 seed/version 等运行时字段。箭头几何由
+    // 前端 optimizeArrowGeometry 重算并吸附到形状边缘中心，所以 LLM 只需给
+    // start.id / end.id（与后端 cheatExcalidraw 保持一致，task 202605200255）。
+    systemPrompt: `You generate Excalidraw diagrams in SKELETON JSON format. Output ONLY a single JSON code fence with the shape { "elements": [...], "appState": { ... } }.
+
+Each element only carries semantic fields — do NOT write seed / version / versionNonce / angle / points (the frontend fills them in).
+
+Shapes (rectangle / ellipse / diamond): required type, id (unique), x, y; recommend width, height. Put text in label.text, never inline a 'text' field on a shape. Optional: backgroundColor, strokeColor, strokeWidth, strokeStyle (solid|dashed|dotted), roundness.
+
+Text element (type 'text'): write the text in the 'text' field; width/height are auto-measured.
+
+Arrows (type 'arrow'): bind to shapes with start.id / end.id referencing shape ids — do NOT use startBinding / endBinding. The arrow x/y/width/height can be rough or omitted; the frontend snaps the arrow to the bound shapes' edge centers. Always give both start.id and end.id. Optional label.text for an arrow label.
+
+Lines (type 'line'): width/height only, no start/end binding.
+
+Use Chinese labels when the user writes in Chinese. Lay shapes out with enough spacing to avoid overlap, keep a single flow direction, and use 2-4 main colors.`,
+    modifyPromptTemplate: `You are modifying an existing Excalidraw scene (skeleton JSON).
 
 USER WANTS:
 {userIntent}
@@ -67,9 +83,23 @@ INSTRUCTIONS:
 - Output the ENTIRE updated JSON, not a diff
 - Modify ONLY what the user asked for; keep all other elements' ids, x, y, width, height, colors EXACTLY identical
 - Preserve any manual edits visible in the current JSON (especially x/y positions — user may have dragged)
+- Keep text inside label.text and bind arrows via start.id / end.id
 - Output ONLY the JSON code block, no explanation`,
     postprocess: stripCodeFence('json'),
-    supportedDiagramTypes: ['freeform', 'whiteboard', 'sketch'],
+    supportedDiagramTypes: [
+        'flowchart',
+        'sequence',
+        'class',
+        'state',
+        'er',
+        'architecture',
+        'mindmap',
+        'orgchart',
+        'swimlane',
+        'timeline',
+        'tree',
+        'freeform',
+    ],
 }
 
 const GRAPHVIZ: EnginePromptPack = {

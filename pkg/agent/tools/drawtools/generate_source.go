@@ -66,6 +66,13 @@ func (t *GenerateSourceTool) Execute(ctx context.Context, args map[string]any) (
 	styleHint := stringArg(args, "style_hint")
 
 	sys := PromptCommon + EngineCheatsheet(engine)
+	// excalidraw 引擎且带 chart_type 时，追加该图表类型的视觉规范。仅 excalidraw
+	// 分支生效；未知类型 ExcalidrawChartSpec 返回空串，此时不追加。
+	if strings.EqualFold(strings.TrimSpace(engine), "excalidraw") && chartType != "" {
+		if spec := ExcalidrawChartSpec(chartType); spec != "" {
+			sys += "\n" + spec + "\n"
+		}
+	}
 
 	var userPrompt strings.Builder
 	if chartType != "" {

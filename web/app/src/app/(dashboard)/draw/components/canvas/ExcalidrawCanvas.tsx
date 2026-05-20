@@ -80,8 +80,9 @@ export function ExcalidrawCanvas({ initialData, onChange, apiRef }: CanvasCompon
         const api: CanvasImperativeApi = {
             updateFromSource: (source: string) => {
                 if (source === lastAppliedSourceRef.current) return
+                // deserializeExcalidraw 永不返回 null：畸形 JSON 会被容错修复，
+                // 彻底失败也降级为空场景，不会让画布白屏报错（task 202605200255）。
                 const data = deserializeExcalidraw(source)
-                if (!data) return
                 lastAppliedSourceRef.current = source
                 apiInstanceRef.current?.updateScene({
                     elements: normalizeElements(data.elements as unknown[], convertRef.current, restoreRef.current),

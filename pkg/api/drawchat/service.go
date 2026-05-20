@@ -75,6 +75,14 @@ func (s *Service) Run(ctx context.Context, req Request, out chan<- ChatEvent) {
 
 	// 2. Build prompts.
 	systemPrompt := drawtools.PromptCommon + drawtools.EngineCheatsheet(req.Engine)
+	// excalidraw 引擎且带 chart_type 时，追加该图表类型的视觉规范，引导布局/配色。
+	// 仅 excalidraw 分支生效；其它引擎完全不受影响。ExcalidrawChartSpec 对未知
+	// 类型返回空串，此时不追加。
+	if strings.EqualFold(strings.TrimSpace(req.Engine), "excalidraw") && req.ChartType != "" {
+		if spec := drawtools.ExcalidrawChartSpec(req.ChartType); spec != "" {
+			systemPrompt += "\n" + spec + "\n"
+		}
+	}
 	var userPrompt strings.Builder
 	if req.ChartType != "" {
 		fmt.Fprintf(&userPrompt, "目标图表类型：%s\n", req.ChartType)

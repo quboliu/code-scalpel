@@ -105,21 +105,48 @@ const cheatD2 = `
 不需要顶层 declaration；语法非常轻量
 `
 
+// cheatExcalidraw 是给 LLM 的 excalidraw 骨架格式速查。
+//
+// 设计要点（吸收自参考仓库 smart-excalidraw-next，MIT 协议，按本项目链路重写）：
+//   - 本项目 excalidraw 链路是「LLM 产骨架 → 前端 convertToExcalidrawElements 补全 →
+//     画布渲染」，因此速查只描述骨架字段，不描述 seed/version 等运行时字段。
+//   - 箭头几何由前端 optimizeArrowGeometry 算法重算并吸附到形状边缘中心，所以这里
+//     明确告诉 LLM「箭头只需给 start.id / end.id，x/y/width/height 可粗略给或省略」，
+//     避免 LLM 在错误的几何上浪费 token。
 const cheatExcalidraw = `
 ## Excalidraw 速查（骨架格式 —— 前端用 convertToExcalidrawElements 转成完整元素）
+
 顶层固定：{"type":"excalidraw","elements":[...]}
-每个元素只写语义字段，不要写 seed / version / versionNonce / angle（前端自动补全）。
+每个元素只写语义字段，不要写 seed / version / versionNonce / angle / points（前端自动补全）。
 
-形状（文字必须放在 label.text，不要把 text 直接写在形状上）：
-{"type":"rectangle","id":"n1","x":100,"y":40,"width":160,"height":60,"label":{"text":"步骤"},"backgroundColor":"#b2f2bb"}
-type 可选：rectangle / ellipse / diamond；每个形状必须有唯一 id。
+### 形状（rectangle / ellipse / diamond）
+- 必填：type、id（唯一）、x、y；建议给 width、height（不给则按 label 文本自动计算）。
+- 文字必须放进 label.text，不要把 text 直接写在形状上：
+  {"type":"rectangle","id":"n1","x":100,"y":40,"width":160,"height":60,"label":{"text":"步骤"},"backgroundColor":"#b2f2bb"}
+- 可选：backgroundColor、strokeColor、strokeWidth、strokeStyle(solid|dashed|dotted)、fillStyle、roundness。
+- label 可选：fontSize、strokeColor、textAlign(left|center|right)、verticalAlign(top|middle|bottom)。
 
-纯文本：{"type":"text","x":100,"y":40,"text":"标题"}
+### 纯文本（text）
+{"type":"text","x":100,"y":40,"text":"标题","fontSize":20}
+text 元素的文字直接写在 text 字段；width/height 由系统测量，不要手填。
 
-箭头（用 start.id / end.id 引用形状的 id，不要用 startBinding）：
-{"type":"arrow","x":180,"y":110,"width":0,"height":60,"start":{"id":"n1"},"end":{"id":"n2"},"label":{"text":"是"}}
+### 箭头（arrow）
+- 用 start.id / end.id 引用形状的 id 来双向绑定，不要用 startBinding/endBinding：
+  {"type":"arrow","x":180,"y":110,"start":{"id":"n1"},"end":{"id":"n2"},"label":{"text":"是"}}
+- 箭头的 x/y/width/height 可以粗略给甚至省略 —— 前端会按所绑定形状的相对位置
+  自动把箭头吸附到两形状的边缘中心，重算几何。务必给齐 start.id 与 end.id。
+- 可选：strokeColor、strokeWidth、strokeStyle、startArrowhead/endArrowhead。
+- label.text 可为箭头加标签。
 
-位置 x,y 与尺寸 width,height 必填。
+### 线（line）
+{"type":"line","x":100,"y":200,"width":160,"height":0,"strokeStyle":"dashed"}
+line 不支持 start/end 绑定，width=0 时会被前端兜底为 1。
+
+### 布局与配色最佳实践
+- 预先规划坐标，形状之间留足间距（同层 ≥ 60px），避免重叠。
+- 同类型节点保持相近尺寸，建立视觉节奏。
+- 全图用 2-4 种主色，决策/强调节点用对比色突出。
+- 流向统一：流程图自上而下或从左到右，不要回绕。
 `
 
 const cheatDrawio = `
@@ -136,3 +163,136 @@ const cheatDrawio = `
 </diagram></mxfile>
 style 关键键：shape / rounded / fillColor / strokeColor / fontColor / endArrow
 `
+
+// excalidrawChartSpecs 是分图表类型的视觉规范（仅供 excalidraw 引擎使用）。
+//
+// 借鉴自参考仓库 smart-excalidraw-next 的 CHART_VISUAL_SPECS（MIT 协议），
+// 按本项目代码风格用中文重写并精简为「足够引导布局」的篇幅。键为图表类型，
+// 兼容中文名（流程图 / 时序图 …）与英文名（flowchart / sequence …），由
+// ExcalidrawChartSpec 统一归一化后查表。
+var excalidrawChartSpecs = map[string]string{
+	"flowchart": `
+### 流程图视觉规范
+- 形状约定：开始/结束用 ellipse，处理步骤用 rectangle，判断分支用 diamond。
+- 连接：用 arrow 连接各节点，箭头必须用 start.id / end.id 绑定到形状。
+- 布局：自上而下或从左到右单一流向，不要回绕。
+- 配色：蓝色系为主，决策点用橙色突出。`,
+
+	"sequence": `
+### 时序图视觉规范
+- 参与者：顶部一排 rectangle 表示各参与者。
+- 生命线：用 strokeStyle=dashed 的 line 从参与者向下延伸。
+- 消息：用 arrow 表示消息传递，label.text 标注消息内容。
+- 布局：参与者横向排列，消息按时间从上到下。`,
+
+	"class": `
+### UML 类图视觉规范
+- 类：用 rectangle 表示，类名放 label.text。
+- 关系：继承用 endArrowhead=triangle，普通关联用默认箭头。
+- 布局：父类在上、子类在下，相关类横向并列。`,
+
+	"state": `
+### 状态图视觉规范
+- 状态：用带圆角的 rectangle 表示。
+- 初始/终止：初始态用小实心 ellipse，终止态用双层 ellipse。
+- 转换：用 arrow 表示状态转换，label.text 标注触发条件。
+- 布局：按状态转换逻辑顺序排列。`,
+
+	"er": `
+### ER 图视觉规范
+- 实体：用 rectangle 表示。
+- 属性：用 ellipse 表示，主键属性可加粗 strokeWidth。
+- 关系：用 diamond 表示关系，arrow 连接实体与关系。
+- 基数：在连线 label.text 标注 1 / N / M。`,
+
+	"architecture": `
+### 架构图视觉规范
+- 分层：用 rectangle 区分表示层 / 业务层 / 数据层等。
+- 组件：用 rectangle 表示组件或服务，归入对应层。
+- 布局：分层布局自上而下，同层组件横向排列。
+- 配色：每层用一种背景色区分。`,
+
+	"mindmap": `
+### 思维导图视觉规范
+- 中心主题用 ellipse，分支节点用 rectangle。
+- 层级：通过尺寸与颜色深浅体现层级关系。
+- 布局：放射状，主分支均匀分布在中心四周。
+- 配色：每个主分支用不同色系便于区分。`,
+
+	"orgchart": `
+### 组织架构图视觉规范
+- 形状：统一用 rectangle 表示人员或职位。
+- 层级：通过颜色深浅与尺寸体现职级高低。
+- 布局：严格树形层级，自上而下。
+- 连接：用 arrow 垂直向下连接上下级。`,
+
+	"swimlane": `
+### 泳道图视觉规范
+- 泳道：用大 rectangle 划分泳道，每条代表一个角色或部门。
+- 活动：用 rectangle 表示活动，diamond 表示决策。
+- 流程：用 arrow 连接活动，可跨泳道。
+- 布局：泳道平行排列，活动按时间顺序展开。`,
+
+	"timeline": `
+### 时间线视觉规范
+- 主轴：用一条 line 作为时间主轴。
+- 节点：用 ellipse 标记时间节点。
+- 事件：用 rectangle 展示事件内容。
+- 布局：主轴居中，事件卡片交错分布在主轴两侧。`,
+
+	"tree": `
+### 树形图视觉规范
+- 节点：根节点用 ellipse，其余节点用 rectangle。
+- 层级：通过颜色渐变体现层级深度。
+- 连接：用 arrow 从父节点指向子节点。
+- 布局：根节点在顶部，子节点向下均匀展开。`,
+}
+
+// chartTypeAliases 把中文图表名与常见同义词归一化到 excalidrawChartSpecs 的键。
+var chartTypeAliases = map[string]string{
+	"流程图":             "flowchart",
+	"flow":            "flowchart",
+	"时序图":             "sequence",
+	"顺序图":             "sequence",
+	"sequencediagram": "sequence",
+	"类图":              "class",
+	"uml类图":           "class",
+	"classdiagram":    "class",
+	"状态图":             "state",
+	"状态机":             "state",
+	"statediagram":    "state",
+	"er图":             "er",
+	"erdiagram":       "er",
+	"实体关系图":           "er",
+	"架构图":             "architecture",
+	"系统架构图":           "architecture",
+	"思维导图":            "mindmap",
+	"脑图":              "mindmap",
+	"组织架构图":           "orgchart",
+	"组织结构图":           "orgchart",
+	"泳道图":             "swimlane",
+	"时间线":             "timeline",
+	"时间轴":             "timeline",
+	"树形图":             "tree",
+	"树图":              "tree",
+}
+
+// ExcalidrawChartSpec 返回指定图表类型的 excalidraw 视觉规范文本。
+//
+// chartType 兼容中文名（流程图）、英文名（flowchart）与常见同义词；大小写、
+// 首尾空白均不敏感。未知类型返回空串 —— 调用方据此决定是否追加到 prompt。
+//
+// 该函数仅服务 excalidraw 引擎；其它 5 个引擎不调用它。
+func ExcalidrawChartSpec(chartType string) string {
+	key := strings.ToLower(strings.TrimSpace(chartType))
+	if key == "" {
+		return ""
+	}
+	if canonical, ok := chartTypeAliases[key]; ok {
+		key = canonical
+	}
+	if spec, ok := excalidrawChartSpecs[key]; ok {
+		return strings.TrimRight(spec, "\n")
+	}
+	return ""
+}

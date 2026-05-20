@@ -7,6 +7,9 @@
  * - 序列化稳定：键序列固定、空白固定，避免无意义抖动触发回环
  */
 
+import { safeParseExcalidrawJson } from './excalidraw-json'
+import { optimizeArrowGeometry } from './excalidraw-arrows'
+
 export interface ExcalidrawSource {
     elements: unknown[]
     appState?: Record<string, unknown>
@@ -34,7 +37,34 @@ export function serializeExcalidraw(data: unknown): string {
     return JSON.stringify(out, null, 2)
 }
 
-export function deserializeExcalidraw(source: string): ExcalidrawSource | null {
+/**
+ * 反序列化 excalidraw source 为画布数据。
+ *
+ * 用 safeParseExcalidrawJson 容错解析：LLM 偶发产出未闭合 JSON / 多余 fence /
+ * 未转义引号时，能修复则修复，彻底失败也返回空场景 `{ elements: [], appState: {} }`
+ * 而非 null —— 避免畸形 JSON 导致整张图丢失或调用方崩溃（task 202605200255）。
+ *
+ * 注意：本函数永不返回 null。需要「JSON 是否严格合法」判断的调用方（validate）
+ * 应改用 parseExcalidrawStrict。
+ */
+export function deserializeExcalidraw(source: string): ExcalidrawSource {
+    if (!source.trim()) return { elements: [], appState: {} }
+    const result = safeParseExcalidrawJson(source)
+    if (!result.ok || !result.value || typeof result.value !== 'object') {
+        return { elements: [], appState: {} }
+    }
+    const parsed = result.value as Partial<ExcalidrawSource>
+    return {
+        elements: Array.isArray(parsed.elements) ? parsed.elements : [],
+        appState: pickAppState(parsed.appState),
+    }
+}
+
+/**
+ * 严格解析 excalidraw source：仅供编辑器 validate 用 —— 不做任何容错修复，
+ * JSON 不合法直接返回 null，让编辑器报「Invalid JSON」。
+ */
+export function parseExcalidrawStrict(source: string): ExcalidrawSource | null {
     if (!source.trim()) return { elements: [], appState: {} }
     try {
         const parsed = JSON.parse(source) as Partial<ExcalidrawSource>
@@ -57,9 +87,13 @@ export function deserializeExcalidraw(source: string): ExcalidrawSource | null {
  *
  * task 202605200237: LLM 产出的元素缺 seed/version 等必填字段、且文字内联在形状上，
  * 直接喂 updateScene 会导致画布渲染不出。规整为骨架后交 convertToExcalidrawElements。
+ *
+ * task 202605200255: 在字段规整后追加一步箭头几何优化 —— 把绑定了形状的箭头
+ * 吸附到形状边缘中心，杜绝 LLM 手算几何带来的穿插/缝隙/退化。箭头优化必须在
+ * convertToExcalidrawElements 之前做（骨架格式上算几何最简单）。
  */
 export function toExcalidrawSkeleton(rawElements: unknown[]): unknown[] {
-    return rawElements
+    const normalized = rawElements
         .filter((el): el is Record<string, unknown> => !!el && typeof el === 'object')
         .map((el) => {
             const out: Record<string, unknown> = { ...el }
@@ -84,4 +118,7 @@ export function toExcalidrawSkeleton(rawElements: unknown[]): unknown[] {
 
             return out
         })
+
+    // 箭头几何优化：在喂给 convertToExcalidrawElements 之前把箭头吸附到边缘中心。
+    return optimizeArrowGeometry(normalized)
 }
