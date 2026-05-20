@@ -55,19 +55,40 @@ gin 样例项目的预载入，供用户在浏览器中完整深入测试。
 | frontend HTTP 200 | ✅ |
 | paper 卡生成链路冒烟 | ✅（见 commands.md / 验证记录） |
 
-## 浏览器测试入口
+## 宿主机（VM 外）访问审计与修复
+
+VM IP `192.168.67.3`（`enp0s1`，host-only/NAT 网络）。compose 端口均绑 `0.0.0.0`，
+宿主机可达。跨机访问审计：
+
+| 功能 | 宿主机可达 | 说明 |
+| --- | --- | --- |
+| 前端页面 / 全部端口 | ✅ | 端口绑 0.0.0.0 |
+| 所有 API 调用 | ✅ | `resolveApiBase()` 运行时检测非 loopback 访问 host，自动改写 API host |
+| CORS | ✅ | `AllowOrigins: ["*"]`、`AllowCredentials=false`、Bearer token |
+| MinIO 文件上传/下载 | ⚠️→✅ | 预签名 URL 原写死 `localhost:9000`（签名含 host 不能客户端改写）。**已修复** |
+
+**修复**：`docker-compose.yml` 的 `MINIO_PUBLIC_ENDPOINT` 改为可覆盖
+`${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}`；新增 `deployments/.env`
+（gitignored）设 `MINIO_PUBLIC_ENDPOINT=http://192.168.67.3:9000`。重启 server 后
+预签名 URL host = `192.168.67.3:9000`，presigned PUT 往返测试 HTTP 200。
+
+> VM IP 为 DHCP 动态地址，若重启后变化，需同步更新 `deployments/.env` 再重启 server。
+
+## 浏览器测试入口（宿主机）
 
 | 功能 | URL |
 | --- | --- |
-| 前端首页 | `http://localhost:3000` |
+| 前端首页 | `http://192.168.67.3:3000` |
 | 登录 | admin@codescalpel.local / Admin123456! |
-| Codesets 列表 | `http://localhost:3000/codesets` |
-| gin 项目 | `http://localhost:3000/codesets/d90cc154-53cc-4693-809b-94d201f26af0` |
-| 图集集 | `http://localhost:3000/diagram-sets` |
-| 文档集 | `http://localhost:3000/doc-collections` |
-| paper 卡（生成） | `http://localhost:3000/codesets/d90cc154-53cc-4693-809b-94d201f26af0/agent/run/paper` |
-| Grafana 监控 | `http://localhost:3001` |
-| MinIO 控制台 | `http://localhost:9001` |
+| Codesets 列表 | `http://192.168.67.3:3000/codesets` |
+| gin 项目 | `http://192.168.67.3:3000/codesets/d90cc154-53cc-4693-809b-94d201f26af0` |
+| 图集集 | `http://192.168.67.3:3000/diagram-sets` |
+| 文档集 | `http://192.168.67.3:3000/doc-collections` |
+| paper 卡（生成） | gin 项目页 → Agent 卡组 → paper |
+| Grafana 监控 | `http://192.168.67.3:3001` |
+| MinIO 控制台 | `http://192.168.67.3:9001` |
+
+（VM 内仍可用 `localhost` 同端口访问。）
 
 ## 已知限制
 

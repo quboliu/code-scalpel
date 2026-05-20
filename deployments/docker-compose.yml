@@ -118,7 +118,9 @@ services:
       - NEO4J_PASSWORD=Admin123456!
       - NEO4J_DATABASE=neo4j
       - MINIO_ENDPOINT=minio:9000
-      - MINIO_PUBLIC_ENDPOINT=http://localhost:9000
+      # 预签名 URL 的对外 host。跨机访问（宿主机访问 VM 内部署）时，
+      # 须经 deployments/.env 覆盖为 VM 可达地址，否则浏览器拿到 localhost 失败。
+      - MINIO_PUBLIC_ENDPOINT=${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
       - MINIO_ACCESS_KEY=admin
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel

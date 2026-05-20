@@ -17,8 +17,12 @@
 | 6 | `docker logs codescalpel-server` | 验 bootstrap seed 日志 | ✅ |
 | 7 | `psql COUNT(*)` 各 seed 表 | 验内置数据载入 | ✅ 143 图集 / 20 文档 / 6 卡组 |
 | 8 | `SERVER=http://localhost:8080 bash scripts/seed-gin-codeset.sh` | 载入 gin 样例 | ✅ project d90cc154 |
-| 9 | `curl /projects/:id/jobs` 轮询 | 等 gin 代码分析完成 | （见 04 部分） |
-| 10 | `curl` 端到端冒烟 | 验图集/文档/paper 卡 | （见 04 部分） |
+| 9 | `curl /projects/:id/jobs` 轮询 | 等 gin 代码分析完成 | ✅ success |
+| 10 | `curl` 端到端冒烟 + paper 卡生成 | 验图集/文档/生成链路 | ✅ |
+| 11 | `ip addr` / `curl http://192.168.67.3:{3000,8080,9000}` | 宿主机可达性审计 | ✅ 端口绑 0.0.0.0 |
+| 12 | `grep resolveApiBase / CORS / MINIO_PUBLIC` | 跨机访问配置审计 | ⚠️ 预签名 URL 写死 localhost |
+| 13 | Edit `docker-compose.yml` + Write `deployments/.env` | MINIO_PUBLIC_ENDPOINT 改可覆盖 + 设 VM IP | ✅ |
+| 14 | `docker compose up -d server` + presigned PUT 往返 | 验跨机上传链路 | ✅ HTTP 200 |
 
 ## 说明
 
