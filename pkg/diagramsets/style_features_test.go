@@ -55,6 +55,12 @@ func TestExtractStyleFingerprint(t *testing.T) {
 			wantParts: []string{"engine=drawio", "cells=2", "styleProps="},
 		},
 		{
+			name:      "markmap: heading depth + list items",
+			engine:    "markmap",
+			source:    "# Root\n## Branch A\n- leaf1\n- leaf2\n### Sub\n1. ordered\n",
+			wantParts: []string{"engine=markmap", "headingDepth=3", "listItems=3"},
+		},
+		{
 			name:      "unknown engine falls back to just engine= tag",
 			engine:    "unknownEngine",
 			source:    "anything",

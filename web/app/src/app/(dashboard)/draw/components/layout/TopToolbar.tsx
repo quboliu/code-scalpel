@@ -35,6 +35,7 @@ const ENGINE_CHIP: Record<RegisteredEngineId, string> = {
     plantuml: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
     graphviz: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
     d2: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300',
+    markmap: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/30 dark:text-fuchsia-300',
     excalidraw: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
     drawio: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
 }

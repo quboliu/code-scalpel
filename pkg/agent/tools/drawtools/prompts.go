@@ -12,10 +12,10 @@ import "strings"
 // SupportedEngines is the canonical engine vocabulary; mirrors the frontend
 // RegisteredEngineId set. Used for arg validation.
 var SupportedEngines = []string{
-	"mermaid", "plantuml", "graphviz", "d2", "excalidraw", "drawio",
+	"mermaid", "plantuml", "graphviz", "d2", "markmap", "excalidraw", "drawio",
 }
 
-// IsSupportedEngine returns whether name is one of the six supported engines.
+// IsSupportedEngine returns whether name is one of the seven supported engines.
 func IsSupportedEngine(name string) bool {
 	n := strings.ToLower(strings.TrimSpace(name))
 	for _, e := range SupportedEngines {
@@ -50,6 +50,8 @@ func EngineCheatsheet(engine string) string {
 		return cheatGraphviz
 	case "d2":
 		return cheatD2
+	case "markmap":
+		return cheatMarkmap
 	case "excalidraw":
 		return cheatExcalidraw
 	case "drawio":
@@ -103,6 +105,22 @@ const cheatD2 = `
 样式：a.style.fill: "#fee"  /  a.style.stroke-dash: 3
 分组：group: { a; b; a -> b }
 不需要顶层 declaration；语法非常轻量
+`
+
+const cheatMarkmap = `
+## Markmap 速查（思维导图，输入是普通 Markdown）
+markmap 把 Markdown 渲染成可缩放的放射状思维导图：
+- 标题层级 # / ## / ### 构成主干层级，一级标题是中心根节点
+- 列表项 - / * / 数字. 构成叶子分支，缩进表示父子层级
+- 支持 **粗体**、` + "`行内代码`" + `、[链接](url) 等行内 Markdown
+- 每个节点文字尽量短；不要写代码 fence、不要写解释文字
+示例：
+# 根主题
+## 分支A
+- 子项1
+- 子项2
+## 分支B
+- 子项3
 `
 
 // cheatExcalidraw 是给 LLM 的 excalidraw 骨架格式速查。

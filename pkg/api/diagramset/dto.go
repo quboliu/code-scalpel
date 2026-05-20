@@ -25,7 +25,7 @@ type DiagramTagInput struct {
 // CreateDiagramSetRequest creates a new user-authored Diagram Set.
 type CreateDiagramSetRequest struct {
 	Name        string            `json:"name" binding:"required,min=1,max=255"`
-	Engine      string            `json:"engine" binding:"required,oneof=mermaid plantuml graphviz d2 excalidraw drawio"`
+	Engine      string            `json:"engine" binding:"required,oneof=mermaid plantuml graphviz d2 markmap excalidraw drawio"`
 	Source      string            `json:"source" binding:"required"`
 	Description string            `json:"description" binding:"max=2000"`
 	Thumbnail   string            `json:"thumbnail" binding:"max=512"`
@@ -47,7 +47,7 @@ type UpdateDiagramSetRequest struct {
 // P1-γ wires in pgvector cosine.
 type SearchDiagramSetRequest struct {
 	Intent     string   `json:"intent"`
-	Engine     string   `json:"engine" binding:"omitempty,oneof=mermaid plantuml graphviz d2 excalidraw drawio"`
+	Engine     string   `json:"engine" binding:"omitempty,oneof=mermaid plantuml graphviz d2 markmap excalidraw drawio"`
 	Tags       []string `json:"tags"`
 	StyleRefID string   `json:"style_ref_id" binding:"omitempty,uuid"`
 	TopK       int      `json:"top_k"`
