@@ -91,3 +91,53 @@ func upsertMarkdownDoc(db *gorm.DB, collectionID, createdBy uuid.UUID,
 	return true
 }
 
+// ensureDefaultCollectionForMigration finds or creates the owner's default
+// document collection without depending on the service layer.
+func ensureDefaultCollectionForMigration(db *gorm.DB, ownerID uuid.UUID) (*models.DocumentCollection, error) {
+	var existing models.DocumentCollection
+	err := db.Where("owner_id = ? AND slug = ?", ownerID, "default").First(&existing).Error
+	if err == nil {
+		return &existing, nil
+	}
+	if err != gorm.ErrRecordNotFound {
+		return nil, err
+	}
+
+	collection := models.DocumentCollection{
+		OwnerID:     ownerID,
+		Name:        "我的文档",
+		Slug:        "default",
+		Icon:        "📚",
+		Description: "内置文档集",
+		Visibility:  "private",
+	}
+	if err := db.Create(&collection).Error; err != nil {
+		var retry models.DocumentCollection
+		if ferr := db.Where("owner_id = ? AND slug = ?", ownerID, "default").First(&retry).Error; ferr == nil {
+			return &retry, nil
+		}
+		return nil, err
+	}
+	return &collection, nil
+}
+
+// buildMinimalPlateContent returns a minimal Plate JSON document embedding the
+// first 1000 chars of the provided markdown as a single paragraph.
+func buildMinimalPlateContent(markdown string) string {
+	snippet := markdown
+	if len(snippet) > 1000 {
+		snippet = snippet[:1000]
+	}
+	node := []map[string]interface{}{
+		{
+			"type":     "p",
+			"children": []map[string]interface{}{{"text": snippet}},
+		},
+	}
+	b, err := json.Marshal(node)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+

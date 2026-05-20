@@ -563,33 +563,6 @@ export interface UploadUrlResponse {
     expires_in: number;
 }
 
-export interface TemplateCategory {
-    id: string;
-    kind: 'document' | 'diagram';
-    name: string;
-    slug: string;
-    parent_id?: string;
-    sort_order: number;
-    created_at: string;
-    updated_at: string;
-}
-
-export interface TemplateCategorySummary {
-    id: string;
-    kind: 'document' | 'diagram';
-    name: string;
-    slug: string;
-}
-
-export interface TemplateVersionSummary {
-    id: string;
-    version_no: number;
-    title?: string;
-    is_default: boolean;
-    template_body?: string;
-    created_at: string;
-}
-
 export interface DocumentCollection {
     id: string;
     owner_id: string;
@@ -637,42 +610,6 @@ export interface DocumentExtractionWorkflow {
     bound_to: string;        // "document"
     llm_provider: string;
     llm_model: string;
-}
-
-export interface Template {
-    id: string;
-    kind: 'document' | 'diagram';
-    engine: string;
-    category?: TemplateCategorySummary;
-    owner_id?: string;
-    name: string;
-    slug: string;
-    summary?: string;
-    tags: string[];
-    status: 'draft' | 'active' | 'archived';
-    visibility: 'private' | 'public' | 'system';
-    latest_version_no: number;
-    default_version?: TemplateVersionSummary;
-    latest_version?: TemplateVersionSummary;
-    created_at: string;
-    updated_at: string;
-}
-
-export interface TemplateVersion {
-    id: string;
-    template_id: string;
-    version_no: number;
-    title?: string;
-    system_prompt: string;
-    instruction_prompt: string;
-    content_schema: unknown;
-    template_body: string;
-    content_json?: unknown;
-    theme_config: unknown;
-    validation_rules: unknown;
-    is_default: boolean;
-    created_by?: string;
-    created_at: string;
 }
 
 // templates → diagram-sets fusion M4 (task 202605182307)
@@ -723,46 +660,6 @@ export interface DiagramSetBinding {
         engine: string;
         source_kind: 'builtin' | 'user' | 'ai_generated';
     };
-}
-
-export interface DocLink {
-    id: string;
-    source_template_id: string;
-    target_template_id: string;
-    anchor_text: string;
-    context_snippet: string;
-    block_index: number;
-    template?: { id: string; name: string; slug: string; summary?: string };
-    created_at: string;
-}
-
-export interface GraphLinkNode {
-    id: string;
-    name: string;
-    slug: string;
-    link_count: number;
-}
-
-export interface GraphLinkEdge {
-    source: string;
-    target: string;
-}
-
-export interface Extraction {
-    id: string;
-    source_template_id: string;
-    source_version_id: string;
-    extraction_type: 'structure' | 'format' | 'reasoning';
-    status: 'pending' | 'processing' | 'completed' | 'failed';
-    extracted_content?: unknown;
-    edited_content?: unknown;
-    extracted_meta?: unknown;
-    saved_as_version_id?: string;
-    model_provider: string;
-    model_name: string;
-    created_by: string;
-    created_at: string;
-    updated_at: string;
 }
 
 export interface GenerationTemplateSummary {
@@ -1617,90 +1514,6 @@ export const api = {
         getAgent: () => fetchApi<AgentObservabilityResponse>('/observability/agent'),
     },
 
-    templates: {
-        categories: (kind?: 'document' | 'diagram') => {
-            const query = kind ? `?kind=${kind}` : '';
-            return fetchApi<{ categories: TemplateCategory[]; total: number }>(`/template-categories${query}`);
-        },
-
-        list: (params?: {
-            kind?: 'document' | 'diagram';
-            engine?: string;
-            category_id?: string;
-            status?: 'draft' | 'active' | 'archived';
-            page?: number;
-            page_size?: number;
-        }) => {
-            const searchParams = new URLSearchParams();
-            if (params?.kind) searchParams.set('kind', params.kind);
-            if (params?.engine) searchParams.set('engine', params.engine);
-            if (params?.category_id) searchParams.set('category_id', params.category_id);
-            if (params?.status) searchParams.set('status', params.status);
-            if (params?.page) searchParams.set('page', String(params.page));
-            if (params?.page_size) searchParams.set('page_size', String(params.page_size));
-            const query = searchParams.toString();
-            return fetchApi<{ templates: Template[]; total: number; page: number; page_size: number; engine_counts?: Record<string, number> }>(
-                `/templates${query ? `?${query}` : ''}`
-            );
-        },
-
-        get: (templateId: string) => fetchApi<Template>(`/templates/${templateId}`),
-
-        create: (data: {
-            kind: 'document' | 'diagram';
-            engine: string;
-            category_id?: string;
-            name: string;
-            slug: string;
-            summary?: string;
-            tags?: string[];
-            status?: 'draft' | 'active' | 'archived';
-            visibility: 'private' | 'public';
-        }) =>
-            fetchApi<Template>('/templates', {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-
-        update: (templateId: string, data: {
-            category_id?: string;
-            name?: string;
-            summary?: string;
-            tags?: string[];
-            status?: 'draft' | 'active' | 'archived';
-            visibility?: 'private' | 'public';
-        }) =>
-            fetchApi<Template>(`/templates/${templateId}`, {
-                method: 'PUT',
-                body: JSON.stringify(data),
-            }),
-
-        versions: (templateId: string) =>
-            fetchApi<{ versions: TemplateVersion[]; total: number }>(`/templates/${templateId}/versions`),
-
-        getVersion: (templateId: string, versionId: string) =>
-            fetchApi<TemplateVersion>(`/templates/${templateId}/versions/${versionId}`),
-
-        createVersion: (templateId: string, data: {
-            title?: string;
-            system_prompt?: string;
-            instruction_prompt?: string;
-            content_schema?: unknown;
-            template_body?: string;
-            content_json?: unknown;
-            theme_config?: unknown;
-            validation_rules?: unknown;
-            is_default?: boolean;
-        }) =>
-            fetchApi<TemplateVersion>(`/templates/${templateId}/versions`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-    },
-
-    // templates → diagram-sets fusion M4 (task 202605182307):
-    // New namespace mirrors `api.templates` shape so the new /diagram-sets/[id]
-    // detail page can swap the API calls 1:1.
     diagramSets: {
         // task 202605191058: add list() so Studio + agent run pages can pull
         // diagram sets without going through the useDiagramSets hook (which is
@@ -1810,56 +1623,6 @@ export const api = {
 
         listExtractionWorkflows: () =>
             fetchApi<{ workflows: DocumentExtractionWorkflow[]; total: number }>(`/document-extraction-workflows`),
-    },
-
-    doclinks: {
-        search: (q: string, limit = 10) =>
-            fetchApi<{ items: { id: string; name: string; slug: string; summary?: string }[] }>(
-                `/templates/search?q=${encodeURIComponent(q)}&limit=${limit}`
-            ),
-
-        getOutgoing: (templateId: string) =>
-            fetchApi<{ links: DocLink[]; total: number }>(`/templates/${templateId}/links/outgoing`),
-
-        getBacklinks: (templateId: string) =>
-            fetchApi<{ links: DocLink[]; total: number }>(`/templates/${templateId}/links/backlinks`),
-
-        syncLinks: (templateId: string, versionId: string, links: { target_template_id: string; anchor_text: string; block_index: number }[]) =>
-            fetchApi<{ added: number; removed: number; total: number }>(
-                `/templates/${templateId}/versions/${versionId}/links/sync`,
-                { method: 'POST', body: JSON.stringify({ links }) }
-            ),
-
-        getLinkGraph: (centerId: string, depth = 2) =>
-            fetchApi<{ nodes: GraphLinkNode[]; edges: GraphLinkEdge[] }>(
-                `/templates/link-graph?center_id=${centerId}&depth=${depth}`
-            ),
-    },
-
-    extractions: {
-        create: (templateId: string, versionId: string, data: {
-            extraction_type: 'structure' | 'format' | 'reasoning';
-            model_provider?: string;
-            model_name?: string;
-        }) =>
-            fetchApi<Extraction>(`/templates/${templateId}/versions/${versionId}/extract`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-
-        get: (extractionId: string) =>
-            fetchApi<Extraction>(`/extractions/${extractionId}`),
-
-        update: (extractionId: string, editedContent: unknown) =>
-            fetchApi<Extraction>(`/extractions/${extractionId}`, {
-                method: 'PUT',
-                body: JSON.stringify({ edited_content: editedContent }),
-            }),
-
-        list: (templateId: string, type?: string, page = 1, pageSize = 20) =>
-            fetchApi<{ extractions: Extraction[]; total: number }>(
-                `/templates/${templateId}/extractions?type=${type || ''}&page=${page}&page_size=${pageSize}`
-            ),
     },
 
     generation: {
@@ -1973,21 +1736,6 @@ export const api = {
     },
 
     workspace: {
-        listBindings: (projectId: string) =>
-            fetchApi<{ bindings: WorkspaceBinding[]; total: number }>(`/projects/${projectId}/workspace/templates`),
-
-        bindTemplate: (projectId: string, templateId: string) =>
-            fetchApi<{ id: string }>(`/projects/${projectId}/workspace/templates`, {
-                method: 'POST',
-                body: JSON.stringify({ template_id: templateId }),
-            }),
-
-        unbindTemplate: (projectId: string, bindingId: string) =>
-            fetchApi<{ status: string }>(`/projects/${projectId}/workspace/templates/${bindingId}`, {
-                method: 'DELETE',
-            }),
-
-        // templates → diagram-sets fusion M4 (task 202605182307)
         listDiagramSetBindings: (projectId: string) =>
             fetchApi<{ bindings: DiagramSetBinding[]; total: number }>(`/projects/${projectId}/workspace/diagram-sets`),
 
@@ -2001,22 +1749,6 @@ export const api = {
             fetchApi<void>(`/projects/${projectId}/workspace/diagram-sets/${bindingId}`, {
                 method: 'DELETE',
             }),
-
-        uploadTemplate: async (projectId: string, file: File) => {
-            const formData = new FormData();
-            formData.append('file', file);
-            const token = localStorage.getItem('token');
-            const resp = await fetch(`${resolveApiBase()}/projects/${projectId}/workspace/upload-template`, {
-                method: 'POST',
-                headers: token ? { Authorization: `Bearer ${token}` } : {},
-                body: formData,
-            });
-            if (!resp.ok) {
-                const body = await resp.json().catch(() => ({}));
-                throw new ApiError(resp.status, (body as Record<string, string>).error || 'Upload failed', body);
-            }
-            return resp.json() as Promise<{ id: string; name: string; engine: string }>;
-        },
     },
 
     agent: {
@@ -2392,20 +2124,6 @@ export interface AgentStep {
     reasoning?: string;
     duration_ms: number;
     status: string;
-}
-
-export interface WorkspaceBinding {
-    id: string;
-    project_id: string;
-    template_id: string;
-    version_id?: string;
-    template?: {
-        id: string;
-        name: string;
-        engine: string;
-        slug: string;
-    };
-    created_at: string;
 }
 
 export interface ProfileUploadResult {

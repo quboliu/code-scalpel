@@ -89,21 +89,16 @@ func main() {
 		&models.Job{},
 		&models.GraphInsightSnapshot{},
 		&models.TemplateCategory{},
-		&models.Template{},
-		&models.TemplateVersion{},
 		&models.GenerationRun{},
 		&models.GenerationContextItem{},
 		&models.GenerationArtifact{},
 		&models.GenerationFeedback{},
 		&models.ProfileUpload{},
-		&models.CodesetTemplate{},
 		&models.CardDeck{},
 		&models.AgentSession{},
 		&models.AgentStep{},
 		&models.AdvisorConversation{},
 		&models.AdvisorMessage{},
-		&models.DocumentLink{},
-		&models.TemplateExtraction{},
 		&models.DocumentCollection{},
 		&models.Document{},
 		&models.GraphBookmark{},
@@ -122,6 +117,13 @@ func main() {
 	}
 	slog.Info("Database migration completed")
 
+	// task 202605192312 (M7): physically drop the retired templates tables.
+	// Runs after AutoMigrate so the (now removed) models cannot recreate them.
+	if err := bootstrap.DropLegacyTemplateTables(db); err != nil {
+		slog.Error("Failed to drop legacy template tables", "error", err)
+		os.Exit(1)
+	}
+
 	// Align diagram_embeddings.vector column width with EMBEDDING_DIMENSIONS.
 	// Empty table → safe to ALTER; non-empty table with dim mismatch → fatal
 	// (operator must drop/dump before changing dim; we don't silently cast,
@@ -136,21 +138,14 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := bootstrap.EnsureSystemTemplates(db); err != nil {
-		slog.Warn("Failed to seed system templates", "error", err)
-	}
-
-	// Migrate kind='document' templates into the demo/admin user's default
-	// document collection. Idempotent; failures are logged and non-fatal.
+	// Seed builtin diagram sets + markdown documents from the embedded
+	// internal/bootstrap/templates/ content. Idempotent; non-fatal on error.
 	if cfg.DemoUser.Email != "" {
 		var demoUser models.User
 		if err := db.Where("email = ?", cfg.DemoUser.Email).First(&demoUser).Error; err != nil {
-			slog.Warn("Skipping doc-template migration: demo user lookup failed",
+			slog.Warn("Skipping builtin content seeding: demo user lookup failed",
 				"email", cfg.DemoUser.Email, "error", err)
 		} else {
-			if err := bootstrap.MigrateDocTemplatesToCollections(db, demoUser.ID); err != nil {
-				slog.Warn("Failed to migrate document templates to collections", "error", err)
-			}
 			// task 202605181126 修正：图源进 diagram_sets，markdown 仍进 documents
 			// （上个任务 202605181059 把图源 fenced 进 documents 是需求理解错误）
 			if err := bootstrap.EnsureBuiltinDiagramSetsFromTemplates(db); err != nil {

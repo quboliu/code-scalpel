@@ -33,9 +33,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/doclink"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/extraction"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/template"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
 	advisorapi "github.com/quboliu/code-scalpel/backend/pkg/api/advisor"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
@@ -524,7 +521,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		}
 	}
 	uploadService := upload.NewService(r.db, r.s3Client, r.cfg.MinIO, filesService)
-	templateService := template.NewService(r.db)
 
 	// Draw V3: Diagram Sets domain — wire indexer queue (always on) and embedder
 	// (only when credentials configured). The runner is started later from
@@ -564,8 +560,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			docCollectionService.WithLLM(dsClient, docExtractionModel)
 		}
 	}
-	doclinkService := doclink.NewService(r.db)
-	extractionService := extraction.NewService(r.db)
 	generationService := generation.NewService(r.db, r.cfg.Generation)
 	profileService := profile.NewService(r.db)
 	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client)
@@ -579,11 +573,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	uploadHandler := upload.NewHandler(uploadService)
 	graphHandler := graph.NewHandler(graphService)
 	filesHandler := files.NewHandler(filesService)
-	templateHandler := template.NewHandler(templateService)
 	diagramSetHandler := diagramset.NewHandler(diagramSetService)
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
-	doclinkHandler := doclink.NewHandler(doclinkService)
-	extractionHandler := extraction.NewHandler(extractionService)
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
 	artifactHandler := artifactapi.NewHandler(artifactService)
@@ -597,7 +588,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	uploadHandler.RegisterRoutes(rg, authMiddleware)
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
-	templateHandler.RegisterRoutes(rg, authMiddleware)
 	diagramSetHandler.RegisterRoutes(rg, authMiddleware)
 
 	// Draw V3 chat endpoint (P6). Single-POST SSE; uses the first available
@@ -616,8 +606,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	drawChatHandler := drawchat.NewHandler(drawChatService)
 	drawChatHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)
-	doclinkHandler.RegisterRoutes(rg, authMiddleware)
-	extractionHandler.RegisterRoutes(rg, authMiddleware)
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)
