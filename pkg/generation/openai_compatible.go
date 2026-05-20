@@ -338,13 +338,7 @@ func (c *OpenAICompatibleClient) CompleteChatStreamEvents(ctx context.Context, r
 		return nil, err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.chatURL(), bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	c.setHeaders(httpReq, true)
-
-	resp, err := c.httpClient.Do(httpReq)
+	resp, err := c.doChatRequest(ctx, body, true)
 	if err != nil {
 		return nil, err
 	}
@@ -451,19 +445,49 @@ func (c *OpenAICompatibleClient) setHeaders(req *http.Request, stream bool) {
 	}
 }
 
+// doChatRequest 向 chat completions 端点发 POST，并对 transient 网络错误重试。
+//
+// 间歇性 EOF 是 Go HTTP 的已知现象：连接池里的 keep-alive 连接被对端在空闲后
+// 关闭，下次复用时非幂等的 POST 立即返回 EOF，而 Go 不会自动重试 POST。重试会
+// 重建请求、让 Transport 丢弃失效连接并重新拨号。context 取消/超时不重试
+// （那是上层主动终止，重试无意义）。
+func (c *OpenAICompatibleClient) doChatRequest(ctx context.Context, body []byte, stream bool) (*http.Response, error) {
+	const maxAttempts = 3
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.chatURL(), bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		c.setHeaders(httpReq, stream)
+
+		resp, err := c.httpClient.Do(httpReq)
+		if err == nil {
+			return resp, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		if attempt == maxAttempts {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Duration(attempt) * 400 * time.Millisecond):
+		}
+	}
+	return nil, fmt.Errorf("%s request failed after %d attempts: %w", c.name, maxAttempts, lastErr)
+}
+
 func (c *OpenAICompatibleClient) doChat(ctx context.Context, payload oaiChatRequest) (*oaiChatResponse, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.chatURL(), bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	c.setHeaders(httpReq, false)
-
-	resp, err := c.httpClient.Do(httpReq)
+	resp, err := c.doChatRequest(ctx, body, false)
 	if err != nil {
 		return nil, err
 	}
@@ -491,13 +515,7 @@ func (c *OpenAICompatibleClient) doStreamSimple(ctx context.Context, payload oai
 		return err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.chatURL(), bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	c.setHeaders(httpReq, true)
-
-	resp, err := c.httpClient.Do(httpReq)
+	resp, err := c.doChatRequest(ctx, body, true)
 	if err != nil {
 		return err
 	}
