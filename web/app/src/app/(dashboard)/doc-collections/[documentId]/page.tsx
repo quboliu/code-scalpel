@@ -5,15 +5,16 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useParams } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Eye, Loader2, Pencil, SplitSquareHorizontal } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, Loader2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
+import { formatDate } from '@/lib/utils'
 import { TagInput } from '@/components/doc-collection/TagInput'
-import { AttachmentsDrawer } from '@/components/doc-collection/AttachmentsDrawer'
+import { DocSideModules } from '@/components/doc-collection/DocSideModules'
 
 // Monaco-based markdown source editor; SSR-incompatible.
 const MarkdownSourceEditor = dynamic(
@@ -22,19 +23,19 @@ const MarkdownSourceEditor = dynamic(
 )
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
-type ViewMode = 'edit' | 'preview' | 'split'
+type ViewMode = 'read' | 'edit'
 
 const PROSE_CLASS =
     'prose prose-neutral max-w-none dark:prose-invert prose-headings:scroll-mt-20 prose-table:my-4 prose-th:border prose-th:border-border prose-th:bg-muted prose-th:px-3 prose-th:py-2 prose-th:text-left prose-td:border prose-td:border-border prose-td:px-3 prose-td:py-2 prose-pre:bg-muted prose-pre:text-foreground prose-code:before:content-none prose-code:after:content-none prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:font-normal prose-img:rounded-lg prose-blockquote:border-l-4 prose-blockquote:border-foreground/20'
 
-export default function DocumentEditPage() {
+export default function DocumentDetailPage() {
     const { locale } = useI18n()
     const params = useParams()
     const documentId = params.documentId as string
     const queryClient = useQueryClient()
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
     const [titleDraft, setTitleDraft] = useState<string | null>(null)
-    const [viewMode, setViewMode] = useState<ViewMode>('split')
+    const [viewMode, setViewMode] = useState<ViewMode>('read')
     const [liveMarkdown, setLiveMarkdown] = useState<string | null>(null)
 
     const documentQuery = useQuery({
@@ -70,8 +71,6 @@ export default function DocumentEditPage() {
         setLiveMarkdown(markdown)
     }, [])
 
-    const previewMarkdown = liveMarkdown ?? documentQuery.data?.markdown ?? ''
-
     const handleTitleBlur = useCallback(() => {
         if (titleDraft !== null && titleDraft !== documentQuery.data?.title && titleDraft.trim()) {
             setSaveStatus('saving')
@@ -92,16 +91,18 @@ export default function DocumentEditPage() {
 
     if (!documentQuery.data) {
         return (
-            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm font-medium text-destructive">
+            <div className="m-6 rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm font-medium text-destructive">
                 {locale === 'zh' ? '文档未找到' : 'Document not found'}
             </div>
         )
     }
 
     const doc = documentQuery.data
+    const readMarkdown = liveMarkdown ?? doc.markdown ?? ''
 
     return (
-        <div className="mx-auto max-w-6xl space-y-4 p-6">
+        <div className="mx-auto max-w-[1280px] space-y-4 p-6">
+            {/* Breadcrumb + toolbar */}
             <div className="flex items-center justify-between">
                 <Link
                     href="/doc-collections"
@@ -113,35 +114,25 @@ export default function DocumentEditPage() {
                 <div className="flex items-center gap-3">
                     <div className="flex overflow-hidden rounded-md border border-border">
                         <button
+                            onClick={() => setViewMode('read')}
+                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'read' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <BookOpen className="h-3 w-3" />
+                            {locale === 'zh' ? '阅读' : 'Read'}
+                        </button>
+                        <button
                             onClick={() => setViewMode('edit')}
                             className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'edit' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
-                            title={locale === 'zh' ? '源码' : 'Source'}
                         >
                             <Pencil className="h-3 w-3" />
-                            {locale === 'zh' ? '源码' : 'Source'}
-                        </button>
-                        <button
-                            onClick={() => setViewMode('split')}
-                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'split' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
-                            title={locale === 'zh' ? '分屏' : 'Split'}
-                        >
-                            <SplitSquareHorizontal className="h-3 w-3" />
-                            {locale === 'zh' ? '分屏' : 'Split'}
-                        </button>
-                        <button
-                            onClick={() => setViewMode('preview')}
-                            className={`flex items-center gap-1 px-2.5 py-1 text-xs ${viewMode === 'preview' ? 'bg-foreground text-background' : 'bg-background text-muted-foreground hover:text-foreground'}`}
-                            title={locale === 'zh' ? '预览' : 'Preview'}
-                        >
-                            <Eye className="h-3 w-3" />
-                            {locale === 'zh' ? '预览' : 'Preview'}
+                            {locale === 'zh' ? '编辑' : 'Edit'}
                         </button>
                     </div>
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <div className="flex min-w-[64px] items-center gap-1.5 text-xs text-muted-foreground">
                         {saveStatus === 'saving' && (
                             <>
                                 <Loader2 className="h-3 w-3 animate-spin" />
-                                {locale === 'zh' ? '保存中...' : 'Saving...'}
+                                {locale === 'zh' ? '保存中' : 'Saving'}
                             </>
                         )}
                         {saveStatus === 'saved' && (
@@ -157,6 +148,7 @@ export default function DocumentEditPage() {
                 </div>
             </div>
 
+            {/* Title */}
             <input
                 value={titleDraft !== null ? titleDraft : doc.title}
                 onChange={(e) => setTitleDraft(e.target.value)}
@@ -171,6 +163,13 @@ export default function DocumentEditPage() {
                 className="w-full border-none bg-transparent px-0 text-3xl font-bold text-foreground outline-none placeholder:text-muted-foreground/40"
             />
 
+            {/* Meta */}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>{locale === 'zh' ? '更新于 ' : 'Updated '}{formatDate(doc.updated_at, locale)}</span>
+                <span>·</span>
+                <span>{doc.word_count} {locale === 'zh' ? '字' : 'words'}</span>
+            </div>
+
             <TagInput
                 value={doc.tags || []}
                 onChange={(tags) => {
@@ -180,73 +179,64 @@ export default function DocumentEditPage() {
                 placeholder={locale === 'zh' ? '新增标签，回车确认' : 'Add tag, press Enter'}
             />
 
-            {viewMode === 'edit' && (
-                <MarkdownSourceEditor
-                    documentId={doc.id}
-                    initialValue={doc.markdown || ''}
-                    onChange={handleEditorChange}
-                    onSave={handleEditorSave}
-                />
-            )}
-
-            {viewMode === 'preview' && (
-                <div className="min-h-[70vh] rounded-lg border border-border bg-background px-8 py-6">
-                    {previewMarkdown ? (
-                        <article className={PROSE_CLASS}>
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewMarkdown}</ReactMarkdown>
-                        </article>
+            {/* Two-column body */}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+                {/* Left: document body */}
+                <div className="min-w-0">
+                    {viewMode === 'read' ? (
+                        <div className="rounded-xl border border-border bg-background px-8 py-6">
+                            {readMarkdown ? (
+                                <article className={PROSE_CLASS}>
+                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{readMarkdown}</ReactMarkdown>
+                                </article>
+                            ) : (
+                                <div className="flex flex-col items-center gap-3 py-16 text-center">
+                                    <p className="text-sm text-muted-foreground/60">
+                                        {locale === 'zh' ? '文档暂无内容' : 'This document is empty'}
+                                    </p>
+                                    <button
+                                        onClick={() => setViewMode('edit')}
+                                        className="rounded-md border border-border px-3 py-1 text-xs text-foreground hover:bg-muted"
+                                    >
+                                        {locale === 'zh' ? '开始撰写' : 'Start writing'}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
                     ) : (
-                        <p className="py-12 text-center text-sm text-muted-foreground/60">
-                            {locale === 'zh' ? '暂无内容可预览' : 'Nothing to preview'}
-                        </p>
+                        <MarkdownSourceEditor
+                            documentId={doc.id}
+                            initialValue={doc.markdown || ''}
+                            onChange={handleEditorChange}
+                            onSave={handleEditorSave}
+                        />
                     )}
                 </div>
-            )}
 
-            {viewMode === 'split' && (
-                <div className="grid gap-3 lg:grid-cols-2">
-                    <MarkdownSourceEditor
-                        documentId={doc.id}
-                        initialValue={doc.markdown || ''}
-                        onChange={handleEditorChange}
-                        onSave={handleEditorSave}
-                    />
-                    <div className="max-h-[70vh] overflow-y-auto rounded-lg border border-border bg-background px-8 py-6">
-                        {previewMarkdown ? (
-                            <article className={PROSE_CLASS}>
-                                <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewMarkdown}</ReactMarkdown>
-                            </article>
-                        ) : (
-                            <p className="py-12 text-center text-sm text-muted-foreground/60">
-                                {locale === 'zh' ? '暂无内容可预览' : 'Nothing to preview'}
-                            </p>
-                        )}
-                    </div>
-                </div>
-            )}
-
-            <AttachmentsDrawer
-                framework={doc.framework}
-                attachments={doc.attachments}
-                locale={locale}
-                onUpdate={(data) => {
-                    setSaveStatus('saving')
-                    saveMutation.mutate(data)
-                }}
-                onRunExtraction={async (type) => {
-                    setSaveStatus('saving')
-                    try {
-                        await api.documents.runExtraction(documentId, type)
-                        await queryClient.invalidateQueries({ queryKey: ['document', documentId] })
-                        setSaveStatus('saved')
-                        setTimeout(() => setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev)), 2000)
-                    } catch (err) {
-                        setSaveStatus('error')
-                        toast.error(locale === 'zh' ? 'Agent 运行失败' : 'Agent run failed')
-                        throw err
-                    }
-                }}
-            />
+                {/* Right: functional modules */}
+                <DocSideModules
+                    framework={doc.framework}
+                    attachments={doc.attachments}
+                    locale={locale}
+                    onUpdate={(data) => {
+                        setSaveStatus('saving')
+                        saveMutation.mutate(data)
+                    }}
+                    onRunExtraction={async (type) => {
+                        setSaveStatus('saving')
+                        try {
+                            await api.documents.runExtraction(documentId, type)
+                            await queryClient.invalidateQueries({ queryKey: ['document', documentId] })
+                            setSaveStatus('saved')
+                            setTimeout(() => setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev)), 2000)
+                        } catch (err) {
+                            setSaveStatus('error')
+                            toast.error(locale === 'zh' ? 'Agent 运行失败' : 'Agent run failed')
+                            throw err
+                        }
+                    }}
+                />
+            </div>
         </div>
     )
 }

@@ -166,6 +166,11 @@ func main() {
 			if err := bootstrap.EnsureBuiltinDiagramSetsFromTemplates(db); err != nil {
 				slog.Warn("Failed to seed builtin diagram sets from templates", "error", err)
 			}
+			// task 202605201028：先合并历史「框架/示例」配对文档，再跑（已修正为
+			// 每主题单篇的）markdown 种子，避免种子又建出第三篇。
+			if err := bootstrap.MergeDocFrameworkExample(db); err != nil {
+				slog.Warn("Failed to merge framework/example documents", "error", err)
+			}
 			if err := bootstrap.MigrateMarkdownTemplatesToCollections(db, demoUser.ID); err != nil {
 				slog.Warn("Failed to migrate markdown templates to collections", "error", err)
 			}

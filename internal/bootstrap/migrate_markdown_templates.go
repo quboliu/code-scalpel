@@ -12,7 +12,8 @@ import (
 )
 
 // MigrateMarkdownTemplatesToCollections 把 internal/bootstrap/templates/markdown/*.md
-// 与 templates/markdown_examples/*.md 配对入库 — 每对 2 篇 documents（框架 + 示例文章）。
+// 与 templates/markdown_examples/*.md 配对入库 — 每个主题 1 篇 document：示例文章
+// 作为正文（markdown），框架骨架写入 framework 字段（task 202605201028）。
 // 复用 seed_templates.go 中已有的 DocTemplateRegistry 元数据（显示名 + 标签）。
 //
 // 幂等：以 (collection_id, title) 去重。
@@ -47,15 +48,16 @@ func MigrateMarkdownTemplatesToCollections(db *gorm.DB, adminUserID uuid.UUID) e
 
 		tagsJSON, _ := json.Marshal(meta.Tags)
 
-		if upsertMarkdownDoc(db, collection.ID, adminUserID,
-			meta.Name+" (框架)", "📋", string(tagsJSON), string(framework)) {
-			totalCreated++
+		// 每个主题 1 篇文档：示例文章作正文，框架骨架入 framework 字段。
+		// 无示例文件时退化为「正文即框架内容、framework 留空」。
+		body := string(example)
+		fw := string(framework)
+		if body == "" {
+			body, fw = fw, ""
 		}
-		if len(example) > 0 {
-			if upsertMarkdownDoc(db, collection.ID, adminUserID,
-				meta.Name+" (示例)", "📖", string(tagsJSON), string(example)) {
-				totalCreated++
-			}
+		if upsertMarkdownDoc(db, collection.ID, adminUserID,
+			meta.Name, "📄", string(tagsJSON), body, fw) {
+			totalCreated++
 		}
 	}
 
@@ -67,7 +69,7 @@ func MigrateMarkdownTemplatesToCollections(db *gorm.DB, adminUserID uuid.UUID) e
 
 // upsertMarkdownDoc 检查并插入一篇 markdown 文档。返回 true 表示新插入。
 func upsertMarkdownDoc(db *gorm.DB, collectionID, createdBy uuid.UUID,
-	title, icon, tagsJSON, markdown string) bool {
+	title, icon, tagsJSON, markdown, framework string) bool {
 	var existing models.Document
 	if err := db.Where("collection_id = ? AND title = ?", collectionID, title).
 		First(&existing).Error; err == nil {
@@ -81,6 +83,7 @@ func upsertMarkdownDoc(db *gorm.DB, collectionID, createdBy uuid.UUID,
 		Tags:         tagsJSON,
 		Content:      buildMinimalPlateContent(markdown),
 		Markdown:     markdown,
+		Framework:    framework,
 		WordCount:    len(strings.Fields(markdown)),
 		CreatedBy:    createdBy,
 	}
