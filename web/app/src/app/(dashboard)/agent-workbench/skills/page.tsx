@@ -61,7 +61,7 @@ export default function WorkbenchSkillsPage() {
                     </div>
                     <h2 className="text-lg font-semibold text-foreground">尚无自主式技能</h2>
                     <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                        自主式技能由 <code className="rounded bg-muted px-1 text-xs">skills/</code> 目录下的 SKILL.md 定义，并在启动时载入技能库。
+                        自主式技能即「执行模式 = 自主式」的技能，统一收录在「SKILL集」中——既包含内置技能，也包含用户自建技能。
                     </p>
                 </div>
             ) : (

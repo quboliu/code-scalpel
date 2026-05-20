@@ -39,6 +39,8 @@
 | 28 | `curl POST /projects/:id/agent/run`（freeform） | 跑 `code_explorer` | ✅ success，11 步 |
 | 29 | `curl POST /documents/:id/extract` | 跑 `structure` 文档抽取 | ✅ LLM 调用成功，909 tokens |
 | 30 | 修正 `handler.go` 残留「card deck」错误文案 + 过期注释 | 术语适配 | ✅ |
+| 31 | 修正 `agent-workbench/skills/page.tsx` 空态文案 | 旧文案称技能仅来自 SKILL.md，与统一后多源不符 | ✅ |
+| 32 | `docker compose build frontend && up -d frontend` | 重建重部署前端 | ✅ /agent-workbench/skills 200 |
 
 ## 说明
 
