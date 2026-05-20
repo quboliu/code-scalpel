@@ -55,3 +55,14 @@
 4. 上传进行中点击遮罩与按 Esc，确认弹窗不关闭。
 5. 直接访问 `/codesets/<某 id>/upload`，确认浏览器地址跳转到 `/codesets/<某 id>` 概览页，不出现 404。
 6. 任务时间线空状态下点击「上传源码」，确认同样打开弹窗。
+
+## 集成阶段验证（主 agent 于 2026-05-20 补充）
+
+三任务并行完成后由主 agent 合并到 main 并统一构建部署：
+
+- 合并：本任务分支 cherry-pick 至 main（commit `fdb60fc`），与另两任务无文件冲突。
+- 构建：前端 Docker `npm ci` + `next build` 通过；frontend 镜像构建成功并部署。
+- 冒烟：`/codesets/<id>`（概览）HTTP 200；直接访问 `/codesets/<id>/upload` 返回内含
+  `NEXT_REDIRECT` 且目标为 `/codesets/<id>`，重定向生效、不 404。
+- 待用户浏览器确认：概览页点「上传源码」弹出上传弹窗、弹窗内上传流程、
+  上传中遮罩/Esc 不关闭。

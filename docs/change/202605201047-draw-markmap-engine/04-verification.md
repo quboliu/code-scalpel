@@ -94,3 +94,17 @@ markmap-view OK, has create: function
   `document.body` 满足 `getBBox` 要求；异常全部向上抛由 PreviewPanel 既有 try/catch
   降级。模块解析与 transform 已冒烟通过。最终症状级验证由主 agent 浏览器执行。
 - 本任务无数据库 / 生产配置 / 部署脚本变更，无部署风险。
+
+## 集成阶段验证（主 agent 于 2026-05-20 补充）
+
+三任务并行完成后由主 agent 合并到 main 并统一构建部署：
+
+- 合并：本任务分支 cherry-pick 至 main（commit `1644e85`）。`package.json` 与
+  doc-md-diagram-rendering 任务同时新增 markmap 依赖，合并时取并集
+  （markmap-common / markmap-lib / markmap-view）。集成时发现宿主机 npm 11 重生成
+  `package-lock.json` 误升级 `sass` 引入 `@parcel/watcher`，致 Docker node:18
+  `npm ci` 报 EBADPLATFORM；已恢复旧 lock 并在 node:18 环境仅补 markmap 三包修复。
+- 构建：后端 `go build ./...` + `go vet ./...` 通过；前端 Docker `npm ci` +
+  `next build` 通过；server / worker / frontend 三镜像构建成功并部署。
+- 冒烟：`/draw` 页面 HTTP 200。
+- 待用户浏览器确认：引擎选择器中选中 markmap、代码编辑、思维导图预览渲染、模板注入。

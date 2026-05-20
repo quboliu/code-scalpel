@@ -184,3 +184,17 @@ func main() {
 - 部署级验证：集成后在浏览器打开 `/doc-collections/[documentId]`，贴入上方样例 markdown，
   切「阅读」模式确认 5 类图均渲染、普通代码块仍为源码。
 - d2 / plantuml 需确认 `d2-renderer`、`plantuml-server` 容器在集成环境可达。
+
+## 七、集成阶段验证（主 agent 于 2026-05-20 补充）
+
+三任务并行完成后由主 agent 合并到 main 并统一构建部署：
+
+- 合并：三分支 cherry-pick 至 main（线性历史）。集成时发现宿主机 npm 11 重生成
+  `package-lock.json` 误升级 `sass` 并引入 `@parcel/watcher`，导致 Docker 内
+  node:18 `npm ci` 报 EBADPLATFORM。已修复：恢复旧 lock，仅在 node:18 环境补入
+  markmap 三个包，lock 与构建环境一致。
+- 构建：后端 `go build ./...` + `go vet ./...` 通过；前端 Docker `npm ci` +
+  `next build` 通过；server / worker / frontend 三镜像构建成功并部署。
+- 冒烟：`/doc-collections/[documentId]` 详情页 HTTP 200；后端图渲染代理
+  `/render/d2`、`/render/plantuml` 均返回 `<svg>`（d2 / plantuml 渲染链路打通）。
+- 待用户浏览器确认：mermaid / markmap / graphviz 客户端库的实际渲染效果。
