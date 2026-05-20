@@ -15,8 +15,7 @@ import {
     RotateCw,
     Trash2,
 } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { MarkdownView } from './MarkdownView'
 
 // Right-rail functional modules for the document detail page
 // (task 202605201028-doc-collections-hf-redesign). Replaces the former
@@ -283,9 +282,7 @@ function ModuleCard({
                     <div className="max-h-[420px] overflow-y-auto px-3 py-2.5">
                         {mode === 'preview' ? (
                             hasContent ? (
-                                <div className={PROSE_CLASS}>
-                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
-                                </div>
+                                <MarkdownView markdown={value} className={PROSE_CLASS} />
                             ) : (
                                 <div className="flex flex-col items-center gap-2 py-6 text-center">
                                     <p className="text-[11px] text-muted-foreground/70">

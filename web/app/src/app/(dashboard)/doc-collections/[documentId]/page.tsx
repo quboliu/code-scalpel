@@ -7,14 +7,13 @@ import { useParams } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BookOpen, Check, Loader2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { api } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
 import { TagInput } from '@/components/doc-collection/TagInput'
 import { DocSideModules } from '@/components/doc-collection/DocSideModules'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
 // Monaco-based markdown source editor; SSR-incompatible.
 const MarkdownSourceEditor = dynamic(
@@ -186,9 +185,7 @@ export default function DocumentDetailPage() {
                     {viewMode === 'read' ? (
                         <div className="rounded-xl border border-border bg-background px-8 py-6">
                             {readMarkdown ? (
-                                <article className={PROSE_CLASS}>
-                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{readMarkdown}</ReactMarkdown>
-                                </article>
+                                <MarkdownView markdown={readMarkdown} className={PROSE_CLASS} />
                             ) : (
                                 <div className="flex flex-col items-center gap-3 py-16 text-center">
                                     <p className="text-sm text-muted-foreground/60">
