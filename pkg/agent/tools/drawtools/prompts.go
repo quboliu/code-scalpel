@@ -106,12 +106,20 @@ const cheatD2 = `
 `
 
 const cheatExcalidraw = `
-## Excalidraw JSON 速查
-顶层固定：{"type":"excalidraw","version":2,"source":"...","elements":[...], "appState":{...},"files":{}}
-元素 type：rectangle / ellipse / diamond / arrow / line / text / freedraw / image / frame
-必填位置 x,y / 尺寸 width,height / strokeColor / backgroundColor / roughness(0-2)
-箭头绑定：startBinding / endBinding 指向 element id
-不要省略 type / x / y / width / height，否则画布拒绝渲染
+## Excalidraw 速查（骨架格式 —— 前端用 convertToExcalidrawElements 转成完整元素）
+顶层固定：{"type":"excalidraw","elements":[...]}
+每个元素只写语义字段，不要写 seed / version / versionNonce / angle（前端自动补全）。
+
+形状（文字必须放在 label.text，不要把 text 直接写在形状上）：
+{"type":"rectangle","id":"n1","x":100,"y":40,"width":160,"height":60,"label":{"text":"步骤"},"backgroundColor":"#b2f2bb"}
+type 可选：rectangle / ellipse / diamond；每个形状必须有唯一 id。
+
+纯文本：{"type":"text","x":100,"y":40,"text":"标题"}
+
+箭头（用 start.id / end.id 引用形状的 id，不要用 startBinding）：
+{"type":"arrow","x":180,"y":110,"width":0,"height":60,"start":{"id":"n1"},"end":{"id":"n2"},"label":{"text":"是"}}
+
+位置 x,y 与尺寸 width,height 必填。
 `
 
 const cheatDrawio = `

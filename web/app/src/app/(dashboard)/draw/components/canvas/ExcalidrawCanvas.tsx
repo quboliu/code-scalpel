@@ -9,11 +9,36 @@
 import '@excalidraw/excalidraw/index.css'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { CanvasComponentProps, CanvasImperativeApi } from '../../lib/engines/types'
-import { serializeExcalidraw, deserializeExcalidraw } from '../../lib/engines/excalidraw-serde'
+import { serializeExcalidraw, deserializeExcalidraw, toExcalidrawSkeleton } from '../../lib/engines/excalidraw-serde'
 
 type ExcalidrawApi = {
     updateScene: (data: { elements: unknown[]; appState?: Record<string, unknown> }) => void
     getSceneElements: () => unknown[]
+}
+
+type ConvertFn = (skeleton: unknown[], opts?: { regenerateIds?: boolean }) => unknown[]
+type RestoreFn = (elements: unknown[], appState: unknown, localElements?: unknown) => unknown[]
+
+/**
+ * 把一份 elements 规整成 Excalidraw updateScene 可直接消费的完整元素。
+ * updateScene 不像 initialData 那样内部会 restore —— 外部/Agent 元素必须先补全，
+ * 否则缺 seed/version 等字段会导致画布渲染不出（task 202605200237）。
+ *  - 已是完整元素（含 versionNonce）→ restoreElements 兜底填缺
+ *  - Agent / 骨架元素 → convertToExcalidrawElements（处理 label / 箭头绑定 / seed 等）
+ */
+function normalizeElements(elements: unknown[], convertFn: ConvertFn | null, restoreFn: RestoreFn | null): unknown[] {
+    if (elements.length === 0) return []
+    const allFull = elements.every(
+        (el) => !!el && typeof el === 'object' && (el as Record<string, unknown>).versionNonce !== undefined,
+    )
+    if (!allFull && convertFn) {
+        try {
+            return convertFn(toExcalidrawSkeleton(elements), { regenerateIds: false })
+        } catch {
+            // 落到 restore 兜底
+        }
+    }
+    return restoreFn ? restoreFn(elements, null) : elements
 }
 
 /** 双向绑定的 Excalidraw 包装。
@@ -28,12 +53,18 @@ export function ExcalidrawCanvas({ initialData, onChange, apiRef }: CanvasCompon
     const [loadError, setLoadError] = useState<string | null>(null)
     const apiInstanceRef = useRef<ExcalidrawApi | null>(null)
     const lastAppliedSourceRef = useRef<string>('')
+    const convertRef = useRef<ConvertFn | null>(null)
+    const restoreRef = useRef<RestoreFn | null>(null)
 
     useEffect(() => {
         let cancelled = false
         import('@excalidraw/excalidraw')
             .then((mod) => {
-                if (!cancelled) setComp(() => mod.Excalidraw as unknown as React.ComponentType<Record<string, unknown>>)
+                if (cancelled) return
+                const m = mod as unknown as Record<string, unknown>
+                convertRef.current = (m.convertToExcalidrawElements as ConvertFn) ?? null
+                restoreRef.current = (m.restoreElements as RestoreFn) ?? null
+                setComp(() => mod.Excalidraw as unknown as React.ComponentType<Record<string, unknown>>)
             })
             .catch((err) => {
                 if (!cancelled) setLoadError(String(err))
@@ -53,7 +84,7 @@ export function ExcalidrawCanvas({ initialData, onChange, apiRef }: CanvasCompon
                 if (!data) return
                 lastAppliedSourceRef.current = source
                 apiInstanceRef.current?.updateScene({
-                    elements: data.elements as unknown[],
+                    elements: normalizeElements(data.elements as unknown[], convertRef.current, restoreRef.current),
                     appState: data.appState ?? {},
                 })
             },

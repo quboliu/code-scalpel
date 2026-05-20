@@ -47,3 +47,41 @@ export function deserializeExcalidraw(source: string): ExcalidrawSource | null {
         return null
     }
 }
+
+/**
+ * 把 Agent / 简化格式的 excalidraw 元素规整为 convertToExcalidrawElements 可消费的
+ * 骨架格式。容忍 LLM 常见写法：
+ *  - 形状/箭头上的内联 `text` 字段 → `label.text`
+ *  - `startBinding/endBinding.elementId` → `start.id` / `end.id`
+ * 已是骨架格式（label / start / end）的元素原样透传。
+ *
+ * task 202605200237: LLM 产出的元素缺 seed/version 等必填字段、且文字内联在形状上，
+ * 直接喂 updateScene 会导致画布渲染不出。规整为骨架后交 convertToExcalidrawElements。
+ */
+export function toExcalidrawSkeleton(rawElements: unknown[]): unknown[] {
+    return rawElements
+        .filter((el): el is Record<string, unknown> => !!el && typeof el === 'object')
+        .map((el) => {
+            const out: Record<string, unknown> = { ...el }
+
+            // 内联 text → label.text（纯 text 元素不动）
+            if (typeof out.text === 'string' && out.type !== 'text' && out.label === undefined) {
+                out.label = { text: out.text }
+                delete out.text
+            }
+
+            // startBinding / endBinding → 骨架的 start / end（用 {id} 引用形状）
+            const sb = out.startBinding as Record<string, unknown> | undefined
+            if (sb && typeof sb === 'object' && out.start === undefined && typeof sb.elementId === 'string') {
+                out.start = { id: sb.elementId }
+            }
+            delete out.startBinding
+            const eb = out.endBinding as Record<string, unknown> | undefined
+            if (eb && typeof eb === 'object' && out.end === undefined && typeof eb.elementId === 'string') {
+                out.end = { id: eb.elementId }
+            }
+            delete out.endBinding
+
+            return out
+        })
+}
