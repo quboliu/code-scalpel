@@ -29,7 +29,7 @@ func sessionToResult(s models.AgentSession) SessionResult {
 		StepCount:             s.StepCount,
 		Result:                s.Result,
 		ErrorMsg:              s.ErrorMsg,
-		CardDeckID:            s.CardDeckID,
+		SkillID:               s.SkillID,
 		ArtifactID:            s.ArtifactID,
 		OutputFormat:          s.OutputFormat,
 		OutputLanguage:        s.OutputLanguage,
@@ -44,8 +44,8 @@ func sessionToResult(s models.AgentSession) SessionResult {
 		CreatedAt:             s.CreatedAt,
 		CompletedAt:           s.CompletedAt,
 	}
-	if s.CardDeckID != nil {
-		r.CardDeckSlug = s.Strategy // Strategy field stores the deck slug
+	if s.SkillID != nil {
+		r.SkillSlug = s.Strategy // Strategy field stores the deck slug
 	}
 	return r
 }
@@ -64,10 +64,8 @@ type Engine struct {
 	loop         *AgentLoop // Unified agent loop (native tool_use + Planner fallback)
 	featureFlags *FeatureFlags
 	hookMgr      *HookManager
-	skillLoader     *SkillLoader
-	memoryStore     MemoryStore
-	registry        *ProviderRegistry // Multi-LLM provider registry
-	skillRegistry   *SkillRegistry    // Loaded skill definitions
+	memoryStore  MemoryStore
+	registry     *ProviderRegistry // Multi-LLM provider registry
 }
 
 // NewEngine creates an engine with a single LLM provider (backward-compatible entry point).
@@ -107,15 +105,6 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 	hookMgr := NewHookManager()
 	_ = hookMgr.LoadFromFile(".code-scalpel/hooks.json")
 
-	// Load skills from standard directories
-	skillLoader := NewSkillLoader(".code-scalpel/skills", "skills")
-
-	// Load and register dynamic skills
-	if skills, err := skillLoader.LoadAll(); err == nil && len(skills) > 0 {
-		RegisterLoadedSkills(skills)
-		slog.Info("agent: loaded dynamic skills", "count", len(skills))
-	}
-
 	// Initialize safety classifier and permission store
 	safetyClassifier := NewSafetyClassifier()
 	permissionStore := NewPermissionStore(RoleAdmin) // default admin for now
@@ -142,35 +131,20 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 		slog.Info("agent: memory store enabled", "path", cfg.MemoryBasePath)
 	}
 
-	// Load new-style skill definitions (SKILL.md with frontmatter)
-	skillReg := NewSkillRegistry()
-	for _, dir := range []string{"skills", ".code-scalpel/skills"} {
-		if defs, err := LoadSkillsFromDir(dir); err == nil {
-			for _, def := range defs {
-				skillReg.Register(def)
-			}
-		}
-	}
-	if skillReg.Len() > 0 {
-		slog.Info("agent: loaded skill definitions", "count", skillReg.Len())
-	}
-
 	e := &Engine{
-		planner:       NewPlanner(plannerEntry.Provider, plannerEntry.Model),
-		executor:      executor,
-		synthesizer:   NewSynthesizer(synthEntry.Provider, synthEntry.Model),
-		relay:         NewSessionRelay(store, relayEntry.Provider, relayEntry.Model),
-		store:         store,
-		cfg:           cfg,
-		events:        events,
-		contextMgr:    contextMgr,
-		loop:          loop,
-		featureFlags:  ff,
-		hookMgr:       hookMgr,
-		skillLoader:   skillLoader,
-		memoryStore:   memStore,
-		registry:      registry,
-		skillRegistry: skillReg,
+		planner:      NewPlanner(plannerEntry.Provider, plannerEntry.Model),
+		executor:     executor,
+		synthesizer:  NewSynthesizer(synthEntry.Provider, synthEntry.Model),
+		relay:        NewSessionRelay(store, relayEntry.Provider, relayEntry.Model),
+		store:        store,
+		cfg:          cfg,
+		events:       events,
+		contextMgr:   contextMgr,
+		loop:         loop,
+		featureFlags: ff,
+		hookMgr:      hookMgr,
+		memoryStore:  memStore,
+		registry:     registry,
 	}
 	if cfg.EnableEvaluation {
 		evalEntry, _ := registry.ForComponent(ComponentEvaluator)
@@ -244,13 +218,15 @@ func (e *Engine) ListActiveSessions(userID uuid.UUID) ([]SessionResult, error) {
 	return results, nil
 }
 
-// RunCard starts a card-deck-driven session and runs it asynchronously.
-func (e *Engine) RunCard(ctx context.Context, projectID, userID uuid.UUID, deck *models.CardDeck, inputJSON string, options map[string]string) (uuid.UUID, error) {
+// RunSkill starts a skill-driven session and runs it asynchronously. It is the
+// unified entry point for every skill: strategy-mode skills run a fixed
+// multi-step pipeline, freeform-mode skills run the autonomous agent loop with
+// the skill's prompt as the system role and its allowed_tools as the filter.
+func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skill *models.Skill, inputJSON string, options map[string]string) (uuid.UUID, error) {
 	pid := projectID // copy for pointer
-	_ = pid
-	strat, err := CardDeckToStrategy(deck)
+	strat, err := SkillToStrategy(skill)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("parse card deck: %w", err)
+		return uuid.Nil, fmt.Errorf("parse skill: %w", err)
 	}
 
 	var sourceJobID *uuid.UUID
@@ -266,63 +242,73 @@ func (e *Engine) RunCard(ctx context.Context, projectID, userID uuid.UUID, deck 
 		}
 	}
 
-	session, err := e.store.CreateCardSession(&pid, userID, deck, inputJSON, sourceJobID, outputLanguage)
+	session, err := e.store.CreateCardSession(&pid, userID, skill, inputJSON, sourceJobID, outputLanguage)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("create card session: %w", err)
+		return uuid.Nil, fmt.Errorf("create skill session: %w", err)
 	}
 
-	allowedTools := ParseAllowedTools(deck)
+	allowedTools := ParseAllowedTools(skill)
 
-	switch deck.ExecutionMode {
-	case models.CardDeckModeFreeform:
+	switch skill.ExecutionMode {
+	case models.SkillModeFreeform:
 		goal := ""
 		if parsed := parseInputJSON(inputJSON); parsed != nil {
 			if g, ok := parsed["goal"].(string); ok {
 				goal = g
 			}
 		}
+		// Inject the skill's role prompt so the freeform loop adopts it as the
+		// system prompt (parity with the former SkillDefinition path).
+		if options == nil {
+			options = map[string]string{}
+		}
+		options["skill_mode"] = "true"
+		options["skill_slug"] = skill.Slug
+		if skill.Prompt != "" {
+			options["skill_prompt"] = skill.Prompt
+		}
 		go e.executeFreeFormFiltered(context.Background(), session.ID, projectID.String(), goal, options, allowedTools)
 	default:
-		// Strategy mode: run with accumulated context and card deck metadata
-		go e.executeCardStrategy(context.Background(), session.ID, projectID.String(), strat, deck, inputJSON, options)
+		// Strategy mode: run the fixed pipeline with accumulated context.
+		go e.executeCardStrategy(context.Background(), session.ID, projectID.String(), strat, skill, inputJSON, options)
 	}
 
 	return session.ID, nil
 }
 
-// ListCardDecks returns all available card decks.
-func (e *Engine) ListCardDecks() ([]models.CardDeck, error) {
-	return e.store.ListCardDecks()
+// ListSkills returns all available card decks.
+func (e *Engine) ListSkills() ([]models.Skill, error) {
+	return e.store.ListSkills()
 }
 
-// GetCardDeck returns a card deck by slug.
-func (e *Engine) GetCardDeck(slug string) (*models.CardDeck, error) {
-	return e.store.GetCardDeckBySlug(slug)
+// GetSkill returns a card deck by slug.
+func (e *Engine) GetSkill(slug string) (*models.Skill, error) {
+	return e.store.GetSkillBySlug(slug)
 }
 
-// GetCardDeckByID returns a card deck by ID.
-func (e *Engine) GetCardDeckByID(id uuid.UUID) (*models.CardDeck, error) {
-	return e.store.GetCardDeckByID(id)
+// GetSkillByID returns a card deck by ID.
+func (e *Engine) GetSkillByID(id uuid.UUID) (*models.Skill, error) {
+	return e.store.GetSkillByID(id)
 }
 
-// CreateCardDeck creates a new card deck.
-func (e *Engine) CreateCardDeck(deck *models.CardDeck) error {
-	return e.store.CreateCardDeck(deck)
+// CreateSkill creates a new card deck.
+func (e *Engine) CreateSkill(deck *models.Skill) error {
+	return e.store.CreateSkill(deck)
 }
 
-// UpdateCardDeck updates a card deck.
-func (e *Engine) UpdateCardDeck(id uuid.UUID, updates map[string]any) error {
-	return e.store.UpdateCardDeck(id, updates)
+// UpdateSkill updates a card deck.
+func (e *Engine) UpdateSkill(id uuid.UUID, updates map[string]any) error {
+	return e.store.UpdateSkill(id, updates)
 }
 
-// DeleteCardDeck archives a card deck.
-func (e *Engine) DeleteCardDeck(id uuid.UUID) error {
-	return e.store.DeleteCardDeck(id)
+// DeleteSkill archives a card deck.
+func (e *Engine) DeleteSkill(id uuid.UUID) error {
+	return e.store.DeleteSkill(id)
 }
 
-// CopyCardDeck copies a card deck.
-func (e *Engine) CopyCardDeck(id uuid.UUID, name, slug string, ownerID uuid.UUID) (*models.CardDeck, error) {
-	return e.store.CopyCardDeck(id, name, slug, ownerID)
+// CopySkill copies a card deck.
+func (e *Engine) CopySkill(id uuid.UUID, name, slug string, ownerID uuid.UUID) (*models.Skill, error) {
+	return e.store.CopySkill(id, name, slug, ownerID)
 }
 
 // ListTools returns all available tools from the executor.
@@ -403,13 +389,18 @@ func (e *Engine) ListToolMetas() []ToolMeta {
 	return metas
 }
 
-// GetStrategy returns a strategy by name.
+// GetStrategy resolves a strategy-mode skill by slug and returns its runtime
+// Strategy form. Builtin strategies now live in the unified `skills` table.
 func (e *Engine) GetStrategy(name string) (*Strategy, error) {
-	return GetStrategy(name)
+	skill, err := e.store.GetSkillBySlug(name)
+	if err != nil {
+		return nil, fmt.Errorf("unknown skill: %s", name)
+	}
+	return SkillToStrategy(skill)
 }
 
 // SessionToDeck extracts a completed session's tool chain into a new card deck.
-func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, description string, ownerID uuid.UUID) (*models.CardDeck, error) {
+func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, description string, ownerID uuid.UUID) (*models.Skill, error) {
 	session, err := e.store.GetSession(sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("load session: %w", err)
@@ -461,22 +452,22 @@ func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, descripti
 		description = fmt.Sprintf("Extracted from session %s", sessionID.String()[:8])
 	}
 
-	deck := &models.CardDeck{
-		Name:            name,
-		Slug:            slug,
-		Description:     description,
-		Category:        models.CardDeckCategoryCustom,
-		ExecutionMode:   models.CardDeckModeStrategy,
-		AllowedTools:    string(toolsJSON),
-		Steps:           string(stepsJSON),
-		SynthesisPrompt: session.Result, // Use the session's synthesis result as prompt hint
-		OutputFormat:    session.OutputFormat,
-		Visibility:      models.CardDeckVisibilityPrivate,
-		OwnerID:         &ownerID,
-		Status:          models.CardDeckStatusActive,
+	deck := &models.Skill{
+		Name:          name,
+		Slug:          slug,
+		Description:   description,
+		Category:      models.SkillCategoryCustom,
+		ExecutionMode: models.SkillModeStrategy,
+		AllowedTools:  string(toolsJSON),
+		Steps:         string(stepsJSON),
+		Prompt:        session.Result, // Use the session's synthesis result as prompt hint
+		OutputFormat:  session.OutputFormat,
+		Visibility:    models.SkillVisibilityPrivate,
+		OwnerID:       &ownerID,
+		Status:        models.SkillStatusActive,
 	}
 
-	if err := e.store.CreateCardDeck(deck); err != nil {
+	if err := e.store.CreateSkill(deck); err != nil {
 		return nil, err
 	}
 	return deck, nil
@@ -494,39 +485,18 @@ func retemplatize(argsJSON, projectID, sessionID string) string {
 	return result
 }
 
-// RunAnalyze starts a strategy-based analysis session and runs it asynchronously.
-// Returns the session ID immediately.
+// RunAnalyze starts a strategy-based analysis session by skill slug and runs
+// it asynchronously. The skill is resolved from the unified `skills` table.
 func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, strategy string, options map[string]string) (uuid.UUID, error) {
-	pid := projectID // copy for pointer
-	// Try loading from card deck first, fall back to builtin strategies
-	deck, deckErr := e.store.GetCardDeckBySlug(strategy)
-	if deckErr == nil {
-		inputJSON := marshalJSON(map[string]any{
-			"strategy": strategy,
-			"options":  options,
-		})
-		return e.RunCard(ctx, projectID, userID, deck, inputJSON, options)
-	}
-
-	strat, err := GetStrategy(strategy)
+	skill, err := e.store.GetSkillBySlug(strategy)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, fmt.Errorf("unknown skill: %s", strategy)
 	}
-
 	inputJSON := marshalJSON(map[string]any{
 		"strategy": strategy,
 		"options":  options,
 	})
-
-	session, err := e.store.CreateSession(&pid, userID, "analyze", strategy, inputJSON)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("create session: %w", err)
-	}
-
-	// Run asynchronously
-	go e.executeStrategy(context.Background(), session.ID, projectID.String(), strat, options)
-
-	return session.ID, nil
+	return e.RunSkill(ctx, projectID, userID, skill, inputJSON, options)
 }
 
 // RunAsk starts a free-form question session and runs it asynchronously.
@@ -568,66 +538,6 @@ func (e *Engine) RunAdvisorChat(ctx context.Context, userID uuid.UUID, query str
 	go e.executeFreeForm(context.Background(), session.ID, "", query, options)
 
 	return session.ID, nil
-}
-
-// RunSkill starts a skill-based freeform agent session.
-// The skill's prompt becomes the system prompt, and its allowed_tools filter the tool registry.
-func (e *Engine) RunSkill(ctx context.Context, projectID *uuid.UUID, userID uuid.UUID, skillSlug string, userGoal string) (uuid.UUID, error) {
-	skill, ok := e.skillRegistry.Get(skillSlug)
-	if !ok {
-		return uuid.Nil, fmt.Errorf("unknown skill: %s", skillSlug)
-	}
-
-	options := map[string]string{
-		"skill_mode":   "true",
-		"skill_slug":   skill.Slug,
-		"skill_prompt": skill.Prompt,
-	}
-	if len(skill.AllowedTools) > 0 {
-		options["skill_allowed_tools"] = strings.Join(skill.AllowedTools, ",")
-	}
-
-	inputJSON := marshalJSON(map[string]any{
-		"skill":   skillSlug,
-		"goal":    userGoal,
-		"options": options,
-	})
-
-	session, err := e.store.CreateSession(projectID, userID, "skill", skillSlug, inputJSON)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("create skill session: %w", err)
-	}
-
-	pidStr := ""
-	if projectID != nil {
-		pidStr = projectID.String()
-	}
-
-	// Compose query: user goal + skill context
-	query := userGoal
-	if query == "" {
-		query = skill.Description
-	}
-
-	go e.executeFreeForm(context.Background(), session.ID, pidStr, query, options)
-
-	return session.ID, nil
-}
-
-// ListSkillDefinitions returns all loaded skill definitions.
-func (e *Engine) ListSkillDefinitions() []*SkillDefinition {
-	if e.skillRegistry == nil {
-		return nil
-	}
-	return e.skillRegistry.List()
-}
-
-// GetSkillDefinition returns a single skill definition by slug.
-func (e *Engine) GetSkillDefinition(slug string) (*SkillDefinition, bool) {
-	if e.skillRegistry == nil {
-		return nil, false
-	}
-	return e.skillRegistry.Get(slug)
 }
 
 // CancelSession cancels a running or pending session.
@@ -681,80 +591,6 @@ func (e *Engine) recordSessionMetrics(sessionStart time.Time, strategy, taskType
 	metrics.AgentSessionDuration.WithLabelValues(strategy, taskType).Observe(time.Since(sessionStart).Seconds())
 }
 
-// executeStrategy runs a predefined strategy analysis.
-func (e *Engine) executeStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, strat *Strategy, options map[string]string) {
-	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
-	defer cancel()
-	sessionStart := time.Now()
-	started := false
-	finalStatus := "failed"
-	defer e.recordSessionMetrics(sessionStart, strat.Name, "analyze", &started, &finalStatus)
-
-	// Recover from panics to prevent sessions stuck at "running" forever.
-	defer func() {
-		if r := recover(); r != nil {
-			slog.Error("agent: panic in executeStrategy", "session_id", sessionID, "panic", r)
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("internal error (panic): %v", r), 0)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: fmt.Sprintf("internal error: %v", r)}})
-		}
-	}()
-
-	if err := e.store.SetRunning(sessionID); err != nil {
-		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
-		return
-	}
-	started = true
-	metrics.AgentSessionsInProgress.Inc()
-
-	var history []stepRecord
-	stepNum := 0
-
-	// Execute predefined strategy steps
-	for _, planned := range strat.Steps {
-		// Check context timeout before each step.
-		if ctx.Err() != nil {
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("timed out after %d steps", stepNum), stepNum)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
-			return
-		}
-
-		stepNum++
-		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
-			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum-1)
-			return
-		}
-
-		// Replace project_id placeholder
-		args := strings.ReplaceAll(planned.ArgsTemplate, "{{project_id}}", projectID)
-
-		record := e.executeToolStep(ctx, sessionID, stepNum, planned.ToolName, args, planned.Description)
-		history = append(history, record)
-	}
-
-	// Check context again before synthesis.
-	if ctx.Err() != nil {
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("timed out before synthesis after %d steps", stepNum), stepNum)
-		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
-		return
-	}
-
-	// Synthesize final report
-	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.SynthesisPrompt)
-	if err != nil {
-		slog.Error("agent: synthesis failed", "session_id", sessionID, "error", err)
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
-		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-		return
-	}
-
-	finalStatus = "success"
-	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
-		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
-	}
-	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
-}
-
 // executeFreeForm runs a free-form ReAct loop.
 func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
@@ -802,7 +638,7 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 }
 
 // executeCardStrategy runs a card deck strategy with accumulated step context and template variable expansion.
-func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, strat *Strategy, deck *models.CardDeck, inputJSON string, options map[string]string) {
+func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, strat *Strategy, deck *models.Skill, inputJSON string, options map[string]string) {
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
 	sessionStart := time.Now()
@@ -899,12 +735,12 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 
 	// Handle output based on format
 	session, _ := e.store.GetSession(sessionID)
-	outputFormat := models.CardDeckOutputReport
+	outputFormat := models.SkillOutputReport
 	if session != nil {
 		outputFormat = session.OutputFormat
 	}
 
-	if outputFormat == models.CardDeckOutputArtifact {
+	if outputFormat == models.SkillOutputArtifact {
 		// For artifact output, the persist_artifact step already created the artifact.
 		// Just mark success without synthesis.
 		finalStatus = "success"
@@ -922,7 +758,7 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		return
 	}
 
-	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.SynthesisPrompt)
+	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.Prompt)
 	if err != nil {
 		slog.Error("agent: synthesis failed", "session_id", sessionID, "error", err)
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)

@@ -8,14 +8,14 @@ import (
 
 // PromptContext holds dynamic information for building the system prompt.
 type PromptContext struct {
-	ProjectID     string
-	Model         string
-	ToolNames     []string
-	ToolCount     int
-	ContextWindow int
-	TotalTokens   int
+	ProjectID        string
+	Model            string
+	ToolNames        []string
+	ToolCount        int
+	ContextWindow    int
+	TotalTokens      int
 	RelayContext     string        // Relay session context (if continuation)
-	CustomPrompt     string        // Custom prompt (from CardDeck.SynthesisPrompt)
+	CustomPrompt     string        // Custom prompt (from Skill.Prompt)
 	RelevantMemories []MemoryEntry // Recalled memories for this session
 }
 

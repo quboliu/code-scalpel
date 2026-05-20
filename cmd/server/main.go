@@ -89,6 +89,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202605200632-unify-skill-set: rename card_decks → skills (and its
+	// synthesis_prompt / agent_sessions.card_deck_id columns) BEFORE AutoMigrate
+	// so GORM matches the unified Skill / AgentSession models.
+	if err := bootstrap.MigrateCardDeckToSkill(db); err != nil {
+		slog.Error("Failed to migrate card_decks to skills", "error", err)
+		os.Exit(1)
+	}
+
 	// Auto-migrate database schema
 	if err := db.AutoMigrate(
 		&models.User{},
@@ -101,7 +109,7 @@ func main() {
 		&models.GenerationArtifact{},
 		&models.GenerationFeedback{},
 		&models.ProfileUpload{},
-		&models.CardDeck{},
+		&models.Skill{},
 		&models.AgentSession{},
 		&models.AgentStep{},
 		&models.AdvisorConversation{},
@@ -168,8 +176,8 @@ func main() {
 		slog.Warn("Backfill document frameworks failed", "error", err)
 	}
 
-	if err := bootstrap.EnsureSystemCardDecks(db); err != nil {
-		slog.Warn("Failed to seed system card decks", "error", err)
+	if err := bootstrap.EnsureSystemSkills(db); err != nil {
+		slog.Warn("Failed to seed system skills", "error", err)
 	}
 
 	if err := bootstrap.EnsureSystemDiagrams(db); err != nil {

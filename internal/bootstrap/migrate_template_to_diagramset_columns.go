@@ -7,8 +7,8 @@ import (
 )
 
 // MigrateTemplateColumnsToDiagramSet renames the template_id / template_version_id
-// columns on generation_runs + card_decks to diagram_set_id / diagram_set_version_id
-// and rebuilds the foreign keys to point at diagram_sets / diagram_set_versions.
+// columns on generation_runs to diagram_set_id / diagram_set_version_id and
+// rebuilds the foreign keys to point at diagram_sets / diagram_set_versions.
 //
 // Must run BEFORE AutoMigrate so GORM's schema reconciliation sees the new
 // column names and does not try to add the old columns back.
@@ -17,9 +17,12 @@ import (
 //   - All statements are guarded by IF EXISTS / IF NOT EXISTS so repeated runs
 //     after migration is complete are no-ops.
 //   - generation_runs is empty at task land (verified pre-migration) so the
-//     RENAME COLUMN is non-destructive. card_decks.template_id was always NULL.
+//     RENAME COLUMN is non-destructive.
 //
 // task 202605191058 — templates → diagram-sets fusion finalization.
+// The former card_decks rename statements were removed once that table was
+// renamed to `skills` (task 202605200632-unify-skill-set); their column
+// migration had already been applied before the rename.
 func MigrateTemplateColumnsToDiagramSet(db *gorm.DB) error {
 	stmts := []string{
 		// generation_runs
@@ -32,13 +35,6 @@ func MigrateTemplateColumnsToDiagramSet(db *gorm.DB) error {
 			FOREIGN KEY (diagram_set_id) REFERENCES diagram_sets(id)`,
 		`ALTER TABLE generation_runs ADD CONSTRAINT fk_generation_runs_diagram_set_version
 			FOREIGN KEY (diagram_set_version_id) REFERENCES diagram_set_versions(id)`,
-
-		// card_decks (template_id was nullable + entirely NULL)
-		`ALTER TABLE card_decks DROP CONSTRAINT IF EXISTS fk_card_decks_template`,
-		`ALTER TABLE card_decks RENAME COLUMN template_id TO diagram_set_id`,
-		`ALTER TABLE card_decks RENAME COLUMN template_version_id TO diagram_set_version_id`,
-		`ALTER TABLE card_decks ADD CONSTRAINT fk_card_decks_diagram_set
-			FOREIGN KEY (diagram_set_id) REFERENCES diagram_sets(id)`,
 	}
 
 	// Each RENAME COLUMN fails on the second invocation (column already renamed),

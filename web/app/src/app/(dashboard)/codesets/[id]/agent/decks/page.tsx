@@ -16,7 +16,7 @@ import {
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type CardDeck, type StrategyStep, type ToolInfo } from '@/lib/api'
+import { api, type Skill, type StrategyStep, type ToolInfo } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -24,11 +24,11 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 
-function parseSteps(deck: CardDeck): StrategyStep[] {
+function parseSteps(deck: Skill): StrategyStep[] {
     try { return JSON.parse(deck.steps || '[]') } catch { return [] }
 }
 
-function parseTools(deck: CardDeck): string[] {
+function parseTools(deck: Skill): string[] {
     try { return JSON.parse(deck.allowed_tools || '[]') } catch { return [] }
 }
 
@@ -39,14 +39,14 @@ export default function DeckManagerPage() {
     const projectId = params.id as string
     const queryClient = useQueryClient()
 
-    const [editingDeck, setEditingDeck] = useState<CardDeck | null>(null)
+    const [editingDeck, setEditingDeck] = useState<Skill | null>(null)
     const [isCreating, setIsCreating] = useState(false)
 
     const { data: decksData, isLoading } = useQuery({
-        queryKey: ['card-decks'],
-        queryFn: () => api.agent.listCardDecks(),
+        queryKey: ['skills'],
+        queryFn: () => api.agent.listSkills(),
     })
-    const decks = decksData?.card_decks || []
+    const decks = decksData?.skills || []
 
     const { data: toolsData } = useQuery({
         queryKey: ['agent-tools'],
@@ -55,18 +55,18 @@ export default function DeckManagerPage() {
     const availableTools = toolsData?.tools || []
 
     const deleteMutation = useMutation({
-        mutationFn: (id: string) => api.agent.deleteCardDeck(id),
+        mutationFn: (id: string) => api.agent.deleteSkill(id),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['card-decks'] })
+            queryClient.invalidateQueries({ queryKey: ['skills'] })
             toast.success(t('agent.deckDeleted'))
         },
     })
 
     const copyMutation = useMutation({
         mutationFn: ({ id, name }: { id: string; name: string }) =>
-            api.agent.copyCardDeck(id, { name }),
+            api.agent.copySkill(id, { name }),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['card-decks'] })
+            queryClient.invalidateQueries({ queryKey: ['skills'] })
             toast.success(t('agent.deckCopied'))
         },
     })
@@ -74,7 +74,7 @@ export default function DeckManagerPage() {
     const systemDecks = decks.filter(d => d.visibility === 'system')
     const customDecks = decks.filter(d => d.visibility !== 'system')
 
-    const handleEdit = (deck: CardDeck) => {
+    const handleEdit = (deck: Skill) => {
         if (deck.visibility === 'system') {
             toast.error(t('agent.cannotEditSystem'))
             return
@@ -82,12 +82,12 @@ export default function DeckManagerPage() {
         setEditingDeck(deck)
     }
 
-    const handleCopy = (deck: CardDeck) => {
+    const handleCopy = (deck: Skill) => {
         const newName = `${deck.name} (Copy)`
         copyMutation.mutate({ id: deck.id, name: newName })
     }
 
-    const handleDelete = (deck: CardDeck) => {
+    const handleDelete = (deck: Skill) => {
         if (deck.visibility === 'system') return
         if (!confirm(t('agent.confirmDelete'))) return
         deleteMutation.mutate(deck.id)
@@ -128,7 +128,7 @@ export default function DeckManagerPage() {
                     onSave={() => {
                         setEditingDeck(null)
                         setIsCreating(false)
-                        queryClient.invalidateQueries({ queryKey: ['card-decks'] })
+                        queryClient.invalidateQueries({ queryKey: ['skills'] })
                     }}
                     onCancel={() => { setEditingDeck(null); setIsCreating(false) }}
                 />
@@ -169,7 +169,7 @@ export default function DeckManagerPage() {
 }
 
 function DeckCard({ deck, t, onEdit, onCopy, onDelete, onRun }: {
-    deck: CardDeck; t: (key: string) => string
+    deck: Skill; t: (key: string) => string
     onEdit?: () => void; onCopy?: () => void; onDelete?: () => void; onRun?: () => void
 }) {
     const steps = parseSteps(deck)
@@ -224,7 +224,7 @@ function DeckCard({ deck, t, onEdit, onCopy, onDelete, onRun }: {
 }
 
 function DeckEditor({ deck, availableTools, t, onSave, onCancel }: {
-    deck: CardDeck | null; availableTools: ToolInfo[]; t: (key: string) => string
+    deck: Skill | null; availableTools: ToolInfo[]; t: (key: string) => string
     onSave: () => void; onCancel: () => void
 }) {
     const isNew = !deck
@@ -232,18 +232,18 @@ function DeckEditor({ deck, availableTools, t, onSave, onCancel }: {
     const [description, setDescription] = useState(deck?.description || '')
     const [executionMode, setExecutionMode] = useState<string>(deck?.execution_mode || 'strategy')
     const [outputFormat, setOutputFormat] = useState<string>(deck?.output_format || 'markdown_report')
-    const [synthesisPrompt, setSynthesisPrompt] = useState(deck?.synthesis_prompt || '')
+    const [synthesisPrompt, setSynthesisPrompt] = useState(deck?.prompt || '')
     const [steps, setSteps] = useState<StrategyStep[]>(deck ? parseSteps(deck) : [])
     const [allowedTools, setAllowedTools] = useState<string[]>(deck ? parseTools(deck) : ['*'])
 
     const createMutation = useMutation({
-        mutationFn: (data: Record<string, unknown>) => api.agent.createCardDeck(data as Parameters<typeof api.agent.createCardDeck>[0]),
+        mutationFn: (data: Record<string, unknown>) => api.agent.createSkill(data as Parameters<typeof api.agent.createSkill>[0]),
         onSuccess: () => { toast.success(t('agent.deckSaved')); onSave() },
         onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
     })
 
     const updateMutation = useMutation({
-        mutationFn: (data: Record<string, unknown>) => api.agent.updateCardDeck(deck!.id, data),
+        mutationFn: (data: Record<string, unknown>) => api.agent.updateSkill(deck!.id, data),
         onSuccess: () => { toast.success(t('agent.deckSaved')); onSave() },
         onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
     })
@@ -254,7 +254,7 @@ function DeckEditor({ deck, availableTools, t, onSave, onCancel }: {
             description,
             execution_mode: executionMode,
             output_format: outputFormat,
-            synthesis_prompt: synthesisPrompt,
+            prompt: synthesisPrompt,
             steps,
             allowed_tools: allowedTools,
         }

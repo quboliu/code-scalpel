@@ -38,7 +38,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	projects := rg.Group("/projects/:id/agent", authMiddleware)
 	projects.POST("/analyze", h.Analyze)
 	projects.POST("/ask", h.Ask)
-	projects.POST("/run", h.RunCard) // Unified card deck endpoint
+	projects.POST("/run", h.RunSkill) // Unified skill run endpoint
 
 	// Session endpoints
 	sessions := rg.Group("/agent/sessions", authMiddleware)
@@ -53,23 +53,21 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	// Project-scoped session list
 	projects.GET("/sessions", h.ListSessions)
 
-	// Card deck CRUD
-	decks := rg.Group("/agent/card-decks", authMiddleware)
-	decks.GET("", h.ListCardDecks)
-	decks.GET("/:slug", h.GetCardDeck)
-	decks.POST("", h.CreateCardDeckHandler)
-	decks.PUT("/:id", h.UpdateCardDeckHandler)
-	decks.DELETE("/:id", h.DeleteCardDeckHandler)
-	decks.POST("/:id/copy", h.CopyCardDeckHandler)
+	// Skill CRUD (unified — task 202605200632-unify-skill-set)
+	skills := rg.Group("/agent/skills", authMiddleware)
+	skills.GET("", h.ListSkills)
+	skills.GET("/:slug", h.GetSkill)
+	skills.POST("", h.CreateSkillHandler)
+	skills.PUT("/:id", h.UpdateSkillHandler)
+	skills.DELETE("/:id", h.DeleteSkillHandler)
+	skills.POST("/:id/copy", h.CopySkillHandler)
+	skills.POST("/from-qa", h.SaveQAAsDeck)
 
 	// Tools listing
 	rg.GET("/agent/tools", authMiddleware, h.ListToolsHandler)
 
-	// Save session as deck
+	// Save a finished session as a reusable skill
 	sessions.POST("/:session_id/save-as-deck", h.SaveSessionAsDeck)
-
-	// Save QA as deck
-	rg.POST("/agent/card-decks/from-qa", authMiddleware, h.SaveQAAsDeck)
 
 	// Memory endpoints
 	memory := rg.Group("/projects/:id/agent/memory", authMiddleware)
@@ -93,13 +91,6 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	rg.GET("/agent/tool-routes", authMiddleware, h.GetToolRoutesHandler)
 	rg.PUT("/agent/tool-routes", authMiddleware, h.UpdateToolRoutesHandler)
 
-	// Skills
-	rg.GET("/agent/skills", authMiddleware, h.ListSkills)
-	rg.GET("/agent/skills/:slug", authMiddleware, h.GetSkill)
-	projects.POST("/skill", h.RunSkill)
-
-	// Legacy
-	rg.GET("/agent/strategies", authMiddleware, h.ListStrategies)
 }
 
 type analyzeRequest struct {
@@ -298,25 +289,25 @@ func (h *Handler) ListSessions(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"sessions": sessions})
 }
 
-// runCardRequest is the unified request body for running a card deck.
-type runCardRequest struct {
-	CardDeck       string            `json:"card_deck" binding:"required"`
-	Goal           string            `json:"goal,omitempty"`
-	SourceJobID    string            `json:"source_job_id,omitempty"`
-	OutputLanguage string            `json:"output_language,omitempty"`
-	Options        map[string]string `json:"options,omitempty"`
-	ParentArtifactID string          `json:"parent_artifact_id,omitempty"`
+// runSkillRequest is the unified request body for running a skill.
+type runSkillRequest struct {
+	Skill            string            `json:"skill" binding:"required"`
+	Goal             string            `json:"goal,omitempty"`
+	SourceJobID      string            `json:"source_job_id,omitempty"`
+	OutputLanguage   string            `json:"output_language,omitempty"`
+	Options          map[string]string `json:"options,omitempty"`
+	ParentArtifactID string            `json:"parent_artifact_id,omitempty"`
 }
 
-// RunCard runs a card deck session (unified endpoint for both analysis and generation).
-func (h *Handler) RunCard(c *gin.Context) {
+// RunSkill runs a skill session (unified endpoint for both analysis and generation).
+func (h *Handler) RunSkill(c *gin.Context) {
 	projectID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project id"})
 		return
 	}
 
-	var req runCardRequest
+	var req runSkillRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -324,15 +315,15 @@ func (h *Handler) RunCard(c *gin.Context) {
 
 	userID, _ := middleware.GetUserID(c)
 
-	deck, err := h.engine.GetCardDeck(req.CardDeck)
+	skill, err := h.engine.GetSkill(req.Skill)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("card deck not found: %s", req.CardDeck)})
+		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("skill not found: %s", req.Skill)})
 		return
 	}
 
 	// Build input JSON from request
 	inputMap := map[string]any{
-		"card_deck": req.CardDeck,
+		"skill": req.Skill,
 	}
 	if req.Goal != "" {
 		inputMap["goal"] = req.Goal
@@ -351,7 +342,7 @@ func (h *Handler) RunCard(c *gin.Context) {
 	}
 	inputJSON, _ := json.Marshal(inputMap)
 
-	sessionID, err := h.engine.RunCard(c.Request.Context(), projectID, userID, deck, string(inputJSON), req.Options)
+	sessionID, err := h.engine.RunSkill(c.Request.Context(), projectID, userID, skill, string(inputJSON), req.Options)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -360,56 +351,49 @@ func (h *Handler) RunCard(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{
 		"session_id": sessionID,
 		"status":     "pending",
-		"card_deck":  req.CardDeck,
+		"skill":      req.Skill,
 	})
 }
 
-// ListCardDecks returns all available card decks.
-func (h *Handler) ListCardDecks(c *gin.Context) {
-	decks, err := h.engine.ListCardDecks()
+// ListSkills returns all available skills.
+func (h *Handler) ListSkills(c *gin.Context) {
+	skills, err := h.engine.ListSkills()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"card_decks": decks})
+	c.JSON(http.StatusOK, gin.H{"skills": skills})
 }
 
-// GetCardDeck returns a single card deck by slug.
-func (h *Handler) GetCardDeck(c *gin.Context) {
+// GetSkill returns a single skill by slug.
+func (h *Handler) GetSkill(c *gin.Context) {
 	slug := c.Param("slug")
-	deck, err := h.engine.GetCardDeck(slug)
+	skill, err := h.engine.GetSkill(slug)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("card deck not found: %s", slug)})
+		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("skill not found: %s", slug)})
 		return
 	}
-	c.JSON(http.StatusOK, deck)
+	c.JSON(http.StatusOK, skill)
 }
 
-// ListStrategies returns available analysis strategies.
-func (h *Handler) ListStrategies(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
-		"strategies": agent.ListStrategies(),
-	})
+// --- Skill CRUD Handlers ---
+
+type createSkillRequest struct {
+	Name          string                   `json:"name" binding:"required"`
+	Slug          string                   `json:"slug"`
+	Description   string                   `json:"description"`
+	Category      string                   `json:"category"`
+	ExecutionMode string                   `json:"execution_mode"`
+	AllowedTools  []string                 `json:"allowed_tools"`
+	Steps         []map[string]interface{} `json:"steps"`
+	Prompt        string                   `json:"prompt"`
+	OutputFormat  string                   `json:"output_format"`
+	Icon          string                   `json:"icon"`
+	Color         string                   `json:"color"`
 }
 
-// --- Card Deck CRUD Handlers ---
-
-type createCardDeckRequest struct {
-	Name            string                   `json:"name" binding:"required"`
-	Slug            string                   `json:"slug"`
-	Description     string                   `json:"description"`
-	Category        string                   `json:"category"`
-	ExecutionMode   string                   `json:"execution_mode"`
-	AllowedTools    []string                 `json:"allowed_tools"`
-	Steps           []map[string]interface{} `json:"steps"`
-	SynthesisPrompt string                   `json:"synthesis_prompt"`
-	OutputFormat    string                   `json:"output_format"`
-	Icon            string                   `json:"icon"`
-	Color           string                   `json:"color"`
-}
-
-func (h *Handler) CreateCardDeckHandler(c *gin.Context) {
-	var req createCardDeckRequest
+func (h *Handler) CreateSkillHandler(c *gin.Context) {
+	var req createSkillRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -433,31 +417,31 @@ func (h *Handler) CreateCardDeckHandler(c *gin.Context) {
 	stepsJSON, _ := json.Marshal(req.Steps)
 	toolsJSON, _ := json.Marshal(req.AllowedTools)
 
-	deck := &models.CardDeck{
-		Name:            req.Name,
-		Slug:            req.Slug,
-		Description:     req.Description,
-		Category:        category,
-		ExecutionMode:   executionMode,
-		AllowedTools:    string(toolsJSON),
-		Steps:           string(stepsJSON),
-		SynthesisPrompt: req.SynthesisPrompt,
-		OutputFormat:    outputFormat,
-		Visibility:      "private",
-		OwnerID:         &userID,
-		Status:          "active",
-		Icon:            req.Icon,
-		Color:           req.Color,
+	deck := &models.Skill{
+		Name:          req.Name,
+		Slug:          req.Slug,
+		Description:   req.Description,
+		Category:      category,
+		ExecutionMode: executionMode,
+		AllowedTools:  string(toolsJSON),
+		Steps:         string(stepsJSON),
+		Prompt:        req.Prompt,
+		OutputFormat:  outputFormat,
+		Visibility:    "private",
+		OwnerID:       &userID,
+		Status:        "active",
+		Icon:          req.Icon,
+		Color:         req.Color,
 	}
 
-	if err := h.engine.CreateCardDeck(deck); err != nil {
+	if err := h.engine.CreateSkill(deck); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusCreated, deck)
 }
 
-func (h *Handler) UpdateCardDeckHandler(c *gin.Context) {
+func (h *Handler) UpdateSkillHandler(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid deck id"})
@@ -477,54 +461,54 @@ func (h *Handler) UpdateCardDeckHandler(c *gin.Context) {
 		case "steps", "allowed_tools":
 			jsonBytes, _ := json.Marshal(val)
 			updates[key] = string(jsonBytes)
-		case "name", "description", "execution_mode", "synthesis_prompt", "output_format", "icon", "color", "status":
+		case "name", "description", "execution_mode", "prompt", "output_format", "icon", "color", "status", "target_type", "config":
 			updates[key] = val
 		}
 	}
 
-	if err := h.engine.UpdateCardDeck(id, updates); err != nil {
+	if err := h.engine.UpdateSkill(id, updates); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	deck, _ := h.engine.GetCardDeckByID(id)
+	deck, _ := h.engine.GetSkillByID(id)
 	c.JSON(http.StatusOK, deck)
 }
 
-func (h *Handler) DeleteCardDeckHandler(c *gin.Context) {
+func (h *Handler) DeleteSkillHandler(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid deck id"})
 		return
 	}
 
-	if err := h.engine.DeleteCardDeck(id); err != nil {
+	if err := h.engine.DeleteSkill(id); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "archived"})
 }
 
-type copyCardDeckRequest struct {
+type copySkillRequest struct {
 	Name string `json:"name" binding:"required"`
 	Slug string `json:"slug"`
 }
 
-func (h *Handler) CopyCardDeckHandler(c *gin.Context) {
+func (h *Handler) CopySkillHandler(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid deck id"})
 		return
 	}
 
-	var req copyCardDeckRequest
+	var req copySkillRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	userID, _ := middleware.GetUserID(c)
-	deck, err := h.engine.CopyCardDeck(id, req.Name, req.Slug, userID)
+	deck, err := h.engine.CopySkill(id, req.Name, req.Slug, userID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -606,24 +590,24 @@ func (h *Handler) SaveQAAsDeck(c *gin.Context) {
 	}
 	toolsJSON, _ := json.Marshal(allowedTools)
 
-	deck := &models.CardDeck{
-		Name:            req.Name,
-		Slug:            req.Slug,
-		Description:     req.Description,
-		Category:        "custom",
-		ExecutionMode:   "freeform",
-		AllowedTools:    string(toolsJSON),
-		Steps:           "[]",
-		SynthesisPrompt: req.Question,
-		OutputFormat:    "markdown_report",
-		Visibility:      "private",
-		OwnerID:         &userID,
-		Status:          "active",
-		Icon:            req.Icon,
-		Color:           req.Color,
+	deck := &models.Skill{
+		Name:          req.Name,
+		Slug:          req.Slug,
+		Description:   req.Description,
+		Category:      "custom",
+		ExecutionMode: "freeform",
+		AllowedTools:  string(toolsJSON),
+		Steps:         "[]",
+		Prompt:        req.Question,
+		OutputFormat:  "markdown_report",
+		Visibility:    "private",
+		OwnerID:       &userID,
+		Status:        "active",
+		Icon:          req.Icon,
+		Color:         req.Color,
 	}
 
-	if err := h.engine.CreateCardDeck(deck); err != nil {
+	if err := h.engine.CreateSkill(deck); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -785,10 +769,10 @@ func (h *Handler) GetStrategyHandler(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"name":             strat.Name,
-		"description":      strat.Description,
-		"steps":            strat.Steps,
-		"synthesis_prompt": strat.SynthesisPrompt,
+		"name":        strat.Name,
+		"description": strat.Description,
+		"steps":       strat.Steps,
+		"prompt":      strat.Prompt,
 	})
 }
 
@@ -949,53 +933,4 @@ func (h *Handler) UpdateToolRoutesHandler(c *gin.Context) {
 	})
 }
 
-// ListSkills returns all loaded skill definitions.
-func (h *Handler) ListSkills(c *gin.Context) {
-	skills := h.engine.ListSkillDefinitions()
-	c.JSON(http.StatusOK, gin.H{"skills": skills})
-}
-
-// GetSkill returns a single skill definition.
-func (h *Handler) GetSkill(c *gin.Context) {
-	slug := c.Param("slug")
-	skill, ok := h.engine.GetSkillDefinition(slug)
-	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "skill not found: " + slug})
-		return
-	}
-	c.JSON(http.StatusOK, skill)
-}
-
-type runSkillRequest struct {
-	Skill string `json:"skill" binding:"required"`
-	Goal  string `json:"goal"`
-}
-
-// RunSkill executes a skill on a project.
-func (h *Handler) RunSkill(c *gin.Context) {
-	projectID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project id"})
-		return
-	}
-
-	var req runSkillRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	userID, _ := middleware.GetUserID(c)
-
-	sessionID, err := h.engine.RunSkill(c.Request.Context(), &projectID, userID, req.Skill, req.Goal)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusAccepted, gin.H{
-		"session_id": sessionID,
-		"status":     "pending",
-		"skill":      req.Skill,
-	})
-}
+// --- end of handlers ---

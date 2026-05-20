@@ -367,11 +367,11 @@ func (h *Handler) ListExtractionWorkflows(c *gin.Context) {
 }
 
 // RunExtraction handles POST /documents/:id/extract.
-// Triggers one of the predefined agent workflows (structure / format /
-// reasoning) against the document body and stores the result in the
-// matching attachments slot. Currently a stub: until the LLM agent loop
-// is wired, the service generates a placeholder markdown that documents
-// what the workflow WILL produce.
+// Triggers one of the document-extraction skills (structure / format /
+// reasoning — target_type=document in the unified `skills` table) against
+// the document body via the configured LLM and stores the result in the
+// matching attachments slot. Falls back to a placeholder stub when no LLM
+// provider is available.
 func (h *Handler) RunExtraction(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
 	if !ok {

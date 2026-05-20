@@ -699,14 +699,14 @@ export default function QAPage() {
             return
         }
 
-        const deckName = questionText.length > 40 ? questionText.slice(0, 40) + '...' : questionText
-        api.agent.saveQAAsDeck({
-            name: deckName,
+        const skillName = questionText.length > 40 ? questionText.slice(0, 40) + '...' : questionText
+        api.agent.saveQAAsSkill({
+            name: skillName,
             question: questionText,
             description: (msg.content || '').slice(0, 200),
         }).then(() => {
             toast.success(
-                zh ? '已保存为 Agent 卡组' : 'Saved as Agent Deck',
+                zh ? '已保存为技能' : 'Saved as a skill',
                 {
                     action: {
                         label: zh ? '管理' : 'Manage',

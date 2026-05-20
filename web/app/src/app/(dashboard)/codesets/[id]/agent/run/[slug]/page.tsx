@@ -21,7 +21,7 @@ import {
     Zap,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type CardDeck, type StrategyStep, type DiagramSetDetail, type DocumentItem } from '@/lib/api'
+import { api, type Skill, type StrategyStep, type DiagramSetDetail, type DocumentItem } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -35,7 +35,7 @@ import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 
 const MAX_REFERENCE_DOCS = 5
 
-function parseSteps(deck: CardDeck): StrategyStep[] {
+function parseSteps(deck: Skill): StrategyStep[] {
     try { return JSON.parse(deck.steps || '[]') } catch { return [] }
 }
 
@@ -76,7 +76,7 @@ export default function RunCardPage() {
     // ── Data fetching ──
     const { data: deck, isLoading: deckLoading } = useQuery({
         queryKey: ['card-deck', deckSlug],
-        queryFn: () => api.agent.getCardDeck(deckSlug),
+        queryFn: () => api.agent.getSkill(deckSlug),
     })
 
     // task 202605191058: any generation-category deck (currently only `paper`)
@@ -219,8 +219,8 @@ export default function RunCardPage() {
             if (selectedRefDocIds.length > 0) {
                 options.reference_document_ids = selectedRefDocIds.join(',')
             }
-            return api.agent.runCard(projectId, {
-                card_deck: deckSlug,
+            return api.agent.runSkill(projectId, {
+                skill: deckSlug,
                 goal: goal.trim(),
                 source_job_id: latestSuccessJob?.id,
                 output_language: outputLanguage,

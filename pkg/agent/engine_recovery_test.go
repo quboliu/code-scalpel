@@ -62,7 +62,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			relay_chain_id TEXT,
 			relay_sequence INTEGER DEFAULT 0,
 			progress_summary TEXT DEFAULT '',
-			card_deck_id TEXT,
+			skill_id TEXT,
 			artifact_id TEXT,
 			output_format TEXT NOT NULL DEFAULT 'markdown_report',
 			source_job_id TEXT,
@@ -86,9 +86,55 @@ func newTestDB(t *testing.T) *gorm.DB {
 			status TEXT DEFAULT '',
 			created_at DATETIME
 		)`,
+		`CREATE TABLE IF NOT EXISTS skills (
+			id TEXT PRIMARY KEY,
+			slug TEXT NOT NULL,
+			name TEXT NOT NULL DEFAULT '',
+			description TEXT DEFAULT '',
+			category TEXT NOT NULL DEFAULT 'analysis',
+			target_type TEXT NOT NULL DEFAULT 'codeset',
+			execution_mode TEXT NOT NULL DEFAULT 'strategy',
+			allowed_tools TEXT NOT NULL DEFAULT '[]',
+			steps TEXT NOT NULL DEFAULT '[]',
+			prompt TEXT DEFAULT '',
+			config TEXT NOT NULL DEFAULT '{}',
+			output_format TEXT NOT NULL DEFAULT 'markdown_report',
+			diagram_set_id TEXT,
+			diagram_set_version_id TEXT,
+			model_provider TEXT DEFAULT '',
+			model_name TEXT DEFAULT '',
+			visibility TEXT NOT NULL DEFAULT 'system',
+			owner_id TEXT,
+			status TEXT NOT NULL DEFAULT 'active',
+			icon TEXT DEFAULT '',
+			color TEXT DEFAULT '',
+			created_at DATETIME,
+			updated_at DATETIME
+		)`,
 	} {
 		if err := db.Exec(ddl).Error; err != nil {
 			t.Fatalf("create table: %v", err)
+		}
+	}
+	// Seed the two strategy skills the recovery tests drive RunAnalyze with.
+	// Builtin strategies now live in the `skills` table, not a Go registry.
+	for _, slug := range []string{"architecture_review", "onboarding"} {
+		sk := models.Skill{
+			Slug:          slug,
+			Name:          slug,
+			Category:      "analysis",
+			TargetType:    "codeset",
+			ExecutionMode: "strategy",
+			AllowedTools:  `["*"]`,
+			Steps:         `[{"tool_name":"list_packages","description":"overview","args_template":"{\"project_id\":\"{{project_id}}\"}"}]`,
+			Prompt:        "Synthesize a report.",
+			Config:        "{}",
+			OutputFormat:  "markdown_report",
+			Visibility:    "system",
+			Status:        "active",
+		}
+		if err := db.Create(&sk).Error; err != nil {
+			t.Fatalf("seed skill %s: %v", slug, err)
 		}
 	}
 	return db

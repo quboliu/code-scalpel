@@ -74,7 +74,7 @@ func (s *SessionStore) SetFailed(id uuid.UUID, errMsg string, stepCount int) err
 		Where("id = ?", id).
 		Updates(map[string]any{
 			"status":                  models.AgentStatusFailed,
-			"error_msg":              errMsg,
+			"error_msg":               errMsg,
 			"step_count":              stepCount,
 			"completed_at":            &now,
 			"total_duration_ms":       agg.totalDurationMs,
@@ -171,7 +171,7 @@ func (s *SessionStore) ListSessions(projectID uuid.UUID, limit int) ([]models.Ag
 }
 
 // CreateCardSession inserts a new session linked to a card deck.
-func (s *SessionStore) CreateCardSession(projectID *uuid.UUID, userID uuid.UUID, deck *models.CardDeck, inputJSON string, sourceJobID *uuid.UUID, outputLanguage string) (*models.AgentSession, error) {
+func (s *SessionStore) CreateCardSession(projectID *uuid.UUID, userID uuid.UUID, deck *models.Skill, inputJSON string, sourceJobID *uuid.UUID, outputLanguage string) (*models.AgentSession, error) {
 	session := models.AgentSession{
 		ProjectID:      projectID,
 		UserID:         userID,
@@ -179,7 +179,7 @@ func (s *SessionStore) CreateCardSession(projectID *uuid.UUID, userID uuid.UUID,
 		Strategy:       deck.Slug,
 		Input:          inputJSON,
 		Status:         models.AgentStatusPending,
-		CardDeckID:     &deck.ID,
+		SkillID:        &deck.ID,
 		OutputFormat:   deck.OutputFormat,
 		SourceJobID:    sourceJobID,
 		OutputLanguage: outputLanguage,
@@ -190,19 +190,19 @@ func (s *SessionStore) CreateCardSession(projectID *uuid.UUID, userID uuid.UUID,
 	return &session, nil
 }
 
-// GetCardDeckBySlug loads a card deck from the database by slug.
-func (s *SessionStore) GetCardDeckBySlug(slug string) (*models.CardDeck, error) {
-	var deck models.CardDeck
-	if err := s.db.Where("slug = ? AND status = ?", slug, models.CardDeckStatusActive).First(&deck).Error; err != nil {
+// GetSkillBySlug loads a card deck from the database by slug.
+func (s *SessionStore) GetSkillBySlug(slug string) (*models.Skill, error) {
+	var deck models.Skill
+	if err := s.db.Where("slug = ? AND status = ?", slug, models.SkillStatusActive).First(&deck).Error; err != nil {
 		return nil, err
 	}
 	return &deck, nil
 }
 
-// ListCardDecks returns all active card decks.
-func (s *SessionStore) ListCardDecks() ([]models.CardDeck, error) {
-	var decks []models.CardDeck
-	err := s.db.Where("status = ?", models.CardDeckStatusActive).
+// ListSkills returns all active card decks.
+func (s *SessionStore) ListSkills() ([]models.Skill, error) {
+	var decks []models.Skill
+	err := s.db.Where("status = ?", models.SkillStatusActive).
 		Order("category ASC, slug ASC").
 		Find(&decks).Error
 	return decks, err
@@ -210,75 +210,75 @@ func (s *SessionStore) ListCardDecks() ([]models.CardDeck, error) {
 
 // --- Card Deck CRUD ---
 
-// CreateCardDeck inserts a new card deck.
-func (s *SessionStore) CreateCardDeck(deck *models.CardDeck) error {
+// CreateSkill inserts a new card deck.
+func (s *SessionStore) CreateSkill(deck *models.Skill) error {
 	if deck.Slug == "" {
 		deck.Slug = generateSlug(deck.Name)
 	}
 	return s.db.Create(deck).Error
 }
 
-// GetCardDeckByID loads a card deck by ID.
-func (s *SessionStore) GetCardDeckByID(id uuid.UUID) (*models.CardDeck, error) {
-	var deck models.CardDeck
+// GetSkillByID loads a card deck by ID.
+func (s *SessionStore) GetSkillByID(id uuid.UUID) (*models.Skill, error) {
+	var deck models.Skill
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
 	return &deck, nil
 }
 
-// UpdateCardDeck updates a card deck by ID. Rejects system-visibility decks.
-func (s *SessionStore) UpdateCardDeck(id uuid.UUID, updates map[string]any) error {
-	var deck models.CardDeck
+// UpdateSkill updates a card deck by ID. Rejects system-visibility decks.
+func (s *SessionStore) UpdateSkill(id uuid.UUID, updates map[string]any) error {
+	var deck models.Skill
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return err
 	}
-	if deck.Visibility == models.CardDeckVisibilitySystem {
+	if deck.Visibility == models.SkillVisibilitySystem {
 		return fmt.Errorf("cannot edit system card deck; copy it first")
 	}
 	return s.db.Model(&deck).Updates(updates).Error
 }
 
-// DeleteCardDeck archives a card deck. Rejects system-visibility decks.
-func (s *SessionStore) DeleteCardDeck(id uuid.UUID) error {
-	var deck models.CardDeck
+// DeleteSkill archives a card deck. Rejects system-visibility decks.
+func (s *SessionStore) DeleteSkill(id uuid.UUID) error {
+	var deck models.Skill
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return err
 	}
-	if deck.Visibility == models.CardDeckVisibilitySystem {
+	if deck.Visibility == models.SkillVisibilitySystem {
 		return fmt.Errorf("cannot delete system card deck")
 	}
-	return s.db.Model(&deck).Update("status", models.CardDeckStatusArchived).Error
+	return s.db.Model(&deck).Update("status", models.SkillStatusArchived).Error
 }
 
-// CopyCardDeck creates a deep copy of a card deck with custom category and private visibility.
-func (s *SessionStore) CopyCardDeck(id uuid.UUID, newName string, newSlug string, ownerID uuid.UUID) (*models.CardDeck, error) {
-	var source models.CardDeck
+// CopySkill creates a deep copy of a card deck with custom category and private visibility.
+func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, ownerID uuid.UUID) (*models.Skill, error) {
+	var source models.Skill
 	if err := s.db.First(&source, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
 	if newSlug == "" {
 		newSlug = generateSlug(newName)
 	}
-	copy := models.CardDeck{
-		Slug:            newSlug,
-		Name:            newName,
-		Description:     source.Description,
-		Category:        models.CardDeckCategoryCustom,
-		ExecutionMode:   source.ExecutionMode,
-		AllowedTools:    source.AllowedTools,
-		Steps:           source.Steps,
-		SynthesisPrompt: source.SynthesisPrompt,
-		OutputFormat:    source.OutputFormat,
+	copy := models.Skill{
+		Slug:                newSlug,
+		Name:                newName,
+		Description:         source.Description,
+		Category:            models.SkillCategoryCustom,
+		ExecutionMode:       source.ExecutionMode,
+		AllowedTools:        source.AllowedTools,
+		Steps:               source.Steps,
+		Prompt:              source.Prompt,
+		OutputFormat:        source.OutputFormat,
 		DiagramSetID:        source.DiagramSetID,
 		DiagramSetVersionID: source.DiagramSetVersionID,
-		ModelProvider:   source.ModelProvider,
-		ModelName:       source.ModelName,
-		Visibility:      models.CardDeckVisibilityPrivate,
-		OwnerID:         &ownerID,
-		Status:          models.CardDeckStatusActive,
-		Icon:            source.Icon,
-		Color:           source.Color,
+		ModelProvider:       source.ModelProvider,
+		ModelName:           source.ModelName,
+		Visibility:          models.SkillVisibilityPrivate,
+		OwnerID:             &ownerID,
+		Status:              models.SkillStatusActive,
+		Icon:                source.Icon,
+		Color:               source.Color,
 	}
 	if err := s.db.Create(&copy).Error; err != nil {
 		return nil, err

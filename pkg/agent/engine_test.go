@@ -55,26 +55,6 @@ func (m *mockExecutor) Execute(_ context.Context, toolName string, _ string) (st
 	return `{"result":"ok"}`, nil
 }
 
-func TestGetStrategy(t *testing.T) {
-	for _, name := range ListStrategies() {
-		s, err := GetStrategy(name)
-		if err != nil {
-			t.Fatalf("GetStrategy(%q) error: %v", name, err)
-		}
-		if s.Name != name {
-			t.Errorf("strategy name mismatch: got %q, want %q", s.Name, name)
-		}
-		if len(s.Steps) == 0 {
-			t.Errorf("strategy %q has no steps", name)
-		}
-	}
-
-	_, err := GetStrategy("nonexistent")
-	if err == nil {
-		t.Error("expected error for unknown strategy")
-	}
-}
-
 func TestParsePlannerResponse(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -129,7 +109,15 @@ func TestParsePlannerResponse(t *testing.T) {
 }
 
 func TestStrategyArgsTemplate(t *testing.T) {
-	s, _ := GetStrategy("architecture_review")
+	// Builtin strategies now live in the `skills` table; this test exercises
+	// only the {{project_id}} substitution, so a hand-built Strategy suffices.
+	s := &Strategy{
+		Name: "architecture_review",
+		Steps: []StrategyStep{
+			{ToolName: "list_packages", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+			{ToolName: "get_complexity_report", ArgsTemplate: `{"project_id":"{{project_id}}","min_complexity":10}`},
+		},
+	}
 	projectID := "test-project-123"
 	for _, step := range s.Steps {
 		args := step.ArgsTemplate

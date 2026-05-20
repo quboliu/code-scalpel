@@ -34,7 +34,7 @@ import {
     X,
 } from 'lucide-react'
 import Link from 'next/link'
-import { api, AgentSession, AgentStep, CardDeck } from '@/lib/api'
+import { api, AgentSession, AgentStep, Skill } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -229,10 +229,10 @@ export default function AgentPage() {
 
     // Card decks
     const { data: cardDecksData } = useQuery({
-        queryKey: ['card-decks'],
-        queryFn: () => api.agent.listCardDecks(),
+        queryKey: ['skills'],
+        queryFn: () => api.agent.listSkills(),
     })
-    const cardDecks = cardDecksData?.card_decks || []
+    const cardDecks = cardDecksData?.skills || []
     const generationDecks = cardDecks.filter(d => d.category === 'generation')
     const customDecks = cardDecks.filter(d => d.category === 'custom')
 
@@ -410,11 +410,11 @@ export default function AgentPage() {
     })
 
     // Run card deck mutation (unified)
-    const runCardMutation = useMutation({
-        mutationFn: (data: { card_deck: string; goal?: string; source_job_id?: string; output_language?: string }) =>
-            api.agent.runCard(projectId, data),
+    const runSkillMutation = useMutation({
+        mutationFn: (data: { skill: string; goal?: string; source_job_id?: string; output_language?: string }) =>
+            api.agent.runSkill(projectId, data),
         onSuccess: (data) => {
-            startStream(data.session_id, data.card_deck || 'Card Deck')
+            startStream(data.session_id, data.skill || 'Card Deck')
         },
     })
 
@@ -817,8 +817,8 @@ function SaveAsDeckButton({ sessionId, t, queryClient }: { sessionId: string; t:
     const [show, setShow] = useState(false)
     const [name, setName] = useState('')
     const mutation = useMutation({
-        mutationFn: (data: { name: string }) => api.agent.saveSessionAsDeck(sessionId, data),
-        onSuccess: () => { setShow(false); setName(''); queryClient.invalidateQueries({ queryKey: ['card-decks'] }); toast.success(t('agent.deckSaved')) },
+        mutationFn: (data: { name: string }) => api.agent.saveSessionAsSkill(sessionId, data),
+        onSuccess: () => { setShow(false); setName(''); queryClient.invalidateQueries({ queryKey: ['skills'] }); toast.success(t('agent.deckSaved')) },
         onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
     })
 

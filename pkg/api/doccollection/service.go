@@ -318,9 +318,12 @@ func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType str
 		return nil, err
 	}
 
-	switch extractionType {
-	case ExtractionStructure, ExtractionFormat, ExtractionReasoning:
-	default:
+	// Resolve the document-extraction skill from the unified `skills` table.
+	// task 202605200632-unify-skill-set: doc-extraction workflows are now
+	// target_type=document skills; the prompt comes from skill.Prompt.
+	var skill models.Skill
+	if err := s.db.Where("slug = ? AND target_type = ?",
+		extractionType, models.SkillTargetDocument).First(&skill).Error; err != nil {
 		return nil, ErrInvalidExtractionType
 	}
 
@@ -333,7 +336,7 @@ func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType str
 		if len(body) > 32000 {
 			body = body[:32000] + "\n\n[…内容超长，已截断…]"
 		}
-		systemPrompt := extractionSystemPrompt(extractionType)
+		systemPrompt := skill.Prompt
 		userPrompt := fmt.Sprintf("文档标题：%s\n\n文档正文：\n%s", doc.Title, body)
 
 		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -409,108 +412,32 @@ func (s *Service) ListExtractionWorkflows() []ExtractionWorkflowInfo {
 			model = "deepseek-chat"
 		}
 	}
-	return []ExtractionWorkflowInfo{
-		{
-			Slug:        ExtractionStructure,
-			Name:        "结构提取 Agent",
-			Description: "从文档正文提取章节提纲、关键概念表和概念关系",
-			Icon:        "🧱",
-			OutputShape: []string{"章节提纲", "关键概念", "概念关系"},
-			SystemPrompt: extractionSystemPrompt(ExtractionStructure),
-			BoundTo:     "document",
-			LLMProvider: provider,
-			LLMModel:    model,
-		},
-		{
-			Slug:        ExtractionFormat,
-			Name:        "格式规则 Agent",
-			Description: "归纳文档采用的写作约定与风格特征",
-			Icon:        "📐",
-			OutputShape: []string{"标题层级", "列表与表格风格", "代码与块结构", "语言风格要点"},
-			SystemPrompt: extractionSystemPrompt(ExtractionFormat),
-			BoundTo:     "document",
-			LLMProvider: provider,
-			LLMModel:    model,
-		},
-		{
-			Slug:        ExtractionReasoning,
-			Name:        "推理流 Agent",
-			Description: "拆解论证主线、子论点和反驳关系",
-			Icon:        "🧠",
-			OutputShape: []string{"论证主线", "子论点拆解", "推理类型标注"},
-			SystemPrompt: extractionSystemPrompt(ExtractionReasoning),
-			BoundTo:     "document",
-			LLMProvider: provider,
-			LLMModel:    model,
-		},
+	// task 202605200632-unify-skill-set: doc-extraction workflows are now rows
+	// in the unified `skills` table (target_type=document), not hardcoded.
+	var skills []models.Skill
+	s.db.Where("target_type = ? AND status = ?",
+		models.SkillTargetDocument, models.SkillStatusActive).
+		Order("slug").Find(&skills)
+
+	out := make([]ExtractionWorkflowInfo, 0, len(skills))
+	for _, sk := range skills {
+		var cfg struct {
+			OutputShape []string `json:"output_shape"`
+		}
+		_ = json.Unmarshal([]byte(sk.Config), &cfg)
+		out = append(out, ExtractionWorkflowInfo{
+			Slug:         sk.Slug,
+			Name:         sk.Name,
+			Description:  sk.Description,
+			Icon:         sk.Icon,
+			OutputShape:  cfg.OutputShape,
+			SystemPrompt: sk.Prompt,
+			BoundTo:      "document",
+			LLMProvider:  provider,
+			LLMModel:     model,
+		})
 	}
-}
-
-// extractionSystemPrompt returns a system prompt tailored to one of the
-// three predefined agent workflows. Each prompt asks for a markdown
-// response so the result can plug straight into the attachments slot.
-func extractionSystemPrompt(extractionType string) string {
-	switch extractionType {
-	case ExtractionStructure:
-		return `你是一个结构提取 agent。给你一篇 markdown 文档，请输出一份关于该文档结构的 markdown 报告，包含以下三个章节，使用 GFM markdown 格式：
-
-## 章节提纲
-列出文档的所有章节标题（h1~h3）以及每个章节的一句话摘要，使用嵌套列表呈现层级关系。
-
-## 关键概念
-列出文档中出现的核心概念、术语和实体，每个概念用一行简短解释，必要时用 markdown 表格展示。
-
-## 概念关系
-描述上面这些概念之间的关系（依赖、对比、推导、对立等），可以用 markdown 列表或简短段落表达。
-
-要求：
-- 仅输出 markdown，不要任何前后缀说明（不要写"好的"、"以下是"等）
-- 不要自己编造文档没有的内容
-- 内容用中文回答`
-	case ExtractionFormat:
-		return `你是一个格式规则归纳 agent。给你一篇 markdown 文档，请分析这篇文档采用的写作约定与风格，输出一份 markdown 报告，包含以下章节：
-
-## 标题层级
-说明文档使用了哪几级标题，每级的命名风格是怎样的。
-
-## 列表与表格风格
-描述列表（有序/无序）、表格的使用频率和典型形态。
-
-## 代码与块结构
-分析代码块的语言标注、引用块、注释块等结构性元素的使用方式。
-
-## 语言风格要点
-- 段落长度倾向（短/中/长）
-- 用词风格（正式 / 口语 / 学术 / 工程师向）
-- 句式特点
-
-要求：
-- 仅输出 markdown，不要前后缀说明
-- 不要编造文档里不存在的特征
-- 内容用中文回答`
-	case ExtractionReasoning:
-		return `你是一个推理流提取 agent。给你一篇 markdown 文档，请抽取出文档背后的论证主线和推理结构，输出 markdown 报告，包含以下章节：
-
-## 论证主线
-用编号列表呈现核心推理链条：前提 → 推论 → 结论。每一步用一句话总结。
-
-## 子论点拆解
-列出文档中出现的主要子主张（claim），每个子主张配上：
-- 支持证据 / 例子
-- 可能的反驳
-- 文档对反驳的回应（如果有）
-
-可以用 markdown 列表或表格呈现。
-
-## 推理类型标注
-为每个主要推论标注其推理类型（演绎 / 归纳 / 类比 / 因果），并简要说明。
-
-要求：
-- 仅输出 markdown，不要前后缀说明
-- 严格基于文档内容，不要外推
-- 内容用中文回答`
-	}
-	return ""
+	return out
 }
 
 // generateExtractionStub returns a placeholder markdown describing what the

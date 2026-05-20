@@ -15,11 +15,6 @@ export default function WorkbenchOverview() {
         queryFn: () => api.agent.listTools(),
     })
 
-    const { data: strategiesData } = useQuery({
-        queryKey: ['workbench-strategies'],
-        queryFn: () => api.agent.strategies(),
-    })
-
     const { data: skillsData } = useQuery({
         queryKey: ['workbench-skills-overview'],
         queryFn: () => api.agent.listSkills(),
@@ -27,7 +22,7 @@ export default function WorkbenchOverview() {
 
     const { data: decksData } = useQuery({
         queryKey: ['workbench-decks'],
-        queryFn: () => api.agent.listCardDecks(),
+        queryFn: () => api.agent.listSkills(),
     })
 
     const { data: memoryData } = useQuery({
@@ -40,7 +35,7 @@ export default function WorkbenchOverview() {
         queryFn: () => api.agent.getConfig(),
     })
 
-    const workflows = (decksData?.card_decks ?? []).filter((d: any) => d.execution_mode === 'strategy')
+    const workflows = (decksData?.skills ?? []).filter((d: any) => d.execution_mode === 'strategy')
 
     const cards = [
         {
@@ -65,7 +60,7 @@ export default function WorkbenchOverview() {
             iconColor: 'text-indigo-600',
             bgColor: 'bg-indigo-50',
             title: t('workbench.tabWorkflows'),
-            stat: `${(strategiesData?.strategies?.length ?? 0) + workflows.length} workflows`,
+            stat: `${workflows.length} workflows`,
         },
         {
             href: '/agent-workbench/memory',

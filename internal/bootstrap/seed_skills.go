@@ -1,0 +1,439 @@
+package bootstrap
+
+import (
+	"encoding/json"
+	"log/slog"
+
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+// strategyStepJSON is a helper for serializing strategy steps.
+type strategyStepJSON struct {
+	ToolName     string `json:"tool_name"`
+	Description  string `json:"description"`
+	ArgsTemplate string `json:"args_template"`
+}
+
+func mustJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// EnsureSystemSkills seeds every builtin skill into the unified `skills` table
+// (task 202605200632-unify-skill-set). Three sources are merged here:
+//   - builtinSkills():       Go-defined codeset strategy / generation skills
+//   - skillMarkdownSkills(): freeform skills authored as skills/*/SKILL.md
+//   - documentSkills():      document-extraction skills (target_type=document)
+//
+// System skills are refreshed from source on every boot; user-authored skills
+// (visibility != system) are never touched.
+func EnsureSystemSkills(db *gorm.DB) error {
+	// Hard-delete legacy gen-* skills so they no longer appear in the UI.
+	db.Where("slug IN ? AND visibility = ?",
+		[]string{"gen-document", "gen-diagram"}, models.SkillVisibilitySystem).
+		Delete(&models.Skill{})
+
+	// Archive any other auto-generated gen-* skills from prior schemes.
+	db.Model(&models.Skill{}).
+		Where("slug LIKE ? AND visibility = ? AND slug NOT IN ?",
+			"gen-%", models.SkillVisibilitySystem, []string{"paper"}).
+		Update("status", models.SkillStatusArchived)
+
+	var all []models.Skill
+	all = append(all, builtinSkills()...)
+	all = append(all, skillMarkdownSkills()...)
+	all = append(all, documentSkills()...)
+
+	for _, sk := range all {
+		upsertSystemSkill(db, sk)
+	}
+	return nil
+}
+
+// normalizeSkillJSON guarantees the jsonb-typed columns hold syntactically
+// valid JSON. A Go zero value ("") is not valid JSON and Postgres rejects it on
+// UPDATE (SQLSTATE 22P02); INSERT survives only because the column `default`
+// tag kicks in. Strategy-mode builtin skills carry no Config, so it must be
+// coerced to `{}` here before either path runs.
+func normalizeSkillJSON(sk *models.Skill) {
+	if !json.Valid([]byte(sk.Config)) {
+		sk.Config = "{}"
+	}
+	if !json.Valid([]byte(sk.AllowedTools)) {
+		sk.AllowedTools = "[]"
+	}
+	if !json.Valid([]byte(sk.Steps)) {
+		sk.Steps = "[]"
+	}
+}
+
+// upsertSystemSkill creates a skill, or — when it already exists as a system
+// skill — refreshes its source-controlled fields. User skills are left alone.
+func upsertSystemSkill(db *gorm.DB, sk models.Skill) {
+	normalizeSkillJSON(&sk)
+	var existing models.Skill
+	err := db.Where("slug = ?", sk.Slug).First(&existing).Error
+	if err == nil {
+		if existing.Visibility == models.SkillVisibilitySystem {
+			if uErr := db.Model(&existing).Updates(map[string]any{
+				"name":           sk.Name,
+				"description":    sk.Description,
+				"category":       sk.Category,
+				"target_type":    sk.TargetType,
+				"execution_mode": sk.ExecutionMode,
+				"allowed_tools":  sk.AllowedTools,
+				"steps":          sk.Steps,
+				"prompt":         sk.Prompt,
+				"config":         sk.Config,
+				"output_format":  sk.OutputFormat,
+				"icon":           sk.Icon,
+				"color":          sk.Color,
+				"status":         models.SkillStatusActive,
+			}).Error; uErr != nil {
+				slog.Warn("Failed to refresh system skill", "slug", sk.Slug, "error", uErr)
+			}
+		}
+		return
+	}
+	if err := db.Create(&sk).Error; err != nil {
+		slog.Warn("Failed to seed skill", "slug", sk.Slug, "error", err)
+		return
+	}
+	slog.Info("Seeded skill", "slug", sk.Slug, "target", sk.TargetType, "category", sk.Category)
+}
+
+// skillMarkdownSkills loads freeform skills authored as skills/*/SKILL.md and
+// maps them to codeset-targeted, freeform-mode system skills.
+func skillMarkdownSkills() []models.Skill {
+	defs, err := loadSkillMarkdownDir("skills")
+	if err != nil {
+		slog.Warn("Failed to load SKILL.md skills", "error", err)
+		return nil
+	}
+	out := make([]models.Skill, 0, len(defs))
+	for _, d := range defs {
+		tools := d.AllowedTools
+		if tools == nil {
+			tools = []string{}
+		}
+		out = append(out, models.Skill{
+			Slug:          d.Slug,
+			Name:          d.Name,
+			Description:   d.Description,
+			Category:      d.Category,
+			TargetType:    models.SkillTargetCodeset,
+			ExecutionMode: models.SkillModeFreeform,
+			AllowedTools:  mustJSON(tools),
+			Steps:         "[]",
+			Prompt:        d.Prompt,
+			Config:        "{}",
+			OutputFormat:  models.SkillOutputReport,
+			Visibility:    models.SkillVisibilitySystem,
+			Status:        models.SkillStatusActive,
+			Icon:          d.Icon,
+			Color:         d.Color,
+		})
+	}
+	return out
+}
+
+// builtinSkills returns the Go-defined codeset skills: 5 strategy-mode analysis
+// skills plus the `paper` generation skill.
+func builtinSkills() []models.Skill {
+	return []models.Skill{
+		{
+			Slug:          "architecture_review",
+			Name:          "架构审查",
+			Description:   "全面审查项目架构：循环依赖、耦合度、复杂度、死代码、调用热点",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetCodeset,
+			ExecutionMode: models.SkillModeStrategy,
+			AllowedTools:  mustJSON([]string{"list_packages", "detect_circular_deps", "get_coupling_report", "get_complexity_report", "detect_dead_code", "get_call_hotspots"}),
+			Steps: mustJSON([]strategyStepJSON{
+				{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "detect_circular_deps", Description: "检测循环依赖", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_coupling_report", Description: "分析模块耦合度", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_complexity_report", Description: "识别高复杂度函数", ArgsTemplate: `{"project_id":"{{project_id}}","min_complexity":10,"limit":30}`},
+				{ToolName: "detect_dead_code", Description: "检测死代码", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_call_hotspots", Description: "找出调用热点", ArgsTemplate: `{"project_id":"{{project_id}}","limit":20}`},
+			}),
+			Prompt: `你是一位资深软件架构师。请根据以上分析数据，生成一份结构化的架构审查报告，包含：
+1. 项目结构概览（包数量、主要模块）
+2. 循环依赖问题（严重程度、影响范围、修复建议）
+3. 耦合度分析（高耦合模块、解耦建议）
+4. 复杂度热点（高复杂度函数、重构建议）
+5. 死代码清理建议
+6. 调用热点及性能风险
+7. 总体架构健康评分（1-10）和改进优先级
+
+请使用 Markdown 格式输出。`,
+			OutputFormat: models.SkillOutputReport,
+			Visibility:   models.SkillVisibilitySystem,
+			Status:       models.SkillStatusActive,
+			Icon:         "LayoutDashboard",
+			Color:        "blue",
+		},
+		{
+			Slug:          "change_impact",
+			Name:          "变更影响分析",
+			Description:   "评估代码变更的影响范围：调用链、接口实现、数据流",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetCodeset,
+			ExecutionMode: models.SkillModeStrategy,
+			AllowedTools:  mustJSON([]string{"list_packages", "get_call_hotspots", "get_coupling_report", "detect_write_conflicts"}),
+			Steps: mustJSON([]strategyStepJSON{
+				{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_call_hotspots", Description: "识别高频调用函数", ArgsTemplate: `{"project_id":"{{project_id}}","limit":20}`},
+				{ToolName: "get_coupling_report", Description: "分析模块耦合关系", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "detect_write_conflicts", Description: "检测数据写冲突", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+			}),
+			Prompt: `你是一位变更影响分析专家。请根据以上分析数据，生成一份变更影响评估报告，包含：
+1. 项目核心模块识别
+2. 高影响变更区域（修改这些区域需要格外谨慎）
+3. 模块间依赖关系和变更传播路径
+4. 数据写冲突风险区域
+5. 变更建议和风险评分
+
+请使用 Markdown 格式输出。`,
+			OutputFormat: models.SkillOutputReport,
+			Visibility:   models.SkillVisibilitySystem,
+			Status:       models.SkillStatusActive,
+			Icon:         "GitBranch",
+			Color:        "amber",
+		},
+		{
+			Slug:          "onboarding",
+			Name:          "新人导读",
+			Description:   "新人导读：项目结构、核心模块、入口函数、关键接口",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetCodeset,
+			ExecutionMode: models.SkillModeStrategy,
+			AllowedTools:  mustJSON([]string{"list_packages", "get_call_hotspots", "get_coupling_report"}),
+			Steps: mustJSON([]strategyStepJSON{
+				{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_call_hotspots", Description: "找出核心函数（被调用最多）", ArgsTemplate: `{"project_id":"{{project_id}}","limit":15}`},
+				{ToolName: "get_coupling_report", Description: "理解模块关系", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+			}),
+			Prompt: `你是一位技术导师，正在帮助新加入团队的工程师了解项目。请根据以上分析数据，生成一份新人导读文档，包含：
+1. 项目整体架构概览
+2. 核心模块功能说明（每个包的职责）
+3. 关键入口函数和调用关系
+4. 模块间依赖关系（哪些模块最重要）
+5. 推荐的代码阅读顺序
+6. 重点关注的文件和函数
+
+请使用通俗易懂的语言，用 Markdown 格式输出。`,
+			OutputFormat: models.SkillOutputReport,
+			Visibility:   models.SkillVisibilitySystem,
+			Status:       models.SkillStatusActive,
+			Icon:         "BookOpen",
+			Color:        "green",
+		},
+		{
+			Slug:          "security_scan",
+			Name:          "并发安全检查",
+			Description:   "并发安全与依赖结构检查：goroutine 启动点、字段写冲突、循环依赖、高复杂度函数",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetCodeset,
+			ExecutionMode: models.SkillModeStrategy,
+			AllowedTools:  mustJSON([]string{"list_packages", "get_goroutine_launches", "detect_write_conflicts", "detect_circular_deps", "get_complexity_report"}),
+			Steps: mustJSON([]strategyStepJSON{
+				{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_goroutine_launches", Description: "分析 goroutine 启动点", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "detect_write_conflicts", Description: "检测并发写冲突", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "detect_circular_deps", Description: "检测循环依赖（死锁风险）", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_complexity_report", Description: "高复杂度函数（安全隐患集中区）", ArgsTemplate: `{"project_id":"{{project_id}}","min_complexity":15,"limit":20}`},
+			}),
+			Prompt: `你是一位并发安全分析专家。请根据以上分析数据，生成一份并发安全与依赖结构检查报告，包含：
+1. 并发模式总览（goroutine 启动数量、分布位置、启动模式）
+2. 字段写冲突风险（被多个函数写入的字段、潜在数据竞争）
+3. 循环依赖分析（依赖环路径、潜在初始化死锁风险）
+4. 高复杂度函数（复杂逻辑更容易隐藏并发 bug）
+5. 风险等级评估（高/中/低）
+6. 修复优先级建议
+
+重要提示：本报告基于静态代码结构分析，不涵盖运行时数据竞争检测（需 go race detector）、
+mutex/channel 死锁分析、注入漏洞检测等动态安全问题。
+
+请使用 Markdown 格式输出，对高风险项用 ⚠️ 标注。`,
+			OutputFormat: models.SkillOutputReport,
+			Visibility:   models.SkillVisibilitySystem,
+			Status:       models.SkillStatusActive,
+			Icon:         "Shield",
+			Color:        "red",
+		},
+		{
+			Slug:          "performance_audit",
+			Name:          "结构复杂度分析",
+			Description:   "结构复杂度与调用热点分析：识别高频调用函数、高圈复杂度函数、模块耦合度和并发模式",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetCodeset,
+			ExecutionMode: models.SkillModeStrategy,
+			AllowedTools:  mustJSON([]string{"list_packages", "get_call_hotspots", "get_complexity_report", "get_coupling_report", "get_goroutine_launches"}),
+			Steps: mustJSON([]strategyStepJSON{
+				{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_call_hotspots", Description: "找出调用热点函数", ArgsTemplate: `{"project_id":"{{project_id}}","limit":25}`},
+				{ToolName: "get_complexity_report", Description: "识别高复杂度函数", ArgsTemplate: `{"project_id":"{{project_id}}","min_complexity":8,"limit":30}`},
+				{ToolName: "get_coupling_report", Description: "分析模块耦合度（性能瓶颈）", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_goroutine_launches", Description: "分析并发模式", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+			}),
+			Prompt: `你是一位代码结构分析专家。请根据以上分析数据，生成一份结构复杂度与调用热点分析报告，包含：
+1. 调用热点分析（被调用最多的函数、这些函数的重要性和潜在瓶颈）
+2. 复杂度热点（高圈复杂度函数、重构建议）
+3. 模块耦合分析（高耦合模块对变更和测试的影响）
+4. 并发模式分析（goroutine 启动点分布和模式合理性）
+5. 结构优化优先级建议（投入产出比最高的重构点）
+6. 总体结构健康评分（1-10）
+
+注意：本报告基于静态代码结构分析，不代表运行时性能表现。实际性能瓶颈需通过 pprof 等工具验证。
+
+请使用 Markdown 格式输出，包含具体的函数名和建议。`,
+			OutputFormat: models.SkillOutputReport,
+			Visibility:   models.SkillVisibilitySystem,
+			Status:       models.SkillStatusActive,
+			Icon:         "Gauge",
+			Color:        "purple",
+		},
+		// Paper generation skill — accepts a DiagramSet version as the prompt
+		// template and 0~5 reference documents as context.
+		{
+			Slug:          "paper",
+			Name:          "Paper 生成（图集模板 + 参考文档）",
+			Description:   "选择一个图集模板作为生成骨架，可选附加 0~5 个参考文档作为上下文。图集 engine 决定产物形态：图引擎→图，markdown→文档。",
+			Category:      models.SkillCategoryGeneration,
+			TargetType:    models.SkillTargetCodeset,
+			ExecutionMode: models.SkillModeStrategy,
+			AllowedTools:  mustJSON([]string{"load_graph_insights", "retrieve_evidence", "generate_with_template", "persist_artifact"}),
+			Steps: mustJSON([]strategyStepJSON{
+				{ToolName: "load_graph_insights", Description: "加载图分析快照", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}"}`},
+				{ToolName: "retrieve_evidence", Description: "检索源码证据", ArgsTemplate: `{"project_id":"{{project_id}}","source_job_id":"{{source_job_id}}","max_files":4}`},
+				{ToolName: "generate_with_template", Description: "基于图集模板 + 参考文档生成产物", ArgsTemplate: `{"project_id":"{{project_id}}","diagram_set_id":"{{diagram_set_id}}","diagram_set_version_id":"{{diagram_set_version_id}}","reference_document_ids":"{{reference_document_ids}}","goal":"{{goal}}","output_language":"{{output_language}}","source_job_id":"{{source_job_id}}"}`},
+				{ToolName: "persist_artifact", Description: "保存生成产物", ArgsTemplate: `{"session_id":"{{session_id}}","project_id":"{{project_id}}"}`},
+			}),
+			OutputFormat: models.SkillOutputArtifact,
+			Visibility:   models.SkillVisibilitySystem,
+			Status:       models.SkillStatusActive,
+			Icon:         "FileText",
+			Color:        "violet",
+		},
+	}
+}
+
+// documentSkills returns the document-extraction skills (target_type=document).
+// They run a single LLM completion against a document body; their `prompt` is
+// the system prompt and `config.output_shape` lists the sections produced.
+func documentSkills() []models.Skill {
+	return []models.Skill{
+		{
+			Slug:          "structure",
+			Name:          "结构提取 Agent",
+			Description:   "从文档正文提取章节提纲、关键概念表和概念关系",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetDocument,
+			ExecutionMode: models.SkillModeFreeform,
+			AllowedTools:  "[]",
+			Steps:         "[]",
+			Prompt:        docStructurePrompt,
+			Config:        mustJSON(map[string][]string{"output_shape": {"章节提纲", "关键概念", "概念关系"}}),
+			OutputFormat:  models.SkillOutputReport,
+			Visibility:    models.SkillVisibilitySystem,
+			Status:        models.SkillStatusActive,
+			Icon:          "🧱",
+			Color:         "blue",
+		},
+		{
+			Slug:          "format",
+			Name:          "格式规则 Agent",
+			Description:   "归纳文档采用的写作约定与风格特征",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetDocument,
+			ExecutionMode: models.SkillModeFreeform,
+			AllowedTools:  "[]",
+			Steps:         "[]",
+			Prompt:        docFormatPrompt,
+			Config:        mustJSON(map[string][]string{"output_shape": {"标题层级", "列表与表格风格", "代码与块结构", "语言风格要点"}}),
+			OutputFormat:  models.SkillOutputReport,
+			Visibility:    models.SkillVisibilitySystem,
+			Status:        models.SkillStatusActive,
+			Icon:          "📐",
+			Color:         "amber",
+		},
+		{
+			Slug:          "reasoning",
+			Name:          "推理流 Agent",
+			Description:   "拆解论证主线、子论点和反驳关系",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetDocument,
+			ExecutionMode: models.SkillModeFreeform,
+			AllowedTools:  "[]",
+			Steps:         "[]",
+			Prompt:        docReasoningPrompt,
+			Config:        mustJSON(map[string][]string{"output_shape": {"论证主线", "子论点拆解", "推理类型标注"}}),
+			OutputFormat:  models.SkillOutputReport,
+			Visibility:    models.SkillVisibilitySystem,
+			Status:        models.SkillStatusActive,
+			Icon:          "🧠",
+			Color:         "purple",
+		},
+	}
+}
+
+const docStructurePrompt = `你是一个结构提取 agent。给你一篇 markdown 文档，请输出一份关于该文档结构的 markdown 报告，包含以下三个章节，使用 GFM markdown 格式：
+
+## 章节提纲
+列出文档的所有章节标题（h1~h3）以及每个章节的一句话摘要，使用嵌套列表呈现层级关系。
+
+## 关键概念
+列出文档中出现的核心概念、术语和实体，每个概念用一行简短解释，必要时用 markdown 表格展示。
+
+## 概念关系
+描述上面这些概念之间的关系（依赖、对比、推导、对立等），可以用 markdown 列表或简短段落表达。
+
+要求：
+- 仅输出 markdown，不要任何前后缀说明（不要写"好的"、"以下是"等）
+- 不要自己编造文档没有的内容
+- 内容用中文回答`
+
+const docFormatPrompt = `你是一个格式规则归纳 agent。给你一篇 markdown 文档，请分析这篇文档采用的写作约定与风格，输出一份 markdown 报告，包含以下章节：
+
+## 标题层级
+说明文档使用了哪几级标题，每级的命名风格是怎样的。
+
+## 列表与表格风格
+描述列表（有序/无序）、表格的使用频率和典型形态。
+
+## 代码与块结构
+分析代码块的语言标注、引用块、注释块等结构性元素的使用方式。
+
+## 语言风格要点
+- 段落长度倾向（短/中/长）
+- 用词风格（正式 / 口语 / 学术 / 工程师向）
+- 句式特点
+
+要求：
+- 仅输出 markdown，不要前后缀说明
+- 不要编造文档里不存在的特征
+- 内容用中文回答`
+
+const docReasoningPrompt = `你是一个推理流提取 agent。给你一篇 markdown 文档，请抽取出文档背后的论证主线和推理结构，输出 markdown 报告，包含以下章节：
+
+## 论证主线
+用编号列表呈现核心推理链条：前提 → 推论 → 结论。每一步用一句话总结。
+
+## 子论点拆解
+列出文档中出现的主要子主张（claim），每个子主张配上：
+- 支持证据 / 例子
+- 可能的反驳
+- 文档对反驳的回应（如果有）
+
+可以用 markdown 列表或表格呈现。
+
+## 推理类型标注
+为每个主要推论标注其推理类型（演绎 / 归纳 / 类比 / 因果），并简要说明。
+
+要求：
+- 仅输出 markdown，不要前后缀说明
+- 严格基于文档内容，不要外推
+- 内容用中文回答`

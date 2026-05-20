@@ -26,7 +26,7 @@ type AgentSession struct {
 	UserID      uuid.UUID   `gorm:"type:uuid;not null;index" json:"user_id"`
 	User        User        `gorm:"foreignKey:UserID" json:"-"`
 	TaskType    string      `gorm:"not null;size:20" json:"task_type"`     // analyze, ask, card
-	Strategy    string      `gorm:"size:50" json:"strategy,omitempty"`     // architecture_review, change_impact, onboarding, free, or card_deck slug
+	Strategy    string      `gorm:"size:50" json:"strategy,omitempty"`     // architecture_review, change_impact, onboarding, free, or skill slug
 	Input       string      `gorm:"type:text" json:"input,omitempty"`      // JSON: user input
 	Status      AgentStatus `gorm:"not null;size:20;default:'pending';index" json:"status"`
 	Result      string      `gorm:"type:text" json:"result,omitempty"`     // JSON: final result
@@ -46,9 +46,9 @@ type AgentSession struct {
 	RelaySequence   int        `gorm:"default:0" json:"relay_sequence"`                  // Order within the chain (0 = first)
 	ProgressSummary string     `gorm:"type:text" json:"progress_summary,omitempty"`      // Handoff summary from previous session
 
-	// Card deck integration
-	CardDeckID     *uuid.UUID          `gorm:"type:uuid;index" json:"card_deck_id,omitempty"`
-	CardDeck       *CardDeck           `gorm:"foreignKey:CardDeckID" json:"-"`
+	// Skill integration
+	SkillID        *uuid.UUID          `gorm:"type:uuid;index" json:"skill_id,omitempty"`
+	Skill          *Skill              `gorm:"foreignKey:SkillID" json:"-"`
 	ArtifactID     *uuid.UUID          `gorm:"type:uuid" json:"artifact_id,omitempty"`
 	Artifact       *GenerationArtifact `gorm:"foreignKey:ArtifactID" json:"-"`
 	OutputFormat   string              `gorm:"size:32;not null;default:'markdown_report'" json:"output_format"`

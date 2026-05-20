@@ -90,8 +90,8 @@ type SessionResult struct {
 	StepCount      int        `json:"step_count"`
 	Result         string     `json:"result,omitempty"`
 	ErrorMsg       string     `json:"error_message,omitempty"`
-	CardDeckID     *uuid.UUID `json:"card_deck_id,omitempty"`
-	CardDeckSlug   string     `json:"card_deck_slug,omitempty"`
+	SkillID        *uuid.UUID `json:"skill_id,omitempty"`
+	SkillSlug      string     `json:"skill_slug,omitempty"`
 	ArtifactID     *uuid.UUID `json:"artifact_id,omitempty"`
 	OutputFormat   string     `json:"output_format,omitempty"`
 	OutputLanguage string     `json:"output_language,omitempty"`

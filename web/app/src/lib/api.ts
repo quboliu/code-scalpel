@@ -1045,7 +1045,7 @@ export interface AgentStrategyDetail {
     name: string;
     description: string;
     steps: Array<{ tool_name: string; description: string; args_template: string }>;
-    synthesis_prompt: string;
+    prompt: string;
 }
 
 export interface AgentToolMeta {
@@ -1778,52 +1778,37 @@ export const api = {
         listActiveSessions: () =>
             fetchApi<{ sessions: AgentSession[] }>('/agent/sessions/active'),
 
-        strategies: () =>
-            fetchApi<{ strategies: string[] }>('/agent/strategies'),
-
-        runCard: (projectId: string, data: {
-            card_deck: string;
+        // Skill CRUD + run (unified — task 202605200632-unify-skill-set)
+        runSkill: (projectId: string, data: {
+            skill: string;
             goal?: string;
             source_job_id?: string;
             output_language?: string;
             parent_artifact_id?: string;
             options?: Record<string, string>;
         }) =>
-            fetchApi<AgentSessionStart & { card_deck?: string }>(`/projects/${projectId}/agent/run`, {
+            fetchApi<AgentSessionStart & { skill?: string }>(`/projects/${projectId}/agent/run`, {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
 
-        listCardDecks: () =>
-            fetchApi<{ card_decks: CardDeck[] }>('/agent/card-decks'),
-
-        getCardDeck: (slug: string) =>
-            fetchApi<CardDeck>(`/agent/card-decks/${slug}`),
-
-        createCardDeck: (data: Partial<CardDeck> & { name: string }) =>
-            fetchApi<CardDeck>('/agent/card-decks', { method: 'POST', body: JSON.stringify(data) }),
-
-        updateCardDeck: (id: string, data: Record<string, unknown>) =>
-            fetchApi<CardDeck>(`/agent/card-decks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-
-        deleteCardDeck: (id: string) =>
-            fetchApi<{ status: string }>(`/agent/card-decks/${id}`, { method: 'DELETE' }),
-
-        copyCardDeck: (id: string, data: { name: string; slug?: string }) =>
-            fetchApi<CardDeck>(`/agent/card-decks/${id}/copy`, { method: 'POST', body: JSON.stringify(data) }),
-
-        // Skills
         listSkills: () =>
-            fetchApi<{ skills: SkillDefinition[] }>('/agent/skills'),
+            fetchApi<{ skills: Skill[] }>('/agent/skills'),
 
         getSkill: (slug: string) =>
-            fetchApi<SkillDefinition>(`/agent/skills/${slug}`),
+            fetchApi<Skill>(`/agent/skills/${slug}`),
 
-        runSkill: (projectId: string, data: { skill: string; goal?: string }) =>
-            fetchApi<AgentSessionStart>(`/projects/${projectId}/agent/skill`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
+        createSkill: (data: Partial<Skill> & { name: string }) =>
+            fetchApi<Skill>('/agent/skills', { method: 'POST', body: JSON.stringify(data) }),
+
+        updateSkill: (id: string, data: Record<string, unknown>) =>
+            fetchApi<Skill>(`/agent/skills/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+
+        deleteSkill: (id: string) =>
+            fetchApi<{ status: string }>(`/agent/skills/${id}`, { method: 'DELETE' }),
+
+        copySkill: (id: string, data: { name: string; slug?: string }) =>
+            fetchApi<Skill>(`/agent/skills/${id}/copy`, { method: 'POST', body: JSON.stringify(data) }),
 
         listTools: () =>
             fetchApi<{ tools: ToolInfo[] }>('/agent/tools'),
@@ -1846,11 +1831,11 @@ export const api = {
                 `/agent/sessions/${sessionId}/compact`, { method: 'POST' }
             ),
 
-        saveSessionAsDeck: (sessionId: string, data: { name: string; slug?: string; description?: string; icon?: string; color?: string }) =>
-            fetchApi<CardDeck>(`/agent/sessions/${sessionId}/save-as-deck`, { method: 'POST', body: JSON.stringify(data) }),
+        saveSessionAsSkill: (sessionId: string, data: { name: string; slug?: string; description?: string; icon?: string; color?: string }) =>
+            fetchApi<Skill>(`/agent/sessions/${sessionId}/save-as-deck`, { method: 'POST', body: JSON.stringify(data) }),
 
-        saveQAAsDeck: (data: { name: string; slug?: string; description?: string; question: string; allowed_tools?: string[]; icon?: string; color?: string }) =>
-            fetchApi<CardDeck>('/agent/card-decks/from-qa', { method: 'POST', body: JSON.stringify(data) }),
+        saveQAAsSkill: (data: { name: string; slug?: string; description?: string; question: string; allowed_tools?: string[]; icon?: string; color?: string }) =>
+            fetchApi<Skill>('/agent/skills/from-qa', { method: 'POST', body: JSON.stringify(data) }),
 
         listSessions: (projectId: string) =>
             fetchApi<{ sessions: AgentSession[] }>(`/projects/${projectId}/agent/sessions`),
@@ -2020,17 +2005,6 @@ export interface AdvisorMessage {
     created_at: string;
 }
 
-export interface SkillDefinition {
-    slug: string
-    name: string
-    description: string
-    allowed_tools: string[]
-    category: string
-    icon: string
-    color: string
-    prompt: string
-}
-
 export interface AgentSessionStart {
     session_id: string;
     status: string;
@@ -2045,8 +2019,8 @@ export interface AgentSession {
     step_count: number;
     result?: string;
     error_message?: string;
-    card_deck_id?: string;
-    card_deck_slug?: string;
+    skill_id?: string;
+    skill_slug?: string;
     artifact_id?: string;
     output_format?: string;
     output_language?: string;
@@ -2054,19 +2028,19 @@ export interface AgentSession {
     completed_at?: string;
 }
 
-export interface CardDeck {
+export interface Skill {
     id: string;
     slug: string;
     name: string;
     description: string;
-    category: 'analysis' | 'generation' | 'custom';
+    category: 'analysis' | 'generation' | 'exploration' | 'custom';
+    target_type: 'codeset' | 'document';
     execution_mode: 'strategy' | 'freeform';
     allowed_tools: string;
     steps: string;
-    synthesis_prompt: string;
+    prompt: string;
+    config: string;
     output_format: 'markdown_report' | 'artifact';
-    template_id?: string;
-    template_version_id?: string;
     model_provider?: string;
     model_name?: string;
     icon?: string;
