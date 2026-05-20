@@ -2,6 +2,7 @@ package files
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -95,6 +96,8 @@ func (h *Handler) handleError(c *gin.Context, err error) {
 	case errors.Is(err, ErrFileNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "File not found"})
 	default:
+		slog.Error("files: unmapped error",
+			"method", c.Request.Method, "path", c.Request.URL.Path, "error", err)
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to fetch files"})
 	}
 }

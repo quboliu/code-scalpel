@@ -409,7 +409,7 @@ func (s *Service) collectGenerationData(ctx context.Context, userID uuid.UUID) (
 		Joins("JOIN projects ON projects.id = generation_runs.project_id").
 		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
 		Preload("Project").
-		Preload("Template").
+		Preload("DiagramSet").
 		Order("generation_runs.created_at DESC").
 		Find(&runs).Error
 	if err != nil {

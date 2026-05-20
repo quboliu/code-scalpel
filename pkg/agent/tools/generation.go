@@ -154,8 +154,9 @@ func (t *GenerateWithTemplateTool) Category() agent.ToolCategory { return agent.
 func (t *GenerateWithTemplateTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
 		{Name: "project_id", Type: "string", Required: true, Description: "Project UUID"},
-		{Name: "template_id", Type: "string", Required: true, Description: "Template UUID"},
-		{Name: "template_version_id", Type: "string", Required: true, Description: "Template version UUID"},
+		{Name: "diagram_set_id", Type: "string", Required: true, Description: "Diagram set UUID"},
+		{Name: "diagram_set_version_id", Type: "string", Required: true, Description: "Diagram set version UUID"},
+		{Name: "reference_document_ids", Type: "string", Required: false, Description: "Comma-separated reference document UUIDs (0-5)"},
 		{Name: "goal", Type: "string", Required: true, Description: "Generation goal/prompt"},
 		{Name: "output_language", Type: "string", Required: false, Description: "Output language: zh or en (default zh)"},
 		{Name: "source_job_id", Type: "string", Required: true, Description: "Source analysis job UUID"},
@@ -163,7 +164,7 @@ func (t *GenerateWithTemplateTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GenerateWithTemplateTool) Validate(args map[string]any) error {
-	for _, key := range []string{"project_id", "template_id", "template_version_id", "goal", "source_job_id"} {
+	for _, key := range []string{"project_id", "diagram_set_id", "diagram_set_version_id", "goal", "source_job_id"} {
 		if err := requireString(args, key); err != nil { return err }
 	}
 	return nil
