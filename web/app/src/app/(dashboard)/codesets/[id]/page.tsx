@@ -29,6 +29,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate, getStatusColor } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import { UploadDialog } from './upload/upload-dialog'
 
 function getStatusIcon(status: string) {
     switch (status) {
@@ -117,6 +118,8 @@ export default function ProjectDetailPage() {
     const [algorithm, setAlgorithm] = useState('cha')
     const [filterStdlib, setFilterStdlib] = useState(false)
     const [showAnalysisOptions, setShowAnalysisOptions] = useState(false)
+    // task 202605201047: 「上传源码」由跳转独立页改为打开弹窗。
+    const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
 
     const analyzeMutation = useMutation({
         mutationFn: (force: boolean) => api.jobs.create(
@@ -264,12 +267,10 @@ export default function ProjectDetailPage() {
                         )}
                     </div>
 
-                    <Link href={`/codesets/${projectId}/upload`}>
-                        <Button size="sm" variant="outline">
-                            <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
-                            {t('projectOverview.uploadSource')}
-                        </Button>
-                    </Link>
+                    <Button size="sm" variant="outline" onClick={() => setUploadDialogOpen(true)}>
+                        <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
+                        {t('projectOverview.uploadSource')}
+                    </Button>
                 </div>
             </div>
 
@@ -367,12 +368,10 @@ export default function ProjectDetailPage() {
                             <div className="flex flex-col items-center gap-2 p-8 text-center">
                                 <CircleDot className="h-8 w-8 text-muted-foreground/40" />
                                 <p className="text-sm text-muted-foreground">{t('projectOverview.noJobs')}</p>
-                                <Link href={`/codesets/${projectId}/upload`}>
-                                    <Button size="sm" variant="outline" className="mt-1">
-                                        <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
-                                        {t('projectOverview.uploadSource')}
-                                    </Button>
-                                </Link>
+                                <Button size="sm" variant="outline" className="mt-1" onClick={() => setUploadDialogOpen(true)}>
+                                    <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
+                                    {t('projectOverview.uploadSource')}
+                                </Button>
                             </div>
                         ) : (
                             <div className="divide-y divide-border">
@@ -425,6 +424,13 @@ export default function ProjectDetailPage() {
                     </CardContent>
                 </Card>
             </div>
+
+            {/* ── Upload Source Dialog ── */}
+            <UploadDialog
+                projectId={projectId}
+                open={uploadDialogOpen}
+                onOpenChange={setUploadDialogOpen}
+            />
         </div>
     )
 }
