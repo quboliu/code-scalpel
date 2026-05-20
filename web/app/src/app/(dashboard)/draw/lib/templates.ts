@@ -313,6 +313,36 @@ queue "Kafka"
 `,
     },
     {
+        id: 'markmap',
+        name: '思维导图（markmap）',
+        category: '项目管理',
+        engine: 'markmap',
+        description: 'Markdown 驱动的可缩放思维导图',
+        code: `# 产品规划
+
+## 需求
+- 用户调研
+- 竞品分析
+- 需求评审
+
+## 设计
+- 信息架构
+- 交互原型
+  - 高保真稿
+  - 可用性测试
+
+## 研发
+- 后端 API
+- 前端实现
+- 联调
+
+## 上线
+- 灰度发布
+- 监控告警
+- 复盘
+`,
+    },
+    {
         id: 'timeline',
         name: '时间线',
         category: '项目管理',

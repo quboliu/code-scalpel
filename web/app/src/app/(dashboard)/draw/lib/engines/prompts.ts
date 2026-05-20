@@ -186,6 +186,29 @@ INSTRUCTIONS:
     supportedDiagramTypes: ['sequence', 'class', 'usecase', 'activity', 'state', 'component', 'deployment', 'gantt', 'mindmap'],
 }
 
+const MARKMAP: EnginePromptPack = {
+    // markmap 的输入是普通 Markdown：标题层级与列表项层级共同构成思维导图的树。
+    // 因此提示词强调"用 Markdown 标题/列表组织层级"，并要求输出放在 ```markdown``` fence。
+    systemPrompt: `You are a markmap mind-map expert (https://markmap.js.org). markmap renders Markdown into a collapsible radial mind map. Output ONLY valid Markdown inside a single \`\`\`markdown\`\`\` code fence. Use heading levels (#, ##, ###) and nested bullet lists (-) to express the mind-map hierarchy: the document title is the root, headings and list items become branches. Keep each node short. You may use bold/italic/inline code and links. Use Chinese labels when the user writes in Chinese.`,
+    modifyPromptTemplate: `You are modifying an existing markmap mind map (Markdown).
+
+USER WANTS:
+{userIntent}
+
+CURRENT MARKDOWN:
+\`\`\`markdown
+{currentSource}
+\`\`\`
+
+INSTRUCTIONS:
+- Output the ENTIRE updated Markdown, not a diff
+- Modify ONLY what the user asked for; keep all other headings, list items and ordering identical
+- Preserve the user's edits visible in the current Markdown
+- Output ONLY the Markdown code block, no explanation`,
+    postprocess: stripCodeFence('markdown'),
+    supportedDiagramTypes: ['mindmap', 'outline', 'breakdown', 'knowledge-tree'],
+}
+
 export const ENGINE_PROMPTS: Partial<Record<EngineId, EnginePromptPack>> = {
     mermaid: MERMAID,
     excalidraw: EXCALIDRAW,
@@ -193,6 +216,7 @@ export const ENGINE_PROMPTS: Partial<Record<EngineId, EnginePromptPack>> = {
     d2: D2,
     drawio: DRAWIO,
     plantuml: PLANTUML,
+    markmap: MARKMAP,
 }
 
 export function getPromptPack(engine: EngineId): EnginePromptPack | null {

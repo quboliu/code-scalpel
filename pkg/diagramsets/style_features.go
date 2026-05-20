@@ -28,6 +28,8 @@ func ExtractStyleFingerprint(engine, source string) string {
 		return graphvizStyleFingerprint(source)
 	case "d2":
 		return d2StyleFingerprint(source)
+	case "markmap":
+		return markmapStyleFingerprint(source)
 	case "excalidraw":
 		return excalidrawStyleFingerprint(source)
 	case "drawio":
@@ -141,6 +143,36 @@ func d2StyleFingerprint(source string) string {
 	}
 	if cnt := len(d2ArrowRe.FindAllString(source, -1)); cnt > 0 {
 		parts = append(parts, kvInt("connections", cnt))
+	}
+	return strings.Join(parts, "; ")
+}
+
+var (
+	// markmap 源码是 Markdown：标题层级与列表项构成思维导图的树。
+	markmapHeadingRe = regexp.MustCompile(`(?m)^(#{1,6})\s+\S`)
+	markmapBulletRe  = regexp.MustCompile(`(?m)^\s*[-*+]\s+\S`)
+	markmapOrderedRe = regexp.MustCompile(`(?m)^\s*\d+\.\s+\S`)
+)
+
+// markmapStyleFingerprint derives a deterministic style fingerprint from a
+// markmap (Markdown) source. The visual "style" of a mind map is essentially
+// its structural shape: how deep the heading hierarchy goes and how many list
+// items hang off it.
+func markmapStyleFingerprint(source string) string {
+	parts := []string{"engine=markmap"}
+	maxDepth := 0
+	for _, m := range markmapHeadingRe.FindAllStringSubmatch(source, -1) {
+		if d := len(m[1]); d > maxDepth {
+			maxDepth = d
+		}
+	}
+	if maxDepth > 0 {
+		parts = append(parts, kvInt("headingDepth", maxDepth))
+	}
+	bullets := len(markmapBulletRe.FindAllString(source, -1)) +
+		len(markmapOrderedRe.FindAllString(source, -1))
+	if bullets > 0 {
+		parts = append(parts, kvInt("listItems", bullets))
 	}
 	return strings.Join(parts, "; ")
 }

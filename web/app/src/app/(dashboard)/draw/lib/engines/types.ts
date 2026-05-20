@@ -5,6 +5,7 @@ export type EngineId =
     | 'graphviz'
     | 'd2'
     | 'plantuml'
+    | 'markmap'
     | 'excalidraw'
     | 'drawio'
 
@@ -15,6 +16,7 @@ export type SourceFormat =
     | 'plantuml'
     | 'dot'
     | 'd2'
+    | 'markdown'
     | 'json'
     | 'xml'
 

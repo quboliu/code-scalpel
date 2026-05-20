@@ -75,6 +75,9 @@ func detectChartType(engine, source string) string {
 		}
 	case "d2":
 		return "flow"
+	case "markmap":
+		// markmap always renders a mind map from Markdown.
+		return "mindmap"
 	case "excalidraw":
 		return "freehand"
 	case "drawio":

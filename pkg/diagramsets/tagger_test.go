@@ -78,6 +78,7 @@ func TestHeuristicTags_OtherEngines(t *testing.T) {
 		{"graphviz", "digraph G { A -> B }", []string{"directed", "graphviz"}},
 		{"graphviz", "graph G { A -- B }", []string{"graphviz", "undirected"}}, // 不含 'digraph' → 走 'graph' 分支
 		{"d2", "a -> b", []string{"d2", "flow"}},
+		{"markmap", "# Root\n## Branch\n- leaf", []string{"markmap", "mindmap"}},
 		{"excalidraw", "{}", []string{"excalidraw", "freehand"}},
 		{"drawio", "<mxfile></mxfile>", []string{"drawio", "structured"}},
 	}

@@ -1,5 +1,5 @@
 /**
- * Monaco 自定义语法高亮 —— mermaid / dot (graphviz) / d2 / plantuml。
+ * Monaco 自定义语法高亮 —— mermaid / dot (graphviz) / d2 / plantuml / markmap。
  *
  * 不追求完整 LSP；只要关键字、注释、字符串、操作符有颜色，比 plaintext 黑乎乎好看就行。
  * Monaco 的 Monarch tokenizer：https://microsoft.github.io/monaco-editor/monarch.html
@@ -98,6 +98,31 @@ export function registerDrawLanguages(monaco: Monaco) {
                 [/[^'\/]+/, 'comment'],
                 [/'\//, 'comment', '@pop'],
                 [/[\/']/, 'comment'],
+            ],
+        },
+    })
+
+    // ── markmap（Markdown 风格高亮）─────────────────────────────
+    // markmap 的源码是普通 Markdown：标题层级 + 列表层级构成思维导图的树。
+    // 这里给标题、列表标记、强调、行内代码、链接上色，与其它引擎风格一致。
+    monaco.languages.register({ id: 'markmap' })
+    monaco.languages.setMonarchTokensProvider('markmap', {
+        tokenizer: {
+            root: [
+                [/^#{1,6}\s.*$/, 'keyword'], // 标题行
+                [/^\s*[-*+]\s/, 'keyword.modifier'], // 无序列表标记
+                [/^\s*\d+\.\s/, 'keyword.modifier'], // 有序列表标记
+                [/`[^`]+`/, 'string'], // 行内代码
+                [/\*\*[^*]+\*\*/, 'strong'], // 粗体
+                [/(\*|_)[^*_]+\1/, 'emphasis'], // 斜体
+                [/\[[^\]]*\]\([^)]*\)/, 'type.identifier'], // 链接
+                [/<!--/, 'comment', '@comment'],
+                [/\d+/, 'number'],
+            ],
+            comment: [
+                [/-->/, 'comment', '@pop'],
+                [/[^-]+/, 'comment'],
+                [/./, 'comment'],
             ],
         },
     })

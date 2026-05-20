@@ -29,6 +29,7 @@ const ENGINE_TINT: Record<string, string> = {
     plantuml: 'from-sky-100 to-sky-50',
     graphviz: 'from-violet-100 to-violet-50',
     d2: 'from-emerald-100 to-emerald-50',
+    markmap: 'from-fuchsia-100 to-fuchsia-50',
     excalidraw: 'from-amber-100 to-amber-50',
     drawio: 'from-slate-200 to-slate-50',
 }
