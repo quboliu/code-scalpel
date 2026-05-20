@@ -95,7 +95,7 @@ export default function TasksGenerationPage() {
                         </div>
                     ) : (
                         data.generation.recent.map((run) => (
-                            <Link key={run.id} href={`/codesets/${run.project_id}/studio`}>
+                            <Link key={run.id} href={`/codesets/${run.project_id}/studio/runs/${run.id}`}>
                                 <div className="rounded-lg border border-border bg-card p-4 transition hover:border-primary/30">
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="min-w-0">

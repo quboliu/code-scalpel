@@ -81,8 +81,8 @@ export default function StudioRunDetailPage() {
     return (
         <div className="space-y-6">
             <StudioTopNav
-                backHref={`/codesets/${projectId}/studio`}
-                backLabel={t('studio.backToStudio')}
+                backHref={`/codesets/${projectId}/agent`}
+                backLabel={t('studio.backToAgent')}
                 title={t('studio.runDetailTitle')}
                 subtitle={t('studio.runDetailSubtitle')}
                 badges={[run.mode, run.status, run.template?.name || run.target_kind]}
@@ -179,10 +179,10 @@ export default function StudioRunDetailPage() {
                             </Button>
                         </Link>
                     ) : (
-                        <Link href={`/codesets/${projectId}/studio`}>
+                        <Link href={`/codesets/${projectId}/agent`}>
                             <Button variant="outline" className="w-full">
                                 <PlayCircle className="mr-1.5 h-4 w-4" />
-                                {t('studio.backToStudio')}
+                                {t('studio.backToAgent')}
                             </Button>
                         </Link>
                     )}

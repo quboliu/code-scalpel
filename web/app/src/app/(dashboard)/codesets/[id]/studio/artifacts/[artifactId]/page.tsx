@@ -170,8 +170,8 @@ export default function StudioArtifactDetailPage() {
     return (
         <div className="space-y-6">
             <StudioTopNav
-                backHref={`/codesets/${projectId}/studio`}
-                backLabel={t('studio.backToStudio')}
+                backHref={`/codesets/${projectId}/agent`}
+                backLabel={t('studio.backToAgent')}
                 title={t('studio.artifactDetailTitle')}
                 subtitle={t('studio.artifactDetailSubtitle')}
                 badges={[artifact.engine, artifact.artifact_type, `v${artifact.version_no}`]}

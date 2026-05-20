@@ -15,7 +15,6 @@ import {
     Loader2,
     MessageSquare,
     Play,
-    Sparkles,
     UploadCloud,
     XCircle,
     ArrowRight,
@@ -331,11 +330,6 @@ export default function ProjectDetailPage() {
                         href={`/codesets/${projectId}/profile`}
                         icon={<Flame className="h-4 w-4" />}
                         label={locale === 'zh' ? '性能分析' : 'Profiling'}
-                    />
-                    <QuickLink
-                        href={`/codesets/${projectId}/studio`}
-                        icon={<Sparkles className="h-4 w-4" />}
-                        label={t('projectOverview.studio')}
                     />
                 </div>
             </div>

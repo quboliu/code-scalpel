@@ -12,7 +12,6 @@ import {
     FolderOpen,
     MessageSquare,
     Flame,
-    Sparkles,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -42,7 +41,6 @@ export default function CodesetDetailLayout({
         { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
         { href: `/codesets/${codesetId}/agent`, label: t('layout.agent'), icon: Bot },
         { href: `/codesets/${codesetId}/profile`, label: t('layout.profile'), icon: Flame },
-        { href: `/codesets/${codesetId}/studio`, label: t('layout.studio'), icon: Sparkles },
     ]
 
     // Sub-routes that should activate the graph tab
