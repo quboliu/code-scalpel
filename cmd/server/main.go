@@ -82,13 +82,20 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202605200006: rename template_categories table to diagram_set_categories
+	// BEFORE AutoMigrate so GORM matches the renamed DiagramSetCategory model.
+	if err := bootstrap.RenameTemplateCategoriesTable(db); err != nil {
+		slog.Error("Failed to rename template_categories table", "error", err)
+		os.Exit(1)
+	}
+
 	// Auto-migrate database schema
 	if err := db.AutoMigrate(
 		&models.User{},
 		&models.Project{},
 		&models.Job{},
 		&models.GraphInsightSnapshot{},
-		&models.TemplateCategory{},
+		&models.DiagramSetCategory{},
 		&models.GenerationRun{},
 		&models.GenerationContextItem{},
 		&models.GenerationArtifact{},

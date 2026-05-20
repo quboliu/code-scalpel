@@ -662,11 +662,10 @@ export interface DiagramSetBinding {
     };
 }
 
-export interface GenerationTemplateSummary {
+export interface GenerationDiagramSetSummary {
     id: string;
     name: string;
     slug: string;
-    kind: 'document' | 'diagram';
     engine: string;
     version_id: string;
     version_no: number;
@@ -688,8 +687,9 @@ export interface GenerationRun {
     mode: 'document' | 'diagram';
     target_kind: string;
     status: 'pending' | 'planning' | 'running' | 'validating' | 'success' | 'failed' | 'cancelled';
-    template_id: string;
-    template_version_id: string;
+    diagram_set_id: string;
+    diagram_set_version_id: string;
+    reference_document_ids?: string[];
     source_job_id?: string;
     source_fingerprint: string;
     model_provider?: string;
@@ -702,7 +702,7 @@ export interface GenerationRun {
     completed_at?: string;
     created_at: string;
     updated_at: string;
-    template?: GenerationTemplateSummary;
+    diagram_set?: GenerationDiagramSetSummary;
     source_job?: GenerationSourceJobSummary;
 }
 
@@ -722,12 +722,12 @@ export interface ArtifactRunSummary {
     status: GenerationRun['status'];
     mode: GenerationRun['mode'];
     target_kind: string;
-    template_id: string;
-    template_name: string;
-    template_slug: string;
-    template_version_id: string;
-    template_version_no: number;
-    template_title?: string;
+    diagram_set_id: string;
+    diagram_set_name: string;
+    diagram_set_slug: string;
+    diagram_set_version_id: string;
+    diagram_set_version_no: number;
+    diagram_set_title?: string;
     completed_at?: string;
 }
 

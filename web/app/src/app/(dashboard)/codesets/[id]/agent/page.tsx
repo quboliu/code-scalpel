@@ -741,7 +741,7 @@ export default function AgentPage() {
                                             <div className="flex items-center gap-2 flex-wrap">
                                                 {as.artifactId && (
                                                     <Button variant="outline" size="sm" className="gap-2"
-                                                        onClick={() => router.push(`/codesets/${projectId}/studio/artifacts/${as.artifactId}`)}>
+                                                        onClick={() => router.push(`/codesets/${projectId}/artifacts/${as.artifactId}`)}>
                                                         <Sparkles className="h-4 w-4" /> {t('agent.viewArtifact')}
                                                     </Button>
                                                 )}

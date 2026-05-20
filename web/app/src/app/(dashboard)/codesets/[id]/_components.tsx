@@ -352,7 +352,7 @@ export function RunListCard({
                         <Badge variant="outline">{run.mode}</Badge>
                     </div>
                     <p className="mt-2 truncate text-sm font-medium text-foreground">
-                        {run.template?.name || t('common.notAvailable')}
+                        {run.diagram_set?.name || t('common.notAvailable')}
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(run.created_at, locale)}</p>
                     {parseWorkflowSteps(run.context_plan).length > 0 ? (
@@ -366,7 +366,7 @@ export function RunListCard({
                     ) : null}
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
-                    <Link href={`/codesets/${projectId}/studio/runs/${run.id}`}>
+                    <Link href={`/codesets/${projectId}/runs/${run.id}`}>
                         <Button size="sm" variant="outline">
                             <Eye className="mr-1.5 h-4 w-4" />
                             {t('studio.openRun')}
@@ -410,7 +410,7 @@ export function ArtifactListCard({
 }) {
     return (
         <Link
-            href={`/codesets/${projectId}/studio/artifacts/${artifact.id}`}
+            href={`/codesets/${projectId}/artifacts/${artifact.id}`}
             className="block rounded-md border bg-card p-4 transition-colors hover:bg-accent"
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -443,7 +443,7 @@ export function RunSummaryBanner({
             <CardContent className="p-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <p className="text-lg font-semibold text-foreground">{run.template?.name || run.target_kind}</p>
+                        <p className="text-lg font-semibold text-foreground">{run.diagram_set?.name || run.target_kind}</p>
                         <p className="mt-1 text-sm text-muted-foreground">{run.id}</p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">

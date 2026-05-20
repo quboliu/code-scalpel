@@ -85,7 +85,7 @@ export default function StudioRunDetailPage() {
                 backLabel={t('studio.backToAgent')}
                 title={t('studio.runDetailTitle')}
                 subtitle={t('studio.runDetailSubtitle')}
-                badges={[run.mode, run.status, run.template?.name || run.target_kind]}
+                badges={[run.mode, run.status, run.diagram_set?.name || run.target_kind]}
             />
 
             <RunSummaryBanner t={t} locale={locale} run={run} />
@@ -172,7 +172,7 @@ export default function StudioRunDetailPage() {
                     </Card>
 
                     {relatedArtifacts[0] ? (
-                        <Link href={`/codesets/${projectId}/studio/artifacts/${relatedArtifacts[0].id}`}>
+                        <Link href={`/codesets/${projectId}/artifacts/${relatedArtifacts[0].id}`}>
                             <Button className="w-full">
                                 <FileText className="mr-1.5 h-4 w-4" />
                                 {t('studio.openLatestArtifact')}

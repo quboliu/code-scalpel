@@ -559,7 +559,7 @@ export default function RunCardPage() {
                         <div className="space-y-3">
                             {artifactId && (
                                 <Button variant="outline" className="gap-2"
-                                    onClick={() => router.push(`/codesets/${projectId}/studio/artifacts/${artifactId}`)}>
+                                    onClick={() => router.push(`/codesets/${projectId}/artifacts/${artifactId}`)}>
                                     <FileText className="h-4 w-4" />
                                     {locale === 'zh' ? '查看产物' : 'View Artifact'}
                                 </Button>

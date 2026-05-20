@@ -67,9 +67,9 @@ type DiagramSet struct {
 	Status string `gorm:"size:32;not null;default:'active';index:idx_diagram_sets_status" json:"status"`
 	// merge: real ownership FK (nullable for builtin)
 	OwnerID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_owner" json:"owner_id,omitempty"`
-	// merge: category grouping for browsing UIs; reuses the legacy template_categories table
-	CategoryID *uuid.UUID        `gorm:"type:uuid;index:idx_diagram_sets_category" json:"category_id,omitempty"`
-	Category   *TemplateCategory `gorm:"foreignKey:CategoryID" json:"-"`
+	// merge: category grouping for browsing UIs
+	CategoryID *uuid.UUID          `gorm:"type:uuid;index:idx_diagram_sets_category" json:"category_id,omitempty"`
+	Category   *DiagramSetCategory `gorm:"foreignKey:CategoryID" json:"-"`
 	// merge: pointer to latest version_no in diagram_set_versions
 	LatestVersionNo int `gorm:"not null;default:1" json:"latest_version_no"`
 

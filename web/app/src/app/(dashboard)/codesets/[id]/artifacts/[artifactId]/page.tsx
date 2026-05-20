@@ -217,7 +217,7 @@ export default function StudioArtifactDetailPage() {
                             {t('studio.downloadReportAction')}
                         </Button>
                         {artifact.run ? (
-                            <Link href={`/codesets/${projectId}/studio/runs/${artifact.run.id}`}>
+                            <Link href={`/codesets/${projectId}/runs/${artifact.run.id}`}>
                                 <Button size="sm" variant="outline">{t('studio.openRun')}</Button>
                             </Link>
                         ) : null}
@@ -240,7 +240,7 @@ export default function StudioArtifactDetailPage() {
                                 return (
                                     <Link
                                         key={item.id}
-                                        href={`/codesets/${projectId}/studio/artifacts/${item.id}`}
+                                        href={`/codesets/${projectId}/artifacts/${item.id}`}
                                         className={cn(
                                             'block rounded-md border p-3 transition-colors',
                                             isCurrent

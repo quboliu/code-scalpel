@@ -10,9 +10,9 @@ import (
 // tables (task 202605192312 / M7). The templates system has been fully
 // replaced by diagram-sets + doc-collections; these 5 tables carry 0 rows.
 //
-// template_categories is intentionally NOT dropped — diagram_sets keeps a
-// foreign key (fk_diagram_sets_category) referencing it, so that table and
-// models.TemplateCategory survive M7.
+// The category table is intentionally NOT dropped — diagram_sets keeps a
+// foreign key (fk_diagram_sets_category) referencing it. It survives M7 and
+// is renamed to diagram_set_categories in task 202605200006.
 //
 // Idempotent: DROP TABLE IF EXISTS + CASCADE makes re-runs and fresh
 // databases (where the tables never existed) safe.
