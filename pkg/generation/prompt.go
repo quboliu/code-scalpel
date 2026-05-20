@@ -95,7 +95,7 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 		"You generate high-signal software knowledge artifacts for Code Scalpel.",
 		"Return markdown only. Do not wrap the output in code fences.",
 		fmt.Sprintf("Primary output language: %s.", outputLanguageName(execData.Run.OutputLanguage)),
-		"Use only the provided project, template, request, and graph context. If context is missing, state the limitation explicitly.",
+		"Use only the provided project, template, request, graph, and reference-document context. If context is missing, state the limitation explicitly.",
 	}
 	if trimmed := strings.TrimSpace(execData.Version.SystemPrompt); trimmed != "" {
 		systemParts = append(systemParts, "Template system guidance:\n"+trimmed)
@@ -106,9 +106,20 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 		"Follow the template intent, but adapt it to the supplied repository context.",
 		"Prefer a concise, audit-friendly structure with clear headings and concrete observations.",
 		"When retrieved evidence excerpts are available, ground important claims in those excerpts.",
+	}
+	// task 202605191058 D3: reference documents are inert unless the prompt
+	// explicitly tells the model to consult them, so add the instruction only
+	// when documents are actually attached.
+	if len(execData.ReferenceDocuments) > 0 {
+		userParts = append(userParts,
+			"The context includes reference_documents — supplementary background material attached to this run. "+
+				"Draw on their relevant concepts to enrich the artifact, but stay grounded in the observed repository context; "+
+				"do not let reference material override facts from the graph or evidence.")
+	}
+	userParts = append(userParts,
 		"Prompt context JSON:",
 		string(contextJSON),
-	}
+	)
 
 	promptMeta := map[string]any{
 		"prompt_mode":           "deepseek-chat",

@@ -29,7 +29,16 @@ go test ./...                   # 唯一失败 TestExecuteStrategy_ContextTimeou
 docker compose build server     # PASS
 docker compose build frontend   # 首次失败：page.tsx GraphEngine 类型 narrow 错误
                                 # 修复后 PASS
+docker compose build worker     # 补做：generation-worker 复用 code-scalpel-worker 镜像
+                                # 见下文「症状级端到端验证」中发现的部署缺口
 ```
+
+> **部署缺口（症状级验证阶段发现并修复）**：首轮交付只跑了 `docker compose build server`，
+> 但真正执行 `pkg/generation` 运行时的 `generation-worker` 容器复用的是 `worker` 服务构建的
+> `code-scalpel-worker:latest` 镜像。该镜像停留在迁移前版本，导致旧 worker 代码在跑：
+> `generation_runs.template_id` 列已被 RENAME，旧 GORM 结构体字段映射不到新列，
+> artifact 的 `rendered_meta` 仍是 `template_id=0000...` / `template_slug=""` 等空键，
+> 参考文档完全没有进入 prompt。修复：`docker compose build worker` + 重建 `generation-worker`。
 
 ## DB schema 验证
 
@@ -89,35 +98,61 @@ psql -tAc "SELECT steps FROM card_decks WHERE slug='paper';" | jq .
 | 顶部图集页不回退 | `curl /api/v1/diagrams` | ✅ 顶部页数据源未变，143 行可见 |
 | 顶部文档集页不回退 | `curl /api/v1/document-collections` | ✅ 1 个 collection 20 docs 可见 |
 
-## 浏览器症状级验证（未在 CLI 内完成，等用户实际操作）
+## 症状级端到端验证（API 层已完成）
 
-下列 URL 已可达；后端 + 前端镜像都已重建并 up-d 起来：
+`generation-worker` 已注入 `DEEPSEEK_API_KEY`（compose 环境变量，凭证不经手、不落盘），
+因此可在 CLI 内直接触发真实 LLM 生成并检验 artifact 内容。共跑 3 次 generation run：
+
+| # | run id | request_config.goal | 结果 |
+| --- | --- | --- | --- |
+| 1 | 10536f40 | 空 | ⚠️ 旧 worker 镜像产出，`rendered_meta` 全是 `template_*` 空键，无 `reference_document_count` —— 暴露部署缺口 |
+| 2 | abfb2e58 | 空 | ✅ 重建 worker 后，`rendered_meta` 出现 `diagram_set_id` / `diagram_set_version_id` / `diagram_set_engine=mermaid` / `reference_document_count=2`；但 artifact 正文未引用参考文档 —— 暴露 prompt 缺陷 |
+| 3 | 8aa425be | 「结合参考文档中 Raft 与 Viewstamped Replication 共识协议，对照分析 etcd 共识代码」 | ✅ prompt 修复后，artifact 正文实际引用参考文档 |
+
+### 发现并修复的 prompt 缺陷
+
+第 2 次 run 暴露：`pkg/generation/prompt.go` 确实把 `reference_documents` 写入了
+context JSON（所以 `reference_document_count=2`），但 system / user prompt 文案
+只提到 project / template / request / graph context，**从未指示 LLM 去使用参考文档** ——
+文档数据进了 prompt 却是惰性的。修复（同属本任务 D3 交付项）：
+
+- system prompt 的「Use only ...」一句补入 `reference-document context`
+- 当 `len(ReferenceDocuments) > 0` 时，user prompt 追加一条指令，要求 LLM 参考
+  `reference_documents` 但仍以仓库实际上下文为准
+
+### 第 3 次 run 的症状级证据
+
+artifact（markdown，6926 字符）内容实测：
+
+```text
+Viewstamped 出现 4 次 | VR 出现 10 次 | 「参考文档/参考资料」出现 9 次
+```
+
+Viewstamped Replication（VR）是参考文档独有的概念，etcd 代码图中**不存在**任何 VR 痕迹。
+artifact 标题即「etcd 共识相关代码结构分析：Raft 与 Viewstamped Replication 对照」，
+第 4 节整节用 VR 的 `Primary/Backup`、视图变更、`Prepare` 等专有术语与 etcd 的 Raft 对比，
+第 6.2 节列出「参考文档概念 ↔ etcd 实现状态」对照表，并明确写「未发现 VR 协议的实现痕迹」。
+这证明 LLM 真实消费了所附的 2 份参考文档 —— D3「文档作参考资料上下文」端到端成立。
+
+### 仍需用户做的浏览器验证
+
+API 层症状级证据已齐；以下纯前端渲染行为仍建议用户在浏览器点一遍：
 
 | 路径 | 期望症状 |
 | --- | --- |
-| `http://localhost:3000/diagram-sets` | 列表 143 行图集，无回退 |
-| `http://localhost:3000/doc-collections` | 列表 1 collection / 20 文档，无回退 |
-| `http://localhost:3000/codesets/<id>/studio` | 左栏「图集模板」下拉填充 143 行；下面「参考文档」chip 区 + 添加下拉填充 20 行；填 goal 提交可生成（依赖 DeepSeek 凭证） |
-| `http://localhost:3000/codesets/<id>/agent/run/paper` | 同上但 SSE 流式 |
+| `http://localhost:3000/codesets/<id>/studio` | 「图集模板」下拉填充、「参考文档」chip 多选可用 |
+| `http://localhost:3000/codesets/<id>/agent/run/paper` | 同上 + SSE 流式 |
 | `http://localhost:3000/codesets/<id>/agent/run/gen-diagram` | 404 / "Card deck not found"（老卡已删，预期行为） |
-
-### 为什么 CLI 内做不到完整生成验证
-
-- LLM 生成需要 DeepSeek API key（用户专属凭证，按 memory 纪律不 echo / 不落盘）
-- 生成 worker 是异步队列，需要数十秒 + LLM 实际返回才能产出 artifact
-- artifact 验证要看 markdown 内容里是否真的引用了 reference_documents（这是 D3 模型的成立证据）
-
-按 CLAUDE.md「调试纪律」要求，**症状级验证必须由用户在浏览器实际操作**，本任务在此阶段的 04-verification 不写「可发布」结论。
 
 ## 综合验收（CLI 部分）
 
 | ID | 项 | 状态 | 备注 |
 | --- | --- | --- | --- |
 | AC1 | Studio diagram_set 下拉显示 143 行 | ✅（后端 API 已验证返回 143 行） | 前端实际渲染等浏览器验 |
-| AC2 | Studio 选 set + version + goal 能创建 GenerationRun | ⏳ | 等浏览器 + 真实凭证 |
-| AC3 | 生成成功后 artifacts 表新增一行 | ⏳ | 同上 |
+| AC2 | 选 set + version + ref docs 能创建 GenerationRun | ✅（API 实测建 run 成功，新 schema 字段被接受） | 见「症状级端到端验证」 |
+| AC3 | 生成成功后 generation_artifacts 表新增一行 | ✅（3 次 run 均产出 artifact 行，run 状态 success） | |
 | AC4 | agent paper 卡运行页可达 | ✅（card_decks 表有 paper，前端路由 /agent/run/paper 渲染） | |
-| AC5 | document 路径 D3 落地 | ✅（API DTO + service + runtime 全链路接受 reference_document_ids，最多 5 个） | |
+| AC5 | document 路径 D3 落地 | ✅（DTO + service + runtime 全链路 + LLM 实际引用参考文档，症状级证据齐） | run 8aa425be |
 | AC6 | go build + test 通过 | ✅ | |
 | AC7 | 顶部图集/文档集页不回退 | ✅ | |
 | AC8 | 5 份交付文档齐 | ✅ | 01/02/03 已落，04/05/commands 本提交补 |

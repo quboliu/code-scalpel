@@ -55,6 +55,21 @@
 | 44 | `curl /api/v1/diagrams?page_size=3` | 验后端 list | ✅ 143 行 items |
 | 45 | `curl /api/v1/agent/card-decks` | 验 card_decks 落地 | ✅ paper 在 / gen-* 已删 |
 | 46 | Write 04 / 05 / commands.md | 闭环交付 | ✅ |
+| 47 | `curl POST /api/v1/auth/login` | 症状级验证：登录拿 token | ✅ |
+| 48 | `curl /api/v1/diagrams` `/diagrams/:id/versions` `/document-collections/:id/documents` | 取图集 + 版本 + 文档 id | ✅ |
+| 49 | `curl POST /projects/:id/generation/runs`（run 10536f40） | 首次建 run + 跑生成 | ⚠️ run 成功但 meta 全是 `template_*` 空键 |
+| 50 | `psql "SELECT rendered_meta FROM generation_artifacts"` | 查 artifact meta | ⚠️ 暴露 generation-worker 跑旧镜像 |
+| 51 | `docker inspect` 比对 server / generation-worker 镜像创建时间 | 定位部署缺口 | ✅ gen-worker 镜像停在迁移前 |
+| 52 | `docker compose build worker` | 重建 code-scalpel-worker 镜像 | ✅ |
+| 53 | `docker compose up -d --force-recreate generation-worker worker` | 重启 worker 容器 | ✅ |
+| 54 | `curl POST .../generation/runs`（run abfb2e58） | 重跑生成 | ✅ meta 出现 diagram_set_* + reference_document_count=2，但正文未引用文档 |
+| 55 | Read `pkg/generation/prompt.go` | 定位 prompt 缺陷 | ✅ reference_documents 进了 JSON，但 prompt 文案没指示 LLM 使用 |
+| 56 | Edit `pkg/generation/prompt.go` | system/user prompt 补「使用参考文档」指令 | ✅ |
+| 57 | `go build ./...` | 编译检查 | ✅ |
+| 58 | `docker compose build worker server` + `up -d --force-recreate` | 重建并重启 | ✅ |
+| 59 | `curl POST .../generation/runs`（run 8aa425be，带 goal） | 第 3 次生成 | ✅ |
+| 60 | `grep -ci 'viewstamped\|vr' artifact` | 核验 artifact 引用参考文档 | ✅ Viewstamped×4 / VR×10 / 参考文档×9 |
+| 61 | Edit 04 / 05 / commands.md | 症状级验证闭环更新 | ✅ |
 
 ## 失败 / 学到的
 
@@ -73,3 +88,18 @@
 4. **未交付独立回滚 SQL 文件**
    - 03-design 里写了完整反向 SQL，但没单独落到 `scripts/rollback-*.sql`
    - 05-delivery 把这个标为遗留待办；实际部署生产时应补
+
+5. **只 build server、漏 build worker —— 部署缺口**
+   - 首轮交付只跑 `docker compose build server`，但跑 `pkg/generation` 运行时的
+     `generation-worker` 复用 `worker` 服务的 `code-scalpel-worker` 镜像，未重建
+   - 后果：旧 worker 代码在跑，`generation_runs.template_id` 列已被 RENAME，
+     旧 GORM 结构体字段映射不到新列，参考文档完全没进 prompt
+   - 教训：改了 `pkg/`、`internal/models` 等被多个二进制共享的代码后，要把**所有**
+     消费该代码的镜像都重建。`grep image: docker-compose.yml` 先列清楚哪些 service 共享镜像
+   - 这正是「靠证据不靠猜测」纪律的价值：症状级验证（看 artifact meta）才暴露了
+     纯编译 / 纯 server 重启验证遗漏的部署缺口
+
+6. **D3 reference_documents 进了 prompt JSON 却不被 LLM 使用**
+   - `prompt.go` 把 `reference_documents` 写进 context JSON，`reference_document_count`
+     也正确，但 system/user prompt 文案从未指示 LLM 去读它 → 数据惰性
+   - 教训：给 LLM「喂数据」和「让 LLM 用数据」是两件事，prompt 指令必须显式点名新上下文段

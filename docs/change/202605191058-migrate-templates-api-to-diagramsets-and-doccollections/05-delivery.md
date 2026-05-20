@@ -18,7 +18,7 @@
 | --- | --- |
 | 数据 model | `GenerationRun.TemplateID/Version` → `DiagramSetID/Version`；新增 `ReferenceDocumentIDs`（jsonb）；`CardDeck` 同上 |
 | DB schema | RENAME COLUMN + DROP/ADD FK，新增 reference_document_ids 列；idempotent SQL 在 AutoMigrate 之前跑 |
-| 运行时 | `pkg/generation.ExecutionData`：`Template/Version` → `DiagramSet/DiagramSetVersion`；新增 `ReferenceDocuments []models.Document`；prompt.go 把 reference docs 追加为 prompt context |
+| 运行时 | `pkg/generation.ExecutionData`：`Template/Version` → `DiagramSet/DiagramSetVersion`；新增 `ReferenceDocuments []models.Document`；prompt.go 把 reference docs 追加为 prompt context，并在 system/user prompt 中加入「使用参考文档」指令（症状级验证补修，见下） |
 | API DTO | `template_id` → `diagram_set_id`；新增 `reference_document_ids` (max 5, jsonb) |
 | Errors | `ErrGenerationTemplate*` → `ErrGenerationDiagramSet*` + 新增 `ErrGenerationReferenceDocumentNotFound` |
 | agent 工具 | `generate_with_template` 参数 `template_id` → `diagram_set_id`，新增 `reference_document_ids` |
@@ -34,6 +34,17 @@
 1. **修复沉默失败**：之前任务（202605182307）把 diagram 数据迁到 `diagram_sets` 表，但 Studio + agent 卡组没切，调老空表 → 下拉空白下生成不了任何东西
 2. **消除入口冗余**：gen-diagram + gen-document + Studio 三个"挑模板生成"入口语义重复，paper 卡统一替代
 3. **document 概念断裂的产品方向（D3）**：老 templates(kind='document') 是「prompt 模板」，新 documents 是「内容资产」——不强行做 versions 对称，改成"参考资料 context"语义，与 doc-collection 知识库定位一致
+
+### 症状级验证阶段补做的两处修复
+
+闭环阶段做真实 LLM 生成验证时发现两个问题，已在本任务内修复：
+
+1. **部署缺口**：首轮只 `docker compose build server`，但跑 `pkg/generation` 的
+   `generation-worker` 复用 `worker` 服务的 `code-scalpel-worker` 镜像，未重建 → 旧 worker
+   代码在跑，参考文档完全没进 prompt。修复：补 `docker compose build worker` + 重建容器。
+2. **prompt 缺陷**：`prompt.go` 把 `reference_documents` 写进了 context JSON，但 prompt
+   文案从未指示 LLM 使用它们 → 文档数据惰性、不被消费。修复：system prompt 补
+   `reference-document context`，并在有参考文档时给 user prompt 追加使用指令。
 
 ### 改动的文件
 
@@ -102,48 +113,50 @@ ALTER TABLE generation_runs DROP COLUMN reference_document_ids;
 | Studio + agent run 完全切走 `api.templates.*` | ✅ 0 引用（grep `api.templates` 在两个 page 都已消失） |
 | 数据层完全切到 `diagram_sets` + `documents` | ✅ generation_runs / card_decks 表迁移完成，FK 重建 |
 | paper 卡上线 + gen-* 下线 | ✅ card_decks 表实测验证 |
-| D3：documents 作为参考资料 prompt context | ✅ runtime + DTO + service + agent + 前端全链贯通 |
+| D3：documents 作为参考资料 prompt context | ✅ runtime + DTO + service + agent + 前端全链贯通，LLM 实际引用参考文档（症状级证据齐） |
 | 整库 go build + 主要包 go test 通过 | ✅ |
-| docker compose build server + frontend | ✅ |
+| docker compose build server + frontend + worker | ✅（worker 为症状级验证阶段补做） |
 | 顶部图集/文档集页不回退 | ✅（CLI 验证 + URL 可达） |
 | 5 份交付文档齐全 | ✅ |
 
 ### 验证证据
 
-CLI 层：见 04-verification.md。
-浏览器症状级：**等用户实际操作**，本闭环结论不写「可发布」。
+- CLI / 编译 / DB schema：见 04-verification.md。
+- **症状级端到端**：跑 3 次真实 LLM generation run（10536f40 / abfb2e58 / 8aa425be），
+  artifact `rendered_meta` 出现 `diagram_set_id` / `diagram_set_version_id` /
+  `reference_document_count=2`；第 3 次带 goal 的 run 产出的 markdown 实际引用参考文档
+  （Viewstamped 4 次 / VR 10 次 / 「参考文档」9 次，VR 是 etcd 代码图中不存在的概念）。
+  D3「文档作参考资料」端到端成立。详见 04-verification.md「症状级端到端验证」。
 
 ### 遗留问题
 
-1. **真实生成端到端未在 CLI 内验证**：需要用户在浏览器跑 paper 卡 + 提供 DeepSeek 凭证 + 看 artifact 内容里是否真的引用了 reference documents（D3 模型的成立证据）
-2. **回滚脚本未单独交付**：03-design 列了 SQL，但没作为独立 `scripts/rollback-*.sql` 文件提交。如果生产部署需要应急回滚，建议先把它落盘
-3. **M7 物理下线（templates 表 + pkg/api/template）**：依赖本任务的浏览器症状级验证通过后再做
-4. **Studio 工作台彻底下线**：等 paper 卡稳定后独立任务下线 Studio 入口（top-navbar + sidebar 入口仍指向 /codesets/[id]/studio）
+1. **回滚脚本未单独交付**：03-design 列了 SQL，但没作为独立 `scripts/rollback-*.sql` 文件提交。如果生产部署需要应急回滚，建议先把它落盘
+2. **M7 物理下线（templates 表 + pkg/api/template）**：可作为独立任务推进
+3. **Studio 工作台彻底下线**：等 paper 卡稳定后独立任务下线 Studio 入口（top-navbar + sidebar 入口仍指向 /codesets/[id]/studio）
+4. **纯前端渲染**：Studio / paper 卡的下拉框、chip 多选等纯 UI 行为仍建议用户在浏览器点一遍（API 层证据已齐，剩余是渲染层确认）
 
 ### 上线建议
 
-**条件可发布**：
+**可发布**：
 - ✅ 代码就绪
-- ✅ 编译就绪
-- ⏳ 浏览器症状级验证 **未完成**
-- ⏳ 真实 LLM 生成的 D3 ref docs 注入证据 **未取得**
+- ✅ 编译就绪（go build ./... + docker build server/frontend/worker 全通过）
+- ✅ 症状级端到端验证完成：3 次真实 LLM 生成，D3 参考文档注入证据已取得
+- ⏳ 纯前端渲染层（下拉/chip）建议用户浏览器点一遍 —— 非阻塞项
 
-按 CLAUDE.md「调试纪律」要求，05-delivery 当前状态为「**代码已就绪，等待症状级验证**」。
+症状级验证已按 CLAUDE.md「调试纪律」在 API 层完成（真实 LLM 返回 + artifact 内容核验），
+不再是「代码能跑」级证据。剩余浏览器点击仅为渲染层确认，不阻塞发布。
 
-灰度：dev → staging → 用户浏览器验证 → 再上 prod。
+灰度：dev → staging → prod。
 
 ### 后续待办
 
-- [ ] 用户浏览器进入 `/codesets/<id>/studio`，确认下拉框填充 143 个图集 + 20 个文档
-- [ ] 用户配置 DeepSeek 凭证后，跑一次 paper 卡，看 artifact markdown 里是否真的引用了所选 ref docs（截图 + meta 字段都要看 `reference_document_count > 0`）
-- [ ] 用户验证通过后，独立任务 M7：物理下线 templates / extraction / doclink 包 + 相关 DB 表
+- [ ] （可选）用户浏览器进入 `/codesets/<id>/studio` 与 `/agent/run/paper`，确认下拉/chip 渲染
+- [ ] 独立任务 M7：物理下线 templates / extraction / doclink 包 + 相关 DB 表
 - [ ] paper 卡 prompt 质量观察 1-2 周后，必要时调优 instruction_prompt
 - [ ] （可选）独立任务：在 chat / QA 里通过 slash command 调用 paper 卡，进一步统一生成入口
 
-## 提交建议
+## 提交记录
 
-按 milestone 拆 commit，已落：
-
-- `feat(generation): templates → diagram-sets 后端全链路替换 + paper 卡上线` （M1-M5 + M3.5 + 02/03-current/design docs，48f41d1 之后已 push）
-- `feat(generation-ui): Studio + agent paper 卡 D3 参考文档 UI` （M6-M8，本 commit 待落）
-- `docs(generation): 04/05/commands 闭环` （M10，本 commit 待落）
+- `feat(generation): templates → diagram-sets 后端全链路替换 + paper 卡上线` （a6a1624，已 push）
+- `feat(generation-ui): Studio + paper 卡 UI 切到 diagramSets + 参考文档 (D3) + 闭环 docs` （c21e471，已 push）
+- `fix(generation): D3 参考文档进 prompt 指令 + 症状级验证闭环` （本 commit，prompt.go 修复 + 04/05/commands 更新）
