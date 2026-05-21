@@ -50,13 +50,13 @@ export default function HomePage() {
                 <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
                     <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
                         <Logo className="h-8 w-8" />
-                        <span className="text-lg font-semibold leading-7 tracking-normal text-neutral-950">Code Scalpel</span>
+                        <span className="text-base font-normal leading-6 tracking-normal text-black">Code Scalpel</span>
                     </Link>
-                    <nav className="hidden items-center gap-6 text-base font-medium leading-6 text-neutral-800 md:flex">
-                        <Link href="/codesets" className="transition-colors hover:text-neutral-950">{t('home.nav.codesets')}</Link>
-                        <Link href="/diagram-sets" className="transition-colors hover:text-neutral-950">{t('home.nav.diagramSets')}</Link>
-                        <Link href="/agent-workbench" className="transition-colors hover:text-neutral-950">{t('home.nav.agent')}</Link>
-                        <Link href="/draw" className="transition-colors hover:text-neutral-950">{t('home.nav.draw')}</Link>
+                    <nav className="hidden items-center gap-6 text-base font-normal leading-6 text-black md:flex">
+                        <Link href="/codesets" className="transition-colors hover:text-neutral-700">{t('home.nav.codesets')}</Link>
+                        <Link href="/diagram-sets" className="transition-colors hover:text-neutral-700">{t('home.nav.diagramSets')}</Link>
+                        <Link href="/agent-workbench" className="transition-colors hover:text-neutral-700">{t('home.nav.agent')}</Link>
+                        <Link href="/draw" className="transition-colors hover:text-neutral-700">{t('home.nav.draw')}</Link>
                     </nav>
                     <div className="flex items-center gap-2">
                         <LanguageToggle />
