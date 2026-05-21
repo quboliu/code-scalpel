@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" role="img" aria-label="Security weave skill cover">
+  <rect width="640" height="220" fill="#111827"/>
+  <g fill="none" stroke-linecap="round" stroke-width="7" opacity=".84">
+    <path d="M64 70 C154 122 210 122 320 70 S486 18 576 70" stroke="#60a5fa"/>
+    <path d="M64 110 C154 58 210 58 320 110 S486 162 576 110" stroke="#34d399"/>
+    <path d="M64 150 C154 98 210 98 320 150 S486 202 576 150" stroke="#a78bfa"/>
+  </g>
+  <path d="M320 54 L394 84 V128 C394 166 364 190 320 202 C276 190 246 166 246 128 V84Z" fill="#020617" stroke="#e2e8f0" stroke-width="4"/>
+  <path d="M292 126 L314 148 L354 98" fill="none" stroke="#22c55e" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <g stroke="#475569" stroke-width="2" opacity=".5">
+    <path d="M96 32 V188 M544 32 V188 M144 32 V188 M496 32 V188"/>
+  </g>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" role="img" aria-label="Matrix scan skill cover">
+  <rect width="640" height="220" fill="#0f172a"/>
+  <path d="M0 150 C90 105 136 186 230 142 S390 83 480 118 590 162 640 126 V220 H0Z" fill="#0e7490" opacity=".42"/>
+  <path d="M0 48 H640 M0 92 H640 M0 136 H640 M0 180 H640 M80 0 V220 M160 0 V220 M240 0 V220 M320 0 V220 M400 0 V220 M480 0 V220 M560 0 V220" stroke="#38bdf8" stroke-opacity=".12"/>
+  <g fill="none" stroke-linecap="round" stroke-width="3">
+    <path d="M86 146 L174 92 L270 126 L358 72 L468 112 L548 62" stroke="#22d3ee"/>
+    <path d="M112 154 L196 118 L286 152 L382 106 L496 140" stroke="#a7f3d0" opacity=".8"/>
+  </g>
+  <g fill="#e0f2fe">
+    <circle cx="86" cy="146" r="7"/><circle cx="174" cy="92" r="7"/><circle cx="270" cy="126" r="7"/><circle cx="358" cy="72" r="7"/><circle cx="468" cy="112" r="7"/><circle cx="548" cy="62" r="7"/>
+  </g>
+  <rect x="42" y="36" width="142" height="24" rx="6" fill="#020617" opacity=".55"/>
+  <path d="M58 48 H98 M112 48 H168" stroke="#67e8f9" stroke-width="4" stroke-linecap="round"/>
+</svg>

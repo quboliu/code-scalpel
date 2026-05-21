@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/lib/i18n'
 import { SkillDetailModal } from '@/components/skills/skill-detail-modal'
+import { getSkillCover } from '@/lib/skill-covers'
 
 // 「SKILL集」—— 产品中所有技能的统一卡片入口（task 202605200632-unify-skill-set）。
 // 技能 = 可命名、可发现、可复用、可调用的能力单元。
@@ -192,6 +193,7 @@ function SkillCard({ skill, projectName, onClick }: {
             return []
         }
     })()
+    const cover = getSkillCover(skill)
 
     return (
         <div
@@ -202,15 +204,19 @@ function SkillCard({ skill, projectName, onClick }: {
             className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:-translate-y-1 hover:border-border/90 focus:outline-none focus:ring-2 focus:ring-ring/40"
         >
             {/* Header */}
-            <div className="flex h-[60px] items-center justify-between bg-gradient-to-r from-slate-50 to-gray-50 px-4 border-b border-border/30">
-                <div className="flex items-center gap-2">
+            <div
+                className="relative flex h-[78px] items-start justify-between overflow-hidden bg-slate-950 bg-cover bg-center px-4 py-3 border-b border-border/30"
+                style={{ backgroundImage: `url(${cover.src})` }}
+            >
+                <div className="absolute inset-0 bg-gradient-to-r from-slate-950/45 via-slate-950/10 to-slate-950/35" />
+                <div className="relative z-10 flex items-center gap-2">
                     <Badge className={`text-[10px] ${catMeta.color}`}>{catMeta.label}</Badge>
-                    <Badge variant="outline" className="text-[10px]">
+                    <Badge variant="outline" className="border-white/35 bg-white/12 text-[10px] text-white shadow-sm backdrop-blur">
                         {skill.execution_mode === 'freeform' ? '自主式' : '流程式'}
                     </Badge>
                 </div>
                 {skill.visibility === 'system' && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                    <span className="relative z-10 inline-flex items-center gap-0.5 rounded-full bg-amber-100/95 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 shadow-sm">
                         <Sparkles className="h-2.5 w-2.5" /> 内置
                     </span>
                 )}

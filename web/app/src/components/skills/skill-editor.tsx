@@ -11,11 +11,12 @@
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useMutation } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, Code2, FileText, LayoutList, Plus, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Code2, FileText, ImageIcon, LayoutList, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type Skill, type StrategyStep, type ToolInfo } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { getConfiguredSkillCoverId, getDefaultSkillCover, getSkillCoverById, SKILL_COVERS } from '@/lib/skill-covers'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
@@ -419,6 +420,17 @@ function SkillForm({ draft, patch, availableTools, isNew, readOnly, t }: {
 
     const outputShape = stringList(draft.config.output_shape)
     const setOutputShape = (v: string[]) => patch({ config: { ...draft.config, output_shape: v } })
+    const coverId = getConfiguredSkillCoverId(draft.config)
+    const activeCover = (coverId && getSkillCoverById(coverId)) || getDefaultSkillCover(draft)
+    const setCover = (nextCoverId: string) => {
+        const nextConfig = { ...draft.config }
+        if (nextCoverId) {
+            nextConfig.cover = nextCoverId
+        } else {
+            delete nextConfig.cover
+        }
+        patch({ config: nextConfig })
+    }
 
     return (
         <div className="space-y-4">
@@ -562,6 +574,55 @@ function SkillForm({ draft, patch, availableTools, isNew, readOnly, t }: {
                         onChange={(e) => patch({ color: e.target.value })} className={inputCls} placeholder="如 blue" />
                 </Labeled>
             </div>
+
+            <Labeled label="封面">
+                <div className="space-y-2">
+                    <div
+                        className="flex h-20 items-start justify-between overflow-hidden rounded-lg border border-border/70 bg-slate-950 bg-cover bg-center p-3"
+                        style={{ backgroundImage: `url(${activeCover.src})` }}
+                    >
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-black/40 px-2 py-1 text-[11px] font-medium text-white shadow-sm backdrop-blur">
+                            <ImageIcon className="h-3 w-3" />
+                            {coverId ? activeCover.name : `自动匹配 · ${activeCover.name}`}
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => setCover('')}
+                            className={cn(
+                                'flex h-14 items-center justify-center rounded-md border text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                                !coverId
+                                    ? 'border-primary bg-primary/10 text-primary'
+                                    : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
+                            )}
+                        >
+                            自动匹配
+                        </button>
+                        {SKILL_COVERS.map((cover) => (
+                            <button
+                                key={cover.id}
+                                type="button"
+                                disabled={readOnly}
+                                onClick={() => setCover(cover.id)}
+                                className={cn(
+                                    'relative h-14 overflow-hidden rounded-md border bg-slate-950 bg-cover bg-center text-left transition-all disabled:cursor-not-allowed disabled:opacity-60',
+                                    coverId === cover.id ? 'border-primary ring-2 ring-primary/30' : 'border-border hover:border-primary/50',
+                                )}
+                                style={{ backgroundImage: `url(${cover.src})` }}
+                            >
+                                <span className="absolute inset-x-0 bottom-0 truncate bg-black/45 px-2 py-1 text-[10px] font-medium text-white backdrop-blur">
+                                    {cover.name}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">
+                        封面素材为仓库内置 SVG。选择「自动匹配」时，系统会按分类与 slug 稳定分配默认封面。
+                    </p>
+                </div>
+            </Labeled>
         </div>
     )
 }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" role="img" aria-label="Diff layers skill cover">
+  <rect width="640" height="220" fill="#0b1120"/>
+  <path d="M70 58 H360 L430 110 L360 162 H70 L140 110Z" fill="#164e63" opacity=".72"/>
+  <path d="M206 38 H492 L570 110 L492 182 H206 L280 110Z" fill="#065f46" opacity=".62"/>
+  <path d="M150 78 H440 L506 110 L440 142 H150 L204 110Z" fill="#1f2937" stroke="#94a3b8" stroke-width="2"/>
+  <g stroke-linecap="round" stroke-width="7">
+    <path d="M224 101 H286" stroke="#34d399"/>
+    <path d="M224 120 H302" stroke="#34d399"/>
+    <path d="M346 101 H410" stroke="#f87171"/>
+    <path d="M362 120 H424" stroke="#f87171"/>
+  </g>
+  <g fill="#d1fae5" font-family="monospace" font-size="34" font-weight="700">
+    <text x="84" y="122">+</text>
+    <text x="532" y="122" fill="#fecaca">-</text>
+  </g>
+  <path d="M0 188 C96 172 156 202 248 182 340 162 422 174 640 150 V220 H0Z" fill="#0891b2" opacity=".2"/>
+</svg>

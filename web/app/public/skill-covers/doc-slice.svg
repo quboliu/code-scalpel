@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" role="img" aria-label="Document slice skill cover">
+  <rect width="640" height="220" fill="#0f172a"/>
+  <rect x="176" y="28" width="288" height="164" rx="16" fill="#f8fafc"/>
+  <path d="M398 28 V82 H464" fill="#cbd5e1"/>
+  <path d="M398 28 L464 82" stroke="#94a3b8" stroke-width="3"/>
+  <g stroke="#334155" stroke-width="7" stroke-linecap="round">
+    <path d="M214 78 H354"/><path d="M214 106 H414"/><path d="M214 134 H382"/><path d="M214 162 H334"/>
+  </g>
+  <path d="M132 72 L508 148" stroke="#22d3ee" stroke-width="12" stroke-linecap="round" opacity=".82"/>
+  <path d="M118 142 L522 62" stroke="#34d399" stroke-width="8" stroke-linecap="round" opacity=".7"/>
+  <g fill="#020617">
+    <rect x="82" y="56" width="88" height="30" rx="8"/><rect x="470" y="134" width="88" height="30" rx="8"/>
+  </g>
+</svg>

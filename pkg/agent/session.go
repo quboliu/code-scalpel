@@ -273,15 +273,25 @@ func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, o
 	if newSlug == "" {
 		newSlug = generateSlug(newName)
 	}
+	config := source.Config
+	if !json.Valid([]byte(config)) {
+		config = "{}"
+	}
+	targetType := source.TargetType
+	if targetType == "" {
+		targetType = models.SkillTargetCodeset
+	}
 	copy := models.Skill{
 		Slug:                newSlug,
 		Name:                newName,
 		Description:         source.Description,
 		Category:            models.SkillCategoryCustom,
+		TargetType:          targetType,
 		ExecutionMode:       source.ExecutionMode,
 		AllowedTools:        source.AllowedTools,
 		Steps:               source.Steps,
 		Prompt:              source.Prompt,
+		Config:              config,
 		OutputFormat:        source.OutputFormat,
 		DiagramSetID:        source.DiagramSetID,
 		DiagramSetVersionID: source.DiagramSetVersionID,
