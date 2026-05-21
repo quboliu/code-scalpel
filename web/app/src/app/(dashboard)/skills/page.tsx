@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, FolderInput, LayoutGrid, List, Search, Sparkles } from 'lucide-react'
+import { Boxes, Check, ChevronDown, FolderInput, LayoutGrid, List, Search, Sparkles } from 'lucide-react'
 import { api, type Skill } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -10,6 +10,12 @@ import { useI18n } from '@/lib/i18n'
 import { SkillDetailModal } from '@/components/skills/skill-detail-modal'
 import { getSkillCover } from '@/lib/skill-covers'
 import { cn } from '@/lib/utils'
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 // 「SKILL集」—— 产品中所有技能的统一卡片入口（task 202605200632-unify-skill-set）。
 // 技能 = 可命名、可发现、可复用、可调用的能力单元。
@@ -26,22 +32,16 @@ const TARGET_LABELS: Record<string, string> = {
     document: '文档',
 }
 
-type SkillLayoutMode = 'grid-3' | 'grid-4' | 'grid-5' | 'list'
+type LegacySkillLayoutMode = 'grid-3' | 'grid-4' | 'grid-5' | 'list'
+type SkillLayoutMode = 'grid' | 'list'
+type SkillGridColumns = 3 | 4 | 5
 type SkillCardLayout = 'grid' | 'list'
 
-const SKILL_LAYOUT_STORAGE_KEY = 'skills.layoutMode.v1'
-const DEFAULT_LAYOUT_MODE: SkillLayoutMode = 'grid-3'
-const SKILL_LAYOUT_MODES: Array<{
-    value: SkillLayoutMode
-    label: string
-    title: string
-    icon: typeof LayoutGrid
-}> = [
-    { value: 'grid-3', label: '3', title: '网格：每行 3 个', icon: LayoutGrid },
-    { value: 'grid-4', label: '4', title: '网格：每行 4 个', icon: LayoutGrid },
-    { value: 'grid-5', label: '5', title: '网格：每行 5 个', icon: LayoutGrid },
-    { value: 'list', label: '列表', title: '列表：每行一张卡', icon: List },
-]
+const SKILL_LAYOUT_STORAGE_KEY = 'skills.layoutPreference.v2'
+const LEGACY_SKILL_LAYOUT_STORAGE_KEY = 'skills.layoutMode.v1'
+const DEFAULT_LAYOUT_MODE: SkillLayoutMode = 'grid'
+const DEFAULT_GRID_COLUMNS: SkillGridColumns = 3
+const SKILL_GRID_COLUMN_OPTIONS: SkillGridColumns[] = [3, 4, 5]
 
 function chipClass(active: boolean): string {
     return `inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all ${
@@ -51,14 +51,45 @@ function chipClass(active: boolean): string {
     }`
 }
 
-function isSkillLayoutMode(value: string | null): value is SkillLayoutMode {
+function isLegacySkillLayoutMode(value: string | null): value is LegacySkillLayoutMode {
     return value === 'grid-3' || value === 'grid-4' || value === 'grid-5' || value === 'list'
 }
 
-function getSkillGridClass(layoutMode: SkillLayoutMode): string {
-    if (layoutMode === 'grid-4') return 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-    if (layoutMode === 'grid-5') return 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
-    return 'grid gap-5 sm:grid-cols-2 xl:grid-cols-3'
+function isSkillGridColumns(value: unknown): value is SkillGridColumns {
+    return value === 3 || value === 4 || value === 5
+}
+
+function parseLegacyLayoutPreference(value: string | null): { mode: SkillLayoutMode; columns: SkillGridColumns } | null {
+    if (!isLegacySkillLayoutMode(value)) return null
+    if (value === 'list') return { mode: 'list', columns: DEFAULT_GRID_COLUMNS }
+    const columns = Number(value.replace('grid-', ''))
+    return isSkillGridColumns(columns) ? { mode: 'grid', columns } : null
+}
+
+function parseLayoutPreference(value: string | null): { mode: SkillLayoutMode; columns: SkillGridColumns } | null {
+    if (!value) return null
+
+    const legacy = parseLegacyLayoutPreference(value)
+    if (legacy) return legacy
+
+    try {
+        const parsed = JSON.parse(value) as { mode?: unknown; columns?: unknown }
+        const mode = parsed.mode === 'list' ? 'list' : parsed.mode === 'grid' ? 'grid' : null
+        const numericColumns = typeof parsed.columns === 'string' ? Number(parsed.columns) : parsed.columns
+        if (mode && isSkillGridColumns(numericColumns)) {
+            return { mode, columns: numericColumns }
+        }
+    } catch {
+        return null
+    }
+
+    return null
+}
+
+function getSkillGridClass(columns: SkillGridColumns): string {
+    if (columns === 4) return 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+    if (columns === 5) return 'grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
+    return 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3'
 }
 
 function layoutButtonClass(active: boolean): string {
@@ -76,13 +107,20 @@ export default function SkillsPage() {
     const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
     const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null)
     const [layoutMode, setLayoutMode] = useState<SkillLayoutMode>(DEFAULT_LAYOUT_MODE)
+    const [gridColumns, setGridColumns] = useState<SkillGridColumns>(DEFAULT_GRID_COLUMNS)
 
     useEffect(() => {
         try {
             const saved = window.localStorage.getItem(SKILL_LAYOUT_STORAGE_KEY)
-            if (isSkillLayoutMode(saved)) setLayoutMode(saved)
+            const preference = parseLayoutPreference(saved)
+                ?? parseLegacyLayoutPreference(window.localStorage.getItem(LEGACY_SKILL_LAYOUT_STORAGE_KEY))
+            if (preference) {
+                setLayoutMode(preference.mode)
+                setGridColumns(preference.columns)
+            }
         } catch {
             setLayoutMode(DEFAULT_LAYOUT_MODE)
+            setGridColumns(DEFAULT_GRID_COLUMNS)
         }
     }, [])
 
@@ -129,13 +167,23 @@ export default function SkillsPage() {
         return counts
     }, [allSkills])
 
-    const setPreferredLayoutMode = (next: SkillLayoutMode) => {
-        setLayoutMode(next)
+    const writeLayoutPreference = (mode: SkillLayoutMode, columns: SkillGridColumns) => {
         try {
-            window.localStorage.setItem(SKILL_LAYOUT_STORAGE_KEY, next)
+            window.localStorage.setItem(SKILL_LAYOUT_STORAGE_KEY, JSON.stringify({ mode, columns }))
         } catch {
             // 视图偏好不应阻断技能列表本身。
         }
+    }
+
+    const setPreferredLayoutMode = (next: SkillLayoutMode) => {
+        setLayoutMode(next)
+        writeLayoutPreference(next, gridColumns)
+    }
+
+    const setPreferredGridColumns = (next: SkillGridColumns) => {
+        setGridColumns(next)
+        setLayoutMode('grid')
+        writeLayoutPreference('grid', next)
     }
 
     const isListLayout = layoutMode === 'list'
@@ -183,23 +231,64 @@ export default function SkillsPage() {
                         className="inline-flex w-fit items-center rounded-full border border-border bg-background p-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                         aria-label="技能排列方式"
                     >
-                        {SKILL_LAYOUT_MODES.map((mode) => {
-                            const Icon = mode.icon
-                            const active = layoutMode === mode.value
-                            return (
+                        <button
+                            type="button"
+                            title={`网格：每行 ${gridColumns} 个`}
+                            aria-pressed={!isListLayout}
+                            onClick={() => setPreferredLayoutMode('grid')}
+                            className={layoutButtonClass(!isListLayout)}
+                        >
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                            <span>网格</span>
+                        </button>
+
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
                                 <button
-                                    key={mode.value}
                                     type="button"
-                                    title={mode.title}
-                                    aria-pressed={active}
-                                    onClick={() => setPreferredLayoutMode(mode.value)}
-                                    className={layoutButtonClass(active)}
+                                    aria-label="选择网格列数"
+                                    className={cn(
+                                        'inline-flex h-8 items-center justify-center gap-1 rounded-full px-2.5 text-[12px] font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-ring/35',
+                                        !isListLayout
+                                            ? 'bg-muted text-foreground hover:bg-muted/80'
+                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                    )}
                                 >
-                                    <Icon className="h-3.5 w-3.5" />
-                                    <span>{mode.label}</span>
+                                    <span>{gridColumns}列</span>
+                                    <ChevronDown className="h-3.5 w-3.5" />
                                 </button>
-                            )
-                        })}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-[112px]">
+                                {SKILL_GRID_COLUMN_OPTIONS.map((columns) => {
+                                    const active = gridColumns === columns
+                                    return (
+                                        <DropdownMenuItem
+                                            key={columns}
+                                            onSelect={() => setPreferredGridColumns(columns)}
+                                            aria-current={active ? 'true' : undefined}
+                                            data-selected={active ? 'true' : undefined}
+                                            className={cn(
+                                                'flex cursor-pointer items-center justify-between gap-3 text-[13px] data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground',
+                                            )}
+                                        >
+                                            <span>{columns} 列</span>
+                                            <Check className={cn('h-3.5 w-3.5', active ? 'opacity-100' : 'opacity-0')} />
+                                        </DropdownMenuItem>
+                                    )
+                                })}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+
+                        <button
+                            type="button"
+                            title="列表：每行一张卡"
+                            aria-pressed={isListLayout}
+                            onClick={() => setPreferredLayoutMode('list')}
+                            className={layoutButtonClass(isListLayout)}
+                        >
+                            <List className="h-3.5 w-3.5" />
+                            <span>列表</span>
+                        </button>
                     </div>
 
                     <div className="relative flex-1 sm:w-72">
@@ -217,13 +306,13 @@ export default function SkillsPage() {
 
             {/* Skills */}
             {isLoading ? (
-                <div className={isListLayout ? 'mx-auto flex max-w-5xl flex-col gap-4' : getSkillGridClass(layoutMode)}>
+                <div className={isListLayout ? 'mx-auto flex max-w-3xl flex-col gap-3' : getSkillGridClass(gridColumns)}>
                     {Array.from({ length: 6 }).map((_, i) => (
                         <div
                             key={i}
                             className={cn(
                                 'animate-pulse rounded-lg bg-muted/50',
-                                isListLayout ? 'h-[210px] sm:h-[184px]' : 'h-[310px]',
+                                isListLayout ? 'h-[160px] sm:h-[132px]' : 'h-[310px]',
                             )}
                         />
                     ))}
@@ -237,7 +326,7 @@ export default function SkillsPage() {
                     </CardContent>
                 </Card>
             ) : (
-                <div className={isListLayout ? 'mx-auto flex max-w-5xl flex-col gap-4' : getSkillGridClass(layoutMode)}>
+                <div className={isListLayout ? 'mx-auto flex max-w-3xl flex-col gap-3' : getSkillGridClass(gridColumns)}>
                     {filtered.map((skill) => (
                         <SkillCard
                             key={skill.id}
@@ -307,7 +396,7 @@ function SkillCard({ skill, projectName, layout, onClick }: {
         <div className="min-w-0">
             <h2 className={cn(
                 'line-clamp-2 font-bold leading-tight tracking-tight text-slate-950 dark:text-slate-50',
-                isList ? 'text-2xl sm:text-[26px]' : 'text-[22px]',
+                isList ? 'text-xl sm:text-[22px]' : 'text-[22px]',
             )}>
                 {skill.name}
             </h2>
@@ -344,23 +433,30 @@ function SkillCard({ skill, projectName, layout, onClick }: {
                 tabIndex={0}
                 onClick={onClick}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
-                className="group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_14px_34px_rgba(15,23,42,0.12)] focus:outline-none focus:ring-2 focus:ring-ring/40 dark:shadow-none dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.28)] sm:min-h-[184px] sm:flex-row"
+                className="group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_14px_34px_rgba(15,23,42,0.12)] focus:outline-none focus:ring-2 focus:ring-ring/40 dark:shadow-none dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.28)] sm:flex-row"
             >
-                <div className="flex min-w-0 flex-1 flex-col bg-card p-4 sm:p-5">
-                    <div className="space-y-3 bg-card">
-                        {badges}
-                        {titleBlock}
+                <div className="flex min-w-0 flex-1 flex-col bg-card p-3 sm:p-4">
+                    <div className="flex min-w-0 flex-col gap-2 bg-card md:flex-row md:items-start md:justify-between">
+                        <div className="min-w-0">
+                            <h2 className="line-clamp-1 text-xl font-bold leading-tight tracking-tight text-slate-950 dark:text-slate-50 sm:text-[22px]">
+                                {skill.name}
+                            </h2>
+                            <p className="mt-1 line-clamp-1 text-[12px] font-semibold text-slate-500 dark:text-slate-400">
+                                {skill.slug}
+                            </p>
+                        </div>
+                        <div className="shrink-0">{badges}</div>
                     </div>
-                    <p className="mt-4 line-clamp-3 flex-1 text-[14px] leading-6 text-muted-foreground">
+                    <p className="mt-2 line-clamp-1 text-[13px] leading-5 text-muted-foreground">
                         {skill.description || skill.slug}
                     </p>
-                    <div className="mt-4 flex flex-col gap-3 border-t border-border/40 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="mt-2 flex flex-col gap-2 border-t border-border/40 pt-2 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">{projectBadge}</div>
                         <div className="shrink-0">{meta}</div>
                     </div>
                 </div>
                 <div
-                    className="min-h-[170px] overflow-hidden border-t border-border/50 bg-muted/30 bg-cover bg-center sm:w-[280px] sm:shrink-0 sm:border-l sm:border-t-0"
+                    className="min-h-[112px] overflow-hidden border-t border-border/50 bg-muted/30 bg-cover bg-center sm:min-h-0 sm:w-[156px] sm:shrink-0 sm:border-l sm:border-t-0 md:w-[184px]"
                     style={{ backgroundImage: `url(${cover.src})` }}
                     aria-hidden="true"
                 />
