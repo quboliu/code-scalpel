@@ -1,10 +1,11 @@
 'use client'
 
-// 共享技能编辑器（task 202605210011-skill-editor-multiview）。
+// 共享技能编辑器（task 202605210011 / 202605210040）。
 // 三视图：表单 / JSON / SKILL.md，三视图编辑同一份 draft 草稿（唯一真相）。
 // - 表单：所有技能可用，覆盖全部可编辑字段。
 // - JSON：所有技能可用，draft 的完整投影。
 // - SKILL.md：仅 freeform 技能可用，frontmatter + 正文的有损视图。
+// 支持 readOnly 只读模式：内置技能复用本组件做完整字段展示，全部控件禁用。
 // 被 skill-detail-modal 与项目工作台 decks 页面共用。
 
 import { useState } from 'react'
@@ -144,11 +145,15 @@ export interface SkillEditorProps {
     availableTools: ToolInfo[]
     onSave: () => void
     onCancel: () => void
+    /** 只读模式：所有字段照常展示但不可编辑（用于内置技能）。 */
+    readOnly?: boolean
+    /** 操作区注入的额外内容（如内置技能的「复制到项目」按钮）。 */
+    footerExtra?: React.ReactNode
 }
 
 type ViewMode = 'form' | 'json' | 'md'
 
-export function SkillEditor({ skill, availableTools, onSave, onCancel }: SkillEditorProps) {
+export function SkillEditor({ skill, availableTools, onSave, onCancel, readOnly = false, footerExtra }: SkillEditorProps) {
     const { t } = useI18n()
     const isNew = !skill
 
@@ -176,7 +181,7 @@ export function SkillEditor({ skill, availableTools, onSave, onCancel }: SkillEd
 
     const switchView = (next: ViewMode) => {
         if (next === view) return
-        // 离开 JSON 视图前必须语法正确，避免脏状态。
+        // 离开 JSON 视图前必须语法正确，避免脏状态（只读模式不会产生错误）。
         if (view === 'json' && jsonError) {
             toast.error('JSON 存在语法错误，请先修正')
             return
@@ -265,10 +270,12 @@ export function SkillEditor({ skill, availableTools, onSave, onCancel }: SkillEd
         { key: 'md', label: 'SKILL.md', icon: FileText, disabled: mdDisabled },
     ]
 
+    const title = isNew ? t('agent.createDeck') : readOnly ? '查看技能' : t('agent.editDeck')
+
     return (
         <Card className="border-primary/30">
             <CardHeader className="flex flex-row items-center justify-between pb-3">
-                <CardTitle className="text-base">{isNew ? t('agent.createDeck') : t('agent.editDeck')}</CardTitle>
+                <CardTitle className="text-base">{title}</CardTitle>
                 <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={onCancel}>
                     <X className="h-4 w-4" />
                 </Button>
@@ -300,14 +307,17 @@ export function SkillEditor({ skill, availableTools, onSave, onCancel }: SkillEd
 
                 {/* 表单视图 */}
                 {view === 'form' && (
-                    <SkillForm draft={draft} patch={patch} availableTools={availableTools} isNew={isNew} t={t} />
+                    <SkillForm draft={draft} patch={patch} availableTools={availableTools}
+                        isNew={isNew} readOnly={readOnly} t={t} />
                 )}
 
                 {/* JSON 视图 */}
                 {view === 'json' && (
                     <div className="space-y-2">
                         <p className="text-xs text-muted-foreground">
-                            JSON 视图是技能配置的完整投影，编辑后切回表单即生效。
+                            {readOnly
+                                ? 'JSON 视图是技能配置的完整投影（只读）。'
+                                : 'JSON 视图是技能配置的完整投影，编辑后切回表单即生效。'}
                         </p>
                         <div className="overflow-hidden rounded-md border border-border">
                             <MonacoEditor
@@ -316,7 +326,7 @@ export function SkillEditor({ skill, availableTools, onSave, onCancel }: SkillEd
                                 theme="vs"
                                 value={jsonText}
                                 onChange={onJsonChange}
-                                options={{ minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false, tabSize: 2 }}
+                                options={{ minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false, tabSize: 2, readOnly }}
                             />
                         </div>
                         {jsonError && (
@@ -339,18 +349,25 @@ export function SkillEditor({ skill, availableTools, onSave, onCancel }: SkillEd
                                 theme="vs"
                                 value={mdText}
                                 onChange={onMdChange}
-                                options={{ minimap: { enabled: false }, fontSize: 13, wordWrap: 'on', scrollBeyondLastLine: false }}
+                                options={{ minimap: { enabled: false }, fontSize: 13, wordWrap: 'on', scrollBeyondLastLine: false, readOnly }}
                             />
                         </div>
                     </div>
                 )}
 
                 {/* 操作区 */}
-                <div className="flex justify-end gap-2 pt-2">
-                    <Button variant="outline" onClick={onCancel}>{t('common.cancel')}</Button>
-                    <Button onClick={handleSave} isLoading={createMutation.isPending || updateMutation.isPending}>
-                        {isNew ? t('agent.createDeck') : t('agent.editDeck')}
-                    </Button>
+                <div className="flex items-center justify-end gap-2 pt-2">
+                    {footerExtra}
+                    {readOnly ? (
+                        <Button variant="outline" onClick={onCancel}>关闭</Button>
+                    ) : (
+                        <>
+                            <Button variant="outline" onClick={onCancel}>{t('common.cancel')}</Button>
+                            <Button onClick={handleSave} isLoading={createMutation.isPending || updateMutation.isPending}>
+                                {isNew ? t('agent.createDeck') : t('agent.editDeck')}
+                            </Button>
+                        </>
+                    )}
                 </div>
             </CardContent>
         </Card>
@@ -368,13 +385,14 @@ function Labeled({ label, children }: { label: string; children: React.ReactNode
     )
 }
 
-const inputCls = 'w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm'
+const inputCls = 'w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground'
 
-function SkillForm({ draft, patch, availableTools, isNew, t }: {
+function SkillForm({ draft, patch, availableTools, isNew, readOnly, t }: {
     draft: SkillDraft
     patch: (p: Partial<SkillDraft>) => void
     availableTools: ToolInfo[]
     isNew: boolean
+    readOnly: boolean
     t: (key: string) => string
 }) {
     const addStep = () => patch({
@@ -407,25 +425,24 @@ function SkillForm({ draft, patch, availableTools, isNew, t }: {
             {/* 基本信息 */}
             <div className="grid gap-3 sm:grid-cols-2">
                 <Labeled label="名称">
-                    <input value={draft.name} onChange={(e) => patch({ name: e.target.value })} className={inputCls} />
+                    <input value={draft.name} disabled={readOnly}
+                        onChange={(e) => patch({ name: e.target.value })} className={inputCls} />
                 </Labeled>
                 <Labeled label={isNew ? '标识 slug（留空自动生成）' : '标识 slug（不可修改）'}>
-                    <input
-                        value={draft.slug}
-                        onChange={(e) => patch({ slug: e.target.value })}
-                        readOnly={!isNew}
-                        className={cn(inputCls, !isNew && 'cursor-not-allowed bg-muted/50 text-muted-foreground')}
-                    />
+                    <input value={draft.slug} disabled={readOnly || !isNew}
+                        onChange={(e) => patch({ slug: e.target.value })} className={inputCls} />
                 </Labeled>
             </div>
 
             <Labeled label="描述">
-                <Textarea value={draft.description} onChange={(e) => patch({ description: e.target.value })} className="min-h-[60px]" />
+                <Textarea value={draft.description} disabled={readOnly}
+                    onChange={(e) => patch({ description: e.target.value })} className="min-h-[60px]" />
             </Labeled>
 
             <div className="grid gap-3 sm:grid-cols-3">
                 <Labeled label="分类">
-                    <select value={draft.category} onChange={(e) => patch({ category: e.target.value })} className={inputCls}>
+                    <select value={draft.category} disabled={readOnly}
+                        onChange={(e) => patch({ category: e.target.value })} className={inputCls}>
                         <option value="analysis">分析</option>
                         <option value="generation">生成</option>
                         <option value="exploration">探索</option>
@@ -433,13 +450,15 @@ function SkillForm({ draft, patch, availableTools, isNew, t }: {
                     </select>
                 </Labeled>
                 <Labeled label="作用对象">
-                    <select value={draft.target_type} onChange={(e) => patch({ target_type: e.target.value })} className={inputCls}>
+                    <select value={draft.target_type} disabled={readOnly}
+                        onChange={(e) => patch({ target_type: e.target.value })} className={inputCls}>
                         <option value="codeset">代码集</option>
                         <option value="document">文档</option>
                     </select>
                 </Labeled>
                 <Labeled label={t('agent.executionMode')}>
-                    <select value={draft.execution_mode} onChange={(e) => patch({ execution_mode: e.target.value })} className={inputCls}>
+                    <select value={draft.execution_mode} disabled={readOnly}
+                        onChange={(e) => patch({ execution_mode: e.target.value })} className={inputCls}>
                         <option value="strategy">{t('agent.strategyMode')}</option>
                         <option value="freeform">{t('agent.freeformMode')}</option>
                     </select>
@@ -448,16 +467,19 @@ function SkillForm({ draft, patch, availableTools, isNew, t }: {
 
             <div className="grid gap-3 sm:grid-cols-3">
                 <Labeled label={t('agent.outputFormat')}>
-                    <select value={draft.output_format} onChange={(e) => patch({ output_format: e.target.value })} className={inputCls}>
+                    <select value={draft.output_format} disabled={readOnly}
+                        onChange={(e) => patch({ output_format: e.target.value })} className={inputCls}>
                         <option value="markdown_report">{t('agent.reportFormat')}</option>
                         <option value="artifact">{t('agent.artifactFormat')}</option>
                     </select>
                 </Labeled>
                 <Labeled label="模型提供商（留空用默认）">
-                    <input value={draft.model_provider} onChange={(e) => patch({ model_provider: e.target.value })} className={inputCls} placeholder="如 deepseek" />
+                    <input value={draft.model_provider} disabled={readOnly}
+                        onChange={(e) => patch({ model_provider: e.target.value })} className={inputCls} placeholder="如 deepseek" />
                 </Labeled>
                 <Labeled label="模型名称（留空用默认）">
-                    <input value={draft.model_name} onChange={(e) => patch({ model_name: e.target.value })} className={inputCls} placeholder="如 deepseek-chat" />
+                    <input value={draft.model_name} disabled={readOnly}
+                        onChange={(e) => patch({ model_name: e.target.value })} className={inputCls} placeholder="如 deepseek-chat" />
                 </Labeled>
             </div>
 
@@ -466,73 +488,88 @@ function SkillForm({ draft, patch, availableTools, isNew, t }: {
                 <div>
                     <div className="mb-2 flex items-center justify-between">
                         <label className="text-xs font-medium text-muted-foreground">{t('agent.deckSteps')}</label>
-                        <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={addStep}>
-                            <Plus className="h-3 w-3" /> {t('agent.addStep')}
-                        </Button>
+                        {!readOnly && (
+                            <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={addStep}>
+                                <Plus className="h-3 w-3" /> {t('agent.addStep')}
+                            </Button>
+                        )}
                     </div>
                     <div className="space-y-2">
                         {draft.steps.map((step, i) => (
                             <div key={i} className="space-y-2 rounded-lg border border-border/60 p-3">
                                 <div className="flex items-center gap-2">
                                     <span className="w-5 font-mono text-xs text-muted-foreground">#{i + 1}</span>
-                                    <select value={step.tool_name} onChange={(e) => updateStep(i, 'tool_name', e.target.value)}
-                                        className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-xs">
+                                    <select value={step.tool_name} disabled={readOnly}
+                                        onChange={(e) => updateStep(i, 'tool_name', e.target.value)}
+                                        className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-xs disabled:bg-muted/50 disabled:text-muted-foreground">
                                         {availableTools.map((tool) => (
                                             <option key={tool.name} value={tool.name}>{tool.name}</option>
                                         ))}
+                                        {availableTools.length === 0 && <option value={step.tool_name}>{step.tool_name}</option>}
                                     </select>
-                                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => moveStep(i, -1)} disabled={i === 0}>
-                                        <ChevronUp className="h-3 w-3" />
-                                    </Button>
-                                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => moveStep(i, 1)} disabled={i === draft.steps.length - 1}>
-                                        <ChevronDown className="h-3 w-3" />
-                                    </Button>
-                                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-destructive" onClick={() => removeStep(i)}>
-                                        <Trash2 className="h-3 w-3" />
-                                    </Button>
+                                    {!readOnly && (
+                                        <>
+                                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => moveStep(i, -1)} disabled={i === 0}>
+                                                <ChevronUp className="h-3 w-3" />
+                                            </Button>
+                                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => moveStep(i, 1)} disabled={i === draft.steps.length - 1}>
+                                                <ChevronDown className="h-3 w-3" />
+                                            </Button>
+                                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-destructive" onClick={() => removeStep(i)}>
+                                                <Trash2 className="h-3 w-3" />
+                                            </Button>
+                                        </>
+                                    )}
                                 </div>
-                                <input value={step.description} onChange={(e) => updateStep(i, 'description', e.target.value)}
-                                    placeholder="步骤说明…" className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs" />
-                                <Textarea value={step.args_template} onChange={(e) => updateStep(i, 'args_template', e.target.value)}
+                                <input value={step.description} disabled={readOnly}
+                                    onChange={(e) => updateStep(i, 'description', e.target.value)}
+                                    placeholder="步骤说明…"
+                                    className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs disabled:bg-muted/50 disabled:text-muted-foreground" />
+                                <Textarea value={step.args_template} disabled={readOnly}
+                                    onChange={(e) => updateStep(i, 'args_template', e.target.value)}
                                     placeholder='{"project_id":"{{project_id}}"}' className="min-h-[40px] font-mono text-xs" />
                             </div>
                         ))}
                         {draft.steps.length === 0 && <p className="text-xs text-muted-foreground">暂无步骤</p>}
                     </div>
-                    <p className="mt-2 text-[10px] text-muted-foreground">{t('agent.templateVariables')}</p>
+                    {!readOnly && <p className="mt-2 text-[10px] text-muted-foreground">{t('agent.templateVariables')}</p>}
                 </div>
             ) : (
                 <ToolWhitelistField tools={draft.allowed_tools} available={availableTools}
-                    onChange={(v) => patch({ allowed_tools: v })} />
+                    readOnly={readOnly} onChange={(v) => patch({ allowed_tools: v })} />
             )}
 
             {/* 提示词 */}
             <Labeled label={draft.execution_mode === 'strategy' ? '合成提示词' : '系统提示词'}>
-                <Textarea value={draft.prompt} onChange={(e) => patch({ prompt: e.target.value })}
+                <Textarea value={draft.prompt} disabled={readOnly}
+                    onChange={(e) => patch({ prompt: e.target.value })}
                     className="min-h-[100px]" placeholder="给 agent 的指令…" />
             </Labeled>
 
             {/* 文档技能的输出结构 */}
             {draft.target_type === 'document' && (
-                <OutputShapeField value={outputShape} onChange={setOutputShape} />
+                <OutputShapeField value={outputShape} readOnly={readOnly} onChange={setOutputShape} />
             )}
 
             {/* 外观 */}
             <div className="grid gap-3 sm:grid-cols-2">
                 <Labeled label="图标（lucide 图标名）">
-                    <input value={draft.icon} onChange={(e) => patch({ icon: e.target.value })} className={inputCls} placeholder="如 Building2" />
+                    <input value={draft.icon} disabled={readOnly}
+                        onChange={(e) => patch({ icon: e.target.value })} className={inputCls} placeholder="如 Building2" />
                 </Labeled>
                 <Labeled label="颜色（tailwind 色键）">
-                    <input value={draft.color} onChange={(e) => patch({ color: e.target.value })} className={inputCls} placeholder="如 blue" />
+                    <input value={draft.color} disabled={readOnly}
+                        onChange={(e) => patch({ color: e.target.value })} className={inputCls} placeholder="如 blue" />
                 </Labeled>
             </div>
         </div>
     )
 }
 
-function ToolWhitelistField({ tools, available, onChange }: {
+function ToolWhitelistField({ tools, available, readOnly, onChange }: {
     tools: string[]
     available: ToolInfo[]
+    readOnly: boolean
     onChange: (tools: string[]) => void
 }) {
     const all = tools.includes('*')
@@ -540,7 +577,8 @@ function ToolWhitelistField({ tools, available, onChange }: {
         <div>
             <label className="text-xs font-medium text-muted-foreground">工具白名单</label>
             <label className="mt-1 flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={all} onChange={(e) => onChange(e.target.checked ? ['*'] : [])} />
+                <input type="checkbox" checked={all} disabled={readOnly}
+                    onChange={(e) => onChange(e.target.checked ? ['*'] : [])} />
                 允许全部工具
             </label>
             {!all && (
@@ -552,6 +590,7 @@ function ToolWhitelistField({ tools, available, onChange }: {
                                 <input
                                     type="checkbox"
                                     checked={on}
+                                    disabled={readOnly}
                                     onChange={(e) =>
                                         onChange(e.target.checked
                                             ? [...tools, tool.name]
@@ -562,7 +601,10 @@ function ToolWhitelistField({ tools, available, onChange }: {
                             </label>
                         )
                     })}
-                    {available.length === 0 && (
+                    {available.length === 0 && tools.length > 0 && tools.map((name) => (
+                        <span key={name} className="truncate font-mono text-xs text-muted-foreground">{name}</span>
+                    ))}
+                    {available.length === 0 && tools.length === 0 && (
                         <p className="col-span-2 text-xs text-muted-foreground">工具清单未加载</p>
                     )}
                 </div>
@@ -571,32 +613,41 @@ function ToolWhitelistField({ tools, available, onChange }: {
     )
 }
 
-function OutputShapeField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+function OutputShapeField({ value, readOnly, onChange }: {
+    value: string[]
+    readOnly: boolean
+    onChange: (v: string[]) => void
+}) {
     return (
         <div>
             <div className="mb-2 flex items-center justify-between">
                 <label className="text-xs font-medium text-muted-foreground">输出结构（output_shape）</label>
-                <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={() => onChange([...value, ''])}>
-                    <Plus className="h-3 w-3" /> 添加章节
-                </Button>
+                {!readOnly && (
+                    <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={() => onChange([...value, ''])}>
+                        <Plus className="h-3 w-3" /> 添加章节
+                    </Button>
+                )}
             </div>
             <div className="space-y-1.5">
                 {value.map((item, i) => (
                     <div key={i} className="flex items-center gap-2">
                         <input
                             value={item}
+                            disabled={readOnly}
                             onChange={(e) => {
                                 const next = [...value]
                                 next[i] = e.target.value
                                 onChange(next)
                             }}
-                            className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-xs"
+                            className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
                             placeholder="预期输出章节…"
                         />
-                        <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-destructive"
-                            onClick={() => onChange(value.filter((_, j) => j !== i))}>
-                            <Trash2 className="h-3 w-3" />
-                        </Button>
+                        {!readOnly && (
+                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-destructive"
+                                onClick={() => onChange(value.filter((_, j) => j !== i))}>
+                                <Trash2 className="h-3 w-3" />
+                            </Button>
+                        )}
                     </div>
                 ))}
                 {value.length === 0 && <p className="text-xs text-muted-foreground">暂无输出章节</p>}
