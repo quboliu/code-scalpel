@@ -36,6 +36,10 @@ type Skill struct {
 	Visibility          string      `gorm:"size:32;not null;default:'system';index" json:"visibility"` // system, public, private
 	OwnerID             *uuid.UUID  `gorm:"type:uuid" json:"owner_id,omitempty"`
 	Owner               *User       `gorm:"foreignKey:OwnerID" json:"-"`
+	// ProjectID 记录该技能副本所归属的代码集项目（projects.id）。
+	// 由「把内置技能复制到项目」动作写入；NULL 表示内置技能或无项目归属的全局技能。
+	// 仅作归属标记与编辑入口判定，不参与可见性过滤；故只建索引、不加硬外键约束。
+	ProjectID *uuid.UUID `gorm:"type:uuid;index" json:"project_id,omitempty"`
 	Status              string      `gorm:"size:32;not null;default:'active';index" json:"status"` // active, draft, archived
 	Icon                string      `gorm:"size:64" json:"icon,omitempty"`                         // lucide icon name
 	Color               string      `gorm:"size:32" json:"color,omitempty"`                        // tailwind color key

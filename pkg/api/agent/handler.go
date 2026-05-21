@@ -492,6 +492,9 @@ func (h *Handler) DeleteSkillHandler(c *gin.Context) {
 type copySkillRequest struct {
 	Name string `json:"name" binding:"required"`
 	Slug string `json:"slug"`
+	// ProjectID, when set, binds the copy to a code project (codeset) so it
+	// becomes an editable, project-scoped skill. Optional — empty = global copy.
+	ProjectID string `json:"project_id"`
 }
 
 func (h *Handler) CopySkillHandler(c *gin.Context) {
@@ -507,8 +510,18 @@ func (h *Handler) CopySkillHandler(c *gin.Context) {
 		return
 	}
 
+	var projectID *uuid.UUID
+	if req.ProjectID != "" {
+		pid, err := uuid.Parse(req.ProjectID)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project_id"})
+			return
+		}
+		projectID = &pid
+	}
+
 	userID, _ := middleware.GetUserID(c)
-	deck, err := h.engine.CopySkill(id, req.Name, req.Slug, userID)
+	deck, err := h.engine.CopySkill(id, req.Name, req.Slug, userID, projectID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

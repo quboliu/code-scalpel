@@ -1807,7 +1807,7 @@ export const api = {
         deleteSkill: (id: string) =>
             fetchApi<{ status: string }>(`/agent/skills/${id}`, { method: 'DELETE' }),
 
-        copySkill: (id: string, data: { name: string; slug?: string }) =>
+        copySkill: (id: string, data: { name: string; slug?: string; project_id?: string }) =>
             fetchApi<Skill>(`/agent/skills/${id}/copy`, { method: 'POST', body: JSON.stringify(data) }),
 
         listTools: () =>
@@ -2047,6 +2047,8 @@ export interface Skill {
     color?: string;
     visibility: string;
     owner_id?: string;
+    /** 复制到项目时绑定的代码集项目 ID；内置/全局技能为空。 */
+    project_id?: string;
     status: string;
     created_at: string;
     updated_at: string;

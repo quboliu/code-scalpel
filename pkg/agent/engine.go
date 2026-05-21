@@ -306,9 +306,10 @@ func (e *Engine) DeleteSkill(id uuid.UUID) error {
 	return e.store.DeleteSkill(id)
 }
 
-// CopySkill copies a card deck.
-func (e *Engine) CopySkill(id uuid.UUID, name, slug string, ownerID uuid.UUID) (*models.Skill, error) {
-	return e.store.CopySkill(id, name, slug, ownerID)
+// CopySkill copies a card deck. projectID, when non-nil, binds the copy to a
+// code project (codeset).
+func (e *Engine) CopySkill(id uuid.UUID, name, slug string, ownerID uuid.UUID, projectID *uuid.UUID) (*models.Skill, error) {
+	return e.store.CopySkill(id, name, slug, ownerID, projectID)
 }
 
 // ListTools returns all available tools from the executor.

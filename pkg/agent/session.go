@@ -252,10 +252,23 @@ func (s *SessionStore) DeleteSkill(id uuid.UUID) error {
 }
 
 // CopySkill creates a deep copy of a card deck with custom category and private visibility.
-func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, ownerID uuid.UUID) (*models.Skill, error) {
+// projectID, when non-nil, binds the copy to a code project (codeset) so it shows
+// up as an editable, project-scoped skill.
+func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, ownerID uuid.UUID, projectID *uuid.UUID) (*models.Skill, error) {
 	var source models.Skill
 	if err := s.db.First(&source, "id = ?", id).Error; err != nil {
 		return nil, err
+	}
+	// When binding to a project, reject ids that do not point at an existing
+	// (non-soft-deleted) project — GORM auto-applies `deleted_at IS NULL`.
+	if projectID != nil {
+		var cnt int64
+		if err := s.db.Model(&models.Project{}).Where("id = ?", *projectID).Count(&cnt).Error; err != nil {
+			return nil, err
+		}
+		if cnt == 0 {
+			return nil, fmt.Errorf("project not found: %s", projectID.String())
+		}
 	}
 	if newSlug == "" {
 		newSlug = generateSlug(newName)
@@ -276,6 +289,7 @@ func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, o
 		ModelName:           source.ModelName,
 		Visibility:          models.SkillVisibilityPrivate,
 		OwnerID:             &ownerID,
+		ProjectID:           projectID,
 		Status:              models.SkillStatusActive,
 		Icon:                source.Icon,
 		Color:               source.Color,

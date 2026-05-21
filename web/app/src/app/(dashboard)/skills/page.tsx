@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, Search, Sparkles } from 'lucide-react'
+import { Boxes, FolderInput, Search, Sparkles } from 'lucide-react'
 import { api, type Skill } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/lib/i18n'
+import { SkillDetailModal } from '@/components/skills/skill-detail-modal'
 
 // 「SKILL集」—— 产品中所有技能的统一卡片入口（task 202605200632-unify-skill-set）。
 // 技能 = 可命名、可发现、可复用、可调用的能力单元。
@@ -35,11 +36,23 @@ export default function SkillsPage() {
     const { t } = useI18n()
     const [search, setSearch] = useState('')
     const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
+    const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null)
 
     const { data, isLoading } = useQuery({
         queryKey: ['skills'],
         queryFn: () => api.agent.listSkills(),
     })
+
+    // 拉取用户的代码集项目，用于把技能的 project_id 映射为可读的项目名。
+    const { data: projectsData } = useQuery({
+        queryKey: ['projects', 'for-skill-list'],
+        queryFn: () => api.projects.list({ page_size: 100 }),
+    })
+    const projectMap = useMemo(() => {
+        const m: Record<string, string> = {}
+        for (const p of projectsData?.projects ?? []) m[p.id] = p.name
+        return m
+    }, [projectsData])
 
     const allSkills = data?.skills ?? []
 
@@ -136,15 +149,34 @@ export default function SkillsPage() {
             ) : (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {filtered.map((skill) => (
-                        <SkillCard key={skill.id} skill={skill} />
+                        <SkillCard
+                            key={skill.id}
+                            skill={skill}
+                            projectName={skill.project_id ? projectMap[skill.project_id] : undefined}
+                            onClick={() => setSelectedSkill(skill)}
+                        />
                     ))}
                 </div>
+            )}
+
+            {/* 技能详情弹窗 —— key 保证每次打开新技能时重置弹窗内部状态 */}
+            {selectedSkill && (
+                <SkillDetailModal
+                    key={selectedSkill.id}
+                    skill={selectedSkill}
+                    projectName={selectedSkill.project_id ? projectMap[selectedSkill.project_id] : undefined}
+                    onClose={() => setSelectedSkill(null)}
+                />
             )}
         </div>
     )
 }
 
-function SkillCard({ skill }: { skill: Skill }) {
+function SkillCard({ skill, projectName, onClick }: {
+    skill: Skill
+    projectName?: string
+    onClick: () => void
+}) {
     const catMeta = CATEGORY_LABELS[skill.category] || CATEGORY_LABELS.custom
     const steps = (() => {
         try {
@@ -162,7 +194,13 @@ function SkillCard({ skill }: { skill: Skill }) {
     })()
 
     return (
-        <div className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:-translate-y-1 hover:border-border/90">
+        <div
+            role="button"
+            tabIndex={0}
+            onClick={onClick}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
+            className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:-translate-y-1 hover:border-border/90 focus:outline-none focus:ring-2 focus:ring-ring/40"
+        >
             {/* Header */}
             <div className="flex h-[60px] items-center justify-between bg-gradient-to-r from-slate-50 to-gray-50 px-4 border-b border-border/30">
                 <div className="flex items-center gap-2">
@@ -184,6 +222,11 @@ function SkillCard({ skill }: { skill: Skill }) {
                 <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-muted-foreground">
                     {skill.description || skill.slug}
                 </p>
+                {projectName && (
+                    <div className="mt-2 inline-flex w-fit items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600">
+                        <FolderInput className="h-2.5 w-2.5" /> {projectName}
+                    </div>
+                )}
                 <div className="mt-3 flex items-center gap-2 pt-2 border-t border-border/30 text-[11px] text-muted-foreground">
                     <span>{TARGET_LABELS[skill.target_type] || skill.target_type}</span>
                     <span>·</span>
