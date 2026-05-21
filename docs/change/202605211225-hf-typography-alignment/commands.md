@@ -30,4 +30,9 @@
 | 19 | `pkill`、`rm -rf .next`、`npm run dev -- -H 0.0.0.0 -p 3002` | 构建后重新部署 3002 预览 | ✅ 3002 已启动 |
 | 20 | Chromium + Puppeteer 访问首页、登录并访问 `/codesets` | 最终截图和 computed style 验证 | ✅ 生成 `local-nav-refinement-verification-v2.json`，品牌和菜单达到目标 |
 | 21 | `git status --short` / `git diff` | 检查待提交改动范围 | ✅ 仅看到本任务与上一文案任务相关改动 |
-
+| 22 | `git add ... && git commit -m "feat(ui): rewrite homepage hero copy" ...` | 提交上一条首页文案任务 | ✅ 生成提交 `83ec033` |
+| 23 | `git add ... && git commit -m "feat(ui): align typography with hugging face" ...` | 提交字体与顶栏任务 | ✅ 生成提交 `9eba4f3` |
+| 24 | `git status --short --branch` | 推送前确认工作区 | ✅ 工作区干净，当前分支 `feat/ui-upgrade` |
+| 25 | `git push origin feat/ui-upgrade` | 推送当前分支 | ✅ 推送成功；远端提示仓库大小写路径已迁移 |
+| 26 | `git log --oneline -3` | 确认最近提交 | ✅ 最近提交为 `9eba4f3`、`83ec033`、`4279b8b` |
+| 27 | `curl -I --max-time 5 http://127.0.0.1:3002/ && curl -I --max-time 5 http://127.0.0.1:3002/codesets` | 最终确认 3002 首页与 Codesets 路由存活 | ✅ 两个路由均返回 200 |
