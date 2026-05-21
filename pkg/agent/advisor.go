@@ -32,17 +32,21 @@ func NewAdvisorEngine(engine *Engine, db *gorm.DB, globalMem *GlobalMemoryStore)
 // Chat sends a message in an advisor conversation and starts an agent session.
 // Returns the session ID for SSE streaming.
 func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversationID *uuid.UUID, message string) (uuid.UUID, uuid.UUID, error) {
-	// Get or create conversation
+	// Get or create conversation. A non-nil conversationID that no longer
+	// resolves — e.g. the client persisted an id whose row was since removed
+	// (database re-init, manual cleanup) — is NOT a hard error: we fall back
+	// to starting a fresh conversation so the user can always send a message.
 	var convID uuid.UUID
 	if conversationID != nil && *conversationID != uuid.Nil {
-		convID = *conversationID
-		// Verify conversation belongs to user
 		var conv models.AdvisorConversation
-		if err := a.db.First(&conv, "id = ? AND user_id = ?", convID, userID).Error; err != nil {
-			return uuid.Nil, uuid.Nil, fmt.Errorf("conversation not found")
+		if err := a.db.First(&conv, "id = ? AND user_id = ?", *conversationID, userID).Error; err == nil {
+			convID = conv.ID
+		} else {
+			slog.Warn("advisor: conversation not found, starting a new one",
+				"conversation_id", conversationID.String(), "user_id", userID.String())
 		}
-	} else {
-		// Create new conversation
+	}
+	if convID == uuid.Nil {
 		conv := models.AdvisorConversation{
 			UserID: userID,
 			Title:  advisorTruncate(message, 100),

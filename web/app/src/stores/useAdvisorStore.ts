@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { api, type AdvisorConversation, type AdvisorMessage } from '@/lib/api'
+import { api, ApiError, type AdvisorConversation, type AdvisorMessage } from '@/lib/api'
 
 export type AdvisorMode = 'fullscreen' | 'widget' | 'hidden'
 
@@ -209,8 +209,13 @@ export const useAdvisorStore = create<AdvisorState>()(
                         conversationId: id,
                         messages: resp.messages || [],
                     })
-                } catch {
-                    // Silently fail
+                } catch (err) {
+                    // 对话已不存在（数据库重建 / 清理导致）：清掉持久化的失效
+                    // conversationId，退回「新对话」状态，避免用户被一个死对话
+                    // ID 永久卡住。其他错误（网络等）保持静默、不动当前状态。
+                    if (err instanceof ApiError && err.status === 404) {
+                        set({ conversationId: null, messages: [] })
+                    }
                 }
             },
 
