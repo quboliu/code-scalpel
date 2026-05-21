@@ -53,6 +53,34 @@ computed style 结果:
 - Dashboard 顶级菜单 `Codesets`: 16px / 24px / 400。
 - Dashboard 菜单组 `margin-left`: 20px。
 
+## 全局作用域验证
+
+代码层面确认:
+
+- `web/app/src/app/(dashboard)/layout.tsx` 使用 `ImmersiveLayout`。
+- `web/app/src/components/layout/immersive-mode.tsx` 在非沉浸模式下统一渲染 `TopNavbar`。
+- `TopNavbar` 是“代码集、文档集、图表集、SKILL 集、Agent 工作台、任务中心、绘图”这组顶级菜单的唯一实现位置。
+
+浏览器抽样访问以下 dashboard 路由:
+
+- `/codesets`
+- `/doc-collections`
+- `/diagram-sets`
+- `/skills`
+- `/agent-workbench`
+- `/tasks`
+- `/draw`
+
+产物:
+
+- `research/global-nav-scope-verification.json`
+
+结果:
+
+- 每个路由的 `Code Scalpel` 均为 16px / 24px / 400。
+- 每个路由的菜单组均为 16px / 24px / 400。
+- 每个路由的菜单组 `margin-left` 均为 20px。
+
 ## 前后端联通验证
 
 浏览器登录后进入 `/codesets`，请求结果:
@@ -71,4 +99,3 @@ computed style 结果:
 ## 已知告警
 
 - Next dev server 在跨源访问时仍提示未来版本需要配置 `allowedDevOrigins`，这是开发模式告警，不影响本次验证。
-

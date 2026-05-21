@@ -36,12 +36,14 @@
 - `npm run build` 通过。
 - 3002 已重新启动: `http://192.168.67.3:3002`。
 - Chromium computed style 验证首页和 dashboard 顶栏均为 16px / 24px / 400。
+- 代码层面确认 dashboard 全局通过 `ImmersiveLayout` 渲染同一个 `TopNavbar`。
+- 浏览器抽样验证 `/codesets`、`/doc-collections`、`/diagram-sets`、`/skills`、`/agent-workbench`、`/tasks`、`/draw` 均继承同一套菜单右移与字体设置。
 - 登录后 `/codesets` 成功请求后端认证和项目列表接口。
 - `curl` 验证首页和 `/codesets` 均返回 200。
 
 ## 是否达标
 
-已达标。字体大小和粗细已按 Hugging Face 顶栏参数回退，不再额外加粗；dashboard 顶级菜单已整体右移，3002 可直接验证。
+已达标。字体大小和粗细已按 Hugging Face 顶栏参数回退，不再额外加粗；dashboard 顶级菜单已整体右移，并已确认不是只作用于首页，而是覆盖所有使用全局 `TopNavbar` 的 dashboard 顶级入口。3002 可直接验证。
 
 ## 回滚方案
 
@@ -55,4 +57,3 @@ Hugging Face 的顶栏包含搜索框，导航真实 x 坐标不能逐像素搬�
 ## 上线建议
 
 可发布到当前前端预览环境。生产发布前建议在中文语言模式下再扫一遍所有菜单标签宽度。
-

@@ -25,4 +25,9 @@
 | 14 | Chromium + Puppeteer 访问首页、登录并访问 `/codesets` | 最终截图、前后端联通和 computed style 验证 | ✅ 生成 `local-nav-position-font-verification.json` |
 | 15 | `view_image local-codesets-nav-hf-font-3002.png` | 人工查看 dashboard 顶栏截图 | ✅ 菜单组已右移，字体回到 400 |
 | 16 | `curl -I --max-time 5 http://127.0.0.1:3002/ && curl -I --max-time 5 http://127.0.0.1:3002/codesets` | 确认 3002 路由存活 | ✅ 两个路由均返回 200 |
-
+| 17 | `git diff -- ...` / `git status --short` | 提交前检查改动范围 | ✅ 仅包含本任务前端文件和文档 |
+| 18 | `git add ... && git commit -m "feat(ui): match hugging face nav typography" ...` | 提交本任务改动 | ✅ 生成提交 `336ac27` |
+| 19 | `git push origin feat/ui-upgrade` | 推送当前分支 | ✅ 推送成功；远端提示仓库大小写路径已迁移 |
+| 20 | `rg -n "<TopNavbar|TopNavbar\\(|layout\\...." web/app/src` | 检查顶级菜单实现是否全局共用 | ✅ 顶级菜单只在 `TopNavbar` 定义，由 dashboard layout 统一挂载 |
+| 21 | `sed -n '1,120p' web/app/src/app/(dashboard)/layout.tsx` / `sed -n '1,130p' immersive-mode.tsx` | 检查 dashboard layout 与 `TopNavbar` 调用链 | ✅ 非沉浸 dashboard 页面统一渲染 `TopNavbar` |
+| 22 | Chromium + Puppeteer 抽样访问 `/codesets`、`/doc-collections`、`/diagram-sets`、`/skills`、`/agent-workbench`、`/tasks`、`/draw` | 验证菜单右移和字体设置是否全局生效 | ✅ 所有抽样路由品牌和菜单均为 16px / 24px / 400，菜单组 margin-left 为 20px |
