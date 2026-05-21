@@ -50,9 +50,9 @@ export default function HomePage() {
                 <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
                     <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
                         <Logo className="h-8 w-8" />
-                        <span className="text-base font-normal leading-6 tracking-normal text-black">Code Scalpel</span>
+                        <span className="text-lg font-bold leading-7 tracking-normal text-black">Code Scalpel</span>
                     </Link>
-                    <nav className="hidden items-center gap-6 text-base font-normal leading-6 text-black md:flex">
+                    <nav className="hidden items-center gap-6 text-base font-semibold leading-6 text-black md:flex">
                         <Link href="/codesets" className="transition-colors hover:text-neutral-700">{t('home.nav.codesets')}</Link>
                         <Link href="/diagram-sets" className="transition-colors hover:text-neutral-700">{t('home.nav.diagramSets')}</Link>
                         <Link href="/agent-workbench" className="transition-colors hover:text-neutral-700">{t('home.nav.agent')}</Link>

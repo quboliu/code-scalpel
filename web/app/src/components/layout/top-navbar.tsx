@@ -71,7 +71,7 @@ export function TopNavbar() {
                 <div className="flex items-center gap-2.5 pl-4 pr-6 lg:pl-6">
                     <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
                         <Logo className="h-8 w-8 shrink-0" />
-                        <span className="hidden text-base font-normal leading-6 text-black sm:inline">Code Scalpel</span>
+                        <span className="hidden text-lg font-bold leading-7 text-black sm:inline">Code Scalpel</span>
                     </Link>
                 </div>
 
@@ -82,13 +82,13 @@ export function TopNavbar() {
                 <div className="mx-1 h-5 w-px bg-border/50 hidden lg:block" />
 
                 {/* Center: Nav items (HuggingFace style - horizontal list) */}
-                <nav className="ml-5 hidden items-center gap-0.5 lg:flex">
+                <nav className="hidden items-center gap-0.5 lg:ml-8 lg:flex xl:ml-64 2xl:ml-72">
                     {navItems.map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}
                             className={cn(
-                                'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base font-normal leading-6 text-black transition-all duration-150',
+                                'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base font-semibold leading-6 text-black transition-all duration-150',
                                 isActive(item.href)
                                     ? 'bg-foreground/[0.06]'
                                     : 'hover:bg-foreground/[0.035]'
@@ -152,7 +152,7 @@ export function TopNavbar() {
                                     href={item.href}
                                     onClick={() => setMobileOpen(false)}
                                     className={cn(
-                                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-normal leading-6 text-black transition-colors',
+                                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-semibold leading-6 text-black transition-colors',
                                         isActive(item.href)
                                             ? 'bg-foreground/[0.06]'
                                             : 'hover:bg-muted'
