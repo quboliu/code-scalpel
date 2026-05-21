@@ -383,11 +383,15 @@ type createSkillRequest struct {
 	Slug          string                   `json:"slug"`
 	Description   string                   `json:"description"`
 	Category      string                   `json:"category"`
+	TargetType    string                   `json:"target_type"`
 	ExecutionMode string                   `json:"execution_mode"`
 	AllowedTools  []string                 `json:"allowed_tools"`
 	Steps         []map[string]interface{} `json:"steps"`
 	Prompt        string                   `json:"prompt"`
 	OutputFormat  string                   `json:"output_format"`
+	Config        json.RawMessage          `json:"config"`
+	ModelProvider string                   `json:"model_provider"`
+	ModelName     string                   `json:"model_name"`
 	Icon          string                   `json:"icon"`
 	Color         string                   `json:"color"`
 }
@@ -413,6 +417,14 @@ func (h *Handler) CreateSkillHandler(c *gin.Context) {
 	if outputFormat == "" {
 		outputFormat = "markdown_report"
 	}
+	targetType := req.TargetType
+	if targetType == "" {
+		targetType = models.SkillTargetCodeset
+	}
+	configJSON := "{}"
+	if len(req.Config) > 0 {
+		configJSON = string(req.Config)
+	}
 
 	stepsJSON, _ := json.Marshal(req.Steps)
 	toolsJSON, _ := json.Marshal(req.AllowedTools)
@@ -422,11 +434,15 @@ func (h *Handler) CreateSkillHandler(c *gin.Context) {
 		Slug:          req.Slug,
 		Description:   req.Description,
 		Category:      category,
+		TargetType:    targetType,
 		ExecutionMode: executionMode,
 		AllowedTools:  string(toolsJSON),
 		Steps:         string(stepsJSON),
 		Prompt:        req.Prompt,
 		OutputFormat:  outputFormat,
+		Config:        configJSON,
+		ModelProvider: req.ModelProvider,
+		ModelName:     req.ModelName,
 		Visibility:    "private",
 		OwnerID:       &userID,
 		Status:        "active",
@@ -454,14 +470,17 @@ func (h *Handler) UpdateSkillHandler(c *gin.Context) {
 		return
 	}
 
-	// Convert steps and allowed_tools arrays to JSON strings for DB storage
+	// Convert array/object fields (steps, allowed_tools, config) to JSON strings
+	// for storage in their jsonb columns; scalar fields are passed through.
 	updates := make(map[string]any)
 	for key, val := range body {
 		switch key {
-		case "steps", "allowed_tools":
+		case "steps", "allowed_tools", "config":
 			jsonBytes, _ := json.Marshal(val)
 			updates[key] = string(jsonBytes)
-		case "name", "description", "execution_mode", "prompt", "output_format", "icon", "color", "status", "target_type", "config":
+		case "name", "description", "category", "execution_mode", "prompt",
+			"output_format", "icon", "color", "status", "target_type",
+			"model_provider", "model_name":
 			updates[key] = val
 		}
 	}
