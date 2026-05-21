@@ -112,16 +112,16 @@ export default function ProjectsPage() {
             {/* ── Header ── */}
             <div className="flex items-center justify-between">
                 <div className="flex items-baseline gap-4">
-                    <h1 className="text-[28px] font-extrabold tracking-tight text-foreground">
+                    <h1 className="text-lg font-normal leading-7 text-foreground">
                         {t('projects.title')}
                     </h1>
-                    <span className="hidden text-sm text-muted-foreground sm:inline">
+                    <span className="hidden text-base leading-6 text-muted-foreground sm:inline">
                         {t('projects.subtitle')}
                     </span>
                 </div>
                 <Link href="/codesets/new">
-                    <Button size="sm" className="gap-1.5 rounded-lg text-[13px] font-semibold shadow-sm">
-                        <Plus className="h-3.5 w-3.5" />
+                    <Button size="sm" className="gap-1.5 rounded-lg text-base font-normal leading-6 shadow-sm">
+                        <Plus className="h-4 w-4" />
                         {t('layout.newProject')}
                     </Button>
                 </Link>
@@ -129,7 +129,7 @@ export default function ProjectsPage() {
 
             {/* ── Stats + Search ── */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-                <div className="flex items-center gap-3 text-[13px]">
+                <div className="flex items-center gap-3 text-base leading-6">
                     {[
                         { label: t('projects.stats.total'), value: stats.total },
                         { label: t('projects.stats.private'), value: stats.privateCount },
@@ -138,7 +138,7 @@ export default function ProjectsPage() {
                     ].map((item, i) => (
                         <span key={item.label} className="flex items-center gap-1.5">
                             {i > 0 && <span className="text-border">·</span>}
-                            <span className="font-bold text-foreground">{item.value}</span>
+                            <span className="font-semibold text-foreground">{item.value}</span>
                             <span className="text-muted-foreground">{item.label}</span>
                         </span>
                     ))}
@@ -148,7 +148,7 @@ export default function ProjectsPage() {
                     <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
                     <input
                         type="text"
-                        className="flex h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring/40 transition-colors"
+                        className="flex h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-base leading-6 text-foreground placeholder:text-muted-foreground/60 focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring/40 transition-colors"
                         placeholder={t('projects.searchPlaceholder')}
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
@@ -190,7 +190,7 @@ export default function ProjectsPage() {
                                     <div className="flex items-start gap-2">
                                         <span className="text-lg leading-none mt-0.5">{langEmoji(project.language)}</span>
                                         <div className="min-w-0 flex-1">
-                                            <h3 className="truncate text-[15px] font-semibold text-foreground group-hover:text-primary transition-colors">
+                                            <h3 className="truncate text-base font-normal leading-6 text-foreground group-hover:text-primary transition-colors">
                                                 {project.name}
                                             </h3>
                                         </div>
@@ -204,7 +204,7 @@ export default function ProjectsPage() {
                                     </div>
 
                                     {/* 描述 */}
-                                    <p className="mt-2 line-clamp-2 flex-1 text-[13px] leading-relaxed text-muted-foreground">
+                                    <p className="mt-2 line-clamp-2 flex-1 text-base leading-6 text-muted-foreground">
                                         {project.description || t('common.noDescription')}
                                     </p>
 

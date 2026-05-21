@@ -50,9 +50,9 @@ export default function HomePage() {
                 <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
                     <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
                         <Logo className="h-8 w-8" />
-                        <span className="text-[15px] font-semibold tracking-normal">Code Scalpel</span>
+                        <span className="text-lg font-semibold leading-7 tracking-normal text-neutral-950">Code Scalpel</span>
                     </Link>
-                    <nav className="hidden items-center gap-6 text-sm text-neutral-600 md:flex">
+                    <nav className="hidden items-center gap-6 text-base font-medium leading-6 text-neutral-800 md:flex">
                         <Link href="/codesets" className="transition-colors hover:text-neutral-950">{t('home.nav.codesets')}</Link>
                         <Link href="/diagram-sets" className="transition-colors hover:text-neutral-950">{t('home.nav.diagramSets')}</Link>
                         <Link href="/agent-workbench" className="transition-colors hover:text-neutral-950">{t('home.nav.agent')}</Link>
@@ -76,7 +76,7 @@ export default function HomePage() {
                             <Sparkles className="h-3.5 w-3.5" />
                             {t('home.kicker')}
                         </div>
-                        <h1 className="mt-7 max-w-3xl text-5xl font-semibold leading-[1.04] tracking-normal text-neutral-950 sm:text-6xl">
+                        <h1 className="mt-7 max-w-3xl text-5xl font-bold leading-none tracking-normal text-neutral-950">
                             {t('home.heroTitle')}
                         </h1>
                         <p className="mt-6 max-w-xl text-lg leading-8 text-neutral-600">

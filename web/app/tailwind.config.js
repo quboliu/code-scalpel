@@ -94,7 +94,7 @@ module.exports = {
         sm: 'calc(var(--radius) - 4px)',
       },
       fontFamily: {
-        sans: ['var(--font-sans)', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['"Source Sans Pro"', 'ui-sans-serif', 'system-ui', 'sans-serif', '"Apple Color Emoji"', '"Segoe UI Emoji"', '"Segoe UI Symbol"', '"Noto Color Emoji"'],
         mono: ['"Maple Mono"', '"Source Code Pro"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
         serif: ['"DM Serif Display"', 'Georgia', '"Times New Roman"', 'serif'],
       },

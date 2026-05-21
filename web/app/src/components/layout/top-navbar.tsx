@@ -66,12 +66,12 @@ export function TopNavbar() {
 
     return (
         <>
-            <header className="sticky top-0 z-50 flex h-14 items-center border-b border-border/50 bg-white shadow-[0_1px_0_rgba(0,0,0,0.04)]">
+            <header className="sticky top-0 z-50 flex h-16 items-center border-b border-border/50 bg-white shadow-[0_1px_0_rgba(0,0,0,0.04)]">
                 {/* Left: Logo */}
                 <div className="flex items-center gap-2.5 pl-4 pr-6 lg:pl-6">
-                    <Link href="/" className="flex items-center gap-2 transition-opacity hover:opacity-80">
-                        <Logo className="h-7 w-7 shrink-0" />
-                        <span className="hidden text-sm font-semibold text-foreground sm:inline">Code Scalpel</span>
+                    <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
+                        <Logo className="h-8 w-8 shrink-0" />
+                        <span className="hidden text-lg font-semibold leading-7 text-gray-950 sm:inline">Code Scalpel</span>
                     </Link>
                 </div>
 
@@ -88,13 +88,13 @@ export function TopNavbar() {
                             key={item.href}
                             href={item.href}
                             className={cn(
-                                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-all duration-150',
+                                'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-base font-medium leading-6 text-gray-800 transition-all duration-150 hover:text-gray-950',
                                 isActive(item.href)
-                                    ? 'bg-foreground/[0.06] font-medium text-foreground'
-                                    : 'font-normal text-muted-foreground hover:text-foreground'
+                                    ? 'bg-foreground/[0.06] font-semibold text-gray-950'
+                                    : 'hover:bg-foreground/[0.035]'
                             )}
                         >
-                            <item.icon className="h-3.5 w-3.5" />
+                            <item.icon className="h-4 w-4" />
                             <span>{item.label}</span>
                         </Link>
                     ))}
@@ -108,7 +108,7 @@ export function TopNavbar() {
 
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted">
+                            <button className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base leading-6 transition-colors hover:bg-muted">
                                 <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
                                     <span className="text-[10px] font-bold">
                                         {(user?.display_name || user?.email || 'U')[0].toUpperCase()}
@@ -152,10 +152,10 @@ export function TopNavbar() {
                                     href={item.href}
                                     onClick={() => setMobileOpen(false)}
                                     className={cn(
-                                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors',
+                                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-medium leading-6 text-gray-800 transition-colors',
                                         isActive(item.href)
-                                            ? 'bg-foreground/[0.06] font-medium text-foreground'
-                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                            ? 'bg-foreground/[0.06] font-semibold text-gray-950'
+                                            : 'hover:bg-muted hover:text-gray-950'
                                     )}
                                 >
                                     <item.icon className="h-4 w-4" />
@@ -168,13 +168,13 @@ export function TopNavbar() {
                             <LanguageToggle />
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+                                    <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-base leading-6 hover:bg-muted">
                                         <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
                                             <span className="text-[10px] font-bold">
                                                 {(user?.display_name || user?.email || 'U')[0].toUpperCase()}
                                             </span>
                                         </div>
-                                        <span className="text-sm text-foreground">{user?.display_name || user?.email}</span>
+                                        <span className="text-base leading-6 text-foreground">{user?.display_name || user?.email}</span>
                                     </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-56">
