@@ -12,6 +12,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
+	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
 // Sentinel errors returned by the service layer.
@@ -43,11 +44,12 @@ type ListFilter struct {
 // When unset, the service degrades gracefully: Reindex returns a placeholder
 // and Search falls back to its SQL heuristic ranking.
 type Service struct {
-	db       *gorm.DB
-	queue    *diagramsets.Queue
-	embedder diagramsets.EmbedProvider
-	embModel string
-	logger   *slog.Logger
+	db         *gorm.DB
+	queue      *diagramsets.Queue
+	embedder   diagramsets.EmbedProvider
+	embModel   string
+	thumbStore *s3client.Client
+	logger     *slog.Logger
 }
 
 // NewService returns a service bound to the given DB handle. Call WithIndexer
@@ -69,6 +71,14 @@ func (s *Service) WithIndexer(q *diagramsets.Queue) *Service {
 func (s *Service) WithEmbedder(p diagramsets.EmbedProvider, model string) *Service {
 	s.embedder = p
 	s.embModel = model
+	return s
+}
+
+// WithThumbnailStore attaches the object store so Delete can cascade-remove a
+// diagram's pre-rendered thumbnail object (task 202605210841). Optional: when
+// unset, Delete simply leaves the thumbnail object as a harmless orphan.
+func (s *Service) WithThumbnailStore(store *s3client.Client) *Service {
+	s.thumbStore = store
 	return s
 }
 
@@ -142,17 +152,38 @@ func (s *Service) Get(id uuid.UUID) (*models.DiagramSet, error) {
 	return &row, nil
 }
 
+// ThumbnailRef returns the MinIO object key for a diagram's pre-rendered
+// thumbnail, but only when it is in `ready` status. A missing diagram, an
+// unrendered one, or one whose render failed all return ErrNotFound — the
+// thumbnail proxy then answers 404 and the card falls back to client render.
+// (task 202605210841)
+func (s *Service) ThumbnailRef(id uuid.UUID) (string, error) {
+	var row models.DiagramSet
+	err := s.db.Select("thumbnail", "thumbnail_status").Where("id = ?", id).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if row.ThumbnailStatus != models.ThumbnailReady || row.Thumbnail == "" {
+		return "", ErrNotFound
+	}
+	return row.Thumbnail, nil
+}
+
 // Create inserts a user-authored diagram and any user-namespace tags supplied
 // in the request, then queues a re-index job (if an indexer is wired).
 func (s *Service) Create(req CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error) {
 	row := models.DiagramSet{
-		Name:        req.Name,
-		Engine:      req.Engine,
-		Source:      req.Source,
-		Description: req.Description,
-		Thumbnail:   req.Thumbnail,
-		Author:      userID.String(),
-		SourceKind:  models.DiagramSourceUser,
+		Name:            req.Name,
+		Engine:          req.Engine,
+		Source:          req.Source,
+		Description:     req.Description,
+		Thumbnail:       req.Thumbnail,
+		ThumbnailStatus: models.ThumbnailPending,
+		Author:          userID.String(),
+		SourceKind:      models.DiagramSourceUser,
 	}
 	if err := s.db.Create(&row).Error; err != nil {
 		return nil, err
@@ -183,6 +214,9 @@ func (s *Service) Update(id uuid.UUID, req UpdateDiagramSetRequest) (*models.Dia
 	}
 	if req.Source != nil {
 		updates["source"] = *req.Source
+		// Source drives the rendered thumbnail — flag it for re-render so the
+		// reconciler picks the row up. (task 202605210841)
+		updates["thumbnail_status"] = models.ThumbnailPending
 	}
 	if req.Description != nil {
 		updates["description"] = *req.Description
@@ -229,6 +263,14 @@ func (s *Service) Delete(id uuid.UUID) error {
 	}
 	if res.RowsAffected == 0 {
 		return ErrNotFound
+	}
+	// Cascade-remove the pre-rendered thumbnail object so deleted diagrams do
+	// not leave orphans in the bucket. Best-effort: a failure here must not
+	// fail the delete. (task 202605210841)
+	if s.thumbStore != nil && row.Thumbnail != "" {
+		if err := s.thumbStore.Delete(context.Background(), row.Thumbnail); err != nil {
+			s.logger.Warn("delete thumbnail object failed", "id", id, "key", row.Thumbnail, "error", err)
+		}
 	}
 	return nil
 }

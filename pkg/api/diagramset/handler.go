@@ -2,6 +2,7 @@ package diagramset
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -39,6 +40,70 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	// templates → diagram-sets fusion M2 (task 202605182307):
 	// versions sub-tree mirrors /templates/:id/versions semantics.
 	h.RegisterVersionRoutes(g)
+
+	// Thumbnail proxy is registered outside the auth group: a browser <img>
+	// tag cannot carry a Bearer header. It serves only pre-rendered preview
+	// images (low sensitivity, diagram library is builtin/shared content).
+	// (task 202605210841)
+	rg.GET("/diagrams/:id/thumbnail", h.Thumbnail)
+}
+
+// Thumbnail implements GET /diagrams/:id/thumbnail.
+//
+// It streams the pre-rendered SVG from object storage with long-lived cache
+// headers, so the /diagram-sets cards load previews as plain cacheable <img>
+// instead of rendering each diagram client-side on every visit. Unauthenticated
+// by necessity (see RegisterRoutes).
+func (h *Handler) Thumbnail(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid diagram id"})
+		return
+	}
+
+	key, err := h.service.ThumbnailRef(id)
+	if err != nil {
+		// Not rendered yet / render failed / no such diagram — 404 lets the
+		// frontend fall back to client-side rendering.
+		c.Status(http.StatusNotFound)
+		return
+	}
+	store := h.service.thumbStore
+	if store == nil {
+		c.Status(http.StatusNotFound)
+		return
+	}
+
+	ctx := c.Request.Context()
+
+	// Conditional request: serve 304 when the client's cached copy matches.
+	if info, statErr := store.StatObject(ctx, key); statErr == nil && info.ETag != "" {
+		etag := `"` + info.ETag + `"`
+		c.Header("ETag", etag)
+		if c.GetHeader("If-None-Match") == etag {
+			c.Header("Cache-Control", "public, max-age=604800")
+			c.Status(http.StatusNotModified)
+			return
+		}
+	}
+
+	obj, err := store.Download(ctx, key)
+	if err != nil {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	defer obj.Close()
+
+	c.Header("Content-Type", "image/svg+xml")
+	c.Header("Cache-Control", "public, max-age=604800")
+	c.Header("X-Content-Type-Options", "nosniff")
+	// Defense in depth for the direct-navigation case: block scripts and
+	// external fetches, allow the inline styles diagram SVGs rely on.
+	c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	if _, err := io.Copy(c.Writer, obj); err != nil {
+		// Header already sent; nothing actionable beyond aborting the stream.
+		return
+	}
 }
 
 // List implements GET /diagrams.

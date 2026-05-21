@@ -442,6 +442,7 @@ type Router struct {
 	graphSvc            *graph.Service
 	generationProcessor *generationruntime.Processor
 	diagramRunner       *diagramsets.Runner
+	thumbnailRunner     *diagramsets.ThumbnailRunner
 }
 
 // NewRouter creates a new Router with all dependencies.
@@ -545,6 +546,21 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		Queue:   diagramQueue,
 		Indexer: diagramIndexer,
 	})
+
+	// Draw V3: diagram thumbnail pre-render pipeline (task 202605210841).
+	// The reconciler renders /diagram-sets card previews server-side so the
+	// frontend serves cacheable <img> instead of re-rendering every visit.
+	// Requires object storage; without it the feature stays dormant and
+	// cards keep client-side rendering.
+	if r.s3Client != nil {
+		diagramSetService = diagramSetService.WithThumbnailStore(r.s3Client)
+		thumbnailRenderer := diagramsets.NewThumbnailRenderer(diagramsets.ThumbnailRendererConfig{})
+		r.thumbnailRunner = diagramsets.NewThumbnailRunner(diagramsets.ThumbnailRunnerConfig{
+			DB:       r.db,
+			Renderer: thumbnailRenderer,
+			Store:    r.s3Client,
+		})
+	}
 
 	docCollectionService := doccollectionapi.NewService(r.db)
 	// Wire DeepSeek (or whichever default provider is configured) into the
@@ -829,6 +845,9 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	}
 	if r.diagramRunner != nil {
 		go r.diagramRunner.Run(ctx)
+	}
+	if r.thumbnailRunner != nil {
+		go r.thumbnailRunner.Run(ctx)
 	}
 }
 

@@ -36,6 +36,17 @@ const (
 	DiagramEmbeddingStyle   DiagramEmbeddingKind = "style"
 )
 
+// DiagramThumbnailStatus tracks the lifecycle of a diagram's pre-rendered
+// preview thumbnail (task 202605210841). The background ThumbnailRunner
+// reconciles rows in `pending`, rendering them to `ready` or `failed`.
+type DiagramThumbnailStatus string
+
+const (
+	ThumbnailPending DiagramThumbnailStatus = "pending"
+	ThumbnailReady   DiagramThumbnailStatus = "ready"
+	ThumbnailFailed  DiagramThumbnailStatus = "failed"
+)
+
 // DiagramSet is one reusable diagram template, persistable user creation or
 // AI-generated artifact. The source string is the engine DSL itself.
 //
@@ -52,8 +63,15 @@ type DiagramSet struct {
 	Engine      string            `gorm:"size:32;not null;index:idx_diagram_sets_engine" json:"engine"`
 	Source      string            `gorm:"type:text;not null" json:"source"`
 	Description string            `gorm:"type:text" json:"description,omitempty"`
-	Thumbnail   string            `gorm:"size:512" json:"thumbnail,omitempty"`
-	Author      string            `gorm:"size:255" json:"author,omitempty"`
+	// Thumbnail holds the MinIO object key of the pre-rendered preview
+	// (e.g. "diagram-thumbnails/<id>.svg"), not a browser URL. The public
+	// DTO converts it to a proxy URL. Empty until the renderer succeeds.
+	Thumbnail string `gorm:"size:512" json:"thumbnail,omitempty"`
+	// ThumbnailStatus drives the background thumbnail reconciler (task
+	// 202605210841). New / updated rows are set to 'pending'; the runner
+	// flips them to 'ready' or 'failed'. Indexed for the reconciler scan.
+	ThumbnailStatus DiagramThumbnailStatus `gorm:"size:16;not null;default:'pending';index:idx_diagram_sets_thumb_status" json:"thumbnail_status,omitempty"`
+	Author          string                 `gorm:"size:255" json:"author,omitempty"`
 	SourceKind  DiagramSourceKind `gorm:"size:32;not null;default:'user';index:idx_diagram_sets_source_kind" json:"source_kind"`
 
 	// merge: short list-card summary (≤200 chars; falls back to first line of Description)

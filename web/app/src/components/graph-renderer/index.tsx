@@ -76,9 +76,16 @@ export function GraphRenderer({
     }, [])
 
     useEffect(() => {
+        // 静态预览（卡片缩略图兜底路径）的 source 不会逐字变化，无需防抖——
+        // 立即渲染，去掉每次必然产生的 300ms 空白。交互式编辑器仍保留 300ms
+        // 防抖以合并打字过程中的高频重渲染。（task 202605210841）
+        if (isStaticPreview) {
+            render(source, engine)
+            return
+        }
         const timer = setTimeout(() => render(source, engine), 300)
         return () => clearTimeout(timer)
-    }, [source, engine, render])
+    }, [source, engine, render, isStaticPreview])
 
     return (
         <div

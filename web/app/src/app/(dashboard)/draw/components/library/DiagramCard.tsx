@@ -5,7 +5,18 @@ import { Pencil, RefreshCcw } from 'lucide-react'
 import { ENGINE_REGISTRY, type RegisteredEngineId } from '../../lib/engines/registry'
 import type { DiagramSetRow } from '../../hooks/useDiagramSets'
 import { cn } from '@/lib/utils'
+import { resolveApiBase } from '@/lib/api'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+
+/**
+ * 缩略图字段（task 202605210841）是服务端 DTO 给出的相对 API 路径
+ * `/diagrams/<id>/thumbnail?v=<ts>`，需拼上 API base 才能被 <img> 加载。
+ * 对历史上可能存在的绝对 URL 做兼容直返。
+ */
+function resolveThumbnailUrl(thumbnail: string): string {
+    if (/^https?:\/\//i.test(thumbnail)) return thumbnail
+    return `${resolveApiBase()}${thumbnail}`
+}
 
 // GraphRenderer 当前只支持 4 个 DSL 引擎；excalidraw / drawio 是 JSON 文件，
 // 它们没有 server-side / client-side 渲染管线，继续走彩色 tint 占位。
@@ -64,7 +75,10 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                     observer.disconnect()
                 }
             },
-            { threshold: 0 },
+            // rootMargin 预热：在卡片进入视口前 400px 就开始渲染，滚动时
+            // 缩略图已就绪，消除「滑到才开渲」的空白。仅作用于客户端渲染
+            // 兜底路径（task 202605210841）。
+            { threshold: 0, rootMargin: '400px' },
         )
         observer.observe(el)
         return () => observer.disconnect()
@@ -155,10 +169,14 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                 className="block aspect-[16/9] w-full overflow-hidden border-b border-border/60"
             >
                 {diagram.thumbnail ? (
+                    /* 服务端预渲染缩略图（task 202605210841）：浏览器原生懒加载，
+                       HTTP 缓存接管，二次打开秒出，无「空白→渲染」过程。 */
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                        src={diagram.thumbnail}
+                        src={resolveThumbnailUrl(diagram.thumbnail)}
                         alt={diagram.name}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover transition group-hover:scale-105"
                     />
                 ) : canRender ? (

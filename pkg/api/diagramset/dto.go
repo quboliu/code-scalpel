@@ -6,6 +6,8 @@
 package diagramset
 
 import (
+	"fmt"
+
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
@@ -55,17 +57,22 @@ type SearchDiagramSetRequest struct {
 
 // DiagramSetResponse is the public shape of one diagram in API responses.
 type DiagramSetResponse struct {
-	ID          string               `json:"id"`
-	Name        string               `json:"name"`
-	Engine      string               `json:"engine"`
-	Source      string               `json:"source"`
-	Description string               `json:"description,omitempty"`
-	Thumbnail   string               `json:"thumbnail,omitempty"`
-	Author      string               `json:"author,omitempty"`
-	SourceKind  string               `json:"source_kind"`
-	Tags        []DiagramTagResponse `json:"tags"`
-	CreatedAt   string               `json:"created_at"`
-	UpdatedAt   string               `json:"updated_at"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Engine      string `json:"engine"`
+	Source      string `json:"source"`
+	Description string `json:"description,omitempty"`
+	// Thumbnail is a browser-facing relative URL to the pre-rendered preview
+	// (e.g. "/diagrams/<id>/thumbnail?v=<ts>"), populated only when the
+	// thumbnail has been rendered (ThumbnailStatus == ready). Empty otherwise,
+	// so the frontend falls back to client-side rendering. (task 202605210841)
+	Thumbnail       string               `json:"thumbnail,omitempty"`
+	ThumbnailStatus string               `json:"thumbnail_status,omitempty"`
+	Author          string               `json:"author,omitempty"`
+	SourceKind      string               `json:"source_kind"`
+	Tags            []DiagramTagResponse `json:"tags"`
+	CreatedAt       string               `json:"created_at"`
+	UpdatedAt       string               `json:"updated_at"`
 }
 
 // DiagramTagResponse mirrors models.DiagramTag, separating namespace so the
@@ -119,17 +126,25 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 			Locked:    t.Locked,
 		})
 	}
+	// The stored Thumbnail column is a MinIO object key, not a browser URL.
+	// Expose a stable proxy URL only once the render succeeded; `?v=` is the
+	// content version (updated_at) so an edited diagram busts the HTTP cache.
+	thumbnailURL := ""
+	if d.ThumbnailStatus == models.ThumbnailReady && d.Thumbnail != "" {
+		thumbnailURL = fmt.Sprintf("/diagrams/%s/thumbnail?v=%d", d.ID.String(), d.UpdatedAt.Unix())
+	}
 	return DiagramSetResponse{
-		ID:          d.ID.String(),
-		Name:        d.Name,
-		Engine:      d.Engine,
-		Source:      d.Source,
-		Description: d.Description,
-		Thumbnail:   d.Thumbnail,
-		Author:      d.Author,
-		SourceKind:  string(d.SourceKind),
-		Tags:        tags,
-		CreatedAt:   d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
-		UpdatedAt:   d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		ID:              d.ID.String(),
+		Name:            d.Name,
+		Engine:          d.Engine,
+		Source:          d.Source,
+		Description:     d.Description,
+		Thumbnail:       thumbnailURL,
+		ThumbnailStatus: string(d.ThumbnailStatus),
+		Author:          d.Author,
+		SourceKind:      string(d.SourceKind),
+		Tags:            tags,
+		CreatedAt:       d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:       d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 	}
 }

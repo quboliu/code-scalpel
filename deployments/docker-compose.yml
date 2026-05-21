@@ -166,6 +166,8 @@ services:
         condition: service_completed_successfully
     networks:
       - codescalpel
+      # render-internal: 与 mermaid-renderer 共享的隔离网络（task 202605210841）
+      - render-internal
     restart: unless-stopped
 
   # ===== Workers =====
@@ -453,6 +455,24 @@ services:
       - codescalpel
     restart: unless-stopped
 
+  # mermaid-renderer: diagram-set 缩略图预渲染的 mermaid 引擎后端
+  # (task 202605210841)。仅接入 internal 的 render-internal 网络——server
+  # 可达、容器自身不可出网，治理 headless chromium 的 SSRF 风险。
+  mermaid-renderer:
+    build:
+      context: ./docker/mermaid-renderer
+      dockerfile: Dockerfile
+    image: code-scalpel-mermaid-renderer:latest
+    container_name: codescalpel-mermaid-renderer
+    networks:
+      - render-internal
+    restart: unless-stopped
+
 networks:
   codescalpel:
     driver: bridge
+  # render-internal: internal=true → 接入的容器无法访问外网。仅供
+  # server ↔ mermaid-renderer 内部通信。(task 202605210841)
+  render-internal:
+    driver: bridge
+    internal: true
