@@ -85,3 +85,13 @@
 | 74 | `find docs/change/202605211042-homepage-logo-refresh -maxdepth 2 -type f \| sort` | 检查任务文档与截图 | ✅ 输出文件列表 |
 | 75 | `git diff --stat` | 查看变更规模 | ✅ 输出 7 个前端文件统计 |
 | 76 | `apply_patch` | 新增验证、交付和命令记录文档 | ✅ 写入成功 |
+| 77 | `git status --short` | 提交前检查工作区状态 | ✅ 显示前端文件与本任务文档待提交 |
+| 78 | `git diff --check` | 检查空白错误 | ✅ 通过，无输出 |
+| 79 | `git diff --stat` | 再次确认前端变更规模 | ✅ 输出 7 个前端文件统计 |
+| 80 | `git add docs/change/202605211037-project-overview && git commit -m ...` | 将上一轮项目总览文档单独提交，避免 task-id 混入本任务提交 | ✅ 提交 `959702e` |
+| 81 | `git add web/app/public/favicon.svg ... docs/change/202605211042-homepage-logo-refresh && git commit -m ...` | 提交本次首页与 Logo 改动 | ✅ 提交 `c6226f5` |
+| 82 | `git status --short --branch` | 提交后检查工作区 | ✅ 工作区干净 |
+| 83 | `git remote -v` | 检查远端配置 | ✅ origin 指向 GitHub 仓库 |
+| 84 | `git log --oneline -2` | 确认最近两个提交 | ✅ 显示 `c6226f5` 与 `959702e` |
+| 85 | `git push origin feat/ui-upgrade` | 推送当前分支 | ✅ 成功推送并返回 PR 创建链接 |
+| 86 | `apply_patch` | 补充提交与推送命令记录 | ✅ 写入成功 |
