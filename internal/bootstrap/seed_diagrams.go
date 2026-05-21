@@ -73,23 +73,8 @@ var builtinDiagrams = []seedDiagram{
 			"validate -> error: fail\n",
 		Tags: []string{"flow", "basic"},
 	},
-	{
-		Name:        "空白画布（Excalidraw）",
-		Engine:      "excalidraw",
-		Description: "Excalidraw 起手白板",
-		Source:      `{"type":"excalidraw","version":2,"source":"https://excalidraw.com","elements":[],"appState":{"viewBackgroundColor":"#ffffff"},"files":{}}`,
-		Tags:        []string{"blank", "basic"},
-	},
-	{
-		Name:        "空白画布（Draw.io）",
-		Engine:      "drawio",
-		Description: "Draw.io 起手白板",
-		Source: `<mxfile host="app.diagrams.net"><diagram id="blank" name="Page-1">` +
-			`<mxGraphModel dx="800" dy="600" grid="1" gridSize="10"><root>` +
-			`<mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>` +
-			`</diagram></mxfile>`,
-		Tags: []string{"blank", "basic"},
-	},
+	// 注：excalidraw / drawio 的「空白画布」起手白板曾在此 seed，因无实际
+	// 价值（空白图无缩略图、占位噪音）于 task 202605211007 移除。
 }
 
 // EnsureSystemDiagrams seeds the builtin DiagramSet rows on first boot.
