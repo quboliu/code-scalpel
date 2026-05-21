@@ -28,7 +28,7 @@ export default function LoginPage() {
         setError('')
         try {
             await login(email, password)
-            router.push('/assistant')
+            router.push('/')
         } catch (err) {
             if (err instanceof ApiError) setError(err.message)
             else setError(t('login.errorFallback'))
@@ -49,9 +49,7 @@ export default function LoginPage() {
                 <div className="w-full max-w-sm">
                     {/* Logo */}
                     <div className="mb-8 text-center">
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-foreground text-background shadow-lg">
-                            <Logo className="h-6 w-6" />
-                        </div>
+                        <Logo className="mx-auto h-12 w-12" />
                         <h1 className="mt-4 text-2xl font-bold text-gray-900">{t('login.title')}</h1>
                         <p className="mt-1 text-sm text-gray-500">{t('login.description')}</p>
                     </div>

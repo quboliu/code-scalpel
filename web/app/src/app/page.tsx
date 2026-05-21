@@ -1,140 +1,227 @@
 'use client'
 
+import { useEffect } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Boxes, Braces, Database, GitBranch, Radar, ShieldCheck, Workflow } from 'lucide-react'
+import {
+    ArrowRight,
+    Bot,
+    Braces,
+    CheckCircle2,
+    Database,
+    FileCode2,
+    GitBranch,
+    Network,
+    Search,
+    Sparkles,
+    Workflow,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LanguageToggle } from '@/components/ui/language-toggle'
 import { Logo } from '@/components/layout/logo'
 import { useI18n } from '@/lib/i18n'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 export default function HomePage() {
     const { t } = useI18n()
+    const { isAuthenticated, checkAuth } = useAuthStore()
 
-    const capabilities = [
-        { title: t('home.capabilities.graph.title'), desc: t('home.capabilities.graph.desc'), icon: GitBranch, color: 'from-yellow-400 to-amber-500' },
-        { title: t('home.capabilities.worker.title'), desc: t('home.capabilities.worker.desc'), icon: Workflow, color: 'from-blue-400 to-indigo-500' },
-        { title: t('home.capabilities.intelligence.title'), desc: t('home.capabilities.intelligence.desc'), icon: Radar, color: 'from-emerald-400 to-teal-500' },
+    useEffect(() => {
+        void checkAuth()
+    }, [checkAuth])
+
+    const primaryHref = isAuthenticated ? '/codesets' : '/login'
+
+    const modules = [
+        { href: '/codesets', title: t('home.module.codesets.title'), desc: t('home.module.codesets.desc'), icon: FileCode2, tone: 'text-sky-600 bg-sky-50 border-sky-100' },
+        { href: '/diagram-sets', title: t('home.module.graph.title'), desc: t('home.module.graph.desc'), icon: Network, tone: 'text-teal-600 bg-teal-50 border-teal-100' },
+        { href: '/agent-workbench', title: t('home.module.agent.title'), desc: t('home.module.agent.desc'), icon: Bot, tone: 'text-amber-700 bg-amber-50 border-amber-100' },
+        { href: '/draw', title: t('home.module.draw.title'), desc: t('home.module.draw.desc'), icon: Sparkles, tone: 'text-indigo-600 bg-indigo-50 border-indigo-100' },
     ]
 
-    const flowSteps = [
-        { icon: Boxes, label: t('home.flow.upload'), step: '01' },
-        { icon: Braces, label: t('home.flow.dispatch'), step: '02' },
-        { icon: Database, label: t('home.flow.persist'), step: '03' },
-        { icon: ShieldCheck, label: t('home.flow.explore'), step: '04' },
-    ]
-
-    const metrics = [
-        { label: t('home.metrics.coreServices.label'), value: t('home.metrics.coreServices.value') },
-        { label: t('home.metrics.graphStore.label'), value: t('home.metrics.graphStore.value') },
-        { label: t('home.metrics.queuePattern.label'), value: t('home.metrics.queuePattern.value') },
-        { label: t('home.metrics.frontendStack.label'), value: t('home.metrics.frontendStack.value') },
+    const stats = [
+        { label: t('home.stat.languages'), value: 'Go / Java / Rust' },
+        { label: t('home.stat.graph'), value: 'Neo4j' },
+        { label: t('home.stat.storage'), value: 'PostgreSQL + S3' },
     ]
 
     return (
-        <main className="min-h-screen bg-white">
-            {/* ── Navbar ── */}
-            <header className="flex h-14 items-center justify-between border-b border-gray-100 px-6 lg:px-10">
-                <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-foreground text-background">
-                        <Logo className="h-4 w-4" />
-                    </div>
-                    <span className="text-base font-bold text-gray-900">Code Scalpel</span>
-                </div>
-                <div className="flex items-center gap-3">
-                    <LanguageToggle />
-                    <Link href="/login">
-                        <Button variant="ghost" size="sm">{t('home.signIn')}</Button>
+        <main className="min-h-screen bg-[#fbfbf8] text-[#151714]">
+            <header className="sticky top-0 z-50 border-b border-black/[0.06] bg-[#fbfbf8]/90 backdrop-blur-md">
+                <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+                    <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
+                        <Logo className="h-8 w-8" />
+                        <span className="text-[15px] font-semibold tracking-normal">Code Scalpel</span>
                     </Link>
-                    <Link href="/register">
-                        <Button size="sm">
-                            {t('home.startWorkspace')}
-                            <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                    <nav className="hidden items-center gap-6 text-sm text-neutral-600 md:flex">
+                        <Link href="/codesets" className="transition-colors hover:text-neutral-950">{t('home.nav.codesets')}</Link>
+                        <Link href="/diagram-sets" className="transition-colors hover:text-neutral-950">{t('home.nav.diagramSets')}</Link>
+                        <Link href="/agent-workbench" className="transition-colors hover:text-neutral-950">{t('home.nav.agent')}</Link>
+                        <Link href="/draw" className="transition-colors hover:text-neutral-950">{t('home.nav.draw')}</Link>
+                    </nav>
+                    <div className="flex items-center gap-2">
+                        <LanguageToggle />
+                        <Button variant="ghost" size="sm" asChild>
+                            <Link href={isAuthenticated ? '/codesets' : '/login'}>
+                                {isAuthenticated ? t('home.openWorkspace') : t('home.signIn')}
+                            </Link>
                         </Button>
-                    </Link>
+                    </div>
                 </div>
             </header>
 
-            {/* ── Hero ── */}
-            <section className="relative overflow-hidden">
-                <div className="absolute inset-0 bg-gradient-to-b from-amber-50/60 to-white" />
-                <div className="relative mx-auto max-w-4xl px-6 py-24 text-center">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-4 py-1.5 text-sm font-medium text-amber-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                        {t('home.kicker')}
+            <section className="relative overflow-hidden border-b border-black/[0.06]">
+                <div className="mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-12">
+                    <div className="relative z-10 max-w-2xl">
+                        <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800">
+                            <Sparkles className="h-3.5 w-3.5" />
+                            {t('home.kicker')}
+                        </div>
+                        <h1 className="mt-7 max-w-3xl text-5xl font-semibold leading-[1.04] tracking-normal text-neutral-950 sm:text-6xl">
+                            {t('home.heroTitle')}
+                        </h1>
+                        <p className="mt-6 max-w-xl text-lg leading-8 text-neutral-600">
+                            {t('home.description')}
+                        </p>
+                        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                            <Button size="lg" asChild>
+                                <Link href={primaryHref}>
+                                    {isAuthenticated ? t('home.openWorkspace') : t('home.primaryCta')}
+                                    <ArrowRight className="ml-2 h-4 w-4" />
+                                </Link>
+                            </Button>
+                            <Button variant="outline" size="lg" asChild>
+                                <Link href="/codesets">{t('home.secondaryCta')}</Link>
+                            </Button>
+                        </div>
+                        <div className="mt-10 grid max-w-xl grid-cols-3 gap-3">
+                            {stats.map((item) => (
+                                <div key={item.label} className="border-l border-black/10 pl-3">
+                                    <div className="text-xs uppercase text-neutral-500">{item.label}</div>
+                                    <div className="mt-1 text-sm font-semibold text-neutral-900">{item.value}</div>
+                                </div>
+                            ))}
+                        </div>
                     </div>
-                    <h1 className="mt-6 text-5xl font-extrabold tracking-tight text-gray-900 sm:text-6xl">
-                        Code Scalpel
-                    </h1>
-                    <p className="mt-3 text-xl font-medium text-amber-600">{t('home.titleSuffix')}</p>
-                    <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-gray-500">{t('home.description')}</p>
 
-                    <div className="mt-10 flex items-center justify-center gap-4">
-                        <Button size="lg" asChild>
-                            <Link href="/register">
-                                {t('home.startWorkspace')}
-                                <ArrowRight className="ml-2 h-4 w-4" />
-                            </Link>
-                        </Button>
-                        <Button variant="outline" size="lg" asChild>
-                            <Link href="/login">{t('home.signIn')}</Link>
-                        </Button>
+                    <div className="relative min-h-[430px] lg:min-h-[500px]">
+                        <div className="absolute inset-x-0 top-2 mx-auto h-[420px] max-w-3xl rounded-[28px] border border-black/[0.08] bg-white shadow-[0_24px_80px_rgba(15,23,42,0.10)] lg:h-[500px]">
+                            <div className="flex h-12 items-center justify-between border-b border-black/[0.06] px-5">
+                                <div className="flex items-center gap-2 text-sm font-semibold text-neutral-800">
+                                    <GitBranch className="h-4 w-4 text-teal-600" />
+                                    {t('home.preview.title')}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <span className="h-2.5 w-2.5 rounded-full bg-rose-300" />
+                                    <span className="h-2.5 w-2.5 rounded-full bg-amber-300" />
+                                    <span className="h-2.5 w-2.5 rounded-full bg-teal-300" />
+                                </div>
+                            </div>
+                            <div className="grid h-[calc(100%-3rem)] grid-cols-[210px_1fr] overflow-hidden">
+                                <aside className="border-r border-black/[0.06] bg-[#f7faf8] p-4">
+                                    <div className="flex items-center gap-2 rounded-xl border border-black/[0.06] bg-white px-3 py-2 text-xs text-neutral-500">
+                                        <Search className="h-3.5 w-3.5" />
+                                        {t('home.preview.search')}
+                                    </div>
+                                    <div className="mt-5 space-y-2">
+                                        {['pkg/api/router.go', 'pkg/agent/engine.go', 'pkg/graph/neo4j', 'web/app/src'].map((item, index) => (
+                                            <div key={item} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-neutral-700">
+                                                <span className={index === 1 ? 'h-2 w-2 rounded-full bg-teal-500' : 'h-2 w-2 rounded-full bg-neutral-300'} />
+                                                <span className="truncate">{item}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="mt-6 rounded-2xl border border-teal-100 bg-teal-50 p-3">
+                                        <div className="flex items-center gap-2 text-xs font-semibold text-teal-800">
+                                            <CheckCircle2 className="h-3.5 w-3.5" />
+                                            {t('home.preview.status')}
+                                        </div>
+                                        <p className="mt-2 text-xs leading-5 text-teal-700">{t('home.preview.statusDesc')}</p>
+                                    </div>
+                                </aside>
+                                <div className="relative bg-[#fcfdfb] p-5">
+                                    <div className="absolute left-8 top-8 h-20 w-20 rounded-full border border-sky-200 bg-sky-50" />
+                                    <div className="absolute right-20 top-14 h-16 w-16 rounded-full border border-amber-200 bg-amber-50" />
+                                    <div className="absolute bottom-24 left-20 h-16 w-16 rounded-full border border-teal-200 bg-teal-50" />
+                                    <div className="absolute bottom-16 right-16 h-24 w-24 rounded-full border border-indigo-200 bg-indigo-50" />
+                                    <svg className="absolute inset-0 h-full w-full" viewBox="0 0 520 430" fill="none" aria-hidden="true">
+                                        <path d="M95 90C168 132 230 118 332 96" stroke="#7dd3fc" strokeWidth="2" strokeDasharray="6 8" />
+                                        <path d="M100 300C178 232 252 214 392 306" stroke="#5eead4" strokeWidth="2" strokeDasharray="6 8" />
+                                        <path d="M335 95C348 173 370 230 394 306" stroke="#fcd34d" strokeWidth="2" strokeDasharray="6 8" />
+                                    </svg>
+                                    <div className="relative ml-auto max-w-sm rounded-2xl border border-black/[0.06] bg-white p-4 shadow-sm">
+                                        <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
+                                            <Database className="h-4 w-4 text-sky-600" />
+                                            {t('home.preview.insightTitle')}
+                                        </div>
+                                        <div className="mt-4 space-y-3">
+                                            {[72, 54, 88].map((width, index) => (
+                                                <div key={width} className="space-y-1.5">
+                                                    <div className="h-2 rounded-full bg-neutral-100">
+                                                        <div
+                                                            className={index === 0 ? 'h-2 rounded-full bg-sky-400' : index === 1 ? 'h-2 rounded-full bg-teal-400' : 'h-2 rounded-full bg-amber-400'}
+                                                            style={{ width: `${width}%` }}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div className="mt-5 grid grid-cols-2 gap-2 text-xs">
+                                            <span className="rounded-lg bg-neutral-50 px-2 py-2 text-neutral-600">{t('home.preview.calls')}</span>
+                                            <span className="rounded-lg bg-neutral-50 px-2 py-2 text-neutral-600">{t('home.preview.impact')}</span>
+                                        </div>
+                                    </div>
+                                    <div className="relative mt-24 max-w-md rounded-2xl border border-teal-900/10 bg-[#0f3f3c] p-4 text-white shadow-sm">
+                                        <div className="flex items-center gap-2 text-sm font-semibold">
+                                            <Braces className="h-4 w-4 text-amber-300" />
+                                            {t('home.preview.agentTitle')}
+                                        </div>
+                                        <p className="mt-3 text-sm leading-6 text-neutral-300">{t('home.preview.agentDesc')}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </section>
 
-            {/* ── Capabilities ── */}
-            <section className="mx-auto max-w-5xl px-6 py-16">
-                <div className="grid gap-6 sm:grid-cols-3">
-                    {capabilities.map((item) => (
-                        <div key={item.title} className="group rounded-2xl border border-gray-100 bg-white p-6 shadow-hf transition-all duration-200 hover:shadow-hf-hover hover:-translate-y-1">
-                            <div className={`inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${item.color} text-white`}>
+            <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+                <div className="flex items-center justify-between gap-4 border-b border-black/[0.06] pb-5">
+                    <div>
+                        <h2 className="text-lg font-semibold text-neutral-950">{t('home.modulesTitle')}</h2>
+                        <p className="mt-1 text-sm text-neutral-500">{t('home.modulesDesc')}</p>
+                    </div>
+                    <Link href="/codesets" className="hidden text-sm font-medium text-neutral-700 hover:text-neutral-950 sm:inline-flex">
+                        {t('home.viewCodesets')}
+                    </Link>
+                </div>
+                <div className="grid gap-4 py-6 md:grid-cols-4">
+                    {modules.map((item) => (
+                        <Link
+                            key={item.title}
+                            href={item.href}
+                            className="rounded-2xl border border-black/[0.06] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                        >
+                            <div className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${item.tone}`}>
                                 <item.icon className="h-5 w-5" />
                             </div>
-                            <h3 className="mt-4 text-base font-semibold text-gray-900">{item.title}</h3>
-                            <p className="mt-2 text-sm leading-relaxed text-gray-500">{item.desc}</p>
-                        </div>
+                            <h3 className="mt-4 text-sm font-semibold text-neutral-950">{item.title}</h3>
+                            <p className="mt-2 text-sm leading-6 text-neutral-500">{item.desc}</p>
+                        </Link>
                     ))}
                 </div>
-            </section>
-
-            {/* ── Flow ── */}
-            <section className="bg-gray-50/70 py-16">
-                <div className="mx-auto max-w-5xl px-6">
-                    <h2 className="text-center text-xs font-semibold uppercase tracking-widest text-gray-400">{t('home.executionFlow')}</h2>
-                    <div className="mt-8 grid gap-4 sm:grid-cols-4">
-                        {flowSteps.map((step) => (
-                            <div key={step.step} className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white px-4 py-4 shadow-sm">
-                                <span className="text-xs font-bold text-amber-500">{step.step}</span>
-                                <step.icon className="h-4 w-4 shrink-0 text-gray-400" />
-                                <span className="text-sm font-medium text-gray-700">{step.label}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* ── Platform Snapshot ── */}
-            <section className="mx-auto max-w-5xl px-6 py-16">
-                <h2 className="text-center text-xs font-semibold uppercase tracking-widest text-gray-400">{t('home.platformSnapshot')}</h2>
-                <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                    {metrics.map((item) => (
-                        <div key={item.label} className="flex items-baseline justify-between rounded-xl border border-gray-100 bg-white px-5 py-4 shadow-sm">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">{item.label}</span>
-                            <span className="text-sm font-semibold text-gray-800">{item.value}</span>
+                <div className="grid gap-4 border-t border-black/[0.06] pt-6 md:grid-cols-3">
+                    {[
+                        { icon: Workflow, label: t('home.flow.worker') },
+                        { icon: GitBranch, label: t('home.flow.graph') },
+                        { icon: Bot, label: t('home.flow.agent') },
+                    ].map((item) => (
+                        <div key={item.label} className="flex items-center gap-3 text-sm text-neutral-600">
+                            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm">
+                                <item.icon className="h-4 w-4 text-neutral-700" />
+                            </span>
+                            {item.label}
                         </div>
                     ))}
-                </div>
-
-                <div className="mt-12 text-center">
-                    <p className="text-sm text-gray-400">{t('home.quickEntry')}</p>
-                    <div className="mt-4 flex items-center justify-center gap-3">
-                        <Link href="/register" className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all hover:shadow-md hover:border-amber-200">
-                            {t('home.createAccount')}
-                        </Link>
-                        <Link href="/login" className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all hover:shadow-md hover:border-amber-200">
-                            {t('home.openDashboard')}
-                        </Link>
-                    </div>
                 </div>
             </section>
         </main>

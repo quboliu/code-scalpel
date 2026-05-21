@@ -69,10 +69,8 @@ export function TopNavbar() {
             <header className="sticky top-0 z-50 flex h-14 items-center border-b border-border/50 bg-white shadow-[0_1px_0_rgba(0,0,0,0.04)]">
                 {/* Left: Logo */}
                 <div className="flex items-center gap-2.5 pl-4 pr-6 lg:pl-6">
-                    <Link href="/codesets" className="flex items-center gap-2 transition-opacity hover:opacity-80">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-foreground text-background">
-                            <Logo className="h-4 w-4" />
-                        </div>
+                    <Link href="/" className="flex items-center gap-2 transition-opacity hover:opacity-80">
+                        <Logo className="h-7 w-7 shrink-0" />
                         <span className="hidden text-sm font-semibold text-foreground sm:inline">Code Scalpel</span>
                     </Link>
                 </div>

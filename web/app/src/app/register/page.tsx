@@ -29,7 +29,7 @@ export default function RegisterPage() {
         if (password.length < 8) { setError(t('register.error.passwordLength')); return }
         try {
             await register(email, password, displayName)
-            router.push('/codesets')
+            router.push('/')
         } catch (err) {
             if (err instanceof ApiError) setError(err.message)
             else setError(t('register.error.fallback'))
@@ -49,9 +49,7 @@ export default function RegisterPage() {
             <div className="flex flex-1 items-center justify-center px-4 py-12">
                 <div className="w-full max-w-sm">
                     <div className="mb-8 text-center">
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-foreground text-background shadow-lg">
-                            <Logo className="h-6 w-6" />
-                        </div>
+                        <Logo className="mx-auto h-12 w-12" />
                         <h1 className="mt-4 text-2xl font-bold text-gray-900">{t('register.title')}</h1>
                         <p className="mt-1 text-sm text-gray-500">{t('register.description')}</p>
                     </div>
