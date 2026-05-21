@@ -21,7 +21,9 @@ export function Logo({ className = 'h-7 w-7' }: { className?: string }) {
             </defs>
             <rect x="2.5" y="2.5" width="27" height="27" rx="8.5" fill="url(#cs-logo-bg)" />
             <rect x="2.5" y="2.5" width="27" height="27" rx="8.5" stroke="#E5E7EB" />
-            <path d="M11.2 24.2L18.9 7.6H23L15.2 24.2H11.2Z" fill="url(#cs-logo-slice)" />
+            <path d="M10.4 24.7L18.2 8.6L23.7 5.7L21.1 11.5L13.5 25.1L10.4 24.7Z" fill="url(#cs-logo-slice)" />
+            <path d="M13.6 24.8L21.1 11.5L23.7 5.7L22.9 12.1L16.3 24.6L13.6 24.8Z" fill="#F8FAFC" opacity="0.7" />
+            <path d="M9.4 25.7L13.5 25.1L16.3 24.6L13.4 27.1L9.4 25.7Z" fill="#475569" />
             <path d="M8.3 12.1L5.6 16L8.3 19.9" stroke="#475569" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             <path d="M23.7 12.1L26.4 16L23.7 19.9" stroke="#475569" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             <path d="M10.6 21.3L15.8 18.7L22 21.4" stroke="#14B8A6" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
