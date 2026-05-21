@@ -1,28 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" role="img" aria-label="Call graph skill cover">
-  <rect width="640" height="220" fill="#111827"/>
-  <radialGradient id="g" cx="50%" cy="45%" r="70%">
-    <stop offset="0" stop-color="#312e81"/>
-    <stop offset="1" stop-color="#111827"/>
-  </radialGradient>
-  <rect width="640" height="220" fill="url(#g)"/>
-  <g stroke="#818cf8" stroke-width="3" stroke-opacity=".65" fill="none">
-    <path d="M158 108 H282 L356 58 H492"/>
-    <path d="M282 108 L356 164 H510"/>
-    <path d="M158 108 L236 164 H356"/>
-    <path d="M356 58 L428 108 L356 164"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Call graph skill cover">
+  <rect width="640" height="360" fill="#F8FAF9"/>
+  <circle cx="526" cy="78" r="86" fill="#E0F2FE"/>
+  <circle cx="126" cy="282" r="92" fill="#FEF3C7"/>
+  <g fill="none" stroke="#94A3B8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M154 178 H250 L326 112 H450"/>
+    <path d="M250 178 L326 248 H468"/>
+    <path d="M154 178 L244 250 H326"/>
+    <path d="M326 112 L404 178 L326 248"/>
   </g>
-  <g fill="#f8fafc">
-    <rect x="78" y="78" width="98" height="60" rx="14" fill="#1e293b" stroke="#c4b5fd" stroke-width="3"/>
-    <rect x="256" y="82" width="72" height="52" rx="12" fill="#1e1b4b" stroke="#818cf8" stroke-width="3"/>
-    <rect x="334" y="34" width="86" height="48" rx="12" fill="#312e81" stroke="#a5b4fc" stroke-width="3"/>
-    <rect x="334" y="140" width="86" height="48" rx="12" fill="#312e81" stroke="#a5b4fc" stroke-width="3"/>
-    <rect x="472" y="36" width="92" height="44" rx="12" fill="#0f172a" stroke="#67e8f9" stroke-width="3"/>
-    <rect x="494" y="142" width="92" height="44" rx="12" fill="#0f172a" stroke="#67e8f9" stroke-width="3"/>
+  <g fill="#FFFFFF" stroke="#475569" stroke-width="2.5">
+    <rect x="78" y="132" width="112" height="82" rx="18"/>
+    <rect x="238" y="142" width="88" height="72" rx="16"/>
+    <rect x="326" y="74" width="112" height="68" rx="16"/>
+    <rect x="326" y="218" width="112" height="68" rx="16"/>
+    <rect x="452" y="78" width="112" height="64" rx="16"/>
+    <rect x="472" y="218" width="92" height="64" rx="16"/>
   </g>
-  <g stroke="#e0e7ff" stroke-width="4" stroke-linecap="round">
-    <path d="M104 100 H150 M104 116 H138"/>
-    <path d="M274 104 H310 M274 118 H300"/>
-    <path d="M354 56 H398 M354 164 H398"/>
-    <path d="M492 58 H546 M514 164 H568"/>
+  <g stroke-linecap="round" stroke-width="6">
+    <path d="M104 162 H160 M104 184 H144" stroke="#0EA5E9"/>
+    <path d="M260 170 H304 M260 190 H294" stroke="#14B8A6"/>
+    <path d="M352 102 H410 M352 122 H392" stroke="#8B5CF6"/>
+    <path d="M352 246 H410 M352 266 H390" stroke="#F59E0B"/>
+    <path d="M478 106 H538 M496 126 H528" stroke="#0EA5E9"/>
+    <path d="M498 246 H540 M498 266 H526" stroke="#14B8A6"/>
+  </g>
+  <g fill="#FFFFFF" stroke="#475569" stroke-width="2">
+    <circle cx="250" cy="178" r="10"/>
+    <circle cx="326" cy="112" r="10"/>
+    <circle cx="326" cy="248" r="10"/>
+    <circle cx="404" cy="178" r="10"/>
   </g>
 </svg>

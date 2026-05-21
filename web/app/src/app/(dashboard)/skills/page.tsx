@@ -14,10 +14,10 @@ import { getSkillCover } from '@/lib/skill-covers'
 // 技能 = 可命名、可发现、可复用、可调用的能力单元。
 
 const CATEGORY_LABELS: Record<string, { label: string; color: string }> = {
-    analysis: { label: '分析', color: 'bg-blue-100 text-blue-700' },
-    generation: { label: '生成', color: 'bg-emerald-100 text-emerald-700' },
-    exploration: { label: '探索', color: 'bg-violet-100 text-violet-700' },
-    custom: { label: '自定义', color: 'bg-gray-100 text-gray-700' },
+    analysis: { label: '分析', color: 'border-sky-200/80 bg-sky-50 text-sky-700 dark:border-sky-400/30 dark:bg-sky-400/15 dark:text-sky-200' },
+    generation: { label: '生成', color: 'border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/15 dark:text-emerald-200' },
+    exploration: { label: '探索', color: 'border-violet-200/80 bg-violet-50 text-violet-700 dark:border-violet-400/30 dark:bg-violet-400/15 dark:text-violet-200' },
+    custom: { label: '自定义', color: 'border-slate-200/80 bg-slate-50 text-slate-700 dark:border-slate-400/30 dark:bg-slate-400/15 dark:text-slate-200' },
 }
 
 const TARGET_LABELS: Record<string, string> = {
@@ -136,7 +136,7 @@ export default function SkillsPage() {
             {isLoading ? (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {Array.from({ length: 6 }).map((_, i) => (
-                        <div key={i} className="h-[180px] rounded-xl bg-muted/50 animate-pulse" />
+                        <div key={i} className="h-[300px] rounded-lg bg-muted/50 animate-pulse" />
                     ))}
                 </div>
             ) : filtered.length === 0 ? (
@@ -201,47 +201,53 @@ function SkillCard({ skill, projectName, onClick }: {
             tabIndex={0}
             onClick={onClick}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
-            className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:-translate-y-1 hover:border-border/90 focus:outline-none focus:ring-2 focus:ring-ring/40"
+            className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_14px_34px_rgba(15,23,42,0.12)] focus:outline-none focus:ring-2 focus:ring-ring/40 dark:shadow-none dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.28)]"
         >
             {/* Header */}
             <div
-                className="relative flex h-[78px] items-start justify-between overflow-hidden bg-slate-950 bg-cover bg-center px-4 py-3 border-b border-border/30"
+                className="relative aspect-[16/9] overflow-hidden border-b border-border/50 bg-muted/30 bg-cover bg-center"
                 style={{ backgroundImage: `url(${cover.src})` }}
             >
-                <div className="absolute inset-0 bg-gradient-to-r from-slate-950/45 via-slate-950/10 to-slate-950/35" />
-                <div className="relative z-10 flex items-center gap-2">
-                    <Badge className={`text-[10px] ${catMeta.color}`}>{catMeta.label}</Badge>
-                    <Badge variant="outline" className="border-white/35 bg-white/12 text-[10px] text-white shadow-sm backdrop-blur">
-                        {skill.execution_mode === 'freeform' ? '自主式' : '流程式'}
-                    </Badge>
+                <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-white/35 dark:from-slate-950/0 dark:to-slate-950/10" />
+                <div className="relative z-10 flex items-start justify-between gap-2 p-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Badge variant="outline" className={`h-6 rounded-full px-2.5 text-[11px] font-medium shadow-sm ${catMeta.color}`}>
+                            {catMeta.label}
+                        </Badge>
+                        <Badge variant="outline" className="h-6 rounded-full border-slate-200/90 bg-white/85 px-2.5 text-[11px] font-medium text-slate-700 shadow-sm backdrop-blur dark:border-slate-700/70 dark:bg-slate-950/70 dark:text-slate-200">
+                            {skill.execution_mode === 'freeform' ? '自主式' : '流程式'}
+                        </Badge>
+                    </div>
+                    {skill.visibility === 'system' && (
+                        <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-amber-200/90 bg-amber-50/90 px-2.5 text-[11px] font-medium text-amber-800 shadow-sm backdrop-blur dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-200">
+                            <Sparkles className="h-3 w-3" /> 内置
+                        </span>
+                    )}
                 </div>
-                {skill.visibility === 'system' && (
-                    <span className="relative z-10 inline-flex items-center gap-0.5 rounded-full bg-amber-100/95 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 shadow-sm">
-                        <Sparkles className="h-2.5 w-2.5" /> 内置
-                    </span>
-                )}
             </div>
 
             {/* Content */}
             <div className="flex flex-1 flex-col p-4">
-                <p className="text-sm font-semibold text-foreground">{skill.name}</p>
-                <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-muted-foreground">
+                <p className="text-[15px] font-semibold leading-tight tracking-tight text-foreground">
+                    {skill.name}
+                </p>
+                <p className="mt-2 line-clamp-2 flex-1 text-[13px] leading-5 text-muted-foreground">
                     {skill.description || skill.slug}
                 </p>
                 {projectName && (
-                    <div className="mt-2 inline-flex w-fit items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600">
-                        <FolderInput className="h-2.5 w-2.5" /> {projectName}
+                    <div className="mt-3 inline-flex w-fit max-w-full items-center gap-1.5 rounded-md border border-indigo-100 bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 dark:border-indigo-400/20 dark:bg-indigo-400/10 dark:text-indigo-200">
+                        <FolderInput className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{projectName}</span>
                     </div>
                 )}
-                <div className="mt-3 flex items-center gap-2 pt-2 border-t border-border/30 text-[11px] text-muted-foreground">
-                    <span>{TARGET_LABELS[skill.target_type] || skill.target_type}</span>
-                    <span>·</span>
+                <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-3 text-[11px] font-medium leading-none text-muted-foreground">
+                    <span className="rounded-full bg-muted/70 px-2 py-1">{TARGET_LABELS[skill.target_type] || skill.target_type}</span>
                     <span>
                         {skill.execution_mode === 'strategy'
                             ? `${steps.length} 步骤`
                             : `${tools.length || '全部'} 工具`}
                     </span>
-                    <span>·</span>
+                    <span className="text-muted-foreground/40">/</span>
                     <span>{skill.output_format === 'artifact' ? '制品输出' : '报告输出'}</span>
                 </div>
             </div>
