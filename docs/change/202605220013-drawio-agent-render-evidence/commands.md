@@ -45,3 +45,5 @@
 | 34 | `git push` | 推送当前分支 | ⚠️ 首次失败，当前分支未设置 upstream |
 | 35 | `git push --set-upstream origin feat/draw-optimization` | 设置 upstream 并推送当前分支 | ✅ 推送成功 |
 | 36 | `git status --short && git log -1 --oneline --decorate` | 确认最终工作区和最新 commit | ✅ 工作区干净，HEAD 在本任务 commit |
+| 37 | `git commit --amend --no-edit` | 补充命令记录后修订本任务 commit | ✅ 生成修订后 commit `025bcf7` |
+| 38 | `git push --force-with-lease` | 推送修订后的本任务 commit | ✅ 推送成功 |
