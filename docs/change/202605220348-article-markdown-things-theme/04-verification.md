@@ -73,21 +73,77 @@ http://localhost:3002/doc-collections/822d744c-6cc8-4d11-860d-157c7d1ab22f
 
 结论：✅ Article 目标页在浏览器层面能渲染 Things 主题与增强 Markdown 语法。
 
-## 4. 部署步骤记录
+## 4. 3000 部署验证
 
-当前阶段尚未更新 3000。按用户既有要求，先完成代码与本地验证，提交并推送后再部署 frontend 到 3000。
+按用户要求，先完成 commit/push，再更新 3000。
 
-## 5. 验收标准对照
+提交与推送：
+
+- Commit: `12a7991 feat(markdown): adopt things theme by default`
+- Push: `main -> origin/main`
+
+部署命令：
+
+```bash
+docker compose -f deployments/docker-compose.yml build frontend
+docker compose -f deployments/docker-compose.yml up -d --no-deps frontend
+```
+
+部署结果：
+
+- ✅ `codescalpel-frontend` 已重启。
+- ✅ `http://localhost:3000/` 返回 200。
+- ✅ `http://192.168.67.3:3000/doc-collections/822d744c-6cc8-4d11-860d-157c7d1ab22f` 浏览器验证通过。
+
+Article 目标页验证结果：
+
+```json
+{
+  "url": "http://192.168.67.3:3000/doc-collections/822d744c-6cc8-4d11-860d-157c7d1ab22f",
+  "title": "BERT 和 GPT 架构对比及与 Transformer 的关系",
+  "thingsRoot": true,
+  "thingsRootCount": 4,
+  "rendered": true,
+  "h1Text": "BERT 和 GPT 架构对比及与 Transformer 的关系",
+  "table": true,
+  "code": true,
+  "h3Color": "#2e80f2",
+  "background": "rgb(255, 255, 255)",
+  "errors": []
+}
+```
+
+非 Article Markdown 场景验证：通过 Puppeteer 拦截 Advisor conversation API，向 `/assistant` 注入一条包含高亮、wiki link、tag、扩展任务、表格的 assistant Markdown 消息。
+
+```json
+{
+  "url": "http://192.168.67.3:3000/assistant",
+  "thingsRootCount": 1,
+  "markText": "高亮",
+  "wikiText": "别名",
+  "tagText": "#advisor",
+  "taskData": "/",
+  "table": true
+}
+```
+
+结论：✅ 3000 上 Article 与非 Article Markdown 场景均已验证 Things 默认主题。
+
+## 5. 部署步骤记录
+
+已按“先 commit/push，后部署 3000”的顺序完成。
+
+## 6. 验收标准对照
 
 | 编号 | 验收项 | 状态 | 证据 |
 | --- | --- | --- | --- |
-| AC-1 | 所有前端 Markdown 默认 Things | ✅ 本地通过 | 所有调用点统一到 `MarkdownView`，默认 `theme="things"` |
-| AC-2 | 样式作用域 | ✅ 本地通过 | 主题 CSS 作用域为 `.things-markdown` |
-| AC-3 | Markdown 增强 | ✅ 本地通过 | Puppeteer 验证高亮、wiki link、tag、任务、表格、代码块 |
+| AC-1 | 所有前端 Markdown 默认 Things | ✅ 通过 | 所有调用点统一到 `MarkdownView`，默认 `theme="things"`；3000 Advisor 抽查通过 |
+| AC-2 | 样式作用域 | ✅ 通过 | 主题 CSS 作用域为 `.things-markdown` |
+| AC-3 | Markdown 增强 | ✅ 通过 | Puppeteer 验证高亮、wiki link、tag、任务、表格、代码块 |
 | AC-4 | 许可证 | ✅ 本地通过 | `obsidian-things-LICENSE.txt` |
-| AC-5 | 构建部署 | ⚠️ 部分完成 | 构建通过，3000 部署待提交推送后执行 |
-| AC-6 | 症状级验证 | ⚠️ 部分完成 | 3002 通过，3000 待部署后验证 |
+| AC-5 | 构建部署 | ✅ 通过 | build 通过，3000 frontend 已重启 |
+| AC-6 | 症状级验证 | ✅ 通过 | 3002 与 3000 浏览器验证通过 |
 
-## 6. 当前结论
+## 7. 当前结论
 
-代码已完成本地闭环，可进入提交、推送和 3000 部署验证。
+代码、提交、推送、3000 部署和浏览器症状级验证均已完成。

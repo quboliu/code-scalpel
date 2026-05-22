@@ -51,3 +51,15 @@
 | 40 | `node - <<'NODE' ... Puppeteer Article 验证` | 首次症状级验证 | ❌ 拦截响应缺少 CORS 头，页面未拿到 synthetic document |
 | 41 | `node - <<'NODE' ... Puppeteer debug` | 定位 Puppeteer 失败原因 | ✅ 确认为 CORS preflight 被拦截响应阻断 |
 | 42 | `node - <<'NODE' ... Puppeteer Article 验证（带 CORS）` | 症状级验证 Things 主题和增强语法 | ✅ `.things-markdown`、高亮、wiki link、tag、任务、表格、代码块均存在 |
+| 43 | `git status --short` | 提交前检查工作区 | ✅ 仅任务相关文件与本地工具目录 |
+| 44 | `git add ...` | 暂存本任务代码与文档 | ✅ 已暂存，未包含 `.claude/`、`.antigravitycli/` |
+| 45 | `git diff --cached --stat` | 检查提交范围 | ✅ 21 个任务相关文件 |
+| 46 | `git commit -m "feat(markdown): adopt things theme by default" -m "task: 202605220348-article-markdown-things-theme"` | 提交主题迁移 | ✅ commit `12a7991` |
+| 47 | `git push origin main` | 推送到远端 main | ✅ 已推送 |
+| 48 | `docker compose -f deployments/docker-compose.yml build frontend` | 构建 frontend 镜像 | ✅ Next 生产构建通过，镜像已构建 |
+| 49 | `docker compose -f deployments/docker-compose.yml up -d --no-deps frontend` | 更新 3000 frontend 容器 | ✅ `codescalpel-frontend` 已重启 |
+| 50 | `docker ps --filter name=codescalpel-frontend ... && curl -I http://localhost:3000/` | 检查容器和首页 HTTP | ✅ 容器 Up，首页 200 |
+| 51 | `node - <<'NODE' ... Puppeteer 3000 Article 验证` | 验证用户目标 Article 页面 | ✅ `.things-markdown` 存在，表格/代码存在，无 console error |
+| 52 | `curl /api/v1/projects?page=1&page_size=1` | 获取 QA 抽查用项目 ID | ✅ 返回 `gin (default sample)` |
+| 53 | `node - <<'NODE' ... Puppeteer 3000 QA 验证` | 尝试验证 QA Markdown | ⚠️ QA 页面无持久历史消息，无法直接观察 Markdown 气泡 |
+| 54 | `node - <<'NODE' ... Puppeteer 3000 Advisor 验证` | 验证非 Article Markdown 场景 | ✅ Advisor 消息中 Things、高亮、wiki link、tag、任务、表格均存在 |

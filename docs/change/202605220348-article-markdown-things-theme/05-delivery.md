@@ -68,8 +68,15 @@
 
 - 上游 Things 的 Obsidian 插件专用样式已保留在作用域 CSS 内，但只有当前 ReactMarkdown 能产生的 DOM 会实际生效。
 - 未开启 raw HTML 渲染，因此不支持用户 Markdown 中的任意 HTML。这是安全边界选择。
-- 3000 部署验证将在提交推送后继续执行。
+- 上游 Things 的插件专用样式只有对应 DOM 存在时才会生效；当前已覆盖系统内 `ReactMarkdown` 生成的 Markdown 场景。
 
 ## 7. 闭环结论
 
-本地代码与症状级验证已达标，可提交并推送。3000 部署完成后需要补充最终部署验证记录。
+本任务已闭环：
+
+- ✅ Commit: `12a7991 feat(markdown): adopt things theme by default`
+- ✅ Push: `main -> origin/main`
+- ✅ 3000 frontend 已更新。
+- ✅ Article 目标页与 Advisor 非 Article Markdown 场景均完成浏览器症状级验证。
+
+上线结论：可发布。
