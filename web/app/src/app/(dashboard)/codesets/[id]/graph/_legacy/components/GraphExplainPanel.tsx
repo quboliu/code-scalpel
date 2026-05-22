@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X, Sparkles, Loader2, RefreshCw } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { api } from '@/lib/api'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import type { KGNode, KGEdge } from '../lib/types'
 
 type GraphExplainPanelProps = {
@@ -134,9 +133,7 @@ export function GraphExplainPanel({ projectId, visibleNodes, visibleEdges, onClo
                 )}
 
                 {content ? (
-                    <div className="prose prose-sm dark:prose-invert max-w-none text-sm leading-relaxed">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
-                    </div>
+                    <MarkdownView markdown={content} compact />
                 ) : !loading && !error ? (
                     <p className="text-sm text-muted-foreground">{zh ? '暂无内容' : 'No content'}</p>
                 ) : null}

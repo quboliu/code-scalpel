@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import {
     ArrowLeft,
     CircleCheck,
@@ -32,6 +30,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
 const MAX_REFERENCE_DOCS = 5
 
@@ -567,9 +566,7 @@ export default function RunCardPage() {
                             {displayResult && (
                                 <Card>
                                     <CardContent className="p-5">
-                                        <div className="prose prose-sm max-w-none text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-code:text-foreground prose-code:bg-muted/50 prose-code:rounded prose-code:px-1 prose-pre:bg-muted/50 prose-pre:text-foreground">
-                                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{displayResult}</ReactMarkdown>
-                                        </div>
+                                        <MarkdownView markdown={displayResult} compact />
                                     </CardContent>
                                 </Card>
                             )}

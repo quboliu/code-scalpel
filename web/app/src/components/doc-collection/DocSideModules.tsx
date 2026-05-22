@@ -79,9 +79,6 @@ const MODULES: ModuleMeta[] = [
     },
 ]
 
-const PROSE_CLASS =
-    'prose prose-sm prose-neutral max-w-none dark:prose-invert prose-th:border prose-th:border-border prose-th:bg-muted prose-th:px-2 prose-th:py-1 prose-td:border prose-td:border-border prose-td:px-2 prose-td:py-1 prose-pre:bg-muted prose-code:before:content-none prose-code:after:content-none prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5'
-
 function readValue(key: ModuleKey, framework: string | undefined, attachments: Record<string, unknown> | undefined): string {
     if (key === 'framework') return framework || ''
     const v = attachments?.[key]
@@ -282,7 +279,7 @@ function ModuleCard({
                     <div className="max-h-[420px] overflow-y-auto px-3 py-2.5">
                         {mode === 'preview' ? (
                             hasContent ? (
-                                <MarkdownView markdown={value} className={PROSE_CLASS} />
+                                <MarkdownView markdown={value} compact />
                             ) : (
                                 <div className="flex flex-col items-center gap-2 py-6 text-center">
                                     <p className="text-[11px] text-muted-foreground/70">

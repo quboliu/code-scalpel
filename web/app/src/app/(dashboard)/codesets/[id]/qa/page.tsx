@@ -26,13 +26,12 @@ import {
     Wrench,
     AlertTriangle,
 } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { api } from '@/lib/api'
 import type { QAResponse, QASource, PipelineMetadata, TokenUsage } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { useI18n } from '@/lib/i18n'
 import { toast } from 'sonner'
 import { useTaskStore, type QAMessage } from '@/stores/useTaskStore'
@@ -429,9 +428,7 @@ function ChatMessageBubble({ msg, projectId, locale, onPinToAgent, onSaveAsDeck,
 
                 {msg.content && (
                     <div className="rounded-2xl rounded-bl-md border bg-muted/30 px-4 py-2.5">
-                        <div className="text-sm text-foreground [&_pre]:my-2 [&_pre]:bg-muted [&_pre]:p-2.5 [&_pre]:rounded-md [&_pre]:text-xs [&_pre]:overflow-auto [&_code]:text-xs [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-1.5 [&_ul]:pl-5 [&_ul]:list-disc [&_ol]:my-1.5 [&_ol]:pl-5 [&_ol]:list-decimal [&_li]:my-0.5 [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:my-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:my-2 [&_h3]:text-sm [&_h3]:font-medium [&_h3]:my-1.5 [&_table]:w-full [&_table]:text-xs [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted/50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:my-2 [&_blockquote]:text-muted-foreground [&_strong]:font-semibold">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                        </div>
+                        <MarkdownView markdown={msg.content} compact />
                     </div>
                 )}
 

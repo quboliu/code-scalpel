@@ -1,6 +1,6 @@
 'use client'
 
-import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import { isValidElement, useMemo, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
@@ -30,6 +30,168 @@ const GRAPH_ENGINES: Record<string, GraphEngine> = {
     dot: 'graphviz', // dot 是 graphviz 的源码格式别名
     d2: 'd2',
     plantuml: 'plantuml',
+}
+
+type MarkdownTheme = 'default' | 'things'
+
+type MdastNode = {
+    type: string
+    value?: string
+    url?: string
+    title?: string | null
+    checked?: boolean | null
+    children?: MdastNode[]
+    data?: {
+        hName?: string
+        hProperties?: Record<string, unknown>
+    }
+}
+
+const SKIP_INLINE_TRANSFORM = new Set(['code', 'inlineCode', 'link', 'linkReference', 'definition'])
+const OBSIDIAN_INLINE_TOKEN = /(\[\[([^\]\n]+?)\]\]|==([^=\n]+?)==|(^|[\s([{"'，。；、])#([\w\u00c0-\uffff/-]+))/g
+
+function textNode(value: string): MdastNode {
+    return { type: 'text', value }
+}
+
+function markNode(value: string): MdastNode {
+    return {
+        type: 'thingsMark',
+        data: { hName: 'mark' },
+        children: [textNode(value)],
+    }
+}
+
+function wikiLinkNode(value: string): MdastNode {
+    const [rawTarget, rawLabel] = value.split('|')
+    const target = rawTarget.trim()
+    const label = (rawLabel ?? rawTarget).trim()
+    return {
+        type: 'link',
+        url: `#${encodeURIComponent(target)}`,
+        title: null,
+        data: {
+            hProperties: {
+                className: ['internal-link'],
+                'data-wikilink': target,
+            },
+        },
+        children: [textNode(label || target)],
+    }
+}
+
+function tagNode(value: string): MdastNode {
+    return {
+        type: 'link',
+        url: `#tag-${encodeURIComponent(value)}`,
+        title: null,
+        data: {
+            hProperties: {
+                className: ['tag'],
+                'data-tag': value,
+            },
+        },
+        children: [textNode(`#${value}`)],
+    }
+}
+
+function splitObsidianInline(value: string): MdastNode[] {
+    const nodes: MdastNode[] = []
+    let lastIndex = 0
+
+    OBSIDIAN_INLINE_TOKEN.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = OBSIDIAN_INLINE_TOKEN.exec(value)) !== null) {
+        const token = match[0]
+        const start = match.index ?? 0
+        const end = start + token.length
+        const wikiValue = match[2]
+        const markValue = match[3]
+        const tagPrefix = match[4] ?? ''
+        const tagValue = match[5]
+
+        if (tagValue) {
+            const tagStart = start + tagPrefix.length
+            if (tagStart > lastIndex) nodes.push(textNode(value.slice(lastIndex, tagStart)))
+            nodes.push(tagNode(tagValue))
+            lastIndex = end
+            continue
+        }
+
+        if (start > lastIndex) nodes.push(textNode(value.slice(lastIndex, start)))
+        if (wikiValue) {
+            nodes.push(wikiLinkNode(wikiValue))
+        } else if (markValue) {
+            nodes.push(markNode(markValue))
+        }
+        lastIndex = end
+    }
+
+    if (lastIndex === 0) return [textNode(value)]
+    if (lastIndex < value.length) nodes.push(textNode(value.slice(lastIndex)))
+    return nodes
+}
+
+function transformInlineSyntax(node: MdastNode): void {
+    if (!node.children || SKIP_INLINE_TRANSFORM.has(node.type)) return
+
+    const nextChildren: MdastNode[] = []
+    let changed = false
+
+    for (const child of node.children) {
+        if (child.type === 'text' && child.value) {
+            const replacements = splitObsidianInline(child.value)
+            nextChildren.push(...replacements)
+            changed ||= replacements.length !== 1 || replacements[0].value !== child.value
+        } else {
+            transformInlineSyntax(child)
+            nextChildren.push(child)
+        }
+    }
+
+    if (changed) node.children = nextChildren
+}
+
+function firstParagraphTextNode(node: MdastNode): MdastNode | null {
+    const paragraph = node.children?.[0]
+    const firstChild = paragraph?.children?.[0]
+    if (paragraph?.type !== 'paragraph' || firstChild?.type !== 'text') return null
+    return firstChild
+}
+
+function applyTaskMetadata(node: MdastNode): void {
+    if (node.type === 'listItem') {
+        let marker: string | null = typeof node.checked === 'boolean' ? (node.checked ? 'x' : ' ') : null
+
+        if (marker === null) {
+            const firstText = firstParagraphTextNode(node)
+            const value = firstText?.value
+            const match = value?.match(/^\[([^\]\n])\]\s+/)
+            if (match && firstText && value !== undefined) {
+                marker = match[1]
+                firstText.value = value.slice(match[0].length)
+                node.checked = marker === ' ' ? false : true
+            }
+        }
+
+        if (marker !== null) {
+            node.data = node.data ?? {}
+            node.data.hProperties = {
+                ...(node.data.hProperties ?? {}),
+                className: ['task-list-item', marker !== ' ' ? 'is-checked' : ''].filter(Boolean),
+                'data-task': marker,
+            }
+        }
+    }
+
+    node.children?.forEach(applyTaskMetadata)
+}
+
+function remarkObsidianThings() {
+    return (tree: MdastNode) => {
+        applyTaskMetadata(tree)
+        transformInlineSyntax(tree)
+    }
 }
 
 /** 从 code 元素的 className 解析出 fenced block 语言（小写）。 */
@@ -93,12 +255,35 @@ export interface MarkdownViewProps {
     markdown: string
     /** 外层容器类名，通常传 prose typography 样式。 */
     className?: string
+    /** 渲染主题。默认使用 Things，所有 Markdown 场景保持统一。 */
+    theme?: MarkdownTheme
+    /** 小容器内使用的紧凑排版，例如聊天气泡、侧栏和解释面板。 */
+    compact?: boolean
 }
 
-export function MarkdownView({ markdown, className }: MarkdownViewProps) {
+export function MarkdownView({ markdown, className, theme = 'things', compact = false }: MarkdownViewProps) {
+    const remarkPlugins = useMemo(
+        () => (theme === 'things' ? [remarkGfm, remarkObsidianThings] : [remarkGfm]),
+        [theme]
+    )
+
+    if (theme === 'things') {
+        return (
+            <div className={['things-markdown theme-light fancy-code fancy-highlight heading-underline-color', compact ? 'compact-markdown' : '', className].filter(Boolean).join(' ')}>
+                <div className="markdown-reading-view">
+                    <div className="markdown-preview-view markdown-rendered">
+                        <ReactMarkdown remarkPlugins={remarkPlugins} components={{ pre: Pre }}>
+                            {markdown}
+                        </ReactMarkdown>
+                    </div>
+                </div>
+            </div>
+        )
+    }
+
     return (
         <div className={className}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ pre: Pre }}>
+            <ReactMarkdown remarkPlugins={remarkPlugins} components={{ pre: Pre }}>
                 {markdown}
             </ReactMarkdown>
         </div>

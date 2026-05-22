@@ -7,6 +7,7 @@ import '@fontsource/maple-mono/500.css'
 import '@fontsource/maple-mono/600.css'
 import '@fontsource/maple-mono/700.css'
 import './globals.css'
+import '@/styles/obsidian-things-scoped.css'
 import { Providers } from './providers'
 
 export const metadata: Metadata = {

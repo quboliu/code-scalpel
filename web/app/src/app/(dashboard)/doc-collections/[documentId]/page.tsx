@@ -24,9 +24,6 @@ const MarkdownSourceEditor = dynamic(
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 type ViewMode = 'read' | 'edit'
 
-const PROSE_CLASS =
-    'prose prose-neutral max-w-none dark:prose-invert prose-headings:scroll-mt-20 prose-table:my-4 prose-th:border prose-th:border-border prose-th:bg-muted prose-th:px-3 prose-th:py-2 prose-th:text-left prose-td:border prose-td:border-border prose-td:px-3 prose-td:py-2 prose-pre:bg-muted prose-pre:text-foreground prose-code:before:content-none prose-code:after:content-none prose-code:rounded prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:font-normal prose-img:rounded-lg prose-blockquote:border-l-4 prose-blockquote:border-foreground/20'
-
 export default function DocumentDetailPage() {
     const { locale } = useI18n()
     const params = useParams()
@@ -183,11 +180,15 @@ export default function DocumentDetailPage() {
                 {/* Left: document body */}
                 <div className="min-w-0">
                     {viewMode === 'read' ? (
-                        <div className="rounded-xl border border-border bg-background px-8 py-6">
+                        <div>
                             {readMarkdown ? (
-                                <MarkdownView markdown={readMarkdown} className={PROSE_CLASS} />
+                                <MarkdownView
+                                    markdown={readMarkdown}
+                                    theme="things"
+                                    className="rounded-xl border border-border bg-background px-8 py-8 shadow-sm"
+                                />
                             ) : (
-                                <div className="flex flex-col items-center gap-3 py-16 text-center">
+                                <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-background py-16 text-center">
                                     <p className="text-sm text-muted-foreground/60">
                                         {locale === 'zh' ? '文档暂无内容' : 'This document is empty'}
                                     </p>

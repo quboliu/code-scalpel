@@ -1,9 +1,8 @@
 'use client'
 
 import { Bot, Loader2, Wrench } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import type { AdvisorStreamState } from '@/stores/useAdvisorStore'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
 interface StreamingMessageProps {
     stream: AdvisorStreamState
@@ -48,11 +47,7 @@ export function StreamingMessage({ stream }: StreamingMessageProps) {
                 {/* Streaming text */}
                 {hasText ? (
                     <div className="rounded-2xl bg-muted/60 px-4 py-3">
-                        <div className="prose prose-sm max-w-none dark:prose-invert [&_p]:mb-2 [&_p]:last:mb-0">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                {stream.textDelta}
-                            </ReactMarkdown>
-                        </div>
+                        <MarkdownView markdown={stream.textDelta} compact />
                     </div>
                 ) : isConnecting ? (
                     <div className="flex items-center gap-2 rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">

@@ -1,10 +1,9 @@
 'use client'
 
 import { memo } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { Bot, User } from 'lucide-react'
 import type { AdvisorMessage } from '@/lib/api'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
 interface ChatMessageProps {
     message: AdvisorMessage
@@ -30,11 +29,7 @@ export const ChatMessage = memo(function ChatMessage({ message }: ChatMessagePro
                 {isUser ? (
                     <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                 ) : (
-                    <div className="prose prose-sm max-w-none dark:prose-invert [&_p]:mb-2 [&_p]:last:mb-0 [&_pre]:bg-background/50 [&_pre]:rounded-lg [&_code]:text-xs">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                            {message.content || '_Thinking..._'}
-                        </ReactMarkdown>
-                    </div>
+                    <MarkdownView markdown={message.content || '_Thinking..._'} compact />
                 )}
             </div>
         </div>

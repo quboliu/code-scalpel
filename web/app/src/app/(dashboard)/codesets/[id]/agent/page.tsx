@@ -4,8 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTaskStore } from '@/stores/useTaskStore'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import {
     Activity,
     BarChart3,
@@ -731,9 +730,11 @@ export default function AgentPage() {
 
                                         {/* Result */}
                                         {as.status === 'success' && as.result && !as.textDelta && (
-                                            <div className="prose prose-sm max-w-none text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-code:text-foreground prose-code:bg-muted/50 prose-code:rounded prose-code:px-1 prose-pre:bg-muted/50 prose-pre:text-foreground rounded-lg border bg-white p-4">
-                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>{as.result}</ReactMarkdown>
-                                            </div>
+                                            <MarkdownView
+                                                markdown={as.result}
+                                                compact
+                                                className="rounded-lg border bg-white p-4"
+                                            />
                                         )}
 
                                         {/* Artifact link + Save as Deck */}
