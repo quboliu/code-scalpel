@@ -18,16 +18,24 @@ import {
 import { Button } from '@/components/ui/button'
 import { LanguageToggle } from '@/components/ui/language-toggle'
 import { Logo } from '@/components/layout/logo'
+import { AdvisorIcon } from '@/components/advisor/advisor-icon'
+import { AdvisorWidget } from '@/components/advisor/advisor-widget'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useAdvisorStore } from '@/stores/useAdvisorStore'
 
 export default function HomePage() {
     const { t } = useI18n()
     const { isAuthenticated, checkAuth } = useAuthStore()
+    const setAdvisorMode = useAdvisorStore((s) => s.setMode)
 
     useEffect(() => {
         void checkAuth()
     }, [checkAuth])
+
+    useEffect(() => {
+        setAdvisorMode('widget')
+    }, [setAdvisorMode])
 
     const primaryHref = isAuthenticated ? '/codesets' : '/login'
 
@@ -60,6 +68,7 @@ export default function HomePage() {
                     </nav>
                     <div className="flex items-center gap-2">
                         <LanguageToggle />
+                        <AdvisorIcon />
                         <Button variant="ghost" size="sm" asChild>
                             <Link href={isAuthenticated ? '/codesets' : '/login'}>
                                 {isAuthenticated ? t('home.openWorkspace') : t('home.signIn')}
@@ -224,6 +233,7 @@ export default function HomePage() {
                     ))}
                 </div>
             </section>
+            <AdvisorWidget />
         </main>
     )
 }
