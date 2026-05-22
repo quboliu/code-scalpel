@@ -56,10 +56,15 @@ export default function HomePage() {
         <main className="min-h-screen bg-[#fbfbf8] text-[#151714]">
             <header className="sticky top-0 z-50 border-b border-black/[0.06] bg-[#fbfbf8]/90 backdrop-blur-md">
                 <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-                    <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
-                        <Logo className="h-8 w-8" />
-                        <span className="text-lg font-bold leading-7 tracking-normal text-black">Code Scalpel</span>
-                    </Link>
+                    <div className="flex items-center">
+                        <div className="flex items-center gap-2.5 pr-3 lg:pr-4">
+                            <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
+                                <Logo className="h-8 w-8" />
+                                <span className="text-lg font-bold leading-7 tracking-normal text-black">Code Scalpel</span>
+                            </Link>
+                        </div>
+                        <AdvisorIcon />
+                    </div>
                     <nav className="hidden items-center gap-6 text-base font-semibold leading-6 text-black md:flex">
                         <Link href="/codesets" className="transition-colors hover:text-neutral-700">{t('home.nav.codesets')}</Link>
                         <Link href="/diagram-sets" className="transition-colors hover:text-neutral-700">{t('home.nav.diagramSets')}</Link>
@@ -68,7 +73,6 @@ export default function HomePage() {
                     </nav>
                     <div className="flex items-center gap-2">
                         <LanguageToggle />
-                        <AdvisorIcon />
                         <Button variant="ghost" size="sm" asChild>
                             <Link href={isAuthenticated ? '/codesets' : '/login'}>
                                 {isAuthenticated ? t('home.openWorkspace') : t('home.signIn')}
