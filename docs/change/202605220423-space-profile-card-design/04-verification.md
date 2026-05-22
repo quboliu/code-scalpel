@@ -26,6 +26,13 @@
 | 检查交付目录文件 | 通过 | 6 个 Markdown 文档均已生成 |
 | `git diff --check` | 通过 | 未发现空白错误 |
 | `git status --short` | 通过 | 仅有本任务目录未跟踪 |
+| Claude CLI 评审 | 未完成 | 三次调用均返回或最终表现为 `API Error: 529 Overloaded`，按用户要求放弃 |
+| Gemini CLI 评审 | 通过 | 完成只读架构评审，关键反馈已采纳 |
+| 独立 agent 评审 | 通过 | 完成只读架构评审，关键反馈已采纳 |
+| 设计修订检查 | 通过 | 双语文件、workflow 变量、输出格式、profile group、outbox、安全与观测已修订 |
+| 最终 `rg` 残留检查 | 通过 | 旧关键词只出现在“已修正问题说明”中，不再作为当前方案 |
+| 最终 `git diff --check` | 通过 | 未发现空白错误 |
+| 最终 `git status --short` | 通过 | 仅有本任务文档修改 |
 
 ## 未执行项
 

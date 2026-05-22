@@ -78,6 +78,9 @@ Space Service 写入 profile-card.md
 | `source_job_id` | uuid nullable | 生成依据的分析 job |
 | `source_commit_hash` | varchar nullable | 生成依据的 commit |
 | `profile_role` | varchar nullable | `project_profile` 等特殊角色 |
+| `profile_group_id` | uuid nullable | 同一逻辑 profile 的多语言文件分组 |
+| `locale` | varchar nullable | `zh` / `en` 等语言标识；普通文件为空 |
+| `visibility` | varchar | `project` / `private`；public 项目下仍可标记私有文件 |
 | `metadata` | jsonb | 语言、图表、摘要、标签、生成配置等 |
 | `created_by` | uuid | 创建者 |
 | `updated_by` | uuid | 最后更新者 |
@@ -87,7 +90,7 @@ Space Service 写入 profile-card.md
 
 - `(project_id, path)` 唯一索引，过滤未删除记录。
 - `(project_id, parent_id)` 用于文件树。
-- `(project_id, profile_role)` 用于快速获取 `profile-card.md`。
+- `(project_id, profile_role, locale)` 用于快速获取指定语言的 profile 文件。
 - `(source_session_id)`、`(source_job_id)` 用于追溯。
 
 ### `project_space_revisions`
@@ -100,8 +103,8 @@ Space 文件版本表。每次保存或生成都创建新 revision。
 | `item_id` | uuid | 所属文件 |
 | `project_id` | uuid | 冗余项目 ID，便于查询 |
 | `version_no` | int | 递增版本 |
-| `content_text` | text nullable | 小文本内容 |
-| `content_variants` | jsonb | 多语言或多表示内容，例如 `{ "zh": "...", "en": "...", "bilingual": "..." }` |
+| `content_text` | text nullable | 小文本内容；每个 Space 文件只保存一个文件语义下的文本内容 |
+| `content_meta` | jsonb | 文件渲染元数据，例如摘要、目录、图表索引、生成提示；不保存多语言正文变体 |
 | `object_key` | text nullable | 对象存储路径 |
 | `size_bytes` | bigint | 文件大小 |
 | `checksum_sha256` | varchar | 内容校验 |
@@ -110,21 +113,46 @@ Space 文件版本表。每次保存或生成都创建新 revision。
 | `created_by` | uuid | 创建者 |
 | `created_at` | timestamp | 创建时间 |
 
-### `project_space_profile_states`
+### `project_space_profile_groups`
 
-可选表，用于跟踪每个项目的 profile-card 自动生成状态。也可以放进 `project_space_items.metadata`，但独立表更利于后台调度。
+用于跟踪一个项目画像的逻辑分组。中文和英文是两个独立 Space 文件，但同属于一个 profile group。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `project_id` | uuid | 主键 |
-| `profile_item_id` | uuid nullable | 当前 profile 文件 |
+| `id` | uuid | 主键 |
+| `project_id` | uuid | 所属项目 |
+| `profile_role` | varchar | 默认 `project_profile` |
+| `zh_item_id` | uuid nullable | 中文文件，默认 `profile-card.md` |
+| `en_item_id` | uuid nullable | 英文文件，默认 `profile-card.en.md` |
+| `zh_revision_id` | uuid nullable | 当前中文版本 |
+| `en_revision_id` | uuid nullable | 当前英文版本 |
 | `latest_session_id` | uuid nullable | 最近一次生成 session |
 | `latest_source_job_id` | uuid nullable | 最近一次依据的分析 job |
 | `latest_commit_hash` | varchar nullable | 最近一次依据的 commit |
 | `status` | varchar | `missing` / `queued` / `generating` / `ready` / `failed` |
+| `translation_status` | varchar | `fresh` / `stale` / `missing` |
 | `error_message` | text nullable | 失败原因 |
 | `generated_at` | timestamp nullable | 最近生成时间 |
 | `updated_at` | timestamp | 更新时间 |
+
+### `project_space_profile_jobs`
+
+自动触发不直接在分析 job 回调里同步生成，而是写入 profile outbox/job 表，由后台 worker 领取。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | uuid | 主键 |
+| `project_id` | uuid | 所属项目 |
+| `source_job_id` | uuid | 触发生成的分析 job |
+| `idempotency_key` | varchar | 例如 `project_id:source_job_id:project_profile`，唯一约束 |
+| `status` | varchar | `pending` / `processing` / `success` / `failed` |
+| `lease_owner` | varchar nullable | worker 标识 |
+| `lease_until` | timestamp nullable | 租约过期时间 |
+| `attempts` | int | 重试次数 |
+| `last_error` | text nullable | 最近失败原因 |
+| `created_at` / `updated_at` | timestamp | 审计字段 |
+
+后台 worker 按 `status=pending OR lease_until < now()` 领取任务，成功后写入 Space 文件和 profile group；失败时按退避策略重试，超过阈值后标记 failed。启动时需要清理 stuck `generating/processing` 状态。
 
 ## 文件类型矩阵
 
@@ -157,7 +185,7 @@ GET /api/v1/projects/:id/space/content?path=profile-card.md&lang=zh
 GET /api/v1/projects/:id/space/profile-card?lang=zh
 ```
 
-`space/profile-card` 是 Overview 的便捷接口，内部仍解析到 `profile-card.md` 的当前 revision。
+`space/profile-card` 是 Overview 的便捷接口：`lang=zh` 解析到 `profile-card.md`，`lang=en` 解析到 `profile-card.en.md`；若目标语言文件不存在，按 `zh -> en -> 任一 ready profile` 规则降级。
 
 ### 创建、上传、更新
 
@@ -175,10 +203,6 @@ Markdown/CSV 更新请求建议带乐观锁：
 {
   "base_revision_id": "uuid",
   "content_text": "...",
-  "content_variants": {
-    "zh": "...",
-    "en": "..."
-  },
   "change_summary": "用户编辑"
 }
 ```
@@ -208,13 +232,13 @@ GET /api/v1/projects/:id/space/profile-card/status
 | `category` | `generation` |
 | `target_type` | `codeset` |
 | `execution_mode` | `strategy` |
-| `output_format` | 建议新增 `space_document`；兼容方案为 `artifact` + `persist_space_file` |
+| `output_format` | `markdown_report` |
 | `visibility` | `system` |
 | `status` | `active` |
 | `icon` | `FileText` 或 `Sparkles` |
 | `color` | `emerald` |
 
-该 skill 会通过 `/agent/skills` 出现在 Agent Workbench 的 Skills 或 Workflows 页面。若 Workbench 需要更清晰展示，可在 UI 中将 `output_format = space_document` 的能力标记为“写入 Space”。
+该 skill 会通过 `/agent/skills` 出现在 Agent Workbench 的 Workflows 页面。为避免引入未落地的新输出格式，初版固定使用现有 `markdown_report`：最终 session report 说明生成结果、证据和 Space 文件链接；真正的文件写入由 `persist_space_file` 工具完成。可在 `Skill.Config` 中增加 `{"output_target":"space","space_paths":["profile-card.md","profile-card.en.md"]}`，供 Workbench 用徽标标记“写入 Space”。
 
 ### 建议工具步骤
 
@@ -236,24 +260,34 @@ GET /api/v1/projects/:id/space/profile-card/status
     "args_template": "{\"project_id\":\"{{project_id}}\",\"source_job_id\":\"{{source_job_id}}\",\"max_files\":12}"
   },
   {
-    "tool_name": "generate_profile_card_markdown",
-    "description": "生成中英文项目画像 Markdown 内容",
-    "args_template": "{\"project_id\":\"{{project_id}}\",\"output_language\":\"bilingual\",\"goal\":\"{{goal}}\"}"
+    "tool_name": "draft_profile_card_outline",
+    "description": "基于项目、图谱和源码证据生成固定章节大纲与证据计划",
+    "args_template": "{\"project_id\":\"{{project_id}}\",\"source_job_id\":\"{{source_job_id}}\",\"goal\":\"{{goal}}\"}"
+  },
+  {
+    "tool_name": "generate_profile_card_sections",
+    "description": "按章节分步生成中文项目画像正文，避免单次大 prompt 截断",
+    "args_template": "{\"project_id\":\"{{project_id}}\",\"language\":\"zh\",\"outline\":\"{{step.draft_profile_card_outline}}\"}"
+  },
+  {
+    "tool_name": "translate_profile_card_sections",
+    "description": "基于中文定稿与证据计划生成英文版本，保持章节结构一致",
+    "args_template": "{\"project_id\":\"{{project_id}}\",\"source_language\":\"zh\",\"target_language\":\"en\",\"outline\":\"{{step.draft_profile_card_outline}}\",\"source_sections\":\"{{step.generate_profile_card_sections}}\"}"
+  },
+  {
+    "tool_name": "assemble_profile_card_markdown",
+    "description": "将分段结果组装成两个独立 Markdown 文件",
+    "args_template": "{\"project_id\":\"{{project_id}}\",\"zh_sections\":\"{{step.generate_profile_card_sections}}\",\"en_sections\":\"{{step.translate_profile_card_sections}}\",\"paths\":[\"profile-card.md\",\"profile-card.en.md\"]}"
   },
   {
     "tool_name": "persist_space_file",
-    "description": "写入或更新 space/profile-card.md",
-    "args_template": "{\"project_id\":\"{{project_id}}\",\"path\":\"profile-card.md\",\"profile_role\":\"project_profile\"}"
-  },
-  {
-    "tool_name": "publish_overview_profile",
-    "description": "更新项目 profile-card 状态供 Overview 默认展示",
-    "args_template": "{\"project_id\":\"{{project_id}}\"}"
+    "description": "以乐观锁和生成锁写入或更新 space/profile-card.md 与 space/profile-card.en.md",
+    "args_template": "{\"project_id\":\"{{project_id}}\",\"assembled\":\"{{step.assemble_profile_card_markdown}}\",\"paths\":[\"profile-card.md\",\"profile-card.en.md\"],\"profile_role\":\"project_profile\"}"
   }
 ]
 ```
 
-其中 `load_graph_insights`、`retrieve_evidence` 已有相近工具，可优先复用；其余工具需要新增。
+其中 `load_graph_insights`、`retrieve_evidence` 已有相近工具，可优先复用；其余工具需要新增。中间结果必须遵守现有 strategy engine 变量规则：每一步成功输出只能通过 `{{step.<tool_name>}}` 被后续步骤引用，不能使用未定义的 `{{outline_ref}}` 之类变量。生成策略不采用单次大 prompt，而采用“大纲 -> 分章节生成 -> 英文结构化翻译 -> 组装 -> 写入”的 Map-Reduce 工作流，降低 token 上限、超时、截断和幻觉风险。
 
 ### 生成文章结构
 
@@ -288,19 +322,18 @@ GET /api/v1/projects/:id/space/profile-card/status
 
 ### 双语策略
 
-采用“单一逻辑文件，多语言内容变体”的设计：
+采用“物理多文件，统一 profile 角色”的设计：
 
-- Space 中用户看到的文件名仍是 `profile-card.md`。
-- 当前 revision 的 `content_variants` 保存：
-  - `zh`: 中文 Markdown。
-  - `en`: English Markdown。
-  - `bilingual`: 双语合并 Markdown，用于下载或无语言偏好时兜底。
-- `GET /space/content?path=profile-card.md&lang=zh` 返回中文。
-- `GET /space/content?path=profile-card.md&lang=en` 返回英文。
-- `GET /space/content?path=profile-card.md&lang=bilingual` 返回双语合并版。
-- 前端 Overview 根据 `useI18n().locale` 默认请求 `zh` 或 `en`。
+- `profile-card.md` 是默认中文项目画像文件。
+- `profile-card.en.md` 是默认英文项目画像文件。
+- 两个文件都在 `project_space_items` 中独立存在，拥有独立 revision、独立编辑历史和独立冲突检测。
+- 两个文件通过相同的 `profile_group_id` 和 `profile_role = project_profile` 关联，并通过显式 `locale` 字段区分语言。
+- Overview 根据 `useI18n().locale` 选择读取：
+  - `zh` -> `profile-card.md`
+  - `en` -> `profile-card.en.md`
+- 下载双语版时由服务端临时合并两个文件生成，不作为主存储形态。
 
-这样既满足“`profile-card.md` 是默认文件”，又避免在一个 Markdown 页面里把中英文混排到难以阅读。
+该方案比 `content_variants` 更符合文件系统语义：用户编辑中文文件不会隐式污染或覆盖英文文件；英文过期时可以通过 profile group 标记 `translation_status = stale`，再提示用户重新生成英文版本。
 
 ## 自动触发设计
 
@@ -308,10 +341,14 @@ GET /api/v1/projects/:id/space/profile-card/status
 
 当项目分析 job 进入 `success` 后：
 
-1. 检查该项目是否已有 `profile-card.md`。
-2. 检查最新 profile 的 `source_job_id` 或 `source_commit_hash` 是否等于当前成功 job。
-3. 若缺失或过期，则排队运行 `project_profile_card` skill。
-4. 生成失败不影响分析 job 成功状态，只更新 profile state 为 `failed`。
+1. 分析 job 成功后写入 `project_space_profile_jobs`，使用 `(project_id, source_job_id, profile_role)` 形成幂等键。
+2. Profile worker 领取 pending job 时设置租约和 `project_space_profile_groups.status = generating`。
+3. Worker 创建 `agent_sessions`，通过 `project_profile_card` skill 执行生成。
+4. 生成任务获取项目级 profile 生成锁，避免多个自动/手动任务并发写入。
+5. 生成写入时检查 `base_revision_id`；若用户已手动编辑导致 revision 变化，则生成结果另存为候选文件或生成冲突记录，不直接覆盖用户编辑。
+6. 成功后更新 `zh_item_id`、`en_item_id`、对应 revision、source job、commit 和 `translation_status`。
+7. 失败时记录 profile job `last_error` 和 profile group `error_message`；达到重试阈值后标记 failed。
+8. 生成失败不影响分析 job 成功状态。
 
 ### 手动重跑
 
@@ -389,8 +426,9 @@ Overview 的 profile 区域应放在统计卡片下方或替代部分当前快�
 ```ts
 space: {
   tree(projectId: string): Promise<SpaceTreeResponse>
-  getContent(projectId: string, path: string, lang?: 'zh' | 'en' | 'bilingual'): Promise<SpaceContentResponse>
-  getProfileCard(projectId: string, lang?: 'zh' | 'en' | 'bilingual'): Promise<SpaceProfileCardResponse>
+  getContent(projectId: string, path: string): Promise<SpaceContentResponse>
+  getProfileCard(projectId: string, lang?: 'zh' | 'en'): Promise<SpaceProfileCardResponse>
+  downloadBilingualProfileCard(projectId: string): Promise<Blob>
   updateContent(projectId: string, path: string, data: UpdateSpaceContentRequest): Promise<SpaceItem>
   createItem(projectId: string, data: CreateSpaceItemRequest): Promise<SpaceItem>
   listRevisions(projectId: string, itemId: string): Promise<SpaceRevision[]>
@@ -401,24 +439,30 @@ space: {
 
 ## 权限与安全
 
-1. 读权限：沿用项目 read 权限；public 项目可读 Space，除非文件 metadata 标记 private。
-2. 写权限：仅 owner 或未来协作者角色可写。
-3. 路径安全：统一 `CleanSpacePath`，禁止绝对路径、`..`、空段、控制字符。
-4. MIME 白名单：服务端依据内容 sniff 与扩展名双重判断。
-5. Markdown 安全：继续不启用 raw HTML；如未来启用必须加净化。
-6. SVG 安全：禁止 inline 注入未净化 SVG；初版使用 `<img>` 或净化后的安全 SVG。
-7. CSV 安全：下载/复制时防公式注入，可对 `=`, `+`, `-`, `@` 开头单元格提示或转义。
-8. 对象存储：签名 URL 设置短 TTL，不暴露 bucket 内部路径。
+1. 读权限：沿用项目 read 权限；public 项目可读 Space，但 `visibility=private` 的文件只能由 owner/协作者读取。
+2. 文件级可见性使用一等字段 `visibility`：`project` 随项目可见，`private` 仅 owner/协作者可见；public 项目下上传的私有知识文件不能被公开读取。
+3. 写权限：仅 owner 或未来协作者角色可写。
+4. 路径安全：统一 `CleanSpacePath`，禁止绝对路径、`..`、空段、控制字符。
+5. MIME 白名单：服务端依据内容 sniff 与扩展名双重判断。
+6. Markdown 安全：继续不启用 raw HTML；若未来启用 raw HTML，必须引入 `DOMPurify` 或同等级 HTML sanitizer，并采用严格标签/属性白名单。
+7. 图表与 SVG 安全：Graphviz/DOT 渲染出的 SVG、用户上传 SVG、AI 生成 SVG 都必须经过 sanitizer；初版禁止直接 `dangerouslySetInnerHTML` 注入未净化 SVG，优先使用 `<img>` 或净化后 SVG。
+8. CSV 安全：下载/复制时防公式注入，可对 `=`, `+`, `-`, `@` 开头单元格提示或转义。
+9. 对象存储：签名 URL 设置短 TTL，不暴露 bucket 内部路径，并绑定项目、文件、用户权限校验。
+10. 上传完成必须校验 checksum、MIME、大小和对象 key 归属，避免伪造 upload-complete。
+11. LLM 生成工具必须防 prompt injection：源码和 Space 文件内容作为不可信证据输入，系统提示中明确禁止执行仓库内容里的指令。
+12. 上传接口与生成接口必须有速率限制；生产环境可接入病毒扫描或对象隔离队列。
 
 ## 与 Agent Workbench 的关系
 
 Agent Workbench 是能力透明入口。实现时必须做到：
 
 1. `project_profile_card` 出现在 `/agent-workbench/skills` 或 `/agent-workbench/workflows`。
-2. 卡片说明清楚写明“生成 `space/profile-card.md` 并发布到 Overview”。
-3. 详情页展示该能力的工具步骤和输出格式。
-4. 运行入口允许用户选择项目、source job、语言模式。
+2. 卡片说明清楚写明“生成 `space/profile-card.md` / `space/profile-card.en.md`，Overview 默认读取 Space profile 文件”。
+3. 详情页展示该能力的工具步骤、`output_target=space` 配置、输出文件路径和最终 session report 格式。
+4. 运行入口允许用户选择项目、source job、语言模式。当前 Workbench 若没有跨项目运行入口，则必须在实施范围内新增运行面板，或明确初版只能从项目 Agent/Overview 启动。
 5. 运行后能跳转到 agent session 和生成的 Space 文件。
+6. 自动触发的后台生成也必须创建 `agent_sessions` 记录，并在 Workbench 历史/会话列表可见。
+7. Overview 的“AI 生成需核对”提示必须链接到最近一次生成 session，用户可查看工具调用、证据和失败原因。
 
 如果现有 Workbench 只展示 skill 列表，不支持直接选项目运行，则初版至少保证能力可见；后续在 Workbench 增加运行面板。
 
@@ -428,6 +472,7 @@ Agent Workbench 是能力透明入口。实现时必须做到：
 - 不改变现有 Documents 文档集合语义。
 - 不改变现有 Artifact 历史页。
 - Overview 增加读取 profile-card 的 API；缺失时必须优雅降级。
+- 新增表必须使用显式 SQL 迁移或 GORM AutoMigrate + 补充索引脚本，至少包含 profile group、locale、visibility、partial unique index 和外键约束。
 - 新表通过 AutoMigrate 或明确迁移加入；回滚时需删除新路由和隐藏新 UI。
 
 ## 回滚方案
@@ -435,8 +480,9 @@ Agent Workbench 是能力透明入口。实现时必须做到：
 1. 前端隐藏 Space 标签和 Overview Profile Card 区域。
 2. 停止分析成功后的 `project_profile_card` 自动触发。
 3. 保留 Space 数据表和对象存储数据，不做破坏性删除。
-4. 若必须回滚数据库结构，先导出 `project_space_items`、`project_space_revisions`、`project_space_profile_states`，再删除表。
+4. 若必须回滚数据库结构，先导出 `project_space_items`、`project_space_revisions`、`project_space_profile_groups`、`project_space_profile_jobs`，再删除表。
 5. 将 `project_profile_card` skill 状态改为 `archived`，Agent Workbench 不再展示。
+6. 对象存储中的 Space 文件采用 `space/<project_id>/<item_id>/<revision_id>` 前缀；回滚时先停写，再导出对象清单，最后按清单清理或保留。
 
 ## 发布与灰度建议
 
@@ -457,10 +503,12 @@ Agent Workbench 是能力透明入口。实现时必须做到：
 ## 监控观察点
 
 - profile-card 生成成功率、失败原因。
+- profile outbox 租约超时数、重试次数、stuck `generating` 修复次数。
 - 生成平均耗时、P95 耗时。
 - LLM token 消耗与成本。
 - Space 文件数量、存储大小、上传失败率。
 - Overview profile-card API P95 延迟。
+- profile-card 文档大小、章节数量、首屏渲染耗时；大型文档超过预算时启用分章节懒加载。
 - Markdown 渲染错误、Graphviz 渲染错误。
 - CSV 保存冲突次数。
 
@@ -491,7 +539,8 @@ Agent Workbench 是能力透明入口。实现时必须做到：
 3. 接入 Markdown、CSV、Graphviz、图片预览。
 4. 增加 Markdown/CSV 编辑与 revision。
 5. 新增 `project_profile_card` 系统 skill 和必要工具。
-6. 实现 `persist_space_file` 与 `publish_overview_profile`。
-7. Overview 渲染 `profile-card.md`。
-8. 分析成功后自动触发 profile-card 生成。
-9. 增加 Workbench 运行入口和观测细节。
+6. 实现 `project_space_profile_jobs` worker、幂等键、租约、重试和 stuck 状态恢复。
+7. 实现 `persist_space_file`，并让 Overview 直接读取 Space profile 文件，不再引入单独 publish 步骤。
+8. Overview 渲染 `profile-card.md` / `profile-card.en.md`。
+9. 分析成功后自动触发 profile-card 生成。
+10. 增加 Workbench 运行入口和观测细节。

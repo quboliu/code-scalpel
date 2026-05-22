@@ -56,3 +56,28 @@
 | 45 | `git add docs/change/202605220423-space-profile-card-design` | 暂存本次设计文档 | 通过 |
 | 46 | `git commit -m "docs(space): design profile card workspace" -m "task: 202605220423-space-profile-card-design"` | 提交本次设计文档 | 通过 |
 | 47 | `git push origin feat/overview-enhancement` | 推送当前分支 | 通过 |
+| 48 | `which claude anthropic 2>/dev/null || true` | 检查 Claude CLI 是否可用 | 通过，存在 `/home/quboliu/.local/bin/claude` |
+| 49 | `claude --version 2>/dev/null || true` | 查看 Claude CLI 版本 | 通过，版本 `2.1.148` |
+| 50 | `claude --help` | 查看 Claude 非交互用法 | 通过 |
+| 51 | `claude -p ...` | 第一次发送设计给 Claude 评审 | 失败，`API Error: 529 Overloaded` |
+| 52 | `claude -p ... --fallback-model haiku` | 第二次压缩输入重试 Claude 评审 | 失败，`API Error: 529 Overloaded` |
+| 53 | `which gemini google-gemini 2>/dev/null || true` | 检查 Gemini CLI 是否可用 | 通过，存在 `/usr/bin/gemini` |
+| 54 | `gemini --version 2>/dev/null || true` | 查看 Gemini CLI 版本 | 通过，版本 `0.42.0` |
+| 55 | `gemini --help` | 查看 Gemini 非交互用法 | 通过 |
+| 56 | `gemini --prompt ... --approval-mode plan --output-format text` | 第一次发送设计给 Gemini 评审 | 失败，目录未被信任 |
+| 57 | `gemini --skip-trust --prompt ... --approval-mode plan --output-format text` | 重试 Gemini 只读评审 | 通过，返回架构评审意见 |
+| 58 | `claude -p ...` | 第三次轻量重试 Claude 评审 | 用户要求放弃前未返回有效结果 |
+| 59 | `pkill -f "claude -p" || true` | 终止等待中的 Claude CLI 调用 | 已执行 |
+| 60 | `spawn_agent` | 启动独立只读 agent 评审方案 | 通过，agent 返回评审意见 |
+| 61 | `sed -n '700,780p' pkg/agent/engine.go` | 核对 strategy 中间变量传递方式 | 通过，确认 `vars["step."+toolName]` |
+| 62 | `sed -n '780,845p' pkg/agent/engine.go` | 查看 freeform 执行逻辑上下文 | 通过 |
+| 63 | `sed -n '1,120p' pkg/agent/strategy.go` | 查看 StrategyStep 参数模板结构 | 通过 |
+| 64 | `apply_patch` | 采纳 Gemini 和独立 agent 反馈，修订设计文档 | 通过 |
+| 65 | `rg -n 'content_variants\|publish_overview_profile\|space_document\|outline_ref\|project_space_profile_states\|metadata\\.locale\|单一逻辑文件\|多语言内容变体\|metadata 标记 private\|bilingual' docs/change/202605220423-space-profile-card-design` | 检查旧设计残留 | 通过，剩余均为说明性文本或已修订项 |
+| 66 | `apply_patch` | 新增评审记录并更新验证、闭环、命令记录 | 通过 |
+| 67 | `rg -n 'publish_overview_profile\|space_document\|project_space_profile_states\|metadata 标记 private\|lang\\?:.*bilingual\|content_variants\|outline_ref' docs/change/202605220423-space-profile-card-design` | 最终检查旧方案关键词残留 | 通过，仅出现在评审记录或“不要使用”的说明中 |
+| 68 | `git diff --check -- docs/change/202605220423-space-profile-card-design` | 最终检查文档 diff 空白问题 | 通过，无输出 |
+| 69 | `git status --short` | 查看最终工作区变更范围 | 通过，仅本任务文档修改 |
+| 70 | `apply_patch` | 补充最终验证与命令记录 | 通过 |
+| 71 | `git add docs/change/202605220423-space-profile-card-design && git commit -m "docs(space): incorporate profile card review feedback" -m "task: 202605220423-space-profile-card-design"` | 提交评审反馈与设计修订 | 通过 |
+| 72 | `git push origin feat/overview-enhancement` | 推送当前分支 | 通过 |

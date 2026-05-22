@@ -44,7 +44,7 @@
 ### 输出
 
 - 项目 `space` 下可浏览和编辑的项目知识文件。
-- 默认文件 `profile-card.md`，具备中英文内容变体或双语展示能力。
+- 默认中文文件 `profile-card.md` 与英文文件 `profile-card.en.md`，必要时可生成双语导出版。
 - Overview 默认渲染 `profile-card.md` 的当前语言版本。
 - Agent Workbench 中可见的 `Project Profile Card` 或等价命名能力。
 - 生成过程的 agent session、步骤、工具调用、来源 job 和更新时间。
@@ -63,7 +63,7 @@
 
 - 所有落盘文档使用中文。
 - 生成能力必须对用户透明，不能只做隐藏后台逻辑。
-- Overview 默认展示必须以 `space/profile-card.md` 为数据源，避免一份内容多处复制。
+- Overview 默认展示必须以 Space 中的 profile 文件为数据源：中文读取 `space/profile-card.md`，英文读取 `space/profile-card.en.md`，避免把内容复制到 Overview 私有字段。
 - 双语能力必须默认存在，不能依赖用户手工二次生成。
 - Space 文件路径必须防路径穿越，不能访问源码归档以外的系统路径。
 - SVG、Markdown、CSV 渲染必须防 XSS。
