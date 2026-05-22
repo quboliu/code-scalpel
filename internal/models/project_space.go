@@ -45,6 +45,18 @@ const (
 	SpaceProfileJobProcessing = "processing"
 	SpaceProfileJobSuccess    = "success"
 	SpaceProfileJobFailed     = "failed"
+
+	SpaceProfileTriggerAuto     = "auto"
+	SpaceProfileTriggerManual   = "manual"
+	SpaceProfileTriggerRecovery = "recovery"
+
+	SpaceProfilePhaseQueued       = "queued"
+	SpaceProfilePhaseTools        = "tools"
+	SpaceProfilePhaseSynthesizing = "synthesizing"
+	SpaceProfilePhasePersisting   = "persisting"
+	SpaceProfilePhaseSuccess      = "success"
+	SpaceProfilePhaseFailed       = "failed"
+	SpaceProfilePhaseSkipped      = "skipped"
 )
 
 // ProjectSpaceItem stores one file or directory in a project's Space.
@@ -132,17 +144,26 @@ func (ProjectSpaceProfileGroup) TableName() string {
 
 // ProjectSpaceProfileJob is the outbox row for automatic profile-card generation.
 type ProjectSpaceProfileJob struct {
-	ID             uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	ProjectID      uuid.UUID  `gorm:"type:uuid;not null;index" json:"project_id"`
-	SourceJobID    uuid.UUID  `gorm:"type:uuid;not null;index" json:"source_job_id"`
-	IdempotencyKey string     `gorm:"size:255;not null;uniqueIndex" json:"idempotency_key"`
-	Status         string     `gorm:"size:32;not null;default:'pending';index" json:"status"`
-	LeaseOwner     string     `gorm:"size:255" json:"lease_owner,omitempty"`
-	LeaseUntil     *time.Time `gorm:"index" json:"lease_until,omitempty"`
-	Attempts       int        `gorm:"not null;default:0" json:"attempts"`
-	LastError      string     `gorm:"type:text" json:"last_error,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	ID              uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	ProjectID       uuid.UUID  `gorm:"type:uuid;not null;index" json:"project_id"`
+	Project         Project    `gorm:"foreignKey:ProjectID" json:"-"`
+	SourceJobID     uuid.UUID  `gorm:"type:uuid;not null;index" json:"source_job_id"`
+	Locale          string     `gorm:"size:16;index" json:"locale,omitempty"`
+	DedupeKey       string     `gorm:"size:255;index" json:"dedupe_key,omitempty"`
+	IdempotencyKey  string     `gorm:"size:255;not null;uniqueIndex" json:"idempotency_key"`
+	Status          string     `gorm:"size:32;not null;default:'pending';index" json:"status"`
+	SessionID       *uuid.UUID `gorm:"type:uuid;index" json:"session_id,omitempty"`
+	TriggerKind     string     `gorm:"size:32;index" json:"trigger_kind,omitempty"`
+	LastPhase       string     `gorm:"size:64;index" json:"last_phase,omitempty"`
+	LeaseOwner      string     `gorm:"size:255" json:"lease_owner,omitempty"`
+	LeaseUntil      *time.Time `gorm:"index" json:"lease_until,omitempty"`
+	Attempts        int        `gorm:"not null;default:0" json:"attempts"`
+	LastError       string     `gorm:"type:text" json:"last_error,omitempty"`
+	StartedAt       *time.Time `gorm:"index" json:"started_at,omitempty"`
+	CompletedAt     *time.Time `gorm:"index" json:"completed_at,omitempty"`
+	LastHeartbeatAt *time.Time `gorm:"index" json:"last_heartbeat_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 func (ProjectSpaceProfileJob) TableName() string {

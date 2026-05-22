@@ -100,11 +100,12 @@ type GenerationSection struct {
 
 // SummaryResponse is the lightweight overview returned by /observability/summary.
 type SummaryResponse struct {
-	GeneratedAt string           `json:"generated_at"`
-	Jobs        JobSummary       `json:"jobs"`
-	Generation  GenerationBrief  `json:"generation"`
-	Agent       AgentBrief       `json:"agent"`
-	Services    []ServiceBrief   `json:"services"`
+	GeneratedAt  string           `json:"generated_at"`
+	Jobs         JobSummary       `json:"jobs"`
+	Generation   GenerationBrief  `json:"generation"`
+	Agent        AgentBrief       `json:"agent"`
+	ProfileCards ProfileCardBrief `json:"profile_cards"`
+	Services     []ServiceBrief   `json:"services"`
 }
 
 // JobSummary contains top-level job counters for the summary view.
@@ -129,6 +130,14 @@ type AgentBrief struct {
 	TotalTokens int64   `json:"total_tokens"`
 }
 
+// ProfileCardBrief contains top-level profile-card counters for the summary view.
+type ProfileCardBrief struct {
+	Total      int64 `json:"total"`
+	Processing int64 `json:"processing"`
+	Stale      int64 `json:"stale"`
+	Failed     int64 `json:"failed"`
+}
+
 // ServiceBrief is a minimal service status for the summary view.
 type ServiceBrief struct {
 	Name   string `json:"name"`
@@ -137,12 +146,53 @@ type ServiceBrief struct {
 
 // AgentResponse is returned by /observability/agent.
 type AgentResponse struct {
-	GeneratedAt string              `json:"generated_at"`
-	Summary     AgentSectionSummary `json:"summary"`
-	ToolStats   []ToolCallStats     `json:"tool_stats"`
-	Workflows   []WorkflowPattern   `json:"workflows"`
-	TokensByPhase map[string]int64  `json:"tokens_by_phase"`
-	Recent      []ObservedAgentSession `json:"recent"`
+	GeneratedAt   string                 `json:"generated_at"`
+	Summary       AgentSectionSummary    `json:"summary"`
+	ToolStats     []ToolCallStats        `json:"tool_stats"`
+	Workflows     []WorkflowPattern      `json:"workflows"`
+	TokensByPhase map[string]int64       `json:"tokens_by_phase"`
+	Recent        []ObservedAgentSession `json:"recent"`
+}
+
+// ProfileCardResponse is returned by /observability/profile-cards.
+type ProfileCardResponse struct {
+	GeneratedAt string                   `json:"generated_at"`
+	Summary     ProfileCardSummary       `json:"summary"`
+	Active      []ObservedProfileCardJob `json:"active"`
+	Stale       []ObservedProfileCardJob `json:"stale"`
+	Recent      []ObservedProfileCardJob `json:"recent"`
+}
+
+type ProfileCardSummary struct {
+	JobsTotal      int64 `json:"jobs_total"`
+	Pending        int64 `json:"pending"`
+	Processing     int64 `json:"processing"`
+	Success        int64 `json:"success"`
+	Failed         int64 `json:"failed"`
+	Stale          int64 `json:"stale"`
+	ManualTriggers int64 `json:"manual_triggers"`
+	AutoTriggers   int64 `json:"auto_triggers"`
+}
+
+type ObservedProfileCardJob struct {
+	ID              string  `json:"id"`
+	ProjectID       string  `json:"project_id"`
+	ProjectName     string  `json:"project_name"`
+	SourceJobID     string  `json:"source_job_id"`
+	SessionID       *string `json:"session_id,omitempty"`
+	Locale          string  `json:"locale"`
+	Status          string  `json:"status"`
+	TriggerKind     string  `json:"trigger_kind"`
+	LastPhase       string  `json:"last_phase"`
+	Attempts        int     `json:"attempts"`
+	IsStale         bool    `json:"is_stale"`
+	CanRetry        bool    `json:"can_retry"`
+	LastError       string  `json:"last_error,omitempty"`
+	CreatedAt       string  `json:"created_at"`
+	StartedAt       *string `json:"started_at,omitempty"`
+	CompletedAt     *string `json:"completed_at,omitempty"`
+	LastHeartbeatAt *string `json:"last_heartbeat_at,omitempty"`
+	AgeSeconds      int64   `json:"age_seconds"`
 }
 
 // AgentSectionSummary contains aggregate agent session metrics.

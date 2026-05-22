@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, Bot, Cpu, Database, Gauge, TimerReset } from 'lucide-react'
+import { Activity, Bot, Cpu, Gauge, Library } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -72,6 +72,17 @@ export default function TasksOverviewPage() {
             ],
         },
         {
+            href: '/tasks/profile-cards',
+            title: localeLabel(t('layout.tasksProfileCards'), 'Profile Cards'),
+            desc: localeLabel(t('tasks.profileCardsDesc'), 'Track generated profile-card jobs, stale attempts, and recovery state.'),
+            icon: Library,
+            items: [
+                { label: 'Total', value: data.profile_cards.total },
+                { label: 'Processing', value: data.profile_cards.processing },
+                { label: 'Stale', value: data.profile_cards.stale, tone: data.profile_cards.stale > 0 ? 'text-amber-600' : 'text-foreground' },
+            ],
+        },
+        {
             href: '/tasks/services',
             title: t('layout.tasksServices'),
             desc: t('tasks.servicesDesc'),
@@ -113,4 +124,8 @@ export default function TasksOverviewPage() {
             ))}
         </div>
     )
+}
+
+function localeLabel(value: string, fallback: string) {
+    return value.startsWith('layout.') || value.startsWith('tasks.') ? fallback : value
 }

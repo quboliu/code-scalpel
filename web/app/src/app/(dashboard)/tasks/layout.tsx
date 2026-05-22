@@ -18,6 +18,7 @@ export default function TasksLayout({
         { href: '/tasks/active', label: t('layout.tasksActive') },
         { href: '/tasks/jobs', label: t('layout.tasksJobs') },
         { href: '/tasks/generation', label: t('layout.tasksGeneration') },
+        { href: '/tasks/profile-cards', label: localeLabel(t('layout.tasksProfileCards'), 'Profile Cards') },
         { href: '/tasks/agent', label: t('layout.tasksAgent') },
         { href: '/tasks/services', label: t('layout.tasksServices') },
     ]
@@ -54,4 +55,8 @@ export default function TasksLayout({
             {children}
         </div>
     )
+}
+
+function localeLabel(value: string, fallback: string) {
+    return value.startsWith('layout.') ? fallback : value
 }

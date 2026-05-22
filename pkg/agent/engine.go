@@ -670,6 +670,9 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		return
 	}
 	started = true
+	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
+		e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhaseTools)
+	}
 	metrics.AgentSessionsInProgress.Inc()
 
 	// Build template variable context from session input and card deck
@@ -736,6 +739,9 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 
 		record := e.executeToolStep(ctx, sessionID, stepNum, planned.ToolName, args, planned.Description)
 		history = append(history, record)
+		if deck != nil && deck.Slug == projectProfileCardSkillSlug {
+			e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhaseTools)
+		}
 
 		// Accumulate step output for next steps (keyed by tool name)
 		if record.Status == "success" && record.Output != "" {
@@ -768,6 +774,9 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		return
 	}
 
+	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
+		e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhaseSynthesizing)
+	}
 	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.Prompt)
 	if err != nil {
 		slog.Error("agent: synthesis failed", "session_id", sessionID, "error", err)
@@ -776,14 +785,21 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		return
 	}
 
+	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
+		e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhasePersisting)
+		persistBase := context.WithoutCancel(ctx)
+		persistCtx, persistCancel := context.WithTimeout(persistBase, 15*time.Second)
+		defer persistCancel()
+		if err := e.persistProjectProfileCard(persistCtx, sessionID, projectID, report); err != nil {
+			slog.Error("agent: failed to persist profile card", "session_id", sessionID, "error", err)
+			_ = e.store.SetFailed(sessionID, fmt.Sprintf("profile-card persist failed: %v", err), stepNum)
+			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
+			return
+		}
+	}
 	finalStatus = "success"
 	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
 		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
-	}
-	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
-		if err := e.persistProjectProfileCard(ctx, sessionID, projectID, report); err != nil {
-			slog.Error("agent: failed to persist profile card", "session_id", sessionID, "error", err)
-		}
 	}
 	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }

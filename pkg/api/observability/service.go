@@ -116,6 +116,10 @@ func (s *Service) GetSummary(ctx context.Context, userID uuid.UUID) (*SummaryRes
 	if err != nil {
 		return nil, err
 	}
+	profileBrief, err := s.collectProfileCardBrief(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 
 	services := s.collectServiceStatuses(ctx)
 	briefServices := make([]ServiceBrief, len(services))
@@ -135,14 +139,166 @@ func (s *Service) GetSummary(ctx context.Context, userID uuid.UUID) (*SummaryRes
 			Active:    generation.Summary.ActiveRuns,
 			Artifacts: generation.Summary.ArtifactsTotal,
 		},
-		Agent:    agentBrief,
-		Services: briefServices,
+		Agent:        agentBrief,
+		ProfileCards: profileBrief,
+		Services:     briefServices,
 	}, nil
 }
 
 // GetAgent returns the agent observability section.
 func (s *Service) GetAgent(ctx context.Context, userID uuid.UUID) (*AgentResponse, error) {
 	return s.collectAgentData(ctx, userID)
+}
+
+// GetProfileCards returns profile-card task observability data.
+func (s *Service) GetProfileCards(ctx context.Context, userID uuid.UUID, limit, offset int, status string, staleOnly bool) (*ProfileCardResponse, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	summary, err := s.collectProfileCardSummary(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	active, err := s.collectProfileCardJobs(ctx, userID, 50, 0, "", false, true)
+	if err != nil {
+		return nil, err
+	}
+	stale, err := s.collectProfileCardJobs(ctx, userID, 50, 0, "", true, false)
+	if err != nil {
+		return nil, err
+	}
+	recent, err := s.collectProfileCardJobs(ctx, userID, limit, offset, status, staleOnly, false)
+	if err != nil {
+		return nil, err
+	}
+	return &ProfileCardResponse{
+		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
+		Summary:     summary,
+		Active:      active,
+		Stale:       stale,
+		Recent:      recent,
+	}, nil
+}
+
+func (s *Service) collectProfileCardBrief(ctx context.Context, userID uuid.UUID) (ProfileCardBrief, error) {
+	summary, err := s.collectProfileCardSummary(ctx, userID)
+	if err != nil {
+		return ProfileCardBrief{}, err
+	}
+	return ProfileCardBrief{
+		Total:      summary.JobsTotal,
+		Processing: summary.Processing,
+		Stale:      summary.Stale,
+		Failed:     summary.Failed,
+	}, nil
+}
+
+func (s *Service) collectProfileCardSummary(ctx context.Context, userID uuid.UUID) (ProfileCardSummary, error) {
+	type statusCount struct {
+		Status string
+		Count  int64
+	}
+	var statusCounts []statusCount
+	if err := s.profileCardBaseQuery(ctx, userID).
+		Select("project_space_profile_jobs.status, COUNT(*) as count").
+		Group("project_space_profile_jobs.status").
+		Scan(&statusCounts).Error; err != nil {
+		return ProfileCardSummary{}, err
+	}
+
+	type triggerCount struct {
+		TriggerKind string
+		Count       int64
+	}
+	var triggerCounts []triggerCount
+	if err := s.profileCardBaseQuery(ctx, userID).
+		Select("project_space_profile_jobs.trigger_kind, COUNT(*) as count").
+		Group("project_space_profile_jobs.trigger_kind").
+		Scan(&triggerCounts).Error; err != nil {
+		return ProfileCardSummary{}, err
+	}
+
+	var staleCount int64
+	cutoff := time.Now().UTC().Add(-s.profileCardStaleAfter())
+	if err := s.profileCardBaseQuery(ctx, userID).
+		Where("project_space_profile_jobs.status IN ?", []string{models.SpaceProfileJobPending, models.SpaceProfileJobProcessing}).
+		Where("COALESCE(project_space_profile_jobs.last_heartbeat_at, project_space_profile_jobs.started_at, project_space_profile_jobs.updated_at) < ?", cutoff).
+		Count(&staleCount).Error; err != nil {
+		return ProfileCardSummary{}, err
+	}
+
+	summary := ProfileCardSummary{}
+	for _, sc := range statusCounts {
+		summary.JobsTotal += sc.Count
+		switch sc.Status {
+		case models.SpaceProfileJobPending:
+			summary.Pending = sc.Count
+		case models.SpaceProfileJobProcessing:
+			summary.Processing = sc.Count
+		case models.SpaceProfileJobSuccess:
+			summary.Success = sc.Count
+		case models.SpaceProfileJobFailed:
+			summary.Failed = sc.Count
+		}
+	}
+
+	for _, tc := range triggerCounts {
+		switch tc.TriggerKind {
+		case models.SpaceProfileTriggerManual:
+			summary.ManualTriggers = tc.Count
+		case models.SpaceProfileTriggerAuto:
+			summary.AutoTriggers = tc.Count
+		}
+	}
+
+	summary.Stale = staleCount
+	return summary, nil
+}
+
+func (s *Service) collectProfileCardJobs(ctx context.Context, userID uuid.UUID, limit, offset int, status string, staleOnly bool, activeOnly bool) ([]ObservedProfileCardJob, error) {
+	query := s.profileCardBaseQuery(ctx, userID).Preload("Project")
+	if status != "" {
+		query = query.Where("project_space_profile_jobs.status = ?", status)
+	}
+	if activeOnly {
+		query = query.Where("project_space_profile_jobs.status IN ?", []string{models.SpaceProfileJobPending, models.SpaceProfileJobProcessing})
+	}
+	if staleOnly {
+		cutoff := time.Now().UTC().Add(-s.profileCardStaleAfter())
+		query = query.
+			Where("project_space_profile_jobs.status IN ?", []string{models.SpaceProfileJobPending, models.SpaceProfileJobProcessing}).
+			Where("COALESCE(last_heartbeat_at, project_space_profile_jobs.updated_at, started_at, project_space_profile_jobs.created_at) < ?", cutoff)
+	}
+	var jobs []models.ProjectSpaceProfileJob
+	if err := query.Order("project_space_profile_jobs.created_at DESC").
+		Limit(limit).
+		Offset(offset).
+		Find(&jobs).Error; err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	out := make([]ObservedProfileCardJob, len(jobs))
+	for i := range jobs {
+		out[i] = toObservedProfileCardJob(jobs[i], now, s.profileCardStaleAfter())
+	}
+	return out, nil
+}
+
+func (s *Service) profileCardBaseQuery(ctx context.Context, userID uuid.UUID) *gorm.DB {
+	return s.db.WithContext(ctx).
+		Model(&models.ProjectSpaceProfileJob{}).
+		Joins("JOIN projects ON projects.id = project_space_profile_jobs.project_id").
+		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic)
+}
+
+func (s *Service) profileCardStaleAfter() time.Duration {
+	return 6 * time.Minute
 }
 
 func (s *Service) collectAgentBrief(ctx context.Context, userID uuid.UUID) (AgentBrief, error) {
@@ -377,6 +533,85 @@ func toObservedAgentSession(s models.AgentSession) ObservedAgentSession {
 		observed.CompletedAt = &completed
 	}
 	return observed
+}
+
+func toObservedProfileCardJob(job models.ProjectSpaceProfileJob, now time.Time, staleAfter time.Duration) ObservedProfileCardJob {
+	sessionID := uuidPtrString(job.SessionID)
+	startedAt := timePtrString(job.StartedAt)
+	completedAt := timePtrString(job.CompletedAt)
+	heartbeatAt := timePtrString(job.LastHeartbeatAt)
+	isStale := isProfileCardJobStale(job, now, staleAfter)
+	lastSeen := job.CreatedAt
+	if job.UpdatedAt.After(lastSeen) {
+		lastSeen = job.UpdatedAt
+	}
+	if job.StartedAt != nil && job.StartedAt.After(lastSeen) {
+		lastSeen = *job.StartedAt
+	}
+	if job.LastHeartbeatAt != nil && job.LastHeartbeatAt.After(lastSeen) {
+		lastSeen = *job.LastHeartbeatAt
+	}
+	return ObservedProfileCardJob{
+		ID:              job.ID.String(),
+		ProjectID:       job.ProjectID.String(),
+		ProjectName:     job.Project.Name,
+		SourceJobID:     job.SourceJobID.String(),
+		SessionID:       sessionID,
+		Locale:          profileJobLocale(job),
+		Status:          job.Status,
+		TriggerKind:     job.TriggerKind,
+		LastPhase:       job.LastPhase,
+		Attempts:        job.Attempts,
+		IsStale:         isStale,
+		CanRetry:        job.Status == models.SpaceProfileJobFailed || isStale,
+		LastError:       job.LastError,
+		CreatedAt:       job.CreatedAt.UTC().Format(time.RFC3339),
+		StartedAt:       startedAt,
+		CompletedAt:     completedAt,
+		LastHeartbeatAt: heartbeatAt,
+		AgeSeconds:      int64(now.Sub(lastSeen).Seconds()),
+	}
+}
+
+func isProfileCardJobStale(job models.ProjectSpaceProfileJob, now time.Time, staleAfter time.Duration) bool {
+	if job.Status != models.SpaceProfileJobPending && job.Status != models.SpaceProfileJobProcessing {
+		return false
+	}
+	lastSeen := job.UpdatedAt
+	if job.StartedAt != nil && job.StartedAt.After(lastSeen) {
+		lastSeen = *job.StartedAt
+	}
+	if job.LastHeartbeatAt != nil && job.LastHeartbeatAt.After(lastSeen) {
+		lastSeen = *job.LastHeartbeatAt
+	}
+	return now.Sub(lastSeen) > staleAfter
+}
+
+func profileJobLocale(job models.ProjectSpaceProfileJob) string {
+	if job.Locale != "" {
+		return job.Locale
+	}
+	parts := strings.Split(job.IdempotencyKey, ":")
+	if len(parts) >= 3 {
+		return parts[2]
+	}
+	return ""
+}
+
+func uuidPtrString(id *uuid.UUID) *string {
+	if id == nil {
+		return nil
+	}
+	s := id.String()
+	return &s
+}
+
+func timePtrString(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.UTC().Format(time.RFC3339)
+	return &s
 }
 
 func (s *Service) collectWorkerPools(ctx context.Context) []WorkerPoolSnapshot {

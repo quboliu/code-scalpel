@@ -630,6 +630,11 @@ export interface SpaceProfileStatus {
     latest_commit_hash?: string;
     error_message?: string;
     generated_at?: string;
+    updated_at?: string;
+    is_stale?: boolean;
+    can_retry?: boolean;
+    last_phase?: string;
+    last_error?: string;
 }
 
 export interface SpaceProfileCardResponse {
@@ -637,6 +642,19 @@ export interface SpaceProfileCardResponse {
     found: boolean;
     item?: SpaceItem;
     content?: SpaceContentResponse;
+}
+
+export interface SpaceProfileTriggerResponse {
+    status: SpaceProfileStatus;
+    triggered: boolean;
+    sessions: Array<{
+        language: string;
+        profile_job_id?: string;
+        session_id?: string;
+        status: string;
+        message?: string;
+    }>;
+    message: string;
 }
 
 export interface UploadUrlResponse {
@@ -1004,7 +1022,46 @@ export interface ObservabilitySummaryResponse {
     jobs: { total: number; processing: number; stalled: number };
     generation: { total: number; active: number; artifacts: number };
     agent: { total: number; active: number; success_rate: number; total_tokens: number };
+    profile_cards: { total: number; processing: number; stale: number; failed: number };
     services: { name: string; status: string }[];
+}
+
+export interface ObservedProfileCardJob {
+    id: string;
+    project_id: string;
+    project_name: string;
+    source_job_id: string;
+    session_id?: string;
+    locale: string;
+    status: string;
+    trigger_kind: string;
+    last_phase: string;
+    attempts: number;
+    is_stale: boolean;
+    can_retry: boolean;
+    last_error?: string;
+    created_at: string;
+    started_at?: string;
+    completed_at?: string;
+    last_heartbeat_at?: string;
+    age_seconds: number;
+}
+
+export interface ProfileCardObservabilityResponse {
+    generated_at: string;
+    summary: {
+        jobs_total: number;
+        pending: number;
+        processing: number;
+        success: number;
+        failed: number;
+        stale: number;
+        manual_triggers: number;
+        auto_triggers: number;
+    };
+    active: ObservedProfileCardJob[];
+    stale: ObservedProfileCardJob[];
+    recent: ObservedProfileCardJob[];
 }
 
 export interface AgentObservabilityResponse {
@@ -1628,12 +1685,33 @@ export const api = {
 
         profileStatus: (projectId: string) =>
             fetchApi<SpaceProfileStatus>(`/projects/${projectId}/space/profile-card/status`),
+
+        regenerateProfileCard: (projectId: string, data: { force?: boolean } = { force: true }) =>
+            fetchApi<SpaceProfileTriggerResponse>(`/projects/${projectId}/space/profile-card/regenerate`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        cancelProfileCard: (projectId: string, profileJobId: string) =>
+            fetchApi<{ status: string }>(`/projects/${projectId}/space/profile-card/cancel`, {
+                method: 'POST',
+                body: JSON.stringify({ profile_job_id: profileJobId }),
+            }),
     },
 
     observability: {
         get: () => fetchApi<ObservabilityOverview>('/observability/overview'),
         getSummary: () => fetchApi<ObservabilitySummaryResponse>('/observability/summary'),
         getAgent: () => fetchApi<AgentObservabilityResponse>('/observability/agent'),
+        getProfileCards: (params?: { limit?: number; offset?: number; status?: string; stale?: boolean }) => {
+            const search = new URLSearchParams()
+            if (params?.limit) search.set('limit', String(params.limit))
+            if (params?.offset) search.set('offset', String(params.offset))
+            if (params?.status) search.set('status', params.status)
+            if (params?.stale) search.set('stale', 'true')
+            const query = search.toString()
+            return fetchApi<ProfileCardObservabilityResponse>(`/observability/profile-cards${query ? `?${query}` : ''}`)
+        },
     },
 
     diagramSets: {

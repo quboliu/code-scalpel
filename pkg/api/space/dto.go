@@ -117,6 +117,11 @@ type SpaceProfileStatusResponse struct {
 	LatestCommitHash  string  `json:"latest_commit_hash,omitempty"`
 	ErrorMessage      string  `json:"error_message,omitempty"`
 	GeneratedAt       *string `json:"generated_at,omitempty"`
+	UpdatedAt         *string `json:"updated_at,omitempty"`
+	IsStale           bool    `json:"is_stale,omitempty"`
+	CanRetry          bool    `json:"can_retry,omitempty"`
+	LastPhase         string  `json:"last_phase,omitempty"`
+	LastError         string  `json:"last_error,omitempty"`
 }
 
 func ToItemResponse(item *models.ProjectSpaceItem) SpaceItemResponse {

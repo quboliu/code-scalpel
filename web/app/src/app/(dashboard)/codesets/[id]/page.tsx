@@ -17,6 +17,7 @@ import {
     Play,
     UploadCloud,
     Library,
+    WandSparkles,
     XCircle,
     ArrowRight,
     BarChart3,
@@ -114,6 +115,7 @@ export default function ProjectDetailPage() {
         queryKey: ['space-profile-card', projectId, locale],
         queryFn: () => api.space.profileCard(projectId, locale === 'zh' ? 'zh' : 'en'),
         staleTime: 60_000,
+        refetchInterval: (query) => query.state.data?.status?.status === 'generating' ? 3000 : false,
     })
 
     const jobs = jobsData?.jobs || []
@@ -140,6 +142,19 @@ export default function ProjectDetailPage() {
         ),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['jobs', projectId] })
+        },
+    })
+
+    const profileCardMutation = useMutation({
+        mutationFn: () => api.space.regenerateProfileCard(projectId, { force: true }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['space-profile-card', projectId, locale] })
+            queryClient.invalidateQueries({ queryKey: ['observability-profile-cards'] })
+            queryClient.invalidateQueries({ queryKey: ['observability-summary'] })
+            toast.success(locale === 'zh' ? 'Profile Card 生成已触发' : 'Profile Card generation started')
+        },
+        onError: (err) => {
+            toast.error(err instanceof Error ? err.message : 'Failed to start Profile Card generation')
         },
     })
 
@@ -351,23 +366,61 @@ export default function ProjectDetailPage() {
                 </div>
             </div>
 
-            {profileCard?.found && profileCard.content?.content && (
+            {hasAnalysis && (
                 <div>
                     <div className="mb-3 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <Library className="h-4 w-4 text-muted-foreground" />
                             <h2 className="text-sm font-semibold text-foreground">Profile Card</h2>
                         </div>
-                        <Link
-                            href={`/codesets/${projectId}/space?path=${encodeURIComponent(profileCard.item?.path || 'profile-card.md')}`}
-                            className="text-xs font-medium text-muted-foreground hover:text-foreground"
-                        >
-                            Space
-                        </Link>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => profileCardMutation.mutate()}
+                                disabled={profileCardMutation.isPending || profileCard?.status?.status === 'generating'}
+                                className="h-8 gap-1.5"
+                            >
+                                {profileCardMutation.isPending ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <WandSparkles className="h-3.5 w-3.5" />
+                                )}
+                                {profileCard?.found ? (locale === 'zh' ? '重新生成' : 'Regenerate') : (locale === 'zh' ? '生成' : 'Generate')}
+                            </Button>
+                            <Link
+                                href={`/codesets/${projectId}/space?path=${encodeURIComponent(profileCard?.item?.path || 'profile-card.md')}`}
+                                className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                            >
+                                Space
+                            </Link>
+                        </div>
                     </div>
                     <Card>
-                        <CardContent className="max-h-[520px] overflow-auto p-5">
-                            <MarkdownView markdown={profileCard.content.content} className={PROFILE_PROSE_CLASS} />
+                        <CardContent className="p-5">
+                            {profileCard?.found && profileCard.content?.content ? (
+                                <div className="max-h-[520px] overflow-auto">
+                                    <MarkdownView markdown={profileCard.content.content} className={PROFILE_PROSE_CLASS} />
+                                </div>
+                            ) : (
+                                <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Badge variant="secondary">{profileCard?.status?.status || 'missing'}</Badge>
+                                        {profileCard?.status?.last_phase && <Badge variant="outline">{profileCard.status.last_phase}</Badge>}
+                                    </div>
+                                    <p>
+                                        {profileCard?.status?.status === 'generating'
+                                            ? (locale === 'zh' ? 'Profile Card 正在生成，可在 Tasks 中查看进度。' : 'Profile Card is being generated. Track it in Tasks.')
+                                            : (locale === 'zh' ? '尚未生成 Profile Card，可手动触发一次。' : 'No Profile Card yet. You can trigger one manually.')}
+                                    </p>
+                                    {profileCard?.status?.error_message && (
+                                        <p className="text-destructive">{profileCard.status.error_message}</p>
+                                    )}
+                                    <Link href="/tasks/profile-cards" className="text-xs font-medium text-primary hover:underline">
+                                        {locale === 'zh' ? '打开 Tasks 观测页' : 'Open Tasks observability'}
+                                    </Link>
+                                </div>
+                            )}
                         </CardContent>
                     </Card>
                 </div>

@@ -6,20 +6,18 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
-	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	agenttools "github.com/quboliu/code-scalpel/backend/pkg/agent/tools"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
@@ -37,6 +35,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
+	profilecardapi "github.com/quboliu/code-scalpel/backend/pkg/api/profilecard"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
@@ -451,6 +450,7 @@ type Router struct {
 	diagramRunner       *diagramsets.Runner
 	thumbnailRunner     *diagramsets.ThumbnailRunner
 	agentEngine         *agent.Engine
+	profileCardService  *profilecardapi.Service
 }
 
 // NewRouter creates a new Router with all dependencies.
@@ -854,6 +854,14 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		}
 	}
 
+	var profileCardRunner profilecardapi.AgentRunner
+	if r.agentEngine != nil {
+		profileCardRunner = r.agentEngine
+	}
+	r.profileCardService = profilecardapi.NewService(r.db, profileCardRunner, r.cfg.Agent.MaxTimeout)
+	profileCardHandler := profilecardapi.NewHandler(r.profileCardService)
+	profileCardHandler.RegisterRoutes(rg, authMiddleware)
+
 	// Diagram renderer proxies
 	rg.POST("/render/plantuml", authMiddleware, r.proxyPlantUML)
 	rg.POST("/render/d2", authMiddleware, r.proxyD2)
@@ -869,7 +877,12 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	if r.generationProcessor != nil && r.cfg.Generation.RunsInAPI() {
 		r.generationProcessor.Start(ctx)
 	}
-	if r.agentEngine != nil {
+	if r.profileCardService != nil {
+		if err := r.profileCardService.RecoverStale(ctx); err != nil {
+			slog.Warn("profile card stale recovery failed", "error", err)
+		}
+	}
+	if r.agentEngine != nil && r.profileCardService != nil {
 		r.subscribeProfileCardGeneration(ctx)
 	}
 	if r.diagramRunner != nil {
@@ -882,111 +895,28 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 
 func (r *Router) subscribeProfileCardGeneration(ctx context.Context) {
 	pl := queue.NewPayloadListener(r.cfg.Database.DSN(), queue.JobCompletedChannel)
-	go pl.Listen(ctx, func(projectID string) {
-		if err := r.triggerProfileCardGeneration(ctx, projectID); err != nil {
-			slog.Warn("profile card auto-generation trigger failed", "project_id", projectID, "error", err)
-		}
-	})
-}
-
-func (r *Router) triggerProfileCardGeneration(ctx context.Context, projectID string) error {
-	pid, err := uuid.Parse(projectID)
-	if err != nil {
-		return err
-	}
-
-	var project models.Project
-	if err := r.db.WithContext(ctx).First(&project, "id = ?", pid).Error; err != nil {
-		return err
-	}
-
-	var latestJob models.Job
-	if err := r.db.WithContext(ctx).
-		Where("project_id = ? AND status = ?", pid, models.JobStatusSuccess).
-		Order("completed_at DESC NULLS LAST, created_at DESC").
-		First(&latestJob).Error; err != nil {
-		return err
-	}
-
-	var skill models.Skill
-	if err := r.db.WithContext(ctx).
-		Where("slug = ? AND status = ?", "project_profile_card", models.SkillStatusActive).
-		First(&skill).Error; err != nil {
-		return err
-	}
-
-	for _, lang := range []string{"zh", "en"} {
-		idempotencyKey := fmt.Sprintf("%s:%s:%s", pid, latestJob.ID, lang)
-		job := models.ProjectSpaceProfileJob{
-			ProjectID:      pid,
-			SourceJobID:    latestJob.ID,
-			IdempotencyKey: idempotencyKey,
-			Status:         models.SpaceProfileJobPending,
-		}
-		result := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&job)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			continue
-		}
-
-		input, _ := json.Marshal(map[string]string{
-			"source_job_id":   latestJob.ID.String(),
-			"output_language": lang,
-			"goal":            "Generate project profile-card.md for Space and Overview.",
+	go func() {
+		defer func() {
+			if err := recover(); err != nil {
+				slog.Error("profile_card.auto_trigger_panic", "panic", err, "stack", string(debug.Stack()))
+			}
+		}()
+		pl.Listen(ctx, func(projectID string) {
+			defer func() {
+				if err := recover(); err != nil {
+					slog.Error("profile_card.auto_trigger_callback_panic", "project_id", projectID, "panic", err, "stack", string(debug.Stack()))
+				}
+			}()
+			pid, err := uuid.Parse(projectID)
+			if err != nil {
+				slog.Warn("profile card auto-generation trigger received invalid project id", "project_id", projectID, "error", err)
+				return
+			}
+			if _, err := r.profileCardService.TriggerAuto(ctx, pid); err != nil {
+				slog.Warn("profile card auto-generation trigger failed", "project_id", projectID, "error", err)
+			}
 		})
-		sessionID, err := r.agentEngine.RunSkill(ctx, pid, project.OwnerID, &skill, string(input), map[string]string{
-			"trigger": "space_profile_auto",
-		})
-		if err != nil {
-			_ = r.db.WithContext(ctx).Model(&models.ProjectSpaceProfileJob{}).
-				Where("idempotency_key = ?", idempotencyKey).
-				Updates(map[string]any{"status": models.SpaceProfileJobFailed, "last_error": err.Error()}).Error
-			return err
-		}
-
-		if err := r.db.WithContext(ctx).Model(&models.ProjectSpaceProfileJob{}).
-			Where("idempotency_key = ?", idempotencyKey).
-			Updates(map[string]any{"status": models.SpaceProfileJobProcessing}).Error; err != nil {
-			return err
-		}
-		if err := r.markProfileGenerating(ctx, pid, latestJob, sessionID); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (r *Router) markProfileGenerating(ctx context.Context, projectID uuid.UUID, sourceJob models.Job, sessionID uuid.UUID) error {
-	var group models.ProjectSpaceProfileGroup
-	err := r.db.WithContext(ctx).
-		Where("project_id = ? AND profile_role = ?", projectID, models.SpaceProfileRoleProject).
-		First(&group).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		group = models.ProjectSpaceProfileGroup{
-			ProjectID:         projectID,
-			ProfileRole:       models.SpaceProfileRoleProject,
-			Status:            models.SpaceProfileStatusGenerating,
-			TranslationStatus: models.SpaceTranslationMissing,
-			LatestSessionID:   &sessionID,
-			LatestSourceJobID: &sourceJob.ID,
-			LatestCommitHash:  sourceJob.CommitHash,
-		}
-		return r.db.WithContext(ctx).Create(&group).Error
-	}
-	return r.db.WithContext(ctx).Model(&models.ProjectSpaceProfileGroup{}).
-		Where("id = ?", group.ID).
-		Updates(map[string]any{
-			"status":               models.SpaceProfileStatusGenerating,
-			"latest_session_id":    sessionID,
-			"latest_source_job_id": sourceJob.ID,
-			"latest_commit_hash":   sourceJob.CommitHash,
-			"error_message":        "",
-		}).Error
+	}()
 }
 
 // healthCheck returns the health status of the server.

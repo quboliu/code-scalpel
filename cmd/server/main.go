@@ -136,6 +136,11 @@ func main() {
 	}
 	slog.Info("Database migration completed")
 
+	if err := bootstrap.MigrateProfileCardJobs(db); err != nil {
+		slog.Error("Failed to migrate profile card job indexes", "error", err)
+		os.Exit(1)
+	}
+
 	// task 202605192312 (M7): physically drop the retired templates tables.
 	// Runs after AutoMigrate so the (now removed) models cannot recreate them.
 	if err := bootstrap.DropLegacyTemplateTables(db); err != nil {
