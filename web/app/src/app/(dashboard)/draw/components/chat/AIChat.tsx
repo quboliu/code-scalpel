@@ -16,6 +16,7 @@ import {
     User2,
 } from 'lucide-react'
 import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+import { getEngine } from '@/app/(dashboard)/draw/lib/engines/registry'
 import { useDrawAgentChat } from '../../hooks/useDrawAgentChat'
 import type { AgentEvent, ChatMessage } from '../../lib/types'
 import { MentionInput } from './MentionInput'
@@ -62,7 +63,7 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
         const trimmed = text.trim()
         if (!trimmed || sending) return
         setText('')
-        send({ text: trimmed, engine: engineId, source })
+        send({ text: trimmed, engine: engineId, source: sourceForAgent(engineId, source) })
     }, [text, sending, send, engineId, source])
 
     useEffect(() => {
@@ -200,6 +201,12 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
             </div>
         </div>
     )
+}
+
+function sourceForAgent(engineId: RegisteredEngineId, source: string) {
+    const defaultSource = getEngine(engineId).defaultSource
+    if (source.trim() === defaultSource.trim()) return ''
+    return source
 }
 
 function EmptyState() {
