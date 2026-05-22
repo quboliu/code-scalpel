@@ -27,22 +27,30 @@
 
 ## 部署步骤记录
 
-本阶段只修复构建上下文规则，尚未更新 3000。后续步骤：
+本阶段已完成构建上下文修复、BuildKit 缓存清理与 3000 前端更新：
 
-1. commit 并 push `.dockerignore` 修复。
-2. 清理 BuildKit 缓存，建议优先使用 `docker builder prune -a --filter until=24h -f`。
-3. 重新构建并更新 3000 服务。
+1. 已 commit 并 push `.dockerignore` 修复。
+2. 执行 `docker builder prune -a --filter until=24h -f` 清理 BuildKit 缓存。
+3. 执行 `docker compose -f deployments/docker-compose.yml build frontend` 重建前端镜像。
+4. 执行 `docker compose -f deployments/docker-compose.yml up -d --no-deps frontend` 更新 3000 前端容器。
 
 ## 实际验证结果
 
 - `.dockerignore` 规则生效：通过。
 - Compose 配置解析：通过。
-- 既有 BuildKit 缓存释放：待后续清理步骤。
-- 3000 部署更新：待后续步骤。
+- 既有 BuildKit 缓存释放：通过，释放 `77.36GB`。
+- 3000 部署更新：通过，`codescalpel-frontend` 已重建并启动。
+- 3000 页面症状级验证：通过，`/` 与 `/codesets` 品牌区 left 坐标均为 `112px`，主页 AI 助手入口可打开浮窗。
+
+## 空间变化
+
+- 清理前：`/` 使用 `355G / 494G`，Docker Build Cache `223.1GB`。
+- 清理后：`/` 使用 `279G / 494G`，Docker Build Cache `149.7GB`。
+- 说明：清理后重建前端会重新生成少量缓存，因此最终 Build Cache 高于刚清理后的瞬时值。
 
 ## 高风险验证说明
 
 - 风险评估：本次只改变 Docker build context，未改服务运行配置。
 - 回滚方案：回滚 `.dockerignore` 本次新增规则。
-- 灰度建议：先构建 `worker`，再构建 `server`，最后更新 `frontend`。
+- 灰度建议：本次已只更新 `frontend`，未重启 worker/server。
 - 监控观察点：`docker system df` 中 Build Cache、构建日志 context 传输大小、容器健康状态。

@@ -39,21 +39,23 @@
 - 阻止 `.claude/worktrees/` 进入 Docker build context：已完成。
 - 阻止 `.antigravitycli/` 进入 Docker build context：已完成。
 - 阻止嵌套 `node_modules` 与 `.next` 进入 Docker build context：已完成。
-- 释放既有 BuildKit 缓存：待后续清理步骤。
-- 更新 3000 部署：待后续步骤。
+- 释放既有 BuildKit 缓存：已完成，释放 `77.36GB`。
+- 更新 3000 部署：已完成。
 
 验证证据：
 
 - `docker compose -f deployments/docker-compose.yml config` 通过。
 - 临时 Dockerfile 强制 `COPY . /context` 后，context 传输大小为 `138.53MB`。
 - 容器内校验 `.claude`、`.antigravitycli`、`node_modules`、`.next` 均不存在。
+- `docker builder prune -a --filter until=24h -f` 释放 `77.36GB`。
+- 3000 前端容器已重建并启动。
+- 3000 浏览器验证 `/` 与 `/codesets` 品牌区 left 坐标均为 `112px`，主页 AI 助手入口可打开浮窗。
 
 遗留问题：
 
-- BuildKit 已有缓存仍需清理，建议执行 `docker builder prune -a --filter until=24h -f`。
-- 清理并重新构建后需要更新 3000 服务。
+- Docker Images 仍有较多可回收空间，本次未执行 image prune，避免误删历史镜像。
+- Build Cache 仍有 `149.7GB`，其中 `144.6GB` 标记可回收；如需继续释放空间，可另行执行更激进清理。
 
 上线建议：
 
-- 本次 `.dockerignore` 修复可发布。
-- 清理缓存后再执行正式重建，避免旧的大缓存层继续占用磁盘。
+- 本次 `.dockerignore` 修复与 3000 前端更新已可发布。
