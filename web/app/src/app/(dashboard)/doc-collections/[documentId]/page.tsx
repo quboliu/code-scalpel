@@ -108,7 +108,7 @@ export default function DocumentDetailPage() {
                     className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
                 >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    {locale === 'zh' ? '文档集' : 'Documents'}
+                    {locale === 'zh' ? '文章' : 'Articles'}
                 </Link>
                 <div className="flex items-center gap-3">
                     <div className="flex overflow-hidden rounded-md border border-border">

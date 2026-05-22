@@ -10,6 +10,7 @@ import {
     type DiagramSetRow,
 } from '@/app/(dashboard)/draw/hooks/useDiagramSets'
 import { DiagramDetailDrawer } from './_components/DiagramDetailDrawer'
+import { useI18n } from '@/lib/i18n'
 
 const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'excalidraw', 'drawio'] as const
 const KIND_OPTIONS = [
@@ -31,6 +32,7 @@ const KIND_OPTIONS = [
  * 此页 P5-β 仅做读 / 编辑 / 删除 / 重索引。
  */
 export default function DiagramSetsPage() {
+    const { locale } = useI18n()
     // task 202605190202 P1-6: 旧 /graph-templates/:id 跳转过来时带 query
     // ?from=legacy&legacy_id=<uuid>。显示一行可关闭的 banner 告诉用户根因。
     const searchParams = useSearchParams()
@@ -71,7 +73,7 @@ export default function DiagramSetsPage() {
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
             <header className="flex items-center justify-between border-b border-border px-6 py-3">
                 <div>
-                    <h1 className="text-lg font-semibold">Diagram Sets</h1>
+                    <h1 className="text-lg font-semibold">{locale === 'zh' ? '图表' : 'Diagrams'}</h1>
                     <p className="text-xs text-muted-foreground">
                         管理项目内的全部图集模板与生成图。`/draw` 左栏会按来源筛选后展示这里的子集。
                     </p>

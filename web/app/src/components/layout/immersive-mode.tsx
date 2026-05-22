@@ -68,14 +68,14 @@ export function ImmersiveLayout({ children }: { children: React.ReactNode }) {
     if (immersive) {
         // Immersive mode: no navbar, no padding, full viewport
         return (
-            <div className="flex h-[100dvh] flex-col bg-background">
+            <div className="flex h-[100dvh] flex-col bg-[#fbfbf8] text-[#151714]">
                 {children}
             </div>
         )
     }
 
     return (
-        <div className="flex h-[100dvh] flex-col bg-gray-50/50">
+        <div className="flex h-[100dvh] flex-col bg-[#fbfbf8] text-[#151714]">
             <TopNavbar />
             <main className={
                 isFullWidth
