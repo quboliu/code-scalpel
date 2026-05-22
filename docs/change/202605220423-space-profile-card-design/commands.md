@@ -205,3 +205,8 @@
 | 194 | `git status --short` | 查看暂存结果 | 通过 |
 | 195 | `git diff --cached --stat` | 查看暂存变更统计 | 通过 |
 | 196 | `git diff --cached --name-only` | 查看暂存文件清单 | 通过 |
+| 197 | `git add docs/change/202605220423-space-profile-card-design/commands.md && git status --short` | 追加命令记录并查看暂存状态 | 通过 |
+| 198 | `git diff --cached --check` | 检查暂存区空白错误 | 通过，无输出 |
+| 199 | `git commit -m "feat(space): add project space profile cards" -m "task: 202605220423-space-profile-card-design"` | 提交 Space/profile-card 实现 | 通过，提交 `dfecee8` |
+| 200 | `git status --short` | 提交后查看工作区 | 通过，工作区干净 |
+| 201 | `git push origin feat/overview-enhancement` | 推送实现提交 | 通过，远端提示仓库已迁移但推送成功 |
