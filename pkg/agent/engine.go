@@ -646,6 +646,15 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	started := false
 	finalStatus := "failed"
 	defer e.recordSessionMetrics(sessionStart, deck.Slug, "card", &started, &finalStatus)
+	defer func() {
+		if deck != nil && deck.Slug == projectProfileCardSkillSlug && finalStatus != "success" {
+			markCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := e.markProjectProfileCardFailed(markCtx, sessionID, projectID); err != nil {
+				slog.Error("agent: failed to mark profile card failed", "session_id", sessionID, "error", err)
+			}
+		}
+	}()
 
 	defer func() {
 		if r := recover(); r != nil {

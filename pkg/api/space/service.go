@@ -3,6 +3,7 @@ package space
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"path"
@@ -20,6 +21,7 @@ import (
 )
 
 const maxInlineSpaceBytes = 1024 * 1024
+const maxSpaceUploadBytes = 5 * 1024 * 1024
 
 var (
 	ErrProjectNotFound    = errors.New("project not found")
@@ -29,6 +31,7 @@ var (
 	ErrItemAlreadyExists  = errors.New("space item already exists")
 	ErrRevisionConflict   = errors.New("space revision conflict")
 	ErrUnsupportedContent = errors.New("unsupported content")
+	ErrUploadTooLarge     = errors.New("space upload too large")
 )
 
 type Service struct {
@@ -125,6 +128,117 @@ func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, r
 			}
 			rev = created
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return &item, rev, nil
+}
+
+func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, filePath string, data []byte, mimeType string, visibility string) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+	project, err := s.authorizeProject(ctx, projectID, userID, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(data) > maxSpaceUploadBytes {
+		return nil, nil, ErrUploadTooLarge
+	}
+	cleanPath, err := cleanSpacePath(filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if visibility == "" {
+		visibility = models.SpaceVisibilityProject
+	}
+	if visibility != models.SpaceVisibilityProject && visibility != models.SpaceVisibilityPrivate {
+		return nil, nil, ErrUnsupportedContent
+	}
+	kind, inferredMime, ext := inferFileKind(cleanPath, models.SpaceItemTypeFile)
+	if kind == models.SpaceFileKindUnknown {
+		return nil, nil, ErrUnsupportedContent
+	}
+	if mimeType == "" {
+		mimeType = inferredMime
+	}
+	content, encoding, err := uploadContentForKind(kind, data)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var item models.ProjectSpaceItem
+	var rev *models.ProjectSpaceRevision
+	now := time.Now()
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.ensureParentDirs(ctx, tx, project, userID, cleanPath, visibility); err != nil {
+			return err
+		}
+		var row models.ProjectSpaceItem
+		err := tx.Where("project_id = ? AND path = ?", projectID, cleanPath).First(&row).Error
+		switch {
+		case err == nil:
+			if row.OwnerID != userID {
+				return ErrNotAuthorized
+			}
+			if row.ItemType != models.SpaceItemTypeFile {
+				return ErrInvalidPath
+			}
+			if err := tx.Model(&row).Updates(map[string]any{
+				"file_kind":       kind,
+				"mime_type":       mimeType,
+				"extension":       ext,
+				"storage_backend": models.SpaceStorageInline,
+				"source_kind":     models.SpaceSourceUpload,
+				"visibility":      visibility,
+				"updated_by":      userID,
+				"updated_at":      now,
+			}).Error; err != nil {
+				return err
+			}
+			row.FileKind = kind
+			row.MimeType = mimeType
+			row.Extension = ext
+			row.StorageBackend = models.SpaceStorageInline
+			row.SourceKind = models.SpaceSourceUpload
+			row.Visibility = visibility
+			row.UpdatedBy = userID
+			row.UpdatedAt = now
+			item = row
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			parentID, err := s.findParentID(ctx, tx, projectID, cleanPath)
+			if err != nil {
+				return err
+			}
+			item = models.ProjectSpaceItem{
+				ProjectID:      projectID,
+				OwnerID:        project.OwnerID,
+				ParentID:       parentID,
+				Path:           cleanPath,
+				Name:           path.Base(cleanPath),
+				ItemType:       models.SpaceItemTypeFile,
+				FileKind:       kind,
+				MimeType:       mimeType,
+				Extension:      ext,
+				StorageBackend: models.SpaceStorageInline,
+				SourceKind:     models.SpaceSourceUpload,
+				Visibility:     visibility,
+				Metadata:       "{}",
+				CreatedBy:      userID,
+				UpdatedBy:      userID,
+				CreatedAt:      now,
+				UpdatedAt:      now,
+			}
+			if err := tx.Create(&item).Error; err != nil {
+				return err
+			}
+		default:
+			return err
+		}
+		created, err := s.createRevisionData(ctx, tx, &item, userID, content, "上传 Space 文件", encoding, int64(len(data)))
+		if err != nil {
+			return err
+		}
+		rev = created
 		return nil
 	})
 	if err != nil {
@@ -282,10 +396,27 @@ func (s *Service) authorizeProject(ctx context.Context, projectID, userID uuid.U
 }
 
 func (s *Service) createRevision(ctx context.Context, tx *gorm.DB, item *models.ProjectSpaceItem, userID uuid.UUID, content string, summary string) (*models.ProjectSpaceRevision, error) {
+	return s.createRevisionData(ctx, tx, item, userID, content, summary, "utf-8", int64(len([]byte(content))))
+}
+
+func (s *Service) createRevisionData(ctx context.Context, tx *gorm.DB, item *models.ProjectSpaceItem, userID uuid.UUID, content string, summary string, encoding string, sizeBytes int64) (*models.ProjectSpaceRevision, error) {
+	if encoding == "" {
+		encoding = "utf-8"
+	}
 	if !utf8.ValidString(content) {
 		return nil, ErrUnsupportedContent
 	}
-	if len([]byte(content)) > maxInlineSpaceBytes {
+	if encoding == "utf-8" && len([]byte(content)) > maxInlineSpaceBytes {
+		return nil, ErrUnsupportedContent
+	}
+	if encoding == "base64" {
+		if _, err := base64.StdEncoding.DecodeString(content); err != nil {
+			return nil, ErrUnsupportedContent
+		}
+		if sizeBytes > maxSpaceUploadBytes {
+			return nil, ErrUploadTooLarge
+		}
+	} else if encoding != "utf-8" {
 		return nil, ErrUnsupportedContent
 	}
 	var maxVersion int
@@ -302,9 +433,9 @@ func (s *Service) createRevision(ctx context.Context, tx *gorm.DB, item *models.
 		VersionNo:      maxVersion + 1,
 		ContentText:    content,
 		ContentMeta:    "{}",
-		SizeBytes:      int64(len([]byte(content))),
+		SizeBytes:      sizeBytes,
 		ChecksumSHA256: hex.EncodeToString(sum[:]),
-		Encoding:       "utf-8",
+		Encoding:       encoding,
 		ChangeSummary:  summary,
 		CreatedBy:      userID,
 	}
@@ -327,6 +458,21 @@ func (s *Service) createRevision(ctx context.Context, tx *gorm.DB, item *models.
 	item.UpdatedBy = userID
 	item.UpdatedAt = now
 	return &rev, nil
+}
+
+func uploadContentForKind(kind string, data []byte) (content string, encoding string, err error) {
+	switch kind {
+	case models.SpaceFileKindImage:
+		return base64.StdEncoding.EncodeToString(data), "base64", nil
+	case models.SpaceFileKindMarkdown, models.SpaceFileKindCSV, models.SpaceFileKindGraphviz, models.SpaceFileKindSVG:
+		text := string(data)
+		if !utf8.ValidString(text) {
+			return "", "", ErrUnsupportedContent
+		}
+		return text, "utf-8", nil
+	default:
+		return "", "", ErrUnsupportedContent
+	}
 }
 
 func (s *Service) findItemByPath(ctx context.Context, projectID, userID uuid.UUID, cleanPath string, write bool) (*models.ProjectSpaceItem, error) {

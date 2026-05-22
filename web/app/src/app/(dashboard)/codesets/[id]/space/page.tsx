@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronDown, ChevronRight, FileText, Folder, Plus, Save, Table2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileImage, FileText, Folder, Plus, Save, Table2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type SpaceContentResponse, type SpaceNode } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -72,6 +72,7 @@ function parseCsv(content: string): string[][] {
 function FileIcon({ node }: { node: SpaceNode }) {
     if (node.type === 'directory') return <Folder className="h-3.5 w-3.5 text-amber-500" />
     if (node.file_kind === 'csv') return <Table2 className="h-3.5 w-3.5 text-emerald-600" />
+    if (node.file_kind === 'image' || node.file_kind === 'svg') return <FileImage className="h-3.5 w-3.5 text-sky-600" />
     return <FileText className="h-3.5 w-3.5 text-muted-foreground" />
 }
 
@@ -177,6 +178,15 @@ function Preview({ data }: { data?: SpaceContentResponse }) {
         const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.content)}`
         return <img src={src} alt={data.item.name} className="max-h-full max-w-full" />
     }
+    if (kind === 'image') {
+        const mime = data.item.mime_type || (data.item.extension === '.png' ? 'image/png' : 'image/jpeg')
+        const src = `data:${mime};base64,${data.content}`
+        return (
+            <div className="flex h-full min-h-[360px] items-center justify-center">
+                <img src={src} alt={data.item.name} className="max-h-full max-w-full object-contain" />
+            </div>
+        )
+    }
     return (
         <pre className="overflow-auto rounded-md bg-muted p-4 text-xs text-foreground">
             {data.content}
@@ -194,6 +204,7 @@ export default function SpacePage() {
     const selectedPath = searchParams.get('path') || ''
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [draft, setDraft] = useState('')
+    const uploadInputRef = useRef<HTMLInputElement | null>(null)
 
     const { data: treeData, isLoading: treeLoading } = useQuery({
         queryKey: ['space-tree', projectId],
@@ -245,6 +256,16 @@ export default function SpacePage() {
         onError: (err) => toast.error(err instanceof Error ? err.message : 'Create failed'),
     })
 
+    const uploadMutation = useMutation({
+        mutationFn: (file: File) => api.space.upload(projectId, file),
+        onSuccess: (uploaded) => {
+            queryClient.invalidateQueries({ queryKey: ['space-tree', projectId] })
+            router.push(`/codesets/${projectId}/space?path=${encodeURIComponent(uploaded.item.path)}`)
+            toast.success(locale === 'zh' ? '已上传' : 'Uploaded')
+        },
+        onError: (err) => toast.error(err instanceof Error ? err.message : 'Upload failed'),
+    })
+
     const saveMutation = useMutation({
         mutationFn: () => api.space.updateContent(projectId, selectedPath, {
             content: draft,
@@ -268,12 +289,29 @@ export default function SpacePage() {
         createMutation.mutate(name.endsWith(`.${ext}`) ? name : `${name}.${ext}`)
     }
 
+    const onUploadChange = (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (!file) return
+        uploadMutation.mutate(file)
+    }
+
     return (
         <div className="flex h-[calc(100vh-150px)] min-h-[560px] overflow-hidden border border-border bg-background">
             <aside className="flex w-72 shrink-0 flex-col border-r border-border">
                 <div className="flex h-11 items-center justify-between border-b border-border px-3">
                     <div className="text-sm font-semibold">Space</div>
                     <div className="flex items-center gap-1">
+                        <input
+                            ref={uploadInputRef}
+                            type="file"
+                            className="hidden"
+                            accept=".md,.markdown,.csv,.dot,.gv,.svg,.png,.jpg,.jpeg,text/markdown,text/csv,image/svg+xml,image/png,image/jpeg"
+                            onChange={onUploadChange}
+                        />
+                        <Button size="icon" variant="ghost" title="Upload" onClick={() => uploadInputRef.current?.click()} isLoading={uploadMutation.isPending}>
+                            <Upload className="h-4 w-4" />
+                        </Button>
                         <Button size="icon" variant="ghost" title="New Markdown" onClick={() => createFile('md')} isLoading={createMutation.isPending}>
                             <Plus className="h-4 w-4" />
                         </Button>

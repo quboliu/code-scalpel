@@ -146,6 +146,49 @@ func (e *Engine) persistProjectProfileCard(ctx context.Context, sessionID uuid.U
 	})
 }
 
+func (e *Engine) markProjectProfileCardFailed(ctx context.Context, sessionID uuid.UUID, projectID string) error {
+	session, err := e.store.GetSession(sessionID)
+	if err != nil {
+		return err
+	}
+	pid, err := uuid.Parse(projectID)
+	if err != nil {
+		return err
+	}
+	locale := strings.ToLower(session.OutputLanguage)
+	if locale == "en-us" {
+		locale = "en"
+	}
+	if locale != "en" {
+		locale = "zh"
+	}
+	errMsg := session.ErrorMsg
+	if errMsg == "" {
+		errMsg = "profile-card generation failed"
+	}
+
+	return e.store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if session.SourceJobID != nil {
+			idempotencyKey := projectID + ":" + (*session.SourceJobID).String() + ":" + locale
+			if err := tx.Model(&models.ProjectSpaceProfileJob{}).
+				Where("idempotency_key = ?", idempotencyKey).
+				Updates(map[string]any{
+					"status":     models.SpaceProfileJobFailed,
+					"last_error": errMsg,
+				}).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Model(&models.ProjectSpaceProfileGroup{}).
+			Where("project_id = ? AND profile_role = ?", pid, models.SpaceProfileRoleProject).
+			Updates(map[string]any{
+				"status":        models.SpaceProfileStatusFailed,
+				"error_message": errMsg,
+				"updated_at":    time.Now().UTC(),
+			}).Error
+	})
+}
+
 func ensureProfileGroup(tx *gorm.DB, projectID uuid.UUID) (*models.ProjectSpaceProfileGroup, error) {
 	var group models.ProjectSpaceProfileGroup
 	err := tx.Where("project_id = ? AND profile_role = ?", projectID, models.SpaceProfileRoleProject).First(&group).Error

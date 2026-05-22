@@ -2,6 +2,7 @@ package space
 
 import (
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -26,9 +27,48 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	routes.GET("/content", h.GetContent)
 	routes.PUT("/content", h.UpdateContent)
 	routes.POST("/items", h.CreateItem)
+	routes.POST("/upload", h.UploadFile)
 	routes.GET("/items/:itemId/revisions", h.ListRevisions)
 	routes.GET("/profile-card", h.GetProfileCard)
 	routes.GET("/profile-card/status", h.GetProfileStatus)
+}
+
+func (h *Handler) UploadFile(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSpaceUploadBytes+1024)
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Missing upload file", Details: err.Error()})
+		return
+	}
+	file, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Cannot open upload file", Details: err.Error()})
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxSpaceUploadBytes+1))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Cannot read upload file", Details: err.Error()})
+		return
+	}
+	if len(data) > maxSpaceUploadBytes {
+		h.handleError(c, ErrUploadTooLarge)
+		return
+	}
+	filePath := c.PostForm("path")
+	if filePath == "" {
+		filePath = fileHeader.Filename
+	}
+	item, rev, err := h.service.UploadFile(c.Request.Context(), projectID, userID, filePath, data, fileHeader.Header.Get("Content-Type"), c.PostForm("visibility"))
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, contentResponse(item, rev))
 }
 
 func (h *Handler) GetTree(c *gin.Context) {
@@ -195,20 +235,35 @@ func parseProjectAndUser(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
 func contentResponse(item *models.ProjectSpaceItem, rev *models.ProjectSpaceRevision) SpaceContentResponse {
 	content := ""
 	var revision *RevisionResponse
+	size := int64(0)
+	lineCount := 0
+	isBinary := false
 	if rev != nil {
 		content = rev.ContentText
 		r := ToRevisionResponse(rev)
 		revision = &r
+		size = rev.SizeBytes
+		isBinary = rev.Encoding == "base64"
+		if !isBinary {
+			lineCount = countLines(content)
+		}
 	}
 	return SpaceContentResponse{
 		Item:      ToItemResponse(item),
 		Revision:  revision,
 		Content:   content,
-		Encoding:  "utf-8",
-		Size:      int64(len([]byte(content))),
-		LineCount: countLines(content),
-		IsBinary:  false,
+		Encoding:  revisionEncoding(rev),
+		Size:      size,
+		LineCount: lineCount,
+		IsBinary:  isBinary,
 	}
+}
+
+func revisionEncoding(rev *models.ProjectSpaceRevision) string {
+	if rev == nil || rev.Encoding == "" {
+		return "utf-8"
+	}
+	return rev.Encoding
 }
 
 func profileStatusResponse(projectID uuid.UUID, group *models.ProjectSpaceProfileGroup) SpaceProfileStatusResponse {
@@ -278,6 +333,8 @@ func (h *Handler) handleError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, ErrorResponse{Error: "Revision conflict"})
 	case errors.Is(err, ErrUnsupportedContent):
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Unsupported content"})
+	case errors.Is(err, ErrUploadTooLarge):
+		c.JSON(http.StatusRequestEntityTooLarge, ErrorResponse{Error: "Space upload too large"})
 	default:
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Space request failed"})
 	}

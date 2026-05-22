@@ -1611,6 +1611,18 @@ export const api = {
                 body: JSON.stringify(data),
             }),
 
+        upload: async (projectId: string, file: File, path?: string, visibility: 'project' | 'private' = 'project') => {
+            const form = new FormData()
+            form.set('file', file)
+            if (path) form.set('path', path)
+            form.set('visibility', visibility)
+            const response = await fetchRaw(`/projects/${projectId}/space/upload`, {
+                method: 'POST',
+                body: form,
+            })
+            return response.json() as Promise<SpaceContentResponse>
+        },
+
         profileCard: (projectId: string, lang?: 'zh' | 'en') =>
             fetchApi<SpaceProfileCardResponse>(`/projects/${projectId}/space/profile-card${lang ? `?lang=${lang}` : ''}`),
 
