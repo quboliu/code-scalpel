@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { computeWorldLayout } from '@/app/(dashboard)/codesets/[id]/graph/_lib/worldLayout'
-import type { KGNode, KGEdge } from '@/app/(dashboard)/codesets/[id]/graph/_lib/types'
+import { computeWorldLayout } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/worldLayout'
+import type { KGNode, KGEdge } from '@/app/(dashboard)/codesets/[id]/graph/_legacy/lib/types'
 
 /** 构造一个小型的 Package → File → Function 三层图 */
 function makeSampleGraph(): { nodes: KGNode[]; edges: KGEdge[] } {
