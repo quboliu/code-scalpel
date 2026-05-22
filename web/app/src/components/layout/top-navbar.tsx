@@ -88,7 +88,7 @@ export function TopNavbar() {
                             key={item.href}
                             href={item.href}
                             className={cn(
-                                'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base font-semibold leading-6 text-black transition-all duration-150',
+                                'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] font-medium leading-6 text-black transition-all duration-150',
                                 isActive(item.href)
                                     ? 'bg-foreground/[0.06]'
                                     : 'hover:bg-foreground/[0.035]'
@@ -152,7 +152,7 @@ export function TopNavbar() {
                                     href={item.href}
                                     onClick={() => setMobileOpen(false)}
                                     className={cn(
-                                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-semibold leading-6 text-black transition-colors',
+                                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[15px] font-medium leading-6 text-black transition-colors',
                                         isActive(item.href)
                                             ? 'bg-foreground/[0.06]'
                                             : 'hover:bg-muted'
