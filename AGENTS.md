@@ -249,6 +249,20 @@ S 级任务可简化流程，但必须产出对应的最小交付文档。
 - 合并策略优先使用 `rebase`，避免产生不必要的合并提交
 - 长期分支合并后应及时清理
 
+### Worktree 目录约束
+
+- 禁止在当前仓库目录内部创建任何 git worktree，包括但不限于 `.claude/worktrees/`、`.worktrees/`、`worktrees/`、`tmp/worktrees/`
+- 任何 worktree 分支目录仅允许创建在当前仓库目录的上级目录中，并按分支类型放入分类目录
+- 允许的目录形态包括：
+  - `../feat/<branch-slug>`
+  - `../fix/<branch-slug>`
+  - `../exp/<branch-slug>`
+  - `../chore/<branch-slug>`
+  - `../docs/<branch-slug>`
+  - `../refactor/<branch-slug>`
+  - `../test/<branch-slug>`
+- 创建 worktree 前必须先确认目标路径不在当前仓库内部；如发现仓库内部已有临时 worktree，必须在确认无未提交改动且分支已合入后及时清理
+
 ### Commit Message 格式
 
 Git commit message 必须使用以下格式：
