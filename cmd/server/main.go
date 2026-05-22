@@ -22,10 +22,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/internal/bootstrap"
 	"github.com/quboliu/code-scalpel/backend/pkg/api"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
@@ -117,6 +117,10 @@ func main() {
 		&models.DocumentCollection{},
 		&models.Document{},
 		&models.GraphBookmark{},
+		&models.ProjectSpaceItem{},
+		&models.ProjectSpaceRevision{},
+		&models.ProjectSpaceProfileGroup{},
+		&models.ProjectSpaceProfileJob{},
 		// Draw V3: Diagram Sets domain
 		&models.DiagramSet{},
 		&models.DiagramTag{},

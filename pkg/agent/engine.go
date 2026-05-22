@@ -646,6 +646,15 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	started := false
 	finalStatus := "failed"
 	defer e.recordSessionMetrics(sessionStart, deck.Slug, "card", &started, &finalStatus)
+	defer func() {
+		if deck != nil && deck.Slug == projectProfileCardSkillSlug && finalStatus != "success" {
+			markCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := e.markProjectProfileCardFailed(markCtx, sessionID, projectID); err != nil {
+				slog.Error("agent: failed to mark profile card failed", "session_id", sessionID, "error", err)
+			}
+		}
+	}()
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -770,6 +779,11 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	finalStatus = "success"
 	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
 		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
+	}
+	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
+		if err := e.persistProjectProfileCard(ctx, sessionID, projectID, report); err != nil {
+			slog.Error("agent: failed to persist profile card", "session_id", sessionID, "error", err)
+		}
 	}
 	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }

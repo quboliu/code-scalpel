@@ -16,6 +16,7 @@ import {
     MessageSquare,
     Play,
     UploadCloud,
+    Library,
     XCircle,
     ArrowRight,
     BarChart3,
@@ -30,6 +31,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate, getStatusColor } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { UploadDialog } from './upload/upload-dialog'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+
+const PROFILE_PROSE_CLASS = 'prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 
 function getStatusIcon(status: string) {
     switch (status) {
@@ -104,6 +108,12 @@ export default function ProjectDetailPage() {
         queryKey: ['jobs', projectId],
         queryFn: () => api.jobs.list(projectId),
         refetchInterval: 4000,
+    })
+
+    const { data: profileCard } = useQuery({
+        queryKey: ['space-profile-card', projectId, locale],
+        queryFn: () => api.space.profileCard(projectId, locale === 'zh' ? 'zh' : 'en'),
+        staleTime: 60_000,
     })
 
     const jobs = jobsData?.jobs || []
@@ -322,6 +332,12 @@ export default function ProjectDetailPage() {
                         active
                     />
                     <QuickLink
+                        href={`/codesets/${projectId}/space`}
+                        icon={<Library className="h-4 w-4" />}
+                        label="Space"
+                        active
+                    />
+                    <QuickLink
                         href={`/codesets/${projectId}/qa`}
                         icon={<MessageSquare className="h-4 w-4" />}
                         label={locale === 'zh' ? '智能问答' : 'Q&A'}
@@ -334,6 +350,28 @@ export default function ProjectDetailPage() {
                     />
                 </div>
             </div>
+
+            {profileCard?.found && profileCard.content?.content && (
+                <div>
+                    <div className="mb-3 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <Library className="h-4 w-4 text-muted-foreground" />
+                            <h2 className="text-sm font-semibold text-foreground">Profile Card</h2>
+                        </div>
+                        <Link
+                            href={`/codesets/${projectId}/space?path=${encodeURIComponent(profileCard.item?.path || 'profile-card.md')}`}
+                            className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                        >
+                            Space
+                        </Link>
+                    </div>
+                    <Card>
+                        <CardContent className="max-h-[520px] overflow-auto p-5">
+                            <MarkdownView markdown={profileCard.content.content} className={PROFILE_PROSE_CLASS} />
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
 
             {/* ── Activity Timeline ── */}
             <div>

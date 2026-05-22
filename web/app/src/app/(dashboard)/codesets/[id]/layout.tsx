@@ -11,6 +11,7 @@ import {
     FolderOpen,
     MessageSquare,
     Flame,
+    Library,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -37,6 +38,7 @@ export default function CodesetDetailLayout({
         { href: `/codesets/${codesetId}`, label: t('layout.overview'), exact: true, icon: LayoutDashboard },
         { href: `/codesets/${codesetId}/graph`, label: t('layout.graph'), icon: GitBranch },
         { href: `/codesets/${codesetId}/files`, label: t('layout.files'), icon: FolderOpen },
+        { href: `/codesets/${codesetId}/space`, label: t('layout.space'), icon: Library },
         { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
         { href: `/codesets/${codesetId}/agent`, label: t('layout.agent'), icon: Bot },
         { href: `/codesets/${codesetId}/profile`, label: t('layout.profile'), icon: Flame },

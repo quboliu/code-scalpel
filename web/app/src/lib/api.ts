@@ -557,6 +557,88 @@ export interface FileContentResponse {
     is_binary: boolean;
 }
 
+export interface SpaceNode {
+    id?: string;
+    name: string;
+    path: string;
+    type: 'file' | 'directory';
+    file_kind?: 'markdown' | 'csv' | 'graphviz' | 'image' | 'svg' | 'unknown';
+    locale?: string;
+    children?: SpaceNode[];
+}
+
+export interface SpaceTreeResponse {
+    root: SpaceNode;
+    total_files: number;
+    total_dirs: number;
+}
+
+export interface SpaceItem {
+    id: string;
+    project_id: string;
+    path: string;
+    name: string;
+    item_type: 'file' | 'directory';
+    file_kind: 'markdown' | 'csv' | 'graphviz' | 'image' | 'svg' | 'unknown';
+    mime_type?: string;
+    extension?: string;
+    storage_backend: 'inline' | 'object';
+    current_revision_id?: string;
+    source_kind: 'manual' | 'upload' | 'generated' | 'system';
+    profile_role?: string;
+    profile_group_id?: string;
+    locale?: string;
+    visibility: 'project' | 'private';
+    size_bytes?: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface SpaceRevision {
+    id: string;
+    item_id: string;
+    version_no: number;
+    size_bytes: number;
+    checksum_sha256: string;
+    encoding: string;
+    change_summary?: string;
+    created_by: string;
+    created_at: string;
+}
+
+export interface SpaceContentResponse {
+    item: SpaceItem;
+    revision?: SpaceRevision;
+    content: string;
+    encoding: string;
+    size: number;
+    line_count: number;
+    is_binary: boolean;
+}
+
+export interface SpaceProfileStatus {
+    project_id: string;
+    profile_group_id?: string;
+    status: 'missing' | 'queued' | 'generating' | 'ready' | 'failed' | string;
+    translation_status: 'missing' | 'stale' | 'fresh' | string;
+    zh_item_id?: string;
+    en_item_id?: string;
+    zh_revision_id?: string;
+    en_revision_id?: string;
+    latest_session_id?: string;
+    latest_source_job_id?: string;
+    latest_commit_hash?: string;
+    error_message?: string;
+    generated_at?: string;
+}
+
+export interface SpaceProfileCardResponse {
+    status: SpaceProfileStatus;
+    found: boolean;
+    item?: SpaceItem;
+    content?: SpaceContentResponse;
+}
+
 export interface UploadUrlResponse {
     upload_url: string;
     object_key: string;
@@ -1506,6 +1588,46 @@ export const api = {
             fetchApi<FileContentResponse>(
                 `/projects/${projectId}/files/content?path=${encodeURIComponent(filePath)}`
             ),
+    },
+
+    space: {
+        tree: (projectId: string) =>
+            fetchApi<SpaceTreeResponse>(`/projects/${projectId}/space/tree`),
+
+        content: (projectId: string, filePath: string) =>
+            fetchApi<SpaceContentResponse>(
+                `/projects/${projectId}/space/content?path=${encodeURIComponent(filePath)}`
+            ),
+
+        updateContent: (projectId: string, filePath: string, data: { content: string; base_revision_id?: string; change_summary?: string }) =>
+            fetchApi<SpaceContentResponse>(`/projects/${projectId}/space/content?path=${encodeURIComponent(filePath)}`, {
+                method: 'PUT',
+                body: JSON.stringify(data),
+            }),
+
+        createItem: (projectId: string, data: { path: string; item_type?: 'file' | 'directory'; content?: string; visibility?: 'project' | 'private'; change_summary?: string }) =>
+            fetchApi<SpaceContentResponse>(`/projects/${projectId}/space/items`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        upload: async (projectId: string, file: File, path?: string, visibility: 'project' | 'private' = 'project') => {
+            const form = new FormData()
+            form.set('file', file)
+            if (path) form.set('path', path)
+            form.set('visibility', visibility)
+            const response = await fetchRaw(`/projects/${projectId}/space/upload`, {
+                method: 'POST',
+                body: form,
+            })
+            return response.json() as Promise<SpaceContentResponse>
+        },
+
+        profileCard: (projectId: string, lang?: 'zh' | 'en') =>
+            fetchApi<SpaceProfileCardResponse>(`/projects/${projectId}/space/profile-card${lang ? `?lang=${lang}` : ''}`),
+
+        profileStatus: (projectId: string) =>
+            fetchApi<SpaceProfileStatus>(`/projects/${projectId}/space/profile-card/status`),
     },
 
     observability: {

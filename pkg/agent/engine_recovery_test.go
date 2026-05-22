@@ -27,6 +27,11 @@ func newTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("get sql db: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(1)
 	// Register a callback to generate UUIDs before create,
 	// since SQLite does not have gen_random_uuid().
 	db.Callback().Create().Before("gorm:create").Register("generate_uuid", func(tx *gorm.DB) {
@@ -105,6 +110,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			model_name TEXT DEFAULT '',
 			visibility TEXT NOT NULL DEFAULT 'system',
 			owner_id TEXT,
+			project_id TEXT,
 			status TEXT NOT NULL DEFAULT 'active',
 			icon TEXT DEFAULT '',
 			color TEXT DEFAULT '',
@@ -151,14 +157,18 @@ func testConfig(maxTimeout time.Duration) config.AgentConfig {
 // panicExecutor panics on Execute.
 type panicExecutor struct{}
 
-func (p *panicExecutor) ListTools() []string       { return []string{"boom"} }
-func (p *panicExecutor) ListToolInfos() []ToolInfo  { return []ToolInfo{{Name: "boom", Description: "test tool"}} }
-func (p *panicExecutor) Execute(_ context.Context, _ string, _ string) (string, error) { panic("test panic in executor") }
+func (p *panicExecutor) ListTools() []string { return []string{"boom"} }
+func (p *panicExecutor) ListToolInfos() []ToolInfo {
+	return []ToolInfo{{Name: "boom", Description: "test tool"}}
+}
+func (p *panicExecutor) Execute(_ context.Context, _ string, _ string) (string, error) {
+	panic("test panic in executor")
+}
 
 // panicLLM panics on Complete.
 type panicLLM struct{}
 
-func (p *panicLLM) Name() string   { return "panic-llm" }
+func (p *panicLLM) Name() string    { return "panic-llm" }
 func (p *panicLLM) Available() bool { return true }
 func (p *panicLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionResult, error) {
 	panic("test panic in LLM")
@@ -167,7 +177,7 @@ func (p *panicLLM) Complete(_ context.Context, _ CompletionRequest) (*Completion
 // slowLLM simulates a slow LLM that blocks until context is cancelled.
 type slowLLM struct{}
 
-func (s *slowLLM) Name() string   { return "slow-llm" }
+func (s *slowLLM) Name() string    { return "slow-llm" }
 func (s *slowLLM) Available() bool { return true }
 func (s *slowLLM) Complete(ctx context.Context, _ CompletionRequest) (*CompletionResult, error) {
 	<-ctx.Done()
@@ -177,7 +187,7 @@ func (s *slowLLM) Complete(ctx context.Context, _ CompletionRequest) (*Completio
 // errorLLM always returns an error.
 type errorLLM struct{}
 
-func (e *errorLLM) Name() string   { return "error-llm" }
+func (e *errorLLM) Name() string    { return "error-llm" }
 func (e *errorLLM) Available() bool { return true }
 func (e *errorLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionResult, error) {
 	return nil, errors.New("LLM unavailable")
@@ -186,8 +196,10 @@ func (e *errorLLM) Complete(_ context.Context, _ CompletionRequest) (*Completion
 // slowExecutor blocks until context is cancelled.
 type slowExecutor struct{}
 
-func (s *slowExecutor) ListTools() []string      { return []string{"slow_tool"} }
-func (s *slowExecutor) ListToolInfos() []ToolInfo { return []ToolInfo{{Name: "slow_tool", Description: "test tool"}} }
+func (s *slowExecutor) ListTools() []string { return []string{"slow_tool"} }
+func (s *slowExecutor) ListToolInfos() []ToolInfo {
+	return []ToolInfo{{Name: "slow_tool", Description: "test tool"}}
+}
 func (s *slowExecutor) Execute(ctx context.Context, _ string, _ string) (string, error) {
 	<-ctx.Done()
 	return "", ctx.Err()
@@ -253,12 +265,12 @@ func TestExecuteStrategy_SynthesisPanic(t *testing.T) {
 
 	// Normal executor, but LLM panics during synthesis
 	executor := &mockExecutor{results: map[string]string{
-		"list_packages":      `{"packages":["main"]}`,
-		"get_call_hotspots":  `{"hotspots":[]}`,
-		"get_coupling_report": `{"report":"ok"}`,
-		"detect_circular_deps": `null`,
+		"list_packages":         `{"packages":["main"]}`,
+		"get_call_hotspots":     `{"hotspots":[]}`,
+		"get_coupling_report":   `{"report":"ok"}`,
+		"detect_circular_deps":  `null`,
 		"get_complexity_report": `null`,
-		"detect_dead_code": `null`,
+		"detect_dead_code":      `null`,
 	}}
 	llm := &panicLLM{}
 
@@ -285,12 +297,12 @@ func TestExecuteStrategy_LLMError(t *testing.T) {
 	store := NewSessionStore(db)
 
 	executor := &mockExecutor{results: map[string]string{
-		"list_packages":      `{"packages":["main"]}`,
-		"get_call_hotspots":  `{"hotspots":[]}`,
-		"get_coupling_report": `{"report":"ok"}`,
-		"detect_circular_deps": `null`,
+		"list_packages":         `{"packages":["main"]}`,
+		"get_call_hotspots":     `{"hotspots":[]}`,
+		"get_coupling_report":   `{"report":"ok"}`,
+		"detect_circular_deps":  `null`,
 		"get_complexity_report": `null`,
-		"detect_dead_code": `null`,
+		"detect_dead_code":      `null`,
 	}}
 	llm := &errorLLM{}
 
@@ -351,12 +363,12 @@ func TestExecuteStrategy_SuccessPath(t *testing.T) {
 	store := NewSessionStore(db)
 
 	executor := &mockExecutor{results: map[string]string{
-		"list_packages":      `{"packages":["main"]}`,
-		"get_call_hotspots":  `{"hotspots":[]}`,
-		"get_coupling_report": `{"report":"ok"}`,
-		"detect_circular_deps": `null`,
+		"list_packages":         `{"packages":["main"]}`,
+		"get_call_hotspots":     `{"hotspots":[]}`,
+		"get_coupling_report":   `{"report":"ok"}`,
+		"detect_circular_deps":  `null`,
 		"get_complexity_report": `null`,
-		"detect_dead_code": `null`,
+		"detect_dead_code":      `null`,
 	}}
 	llm := &mockLLM{responses: []string{"# Analysis Report\nEverything looks good."}}
 
@@ -443,8 +455,8 @@ func TestEventBroadcasting(t *testing.T) {
 	store := NewSessionStore(db)
 
 	executor := &mockExecutor{results: map[string]string{
-		"list_packages":      `{"packages":["main"]}`,
-		"get_call_hotspots":  `{"hotspots":[]}`,
+		"list_packages":       `{"packages":["main"]}`,
+		"get_call_hotspots":   `{"hotspots":[]}`,
 		"get_coupling_report": `{"report":"ok"}`,
 	}}
 	llm := &mockLLM{responses: []string{"# Report"}}
@@ -538,8 +550,8 @@ func TestListSessions(t *testing.T) {
 
 	llm := &mockLLM{responses: []string{"report"}}
 	executor := &mockExecutor{results: map[string]string{
-		"list_packages":      `{"packages":["main"]}`,
-		"get_call_hotspots":  `{"hotspots":[]}`,
+		"list_packages":       `{"packages":["main"]}`,
+		"get_call_hotspots":   `{"hotspots":[]}`,
 		"get_coupling_report": `{"report":"ok"}`,
 	}}
 
