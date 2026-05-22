@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 import { MarkmapDiagram } from './MarkmapDiagram'
+import { createHeadingId } from './markdown-headings'
 
 /**
  * MarkdownView —— 可复用的 markdown 渲染组件。
@@ -209,6 +210,9 @@ function extractText(node: ReactNode): string {
     if (typeof node === 'number') return String(node)
     if (Array.isArray(node)) return node.map(extractText).join('')
     if (isValidElement(node)) {
+        if (node.type === 'img') {
+            return (node.props as { alt?: string }).alt || ''
+        }
         return extractText((node.props as { children?: ReactNode }).children)
     }
     return ''
@@ -258,20 +262,53 @@ export interface MarkdownViewProps {
     theme?: MarkdownTheme
     /** 小容器内使用的紧凑排版，例如聊天气泡、侧栏和解释面板。 */
     compact?: boolean
+    /** 是否为 h1-h6 生成稳定 anchor id。默认关闭，避免影响既有 markdown 场景。 */
+    headingAnchors?: boolean
+    /** heading anchor id 前缀，用于同页多份 markdown 时避免 id 冲突。 */
+    headingIdPrefix?: string
 }
 
-export function MarkdownView({ markdown, className, theme = 'things', compact = false }: MarkdownViewProps) {
+type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
+
+function renderHeading(
+    Tag: HeadingTag,
+    props: ComponentPropsWithoutRef<'h1'>,
+    counts: Record<string, number>,
+    prefix?: string
+) {
+    const { children, ...rest } = props
+    return (
+        <Tag {...rest} id={createHeadingId(extractText(children), counts, prefix)}>
+            {children}
+        </Tag>
+    )
+}
+
+export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '' }: MarkdownViewProps) {
+    const headingCounts: Record<string, number> = {}
+
     const remarkPlugins = useMemo(
         () => (theme === 'things' ? [remarkGfm, remarkObsidianThings] : [remarkGfm]),
         [theme]
     )
+    const components = {
+        pre: Pre,
+        ...(headingAnchors ? {
+            h1: (props: ComponentPropsWithoutRef<'h1'>) => renderHeading('h1', props, headingCounts, headingIdPrefix),
+            h2: (props: ComponentPropsWithoutRef<'h2'>) => renderHeading('h2', props, headingCounts, headingIdPrefix),
+            h3: (props: ComponentPropsWithoutRef<'h3'>) => renderHeading('h3', props, headingCounts, headingIdPrefix),
+            h4: (props: ComponentPropsWithoutRef<'h4'>) => renderHeading('h4', props, headingCounts, headingIdPrefix),
+            h5: (props: ComponentPropsWithoutRef<'h5'>) => renderHeading('h5', props, headingCounts, headingIdPrefix),
+            h6: (props: ComponentPropsWithoutRef<'h6'>) => renderHeading('h6', props, headingCounts, headingIdPrefix),
+        } : {}),
+    }
 
     if (theme === 'things') {
         return (
             <div className={['things-markdown theme-light fancy-code fancy-highlight heading-underline-color', compact ? 'compact-markdown' : '', className].filter(Boolean).join(' ')}>
                 <div className="markdown-reading-view">
                     <div className="markdown-preview-view markdown-rendered">
-                        <ReactMarkdown remarkPlugins={remarkPlugins} components={{ pre: Pre }}>
+                        <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
                             {markdown}
                         </ReactMarkdown>
                     </div>
@@ -282,7 +319,7 @@ export function MarkdownView({ markdown, className, theme = 'things', compact = 
 
     return (
         <div className={className}>
-            <ReactMarkdown remarkPlugins={remarkPlugins} components={{ pre: Pre }}>
+            <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
                 {markdown}
             </ReactMarkdown>
         </div>

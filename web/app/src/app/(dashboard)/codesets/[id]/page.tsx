@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
@@ -22,6 +22,9 @@ import {
     ArrowRight,
     BarChart3,
     CircleDot,
+    ListTree,
+    PanelLeftClose,
+    PanelLeftOpen,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, api, type Job, type SourceUnchangedConflict } from '@/lib/api'
@@ -29,12 +32,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatDate, getStatusColor } from '@/lib/utils'
+import { cn, formatDate, getStatusColor } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { UploadDialog } from './upload/upload-dialog'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
 
 const PROFILE_PROSE_CLASS = 'prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
+const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
 
 function getStatusIcon(status: string) {
     switch (status) {
@@ -91,6 +96,160 @@ function QuickLink({ href, icon, label, active, primary }: {
             <span className="font-medium">{label}</span>
             <ArrowRight className="ml-auto h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-60" />
         </Link>
+    )
+}
+
+function ProfileCardReader({ markdown, locale }: { markdown: string; locale: string }) {
+    const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
+    const [outlineCollapsed, setOutlineCollapsed] = useState(false)
+    const [activeId, setActiveId] = useState('')
+    const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+
+    useEffect(() => {
+        setActiveId(headings[0]?.id || '')
+    }, [headings])
+
+    useEffect(() => {
+        const container = scrollContainerRef.current
+        if (!container || headings.length === 0) return
+
+        let frame = 0
+        const updateActiveHeading = () => {
+            frame = 0
+            const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 2
+            if (isAtBottom) {
+                setActiveId((prev) => prev === headings[headings.length - 1].id ? prev : headings[headings.length - 1].id)
+                return
+            }
+
+            const markerTop = container.getBoundingClientRect().top + 28
+            let current = headings[0]?.id || ''
+
+            for (const heading of headings) {
+                const element = document.getElementById(heading.id)
+                if (!element) continue
+                if (element.getBoundingClientRect().top <= markerTop) {
+                    current = heading.id
+                } else {
+                    break
+                }
+            }
+
+            setActiveId((prev) => prev === current ? prev : current)
+        }
+
+        const onScroll = () => {
+            if (frame) return
+            frame = window.requestAnimationFrame(updateActiveHeading)
+        }
+
+        updateActiveHeading()
+        container.addEventListener('scroll', onScroll, { passive: true })
+        window.addEventListener('resize', onScroll, { passive: true })
+
+        return () => {
+            container.removeEventListener('scroll', onScroll)
+            window.removeEventListener('resize', onScroll)
+            if (frame) window.cancelAnimationFrame(frame)
+        }
+    }, [headings])
+
+    const scrollToHeading = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+        event.preventDefault()
+        const container = scrollContainerRef.current
+        const target = document.getElementById(id)
+        if (!container || !target) return
+
+        const containerTop = container.getBoundingClientRect().top
+        const targetTop = target.getBoundingClientRect().top
+        container.scrollTo({
+            top: targetTop - containerTop + container.scrollTop - 16,
+            behavior: 'smooth',
+        })
+        setActiveId(id)
+        if (window.innerWidth < 1024) {
+            setOutlineCollapsed(true)
+        }
+    }
+
+    if (headings.length === 0) {
+        return (
+            <div ref={scrollContainerRef} className="max-h-[620px] overflow-auto p-5">
+                <MarkdownView markdown={markdown} className={PROFILE_PROSE_CLASS} />
+            </div>
+        )
+    }
+
+    const outlineTitle = locale === 'zh' ? '大纲' : 'Outline'
+    const toggleTitle = outlineCollapsed
+        ? (locale === 'zh' ? '展开大纲' : 'Expand outline')
+        : (locale === 'zh' ? '收起大纲' : 'Collapse outline')
+
+    return (
+        <div className="flex h-[min(620px,calc(100vh-220px))] min-h-[360px] flex-col overflow-hidden lg:flex-row">
+            <aside
+                className={cn(
+                    'shrink-0 border-b border-border bg-muted/20 lg:border-b-0 lg:border-r',
+                    outlineCollapsed ? 'lg:w-12' : 'lg:w-64'
+                )}
+            >
+                <div
+                    className={cn(
+                        'flex h-11 items-center border-b border-border px-3',
+                        outlineCollapsed ? 'justify-center lg:px-0' : 'justify-between'
+                    )}
+                >
+                    {!outlineCollapsed && (
+                        <div className="flex min-w-0 items-center gap-2">
+                            <ListTree className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <span className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                {outlineTitle}
+                            </span>
+                        </div>
+                    )}
+                    <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        title={toggleTitle}
+                        className="h-8 w-8 shrink-0"
+                        onClick={() => setOutlineCollapsed((prev) => !prev)}
+                    >
+                        {outlineCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                    </Button>
+                </div>
+
+                {!outlineCollapsed && (
+                    <nav className="max-h-48 overflow-auto p-2 lg:max-h-[calc(620px-44px)]" aria-label={outlineTitle}>
+                        {headings.map((heading) => (
+                            <a
+                                key={heading.id}
+                                href={`#${heading.id}`}
+                                onClick={(event) => scrollToHeading(event, heading.id)}
+                                className={cn(
+                                    'mb-0.5 flex min-h-8 items-center rounded-md border-l-2 px-2 py-1.5 text-left text-xs leading-5 transition-colors',
+                                    activeId === heading.id
+                                        ? 'border-primary bg-background text-foreground shadow-sm'
+                                        : 'border-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground'
+                                )}
+                                style={{ paddingLeft: `${8 + Math.max(0, heading.depth - 1) * 12}px` }}
+                            >
+                                <span className="line-clamp-2">{heading.text}</span>
+                            </a>
+                        ))}
+                    </nav>
+                )}
+            </aside>
+
+            <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-auto p-5">
+                <MarkdownView
+                    markdown={markdown}
+                    className={PROFILE_PROSE_CLASS}
+                    headingAnchors
+                    headingIdPrefix={PROFILE_HEADING_PREFIX}
+                />
+            </div>
+        </div>
     )
 }
 
@@ -397,11 +556,9 @@ export default function ProjectDetailPage() {
                         </div>
                     </div>
                     <Card>
-                        <CardContent className="p-5">
+                        <CardContent className={profileCard?.found && profileCard.content?.content ? 'p-0' : 'p-5'}>
                             {profileCard?.found && profileCard.content?.content ? (
-                                <div className="max-h-[520px] overflow-auto">
-                                    <MarkdownView markdown={profileCard.content.content} className={PROFILE_PROSE_CLASS} />
-                                </div>
+                                <ProfileCardReader markdown={profileCard.content.content} locale={locale} />
                             ) : (
                                 <div className="flex flex-col gap-2 text-sm text-muted-foreground">
                                     <div className="flex flex-wrap items-center gap-2">
