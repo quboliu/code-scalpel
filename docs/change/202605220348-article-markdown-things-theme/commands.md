@@ -63,3 +63,14 @@
 | 52 | `curl /api/v1/projects?page=1&page_size=1` | 获取 QA 抽查用项目 ID | ✅ 返回 `gin (default sample)` |
 | 53 | `node - <<'NODE' ... Puppeteer 3000 QA 验证` | 尝试验证 QA Markdown | ⚠️ QA 页面无持久历史消息，无法直接观察 Markdown 气泡 |
 | 54 | `node - <<'NODE' ... Puppeteer 3000 Advisor 验证` | 验证非 Article Markdown 场景 | ✅ Advisor 消息中 Things、高亮、wiki link、tag、任务、表格均存在 |
+| 55 | `git log --oneline -5 && git status --short` | 复查当前提交与工作区 | ✅ 最新 `ec7d8f0`，仅本地工具目录未跟踪 |
+| 56 | `docker ps ... && docker inspect codescalpel-frontend ...` | 复查 3000 容器镜像 | ⚠️ 容器运行正常，但需继续核对产物 |
+| 57 | `docker exec codescalpel-frontend grep -R 'things-markdown' ...` | 检查容器构建产物 | ❌ 普通构建后的容器仍是旧前端产物 |
+| 58 | `node - <<'NODE' ... Puppeteer 3000 原目标页复查` | 复查用户原目标 URL | ❌ DOM 无 `.things-markdown`；后续定位为该文档 ID 返回 404 |
+| 59 | `docker compose -f deployments/docker-compose.yml build --no-cache frontend` | 强制无缓存重建 frontend | ✅ 新镜像包含 Things 产物 |
+| 60 | `docker compose -f deployments/docker-compose.yml up -d --no-deps frontend` | 用无缓存新镜像重启 3000 | ✅ 容器已重启 |
+| 61 | `docker exec codescalpel-frontend grep -R 'things-markdown' ...` | 复查新容器产物 | ✅ JS/CSS 产物均包含 `things-markdown` |
+| 62 | `node - <<'NODE' ... Puppeteer debug 原目标页` | 复查原目标 URL 数据层 | ✅ 前端最新；该文档 ID 后端 404，页面显示 `Document not found` |
+| 63 | `curl /document-collections/:id/documents?page=1&page_size=5` | 获取当前真实存在的文档 ID | ✅ 找到 `69ef600b-ecea-4d3c-a6d8-56a5375ec472` |
+| 64 | `node - <<'NODE' ... Puppeteer 真实文档 3000 验证` | 验证真实 Article Markdown 页面 | ✅ `.things-markdown`=2、旧 `prose`=0、表格/代码/变量正常 |
+| 65 | `node - <<'NODE' ... Puppeteer 3000 Advisor 验证` | 复验非 Article Markdown 场景 | ✅ 高亮、wiki link、tag、任务、表格均正常 |

@@ -78,5 +78,7 @@
 - ✅ Push: `main -> origin/main`
 - ✅ 3000 frontend 已更新。
 - ✅ Article 目标页与 Advisor 非 Article Markdown 场景均完成浏览器症状级验证。
+- ✅ 复查时发现普通构建后容器仍是旧产物，已通过 `build --no-cache frontend` 修正并重新验证。
+- ⚠️ 用户原始文档 ID `822d744c-6cc8-4d11-860d-157c7d1ab22f` 当前后端返回 404；真实存在的文档 `69ef600b-ecea-4d3c-a6d8-56a5375ec472` 已验证通过。
 
 上线结论：可发布。

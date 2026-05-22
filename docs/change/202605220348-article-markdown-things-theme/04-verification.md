@@ -129,6 +129,74 @@ Article 目标页验证结果：
 
 结论：✅ 3000 上 Article 与非 Article Markdown 场景均已验证 Things 默认主题。
 
+## 4.1 复查修正记录
+
+用户要求再次确认是否部署最新代码后，复查发现普通 `docker compose build frontend` 后的容器仍包含旧的 Article chunk：
+
+- 旧产物仍能匹配 `prose-neutral`。
+- 旧产物仍能匹配 `rounded-xl border border-border bg-background px-8 py-6`。
+- 容器产物内未匹配到 `things-markdown`。
+
+处理方式：执行无缓存重建并重启 frontend。
+
+```bash
+docker compose -f deployments/docker-compose.yml build --no-cache frontend
+docker compose -f deployments/docker-compose.yml up -d --no-deps frontend
+```
+
+无缓存重建后，容器产物确认包含：
+
+- `/app/.next/static/chunks/5924-085f19f17288427d.js` 中包含 `things-markdown`、`internal-link`、`data-wikilink`。
+- `/app/.next/static/css/d7f56371a9a488a0.css` 中包含 Things 作用域 CSS。
+
+再次访问用户原始 URL：
+
+```text
+http://192.168.67.3:3000/doc-collections/822d744c-6cc8-4d11-860d-157c7d1ab22f
+```
+
+结果：前端已是最新，但该文档 ID 当前后端返回 404，页面显示 `Document not found`，因此该 URL 不能作为 Markdown 主题验证页。
+
+使用当前数据库真实存在的文档重新验证：
+
+```text
+http://192.168.67.3:3000/doc-collections/69ef600b-ecea-4d3c-a6d8-56a5375ec472
+```
+
+验证结果：
+
+```json
+{
+  "url": "http://192.168.67.3:3000/doc-collections/69ef600b-ecea-4d3c-a6d8-56a5375ec472",
+  "title": "BERT 和 GPT 架构对比及与 Transformer 的关系",
+  "thingsRootCount": 2,
+  "rendered": true,
+  "oldProseCount": 0,
+  "h1Text": "BERT 和 GPT 架构对比及与 Transformer 的关系",
+  "table": true,
+  "code": true,
+  "h3Color": "#2e80f2",
+  "background": "rgb(255, 255, 255)",
+  "errors": []
+}
+```
+
+再次验证非 Article Markdown 场景 `/assistant`：
+
+```json
+{
+  "url": "http://192.168.67.3:3000/assistant",
+  "thingsRootCount": 1,
+  "markText": "高亮",
+  "wikiText": "别名",
+  "tagText": "#advisor",
+  "taskData": "/",
+  "table": true
+}
+```
+
+最终结论：✅ 3000 已部署最新前端代码；用户原始 URL 的问题是文档 ID 当前不存在，不是前端未更新。
+
 ## 5. 部署步骤记录
 
 已按“先 commit/push，后部署 3000”的顺序完成。
