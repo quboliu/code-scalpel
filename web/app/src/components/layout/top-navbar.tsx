@@ -66,7 +66,7 @@ export function TopNavbar() {
 
     return (
         <>
-            <header className="sticky top-0 z-50 flex h-16 items-center border-b border-border/50 bg-white shadow-[0_1px_0_rgba(0,0,0,0.04)]">
+            <header className="sticky top-0 z-50 flex h-16 items-center border-b border-black/[0.06] bg-[#fbfbf8]/90 backdrop-blur-md">
                 {/* Left: Logo */}
                 <div className="flex items-center gap-2.5 pl-4 pr-6 lg:pl-6">
                     <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
