@@ -54,8 +54,8 @@
 | 43 | `git diff --check` | 提交前最终空白检查 | ✅ 通过 |
 | 44 | `git status --short --branch` | 提交前最终工作区检查 | 确认本任务改动和本地工具目录；本地工具目录不提交 |
 | 45 | `git diff --stat` | 提交前最终改动统计 | 确认业务代码改动集中在 3 个前端文件 |
-| 46 | `git add ... && git commit -m "fix(markdown): suppress mermaid parser errors in reading views" -m "task: 202605221225-mermaid-profile-card-render-fix"` | 提交本任务 | 待执行 |
-| 47 | `git push origin main` | 推送本任务提交 | 待执行 |
+| 46 | `git add ... && git commit -m "fix(markdown): suppress mermaid parser errors in reading views" -m "task: 202605221225-mermaid-profile-card-render-fix"` | 提交本任务 | ✅ 提交 `f92f04e` |
+| 47 | `git push origin main` | 推送本任务提交 | ✅ 推送成功，远端从 `7e4b4dc` 更新到 `f92f04e` |
 
 ## 失败或异常命令
 
