@@ -238,7 +238,7 @@ function Pre(props: ComponentPropsWithoutRef<'pre'>) {
             if (engine) {
                 return (
                     <div className="my-4">
-                        <GraphRenderer engine={engine} source={source} />
+                        <GraphRenderer engine={engine} source={source} errorMode="summary" />
                     </div>
                 )
             }

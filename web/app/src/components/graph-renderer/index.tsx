@@ -10,6 +10,7 @@ interface GraphRendererProps {
     source: string
     className?: string
     interactionMode?: 'interactive' | 'static'
+    errorMode?: 'details' | 'summary'
 }
 
 /**
@@ -24,6 +25,7 @@ export function GraphRenderer({
     source,
     className = '',
     interactionMode = 'interactive',
+    errorMode = 'details',
 }: GraphRendererProps) {
     const [svg, setSvg] = useState<string>('')
     const [error, setError] = useState<string>('')
@@ -104,9 +106,15 @@ export function GraphRenderer({
                 </div>
             )}
             {error && (
-                <div className="p-4 text-xs text-destructive font-mono whitespace-pre-wrap">
-                    {error}
-                </div>
+                errorMode === 'summary' ? (
+                    <div className="p-4 text-xs text-muted-foreground">
+                        Diagram preview unavailable.
+                    </div>
+                ) : (
+                    <div className="p-4 text-xs text-destructive font-mono whitespace-pre-wrap">
+                        {error}
+                    </div>
+                )
             )}
             {svg && !error && (
                 <div
@@ -144,7 +152,11 @@ function getMermaid() {
 
 async function renderMermaid(source: string, id: number): Promise<string> {
     const mermaid = await getMermaid()
+    await mermaid.default.parse(source)
     const { svg } = await mermaid.default.render(`mermaid-${id}`, source)
+    if (svg.includes('Syntax error in text') || svg.includes('mermaid version')) {
+        throw new Error('Mermaid render failed')
+    }
     return svg
 }
 

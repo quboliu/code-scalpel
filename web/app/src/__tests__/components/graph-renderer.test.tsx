@@ -1,6 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
 import { GraphRenderer } from '@/components/graph-renderer'
+
+vi.mock('mermaid', () => ({
+    default: {
+        initialize: vi.fn(),
+        parse: vi.fn(async (source: string) => {
+            if (source.includes('bad diagram')) {
+                throw new Error('Syntax error in text\nmermaid version 11.13.0')
+            }
+            return true
+        }),
+        render: vi.fn(async () => ({ svg: '<svg><text>ok</text></svg>' })),
+    },
+}))
 
 describe('GraphRenderer', () => {
     it('uses static preview mode without internal scrolling or pointer interaction', () => {
@@ -14,5 +27,34 @@ describe('GraphRenderer', () => {
         expect(renderer?.className).toContain('pointer-events-none')
         expect(renderer?.className).not.toContain('overflow-auto')
         expect(screen.getByText('No preview')).toBeTruthy()
+    })
+
+    it('hides raw Mermaid parser text in summary error mode', async () => {
+        render(
+            <GraphRenderer
+                engine="mermaid"
+                source="bad diagram"
+                interactionMode="static"
+                errorMode="summary"
+            />
+        )
+
+        expect(await screen.findByText('Diagram preview unavailable.')).toBeTruthy()
+        expect(screen.queryByText(/Syntax error in text/)).toBeNull()
+        expect(screen.queryByText(/mermaid version 11\.13\.0/)).toBeNull()
+    })
+
+    it('keeps raw Mermaid parser text in details error mode', async () => {
+        render(
+            <GraphRenderer
+                engine="mermaid"
+                source="bad diagram"
+                interactionMode="static"
+            />
+        )
+
+        await waitFor(() => {
+            expect(screen.getByText(/Syntax error in text/)).toBeTruthy()
+        })
     })
 })
