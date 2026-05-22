@@ -228,6 +228,11 @@ func main() {
 			slog.Warn("Failed to ensure S3 bucket", "error", err)
 		} else {
 			slog.Info("Connected to MinIO", "endpoint", cfg.MinIO.Endpoint, "bucket", cfg.MinIO.Bucket)
+			if result, err := bootstrap.EnsureGinDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
+				slog.Warn("Failed to seed gin demo codeset", "error", err)
+			} else if result.SkippedReason != "" {
+				slog.Info("Skipped gin demo codeset bootstrap", "reason", result.SkippedReason)
+			}
 		}
 	}
 

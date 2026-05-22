@@ -6,17 +6,10 @@ FROM golang:1.25.5-bookworm AS builder
 
 WORKDIR /app
 
-ENV GOTOOLCHAIN=auto
+ENV GOTOOLCHAIN=local
 
 # Avoid module proxy flakiness during container builds
 ENV GOPROXY=https://proxy.golang.org,https://goproxy.cn,https://goproxy.io GOSUMDB=off
-
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    go install golang.org/dl/gotip@latest \
-    && /go/bin/gotip download \
-    && ln -sf /go/bin/gotip /go/bin/go \
-    && ln -sf /go/bin/gotip /usr/local/bin/go
 
 # Copy dependency definitions
 COPY go.mod go.sum ./
@@ -27,7 +20,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # Copy source code
 COPY . .
 
-# Build Worker binary with the same tip toolchain used at runtime.
+# Build Worker binary with the same stable toolchain used at runtime.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go build -o /app/worker ./cmd/worker/main.go
@@ -38,17 +31,10 @@ FROM golang:1.25.5-bookworm
 
 WORKDIR /app
 
-ENV GOTOOLCHAIN=auto
+ENV GOTOOLCHAIN=local
 
 # Copy binary from builder
 COPY --from=builder /app/worker /usr/local/bin/worker
-COPY --from=builder /go/bin/gotip /go/bin/gotip
-COPY --from=builder /root/sdk/gotip /root/sdk/gotip
-
-# Reuse the toolchain prepared during the builder stage instead of
-# downloading and compiling gotip a second time in the runtime image.
-RUN ln -sf /go/bin/gotip /go/bin/go \
-    && ln -sf /go/bin/gotip /usr/local/bin/go
 
 # Set entrypoint
 CMD ["worker"]
