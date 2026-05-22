@@ -2,8 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-/* DM Serif Display — 仅图谱模块 (data-theme="dark-luxury") 使用衬线大字标题，全站其他位置不参与。 */
-@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&display=swap');
+/* DM Serif Display & Noto Serif SC — 仅图谱模块 (data-theme="dark-luxury") 使用衬线大字标题，全站其他位置不参与。 */
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Noto+Serif+SC:wght@400;600;700&display=swap');
 
 @layer base {
   html {
@@ -11,7 +11,7 @@
   }
 
   body {
-    font-family: "Source Sans Pro", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    font-family: "Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
     font-size: 16px;
     line-height: 24px;
     font-weight: 400;
