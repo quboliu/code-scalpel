@@ -193,7 +193,6 @@ function remarkObsidianThings() {
         transformInlineSyntax(tree)
     }
 }
-
 /** 从 code 元素的 className 解析出 fenced block 语言（小写）。 */
 function getLanguage(className: unknown): string | null {
     if (typeof className !== 'string') return null
