@@ -1,6 +1,10 @@
 .git
 .gitignore
 .github
+.claude
+.claude/
+.antigravitycli
+.antigravitycli/
 .tmp
 bin
 cli
@@ -10,6 +14,10 @@ tmp
 web
 web/app/node_modules
 web/app/.next
+**/node_modules
+**/node_modules/
+**/.next
+**/.next/
 deployments/grafana
 verification_docs
 .api_key
