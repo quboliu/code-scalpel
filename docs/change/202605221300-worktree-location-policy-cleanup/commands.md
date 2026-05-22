@@ -33,8 +33,8 @@
 | 22 | `git diff --check` | 提交前检查空白错误 | ✅ 通过 |
 | 23 | `git status --short --branch` | 提交前检查工作区 | 确认仅本任务改动和无关 `.antigravitycli/` |
 | 24 | `find docs/change/202605221300-worktree-location-policy-cleanup -maxdepth 1 -type f -print \| sort` | 检查任务文档齐全 | 确认 6 个文档文件齐全 |
-| 25 | `git add AGENTS.md docs/change/202605221300-worktree-location-policy-cleanup && git commit ...` | 提交本任务 | 待执行 |
-| 26 | `git push origin main` | 推送本任务提交 | 待执行 |
+| 25 | `git add AGENTS.md docs/change/202605221300-worktree-location-policy-cleanup && git commit ...` | 提交本任务 | ✅ 提交 `ce15c84` |
+| 26 | `git push origin main` | 推送本任务提交 | ✅ 推送成功，远端从 `8275521` 更新到 `ce15c84` |
 
 ## 失败或异常命令
 
