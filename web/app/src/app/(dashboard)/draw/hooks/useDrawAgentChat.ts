@@ -1,7 +1,15 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { resolveApiBase } from '@/lib/api'
+import type { RegisteredEngineId } from '../lib/engines/registry'
+import {
+    loadDrawChatConversations,
+    makeConversationId,
+    saveDrawChatConversations,
+    titleFromMessage,
+    type DrawChatConversation,
+} from '../lib/chat-history'
 import type { AgentEvent, ChatMessage, SubmitPayload } from '../lib/types'
 
 /**
@@ -21,23 +29,85 @@ import type { AgentEvent, ChatMessage, SubmitPayload } from '../lib/types'
  */
 type Options = {
     onSourceDelta?: (chunk: string, final: boolean) => void
+    engineId: RegisteredEngineId
+    activeProjectId?: string | null
 }
 
-export function useDrawAgentChat(opts: Options = {}) {
+export function useDrawAgentChat(opts: Options) {
+    const { onSourceDelta, engineId, activeProjectId } = opts
     const [messages, setMessages] = useState<ChatMessage[]>([])
+    const [conversations, setConversations] = useState<DrawChatConversation[]>([])
+    const [activeConversationId, setActiveConversationId] = useState<string | null>(null)
     const [sending, setSending] = useState(false)
     const idCounter = useRef(0)
+    const messagesRef = useRef<ChatMessage[]>([])
+
+    useEffect(() => {
+        setConversations(loadDrawChatConversations())
+    }, [])
+
+    useEffect(() => {
+        messagesRef.current = messages
+        if (!activeConversationId || messages.length === 0) return
+        setConversations((prev) => {
+            const now = Date.now()
+            const existing = prev.find((c) => c.id === activeConversationId)
+            const next: DrawChatConversation = {
+                id: activeConversationId,
+                title: existing?.title ?? titleFromMessage(messages[0]?.content ?? ''),
+                engine: existing?.engine ?? engineId,
+                projectId: existing?.projectId ?? activeProjectId ?? null,
+                messages,
+                createdAt: existing?.createdAt ?? now,
+                updatedAt: now,
+            }
+            const merged = [next, ...prev.filter((c) => c.id !== activeConversationId)]
+            saveDrawChatConversations(merged)
+            return loadDrawChatConversations()
+        })
+    }, [activeConversationId, activeProjectId, engineId, messages])
 
     const nextId = useCallback(() => {
         idCounter.current += 1
         return `m${idCounter.current}-${Date.now()}`
     }, [])
 
-    const reset = useCallback(() => setMessages([]), [])
+    const startNewConversation = useCallback(() => {
+        setMessages([])
+        setActiveConversationId(null)
+    }, [])
+
+    const loadConversation = useCallback((conversationId: string) => {
+        const conversation = loadDrawChatConversations().find((c) => c.id === conversationId)
+        if (!conversation) return
+        setActiveConversationId(conversation.id)
+        setMessages(conversation.messages)
+        setConversations(loadDrawChatConversations())
+    }, [])
 
     const send = useCallback(
         async (payload: SubmitPayload) => {
             if (sending) return
+            let conversationId = activeConversationId
+            if (!conversationId) {
+                conversationId = makeConversationId()
+                setActiveConversationId(conversationId)
+                const now = Date.now()
+                const nextConversation: DrawChatConversation = {
+                    id: conversationId,
+                    title: titleFromMessage(payload.text),
+                    engine: payload.engine,
+                    projectId: activeProjectId ?? null,
+                    messages: [],
+                    createdAt: now,
+                    updatedAt: now,
+                }
+                setConversations((prev) => {
+                    const merged = [nextConversation, ...prev]
+                    saveDrawChatConversations(merged)
+                    return loadDrawChatConversations()
+                })
+            }
             const userMsg: ChatMessage = {
                 id: nextId(),
                 role: 'user',
@@ -53,7 +123,7 @@ export function useDrawAgentChat(opts: Options = {}) {
                 events: [],
                 createdAt: Date.now(),
             }
-            setMessages((prev) => [...prev, userMsg, asstMsg])
+            setMessages([...messagesRef.current, userMsg, asstMsg])
             setSending(true)
 
             try {
@@ -95,7 +165,7 @@ export function useDrawAgentChat(opts: Options = {}) {
                         buffer = buffer.slice(frameEnd + 2)
                         const parsed = parseSSEFrame(frame)
                         if (!parsed) continue
-                        applyEvent(parsed, asstId, setMessages, opts)
+                        applyEvent(parsed, asstId, setMessages, onSourceDelta)
                         if (parsed.type === 'done' || parsed.type === 'error') {
                             return // server-driven termination
                         }
@@ -123,10 +193,19 @@ export function useDrawAgentChat(opts: Options = {}) {
                 setSending(false)
             }
         },
-        [sending, nextId, opts],
+        [activeConversationId, activeProjectId, nextId, onSourceDelta, sending],
     )
 
-    return { messages, sending, send, reset }
+    return {
+        messages,
+        conversations,
+        activeConversationId,
+        sending,
+        send,
+        reset: startNewConversation,
+        startNewConversation,
+        loadConversation,
+    }
 }
 
 // --- SSE parsing helpers ---
@@ -160,7 +239,7 @@ function applyEvent(
     parsed: ParsedSSE,
     asstId: string,
     setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>,
-    opts: Options,
+    onSourceDelta: Options['onSourceDelta'],
 ) {
     const data = (parsed.data ?? {}) as Record<string, unknown>
     const now = Date.now()
@@ -175,11 +254,11 @@ function applyEvent(
             )
             break
         case 'source.delta':
-            if (opts.onSourceDelta) opts.onSourceDelta(String(data.chunk ?? ''), false)
+            if (onSourceDelta) onSourceDelta(String(data.chunk ?? ''), false)
             pushEvent(setMessages, asstId, { type: 'source_delta', chunk: String(data.chunk ?? ''), at: now })
             break
         case 'source.final':
-            if (opts.onSourceDelta) opts.onSourceDelta(String(data.source ?? ''), true)
+            if (onSourceDelta) onSourceDelta(String(data.source ?? ''), true)
             break
         case 'agent.thought':
             pushEvent(setMessages, asstId, { type: 'thought', text: String(data.text ?? ''), at: now })

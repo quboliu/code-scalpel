@@ -23,6 +23,7 @@ type Props = {
     onTitleClick?: () => void
     onMenuClick?: () => void
     onExportClick?: () => void
+    exportControl?: React.ReactNode
     onSourceClick?: () => void
     onSaveClick?: () => void
     canSave?: boolean
@@ -44,7 +45,8 @@ const ENGINE_CHIP: Record<RegisteredEngineId, string> = {
  * Draw 顶部工具条 —— 视觉对齐 ai-draw-nexus。
  *
  * 左：☰ menu + 标题（可点编辑）+ 引擎 chip + ✏️ 编辑笔
- * 右：📥 Export / `<>` Source / 💾 Save / 🕐 Version History 4 个 toolbar button
+ * 右：只渲染已接入实际动作的 toolbar button；调用方未传回调的入口不显示，
+ * 避免出现点击后无反馈的“空按钮”。
  * 末尾：主题切换（对方没有但我方保留）
  */
 export function TopToolbar({
@@ -55,6 +57,7 @@ export function TopToolbar({
     onTitleClick,
     onMenuClick,
     onExportClick,
+    exportControl,
     onSourceClick,
     onSaveClick,
     canSave = false,
@@ -68,14 +71,16 @@ export function TopToolbar({
 
     return (
         <div className="flex h-14 items-center gap-3 border-b border-border/60 bg-background px-4">
-            <button
-                type="button"
-                aria-label="菜单"
-                onClick={onMenuClick}
-                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-                <Menu size={18} />
-            </button>
+            {onMenuClick ? (
+                <button
+                    type="button"
+                    aria-label="菜单"
+                    onClick={onMenuClick}
+                    className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                    <Menu size={18} />
+                </button>
+            ) : null}
 
             <Link
                 href="/diagram-sets"
@@ -89,13 +94,17 @@ export function TopToolbar({
             <div className="mx-1 h-5 w-px bg-border/60" />
 
             <div className="flex flex-col gap-0.5 leading-none">
-                <button
-                    type="button"
-                    onClick={onTitleClick}
-                    className="text-left text-base font-semibold tracking-tight hover:underline"
-                >
-                    {title}
-                </button>
+                {onTitleClick ? (
+                    <button
+                        type="button"
+                        onClick={onTitleClick}
+                        className="text-left text-base font-semibold tracking-tight hover:underline"
+                    >
+                        {title}
+                    </button>
+                ) : (
+                    <span className="text-left text-base font-semibold tracking-tight">{title}</span>
+                )}
                 {engineId ? (
                     <span
                         className={`mt-0.5 inline-flex w-fit items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${ENGINE_CHIP[engineId]}`}
@@ -117,19 +126,25 @@ export function TopToolbar({
             ) : null}
 
             <div className="ml-auto flex items-center gap-1.5">
-                <ToolbarButton icon={<Download size={15} />} label="Export" onClick={onExportClick} />
-                <ToolbarButton icon={<Code2 size={15} />} label="Source" onClick={onSourceClick} />
-                <ToolbarButton
-                    icon={<Save size={15} />}
-                    label="Save"
-                    onClick={onSaveClick}
-                    disabled={!canSave}
-                />
-                <ToolbarButton
-                    icon={<History size={15} />}
-                    label="Version History"
-                    onClick={onVersionHistoryClick}
-                />
+                {exportControl ?? (
+                    onExportClick ? <ToolbarButton icon={<Download size={15} />} label="Export" onClick={onExportClick} /> : null
+                )}
+                {onSourceClick ? <ToolbarButton icon={<Code2 size={15} />} label="Source" onClick={onSourceClick} /> : null}
+                {onSaveClick ? (
+                    <ToolbarButton
+                        icon={<Save size={15} />}
+                        label="Save"
+                        onClick={onSaveClick}
+                        disabled={!canSave}
+                    />
+                ) : null}
+                {onVersionHistoryClick ? (
+                    <ToolbarButton
+                        icon={<History size={15} />}
+                        label="Version History"
+                        onClick={onVersionHistoryClick}
+                    />
+                ) : null}
                 <div className="mx-1 h-5 w-px bg-border/60" />
                 <button
                     type="button"
