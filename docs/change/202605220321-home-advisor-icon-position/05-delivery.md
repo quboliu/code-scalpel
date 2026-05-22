@@ -40,4 +40,14 @@
 
 遗留问题：
 
-- 本地验证已通过，仍需提交、推送，并更新 3000 容器后再做生产端口验证。
+- 无。
+
+3000 部署验证：
+
+- 已重建 `code-scalpel:latest`。
+- 已执行 `docker compose -f deployments/docker-compose.yml up -d --no-deps frontend` 更新 3000 前端容器。
+- 3000 浏览器验证通过：
+  - `/` 品牌 right 坐标 `255.359375`，AI 图标 left 坐标 `271.359375`，间距 `16px`。
+  - `/codesets` 品牌 right 坐标 `255.359375`，AI 图标 left 坐标 `271.359375`，间距 `16px`。
+  - 两页 AI 图标 left 差值 `0px`，间距差值 `0px`。
+  - 主页 AI 助手图标点击后浮窗可打开。

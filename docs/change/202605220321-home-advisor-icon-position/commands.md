@@ -19,3 +19,9 @@
 | 8 | `npm run dev -- -H 0.0.0.0 -p 3002` | 启动临时验证服务 | 通过，验证后已停止 |
 | 9 | `node - <<'NODE' ... puppeteer ... NODE` | 首次浏览器验证主页点击浮窗 | 失败，点击后等待超时，脚本时序过早 |
 | 10 | `node - <<'NODE' ... puppeteer ... NODE` | 浏览器验证主页与功能页 AI 图标位置和点击行为 | 通过，AI 图标 left 差值 `0px`，间距差值 `0px`，浮窗可打开 |
+| 11 | `git status --short` | 检查提交前工作区状态 | 仅有本任务变更和未跟踪本地工具目录 |
+| 12 | `git diff --stat` | 查看本任务改动范围 | 通过 |
+| 13 | `git add web/app/src/app/page.tsx docs/change/202605220321-home-advisor-icon-position && git commit ... && git push` | 提交并推送主页 AI 图标位置修复 | 通过，commit `b7b83eb` |
+| 14 | `docker compose -f deployments/docker-compose.yml build frontend` | 重建前端镜像 | 通过 |
+| 15 | `docker compose -f deployments/docker-compose.yml up -d --no-deps frontend` | 更新 3000 前端容器 | 通过 |
+| 16 | `node - <<'NODE' ... puppeteer ... NODE` | 3000 浏览器验证主页与功能页 AI 图标位置和点击行为 | 通过，AI 图标 left 差值 `0px`，间距差值 `0px`，浮窗可打开 |
