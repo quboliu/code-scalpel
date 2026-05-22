@@ -12,8 +12,19 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { GraphRenderer } from '@/components/graph-renderer'
+import { CodeEditorPanel } from '@/app/(dashboard)/draw/components/CodeEditorPanel'
+import { PreviewPanel } from '@/app/(dashboard)/draw/components/PreviewPanel'
+import { d2Adapter } from '@/app/(dashboard)/draw/lib/engines/d2'
 
 const PROSE_CLASS = 'prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
+
+type PreviewViewport = {
+    scale: number
+    x: number
+    y: number
+}
+
+const D2_VIEWPORT_DEFAULT: PreviewViewport = { scale: 1, x: 0, y: 0 }
 
 function flattenFiles(node?: SpaceNode): SpaceNode[] {
     if (!node) return []
@@ -69,9 +80,25 @@ function parseCsv(content: string): string[][] {
     return rows
 }
 
+function extractMarkdownOutline(content: string) {
+    const lines = content.split(/\r?\n/)
+    const out: { level: number; text: string }[] = []
+    for (const line of lines) {
+        const match = /^(#{1,6})\s+(.+)$/.exec(line)
+        if (match) {
+            out.push({
+                level: match[1].length,
+                text: match[2].trim(),
+            })
+        }
+    }
+    return out
+}
+
 function FileIcon({ node }: { node: SpaceNode }) {
     if (node.type === 'directory') return <Folder className="h-3.5 w-3.5 text-amber-500" />
     if (node.file_kind === 'csv') return <Table2 className="h-3.5 w-3.5 text-emerald-600" />
+    if (node.file_kind === 'd2') return <FileText className="h-3.5 w-3.5 text-cyan-600" />
     if (node.file_kind === 'image' || node.file_kind === 'svg') return <FileImage className="h-3.5 w-3.5 text-sky-600" />
     return <FileText className="h-3.5 w-3.5 text-muted-foreground" />
 }
@@ -98,10 +125,10 @@ function TreeNode({
         <div>
             <button
                 type="button"
-                onClick={() => isDir ? onToggle(node.path) : onSelect(node.path)}
+                onClick={() => (isDir ? onToggle(node.path) : onSelect(node.path))}
                 className={cn(
                     'flex h-8 w-full items-center gap-1.5 rounded px-2 text-left text-sm transition-colors',
-                    isSelected ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                    isSelected ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
                 )}
                 style={{ paddingLeft: `${8 + depth * 14}px` }}
             >
@@ -162,35 +189,35 @@ function CsvPreview({ content }: { content: string }) {
     )
 }
 
-function Preview({ data }: { data?: SpaceContentResponse }) {
-    if (!data) return <div className="p-6 text-sm text-muted-foreground">Select a Space file</div>
-    const kind = data.item.file_kind
+function SpaceOutline({ data }: { data?: SpaceContentResponse }) {
+    const kind = data?.item.file_kind
+    if (!data) {
+        return <div className="p-3 text-sm text-muted-foreground">No selection</div>
+    }
     if (kind === 'markdown') {
-        return <MarkdownView markdown={data.content} className={PROSE_CLASS} />
-    }
-    if (kind === 'csv') {
-        return <CsvPreview content={data.content} />
-    }
-    if (kind === 'graphviz') {
-        return <GraphRenderer engine="graphviz" source={data.content} className="min-h-[420px]" />
-    }
-    if (kind === 'svg') {
-        const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.content)}`
-        return <img src={src} alt={data.item.name} className="max-h-full max-w-full" />
-    }
-    if (kind === 'image') {
-        const mime = data.item.mime_type || (data.item.extension === '.png' ? 'image/png' : 'image/jpeg')
-        const src = `data:${mime};base64,${data.content}`
+        const outline = extractMarkdownOutline(data.content)
         return (
-            <div className="flex h-full min-h-[360px] items-center justify-center">
-                <img src={src} alt={data.item.name} className="max-h-full max-w-full object-contain" />
+            <div className="space-y-1 p-2 text-xs">
+                {outline.length === 0 ? (
+                    <div className="text-muted-foreground">No headings</div>
+                ) : (
+                    outline.map((item, index) => (
+                        <div key={`${item.text}-${index}`} className="truncate" style={{ paddingLeft: `${(item.level - 1) * 10}px` }}>
+                            <span className="text-muted-foreground">{item.level}.</span>{' '}
+                            <span className="truncate">{item.text}</span>
+                        </div>
+                    ))
+                )}
             </div>
         )
     }
     return (
-        <pre className="overflow-auto rounded-md bg-muted p-4 text-xs text-foreground">
-            {data.content}
-        </pre>
+        <div className="space-y-2 p-3 text-sm text-muted-foreground">
+            <p>{data.item.file_kind || 'unknown'} 类型</p>
+            <p>路径: {data.item.path}</p>
+            <p>更新: {data.item.updated_at}</p>
+            {typeof data.size === 'number' ? <p>大小: {data.size} bytes</p> : null}
+        </div>
     )
 }
 
@@ -202,8 +229,12 @@ export default function SpacePage() {
     const queryClient = useQueryClient()
     const projectId = params.id as string
     const selectedPath = searchParams.get('path') || ''
+
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [draft, setDraft] = useState('')
+    const [d2Viewport, setD2Viewport] = useState<PreviewViewport>(D2_VIEWPORT_DEFAULT)
+    const [d2FitRequest, setD2FitRequest] = useState(0)
+    const [d2ResetRequest, setD2ResetRequest] = useState(0)
     const uploadInputRef = useRef<HTMLInputElement | null>(null)
 
     const { data: treeData, isLoading: treeLoading } = useQuery({
@@ -240,6 +271,12 @@ export default function SpacePage() {
     useEffect(() => {
         setDraft(contentData?.content || '')
     }, [contentData?.content])
+
+    useEffect(() => {
+        setD2Viewport(D2_VIEWPORT_DEFAULT)
+        setD2FitRequest((prev) => prev + 1)
+        setD2ResetRequest((prev) => prev + 1)
+    }, [selectedPath, contentData?.item.file_kind])
 
     const createMutation = useMutation({
         mutationFn: (path: string) => api.space.createItem(projectId, {
@@ -280,11 +317,12 @@ export default function SpacePage() {
         onError: (err) => toast.error(err instanceof Error ? err.message : 'Save failed'),
     })
 
-    const editable = contentData?.item.file_kind === 'markdown' || contentData?.item.file_kind === 'csv'
+    const kind = contentData?.item.file_kind
+    const editable = kind === 'markdown' || kind === 'csv' || kind === 'd2'
     const dirty = !!contentData && draft !== contentData.content
 
-    const createFile = (ext: 'md' | 'csv') => {
-        const name = window.prompt(ext === 'md' ? 'notes.md' : 'data.csv')
+    const createFile = (ext: 'md' | 'csv' | 'd2') => {
+        const name = window.prompt(ext === 'md' ? 'notes.md' : ext === 'csv' ? 'data.csv' : 'diagram.d2')
         if (!name) return
         createMutation.mutate(name.endsWith(`.${ext}`) ? name : `${name}.${ext}`)
     }
@@ -306,7 +344,7 @@ export default function SpacePage() {
                             ref={uploadInputRef}
                             type="file"
                             className="hidden"
-                            accept=".md,.markdown,.csv,.dot,.gv,.svg,.png,.jpg,.jpeg,text/markdown,text/csv,image/svg+xml,image/png,image/jpeg"
+                            accept=".md,.markdown,.csv,.dot,.gv,.svg,.png,.jpg,.jpeg,.drawio,.excalidraw,.d2,text/markdown,text/csv,image/svg+xml,image/png,image/jpeg,application/xml,application/json,text/plain"
                             onChange={onUploadChange}
                         />
                         <Button size="icon" variant="ghost" title="Upload" onClick={() => uploadInputRef.current?.click()} isLoading={uploadMutation.isPending}>
@@ -351,35 +389,98 @@ export default function SpacePage() {
                         {contentData?.item.path || selectedPath || 'Space'}
                     </div>
                     {editable && (
-                        <Button size="sm" onClick={() => saveMutation.mutate()} isLoading={saveMutation.isPending} disabled={!dirty}>
-                            <Save className="mr-1.5 h-3.5 w-3.5" />
-                            {locale === 'zh' ? '保存' : 'Save'}
-                        </Button>
+                        <div className="flex items-center gap-2">
+                            {kind === 'd2' ? (
+                                <Button size="sm" variant="outline" onClick={() => setD2FitRequest((prev) => prev + 1)}>
+                                    {locale === 'zh' ? '适配' : 'Fit'}
+                                </Button>
+                            ) : null}
+                            <Button size="sm" onClick={() => saveMutation.mutate()} isLoading={saveMutation.isPending} disabled={!dirty}>
+                                <Save className="mr-1.5 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '保存' : 'Save'}
+                            </Button>
+                        </div>
                     )}
                 </div>
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 xl:grid-cols-2">
-                    <section className="min-h-0 overflow-auto border-r border-border p-4">
+                <div className="flex min-h-0 flex-1">
+                    <section className="flex-1 overflow-auto p-4">
                         {contentLoading ? (
                             <div className="text-sm text-muted-foreground">Loading...</div>
-                        ) : editable ? (
-                            <Textarea
-                                value={draft}
-                                onChange={(e) => setDraft(e.target.value)}
-                                className="h-full min-h-[480px] resize-none border-0 bg-muted/40 font-mono text-xs focus-visible:ring-0 focus-visible:ring-offset-0"
-                                spellCheck={false}
-                            />
+                        ) : !contentData ? (
+                            <div className="text-sm text-muted-foreground">Select a Space file</div>
+                        ) : kind === 'markdown' ? (
+                            <div className="grid min-h-0 grid-cols-1 xl:grid-cols-2">
+                                <section className="min-h-0 overflow-auto border-r border-border p-2">
+                                    <Textarea
+                                        value={draft}
+                                        onChange={(e) => setDraft(e.target.value)}
+                                        className="h-full min-h-[440px] resize-none border-0 bg-muted/40 font-mono text-xs focus-visible:ring-0 focus-visible:ring-offset-0"
+                                        spellCheck={false}
+                                    />
+                                </section>
+                                <section className="min-h-0 overflow-auto p-3">
+                                    <MarkdownView markdown={draft} className={PROSE_CLASS} />
+                                </section>
+                            </div>
+                        ) : kind === 'csv' ? (
+                            <div className="grid min-h-0 grid-cols-1 xl:grid-cols-2">
+                                <section className="min-h-0 overflow-auto border-r border-border p-2">
+                                    <Textarea
+                                        value={draft}
+                                        onChange={(e) => setDraft(e.target.value)}
+                                        className="h-full min-h-[440px] resize-none border-0 bg-muted/40 font-mono text-xs focus-visible:ring-0 focus-visible:ring-offset-0"
+                                        spellCheck={false}
+                                    />
+                                </section>
+                                <section className="min-h-0 overflow-auto p-3">
+                                    <CsvPreview content={draft} />
+                                </section>
+                            </div>
+                        ) : kind === 'd2' ? (
+                            <div className="grid min-h-0 grid-cols-1 xl:grid-cols-2 gap-2">
+                                <section className="min-h-0">
+                                    <CodeEditorPanel value={draft} language={d2Adapter.monacoLanguage} onChange={setDraft} />
+                                </section>
+                                <section className="min-h-0">
+                                    <PreviewPanel
+                                        adapter={d2Adapter}
+                                        source={draft}
+                                        viewport={d2Viewport}
+                                        onViewportChange={setD2Viewport}
+                                        fitRequest={d2FitRequest}
+                                        resetRequest={d2ResetRequest}
+                                    />
+                                </section>
+                            </div>
+                        ) : kind === 'graphviz' ? (
+                            <GraphRenderer engine="graphviz" source={contentData.content} className="min-h-[420px]" />
+                        ) : kind === 'svg' ? (
+                            <div className="h-full w-full overflow-auto p-2">
+                                <img
+                                    src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(contentData.content)}`}
+                                    alt={contentData.item.name}
+                                    className="max-h-full max-w-full"
+                                />
+                            </div>
+                        ) : kind === 'image' ? (
+                            <div className="flex h-full min-h-[360px] items-center justify-center">
+                                <img
+                                    src={`data:${contentData.item.mime_type || 'image/png'};base64,${contentData.content}`}
+                                    alt={contentData.item.name}
+                                    className="max-h-full max-w-full object-contain"
+                                />
+                            </div>
                         ) : (
-                            <Preview data={contentData} />
+                            <pre className="overflow-auto rounded-md bg-muted p-4 text-xs text-foreground">
+                                {contentData.content}
+                            </pre>
                         )}
                     </section>
-                    <section className="min-h-0 overflow-auto p-5">
-                        <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
-                            <span>{locale === 'zh' ? '预览' : 'Preview'}</span>
-                            {contentData && <span>{contentData.line_count || countRows(contentData.content)} lines</span>}
-                        </div>
-                        <Preview data={contentData} />
-                    </section>
+                    <aside className="w-72 shrink-0 border-l border-border">
+                        <div className="h-11 border-b border-border px-3 text-xs font-semibold text-muted-foreground">Outline / Info</div>
+                        <SpaceOutline data={contentData} />
+                    </aside>
                 </div>
             </main>
         </div>

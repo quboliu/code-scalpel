@@ -562,7 +562,7 @@ export interface SpaceNode {
     name: string;
     path: string;
     type: 'file' | 'directory';
-    file_kind?: 'markdown' | 'csv' | 'graphviz' | 'image' | 'svg' | 'unknown';
+    file_kind?: 'markdown' | 'csv' | 'graphviz' | 'drawio' | 'excalidraw' | 'd2' | 'image' | 'svg' | 'unknown';
     locale?: string;
     children?: SpaceNode[];
 }
@@ -579,7 +579,7 @@ export interface SpaceItem {
     path: string;
     name: string;
     item_type: 'file' | 'directory';
-    file_kind: 'markdown' | 'csv' | 'graphviz' | 'image' | 'svg' | 'unknown';
+    file_kind: 'markdown' | 'csv' | 'graphviz' | 'drawio' | 'excalidraw' | 'd2' | 'image' | 'svg' | 'unknown';
     mime_type?: string;
     extension?: string;
     storage_backend: 'inline' | 'object';
@@ -1667,6 +1667,11 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
+        mkdir: (projectId: string, path: string, visibility: 'project' | 'private' = 'project') =>
+            fetchApi<SpaceContentResponse>(`/projects/${projectId}/space/items`, {
+                method: 'POST',
+                body: JSON.stringify({ path, item_type: 'directory', visibility }),
+            }),
 
         upload: async (projectId: string, file: File, path?: string, visibility: 'project' | 'private' = 'project') => {
             const form = new FormData()
@@ -1679,6 +1684,27 @@ export const api = {
             })
             return response.json() as Promise<SpaceContentResponse>
         },
+
+        rename: (projectId: string, fromPath: string, toPath: string, expectedRevisionId?: string) =>
+            fetchApi<{ item: SpaceItem; changed_items?: number; dry_run?: boolean }>(
+                `/projects/${projectId}/space/items/rename`,
+                {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        from_path: fromPath,
+                        to_path: toPath,
+                        expected_revision_id: expectedRevisionId,
+                    }),
+                },
+            ),
+
+        delete: (projectId: string, path: string) =>
+            fetchApi<{ deleted_items?: number }>(
+                `/projects/${projectId}/space/items?path=${encodeURIComponent(path)}`,
+                {
+                    method: 'DELETE',
+                },
+            ),
 
         profileCard: (projectId: string, lang?: 'zh' | 'en') =>
             fetchApi<SpaceProfileCardResponse>(`/projects/${projectId}/space/profile-card${lang ? `?lang=${lang}` : ''}`),
