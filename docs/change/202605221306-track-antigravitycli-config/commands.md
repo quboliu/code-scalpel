@@ -23,8 +23,8 @@
 | 12 | `git ls-files -s .antigravitycli/b1d44770-115d-4d37-a1cb-a19a30efe019.json` | 确认入库对象类型 | mode 为 `120000`，即符号链接 |
 | 13 | `git diff --cached -- .antigravitycli/b1d44770-115d-4d37-a1cb-a19a30efe019.json` | 查看 symlink 入库内容 | 确认记录的是绝对路径 symlink |
 | 14 | `git diff --check --cached` | 检查暂存内容空白错误 | ✅ 通过 |
-| 15 | `git commit -m "chore(agents): track antigravity project config link" -m "task: 202605221306-track-antigravitycli-config"` | 提交本任务 | 待执行 |
-| 16 | `git push origin main` | 推送本任务提交 | 待执行 |
+| 15 | `git commit -m "chore(agents): track antigravity project config link" -m "task: 202605221306-track-antigravitycli-config"` | 提交本任务 | ✅ 提交 `a2a564b` |
+| 16 | `git push origin main` | 推送本任务提交 | ✅ 推送成功，远端从 `dcf6b50` 更新到 `a2a564b` |
 
 ## 失败或异常命令
 

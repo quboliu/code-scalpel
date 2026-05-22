@@ -22,4 +22,8 @@
 
 ## 交付状态
 
-待提交和推送。
+已提交并推送到 `origin/main`。
+
+提交：
+
+- `a2a564b` `chore(agents): track antigravity project config link`
