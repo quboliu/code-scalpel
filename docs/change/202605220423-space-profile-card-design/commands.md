@@ -81,3 +81,127 @@
 | 70 | `apply_patch` | 补充最终验证与命令记录 | 通过 |
 | 71 | `git add docs/change/202605220423-space-profile-card-design && git commit -m "docs(space): incorporate profile card review feedback" -m "task: 202605220423-space-profile-card-design"` | 提交评审反馈与设计修订 | 通过 |
 | 72 | `git push origin feat/overview-enhancement` | 推送当前分支 | 通过 |
+| 73 | `git status --short` | 实施开始前查看工作区状态 | 通过，工作区干净 |
+| 74 | `ls` | 查看仓库根目录 | 通过 |
+| 75 | `find pkg/api -maxdepth 2 -type f \| sort` | 查看 API 分包结构 | 通过 |
+| 76 | `find web/app/src/components/ui -maxdepth 1 -type f -printf '%f\n' \| sort` | 查看可复用前端 UI 组件 | 通过 |
+| 77 | `sed -n '1,220p' pkg/api/doccollection/dto.go` | 参考 DTO 写法 | 通过 |
+| 78 | `sed -n '1,180p' pkg/api/doccollection/handler.go` | 参考 handler 写法 | 通过 |
+| 79 | `sed -n '480,650p' pkg/api/router.go` | 查看路由装配位置 | 通过 |
+| 80 | `sed -n '1180,1220p' web/app/src/lib/api.ts && sed -n '2000,2055p' web/app/src/lib/api.ts` | 查看前端 API 封装位置 | 通过 |
+| 81 | `sed -n '1,120p' internal/models/user.go && sed -n '1,120p' pkg/api/files/dto.go` | 参考模型和文件 DTO | 通过 |
+| 82 | `apply_patch` | 新增 Space 后端模型 | 通过 |
+| 83 | `apply_patch` | 新增 Space DTO | 通过 |
+| 84 | `apply_patch` | 新增 Space Service | 通过 |
+| 85 | `apply_patch` | 新增 Space Handler | 通过 |
+| 86 | `sed -n '1,80p' pkg/api/space/handler.go` | 检查 handler import 和首段实现 | 通过 |
+| 87 | `sed -n '1,120p' pkg/api/router.go` | 查看 router import | 通过 |
+| 88 | `sed -n '540,620p' pkg/api/router.go` | 查看服务和 handler 装配位置 | 通过 |
+| 89 | `rg -n "AutoMigrate\|builtinSkills\|layout\\.profile\|SkillOutputReport\|list_packages\|get_call_hotspots\|get_coupling_report" cmd internal web/app/src/lib/i18n.tsx` | 定位迁移、skill 和 i18n 改动点 | 通过 |
+| 90 | `sed -n '620,760p' pkg/api/router.go` | 查看 Agent engine 创建位置 | 通过 |
+| 91 | `rg -n "AutoMigrate\|Project\\{\|AnalysisJob\|Skill" cmd/server/main.go internal -g'*.go'` | 定位 AutoMigrate 和 Skill 模型 | 通过 |
+| 92 | `sed -n '1,120p' web/app/src/app/'(dashboard)'/codesets/[id]/layout.tsx` | 查看项目详情标签页 | 通过 |
+| 93 | `sed -n '1,180p' web/app/src/lib/api.ts` | 查看 API 类型文件开头 | 通过 |
+| 94 | `sed -n '96,130p' cmd/server/main.go` | 查看 AutoMigrate 列表 | 通过 |
+| 95 | `sed -n '144,324p' internal/bootstrap/seed_skills.go` | 查看内置 skills 列表 | 通过 |
+| 96 | `rg -n "export const api\|projects:\|files:\|profile:\|artifact:\|docCollections:" web/app/src/lib/api.ts` | 定位前端 API 分组 | 通过 |
+| 97 | `find web/app/src/app/'(dashboard)'/codesets/[id] -maxdepth 2 -name page.tsx \| sort` | 查看项目子页面 | 通过 |
+| 98 | `sed -n '1160,1228p' web/app/src/lib/api.ts` | 查看 fetchApi 和 projects API | 通过 |
+| 99 | `sed -n '1490,1588p' web/app/src/lib/api.ts` | 查看 files API 附近位置 | 通过 |
+| 100 | `sed -n '1,140p' web/app/src/app/'(dashboard)'/codesets/[id]/files/page.tsx` | 参考 Files 页面交互 | 通过 |
+| 101 | `rg -n "Markdown\|MarkdownView\|react-markdown\|GraphRenderer\|textarea\|Table" web/app/src -g'*.tsx'` | 查找 Markdown/图表/编辑组件 | 通过 |
+| 102 | `sed -n '1,125p' web/app/src/components/doc-collection/MarkdownView.tsx` | 查看 MarkdownView 能力 | 通过 |
+| 103 | `sed -n '1,80p' web/app/src/components/ui/button.tsx && sed -n '1,70p' web/app/src/components/ui/textarea.tsx` | 查看 Button/Textarea API | 通过 |
+| 104 | `sed -n '1,90p' web/app/src/lib/i18n.tsx && sed -n '800,850p' web/app/src/lib/i18n.tsx` | 查看中英文 i18n 键位置 | 通过 |
+| 105 | `sed -n '1,80p' web/app/src/components/graph-renderer/index.tsx` | 查看 GraphRenderer 参数 | 通过 |
+| 106 | `apply_patch` | 注册 Space 后端路由和 AutoMigrate | 通过 |
+| 107 | `apply_patch` | 补充 Space Service 校验和冲突错误 | 通过 |
+| 108 | `apply_patch` | 新增前端 Space API 类型和方法 | 通过 |
+| 109 | `apply_patch` | 新增项目详情 Space 标签和 i18n | 通过 |
+| 110 | `apply_patch` | 新增 `/codesets/:id/space` 页面 | 通过 |
+| 111 | `sed -n '1,240p' web/app/src/app/'(dashboard)'/codesets/[id]/page.tsx` | 查看 Overview 页面首段 | 通过 |
+| 112 | `sed -n '240,560p' web/app/src/app/'(dashboard)'/codesets/[id]/page.tsx` | 查看 Overview 页面后段 | 通过 |
+| 113 | `apply_patch` | 在 Overview 中展示 Space profile-card | 通过 |
+| 114 | `apply_patch` | 注册 `project_profile_card` 系统 skill | 通过 |
+| 115 | `rg -n "status.*success\|Update.*Job\|Complete\|JobStatus\|AnalysisJob\|Create\\(\|Run" pkg internal cmd -g'*.go'` | 查找分析任务完成链路 | 通过，输出较多 |
+| 116 | `find pkg/api/job pkg -maxdepth 3 -type f \| sort \| rg 'job\|analysis\|worker\|processor'` | 定位 job/worker 文件 | 通过 |
+| 117 | `rg -n "AgentWorkbench\|workbench\|skills" pkg/api internal/bootstrap web/app/src/app -g'*.go' -g'*.tsx'` | 核对 Workbench 能力展示路径 | 通过 |
+| 118 | `sed -n '1,220p' pkg/api/job/service.go` | 查看 job 创建服务 | 通过 |
+| 119 | `sed -n '1,260p' pkg/worker/worker.go` | 查看 worker 完成任务流程 | 通过 |
+| 120 | `sed -n '221,360p' pkg/agent/engine.go` | 查看 RunSkill 流程 | 通过 |
+| 121 | `sed -n '760,880p' pkg/agent/engine.go` | 查看 Agent 成功收尾逻辑 | 通过 |
+| 122 | `sed -n '260,620p' pkg/worker/worker.go` | 查看 worker 成功后通知流程 | 通过 |
+| 123 | `sed -n '620,820p' pkg/worker/worker.go` | 查看 worker 写图与快照流程 | 通过 |
+| 124 | `sed -n '1,120p' internal/models/agent_session.go && sed -n '1,80p' pkg/agent/session.go` | 查看 Agent session 模型和存储 | 通过 |
+| 125 | `sed -n '280,330p' pkg/api/graph/service.go && sed -n '1,130p' pkg/api/agent/handler.go` | 查看 job completed listener 和 Agent API | 通过 |
+| 126 | `rg -n "SubscribeCacheInvalidation\|JobCompletedChannel\|NotifyJobCompleted" -g'*.go'` | 查找 job completed 通知机制 | 通过 |
+| 127 | `sed -n '820,860p' pkg/api/router.go && sed -n '120,190p' pkg/api/agent/handler.go` | 查看后台任务入口 | 通过 |
+| 128 | `sed -n '720,825p' pkg/api/router.go` | 查看 Agent engine 装配点 | 通过 |
+| 129 | `rg -n "type Tool\|RegisterGenerationTools\|ToolInfo\|Execute\\(" pkg/agent -g'*.go'` | 查看 Agent tool 注册结构 | 通过 |
+| 130 | `sed -n '1,220p' pkg/agent/registry.go` | 查看 ToolRegistry | 通过 |
+| 131 | `sed -n '1,120p' pkg/agent/tool.go` | 查看 Tool 接口 | 通过 |
+| 132 | `sed -n '1,120p' pkg/agent/tools/register.go` | 查看工具注册函数 | 通过 |
+| 133 | `sed -n '260,340p' pkg/agent/tools/generation.go` | 查看 persist_artifact 工具 | 通过 |
+| 134 | `rg -n "type Router struct" -A45 pkg/api/router.go` | 查看 Router 结构 | 通过 |
+| 135 | `rg -n "func \\(s \\*SessionStore\\) GetSession\|GetSession\\(" pkg/agent/session.go pkg/agent/engine.go` | 查找 session 读取方法 | 通过 |
+| 136 | `sed -n '108,130p' pkg/agent/session.go && sed -n '390,420p' pkg/agent/engine.go` | 查看 GetSession 实现 | 通过 |
+| 137 | `sed -n '700,785p' pkg/agent/engine.go` | 查看 strategy 成功落点 | 通过 |
+| 138 | `apply_patch` | 新增 Agent 成功后持久化 profile-card 到 Space 的逻辑 | 通过 |
+| 139 | `apply_patch` | 移除未使用变量 | 通过 |
+| 140 | `apply_patch` | 新增分析完成后自动触发 profile-card 生成 listener | 通过 |
+| 141 | `rg -n "uuid\\." pkg/api/router.go` | 检查 router 是否需要 uuid import | 通过 |
+| 142 | `apply_patch` | 补齐 router imports | 通过 |
+| 143 | `apply_patch` | profile-card 持久化后更新 outbox 状态 | 通过 |
+| 144 | `gofmt -w ...` | 尝试使用 PATH 中 gofmt 格式化 | 失败，当前 PATH 无 `gofmt` |
+| 145 | `which go || true` | 检查 PATH 中 Go | 通过，无输出 |
+| 146 | `which gofmt || true` | 检查 PATH 中 gofmt | 通过，无输出 |
+| 147 | `git status --short` | 查看当前变更范围 | 通过 |
+| 148 | `sed -n '1,45p' pkg/api/router.go && sed -n '438,450p' pkg/api/router.go` | 检查 gofmt 前 router 状态 | 通过 |
+| 149 | `ls /usr/local/go/bin 2>/dev/null || true` | 查找系统 Go 安装路径 | 通过，存在 `go` 和 `gofmt` |
+| 150 | `/usr/local/go/bin/gofmt -w internal/models/project_space.go pkg/api/space/dto.go pkg/api/space/service.go pkg/api/space/handler.go pkg/api/router.go cmd/server/main.go internal/bootstrap/seed_skills.go pkg/agent/space_profile.go pkg/agent/engine.go` | 格式化 Go 文件 | 通过 |
+| 151 | `sed -n '1,52p' pkg/api/router.go` | 检查 router import 格式化结果 | 通过 |
+| 152 | `sed -n '860,980p' pkg/api/router.go` | 检查 profile-card 自动触发实现 | 通过 |
+| 153 | `sed -n '1,220p' pkg/agent/space_profile.go` | 检查 Agent 持久化实现 | 通过 |
+| 154 | `sed -n '1,90p' internal/models/project_space.go` | 检查 Space 模型格式 | 通过 |
+| 155 | `sed -n '980,1025p' pkg/api/router.go` | 检查 router helper 末段 | 通过 |
+| 156 | `/usr/local/go/bin/go test ./pkg/api/space ./pkg/agent ./pkg/api ./internal/bootstrap ./internal/models` | 后端相关测试 | 失败，`pkg/agent` 既有 SQLite schema 缺少 `skills.project_id` |
+| 157 | `rg -n "func \\(e \\*Engine\\) executeCardStrategy" -A8 pkg/agent/engine.go` | 定位编译失败变量所在函数签名 | 通过 |
+| 158 | `apply_patch` | 修正 `skill` 变量为现有 `deck` 参数 | 通过 |
+| 159 | `/usr/local/go/bin/gofmt -w pkg/agent/engine.go` | 格式化修正后的 engine 文件 | 通过 |
+| 160 | `/usr/local/go/bin/go test ./pkg/api/space ./pkg/agent ./pkg/api ./internal/bootstrap ./internal/models` | 重新运行后端相关测试 | 失败，剩余为既有 `pkg/agent` SQLite schema 问题 |
+| 161 | `/usr/local/go/bin/go test ./pkg/agent -run '^$'` | Agent 包 compile-only 验证 | 通过 |
+| 162 | `/usr/local/go/bin/go test ./pkg/api/space ./pkg/api ./internal/bootstrap ./internal/models -run '^$'` | Space/API/bootstrap/models compile-only 验证 | 通过 |
+| 163 | `npm run build` | 初次前端构建 | 失败，依赖未安装，`next: not found` |
+| 164 | `ls web/app/node_modules/.bin/next 2>/dev/null || true` | 确认 next 不存在 | 通过，无输出 |
+| 165 | `ls web/app \| sort` | 查看前端目录和 lockfile | 通过 |
+| 166 | `test -f web/app/package-lock.json && echo package-lock || true` | 确认存在 package lock | 通过 |
+| 167 | `npm ci` | 安装前端依赖 | 通过；提示 28 个既有依赖审计风险 |
+| 168 | `npm run build` | 前端生产构建 | 通过 |
+| 169 | `/usr/local/go/bin/go test ./... -run '^$'` | 全仓库 Go compile-only 验证 | 通过 |
+| 170 | `git diff --stat` | 查看变更统计 | 通过 |
+| 171 | `git diff -- internal/bootstrap/seed_skills.go \| sed -n '1,180p'` | 查看 skill 注册 diff | 通过 |
+| 172 | `git diff -- pkg/api/router.go \| sed -n '1,240p'` | 查看 router diff | 通过 |
+| 173 | `git diff -- web/app/src/app/'(dashboard)'/codesets/[id]/space/page.tsx \| sed -n '1,80p'` | 查看新增 Space 页面 diff | 通过，无输出，因为文件未跟踪 |
+| 174 | `git status --short` | 查看文档更新前工作区状态 | 通过 |
+| 175 | `sed -n '1,220p' docs/change/202605220423-space-profile-card-design/04-verification.md` | 查看验证文档 | 通过 |
+| 176 | `sed -n '1,240p' docs/change/202605220423-space-profile-card-design/05-delivery.md` | 查看交付文档 | 通过 |
+| 177 | `tail -n 80 docs/change/202605220423-space-profile-card-design/commands.md` | 查看命令记录末尾 | 通过 |
+| 178 | `apply_patch` | 更新验证和交付文档为实施闭环 | 通过 |
+| 179 | `apply_patch` | 追加实施阶段命令记录 | 通过 |
+| 180 | `git diff --check` | 检查空白错误 | 通过，无输出 |
+| 181 | `git status --short` | 查看当前变更范围 | 通过 |
+| 182 | `git diff -- cmd/server/main.go` | 检查 AutoMigrate diff | 通过 |
+| 183 | `git diff -- web/app/src/lib/api.ts \| sed -n '1,180p'` | 检查 Space 前端 API diff | 通过 |
+| 184 | `sed -n '1,260p' pkg/api/space/service.go` | 复查 Space Service 前半段 | 通过 |
+| 185 | `sed -n '260,520p' pkg/api/space/service.go` | 复查 Space Service 后半段 | 通过 |
+| 186 | `sed -n '1,260p' pkg/api/space/handler.go` | 复查 Space Handler | 通过 |
+| 187 | `sed -n '260,340p' pkg/api/space/handler.go` | 复查 Space Handler 错误映射 | 通过 |
+| 188 | `apply_patch` | 修正 profile 状态时间格式为 UTC | 通过 |
+| 189 | `/usr/local/go/bin/gofmt -w pkg/api/space/handler.go` | 格式化 Space Handler | 通过 |
+| 190 | `/usr/local/go/bin/go test ./... -run '^$'` | 修正后重新执行全仓库 Go compile-only 验证 | 通过 |
+| 191 | `git diff --check` | 最终检查空白错误 | 通过，无输出 |
+| 192 | `git status --short` | 最终暂存前查看工作区 | 通过 |
+| 193 | `git add ...` | 暂存本任务代码与文档 | 有 ignore 提示，但相关 tracked/untracked 文件已暂存 |
+| 194 | `git status --short` | 查看暂存结果 | 通过 |
+| 195 | `git diff --cached --stat` | 查看暂存变更统计 | 通过 |
+| 196 | `git diff --cached --name-only` | 查看暂存文件清单 | 通过 |

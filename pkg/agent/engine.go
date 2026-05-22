@@ -771,6 +771,11 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
 		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
 	}
+	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
+		if err := e.persistProjectProfileCard(ctx, sessionID, projectID, report); err != nil {
+			slog.Error("agent: failed to persist profile card", "session_id", sessionID, "error", err)
+		}
+	}
 	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
 

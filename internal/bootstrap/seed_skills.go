@@ -232,6 +232,41 @@ func builtinSkills() []models.Skill {
 			Color:        "green",
 		},
 		{
+			Slug:          "project_profile_card",
+			Name:          "项目 Profile Card",
+			Description:   "生成项目级深度画像文章：项目定位、架构布局、核心模块、调用热点、复杂度、风险和阅读路线",
+			Category:      models.SkillCategoryGeneration,
+			TargetType:    models.SkillTargetCodeset,
+			ExecutionMode: models.SkillModeStrategy,
+			AllowedTools:  mustJSON([]string{"list_packages", "get_call_hotspots", "get_coupling_report", "get_complexity_report"}),
+			Steps: mustJSON([]strategyStepJSON{
+				{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_call_hotspots", Description: "识别核心函数和调用热点", ArgsTemplate: `{"project_id":"{{project_id}}","limit":30}`},
+				{ToolName: "get_coupling_report", Description: "分析模块耦合关系", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
+				{ToolName: "get_complexity_report", Description: "识别高复杂度区域", ArgsTemplate: `{"project_id":"{{project_id}}","min_complexity":8,"limit":40}`},
+			}),
+			Prompt: `你是一位负责自动调研代码项目的资深技术作者。请基于工具结果生成一篇项目 Profile Card Markdown 文章，目标是达到 Code Wiki 风格的深度和可读性。
+
+文章必须包含：
+1. 项目一句话定位和适用场景
+2. 项目整体结构和模块地图
+3. 核心运行链路和关键入口
+4. 重要包、函数和调用热点
+5. 模块耦合、复杂度和维护风险
+6. 新人阅读路线
+7. 可继续深挖的问题清单
+
+写作要求：
+- 默认使用中文输出；如果运行参数明确要求英文，则使用英文输出。
+- 不要编造工具结果中没有证据支持的事实；对推断必须标注“推断”。
+- 结构使用 Markdown 标题、表格和列表，内容要适合直接保存为 profile-card.md。`,
+			OutputFormat: models.SkillOutputReport,
+			Visibility:   models.SkillVisibilitySystem,
+			Status:       models.SkillStatusActive,
+			Icon:         "Library",
+			Color:        "teal",
+		},
+		{
 			Slug:          "security_scan",
 			Name:          "并发安全检查",
 			Description:   "并发安全与依赖结构检查：goroutine 启动点、字段写冲突、循环依赖、高复杂度函数",

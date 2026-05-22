@@ -1,0 +1,284 @@
+package space
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+)
+
+type Handler struct {
+	service *Service
+}
+
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+	routes := rg.Group("/projects/:id/space")
+	routes.Use(authMiddleware)
+	routes.GET("/tree", h.GetTree)
+	routes.GET("/content", h.GetContent)
+	routes.PUT("/content", h.UpdateContent)
+	routes.POST("/items", h.CreateItem)
+	routes.GET("/items/:itemId/revisions", h.ListRevisions)
+	routes.GET("/profile-card", h.GetProfileCard)
+	routes.GET("/profile-card/status", h.GetProfileStatus)
+}
+
+func (h *Handler) GetTree(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	resp, err := h.service.ListTree(c.Request.Context(), projectID, userID)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *Handler) CreateItem(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	var req CreateItemRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	item, rev, err := h.service.CreateItem(c.Request.Context(), projectID, userID, req)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	content := ""
+	revision := (*RevisionResponse)(nil)
+	if rev != nil {
+		r := ToRevisionResponse(rev)
+		revision = &r
+		content = rev.ContentText
+	}
+	c.JSON(http.StatusCreated, SpaceContentResponse{
+		Item:      ToItemResponse(item),
+		Revision:  revision,
+		Content:   content,
+		Encoding:  "utf-8",
+		Size:      int64(len([]byte(content))),
+		LineCount: countLines(content),
+		IsBinary:  false,
+	})
+}
+
+func (h *Handler) GetContent(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	filePath := c.Query("path")
+	if filePath == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Missing path"})
+		return
+	}
+	item, rev, err := h.service.GetContent(c.Request.Context(), projectID, userID, filePath)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, contentResponse(item, rev))
+}
+
+func (h *Handler) UpdateContent(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	filePath := c.Query("path")
+	if filePath == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Missing path"})
+		return
+	}
+	var req UpdateContentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	item, rev, err := h.service.UpdateContent(c.Request.Context(), projectID, userID, filePath, req)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, contentResponse(item, rev))
+}
+
+func (h *Handler) ListRevisions(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	itemID, err := uuid.Parse(c.Param("itemId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid item ID"})
+		return
+	}
+	revs, err := h.service.ListRevisions(c.Request.Context(), projectID, userID, itemID)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	out := make([]RevisionResponse, len(revs))
+	for i := range revs {
+		out[i] = ToRevisionResponse(&revs[i])
+	}
+	c.JSON(http.StatusOK, ListRevisionsResponse{Revisions: out, Total: int64(len(out))})
+}
+
+func (h *Handler) GetProfileStatus(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	group, err := h.service.GetProfileStatus(c.Request.Context(), projectID, userID)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, profileStatusResponse(projectID, group))
+}
+
+func (h *Handler) GetProfileCard(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	lang := c.DefaultQuery("lang", "zh")
+	group, item, rev, err := h.service.GetProfileCard(c.Request.Context(), projectID, userID, lang)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	status := profileStatusResponse(projectID, group)
+	if item == nil {
+		c.JSON(http.StatusOK, ProfileCardResponse{Status: status, Found: false})
+		return
+	}
+	resp := contentResponse(item, rev)
+	c.JSON(http.StatusOK, ProfileCardResponse{
+		Status:  status,
+		Found:   true,
+		Item:    &resp.Item,
+		Content: &resp,
+	})
+}
+
+func parseProjectAndUser(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return uuid.Nil, uuid.Nil, false
+	}
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return uuid.Nil, uuid.Nil, false
+	}
+	return projectID, userID, true
+}
+
+func contentResponse(item *models.ProjectSpaceItem, rev *models.ProjectSpaceRevision) SpaceContentResponse {
+	content := ""
+	var revision *RevisionResponse
+	if rev != nil {
+		content = rev.ContentText
+		r := ToRevisionResponse(rev)
+		revision = &r
+	}
+	return SpaceContentResponse{
+		Item:      ToItemResponse(item),
+		Revision:  revision,
+		Content:   content,
+		Encoding:  "utf-8",
+		Size:      int64(len([]byte(content))),
+		LineCount: countLines(content),
+		IsBinary:  false,
+	}
+}
+
+func profileStatusResponse(projectID uuid.UUID, group *models.ProjectSpaceProfileGroup) SpaceProfileStatusResponse {
+	if group == nil {
+		return SpaceProfileStatusResponse{
+			ProjectID:         projectID.String(),
+			Status:            "missing",
+			TranslationStatus: "missing",
+		}
+	}
+	var groupID, zhItem, enItem, zhRev, enRev, sessionID, sourceJobID *string
+	groupID = strPtr(group.ID)
+	zhItem = uuidPtrString(group.ZhItemID)
+	enItem = uuidPtrString(group.EnItemID)
+	zhRev = uuidPtrString(group.ZhRevisionID)
+	enRev = uuidPtrString(group.EnRevisionID)
+	sessionID = uuidPtrString(group.LatestSessionID)
+	sourceJobID = uuidPtrString(group.LatestSourceJobID)
+	var generatedAt *string
+	if group.GeneratedAt != nil {
+		s := group.GeneratedAt.UTC().Format("2006-01-02T15:04:05Z")
+		generatedAt = &s
+	}
+	return SpaceProfileStatusResponse{
+		ProjectID:         projectID.String(),
+		ProfileGroupID:    groupID,
+		Status:            group.Status,
+		TranslationStatus: group.TranslationStatus,
+		ZhItemID:          zhItem,
+		EnItemID:          enItem,
+		ZhRevisionID:      zhRev,
+		EnRevisionID:      enRev,
+		LatestSessionID:   sessionID,
+		LatestSourceJobID: sourceJobID,
+		LatestCommitHash:  group.LatestCommitHash,
+		ErrorMessage:      group.ErrorMessage,
+		GeneratedAt:       generatedAt,
+	}
+}
+
+func strPtr(id uuid.UUID) *string {
+	s := id.String()
+	return &s
+}
+
+func uuidPtrString(id *uuid.UUID) *string {
+	if id == nil {
+		return nil
+	}
+	s := id.String()
+	return &s
+}
+
+func (h *Handler) handleError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrProjectNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+	case errors.Is(err, ErrNotAuthorized):
+		c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+	case errors.Is(err, ErrInvalidPath):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid path"})
+	case errors.Is(err, ErrItemNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Space item not found"})
+	case errors.Is(err, ErrItemAlreadyExists):
+		c.JSON(http.StatusConflict, ErrorResponse{Error: "Space item already exists"})
+	case errors.Is(err, ErrRevisionConflict):
+		c.JSON(http.StatusConflict, ErrorResponse{Error: "Revision conflict"})
+	case errors.Is(err, ErrUnsupportedContent):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Unsupported content"})
+	default:
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Space request failed"})
+	}
+}
