@@ -6,6 +6,21 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&display=swap');
 
 @layer base {
+  html {
+    font-size: 16px;
+  }
+
+  body {
+    font-family: "Source Sans Pro", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   :root {
     /* ── HuggingFace-inspired palette ── */
     --background: 0 0% 100%;
@@ -250,14 +265,14 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: var(--font-sans), 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Source Sans Pro', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     min-height: 100vh;
     margin: 0;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    font-size: 15px;
-    line-height: 1.6;
-    letter-spacing: -0.011em;
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: normal;
   }
 
   a {
@@ -267,7 +282,7 @@
 
   h1, h2, h3, h4, h5, h6 {
     line-height: 1.3;
-    letter-spacing: -0.02em;
+    letter-spacing: normal;
   }
 }
 
