@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,6 +18,247 @@ import (
 )
 
 const projectProfileCardSkillSlug = "project_profile_card"
+
+func sanitizeProjectProfileCardMarkdown(report string) string {
+	cleaned := strings.TrimSpace(strings.TrimPrefix(report, "\ufeff"))
+	cleaned = stripWholeMarkdownFence(cleaned)
+	cleaned = stripProfileCardPreamble(cleaned)
+	return strings.TrimSpace(cleaned)
+}
+
+func validateProjectProfileCardMarkdown(report, outputLanguage string) error {
+	first := firstNonBlankLine(strings.Split(report, "\n"))
+	if first == -1 {
+		return errors.New("profile card content is empty")
+	}
+	lines := strings.Split(report, "\n")
+	if !isMarkdownHeading(strings.TrimSpace(lines[first])) {
+		return fmt.Errorf("profile card must start with a markdown heading")
+	}
+	if containsProfileCardPreambleNoise(report) {
+		return fmt.Errorf("profile card still contains conversational preamble")
+	}
+	if isEnglishLocale(outputLanguage) && looksLikeChineseProse(report) {
+		return fmt.Errorf("profile-card.en.md appears to contain Chinese prose")
+	}
+	return nil
+}
+
+func buildProjectProfileCardRetryPrompt(basePrompt, outputLanguage string, validationErr error) string {
+	var b strings.Builder
+	b.WriteString(basePrompt)
+	b.WriteString("\n\n硬性格式修正要求：\n")
+	b.WriteString("- 上一次生成结果未通过系统校验，原因：")
+	b.WriteString(validationErr.Error())
+	b.WriteString("。\n")
+	b.WriteString("- 必须只输出最终 Markdown 文档正文，第一行必须是一级标题，例如 `# Project Profile` 或 `# 项目画像`。\n")
+	b.WriteString("- 禁止任何对话式前缀、确认语、执行说明、致谢、代码围栏或“以下是/Here is/Sure”等包装语。\n")
+	if isEnglishLocale(outputLanguage) {
+		b.WriteString("- 本次是英文版 profile-card.en.md：除代码标识符、包名、函数名、路径和引用原文外，所有标题、段落、表格字段和建议必须使用英文；不要写中文说明。\n")
+	} else {
+		b.WriteString("- 本次是中文版 profile-card.md：除代码标识符、包名、函数名、路径和引用原文外，所有标题、段落、表格字段和建议必须使用中文。\n")
+	}
+	return b.String()
+}
+
+func stripWholeMarkdownFence(markdown string) string {
+	lines := strings.Split(markdown, "\n")
+	first := firstNonBlankLine(lines)
+	last := lastNonBlankLine(lines)
+	if first == -1 || last == -1 || first >= last {
+		return markdown
+	}
+	if !strings.HasPrefix(strings.TrimSpace(lines[first]), "```") {
+		return markdown
+	}
+	if strings.TrimSpace(lines[last]) != "```" {
+		return markdown
+	}
+	return strings.TrimSpace(strings.Join(lines[first+1:last], "\n"))
+}
+
+func stripProfileCardPreamble(markdown string) string {
+	lines := strings.Split(markdown, "\n")
+	heading := firstMarkdownHeadingLine(lines)
+	if heading > 0 && canDropProfileCardPreamble(lines[:heading]) {
+		return strings.Join(lines[heading:], "\n")
+	}
+
+	start := 0
+	for start < len(lines) {
+		line := strings.TrimSpace(lines[start])
+		if line == "" || isConversationalPreamble(line) || isMarkdownHorizontalRule(line) {
+			start++
+			continue
+		}
+		break
+	}
+	return strings.Join(lines[start:], "\n")
+}
+
+func canDropProfileCardPreamble(lines []string) bool {
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || isMarkdownHorizontalRule(trimmed) || isConversationalPreamble(trimmed) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func firstMarkdownHeadingLine(lines []string) int {
+	for i, line := range lines {
+		if isMarkdownHeading(strings.TrimSpace(line)) {
+			return i
+		}
+	}
+	return -1
+}
+
+func isMarkdownHeading(line string) bool {
+	if line == "" || line[0] != '#' {
+		return false
+	}
+	level := 0
+	for level < len(line) && line[level] == '#' {
+		level++
+	}
+	return level <= 6 && level < len(line) && line[level] == ' '
+}
+
+func isMarkdownHorizontalRule(line string) bool {
+	return line == "---" || line == "***" || line == "___"
+}
+
+func isConversationalPreamble(line string) bool {
+	trimmed := strings.TrimLeft(strings.TrimSpace(line), "> \t")
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(trimmed, "好的，") ||
+		strings.HasPrefix(trimmed, "好的,") ||
+		trimmed == "好的" ||
+		strings.HasPrefix(trimmed, "当然，") ||
+		strings.HasPrefix(trimmed, "当然,") ||
+		trimmed == "当然" ||
+		strings.HasPrefix(trimmed, "遵照") ||
+		(strings.HasPrefix(trimmed, "作为") && strings.Contains(trimmed, "报告生成器")) ||
+		strings.HasPrefix(trimmed, "我将根据") {
+		return true
+	}
+	if strings.HasPrefix(trimmed, "以下是") || strings.HasPrefix(trimmed, "下面是") {
+		return strings.Contains(trimmed, "根据") ||
+			strings.Contains(trimmed, "遵照") ||
+			strings.Contains(trimmed, "指示") ||
+			(strings.Contains(trimmed, "生成") && (strings.Contains(trimmed, "报告") || strings.Contains(trimmed, "文章") || strings.Contains(trimmed, "文档")))
+	}
+	if strings.HasPrefix(trimmed, "这是根据") ||
+		strings.HasPrefix(trimmed, "根据提供") ||
+		strings.HasPrefix(trimmed, "根据您提供") {
+		return strings.Contains(trimmed, "分析数据") ||
+			strings.Contains(trimmed, "工具结果") ||
+			strings.Contains(trimmed, "生成")
+	}
+	return strings.HasPrefix(lower, "sure,") ||
+		strings.HasPrefix(lower, "certainly,") ||
+		strings.HasPrefix(lower, "here is the") ||
+		strings.HasPrefix(lower, "here's the") ||
+		strings.HasPrefix(lower, "below is the") ||
+		strings.HasPrefix(lower, "as requested") ||
+		strings.HasPrefix(lower, "based on the provided")
+}
+
+func containsProfileCardPreambleNoise(markdown string) bool {
+	checked := 0
+	for _, line := range strings.Split(markdown, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || isMarkdownHeading(trimmed) || isMarkdownHorizontalRule(trimmed) {
+			continue
+		}
+		checked++
+		if checked > 3 {
+			return false
+		}
+		if isConversationalPreamble(trimmed) {
+			return true
+		}
+	}
+	return false
+}
+
+func looksLikeChineseProse(markdown string) bool {
+	prose := markdownProseForLanguageCheck(markdown)
+	cjk, latin := 0, 0
+	for _, r := range prose {
+		switch {
+		case r >= '\u4e00' && r <= '\u9fff':
+			cjk++
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z'):
+			latin++
+		}
+	}
+	return cjk >= 10 && cjk*3 > latin
+}
+
+func markdownProseForLanguageCheck(markdown string) string {
+	lines := strings.Split(markdown, "\n")
+	var b strings.Builder
+	inFence := false
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || trimmed == "" {
+			continue
+		}
+		b.WriteString(stripInlineCode(trimmed))
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func stripInlineCode(line string) string {
+	var b strings.Builder
+	inCode := false
+	for _, r := range line {
+		if r == '`' {
+			inCode = !inCode
+			continue
+		}
+		if !inCode {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func isEnglishLocale(outputLanguage string) bool {
+	switch strings.ToLower(strings.TrimSpace(outputLanguage)) {
+	case "en", "en-us", "en_us":
+		return true
+	default:
+		return false
+	}
+}
+
+func firstNonBlankLine(lines []string) int {
+	for i, line := range lines {
+		if strings.TrimSpace(line) != "" {
+			return i
+		}
+	}
+	return -1
+}
+
+func lastNonBlankLine(lines []string) int {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) != "" {
+			return i
+		}
+	}
+	return -1
+}
 
 func (e *Engine) persistProjectProfileCard(ctx context.Context, sessionID uuid.UUID, projectID string, report string) error {
 	session, err := e.store.GetSession(sessionID)

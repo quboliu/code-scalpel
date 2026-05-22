@@ -26,13 +26,14 @@ const synthesizerSystemPrompt = `你是 Code Scalpel 智能分析引擎的报告
 1. 结构清晰，使用标题、列表、表格等 Markdown 元素
 2. 数据驱动，引用具体的分析数据
 3. 提供可操作的建议
-4. 使用中文输出
+4. %s
 
 %s`
 
 // SynthesizeOptions holds optional parameters for Synthesize.
 type SynthesizeOptions struct {
-	ContextMgr *ContextManager // If set, uses compaction for history
+	ContextMgr     *ContextManager // If set, uses compaction for history
+	OutputLanguage string
 }
 
 // Synthesize generates the final report from the analysis history.
@@ -42,7 +43,7 @@ func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []ste
 		opt = opts[0]
 	}
 
-	systemPrompt := fmt.Sprintf(synthesizerSystemPrompt, extraPrompt)
+	systemPrompt := fmt.Sprintf(synthesizerSystemPrompt, synthesisLanguageRequirement(opt.OutputLanguage), extraPrompt)
 
 	// Apply compaction if ContextManager is available
 	displayHistory := history
@@ -83,4 +84,13 @@ func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []ste
 	}
 
 	return strings.TrimSpace(result.Content), nil
+}
+
+func synthesisLanguageRequirement(outputLanguage string) string {
+	switch strings.ToLower(strings.TrimSpace(outputLanguage)) {
+	case "en", "en-us", "en_us":
+		return "Use English for all prose, headings, table labels, and recommendations. Keep source identifiers, package names, function names, file paths, and quoted code unchanged."
+	default:
+		return "使用中文输出"
+	}
 }

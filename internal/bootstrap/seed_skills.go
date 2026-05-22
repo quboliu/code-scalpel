@@ -259,7 +259,12 @@ func builtinSkills() []models.Skill {
 写作要求：
 - 默认使用中文输出；如果运行参数明确要求英文，则使用英文输出。
 - 不要编造工具结果中没有证据支持的事实；对推断必须标注“推断”。
-- 结构使用 Markdown 标题、表格和列表，内容要适合直接保存为 profile-card.md。`,
+- 仅输出最终 Markdown 正文，第一段必须是正式文档内容，推荐第一行直接使用一级标题。
+- 不要输出任何对话式前缀、执行说明、致谢、确认语或总结性包装语；禁止写“好的”“遵照您的指示”“以下是”“这是根据您提供的分析数据生成的”等内容。
+- 不要使用 Markdown 代码围栏包裹全文。
+- 当 output_language 为 zh 时，除代码标识符、包名、函数名、路径和引用原文外，所有标题、段落、表格字段和建议必须使用中文，适合直接保存为 profile-card.md。
+- 当 output_language 为 en 时，除代码标识符、包名、函数名、路径和引用原文外，所有标题、段落、表格字段和建议必须使用英文，适合直接保存为 profile-card.en.md；不要写中文说明。
+- 结构使用 Markdown 标题、表格和列表，内容要适合直接保存为 Space 文件。`,
 			OutputFormat: models.SkillOutputReport,
 			Visibility:   models.SkillVisibilitySystem,
 			Status:       models.SkillStatusActive,

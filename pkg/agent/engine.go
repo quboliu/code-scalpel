@@ -777,7 +777,8 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
 		e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhaseSynthesizing)
 	}
-	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.Prompt)
+	outputLanguage := vars["output_language"]
+	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.Prompt, SynthesizeOptions{OutputLanguage: outputLanguage})
 	if err != nil {
 		slog.Error("agent: synthesis failed", "session_id", sessionID, "error", err)
 		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
@@ -786,6 +787,24 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	}
 
 	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
+		report = sanitizeProjectProfileCardMarkdown(report)
+		if err := validateProjectProfileCardMarkdown(report, outputLanguage); err != nil {
+			retryPrompt := buildProjectProfileCardRetryPrompt(strat.Prompt, outputLanguage, err)
+			report, err = e.synthesizer.Synthesize(ctx, strat.Description, history, retryPrompt, SynthesizeOptions{OutputLanguage: outputLanguage})
+			if err != nil {
+				slog.Error("agent: profile card synthesis retry failed", "session_id", sessionID, "error", err)
+				_ = e.store.SetFailed(sessionID, fmt.Sprintf("profile-card synthesis retry failed: %v", err), stepNum)
+				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
+				return
+			}
+			report = sanitizeProjectProfileCardMarkdown(report)
+			if err := validateProjectProfileCardMarkdown(report, outputLanguage); err != nil {
+				slog.Error("agent: profile card validation failed", "session_id", sessionID, "error", err)
+				_ = e.store.SetFailed(sessionID, fmt.Sprintf("profile-card validation failed: %v", err), stepNum)
+				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
+				return
+			}
+		}
 		e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhasePersisting)
 		persistBase := context.WithoutCancel(ctx)
 		persistCtx, persistCancel := context.WithTimeout(persistBase, 15*time.Second)
