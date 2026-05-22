@@ -9,17 +9,12 @@ import {
     CheckCircle2,
     ChevronDown,
     Clock3,
-    FileCode2,
-    Flame,
-    GitBranch,
     Loader2,
-    MessageSquare,
     Play,
     UploadCloud,
     Library,
     WandSparkles,
     XCircle,
-    ArrowRight,
     BarChart3,
     CircleDot,
     ListTree,
@@ -71,31 +66,6 @@ function StatCard({ icon, label, value, color }: {
                 <p className="text-xl font-bold text-foreground tabular-nums">{value}</p>
             </div>
         </div>
-    )
-}
-
-function QuickLink({ href, icon, label, active, primary }: {
-    href: string
-    icon: React.ReactNode
-    label: string
-    active?: boolean
-    primary?: boolean
-}) {
-    return (
-        <Link
-            href={href}
-            className={`group flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm transition-all duration-150 ${
-                primary
-                    ? 'border-foreground/20 bg-foreground text-background hover:bg-foreground/90'
-                    : active
-                        ? 'border-border bg-card text-foreground hover:border-foreground/30 hover:shadow-sm'
-                        : 'border-border/60 bg-card/50 text-muted-foreground hover:border-border hover:bg-card hover:text-foreground'
-            }`}
-        >
-            <span className="shrink-0">{icon}</span>
-            <span className="font-medium">{label}</span>
-            <ArrowRight className="ml-auto h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-60" />
-        </Link>
     )
 }
 
@@ -484,45 +454,6 @@ export default function ProjectDetailPage() {
                     value={jobs.length}
                     color="bg-slate-100"
                 />
-            </div>
-
-            {/* ── Quick Navigation ── */}
-            <div>
-                <p className="mb-2.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    {locale === 'zh' ? '快速导航' : 'Quick Navigation'}
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                    <QuickLink
-                        href={`/codesets/${projectId}/graph`}
-                        icon={<GitBranch className="h-4 w-4" />}
-                        label={t('projectOverview.graphView')}
-                        active={hasAnalysis}
-                        primary={hasAnalysis}
-                    />
-                    <QuickLink
-                        href={`/codesets/${projectId}/files`}
-                        icon={<FileCode2 className="h-4 w-4" />}
-                        label={t('projectOverview.fileBrowser')}
-                        active
-                    />
-                    <QuickLink
-                        href={`/codesets/${projectId}/space`}
-                        icon={<Library className="h-4 w-4" />}
-                        label="Space"
-                        active
-                    />
-                    <QuickLink
-                        href={`/codesets/${projectId}/qa`}
-                        icon={<MessageSquare className="h-4 w-4" />}
-                        label={locale === 'zh' ? '智能问答' : 'Q&A'}
-                        active={hasAnalysis}
-                    />
-                    <QuickLink
-                        href={`/codesets/${projectId}/profile`}
-                        icon={<Flame className="h-4 w-4" />}
-                        label={locale === 'zh' ? '性能分析' : 'Profiling'}
-                    />
-                </div>
             </div>
 
             {hasAnalysis && (
