@@ -1,14 +1,22 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import type { EngineAdapter } from '../lib/engines/types'
+
+export type PreviewViewport = {
+    scale: number
+    x: number
+    y: number
+}
 
 type Props = {
     adapter: EngineAdapter
     source: string
-    /** 0-400 整数百分比；默认 100。仅对 SVG 类引擎生效；Canvas 类用画布内自带缩放。 */
-    zoom?: number
+    viewport: PreviewViewport
+    onViewportChange: (next: PreviewViewport | ((prev: PreviewViewport) => PreviewViewport)) => void
+    fitRequest: number
+    resetRequest: number
 }
 
 /** Normalize 渲染出来的 SVG，让外层 CSS 100%×100% fit 不会被某些引擎的属性破坏比例：
@@ -32,18 +40,52 @@ function normalizeSvg(raw: string): string {
     })
 }
 
+function svgViewport(raw: string): { width: number; height: number } {
+    const vbMatch = raw.match(/viewBox="([^"]+)"/i)
+    if (vbMatch) {
+        const parts = vbMatch[1].trim().split(/[\s,]+/).map(Number)
+        if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) {
+            return { width: parts[2], height: parts[3] }
+        }
+    }
+    const wMatch = raw.match(/<svg[^>]*\swidth="(\d+(?:\.\d+)?)(?:px)?"/i)
+    const hMatch = raw.match(/<svg[^>]*\sheight="(\d+(?:\.\d+)?)(?:px)?"/i)
+    if (wMatch && hMatch) {
+        const width = Number(wMatch[1])
+        const height = Number(hMatch[1])
+        if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+            return { width, height }
+        }
+    }
+    return { width: 1200, height: 800 }
+}
+
+function clampScale(scale: number): number {
+    return Math.max(0.1, Math.min(6, scale))
+}
+
 /** 代码型引擎的 SVG 预览栏。
  *
- *  布局策略（避免之前 D2 不渲染 / 撑爆容器两种错误）：
- *  - 外层 overflow-auto，让大图可滚
- *  - 内层 inline-block 跟着 SVG intrinsic size；transform: scale 在它上面做缩放
- *  - 用 inline style 给 SVG 写死 max-width/height: 100%（zoom=100 时 fit 容器），
- *    避免 D2 类引擎默认输出 width=800 这种属性把容器撑出 viewport
+ *  布局策略：
+ *  - 外层 overflow-hidden，承载一个轻量无限画布式 viewport
+ *  - SVG 按 viewBox/width/height 推断 intrinsic size
+ *  - transform: translate(x,y) scale(s) 实现缩放和平移
+ *  - Ctrl/Meta + Wheel 围绕鼠标缩放；普通 Wheel 与拖拽都平移画布
  */
-export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
+export function PreviewPanel({
+    adapter,
+    source,
+    viewport,
+    onViewportChange,
+    fitRequest,
+    resetRequest,
+}: Props) {
     const [svg, setSvg] = useState<string>('')
     const [error, setError] = useState<string | null>(null)
     const [rendering, setRendering] = useState(false)
+    const containerRef = useRef<HTMLDivElement | null>(null)
+    const dragRef = useRef<{ pointerId: number; x: number; y: number } | null>(null)
+    const [dragging, setDragging] = useState(false)
 
     useEffect(() => {
         const hasClient = !!adapter.renderClient
@@ -99,10 +141,110 @@ export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
         }
     }, [adapter, source])
 
-    const z = Math.max(10, Math.min(400, zoom)) / 100
+    const size = useMemo(() => (svg ? svgViewport(svg) : { width: 1200, height: 800 }), [svg])
+
+    const fitView = useCallback(() => {
+        const el = containerRef.current
+        if (!el || !svg) return
+        const rect = el.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) return
+        const pad = 64
+        const scale = clampScale(
+            Math.min(
+                (rect.width - pad) / Math.max(size.width, 1),
+                (rect.height - pad) / Math.max(size.height, 1),
+            ),
+        )
+        onViewportChange({
+            scale,
+            x: (rect.width - size.width * scale) / 2,
+            y: (rect.height - size.height * scale) / 2,
+        })
+    }, [onViewportChange, size.height, size.width, svg])
+
+    useEffect(() => {
+        fitView()
+    }, [fitView, fitRequest, svg])
+
+    useEffect(() => {
+        onViewportChange({ scale: 1, x: 0, y: 0 })
+    }, [onViewportChange, resetRequest])
+
+    const zoomAt = useCallback(
+        (clientX: number, clientY: number, nextScale: number) => {
+            const el = containerRef.current
+            if (!el) return
+            const rect = el.getBoundingClientRect()
+            const px = clientX - rect.left
+            const py = clientY - rect.top
+            onViewportChange((prev) => {
+                const scale = clampScale(nextScale)
+                const worldX = (px - prev.x) / prev.scale
+                const worldY = (py - prev.y) / prev.scale
+                return {
+                    scale,
+                    x: px - worldX * scale,
+                    y: py - worldY * scale,
+                }
+            })
+        },
+        [onViewportChange],
+    )
 
     return (
-        <div className="relative h-full w-full overflow-auto bg-background">
+        <div
+            ref={containerRef}
+            className={`relative h-full w-full touch-none overflow-hidden bg-background ${
+                dragging ? 'cursor-grabbing' : 'cursor-grab'
+            }`}
+            style={{
+                backgroundImage:
+                    'linear-gradient(to right, hsl(var(--border) / 0.28) 1px, transparent 1px), linear-gradient(to bottom, hsl(var(--border) / 0.28) 1px, transparent 1px)',
+                backgroundSize: '32px 32px',
+            }}
+            onWheel={(e) => {
+                if (!svg || error) return
+                e.preventDefault()
+                if (e.ctrlKey || e.metaKey) {
+                    const factor = Math.exp(-e.deltaY * 0.001)
+                    zoomAt(e.clientX, e.clientY, viewport.scale * factor)
+                    return
+                }
+                onViewportChange((prev) => ({
+                    ...prev,
+                    x: prev.x - e.deltaX,
+                    y: prev.y - e.deltaY,
+                }))
+            }}
+            onPointerDown={(e) => {
+                if (!svg || error || e.button !== 0) return
+                dragRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+                e.currentTarget.setPointerCapture(e.pointerId)
+                setDragging(true)
+            }}
+            onPointerMove={(e) => {
+                const drag = dragRef.current
+                if (!drag || drag.pointerId !== e.pointerId) return
+                const dx = e.clientX - drag.x
+                const dy = e.clientY - drag.y
+                dragRef.current = { ...drag, x: e.clientX, y: e.clientY }
+                onViewportChange((prev) => ({ ...prev, x: prev.x + dx, y: prev.y + dy }))
+            }}
+            onPointerUp={(e) => {
+                if (dragRef.current?.pointerId === e.pointerId) {
+                    dragRef.current = null
+                    setDragging(false)
+                    e.currentTarget.releasePointerCapture(e.pointerId)
+                }
+            }}
+            onPointerCancel={(e) => {
+                if (dragRef.current?.pointerId === e.pointerId) {
+                    dragRef.current = null
+                    setDragging(false)
+                }
+            }}
+            onDoubleClick={fitView}
+        >
             {error ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                     <AlertCircle className="h-8 w-8 text-muted-foreground/60" />
@@ -122,18 +264,14 @@ export function PreviewPanel({ adapter, source, zoom = 100 }: Props) {
                     </div>
                 </div>
             ) : (
-                // SVG 强制 100% × 100% fit-to-container；带 preserveAspectRatio=xMidYMid meet
-                // 默认行为做等比 letterbox 不会拉伸。zoom 通过把这层容器的 width/height
-                // 放大 N 倍，再让 SVG 100% 撑满它，最后外层 overflow-auto 允许滚动大图。
-                // ! 前缀强制 !important 覆盖 mermaid/d2 自带的 width="800" 等 HTML 属性。
                 <div
                     style={{
-                        width: `${z * 100}%`,
-                        height: `${z * 100}%`,
-                        minHeight: '100%',
-                        minWidth: '100%',
+                        width: size.width,
+                        height: size.height,
+                        transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})`,
+                        transformOrigin: '0 0',
                     }}
-                    className="p-4 [&>svg]:!h-full [&>svg]:!max-h-full [&>svg]:!max-w-full [&>svg]:!w-full"
+                    className="absolute left-0 top-0 rounded-sm bg-background shadow-soft [&>svg]:!h-full [&>svg]:!max-h-none [&>svg]:!max-w-none [&>svg]:!w-full"
                     // eslint-disable-next-line react/no-danger
                     dangerouslySetInnerHTML={{ __html: svg }}
                 />

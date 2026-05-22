@@ -120,6 +120,23 @@ export function useDrawProject(options: {
         [],
     )
 
+    const saveNow = useCallback(async () => {
+        if (!activeId) return null
+        const updated = await updateProject(activeId, {
+            source: options.source,
+            engine: options.engine,
+        })
+        if (!updated) return null
+        lastSavedRef.current = { source: options.source, engine: options.engine }
+        setProjects((prev) =>
+            [updated, ...prev.filter((p) => p.id !== updated.id)].sort(
+                (a, b) => b.updatedAt - a.updatedAt,
+            ),
+        )
+        await pushHistory(activeId, options.source, 'user')
+        return updated
+    }, [activeId, options.source, options.engine])
+
     return {
         projects,
         activeId,
@@ -128,5 +145,6 @@ export function useDrawProject(options: {
         create,
         remove,
         rename,
+        saveNow,
     }
 }

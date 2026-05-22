@@ -1,11 +1,10 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Maximize, Minimize, Minus, Plus, RotateCcw } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Maximize, Minus, Plus, RotateCcw } from 'lucide-react'
 import { DiagramLibrary } from '@/app/(dashboard)/draw/components/DiagramLibrary'
 import { EngineSelector } from '@/app/(dashboard)/draw/components/EngineSelector'
-import { ExportMenu } from '@/app/(dashboard)/draw/components/ExportMenu'
-import { PreviewPanel } from '@/app/(dashboard)/draw/components/PreviewPanel'
+import { PreviewPanel, type PreviewViewport } from '@/app/(dashboard)/draw/components/PreviewPanel'
 import type {
     CanvasImperativeApi,
     EngineAdapter,
@@ -44,7 +43,14 @@ export function CanvasArea(props: Props) {
         canvasApiRef,
     } = props
 
-    const [zoom, setZoom] = useState(100)
+    const [viewport, setViewport] = useState<PreviewViewport>({ scale: 1, x: 0, y: 0 })
+    const [fitRequest, setFitRequest] = useState(0)
+    const [resetRequest, setResetRequest] = useState(0)
+
+    useEffect(() => {
+        setViewport({ scale: 1, x: 0, y: 0 })
+        setFitRequest((n) => n + 1)
+    }, [engineId])
 
     const initialCanvasData = useMemo(() => {
         if (adapter.kind !== 'canvas' || !adapter.deserialize) return undefined
@@ -53,6 +59,13 @@ export function CanvasArea(props: Props) {
     }, [engineId])
 
     const Canvas = adapter.CanvasComponent
+    const zoom = Math.round(viewport.scale * 100)
+    const setScale = (nextScale: number) => {
+        setViewport((v) => ({
+            ...v,
+            scale: Math.max(0.1, Math.min(6, nextScale)),
+        }))
+    }
 
     return (
         <div className="flex h-full min-w-0 flex-col bg-background">
@@ -72,34 +85,43 @@ export function CanvasArea(props: Props) {
                             <button
                                 type="button"
                                 aria-label="缩小"
-                                onClick={() => setZoom((z) => Math.max(25, z - 10))}
+                                onClick={() => setScale(viewport.scale / 1.2)}
                                 className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
                                 <Minus size={15} />
                             </button>
-                            <span className="min-w-[3rem] text-center text-sm tabular-nums text-muted-foreground">
+                            <span className="min-w-[3.25rem] text-center text-sm tabular-nums text-muted-foreground">
                                 {zoom}%
                             </span>
                             <button
                                 type="button"
                                 aria-label="放大"
-                                onClick={() => setZoom((z) => Math.min(400, z + 10))}
+                                onClick={() => setScale(viewport.scale * 1.2)}
                                 className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
                                 <Plus size={15} />
                             </button>
                             <button
                                 type="button"
+                                aria-label="适应画布"
+                                onClick={() => setFitRequest((n) => n + 1)}
+                                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                                <Maximize size={14} />
+                            </button>
+                            <button
+                                type="button"
                                 aria-label="重置缩放"
-                                onClick={() => setZoom(100)}
+                                onClick={() => {
+                                    setViewport({ scale: 1, x: 0, y: 0 })
+                                    setResetRequest((n) => n + 1)
+                                }}
                                 className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
                                 <RotateCcw size={14} />
                             </button>
                         </>
                     )}
-                    <div className="mx-1 h-5 w-px bg-border/60" />
-                    <ExportMenu adapter={adapter} source={source} />
                 </div>
             </div>
 
@@ -112,16 +134,29 @@ export function CanvasArea(props: Props) {
                         apiRef={canvasApiRef}
                     />
                 ) : (
-                    <PreviewPanel adapter={adapter} source={source} zoom={zoom} />
+                    <PreviewPanel
+                        adapter={adapter}
+                        source={source}
+                        viewport={viewport}
+                        onViewportChange={setViewport}
+                        fitRequest={fitRequest}
+                        resetRequest={resetRequest}
+                    />
                 )}
             </div>
 
             <div className="flex h-7 items-center gap-3 border-t border-border/60 bg-background px-4 text-[11px] text-muted-foreground">
-                <span>Wheel scroll</span>
+                <span>{adapter.kind === 'canvas' ? 'Engine canvas controls' : 'Wheel pan'}</span>
                 <span className="opacity-40">|</span>
                 <span>Ctrl + Wheel zoom</span>
                 <span className="opacity-40">|</span>
                 <span>Drag to pan</span>
+                {adapter.kind === 'code' ? (
+                    <>
+                        <span className="opacity-40">|</span>
+                        <span>Double-click fit</span>
+                    </>
+                ) : null}
             </div>
         </div>
     )

@@ -3,6 +3,7 @@
 import { Download, FileImage, FileText, Save } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import type { EngineAdapter } from '../lib/engines/types'
 import { downloadBlob, exportDiagram, type ExportFormat } from '../lib/export'
 import { SaveAsDialog } from './SaveAsDialog'
@@ -10,6 +11,8 @@ import { SaveAsDialog } from './SaveAsDialog'
 interface Props {
     adapter: EngineAdapter
     source: string
+    triggerLabel?: string
+    buttonClassName?: string
 }
 
 const FORMATS: { fmt: ExportFormat; label: string; icon: typeof FileImage }[] = [
@@ -18,7 +21,7 @@ const FORMATS: { fmt: ExportFormat; label: string; icon: typeof FileImage }[] = 
     { fmt: 'pdf', label: 'PDF', icon: FileText },
 ]
 
-export function ExportMenu({ adapter, source }: Props) {
+export function ExportMenu({ adapter, source, triggerLabel = '导出', buttonClassName }: Props) {
     const [open, setOpen] = useState(false)
     const [busy, setBusy] = useState<ExportFormat | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -43,11 +46,11 @@ export function ExportMenu({ adapter, source }: Props) {
             <Button
                 size="sm"
                 variant="outline"
-                className="h-8 gap-1.5 text-xs"
+                className={cn('h-8 gap-1.5 text-xs', buttonClassName)}
                 onClick={() => setOpen((v) => !v)}
             >
                 <Download className="h-3.5 w-3.5" />
-                导出
+                {triggerLabel}
             </Button>
 
             {open && (

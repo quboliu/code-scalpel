@@ -7,11 +7,13 @@ import { useI18n } from '@/lib/i18n'
 import { useDrawProject } from '@/app/(dashboard)/draw/hooks/useDrawProject'
 import { useEngine } from '@/app/(dashboard)/draw/hooks/useEngine'
 import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+import { ExportMenu } from './components/ExportMenu'
 import { CanvasArea } from './components/layout/CanvasArea'
 import { FloatingSourcePanel } from './components/layout/FloatingSourcePanel'
 import { ResizableShell } from './components/layout/ResizableShell'
 import { RightPanel } from './components/layout/RightPanel'
 import { TopToolbar } from './components/layout/TopToolbar'
+import { SaveAsDialog } from './components/SaveAsDialog'
 import { useLayoutPersistence } from './hooks/useLayoutPersistence'
 
 /**
@@ -47,6 +49,7 @@ export default function DrawShell() {
 
     const { state, setTheme } = useLayoutPersistence()
     const [sourceOpen, setSourceOpen] = useState(false)
+    const [saveAsOpen, setSaveAsOpen] = useState(false)
 
     const handleInsertTemplate = useCallback(
         (target: RegisteredEngineId, code: string) => {
@@ -112,8 +115,29 @@ export default function DrawShell() {
                 onSetTheme={setTheme}
                 engineId={engineId}
                 title={project.activeId ? 'Diagram' : 'Untitled'}
+                exportControl={
+                    <ExportMenu
+                        adapter={adapter}
+                        source={source}
+                        triggerLabel="Export"
+                        buttonClassName="h-[34px] px-3 py-1.5 text-sm"
+                    />
+                }
                 onSourceClick={() => setSourceOpen((v) => !v)}
-                canSave={!!project.activeId}
+                onSaveClick={async () => {
+                    if (!project.activeId) {
+                        setSaveAsOpen(true)
+                        return
+                    }
+                    try {
+                        const saved = await project.saveNow()
+                        if (saved) toast.success('已保存当前图')
+                        else toast.error('保存失败：项目不存在')
+                    } catch (err) {
+                        toast.error(err instanceof Error ? err.message : '保存失败')
+                    }
+                }}
+                canSave={true}
             />
             <ResizableShell
                 left={
@@ -145,6 +169,13 @@ export default function DrawShell() {
                     onClose={() => setSourceOpen(false)}
                 />
             ) : null}
+            <SaveAsDialog
+                open={saveAsOpen}
+                onOpenChange={setSaveAsOpen}
+                engineId={engineId}
+                source={source}
+                onSaved={() => toast.success('已另存为图集')}
+            />
         </div>
     )
 }
