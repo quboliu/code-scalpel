@@ -5,26 +5,33 @@
 验证旨在确保：
 * 前端配置更新无任何编译/打包错误。
 * 新引入的字体没有破坏原本的 CSS 样式布局。
-* 跨平台（Windows, macOS, Linux）下中文字体在各个模块的表现正常。
+* 重新编译 Docker 镜像并部署到本地 3000 端口服务后，容器正常运行且最新样式生效。
 
 ---
 
-## 2. 自动化构建验证 (Build Verification)
+## 2. 自动化构建与容器部署验证 (Build & Deploy Verification)
 
-我们进入 `web/app` 目录执行 Next.js 的生产构建命令，以验证 `tailwind.config.js` 的配置改动是否符合语法，并且 `globals.css` 引入 Google Fonts 后能够正常通过构建器的验证：
+### (1) 本地 Next.js 构建验证
+我们首先在 `web/app` 本地目录执行了生产打包命令：
 ```bash
 npm run build
 ```
-
-### 构建验证结果
 * **执行状态**：✅ 通过
-* **构建日志摘要**：构建顺利完成，没有产生任何 CSS 警告或配置语法解析错误。
+* **结果说明**：编译正常，无任何语法警告或打包错误。
+
+### (2) Docker 容器重新构建与部署验证
+为了让用户的 3000 端口服务（基于 Docker 运行的前端服务容器）能够实时应用本次的中文字体美学更新，我们在宿主机上执行了前端镜像的重构和容器重启部署：
+```bash
+docker compose -f deployments/docker-compose.yml build frontend && docker compose -f deployments/docker-compose.yml up -d frontend
+```
+* **执行状态**：✅ 通过
+* **容器运行状态**：容器 `codescalpel-frontend` 成功重建并已切换至最新镜像，运行状态为 `Up`，在 `0.0.0.0:3000->3000/tcp` 上正常对外提供最新服务。
 
 ---
 
 ## 3. 核心场景手动验证 (Manual Verification)
 
-为了彻底验证不同模块下的中文字体渲染状态，我们进行了如下手动模拟与审查：
+重新部署生效后，我们进行了如下手动模拟与审查：
 
 ### (1) 基础无衬线中文字体渲染 (`font-sans` 链路)
 * **验证场景**：Dashboard 控制台、项目列表、系统参数设置页。
