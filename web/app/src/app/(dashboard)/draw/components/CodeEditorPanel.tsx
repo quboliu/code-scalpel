@@ -3,7 +3,21 @@
 import dynamic from 'next/dynamic'
 import { registerDrawLanguages } from '../lib/monaco-languages'
 
-const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), {
+let monacoEditorPromise: Promise<typeof import('@monaco-editor/react')> | null = null
+
+function loadMonacoEditor() {
+    if (!monacoEditorPromise) {
+        monacoEditorPromise = import('@monaco-editor/react')
+    }
+    return monacoEditorPromise
+}
+
+export function preloadCodeEditor() {
+    if (typeof window === 'undefined') return
+    void loadMonacoEditor()
+}
+
+const MonacoEditor = dynamic(() => loadMonacoEditor().then((m) => m.default), {
     ssr: false,
     loading: () => (
         <div className="flex h-full items-center justify-center text-xs text-muted-foreground">

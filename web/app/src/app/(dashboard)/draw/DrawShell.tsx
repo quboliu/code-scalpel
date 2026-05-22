@@ -14,6 +14,7 @@ import { ResizableShell } from './components/layout/ResizableShell'
 import { RightPanel } from './components/layout/RightPanel'
 import { TopToolbar } from './components/layout/TopToolbar'
 import { SaveAsDialog } from './components/SaveAsDialog'
+import { CodeEditorPanel, preloadCodeEditor } from './components/CodeEditorPanel'
 import { useLayoutPersistence } from './hooks/useLayoutPersistence'
 
 /**
@@ -47,9 +48,10 @@ export default function DrawShell() {
         },
     })
 
-    const { state, setTheme } = useLayoutPersistence()
+    const { state, toggleCollapsed, setTheme } = useLayoutPersistence()
     const [sourceOpen, setSourceOpen] = useState(false)
     const [saveAsOpen, setSaveAsOpen] = useState(false)
+    const [sourceWarm, setSourceWarm] = useState(false)
 
     const handleInsertTemplate = useCallback(
         (target: RegisteredEngineId, code: string) => {
@@ -108,6 +110,29 @@ export default function DrawShell() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
+    useEffect(() => {
+        if (typeof window === 'undefined') return
+        const idle = (window as Window & {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number
+            cancelIdleCallback?: (id: number) => void
+        }).requestIdleCallback
+        const cancelIdle = (window as Window & {
+            cancelIdleCallback?: (id: number) => void
+        }).cancelIdleCallback
+        if (idle) {
+            const id = idle(() => {
+                preloadCodeEditor()
+                setSourceWarm(true)
+            }, { timeout: 2500 })
+            return () => cancelIdle?.(id)
+        }
+        const id = window.setTimeout(() => {
+            preloadCodeEditor()
+            setSourceWarm(true)
+        }, 1200)
+        return () => window.clearTimeout(id)
+    }, [])
+
     return (
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
             <TopToolbar
@@ -123,7 +148,10 @@ export default function DrawShell() {
                         buttonClassName="h-[34px] px-3 py-1.5 text-sm"
                     />
                 }
-                onSourceClick={() => setSourceOpen((v) => !v)}
+                onSourceClick={() => {
+                    preloadCodeEditor()
+                    setSourceOpen((v) => !v)
+                }}
                 onSaveClick={async () => {
                     if (!project.activeId) {
                         setSaveAsOpen(true)
@@ -140,12 +168,15 @@ export default function DrawShell() {
                 canSave={true}
             />
             <ResizableShell
+                leftCollapsed={state.collapsed.left}
+                onLeftExpand={() => toggleCollapsed('left')}
                 left={
                     <RightPanel
                         engineId={engineId}
                         source={source}
                         onSourceChange={setSource}
                         activeProjectId={project.activeId}
+                        onCollapse={() => toggleCollapsed('left')}
                     />
                 }
                 right={
@@ -176,6 +207,18 @@ export default function DrawShell() {
                 source={source}
                 onSaved={() => toast.success('已另存为图集')}
             />
+            {sourceWarm && !sourceOpen ? (
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none fixed -left-[10000px] top-0 h-px w-px overflow-hidden opacity-0"
+                >
+                    <CodeEditorPanel
+                        value={source}
+                        language={adapter.monacoLanguage}
+                        onChange={() => {}}
+                    />
+                </div>
+            ) : null}
         </div>
     )
 }

@@ -6,6 +6,7 @@ import {
     ChevronRight,
     Copy,
     FileText,
+    History,
     Image as ImageIcon,
     Link as LinkIcon,
     MessageSquarePlus,
@@ -24,6 +25,7 @@ type Props = {
     source: string
     onSourceChange: (next: string) => void
     activeProjectId?: string | null
+    onCollapse?: () => void
 }
 
 /**
@@ -35,11 +37,22 @@ type Props = {
  *    可展开 reasoning / tool_use / source delta（接 useDrawAgentChat 的 events）
  *  • 底部 composer：textarea 浅底 + 3 attach icon + 圆形深 slate send btn
  */
-export function AIChat({ engineId, source, onSourceChange, activeProjectId }: Props) {
+export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCollapse }: Props) {
     const [text, setText] = useState('')
+    const [historyOpen, setHistoryOpen] = useState(false)
     const scrollerRef = useRef<HTMLDivElement | null>(null)
 
-    const { messages, sending, send, reset } = useDrawAgentChat({
+    const {
+        messages,
+        conversations,
+        activeConversationId,
+        sending,
+        send,
+        startNewConversation,
+        loadConversation,
+    } = useDrawAgentChat({
+        engineId,
+        activeProjectId,
         onSourceDelta: (chunk, final) => {
             if (final) onSourceChange(chunk)
         },
@@ -74,20 +87,70 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId }: Pr
                     <button
                         type="button"
                         aria-label="折叠"
+                        onClick={onCollapse}
                         className="rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
                         <PanelLeftClose size={14} />
                     </button>
                     <button
                         type="button"
+                        aria-label="历史对话"
+                        onClick={() => setHistoryOpen((v) => !v)}
+                        className="rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                        <History size={14} />
+                    </button>
+                    <button
+                        type="button"
                         aria-label="新对话"
-                        onClick={reset}
+                        onClick={() => {
+                            startNewConversation()
+                            setHistoryOpen(false)
+                        }}
                         className="rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
                         <MessageSquarePlus size={14} />
                     </button>
                 </div>
             </div>
+
+            {historyOpen ? (
+                <div className="border-b border-border/60 bg-muted/10 px-3 py-2">
+                    <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs font-medium text-muted-foreground">历史对话</span>
+                        <span className="text-[10px] text-muted-foreground/70">最近 {conversations.length}</span>
+                    </div>
+                    {conversations.length === 0 ? (
+                        <p className="rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
+                            暂无历史对话
+                        </p>
+                    ) : (
+                        <ul className="max-h-48 space-y-1 overflow-y-auto">
+                            {conversations.map((c) => (
+                                <li key={c.id}>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            loadConversation(c.id)
+                                            setHistoryOpen(false)
+                                        }}
+                                        className={`w-full rounded-lg px-2.5 py-2 text-left hover:bg-muted ${
+                                            c.id === activeConversationId ? 'bg-muted' : ''
+                                        }`}
+                                    >
+                                        <span className="block truncate text-xs font-medium text-foreground">
+                                            {c.title}
+                                        </span>
+                                        <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                                            {new Date(c.updatedAt).toLocaleString()} · {c.messages.length} 条
+                                        </span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            ) : null}
 
             {/* Thread */}
             <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
