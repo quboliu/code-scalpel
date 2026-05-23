@@ -374,6 +374,14 @@ func (s *Service) DeleteItem(ctx context.Context, projectID, userID uuid.UUID, i
 			return res.Error
 		}
 		deletedItems = res.RowsAffected
+
+		// Cascade soft-delete revisions for the subtree so revision history
+		// stops counting as live (matching design intent of "soft delete the
+		// whole subtree atomically"). Rows are preserved for audit via the
+		// new ProjectSpaceRevision.DeletedAt field.
+		if err := cascadeSoftDeleteRevisions(ctx, tx, subtree); err != nil {
+			return err
+		}
 		return nil
 	}); err != nil {
 		if errors.Is(err, ErrItemNotFound) || errors.Is(err, ErrSpaceNotFound) || errors.Is(err, gorm.ErrRecordNotFound) {
@@ -454,6 +462,10 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 			if err := tx.WithContext(ctx).
 				Where("project_id = ? AND deleted_at IS NULL AND (path = ? OR path LIKE ? ESCAPE '\\')", projectID, toPath, likeSubtreePrefix(toPath)).
 				Delete(&models.ProjectSpaceItem{}).Error; err != nil {
+				return err
+			}
+			// Cascade soft-delete revisions for the overwritten subtree.
+			if err := cascadeSoftDeleteRevisions(ctx, tx, overwriteItems); err != nil {
 				return err
 			}
 		}
@@ -629,6 +641,28 @@ func (s *Service) ensureNoSystemItems(items []models.ProjectSpaceItem) error {
 		}
 	}
 	return nil
+}
+
+// cascadeSoftDeleteRevisions soft-deletes the revisions that belong to the
+// given items. Only file items are considered (directories have no
+// revisions). Caller is responsible for running this inside the same
+// transaction as the owning item delete so the cascade is atomic.
+func cascadeSoftDeleteRevisions(ctx context.Context, tx *gorm.DB, items []models.ProjectSpaceItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(items))
+	for _, it := range items {
+		if it.ItemType == models.SpaceItemTypeFile {
+			ids = append(ids, it.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return tx.WithContext(ctx).
+		Where("item_id IN ? AND deleted_at IS NULL", ids).
+		Delete(&models.ProjectSpaceRevision{}).Error
 }
 
 func isSystemItem(item models.ProjectSpaceItem) bool {

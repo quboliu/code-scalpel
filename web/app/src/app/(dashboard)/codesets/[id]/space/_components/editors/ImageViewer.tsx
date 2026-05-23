@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import DOMPurify from 'dompurify'
 
 interface Props {
@@ -12,12 +12,22 @@ interface Props {
 }
 
 export function ImageViewer({ fileKind, mimeType, extension, content, name }: Props) {
+    // SSR ↔ client hydration safety. DOMPurify only exists in the browser.
+    // If we sanitise during render directly, SSR emits '' while the very
+    // first client render emits sanitised SVG → hydration mismatch warning.
+    // The `mounted` flag keeps SSR and first client render in lockstep
+    // (both empty) and the real SVG only appears after the post-mount effect.
+    const [mounted, setMounted] = useState(false)
+    useEffect(() => {
+        setMounted(true)
+    }, [])
+
     const safeSvg = useMemo(() => {
-        if (typeof window === 'undefined') return ''
+        if (!mounted) return ''
         return DOMPurify.sanitize(content, {
             USE_PROFILES: { svg: true, svgFilters: true },
         })
-    }, [content])
+    }, [mounted, content])
 
     if (fileKind === 'svg') {
         return (
@@ -30,11 +40,13 @@ export function ImageViewer({ fileKind, mimeType, extension, content, name }: Pr
                     backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
                 }}
             >
-                <div
-                    className="flex h-full w-full items-center justify-center"
-                    // eslint-disable-next-line react/no-danger
-                    dangerouslySetInnerHTML={{ __html: safeSvg }}
-                />
+                {mounted ? (
+                    <div
+                        className="flex h-full w-full items-center justify-center"
+                        // eslint-disable-next-line react/no-danger
+                        dangerouslySetInnerHTML={{ __html: safeSvg }}
+                    />
+                ) : null}
             </div>
         )
     }

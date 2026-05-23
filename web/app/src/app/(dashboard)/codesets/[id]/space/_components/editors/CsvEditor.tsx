@@ -37,7 +37,15 @@ export function CsvEditor({ draft, setDraft, mode, readOnly }: Props) {
     }, [normalizedDraft])
 
     const columns = rows[0]?.length ?? 0
-    const showLargeHint = rows.length > 1000
+    // Performance guard for grid mode: do NOT render unbounded rows. The full
+    // `rows` array is kept in memory and is the source of truth for serialise;
+    // only the rendered slice is capped. Editing past the cap requires text
+    // mode (banner makes that explicit). This is a pragmatic substitute for a
+    // virtual scroller — sufficient for the typical Space-CSV scale.
+    const MAX_GRID_RENDER_ROWS = 500
+    const truncatedRows = rows.length - 1 > MAX_GRID_RENDER_ROWS
+        ? rows.length - 1 - MAX_GRID_RENDER_ROWS
+        : 0
 
     const syncDraft = (nextRows: string[][]) => {
         const next = stringifyCsvContent(nextRows)
@@ -219,7 +227,7 @@ export function CsvEditor({ draft, setDraft, mode, readOnly }: Props) {
                         </tr>
                     </thead>
                     <tbody>
-                        {rectRows.slice(1).map((row, rowOffset) => {
+                        {rectRows.slice(1, 1 + MAX_GRID_RENDER_ROWS).map((row, rowOffset) => {
                             const rowIndex = rowOffset + 1
                             return (
                                 <tr key={`r-${rowIndex}`}>
@@ -271,7 +279,11 @@ export function CsvEditor({ draft, setDraft, mode, readOnly }: Props) {
                         })}
                     </tbody>
                 </table>
-                {showLargeHint ? <p className="px-3 py-2 text-xs text-muted-foreground">文件较大时建议切到文本模式编辑。</p> : null}
+                {truncatedRows > 0 ? (
+                    <p className="px-3 py-2 text-xs text-muted-foreground">
+                        已渲染前 {MAX_GRID_RENDER_ROWS} 行；剩余 {truncatedRows} 行未在表格显示，请切到文本模式编辑或浏览。
+                    </p>
+                ) : null}
             </div>
         </div>
     )
