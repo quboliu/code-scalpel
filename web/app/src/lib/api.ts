@@ -1698,13 +1698,15 @@ export const api = {
                 },
             ),
 
-        delete: (projectId: string, path: string) =>
-            fetchApi<{ deleted_items?: number }>(
-                `/projects/${projectId}/space/items?path=${encodeURIComponent(path)}`,
-                {
-                    method: 'DELETE',
-                },
-            ),
+        delete: (projectId: string, path: string, expectedRevisionId?: string) => {
+            const params = new URLSearchParams({ path })
+            if (expectedRevisionId) {
+                params.set('expected_revision_id', expectedRevisionId)
+            }
+            return fetchApi<{ deleted_items?: number }>(`/projects/${projectId}/space/items?${params.toString()}`, {
+                method: 'DELETE',
+            })
+        },
 
         profileCard: (projectId: string, lang?: 'zh' | 'en') =>
             fetchApi<SpaceProfileCardResponse>(`/projects/${projectId}/space/profile-card${lang ? `?lang=${lang}` : ''}`),

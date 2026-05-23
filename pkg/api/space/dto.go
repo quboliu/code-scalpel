@@ -7,8 +7,9 @@ import (
 )
 
 type ErrorResponse struct {
-	Error   string `json:"error"`
-	Details string `json:"details,omitempty"`
+	Error     string `json:"error"`
+	ErrorCode string `json:"error_code,omitempty"`
+	Details   string `json:"details,omitempty"`
 }
 
 type SpaceNode struct {
@@ -77,9 +78,32 @@ type RevisionResponse struct {
 	CreatedAt      string          `json:"created_at"`
 }
 
+type RenameItemRequest struct {
+	FromPath           string  `json:"from_path" binding:"required,min=1,max=2048"`
+	ToPath             string  `json:"to_path" binding:"required,min=1,max=2048"`
+	ExpectedRevisionID *string `json:"expected_revision_id" binding:"omitempty,uuid"`
+	Overwrite          bool    `json:"overwrite"`
+	DryRun             bool    `json:"dry_run"`
+}
+
+type DeleteItemRequest struct {
+	Path              string  `form:"path" binding:"required,min=1,max=2048"`
+	ExpectedRevisionID *string `form:"expected_revision_id" binding:"omitempty,uuid"`
+}
+
 type ListRevisionsResponse struct {
 	Revisions []RevisionResponse `json:"revisions"`
 	Total     int64              `json:"total"`
+}
+
+type DeleteItemResponse struct {
+	DeletedItems int64 `json:"deleted_items"`
+}
+
+type RenameItemResponse struct {
+	Item         SpaceItemResponse `json:"item"`
+	ChangedItems int64            `json:"changed_items"`
+	DryRun       bool             `json:"dry_run,omitempty"`
 }
 
 type CreateItemRequest struct {

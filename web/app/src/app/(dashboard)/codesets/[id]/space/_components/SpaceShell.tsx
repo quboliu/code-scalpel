@@ -1,0 +1,335 @@
+'use client'
+
+import { useCallback, useMemo, useState } from 'react'
+import { toast } from 'sonner'
+
+import { api, type SpaceNode } from '@/lib/api'
+import { SpaceFileKind } from '../_lib/file-kind'
+import { getParentPath, joinPathWithName, getSafeFileName } from '../_lib/path'
+import { useSpaceFile } from '../_hooks/use-space-file'
+import { useSpaceTree } from '../_hooks/use-space-tree'
+import { useSpaceTabs } from '../_hooks/use-space-tabs'
+import { SpaceLoadingState, SpaceErrorState, SpaceEmptyState } from './states/space-states'
+import { SpaceOutline } from './outline/space-outline'
+import { SpaceSidebar } from './sidebar/SpaceSidebar'
+import { SpaceTabs } from './workspace/SpaceTabs'
+import { SpaceToolbar, type CsvMode, type MarkdownMode } from './workspace/SpaceToolbar'
+import { SpaceEditorHost } from './workspace/SpaceEditorHost'
+
+interface SpaceShellProps {
+    projectId: string
+}
+
+type ShellMode = MarkdownMode | CsvMode
+
+type TreeContextAction = 'rename' | 'delete' | 'create-file' | 'create-directory'
+
+function formatError(error: unknown): string {
+    if (!error) return '未知错误'
+    if (typeof error === 'string') return error
+    if (error instanceof Error) return error.message
+    return String(error)
+}
+
+function inferKindFromPath(path: string): SpaceFileKind {
+    const name = path.toLowerCase()
+    if (name.endsWith('.md') || name.endsWith('.markdown')) return 'markdown'
+    if (name.endsWith('.csv')) return 'csv'
+    if (name.endsWith('.gv') || name.endsWith('.dot')) return 'graphviz'
+    if (name.endsWith('.drawio')) return 'drawio'
+    if (name.endsWith('.excalidraw')) return 'excalidraw'
+    if (name.endsWith('.d2')) return 'd2'
+    if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.gif') || name.endsWith('.webp')) return 'image'
+    if (name.endsWith('.svg')) return 'svg'
+    return 'unknown'
+}
+
+export function SpaceShell({ projectId }: SpaceShellProps) {
+    const {
+        treeData,
+        treeLoading,
+        treeError,
+        defaultPath,
+        createDirectory,
+        createFile,
+        deleteItem,
+        renameItem,
+        refreshTree,
+        mutationBusy,
+    } = useSpaceTree()
+
+    const rawTabs = useSpaceTabs(defaultPath)
+    const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('split')
+    const [csvMode, setCsvMode] = useState<CsvMode>('text')
+    const [outlineOpen, setOutlineOpen] = useState(false)
+
+    const tabs = useMemo(
+        () => ({
+            tabs: rawTabs.tabs,
+            active: rawTabs.activeTabPath,
+            open: rawTabs.openTab,
+            close: rawTabs.closeTab,
+            setActive: rawTabs.setActiveTab,
+            renameTabPath: rawTabs.renameTabPath,
+            renameTabPathPrefix: rawTabs.renameTabPathPrefix,
+        }),
+        [rawTabs],
+    )
+
+    const selectedPath = tabs.active
+    const fileState = useSpaceFile(projectId, selectedPath)
+    const fileKind = fileState.item?.file_kind ?? inferKindFromPath(selectedPath)
+
+    const closeAffectedTabs = useCallback(
+        (path: string) => {
+            tabs.tabs.forEach((tab) => {
+                if (tab.path === path || tab.path.startsWith(`${path}/`)) {
+                    tabs.close(tab.path)
+                }
+            })
+        },
+        [tabs],
+    )
+
+    const currentMode = (fileKind === 'markdown' ? markdownMode : csvMode) as MarkdownMode | CsvMode
+
+    const handleSelectPath = useCallback(
+        (path: string) => {
+            const normalized = path.trim()
+            if (!normalized) return
+            tabs.open({ path: normalized })
+        },
+        [tabs],
+    )
+
+    const parentOrRoot = (path: string) => {
+        if (!path) return ''
+        return getParentPath(path)
+    }
+
+    const handleCreateFile = useCallback(
+        async (parentPath = '') => {
+            const name = window.prompt('请输入文件名（含扩展名）', 'untitled.md')
+            if (!name) return
+            const safeName = getSafeFileName(name)
+            if (!safeName) {
+                toast.error('文件名不能为空')
+                return
+            }
+            const targetPath = joinPathWithName(parentPath, safeName)
+            await createFile(parentPath, safeName, '')
+            tabs.open({ path: targetPath })
+            await refreshTree()
+            toast.success('文件创建成功')
+        },
+        [createFile, refreshTree, tabs],
+    )
+
+    const handleCreateDirectory = useCallback(
+        async (parentPath = '') => {
+            const name = window.prompt('请输入目录名', 'new-folder')
+            if (!name) return
+            const safeName = getSafeFileName(name)
+            if (!safeName) {
+                toast.error('目录名不能为空')
+                return
+            }
+            await createDirectory(parentPath, safeName)
+            await refreshTree()
+            toast.success('目录创建成功')
+        },
+        [createDirectory, refreshTree],
+    )
+
+    const handleUpload = useCallback(
+        async (file: File, parentPath = '') => {
+            await api.space.upload(projectId, file, parentPath)
+            await refreshTree()
+            toast.success('文件上传成功')
+        },
+        [projectId, refreshTree],
+    )
+
+    const updateTabsByRename = useCallback(
+        (node: SpaceNode, oldPath: string, newPath: string) => {
+            if (node.type === 'directory') {
+                tabs.renameTabPathPrefix(oldPath, newPath)
+                return
+            }
+            tabs.renameTabPath(oldPath, newPath, newPath.split('/').pop())
+        },
+        [tabs],
+    )
+
+    const handleTreeAction = useCallback(
+        async (path: string, action: TreeContextAction, value?: string, node?: SpaceNode) => {
+            try {
+                if (action === 'rename') {
+                    const toPath = value?.trim()
+                    if (!toPath) return
+                    await renameItem({ fromPath: path, toPath })
+                    if (node) updateTabsByRename(node, path, toPath)
+                    if (selectedPath === path) {
+                        tabs.setActive(toPath)
+                    }
+                    await refreshTree()
+                    toast.success('重命名成功')
+                    return
+                }
+
+                if (action === 'delete' && node) {
+                    const msg = node.type === 'directory' ? `确认删除目录「${node.name}」及其所有内容？` : `确认删除文件「${node.name}」？`
+                    if (!window.confirm(msg)) return
+                    await deleteItem(path)
+                    if (node.type === 'directory' || selectedPath === path) {
+                        closeAffectedTabs(path)
+                    }
+                    await refreshTree()
+                    toast.success('删除成功')
+                    return
+                }
+
+                if (action === 'create-file' && node) {
+                    const targetParent = node.type === 'directory' ? node.path : parentOrRoot(node.path)
+                    await handleCreateFile(targetParent)
+                    return
+                }
+
+                if (action === 'create-directory' && node) {
+                    const targetParent = node.type === 'directory' ? node.path : parentOrRoot(node.path)
+                    await handleCreateDirectory(targetParent)
+                }
+            } catch (error) {
+                toast.error(formatError(error))
+            }
+        },
+        [deleteItem, handleCreateDirectory, handleCreateFile, parentOrRoot, refreshTree, renameItem, selectedPath, tabs, closeAffectedTabs, updateTabsByRename],
+    )
+
+    const handleTreeModeChange = useCallback(
+        (mode: MarkdownMode | CsvMode) => {
+            if (fileKind === 'markdown') {
+                setMarkdownMode(mode as MarkdownMode)
+                return
+            }
+            if (fileKind === 'csv') {
+                setCsvMode(mode as CsvMode)
+            }
+        },
+        [fileKind],
+    )
+
+    const renderEditor = () => {
+        if (!selectedPath) {
+            return <SpaceEmptyState />
+        }
+        if (fileState.isLoading) {
+            return <SpaceLoadingState />
+        }
+        if (fileState.error) {
+            return (
+                <SpaceErrorState
+                    title="文件内容加载失败"
+                    message={formatError(fileState.error)}
+                    onRetry={fileState.refreshContent}
+                />
+            )
+        }
+
+                return (
+                    <SpaceEditorHost
+                        projectId={projectId}
+                        path={selectedPath}
+                        fileKind={fileKind}
+                        fileState={fileState as never}
+                        markdownMode={markdownMode}
+                        csvMode={csvMode}
+                    />
+                )
+            }
+
+    const outlineContent =
+        fileKind === 'markdown' && fileState.contentData
+            ? (
+                <SpaceOutline
+                    content={fileState.contentData.content}
+                    headingPrefix={selectedPath}
+                    onJump={() => undefined}
+                />
+            )
+            : <p className="p-3 text-xs text-muted-foreground">当前内容无可生成大纲内容</p>
+
+    const rootNode = treeData?.root
+
+    if (treeLoading) {
+        return <SpaceLoadingState />
+    }
+
+    if (treeError) {
+        return (
+            <SpaceErrorState
+                title="文件树加载失败"
+                message={formatError(treeError)}
+                onRetry={() => {
+                    refreshTree()
+                }}
+            />
+        )
+    }
+
+    const treeEmpty = !rootNode?.children || rootNode.children.length === 0
+
+    return (
+        <div className="flex h-full min-h-0 bg-background">
+            <aside className="w-[240px] shrink-0 border-r border-border bg-background">
+                <SpaceSidebar
+                    projectId={projectId}
+                    treeData={rootNode}
+                    selectedPath={selectedPath}
+                    onSelect={handleSelectPath}
+                    onCreateFile={handleCreateFile}
+                    onMkdir={handleCreateDirectory}
+                    onUpload={handleUpload}
+                    onRename={(path, newPath) => {
+                        const node = {
+                            type: 'file' as const,
+                            path,
+                            name: path.split('/').pop() || path,
+                        }
+                        void handleTreeAction(path, 'rename', newPath, node)
+                    }}
+                    onDelete={(path, node) => void handleTreeAction(path, 'delete', undefined, node)}
+                    onContextMenu={(path, action, value, node) => {
+                        void handleTreeAction(path, action, value, node)
+                    }}
+                    busy={mutationBusy}
+                />
+            </aside>
+            <section className="min-h-0 flex min-w-0 flex-1 flex-col">
+                <SpaceTabs
+                    tabsState={{
+                        ...tabs,
+                        tabs: tabs.tabs.map((tab) => ({
+                            ...tab,
+                            dirty: tab.path === selectedPath && fileState.isDirty,
+                        })),
+                    }}
+                />
+                <SpaceToolbar
+                    path={selectedPath}
+                    fileKind={fileKind}
+                    dirty={fileState.isDirty}
+                    saving={fileState.isSaving}
+                    mode={currentMode}
+                    onModeChange={handleTreeModeChange}
+                    outlineOpen={outlineOpen}
+                    onToggleOutline={() => setOutlineOpen((prev) => !prev)}
+                />
+                <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
+                    {treeEmpty ? <SpaceEmptyState /> : renderEditor()}
+                </div>
+            </section>
+            {outlineOpen ? <aside className="w-[240px] shrink-0 border-l border-border bg-background">{outlineContent}</aside> : null}
+        </div>
+    )
+}

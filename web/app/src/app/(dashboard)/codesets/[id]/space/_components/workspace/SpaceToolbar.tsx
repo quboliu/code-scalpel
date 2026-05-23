@@ -1,0 +1,129 @@
+'use client'
+
+import { Button } from '@/components/ui/button'
+import { SpaceFileKind } from '../../_lib/file-kind'
+
+export type MarkdownMode = 'split' | 'live' | 'read'
+export type CsvMode = 'text' | 'grid'
+
+type SpaceMode = MarkdownMode | CsvMode
+
+interface SpaceToolbarProps {
+    path: string
+    fileKind: SpaceFileKind
+    dirty: boolean
+    saving: boolean
+    mode: SpaceMode
+    onModeChange: (mode: SpaceMode) => void
+    outlineOpen: boolean
+    onToggleOutline: () => void
+}
+
+function buildBreadcrumb(path: string) {
+    const parts = path.split('/').filter(Boolean)
+    return parts.length ? parts : ['未选择文件']
+}
+
+function SaveStatus({ dirty, saving }: { dirty: boolean; saving: boolean }) {
+    if (saving) {
+        return <span className="text-xs text-muted-foreground">保存中…</span>
+    }
+    if (dirty) {
+        return (
+            <span className="inline-flex items-center gap-1 text-xs text-foreground">
+                <span className="h-2 w-2 rounded-full bg-yellow-400" />
+                未保存
+            </span>
+        )
+    }
+    return <span className="text-xs text-muted-foreground">已保存</span>
+}
+
+function renderModeSwitcher(fileKind: SpaceFileKind, mode: SpaceMode, onModeChange: (mode: SpaceMode) => void) {
+    if (fileKind === 'markdown') {
+        const markdownModes: Array<{ mode: MarkdownMode; label: string }> = [
+            { mode: 'split', label: '双栏' },
+            { mode: 'live', label: 'Live' },
+            { mode: 'read', label: '阅读' },
+        ]
+
+        return (
+            <div className="inline-flex rounded border border-border">
+                {markdownModes.map(({ mode: nextMode, label }) => {
+                    const active = mode === nextMode
+                    return (
+                        <Button
+                            key={nextMode}
+                            type="button"
+                            size="sm"
+                            variant={active ? 'secondary' : 'ghost'}
+                            onClick={() => onModeChange(nextMode)}
+                            className="h-7 rounded-none border-0 px-2"
+                        >
+                            {label}
+                        </Button>
+                    )
+                })}
+            </div>
+        )
+    }
+
+    if (fileKind === 'csv') {
+        const csvModes: Array<{ mode: CsvMode; label: string }> = [
+            { mode: 'text', label: '文本' },
+            { mode: 'grid', label: '表格' },
+        ]
+
+        return (
+            <div className="inline-flex rounded border border-border">
+                {csvModes.map(({ mode: nextMode, label }) => {
+                    const active = mode === nextMode
+                    return (
+                        <Button
+                            key={nextMode}
+                            type="button"
+                            size="sm"
+                            variant={active ? 'secondary' : 'ghost'}
+                            onClick={() => onModeChange(nextMode)}
+                            className="h-7 rounded-none border-0 px-2"
+                        >
+                            {label}
+                        </Button>
+                    )
+                })}
+            </div>
+        )
+    }
+
+    return null
+}
+
+export function SpaceToolbar({ path, fileKind, dirty, saving, mode, onModeChange, outlineOpen, onToggleOutline }: SpaceToolbarProps) {
+    const parts = buildBreadcrumb(path)
+
+    return (
+        <div className="flex h-10 items-center justify-between border-b border-border bg-background px-3">
+            <div className="min-w-0 truncate text-xs text-muted-foreground md:text-sm">
+                {parts.map((item, index) => (
+                    <span key={`${item}-${index}`}>
+                        {index > 0 ? ' / ' : ''}
+                        {item}
+                    </span>
+                ))}
+            </div>
+            <div>{renderModeSwitcher(fileKind, mode, onModeChange)}</div>
+            <div className="flex items-center gap-2">
+                <SaveStatus dirty={dirty} saving={saving} />
+                <Button
+                    type="button"
+                    size="sm"
+                    variant={outlineOpen ? 'secondary' : 'ghost'}
+                    onClick={onToggleOutline}
+                    className="h-7 px-2"
+                >
+                    大纲
+                </Button>
+            </div>
+        </div>
+    )
+}

@@ -28,9 +28,52 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	routes.PUT("/content", h.UpdateContent)
 	routes.POST("/items", h.CreateItem)
 	routes.POST("/upload", h.UploadFile)
+	routes.DELETE("/items", h.DeleteItem)
+	routes.POST("/items/rename", h.RenameItem)
 	routes.GET("/items/:itemId/revisions", h.ListRevisions)
 	routes.GET("/profile-card", h.GetProfileCard)
 	routes.GET("/profile-card/status", h.GetProfileStatus)
+}
+
+func (h *Handler) DeleteItem(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	var req DeleteItemRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid query params", Details: err.Error()})
+		return
+	}
+	deletedItems, err := h.service.DeleteItem(c.Request.Context(), projectID, userID, req.Path, req.ExpectedRevisionID)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, DeleteItemResponse{DeletedItems: deletedItems})
+}
+
+func (h *Handler) RenameItem(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	var req RenameItemRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	item, changedItems, err := h.service.RenameItem(c.Request.Context(), projectID, userID, req)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	out := RenameItemResponse{
+		Item:         ToItemResponse(item),
+		ChangedItems: changedItems,
+		DryRun:       req.DryRun,
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 func (h *Handler) UploadFile(c *gin.Context) {
@@ -318,21 +361,42 @@ func uuidPtrString(id *uuid.UUID) *string {
 }
 
 func (h *Handler) handleError(c *gin.Context, err error) {
+	errorCode := ""
+	switch {
+	case errors.Is(err, ErrItemNotFound):
+		errorCode = "space_not_found"
+	case errors.Is(err, ErrSpaceNotFound):
+		errorCode = "space_not_found"
+	case errors.Is(err, ErrSpaceTargetExists):
+		errorCode = "space_target_exists"
+	case errors.Is(err, ErrSpaceProtectedItem):
+		errorCode = "space_protected_item"
+	case errors.Is(err, ErrRevisionConflict):
+		errorCode = "space_conflict"
+	case errors.Is(err, ErrInvalidPath):
+		errorCode = "space_invalid_path"
+	}
 	switch {
 	case errors.Is(err, ErrProjectNotFound):
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found", ErrorCode: "space_not_found"})
 	case errors.Is(err, ErrNotAuthorized):
 		c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
 	case errors.Is(err, ErrInvalidPath):
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid path"})
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid path", ErrorCode: errorCode})
 	case errors.Is(err, ErrItemNotFound):
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Space item not found"})
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Space item not found", ErrorCode: errorCode})
 	case errors.Is(err, ErrItemAlreadyExists):
-		c.JSON(http.StatusConflict, ErrorResponse{Error: "Space item already exists"})
+		c.JSON(http.StatusConflict, ErrorResponse{Error: "Space item already exists", ErrorCode: "space_target_exists"})
 	case errors.Is(err, ErrRevisionConflict):
-		c.JSON(http.StatusConflict, ErrorResponse{Error: "Revision conflict"})
+		c.JSON(http.StatusConflict, ErrorResponse{Error: "Revision conflict", ErrorCode: errorCode})
 	case errors.Is(err, ErrUnsupportedContent):
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Unsupported content"})
+	case errors.Is(err, ErrSpaceTargetExists):
+		c.JSON(http.StatusConflict, ErrorResponse{Error: "Target exists", ErrorCode: errorCode})
+	case errors.Is(err, ErrSpaceProtectedItem):
+		c.JSON(http.StatusForbidden, ErrorResponse{Error: "Protected item", ErrorCode: errorCode})
+	case errors.Is(err, ErrSpaceNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Space item not found", ErrorCode: errorCode})
 	case errors.Is(err, ErrUploadTooLarge):
 		c.JSON(http.StatusRequestEntityTooLarge, ErrorResponse{Error: "Space upload too large"})
 	default:
