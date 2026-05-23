@@ -966,7 +966,7 @@ func buildTree(items []models.ProjectSpaceItem) *SpaceTreeResponse {
 		if !ok {
 			parent = &root
 		}
-		parent.Children = append(parent.Children, *node)
+		parent.Children = append(parent.Children, node)
 	}
 	sortChildren(&root)
 	return &SpaceTreeResponse{Root: root, TotalFiles: totalFiles, TotalDirs: totalDirs}
@@ -980,7 +980,7 @@ func sortChildren(node *SpaceNode) {
 		return node.Children[i].Name < node.Children[j].Name
 	})
 	for i := range node.Children {
-		sortChildren(&node.Children[i])
+		sortChildren(node.Children[i])
 	}
 }
 
