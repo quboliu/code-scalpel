@@ -8,7 +8,7 @@ import { CodeEditorPanel } from '@/app/(dashboard)/draw/components/CodeEditorPan
 import { PreviewPanel } from '@/app/(dashboard)/draw/components/PreviewPanel'
 import { getEngine, type RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
 import { SpaceErrorState } from '@/app/(dashboard)/codesets/[id]/space/_components/states/space-states'
-import { resolveSpaceDiagramState } from '../../_lib/diagram-adapter'
+import { normalizeDiagramSource, resolveSpaceDiagramState } from '../../_lib/diagram-adapter'
 
 interface Props {
     projectId: string
@@ -38,11 +38,14 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
         if (typeof DOMParser === 'undefined') return true
         if (typeof window === 'undefined') return true
         try {
-            return isValidXml(draft)
+            const initialDraft = draft.trim() ? draft : normalizeDiagramSource('drawio', '')
+            return isValidXml(initialDraft)
         } catch {
             return false
         }
     }, [fileKind, draft])
+
+    const drawioInitialDraft = draft.trim() ? draft : normalizeDiagramSource('drawio', '')
 
     const excalidrawState = useMemo(() => {
         if (fileKind !== 'excalidraw') return null
@@ -117,7 +120,7 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
                     drawioValid ? (
                         <DrawIoCanvas
                             key={itemId}
-                            initialData={draft}
+                            initialData={drawioInitialDraft}
                             onChange={(data) => {
                                 const xml = typeof data === 'string' ? data : (data as { xml?: string })?.xml ?? ''
                                 if (xml && xml !== draft) setDraft(xml)
@@ -150,7 +153,7 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
                 ) : (
                     <PreviewPanel
                         adapter={adapter}
-                        source={draft}
+                        source={normalizeDiagramSource('d2', draft)}
                         viewport={viewport}
                         onViewportChange={setViewport}
                         fitRequest={fitReq}

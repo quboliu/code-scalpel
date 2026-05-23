@@ -18,6 +18,7 @@ interface SpaceSidebarProps {
     onRename: (path: string, newPath: string) => void
     onDelete: (path: string, node: SpaceNode) => void
     onContextMenu?: (path: string, action: SpaceTreeContextAction, value?: string, node?: SpaceNode) => void
+    onMove?: (from: string, targetDir: string) => void
     busy?: boolean
 }
 
@@ -31,6 +32,7 @@ export function SpaceSidebar({
     onRename,
     onDelete,
     onContextMenu,
+    onMove,
     busy = false,
 }: SpaceSidebarProps) {
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -126,6 +128,7 @@ export function SpaceSidebar({
 
                             onContextMenu?.(path, action, value, targetNode)
                         }}
+                        onMove={onMove}
                     />
                 ) : null}
             </div>

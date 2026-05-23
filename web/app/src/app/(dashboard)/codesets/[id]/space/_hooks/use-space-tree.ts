@@ -217,7 +217,15 @@ export function useSpaceTree() {
         return renameItemMutation.mutateAsync({ fromPath, toPath, expectedRevisionId })
     }
 
-    const moveItem = async ({ fromPath, toParentPath }: { fromPath: string; toParentPath: string }) => {
+    const moveItem = async ({
+        fromPath,
+        toParentPath,
+        expectedRevisionId,
+    }: {
+        fromPath: string
+        toParentPath: string
+        expectedRevisionId?: string
+    }) => {
         if (!isMoveValid(fromPath, toParentPath)) {
             throw new Error('不允许移动到自身或子目录')
         }
@@ -229,7 +237,7 @@ export function useSpaceTree() {
         if (!target) {
             throw new Error('非法目标路径')
         }
-        return renameItemMutation.mutateAsync({ fromPath, toPath: target })
+        return renameItemMutation.mutateAsync({ fromPath, toPath: target, expectedRevisionId })
     }
 
     return {

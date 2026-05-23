@@ -1,11 +1,11 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 import { api, type SpaceNode } from '@/lib/api'
 import { SpaceFileKind } from '../_lib/file-kind'
-import { getParentPath, joinPathWithName, getSafeFileName } from '../_lib/path'
+import { getBaseName, getParentPath, joinPathWithName, getSafeFileName } from '../_lib/path'
 import { useSpaceFile } from '../_hooks/use-space-file'
 import { useSpaceTree } from '../_hooks/use-space-tree'
 import { useSpaceTabs } from '../_hooks/use-space-tabs'
@@ -29,6 +29,14 @@ function formatError(error: unknown): string {
     if (typeof error === 'string') return error
     if (error instanceof Error) return error.message
     return String(error)
+}
+
+function formatTreeActionError(error: unknown): string {
+    const raw = formatError(error)
+    if (raw.includes('space_conflict')) {
+        return '文件已被他人修改，刷新后再试'
+    }
+    return raw
 }
 
 function inferKindFromPath(path: string): SpaceFileKind {
@@ -79,6 +87,20 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const selectedPath = tabs.active
     const fileState = useSpaceFile(projectId, selectedPath)
     const fileKind = fileState.item?.file_kind ?? inferKindFromPath(selectedPath)
+
+    useEffect(() => {
+        const handleSaveShortcut = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+                event.preventDefault()
+                void fileState.save()
+            }
+        }
+
+        window.addEventListener('keydown', handleSaveShortcut)
+        return () => {
+            window.removeEventListener('keydown', handleSaveShortcut)
+        }
+    }, [fileState.save])
 
     const closeAffectedTabs = useCallback(
         (path: string) => {
@@ -143,11 +165,41 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
 
     const handleUpload = useCallback(
         async (file: File, parentPath = '') => {
-            await api.space.upload(projectId, file, parentPath)
+            const target = parentPath ? `${parentPath}/${file.name}` : file.name
+            await api.space.upload(projectId, file, target)
             await refreshTree()
             toast.success('文件上传成功')
         },
         [projectId, refreshTree],
+    )
+
+    const handleTreeMove = useCallback(
+        async (fromPath: string, targetDir: string) => {
+            const baseName = getBaseName(fromPath)
+            if (!baseName) return
+            const toPath = joinPathWithName(targetDir, baseName)
+            const expectedRevisionId = selectedPath === fromPath ? fileState.revisionId : undefined
+            try {
+                await renameItem({
+                    fromPath,
+                    toPath,
+                    expectedRevisionId,
+                })
+                await refreshTree()
+
+                if (selectedPath === fromPath) {
+                    tabs.setActive(toPath)
+                }
+                if (selectedPath.startsWith(`${fromPath}/`)) {
+                    tabs.renameTabPathPrefix(fromPath, toPath)
+                }
+
+                toast.success('移动成功')
+            } catch (error) {
+                toast.error(formatTreeActionError(error))
+            }
+        },
+        [fileState.revisionId, joinPathWithName, selectedPath, renameItem, refreshTree, tabs],
     )
 
     const updateTabsByRename = useCallback(
@@ -167,7 +219,8 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                 if (action === 'rename') {
                     const toPath = value?.trim()
                     if (!toPath) return
-                    await renameItem({ fromPath: path, toPath })
+                    const expectedRevisionId = selectedPath === path ? fileState.revisionId : undefined
+                    await renameItem({ fromPath: path, toPath, expectedRevisionId })
                     if (node) updateTabsByRename(node, path, toPath)
                     if (selectedPath === path) {
                         tabs.setActive(toPath)
@@ -180,7 +233,8 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                 if (action === 'delete' && node) {
                     const msg = node.type === 'directory' ? `确认删除目录「${node.name}」及其所有内容？` : `确认删除文件「${node.name}」？`
                     if (!window.confirm(msg)) return
-                    await deleteItem(path)
+                    const expectedRevisionId = selectedPath === path ? fileState.revisionId : undefined
+                    await deleteItem(path, expectedRevisionId)
                     if (node.type === 'directory' || selectedPath === path) {
                         closeAffectedTabs(path)
                     }
@@ -200,10 +254,22 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     await handleCreateDirectory(targetParent)
                 }
             } catch (error) {
-                toast.error(formatError(error))
+                toast.error(formatTreeActionError(error))
             }
         },
-        [deleteItem, handleCreateDirectory, handleCreateFile, parentOrRoot, refreshTree, renameItem, selectedPath, tabs, closeAffectedTabs, updateTabsByRename],
+        [
+            deleteItem,
+            fileState.revisionId,
+            handleCreateDirectory,
+            handleCreateFile,
+            parentOrRoot,
+            refreshTree,
+            renameItem,
+            selectedPath,
+            tabs,
+            closeAffectedTabs,
+            updateTabsByRename,
+        ],
     )
 
     const handleTreeModeChange = useCallback(
@@ -302,6 +368,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     onContextMenu={(path, action, value, node) => {
                         void handleTreeAction(path, action, value, node)
                     }}
+                    onMove={handleTreeMove}
                     busy={mutationBusy}
                 />
             </aside>
@@ -321,6 +388,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     dirty={fileState.isDirty}
                     saving={fileState.isSaving}
                     mode={currentMode}
+                    onSave={fileState.save}
                     onModeChange={handleTreeModeChange}
                     outlineOpen={outlineOpen}
                     onToggleOutline={() => setOutlineOpen((prev) => !prev)}

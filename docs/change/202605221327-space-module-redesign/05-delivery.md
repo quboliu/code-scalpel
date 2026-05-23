@@ -63,3 +63,33 @@
 
 - 本轮为设计交付，不涉及上线。
 - 实施分支验证通过、症状级验证（真实操作 7 类文件编辑预览）完成后，再评估合入 main。
+
+## 八、实施闭环增量
+
+### 已落地 commit（本轮）
+
+- 暂未提交 commit（按当前用户约束本轮不执行 `git commit`）。
+
+### A1-A9 修复状态
+
+| 阻塞 | 状态 | 结论 |
+| --- | --- | --- |
+| A1 给前端接上保存触发器 | ✅ 已落地 | `SpaceToolbar` 增加保存按钮并接入 `SpaceShell` 的 `save`，并新增 `Ctrl/Cmd+S` 全局保存快捷键。 |
+| A2 DELETE/rename 传 `expected_revision_id` | ✅ 已落地 | `handleTreeAction` 对 rename/delete 增加活动文件 revision 约束，未激活目标文件时不携带 revision。 |
+| A3 文件树拖拽移动 DnD | ✅ 已落地 | `SpaceTreeNode` 支持文件拖拽与目录 drop；`SpaceShell` 实现 `onMove` 并调用 `renameItem`。 |
+| A4 空 drawio / d2 注入 defaultSource | ✅ 已落地 | `DiagramEditor` 传入 `drawio` 空内容默认源，`d2` 预览走 `normalizeDiagramSource`。 |
+| A5 上传到目录路径拼接 | ✅ 已落地 | `SpaceShell` 上传前拼接 `parentPath + filename`。 |
+| A6 Markdown split↔live 同步 | ✅ 已落地 | `MarkdownEditor` 在 `draft` 变更时反序列化到 Plate 编辑器。 |
+| A7 Markdown 往返 golden test | ✅ 已落地 | 新增 `web/app/src/__tests__/space/markdown-roundtrip.test.ts`。 |
+| A8 04-verification.md | ✅ 已落地 | 新增完整构建与测试记录，含失败项与症状级验证未完成项。 |
+| A9 更新 05-delivery.md | ✅ 已落地 | 在文末追加“实施闭环增量”并对照 A1–A9。 |
+
+### 已发布性与待办
+
+- 设计阶段闭环：保留不变，`03-design.md` 相关交付可视为已闭环。
+- 实施闭环：当前改动有一部分验证未完成，属于非完全闭环。
+- 未完成项：
+  - 症状级验证未执行（真实启动服务进行七类文件操作 / DnD / 冲突场景）
+  - `npm run build` 与 `npx jest` 受环境只读文件系统限制未能在本地通过
+
+- 可发布性结论：**暂不建议直接发布**，建议在可写文件系统环境补齐症状级验证并再次确认。 

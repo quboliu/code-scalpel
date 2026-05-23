@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { KeyboardEvent, MouseEvent, ChangeEvent } from 'react'
+import { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent } from 'react'
 import {
     ChevronDown,
     ChevronRight,
@@ -32,6 +32,7 @@ interface SpaceTreeNodeProps {
     onSelect: (path: string) => void
     isExpanded: (path: string) => boolean
     onContextMenu?: (path: string, action: SpaceTreeContextAction, value?: string) => void
+    onMove?: (from: string, targetDir: string) => void
 }
 
 function getKind(node: SpaceNode) {
@@ -76,6 +77,7 @@ export function SpaceTreeNode({
     onSelect,
     isExpanded,
     onContextMenu,
+    onMove,
 }: SpaceTreeNodeProps) {
     const isDirectory = node.type === 'directory'
     const active = node.path === selectedPath
@@ -139,6 +141,17 @@ export function SpaceTreeNode({
         setMenuOpen(true)
     }
 
+    const handleDragStart = (event: DragEvent<HTMLDivElement>) => {
+        event.dataTransfer.setData('text/plain', node.path)
+    }
+
+    const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+        event.preventDefault()
+        const from = event.dataTransfer.getData('text/plain')
+        if (!from || from === node.path) return
+        onMove?.(from, node.path)
+    }
+
     return (
         <div>
             <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -152,6 +165,10 @@ export function SpaceTreeNode({
                         )}
                         style={{ paddingLeft: `${8 + level * 16}px` }}
                         onContextMenu={openMenuAtContext}
+                        draggable={!isDirectory}
+                        onDragStart={isDirectory ? undefined : handleDragStart}
+                        onDragOver={isDirectory ? (event) => event.preventDefault() : undefined}
+                        onDrop={isDirectory ? handleDrop : undefined}
                         onClick={() => {
                             if (isDirectory) {
                                 onToggle(node.path)
@@ -246,6 +263,7 @@ export function SpaceTreeNode({
                               onToggle={onToggle}
                               onSelect={onSelect}
                               onContextMenu={onContextMenu}
+                              onMove={onMove}
                               isExpanded={isExpanded}
                           />
                       ))

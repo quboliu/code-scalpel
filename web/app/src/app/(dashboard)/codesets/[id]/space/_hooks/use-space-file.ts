@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type SpaceContentResponse, type SpaceItem } from '@/lib/api'
+import { editableTextKinds } from '../_lib/file-kind'
 
 type SaveInput = {
     projectId: string
@@ -34,6 +35,10 @@ export function useSpaceFile(projectId: string, selectedPath: string) {
         if (!contentQuery.data) return false
         return contentQuery.data.content !== draft
     }, [contentQuery.data?.content, draft])
+
+    const isEditableText = useMemo(() => {
+        return item?.file_kind ? editableTextKinds.includes(item.file_kind as (typeof editableTextKinds)[number]) : false
+    }, [item?.file_kind])
 
     const saveMutation = useMutation({
         mutationFn: ({ projectId: id, filePath, content, revisionId: currentRevisionId }: SaveInput) =>
@@ -71,6 +76,20 @@ export function useSpaceFile(projectId: string, selectedPath: string) {
             revisionId,
         })
     }
+
+    useEffect(() => {
+        if (!selectedPath || !item || !isEditableText || !isDirty || saveMutation.isPending) {
+            return
+        }
+
+        const timer = window.setTimeout(() => {
+            void save()
+        }, 1500)
+
+        return () => {
+            window.clearTimeout(timer)
+        }
+    }, [draft, isDirty, isEditableText, selectedPath, item?.file_kind, saveMutation.isPending, save])
 
     return {
         item,

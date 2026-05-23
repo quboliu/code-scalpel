@@ -40,8 +40,8 @@ export function MarkdownEditor({ content, draft, setDraft, mode, readOnly }: Pro
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
     useEffect(() => {
-        editor.children = parseMarkdownToValue(editor, content)
-    }, [editor, content])
+        editor.children = parseMarkdownToValue(editor, draft)
+    }, [editor, draft])
 
     useEffect(() => {
         return () => {

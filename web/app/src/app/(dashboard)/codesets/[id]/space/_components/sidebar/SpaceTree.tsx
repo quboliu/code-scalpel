@@ -11,6 +11,7 @@ interface SpaceTreeProps {
     selectedPath: string
     onSelect: (path: string) => void
     onContextMenu?: (path: string, action: SpaceTreeContextAction, value?: string) => void
+    onMove?: (from: string, targetDir: string) => void
 }
 
 function buildExpanded(root: SpaceNode): Set<string> {
@@ -27,7 +28,7 @@ function buildExpanded(root: SpaceNode): Set<string> {
     return opened
 }
 
-export function SpaceTree({ root, selectedPath, onSelect, onContextMenu }: SpaceTreeProps) {
+export function SpaceTree({ root, selectedPath, onSelect, onContextMenu, onMove }: SpaceTreeProps) {
     const [expandedSet, setExpandedSet] = useState<Set<string>>(() => buildExpanded(root))
 
     useEffect(() => {
@@ -58,6 +59,7 @@ export function SpaceTree({ root, selectedPath, onSelect, onContextMenu }: Space
                     onToggle={toggle}
                     onSelect={onSelect}
                     onContextMenu={onContextMenu}
+                    onMove={onMove}
                     isExpanded={(path) => expandedSet.has(path)}
                 />
             ))}

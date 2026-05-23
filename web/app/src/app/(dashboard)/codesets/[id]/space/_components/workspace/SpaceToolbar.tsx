@@ -14,6 +14,7 @@ interface SpaceToolbarProps {
     dirty: boolean
     saving: boolean
     mode: SpaceMode
+    onSave: () => void
     onModeChange: (mode: SpaceMode) => void
     outlineOpen: boolean
     onToggleOutline: () => void
@@ -98,7 +99,7 @@ function renderModeSwitcher(fileKind: SpaceFileKind, mode: SpaceMode, onModeChan
     return null
 }
 
-export function SpaceToolbar({ path, fileKind, dirty, saving, mode, onModeChange, outlineOpen, onToggleOutline }: SpaceToolbarProps) {
+export function SpaceToolbar({ path, fileKind, dirty, saving, mode, onSave, onModeChange, outlineOpen, onToggleOutline }: SpaceToolbarProps) {
     const parts = buildBreadcrumb(path)
 
     return (
@@ -114,6 +115,16 @@ export function SpaceToolbar({ path, fileKind, dirty, saving, mode, onModeChange
             <div>{renderModeSwitcher(fileKind, mode, onModeChange)}</div>
             <div className="flex items-center gap-2">
                 <SaveStatus dirty={dirty} saving={saving} />
+                <Button
+                    type="button"
+                    size="sm"
+                    variant={'default' as never}
+                    onClick={onSave}
+                    disabled={!dirty || saving}
+                    className="bg-primary text-primary-foreground hover:brightness-95"
+                >
+                    保存
+                </Button>
                 <Button
                     type="button"
                     size="sm"
