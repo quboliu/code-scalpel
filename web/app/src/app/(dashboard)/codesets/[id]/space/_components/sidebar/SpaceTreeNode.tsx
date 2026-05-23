@@ -155,64 +155,81 @@ export function SpaceTreeNode({
     return (
         <div>
             <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-                <DropdownMenuTrigger asChild>
-                    <div
-                        className={cn(
-                            'group flex cursor-default items-center rounded py-1 text-sm',
-                            active
-                                ? 'bg-muted text-foreground border-l-2 border-primary'
-                                : 'text-foreground hover:bg-muted/50',
-                        )}
-                        style={{ paddingLeft: `${8 + level * 16}px` }}
-                        onContextMenu={openMenuAtContext}
-                        draggable={!isDirectory}
-                        onDragStart={isDirectory ? undefined : handleDragStart}
-                        onDragOver={isDirectory ? (event) => event.preventDefault() : undefined}
-                        onDrop={isDirectory ? handleDrop : undefined}
-                        onClick={() => {
-                            if (isDirectory) {
-                                onToggle(node.path)
-                                return
-                            }
-                            onSelect(node.path)
-                        }}
-                        onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !isDirectory) onSelect(node.path)
-                            if (event.key === 'F2') {
-                                event.preventDefault()
-                                setEditing(true)
-                            }
-                            if (event.key === 'ArrowRight' && isDirectory && !expanded) {
-                                onToggle(node.path)
-                            }
-                            if (event.key === 'ArrowLeft' && isDirectory && expanded) {
-                                onToggle(node.path)
-                            }
-                        }}
-                        role="treeitem"
-                        tabIndex={0}
-                    >
-                        <span className="inline-flex w-4 justify-center">
-                            {isDirectory && (expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />)}
-                        </span>
-                        <Icon className="mr-1 h-4 w-4" />
-                        {editing ? (
-                            <Input
-                                ref={inputRef}
-                                value={name}
-                                onChange={handleNameInput}
-                                onBlur={dispatchRename}
-                                onKeyDown={handleKeydown}
-                                onClick={(event) => event.stopPropagation()}
-                                className="h-7 border-2 border-primary px-2 py-1 text-sm focus-visible:ring-0"
-                            />
-                        ) : (
-                            <span className="truncate">{node.name}</span>
-                        )}
-                    </div>
-                </DropdownMenuTrigger>
+                {/*
+                 * 行 div 不再作为 DropdownMenuTrigger —— Radix 会拦截左键 click
+                 * 用于开菜单，造成"点文件 → 弹菜单而不是切换文件"。
+                 * 改为：左键由 onClick 自己处理（toggle 目录 / select 文件），
+                 * 右键由 onContextMenu 显式 setMenuOpen(true)，
+                 * `⋯` 按钮（hover 显示）作为唯一的 DropdownMenuTrigger，
+                 * 菜单 anchor 从按钮弹出（DropdownMenuContent align="end"）。
+                 */}
+                <div
+                    className={cn(
+                        'group flex cursor-default items-center rounded py-1 pr-2 text-sm',
+                        active
+                            ? 'bg-muted text-foreground border-l-2 border-primary'
+                            : 'text-foreground hover:bg-muted/50',
+                    )}
+                    style={{ paddingLeft: `${8 + level * 16}px` }}
+                    onContextMenu={openMenuAtContext}
+                    draggable={!isDirectory}
+                    onDragStart={isDirectory ? undefined : handleDragStart}
+                    onDragOver={isDirectory ? (event) => event.preventDefault() : undefined}
+                    onDrop={isDirectory ? handleDrop : undefined}
+                    onClick={() => {
+                        if (isDirectory) {
+                            onToggle(node.path)
+                            return
+                        }
+                        onSelect(node.path)
+                    }}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !isDirectory) onSelect(node.path)
+                        if (event.key === 'F2') {
+                            event.preventDefault()
+                            setEditing(true)
+                        }
+                        if (event.key === 'ArrowRight' && isDirectory && !expanded) {
+                            onToggle(node.path)
+                        }
+                        if (event.key === 'ArrowLeft' && isDirectory && expanded) {
+                            onToggle(node.path)
+                        }
+                    }}
+                    role="treeitem"
+                    tabIndex={0}
+                >
+                    <span className="inline-flex w-4 justify-center">
+                        {isDirectory && (expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />)}
+                    </span>
+                    <Icon className="mr-1 h-4 w-4" />
+                    {editing ? (
+                        <Input
+                            ref={inputRef}
+                            value={name}
+                            onChange={handleNameInput}
+                            onBlur={dispatchRename}
+                            onKeyDown={handleKeydown}
+                            onClick={(event) => event.stopPropagation()}
+                            className="h-7 border-2 border-primary px-2 py-1 text-sm focus-visible:ring-0"
+                        />
+                    ) : (
+                        <span className="flex-1 truncate">{node.name}</span>
+                    )}
+                    <DropdownMenuTrigger asChild>
+                        <button
+                            type="button"
+                            aria-label="文件操作菜单"
+                            className="ml-auto rounded px-1 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus:opacity-100 group-hover:opacity-100"
+                            onClick={(event) => event.stopPropagation()}
+                            tabIndex={-1}
+                        >
+                            ⋯
+                        </button>
+                    </DropdownMenuTrigger>
+                </div>
 
-                <DropdownMenuContent className="w-48" align="start">
+                <DropdownMenuContent className="w-48" align="end">
                     <DropdownMenuItem
                         onSelect={() => {
                             setEditing(true)
