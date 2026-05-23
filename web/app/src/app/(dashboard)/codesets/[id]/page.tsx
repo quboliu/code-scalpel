@@ -8,6 +8,7 @@ import {
     Activity,
     CheckCircle2,
     ChevronDown,
+    ChevronRight,
     Clock3,
     Loader2,
     Play,
@@ -31,10 +32,51 @@ import { cn, formatDate, getStatusColor } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { UploadDialog } from './upload/upload-dialog'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
-import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
+import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
 
 const PROFILE_PROSE_CLASS = 'prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
+
+interface OutlineNode extends MarkdownHeading {
+    children: OutlineNode[]
+}
+
+function buildOutlineTree(headings: MarkdownHeading[]): OutlineNode[] {
+    const roots: OutlineNode[] = []
+    const stack: OutlineNode[] = []
+
+    for (const heading of headings) {
+        const node: OutlineNode = { ...heading, children: [] }
+
+        while (stack.length > 0 && stack[stack.length - 1].depth >= heading.depth) {
+            stack.pop()
+        }
+
+        const parent = stack[stack.length - 1]
+        if (parent) {
+            parent.children.push(node)
+        } else {
+            roots.push(node)
+        }
+
+        stack.push(node)
+    }
+
+    return roots
+}
+
+function findActiveAncestorIds(nodes: OutlineNode[], activeId: string, ancestors: string[] = []): string[] {
+    for (const node of nodes) {
+        if (node.id === activeId) return ancestors
+        const childAncestors = findActiveAncestorIds(node.children, activeId, [...ancestors, node.id])
+        if (childAncestors.length > 0) return childAncestors
+    }
+    return []
+}
+
+function isActiveBranch(node: OutlineNode, activeId: string): boolean {
+    return node.id === activeId || node.children.some((child) => isActiveBranch(child, activeId))
+}
 
 function getStatusIcon(status: string) {
     switch (status) {
@@ -71,13 +113,31 @@ function StatCard({ icon, label, value, color }: {
 
 function ProfileCardReader({ markdown, locale }: { markdown: string; locale: string }) {
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
+    const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
+    const [collapsedHeadingIds, setCollapsedHeadingIds] = useState<Set<string>>(() => new Set())
     const [outlineCollapsed, setOutlineCollapsed] = useState(false)
     const [activeId, setActiveId] = useState('')
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
 
     useEffect(() => {
         setActiveId(headings[0]?.id || '')
+        setCollapsedHeadingIds(new Set())
     }, [headings])
+
+    useEffect(() => {
+        if (!activeId) return
+        const activeAncestorIds = findActiveAncestorIds(outlineTree, activeId)
+        if (activeAncestorIds.length === 0) return
+
+        setCollapsedHeadingIds((prev) => {
+            let changed = false
+            const next = new Set(prev)
+            for (const id of activeAncestorIds) {
+                if (next.delete(id)) changed = true
+            }
+            return changed ? next : prev
+        })
+    }, [activeId, outlineTree])
 
     useEffect(() => {
         const container = scrollContainerRef.current
@@ -155,6 +215,69 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
         ? (locale === 'zh' ? '展开大纲' : 'Expand outline')
         : (locale === 'zh' ? '收起大纲' : 'Collapse outline')
 
+    const toggleOutlineNode = (id: string) => {
+        setCollapsedHeadingIds((prev) => {
+            const next = new Set(prev)
+            if (next.has(id)) {
+                next.delete(id)
+            } else {
+                next.add(id)
+            }
+            return next
+        })
+    }
+
+    const renderOutlineNodes = (nodes: OutlineNode[], depth = 0) => (
+        <div className={cn(depth > 0 && 'ml-3 border-l border-border/70 pl-2')}>
+            {nodes.map((node) => {
+                const hasChildren = node.children.length > 0
+                const isCollapsed = collapsedHeadingIds.has(node.id)
+                const isActive = activeId === node.id
+                const isBranchActive = !isActive && isActiveBranch(node, activeId)
+                const itemTitle = hasChildren
+                    ? (isCollapsed ? (locale === 'zh' ? '展开章节' : 'Expand section') : (locale === 'zh' ? '收起章节' : 'Collapse section'))
+                    : undefined
+
+                return (
+                    <div key={node.id} className="relative">
+                        <div className="flex min-w-0 items-start gap-1 py-0.5">
+                            {hasChildren ? (
+                                <button
+                                    type="button"
+                                    title={itemTitle}
+                                    aria-label={itemTitle}
+                                    aria-expanded={!isCollapsed}
+                                    onClick={() => toggleOutlineNode(node.id)}
+                                    className="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    {isCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                                </button>
+                            ) : (
+                                <span className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                            )}
+
+                            <a
+                                href={`#${node.id}`}
+                                onClick={(event) => scrollToHeading(event, node.id)}
+                                className={cn(
+                                    'block min-w-0 flex-1 rounded-sm px-2 py-1.5 text-left leading-5 transition-colors',
+                                    node.depth <= 2 ? 'text-[13px] font-semibold' : 'text-xs font-medium',
+                                    isActive
+                                        ? 'bg-muted text-foreground'
+                                        : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                                    isBranchActive && 'text-foreground'
+                                )}
+                            >
+                                <span className="line-clamp-2">{node.text}</span>
+                            </a>
+                        </div>
+                        {hasChildren && !isCollapsed && renderOutlineNodes(node.children, depth + 1)}
+                    </div>
+                )
+            })}
+        </div>
+    )
+
     return (
         <div className="flex h-[min(620px,calc(100vh-220px))] min-h-[360px] flex-col overflow-hidden lg:flex-row">
             <aside
@@ -190,23 +313,8 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
                 </div>
 
                 {!outlineCollapsed && (
-                    <nav className="max-h-48 overflow-auto p-2 lg:max-h-[calc(620px-44px)]" aria-label={outlineTitle}>
-                        {headings.map((heading) => (
-                            <a
-                                key={heading.id}
-                                href={`#${heading.id}`}
-                                onClick={(event) => scrollToHeading(event, heading.id)}
-                                className={cn(
-                                    'mb-0.5 flex min-h-8 items-center rounded-md px-2 py-1.5 text-left text-xs leading-5 transition-colors',
-                                    activeId === heading.id
-                                        ? 'bg-background font-medium text-foreground shadow-sm ring-1 ring-border/70'
-                                        : 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
-                                )}
-                                style={{ paddingLeft: `${8 + Math.max(0, heading.depth - 1) * 12}px` }}
-                            >
-                                <span className="line-clamp-2">{heading.text}</span>
-                            </a>
-                        ))}
+                    <nav className="max-h-52 overflow-auto px-2 py-2 lg:max-h-[calc(620px-44px)]" aria-label={outlineTitle}>
+                        {renderOutlineNodes(outlineTree)}
                     </nav>
                 )}
             </aside>
