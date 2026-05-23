@@ -141,6 +141,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := bootstrap.MigrateSpaceItemPathIndex(db); err != nil {
+		slog.Error("Failed to migrate project space item path unique index", "error", err)
+		os.Exit(1)
+	}
+
 	// task 202605192312 (M7): physically drop the retired templates tables.
 	// Runs after AutoMigrate so the (now removed) models cannot recreate them.
 	if err := bootstrap.DropLegacyTemplateTables(db); err != nil {

@@ -1,0 +1,160 @@
+'use client'
+
+import dynamic from 'next/dynamic'
+import { useEffect, useMemo, useRef } from 'react'
+import { Plate, PlateContent, usePlateEditor } from '@udecode/plate-core/react'
+
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+
+import {
+    MARKDOWN_EDITOR_PLUGINS,
+    createSpacePlateEditor,
+    parseMarkdownToValue,
+    valueToMarkdown,
+} from '../../_lib/markdown'
+import { MARKDOWN_COMPONENTS } from '../../_lib/markdown-components'
+
+const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
+
+const MONACO_OPTIONS = {
+    fontSize: 13,
+    minimap: {
+        enabled: false,
+    },
+    scrollBeyondLastLine: false,
+    wordWrap: 'on',
+    tabSize: 2,
+    automaticLayout: true,
+} as const
+
+interface Props {
+    projectId: string
+    path: string
+    content: string
+    draft: string
+    setDraft: (next: string) => void
+    mode: 'split' | 'live' | 'read'
+    readOnly?: boolean
+}
+
+// 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
+const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-6 py-4 outline-none'
+
+/**
+ * Live (WYSIWYG) editor. Isolated as its own component so we can drive
+ * re-initialisation purely via React `key`, with no manual editor.children
+ * mutation. The parent supplies `key={path}` so each file gets a fresh
+ * `usePlateEditor({ value })` call — Plate sees the parsed Slate tree at
+ * mount and renders it, instead of staying stuck at its default empty value.
+ *
+ * Why not the previous shape (useRef + `editor.children = parse(...)`):
+ *   Direct mutation of `editor.children` bypasses Slate's controlled-update
+ *   flow, so the React subtree never re-renders. Combined with empty-default
+ *   editor state, the visible result was either an empty editor or
+ *   (when the fallback paragraph caught a deserialize failure) the raw
+ *   markdown source painted as plain text. Going through `usePlateEditor`'s
+ *   `value` config is the documented way to seed initial content in Plate
+ *   0.48; remount-on-key is the documented way to switch documents.
+ */
+function MarkdownLiveBody({
+    initialMarkdown,
+    onMarkdownChange,
+    readOnly = false,
+}: {
+    initialMarkdown: string
+    onMarkdownChange: (md: string) => void
+    readOnly?: boolean
+}) {
+    // Compute the initial Slate Value once per mount. The deserialise needs
+    // an editor; spinning a throwaway one is cheap and decouples it from
+    // the live editor instance (avoids ordering issues with usePlateEditor).
+    const initialValue = useMemo(() => {
+        const tempEditor = createSpacePlateEditor()
+        return parseMarkdownToValue(tempEditor, initialMarkdown)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []) // mount only — outer `key` causes a fresh mount on file/mode change
+
+    const editor = usePlateEditor({
+        plugins: MARKDOWN_EDITOR_PLUGINS,
+        components: MARKDOWN_COMPONENTS,
+        value: initialValue,
+    })
+
+    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    useEffect(() => {
+        return () => {
+            if (timerRef.current) clearTimeout(timerRef.current)
+        }
+    }, [])
+
+    return (
+        <div className="things-markdown theme-light fancy-code fancy-highlight heading-underline-color h-full overflow-auto bg-background">
+            <div className="markdown-reading-view">
+                <div className="markdown-preview-view markdown-rendered">
+                    <Plate
+                        editor={editor}
+                        readOnly={readOnly}
+                        onChange={({ value }) => {
+                            if (timerRef.current) clearTimeout(timerRef.current)
+                            timerRef.current = setTimeout(() => {
+                                const md = valueToMarkdown(editor, value)
+                                onMarkdownChange(md)
+                            }, 800)
+                        }}
+                    >
+                        <PlateContent placeholder="开始编写..." className={PLATE_STYLES} />
+                    </Plate>
+                </div>
+            </div>
+        </div>
+    )
+}
+
+export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly }: Props) {
+    if (mode === 'read') {
+        return (
+            <div className="h-full overflow-auto bg-background">
+                <div className="mx-auto max-w-3xl">
+                    <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-6 py-4" />
+                </div>
+            </div>
+        )
+    }
+
+    if (mode === 'live') {
+        // key={path} forces a fresh mount on file switch (so the new
+        // file's draft seeds the editor). Live also unmounts/remounts when
+        // toggling out of and back into live mode (different conditional
+        // branch in this component), which is the second moment we need to
+        // pick up draft edits made in split-Monaco.
+        return (
+            <MarkdownLiveBody
+                key={path}
+                initialMarkdown={draft}
+                readOnly={readOnly}
+                onMarkdownChange={(md) => {
+                    if (md !== draft) setDraft(md)
+                }}
+            />
+        )
+    }
+
+    return (
+        <div className="grid h-full min-h-0 grid-cols-2">
+            <div className="border-r border-border">
+                <MonacoEditor
+                    language="markdown"
+                    value={draft}
+                    onChange={(next) => setDraft(next ?? '')}
+                    options={{
+                        ...MONACO_OPTIONS,
+                        readOnly,
+                    }}
+                />
+            </div>
+            <div className="overflow-auto">
+                <MarkdownView markdown={draft} theme="things" className="prose px-6 py-4" />
+            </div>
+        </div>
+    )
+}

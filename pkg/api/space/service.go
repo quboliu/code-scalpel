@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"path"
 	"path/filepath"
 	"sort"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -30,6 +32,9 @@ var (
 	ErrItemNotFound       = errors.New("space item not found")
 	ErrItemAlreadyExists  = errors.New("space item already exists")
 	ErrRevisionConflict   = errors.New("space revision conflict")
+	ErrSpaceProtectedItem = errors.New("space protected item")
+	ErrSpaceTargetExists  = errors.New("space target already exists")
+	ErrSpaceNotFound      = errors.New("space item not found")
 	ErrUnsupportedContent = errors.New("unsupported content")
 	ErrUploadTooLarge     = errors.New("space upload too large")
 )
@@ -322,6 +327,238 @@ func (s *Service) UpdateContent(ctx context.Context, projectID, userID uuid.UUID
 	return item, rev, nil
 }
 
+func (s *Service) DeleteItem(ctx context.Context, projectID, userID uuid.UUID, itemPath string, expectedRevisionID *string) (int64, error) {
+	if _, err := s.authorizeProject(ctx, projectID, userID, true); err != nil {
+		return 0, err
+	}
+	cleanPath, err := cleanSpacePath(itemPath)
+	if err != nil {
+		return 0, err
+	}
+
+	var deletedItems int64
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var rootItem models.ProjectSpaceItem
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, cleanPath).
+			First(&rootItem).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrItemNotFound
+			}
+			return err
+		}
+		if rootItem.OwnerID != userID {
+			return ErrNotAuthorized
+		}
+		if expectedRevisionID != nil {
+			if rootItem.ItemType == models.SpaceItemTypeFile && (rootItem.CurrentRevisionID == nil || rootItem.CurrentRevisionID.String() != *expectedRevisionID) {
+				return ErrRevisionConflict
+			}
+		}
+
+		subtree, err := s.findSubtreeItemsByPath(ctx, tx, projectID, cleanPath)
+		if err != nil {
+			return err
+		}
+		if len(subtree) == 0 {
+			return ErrItemNotFound
+		}
+		if err := s.ensureNoSystemItems(subtree); err != nil {
+			return err
+		}
+
+		res := tx.WithContext(ctx).
+			Where("project_id = ? AND deleted_at IS NULL AND (path = ? OR path LIKE ? ESCAPE '\\')", projectID, cleanPath, likeSubtreePrefix(cleanPath)).
+			Delete(&models.ProjectSpaceItem{})
+		if res.Error != nil {
+			return res.Error
+		}
+		deletedItems = res.RowsAffected
+
+		// Cascade soft-delete revisions for the subtree so revision history
+		// stops counting as live (matching design intent of "soft delete the
+		// whole subtree atomically"). Rows are preserved for audit via the
+		// new ProjectSpaceRevision.DeletedAt field.
+		if err := cascadeSoftDeleteRevisions(ctx, tx, subtree); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		if errors.Is(err, ErrItemNotFound) || errors.Is(err, ErrSpaceNotFound) || errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, ErrSpaceNotFound
+		}
+		return 0, err
+	}
+	return deletedItems, nil
+}
+
+func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, req RenameItemRequest) (*models.ProjectSpaceItem, int64, error) {
+	if _, err := s.authorizeProject(ctx, projectID, userID, true); err != nil {
+		return nil, 0, err
+	}
+	fromPath, err := cleanSpacePath(req.FromPath)
+	if err != nil {
+		return nil, 0, err
+	}
+	toPath, err := cleanSpacePath(req.ToPath)
+	if err != nil {
+		return nil, 0, err
+	}
+	if fromPath == toPath {
+		var unchanged models.ProjectSpaceItem
+		if err := s.db.WithContext(ctx).
+			Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, fromPath).
+			First(&unchanged).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, 0, ErrItemNotFound
+			}
+			return nil, 0, err
+		}
+		return &unchanged, 0, nil
+	}
+	if isSubPath(fromPath, toPath) {
+		return nil, 0, ErrInvalidPath
+	}
+
+	var updated models.ProjectSpaceItem
+	var changedItems int64
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var fromItem models.ProjectSpaceItem
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, fromPath).
+			First(&fromItem).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrItemNotFound
+			}
+			return err
+		}
+		if fromItem.OwnerID != userID {
+			return ErrNotAuthorized
+		}
+		if req.ExpectedRevisionID != nil && fromItem.ItemType == models.SpaceItemTypeFile {
+			if fromItem.CurrentRevisionID == nil || fromItem.CurrentRevisionID.String() != *req.ExpectedRevisionID {
+				return ErrRevisionConflict
+			}
+		}
+
+		existingTo, err := s.findItemForPath(ctx, tx, projectID, toPath)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if existingTo != nil {
+			if !req.Overwrite {
+				return ErrSpaceTargetExists
+			}
+			overwriteItems, err := s.findSubtreeItemsByPath(ctx, tx, projectID, toPath)
+			if err != nil {
+				return err
+			}
+			if len(overwriteItems) == 0 {
+				return ErrItemNotFound
+			}
+			if err := s.ensureNoSystemItems(overwriteItems); err != nil {
+				return err
+			}
+			if err := tx.WithContext(ctx).
+				Where("project_id = ? AND deleted_at IS NULL AND (path = ? OR path LIKE ? ESCAPE '\\')", projectID, toPath, likeSubtreePrefix(toPath)).
+				Delete(&models.ProjectSpaceItem{}).Error; err != nil {
+				return err
+			}
+			// Cascade soft-delete revisions for the overwritten subtree.
+			if err := cascadeSoftDeleteRevisions(ctx, tx, overwriteItems); err != nil {
+				return err
+			}
+		}
+
+		subtree, err := s.findSubtreeItemsByPath(ctx, tx, projectID, fromPath)
+		if err != nil {
+			return err
+		}
+		if len(subtree) == 0 {
+			return ErrItemNotFound
+		}
+		if err := s.ensureNoSystemItems(subtree); err != nil {
+			return err
+		}
+		if req.DryRun {
+			updated = fromItem
+			changedItems = int64(len(subtree))
+			return nil
+		}
+
+		oldToNewPath := make(map[string]string, len(subtree))
+		for _, item := range subtree {
+			if item.Path == fromPath {
+				oldToNewPath[item.Path] = toPath
+				continue
+			}
+			oldToNewPath[item.Path] = toPath + strings.TrimPrefix(item.Path, fromPath)
+		}
+
+		sorted := append([]models.ProjectSpaceItem(nil), subtree...)
+		sort.Slice(sorted, func(i, j int) bool {
+			return len(sorted[i].Path) > len(sorted[j].Path)
+		})
+
+		now := time.Now()
+		newPathToID := make(map[string]uuid.UUID, len(sorted))
+		for _, item := range sorted {
+			newPath := oldToNewPath[item.Path]
+			if newPath == "" {
+				return ErrInvalidPath
+			}
+			updates := map[string]any{
+				"path":       newPath,
+				"name":       path.Base(newPath),
+				"updated_by": userID,
+				"updated_at": now,
+			}
+			if err := tx.Model(&models.ProjectSpaceItem{}).
+				Where("id = ?", item.ID).
+				Updates(updates).Error; err != nil {
+				return err
+			}
+			newPathToID[newPath] = item.ID
+		}
+
+		for _, item := range sorted {
+			newPath := oldToNewPath[item.Path]
+			newParentPath := path.Dir(newPath)
+			var newParentID *uuid.UUID
+			if newParentPath != "." && newParentPath != "/" {
+				if parentID, ok := newPathToID[newParentPath]; ok {
+					t := parentID
+					newParentID = &t
+				} else {
+					parent, err := s.findItemForPath(ctx, tx, projectID, newParentPath)
+					if err != nil {
+						if errors.Is(err, gorm.ErrRecordNotFound) {
+							return ErrInvalidPath
+						}
+						return err
+					}
+					p := parent.ID
+					newParentID = &p
+				}
+			}
+			if err := tx.Model(&models.ProjectSpaceItem{}).
+				Where("id = ?", item.ID).
+				Updates(map[string]any{"parent_id": newParentID}).Error; err != nil {
+				return err
+			}
+		}
+
+		if err := tx.Where("project_id = ? AND path = ?", projectID, toPath).First(&updated).Error; err != nil {
+			return err
+		}
+		changedItems = int64(len(subtree))
+		return nil
+	}); err != nil {
+		return nil, 0, err
+	}
+	return &updated, changedItems, nil
+}
+
 func (s *Service) ListRevisions(ctx context.Context, projectID, userID, itemID uuid.UUID) ([]models.ProjectSpaceRevision, error) {
 	if _, err := s.authorizeProject(ctx, projectID, userID, false); err != nil {
 		return nil, err
@@ -373,6 +610,83 @@ func (s *Service) GetProfileCard(ctx context.Context, projectID, userID uuid.UUI
 		}
 	}
 	return group, nil, nil, nil
+}
+
+func (s *Service) findSubtreeItemsByPath(ctx context.Context, tx *gorm.DB, projectID uuid.UUID, dirPath string) ([]models.ProjectSpaceItem, error) {
+	var items []models.ProjectSpaceItem
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("project_id = ? AND deleted_at IS NULL AND (path = ? OR path LIKE ? ESCAPE '\\')", projectID, dirPath, likeSubtreePrefix(dirPath)).
+		Order("path ASC").
+		Find(&items).Error; err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (s *Service) findItemForPath(ctx context.Context, tx *gorm.DB, projectID uuid.UUID, itemPath string) (*models.ProjectSpaceItem, error) {
+	var item models.ProjectSpaceItem
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, itemPath).
+		First(&item).Error
+	if err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (s *Service) ensureNoSystemItems(items []models.ProjectSpaceItem) error {
+	for _, item := range items {
+		if isSystemItem(item) {
+			return ErrSpaceProtectedItem
+		}
+	}
+	return nil
+}
+
+// cascadeSoftDeleteRevisions soft-deletes the revisions that belong to the
+// given items. Only file items are considered (directories have no
+// revisions). Caller is responsible for running this inside the same
+// transaction as the owning item delete so the cascade is atomic.
+func cascadeSoftDeleteRevisions(ctx context.Context, tx *gorm.DB, items []models.ProjectSpaceItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(items))
+	for _, it := range items {
+		if it.ItemType == models.SpaceItemTypeFile {
+			ids = append(ids, it.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return tx.WithContext(ctx).
+		Where("item_id IN ? AND deleted_at IS NULL", ids).
+		Delete(&models.ProjectSpaceRevision{}).Error
+}
+
+func isSystemItem(item models.ProjectSpaceItem) bool {
+	return item.ProfileRole != "" || item.ProfileGroupID != nil
+}
+
+func isSubPath(base string, candidate string) bool {
+	if candidate == base {
+		return true
+	}
+	if base == "" {
+		return false
+	}
+	return strings.HasPrefix(candidate, base+"/")
+}
+
+func likeSubtreePrefix(p string) string {
+	if p == "" {
+		return "%"
+	}
+	escaped := strings.ReplaceAll(p, "\\", "\\\\")
+	escaped = strings.ReplaceAll(escaped, "%", "\\%")
+	escaped = strings.ReplaceAll(escaped, "_", "\\_")
+	return fmt.Sprintf("%s/%%", escaped)
 }
 
 func (s *Service) authorizeProject(ctx context.Context, projectID, userID uuid.UUID, write bool) (*models.Project, error) {
@@ -464,7 +778,8 @@ func uploadContentForKind(kind string, data []byte) (content string, encoding st
 	switch kind {
 	case models.SpaceFileKindImage:
 		return base64.StdEncoding.EncodeToString(data), "base64", nil
-	case models.SpaceFileKindMarkdown, models.SpaceFileKindCSV, models.SpaceFileKindGraphviz, models.SpaceFileKindSVG:
+	case models.SpaceFileKindMarkdown, models.SpaceFileKindCSV, models.SpaceFileKindGraphviz, models.SpaceFileKindSVG,
+		models.SpaceFileKindDrawio, models.SpaceFileKindExcalidraw, models.SpaceFileKindD2:
 		text := string(data)
 		if !utf8.ValidString(text) {
 			return "", "", ErrUnsupportedContent
@@ -596,6 +911,12 @@ func inferFileKind(filePath string, itemType string) (kind, mime, ext string) {
 		return models.SpaceFileKindCSV, "text/csv; charset=utf-8", ext
 	case ".dot", ".gv":
 		return models.SpaceFileKindGraphviz, "text/vnd.graphviz; charset=utf-8", ext
+	case ".drawio":
+		return models.SpaceFileKindDrawio, "application/xml; charset=utf-8", ext
+	case ".excalidraw":
+		return models.SpaceFileKindExcalidraw, "application/json; charset=utf-8", ext
+	case ".d2":
+		return models.SpaceFileKindD2, "text/plain; charset=utf-8", ext
 	case ".png":
 		return models.SpaceFileKindImage, "image/png", ext
 	case ".jpg", ".jpeg":

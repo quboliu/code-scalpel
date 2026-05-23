@@ -11,12 +11,15 @@ const (
 	SpaceItemTypeFile      = "file"
 	SpaceItemTypeDirectory = "directory"
 
-	SpaceFileKindMarkdown = "markdown"
-	SpaceFileKindCSV      = "csv"
-	SpaceFileKindGraphviz = "graphviz"
-	SpaceFileKindImage    = "image"
-	SpaceFileKindSVG      = "svg"
-	SpaceFileKindUnknown  = "unknown"
+	SpaceFileKindMarkdown   = "markdown"
+	SpaceFileKindCSV        = "csv"
+	SpaceFileKindGraphviz   = "graphviz"
+	SpaceFileKindDrawio     = "drawio"
+	SpaceFileKindExcalidraw = "excalidraw"
+	SpaceFileKindD2         = "d2"
+	SpaceFileKindImage      = "image"
+	SpaceFileKindSVG        = "svg"
+	SpaceFileKindUnknown    = "unknown"
 
 	SpaceStorageInline = "inline"
 	SpaceStorageObject = "object"
@@ -97,6 +100,12 @@ func (ProjectSpaceItem) TableName() string {
 }
 
 // ProjectSpaceRevision stores immutable content revisions for Space files.
+//
+// Soft delete: although individual revisions are immutable, when an owning
+// item is soft-deleted (or overwritten via rename) we cascade the soft-delete
+// to its revisions so they stop counting as live history. The rows remain in
+// the table with `deleted_at` set for audit, matching the design intent of
+// "soft delete the whole subtree atomically".
 type ProjectSpaceRevision struct {
 	ID             uuid.UUID        `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	ItemID         uuid.UUID        `gorm:"type:uuid;not null;index:idx_project_space_revisions_item_version,priority:1" json:"item_id"`
@@ -112,6 +121,7 @@ type ProjectSpaceRevision struct {
 	ChangeSummary  string           `gorm:"type:text" json:"change_summary,omitempty"`
 	CreatedBy      uuid.UUID        `gorm:"type:uuid;not null" json:"created_by"`
 	CreatedAt      time.Time        `json:"created_at"`
+	DeletedAt      gorm.DeletedAt   `gorm:"index" json:"-"`
 }
 
 func (ProjectSpaceRevision) TableName() string {

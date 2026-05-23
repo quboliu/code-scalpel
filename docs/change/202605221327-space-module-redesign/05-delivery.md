@@ -63,3 +63,77 @@
 
 - 本轮为设计交付，不涉及上线。
 - 实施分支验证通过、症状级验证（真实操作 7 类文件编辑预览）完成后，再评估合入 main。
+
+## 八、实施闭环增量
+
+### 已落地 commit（本轮）
+
+- 暂未提交 commit（按当前用户约束本轮不执行 `git commit`）。
+
+### A1-A9 修复状态
+
+| 阻塞 | 状态 | 结论 |
+| --- | --- | --- |
+| A1 给前端接上保存触发器 | ✅ 已落地 | `SpaceToolbar` 增加保存按钮并接入 `SpaceShell` 的 `save`，并新增 `Ctrl/Cmd+S` 全局保存快捷键。 |
+| A2 DELETE/rename 传 `expected_revision_id` | ✅ 已落地 | `handleTreeAction` 对 rename/delete 增加活动文件 revision 约束，未激活目标文件时不携带 revision。 |
+| A3 文件树拖拽移动 DnD | ✅ 已落地 | `SpaceTreeNode` 支持文件拖拽与目录 drop；`SpaceShell` 实现 `onMove` 并调用 `renameItem`。 |
+| A4 空 drawio / d2 注入 defaultSource | ✅ 已落地 | `DiagramEditor` 传入 `drawio` 空内容默认源，`d2` 预览走 `normalizeDiagramSource`。 |
+| A5 上传到目录路径拼接 | ✅ 已落地 | `SpaceShell` 上传前拼接 `parentPath + filename`。 |
+| A6 Markdown split↔live 同步 | ✅ 已落地 | `MarkdownEditor` 在 `draft` 变更时反序列化到 Plate 编辑器。 |
+| A7 Markdown 往返 golden test | ✅ 已落地 | 新增 `web/app/src/__tests__/space/markdown-roundtrip.test.ts`。 |
+| A8 04-verification.md | ✅ 已落地 | 新增完整构建与测试记录，含失败项与症状级验证未完成项。 |
+| A9 更新 05-delivery.md | ✅ 已落地 | 在文末追加“实施闭环增量”并对照 A1–A9。 |
+
+### 已发布性与待办
+
+- 设计阶段闭环：保留不变，`03-design.md` 相关交付可视为已闭环。
+- 实施闭环：当前改动有一部分验证未完成，属于非完全闭环。
+- 未完成项：
+  - 症状级验证未执行（真实启动服务进行七类文件操作 / DnD / 冲突场景）
+  - `npm run build` 与 `npx jest` 受环境只读文件系统限制未能在本地通过
+
+- 可发布性结论：**暂不建议直接发布**，建议在可写文件系统环境补齐症状级验证并再次确认。
+
+## 九、Round 4：Live 模式 Things 主题对齐（语义化组件改造）
+
+### 9.1 触发与诊断
+
+R3 收口后用户实测发现 Live 视图与 Read 视图视觉极度割裂：Live 完全没有渲染（标题、粗体、表格、内联 code 全部塌成纯文本流）。三方（claude + agy + codex）独立诊断收口：
+
+**根因**：Plate 0.48 未配置 `components: {…}` 时，所有 element 走默认 `PlateElement` 渲染为 `<div data-slate-type="…">`，所有 leaf 走默认 `PlateLeaf` 渲染为 `<span>`；而 `obsidian-things-scoped.css`（2187 行）所有选择器均针对真语义标签（`h1/h2/table/blockquote/code/pre/...`），两者不相遇，CSS 全部失效。
+
+### 9.2 三方收口方案 A（v2）
+
+详见 `_live-preview-round4-proposal-v2.md`。核心：
+
+- 给 `usePlateEditor` 传入 `components: MARKDOWN_COMPONENTS`，每个 element/mark key 用 `withProps(PlateElement, { as: 'h1' })` 映射到对应真语义标签
+- 完整 element key：`p / h1-h6 / blockquote / hr / a / table / tr / td / th / ul / ol / li / code_block / code_line`
+- 完整 mark key：`bold / italic / code / underline / strikethrough / subscript / superscript`
+- `CodeBlockElement` 自定义：外 `<pre>` 内 `<code>` 满足 Things 的 `pre code` 选择器；mermaid/d2/graphviz/dot fence 分流到 `GraphRenderer`，原始 Slate `props.children` 以 `display:none` 保留避免光标崩溃
+- 本地 `withProps` 用 `React.forwardRef` 转发 ref（agy 终评第 4 题阻塞修正）
+
+### 9.3 实施与验证结果
+
+实施派 codex spark 在 worktree 完成；agy 终评第 4 题阻塞（forwardRef）+ 第 5 题建议（测试覆盖扩到 13 个标签）由 claude 亲自收口。
+
+| 检查 | 结果 |
+|---|---|
+| tsc | ✅ exit 0 |
+| markdown-roundtrip | ✅ 9/9 |
+| markdown-live-render（新增，13 标签断言） | ✅ 1/1 |
+| 容器 3002 重建 + HTTP | ✅ 200 |
+| 用户视觉验证 Live vs Read 对齐 | ✅ 用户确认通过 |
+| agy 终评（修订后） | ✅ 阻塞已解、建议已采纳 |
+
+### 9.4 R4 变更文件
+
+- 新增 `web/app/src/app/(dashboard)/codesets/[id]/space/_lib/markdown-components.tsx`（~105 行）
+- 修改 `web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx`（移除 `renderCodeElement` 旁路、wire `components`）
+- 新增 `web/app/src/__tests__/space/markdown-live-render.test.tsx`
+
+### 9.5 R4 闭环结论
+
+- Live ↔ Read 视觉一致性已对齐
+- 13 个真语义标签 DOM 断言全过
+- 三方评审 + 用户视觉验证三重收口，可 commit + push 到 `feat/space-module-redesign` 分支
+- 暂不合 main，待后续 Excalidraw serde（B6）、CSV 覆盖/试运行（B4）等中低优先级项一起评估
