@@ -1,0 +1,2328 @@
+Reading additional input from stdin...
+OpenAI Codex v0.133.0
+--------
+workdir: /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+model: gpt-5.3-codex-spark
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 019e55c7-6b9f-7940-9010-e6b30f9c8551
+--------
+user
+只读 review Space 模块滚动隔离 fix。
+
+工作目录：当前 main checkout。
+
+## 背景
+
+用户报告 Space 模块（路由 /codesets/<id>/space）左右两栏滚动绑死。
+我做了两步修复，请只读 review 是否正确，给出 file:line 证据。
+
+## 改动 1
+
+web/app/src/components/layout/immersive-mode.tsx：isFullWidthPath 加 segments.includes('space')。
+
+修复前 main 走默认分支 mx-auto + max-w-[1440px] + overflow-auto，把整个 SpaceShell 包成单一 page-level scroll container，左右两栏滚动被 hijack 成 page 滚动。
+修复后 main 走 immersive 分支 'flex flex-1 flex-col overflow-hidden px-2 pb-2'，flex-col 容器，没有自身 scroll，子容器各自管。
+
+## 改动 2
+
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx 第 349 行起，outer div：
+- 旧：<div className='flex h-full min-h-0 bg-background'>
+- 新：<div className='flex flex-1 min-h-0 overflow-hidden bg-background'>
+
+理由：main 是 flex-col 容器，子用 h-full 不稳，跟 files 路由（web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx 第 422 行）对齐用 flex-1；外层加 overflow-hidden 强制 scroll 职责下沉到内部容器。
+
+## 你要 review 什么
+
+1. 修复 1 + 修复 2 共同生效后，Space 路由的高度链是否完整、能否保证：
+   a. 左 aside 内部的 tree 容器（SpaceSidebar L109 'min-h-0 flex-1 overflow-auto'）独立滚
+   b. 右 section 内部的 editor 容器（SpaceShell L396 'min-h-0 flex-1 overflow-hidden border-t'）独立滚（editor 自管）
+   c. 页面外层无滚动条
+   d. 用户调节窗口高度时两栏滚条独立响应
+
+2. 还有什么遗漏的隐性问题？比如 outline 右栏（SpaceShell L400 outlineOpen 时的 aside）有没有同样的 height/overflow 问题？
+
+3. SpaceShell.tsx L349 在 JSX 里 return ( + 多行 // 注释 + <div> 这种写法合法吗？会不会有 React/Next/TS lint 报警？
+
+每条带 file:line 证据，中文。【阻塞】/【建议】/【可选】标注。
+最后一段：'总体结论：修复正确可发布 / 需修订 / 不可发布 + 一句话理由'。
+codex
+我先只做只读 review：先核对这三处文件的实际行内容和布局链条（`main` 容器、`SpaceShell` 外层和左右栏内部），再给你按【阻塞】/【建议】/【可选】输出。
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && rg -n \"isFullWidthPath|immersive|space|SpaceShell|SpaceSidebar|outlineOpen|mx-auto|max-w-\\[1440px\\]|overflow-hidden|overflow-auto|flex-1|min-h-0|h-full\" web/app/src/components/layout/immersive-mode.tsx web/app/src/app/'(dashboard)'/codesets/'[id]'/space/_components/SpaceShell.tsx web/app/src/app/'(dashboard)'/codesets/'[id]'/files/page.tsx web/app/src/app/'(dashboard)'/codesets/'[id]'/space -g '*.tsx'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+web/app/src/components/layout/immersive-mode.tsx:10:    immersive: boolean
+web/app/src/components/layout/immersive-mode.tsx:16:    immersive: false,
+web/app/src/components/layout/immersive-mode.tsx:26:    const [immersive, setImmersive] = useState(false)
+web/app/src/components/layout/immersive-mode.tsx:30:    // Esc key exits immersive mode
+web/app/src/components/layout/immersive-mode.tsx:33:            if (e.key === 'Escape' && immersive) setImmersive(false)
+web/app/src/components/layout/immersive-mode.tsx:37:    }, [immersive])
+web/app/src/components/layout/immersive-mode.tsx:40:        <ImmersiveContext.Provider value={{ immersive, toggleImmersive, setImmersive }}>
+web/app/src/components/layout/immersive-mode.tsx:55:// 导致 <main> 不是 flex 容器、子布局 flex-1 失效、编辑器高度塌缩。
+web/app/src/components/layout/immersive-mode.tsx:56:function isFullWidthPath(pathname: string): boolean {
+web/app/src/components/layout/immersive-mode.tsx:59:    // space 路由（/codesets/<id>/space）也走全宽 flex 布局，否则默认 main
+web/app/src/components/layout/immersive-mode.tsx:60:    // 的 overflow-auto 会把左右两栏的滚动 hijack 成 page 级整体滚动，
+web/app/src/components/layout/immersive-mode.tsx:62:    // docs/change/202605231236-space-scroll-isolation/。
+web/app/src/components/layout/immersive-mode.tsx:63:    return segments.includes('files') || segments.includes('graph') || segments.includes('space')
+web/app/src/components/layout/immersive-mode.tsx:68:    const { immersive } = useImmersive()
+web/app/src/components/layout/immersive-mode.tsx:70:    const isFullWidth = isFullWidthPath(pathname)
+web/app/src/components/layout/immersive-mode.tsx:72:    if (immersive) {
+web/app/src/components/layout/immersive-mode.tsx:86:                    ? 'flex flex-1 flex-col overflow-hidden px-2 pb-2'
+web/app/src/components/layout/immersive-mode.tsx:87:                    : 'mx-auto w-full max-w-[1440px] flex-1 min-h-0 overflow-auto px-5 py-6 sm:px-8 lg:px-10'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:9:import { useSpaceFile } from '../_hooks/use-space-file'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:10:import { useSpaceTree } from '../_hooks/use-space-tree'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:11:import { useSpaceTabs } from '../_hooks/use-space-tabs'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:12:import { SpaceLoadingState, SpaceErrorState, SpaceEmptyState } from './states/space-states'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:13:import { SpaceOutline } from './outline/space-outline'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:14:import { SpaceSidebar } from './sidebar/SpaceSidebar'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:15:import { SpaceTabs } from './workspace/SpaceTabs'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:16:import { SpaceToolbar, type CsvMode, type MarkdownMode } from './workspace/SpaceToolbar'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:17:import { SpaceEditorHost } from './workspace/SpaceEditorHost'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:19:interface SpaceShellProps {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:36:    if (raw.includes('space_conflict')) {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:55:export function SpaceShell({ projectId }: SpaceShellProps) {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:72:    const [outlineOpen, setOutlineOpen] = useState(false)
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:169:            await api.space.upload(projectId, file, target)
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:349:        // 父级 <main> 是 immersive 的 `flex flex-1 flex-col overflow-hidden`，
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:350:        // 在 flex-col 容器里 child 用 `h-full` 不稳（取决于父的 intrinsic
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:351:        // height），用 `flex-1` 才能跟 files 路由一样可靠地撑满主区高度。
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:352:        // 外层加 `overflow-hidden` 防止 SpaceShell 本身变成 scroll container
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:355:        <div className="flex flex-1 min-h-0 overflow-hidden bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:357:                <SpaceSidebar
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:381:            <section className="min-h-0 flex min-w-0 flex-1 flex-col">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:399:                    outlineOpen={outlineOpen}
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:402:                <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:406:            {outlineOpen ? <aside className="w-[240px] shrink-0 border-l border-border bg-background">{outlineContent}</aside> : null}
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:11:import { useImmersive } from '@/components/layout/immersive-mode'
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:38:    const { immersive, toggleImmersive } = useImmersive()
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:422:        <div className="flex flex-1 flex-col overflow-hidden bg-[var(--fb-bg)]" style={{ ...themeVars } as React.CSSProperties}>
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:453:                    <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:455:                        {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:466:            <div className="flex min-h-0 flex-1">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:477:                    <div className="w-[260px] shrink-0 border-r border-[var(--fb-border)] overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:520:                <div className="flex min-w-0 flex-1 flex-col">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:539:                    <div className="min-h-0 flex-1 flex flex-col overflow-hidden bg-[var(--fb-bg)]">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:540:                    <div className="min-h-0 flex-1 overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:542:                            <div className="flex h-full flex-col items-center justify-center gap-3 text-[var(--fb-text-muted)]">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:557:                                <div className="flex h-full items-center justify-center">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:564:                            <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingContent')}</div>
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:569:                                <div className="flex h-full items-center justify-center">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:594:                            <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.noContent')}</div>
+web/app/src/app/(dashboard)/codesets/[id]/space/page.tsx:4:import { SpaceShell } from './_components/SpaceShell'
+web/app/src/app/(dashboard)/codesets/[id]/space/page.tsx:10:    return <SpaceShell projectId={projectId} />
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceTabs.tsx:97:                <div className="flex h-full w-full items-center px-3 text-xs text-muted-foreground">未打开文件</div>
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceToolbar.tsx:19:    outlineOpen: boolean
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceToolbar.tsx:102:export function SpaceToolbar({ path, fileKind, dirty, saving, mode, onSave, onModeChange, outlineOpen, onToggleOutline }: SpaceToolbarProps) {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceToolbar.tsx:131:                    variant={outlineOpen ? 'secondary' : 'ghost'}
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/outline/space-outline.tsx:34:        <div className="space-y-1 p-2 text-xs">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:91:        <div className="things-markdown theme-light fancy-code fancy-highlight heading-underline-color h-full overflow-auto bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:116:            <div className="h-full overflow-auto bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:117:                <div className="mx-auto max-w-3xl">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:143:        <div className="grid h-full min-h-0 grid-cols-2">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:155:            <div className="overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx:35:                className="relative h-full w-full overflow-hidden"
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx:45:                        className="flex h-full w-full items-center justify-center"
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx:58:            className="relative h-full w-full overflow-hidden"
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx:66:            <div className="flex h-full w-full items-center justify-center">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx:70:                    className="max-h-full max-w-full object-contain"
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/DiagramEditor.tsx:10:import { SpaceErrorState } from '@/app/(dashboard)/codesets/[id]/space/_components/states/space-states'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/DiagramEditor.tsx:76:        <div className="flex h-full min-h-0 flex-col">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/DiagramEditor.tsx:116:            <div className="min-h-0 flex-1">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:9:import { useSpaceFile } from '../_hooks/use-space-file'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:10:import { useSpaceTree } from '../_hooks/use-space-tree'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:11:import { useSpaceTabs } from '../_hooks/use-space-tabs'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:12:import { SpaceLoadingState, SpaceErrorState, SpaceEmptyState } from './states/space-states'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:13:import { SpaceOutline } from './outline/space-outline'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:14:import { SpaceSidebar } from './sidebar/SpaceSidebar'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:15:import { SpaceTabs } from './workspace/SpaceTabs'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:16:import { SpaceToolbar, type CsvMode, type MarkdownMode } from './workspace/SpaceToolbar'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:17:import { SpaceEditorHost } from './workspace/SpaceEditorHost'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:19:interface SpaceShellProps {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:36:    if (raw.includes('space_conflict')) {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:55:export function SpaceShell({ projectId }: SpaceShellProps) {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:72:    const [outlineOpen, setOutlineOpen] = useState(false)
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:169:            await api.space.upload(projectId, file, target)
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:349:        // 父级 <main> 是 immersive 的 `flex flex-1 flex-col overflow-hidden`，
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:350:        // 在 flex-col 容器里 child 用 `h-full` 不稳（取决于父的 intrinsic
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:351:        // height），用 `flex-1` 才能跟 files 路由一样可靠地撑满主区高度。
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:352:        // 外层加 `overflow-hidden` 防止 SpaceShell 本身变成 scroll container
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:355:        <div className="flex flex-1 min-h-0 overflow-hidden bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:357:                <SpaceSidebar
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:381:            <section className="min-h-0 flex min-w-0 flex-1 flex-col">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:399:                    outlineOpen={outlineOpen}
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:402:                <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:406:            {outlineOpen ? <aside className="w-[240px] shrink-0 border-l border-border bg-background">{outlineContent}</aside> : null}
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx:129:            <div className="h-full">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx:146:        <div className="flex h-full flex-col">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx:182:            <div className="min-h-0 flex-1 overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:10:interface SpaceSidebarProps {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:25:export function SpaceSidebar({
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:37:}: SpaceSidebarProps) {
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:55:        <div className="flex h-full min-h-0 flex-col">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:109:            <div className="min-h-0 flex-1 overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/states/space-states.tsx:5:        <div className="flex h-full items-center justify-center bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/states/space-states.tsx:24:        <div className="flex h-full flex-col items-center justify-center gap-2 bg-background p-6 text-sm">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/states/space-states.tsx:46:        <div className="flex h-full flex-col items-center justify-center gap-2 bg-background text-sm text-muted-foreground">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceTreeNode.tsx:217:                        <span className="flex-1 truncate">{node.name}</span>
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba web/app/src/components/layout/immersive-mode.tsx | sed -n '1,180p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+     4	import { usePathname } from 'next/navigation'
+     5	import { TopNavbar } from './top-navbar'
+     6	
+     7	// --- Context ---
+     8	
+     9	interface ImmersiveContextValue {
+    10	    immersive: boolean
+    11	    toggleImmersive: () => void
+    12	    setImmersive: (v: boolean) => void
+    13	}
+    14	
+    15	const ImmersiveContext = createContext<ImmersiveContextValue>({
+    16	    immersive: false,
+    17	    toggleImmersive: () => {},
+    18	    setImmersive: () => {},
+    19	})
+    20	
+    21	export const useImmersive = () => useContext(ImmersiveContext)
+    22	
+    23	// --- Provider ---
+    24	
+    25	export function ImmersiveProvider({ children }: { children: React.ReactNode }) {
+    26	    const [immersive, setImmersive] = useState(false)
+    27	
+    28	    const toggleImmersive = useCallback(() => setImmersive(v => !v), [])
+    29	
+    30	    // Esc key exits immersive mode
+    31	    useEffect(() => {
+    32	        const handler = (e: KeyboardEvent) => {
+    33	            if (e.key === 'Escape' && immersive) setImmersive(false)
+    34	        }
+    35	        window.addEventListener('keydown', handler)
+    36	        return () => window.removeEventListener('keydown', handler)
+    37	    }, [immersive])
+    38	
+    39	    return (
+    40	        <ImmersiveContext.Provider value={{ immersive, toggleImmersive, setImmersive }}>
+    41	            {children}
+    42	        </ImmersiveContext.Provider>
+    43	    )
+    44	}
+    45	
+    46	// --- Layout ---
+    47	
+    48	// 需要"全宽 + 撑满视口高度"布局的页面（IDE 风格、画布类）。
+    49	// 必须按**路径段**匹配，不能用 substring：
+    50	//   - '/codesets/<id>/files'        → 段含 'files'
+    51	//   - '/codesets/<id>/graph'(/...)  → 段含 'graph'
+    52	//   - '/graph-db/<id>'              → 首段为 'graph-db'
+    53	//   - '/graph-templates'            → 段为 'graph-templates'，不含 'graph'，正确排除
+    54	// 旧实现写的是顶层路由 '/files'，根本匹配不到嵌套的 '/codesets/<id>/files'，
+    55	// 导致 <main> 不是 flex 容器、子布局 flex-1 失效、编辑器高度塌缩。
+    56	function isFullWidthPath(pathname: string): boolean {
+    57	    const segments = pathname.split('/').filter(Boolean)
+    58	    if (segments[0] === 'graph-db') return true
+    59	    // space 路由（/codesets/<id>/space）也走全宽 flex 布局，否则默认 main
+    60	    // 的 overflow-auto 会把左右两栏的滚动 hijack 成 page 级整体滚动，
+    61	    // 用户感知就是"侧边栏和编辑器滑动绑死"。详见
+    62	    // docs/change/202605231236-space-scroll-isolation/。
+    63	    return segments.includes('files') || segments.includes('graph') || segments.includes('space')
+    64	}
+    65	
+    66	export function ImmersiveLayout({ children }: { children: React.ReactNode }) {
+    67	    const pathname = usePathname()
+    68	    const { immersive } = useImmersive()
+    69	
+    70	    const isFullWidth = isFullWidthPath(pathname)
+    71	
+    72	    if (immersive) {
+    73	        // Immersive mode: no navbar, no padding, full viewport
+    74	        return (
+    75	            <div className="flex h-[100dvh] flex-col bg-[#fbfbf8] text-[#151714]">
+    76	                {children}
+    77	            </div>
+    78	        )
+    79	    }
+    80	
+    81	    return (
+    82	        <div className="flex h-[100dvh] flex-col bg-[#fbfbf8] text-[#151714]">
+    83	            <TopNavbar />
+    84	            <main className={
+    85	                isFullWidth
+    86	                    ? 'flex flex-1 flex-col overflow-hidden px-2 pb-2'
+    87	                    : 'mx-auto w-full max-w-[1440px] flex-1 min-h-0 overflow-auto px-5 py-6 sm:px-8 lg:px-10'
+    88	            }>
+    89	                {children}
+    90	            </main>
+    91	        </div>
+    92	    )
+    93	}
+
+codex
+我接下来核对 `SpaceShell` 的父子高度/overflow 链路和你提到的 outline 区块，确认是否还存在被动滚动链路。
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba web/app/src/app/(dashboard)/codesets/'[id]'/space/_components/SpaceShell.tsx | sed -n '320,460p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba web/app/src/app/(dashboard)/codesets/'[id]'/space/_components/SpaceShell.tsx | sed -n '320,460p''
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx' | sed -n '320,460p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+   320	                <SpaceOutline
+   321	                    content={fileState.contentData.content}
+   322	                    headingPrefix={selectedPath}
+   323	                    onJump={() => undefined}
+   324	                />
+   325	            )
+   326	            : <p className="p-3 text-xs text-muted-foreground">当前内容无可生成大纲内容</p>
+   327	
+   328	    const rootNode = treeData?.root
+   329	
+   330	    if (treeLoading) {
+   331	        return <SpaceLoadingState />
+   332	    }
+   333	
+   334	    if (treeError) {
+   335	        return (
+   336	            <SpaceErrorState
+   337	                title="文件树加载失败"
+   338	                message={formatError(treeError)}
+   339	                onRetry={() => {
+   340	                    refreshTree()
+   341	                }}
+   342	            />
+   343	        )
+   344	    }
+   345	
+   346	    const treeEmpty = !rootNode?.children || rootNode.children.length === 0
+   347	
+   348	    return (
+   349	        // 父级 <main> 是 immersive 的 `flex flex-1 flex-col overflow-hidden`，
+   350	        // 在 flex-col 容器里 child 用 `h-full` 不稳（取决于父的 intrinsic
+   351	        // height），用 `flex-1` 才能跟 files 路由一样可靠地撑满主区高度。
+   352	        // 外层加 `overflow-hidden` 防止 SpaceShell 本身变成 scroll container
+   353	        // —— 滚动职责完全交给左 aside 内部的 sidebar tree 容器和右 section
+   354	        // 内部的 editor 容器分别独立处理。
+   355	        <div className="flex flex-1 min-h-0 overflow-hidden bg-background">
+   356	            <aside className="w-[240px] shrink-0 border-r border-border bg-background">
+   357	                <SpaceSidebar
+   358	                    projectId={projectId}
+   359	                    treeData={rootNode}
+   360	                    selectedPath={selectedPath}
+   361	                    onSelect={handleSelectPath}
+   362	                    onCreateFile={handleCreateFile}
+   363	                    onMkdir={handleCreateDirectory}
+   364	                    onUpload={handleUpload}
+   365	                    onRename={(path, newPath) => {
+   366	                        const node = {
+   367	                            type: 'file' as const,
+   368	                            path,
+   369	                            name: path.split('/').pop() || path,
+   370	                        }
+   371	                        void handleTreeAction(path, 'rename', newPath, node)
+   372	                    }}
+   373	                    onDelete={(path, node) => void handleTreeAction(path, 'delete', undefined, node)}
+   374	                    onContextMenu={(path, action, value, node) => {
+   375	                        void handleTreeAction(path, action, value, node)
+   376	                    }}
+   377	                    onMove={handleTreeMove}
+   378	                    busy={mutationBusy}
+   379	                />
+   380	            </aside>
+   381	            <section className="min-h-0 flex min-w-0 flex-1 flex-col">
+   382	                <SpaceTabs
+   383	                    tabsState={{
+   384	                        ...tabs,
+   385	                        tabs: tabs.tabs.map((tab) => ({
+   386	                            ...tab,
+   387	                            dirty: tab.path === selectedPath && fileState.isDirty,
+   388	                        })),
+   389	                    }}
+   390	                />
+   391	                <SpaceToolbar
+   392	                    path={selectedPath}
+   393	                    fileKind={fileKind}
+   394	                    dirty={fileState.isDirty}
+   395	                    saving={fileState.isSaving}
+   396	                    mode={currentMode}
+   397	                    onSave={fileState.save}
+   398	                    onModeChange={handleTreeModeChange}
+   399	                    outlineOpen={outlineOpen}
+   400	                    onToggleOutline={() => setOutlineOpen((prev) => !prev)}
+   401	                />
+   402	                <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
+   403	                    {treeEmpty ? <SpaceEmptyState /> : renderEditor()}
+   404	                </div>
+   405	            </section>
+   406	            {outlineOpen ? <aside className="w-[240px] shrink-0 border-l border-border bg-background">{outlineContent}</aside> : null}
+   407	        </div>
+   408	    )
+   409	}
+
+codex
+我已拿到 `SpaceShell` 的核心片段，接着核对 `SpaceSidebar` 与 `SpaceEditorHost` 的内部滚动实现，确认子容器是否真正能承接滚动。
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx' | sed -n '1,240p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import { ChangeEvent, useRef } from 'react'
+     4	import { Folder, FolderPlus, Plus, Upload } from 'lucide-react'
+     5	import { Button } from '@/components/ui/button'
+     6	import { SpaceTree, type SpaceTreeContextAction } from './SpaceTree'
+     7	import type { SpaceNode } from '@/lib/api'
+     8	import { getParentPath } from '../../_lib/path'
+     9	
+    10	interface SpaceSidebarProps {
+    11	    projectId: string
+    12	    treeData: SpaceNode | undefined
+    13	    selectedPath: string
+    14	    onSelect: (path: string) => void
+    15	    onCreateFile: (parentPath: string, name?: string) => Promise<void> | void
+    16	    onMkdir: (parentPath: string, name?: string) => Promise<void> | void
+    17	    onUpload: (file: File, parentPath?: string) => Promise<void> | void
+    18	    onRename: (path: string, newPath: string) => void
+    19	    onDelete: (path: string, node: SpaceNode) => void
+    20	    onContextMenu?: (path: string, action: SpaceTreeContextAction, value?: string, node?: SpaceNode) => void
+    21	    onMove?: (from: string, targetDir: string) => void
+    22	    busy?: boolean
+    23	}
+    24	
+    25	export function SpaceSidebar({
+    26	    treeData,
+    27	    selectedPath,
+    28	    onSelect,
+    29	    onCreateFile,
+    30	    onMkdir,
+    31	    onUpload,
+    32	    onRename,
+    33	    onDelete,
+    34	    onContextMenu,
+    35	    onMove,
+    36	    busy = false,
+    37	}: SpaceSidebarProps) {
+    38	    const fileInputRef = useRef<HTMLInputElement>(null)
+    39	
+    40	    const activeParentPath = selectedPath ? getParentPath(selectedPath) : ''
+    41	
+    42	    const triggerUpload = () => {
+    43	        if (busy) return
+    44	        fileInputRef.current?.click()
+    45	    }
+    46	
+    47	    const handleUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    48	        const file = event.target.files?.[0]
+    49	        if (!file) return
+    50	        onUpload(file, activeParentPath)
+    51	        event.target.value = ''
+    52	    }
+    53	
+    54	    return (
+    55	        <div className="flex h-full min-h-0 flex-col">
+    56	            <header className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
+    57	                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+    58	                    <Folder className="h-4 w-4 text-primary" />
+    59	                    <span>Space</span>
+    60	                </div>
+    61	                <div className="flex items-center gap-1">
+    62	                    <Button
+    63	                        type="button"
+    64	                        size="icon"
+    65	                        variant="ghost"
+    66	                        className="h-7 w-7"
+    67	                        title="上传"
+    68	                        disabled={busy}
+    69	                        onClick={triggerUpload}
+    70	                    >
+    71	                        <Upload className="h-4 w-4" />
+    72	                    </Button>
+    73	                    <input
+    74	                        ref={fileInputRef}
+    75	                        type="file"
+    76	                        className="hidden"
+    77	                        accept=".md,.markdown,.csv,.dot,.gv,.svg,.png,.jpg,.jpeg,.drawio,.excalidraw,.d2"
+    78	                        onChange={handleUpload}
+    79	                    />
+    80	                    <Button
+    81	                        type="button"
+    82	                        size="icon"
+    83	                        variant="ghost"
+    84	                        className="h-7 w-7"
+    85	                        title="新建文件"
+    86	                        disabled={busy}
+    87	                        onClick={() => {
+    88	                            void onCreateFile(activeParentPath)
+    89	                        }}
+    90	                    >
+    91	                        <Plus className="h-4 w-4" />
+    92	                    </Button>
+    93	                    <Button
+    94	                        type="button"
+    95	                        size="icon"
+    96	                        variant="ghost"
+    97	                        className="h-7 w-7"
+    98	                        title="新建目录"
+    99	                        disabled={busy}
+   100	                        onClick={() => {
+   101	                            void onMkdir(activeParentPath)
+   102	                        }}
+   103	                    >
+   104	                        <FolderPlus className="h-4 w-4" />
+   105	                    </Button>
+   106	                </div>
+   107	            </header>
+   108	
+   109	            <div className="min-h-0 flex-1 overflow-auto">
+   110	                {treeData ? (
+   111	                    <SpaceTree
+   112	                        root={treeData}
+   113	                        selectedPath={selectedPath}
+   114	                        onSelect={onSelect}
+   115	                        onContextMenu={(path, action, value) => {
+   116	                            const targetNode = findNodeByPath(treeData, path)
+   117	                            if (!targetNode) return
+   118	
+   119	                            if (action === 'rename' && value) {
+   120	                                onRename(path, value)
+   121	                                return
+   122	                            }
+   123	
+   124	                            if (action === 'delete') {
+   125	                                onDelete(path, targetNode)
+   126	                                return
+   127	                            }
+   128	
+   129	                            onContextMenu?.(path, action, value, targetNode)
+   130	                        }}
+   131	                        onMove={onMove}
+   132	                    />
+   133	                ) : null}
+   134	            </div>
+   135	        </div>
+   136	    )
+   137	}
+   138	
+   139	function findNodeByPath(root: SpaceNode, targetPath: string): SpaceNode | undefined {
+   140	    if (root.path === targetPath) return root
+   141	
+   142	    for (const child of root.children ?? []) {
+   143	        const found = findNodeByPath(child, targetPath)
+   144	        if (found) {
+   145	            return found
+   146	        }
+   147	    }
+   148	
+   149	    return undefined
+   150	}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceEditorHost.tsx' | sed -n '1,260p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import { CodeEditorPanel } from '@/app/(dashboard)/draw/components/CodeEditorPanel'
+     4	import { SpaceFileKind } from '../../_lib/file-kind'
+     5	
+     6	import { CsvEditor } from '../editors/CsvEditor'
+     7	import { DiagramEditor } from '../editors/DiagramEditor'
+     8	import { ImageViewer } from '../editors/ImageViewer'
+     9	import { MarkdownEditor } from '../editors/MarkdownEditor'
+    10	
+    11	interface SpaceFileState {
+    12	    contentData?: {
+    13	        content: string
+    14	    }
+    15	    item?: {
+    16	        id?: string
+    17	        file_kind?: SpaceFileKind
+    18	        mime_type?: string
+    19	        extension?: string
+    20	        name?: string
+    21	    }
+    22	    isLoading: boolean
+    23	    error?: unknown
+    24	    draft: string
+    25	    setDraft: (value: string) => void
+    26	}
+    27	
+    28	interface SpaceEditorHostProps {
+    29	    projectId: string
+    30	    path: string
+    31	    fileKind: SpaceFileKind
+    32	    fileState: SpaceFileState
+    33	    markdownMode: 'split' | 'live' | 'read'
+    34	    csvMode: 'text' | 'grid'
+    35	}
+    36	
+    37	export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdownMode, csvMode }: SpaceEditorHostProps) {
+    38	    const content = fileState.contentData?.content ?? ''
+    39	    const draft = fileState.draft
+    40	    const item = fileState.item
+    41	
+    42	    if (fileKind === 'markdown') {
+    43	        return (
+    44	            <MarkdownEditor
+    45	                projectId={projectId}
+    46	                path={path}
+    47	                content={content}
+    48	                draft={draft}
+    49	                setDraft={fileState.setDraft}
+    50	                mode={markdownMode}
+    51	            />
+    52	        )
+    53	    }
+    54	
+    55	    if (fileKind === 'csv') {
+    56	        return <CsvEditor content={content} draft={draft} setDraft={fileState.setDraft} mode={csvMode} />
+    57	    }
+    58	
+    59	    if (fileKind === 'drawio' || fileKind === 'excalidraw' || fileKind === 'd2') {
+    60	        return (
+    61	            <DiagramEditor
+    62	                projectId={projectId}
+    63	                path={path}
+    64	                fileKind={fileKind}
+    65	                content={content}
+    66	                draft={draft}
+    67	                setDraft={fileState.setDraft}
+    68	                itemId={item?.id}
+    69	            />
+    70	        )
+    71	    }
+    72	
+    73	    if (fileKind === 'image' || fileKind === 'svg') {
+    74	        return (
+    75	            <ImageViewer
+    76	                fileKind={fileKind}
+    77	                mimeType={item?.mime_type}
+    78	                extension={item?.extension}
+    79	                content={content}
+    80	                name={item?.name ?? path}
+    81	            />
+    82	        )
+    83	    }
+    84	
+    85	    if (fileKind === 'graphviz') {
+    86	        return <CodeEditorPanel value={draft} language='dot' onChange={fileState.setDraft} />
+    87	    }
+    88	
+    89	    return <pre className='p-4 text-xs'>{content}</pre>
+    90	}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx' | sed -n '1,260p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import dynamic from 'next/dynamic'
+     4	import { useEffect, useMemo, useRef } from 'react'
+     5	import { Plate, PlateContent, usePlateEditor } from '@udecode/plate-core/react'
+     6	
+     7	import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+     8	
+     9	import {
+    10	    MARKDOWN_EDITOR_PLUGINS,
+    11	    createSpacePlateEditor,
+    12	    parseMarkdownToValue,
+    13	    valueToMarkdown,
+    14	} from '../../_lib/markdown'
+    15	import { MARKDOWN_COMPONENTS } from '../../_lib/markdown-components'
+    16	
+    17	const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
+    18	
+    19	const MONACO_OPTIONS = {
+    20	    fontSize: 13,
+    21	    minimap: {
+    22	        enabled: false,
+    23	    },
+    24	    scrollBeyondLastLine: false,
+    25	    wordWrap: 'on',
+    26	    tabSize: 2,
+    27	    automaticLayout: true,
+    28	} as const
+    29	
+    30	interface Props {
+    31	    projectId: string
+    32	    path: string
+    33	    content: string
+    34	    draft: string
+    35	    setDraft: (next: string) => void
+    36	    mode: 'split' | 'live' | 'read'
+    37	    readOnly?: boolean
+    38	}
+    39	
+    40	// 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
+    41	const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-6 py-4 outline-none'
+    42	
+    43	/**
+    44	 * Live (WYSIWYG) editor. Isolated as its own component so we can drive
+    45	 * re-initialisation purely via React `key`, with no manual editor.children
+    46	 * mutation. The parent supplies `key={path}` so each file gets a fresh
+    47	 * `usePlateEditor({ value })` call — Plate sees the parsed Slate tree at
+    48	 * mount and renders it, instead of staying stuck at its default empty value.
+    49	 *
+    50	 * Why not the previous shape (useRef + `editor.children = parse(...)`):
+    51	 *   Direct mutation of `editor.children` bypasses Slate's controlled-update
+    52	 *   flow, so the React subtree never re-renders. Combined with empty-default
+    53	 *   editor state, the visible result was either an empty editor or
+    54	 *   (when the fallback paragraph caught a deserialize failure) the raw
+    55	 *   markdown source painted as plain text. Going through `usePlateEditor`'s
+    56	 *   `value` config is the documented way to seed initial content in Plate
+    57	 *   0.48; remount-on-key is the documented way to switch documents.
+    58	 */
+    59	function MarkdownLiveBody({
+    60	    initialMarkdown,
+    61	    onMarkdownChange,
+    62	    readOnly = false,
+    63	}: {
+    64	    initialMarkdown: string
+    65	    onMarkdownChange: (md: string) => void
+    66	    readOnly?: boolean
+    67	}) {
+    68	    // Compute the initial Slate Value once per mount. The deserialise needs
+    69	    // an editor; spinning a throwaway one is cheap and decouples it from
+    70	    // the live editor instance (avoids ordering issues with usePlateEditor).
+    71	    const initialValue = useMemo(() => {
+    72	        const tempEditor = createSpacePlateEditor()
+    73	        return parseMarkdownToValue(tempEditor, initialMarkdown)
+    74	        // eslint-disable-next-line react-hooks/exhaustive-deps
+    75	    }, []) // mount only — outer `key` causes a fresh mount on file/mode change
+    76	
+    77	    const editor = usePlateEditor({
+    78	        plugins: MARKDOWN_EDITOR_PLUGINS,
+    79	        components: MARKDOWN_COMPONENTS,
+    80	        value: initialValue,
+    81	    })
+    82	
+    83	    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    84	    useEffect(() => {
+    85	        return () => {
+    86	            if (timerRef.current) clearTimeout(timerRef.current)
+    87	        }
+    88	    }, [])
+    89	
+    90	    return (
+    91	        <div className="things-markdown theme-light fancy-code fancy-highlight heading-underline-color h-full overflow-auto bg-background">
+    92	            <div className="markdown-reading-view">
+    93	                <div className="markdown-preview-view markdown-rendered">
+    94	                    <Plate
+    95	                        editor={editor}
+    96	                        readOnly={readOnly}
+    97	                        onChange={({ value }) => {
+    98	                            if (timerRef.current) clearTimeout(timerRef.current)
+    99	                            timerRef.current = setTimeout(() => {
+   100	                                const md = valueToMarkdown(editor, value)
+   101	                                onMarkdownChange(md)
+   102	                            }, 800)
+   103	                        }}
+   104	                    >
+   105	                        <PlateContent placeholder="开始编写..." className={PLATE_STYLES} />
+   106	                    </Plate>
+   107	                </div>
+   108	            </div>
+   109	        </div>
+   110	    )
+   111	}
+   112	
+   113	export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly }: Props) {
+   114	    if (mode === 'read') {
+   115	        return (
+   116	            <div className="h-full overflow-auto bg-background">
+   117	                <div className="mx-auto max-w-3xl">
+   118	                    <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-6 py-4" />
+   119	                </div>
+   120	            </div>
+   121	        )
+   122	    }
+   123	
+   124	    if (mode === 'live') {
+   125	        // key={path} forces a fresh mount on file switch (so the new
+   126	        // file's draft seeds the editor). Live also unmounts/remounts when
+   127	        // toggling out of and back into live mode (different conditional
+   128	        // branch in this component), which is the second moment we need to
+   129	        // pick up draft edits made in split-Monaco.
+   130	        return (
+   131	            <MarkdownLiveBody
+   132	                key={path}
+   133	                initialMarkdown={draft}
+   134	                readOnly={readOnly}
+   135	                onMarkdownChange={(md) => {
+   136	                    if (md !== draft) setDraft(md)
+   137	                }}
+   138	            />
+   139	        )
+   140	    }
+   141	
+   142	    return (
+   143	        <div className="grid h-full min-h-0 grid-cols-2">
+   144	            <div className="border-r border-border">
+   145	                <MonacoEditor
+   146	                    language="markdown"
+   147	                    value={draft}
+   148	                    onChange={(next) => setDraft(next ?? '')}
+   149	                    options={{
+   150	                        ...MONACO_OPTIONS,
+   151	                        readOnly,
+   152	                    }}
+   153	                />
+   154	            </div>
+   155	            <div className="overflow-auto">
+   156	                <MarkdownView markdown={draft} theme="things" className="prose px-6 py-4" />
+   157	            </div>
+   158	        </div>
+   159	    )
+   160	}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx' | sed -n '1,260p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import dynamic from 'next/dynamic'
+     4	import { useMemo, useState } from 'react'
+     5	
+     6	import { createEmptyCsv, normalizeCsvInput, parseCsvContent, stringifyCsvContent } from '../../_lib/csv'
+     7	
+     8	const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
+     9	
+    10	const MONACO_OPTIONS = {
+    11	    fontSize: 13,
+    12	    minimap: {
+    13	        enabled: false,
+    14	    },
+    15	    scrollBeyondLastLine: false,
+    16	    wordWrap: 'on',
+    17	    tabSize: 2,
+    18	    automaticLayout: true,
+    19	} as const
+    20	
+    21	interface Props {
+    22	    content: string
+    23	    draft: string
+    24	    setDraft: (next: string) => void
+    25	    mode: 'text' | 'grid'
+    26	    readOnly?: boolean
+    27	}
+    28	
+    29	export function CsvEditor({ draft, setDraft, mode, readOnly }: Props) {
+    30	    const [editing, setEditing] = useState<{ row: number; col: number } | null>(null)
+    31	    const [editingValue, setEditingValue] = useState('')
+    32	
+    33	    const normalizedDraft = useMemo(() => normalizeCsvInput(draft), [draft])
+    34	
+    35	    const rows = useMemo(() => {
+    36	        return parseCsvContent(normalizedDraft || createEmptyCsv())
+    37	    }, [normalizedDraft])
+    38	
+    39	    const columns = rows[0]?.length ?? 0
+    40	    // Performance guard for grid mode: do NOT render unbounded rows. The full
+    41	    // `rows` array is kept in memory and is the source of truth for serialise;
+    42	    // only the rendered slice is capped. Editing past the cap requires text
+    43	    // mode (banner makes that explicit). This is a pragmatic substitute for a
+    44	    // virtual scroller — sufficient for the typical Space-CSV scale.
+    45	    const MAX_GRID_RENDER_ROWS = 500
+    46	    const truncatedRows = rows.length - 1 > MAX_GRID_RENDER_ROWS
+    47	        ? rows.length - 1 - MAX_GRID_RENDER_ROWS
+    48	        : 0
+    49	
+    50	    const syncDraft = (nextRows: string[][]) => {
+    51	        const next = stringifyCsvContent(nextRows)
+    52	        setDraft(next)
+    53	    }
+    54	
+    55	    const startEdit = (row: number, col: number) => {
+    56	        setEditing({ row, col })
+    57	        setEditingValue(rows[row]?.[col] ?? '')
+    58	    }
+    59	
+    60	    const cancelEdit = () => {
+    61	        setEditing(null)
+    62	        setEditingValue('')
+    63	    }
+    64	
+    65	    const confirmEdit = (nextRow: number, nextCol: number) => {
+    66	        if (!editing) return
+    67	        const nextRows = rows.map((row) => [...row])
+    68	        while (nextRows[editing.row].length < nextRows[0].length) nextRows[editing.row].push('')
+    69	        nextRows[editing.row][editing.col] = editingValue
+    70	        syncDraft(nextRows)
+    71	
+    72	        if (nextRow < 0 || nextCol < 0) {
+    73	            setEditing(null)
+    74	            setEditingValue('')
+    75	            return
+    76	        }
+    77	
+    78	        if (nextRow < nextRows.length && nextCol < nextRows[0].length) {
+    79	            setEditing({ row: nextRow, col: nextCol })
+    80	            setEditingValue(nextRows[nextRow][nextCol] ?? '')
+    81	            return
+    82	        }
+    83	        setEditing(null)
+    84	        setEditingValue('')
+    85	    }
+    86	
+    87	    const ensureRect = () => {
+    88	        const maxCols = Math.max(2, ...rows.map((row) => row.length))
+    89	        return rows.map((row) => {
+    90	            const next = [...row]
+    91	            while (next.length < maxCols) next.push('')
+    92	            return next
+    93	        })
+    94	    }
+    95	
+    96	    const addRow = () => {
+    97	        const next = ensureRect()
+    98	        next.push(new Array(columns || 2).fill(''))
+    99	        syncDraft(next)
+   100	    }
+   101	
+   102	    const removeRow = () => {
+   103	        if (rows.length <= 1) return
+   104	        const next = ensureRect().slice(0, Math.max(1, rows.length - 1))
+   105	        syncDraft(next)
+   106	        if (editing && editing.row >= next.length) {
+   107	            cancelEdit()
+   108	        }
+   109	    }
+   110	
+   111	    const addCol = () => {
+   112	        const next = ensureRect().map((row) => [...row, ''])
+   113	        syncDraft(next)
+   114	    }
+   115	
+   116	    const removeCol = () => {
+   117	        const maxCols = Math.max(2, ...rows.map((row) => row.length))
+   118	        if (maxCols <= 2) return
+   119	        const next = ensureRect().map((row) => row.slice(0, row.length - 1))
+   120	        syncDraft(next)
+   121	        if (editing && editing.col >= next[0].length) {
+   122	            setEditing({ row: editing.row, col: next[editing.row].length - 1 })
+   123	            setEditingValue(next[editing.row]?.[next[editing.row].length - 1] ?? '')
+   124	        }
+   125	    }
+   126	
+   127	    if (mode === 'text') {
+   128	        return (
+   129	            <div className="h-full">
+   130	                <MonacoEditor
+   131	                    language="plaintext"
+   132	                    value={draft}
+   133	                    onChange={(next) => setDraft(next ?? '')}
+   134	                    options={{
+   135	                        ...MONACO_OPTIONS,
+   136	                        readOnly,
+   137	                    }}
+   138	                />
+   139	            </div>
+   140	        )
+   141	    }
+   142	
+   143	    const rectRows = ensureRect()
+   144	
+   145	    return (
+   146	        <div className="flex h-full flex-col">
+   147	            <div className="mb-2 flex items-center justify-end gap-2 border-b border-border px-2 py-1 text-xs">
+   148	                <button
+   149	                    type="button"
+   150	                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+   151	                    onClick={addRow}
+   152	                    disabled={readOnly}
+   153	                >
+   154	                    + 行
+   155	                </button>
+   156	                <button
+   157	                    type="button"
+   158	                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+   159	                    onClick={addCol}
+   160	                    disabled={readOnly}
+   161	                >
+   162	                    + 列
+   163	                </button>
+   164	                <button
+   165	                    type="button"
+   166	                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+   167	                    onClick={removeRow}
+   168	                    disabled={readOnly || rows.length <= 1}
+   169	                >
+   170	                    − 行
+   171	                </button>
+   172	                <button
+   173	                    type="button"
+   174	                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+   175	                    onClick={removeCol}
+   176	                    disabled={readOnly || Math.max(2, ...rows.map((row) => row.length)) <= 2}
+   177	                >
+   178	                    − 列
+   179	                </button>
+   180	            </div>
+   181	
+   182	            <div className="min-h-0 flex-1 overflow-auto">
+   183	                <table className="min-w-full border-collapse text-sm">
+   184	                    <thead>
+   185	                        <tr>
+   186	                            {rectRows[0]?.map((cell, colIndex) => (
+   187	                                <th
+   188	                                    key={`h-${colIndex}`}
+   189	                                    className="sticky top-0 z-10 bg-muted border-b border-r border-border px-3 py-2"
+   190	                                >
+   191	                                    {editing && editing.row === 0 && editing.col === colIndex ? (
+   192	                                        <input
+   193	                                            value={editingValue}
+   194	                                            onChange={(event) => setEditingValue(event.target.value)}
+   195	                                            onKeyDown={(event) => {
+   196	                                                if (event.key === 'Enter') {
+   197	                                                    event.preventDefault()
+   198	                                                    confirmEdit(0, colIndex + 1)
+   199	                                                } else if (event.key === 'Tab') {
+   200	                                                    event.preventDefault()
+   201	                                                    confirmEdit(0, colIndex + 1)
+   202	                                                } else if (event.key === 'Escape') {
+   203	                                                    event.preventDefault()
+   204	                                                    cancelEdit()
+   205	                                                }
+   206	                                            }}
+   207	                                            onBlur={() => {
+   208	                                                confirmEdit(editing.row, editing.col)
+   209	                                            }}
+   210	                                            autoFocus
+   211	                                            className="w-full bg-transparent outline-none"
+   212	                                        />
+   213	                                    ) : (
+   214	                                        <span
+   215	                                            role="presentation"
+   216	                                            onDoubleClick={() => {
+   217	                                                if (readOnly) return
+   218	                                                startEdit(0, colIndex)
+   219	                                            }}
+   220	                                            className="block cursor-text"
+   221	                                        >
+   222	                                            {cell}
+   223	                                        </span>
+   224	                                    )}
+   225	                                </th>
+   226	                            ))}
+   227	                        </tr>
+   228	                    </thead>
+   229	                    <tbody>
+   230	                        {rectRows.slice(1, 1 + MAX_GRID_RENDER_ROWS).map((row, rowOffset) => {
+   231	                            const rowIndex = rowOffset + 1
+   232	                            return (
+   233	                                <tr key={`r-${rowIndex}`}>
+   234	                                    {row.map((cell, colIndex) => (
+   235	                                        <td
+   236	                                            key={`c-${rowIndex}-${colIndex}`}
+   237	                                            className="border-b border-r border-border px-3 py-2"
+   238	                                        >
+   239	                                            {editing && editing.row === rowIndex && editing.col === colIndex ? (
+   240	                                                <input
+   241	                                                    value={editingValue}
+   242	                                                    onChange={(event) => setEditingValue(event.target.value)}
+   243	                                                    onKeyDown={(event) => {
+   244	                                                        if (event.key === 'Enter') {
+   245	                                                            event.preventDefault()
+   246	                                                            const canDown = rowIndex + 1 < rectRows.length
+   247	                                                            confirmEdit(canDown ? rowIndex + 1 : rowIndex, editing.col)
+   248	                                                        } else if (event.key === 'Tab') {
+   249	                                                            event.preventDefault()
+   250	                                                            const canRight = colIndex + 1 < row.length
+   251	                                                            confirmEdit(canRight ? rowIndex : rowIndex, canRight ? colIndex + 1 : colIndex)
+   252	                                                        } else if (event.key === 'Escape') {
+   253	                                                            event.preventDefault()
+   254	                                                            cancelEdit()
+   255	                                                        }
+   256	                                                    }}
+   257	                                                    onBlur={() => {
+   258	                                                        confirmEdit(editing.row, editing.col)
+   259	                                                    }}
+   260	                                                    autoFocus
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx' | sed -n '260,380p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+   260	                                                    autoFocus
+   261	                                                    className="w-full bg-transparent outline-none"
+   262	                                                />
+   263	                                            ) : (
+   264	                                                <span
+   265	                                                    role="presentation"
+   266	                                                    onDoubleClick={() => {
+   267	                                                        if (readOnly) return
+   268	                                                        startEdit(rowIndex, colIndex)
+   269	                                                    }}
+   270	                                                    className="block cursor-text"
+   271	                                                >
+   272	                                                    {cell}
+   273	                                                </span>
+   274	                                            )}
+   275	                                        </td>
+   276	                                    ))}
+   277	                                </tr>
+   278	                            )
+   279	                        })}
+   280	                    </tbody>
+   281	                </table>
+   282	                {truncatedRows > 0 ? (
+   283	                    <p className="px-3 py-2 text-xs text-muted-foreground">
+   284	                        已渲染前 {MAX_GRID_RENDER_ROWS} 行；剩余 {truncatedRows} 行未在表格显示，请切到文本模式编辑或浏览。
+   285	                    </p>
+   286	                ) : null}
+   287	            </div>
+   288	        </div>
+   289	    )
+   290	}
+
+codex
+我再补一处：看右侧编辑器中常见的高量内容组件（`Diagram/Image`）是否受限于高度并能自滚，避免“右边看起来不动”类误报。
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/DiagramEditor.tsx' | sed -n '1,240p' && echo '---' && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx' | sed -n '1,220p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import { useEffect, useMemo, useState } from 'react'
+     4	
+     5	import { DrawIoCanvas } from '@/app/(dashboard)/draw/components/canvas/DrawIoCanvas'
+     6	import { ExcalidrawCanvas } from '@/app/(dashboard)/draw/components/canvas/ExcalidrawCanvas'
+     7	import { CodeEditorPanel } from '@/app/(dashboard)/draw/components/CodeEditorPanel'
+     8	import { PreviewPanel } from '@/app/(dashboard)/draw/components/PreviewPanel'
+     9	import { getEngine, type RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+    10	import { SpaceErrorState } from '@/app/(dashboard)/codesets/[id]/space/_components/states/space-states'
+    11	import { normalizeDiagramSource, resolveSpaceDiagramState } from '../../_lib/diagram-adapter'
+    12	
+    13	interface Props {
+    14	    projectId: string
+    15	    path: string
+    16	    fileKind: 'drawio' | 'excalidraw' | 'd2'
+    17	    content: string
+    18	    draft: string
+    19	    setDraft: (next: string) => void
+    20	    itemId?: string
+    21	    readOnly?: boolean
+    22	}
+    23	
+    24	function isValidXml(xml: string) {
+    25	    if (!xml.trim()) return false
+    26	    const parsed = new DOMParser().parseFromString(xml, 'text/xml')
+    27	    return parsed.getElementsByTagName('parsererror').length === 0
+    28	}
+    29	
+    30	export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props) {
+    31	    const [view, setView] = useState<'canvas' | 'source'>(fileKind === 'd2' ? 'source' : 'canvas')
+    32	    const [fitReq, setFitReq] = useState(0)
+    33	    const [resetReq, setResetReq] = useState(0)
+    34	    const [viewport, setViewport] = useState({ scale: 1, x: 0, y: 0 })
+    35	
+    36	    const drawioValid = useMemo(() => {
+    37	        if (fileKind !== 'drawio') return true
+    38	        if (typeof DOMParser === 'undefined') return true
+    39	        if (typeof window === 'undefined') return true
+    40	        try {
+    41	            const initialDraft = draft.trim() ? draft : normalizeDiagramSource('drawio', '')
+    42	            return isValidXml(initialDraft)
+    43	        } catch {
+    44	            return false
+    45	        }
+    46	    }, [fileKind, draft])
+    47	
+    48	    const drawioInitialDraft = draft.trim() ? draft : normalizeDiagramSource('drawio', '')
+    49	
+    50	    const excalidrawState = useMemo(() => {
+    51	        if (fileKind !== 'excalidraw') return null
+    52	        try {
+    53	            const parsed = resolveSpaceDiagramState(fileKind, path, draft)
+    54	            if (!parsed.invalidSource.valid) return null
+    55	            return parsed
+    56	        } catch {
+    57	            return null
+    58	        }
+    59	    }, [fileKind, path, draft])
+    60	
+    61	    const adapter = getEngine('d2' as RegisteredEngineId)
+    62	
+    63	    useEffect(() => {
+    64	        setView(fileKind === 'd2' ? 'source' : 'canvas')
+    65	    }, [fileKind, path, itemId])
+    66	
+    67	    const renderSource = (
+    68	        <CodeEditorPanel
+    69	            value={draft}
+    70	            language={fileKind === 'drawio' ? 'xml' : fileKind === 'excalidraw' ? 'json' : 'd2'}
+    71	            onChange={setDraft}
+    72	        />
+    73	    )
+    74	
+    75	    return (
+    76	        <div className="flex h-full min-h-0 flex-col">
+    77	            <div className="flex items-center gap-2 border-b border-border bg-background px-3 py-2 text-xs">
+    78	                <button
+    79	                    type="button"
+    80	                    className={`rounded px-2 py-1 ${view === 'canvas' ? 'bg-secondary' : 'border border-border'}`}
+    81	                    onClick={() => setView('canvas')}
+    82	                >
+    83	                    Canvas
+    84	                </button>
+    85	                <button
+    86	                    type="button"
+    87	                    className={`rounded px-2 py-1 ${view === 'source' ? 'bg-secondary' : 'border border-border'}`}
+    88	                    onClick={() => setView('source')}
+    89	                >
+    90	                    Source
+    91	                </button>
+    92	                <button
+    93	                    type="button"
+    94	                    className="rounded border border-border px-2 py-1"
+    95	                    onClick={() => {
+    96	                        if (fileKind === 'd2') {
+    97	                            setFitReq((prev) => prev + 1)
+    98	                        }
+    99	                    }}
+   100	                >
+   101	                    居中 Fit
+   102	                </button>
+   103	                <button
+   104	                    type="button"
+   105	                    className="rounded border border-border px-2 py-1"
+   106	                    onClick={() => {
+   107	                        if (fileKind === 'd2') {
+   108	                            setResetReq((prev) => prev + 1)
+   109	                        }
+   110	                    }}
+   111	                >
+   112	                    100%
+   113	                </button>
+   114	            </div>
+   115	
+   116	            <div className="min-h-0 flex-1">
+   117	                {view === 'source' ? (
+   118	                    renderSource
+   119	                ) : fileKind === 'drawio' ? (
+   120	                    drawioValid ? (
+   121	                        <DrawIoCanvas
+   122	                            key={itemId}
+   123	                            initialData={drawioInitialDraft}
+   124	                            onChange={(data) => {
+   125	                                const xml = typeof data === 'string' ? data : (data as { xml?: string })?.xml ?? ''
+   126	                                if (xml && xml !== draft) setDraft(xml)
+   127	                            }}
+   128	                        />
+   129	                    ) : (
+   130	                        <SpaceErrorState
+   131	                            title="画布解析失败"
+   132	                            message="文件内容损坏，可切到源码模式修复"
+   133	                            onRetry={() => setView('source')}
+   134	                        />
+   135	                    )
+   136	                ) : fileKind === 'excalidraw' ? (
+   137	                    excalidrawState ? (
+   138	                        <ExcalidrawCanvas
+   139	                            key={itemId}
+   140	                            initialData={excalidrawState.initialData}
+   141	                            onChange={(data) => {
+   142	                                const json = JSON.stringify(data, null, 2)
+   143	                                if (json !== draft) setDraft(json)
+   144	                            }}
+   145	                        />
+   146	                    ) : (
+   147	                        <SpaceErrorState
+   148	                            title="画布解析失败"
+   149	                            message="文件内容损坏，可切到源码模式修复"
+   150	                            onRetry={() => setView('source')}
+   151	                        />
+   152	                    )
+   153	                ) : (
+   154	                    <PreviewPanel
+   155	                        adapter={adapter}
+   156	                        source={normalizeDiagramSource('d2', draft)}
+   157	                        viewport={viewport}
+   158	                        onViewportChange={setViewport}
+   159	                        fitRequest={fitReq}
+   160	                        resetRequest={resetReq}
+   161	                    />
+   162	                )}
+   163	            </div>
+   164	        </div>
+   165	    )
+   166	}
+---
+     1	'use client'
+     2	
+     3	import { useEffect, useMemo, useState } from 'react'
+     4	import DOMPurify from 'dompurify'
+     5	
+     6	interface Props {
+     7	    fileKind: 'image' | 'svg'
+     8	    mimeType?: string
+     9	    extension?: string
+    10	    content: string
+    11	    name: string
+    12	}
+    13	
+    14	export function ImageViewer({ fileKind, mimeType, extension, content, name }: Props) {
+    15	    // SSR ↔ client hydration safety. DOMPurify only exists in the browser.
+    16	    // If we sanitise during render directly, SSR emits '' while the very
+    17	    // first client render emits sanitised SVG → hydration mismatch warning.
+    18	    // The `mounted` flag keeps SSR and first client render in lockstep
+    19	    // (both empty) and the real SVG only appears after the post-mount effect.
+    20	    const [mounted, setMounted] = useState(false)
+    21	    useEffect(() => {
+    22	        setMounted(true)
+    23	    }, [])
+    24	
+    25	    const safeSvg = useMemo(() => {
+    26	        if (!mounted) return ''
+    27	        return DOMPurify.sanitize(content, {
+    28	            USE_PROFILES: { svg: true, svgFilters: true },
+    29	        })
+    30	    }, [mounted, content])
+    31	
+    32	    if (fileKind === 'svg') {
+    33	        return (
+    34	            <div
+    35	                className="relative h-full w-full overflow-hidden"
+    36	                style={{
+    37	                    backgroundImage:
+    38	                        'linear-gradient(45deg, rgba(120,120,120,0.18) 25%, transparent 25%), linear-gradient(-45deg, rgba(120,120,120,0.18) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(120,120,120,0.18) 75%), linear-gradient(-45deg, transparent 75%, rgba(120,120,120,0.18) 75%)',
+    39	                    backgroundSize: '16px 16px',
+    40	                    backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+    41	                }}
+    42	            >
+    43	                {mounted ? (
+    44	                    <div
+    45	                        className="flex h-full w-full items-center justify-center"
+    46	                        // eslint-disable-next-line react/no-danger
+    47	                        dangerouslySetInnerHTML={{ __html: safeSvg }}
+    48	                    />
+    49	                ) : null}
+    50	            </div>
+    51	        )
+    52	    }
+    53	
+    54	    const lowerExt = (extension ?? '').toLowerCase()
+    55	    const mime = mimeType || (lowerExt === '.png' ? 'image/png' : 'image/jpeg')
+    56	    return (
+    57	        <div
+    58	            className="relative h-full w-full overflow-hidden"
+    59	            style={{
+    60	                backgroundImage:
+    61	                    'linear-gradient(45deg, rgba(120,120,120,0.18) 25%, transparent 25%), linear-gradient(-45deg, rgba(120,120,120,0.18) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(120,120,120,0.18) 75%), linear-gradient(-45deg, transparent 75%, rgba(120,120,120,0.18) 75%)',
+    62	                backgroundSize: '16px 16px',
+    63	                backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+    64	            }}
+    65	        >
+    66	            <div className="flex h-full w-full items-center justify-center">
+    67	                <img
+    68	                    src={`data:${mime};base64,${content}`}
+    69	                    alt={name}
+    70	                    className="max-h-full max-w-full object-contain"
+    71	                />
+    72	            </div>
+    73	        </div>
+    74	    )
+    75	}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx' | sed -n '400,620p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+   400	        },
+   401	        {
+   402	            id: 'quick-open',
+   403	            labelEn: 'Quick Open File',
+   404	            labelZh: '快速打开文件',
+   405	            category: 'File',
+   406	            shortcut: 'Ctrl+P',
+   407	            action: () => setQuickOpenOpen(true),
+   408	        },
+   409	    ], [activeTabId, handleTabClose, toggleSidebar, toggleCodeTheme, setViewMode, setQuickOpenOpen, store.closeAllTabs])
+   410	
+   411	    // ─── Derived state ──────────────────────────────────────────────
+   412	
+   413	    const activeTab = tabs.find(t => t.id === activeTabId)
+   414	    const fileName = activeTab?.name || null
+   415	    const fileExtension = contentData?.extension || null
+   416	    const totalLines = contentData?.line_count ?? null
+   417	    const themeVars = useMemo(() => getThemeVars(codeTheme), [codeTheme])
+   418	
+   419	    // ─── Render ─────────────────────────────────────────────────────
+   420	
+   421	    return (
+   422	        <div className="flex flex-1 flex-col overflow-hidden bg-[var(--fb-bg)]" style={{ ...themeVars } as React.CSSProperties}>
+   423	            {/* Page header — compact */}
+   424	            <div className="flex shrink-0 items-center justify-between gap-2 bg-[var(--fb-bg-tertiary)] border-b border-[var(--fb-border)] px-3 py-1.5">
+   425	                <div className="flex items-center gap-2 text-[13px] min-w-0">
+   426	                    <Link href={`/codesets/${projectId}`} className="text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors shrink-0">
+   427	                        {t('common.backToCodeset')}
+   428	                    </Link>
+   429	                    <span className="text-[var(--fb-text-divider)]">/</span>
+   430	                    <span className="text-[var(--fb-text)] font-medium truncate">{project?.name || t('files.title')}</span>
+   431	                </div>
+   432	                <div className="flex items-center gap-2 shrink-0">
+   433	                    {/* View mode toggle */}
+   434	                    {selectedPath && (
+   435	                        <div className="inline-flex rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-0.5">
+   436	                            <button type="button" onClick={() => setViewMode('code')}
+   437	                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'code' ? 'bg-[var(--fb-bg)] text-[var(--fb-text)]' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
+   438	                                <Code2 className="h-3 w-3" />
+   439	                                {locale === 'zh' ? '代码' : 'Code'}
+   440	                            </button>
+   441	                            <button type="button" onClick={() => setViewMode('analysis')}
+   442	                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${viewMode === 'analysis' ? 'bg-[var(--fb-bg)] text-[var(--fb-text)]' : 'text-[var(--fb-text-muted)] hover:text-[var(--fb-text)]'}`}>
+   443	                                <GitBranch className="h-3 w-3" />
+   444	                                {locale === 'zh' ? '分析' : 'Analysis'}
+   445	                            </button>
+   446	                        </div>
+   447	                    )}
+   448	                    {/* Theme toggle */}
+   449	                    <button type="button" onClick={toggleCodeTheme}
+   450	                        className="inline-flex items-center rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
+   451	                        {codeTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+   452	                    </button>
+   453	                    <button type="button" onClick={toggleImmersive} title={immersive ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+   454	                        className="inline-flex items-center rounded border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-1.5 text-[var(--fb-text-muted)] hover:text-[var(--fb-text)] transition-colors">
+   455	                        {immersive ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+   456	                    </button>
+   457	                    <Link href={`/codesets/${projectId}/graph`}>
+   458	                        <Button variant="outline" size="sm" className="h-7 text-[11px] border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] text-[var(--fb-text)] hover:bg-[var(--fb-bg-input)]">
+   459	                            {t('common.openGraph')}
+   460	                        </Button>
+   461	                    </Link>
+   462	                </div>
+   463	            </div>
+   464	
+   465	            {/* Main IDE layout */}
+   466	            <div className="flex min-h-0 flex-1">
+   467	                {/* Activity Bar */}
+   468	                <ActivityBar
+   469	                    activeView={sidebarView}
+   470	                    sidebarVisible={sidebarVisible}
+   471	                    onViewChange={setSidebarView}
+   472	                    locale={locale}
+   473	                />
+   474	
+   475	                {/* Sidebar */}
+   476	                {sidebarVisible && (
+   477	                    <div className="w-[260px] shrink-0 border-r border-[var(--fb-border)] overflow-hidden">
+   478	                        {sidebarView === 'explorer' ? (
+   479	                            treeLoading ? (
+   480	                                <div className="px-3 py-4 text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingTree')}</div>
+   481	                            ) : treeError ? (
+   482	                                <div className="px-3 py-4 text-[13px] text-red-400">{t('files.treeLoadError')}</div>
+   483	                            ) : (
+   484	                                <FileTree
+   485	                                    root={treeData?.root || null}
+   486	                                    expanded={expanded}
+   487	                                    selectedPath={selectedPath}
+   488	                                    filter={filter}
+   489	                                    graphFilterOn={graphFilterOn}
+   490	                                    graphFilePaths={graphFilePaths}
+   491	                                    totalFiles={treeData?.total_files || 0}
+   492	                                    totalDirs={treeData?.total_dirs || 0}
+   493	                                    locale={locale}
+   494	                                    onFilterChange={setFilter}
+   495	                                    onGraphFilterChange={setGraphFilterOn}
+   496	                                    onToggleExpand={toggleExpand}
+   497	                                    onSelectFile={handleFileSelect}
+   498	                                    onDoubleClickFile={handleFileDoubleClick}
+   499	                                />
+   500	                            )
+   501	                        ) : sidebarView === 'outline' ? (
+   502	                            <SymbolOutline
+   503	                                projectId={projectId}
+   504	                                filePath={selectedPath}
+   505	                                locale={locale}
+   506	                                onGoToLine={handleGoToLine}
+   507	                                onFindReferences={handleFindReferences}
+   508	                            />
+   509	                        ) : (
+   510	                            <SearchPanel
+   511	                                projectId={projectId}
+   512	                                locale={locale}
+   513	                                onNavigate={handleSearchNavigate}
+   514	                            />
+   515	                        )}
+   516	                    </div>
+   517	                )}
+   518	
+   519	                {/* Editor area */}
+   520	                <div className="flex min-w-0 flex-1 flex-col">
+   521	                    {/* Tab Bar */}
+   522	                    <TabBar
+   523	                        tabs={tabs}
+   524	                        activeTabId={activeTabId}
+   525	                        locale={locale}
+   526	                        onActivate={handleTabActivate}
+   527	                        onClose={handleTabClose}
+   528	                        onDoubleClick={handleTabDoubleClick}
+   529	                        onCloseOthers={closeOtherTabs}
+   530	                        onCloseToRight={closeTabsToRight}
+   531	                        onCloseAll={closeAllTabs}
+   532	                        onReorder={reorderTabs}
+   533	                    />
+   534	
+   535	                    {/* Breadcrumb */}
+   536	                    <BreadcrumbNav path={selectedPath} locale={locale} />
+   537	
+   538	                    {/* Content area + References panel */}
+   539	                    <div className="min-h-0 flex-1 flex flex-col overflow-hidden bg-[var(--fb-bg)]">
+   540	                    <div className="min-h-0 flex-1 overflow-hidden">
+   541	                        {!selectedPath ? (
+   542	                            <div className="flex h-full flex-col items-center justify-center gap-3 text-[var(--fb-text-muted)]">
+   543	                                <div className="text-[48px] opacity-20">{ }</div>
+   544	                                <p className="text-[14px]">{t('files.pickFile')}</p>
+   545	                                <div className="flex flex-col items-center gap-1 text-[12px]">
+   546	                                    <span>Ctrl+P — {locale === 'zh' ? '快速打开' : 'Quick Open'}</span>
+   547	                                    <span>Ctrl+B — {locale === 'zh' ? '切换侧栏' : 'Toggle Sidebar'}</span>
+   548	                                    <span>Ctrl+Shift+P — {locale === 'zh' ? '命令面板' : 'Command Palette'}</span>
+   549	                                </div>
+   550	                            </div>
+   551	                        ) : viewMode === 'analysis' ? (
+   552	                            fileGraphLoading ? (
+   553	                                <div className="p-6 text-[13px] text-[var(--fb-text-muted)]">{locale === 'zh' ? '正在加载图谱数据...' : 'Loading graph data...'}</div>
+   554	                            ) : fileGraphData && fileGraphData.nodes && fileGraphData.nodes.length > 0 ? (
+   555	                                <AnalysisView data={fileGraphData} locale={locale} />
+   556	                            ) : (
+   557	                                <div className="flex h-full items-center justify-center">
+   558	                                    <div className="rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-6 text-center text-[13px] text-[var(--fb-text-muted)]">
+   559	                                        {locale === 'zh' ? '该文件没有找到实体节点。请确保该文件已被分析。' : 'No entity nodes found for this file. Make sure it has been analyzed.'}
+   560	                                    </div>
+   561	                                </div>
+   562	                            )
+   563	                        ) : contentLoading ? (
+   564	                            <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingContent')}</div>
+   565	                        ) : contentError ? (
+   566	                            <div className="p-6 text-[13px] text-red-400">{t('files.contentLoadError')}</div>
+   567	                        ) : contentData ? (
+   568	                            contentData.is_binary ? (
+   569	                                <div className="flex h-full items-center justify-center">
+   570	                                    <div className="rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] p-6 text-center">
+   571	                                        <p className="text-[14px] font-medium text-[var(--fb-text)]">{t('files.binaryTitle')}</p>
+   572	                                        <p className="mt-1 text-[12px] text-[var(--fb-text-muted)]">{t('files.binaryHint')}</p>
+   573	                                    </div>
+   574	                                </div>
+   575	                            ) : (
+   576	                                <MonacoViewer
+   577	                                    content={contentData.content}
+   578	                                    fileName={activeTab?.name || ''}
+   579	                                    extension={contentData.extension || ''}
+   580	                                    theme={codeTheme}
+   581	                                    targetLine={targetLine}
+   582	                                    targetColumn={targetColumn}
+   583	                                    minimapEnabled={minimapEnabled}
+   584	                                    truncated={contentData.truncated}
+   585	                                    locale={locale}
+   586	                                    projectId={projectId}
+   587	                                    declarations={declarationsData || undefined}
+   588	                                    onCursorChange={handleCursorChange}
+   589	                                    onGoToDefinition={handleGoToDefinition}
+   590	                                    onFindReferences={handleFindReferences}
+   591	                                />
+   592	                            )
+   593	                        ) : (
+   594	                            <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.noContent')}</div>
+   595	                        )}
+   596	                    </div>
+   597	
+   598	                    {/* References Panel */}
+   599	                    {showReferences && referencesTarget && (
+   600	                        <ReferencesPanel
+   601	                            projectId={projectId}
+   602	                            entityId={referencesTarget.entityId}
+   603	                            entityName={referencesTarget.entityName}
+   604	                            entityKind={referencesTarget.entityKind}
+   605	                            locale={locale}
+   606	                            onClose={clearReferences}
+   607	                            onNavigate={handleGoToDefinition}
+   608	                        />
+   609	                    )}
+   610	                    </div>
+   611	                </div>
+   612	            </div>
+   613	
+   614	            {/* Status Bar */}
+   615	            <StatusBar
+   616	                fileName={fileName}
+   617	                extension={fileExtension}
+   618	                fileSize={contentData?.size ?? null}
+   619	                totalLines={totalLines}
+   620	                cursorLine={cursorLine}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && rg -n \"ImmersiveLayout|isFullWidthPath|<ImmersiveLayout\" web/app/src -g '*.tsx'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+web/app/src/components/layout/immersive-mode.tsx:56:function isFullWidthPath(pathname: string): boolean {
+web/app/src/components/layout/immersive-mode.tsx:66:export function ImmersiveLayout({ children }: { children: React.ReactNode }) {
+web/app/src/components/layout/immersive-mode.tsx:70:    const isFullWidth = isFullWidthPath(pathname)
+web/app/src/app/(dashboard)/layout.tsx:7:import { ImmersiveProvider, ImmersiveLayout } from '@/components/layout/immersive-mode'
+web/app/src/app/(dashboard)/layout.tsx:65:            <ImmersiveLayout>
+web/app/src/app/(dashboard)/layout.tsx:68:            </ImmersiveLayout>
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/layout.tsx' | sed -n '1,170p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import { useEffect, useState } from 'react'
+     4	import { useRouter, usePathname } from 'next/navigation'
+     5	import { useAuthStore } from '@/stores/useAuthStore'
+     6	import { TopNavbar } from '@/components/layout/top-navbar'
+     7	import { ImmersiveProvider, ImmersiveLayout } from '@/components/layout/immersive-mode'
+     8	import { AdvisorWidget } from '@/components/advisor/advisor-widget'
+     9	import { useAdvisorStore } from '@/stores/useAdvisorStore'
+    10	
+    11	export default function DashboardLayout({
+    12	    children,
+    13	}: {
+    14	    children: React.ReactNode
+    15	}) {
+    16	    const router = useRouter()
+    17	    const pathname = usePathname()
+    18	    const { isAuthenticated, checkAuth } = useAuthStore()
+    19	    const setAdvisorMode = useAdvisorStore((s) => s.setMode)
+    20	    const [authResolved, setAuthResolved] = useState(false)
+    21	
+    22	    // Set advisor mode based on current route
+    23	    useEffect(() => {
+    24	        // The advisor fullscreen page sets its own mode
+    25	        // For all other pages, set to widget mode
+    26	        if (pathname !== '/assistant') {
+    27	            setAdvisorMode('widget')
+    28	        }
+    29	    }, [pathname, setAdvisorMode])
+    30	
+    31	    useEffect(() => {
+    32	        let active = true
+    33	
+    34	        void (async () => {
+    35	            try {
+    36	                await checkAuth()
+    37	            } finally {
+    38	                if (active) {
+    39	                    setAuthResolved(true)
+    40	                }
+    41	            }
+    42	        })()
+    43	
+    44	        return () => {
+    45	            active = false
+    46	        }
+    47	    }, [checkAuth])
+    48	
+    49	    useEffect(() => {
+    50	        if (authResolved && !isAuthenticated) {
+    51	            router.push('/login')
+    52	        }
+    53	    }, [authResolved, isAuthenticated, router])
+    54	
+    55	    if (!authResolved || !isAuthenticated) {
+    56	        return (
+    57	            <div className="flex min-h-screen items-center justify-center bg-background">
+    58	                <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
+    59	            </div>
+    60	        )
+    61	    }
+    62	
+    63	    return (
+    64	        <ImmersiveProvider>
+    65	            <ImmersiveLayout>
+    66	                {children}
+    67	                <AdvisorWidget />
+    68	            </ImmersiveLayout>
+    69	        </ImmersiveProvider>
+    70	    )
+    71	}
+
+codex
+我再补一段 `outline` 本体（`SpaceShell` 第 406 行旁边）和 `SpaceOutline`，确认在 `outlineOpen` 时是否会再引入新的 scroll 入口。
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/outline/space-outline.tsx' | sed -n '1,260p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import { useMemo } from 'react'
+     4	import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
+     5	
+     6	export interface SpaceOutlineHeading {
+     7	    id: string
+     8	    text: string
+     9	    depth: number
+    10	}
+    11	
+    12	export function buildMarkdownOutline(content: string, prefix: string) {
+    13	    return extractMarkdownHeadings(content, prefix)
+    14	}
+    15	
+    16	export function SpaceOutline({
+    17	    content,
+    18	    headingPrefix,
+    19	    activeHeadingId,
+    20	    onJump,
+    21	}: {
+    22	    content: string
+    23	    headingPrefix: string
+    24	    activeHeadingId?: string
+    25	    onJump: (headingId: string) => void
+    26	}) {
+    27	    const headings = useMemo<SpaceOutlineHeading[]>(() => buildMarkdownOutline(content, headingPrefix), [content, headingPrefix])
+    28	
+    29	    if (headings.length === 0) {
+    30	        return <p className="p-3 text-xs text-muted-foreground">无标题内容</p>
+    31	    }
+    32	
+    33	    return (
+    34	        <div className="space-y-1 p-2 text-xs">
+    35	            {headings.map((item) => (
+    36	                <button
+    37	                    key={item.id}
+    38	                    type="button"
+    39	                    className={`block w-full truncate rounded px-2 py-1 text-left transition-colors ${item.id === activeHeadingId ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}
+    40	                    style={{ paddingLeft: `${8 + Math.max(0, item.depth - 1) * 10}px` }}
+    41	                    onClick={() => onJump(item.id)}
+    42	                >
+    43	                    {item.text || 'Untitled'}
+    44	                </button>
+    45	            ))}
+    46	        </div>
+    47	    )
+    48	}
+
+codex
+我再抓 `space/page.tsx` 确认是否还有最外层包装可能把 `SpaceShell` 再包进了会滚动的父层，从而影响结论。
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/page.tsx' | sed -n '1,120p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import { useParams } from 'next/navigation'
+     4	import { SpaceShell } from './_components/SpaceShell'
+     5	
+     6	export default function SpacePage() {
+     7	    const params = useParams()
+     8	    const projectId = params.id as string
+     9	
+    10	    return <SpaceShell projectId={projectId} />
+    11	}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && rg -n \"export function CodeEditorPanel|className=.*overflow|h-full|flex-1|height\" web/app/src/app/(dashboard)/draw/components/CodeEditorPanel.tsx web/app/src/app/(dashboard)/draw/components/CodeEditorPanel.tsx -n && nl -ba 'web/app/src/app/(dashboard)/draw/components/CodeEditorPanel.tsx' | sed -n '1,240p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && rg -n "export function CodeEditorPanel|className=.*overflow|h-full|flex-1|height" web/app/src/app/(dashboard)/draw/components/CodeEditorPanel.tsx web/app/src/app/(dashboard)/draw/components/CodeEditorPanel.tsx -n && nl -ba 'web/app/src/app/(dashboard)/draw/components/CodeEditorPanel.tsx' | sed -n '1,240p''
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && rg -n \"export function CodeEditorPanel|className=.*overflow|h-full|flex-1|height\" 'web/app/src/app/(dashboard)/draw/components/CodeEditorPanel.tsx' && nl -ba 'web/app/src/app/(dashboard)/draw/components/CodeEditorPanel.tsx' | sed -n '1,260p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+23:        <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+29:export function CodeEditorPanel({
+39:        <div className="flex h-full flex-col">
+44:            <div className="flex-1 min-h-0">
+     1	'use client'
+     2	
+     3	import dynamic from 'next/dynamic'
+     4	import { registerDrawLanguages } from '../lib/monaco-languages'
+     5	
+     6	let monacoEditorPromise: Promise<typeof import('@monaco-editor/react')> | null = null
+     7	
+     8	function loadMonacoEditor() {
+     9	    if (!monacoEditorPromise) {
+    10	        monacoEditorPromise = import('@monaco-editor/react')
+    11	    }
+    12	    return monacoEditorPromise
+    13	}
+    14	
+    15	export function preloadCodeEditor() {
+    16	    if (typeof window === 'undefined') return
+    17	    void loadMonacoEditor()
+    18	}
+    19	
+    20	const MonacoEditor = dynamic(() => loadMonacoEditor().then((m) => m.default), {
+    21	    ssr: false,
+    22	    loading: () => (
+    23	        <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+    24	            加载 Monaco…
+    25	        </div>
+    26	    ),
+    27	})
+    28	
+    29	export function CodeEditorPanel({
+    30	    value,
+    31	    language,
+    32	    onChange,
+    33	}: {
+    34	    value: string
+    35	    language: string
+    36	    onChange: (next: string) => void
+    37	}) {
+    38	    return (
+    39	        <div className="flex h-full flex-col">
+    40	            <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+    41	                <span>源码 (Source of Truth)</span>
+    42	                <span className="font-mono">{language}</span>
+    43	            </div>
+    44	            <div className="flex-1 min-h-0">
+    45	                <MonacoEditor
+    46	                    value={value}
+    47	                    language={language}
+    48	                    onChange={(v) => onChange(v ?? '')}
+    49	                    theme="vs"
+    50	                    beforeMount={(monaco) => registerDrawLanguages(monaco)}
+    51	                    options={{
+    52	                        fontSize: 13,
+    53	                        minimap: { enabled: false },
+    54	                        scrollBeyondLastLine: false,
+    55	                        wordWrap: 'on',
+    56	                        tabSize: 2,
+    57	                        automaticLayout: true,
+    58	                    }}
+    59	                />
+    60	            </div>
+    61	        </div>
+    62	    )
+    63	}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && rg -n \"overflow-hidden|overflow-auto|overflow-scroll|html, body|body\\b.*min-height|h-screen|100dvh\" web/app -g '*.css' -g '*.tsx'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+web/app/src/__tests__/components/graph-renderer.test.tsx:26:        expect(renderer?.className).toContain('overflow-hidden')
+web/app/src/__tests__/components/graph-renderer.test.tsx:28:        expect(renderer?.className).not.toContain('overflow-auto')
+web/app/src/components/ui/scroll-area.tsx:11:    <ScrollAreaPrimitive.Root ref={ref} className={cn('relative overflow-hidden', className)} {...props}>
+web/app/src/components/ui/dropdown-menu.tsx:20:                'z-50 min-w-[8rem] overflow-hidden rounded-md border bg-card p-1 text-card-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
+web/app/src/components/ui/tooltip.tsx:19:            'z-50 overflow-hidden rounded-md border bg-card px-3 py-1.5 text-sm text-card-foreground shadow-md animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
+web/app/src/components/agent/tool-call-card.tsx:43:        <div className="border rounded-lg overflow-hidden">
+web/app/src/components/agent/tool-call-card.tsx:79:                        <pre className="text-xs bg-background p-2 rounded overflow-auto max-h-40 border">
+web/app/src/components/agent/tool-call-card.tsx:91:                                'text-xs p-2 rounded overflow-auto max-h-60 border',
+web/app/src/components/agent/agent-tree.tsx:99:                        <div className="text-xs text-muted-foreground bg-muted p-2 rounded mb-1 max-h-32 overflow-auto">
+web/app/src/components/graph-renderer/index.tsx:99:                    ? 'overflow-hidden pointer-events-none select-none [&_*]:pointer-events-none'
+web/app/src/components/graph-renderer/index.tsx:100:                    : 'overflow-auto'
+web/app/src/components/graph-renderer/param-panel.tsx:54:        <div className="rounded-lg border border-border/50 bg-card overflow-hidden">
+web/app/src/components/file-browser/node-table.tsx:43:            <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+web/app/src/components/file-browser/symbol-outline.tsx:212:        <div className="flex h-full flex-col bg-[var(--fb-bg-secondary)] overflow-hidden">
+web/app/src/components/file-browser/edge-table.tsx:31:            <div className="min-h-0 flex-1 overflow-auto">
+web/app/src/components/file-browser/analysis-view.tsx:149:            <div className="relative min-h-0 overflow-hidden transition-all duration-200">
+web/app/src/components/file-browser/analysis-view.tsx:230:            <div className="flex min-h-0 flex-col overflow-hidden transition-all duration-200 bg-[var(--fb-bg)]">
+web/app/src/components/file-browser/search-panel.tsx:123:        <div className="flex h-full flex-col bg-[var(--fb-bg-secondary)] overflow-hidden">
+web/app/src/components/file-browser/command-palette.tsx:131:                className="h-fit w-[600px] max-w-[90vw] overflow-hidden rounded-md border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] shadow-2xl"
+web/app/src/components/skills/skill-editor.tsx:323:                        <div className="overflow-hidden rounded-md border border-border">
+web/app/src/components/skills/skill-editor.tsx:346:                        <div className="overflow-hidden rounded-md border border-border">
+web/app/src/components/skills/skill-editor.tsx:581:                        className="flex h-20 items-start justify-between overflow-hidden rounded-lg border border-border/70 bg-slate-950 bg-cover bg-center p-3"
+web/app/src/components/skills/skill-editor.tsx:610:                                    'relative h-14 overflow-hidden rounded-md border bg-slate-950 bg-cover bg-center text-left transition-all disabled:cursor-not-allowed disabled:opacity-60',
+web/app/src/components/doc-collection/DocSideModules.tsx:205:        <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
+web/app/src/components/doc-collection/DocSideModules.tsx:259:                            <div className="flex overflow-hidden rounded border border-border">
+web/app/src/components/doc-collection/MarkmapDiagram.tsx:62:            <div className="my-4 overflow-hidden rounded-lg border border-destructive/30 bg-destructive/5">
+web/app/src/components/doc-collection/MarkmapDiagram.tsx:66:                <pre className="overflow-auto p-3 text-xs text-muted-foreground">
+web/app/src/components/doc-collection/MarkmapDiagram.tsx:74:        <div className="my-4 overflow-hidden rounded-lg border border-border/50 bg-white">
+web/app/src/components/doc-collection/MarkdownSourceEditor.tsx:84:        <div className="overflow-hidden rounded-lg border border-border bg-background">
+web/app/src/components/layout/immersive-mode.tsx:60:    // 的 overflow-auto 会把左右两栏的滚动 hijack 成 page 级整体滚动，
+web/app/src/components/layout/immersive-mode.tsx:75:            <div className="flex h-[100dvh] flex-col bg-[#fbfbf8] text-[#151714]">
+web/app/src/components/layout/immersive-mode.tsx:82:        <div className="flex h-[100dvh] flex-col bg-[#fbfbf8] text-[#151714]">
+web/app/src/components/layout/immersive-mode.tsx:86:                    ? 'flex flex-1 flex-col overflow-hidden px-2 pb-2'
+web/app/src/components/layout/immersive-mode.tsx:87:                    : 'mx-auto w-full max-w-[1440px] flex-1 min-h-0 overflow-auto px-5 py-6 sm:px-8 lg:px-10'
+web/app/src/app/login/page.tsx:39:        <main className="flex min-h-screen flex-col bg-gradient-to-b from-amber-50/40 to-white">
+web/app/src/app/register/page.tsx:40:        <main className="flex min-h-screen flex-col bg-gradient-to-b from-amber-50/40 to-white">
+web/app/src/app/(dashboard)/layout.tsx:57:            <div className="flex min-h-screen items-center justify-center bg-background">
+web/app/src/app/(dashboard)/draw/components/chat/AgentInspector.tsx:55:                <div className="max-h-48 overflow-auto px-3 py-2 text-xs">
+web/app/src/app/(dashboard)/draw/components/chat/MentionInput.tsx:164:                <div className="absolute bottom-full left-0 right-0 mb-1 max-h-64 overflow-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md">
+web/app/src/app/(dashboard)/doc-collections/[documentId]/page.tsx:111:                    <div className="flex overflow-hidden rounded-md border border-border">
+web/app/src/app/(dashboard)/draw/components/DiagramLibrary.tsx:58:                        className="flex h-[80vh] w-[min(1040px,92vw)] flex-col overflow-hidden rounded-2xl border border-border/60 bg-background shadow-float"
+web/app/src/app/(dashboard)/draw/components/DiagramLibrary.tsx:108:                        <div className="flex-1 overflow-auto bg-surface-lowest/40 px-5 py-5">
+web/app/src/app/(dashboard)/draw/components/DiagramLibrary.tsx:119:                                            className="group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background text-left transition-all hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-soft"
+web/app/src/app/(dashboard)/doc-collections/page.tsx:240:        <div className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+web/app/src/app/(dashboard)/doc-collections/page.tsx:243:                <div className="relative h-[150px] overflow-hidden border-b border-border/40 bg-gradient-to-b from-muted/40 to-muted/10 px-4 py-3">
+web/app/src/app/(dashboard)/draw/components/library/DiagramCard.tsx:164:        <div className="group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background transition-all hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-soft">
+web/app/src/app/(dashboard)/draw/components/library/DiagramCard.tsx:169:                className="block aspect-[16/9] w-full overflow-hidden border-b border-border/60"
+web/app/src/app/(dashboard)/draw/components/library/DiagramCard.tsx:184:                        <div className="pointer-events-none relative h-full w-full overflow-hidden bg-gray-50/70 dark:bg-zinc-900/60">
+web/app/src/app/(dashboard)/skills/page.tsx:436:                className="group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_14px_34px_rgba(15,23,42,0.12)] focus:outline-none focus:ring-2 focus:ring-ring/40 dark:shadow-none dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.28)] sm:flex-row"
+web/app/src/app/(dashboard)/skills/page.tsx:459:                    className="min-h-[112px] overflow-hidden border-t border-border/50 bg-muted/30 bg-cover bg-center sm:min-h-0 sm:w-[156px] sm:shrink-0 sm:border-l sm:border-t-0 md:w-[184px]"
+web/app/src/app/(dashboard)/skills/page.tsx:473:            className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_14px_34px_rgba(15,23,42,0.12)] focus:outline-none focus:ring-2 focus:ring-ring/40 dark:shadow-none dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.28)]"
+web/app/src/app/(dashboard)/skills/page.tsx:481:                className="aspect-[16/9] overflow-hidden border-b border-border/50 bg-muted/30 bg-cover bg-center"
+web/app/src/app/(dashboard)/draw/components/canvas/ExcalidrawCanvas.tsx:174:        <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/artifacts/[artifactId]/page.tsx:294:                                    <pre className="mt-2 max-h-[780px] overflow-auto whitespace-pre-wrap text-sm leading-relaxed">
+web/app/src/app/(dashboard)/codesets/[id]/artifacts/[artifactId]/page.tsx:309:                                <pre className="max-h-[780px] overflow-auto whitespace-pre-wrap rounded-md border bg-slate-950 p-4 text-sm leading-relaxed text-slate-100">
+web/app/src/app/(dashboard)/draw/components/PreviewPanel.tsx:70: *  - 外层 overflow-hidden，承载一个轻量无限画布式 viewport
+web/app/src/app/(dashboard)/draw/components/PreviewPanel.tsx:197:            className={`relative h-full w-full touch-none overflow-hidden bg-background ${
+web/app/src/app/(dashboard)/codesets/[id]/layout.tsx:68:        return <div className="flex flex-1 flex-col overflow-hidden">{children}</div>
+web/app/src/app/(dashboard)/codesets/[id]/layout.tsx:75:        <div className={cn('flex flex-col', isFullContentPage ? 'flex-1 overflow-hidden' : 'space-y-0')}>
+web/app/src/app/(dashboard)/codesets/[id]/layout.tsx:116:            <div className={isFullContentPage ? 'flex flex-1 flex-col overflow-hidden pt-2' : 'pt-4'}>
+web/app/src/app/(dashboard)/diagram-sets/[id]/page.tsx:219:                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
+web/app/src/app/(dashboard)/diagram-sets/[id]/page.tsx:234:                <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
+web/app/src/app/(dashboard)/diagram-sets/[id]/page.tsx:246:            <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+web/app/src/app/(dashboard)/diagram-sets/[id]/page.tsx:257:            <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+web/app/src/app/(dashboard)/draw/components/layout/ResizableShell.tsx:48:                <div className="min-w-0 flex-1 overflow-hidden">{right}</div>
+web/app/src/app/(dashboard)/draw/components/layout/ResizableShell.tsx:60:                <Panel id={ID_LEFT} className="min-w-0 overflow-hidden">
+web/app/src/app/(dashboard)/draw/components/layout/ResizableShell.tsx:64:                <Panel id={ID_RIGHT} className="min-w-0 overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/profile/page.tsx:175:                                                    <div className="h-3 w-full rounded-full bg-muted overflow-hidden">
+web/app/src/app/(dashboard)/draw/components/layout/FloatingSourcePanel.tsx:45:        <div className="fixed bottom-4 right-4 z-50 flex h-[420px] w-[520px] flex-col overflow-hidden rounded-xl border border-border/60 bg-background shadow-float">
+web/app/src/app/(dashboard)/diagram-sets/_components/DiagramDetailDrawer.tsx:151:                            <div className="overflow-hidden rounded-md border border-border bg-white">
+web/app/src/app/(dashboard)/diagram-sets/_components/DiagramDetailDrawer.tsx:175:                        <pre className="max-h-48 overflow-auto rounded-md border border-border bg-muted/30 p-2 text-[11px] leading-relaxed">
+web/app/src/app/(dashboard)/codesets/[id]/query/page.tsx:104:            <div className="rounded-xl border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/query/page.tsx:149:            <div className="rounded-xl border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/query/page.tsx:205:                <div className="rounded-xl border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/query/page.tsx:223:                        <div className="overflow-auto max-h-[500px]">
+web/app/src/app/(dashboard)/codesets/[id]/agent/run/[slug]/page.tsx:467:                                            <div className="rounded-lg border border-border/50 overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/agent/run/[slug]/page.tsx:471:                                            <div className="max-h-[340px] overflow-auto rounded-lg border bg-slate-950 p-4">
+web/app/src/app/(dashboard)/codesets/[id]/agent/page.tsx:942:                                            <pre className="mt-0.5 max-h-[200px] overflow-auto rounded bg-muted/50 p-2 text-foreground">{truncateOutput(fullStep.tool_output, 2000)}</pre>
+web/app/src/app/(dashboard)/codesets/[id]/explorer/page.tsx:186:                <div className="rounded-xl border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/explorer/page.tsx:197:                <div className="rounded-xl border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/explorer/page.tsx:203:                    <div className="overflow-auto max-h-[400px]">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:422:        <div className="flex flex-1 flex-col overflow-hidden bg-[var(--fb-bg)]" style={{ ...themeVars } as React.CSSProperties}>
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:477:                    <div className="w-[260px] shrink-0 border-r border-[var(--fb-border)] overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:539:                    <div className="min-h-0 flex-1 flex flex-col overflow-hidden bg-[var(--fb-bg)]">
+web/app/src/app/(dashboard)/codesets/[id]/files/page.tsx:540:                    <div className="min-h-0 flex-1 overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/qa/page.tsx:249:                                <pre className="mt-1 max-h-[150px] overflow-auto rounded bg-muted p-2 text-[10px] text-foreground whitespace-pre-wrap break-all">
+web/app/src/app/(dashboard)/codesets/[id]/qa/page.tsx:333:            <div className="overflow-auto max-h-[300px]">
+web/app/src/app/(dashboard)/codesets/[id]/qa/page.tsx:722:        <div className="flex h-full min-h-0 flex-1 flex-col overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/qa/page.tsx:779:                            <div className="max-h-[500px] overflow-auto space-y-3 rounded-md border bg-background/50 p-3">
+web/app/src/app/(dashboard)/draw/DrawShell.tsx:213:                    className="pointer-events-none fixed -left-[10000px] top-0 h-px w-px overflow-hidden opacity-0"
+web/app/src/app/(dashboard)/codesets/[id]/analysis/page.tsx:53:            <div className="flex-1 overflow-auto rounded-xl border bg-background p-6">
+web/app/src/app/(dashboard)/codesets/[id]/analysis/page.tsx:245:                <div className="flex rounded-lg border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/analysis/page.tsx:263:                <div className="rounded-lg border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/analysis/page.tsx:319:                    <div className="rounded-lg border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/analysis/page.tsx:405:                    <div className="rounded-lg border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/analysis/page.tsx:448:                <div className="rounded-lg border overflow-hidden">
+web/app/src/app/(dashboard)/tasks/services/page.tsx:199:                                <p className="mt-3 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+web/app/src/app/page.tsx:56:        <main className="min-h-screen bg-[#fbfbf8] text-[#151714]">
+web/app/src/app/page.tsx:85:            <section className="relative overflow-hidden border-b border-black/[0.06]">
+web/app/src/app/page.tsx:132:                            <div className="grid h-[calc(100%-3rem)] grid-cols-[210px_1fr] overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:91:        <div className="things-markdown theme-light fancy-code fancy-highlight heading-underline-color h-full overflow-auto bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:116:            <div className="h-full overflow-auto bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:155:            <div className="overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx:35:                className="relative h-full w-full overflow-hidden"
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx:58:            className="relative h-full w-full overflow-hidden"
+web/app/src/app/(dashboard)/agent-workbench/tools/page.tsx:97:                            <Card key={tool.name} className="overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx:182:            <div className="min-h-0 flex-1 overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:109:            <div className="min-h-0 flex-1 overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/insights/page.tsx:83:                <div className="rounded-xl border overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/insights/page.tsx:89:                    <div className="overflow-auto max-h-[300px]">
+web/app/src/app/(dashboard)/codesets/[id]/insights/page.tsx:116:                <div className="rounded-xl border overflow-hidden">
+web/app/src/app/(dashboard)/graph-db/[codesetId]/layout.tsx:114:                                <div className="max-h-[280px] overflow-auto p-1">
+web/app/src/app/(dashboard)/codesets/page.tsx:184:                            <div className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-hf transition-all duration-200 hover:shadow-hf-hover hover:-translate-y-1 hover:border-border/90">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:349:        // 父级 <main> 是 immersive 的 `flex flex-1 flex-col overflow-hidden`，
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:352:        // 外层加 `overflow-hidden` 防止 SpaceShell 本身变成 scroll container
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:355:        <div className="flex flex-1 min-h-0 overflow-hidden bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:402:                <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
+web/app/src/app/(dashboard)/codesets/[id]/graph/catalog/page.tsx:106:            <div className={`rounded-md border overflow-hidden ${tc(theme, 'border-zinc-700', 'border-border')}`}>
+web/app/src/app/(dashboard)/codesets/[id]/graph/catalog/page.tsx:324:        <div className={`min-h-screen ${tc(theme, 'bg-zinc-950 text-zinc-100', 'bg-background text-foreground')}`}>
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/LegacyGraphPage.tsx:682:        // min-h-0 + overflow-hidden：codeset layout 给的父容器是 flex-1 限高，
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/LegacyGraphPage.tsx:683:        // 必须在这里把高度约束传递下去，否则内部任何 overflow-auto 都会被撑爆。
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/LegacyGraphPage.tsx:686:        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden" data-theme={theme}>
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/LegacyGraphPage.tsx:689:            <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/LegacyGraphPage.tsx:775:                <div className="relative flex flex-1 overflow-hidden" ref={containerRef}>
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/LegacyGraphPage.tsx:776:                    <main className="graph-container relative flex flex-1 flex-col overflow-hidden bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/LegacyGraphPage.tsx:777:                        <div className="relative flex-1 overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/runs/[runId]/page.tsx:128:                            <pre className="overflow-auto rounded-md border bg-slate-950 p-4 text-sm leading-relaxed text-slate-100">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/V2GraphPage.tsx:538:        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden" data-theme={theme}>
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/V2GraphPage.tsx:541:            <div className="flex flex-1 flex-col overflow-hidden rounded-lg border bg-card">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/V2GraphPage.tsx:612:                <div className="relative flex flex-1 overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/V2GraphPage.tsx:613:                    <main className="graph-container relative flex flex-1 flex-col overflow-hidden bg-background">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/V2GraphPage.tsx:614:                        <div className="relative flex flex-1 flex-col overflow-hidden">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/components/AnalysisResultPanel.tsx:110:                <div className="relative flex-1 overflow-hidden" style={{ minHeight: 280 }}>
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/components/AnalysisResultPanel.tsx:119:                <div className="flex-1 overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/components/CFGModal.tsx:39:                <div className="flex-1 overflow-auto p-4">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/components/GraphExplainPanel.tsx:99:        // 导致里头的 overflow-auto 永远不触发滚动条。这两个一起加是 flex + 滚动容器的标准修复。
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/components/GraphExplainPanel.tsx:99:        // 导致里头的 overflow-auto 永远不触发滚动条。这两个一起加是 flex + 滚动容器的标准修复。
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/components/InlineCatalogPanel.tsx:113:            <div className="flex-1 overflow-auto">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/components/CodeViewerDrawer.tsx:74:            <div className="flex-1 overflow-auto bg-background/60">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/components/CodeViewerDrawer.tsx:74:            <div className="flex-1 overflow-auto bg-background/60">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_legacy/components/GraphToolbar.tsx:109:                    <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border bg-card shadow-lg">
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/components/nodes/CustomNode.tsx:72:                'relative min-w-[200px] max-w-[240px] overflow-hidden rounded-lg cursor-pointer',
+web/app/src/app/(dashboard)/codesets/[id]/graph/_v2/components/NodeContextMenu.tsx:92:            className="fixed z-50 min-w-[210px] overflow-hidden rounded-md border border-border bg-card shadow-xl animate-fade-slide-in"
+web/app/src/app/(dashboard)/codesets/[id]/page.tsx:207:            <div ref={scrollContainerRef} className="max-h-[620px] overflow-auto p-5">
+web/app/src/app/(dashboard)/codesets/[id]/page.tsx:282:        <div className="flex h-[min(620px,calc(100vh-220px))] min-h-[360px] flex-col overflow-hidden lg:flex-row">
+web/app/src/app/(dashboard)/codesets/[id]/page.tsx:316:                    <nav className="max-h-52 overflow-auto px-2 py-2 lg:max-h-[calc(620px-44px)]" aria-label={outlineTitle}>
+web/app/src/app/(dashboard)/codesets/[id]/page.tsx:322:            <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-auto p-5">
+web/app/src/app/(dashboard)/codesets/[id]/page.tsx:687:                                                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/layout.tsx' | sed -n '1,220p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	'use client'
+     2	
+     3	import Link from 'next/link'
+     4	import { useParams, usePathname } from 'next/navigation'
+     5	import { useQuery } from '@tanstack/react-query'
+     6	import {
+     7	    Bot,
+     8	    ChevronRight,
+     9	    LayoutDashboard,
+    10	    GitBranch,
+    11	    FolderOpen,
+    12	    MessageSquare,
+    13	    Flame,
+    14	    Library,
+    15	} from 'lucide-react'
+    16	import { api } from '@/lib/api'
+    17	import { useI18n } from '@/lib/i18n'
+    18	import { cn } from '@/lib/utils'
+    19	import { useImmersive } from '@/components/layout/immersive-mode'
+    20	
+    21	export default function CodesetDetailLayout({
+    22	    children,
+    23	}: {
+    24	    children: React.ReactNode
+    25	}) {
+    26	    const { t, locale } = useI18n()
+    27	    const params = useParams()
+    28	    const pathname = usePathname()
+    29	    const codesetId = params.id as string
+    30	
+    31	    const { data: project } = useQuery({
+    32	        queryKey: ['project', codesetId],
+    33	        queryFn: () => api.projects.get(codesetId),
+    34	    })
+    35	
+    36	    // task 202605201047: 「上传」不再作为独立标签页，上传能力收进概览页弹窗。
+    37	    const tabs = [
+    38	        { href: `/codesets/${codesetId}`, label: t('layout.overview'), exact: true, icon: LayoutDashboard },
+    39	        { href: `/codesets/${codesetId}/graph`, label: t('layout.graph'), icon: GitBranch },
+    40	        { href: `/codesets/${codesetId}/files`, label: t('layout.files'), icon: FolderOpen },
+    41	        { href: `/codesets/${codesetId}/space`, label: t('layout.space'), icon: Library },
+    42	        { href: `/codesets/${codesetId}/qa`, label: t('layout.qa'), icon: MessageSquare },
+    43	        { href: `/codesets/${codesetId}/agent`, label: t('layout.agent'), icon: Bot },
+    44	        { href: `/codesets/${codesetId}/profile`, label: t('layout.profile'), icon: Flame },
+    45	    ]
+    46	
+    47	    // Sub-routes that should activate the graph tab
+    48	    const graphSubRoutes = ['/explorer', '/catalog', '/query', '/insights']
+    49	
+    50	    const isTabActive = (tab: { href: string; exact?: boolean }) => {
+    51	        if (tab.exact) return pathname === tab.href
+    52	        // Graph tab is also active for its sub-module routes
+    53	        if (tab.href === `/codesets/${codesetId}/graph`) {
+    54	            if (pathname === tab.href || pathname.startsWith(tab.href + '/')) return true
+    55	            return graphSubRoutes.some(sub => pathname === `/codesets/${codesetId}${sub}` || pathname.startsWith(`/codesets/${codesetId}${sub}/`))
+    56	        }
+    57	        // Agent tab is also active for analysis sub-route
+    58	        if (tab.href === `/codesets/${codesetId}/agent`) {
+    59	            return pathname === tab.href || pathname.startsWith(tab.href + '/') || pathname === `/codesets/${codesetId}/analysis` || pathname.startsWith(`/codesets/${codesetId}/analysis/`)
+    60	        }
+    61	        return pathname === tab.href || pathname.startsWith(tab.href + '/')
+    62	    }
+    63	
+    64	    const { immersive } = useImmersive()
+    65	
+    66	    // In immersive mode, render only children (no breadcrumb/tabs)
+    67	    if (immersive) {
+    68	        return <div className="flex flex-1 flex-col overflow-hidden">{children}</div>
+    69	    }
+    70	
+    71	    // Check if current page is a full-content page (files/graph)
+    72	    const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph')
+    73	
+    74	    return (
+    75	        <div className={cn('flex flex-col', isFullContentPage ? 'flex-1 overflow-hidden' : 'space-y-0')}>
+    76	            {/* Compact header: breadcrumb */}
+    77	            <nav className="flex shrink-0 items-center gap-1.5 px-1 pb-2 text-sm text-muted-foreground">
+    78	                <Link href="/codesets" className="hover:text-foreground transition-colors">
+    79	                    {t('layout.codesets')}
+    80	                </Link>
+    81	                <ChevronRight className="h-3 w-3" />
+    82	                <span className="text-foreground font-medium truncate max-w-[240px]">
+    83	                    {project?.name || codesetId.slice(0, 8)}
+    84	                </span>
+    85	            </nav>
+    86	
+    87	            {/* Tab navigation with icons and bottom border active indicator */}
+    88	            <div className="shrink-0 border-b border-border">
+    89	                <div className="-mb-px flex gap-0 overflow-x-auto">
+    90	                    {tabs.map((tab) => {
+    91	                        const Icon = tab.icon
+    92	                        const active = isTabActive(tab)
+    93	                        return (
+    94	                            <Link
+    95	                                key={tab.href}
+    96	                                href={tab.href}
+    97	                                className={cn(
+    98	                                    'group flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2 text-sm transition-colors duration-150',
+    99	                                    active
+   100	                                        ? 'border-foreground font-medium text-foreground'
+   101	                                        : 'border-transparent text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground'
+   102	                                )}
+   103	                            >
+   104	                                <Icon className={cn(
+   105	                                    'h-3.5 w-3.5 shrink-0',
+   106	                                    active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'
+   107	                                )} />
+   108	                                {tab.label}
+   109	                            </Link>
+   110	                        )
+   111	                    })}
+   112	                </div>
+   113	            </div>
+   114	
+   115	            {/* Page content */}
+   116	            <div className={isFullContentPage ? 'flex flex-1 flex-col overflow-hidden pt-2' : 'pt-4'}>
+   117	                {children}
+   118	            </div>
+   119	        </div>
+   120	    )
+   121	}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && rg -n \"export function AdvisorWidget|function AdvisorWidget|className=\\\"\" web/app/src/components/advisor/advisor-widget.tsx web/app/src/components/advisor -g '*.tsx' && nl -ba 'web/app/src/components/advisor/advisor-widget.tsx' | sed -n '1,220p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+web/app/src/components/advisor/advisor-widget.tsx:11:export function AdvisorWidget() {
+web/app/src/components/advisor/advisor-widget.tsx:43:            className="fixed top-14 left-4 z-50 flex w-[400px] flex-col rounded-2xl border border-border/60 bg-background shadow-xl shadow-black/10"
+web/app/src/components/advisor/advisor-widget.tsx:47:            <div className="flex items-center justify-between border-b border-border/40 px-4 py-3">
+web/app/src/components/advisor/advisor-widget.tsx:48:                <h3 className="text-sm font-medium text-foreground">AI 助手</h3>
+web/app/src/components/advisor/advisor-widget.tsx:49:                <div className="flex items-center gap-1">
+web/app/src/components/advisor/advisor-widget.tsx:52:                        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+web/app/src/components/advisor/advisor-widget.tsx:55:                        <Maximize2 className="h-3.5 w-3.5" />
+web/app/src/components/advisor/advisor-widget.tsx:59:                        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+web/app/src/components/advisor/advisor-widget.tsx:61:                        <X className="h-3.5 w-3.5" />
+web/app/src/components/advisor/advisor-widget.tsx:67:            <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
+web/app/src/components/advisor/advisor-widget.tsx:68:                <div className="space-y-4">
+web/app/src/components/advisor/advisor-widget.tsx:70:                        <div className="flex flex-col items-center justify-center py-12 text-center">
+web/app/src/components/advisor/advisor-widget.tsx:71:                            <p className="text-sm text-muted-foreground">有什么我可以帮你的？</p>
+web/app/src/components/advisor/advisor-widget.tsx:83:            <div className="border-t border-border/40 p-3">
+web/app/src/components/advisor/chat-message.tsx:22:                {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+web/app/src/components/advisor/chat-message.tsx:30:                    <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+web/app/src/components/advisor/streaming-message.tsx:19:        <div className="flex gap-3">
+web/app/src/components/advisor/streaming-message.tsx:20:            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+web/app/src/components/advisor/streaming-message.tsx:21:                <Bot className="h-4 w-4" />
+web/app/src/components/advisor/streaming-message.tsx:23:            <div className="max-w-[80%] space-y-2">
+web/app/src/components/advisor/streaming-message.tsx:26:                    <div className="space-y-1.5">
+web/app/src/components/advisor/streaming-message.tsx:32:                                    className="flex items-center gap-2 rounded-lg border border-border/40 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground"
+web/app/src/components/advisor/streaming-message.tsx:34:                                    <Wrench className="h-3 w-3 shrink-0" />
+web/app/src/components/advisor/streaming-message.tsx:35:                                    <span className="font-medium">{tool.name || tool.tool_name}</span>
+web/app/src/components/advisor/streaming-message.tsx:37:                                        <span className="text-green-600">done</span>
+web/app/src/components/advisor/streaming-message.tsx:39:                                        <Loader2 className="h-3 w-3 animate-spin" />
+web/app/src/components/advisor/streaming-message.tsx:49:                    <div className="rounded-2xl bg-muted/60 px-4 py-3">
+web/app/src/components/advisor/streaming-message.tsx:53:                    <div className="flex items-center gap-2 rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+web/app/src/components/advisor/streaming-message.tsx:54:                        <Loader2 className="h-4 w-4 animate-spin" />
+web/app/src/components/advisor/streaming-message.tsx:61:                    <div className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+web/app/src/components/advisor/advisor-widget.tsx:11:export function AdvisorWidget() {
+web/app/src/components/advisor/advisor-widget.tsx:43:            className="fixed top-14 left-4 z-50 flex w-[400px] flex-col rounded-2xl border border-border/60 bg-background shadow-xl shadow-black/10"
+web/app/src/components/advisor/advisor-widget.tsx:47:            <div className="flex items-center justify-between border-b border-border/40 px-4 py-3">
+web/app/src/components/advisor/advisor-widget.tsx:48:                <h3 className="text-sm font-medium text-foreground">AI 助手</h3>
+web/app/src/components/advisor/advisor-widget.tsx:49:                <div className="flex items-center gap-1">
+web/app/src/components/advisor/advisor-widget.tsx:52:                        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+web/app/src/components/advisor/advisor-widget.tsx:55:                        <Maximize2 className="h-3.5 w-3.5" />
+web/app/src/components/advisor/advisor-widget.tsx:59:                        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+web/app/src/components/advisor/advisor-widget.tsx:61:                        <X className="h-3.5 w-3.5" />
+web/app/src/components/advisor/advisor-widget.tsx:67:            <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
+web/app/src/components/advisor/advisor-widget.tsx:68:                <div className="space-y-4">
+web/app/src/components/advisor/advisor-widget.tsx:70:                        <div className="flex flex-col items-center justify-center py-12 text-center">
+web/app/src/components/advisor/advisor-widget.tsx:71:                            <p className="text-sm text-muted-foreground">有什么我可以帮你的？</p>
+web/app/src/components/advisor/advisor-widget.tsx:83:            <div className="border-t border-border/40 p-3">
+web/app/src/components/advisor/chat-input.tsx:45:        <form onSubmit={handleSubmit} className="relative">
+web/app/src/components/advisor/chat-input.tsx:46:            <div className="relative flex items-end rounded-2xl border border-border/60 bg-background shadow-sm transition-shadow focus-within:shadow-md focus-within:border-border">
+web/app/src/components/advisor/chat-input.tsx:56:                    className="flex-1 resize-none bg-transparent px-4 py-3 pr-12 text-sm outline-none placeholder:text-muted-foreground/50 max-h-[200px]"
+web/app/src/components/advisor/chat-input.tsx:58:                <div className="absolute bottom-2 right-2">
+web/app/src/components/advisor/chat-input.tsx:63:                            className="flex h-8 w-8 items-center justify-center rounded-lg bg-destructive text-destructive-foreground transition-colors hover:bg-destructive/90"
+web/app/src/components/advisor/chat-input.tsx:65:                            <Square className="h-3.5 w-3.5" />
+web/app/src/components/advisor/chat-input.tsx:71:                            className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-30 disabled:cursor-not-allowed"
+web/app/src/components/advisor/chat-input.tsx:73:                            <ArrowUp className="h-4 w-4" />
+web/app/src/components/advisor/advisor-icon.tsx:47:                            <Sparkles className="h-4.5 w-4.5" />
+web/app/src/components/advisor/advisor-icon.tsx:56:                                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-background" />
+     1	'use client'
+     2	
+     3	import { useEffect, useRef } from 'react'
+     4	import { useRouter } from 'next/navigation'
+     5	import { Maximize2, X } from 'lucide-react'
+     6	import { useAdvisorStore } from '@/stores/useAdvisorStore'
+     7	import { ChatMessage } from './chat-message'
+     8	import { ChatInput } from './chat-input'
+     9	import { StreamingMessage } from './streaming-message'
+    10	
+    11	export function AdvisorWidget() {
+    12	    const router = useRouter()
+    13	    const {
+    14	        widgetOpen,
+    15	        setWidgetOpen,
+    16	        mode,
+    17	        messages,
+    18	        stream,
+    19	        sendMessage,
+    20	        cancelSession,
+    21	        setMode,
+    22	        conversationId,
+    23	        loadConversation,
+    24	    } = useAdvisorStore()
+    25	
+    26	    const messagesEndRef = useRef<HTMLDivElement>(null)
+    27	    const widgetRef = useRef<HTMLDivElement>(null)
+    28	
+    29	    // Don't render on fullscreen page
+    30	    if (mode === 'fullscreen' || !widgetOpen) return null
+    31	
+    32	    const isStreaming = stream.status === 'connecting' || stream.status === 'streaming'
+    33	
+    34	    const goFullscreen = () => {
+    35	        setWidgetOpen(false)
+    36	        setMode('fullscreen')
+    37	        router.push('/assistant')
+    38	    }
+    39	
+    40	    return (
+    41	        <div
+    42	            ref={widgetRef}
+    43	            className="fixed top-14 left-4 z-50 flex w-[400px] flex-col rounded-2xl border border-border/60 bg-background shadow-xl shadow-black/10"
+    44	            style={{ height: 'min(600px, 70vh)' }}
+    45	        >
+    46	            {/* Header */}
+    47	            <div className="flex items-center justify-between border-b border-border/40 px-4 py-3">
+    48	                <h3 className="text-sm font-medium text-foreground">AI 助手</h3>
+    49	                <div className="flex items-center gap-1">
+    50	                    <button
+    51	                        onClick={goFullscreen}
+    52	                        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+    53	                        title="全屏"
+    54	                    >
+    55	                        <Maximize2 className="h-3.5 w-3.5" />
+    56	                    </button>
+    57	                    <button
+    58	                        onClick={() => setWidgetOpen(false)}
+    59	                        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+    60	                    >
+    61	                        <X className="h-3.5 w-3.5" />
+    62	                    </button>
+    63	                </div>
+    64	            </div>
+    65	
+    66	            {/* Messages */}
+    67	            <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
+    68	                <div className="space-y-4">
+    69	                    {messages.length === 0 && stream.status === 'idle' && (
+    70	                        <div className="flex flex-col items-center justify-center py-12 text-center">
+    71	                            <p className="text-sm text-muted-foreground">有什么我可以帮你的？</p>
+    72	                        </div>
+    73	                    )}
+    74	                    {messages.map((msg) => (
+    75	                        <ChatMessage key={msg.id} message={msg} />
+    76	                    ))}
+    77	                    <StreamingMessage stream={stream} />
+    78	                    <div ref={messagesEndRef} />
+    79	                </div>
+    80	            </div>
+    81	
+    82	            {/* Input */}
+    83	            <div className="border-t border-border/40 p-3">
+    84	                <ChatInput
+    85	                    onSend={sendMessage}
+    86	                    onCancel={cancelSession}
+    87	                    isStreaming={isStreaming}
+    88	                    placeholder="输入消息..."
+    89	                    autoFocus
+    90	                />
+    91	            </div>
+    92	        </div>
+    93	    )
+    94	}
+
+exec
+/bin/bash -lc "cd /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel && nl -ba 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/states/space-states.tsx' | sed -n '1,200p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+     1	import { AlertCircle, Loader2, RefreshCcw } from 'lucide-react'
+     2	
+     3	export function SpaceLoadingState({ label = '加载中…' }: { label?: string }) {
+     4	    return (
+     5	        <div className="flex h-full items-center justify-center bg-background">
+     6	            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+     7	                <Loader2 className="h-4 w-4 animate-spin" />
+     8	                {label}
+     9	            </div>
+    10	        </div>
+    11	    )
+    12	}
+    13	
+    14	export function SpaceErrorState({
+    15	    title,
+    16	    message,
+    17	    onRetry,
+    18	}: {
+    19	    title: string
+    20	    message: string
+    21	    onRetry?: () => void
+    22	}) {
+    23	    return (
+    24	        <div className="flex h-full flex-col items-center justify-center gap-2 bg-background p-6 text-sm">
+    25	            <AlertCircle className="h-6 w-6 text-destructive" />
+    26	            <div className="text-center">
+    27	                <p className="font-semibold">{title}</p>
+    28	                <p className="mt-1 text-muted-foreground">{message}</p>
+    29	            </div>
+    30	            {onRetry ? (
+    31	                <button
+    32	                    type="button"
+    33	                    className="mt-2 inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted"
+    34	                    onClick={onRetry}
+    35	                >
+    36	                    <RefreshCcw className="h-3.5 w-3.5" />
+    37	                    重试
+    38	                </button>
+    39	            ) : null}
+    40	        </div>
+    41	    )
+    42	}
+    43	
+    44	export function SpaceEmptyState({ title = '未选择文件', message = '请从左侧文件树选择或新建文件' }) {
+    45	    return (
+    46	        <div className="flex h-full flex-col items-center justify-center gap-2 bg-background text-sm text-muted-foreground">
+    47	            <p className="font-semibold text-foreground">{title}</p>
+    48	            <p>{message}</p>
+    49	        </div>
+    50	    )
+    51	}
+    52	
+    53	export function SpaceReadonlyTip() {
+    54	    return (
+    55	        <div className="rounded-md border border-amber-300/70 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+    56	            只读预览
+    57	        </div>
+    58	    )
+    59	}
+
+codex
+1. 需求分析摘要  
+- 按你的目标（把 Space 的“左右栏滚动”从页级 scroll 变成栏内 scroll）看，主方向是对的；`isFullWidth` 里把 `space` 纳入后，避免了主容器 `overflow-auto` 的劫持路径。  
+  - 证据: [immersive-mode.tsx:63](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/components/layout/immersive-mode.tsx:63)、[immersive-mode.tsx:86](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/components/layout/immersive-mode.tsx:86)
+
+2. 现状分析摘要  
+- `SpaceShell` 内部已经形成“左右栏 + 各自内部滚动容器”的常见链路模板：左右柱子在同一 `flex` 行里，左侧树列表 `overflow-auto`，右侧内容区通过 `overflow-hidden` 交给编辑器自管。  
+  - 证据: [SpaceShell.tsx:355](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:355)、[SpaceShell.tsx:357](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:357)、[SpaceShell.tsx:381](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:381)、[SpaceSidebar.tsx:55](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:55)、[SpaceSidebar.tsx:109](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:109)
+
+3. 设计方案摘要  
+- 修复1与修复2在本地片段里是匹配的：从 `main` 下沉 `overflow-hidden`，并把 `SpaceShell` 改成 `flex-1 min-h-0 overflow-hidden`，再把滚动职责交给左树和右侧编辑器层。  
+  - 证据: [immersive-mode.tsx:85-87](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/components/layout/immersive-mode.tsx:85)、[SpaceShell.tsx:349-355](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:349)
+
+4. 实施内容（逐条对应你的问题）
+
+- 【可选】a 左侧 `tree` 能独立滚动。  
+  左栏 `SpaceSidebar` 结构内核是 `header + flex-1 overflow-auto`，且 `tree` 区设置了 `min-h-0`，这在 `SpaceShell` 形成行内弹性布局时可独立滚。  
+  - 证据: [SpaceShell.tsx:355-357](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:355)、[SpaceShell.tsx:381](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:381)、[SpaceSidebar.tsx:55](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:55)、[SpaceSidebar.tsx:109](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:109)
+
+- 【可选】b 右侧编辑区（`SpaceShell` 的 `editor` 容器）是“内层自滚”设计。  
+  容器为 `min-h-0 flex-1 overflow-hidden border-t`，并非主滚动层；编辑器组件里 Markdown/CSV/Diagram/CODE 分支各自提供内部滚动/编辑器内部滚动能力（如 `overflow-auto` 或 Monaco 容器）。  
+  - 证据: [SpaceShell.tsx:402](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:402)、[MarkdownEditor.tsx:91](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:91)、[MarkdownEditor.tsx:116](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx:116)、[CsvEditor.tsx:182](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx:182)、[DiagramEditor.tsx:76](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/DiagramEditor.tsx:76)
+
+- 【建议】c 页面外层无滚动条方向是对的，但空间上仍需验证“高度链完整”是否在 resize 下稳定。  
+  你把 `main` 从 `overflow-auto` 改成 `overflow-hidden`，是阻断页级滚动的关键。  
+  但 `/codesets/[id]/` 布局只对 `files/graph` 走 full content 分支；`space` 仍走普通分支，未给上层 `flex-1 / min-h-0 / overflow-hidden` 链完整传递，可能在窗口高度变化时出现高度推断差异（虽不一定立刻恢复页滚，但容易出现栏高失配）。  
+  - 证据: [immersive-mode.tsx:86](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/components/layout/immersive-mode.tsx:86)、[codesets/[id]/layout.tsx:72-74](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/layout.tsx:72)、[codesets/[id]/layout.tsx:75](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/layout.tsx:75)、[codesets/[id]/layout.tsx:116](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/layout.tsx:116)
+
+- 【可选】d 用户调整窗口高度时两栏独立响应通常应成立。  
+  `SpaceShell` 与左右子容器都用 `min-h-0 + flex-1`，能让浏览器重新计算可滚区域；但该行为依赖上层容器已提供稳定可缩放高度（见上条 c 的 caveat）。  
+  - 证据: [SpaceShell.tsx:355](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:355)、[SpaceShell.tsx:381](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:381)、[SpaceShell.tsx:109](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx:109)、[SpaceShell.tsx:402](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:402)
+
+- 【建议】2 隐性问题：`outlineOpen` 右侧 `aside` 有可能也有同类高度/滚动问题。  
+  该侧边栏没有 `min-h-0` 与 `overflow-auto`，内容长时会受外层 `overflow-hidden` 剪裁，缺少独立滚动。  
+  - 证据: [SpaceShell.tsx:402-406](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:402)、[SpaceShell.tsx:406](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:406)、[space-outline.tsx:34](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/outline/space-outline.tsx:34)
+
+- 【可选】2 另一个隐性点：`/codesets/[id]/layout.tsx` 把 `space` 排除在 full-content 分支之外，可能与这次“高度链收束”目标不完全对齐。  
+  见上条，建议将 `space` 加入 `isFullContentPage` 或单独处理。  
+  - 证据: [codesets/[id]/layout.tsx:72-73](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/layout.tsx:72)
+
+- 【可选】3 `return (` 后写 `//` 注释再接 `<div>` 的 JSX 写法是合法的，不会触发 React/TS 语法错误。  
+  这是 JS 注释，位于表达式内；Next/TSX 编译器可接受。  
+  - 证据: [SpaceShell.tsx:348-355](//home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx:348)
+
+总体结论：需修订。  
+原因：主要滚动职责下沉思路正确，但 `space` 上层在 `codesets/[id]/layout.tsx` 的高度链没有按 `files/graph` 的 full-content 约束闭环，且 `outline` 侧栏未设置独立滚动，存在潜在回归边界。
+tokens used
+74,100

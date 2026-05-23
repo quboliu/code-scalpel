@@ -56,7 +56,11 @@ export function ImmersiveProvider({ children }: { children: React.ReactNode }) {
 function isFullWidthPath(pathname: string): boolean {
     const segments = pathname.split('/').filter(Boolean)
     if (segments[0] === 'graph-db') return true
-    return segments.includes('files') || segments.includes('graph')
+    // space 路由（/codesets/<id>/space）也走全宽 flex 布局，否则默认 main
+    // 的 overflow-auto 会把左右两栏的滚动 hijack 成 page 级整体滚动，
+    // 用户感知就是"侧边栏和编辑器滑动绑死"。详见
+    // docs/change/202605231236-space-scroll-isolation/。
+    return segments.includes('files') || segments.includes('graph') || segments.includes('space')
 }
 
 export function ImmersiveLayout({ children }: { children: React.ReactNode }) {

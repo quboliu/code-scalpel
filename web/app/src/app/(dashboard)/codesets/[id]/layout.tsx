@@ -68,8 +68,11 @@ export default function CodesetDetailLayout({
         return <div className="flex flex-1 flex-col overflow-hidden">{children}</div>
     }
 
-    // Check if current page is a full-content page (files/graph)
-    const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph')
+    // Check if current page is a full-content page (files/graph/space)
+    // space 路由也需要 flex-1 + overflow-hidden 的父链，否则 SpaceShell 内
+    // 的 aside / section / editor 各自的 overflow 接不上，左右两栏滚动会
+    // 一起被页级 scroll 接管或彻底失效。
+    const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph') || pathname.includes('/space')
 
     return (
         <div className={cn('flex flex-col', isFullContentPage ? 'flex-1 overflow-hidden' : 'space-y-0')}>

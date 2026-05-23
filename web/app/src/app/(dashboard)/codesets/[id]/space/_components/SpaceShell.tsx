@@ -346,7 +346,13 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const treeEmpty = !rootNode?.children || rootNode.children.length === 0
 
     return (
-        <div className="flex h-full min-h-0 bg-background">
+        // 父级 <main> 是 immersive 的 `flex flex-1 flex-col overflow-hidden`，
+        // 在 flex-col 容器里 child 用 `h-full` 不稳（取决于父的 intrinsic
+        // height），用 `flex-1` 才能跟 files 路由一样可靠地撑满主区高度。
+        // 外层加 `overflow-hidden` 防止 SpaceShell 本身变成 scroll container
+        // —— 滚动职责完全交给左 aside 内部的 sidebar tree 容器和右 section
+        // 内部的 editor 容器分别独立处理。
+        <div className="flex flex-1 min-h-0 overflow-hidden bg-background">
             <aside className="w-[240px] shrink-0 border-r border-border bg-background">
                 <SpaceSidebar
                     projectId={projectId}
@@ -397,7 +403,14 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     {treeEmpty ? <SpaceEmptyState /> : renderEditor()}
                 </div>
             </section>
-            {outlineOpen ? <aside className="w-[240px] shrink-0 border-l border-border bg-background">{outlineContent}</aside> : null}
+            {outlineOpen ? (
+                // outline 右栏与左侧 sidebar 同样需要 min-h-0 + overflow-auto
+                // 才能在大纲条目多时独立滚动；否则外层 overflow-hidden 会剪
+                // 掉超出部分。
+                <aside className="w-[240px] shrink-0 overflow-y-auto border-l border-border bg-background">
+                    {outlineContent}
+                </aside>
+            ) : null}
         </div>
     )
 }
