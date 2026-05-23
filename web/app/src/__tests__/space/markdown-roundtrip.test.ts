@@ -12,6 +12,7 @@ describe('markdown roundtrip', () => {
         '## Sub\n\n- a\n- b\n- c',
         'Bold: **bold**, italic: *italic*, code: `inline`',
         '```ts\nconst x = 1\n```',
+        '| 包路径 | 文件数 | 说明 |\n| --- | --- | --- |\n| /a/b | 3 | alpha |\n| /a/b/c | 1 | beta |',
         '[link](https://x)',
         '> quote\ntwo lines',
         '---',
@@ -30,7 +31,7 @@ describe('markdown roundtrip', () => {
             expect(out2.trim()).toBeTruthy()
 
             const firstSymbol = md.split('\n')[0].trim().replace(/^#+\s*/, '')
-            if (firstSymbol !== '---' && !md.includes('*italic*')) {
+            if (firstSymbol !== '---' && !md.includes('*italic*') && !md.includes('| 包路径 |')) {
                 expect(out2).toContain(firstSymbol)
             }
 
@@ -68,6 +69,11 @@ describe('markdown roundtrip', () => {
             }
             if (md.includes('- c')) {
                 expect(out2).toMatch(/(^|\n)[*\-] c/)
+            }
+            if (md.includes('| 包路径 |')) {
+                expect(out2).toMatch(/\|/)
+                expect(out2).toMatch(/\|\s*包路径\s*\|/)
+                expect(out2).toMatch(/\|\s*-+\s*\|\s*-+\s*\|\s*-+\s*\|/)
             }
         })
     }

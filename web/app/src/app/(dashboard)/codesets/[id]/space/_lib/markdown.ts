@@ -7,12 +7,14 @@ import { AutoformatPlugin } from '@udecode/plate-autoformat/react'
 import type { AutoformatRule } from '@udecode/plate-autoformat'
 import { BlockquotePlugin } from '@udecode/plate-block-quote/react'
 import { CodeBlockPlugin } from '@udecode/plate-code-block/react'
+import { TableCellHeaderPlugin, TableCellPlugin, TablePlugin, TableRowPlugin } from '@udecode/plate-table/react'
 import { HeadingPlugin } from '@udecode/plate-heading/react'
 import { HorizontalRulePlugin } from '@udecode/plate-horizontal-rule/react'
 import { LinkPlugin } from '@udecode/plate-link/react'
 import { ListItemPlugin, ListPlugin, NumberedListPlugin } from '@udecode/plate-list/react'
 import { BulletedListPlugin } from '@udecode/plate-list/react'
 import { MarkdownPlugin, deserializeMd, serializeMd } from '@udecode/plate-markdown'
+import remarkGfm from 'remark-gfm'
 
 export const MARKDOWN_EDITOR_PLUGINS = [
     BoldPlugin,
@@ -26,11 +28,19 @@ export const MARKDOWN_EDITOR_PLUGINS = [
     HeadingPlugin,
     HorizontalRulePlugin,
     LinkPlugin,
+    TablePlugin,
+    TableRowPlugin,
+    TableCellPlugin,
+    TableCellHeaderPlugin,
     ListPlugin,
     BulletedListPlugin,
     NumberedListPlugin,
     ListItemPlugin,
-    MarkdownPlugin,
+    MarkdownPlugin.configure({
+        options: {
+            remarkPlugins: [remarkGfm],
+        },
+    }),
     AutoformatPlugin.configure({
         options: {
             enableUndoOnDelete: true,
@@ -51,6 +61,11 @@ export const MARKDOWN_EDITOR_PLUGINS = [
                 { mode: 'mark', type: 'code', match: '`' },
                 { mode: 'mark', type: 'italic', match: '*' },
                 { mode: 'mark', type: 'italic', match: '_' },
+                // GFM strikethrough autoformat: typing ~~text~~ becomes a
+                // struck-through mark. The mark itself is recognised on
+                // deserialise via remark-gfm; this rule just gives the live
+                // editing surface parity with read mode.
+                { mode: 'mark', type: 'strikethrough', match: '~~' },
             ] as AutoformatRule[],
         },
     }),
