@@ -27,15 +27,19 @@ import (
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
-// maxInlineSpaceBytes caps the raw UTF-8 content size accepted by the JSON
-// content endpoints (UpdateContent / CreateItem). It is independent of the
-// blob storage router's inlineBlobThreshold — that one decides DB-bytea vs
-// MinIO; this one keeps any single JSON request bounded.
+// maxSpaceUploadBytes caps any single payload accepted by the JSON / multipart
+// content endpoints (UpdateContent / CreateItem / UploadFile). Above this size,
+// callers must use the presigned multipart endpoint (/upload/init + /upload/
+// complete) which streams directly to MinIO without buffering through the API.
 //
-// task 202605240923-m1-T3: raised the upload cap to 100 MiB so that
-// CSV / Excalidraw / drawio scenes can be uploaded; presigned multipart
-// covers the 100 MiB → 2 GiB range in T5.
-const maxInlineSpaceBytes = 1024 * 1024
+// task 202605240923-m1-T3: raised from 5 MiB to 100 MiB so big CSV /
+// Excalidraw / Markdown payloads ride the normal path; CAS blob router still
+// inlines anything ≤ 16 KiB and ships larger blobs to MinIO transparently.
+//
+// task 202605241104-FU bug fix: dropped the redundant maxInlineSpaceBytes
+// constant — it was a pre-CAS hard reject at 1 MiB that rejected legitimate
+// large Markdown files even though the CAS router was already capable of
+// shipping them to MinIO.
 const maxSpaceUploadBytes = 100 * 1024 * 1024
 
 var (
@@ -934,18 +938,19 @@ func (s *Service) createRevisionData(ctx context.Context, tx *gorm.DB, item *mod
 	if !utf8.ValidString(content) {
 		return nil, ErrUnsupportedContent
 	}
-	if encoding == "utf-8" && len([]byte(content)) > maxInlineSpaceBytes {
-		return nil, ErrUnsupportedContent
-	}
+	// task 202605241104-FU bug fix: unified size cap. Both UTF-8 and base64
+	// payloads share the same 100 MiB ceiling — above that, callers must use
+	// /upload/init + /upload/complete (presigned, streamed). Below it, the CAS
+	// blob router decides whether to inline (≤ 16 KiB) or ship to MinIO.
 	if encoding == "base64" {
 		if _, err := base64.StdEncoding.DecodeString(content); err != nil {
 			return nil, ErrUnsupportedContent
 		}
-		if sizeBytes > maxSpaceUploadBytes {
-			return nil, ErrUploadTooLarge
-		}
 	} else if encoding != "utf-8" {
 		return nil, ErrUnsupportedContent
+	}
+	if sizeBytes > maxSpaceUploadBytes {
+		return nil, ErrUploadTooLarge
 	}
 	var maxVersion int
 	if err := tx.WithContext(ctx).Model(&models.ProjectSpaceRevision{}).
