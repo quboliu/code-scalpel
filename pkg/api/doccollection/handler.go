@@ -435,6 +435,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		documents.POST("/:id/extract", h.RunExtraction)
 		// Task 202605240500-doc-collections-pr2: pin toggle
 		documents.POST("/:id/pin", h.PinDocument)
+		// Task 202605240500-doc-collections-pr2 PR2c: AI auto-tag
+		documents.POST("/:id/auto-tag", h.RunAutoTag)
 	}
 
 	// Inventory of doc-analysis agents shown on the agent workbench.
@@ -532,6 +534,34 @@ func (h *Handler) MergeTags(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// RunAutoTag handles POST /documents/:id/auto-tag.
+//
+// Task 202605240500-doc-collections-pr2 PR2c：调 LLM 抽 3-5 个 auto namespace
+// tag 合并到 documents.tags。返回最终合并后的 tags 数组。
+func (h *Handler) RunAutoTag(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+	tags, err := h.service.RunAutoTag(c.Request.Context(), documentID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrDocumentNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to auto-tag", Details: err.Error()})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"tags": tags})
 }
 
 // PinDocument handles POST /documents/:id/pin.

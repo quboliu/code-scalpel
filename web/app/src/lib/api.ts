@@ -1886,6 +1886,13 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify({ is_pinned: isPinned }),
             }),
+
+        // Task 202605240500-doc-collections-pr2 PR2c: AI auto-tag
+        // 返回最终合并后的 tags 数组（含 user + 新增 auto namespace）
+        runAutoTag: (id: string) =>
+            fetchApi<{ tags: string[] }>(`/documents/${id}/auto-tag`, {
+                method: 'POST',
+            }),
     },
 
     generation: {

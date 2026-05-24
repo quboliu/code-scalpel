@@ -417,6 +417,28 @@ func documentSkills() []models.Skill {
 			Icon:          "🧠",
 			Color:         "purple",
 		},
+		// Task 202605240500-doc-collections-pr2 PR2c：AI auto-tag skill
+		// 注意：这个 skill 不走 RunExtraction 链路（不写 attachments），而是
+		// 由 service.RunAutoTag 通过 POST /documents/:id/auto-tag 独立调用，
+		// LLM 输出严格 JSON {"tags": [...]}，解析后合并到 documents.tags，
+		// 同时 upsert tag_metadata namespace='auto'。
+		{
+			Slug:          "auto_tag",
+			Name:          "AI 标签建议",
+			Description:   "读取文档内容自动抽取 3-5 个核心主题标签（auto namespace）",
+			Category:      models.SkillCategoryAnalysis,
+			TargetType:    models.SkillTargetDocument,
+			ExecutionMode: models.SkillModeFreeform,
+			AllowedTools:  "[]",
+			Steps:         "[]",
+			Prompt:        docAutoTagPrompt,
+			Config:        mustJSON(map[string][]string{"output_shape": {"tags JSON 数组"}}),
+			OutputFormat:  models.SkillOutputReport,
+			Visibility:    models.SkillVisibilitySystem,
+			Status:        models.SkillStatusActive,
+			Icon:          "🏷️",
+			Color:         "teal",
+		},
 	}
 }
 
@@ -477,3 +499,19 @@ const docReasoningPrompt = `你是一个推理流提取 agent。给你一篇 mar
 - 仅输出 markdown，不要前后缀说明
 - 严格基于文档内容，不要外推
 - 内容用中文回答`
+
+const docAutoTagPrompt = `你是一个标签抽取 agent。给你一篇 markdown 文档，请抽取 3-5 个核心主题/技术/概念标签。
+
+输出严格 JSON（没有任何前后缀说明，没有 markdown fence）：
+{"tags": ["tag1", "tag2", "tag3"]}
+
+规则：
+- 小写英文短词（如 "react", "kubernetes"）或中文短词（如 "架构", "性能优化"）
+- 避免与已有用户标签重复（已有 tag: {existing_tags}）
+- 避免过宽（"技术"）或过窄（"react-18.2.0"）
+- 标签数量 3-5 个
+- 仅输出 JSON 对象，不要任何其它文本
+
+例如：
+{"tags": ["架构", "kubernetes", "微服务"]}
+`

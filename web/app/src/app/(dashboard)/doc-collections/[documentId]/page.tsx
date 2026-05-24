@@ -5,7 +5,7 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useParams } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, Check, Loader2, Pencil } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, Loader2, Pencil, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -66,6 +66,24 @@ export default function DocumentDetailPage() {
     const handleEditorChange = useCallback((markdown: string) => {
         setLiveMarkdown(markdown)
     }, [])
+
+    // Task 202605240500-doc-collections-pr2 PR2c: AI auto-tag
+    // 调 LLM 抽 3-5 个核心标签，合并到 document.tags（auto namespace）。
+    // 调用后台 query 会自动刷新文档（含新 tags）+ tag bar 元数据。
+    const autoTagMutation = useMutation({
+        mutationFn: () => api.documents.runAutoTag(documentId),
+        onSuccess: ({ tags }) => {
+            queryClient.invalidateQueries({ queryKey: ['document', documentId] })
+            queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
+            queryClient.invalidateQueries({ queryKey: ['doc-flat-tags'] })
+            toast.success(
+                locale === 'zh' ? `AI 已建议 ${tags.length} 个标签` : `AI suggested ${tags.length} tags`,
+            )
+        },
+        onError: (err) => {
+            toast.error(err instanceof Error ? err.message : 'Failed')
+        },
+    })
 
     const handleTitleBlur = useCallback(() => {
         if (titleDraft !== null && titleDraft !== documentQuery.data?.title && titleDraft.trim()) {
@@ -166,14 +184,37 @@ export default function DocumentDetailPage() {
                 <span>{doc.word_count} {locale === 'zh' ? '字' : 'words'}</span>
             </div>
 
-            <TagInput
-                value={doc.tags || []}
-                onChange={(tags) => {
-                    setSaveStatus('saving')
-                    saveMutation.mutate({ tags })
-                }}
-                placeholder={locale === 'zh' ? '新增标签，回车确认' : 'Add tag, press Enter'}
-            />
+            <div className="flex items-start gap-2">
+                <div className="flex-1">
+                    <TagInput
+                        value={doc.tags || []}
+                        onChange={(tags) => {
+                            setSaveStatus('saving')
+                            saveMutation.mutate({ tags })
+                        }}
+                        placeholder={locale === 'zh' ? '新增标签，回车确认' : 'Add tag, press Enter'}
+                    />
+                </div>
+                {/* PR2c: ✨ AI 建议按钮，调 RunAutoTag */}
+                <button
+                    type="button"
+                    onClick={() => autoTagMutation.mutate()}
+                    disabled={autoTagMutation.isPending || !doc.markdown?.trim()}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    title={
+                        !doc.markdown?.trim()
+                            ? locale === 'zh' ? '请先写入正文' : 'Write some content first'
+                            : locale === 'zh' ? 'AI 抽取 3-5 个核心标签' : 'AI suggests 3-5 tags'
+                    }
+                >
+                    {autoTagMutation.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                        <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                    )}
+                    {locale === 'zh' ? 'AI 建议' : 'AI suggest'}
+                </button>
+            </div>
 
             {/* Two-column body */}
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">

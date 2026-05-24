@@ -451,6 +451,129 @@ func (s *Service) MergeTags(collectionID, userID uuid.UUID, req MergeTagsRequest
 	})
 }
 
+// RunAutoTag 让 LLM 阅读 doc.markdown，抽 3-5 个核心标签。
+//
+// Task 202605240500-doc-collections-pr2 PR2c：
+//   - 复用 skill 表的 `auto_tag` prompt（seed_skills.go 里 documentSkills 内）
+//   - 直接调 generationruntime.CompletionProvider（不走 RunExtraction 链路，
+//     因为后者是写 attachments，而 auto-tag 写的是 documents.tags）
+//   - 解析严格 JSON `{"tags": [...]}` —— 解析失败返 error，**不写 stub**
+//     避免污染用户数据
+//   - 把新 tags 合并到 documents.tags（已有 user tag 保留在前，新增 auto
+//     tag 追加去重）
+//   - 对每个新增的 auto tag upsert 一行 tag_metadata(name, namespace='auto')
+//
+// 返回最终合并后的 tags 列表。
+func (s *Service) RunAutoTag(ctx context.Context, documentID, userID uuid.UUID) ([]string, error) {
+	doc, err := s.findOwnedDocument(documentID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if s.llm == nil || !s.llm.Available() {
+		return nil, errors.New("LLM provider not configured")
+	}
+
+	// 1. 取 auto_tag skill 的 prompt
+	var skill models.Skill
+	if err := s.db.Where("slug = ? AND target_type = ?", "auto_tag", models.SkillTargetDocument).
+		First(&skill).Error; err != nil {
+		return nil, fmt.Errorf("auto_tag skill not seeded: %w", err)
+	}
+
+	// 2. 现有 user tags（注入 prompt 防重复建议）
+	var existingTags []string
+	_ = json.Unmarshal([]byte(doc.Tags), &existingTags)
+	existingTagsJSON, _ := json.Marshal(existingTags)
+	prompt := strings.ReplaceAll(skill.Prompt, "{existing_tags}", string(existingTagsJSON))
+
+	// 3. 调 LLM
+	body := strings.TrimSpace(doc.Markdown)
+	if body == "" {
+		return nil, errors.New("document markdown is empty")
+	}
+	model := s.llmModel
+	if model == "" {
+		model = "auto"
+	}
+	res, err := s.llm.Complete(ctx, generationruntime.CompletionRequest{
+		Model:        model,
+		SystemPrompt: prompt,
+		UserPrompt:   fmt.Sprintf("文档标题：%s\n\n文档正文：\n%s", doc.Title, body),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("LLM call failed: %w", err)
+	}
+
+	// 4. 解析严格 JSON
+	content := strings.TrimSpace(res.Content)
+	// 容忍 LLM 偶尔加 fence
+	content = strings.TrimPrefix(content, "```json")
+	content = strings.TrimPrefix(content, "```")
+	content = strings.TrimSuffix(content, "```")
+	content = strings.TrimSpace(content)
+	var parsed struct {
+		Tags []string `json:"tags"`
+	}
+	if err := json.Unmarshal([]byte(content), &parsed); err != nil {
+		return nil, fmt.Errorf("LLM output is not valid JSON: %w (raw: %q)", err, truncate(content, 200))
+	}
+
+	// 5. 合并：user tags 在前 + 新增 auto tags 在后，整体去重
+	merged := make([]string, 0, len(existingTags)+len(parsed.Tags))
+	seen := make(map[string]bool)
+	for _, t := range existingTags {
+		t = strings.TrimSpace(t)
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		merged = append(merged, t)
+	}
+	added := make([]string, 0, len(parsed.Tags))
+	for _, t := range parsed.Tags {
+		t = strings.TrimSpace(strings.ToLower(t))
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		merged = append(merged, t)
+		added = append(added, t)
+	}
+
+	// 6. 写回 documents.tags + upsert tag_metadata
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		mergedJSON, _ := json.Marshal(merged)
+		if err := tx.Model(doc).Update("tags", string(mergedJSON)).Error; err != nil {
+			return err
+		}
+		for _, name := range added {
+			meta := models.TagMetadata{
+				Name:      name,
+				Namespace: models.TagNamespaceAuto,
+				CreatedBy: userID,
+			}
+			// FirstOrCreate：已存在不覆盖（用户可能已手动改色）
+			if err := tx.Where("name = ?", name).Attrs(meta).FirstOrCreate(&meta).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return merged, nil
+}
+
+// truncate 给 LLM 解析失败错误日志用，避免 prompt 全量回显。
+func truncate(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "..."
+}
+
 // PinDocument 切换 documents.is_pinned。
 func (s *Service) PinDocument(documentID, userID uuid.UUID, isPinned bool) (*models.Document, error) {
 	doc, err := s.findOwnedDocument(documentID, userID)
