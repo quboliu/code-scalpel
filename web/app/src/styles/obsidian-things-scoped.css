@@ -2023,6 +2023,69 @@ community:
   padding: 0.75rem;
 }
 
+.things-markdown.doc-card-preview {
+  --line-width: 720px;
+  --h1-size: 2.2rem;
+  --h2-size: 1.75rem;
+  --h3-size: 1.25rem;
+  --h4-size: 1.05rem;
+  --h5-size: 0.95rem;
+  --h6-size: 0.88rem;
+  width: 142%;
+  min-height: 260px;
+  padding: 30px 42px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 76%, transparent);
+  border-radius: 10px;
+  background: var(--background-primary);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+  pointer-events: none;
+  transform: scale(0.7);
+  transform-origin: top left;
+}
+
+.things-markdown.doc-card-preview .markdown-preview-view,
+.things-markdown.doc-card-preview .markdown-rendered {
+  max-width: var(--line-width);
+  margin: 0;
+}
+
+.things-markdown.doc-card-preview .markdown-rendered h1,
+.things-markdown.doc-card-preview .markdown-rendered h2,
+.things-markdown.doc-card-preview .markdown-rendered h3,
+.things-markdown.doc-card-preview .markdown-rendered h4,
+.things-markdown.doc-card-preview .markdown-rendered h5,
+.things-markdown.doc-card-preview .markdown-rendered h6 {
+  margin: 0.95em 0 0.42em;
+}
+
+.things-markdown.doc-card-preview .markdown-rendered > :first-child {
+  margin-top: 0;
+}
+
+.things-markdown.doc-card-preview .markdown-rendered p,
+.things-markdown.doc-card-preview .markdown-rendered ul,
+.things-markdown.doc-card-preview .markdown-rendered ol,
+.things-markdown.doc-card-preview .markdown-rendered blockquote,
+.things-markdown.doc-card-preview .markdown-rendered table,
+.things-markdown.doc-card-preview .markdown-rendered pre {
+  margin-top: 0.55em;
+  margin-bottom: 0.55em;
+}
+
+.things-markdown.doc-card-preview .markdown-rendered table {
+  font-size: 0.95em;
+}
+
+.things-markdown.doc-card-preview .markdown-rendered th,
+.things-markdown.doc-card-preview .markdown-rendered td {
+  padding: 0.38rem 0.58rem;
+}
+
+.things-markdown.doc-card-preview .markdown-rendered pre {
+  max-height: 92px;
+  overflow: hidden;
+}
+
 .things-markdown .markdown-rendered > :first-child {
   margin-top: 0;
 }
