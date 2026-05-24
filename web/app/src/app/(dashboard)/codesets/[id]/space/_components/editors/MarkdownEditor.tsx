@@ -145,14 +145,18 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
     }
 
     if (mode === 'live') {
-        // key={path} forces a fresh mount on file switch (so the new
-        // file's draft seeds the editor). Live also unmounts/remounts when
-        // toggling out of and back into live mode (different conditional
-        // branch in this component), which is the second moment we need to
-        // pick up draft edits made in split-Monaco.
+        // task 202605241200-space-ux-polish bug fix: when Live is the
+        // *default* mode, the page mounts before use-space-file's async
+        // fetch resolves, so the first MarkdownLiveBody mount sees draft=""
+        // → useMemo seeds the editor with [] → empty page. Switching files
+        // (path change) used to mask this because users mostly came from
+        // split-mode (Monaco binds draft directly). Now the remount key
+        // also folds in whether the draft has loaded, so the editor
+        // remounts the moment content arrives.
+        const liveKey = `${path}|${draft ? 'loaded' : 'empty'}`
         return (
             <MarkdownLiveBody
-                key={path}
+                key={liveKey}
                 initialMarkdown={draft}
                 readOnly={readOnly}
                 collab={collab}
