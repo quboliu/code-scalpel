@@ -284,5 +284,7 @@ func (s *Service) CompleteUpload(ctx context.Context, projectID, userID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
+	// task 202605241104-FU1: presigned upload mutated the tree → drop cache.
+	s.invalidateProjectTreeCache(ctx, projectID)
 	return &resp, nil
 }

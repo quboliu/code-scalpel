@@ -27,6 +27,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api"
+	"github.com/quboliu/code-scalpel/backend/pkg/cache"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 
@@ -270,8 +271,18 @@ func main() {
 		}
 	}
 
+	// task 202605241104-space-storage-followups (FU1): Redis cache client.
+	// Empty REDIS_ENDPOINT yields a noop client — dev environments without
+	// redis stay functional, just without the cache hit boost.
+	cacheClient, err := cache.NewClient(cfg.Redis)
+	if err != nil {
+		slog.Error("Failed to create Redis cache client", "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = cacheClient.Close() }()
+
 	// Setup router
-	router := api.NewRouter(db, cfg, neo4jClient, s3Client)
+	router := api.NewRouter(db, cfg, neo4jClient, s3Client, cacheClient)
 	engine := router.Setup()
 	appCtx, appCancel := context.WithCancel(context.Background())
 	defer appCancel()

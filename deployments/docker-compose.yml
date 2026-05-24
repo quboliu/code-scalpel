@@ -190,6 +190,16 @@ services:
       - codescalpel
       # render-internal: 与 mermaid-renderer 共享的隔离网络（task 202605210841）
       - render-internal
+    # task 202605241104-space-storage-followups (FU2): healthcheck so other
+    # services (notably hocuspocus) can depends_on: service_healthy without
+    # racing the API bootstrap. Curl the existing /health endpoint added by
+    # the router (pkg/api/router.go:485).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 5
     restart: unless-stopped
 
   hocuspocus:

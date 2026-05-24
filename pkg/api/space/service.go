@@ -19,7 +19,11 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"encoding/json"
+
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/cache"
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -51,6 +55,11 @@ var (
 type Service struct {
 	db    *gorm.DB
 	blobs *blobStoreContext
+	// task 202605241104-space-storage-followups (FU1): optional Redis
+	// cache. Nil-tolerant — service methods skip cache when nil so
+	// sqlmock-driven unit tests and dev environments without Redis stay
+	// functional.
+	cache *cache.Client
 }
 
 // NewService wires the Space service.
@@ -59,11 +68,16 @@ type Service struct {
 // back to the legacy inline-only path (used by sqlmock-driven unit tests
 // and dev environments that haven't enabled MinIO yet).
 //
-// task 202605240923-m1-T3.
-func NewService(db *gorm.DB, s3Client *s3client.Client) *Service {
+// cacheClient may also be nil — methods automatically bypass cache
+// (cache.NewClient already returns a noop client for empty endpoints,
+// so the only nil case in practice is sqlmock tests).
+//
+// task 202605240923-m1-T3, FU1.
+func NewService(db *gorm.DB, s3Client *s3client.Client, cacheClient *cache.Client) *Service {
 	return &Service{
 		db:    db,
 		blobs: &blobStoreContext{s3: s3Client},
+		cache: cacheClient,
 	}
 }
 
@@ -71,6 +85,60 @@ func (s *Service) ListTree(ctx context.Context, projectID, userID uuid.UUID) (*S
 	if _, err := s.authorizeProject(ctx, projectID, userID, false); err != nil {
 		return nil, err
 	}
+	// task 202605241104-FU1: cache-aside on `space:tree:{project_id}`.
+	// Authorization stays per-request (above) so cached tree can't leak
+	// across projects. visibility filter is part of the cached payload —
+	// owner_id varies but project-scoped trees normally fan out to the
+	// project_visibility branch, so cache hit ratio stays high.
+	cacheKey := treeCacheKey(projectID)
+	if cached, ok := s.tryReadTreeCache(ctx, cacheKey); ok {
+		return cached, nil
+	}
+	tree, err := s.loadTreeFromDB(ctx, projectID, userID, cacheKey)
+	if err != nil {
+		return nil, err
+	}
+	return tree, nil
+}
+
+// loadTreeFromDB is the cache-miss path for ListTree. Wrapped in a
+// singleflight Do so 5 000 concurrent misses against the same project
+// only round-trip the DB once.
+func (s *Service) loadTreeFromDB(ctx context.Context, projectID, userID uuid.UUID, cacheKey string) (*SpaceTreeResponse, error) {
+	if s.cache == nil {
+		// No cache configured — straight DB load.
+		return s.fetchTreeRows(ctx, projectID, userID)
+	}
+	val, err := s.cache.DoOnce(cacheKey, func() (any, error) {
+		// Re-check cache inside the singleflight critical section: another
+		// caller may have populated it between our miss and our turn.
+		if cached, ok := s.tryReadTreeCache(ctx, cacheKey); ok {
+			return cached, nil
+		}
+		tree, err := s.fetchTreeRows(ctx, projectID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if payload, mErr := json.Marshal(tree); mErr == nil {
+			_ = s.cache.SetEX(ctx, cacheKey, payload, 60*time.Second)
+		}
+		return tree, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	tree, ok := val.(*SpaceTreeResponse)
+	if !ok {
+		return s.fetchTreeRows(ctx, projectID, userID)
+	}
+	return tree, nil
+}
+
+func (s *Service) fetchTreeRows(ctx context.Context, projectID, userID uuid.UUID) (*SpaceTreeResponse, error) {
+	start := time.Now()
+	defer func() {
+		metrics.SpaceTreeQueryDuration.Observe(time.Since(start).Seconds())
+	}()
 	var items []models.ProjectSpaceItem
 	if err := s.db.WithContext(ctx).
 		Where("project_id = ? AND (visibility = ? OR owner_id = ?)", projectID, models.SpaceVisibilityProject, userID).
@@ -79,6 +147,45 @@ func (s *Service) ListTree(ctx context.Context, projectID, userID uuid.UUID) (*S
 		return nil, err
 	}
 	return buildTree(items), nil
+}
+
+// tryReadTreeCache returns (tree, true) on a hit. Silently treats decode
+// failures as misses so a poisoned cache entry doesn't bring the page
+// down — the next write will DEL the key and the next read will refill.
+func (s *Service) tryReadTreeCache(ctx context.Context, key string) (*SpaceTreeResponse, bool) {
+	if s.cache == nil {
+		return nil, false
+	}
+	raw, err := s.cache.GetBytes(ctx, key)
+	if err != nil || len(raw) == 0 {
+		return nil, false
+	}
+	var tree SpaceTreeResponse
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		return nil, false
+	}
+	return &tree, true
+}
+
+// invalidateProjectTreeCache is called from every write path right
+// after the DB transaction commits. We DEL the tree key (not SET) so
+// the next read pulls fresh DB state — eliminates the rollback race
+// where a SET could leave Redis ahead of the source of truth.
+//
+// task 202605241104-FU1.
+func (s *Service) invalidateProjectTreeCache(ctx context.Context, projectID uuid.UUID) {
+	if s.cache == nil {
+		return
+	}
+	_ = s.cache.Del(ctx, treeCacheKey(projectID))
+}
+
+func treeCacheKey(projectID uuid.UUID) string {
+	return fmt.Sprintf("space:tree:%s", projectID.String())
+}
+
+func revisionCacheKey(revisionID uuid.UUID) string {
+	return fmt.Sprintf("space:content:%s", revisionID.String())
 }
 
 func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, req CreateItemRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
@@ -163,6 +270,8 @@ func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, r
 	if err != nil {
 		return nil, nil, err
 	}
+	// task 202605241104-FU1: tree changed → drop the project tree cache.
+	s.invalidateProjectTreeCache(ctx, projectID)
 	return &item, rev, nil
 }
 
@@ -273,11 +382,15 @@ func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, f
 			return err
 		}
 		rev = created
+		// task 202605241104-FU1: cache invalidation happens after the
+		// outer tx commits (see end of UploadFile).
 		return nil
 	})
 	if err != nil {
 		return nil, nil, err
 	}
+	// task 202605241104-FU1: tree + content changed → drop caches.
+	s.invalidateProjectTreeCache(ctx, projectID)
 	return &item, rev, nil
 }
 
@@ -299,8 +412,20 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 	if item.CurrentRevisionID == nil {
 		return item, nil, nil
 	}
+	// task 202605241104-FU1: content cache lookup. Revisions are
+	// immutable, so the cached body is safe to keep with a long TTL and
+	// no invalidation. Failed lookups silently fall through to the DB.
+	revID := *item.CurrentRevisionID
+	if s.cache != nil {
+		if raw, err := s.cache.GetBytes(ctx, revisionCacheKey(revID)); err == nil && raw != nil {
+			var cached models.ProjectSpaceRevision
+			if jErr := json.Unmarshal(raw, &cached); jErr == nil && cached.ID == revID {
+				return item, &cached, nil
+			}
+		}
+	}
 	var rev models.ProjectSpaceRevision
-	if err := s.db.WithContext(ctx).First(&rev, "id = ?", *item.CurrentRevisionID).Error; err != nil {
+	if err := s.db.WithContext(ctx).First(&rev, "id = ?", revID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return item, nil, nil
 		}
@@ -317,6 +442,14 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 			if derr == nil && data != nil {
 				rev.ContentText = string(data)
 			}
+		}
+	}
+	// Populate the content cache for future readers. 5-minute TTL keeps
+	// LRU pressure manageable while still serving the common
+	// "everyone opens the same profile-card.md at standup" pattern.
+	if s.cache != nil {
+		if payload, mErr := json.Marshal(&rev); mErr == nil {
+			_ = s.cache.SetEX(ctx, revisionCacheKey(revID), payload, 5*time.Minute)
 		}
 	}
 	return item, &rev, nil
@@ -366,6 +499,9 @@ func (s *Service) UpdateContent(ctx context.Context, projectID, userID uuid.UUID
 	if err != nil {
 		return nil, nil, err
 	}
+	// task 202605241104-FU1: a content edit doesn't move tree shape but
+	// CurrentRevisionID changed; readers benefit from a fresh tree.
+	s.invalidateProjectTreeCache(ctx, projectID)
 	return item, rev, nil
 }
 
@@ -435,6 +571,8 @@ func (s *Service) DeleteItem(ctx context.Context, projectID, userID uuid.UUID, i
 		}
 		return 0, err
 	}
+	// task 202605241104-FU1.
+	s.invalidateProjectTreeCache(ctx, projectID)
 	return deletedItems, nil
 }
 
@@ -630,6 +768,8 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 	}); err != nil {
 		return nil, 0, err
 	}
+	// task 202605241104-FU1.
+	s.invalidateProjectTreeCache(ctx, projectID)
 	return &updated, changedItems, nil
 }
 

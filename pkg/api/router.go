@@ -40,6 +40,7 @@ import (
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
+	"github.com/quboliu/code-scalpel/backend/pkg/cache"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
@@ -441,10 +442,14 @@ func (a agentLLMAdapter) ChatCompleteStream(ctx context.Context, req agent.ChatC
 
 // Router holds all the dependencies for the API router.
 type Router struct {
-	db                  *gorm.DB
-	cfg                 *config.Config
-	neo4jClient         *neo4jClient.Client
-	s3Client            *s3Client.Client
+	db          *gorm.DB
+	cfg         *config.Config
+	neo4jClient *neo4jClient.Client
+	s3Client    *s3Client.Client
+	// task 202605241104-space-storage-followups (FU1): Redis cache wired
+	// through to the Space service so GetTree / GetContent hit Redis first.
+	// Nil-tolerant — NoopClient bridges dev environments without redis.
+	cacheClient         *cache.Client
 	graphSvc            *graph.Service
 	generationProcessor *generationruntime.Processor
 	diagramRunner       *diagramsets.Runner
@@ -454,12 +459,13 @@ type Router struct {
 }
 
 // NewRouter creates a new Router with all dependencies.
-func NewRouter(db *gorm.DB, cfg *config.Config, neo4j *neo4jClient.Client, s3 *s3Client.Client) *Router {
+func NewRouter(db *gorm.DB, cfg *config.Config, neo4j *neo4jClient.Client, s3 *s3Client.Client, cacheClient *cache.Client) *Router {
 	return &Router{
 		db:          db,
 		cfg:         cfg,
 		neo4jClient: neo4j,
 		s3Client:    s3,
+		cacheClient: cacheClient,
 	}
 }
 
@@ -589,7 +595,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client)
 	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
 	// payloads to MinIO instead of cramming them into project_space_revisions.
-	spaceService := spaceapi.NewService(r.db, r.s3Client)
+	// task 202605241104-FU1: pass cache for tree/content read-through.
+	spaceService := spaceapi.NewService(r.db, r.s3Client, r.cacheClient)
 	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
 	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —
 	// endpoints respond 503 in that case so dev environments without the
