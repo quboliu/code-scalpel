@@ -67,7 +67,7 @@ export function TopNavbar() {
     return (
         <>
             <header className="sticky top-0 z-50 border-b border-black/[0.06] bg-[#fbfbf8]/90 backdrop-blur-md">
-                <div className="mx-auto flex h-16 w-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
+                <div className="flex h-16 w-full items-center px-4 sm:px-6 lg:px-8 2xl:px-16">
                     {/* Left: Logo */}
                     <div className="flex items-center gap-2.5 pr-3 lg:pr-4">
                         <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
@@ -83,7 +83,7 @@ export function TopNavbar() {
                     <div className="mx-1 hidden h-5 w-px bg-border/50 lg:block" />
 
                     {/* Center: Nav items (HuggingFace style - horizontal list) */}
-                    <nav className="hidden items-center gap-0.5 lg:ml-12 lg:flex xl:ml-14">
+                    <nav className="ml-auto hidden items-center gap-0.5 lg:flex">
                         {navItems.map((item) => (
                             <Link
                                 key={item.href}
@@ -102,7 +102,7 @@ export function TopNavbar() {
                     </nav>
 
                     {/* Right: Language + User */}
-                    <div className="ml-auto hidden items-center gap-2 lg:flex">
+                    <div className="ml-6 hidden items-center gap-2 lg:flex">
                         <LanguageToggle />
 
                         <div className="mx-1 h-4 w-px bg-border" />
