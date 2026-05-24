@@ -51,6 +51,11 @@ export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdown
                 setDraft={fileState.setDraft}
                 mode={markdownMode}
                 collab={collab}
+                // task 202605241200-space-ux-polish (post-review): MarkdownEditor
+                // gates the Live Plate mount on isLoading so async fetch
+                // races can't clobber user input — see the comment in
+                // MarkdownEditor.tsx for the full reasoning.
+                isLoading={fileState.isLoading}
             />
         )
     }
@@ -62,7 +67,12 @@ export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdown
         return <CsvEditor key={path} draft={draft} setDraft={fileState.setDraft} mode={csvMode} />
     }
 
-    if (fileKind === 'drawio' || fileKind === 'excalidraw' || fileKind === 'd2') {
+    if (fileKind === 'drawio' || fileKind === 'excalidraw' || fileKind === 'd2' || fileKind === 'graphviz') {
+        // task 202605241200-space-ux-polish: graphviz was previously a raw
+        // source editor (CodeEditorPanel) — users got DOT text but never the
+        // rendered graph. Route it through DiagramEditor like d2 so the
+        // canvas (via @hpcc-js/wasm-graphviz adapter) becomes the default
+        // view, with source one click away.
         return (
             <DiagramEditor
                 projectId={projectId}
@@ -86,10 +96,6 @@ export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdown
                 name={item?.name ?? path}
             />
         )
-    }
-
-    if (fileKind === 'graphviz') {
-        return <CodeEditorPanel value={draft} language='dot' onChange={fileState.setDraft} />
     }
 
     return <pre className='p-4 text-xs'>{content}</pre>

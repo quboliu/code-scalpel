@@ -13,7 +13,9 @@ import { normalizeDiagramSource, resolveSpaceDiagramState } from '../../_lib/dia
 interface Props {
     projectId: string
     path: string
-    fileKind: 'drawio' | 'excalidraw' | 'd2'
+    // task 202605241200-space-ux-polish: graphviz is now routed through this
+    // editor too (was a raw CodeEditorPanel before — no rendered preview).
+    fileKind: 'drawio' | 'excalidraw' | 'd2' | 'graphviz'
     content: string
     draft: string
     setDraft: (next: string) => void
@@ -61,7 +63,12 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
         }
     }, [fileKind, path, draft])
 
-    const adapter = getEngine('d2' as RegisteredEngineId)
+    // task 202605241200-space-ux-polish: pick the right engine adapter so
+    // PreviewPanel below knows whether to render via @hpcc-js/wasm-graphviz
+    // or the d2-wasm pipeline. drawio / excalidraw don't hit this branch
+    // (they have dedicated canvas components above).
+    const engineId: RegisteredEngineId = fileKind === 'graphviz' ? 'graphviz' : 'd2'
+    const adapter = getEngine(engineId)
 
     useEffect(() => {
         // task 202605241200-space-ux-polish: keep parity with the initial
@@ -69,10 +76,16 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
         setView('canvas')
     }, [fileKind, path, itemId])
 
+    const sourceLanguage = (() => {
+        if (fileKind === 'drawio') return 'xml'
+        if (fileKind === 'excalidraw') return 'json'
+        if (fileKind === 'graphviz') return 'dot'
+        return 'd2'
+    })()
     const renderSource = (
         <CodeEditorPanel
             value={draft}
-            language={fileKind === 'drawio' ? 'xml' : fileKind === 'excalidraw' ? 'json' : 'd2'}
+            language={sourceLanguage}
             onChange={setDraft}
         />
     )
@@ -98,7 +111,10 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
                     type="button"
                     className="rounded border border-border px-2 py-1"
                     onClick={() => {
-                        if (fileKind === 'd2') {
+                        // task 202605241200-space-ux-polish: graphviz uses
+                        // the same PreviewPanel viewport as d2, so the
+                        // fit / reset buttons apply to it too.
+                        if (fileKind === 'd2' || fileKind === 'graphviz') {
                             setFitReq((prev) => prev + 1)
                         }
                     }}
@@ -109,7 +125,7 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
                     type="button"
                     className="rounded border border-border px-2 py-1"
                     onClick={() => {
-                        if (fileKind === 'd2') {
+                        if (fileKind === 'd2' || fileKind === 'graphviz') {
                             setResetReq((prev) => prev + 1)
                         }
                     }}
@@ -156,9 +172,13 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
                         />
                     )
                 ) : (
+                    // task 202605241200-space-ux-polish: d2 + graphviz both
+                    // ride PreviewPanel; normalizeDiagramSource handles the
+                    // empty-draft fallback per engine (avoids "no source"
+                    // errors when the user opens a brand-new file).
                     <PreviewPanel
                         adapter={adapter}
-                        source={normalizeDiagramSource('d2', draft)}
+                        source={normalizeDiagramSource(fileKind === 'graphviz' ? 'graphviz' : 'd2', draft)}
                         viewport={viewport}
                         onViewportChange={setViewport}
                         fitRequest={fitReq}

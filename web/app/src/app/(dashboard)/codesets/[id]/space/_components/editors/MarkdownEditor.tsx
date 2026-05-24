@@ -37,6 +37,14 @@ interface Props {
     mode: 'split' | 'live' | 'read'
     readOnly?: boolean
     collab?: SpaceCollabHandle
+    // task 202605241200-space-ux-polish (post-review): parent must signal
+    // when the async fetch for the file's content is still in flight so the
+    // Live editor doesn't mount with an empty initial value and then either
+    //   (a) silently lose the user's keystrokes when content arrives + we
+    //       remount on key change, or
+    //   (b) display a permanently blank document if remount never fires.
+    // SpaceEditorHost wires this in from use-space-file's isLoading.
+    isLoading?: boolean
 }
 
 // 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
@@ -132,7 +140,7 @@ function MarkdownLiveBody({
     )
 }
 
-export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly, collab }: Props) {
+export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly, collab, isLoading }: Props) {
     if (mode === 'read') {
         return (
             <div className="relative h-full overflow-auto bg-background">
@@ -145,18 +153,31 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
     }
 
     if (mode === 'live') {
-        // task 202605241200-space-ux-polish bug fix: when Live is the
-        // *default* mode, the page mounts before use-space-file's async
-        // fetch resolves, so the first MarkdownLiveBody mount sees draft=""
-        // → useMemo seeds the editor with [] → empty page. Switching files
-        // (path change) used to mask this because users mostly came from
-        // split-mode (Monaco binds draft directly). Now the remount key
-        // also folds in whether the draft has loaded, so the editor
-        // remounts the moment content arrives.
-        const liveKey = `${path}|${draft ? 'loaded' : 'empty'}`
+        // task 202605241200-space-ux-polish (post-review):
+        //
+        // Previously remounted by `key={path|loaded|empty}` so the editor
+        // would pick up the draft when async fetch resolved — but codex +
+        // agy review caught the race: if a user starts typing while
+        // content is still loading, draft transitions "" → real text,
+        // key flips, the editor remounts, and the user's keystrokes are
+        // discarded with the throwaway editor instance.
+        //
+        // Safer model: don't mount the Plate editor until the parent's
+        // fetch has resolved. key={path} alone is then correct because
+        // by the time we render, draft already holds the file content.
+        if (isLoading) {
+            return (
+                <div className="relative h-full overflow-auto bg-background">
+                    <CollabBadge collab={collab} />
+                    <div className="flex h-full items-center justify-center px-3 py-2 text-sm text-muted-foreground">
+                        加载中…
+                    </div>
+                </div>
+            )
+        }
         return (
             <MarkdownLiveBody
-                key={liveKey}
+                key={path}
                 initialMarkdown={draft}
                 readOnly={readOnly}
                 collab={collab}
