@@ -66,6 +66,34 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
         send({ text: trimmed, engine: engineId, source: sourceForAgent(engineId, source) })
     }, [text, sending, send, engineId, source])
 
+    // Task 202605240059：重新生成按钮的处理器
+    // —— 找到该 assistant 消息之前的最后一条 user 消息，把 lastError.hint 拼到末尾重发，
+    // 让 LLM 知道上一次输出哪里不合法（例如「请用 erDiagram 而非 CREATE TABLE」）。
+    const regenerateFromMessage = useCallback(
+        (failedAssistantId: string) => {
+            if (sending) return
+            const idx = messages.findIndex((m) => m.id === failedAssistantId)
+            if (idx < 0) return
+            const failedMsg = messages[idx]
+            const prevUser = messages
+                .slice(0, idx)
+                .reverse()
+                .find((m) => m.role === 'user')
+            if (!prevUser) return
+            const reason = failedMsg.meta?.lastError?.reason ?? ''
+            const hint = failedMsg.meta?.lastError?.hint ?? ''
+            const fixupSuffix = hint
+                ? `\n\n【修复请求】上次生成失败：${reason}。${hint}`
+                : ''
+            send({
+                text: prevUser.content + fixupSuffix,
+                engine: engineId,
+                source: sourceForAgent(engineId, source),
+            })
+        },
+        [messages, sending, send, engineId, source],
+    )
+
     useEffect(() => {
         const el = scrollerRef.current
         if (!el) return
@@ -164,7 +192,11 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                                 {m.role === 'user' ? (
                                     <UserBubble content={m.content} />
                                 ) : (
-                                    <AssistantStepCard message={m} sending={sending} />
+                                    <AssistantStepCard
+                                        message={m}
+                                        sending={sending}
+                                        onRegenerate={() => regenerateFromMessage(m.id)}
+                                    />
                                 )}
                             </li>
                         ))}
@@ -243,12 +275,24 @@ function UserBubble({ content }: { content: string }) {
     )
 }
 
-function AssistantStepCard({ message, sending }: { message: ChatMessage; sending: boolean }) {
-    const [open, setOpen] = useState(false)
+function AssistantStepCard({
+    message,
+    sending,
+    onRegenerate,
+}: {
+    message: ChatMessage
+    sending: boolean
+    onRegenerate?: () => void
+}) {
     const events = message.events ?? []
     const done = !!message.content || events.some((e) => e.type === 'tool_result')
-    const isError = events.some((e) => e.type === 'error')
+    // Task 202605240059：服务端校验失败时 meta.generationFailed=true；优先信任 meta，
+    // 但 events 里有 error 也算（旧前端兼容）。
+    const isError = !!message.meta?.generationFailed || events.some((e) => e.type === 'error')
     const inProgress = sending && !done && !isError
+    // 失败时默认展开 events，让用户看到 hint；其他状态默认折叠。
+    const [open, setOpen] = useState(isError)
+    const lastError = message.meta?.lastError
 
     return (
         <div className="flex items-start gap-2">
@@ -290,13 +334,35 @@ function AssistantStepCard({ message, sending }: { message: ChatMessage; sending
                     />
                 </button>
 
+                {/* Task 202605240059：失败时显式渲染 reason + hint，并提供 inline 重试入口 */}
+                {isError && lastError ? (
+                    <div className="rounded-xl border border-rose-200/70 bg-rose-50/60 p-3 text-[12px] text-rose-900 dark:border-rose-700/40 dark:bg-rose-950/30 dark:text-rose-200">
+                        <p className="font-medium">{lastError.reason ?? '生成失败'}</p>
+                        {lastError.hint ? (
+                            <p className="mt-1 text-rose-700/90 dark:text-rose-200/80">{lastError.hint}</p>
+                        ) : null}
+                        {onRegenerate ? (
+                            <button
+                                type="button"
+                                onClick={onRegenerate}
+                                disabled={sending}
+                                className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-rose-700 px-3 py-1 text-[11px] font-medium text-white shadow-soft transition-colors hover:bg-rose-800 disabled:opacity-50"
+                            >
+                                <RotateCcw size={11} /> 携带提示重新生成
+                            </button>
+                        ) : null}
+                    </div>
+                ) : null}
+
                 {open ? <EventTimeline events={events} /> : null}
             </div>
 
             <button
                 type="button"
-                aria-label="重发"
-                className="mt-0.5 rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted"
+                aria-label="重新生成"
+                onClick={onRegenerate}
+                disabled={!onRegenerate || sending}
+                className="mt-0.5 rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
             >
                 <RotateCcw size={13} />
             </button>

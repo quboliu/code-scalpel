@@ -280,9 +280,37 @@ function applyEvent(
                 at: now,
             })
             break
-        case 'error':
-            pushEvent(setMessages, asstId, { type: 'error', message: String(data.message ?? 'unknown'), at: now })
+        case 'error': {
+            // Task 202605240059：后端 ValidateSource 失败时发结构化 error event
+            // （含 code / reason / hint / snippet / engine / message），前端解析后
+            // 既塞 events 流给 inspector 看，也写到 message.meta 让重新生成按钮
+            // 拿到 hint 拼到下一次 user prompt。老的 error event 只有 message 字段
+            // 也兼容（其他几个字段 optional）。
+            const code = typeof data.code === 'string' ? data.code : undefined
+            const reason = typeof data.reason === 'string' ? data.reason : undefined
+            const hint = typeof data.hint === 'string' ? data.hint : undefined
+            const snippet = typeof data.snippet === 'string' ? data.snippet : undefined
+            const message = String(data.message ?? reason ?? 'unknown')
+            setMessages((prev) =>
+                prev.map((m) =>
+                    m.id === asstId
+                        ? {
+                              ...m,
+                              events: [
+                                  ...(m.events ?? []),
+                                  { type: 'error', message, code, hint, snippet, at: now },
+                              ],
+                              meta: {
+                                  ...m.meta,
+                                  generationFailed: true,
+                                  lastError: { code, reason, hint, snippet },
+                              },
+                          }
+                        : m,
+                ),
+            )
             break
+        }
         case 'done':
             // server-side completion signal; no UI mutation needed beyond stopping the stream loop
             break

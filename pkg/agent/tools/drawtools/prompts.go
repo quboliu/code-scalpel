@@ -28,13 +28,30 @@ func IsSupportedEngine(name string) bool {
 
 // PromptCommon is prepended to every generator call; it sets the protocol
 // expectations independent of engine.
-const PromptCommon = `你是 code-scalpel 项目里的 DrawAgent 源码生成器。
+//
+// task 202605240059：原版「不要 markdown fence」与 Service 实际要求
+// 「以 ```<engine> 围栏包住」存在冲突，且没有显式禁止 SQL DDL，导致 LLM
+// 在用户说「画 mysql 架构」时输出 ```sql\nCREATE TABLE... 而非
+// ```mermaid\nerDiagram...。这里收敛到一套唯一规范并加 negative 约束。
+const PromptCommon = `你是 code-scalpel DrawAgent 源码生成器。
 
-约束：
-- 输出必须是目标引擎可直接渲染的 DSL；不要 markdown fence，不要解释文字
-- 不要插入 "// ..." 类自我说明注释，除非该语言原生支持注释
-- 短小完整优先，超长图请拆分子图
-- 如果输入信息不足（没有节点列表 / 不知道字段），用合理占位（'TODO' 等）而非凭空捏造
+【输出协议】
+- 必须用 ` + "```" + `<engine> ... ` + "```" + ` 围栏包住源代码（engine 取用户指定的引擎名，例如 mermaid / plantuml / graphviz / d2 / markmap / excalidraw / drawio）
+- 禁止用其他语言的 fence（如 ` + "```" + `sql / ` + "```" + `javascript / ` + "```" + `python / ` + "```" + `json）
+- 禁止把围栏嵌套多层；禁止在围栏前后输出 Markdown 标题、解释段落或自我说明
+- 注释只在该引擎原生支持的语法范围内允许（如 mermaid 的 %%）
+
+【语法纪律】
+- 输出必须是目标引擎可直接渲染的 DSL；不混入 SQL、JSON、配置文件等异类语法
+- 描述数据库结构 / 表 / 外键 / 主键 / MySQL / PostgreSQL → 用引擎自己的 ER 语法（如 mermaid 的 erDiagram），禁止生成 CREATE TABLE / ALTER TABLE / DROP TABLE / INSERT INTO 等 SQL DDL
+- 描述代码结构 / 类层级 / 接口 → 用 classDiagram，禁止直接输出 class Foo { ... } 这类源码片段
+- 描述流程 / 决策 / 步骤 → 用 flowchart
+- 描述消息传递 / 时序 → 用 sequenceDiagram
+- 描述状态转移 → 用 stateDiagram-v2
+- 短小完整优先；信息不足时用 'TODO' 等占位而非凭空捏造
+
+【自检】
+生成后默念一次：首行是不是引擎合法的图类型头部？有没有混入 SQL DDL 或 markdown 标题？围栏语言名是否等于 engine？三问都过再输出。
 `
 
 // EngineCheatsheet returns a per-engine syntax + style cheatsheet appended to
@@ -62,17 +79,69 @@ func EngineCheatsheet(engine string) string {
 }
 
 const cheatMermaid = `
-## Mermaid 速查
-首行决定图类型：
-- flowchart TD / LR / BT / RL  方向控制
-- sequenceDiagram             时序
-- classDiagram                类图
-- stateDiagram-v2             状态机
-- erDiagram                   ER 图
-- gantt / pie / journey / mindmap / timeline / quadrantChart
-节点形状：[方框] (圆角) {菱形} ((圆)) [[子流程]] [(数据库)]
+## Mermaid 速查（节选）
+
+### 选型规则（首行决定图类型，不能省略也不能写错）
+- flowchart TD / LR / BT / RL    流程、决策、架构
+- sequenceDiagram                时序、消息、调用
+- classDiagram                   类图、接口、继承
+- stateDiagram-v2                状态机
+- erDiagram                      ER 图、数据库结构（含 MySQL / PostgreSQL 表结构）
+- gantt / pie / journey / mindmap / timeline / quadrantChart / requirementDiagram / gitGraph
+
+### erDiagram 完整示例 —— 数据库类需求必用此语法，禁用 SQL DDL
+erDiagram
+    USER ||--o{ ORDER : "下单"
+    ORDER ||--|{ ORDER_ITEM : "包含"
+    PRODUCT ||--o{ ORDER_ITEM : "对应"
+
+    USER {
+        int id PK
+        string name
+        string email
+        datetime created_at
+    }
+    ORDER {
+        int id PK
+        int user_id FK
+        decimal total
+        string status
+    }
+
+### flowchart 示例
+flowchart TD
+    A[开始] --> B{判断条件}
+    B -->|是| C[处理 A]
+    B -->|否| D[处理 B]
+    C --> E[结束]
+    D --> E
+
+### classDiagram 示例
+classDiagram
+    class Animal {
+        +String name
+        +int age
+        +eat()
+    }
+    class Dog
+    Animal <|-- Dog
+
+### 节点与连线
+形状：[方框] (圆角) {菱形} ((圆)) [[子流程]] [(数据库)]
 连线：--> -->|文本| -.-> ==>
 classDef 给同类节点统一样式
+
+### 禁止
+- 禁止 CREATE TABLE / ALTER TABLE / DROP TABLE / INSERT INTO / PRIMARY KEY ( 等 SQL DDL —— 这是 mermaid 引擎绝对解析不了的语法
+- 禁止用 ` + "```" + `sql / ` + "```" + `javascript 等其他语言 fence —— 围栏必须是 ` + "```" + `mermaid
+- 禁止在 mermaid 围栏内嵌套另一层 ` + "```" + `
+
+### 意图映射兜底
+- 用户说「mysql / 数据库 / 表 / schema / 外键 / 主键 / ER」→ 立刻用 erDiagram
+- 用户说「流程 / 步骤 / 决策」→ flowchart
+- 用户说「时序 / 调用 / 消息」→ sequenceDiagram
+- 用户说「类 / 继承 / 接口」→ classDiagram
+- 用户说「状态 / 转移」→ stateDiagram-v2
 `
 
 const cheatPlantuml = `

@@ -114,11 +114,30 @@ func (s *Service) Run(ctx context.Context, req Request, out chan<- ChatEvent) {
 		return
 	}
 
-	// 5. Split fenced engine source from prose, emit source events + prose chunks.
+	// 5. Split fenced engine source from prose, validate, emit source events.
+	//
+	// 校验是 task 202605240059-draw-agent-codegen-discipline 的核心关口：
+	// 触发场景是用户让 mermaid 引擎画 mysql 架构，LLM 返回 SQL DDL（CREATE TABLE）
+	// 而非 erDiagram 语法，导致 mermaid parse error。我们在这里 reject 不合法
+	// source，发结构化 error event 让前端「重新生成」按钮带 hint 重试。
+	//
+	// error event data 形状向后兼容：除了新加的 code/reason/hint/snippet/engine
+	// 字段，仍保留 message 字段（拼接 reason + hint），让老前端逻辑能继续解析。
 	source, prose := splitSourceAndProse(res.Content, req.Engine)
 	if source != "" {
-		out <- ChatEvent{Type: "source.delta", Data: map[string]string{"chunk": source}}
-		out <- ChatEvent{Type: "source.final", Data: map[string]string{"source": source}}
+		if v := ValidateSource(req.Engine, source); v != nil {
+			out <- ChatEvent{Type: "error", Data: map[string]any{
+				"code":    v.Code,
+				"reason":  v.Reason,
+				"hint":    v.Hint,
+				"message": v.Reason + "：" + v.Hint,
+				"engine":  req.Engine,
+				"snippet": firstNLines(source, 5),
+			}}
+		} else {
+			out <- ChatEvent{Type: "source.delta", Data: map[string]string{"chunk": source}}
+			out <- ChatEvent{Type: "source.final", Data: map[string]string{"source": source}}
+		}
 	}
 	for _, chunk := range chunkText(prose, 64) {
 		out <- ChatEvent{Type: "chat.delta", Data: map[string]string{"text": chunk}}
@@ -155,8 +174,13 @@ func (s *Service) resolveMentions(ctx context.Context, msg string, out chan<- Ch
 
 // splitSourceAndProse extracts the first ```<engine> ... ``` block from text.
 // Returns ("", text) if no block is found.
+//
+// task 202605240059：fence 严化为「只接受目标引擎名 fence」（如 mermaid 引擎
+// 只接 ```mermaid，不再接 ```sql / ```javascript）。这样 LLM 用错语言 fence
+// 时 source 是空，后续直接走 prose 路径，前端在 chat.delta 看到 LLM 原始输出
+// 自己判断（而不是把 ```sql 的内容当成 source 推给 mermaid 渲染器爆 parse error）。
 func splitSourceAndProse(text, engine string) (string, string) {
-	re := regexp.MustCompile("(?s)```(?:" + regexp.QuoteMeta(engine) + "|[a-zA-Z0-9_+-]*)\\n(.*?)```")
+	re := regexp.MustCompile("(?s)```" + regexp.QuoteMeta(strings.ToLower(engine)) + "\\n(.*?)```")
 	loc := re.FindStringSubmatchIndex(text)
 	if loc == nil {
 		return "", text

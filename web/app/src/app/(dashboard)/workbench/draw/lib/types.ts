@@ -40,6 +40,18 @@ export type ChatMessage = {
     /** Optional events emitted by the agent (tool_use / tool_result / thought).
      *  Empty for user messages. Populated by the SSE consumer in P6. */
     events?: AgentEvent[]
+    /** Task 202605240059：服务端校验失败时挂在 assistant message 上的修复元数据。
+     *  - generationFailed：标记本条生成被服务端 ValidateSource 拒绝
+     *  - lastError：从结构化 error event 提取的修复 hint，供「重新生成」按钮拼到下一次 user prompt */
+    meta?: {
+        generationFailed?: boolean
+        lastError?: {
+            code?: string
+            reason?: string
+            hint?: string
+            snippet?: string
+        }
+    }
     createdAt: number
 }
 
@@ -49,7 +61,15 @@ export type AgentEvent =
     | { type: 'tool_use'; id: string; name: string; args: unknown; at: number }
     | { type: 'tool_result'; id: string; summary: string; at: number }
     | { type: 'source_delta'; chunk: string; at: number }
-    | { type: 'error'; message: string; at: number }
+    /** Task 202605240059：error event 现在带结构化字段（向后兼容 message） */
+    | {
+          type: 'error'
+          message: string
+          code?: string
+          hint?: string
+          snippet?: string
+          at: number
+      }
 
 /** Submit payload assembled by AIChat + handed to useDrawAgentChat.send(). */
 export type SubmitPayload = {
