@@ -258,9 +258,13 @@ export function CsvGrid({ draft, setDraft, readOnly = false }: Props) {
             <Cell
                 key={`${isHeader ? 'h' : 'c'}-${c}`}
                 className={`${baseClass} ${focusedClass}`}
-                // 不 preventDefault：保留原生 selection / blur 触发；
-                // 若当前另有 cell 在编辑，外层 input 的 onBlur 会先触发 commitEdit。
+                // 用 click 承担“先聚焦、再进入编辑”：
+                // 避免在 mousedown 阶段 setFocus 导致 cell 过早重渲染，
+                // 影响双击事件链稳定性。
                 onMouseDown={() => {
+                    if (isEditing) return
+                }}
+                onClick={() => {
                     if (isEditing) return
                     if (isFocused && !readOnly) {
                         startEdit(r, c)
