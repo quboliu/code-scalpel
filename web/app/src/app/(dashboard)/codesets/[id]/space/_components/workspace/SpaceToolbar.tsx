@@ -18,6 +18,9 @@ interface SpaceToolbarProps {
     onModeChange: (mode: SpaceMode) => void
     outlineOpen: boolean
     onToggleOutline: () => void
+    collabEnabled?: boolean
+    collabStatus?: 'idle' | 'connecting' | 'connected' | 'error' | 'disabled'
+    onToggleCollab?: () => void
 }
 
 function buildBreadcrumb(path: string) {
@@ -99,8 +102,22 @@ function renderModeSwitcher(fileKind: SpaceFileKind, mode: SpaceMode, onModeChan
     return null
 }
 
-export function SpaceToolbar({ path, fileKind, dirty, saving, mode, onSave, onModeChange, outlineOpen, onToggleOutline }: SpaceToolbarProps) {
+export function SpaceToolbar({
+    path,
+    fileKind,
+    dirty,
+    saving,
+    mode,
+    onSave,
+    onModeChange,
+    outlineOpen,
+    onToggleOutline,
+    collabEnabled,
+    collabStatus,
+    onToggleCollab,
+}: SpaceToolbarProps) {
     const parts = buildBreadcrumb(path)
+    const showCollabToggle = fileKind === 'markdown' && onToggleCollab
 
     return (
         <div className="flex h-10 items-center justify-between border-b border-border bg-background px-3">
@@ -114,6 +131,18 @@ export function SpaceToolbar({ path, fileKind, dirty, saving, mode, onSave, onMo
             </div>
             <div>{renderModeSwitcher(fileKind, mode, onModeChange)}</div>
             <div className="flex items-center gap-2">
+                {showCollabToggle ? (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={collabEnabled ? 'secondary' : 'ghost'}
+                        onClick={onToggleCollab}
+                        className="h-7 px-2"
+                        title={collabStatus && collabStatus !== 'disabled' ? `协作状态: ${collabStatus}` : undefined}
+                    >
+                        协作模式: {collabEnabled ? 'ON' : 'OFF'}
+                    </Button>
+                ) : null}
                 <SaveStatus dirty={dirty} saving={saving} />
                 <Button
                     type="button"

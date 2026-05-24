@@ -13,6 +13,7 @@ import {
     valueToMarkdown,
 } from '../../_lib/markdown'
 import { MARKDOWN_COMPONENTS } from '../../_lib/markdown-components'
+import type { SpaceCollabHandle } from '../../_hooks/use-space-collab'
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
 
@@ -35,10 +36,28 @@ interface Props {
     setDraft: (next: string) => void
     mode: 'split' | 'live' | 'read'
     readOnly?: boolean
+    collab?: SpaceCollabHandle
 }
 
 // 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
 const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-6 py-4 outline-none'
+
+function CollabBadge({ collab }: { collab?: SpaceCollabHandle }) {
+    if (!collab || collab.status === 'disabled') return null
+
+    const hasProvider = Boolean(collab.provider)
+    const label = hasProvider
+        ? `👥 ${collab.peers.length} peers connected`
+        : collab.status === 'error'
+            ? '协作连接失败'
+            : '协作连接中'
+
+    return (
+        <div className="pointer-events-none absolute right-3 top-3 z-10 rounded border border-border bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-sm">
+            {label}
+        </div>
+    )
+}
 
 /**
  * Live (WYSIWYG) editor. Isolated as its own component so we can drive
@@ -60,10 +79,12 @@ function MarkdownLiveBody({
     initialMarkdown,
     onMarkdownChange,
     readOnly = false,
+    collab,
 }: {
     initialMarkdown: string
     onMarkdownChange: (md: string) => void
     readOnly?: boolean
+    collab?: SpaceCollabHandle
 }) {
     // Compute the initial Slate Value once per mount. The deserialise needs
     // an editor; spinning a throwaway one is cheap and decouples it from
@@ -88,7 +109,8 @@ function MarkdownLiveBody({
     }, [])
 
     return (
-        <div className="things-markdown theme-light fancy-code fancy-highlight heading-underline-color h-full overflow-auto bg-background">
+        <div className="things-markdown theme-light fancy-code fancy-highlight heading-underline-color relative h-full overflow-auto bg-background">
+            <CollabBadge collab={collab} />
             <div className="markdown-reading-view">
                 <div className="markdown-preview-view markdown-rendered">
                     <Plate
@@ -110,10 +132,11 @@ function MarkdownLiveBody({
     )
 }
 
-export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly }: Props) {
+export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly, collab }: Props) {
     if (mode === 'read') {
         return (
-            <div className="h-full overflow-auto bg-background">
+            <div className="relative h-full overflow-auto bg-background">
+                <CollabBadge collab={collab} />
                 <div className="mx-auto max-w-3xl">
                     <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-6 py-4" />
                 </div>
@@ -132,6 +155,7 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly 
                 key={path}
                 initialMarkdown={draft}
                 readOnly={readOnly}
+                collab={collab}
                 onMarkdownChange={(md) => {
                     if (md !== draft) setDraft(md)
                 }}
@@ -140,7 +164,8 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly 
     }
 
     return (
-        <div className="grid h-full min-h-0 grid-cols-2">
+        <div className="relative grid h-full min-h-0 grid-cols-2">
+            <CollabBadge collab={collab} />
             <div className="border-r border-border">
                 <MonacoEditor
                     language="markdown"

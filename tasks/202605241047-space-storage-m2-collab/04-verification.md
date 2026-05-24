@@ -22,7 +22,7 @@ ERROR: permission denied while trying to connect to the docker API at unix:///va
 ## 核心场景冒烟验证
 
 - `docker compose -f deployments/docker-compose.yml config`：通过，compose 能解析，生成配置中包含 `hocuspocus` service、`server` 新增环境变量、端口 `1234:1234` 与 `codescalpel` 网络。
-- `git diff --name-only`：工作区存在 Go 相关既有脏文件；本次未修改 Go/前端代码，新增文件集中在 `deployments/hocuspocus/` 与任务文档，compose 仅做指定环境变量和 sidecar service 增量。
+- `git diff --name-only`：执行过程中一度观察到 Go 相关既有脏文件；后续 HEAD 已包含一笔 M2 提交。本次没有主动编辑 Go/前端文件，实际手工改动集中在任务文档。
 
 ## 部署步骤记录
 

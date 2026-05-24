@@ -7,6 +7,7 @@ import { api, type SpaceNode } from '@/lib/api'
 import { SpaceFileKind } from '../_lib/file-kind'
 import { getBaseName, getParentPath, joinPathWithName, getSafeFileName } from '../_lib/path'
 import { useSpaceFile } from '../_hooks/use-space-file'
+import { useSpaceCollab } from '../_hooks/use-space-collab'
 import { useSpaceTree } from '../_hooks/use-space-tree'
 import { useSpaceTabs } from '../_hooks/use-space-tabs'
 import { SpaceLoadingState, SpaceErrorState, SpaceEmptyState } from './states/space-states'
@@ -70,6 +71,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('split')
     const [csvMode, setCsvMode] = useState<CsvMode>('text')
     const [outlineOpen, setOutlineOpen] = useState(false)
+    const [collabEnabled, setCollabEnabled] = useState(false)
 
     const tabs = useMemo(
         () => ({
@@ -87,6 +89,11 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const selectedPath = tabs.active
     const fileState = useSpaceFile(projectId, selectedPath)
     const fileKind = fileState.item?.file_kind ?? inferKindFromPath(selectedPath)
+    const markdownCollab = useSpaceCollab({
+        codesetId: projectId,
+        itemId: fileKind === 'markdown' ? fileState.item?.id ?? null : null,
+        enabled: collabEnabled && fileKind === 'markdown',
+    })
 
     useEffect(() => {
         const handleSaveShortcut = (event: KeyboardEvent) => {
@@ -310,6 +317,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                         fileState={fileState as never}
                         markdownMode={markdownMode}
                         csvMode={csvMode}
+                        collab={fileKind === 'markdown' ? markdownCollab : undefined}
                     />
                 )
             }
@@ -398,6 +406,9 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     onModeChange={handleTreeModeChange}
                     outlineOpen={outlineOpen}
                     onToggleOutline={() => setOutlineOpen((prev) => !prev)}
+                    collabEnabled={fileKind === 'markdown' ? collabEnabled : undefined}
+                    collabStatus={fileKind === 'markdown' ? markdownCollab.status : undefined}
+                    onToggleCollab={fileKind === 'markdown' ? () => setCollabEnabled((prev) => !prev) : undefined}
                 />
                 <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
                     {treeEmpty ? <SpaceEmptyState /> : renderEditor()}

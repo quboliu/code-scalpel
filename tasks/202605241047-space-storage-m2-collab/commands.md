@@ -29,3 +29,21 @@
 | 18 | `git status --short` | 复核工作区状态 | ✅ 确认存在既有 Go 脏文件、sidecar 新文件和任务文档 |
 | 19 | `sed -n '1,260p' deployments/hocuspocus/index.js` | 复核 sidecar 主文件前半段 | ✅ 认证、Database 持久化、revision 防抖逻辑存在 |
 | 20 | `sed -n '261,520p' deployments/hocuspocus/index.js` | 复核 sidecar 主文件后半段 | ✅ 内部 HTTP、JWT 校验与工具函数存在 |
+| 21 | `git diff -- deployments/docker-compose.yml` | 复核 compose 当前未留未提交 diff | ✅ 当前无输出，说明 compose 已与 HEAD 一致 |
+| 22 | `find deployments/hocuspocus -maxdepth 1 -type f -print \| sort` | 复核 sidecar 文件清单 | ✅ 五个必需文件均存在 |
+| 23 | `git status --short -- deployments/hocuspocus deployments/docker-compose.yml tasks/202605241047-space-storage-m2-collab` | 复核本任务相关路径状态 | ✅ 仅任务文档与日志有未提交改动 |
+| 24 | `git check-ignore -v deployments/hocuspocus/index.js deployments/hocuspocus/package.json deployments/docker-compose.yml` | 检查 sidecar 文件是否被 ignore | ✅ 退出码 1，无匹配 ignore 规则 |
+| 25 | `rg -n "hocuspocus\|HOCUSPOCUS\|INTERNAL_TOKEN" deployments/docker-compose.yml` | 复核 compose 中 hocuspocus 与环境变量位置 | ✅ 找到 hocuspocus service 与 server 环境变量 |
+| 26 | `git status --short --untracked-files=all \| sed -n '1,120p'` | 复核完整工作区前 120 行状态 | ✅ 当前剩任务文档和日志改动 |
+| 27 | `git diff --cached -- deployments/docker-compose.yml` | 检查 compose 是否有 staged diff | ✅ 无 staged diff |
+| 28 | `git ls-files deployments/hocuspocus deployments/docker-compose.yml tasks/202605241047-space-storage-m2-collab \| sort` | 检查相关文件是否已被 Git 跟踪 | ✅ sidecar 与部分任务文件已在 HEAD 跟踪 |
+| 29 | `git diff HEAD -- deployments/docker-compose.yml \| sed -n '1,160p'` | 检查 compose 相对 HEAD 是否还有 diff | ✅ 无 diff |
+| 30 | `git log -1 --stat --oneline` | 确认当前 HEAD 最新提交 | ✅ 最新提交为 `0088795 feat(space): M2 — Yjs Markdown CRDT via Hocuspocus sidecar (backend + sidecar)` |
+| 31 | `git show --stat --oneline --name-only HEAD -- deployments/hocuspocus deployments/docker-compose.yml tasks/202605241047-space-storage-m2-collab \| sed -n '1,200p'` | 查看最新提交中相关路径 | ✅ 最新提交包含 sidecar、compose 与任务基础文档 |
+| 32 | `sed -n '1,220p' tasks/202605241047-space-storage-m2-collab/04-verification.md` | 复核验证文档内容 | ✅ 发现需修正并发 Go 改动描述 |
+| 33 | `sed -n '1,260p' tasks/202605241047-space-storage-m2-collab/05-delivery.md` | 复核交付文档内容 | ✅ 发现需修正并发 Go 改动描述 |
+| 34 | `sed -n '1,220p' tasks/202605241047-space-storage-m2-collab/commands.md` | 复核命令记录 | ✅ 命令记录已覆盖主要步骤 |
+| 35 | `apply_patch` | 修正验证/交付文档中的并发状态描述，并补充命令记录 | ✅ 已应用 |
+| 36 | `git status --short` | 检查最终工作区状态 | ✅ 当前剩任务文档与 `_codex-sidecar-stderr.log` 改动 |
+| 37 | `git diff --stat` | 检查最终 diff 规模 | ✅ diff 集中在任务文档和自动日志文件 |
+| 38 | `git diff -- tasks/202605241047-space-storage-m2-collab/_codex-sidecar-stderr.log \| sed -n '1,80p'` | 查看自动日志文件为何变更 | ✅ 确认是本次会话输出被追加到日志 |

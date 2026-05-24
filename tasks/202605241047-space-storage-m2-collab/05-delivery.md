@@ -4,7 +4,7 @@
 
 本次新增 Hocuspocus Node.js sidecar，用于 M2 协作编辑 WebSocket 同步、JWT 认证、Yjs snapshot 持久化，以及可选 markdown revision 派生回写。
 
-改动文件：
+交付涉及文件：
 
 - `deployments/hocuspocus/package.json`
 - `deployments/hocuspocus/index.js`
@@ -55,7 +55,7 @@
 - 内部 RPC header：已完成。
 - Compose 新增 hocuspocus service：已完成。
 - 后端 environment 注入：已完成。
-- 不改 Go/前端代码：本次未主动修改；工作区存在 Go 相关既有脏文件，未纳入本次改动。
+- 不改 Go/前端代码：本次未主动修改；执行过程中曾观察到 Go 相关既有脏文件，后续 HEAD 已包含一笔 M2 提交。
 
 验收项：
 

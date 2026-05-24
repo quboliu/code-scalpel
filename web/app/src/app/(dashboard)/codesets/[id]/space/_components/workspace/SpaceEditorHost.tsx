@@ -7,6 +7,7 @@ import { CsvEditor } from '../editors/CsvEditor'
 import { DiagramEditor } from '../editors/DiagramEditor'
 import { ImageViewer } from '../editors/ImageViewer'
 import { MarkdownEditor } from '../editors/MarkdownEditor'
+import type { SpaceCollabHandle } from '../../_hooks/use-space-collab'
 
 interface SpaceFileState {
     contentData?: {
@@ -32,9 +33,10 @@ interface SpaceEditorHostProps {
     fileState: SpaceFileState
     markdownMode: 'split' | 'live' | 'read'
     csvMode: 'text' | 'grid'
+    collab?: SpaceCollabHandle
 }
 
-export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdownMode, csvMode }: SpaceEditorHostProps) {
+export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdownMode, csvMode, collab }: SpaceEditorHostProps) {
     const content = fileState.contentData?.content ?? ''
     const draft = fileState.draft
     const item = fileState.item
@@ -48,6 +50,7 @@ export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdown
                 draft={draft}
                 setDraft={fileState.setDraft}
                 mode={markdownMode}
+                collab={collab}
             />
         )
     }
