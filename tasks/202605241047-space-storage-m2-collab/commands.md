@@ -19,3 +19,13 @@
 | 8 | `sed -n '241,520p' deployments/docker-compose.yml` | 分析 compose 后半段与 networks | ✅ 确认 `codescalpel` 网络存在 |
 | 9 | `sed -n '1,220p' tasks/202605241047-space-storage-m2-collab/_codex-sidecar-brief.md` | 复核用户 brief 落盘内容 | ✅ 与对话 brief 一致 |
 | 10 | `git diff -- deployments/docker-compose.yml` | 检查 compose 是否已有未提交 diff | ✅ 无既有 diff |
+| 11 | `mkdir -p deployments/hocuspocus` | 创建 Hocuspocus sidecar 目录 | ✅ 已创建 |
+| 12 | `apply_patch` | 新增 sidecar 文件、更新 compose、创建任务交付文档 | ✅ 已应用 |
+| 13 | `docker compose -f deployments/docker-compose.yml config` | 验证 compose 配置可解析 | ✅ 通过，输出包含 `hocuspocus` service |
+| 14 | `docker build .`（工作目录 `deployments/hocuspocus/`） | 验证 Hocuspocus Dockerfile 可构建 | ❌ 当前用户无 Docker socket 权限，报 `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` |
+| 15 | `node --check index.js`（工作目录 `deployments/hocuspocus/`） | 验证 sidecar JS 语法 | ✅ 通过 |
+| 16 | `git diff --stat` | 检查工作区 diff 概况 | ✅ 发现存在 Go 相关既有脏文件与本次 compose 改动 |
+| 17 | `git diff --name-only` | 检查变更文件路径 | ✅ 显示 Go 相关既有脏文件；本次新增 sidecar 目录为未跟踪文件 |
+| 18 | `git status --short` | 复核工作区状态 | ✅ 确认存在既有 Go 脏文件、sidecar 新文件和任务文档 |
+| 19 | `sed -n '1,260p' deployments/hocuspocus/index.js` | 复核 sidecar 主文件前半段 | ✅ 认证、Database 持久化、revision 防抖逻辑存在 |
+| 20 | `sed -n '261,520p' deployments/hocuspocus/index.js` | 复核 sidecar 主文件后半段 | ✅ 内部 HTTP、JWT 校验与工具函数存在 |
