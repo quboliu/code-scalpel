@@ -58,6 +58,8 @@
 | 47 | `git rev-parse --abbrev-ref HEAD && git rev-parse --abbrev-ref --symbolic-full-name @{u}` | 检查当前分支和上游 | ⚠️ 当前分支 `feat-task-services-en` 无 upstream |
 | 48 | `git diff --name-only && git ls-files --others --exclude-standard` | 复核将提交的已跟踪与未跟踪文件 | ✅ 仅本任务代码、测试和文档 |
 | 49 | `apply_patch` | 更新验证、交付和命令记录文档 | ✅ 通过 |
-| 50 | `git add web/app/src/app/(dashboard)/tasks/services/page.tsx web/app/src/lib/i18n.tsx web/app/src/__tests__/tasks/services-i18n.test.tsx docs/change/202605240416-task-services-i18n-completion` | 暂存本任务全部改动 | ✅ 通过 |
-| 51 | `git commit -m "fix(tasks): complete services page i18n\n\ntask: 202605240416-task-services-i18n-completion"` | 提交本任务改动 | ✅ 通过 |
-| 52 | `git push -u origin feat-task-services-en` | 推送当前分支并设置 upstream | ✅ 通过 |
+| 50 | `git add 'web/app/src/app/(dashboard)/tasks/services/page.tsx' web/app/src/lib/i18n.tsx web/app/src/__tests__/tasks/services-i18n.test.tsx docs/change/202605240416-task-services-i18n-completion && git commit -m "fix(tasks): complete services page i18n" -m "task: 202605240416-task-services-i18n-completion"` | 暂存并提交本任务全部改动 | ✅ 通过，提交 `0a349d7` |
+| 51 | `git push -u origin feat-task-services-en` | 推送当前分支并设置 upstream | ✅ 通过；远端提示仓库路径迁移到小写 `quboliu/code-scalpel`，但 push 成功 |
+| 52 | `git status --short --branch` | 推送后检查分支状态 | ✅ 当前分支跟踪 `origin/feat-task-services-en`，无未提交输出 |
+| 53 | `git log -1 --pretty=fuller --stat` | 查看最新提交摘要 | ✅ 最新提交为 `0a349d7826705f4059812c82702622141aeb1edf` |
+| 54 | `pgrep -af "next dev.*3001\|npm run dev -- --hostname 0.0.0.0 --port 3001"` | 检查前端开发服务是否仍在运行 | ⚠️ 未找到匹配进程，命令退出码 1 |
