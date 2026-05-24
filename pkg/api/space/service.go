@@ -146,6 +146,11 @@ func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, r
 		if err := tx.Create(&item).Error; err != nil {
 			return err
 		}
+		// task 202605240923-m1-T6: write path_ltree for the new item using
+		// physical-ID materialized path. Stable across renames.
+		if err := updateItemLtree(ctx, tx, &item); err != nil {
+			return err
+		}
 		if itemType == models.SpaceItemTypeFile {
 			created, err := s.createRevision(ctx, tx, &item, userID, req.Content, req.ChangeSummary)
 			if err != nil {
@@ -254,6 +259,10 @@ func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, f
 				UpdatedAt:      now,
 			}
 			if err := tx.Create(&item).Error; err != nil {
+				return err
+			}
+			// task 202605240923-m1-T6: write path_ltree for uploaded file.
+			if err := updateItemLtree(ctx, tx, &item); err != nil {
 				return err
 			}
 		default:
@@ -388,6 +397,10 @@ func (s *Service) DeleteItem(ctx context.Context, projectID, userID uuid.UUID, i
 				return ErrRevisionConflict
 			}
 		}
+		// task 202605240923-m1-T7: pessimistic subtree lock is already
+		// supplied by findSubtreeItemsByPath below (it carries
+		// clause.Locking FOR UPDATE) — codex blocker #3 fix from the
+		// previous task. No extra SELECT FOR UPDATE needed here.
 
 		subtree, err := s.findSubtreeItemsByPath(ctx, tx, projectID, cleanPath)
 		if err != nil {
@@ -577,6 +590,34 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 			if err := tx.Model(&models.ProjectSpaceItem{}).
 				Where("id = ?", item.ID).
 				Updates(map[string]any{"parent_id": newParentID}).Error; err != nil {
+				return err
+			}
+		}
+
+		// task 202605240923-m1-T6: if the move crossed a parent boundary
+		// (path.Dir changed), retarget the moved subtree's path_ltree using
+		// a single ltree-aware SQL UPDATE. Rename-in-place (same parent) is
+		// a no-op for path_ltree by design — that is the whole point of the
+		// physical-ID materialized path.
+		if path.Dir(fromPath) != path.Dir(toPath) && fromItem.PathLtree != "" {
+			newParentLtree := ""
+			if newParentPath := path.Dir(toPath); newParentPath != "." && newParentPath != "/" {
+				var newParent models.ProjectSpaceItem
+				if err := tx.WithContext(ctx).
+					Select("path_ltree").
+					Where("project_id = ? AND path = ?", projectID, newParentPath).
+					First(&newParent).Error; err == nil {
+					newParentLtree = newParent.PathLtree
+				}
+			}
+			// task 202605240923-m1-T7: cycle check uses ltree prefix —
+			// catches "move /a into /a/b/c" even after rename has scrambled
+			// the path strings during backfill.
+			if err := validateNoCycle(fromItem.PathLtree, newParentLtree); err != nil {
+				return err
+			}
+			newLtreeRoot := composeLtree(newParentLtree, fromItem.ID)
+			if err := rewriteSubtreeLtree(ctx, tx, projectID, fromItem.PathLtree, newLtreeRoot); err != nil {
 				return err
 			}
 		}
@@ -928,6 +969,11 @@ func (s *Service) ensureParentDirs(ctx context.Context, tx *gorm.DB, project *mo
 			UpdatedBy:      userID,
 		}
 		if err := tx.WithContext(ctx).Create(&dirItem).Error; err != nil {
+			return err
+		}
+		// task 202605240923-m1-T6: ancestor directory created on-the-fly also
+		// needs its ltree path populated so descendants can compute theirs.
+		if err := updateItemLtree(ctx, tx, &dirItem); err != nil {
 			return err
 		}
 	}
