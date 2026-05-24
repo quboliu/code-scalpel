@@ -125,6 +125,39 @@ type UpdateContentRequest struct {
 	ChangeSummary  string  `json:"change_summary"`
 }
 
+// CollabTokenResponse hands the browser a short-lived JWT it relays to
+// the Hocuspocus sidecar to authenticate the WebSocket.
+// task 202605241047-space-storage-m2-collab.
+type CollabTokenResponse struct {
+	Token     string `json:"token"`
+	ExpiresAt string `json:"expires_at"`
+	WSURL     string `json:"ws_url,omitempty"`
+}
+
+// CollabSnapshotResponse is what the sidecar's `fetch` extension reads
+// back when it first opens a doc.
+type CollabSnapshotResponse struct {
+	ItemID             string  `json:"item_id"`
+	YDocBase64         string  `json:"ydoc_base64"`
+	SnapshotRevisionID *string `json:"snapshot_revision_id,omitempty"`
+	UpdateCount        int64   `json:"update_count"`
+}
+
+// CollabSnapshotRequest is what the sidecar's `store` extension pushes
+// on debounce. Markdown is optional — when the sidecar can render it,
+// we materialize a regular revision so non-collab readers see fresh
+// content; when it's empty, we just persist the ydoc binary.
+type CollabSnapshotRequest struct {
+	ItemID      string `json:"item_id" binding:"required,uuid"`
+	YDocBase64  string `json:"ydoc_base64" binding:"required"`
+	Markdown    string `json:"markdown"`
+	UpdateCount int64  `json:"update_count"`
+}
+
+type CollabStoreResponse struct {
+	SnapshotRevisionID string `json:"snapshot_revision_id,omitempty"`
+}
+
 // UploadInitRequest is the client's pre-upload handshake.
 // task 202605240923-m1-T5. Client computes sha256 first, then asks the
 // server whether the blob already exists (秒传 dedup) or whether a

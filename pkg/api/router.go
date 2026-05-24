@@ -590,6 +590,11 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
 	// payloads to MinIO instead of cramming them into project_space_revisions.
 	spaceService := spaceapi.NewService(r.db, r.s3Client)
+	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
+	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —
+	// endpoints respond 503 in that case so dev environments without the
+	// sidecar stay functional.
+	spaceCollabService := spaceapi.NewCollabService(r.db, r.cfg.Collab)
 	r.generationProcessor = generationruntime.NewProcessor(r.db, r.cfg.Generation, r.s3Client)
 
 	// Create handlers
@@ -605,7 +610,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
 	artifactHandler := artifactapi.NewHandler(artifactService)
-	spaceHandler := spaceapi.NewHandler(spaceService)
+	spaceHandler := spaceapi.NewHandler(spaceService).WithCollab(spaceCollabService)
 
 	// Register routes
 	authHandler.RegisterRoutes(rg, authMiddleware, publicAuthRateLimit)

@@ -14,10 +14,20 @@ import (
 
 type Handler struct {
 	service *Service
+	// task 202605241047-m2-collab: optional collab service. nil = collab
+	// endpoints respond 503 service_unavailable.
+	collab *CollabService
 }
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
+}
+
+// WithCollab attaches the optional collab service. Returns h for chaining.
+// task 202605241047-space-storage-m2-collab.
+func (h *Handler) WithCollab(collab *CollabService) *Handler {
+	h.collab = collab
+	return h
 }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
@@ -34,6 +44,15 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	// item / revision.
 	routes.POST("/upload/init", h.InitUpload)
 	routes.POST("/upload/complete", h.CompleteUpload)
+	// task 202605241047-m2-collab: collab token endpoint — browser
+	// hands the resulting JWT to the Hocuspocus WS sidecar.
+	routes.GET("/items/:itemId/collab-token", h.IssueCollabToken)
+	// Internal webhook endpoints are not under authMiddleware (they
+	// authenticate via X-Internal-Token); register them on a sibling
+	// group without the user auth chain.
+	internal := rg.Group("/internal/space/collab")
+	internal.GET("/snapshot", h.FetchCollabSnapshot)
+	internal.POST("/snapshot", h.StoreCollabSnapshot)
 	routes.DELETE("/items", h.DeleteItem)
 	routes.POST("/items/rename", h.RenameItem)
 	routes.GET("/items/:itemId/revisions", h.ListRevisions)
@@ -305,6 +324,88 @@ func (h *Handler) GetProfileCard(c *gin.Context) {
 		Item:    &resp.Item,
 		Content: &resp,
 	})
+}
+
+// IssueCollabToken signs a short-lived JWT for the browser, scoped to a
+// single project / item / user. task 202605241047-m2-collab.
+func (h *Handler) IssueCollabToken(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	if h.collab == nil {
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "collab disabled"})
+		return
+	}
+	itemIDRaw := c.Param("itemId")
+	itemID, err := uuid.Parse(itemIDRaw)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid item id"})
+		return
+	}
+	token, expires, err := h.collab.IssueToken(c.Request.Context(), projectID, userID, itemID)
+	if err != nil {
+		if errors.Is(err, ErrCollabDisabled) {
+			c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: err.Error()})
+			return
+		}
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, CollabTokenResponse{
+		Token:     token,
+		ExpiresAt: expires.UTC().Format("2006-01-02T15:04:05Z"),
+		WSURL:     h.collab.cfg.PublicEndpoint,
+	})
+}
+
+// FetchCollabSnapshot is the read leg of the Hocuspocus Database
+// extension. Internal-token-authed. task 202605241047-m2-collab.
+func (h *Handler) FetchCollabSnapshot(c *gin.Context) {
+	if h.collab == nil {
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "collab disabled"})
+		return
+	}
+	if err := h.collab.VerifyInternalToken(c.GetHeader("X-Internal-Token")); err != nil {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: err.Error()})
+		return
+	}
+	itemIDRaw := c.Query("item_id")
+	itemID, err := uuid.Parse(itemIDRaw)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid item_id"})
+		return
+	}
+	resp, err := h.collab.FetchSnapshot(c.Request.Context(), itemID)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// StoreCollabSnapshot is the write leg. Internal-token-authed.
+// task 202605241047-m2-collab.
+func (h *Handler) StoreCollabSnapshot(c *gin.Context) {
+	if h.collab == nil {
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "collab disabled"})
+		return
+	}
+	if err := h.collab.VerifyInternalToken(c.GetHeader("X-Internal-Token")); err != nil {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: err.Error()})
+		return
+	}
+	var req CollabSnapshotRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid body", Details: err.Error()})
+		return
+	}
+	resp, err := h.collab.StoreSnapshot(c.Request.Context(), req)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func parseProjectAndUser(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {

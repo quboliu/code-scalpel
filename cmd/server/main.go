@@ -132,6 +132,8 @@ func main() {
 		&models.ProjectSpaceProfileJob{},
 		// task 202605240923-space-storage-m1-foundations: CAS blob row.
 		&models.ProjectSpaceBlob{},
+		// task 202605241047-space-storage-m2-collab: Yjs collab snapshot row.
+		&models.ProjectSpaceCollabDoc{},
 		// Draw V3: Diagram Sets domain
 		&models.DiagramSet{},
 		&models.DiagramTag{},

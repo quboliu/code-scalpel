@@ -19,6 +19,7 @@ type Config struct {
 	MinIO         MinIOConfig
 	S3            S3Config
 	Redis         RedisConfig
+	Collab        CollabConfig
 	JWT           JWTConfig
 	DemoUser      DemoUserConfig
 	Sandbox       SandboxConfig
@@ -221,6 +222,24 @@ type MinIOConfig struct {
 	Region          string        `env:"MINIO_REGION" envDefault:"us-east-1"`
 	PathStyle       bool          `env:"MINIO_PATH_STYLE" envDefault:"false"`
 	PresignedExpiry time.Duration `env:"MINIO_PRESIGNED_EXPIRY" envDefault:"1h"`
+}
+
+// CollabConfig holds Hocuspocus collab sidecar configuration.
+//
+// task 202605241047-space-storage-m2-collab.
+type CollabConfig struct {
+	// JWTSecret signs the short-lived tokens the browser exchanges for a
+	// Hocuspocus WS connection. Must match HOCUSPOCUS_JWT_SECRET on the
+	// sidecar.
+	JWTSecret string `env:"HOCUSPOCUS_JWT_SECRET" envDefault:""`
+	// InternalToken authenticates Hocuspocus → backend webhook calls.
+	// Must match INTERNAL_TOKEN on the sidecar.
+	InternalToken string `env:"INTERNAL_TOKEN" envDefault:""`
+	// TokenTTL bounds how long a browser-issued collab token lives.
+	TokenTTL time.Duration `env:"COLLAB_TOKEN_TTL" envDefault:"15m"`
+	// PublicEndpoint is the WS URL the browser uses to reach the
+	// sidecar (e.g. ws://localhost:1234). Empty = collab disabled.
+	PublicEndpoint string `env:"COLLAB_PUBLIC_ENDPOINT" envDefault:""`
 }
 
 // RedisConfig holds Redis cache connection configuration.
