@@ -18,6 +18,7 @@ type Config struct {
 	Neo4j         Neo4jConfig
 	MinIO         MinIOConfig
 	S3            S3Config
+	Redis         RedisConfig
 	JWT           JWTConfig
 	DemoUser      DemoUserConfig
 	Sandbox       SandboxConfig
@@ -220,6 +221,19 @@ type MinIOConfig struct {
 	Region          string        `env:"MINIO_REGION" envDefault:"us-east-1"`
 	PathStyle       bool          `env:"MINIO_PATH_STYLE" envDefault:"false"`
 	PresignedExpiry time.Duration `env:"MINIO_PRESIGNED_EXPIRY" envDefault:"1h"`
+}
+
+// RedisConfig holds Redis cache connection configuration.
+type RedisConfig struct {
+	Endpoint     string        `env:"REDIS_ENDPOINT" envDefault:""`
+	Password     string        `env:"REDIS_PASSWORD" envDefault:""`
+	DB           int           `env:"REDIS_DB" envDefault:"0"`
+	PoolSize     int           `env:"REDIS_POOL_SIZE" envDefault:"50"`
+	MinIdleConns int           `env:"REDIS_MIN_IDLE_CONNS" envDefault:"5"`
+	DialTimeout  time.Duration `env:"REDIS_DIAL_TIMEOUT" envDefault:"3s"`
+	ReadTimeout  time.Duration `env:"REDIS_READ_TIMEOUT" envDefault:"2s"`
+	WriteTimeout time.Duration `env:"REDIS_WRITE_TIMEOUT" envDefault:"2s"`
+	TTLJitterPct int           `env:"REDIS_TTL_JITTER_PCT" envDefault:"10"`
 }
 
 // S3Config holds S3-compatible storage configuration (preferred when set).

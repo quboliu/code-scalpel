@@ -82,6 +82,23 @@ services:
       - codescalpel
     restart: "no"
 
+  redis:
+    image: redis:7-alpine
+    container_name: codescalpel-redis
+    command: redis-server --save 60 1 --loglevel warning --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./.data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - codescalpel
+
   # ===== Volume Initialization =====
 
   memory-init:
@@ -125,6 +142,7 @@ services:
       - MINIO_SECRET_KEY=Admin123456!
       - MINIO_BUCKET=codescalpel
       - MINIO_USE_SSL=false
+      - REDIS_ENDPOINT=redis:6379
       - JWT_SECRET=your-development-secret-key-change-in-production
       - JWT_EXPIRATION=24h
       - PROMETHEUS_URL=http://prometheus:9090
@@ -161,6 +179,8 @@ services:
       neo4j:
         condition: service_healthy
       minio:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       memory-init:
         condition: service_completed_successfully

@@ -251,3 +251,18 @@ func GenerateProjectSourcePath(projectID string) string {
 func GenerateArtifactPath(projectID, commitHash, analyzerVersion, filename string) string {
 	return fmt.Sprintf("artifacts/%s/%s/%s/%s", projectID, commitHash, analyzerVersion, filename)
 }
+
+// GenerateSpaceBlobPath returns the content-addressable key for a Space file
+// payload. Layout: space-blobs/{sha256[:2]}/{sha256[2:4]}/{sha256} — the two
+// 2-char shards spread blobs across 65 536 prefix buckets so a single MinIO
+// directory never grows past ~16 entries on average.
+//
+// task 202605240923-space-storage-m1-foundations (T2/T5).
+func GenerateSpaceBlobPath(sha256Hex string) string {
+	if len(sha256Hex) < 4 {
+		// Defensive: real sha256 is 64 chars; fall back to a flat key rather
+		// than panicking. Caller should validate upstream.
+		return fmt.Sprintf("space-blobs/_short/%s", sha256Hex)
+	}
+	return fmt.Sprintf("space-blobs/%s/%s/%s", sha256Hex[:2], sha256Hex[2:4], sha256Hex)
+}
