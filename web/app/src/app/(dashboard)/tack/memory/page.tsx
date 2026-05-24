@@ -25,7 +25,7 @@ export default function MemoryPage() {
     const [projectFilter, setProjectFilter] = useState('all')
 
     const { data, isLoading } = useQuery({
-        queryKey: ['workbench-memory-all'],
+        queryKey: ['tack-memory-all'],
         queryFn: () => api.agent.listAllMemories(),
     })
 
@@ -36,7 +36,7 @@ export default function MemoryPage() {
         mutationFn: ({ projectId, memoryId }: { projectId: string; memoryId: string }) =>
             api.agent.deleteMemory(projectId, memoryId),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['workbench-memory-all'] })
+            queryClient.invalidateQueries({ queryKey: ['tack-memory-all'] })
             toast.success('Memory deleted')
         },
         onError: () => toast.error('Delete failed'),
@@ -80,7 +80,7 @@ export default function MemoryPage() {
                 <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                        placeholder={t('workbench.memory.search')}
+                        placeholder={t('tack.memory.search')}
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         className="pl-9"
@@ -91,7 +91,7 @@ export default function MemoryPage() {
                     onChange={e => setTypeFilter(e.target.value)}
                     className="rounded-md border bg-background px-3 py-2 text-sm"
                 >
-                    <option value="all">{t('workbench.memory.allTypes')}</option>
+                    <option value="all">{t('tack.memory.allTypes')}</option>
                     {MEMORY_TYPES.filter(t => t.value !== 'all').map(t => (
                         <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
@@ -101,7 +101,7 @@ export default function MemoryPage() {
                     onChange={e => setProjectFilter(e.target.value)}
                     className="rounded-md border bg-background px-3 py-2 text-sm"
                 >
-                    <option value="all">{t('workbench.memory.allProjects')}</option>
+                    <option value="all">{t('tack.memory.allProjects')}</option>
                     {projects.map(p => (
                         <option key={p} value={p}>{p.slice(0, 8)}...</option>
                     ))}
@@ -116,7 +116,7 @@ export default function MemoryPage() {
             ) : filtered.length === 0 ? (
                 <div className="text-center py-12 text-muted-foreground">
                     <Brain className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                    <p className="text-sm">{t('workbench.memory.empty')}</p>
+                    <p className="text-sm">{t('tack.memory.empty')}</p>
                 </div>
             ) : (
                 <div className="space-y-2">

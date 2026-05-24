@@ -22,11 +22,11 @@ function parseList(json: string): string[] {
     }
 }
 
-export default function WorkbenchSkillsPage() {
+export default function TackSkillsPage() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
     const { data, isLoading } = useQuery({
-        queryKey: ['workbench-skills'],
+        queryKey: ['tack-skills'],
         queryFn: () => api.agent.listSkills(),
     })
 

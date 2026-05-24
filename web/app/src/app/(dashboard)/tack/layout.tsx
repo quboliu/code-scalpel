@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-export default function WorkbenchLayout({
+export default function TackLayout({
     children,
 }: {
     children: React.ReactNode
@@ -14,12 +14,12 @@ export default function WorkbenchLayout({
     const pathname = usePathname()
 
     const tabs = [
-        { href: '/agent-workbench', label: t('workbench.tabOverview'), exact: true },
-        { href: '/agent-workbench/tools', label: t('workbench.tabTools') },
-        { href: '/agent-workbench/skills', label: t('workbench.tabSkills') },
-        { href: '/agent-workbench/workflows', label: t('workbench.tabWorkflows') },
-        { href: '/agent-workbench/memory', label: t('workbench.tabMemory') },
-        { href: '/agent-workbench/llm', label: t('workbench.tabLLM') },
+        { href: '/tack', label: t('tack.tabOverview'), exact: true },
+        { href: '/tack/tools', label: t('tack.tabTools') },
+        { href: '/tack/skills', label: t('tack.tabSkills') },
+        { href: '/tack/workflows', label: t('tack.tabWorkflows') },
+        { href: '/tack/memory', label: t('tack.tabMemory') },
+        { href: '/tack/llm', label: t('tack.tabLLM') },
     ]
 
     const isTabActive = (tab: { href: string; exact?: boolean }) => {
@@ -30,8 +30,8 @@ export default function WorkbenchLayout({
     return (
         <div className="space-y-5">
             <div>
-                <h1 className="text-xl font-semibold tracking-tight text-foreground">{t('layout.agentWorkbench')}</h1>
-                <p className="mt-1 text-sm text-muted-foreground">{t('workbench.subtitle')}</p>
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">{t('layout.tack')}</h1>
+                <p className="mt-1 text-sm text-muted-foreground">{t('tack.subtitle')}</p>
             </div>
 
             <div className="flex gap-1 overflow-x-auto rounded-lg bg-muted/50 p-1">

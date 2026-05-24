@@ -24,12 +24,12 @@ export default function ToolsPage() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
     const { data, isLoading } = useQuery({
-        queryKey: ['workbench-tools-detail'],
+        queryKey: ['tack-tools-detail'],
         queryFn: () => api.agent.listTools(),
     })
 
     const { data: obsData } = useQuery({
-        queryKey: ['workbench-obs'],
+        queryKey: ['tack-obs'],
         queryFn: () => api.observability.getAgent(),
     })
 
@@ -61,7 +61,7 @@ export default function ToolsPage() {
                 <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                        placeholder={t('workbench.tools.search')}
+                        placeholder={t('tack.tools.search')}
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         className="pl-9"
@@ -78,7 +78,7 @@ export default function ToolsPage() {
                                     : 'bg-muted text-muted-foreground hover:text-foreground'
                             }`}
                         >
-                            {cat === 'all' ? t('workbench.tools.all') : cat}
+                            {cat === 'all' ? t('tack.tools.all') : cat}
                         </button>
                     ))}
                 </div>
@@ -108,12 +108,12 @@ export default function ToolsPage() {
                                         <div className="flex gap-1 shrink-0">
                                             {tool.is_read_only && (
                                                 <Badge variant="outline" className="text-[10px] px-1 py-0 gap-0.5 text-green-600 border-green-200">
-                                                    <Shield className="h-2.5 w-2.5" />{t('workbench.tools.readOnly')}
+                                                    <Shield className="h-2.5 w-2.5" />{t('tack.tools.readOnly')}
                                                 </Badge>
                                             )}
                                             {tool.is_concurrency_safe && (
                                                 <Badge variant="outline" className="text-[10px] px-1 py-0 gap-0.5 text-blue-600 border-blue-200">
-                                                    <Zap className="h-2.5 w-2.5" />{t('workbench.tools.concurrent')}
+                                                    <Zap className="h-2.5 w-2.5" />{t('tack.tools.concurrent')}
                                                 </Badge>
                                             )}
                                         </div>
@@ -123,10 +123,10 @@ export default function ToolsPage() {
                                     {/* Usage stats */}
                                     {stats && (
                                         <div className="flex gap-4 text-[11px] text-muted-foreground mb-2">
-                                            <span>{t('workbench.tools.calls')}: <strong>{stats.call_count}</strong></span>
-                                            <span>{t('workbench.tools.avgDuration')}: <strong>{Math.round(stats.avg_duration_ms)}ms</strong></span>
+                                            <span>{t('tack.tools.calls')}: <strong>{stats.call_count}</strong></span>
+                                            <span>{t('tack.tools.avgDuration')}: <strong>{Math.round(stats.avg_duration_ms)}ms</strong></span>
                                             {stats.error_count > 0 && (
-                                                <span className="text-red-500">{t('workbench.tools.errorRate')}: <strong>{stats.error_count}</strong></span>
+                                                <span className="text-red-500">{t('tack.tools.errorRate')}: <strong>{stats.error_count}</strong></span>
                                             )}
                                         </div>
                                     )}
@@ -139,7 +139,7 @@ export default function ToolsPage() {
                                                 className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
                                             >
                                                 {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                                                {t('workbench.tools.params')} ({tool.parameters.length})
+                                                {t('tack.tools.params')} ({tool.parameters.length})
                                             </button>
                                             {isExpanded && (
                                                 <div className="mt-2 space-y-1">

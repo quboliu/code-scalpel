@@ -7,31 +7,31 @@ import { Card, CardContent } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
-export default function WorkbenchOverview() {
+export default function TackOverview() {
     const { t } = useI18n()
 
     const { data: toolsData } = useQuery({
-        queryKey: ['workbench-tools'],
+        queryKey: ['tack-tools'],
         queryFn: () => api.agent.listTools(),
     })
 
     const { data: skillsData } = useQuery({
-        queryKey: ['workbench-skills-overview'],
+        queryKey: ['tack-skills-overview'],
         queryFn: () => api.agent.listSkills(),
     })
 
     const { data: decksData } = useQuery({
-        queryKey: ['workbench-decks'],
+        queryKey: ['tack-decks'],
         queryFn: () => api.agent.listSkills(),
     })
 
     const { data: memoryData } = useQuery({
-        queryKey: ['workbench-memory-all'],
+        queryKey: ['tack-memory-all'],
         queryFn: () => api.agent.listAllMemories(),
     })
 
     const { data: configData } = useQuery({
-        queryKey: ['workbench-config'],
+        queryKey: ['tack-config'],
         queryFn: () => api.agent.getConfig(),
     })
 
@@ -39,43 +39,43 @@ export default function WorkbenchOverview() {
 
     const cards = [
         {
-            href: '/agent-workbench/tools',
+            href: '/tack/tools',
             icon: Wrench,
             iconColor: 'text-blue-600',
             bgColor: 'bg-blue-50',
-            title: t('workbench.tabTools'),
+            title: t('tack.tabTools'),
             stat: toolsData ? `${(toolsData as any).tools?.length ?? 0} tools` : '...',
         },
         {
-            href: '/agent-workbench/skills',
+            href: '/tack/skills',
             icon: Zap,
             iconColor: 'text-amber-600',
             bgColor: 'bg-amber-50',
-            title: t('workbench.tabSkills'),
+            title: t('tack.tabSkills'),
             stat: `${skillsData?.skills?.length ?? 0} skills`,
         },
         {
-            href: '/agent-workbench/workflows',
+            href: '/tack/workflows',
             icon: GitBranch,
             iconColor: 'text-indigo-600',
             bgColor: 'bg-indigo-50',
-            title: t('workbench.tabWorkflows'),
+            title: t('tack.tabWorkflows'),
             stat: `${workflows.length} workflows`,
         },
         {
-            href: '/agent-workbench/memory',
+            href: '/tack/memory',
             icon: Brain,
             iconColor: 'text-purple-600',
             bgColor: 'bg-purple-50',
-            title: t('workbench.tabMemory'),
+            title: t('tack.tabMemory'),
             stat: `${memoryData?.memories?.length ?? 0} entries`,
         },
         {
-            href: '/agent-workbench/llm',
+            href: '/tack/llm',
             icon: Settings,
             iconColor: 'text-emerald-600',
             bgColor: 'bg-emerald-50',
-            title: t('workbench.tabLLM'),
+            title: t('tack.tabLLM'),
             stat: configData ? `${configData.generation?.provider} / ${configData.generation?.model}` : '...',
         },
     ]

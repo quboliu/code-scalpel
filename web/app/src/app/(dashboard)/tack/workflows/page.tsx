@@ -28,7 +28,7 @@ export default function WorkflowsPage() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
     const { data, isLoading } = useQuery({
-        queryKey: ['workbench-workflows'],
+        queryKey: ['tack-workflows'],
         queryFn: () => api.agent.listSkills(),
     })
 

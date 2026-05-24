@@ -22,7 +22,7 @@ export default function LLMConfigPage() {
     const queryClient = useQueryClient()
 
     const { data, isLoading } = useQuery({
-        queryKey: ['workbench-config'],
+        queryKey: ['tack-config'],
         queryFn: () => api.agent.getConfig(),
     })
 
@@ -30,7 +30,7 @@ export default function LLMConfigPage() {
         mutationFn: ({ key, value }: { key: string; value: unknown }) =>
             api.agent.updateFlag(key, value),
         onSuccess: (_, { key }) => {
-            queryClient.invalidateQueries({ queryKey: ['workbench-config'] })
+            queryClient.invalidateQueries({ queryKey: ['tack-config'] })
             toast.success(`Flag ${key} updated`)
         },
         onError: () => toast.error('Update failed'),
@@ -40,7 +40,7 @@ export default function LLMConfigPage() {
         mutationFn: (bindings: Record<string, string>) =>
             api.agent.updateProviderBindings(bindings),
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['workbench-config'] })
+            queryClient.invalidateQueries({ queryKey: ['tack-config'] })
             toast.success('Provider bindings updated')
         },
         onError: () => toast.error('Binding update failed'),
@@ -199,7 +199,7 @@ export default function LLMConfigPage() {
                 <CardHeader className="pb-3">
                     <CardTitle className="text-base flex items-center gap-2">
                         <Settings className="h-4 w-4 text-emerald-500" />
-                        {t('workbench.llm.provider')}
+                        {t('tack.llm.provider')}
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -220,7 +220,7 @@ export default function LLMConfigPage() {
                 <CardHeader className="pb-3">
                     <CardTitle className="text-base flex items-center gap-2">
                         <Cpu className="h-4 w-4 text-blue-500" />
-                        {t('workbench.llm.agentConfig')}
+                        {t('tack.llm.agentConfig')}
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -243,7 +243,7 @@ export default function LLMConfigPage() {
                 <CardHeader className="pb-3">
                     <CardTitle className="text-base flex items-center gap-2">
                         <ToggleLeft className="h-4 w-4 text-amber-500" />
-                        {t('workbench.llm.flags')}
+                        {t('tack.llm.flags')}
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -274,7 +274,7 @@ export default function LLMConfigPage() {
             {/* Info note */}
             <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
                 <Info className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{t('workbench.llm.envNote')}</span>
+                <span>{t('tack.llm.envNote')}</span>
             </div>
         </div>
     )

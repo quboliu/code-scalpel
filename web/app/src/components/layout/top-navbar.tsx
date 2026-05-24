@@ -47,7 +47,7 @@ export function TopNavbar() {
         // /graph-templates 路由仍保留并 server-side redirect，保留旧书签可用。
         { href: '/diagram-sets', label: t('layout.graphTemplates'), icon: Network },
         { href: '/skills', label: t('layout.skills'), icon: ClipboardList },
-        { href: '/agent-workbench', label: t('layout.agentWorkbench'), icon: Bot },
+        { href: '/tack', label: t('layout.tack'), icon: Bot },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
         { href: '/draw', label: t('layout.draw'), icon: PenTool },
     ]

@@ -42,7 +42,7 @@ export default function HomePage() {
     const modules = [
         { href: '/codesets', title: t('home.module.codesets.title'), desc: t('home.module.codesets.desc'), icon: FileCode2, tone: 'text-sky-600 bg-sky-50 border-sky-100' },
         { href: '/diagram-sets', title: t('home.module.graph.title'), desc: t('home.module.graph.desc'), icon: Network, tone: 'text-teal-600 bg-teal-50 border-teal-100' },
-        { href: '/agent-workbench', title: t('home.module.agent.title'), desc: t('home.module.agent.desc'), icon: Bot, tone: 'text-amber-700 bg-amber-50 border-amber-100' },
+        { href: '/tack', title: t('home.module.tack.title'), desc: t('home.module.tack.desc'), icon: Bot, tone: 'text-amber-700 bg-amber-50 border-amber-100' },
         { href: '/draw', title: t('home.module.draw.title'), desc: t('home.module.draw.desc'), icon: Sparkles, tone: 'text-indigo-600 bg-indigo-50 border-indigo-100' },
     ]
 
@@ -68,7 +68,7 @@ export default function HomePage() {
                     <nav className="hidden items-center gap-6 text-base font-semibold leading-6 text-black md:flex">
                         <Link href="/codesets" className="transition-colors hover:text-neutral-700">{t('home.nav.codesets')}</Link>
                         <Link href="/diagram-sets" className="transition-colors hover:text-neutral-700">{t('home.nav.diagramSets')}</Link>
-                        <Link href="/agent-workbench" className="transition-colors hover:text-neutral-700">{t('home.nav.agent')}</Link>
+                        <Link href="/tack" className="transition-colors hover:text-neutral-700">{t('home.nav.tack')}</Link>
                         <Link href="/draw" className="transition-colors hover:text-neutral-700">{t('home.nav.draw')}</Link>
                     </nav>
                     <div className="flex items-center gap-2">
