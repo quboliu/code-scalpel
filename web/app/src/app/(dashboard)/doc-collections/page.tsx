@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileText, Plus, Search, Tag, Trash2 } from 'lucide-react'
@@ -11,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n, type Locale } from '@/lib/i18n'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
 /**
  * HuggingFace-Papers-style document browser (task 202605201028).
@@ -198,6 +198,7 @@ export default function DocCollectionsPage() {
                             key={doc.id}
                             doc={doc}
                             locale={locale}
+                            onOpen={() => router.push(`/doc-collections/${doc.id}`)}
                             onDelete={() => {
                                 if (confirm(locale === 'zh' ? `删除「${doc.title}」？` : `Delete "${doc.title}"?`)) {
                                     deleteMutation.mutate(doc.id)
@@ -211,17 +212,93 @@ export default function DocCollectionsPage() {
     )
 }
 
-/** Strip markdown syntax to a clean plain-text excerpt for the card preview. */
-function plainExcerpt(markdown: string, maxChars = 600): string {
-    const text = (markdown || '')
-        .replace(/```[\s\S]*?```/g, ' ')        // fenced code
-        .replace(/^#{1,6}\s+/gm, '')            // headings
-        .replace(/[*_`>#|-]+/g, ' ')            // inline markers / table pipes
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')  // images
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // links -> text
-        .replace(/\s+/g, ' ')
-        .trim()
-    return text.length > maxChars ? text.slice(0, maxChars) : text
+/** Build a small, block-safe markdown sample for card previews. */
+function previewMarkdown(markdown: string, maxBlocks = 10, maxChars = 1800): string {
+    const lines = (markdown || '').replace(/\r\n/g, '\n').split('\n')
+    const blocks: string[] = []
+    let i = 0
+    let used = 0
+
+    const appendBlock = (block: string) => {
+        const trimmed = block.trim()
+        if (!trimmed || blocks.length >= maxBlocks) return
+
+        let next = trimmed
+        if (used + next.length > maxChars) {
+            if (/^```/.test(next) || /^\|/.test(next)) return
+            next = next.slice(0, Math.max(0, maxChars - used)).trim()
+        }
+        if (!next) return
+
+        blocks.push(next)
+        used += next.length
+    }
+
+    while (i < lines.length && blocks.length < maxBlocks && used < maxChars) {
+        const line = lines[i]
+        const trimmed = line.trim()
+
+        if (!trimmed) {
+            i += 1
+            continue
+        }
+
+        if (/^```/.test(trimmed)) {
+            const language = trimmed.replace(/^```/, '').trim()
+            i += 1
+            while (i < lines.length && !/^```/.test(lines[i].trim())) i += 1
+            if (i < lines.length) i += 1
+            appendBlock(`\`\`\`text\n${language ? `${language} ` : ''}code block preview omitted\n\`\`\``)
+            continue
+        }
+
+        if (/^#{1,6}\s+/.test(trimmed)) {
+            appendBlock(line)
+            i += 1
+            continue
+        }
+
+        if (line.includes('|')) {
+            const table: string[] = []
+            while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+                table.push(lines[i])
+                i += 1
+            }
+            appendBlock(table.join('\n'))
+            continue
+        }
+
+        if (/^(\s*[-*+]\s+|\s*\d+\.\s+|\s*>\s*)/.test(line)) {
+            const list: string[] = []
+            while (
+                i < lines.length &&
+                lines[i].trim() &&
+                !/^#{1,6}\s+/.test(lines[i].trim()) &&
+                !/^```/.test(lines[i].trim())
+            ) {
+                list.push(lines[i])
+                i += 1
+            }
+            appendBlock(list.join('\n'))
+            continue
+        }
+
+        const paragraph: string[] = []
+        while (
+            i < lines.length &&
+            lines[i].trim() &&
+            !/^#{1,6}\s+/.test(lines[i].trim()) &&
+            !/^```/.test(lines[i].trim()) &&
+            !lines[i].includes('|') &&
+            !/^(\s*[-*+]\s+|\s*\d+\.\s+|\s*>\s*)/.test(lines[i])
+        ) {
+            paragraph.push(lines[i])
+            i += 1
+        }
+        appendBlock(paragraph.join('\n'))
+    }
+
+    return blocks.join('\n\n')
 }
 
 function countModules(doc: DocumentItem): number {
@@ -231,26 +308,41 @@ function countModules(doc: DocumentItem): number {
     ).length
 }
 
-function DocCard({ doc, locale, onDelete }: { doc: DocumentItem; locale: Locale; onDelete: () => void }) {
-    const excerpt = plainExcerpt(doc.markdown || '')
+function DocCard({ doc, locale, onOpen, onDelete }: { doc: DocumentItem; locale: Locale; onOpen: () => void; onDelete: () => void }) {
+    const preview = previewMarkdown(doc.markdown || '')
     const hasFramework = !!(doc.framework && doc.framework.trim())
     const modules = countModules(doc)
 
     return (
-        <div className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
-            <Link href={`/doc-collections/${doc.id}`} className="flex flex-1 flex-col">
-                {/* Full-text preview pane */}
-                <div className="relative h-[150px] overflow-hidden border-b border-border/40 bg-gradient-to-b from-muted/40 to-muted/10 px-4 py-3">
-                    {excerpt ? (
-                        <p className="text-[11px] leading-[1.55] text-muted-foreground/80 line-clamp-6">
-                            {excerpt}
-                        </p>
+        <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+            <div
+                role="link"
+                tabIndex={0}
+                onClick={onOpen}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        onOpen()
+                    }
+                }}
+                className="flex flex-1 cursor-pointer flex-col outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+                {/* Things-rendered preview pane */}
+                <div className="relative h-[190px] overflow-hidden border-b border-border/40 bg-[#f8f8f8] px-3 py-3">
+                    {preview ? (
+                        <MarkdownView
+                            markdown={preview}
+                            theme="things"
+                            compact
+                            preview
+                            className="doc-card-preview"
+                        />
                     ) : (
-                        <div className="flex h-full items-center justify-center">
+                        <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-border/70 bg-background">
                             <FileText className="h-8 w-8 text-muted-foreground/25" />
                         </div>
                     )}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-card via-card/80 to-transparent" />
                 </div>
                 {/* Body */}
                 <div className="flex flex-1 flex-col p-4">
@@ -282,14 +374,17 @@ function DocCard({ doc, locale, onDelete }: { doc: DocumentItem; locale: Locale;
                         )}
                     </div>
                 </div>
-            </Link>
+            </div>
             <button
-                onClick={onDelete}
-                className="absolute right-2 top-2 rounded-md bg-card/80 p-1.5 text-muted-foreground/50 opacity-0 backdrop-blur transition-opacity hover:text-destructive group-hover:opacity-100"
+                onClick={(e) => {
+                    e.stopPropagation()
+                    onDelete()
+                }}
+                className="absolute right-2 top-2 z-20 rounded-md bg-card/90 p-1.5 text-muted-foreground/50 opacity-0 shadow-sm backdrop-blur transition-opacity hover:text-destructive group-hover:opacity-100 focus:opacity-100"
                 aria-label="delete"
             >
                 <Trash2 className="h-3.5 w-3.5" />
             </button>
-        </div>
+        </article>
     )
 }

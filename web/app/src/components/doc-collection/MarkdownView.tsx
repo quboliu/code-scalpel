@@ -226,11 +226,11 @@ function extractText(node: ReactNode): string {
  *  - 子节点是图表语言的 code → 直接返回图组件（不包 <pre>）
  *  - 否则 → 正常渲染 <pre>
  */
-function Pre(props: ComponentPropsWithoutRef<'pre'>) {
-    const { children, ...rest } = props
+function Pre(props: ComponentPropsWithoutRef<'pre'> & { renderDiagrams?: boolean }) {
+    const { children, renderDiagrams = true, ...rest } = props
     const child = Array.isArray(children) ? children[0] : children
 
-    if (isValidElement(child)) {
+    if (renderDiagrams && isValidElement(child)) {
         const childProps = child.props as { className?: string; children?: ReactNode }
         const lang = getLanguage(childProps.className)
         if (lang) {
@@ -266,6 +266,8 @@ export interface MarkdownViewProps {
     headingAnchors?: boolean
     /** heading anchor id 前缀，用于同页多份 markdown 时避免 id 冲突。 */
     headingIdPrefix?: string
+    /** 预览模式禁用图表组件渲染，用于卡片列表等小尺寸高密度场景。 */
+    preview?: boolean
 }
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
@@ -284,7 +286,7 @@ function renderHeading(
     )
 }
 
-export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '' }: MarkdownViewProps) {
+export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false }: MarkdownViewProps) {
     const headingCounts: Record<string, number> = {}
 
     const remarkPlugins = useMemo(
@@ -292,7 +294,7 @@ export function MarkdownView({ markdown, className, theme = 'things', compact = 
         [theme]
     )
     const components = {
-        pre: Pre,
+        pre: (props: ComponentPropsWithoutRef<'pre'>) => <Pre {...props} renderDiagrams={!preview} />,
         ...(headingAnchors ? {
             h1: (props: ComponentPropsWithoutRef<'h1'>) => renderHeading('h1', props, headingCounts, headingIdPrefix),
             h2: (props: ComponentPropsWithoutRef<'h2'>) => renderHeading('h2', props, headingCounts, headingIdPrefix),
