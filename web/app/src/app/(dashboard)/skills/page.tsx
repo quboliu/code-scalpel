@@ -6,7 +6,7 @@ import { Boxes, Check, ChevronDown, FolderInput, LayoutGrid, List, Search, Spark
 import { api, type Skill } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { SkillDetailModal } from '@/components/skills/skill-detail-modal'
-import { coverGradient, tagColor } from '@/lib/tag-color'
+import { tagColor } from '@/lib/tag-color'
 import { cn } from '@/lib/utils'
 import {
     DropdownMenu,
@@ -14,15 +14,12 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { CATEGORY_LABELS, getCategoryIcon, pickSkillAnchor } from './_components/skill-visual'
+import { CATEGORY_LABELS, getCategoryIcon } from './_components/skill-visual'
 
 // 「SKILL集」—— 产品中所有技能的统一卡片入口。
-// Task 202605240737-skills-module-redesign 重设计：与 doc-collections 统一视觉语言。
-// - cover 改用 coverGradient + lucide icon（删除 8 张静态 SVG 的 hash 分配）
-// - badge 收缩为只剩 category，其他下沉到 meta 行
-// - 内置技能右上角 ✨ 角标
-// - toolbar sticky；零数据 chip 半透常驻不再隐藏
-// - List 模式无 cover，40px 渐变色块 + icon
+// Task 202605240820-skills-remove-cover：彻底删除卡片 cover 区（用户反馈后否决上一版渐变 hero 设计）。
+// 卡片现在是纯文字密度型：category TagPill + 标题 + 描述 + meta + ✨ 内置标 + 项目 chip。
+// toolbar sticky、零数据 chip 半透、Grid/List/3-4-5 列下拉、SkillDetailModal 入口均保留。
 
 const TARGET_LABELS: Record<string, string> = {
     codeset: '代码集',
@@ -355,8 +352,7 @@ export default function SkillsPage() {
 }
 
 // ---------- SkillCard ----------
-// 视觉锚点决策：cover 永远用 lucide icon（先 category 默认）+ coverGradient 渐变铺底。
-// skill.icon (emoji) 不在 cover 里用，因为视觉一致性优先于个性表达。
+// 纯文字密度型卡片：category TagPill + 标题 + 描述 + meta + ✨内置标 + 项目 chip。
 
 function SkillCard({ skill, projectName, layout, onClick }: {
     skill: Skill
@@ -364,9 +360,6 @@ function SkillCard({ skill, projectName, layout, onClick }: {
     layout: SkillCardLayout
     onClick: () => void
 }) {
-    const grad = useMemo(() => coverGradient(skill.slug || skill.id), [skill.slug, skill.id])
-    // 视觉锚点：skill.icon (emoji) 优先；否则 category 默认 lucide icon。
-    const anchor = useMemo(() => pickSkillAnchor(skill, false), [skill])
     const Icon = getCategoryIcon(skill.category)
     const catLabel = CATEGORY_LABELS[skill.category]?.label || skill.category
     const catTagColor = useMemo(() => tagColor(skill.category), [skill.category])
@@ -403,10 +396,10 @@ function SkillCard({ skill, projectName, layout, onClick }: {
         </span>
     )
 
-    // 注意：systemBadge 必须放在 aria-hidden cover 容器之外，否则辅助技术读不到。
+    // grid 模式：✨ 浮在卡片右上（脱离原 cover 容器，因为 cover 已删）
     const systemBadge = isSystem ? (
         <span
-            className="pointer-events-none absolute right-2 top-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/80 text-amber-500 shadow-sm backdrop-blur-sm dark:bg-slate-900/70 dark:text-amber-300"
+            className="pointer-events-none absolute right-2 top-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-50 text-amber-500 shadow-sm dark:bg-amber-400/15 dark:text-amber-300"
             title="内置技能 · 可复制到项目并自定义"
             aria-label="内置技能"
         >
@@ -441,30 +434,12 @@ function SkillCard({ skill, projectName, layout, onClick }: {
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
                 className="group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-border/60 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-border/90 hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)] focus:outline-none focus:ring-2 focus:ring-ring/40 dark:shadow-none dark:hover:shadow-[0_6px_18px_rgba(0,0,0,0.25)]"
             >
-                {/* 40px 渐变方块 + 锚点 —— 与 doc-collections list 同构。
-                    decorative 容器 aria-hidden；锚点（emoji/icon）内部不再单独标 hidden 以保留语义。 */}
-                <div
-                    className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/30"
-                    style={{
-                        background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)`,
-                    }}
-                    aria-hidden="true"
-                >
-                    {anchor.kind === 'emoji' ? (
-                        <span className="select-none text-[20px] leading-none drop-shadow-sm">{anchor.value}</span>
-                    ) : anchor.kind === 'letter' ? (
-                        <span className="select-none text-base font-bold text-foreground/70 drop-shadow-sm">{anchor.value}</span>
-                    ) : (
-                        <anchor.Icon className="h-5 w-5 text-foreground/70 drop-shadow-sm" />
-                    )}
-                </div>
-
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {categoryPill}
                         <h3 className="truncate text-[14px] font-semibold leading-tight text-foreground">
                             {skill.name}
                         </h3>
-                        {categoryPill}
                         {isSystem && (
                             <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-300" aria-label="内置技能" />
                         )}
@@ -474,7 +449,7 @@ function SkillCard({ skill, projectName, layout, onClick }: {
                             {skill.description}
                         </p>
                     )}
-                    {/* 窄屏：meta + project chip 在描述下方换行可见；不再 hidden */}
+                    {/* 窄屏：meta + project chip 在描述下方换行可见 */}
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden">
                         {metaRow}
                         {projectChip}
@@ -490,55 +465,38 @@ function SkillCard({ skill, projectName, layout, onClick }: {
         )
     }
 
-    // grid
+    // grid —— 纯文字密度型，无 cover
     return (
         <article
             role="button"
             tabIndex={0}
             onClick={onClick}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
-            className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] focus:outline-none focus:ring-2 focus:ring-ring/40"
+            className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/60 bg-card p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] focus:outline-none focus:ring-2 focus:ring-ring/40"
         >
-            {/* systemBadge 提到 article 直接子级（z-10 浮在 cover 之上），不在 aria-hidden 内 */}
             {systemBadge}
-            {/* Hero —— coverGradient + 大号锚点；纯装饰，aria-hidden 在容器上 */}
-            <div
-                className="relative flex h-[112px] items-center justify-center border-b border-border/30"
-                style={{
-                    background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)`,
-                }}
-                aria-hidden="true"
-            >
-                {anchor.kind === 'emoji' ? (
-                    <span className="select-none text-[48px] leading-none drop-shadow-sm">{anchor.value}</span>
-                ) : anchor.kind === 'letter' ? (
-                    <span className="select-none text-4xl font-bold text-foreground/70 drop-shadow-sm">{anchor.value}</span>
-                ) : (
-                    <anchor.Icon className="h-12 w-12 text-foreground/70 drop-shadow-sm" />
-                )}
-            </div>
 
-            {/* Body */}
-            <div className="flex flex-1 flex-col p-4">
-                <div className="mb-2">{categoryPill}</div>
-                <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-foreground">
-                    {skill.name}
-                </h3>
-                {skill.description ? (
-                    <p className="mt-1.5 line-clamp-3 text-[12px] leading-relaxed text-muted-foreground">
-                        {skill.description}
-                    </p>
-                ) : (
-                    <p className="mt-1.5 line-clamp-1 text-[12px] italic leading-relaxed text-muted-foreground/60">
-                        {skill.slug}
-                    </p>
-                )}
+            {/* 顶部 category */}
+            <div className={cn('flex', isSystem && 'pr-8') /* 给 ✨ 留位 */}>{categoryPill}</div>
 
-                {/* Meta */}
-                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/30 pt-2.5">
-                    {metaRow}
-                    {projectChip}
-                </div>
+            {/* 标题 + 描述 */}
+            <h3 className="mt-2 line-clamp-2 text-[15px] font-semibold leading-snug text-foreground">
+                {skill.name}
+            </h3>
+            {skill.description ? (
+                <p className="mt-1.5 line-clamp-3 text-[12px] leading-relaxed text-muted-foreground">
+                    {skill.description}
+                </p>
+            ) : (
+                <p className="mt-1.5 line-clamp-1 text-[12px] italic leading-relaxed text-muted-foreground/60">
+                    {skill.slug}
+                </p>
+            )}
+
+            {/* Meta */}
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/30 pt-2.5">
+                {metaRow}
+                {projectChip}
             </div>
         </article>
     )
