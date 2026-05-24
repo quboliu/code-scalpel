@@ -2,6 +2,11 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# task 202605240923-space-storage-m1-foundations (T11):
+# Space storage alerting rules.
+rule_files:
+  - "space_alerts.yml"
+
 scrape_configs:
   - job_name: 'prometheus'
     static_configs:

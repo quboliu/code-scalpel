@@ -1,0 +1,1 @@
+阻塞：T4 代码已在 HEAD 中，`go mod tidy` / `go build ./...` / `go test ./pkg/cache/... ./pkg/metrics/...` 已过，但原要求的 `miniredis` 测试未完成，因为当前环境无法解析 `proxy.golang.org` 或 `github.com` 拉取 `github.com/alicebob/miniredis/v2`。另外补充的验证/交付文档已落盘，但提交失败：`.git/index.lock` 无法创建，报 `Read-only file system`。
