@@ -24,7 +24,7 @@ type SpaceNode struct {
 	// 再用 append(parent.Children, node) 形成树。若改回 []SpaceNode（值切片），
 	// 祖父 append 时拿到的是节点副本，之后再往 nodes[parentPath] 加孙子，副本
 	// 不会同步，二级及以下子树会全部丢失（曾发生过该 bug，见
-	// docs/change/202605231103-space-module-acceptance-test/）。
+	// tasks/202605231103-space-module-acceptance-test/）。
 	Children []*SpaceNode `json:"children,omitempty"`
 }
 

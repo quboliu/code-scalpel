@@ -51,7 +51,7 @@ const (
 // AI-generated artifact. The source string is the engine DSL itself.
 //
 // Fields with `// merge:` comments were added as part of the templates →
-// diagram-sets fusion (task 202605182307). See docs/change for the mapping
+// diagram-sets fusion (task 202605182307). See tasks for the mapping
 // rules; in short:
 //   - Slug / Status / Summary / CategoryID / OwnerID / LatestVersionNo
 //     mirror the deprecated `templates` table so the legacy Template-based

@@ -1,7 +1,7 @@
 # Layer 4 — Capacity Discovery
 
 > 在 v1 已建的 1-3 层压测能力之上（unit / load / integration），针对**容量上限**专题设计。
-> 设计文档：`docs/change/202605171045-capacity-discovery-design/`
+> 设计文档：`tasks/202605171045-capacity-discovery-design/`
 > 实施任务：α `202605171130-capacity-discovery-observability` + β `202605171200-capacity-discovery-scripts`
 
 回答两个具体问题：

@@ -130,7 +130,7 @@ export function useDrawAgentChat(opts: Options) {
                 // 与 useDiagramSets / lib/api.ts::fetchRaw 一致：仅用 Bearer token，不使用 cookie credentials。
                 // 之前 `credentials: 'include'` + server CORS 默认 AllowCredentials=false →
                 // 浏览器 CORS preflight 阶段抛 "Failed to fetch"（CORS spec 强制要求 ACAC=true），
-                // 请求根本到不了 backend handler。见 docs/change/202605181134-fix-drawchat-unknown-error。
+                // 请求根本到不了 backend handler。见 tasks/202605181134-fix-drawchat-unknown-error。
                 const token =
                     typeof window !== 'undefined' ? window.localStorage.getItem('token') : null
                 const res = await fetch(`${resolveApiBase()}/draw-agent/chat`, {

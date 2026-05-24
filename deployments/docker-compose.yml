@@ -4,7 +4,7 @@ services:
   postgres:
     # 注：原镜像为 postgres:16-alpine。Draw V3 引入 pgvector 用于 Diagram Sets 向量检索，
     # 换成 pgvector 官方镜像（基于同样的 pg16，data volume 兼容）。
-    # 参见 docs/change/202605172145-draw-v3-agent-redesign/03-design-amendments.md §1
+    # 参见 tasks/202605172145-draw-v3-agent-redesign/03-design-amendments.md §1
     image: pgvector/pgvector:pg16
     container_name: codescalpel-postgres
     environment:
@@ -222,7 +222,7 @@ services:
 
   worker-java-runtime:
     # 复用 worker service 构建的镜像，避免 BuildKit 并行 export 时撞同 tag。
-    # 见 docs/change/202605182225-seed-builtin-verify-and-fix/03-design.md
+    # 见 tasks/202605182225-seed-builtin-verify-and-fix/03-design.md
     image: code-scalpel-worker:latest
     container_name: codescalpel-worker-java
     environment:

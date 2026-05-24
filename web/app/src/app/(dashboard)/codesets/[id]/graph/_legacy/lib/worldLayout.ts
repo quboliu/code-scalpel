@@ -1,7 +1,7 @@
 /**
  * 世界坐标引擎（空间恒常性 · A2 嵌套区域分配 · B1 前端确定性算法）。
  *
- * 设计文档：docs/change/202605140158-graph-spatial-constancy/03-design.md
+ * 设计文档：tasks/202605140158-graph-spatial-constancy/03-design.md
  *
  * 职责：输入全量图数据，输出每个节点的 **绝对世界坐标** + Package/File 的区域矩形。
  * 三层嵌套（对应 城市 → 街区 → 建筑）：

@@ -19,7 +19,7 @@ const (
 // DiagramIndexJob is a queued unit of work for the background Diagram Sets
 // indexer. We keep this in its own table (rather than reusing models.Job)
 // because Job.ProjectID is NOT NULL — diagram indexing has no project context.
-// See docs/change/.../03-design-amendments.md §4.
+// See tasks/.../03-design-amendments.md §4.
 type DiagramIndexJob struct {
 	ID           uuid.UUID             `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	DiagramID    uuid.UUID             `gorm:"type:uuid;not null;index:idx_diag_idx_jobs_diagram" json:"diagram_id"`

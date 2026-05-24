@@ -147,7 +147,7 @@ services:
       - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-}
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
       # 默认 1024：当前数据库 diagram_embeddings.vector 是 1024 维（SiliconFlow
-      # bge-m3 写入的，见 N5 任务 docs/change/2026...-...siliconflow.../05-delivery.md）。
+      # bge-m3 写入的，见 N5 任务 tasks/2026...-...siliconflow.../05-delivery.md）。
       # server 启动时 dim 不匹配会 refuse to ALTER（怕丢已写入的 12 行 embedding）
       # → 容器直接 Exit(1)。如果以后切回 OpenAI text-embedding-3-small 或别的
       # 1536 维 provider，必须先 `TRUNCATE diagram_embeddings` 再启动，或显式
@@ -197,7 +197,7 @@ services:
     restart: "no"
 
   # task 202605181133 加入：消费 jobs 表（code_analysis）。
-  # 设计文档见 docs/change/202605181133-drawv3-add-worker/03-design.md。
+  # 设计文档见 tasks/202605181133-drawv3-add-worker/03-design.md。
   # 关键约束：
   #   - SANDBOX_MODE=process（在 worker 容器内 fork/exec analyzer，
   #     不挂 docker socket、不做 container-in-container）。

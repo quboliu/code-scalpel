@@ -1,7 +1,7 @@
 /**
  * LOD（Level of Detail）策略 + viewport culling（空间恒常性 · C 决策）。
  *
- * 设计文档：docs/change/202605140158-graph-spatial-constancy/03-design.md §4.3 / §6.4
+ * 设计文档：tasks/202605140158-graph-spatial-constancy/03-design.md §4.3 / §6.4
  *
  * 两件事：
  *   1. lodLevelForZoom(zoom) —— 把连续 zoom 比例映射到离散 LOD 档

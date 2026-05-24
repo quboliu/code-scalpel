@@ -59,7 +59,7 @@ function isFullWidthPath(pathname: string): boolean {
     // space 路由（/codesets/<id>/space）也走全宽 flex 布局，否则默认 main
     // 的 overflow-auto 会把左右两栏的滚动 hijack 成 page 级整体滚动，
     // 用户感知就是"侧边栏和编辑器滑动绑死"。详见
-    // docs/change/202605231236-space-scroll-isolation/。
+    // tasks/202605231236-space-scroll-isolation/。
     //   - '/workbench/draw'             → 段含 'draw'（DrawShell 全屏画布）
     return segments.includes('files') || segments.includes('graph') || segments.includes('space') || segments.includes('draw')
 }
