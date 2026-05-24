@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -10,6 +10,8 @@ import {
     ChevronUp,
     FileText,
     Layers,
+    LayoutGrid,
+    List,
     MoreVertical,
     Pin,
     PinOff,
@@ -76,6 +78,19 @@ export default function DocCollectionsPage() {
     const [tagBarExpanded, setTagBarExpanded] = useState(false)
     // PR2b: 标签管理 Dialog 开关
     const [tagManagerOpen, setTagManagerOpen] = useState(false)
+    // PR2d: Grid/List 视图切换，localStorage 持久（SSR 安全延迟读）
+    const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+    useEffect(() => {
+        if (typeof window === 'undefined') return
+        const saved = window.localStorage.getItem('doc-collections.view') as 'grid' | 'list' | null
+        if (saved === 'grid' || saved === 'list') setViewMode(saved)
+    }, [])
+    const changeView = (v: 'grid' | 'list') => {
+        setViewMode(v)
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem('doc-collections.view', v)
+        }
+    }
 
     const collectionsQuery = useQuery({
         queryKey: ['doc-collections-resolve-default'],
@@ -236,16 +251,40 @@ export default function DocCollectionsPage() {
                             )}
                         </div>
 
-                        {/* Row 2：搜索 */}
-                        <div className="relative max-w-md">
-                            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-                            <input
-                                type="text"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder={locale === 'zh' ? '搜索文档标题或正文…' : 'Search documents…'}
-                                className="h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:bg-background focus:ring-2 focus:ring-ring/30"
-                            />
+                        {/* Row 2：搜索 + PR2d 视图切换 */}
+                        <div className="flex items-center gap-3">
+                            <div className="relative max-w-md flex-1">
+                                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
+                                <input
+                                    type="text"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder={locale === 'zh' ? '搜索文档标题或正文…' : 'Search documents…'}
+                                    className="h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:bg-background focus:ring-2 focus:ring-ring/30"
+                                />
+                            </div>
+                            <div className="ml-auto inline-flex items-center rounded-md border border-border/60 p-0.5 text-muted-foreground">
+                                <button
+                                    onClick={() => changeView('grid')}
+                                    aria-label="Grid view"
+                                    className={`rounded-sm p-1.5 transition-colors ${
+                                        viewMode === 'grid' ? 'bg-foreground text-background' : 'hover:text-foreground'
+                                    }`}
+                                    title={locale === 'zh' ? '网格视图' : 'Grid view'}
+                                >
+                                    <LayoutGrid className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                    onClick={() => changeView('list')}
+                                    aria-label="List view"
+                                    className={`rounded-sm p-1.5 transition-colors ${
+                                        viewMode === 'list' ? 'bg-foreground text-background' : 'hover:text-foreground'
+                                    }`}
+                                    title={locale === 'zh' ? '列表视图' : 'List view'}
+                                >
+                                    <List className="h-3.5 w-3.5" />
+                                </button>
+                            </div>
                         </div>
 
                         {/* Row 3：tag bar — 多选 OR + 折叠 */}
@@ -357,38 +396,66 @@ export default function DocCollectionsPage() {
                             </p>
                         </div>
                     ) : (
-                        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                            {documents.map((doc) => (
-                                <DocCard
-                                    key={doc.id}
-                                    doc={doc}
-                                    tagsMeta={tags}
-                                    locale={locale}
-                                    onOpen={() => router.push(`/doc-collections/${doc.id}`)}
-                                    onTagClick={(t) => {
-                                        setActiveTags((prev) => {
-                                            if (prev.has(t)) return prev
-                                            const next = new Set(prev)
-                                            next.add(t)
-                                            return next
-                                        })
-                                        if (typeof window !== 'undefined') {
-                                            window.scrollTo({ top: 0, behavior: 'smooth' })
-                                        }
-                                    }}
-                                    onPin={() => pinMutation.mutate({ id: doc.id, isPinned: !doc.is_pinned })}
-                                    onArchive={() => {
-                                        if (confirm(locale === 'zh' ? `归档「${doc.title}」？` : `Archive "${doc.title}"?`)) {
-                                            archiveMutation.mutate(doc.id)
-                                        }
-                                    }}
-                                    onDelete={() => {
-                                        if (confirm(locale === 'zh' ? `删除「${doc.title}」？` : `Delete "${doc.title}"?`)) {
-                                            deleteMutation.mutate(doc.id)
-                                        }
-                                    }}
-                                />
-                            ))}
+                        <div
+                            className={
+                                viewMode === 'grid'
+                                    ? 'grid gap-5 sm:grid-cols-2 xl:grid-cols-3'
+                                    : 'flex flex-col divide-y divide-border/40 rounded-xl border border-border/60 bg-card'
+                            }
+                        >
+                            {documents.map((doc) => {
+                                const onTagClick = (t: string) => {
+                                    setActiveTags((prev) => {
+                                        if (prev.has(t)) return prev
+                                        const next = new Set(prev)
+                                        next.add(t)
+                                        return next
+                                    })
+                                    if (typeof window !== 'undefined') {
+                                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                                    }
+                                }
+                                const onPin = () =>
+                                    pinMutation.mutate({ id: doc.id, isPinned: !doc.is_pinned })
+                                const onArchive = () => {
+                                    if (confirm(locale === 'zh' ? `归档「${doc.title}」？` : `Archive "${doc.title}"?`)) {
+                                        archiveMutation.mutate(doc.id)
+                                    }
+                                }
+                                const onDelete = () => {
+                                    if (confirm(locale === 'zh' ? `删除「${doc.title}」？` : `Delete "${doc.title}"?`)) {
+                                        deleteMutation.mutate(doc.id)
+                                    }
+                                }
+                                if (viewMode === 'list') {
+                                    return (
+                                        <DocListItem
+                                            key={doc.id}
+                                            doc={doc}
+                                            tagsMeta={tags}
+                                            locale={locale}
+                                            onOpen={() => router.push(`/doc-collections/${doc.id}`)}
+                                            onTagClick={onTagClick}
+                                            onPin={onPin}
+                                            onArchive={onArchive}
+                                            onDelete={onDelete}
+                                        />
+                                    )
+                                }
+                                return (
+                                    <DocCard
+                                        key={doc.id}
+                                        doc={doc}
+                                        tagsMeta={tags}
+                                        locale={locale}
+                                        onOpen={() => router.push(`/doc-collections/${doc.id}`)}
+                                        onTagClick={onTagClick}
+                                        onPin={onPin}
+                                        onArchive={onArchive}
+                                        onDelete={onDelete}
+                                    />
+                                )
+                            })}
                         </div>
                     )}
                 </div>
@@ -671,5 +738,122 @@ function CardTagPill({
             #{name}
             {namespace === 'auto' && <span className="text-[8px] opacity-70">AI</span>}
         </button>
+    )
+}
+
+/* ─── PR2d: List 视图紧凑组件 ────────────────────────────────────────── */
+function DocListItem({
+    doc,
+    tagsMeta,
+    locale,
+    onOpen,
+    onTagClick,
+    onPin,
+    onArchive,
+    onDelete,
+}: {
+    doc: DocumentItem
+    tagsMeta: DocumentTagCount[]
+    locale: Locale
+    onOpen: () => void
+    onTagClick: (tag: string) => void
+    onPin: () => void
+    onArchive: () => void
+    onDelete: () => void
+}) {
+    const metaByName = useMemo(() => {
+        const m = new Map<string, DocumentTagCount>()
+        for (const t of tagsMeta) m.set(t.name, t)
+        return m
+    }, [tagsMeta])
+    const emoji = doc.icon || firstEmoji(doc.title) || doc.title.charAt(0) || '📄'
+    const allTags = doc.tags || []
+    const VISIBLE_LIST = 6
+    const visibleTags = allTags.slice(0, VISIBLE_LIST)
+    const overflow = allTags.length - visibleTags.length
+
+    return (
+        <div className="group relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
+            {doc.is_pinned && (
+                <span className="absolute left-1 top-1/2 -translate-y-1/2" title={locale === 'zh' ? '已置顶' : 'Pinned'}>
+                    <Pin className="h-3 w-3 fill-current text-amber-500" />
+                </span>
+            )}
+            <button
+                onClick={onOpen}
+                className="flex flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted/60 text-[18px]">{emoji}</span>
+                <div className="flex-1 min-w-0">
+                    <h3 className="truncate text-sm font-medium text-foreground">{doc.title}</h3>
+                    {doc.framework && (
+                        <p className="truncate text-[11px] text-muted-foreground">{doc.framework}</p>
+                    )}
+                </div>
+                <div className="hidden lg:flex flex-wrap items-center justify-end gap-1 max-w-[40%]">
+                    {visibleTags.map((t) => (
+                        <CardTagPill
+                            key={t}
+                            name={t}
+                            color={metaByName.get(t)?.color}
+                            namespace={metaByName.get(t)?.namespace}
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                onTagClick(t)
+                            }}
+                        />
+                    ))}
+                    {overflow > 0 && (
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">+{overflow}</span>
+                    )}
+                </div>
+                <div className="hidden md:flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3 w-3" />
+                        {formatDate(doc.updated_at, locale)}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                        <FileText className="h-3 w-3" />
+                        {doc.word_count}
+                    </span>
+                </div>
+            </button>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button
+                        onClick={(e) => e.stopPropagation()}
+                        className="shrink-0 rounded-md p-1.5 text-muted-foreground/60 opacity-0 hover:text-foreground group-hover:opacity-100 focus:opacity-100"
+                        aria-label="more"
+                    >
+                        <MoreVertical className="h-3.5 w-3.5" />
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44" onClick={(e) => e.stopPropagation()}>
+                    <DropdownMenuItem onClick={onOpen}>{locale === 'zh' ? '打开' : 'Open'}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={onPin}>
+                        {doc.is_pinned ? (
+                            <>
+                                <PinOff className="mr-2 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '取消置顶' : 'Unpin'}
+                            </>
+                        ) : (
+                            <>
+                                <Pin className="mr-2 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '置顶' : 'Pin'}
+                            </>
+                        )}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={onArchive}>
+                        <Archive className="mr-2 h-3.5 w-3.5" />
+                        {locale === 'zh' ? '归档' : 'Archive'}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
+                        <Trash2 className="mr-2 h-3.5 w-3.5" />
+                        {locale === 'zh' ? '删除' : 'Delete'}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
     )
 }
