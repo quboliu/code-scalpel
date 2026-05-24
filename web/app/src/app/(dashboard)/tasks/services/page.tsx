@@ -9,6 +9,78 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import type { ObservabilityLink, ObservabilityMetric, ObservabilityServiceStatus } from '@/lib/api'
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string
+
+const quickLinkKeys: Record<string, string> = {
+    Prometheus: 'prometheus',
+    Grafana: 'grafana',
+    'Neo4j Browser': 'neo4jBrowser',
+    'MinIO Console': 'minioConsole',
+}
+
+const detailFallbackKeys: Record<string, string> = {
+    'Current request served by API server': 'api.up',
+    'Business database reachable': 'postgres.up',
+    'Graph database reachable': 'neo4j.up',
+    'Bucket reachable': 'minio.up',
+    'Bucket missing': 'minio.degraded',
+    'Metrics backend ready': 'prometheus.up',
+    'Generation executor ready': 'generation_worker.up',
+    'Client disabled': 'clientDisabled',
+    'URL not configured': 'urlNotConfigured',
+}
+
+function translateOrFallback(t: Translate, key: string, fallback: string): string {
+    const translated = t(key)
+    return translated === key ? fallback : translated
+}
+
+function serviceName(service: ObservabilityServiceStatus, t: Translate): string {
+    return translateOrFallback(t, `observability.service.${service.key}`, service.name)
+}
+
+function serviceStatus(status: string, t: Translate): string {
+    return translateOrFallback(t, `observability.status.${status}`, status)
+}
+
+function serviceDetail(service: ObservabilityServiceStatus, t: Translate): string {
+    if (!service.detail) {
+        return t('common.notAvailable')
+    }
+
+    const statusKey = `observability.serviceDetail.${service.key}.${service.status}`
+    const statusDetail = t(statusKey)
+    if (statusDetail !== statusKey) {
+        return statusDetail
+    }
+
+    const fallbackKey = detailFallbackKeys[service.detail]
+    if (fallbackKey) {
+        return translateOrFallback(t, `observability.serviceDetail.${fallbackKey}`, service.detail)
+    }
+
+    return service.detail
+}
+
+function quickLinkLabel(link: ObservabilityLink, t: Translate): string {
+    const key = quickLinkKeys[link.label]
+    return key ? translateOrFallback(t, `observability.link.${key}.label`, link.label) : link.label
+}
+
+function quickLinkDescription(link: ObservabilityLink, t: Translate): string {
+    const key = quickLinkKeys[link.label]
+    return key ? translateOrFallback(t, `observability.link.${key}.description`, link.description) : link.description
+}
+
+function metricLabel(metric: ObservabilityMetric, t: Translate): string {
+    return translateOrFallback(t, `observability.metric.${metric.key}`, metric.label)
+}
+
+function metricUnit(unit: string, t: Translate): string {
+    return translateOrFallback(t, `observability.unit.${unit}`, unit)
+}
 
 function serviceTone(status: string): string {
     switch (status) {
@@ -87,12 +159,12 @@ export default function TasksServicesPage() {
                         {data.services.map((service) => (
                             <div key={service.key} className="rounded-lg border border-border bg-card p-4">
                                 <div className="flex items-center justify-between gap-2">
-                                    <p className="text-sm font-semibold text-foreground">{service.name}</p>
+                                    <p className="text-sm font-semibold text-foreground">{serviceName(service, t)}</p>
                                     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${serviceTone(service.status)}`}>
-                                        {service.status}
+                                        {serviceStatus(service.status, t)}
                                     </span>
                                 </div>
-                                <p className="mt-2 text-sm text-muted-foreground">{service.detail || t('common.notAvailable')}</p>
+                                <p className="mt-2 text-sm text-muted-foreground">{serviceDetail(service, t)}</p>
                                 {!!service.port && (
                                     <a
                                         className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
@@ -124,8 +196,8 @@ export default function TasksServicesPage() {
                             >
                                 <div className="flex items-start justify-between gap-3">
                                     <div>
-                                        <p className="text-sm font-semibold text-foreground">{link.label}</p>
-                                        <p className="mt-1 text-sm text-muted-foreground">{link.description}</p>
+                                        <p className="text-sm font-semibold text-foreground">{quickLinkLabel(link, t)}</p>
+                                        <p className="mt-1 text-sm text-muted-foreground">{quickLinkDescription(link, t)}</p>
                                     </div>
                                     <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                                 </div>
@@ -185,11 +257,11 @@ export default function TasksServicesPage() {
                         <div key={metric.key} className="rounded-lg border border-border bg-card p-4">
                             <div className="flex items-start justify-between gap-2">
                                 <div>
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{metric.label}</p>
+                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{metricLabel(metric, t)}</p>
                                     <p className="mt-2 text-2xl font-bold text-foreground">
                                         {metric.available ? metric.value.toFixed(metric.unit === 's' || metric.unit === 'req/s' ? 2 : 0) : '--'}
                                     </p>
-                                    <p className="mt-1 text-xs text-muted-foreground">{metric.unit}</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">{metricUnit(metric.unit, t)}</p>
                                 </div>
                                 <Badge variant={metric.available ? 'success' : 'secondary'}>
                                     {metric.available ? t('observability.available') : t('observability.unavailable')}

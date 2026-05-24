@@ -1,0 +1,150 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import TasksServicesPage from '@/app/(dashboard)/tasks/services/page'
+import { I18nProvider } from '@/lib/i18n'
+import { api } from '@/lib/api'
+
+vi.mock('@/lib/api', () => ({
+    api: {
+        observability: {
+            get: vi.fn(),
+        },
+    },
+}))
+
+const overviewFixture = {
+    generated_at: '2026-05-24T08:00:00Z',
+    summary: {
+        projects_total: 1,
+        jobs_total: 2,
+        pending_jobs: 0,
+        processing_jobs: 1,
+        success_jobs: 1,
+        failed_jobs: 0,
+        timeout_jobs: 0,
+        stalled_jobs: 0,
+        active_languages: 1,
+    },
+    generation: {
+        summary: {
+            runs_total: 0,
+            active_runs: 0,
+            pending_runs: 0,
+            artifacts_total: 0,
+        },
+        metrics: [],
+        recent: [],
+    },
+    services: [
+        {
+            key: 'api',
+            name: 'API Server',
+            status: 'up',
+            detail: 'Current request served by API server',
+        },
+        {
+            key: 'minio',
+            name: 'MinIO/S3',
+            status: 'degraded',
+            detail: 'Bucket missing',
+            port: 9001,
+        },
+    ],
+    metrics: [
+        {
+            key: 'http_rps',
+            label: 'API request rate',
+            value: 1.25,
+            unit: 'req/s',
+            query: 'sum(rate(codescalpel_http_requests_total[5m]))',
+            available: true,
+        },
+    ],
+    worker_pools: [
+        {
+            language: 'go',
+            pool_size: 2,
+            busy: 1,
+            target: 2,
+            queue_depth: 3,
+            available: true,
+        },
+    ],
+    jobs: {
+        by_status: [],
+        by_language: [],
+        recent: [],
+        stalled: [],
+    },
+    links: [
+        {
+            label: 'Neo4j Browser',
+            port: 7474,
+            description: 'Inspect graph data and run Cypher queries',
+        },
+    ],
+}
+
+function renderPage(locale: 'en' | 'zh') {
+    window.localStorage.setItem('locale', locale)
+    const queryClient = new QueryClient({
+        defaultOptions: {
+            queries: {
+                retry: false,
+            },
+        },
+    })
+
+    return render(
+        <I18nProvider>
+            <QueryClientProvider client={queryClient}>
+                <TasksServicesPage />
+            </QueryClientProvider>
+        </I18nProvider>
+    )
+}
+
+describe('/tasks/services i18n', () => {
+    afterEach(() => {
+        window.localStorage.clear()
+        vi.clearAllMocks()
+    })
+
+    it('localizes API-provided service, link, metric, status, and unit text in Chinese', async () => {
+        vi.mocked(api.observability.get).mockResolvedValue(overviewFixture)
+
+        const { container } = renderPage('zh')
+
+        expect(await screen.findByText('当前请求由 API 服务处理')).toBeTruthy()
+        expect(screen.getByText('API 服务')).toBeTruthy()
+        expect(screen.getByText('正常')).toBeTruthy()
+        expect(screen.getByText('Bucket 缺失')).toBeTruthy()
+        expect(screen.getByText('降级')).toBeTruthy()
+        expect(screen.getByText('Neo4j 浏览器')).toBeTruthy()
+        expect(screen.getByText('检查图数据并执行 Cypher 查询')).toBeTruthy()
+        expect(screen.getByText('API 请求速率')).toBeTruthy()
+        expect(screen.getByText('请求/秒')).toBeTruthy()
+
+        await waitFor(() => {
+            expect(container.textContent).not.toContain('Current request served by API server')
+            expect(container.textContent).not.toContain('Inspect graph data and run Cypher queries')
+            expect(container.textContent).not.toContain('API request rate')
+            expect(container.textContent).not.toContain('req/s')
+        })
+    })
+
+    it('keeps the existing English text in English locale', async () => {
+        vi.mocked(api.observability.get).mockResolvedValue(overviewFixture)
+
+        renderPage('en')
+
+        expect(await screen.findByText('Current request served by API server')).toBeTruthy()
+        expect(screen.getByText('API Server')).toBeTruthy()
+        expect(screen.getByText('up')).toBeTruthy()
+        expect(screen.getByText('Neo4j Browser')).toBeTruthy()
+        expect(screen.getByText('Inspect graph data and run Cypher queries')).toBeTruthy()
+        expect(screen.getByText('API request rate')).toBeTruthy()
+        expect(screen.getByText('req/s')).toBeTruthy()
+    })
+})
