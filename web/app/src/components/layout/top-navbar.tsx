@@ -89,7 +89,7 @@ export function TopNavbar() {
                                 key={item.href}
                                 href={item.href}
                                 className={cn(
-                                    'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] font-medium leading-6 text-black transition-all duration-150',
+                                    'flex items-center gap-1.5 rounded-lg px-2 py-1.5 [font-family:var(--font-nav)] text-sm font-medium leading-5 tracking-normal text-black transition-all duration-150',
                                     isActive(item.href)
                                         ? 'bg-foreground/[0.06]'
                                         : 'hover:bg-foreground/[0.035]'

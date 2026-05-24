@@ -1,0 +1,13 @@
+{
+  "text": "SKILL集",
+  "fontFamily": "\"Source Sans Pro\", \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", ui-sans-serif, system-ui, sans-serif",
+  "fontSize": "14px",
+  "fontWeight": "500",
+  "lineHeight": "20px",
+  "letterSpacing": "normal",
+  "loadedNotoWeights": [
+    "400",
+    "500",
+    "600"
+  ]
+}

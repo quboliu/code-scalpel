@@ -22,6 +22,8 @@
   }
 
   :root {
+    --font-nav: "Source Sans Pro", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+
     /* ── HuggingFace-inspired palette ── */
     --background: 0 0% 100%;
     --foreground: 0 0% 11%;
