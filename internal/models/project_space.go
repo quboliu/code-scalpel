@@ -213,8 +213,12 @@ type ProjectSpaceBlob struct {
 	MimeType     string    `gorm:"size:128" json:"mime_type,omitempty"`
 	StorageClass string    `gorm:"size:16;not null;default:'inline';index" json:"storage_class"`
 	InlineData   []byte    `gorm:"type:bytea" json:"-"`
-	ObjectKey    string    `gorm:"type:text" json:"object_key,omitempty"`
-	ObjectETag   string    `gorm:"size:128" json:"object_etag,omitempty"`
+	ObjectKey string `gorm:"type:text" json:"object_key,omitempty"`
+	// task 202605241104-FU bug fix: explicit column name. GORM's snake_case
+	// converter splits ObjectETag → "object_e_tag" (it sees ETag as a word
+	// boundary), but service code writes via map[string]any{"object_etag": …},
+	// which silently failed. Force the column to match.
+	ObjectETag string `gorm:"column:object_etag;size:128" json:"object_etag,omitempty"`
 	// ObjectState lifecycle: pending (uploaded but not yet confirmed) → committed
 	// (referenced by a revision) → orphaned (ref_count fell to 0, awaiting GC).
 	ObjectState string         `gorm:"size:16;not null;default:'committed';index" json:"object_state"`

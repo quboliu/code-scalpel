@@ -28,6 +28,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"flag"
@@ -60,19 +61,11 @@ func main() {
 		log.Fatalf("invalid -owner: %v", err)
 	}
 
-	ctx := flag.CommandLine.Context()
-	if ctx == nil {
-		// flag.CommandLine has no context in older toolchains; use a
-		// plain Background context — the seeder is single-process so
-		// cancellation isn't required.
-		ctx = nil
-	}
-
-	conn, err := pgx.Connect(connectCtx(), *dsn)
+	conn, err := pgx.Connect(context.Background(), *dsn)
 	if err != nil {
 		log.Fatalf("pgx connect: %v", err)
 	}
-	defer conn.Close(connectCtx())
+	defer conn.Close(context.Background())
 
 	log.Printf("seeding %d items under project %s …", *count, projectID)
 	start := time.Now()
@@ -119,18 +112,6 @@ func main() {
 	log.Printf("seeded %d leaf items in %s; total time %s", *count, time.Since(leafStart), time.Since(start))
 	log.Println("done. now run k6 (see benchmarks/space/k6_tree_and_content.js).")
 }
-
-func connectCtx() (ctx anyContext) {
-	return contextBg{}
-}
-
-// Tiny context shim so the seeder doesn't pull in the context package
-// just for context.Background() — pgx accepts any interface satisfying
-// the same shape.
-type anyContext = interface{ Done() <-chan struct{} }
-type contextBg struct{}
-
-func (contextBg) Done() <-chan struct{} { return nil }
 
 // copyItems uses PostgreSQL COPY to bulk-insert a slice of items
 // sharing a common parent. parentPath / parentLtree empty → root level.
@@ -185,7 +166,7 @@ func copyItems(conn *pgx.Conn, projectID, ownerID uuid.UUID, ids []uuid.UUID, pa
 		"metadata", "path_ltree", "subtree_version",
 		"created_by", "updated_by", "created_at", "updated_at",
 	}
-	_, err := conn.CopyFrom(connectCtx(), pgx.Identifier{"project_space_items"}, cols, pgx.CopyFromRows(rows))
+	_, err := conn.CopyFrom(context.Background(), pgx.Identifier{"project_space_items"}, cols, pgx.CopyFromRows(rows))
 	return err
 }
 

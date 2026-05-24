@@ -83,6 +83,17 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202605241104-space-storage-followups bug fix: rename
+	// project_space_blobs.object_e_tag → object_etag if the legacy name
+	// slipped through on first deploy. Must run BEFORE AutoMigrate so GORM
+	// doesn't end up with two columns (the old wrong one + a fresh good one).
+	// Idempotent — no-op when the table doesn't exist yet (first deploy)
+	// or when only the good column is present.
+	if err := bootstrap.RenameBlobETagColumn(db); err != nil {
+		slog.Error("Failed to rename blob object_etag column", "error", err)
+		os.Exit(1)
+	}
+
 	// task 202605191058: rename generation_runs / card_decks template_id columns
 	// to diagram_set_id BEFORE AutoMigrate so GORM sees the new schema directly.
 	if err := bootstrap.MigrateTemplateColumnsToDiagramSet(db); err != nil {
