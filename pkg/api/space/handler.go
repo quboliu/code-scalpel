@@ -28,11 +28,57 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	routes.PUT("/content", h.UpdateContent)
 	routes.POST("/items", h.CreateItem)
 	routes.POST("/upload", h.UploadFile)
+	// task 202605240923-m1-T5: presigned-multipart upload (CAS dedup).
+	// Two-step protocol: client computes sha256, calls init, optionally
+	// PUTs to the presigned URL, then calls complete to materialize the
+	// item / revision.
+	routes.POST("/upload/init", h.InitUpload)
+	routes.POST("/upload/complete", h.CompleteUpload)
 	routes.DELETE("/items", h.DeleteItem)
 	routes.POST("/items/rename", h.RenameItem)
 	routes.GET("/items/:itemId/revisions", h.ListRevisions)
 	routes.GET("/profile-card", h.GetProfileCard)
 	routes.GET("/profile-card/status", h.GetProfileStatus)
+}
+
+// InitUpload is the handler for POST /projects/:id/space/upload/init.
+// task 202605240923-m1-T5.
+func (h *Handler) InitUpload(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	var req UploadInitRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request", Details: err.Error()})
+		return
+	}
+	resp, err := h.service.InitUpload(c.Request.Context(), projectID, userID, req)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// CompleteUpload is the handler for POST /projects/:id/space/upload/complete.
+// task 202605240923-m1-T5.
+func (h *Handler) CompleteUpload(c *gin.Context) {
+	projectID, userID, ok := parseProjectAndUser(c)
+	if !ok {
+		return
+	}
+	var req UploadCompleteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request", Details: err.Error()})
+		return
+	}
+	resp, err := h.service.CompleteUpload(c.Request.Context(), projectID, userID, req)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) DeleteItem(c *gin.Context) {

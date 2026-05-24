@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
+	"github.com/quboliu/code-scalpel/backend/pkg/spacebackfill"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 	"github.com/quboliu/code-scalpel/backend/pkg/worker"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -47,6 +49,12 @@ func main() {
 	mode := cfg.Worker.NormalizedMode()
 	if mode == "generation" {
 		runGenerationWorker(cfg, logger)
+		return
+	}
+	// task 202605240923-space-storage-m1-foundations (T9): Space backfill
+	// worker — migrates legacy revisions' ContentText into CAS blobs.
+	if mode == "space-backfill" {
+		runSpaceBackfillWorker(cfg, logger)
 		return
 	}
 
@@ -217,6 +225,57 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) {
 	processor := generationruntime.NewProcessor(db, cfg.Generation, s3)
 	processor.Run(ctx)
 	logger.Info("generation worker shutdown complete")
+}
+
+// runSpaceBackfillWorker migrates legacy project_space_revisions rows
+// (those still carrying their payload in ContentText, pre-T3) into the
+// new CAS blob storage. Runs as a continuous low-priority background
+// loop; SIGTERM stops it cleanly between batches.
+//
+// task 202605240923-space-storage-m1-foundations (T9).
+func runSpaceBackfillWorker(cfg *config.Config, logger *slog.Logger) {
+	logger.Info("starting space-backfill worker", "version", version)
+
+	db, err := database.Connect(cfg.Database)
+	if err != nil {
+		logger.Error("failed to connect to PostgreSQL", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("connected to PostgreSQL")
+
+	s3, err := s3client.NewClient(cfg.MinIO)
+	if err != nil {
+		logger.Error("failed to create S3 client", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("connected to object storage")
+
+	metrics.SetBuildInfo(version, "worker-space-backfill")
+
+	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, "code-scalpel-space-backfill-worker", db, nil, s3)
+	go func() {
+		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error("worker metrics server failed", "error", err)
+		}
+	}()
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := metricsServer.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("worker metrics server shutdown failed", "error", err)
+		}
+	}()
+	logger.Info("worker metrics server listening", "addr", metricsServer.Addr)
+
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	runner := &spacebackfill.Runner{DB: db, S3: s3}
+	if err := runner.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		logger.Error("space-backfill worker error", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("space-backfill worker shutdown complete")
 }
 
 func newWorkerMetricsServer(port int, serviceName string, db *gorm.DB, neo4j *neo4jclient.Client, s3 *s3client.Client) *http.Server {

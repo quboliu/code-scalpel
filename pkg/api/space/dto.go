@@ -125,6 +125,42 @@ type UpdateContentRequest struct {
 	ChangeSummary  string  `json:"change_summary"`
 }
 
+// UploadInitRequest is the client's pre-upload handshake.
+// task 202605240923-m1-T5. Client computes sha256 first, then asks the
+// server whether the blob already exists (秒传 dedup) or whether a
+// presigned upload slot should be allocated.
+type UploadInitRequest struct {
+	SHA256   string `json:"sha256" binding:"required,len=64,hexadecimal"`
+	Size     int64  `json:"size" binding:"required,gt=0"`
+	MimeType string `json:"mime_type"`
+	FilePath string `json:"file_path" binding:"required,min=1,max=2048"`
+}
+
+type UploadInitResponse struct {
+	BlobID    string `json:"blob_id"`
+	Dedup     bool   `json:"dedup"`
+	UploadURL string `json:"upload_url,omitempty"`
+	ObjectKey string `json:"object_key,omitempty"`
+	ExpiresAt string `json:"expires_at,omitempty"`
+}
+
+// UploadCompleteRequest finalizes a presigned upload: the client has
+// PUT'd the bytes directly to MinIO; the server verifies the object
+// exists, marks the blob committed, and creates the Space item/revision.
+//
+// task 202605240923-m1-T5.
+type UploadCompleteRequest struct {
+	BlobID        string `json:"blob_id" binding:"required,uuid"`
+	FilePath      string `json:"file_path" binding:"required,min=1,max=2048"`
+	Visibility    string `json:"visibility" binding:"omitempty,oneof=project private"`
+	ChangeSummary string `json:"change_summary"`
+}
+
+type UploadCompleteResponse struct {
+	Item     SpaceItemResponse `json:"item"`
+	Revision RevisionResponse  `json:"revision"`
+}
+
 type ProfileCardResponse struct {
 	Status  SpaceProfileStatusResponse `json:"status"`
 	Found   bool                       `json:"found"`
