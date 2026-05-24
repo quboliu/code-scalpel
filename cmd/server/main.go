@@ -116,6 +116,8 @@ func main() {
 		&models.AdvisorMessage{},
 		&models.DocumentCollection{},
 		&models.Document{},
+		// Task 202605240500-doc-collections-pr2：标签元信息（namespace / color）
+		&models.TagMetadata{},
 		&models.GraphBookmark{},
 		&models.ProjectSpaceItem{},
 		&models.ProjectSpaceRevision{},

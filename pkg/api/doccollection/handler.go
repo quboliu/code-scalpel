@@ -420,6 +420,10 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		collections.GET("/:id/documents", h.ListDocuments)
 		collections.POST("/:id/documents", h.CreateDocument)
 		collections.GET("/:id/tags", h.ListTags)
+		// Task 202605240500-doc-collections-pr2: tag CRUD
+		collections.PATCH("/:id/tags/:name", h.UpdateTag)
+		collections.DELETE("/:id/tags/:name", h.DeleteTag)
+		collections.POST("/:id/tags/merge", h.MergeTags)
 	}
 
 	documents := rg.Group("/documents")
@@ -429,8 +433,133 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		documents.PATCH("/:id", h.UpdateDocument)
 		documents.DELETE("/:id", h.DeleteDocument)
 		documents.POST("/:id/extract", h.RunExtraction)
+		// Task 202605240500-doc-collections-pr2: pin toggle
+		documents.POST("/:id/pin", h.PinDocument)
 	}
 
 	// Inventory of doc-analysis agents shown on the agent workbench.
 	rg.GET("/document-extraction-workflows", authMiddleware, h.ListExtractionWorkflows)
+}
+
+// ─── Task 202605240500-doc-collections-pr2 tag/pin handlers ──────────────────
+
+// UpdateTag handles PATCH /document-collections/:id/tags/:name.
+func (h *Handler) UpdateTag(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	collectionID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid collection ID"})
+		return
+	}
+	name := c.Param("name")
+	var req UpdateTagRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	tag, err := h.service.UpdateTag(collectionID, userID, name, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrCollectionNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document collection not found"})
+		case errors.Is(err, ErrInvalidArgument):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid tag name"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to update tag", Details: err.Error()})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, tag)
+}
+
+// DeleteTag handles DELETE /document-collections/:id/tags/:name.
+func (h *Handler) DeleteTag(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	collectionID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid collection ID"})
+		return
+	}
+	name := c.Param("name")
+	if err := h.service.DeleteTag(collectionID, userID, name); err != nil {
+		switch {
+		case errors.Is(err, ErrCollectionNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document collection not found"})
+		case errors.Is(err, ErrInvalidArgument):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid tag name"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to delete tag", Details: err.Error()})
+		}
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// MergeTags handles POST /document-collections/:id/tags/merge.
+func (h *Handler) MergeTags(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	collectionID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid collection ID"})
+		return
+	}
+	var req MergeTagsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	if err := h.service.MergeTags(collectionID, userID, req); err != nil {
+		switch {
+		case errors.Is(err, ErrCollectionNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document collection not found"})
+		case errors.Is(err, ErrInvalidArgument):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid tag arguments"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to merge tags", Details: err.Error()})
+		}
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// PinDocument handles POST /documents/:id/pin.
+func (h *Handler) PinDocument(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+	var req PinDocumentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	doc, err := h.service.PinDocument(documentID, userID, req.IsPinned)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrDocumentNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to pin document", Details: err.Error()})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, ToDocumentResponse(doc))
 }

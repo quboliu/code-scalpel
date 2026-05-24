@@ -31,6 +31,9 @@ var (
 	ErrInvalidParent = errors.New("invalid parent document")
 	// ErrInvalidExtractionType is returned when an unknown extraction type is requested.
 	ErrInvalidExtractionType = errors.New("invalid extraction type")
+	// ErrInvalidArgument is returned when a request parameter is empty / malformed.
+	// Task 202605240500-doc-collections-pr2 引入：tag CRUD 与 pin 切换的校验失败。
+	ErrInvalidArgument = errors.New("invalid argument")
 )
 
 // ExtractionType is one of the predefined agent workflows that produces an
@@ -215,7 +218,8 @@ func (s *Service) ListDocuments(collectionID, userID uuid.UUID, tag string) ([]m
 	}
 
 	var docs []models.Document
-	if err := query.Order("sort_order ASC, created_at ASC").Find(&docs).Error; err != nil {
+	// Task 202605240500：置顶 doc（is_pinned=true）排在所有非置顶之前
+	if err := query.Order("is_pinned DESC, sort_order ASC, created_at ASC").Find(&docs).Error; err != nil {
 		return nil, err
 	}
 	return docs, nil
@@ -223,6 +227,9 @@ func (s *Service) ListDocuments(collectionID, userID uuid.UUID, tag string) ([]m
 
 // ListTags aggregates tag occurrences across non-archived documents in a
 // user-owned collection, ordered by descending count then name ascending.
+//
+// Task 202605240500：LEFT JOIN tag_metadata 带出 namespace / color。无
+// metadata 行时回退 namespace='user' / color=''，前端 fallback hash 配色。
 func (s *Service) ListTags(collectionID, userID uuid.UUID) ([]TagCount, error) {
 	collection, err := s.findOwnedCollection(collectionID, userID)
 	if err != nil {
@@ -230,14 +237,22 @@ func (s *Service) ListTags(collectionID, userID uuid.UUID) ([]TagCount, error) {
 	}
 
 	type row struct {
-		Tag   string
-		Count int64
+		Tag       string
+		Count     int64
+		Namespace string
+		Color     string
 	}
 	var rows []row
-	sql := `SELECT jsonb_array_elements_text(tags) AS tag, COUNT(*) AS count
-		FROM documents
-		WHERE collection_id = ? AND is_archived = false
-		GROUP BY tag
+	sql := `SELECT t.tag AS tag, COUNT(*) AS count,
+		COALESCE(m.namespace, 'user') AS namespace,
+		COALESCE(m.color, '') AS color
+		FROM (
+			SELECT id, jsonb_array_elements_text(tags) AS tag
+			FROM documents
+			WHERE collection_id = ? AND is_archived = false
+		) t
+		LEFT JOIN tag_metadata m ON m.name = t.tag
+		GROUP BY t.tag, m.namespace, m.color
 		ORDER BY count DESC, tag ASC`
 	if err := s.db.Raw(sql, collection.ID).Scan(&rows).Error; err != nil {
 		return nil, err
@@ -248,9 +263,207 @@ func (s *Service) ListTags(collectionID, userID uuid.UUID) ([]TagCount, error) {
 		if r.Tag == "" {
 			continue
 		}
-		result = append(result, TagCount{Name: r.Tag, Count: r.Count})
+		result = append(result, TagCount{
+			Name:      r.Tag,
+			Count:     r.Count,
+			Namespace: r.Namespace,
+			Color:     r.Color,
+		})
 	}
 	return result, nil
+}
+
+// --- Task 202605240500-doc-collections-pr2：Tag/Pin CRUD ---
+
+// UpdateTag 修改 tag 元信息（color / description / namespace），可选 rename。
+//
+// 若 NewName != nil 且与当前 name 不同，按以下顺序执行（DB transaction）：
+//  1. 在 tag_metadata 插一行 NewName（拷 color/namespace 等），或更新已有行
+//  2. 把 collection 下所有 documents.tags 数组里的旧 name 替换为 NewName（jsonb 数组操作）
+//  3. 删原 name 的 tag_metadata 行（若有）
+//
+// 注意：rename 只影响该 collection 的 documents；tag_metadata 是全局共享的，
+// 若多 collection 共用该 name，rename 会跨 collection 改名 —— 这是 known
+// trade-off（一个 user 通常只有一个 default collection；多 collection
+// 跨用同名 tag 场景极少）。
+func (s *Service) UpdateTag(collectionID, userID uuid.UUID, name string, req UpdateTagRequest) (*TagCount, error) {
+	if _, err := s.findOwnedCollection(collectionID, userID); err != nil {
+		return nil, err
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, ErrInvalidArgument
+	}
+
+	var finalName = name
+	if req.NewName != nil {
+		newName := strings.TrimSpace(*req.NewName)
+		if newName == "" {
+			return nil, ErrInvalidArgument
+		}
+		finalName = newName
+	}
+
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		// 1. upsert tag_metadata(finalName, ...) — 默认从老 row 继承
+		var meta models.TagMetadata
+		oldErr := tx.Where("name = ?", name).First(&meta).Error
+		hadOld := oldErr == nil
+
+		final := models.TagMetadata{
+			Name:      finalName,
+			Namespace: models.TagNamespaceUser,
+			CreatedBy: userID,
+		}
+		if hadOld {
+			final.Namespace = meta.Namespace
+			final.Color = meta.Color
+			final.Description = meta.Description
+			final.CreatedBy = meta.CreatedBy
+			final.CreatedAt = meta.CreatedAt
+		}
+		if req.Color != nil {
+			final.Color = *req.Color
+		}
+		if req.Description != nil {
+			final.Description = *req.Description
+		}
+		if req.Namespace != nil {
+			final.Namespace = *req.Namespace
+		}
+
+		// upsert via FullSaveAssociations: try update then insert
+		if err := tx.Where("name = ?", finalName).Assign(map[string]interface{}{
+			"namespace":   final.Namespace,
+			"color":       final.Color,
+			"description": final.Description,
+		}).FirstOrCreate(&final).Error; err != nil {
+			return err
+		}
+
+		// 2. 若 rename，批量替换所有 documents.tags 数组里的字面（jsonb_path_query/array 操作）
+		//    PostgreSQL 没有原生 jsonb_array_replace，用「移除 + 追加 + 去重」组合：
+		//    UPDATE documents
+		//      SET tags = (
+		//        SELECT jsonb_agg(DISTINCT v)
+		//        FROM jsonb_array_elements_text(tags) AS v
+		//        WHERE ? @> jsonb_build_array(v) OR true  -- (no real WHERE 过滤需要)
+		//      )
+		//    更直观的写法：CASE WHEN v = old THEN new ELSE v END
+		if hadOld && finalName != name {
+			tagJSON, _ := json.Marshal([]string{name})
+			updateSQL := `UPDATE documents SET tags = (
+				SELECT COALESCE(jsonb_agg(DISTINCT
+					CASE WHEN v = ? THEN ?::text ELSE v END
+				), '[]'::jsonb)
+				FROM jsonb_array_elements_text(documents.tags) AS v
+			)
+			WHERE collection_id = ?
+			AND tags::jsonb @> ?::jsonb`
+			if err := tx.Exec(updateSQL, name, finalName, collectionID, string(tagJSON)).Error; err != nil {
+				return err
+			}
+			// 3. 删旧 name 的 tag_metadata
+			if err := tx.Where("name = ?", name).Delete(&models.TagMetadata{}).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// 返回最新 TagCount
+	tags, err := s.ListTags(collectionID, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tags {
+		if t.Name == finalName {
+			return &t, nil
+		}
+	}
+	// 若 doc 已无该 tag（rename 后立刻请求），仍构造一个 zero-count 响应
+	return &TagCount{Name: finalName, Count: 0, Namespace: models.TagNamespaceUser}, nil
+}
+
+// DeleteTag 从 collection 下所有 documents.tags 数组中移除该 name，并删 tag_metadata 行。
+// 用 DB transaction 保证原子。
+func (s *Service) DeleteTag(collectionID, userID uuid.UUID, name string) error {
+	if _, err := s.findOwnedCollection(collectionID, userID); err != nil {
+		return err
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ErrInvalidArgument
+	}
+
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		tagJSON, _ := json.Marshal([]string{name})
+		// 把所有 documents.tags 数组中的该 name 移除（保留其他 tag）
+		updateSQL := `UPDATE documents SET tags = (
+			SELECT COALESCE(jsonb_agg(v), '[]'::jsonb)
+			FROM jsonb_array_elements_text(documents.tags) AS v
+			WHERE v <> ?
+		)
+		WHERE collection_id = ?
+		AND tags::jsonb @> ?::jsonb`
+		if err := tx.Exec(updateSQL, name, collectionID, string(tagJSON)).Error; err != nil {
+			return err
+		}
+		// 删 metadata（可能不存在，忽略 not found）
+		return tx.Where("name = ?", name).Delete(&models.TagMetadata{}).Error
+	})
+}
+
+// MergeTags 把 from 的所有出现替换为 to（自动去重），删 from 的 metadata。
+// 等价于「rename from → to」，但保留 to 已有的 metadata（color/namespace）。
+func (s *Service) MergeTags(collectionID, userID uuid.UUID, req MergeTagsRequest) error {
+	if _, err := s.findOwnedCollection(collectionID, userID); err != nil {
+		return err
+	}
+	from := strings.TrimSpace(req.From)
+	to := strings.TrimSpace(req.To)
+	if from == "" || to == "" {
+		return ErrInvalidArgument
+	}
+	if from == to {
+		return nil // no-op
+	}
+
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		fromJSON, _ := json.Marshal([]string{from})
+		updateSQL := `UPDATE documents SET tags = (
+			SELECT COALESCE(jsonb_agg(DISTINCT
+				CASE WHEN v = ? THEN ?::text ELSE v END
+			), '[]'::jsonb)
+			FROM jsonb_array_elements_text(documents.tags) AS v
+		)
+		WHERE collection_id = ?
+		AND tags::jsonb @> ?::jsonb`
+		if err := tx.Exec(updateSQL, from, to, collectionID, string(fromJSON)).Error; err != nil {
+			return err
+		}
+		// 删 from 的 metadata；to 的 metadata 保留
+		return tx.Where("name = ?", from).Delete(&models.TagMetadata{}).Error
+	})
+}
+
+// PinDocument 切换 documents.is_pinned。
+func (s *Service) PinDocument(documentID, userID uuid.UUID, isPinned bool) (*models.Document, error) {
+	doc, err := s.findOwnedDocument(documentID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.db.Model(doc).Update("is_pinned", isPinned).Error; err != nil {
+		return nil, err
+	}
+	if err := s.db.First(doc, "id = ?", doc.ID).Error; err != nil {
+		return nil, err
+	}
+	return doc, nil
 }
 
 // CreateDocument creates a new document inside a user-owned collection.

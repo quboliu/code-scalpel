@@ -22,6 +22,8 @@ type Document struct {
 	SortOrder    int        `gorm:"not null;default:0" json:"sort_order"`
 	WordCount    int        `gorm:"not null;default:0" json:"word_count"`
 	IsArchived   bool       `gorm:"not null;default:false;index" json:"is_archived"`
+	// Task 202605240500-doc-collections-pr2：置顶 doc 排在列表前
+	IsPinned     bool       `gorm:"not null;default:false;index" json:"is_pinned"`
 	CreatedBy    uuid.UUID  `gorm:"type:uuid;not null;index" json:"created_by"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`

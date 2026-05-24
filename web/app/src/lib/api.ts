@@ -690,6 +690,8 @@ export interface DocumentItem {
     sort_order: number;
     word_count: number;
     is_archived: boolean;
+    // Task 202605240500-doc-collections-pr2：置顶 doc 排在列表前
+    is_pinned?: boolean;
     created_by: string;
     created_at: string;
     updated_at: string;
@@ -698,6 +700,9 @@ export interface DocumentItem {
 export interface DocumentTagCount {
     name: string;
     count: number;
+    // Task 202605240500-doc-collections-pr2：来自 tag_metadata LEFT JOIN
+    namespace?: 'user' | 'auto';
+    color?: string; // 空表示前端 fallback tagColor() hash 配色
 }
 
 export interface DocumentExtractionWorkflow {
@@ -1829,6 +1834,29 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
+
+        // Task 202605240500-doc-collections-pr2: tag CRUD
+        updateTag: (
+            collectionId: string,
+            name: string,
+            data: { new_name?: string; color?: string; description?: string; namespace?: 'user' | 'auto' },
+        ) =>
+            fetchApi<DocumentTagCount>(
+                `/document-collections/${collectionId}/tags/${encodeURIComponent(name)}`,
+                { method: 'PATCH', body: JSON.stringify(data) },
+            ),
+
+        deleteTag: (collectionId: string, name: string) =>
+            fetchApi<void>(
+                `/document-collections/${collectionId}/tags/${encodeURIComponent(name)}`,
+                { method: 'DELETE' },
+            ),
+
+        mergeTags: (collectionId: string, data: { from: string; to: string }) =>
+            fetchApi<void>(`/document-collections/${collectionId}/tags/merge`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
     },
 
     documents: {
@@ -1851,6 +1879,13 @@ export const api = {
 
         listExtractionWorkflows: () =>
             fetchApi<{ workflows: DocumentExtractionWorkflow[]; total: number }>(`/document-extraction-workflows`),
+
+        // Task 202605240500-doc-collections-pr2: pin / unpin
+        pin: (id: string, isPinned: boolean) =>
+            fetchApi<DocumentItem>(`/documents/${id}/pin`, {
+                method: 'POST',
+                body: JSON.stringify({ is_pinned: isPinned }),
+            }),
     },
 
     generation: {

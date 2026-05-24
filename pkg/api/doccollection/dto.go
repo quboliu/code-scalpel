@@ -73,15 +73,39 @@ type UpdateDocumentRequest struct {
 }
 
 // TagCount represents a tag with its document count.
+//
+// Task 202605240500：扩展 namespace / color，由 ListTags LEFT JOIN tag_metadata
+// 填充；无 metadata 行时 namespace='user' / color=''，前端 fallback hash 配色。
 type TagCount struct {
-	Name  string `json:"name"`
-	Count int64  `json:"count"`
+	Name      string `json:"name"`
+	Count     int64  `json:"count"`
+	Namespace string `json:"namespace,omitempty"` // 'user' | 'auto'
+	Color     string `json:"color,omitempty"`     // 空表示 fallback hash 配色
 }
 
 // ListTagsResponse represents an aggregated tag list response.
 type ListTagsResponse struct {
 	Tags  []TagCount `json:"tags"`
 	Total int        `json:"total"`
+}
+
+// UpdateTagRequest 用于 PATCH /document-collections/:id/tags/:name。
+type UpdateTagRequest struct {
+	NewName     *string `json:"new_name" binding:"omitempty,min=1,max=50"`
+	Color       *string `json:"color" binding:"omitempty,max=32"`
+	Description *string `json:"description" binding:"omitempty,max=4000"`
+	Namespace   *string `json:"namespace" binding:"omitempty,oneof=user auto"`
+}
+
+// MergeTagsRequest 用于 POST /document-collections/:id/tags/merge。
+type MergeTagsRequest struct {
+	From string `json:"from" binding:"required,min=1,max=50"`
+	To   string `json:"to" binding:"required,min=1,max=50"`
+}
+
+// PinDocumentRequest 用于 POST /documents/:id/pin。
+type PinDocumentRequest struct {
+	IsPinned bool `json:"is_pinned"`
 }
 
 // RunExtractionRequest is the body for POST /documents/:id/extract.
@@ -126,9 +150,11 @@ type DocumentResponse struct {
 	SortOrder    int             `json:"sort_order"`
 	WordCount    int             `json:"word_count"`
 	IsArchived   bool            `json:"is_archived"`
-	CreatedBy    string          `json:"created_by"`
-	CreatedAt    string          `json:"created_at"`
-	UpdatedAt    string          `json:"updated_at"`
+	// Task 202605240500：置顶 doc 排在前
+	IsPinned   bool   `json:"is_pinned"`
+	CreatedBy  string `json:"created_by"`
+	CreatedAt  string `json:"created_at"`
+	UpdatedAt  string `json:"updated_at"`
 }
 
 // ListDocumentsResponse represents a document list response.
@@ -190,6 +216,7 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 		SortOrder:    d.SortOrder,
 		WordCount:    d.WordCount,
 		IsArchived:   d.IsArchived,
+		IsPinned:     d.IsPinned,
 		CreatedBy:    d.CreatedBy.String(),
 		CreatedAt:    d.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:    d.UpdatedAt.Format("2006-01-02T15:04:05Z"),
