@@ -28,7 +28,10 @@ function isValidXml(xml: string) {
 }
 
 export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props) {
-    const [view, setView] = useState<'canvas' | 'source'>(fileKind === 'd2' ? 'source' : 'canvas')
+    // task 202605241200-space-ux-polish: default to rendered canvas for
+    // every diagram kind (including d2). Users see the picture first; the
+    // source toggle is for editing / debugging.
+    const [view, setView] = useState<'canvas' | 'source'>('canvas')
     const [fitReq, setFitReq] = useState(0)
     const [resetReq, setResetReq] = useState(0)
     const [viewport, setViewport] = useState({ scale: 1, x: 0, y: 0 })
@@ -61,7 +64,9 @@ export function DiagramEditor({ path, fileKind, draft, setDraft, itemId }: Props
     const adapter = getEngine('d2' as RegisteredEngineId)
 
     useEffect(() => {
-        setView(fileKind === 'd2' ? 'source' : 'canvas')
+        // task 202605241200-space-ux-polish: keep parity with the initial
+        // state — every diagram kind opens in canvas view.
+        setView('canvas')
     }, [fileKind, path, itemId])
 
     const renderSource = (

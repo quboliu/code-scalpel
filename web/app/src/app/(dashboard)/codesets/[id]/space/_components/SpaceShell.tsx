@@ -68,7 +68,10 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     } = useSpaceTree()
 
     const rawTabs = useSpaceTabs(defaultPath)
-    const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('split')
+    // task 202605241200-space-ux-polish: default to Live (rich in-place
+    // editing) instead of Split — most users want the rendered view first
+    // and treat raw source as the power-user toggle.
+    const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('live')
     const [csvMode, setCsvMode] = useState<CsvMode>('text')
     const [outlineOpen, setOutlineOpen] = useState(false)
     const [collabEnabled, setCollabEnabled] = useState(false)

@@ -40,7 +40,7 @@ interface Props {
 }
 
 // 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
-const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-6 py-4 outline-none'
+const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-3 py-2 outline-none'
 
 function CollabBadge({ collab }: { collab?: SpaceCollabHandle }) {
     if (!collab || collab.status === 'disabled') return null
@@ -138,7 +138,7 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
             <div className="relative h-full overflow-auto bg-background">
                 <CollabBadge collab={collab} />
                 <div className="mx-auto max-w-3xl">
-                    <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-6 py-4" />
+                    <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-3 py-2" />
                 </div>
             </div>
         )
@@ -178,7 +178,7 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
                 />
             </div>
             <div className="overflow-auto">
-                <MarkdownView markdown={draft} theme="things" className="prose px-6 py-4" />
+                <MarkdownView markdown={draft} theme="things" className="prose px-3 py-2" />
             </div>
         </div>
     )
