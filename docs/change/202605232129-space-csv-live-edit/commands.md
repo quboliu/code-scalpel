@@ -32,7 +32,38 @@
 | codex spark | 实施侧独立方案 | `codex exec ... --sandbox read-only` | `_codex-design-raw.md` | ❌（read-only 沙箱） |
 | agy | 架构对比独立方案 | `agy -p ... --print-timeout 10m` | `_agy-design-raw.md` | ❌（按用户指示） |
 
-## 说明
+## 实施阶段补充命令记录
 
-本任务停在"方案讨论 + 落 01/02/03 文档"阶段；尚未进入实施（PR1-PR4）。
-后续如用户确认方案，再启动代码改动并补 `04-verification.md` / `05-delivery.md`。
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 17 | Read `_hooks/use-space-file.ts` / `_lib/csv.ts` | 摸 flush 改造点与 csv parser API | ✅ |
+| 18 | `grep "nanoid|react-virtuoso|@tanstack/react-virtual" web/app/package.json` | 摸依赖 | ✅ 仅 react-virtuoso 已存在 |
+| 19 | `find web/app/node_modules/react-virtuoso/dist -name '*.d.ts'` | 摸 TableVirtuoso API | ✅ 拿到 props 签名 |
+| 20 | Write `_lib/csv-state.ts` | 行级 structural sharing reducer | ✅ |
+| 21 | Write `__tests__/space/csv-state.test.ts` | 11 项单测 | ✅ |
+| 22 | `npx vitest run src/__tests__/space/csv-state.test.ts` | 验 reducer | ✅ 11/11 |
+| 23 | Write `_components/editors/CsvGrid.tsx` | TableVirtuoso + 单击/F2/双击 + 全键盘 + IME + 撤销 + 200ms debounce | ✅ |
+| 24 | Write `_components/editors/CsvEditor.tsx` | 改写为 mode router | ✅ |
+| 25 | `npx tsc --noEmit` | 静态检查 | ✅ exit 0 |
+| 26 | `npx vitest run src/__tests__/space/` | 全套 | ✅ 21/21 |
+| 27 | `cd deployments && docker compose up -d --build frontend` | 部署第 1 轮 | ✅ HTTP 200 |
+| 28 | `codex exec ... --sandbox read-only '<review-R1>'` | codex R1 review | ✅ 2 必修 + 4 建议 |
+| 29 | `agy -p '<review-R1>' --print-timeout 10m` | agy R1 review | ✅ 2 必修 + 2 建议 |
+| 30 | Edit CsvGrid.tsx 加 pendingFlushRef + 200ms debounce effect | fix codex/agy R1 必修1 | ✅ |
+| 31 | Edit CsvGrid.tsx undo/redo 加 readOnly 守门 | fix codex R1 必修2 | ✅ |
+| 32 | Edit CsvGrid.tsx 移除 MouseDown preventDefault | fix agy R1 必修1 | ✅ |
+| 33 | Edit CsvEditor.tsx + SpaceEditorHost.tsx 删 unused content 参数 | fix codex R1 建议3 | ✅ |
+| 34 | `npx tsc --noEmit && npx vitest run` | 验证 R1 fix | ✅ |
+| 35 | `docker compose up -d --build frontend` | 部署第 2 轮 | ✅ HTTP 200 |
+| 36 | `codex exec ... --sandbox read-only '<review-R2>'` | codex R2 review 验收 | ✅ 4/4 修复 + 1 边界提示 |
+| 37 | `agy -p '<review-R2>'` | agy R2 review 验收 | ✅ 4/4 修复 + 1 严重竞态发现 |
+| 38 | Edit CsvGrid.tsx + Edit SpaceEditorHost.tsx 取舍 unmount-flush vs key={path} | fix agy R2 + 调整 codex R2 | ✅（取 key={path}，回滚 unmount-flush） |
+| 39 | `npx tsc + vitest + docker rebuild + curl` | 第 3 轮验证 | ✅ HTTP 200 |
+| 40 | `git add ... && git commit && git push` | commit `162fc98` | ✅ pushed origin/main |
+| 41 | Write `04-verification.md` / `05-delivery.md` | 闭环文档（本 commit） | ✅ |
+
+## 后续 bug 修复（独立任务）
+
+双击进入编辑 bug 由独立任务 `202605232223-space-csv-grid-doubleclick-edit-fix`
+由 codex 非 spark 模型（`gpt-5.3-codex`，sandbox=workspace-write）实施，
+commit `b6010f3` 已 push。详见该任务的 5 件套文档。
