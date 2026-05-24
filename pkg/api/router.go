@@ -587,7 +587,9 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	generationService := generation.NewService(r.db, r.cfg.Generation)
 	profileService := profile.NewService(r.db)
 	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client)
-	spaceService := spaceapi.NewService(r.db)
+	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
+	// payloads to MinIO instead of cramming them into project_space_revisions.
+	spaceService := spaceapi.NewService(r.db, r.s3Client)
 	r.generationProcessor = generationruntime.NewProcessor(r.db, r.cfg.Generation, r.s3Client)
 
 	// Create handlers

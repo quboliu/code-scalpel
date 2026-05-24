@@ -20,10 +20,19 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
+// maxInlineSpaceBytes caps the raw UTF-8 content size accepted by the JSON
+// content endpoints (UpdateContent / CreateItem). It is independent of the
+// blob storage router's inlineBlobThreshold — that one decides DB-bytea vs
+// MinIO; this one keeps any single JSON request bounded.
+//
+// task 202605240923-m1-T3: raised the upload cap to 100 MiB so that
+// CSV / Excalidraw / drawio scenes can be uploaded; presigned multipart
+// covers the 100 MiB → 2 GiB range in T5.
 const maxInlineSpaceBytes = 1024 * 1024
-const maxSpaceUploadBytes = 5 * 1024 * 1024
+const maxSpaceUploadBytes = 100 * 1024 * 1024
 
 var (
 	ErrProjectNotFound    = errors.New("project not found")
@@ -40,11 +49,22 @@ var (
 )
 
 type Service struct {
-	db *gorm.DB
+	db    *gorm.DB
+	blobs *blobStoreContext
 }
 
-func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+// NewService wires the Space service.
+//
+// s3Client may be nil — when nil, the content router transparently falls
+// back to the legacy inline-only path (used by sqlmock-driven unit tests
+// and dev environments that haven't enabled MinIO yet).
+//
+// task 202605240923-m1-T3.
+func NewService(db *gorm.DB, s3Client *s3client.Client) *Service {
+	return &Service{
+		db:    db,
+		blobs: &blobStoreContext{s3: s3Client},
+	}
 }
 
 func (s *Service) ListTree(ctx context.Context, projectID, userID uuid.UUID) (*SpaceTreeResponse, error) {
@@ -276,6 +296,19 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 			return item, nil, nil
 		}
 		return nil, nil, err
+	}
+	// task 202605240923-m1-T3: if the revision points to a blob (object
+	// class), inflate it back into ContentText for the response. Inline
+	// blobs are already present as ContentText (dual-write) so they need
+	// no extra round-trip.
+	if rev.BlobID != nil && rev.ContentText == "" && s.blobs != nil {
+		var blob models.ProjectSpaceBlob
+		if err := s.db.WithContext(ctx).First(&blob, "id = ?", *rev.BlobID).Error; err == nil {
+			data, derr := s.blobs.loadBlobBytes(ctx, &blob)
+			if derr == nil && data != nil {
+				rev.ContentText = string(data)
+			}
+		}
 	}
 	return item, &rev, nil
 }
@@ -741,17 +774,53 @@ func (s *Service) createRevisionData(ctx context.Context, tx *gorm.DB, item *mod
 		return nil, err
 	}
 	sum := sha256.Sum256([]byte(content))
+
+	// task 202605240923-m1-T3: CAS blob routing.
+	//
+	// Always try the blob store first — even small payloads benefit from
+	// content-addressable dedup. blobStoreContext.findOrCreateBlob silently
+	// inlines payloads ≤ 16 KiB into project_space_blobs.inline_data, and
+	// routes larger payloads to MinIO with a pending → committed lifecycle.
+	//
+	// If the blob store is not wired (dev / unit test without s3) AND the
+	// payload would have spilled to MinIO, findOrCreateBlob returns
+	// ErrUnsupportedContent — we then fall back to writing ContentText
+	// directly so legacy code paths and tests keep working.
+	var (
+		blobID        *uuid.UUID
+		storageBack   = models.SpaceStorageInline
+		inlineContent = content
+	)
+	if s.blobs != nil {
+		mimeType := item.MimeType
+		blob, _, blobErr := s.blobs.findOrCreateBlob(ctx, tx, []byte(content), mimeType)
+		if blobErr == nil {
+			blobID = &blob.ID
+			if blob.StorageClass == models.SpaceBlobClassObject {
+				// Large payload: don't duplicate it in the revision row.
+				inlineContent = ""
+				storageBack = models.SpaceStorageObject
+			}
+		} else if !errors.Is(blobErr, ErrUnsupportedContent) {
+			// Real error (DB / S3 outage). Surface it.
+			return nil, blobErr
+		}
+		// blobErr == ErrUnsupportedContent → fall through to legacy inline.
+	}
+
 	rev := models.ProjectSpaceRevision{
-		ItemID:         item.ID,
-		ProjectID:      item.ProjectID,
-		VersionNo:      maxVersion + 1,
-		ContentText:    content,
-		ContentMeta:    "{}",
-		SizeBytes:      sizeBytes,
-		ChecksumSHA256: hex.EncodeToString(sum[:]),
-		Encoding:       encoding,
-		ChangeSummary:  summary,
-		CreatedBy:      userID,
+		ItemID:           item.ID,
+		ProjectID:        item.ProjectID,
+		VersionNo:        maxVersion + 1,
+		ContentText:      inlineContent,
+		ContentMeta:      "{}",
+		SizeBytes:        sizeBytes,
+		ChecksumSHA256:   hex.EncodeToString(sum[:]),
+		Encoding:         encoding,
+		BlobID:           blobID,
+		ParentRevisionID: item.CurrentRevisionID,
+		ChangeSummary:    summary,
+		CreatedBy:        userID,
 	}
 	if rev.ChangeSummary == "" {
 		rev.ChangeSummary = "更新 Space 文件"
@@ -764,13 +833,17 @@ func (s *Service) createRevisionData(ctx context.Context, tx *gorm.DB, item *mod
 		"current_revision_id": rev.ID,
 		"updated_by":          userID,
 		"updated_at":          now,
-		"storage_backend":     models.SpaceStorageInline,
+		"storage_backend":     storageBack,
+		// task 202605240923-m1-T3: any direct content write bumps the subtree
+		// version so downstream tree caches invalidate the right key (T4).
+		"subtree_version": gorm.Expr("subtree_version + 1"),
 	}).Error; err != nil {
 		return nil, err
 	}
 	item.CurrentRevisionID = &rev.ID
 	item.UpdatedBy = userID
 	item.UpdatedAt = now
+	item.StorageBackend = storageBack
 	return &rev, nil
 }
 

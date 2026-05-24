@@ -230,7 +230,9 @@ func newMockedService(t *testing.T) (*Service, sqlmock.Sqlmock, *sql.DB) {
 	if err != nil {
 		t.Fatalf("gorm open: %v", err)
 	}
-	return NewService(gormDB), mock, sqlDB
+	// task 202605240923-m1-T3: pass nil s3 so blob router falls back to
+	// the legacy inline path — these tests don't exercise object storage.
+	return NewService(gormDB, nil), mock, sqlDB
 }
 
 func expectAuthorizeProjectOwner(mock sqlmock.Sqlmock, projectID, ownerID uuid.UUID) {
