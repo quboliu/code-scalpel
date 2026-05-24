@@ -53,7 +53,10 @@ export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdown
     }
 
     if (fileKind === 'csv') {
-        return <CsvEditor content={content} draft={draft} setDraft={fileState.setDraft} mode={csvMode} />
+        // key={path} 强制切文件时 remount CsvGrid：
+        // 避免 200ms debounce 窗口内 pendingFlushRef=true 拦截新 path 的 draft，
+        // 又把旧文件序列化结果写到新文件（agy review 2025-05 抓到的竞态）。
+        return <CsvEditor key={path} draft={draft} setDraft={fileState.setDraft} mode={csvMode} />
     }
 
     if (fileKind === 'drawio' || fileKind === 'excalidraw' || fileKind === 'd2') {

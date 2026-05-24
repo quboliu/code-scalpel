@@ -1,0 +1,1301 @@
+Reading additional input from stdin...
+OpenAI Codex v0.133.0
+--------
+workdir: /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+model: gpt-5.3-codex-spark
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 019e579c-0a5d-72c3-8c93-8ec2ad3b8044
+--------
+user
+请通读 docs/change/202605232129-space-csv-live-edit/_design-brief.md，并按需 Read 其中引用的关键代码文件（web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx、MarkdownEditor.tsx、_lib/csv.ts、_lib/use-space-file.ts、pkg/api/space/service.go 的常量段）。然后按 brief 末尾 Deliverables 1-7 项给出独立方案。视角：实施侧——告诉我若由你来写，第一个可发布的最小增量怎么拆 PR、需要多少工日。中文（新加坡中文）。不超过 800 字。直接输出 markdown，不要前置寒暄。绝对不要修改任何文件。
+codex
+我先按你的要求只做文档与关键代码阅读，不改动代码。先读取 `docs/change/202605232129-space-csv-live-edit/_design-brief.md`，并并行抓取它引用的 5 个代码文件后，给你按 Deliverables 1-7 的实施拆解与工日估算。
+exec
+/bin/bash -lc "sed -n '1,260p' docs/change/202605232129-space-csv-live-edit/_design-brief.md" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+# Discussion brief — Space CSV Live editing
+
+This brief is the shared input for claude / codex / agy three-way discussion.
+Each reviewer should produce an independent design proposal answering the
+"deliverables" section at the bottom. Don't read each other's outputs first.
+
+## Scope
+
+为 Space 模块的 CSV 视图增加 **类 Markdown Live 即时编辑** 能力。
+*不要* 改后端、不要改文件协议；前端能力升级为主。
+**性能必须显式说明**：哪些操作 O(1)，哪些 O(行)，哪些 O(全表)，以及在
+1k / 10k / 100k 行场景下用户感知的卡顿点。
+
+## 现状事实（不要重复调研，直接引用）
+
+### Frontend
+
+- `web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx`
+  - 290 行；原生 `<table>` + 双击单元格弹 `<input>`；**MAX_GRID_RENDER_ROWS=500**；
+    超过显示横幅"切到文本模式"。
+  - 每次单元格 `confirmEdit`：`rows.map(row => [...row])` 全量克隆 →
+    `stringifyCsvContent(nextRows)` 全量序列化 → `setDraft(next)`。
+  - draft → useMemo `parseCsvContent` 重新 parse 全表。
+- `web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv.ts`
+  - 自研 RFC 4180 字符级状态机 parser；无 papaparse 依赖。
+- `web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx`
+  - Live 模式 = `MarkdownLiveBody` 子组件 + `key={path}` 强制 remount。
+  - Plate（`@udecode/plate-core/react`）+ Slate；`onChange` → 800ms debounce → `valueToMarkdown(editor, value)` → `setDraft`。
+- 父级 hook `web/app/src/app/(dashboard)/codesets/[id]/space/_lib/use-space-file.ts`
+  - `setDraft` 后 1.5s 自动保存到后端 `PUT /projects/:id/space/content?path=...`。
+  - 乐观锁 `base_revision_id`，冲突走 `ErrRevisionConflict`。
+- 已有但未用：`react-virtuoso@4.18.4`。
+- 已用：`@monaco-editor/react@4.7.0`（已是 text-fallback 模式）。
+- **未引入**：papaparse、react-table、@tanstack/table、ag-grid、handsontable、glide-data-grid、gridjs。
+
+### Backend (Go / Gin)
+
+- `pkg/api/space/service.go` 常量：
+  - `maxInlineSpaceBytes = 1 MB`（UTF-8 文本上限）
+  - `maxSpaceUploadBytes = 5 MB`（base64 上传上限）
+- `PUT /projects/:id/space/content` —— **整文件覆盖，无 PATCH**。
+- revisions 全量保留 `content_text` + SHA256；optimistic concurrency 已具备。
+
+### Fixture 数据规模
+
+- `scripts/space-samples/csv/01-gin-callgraph.csv` —— 121 KB / 1001 行
+- `scripts/space-samples/csv/02-route-table-zh-en.csv` —— 2.6 KB / 30 行
+- `scripts/space-samples/csv/03-large-log-1000-rows.csv` —— 85 KB / 1001 行
+- README 显式标注 "500+ 行压测"；但当前实现已被 500 行硬上限阻断。
+
+## 性能问题清单（必须解决或显式承认不解决）
+
+1. **全表 stringify 每次按键**：当 N×M ≥ 1k×10 时，每次按键 confirm 触发一次
+   全量序列化 + setDraft + 上层 1.5s timer，键入流畅度受到全表大小影响。
+2. **rows 全量 clone**：`rows.map(row => [...row])` 是 O(N×M) 拷贝。
+3. **useMemo 全量 parse**：draft 变化 → 重新 parse；与上面 stringify 形成
+   "改一个 cell → stringify 全表 → useMemo 重 parse 全表"的来回开销。
+4. **无虚拟化**：DOM 直接渲染 500 行 × M 列；浏览器 layout/paint 成本高。
+5. **无列虚拟化**：宽表（>50 列）也无应对。
+6. **双击进入编辑**：与 markdown "即编即所见" 的体验割裂。
+
+## 边界约束（不可违反）
+
+- 不动后端 inline 1MB 上限；CSV ≥ 1MB 的用例显式提示 "需要外部工具或拆分"。
+- 不引入需要 license/付费的 grid（ag-grid Enterprise / handsontable Pro 等）。
+- 保留双向：grid ⇄ text(monaco) 切换无损（与 markdown 同模式）。
+- 与现有 use-space-file 1.5s autosave / 乐观锁兼容。
+- 与 SpaceShell 三栏 flex / overflow-hidden 父链兼容（不允许 grid 自带页级滚动）。
+- 与 markdown 一样支持 read-only 模式。
+
+## Deliverables（每方独立出，不要互相参考）
+
+请按以下结构产出，不超过 800 字：
+
+1. **编辑器/虚拟化选型** —— 至少给出 2 个候选 + 推荐 + 拒绝理由。要点：
+   - 是否引入第三方 grid 库；如果引入，bundle 体积 / SSR 兼容性。
+   - 行虚拟化：react-virtuoso vs @tanstack/react-virtual。
+   - 列虚拟化是否需要。
+2. **数据模型** —— state 形状、单元格 patch 模型、是否仍用 `string[][]` 或换
+   `Map<rowId, Map<col, string>>` 类的稀疏结构。
+3. **序列化与持久化策略** ——
+   - 单元格编辑何时触发 stringify？立即 / debounce / blur？
+   - 是否引入 dirty-cell 集合，把 stringify 推迟到 autosave 时机？
+   - 是否引入 ID 行模型（rowId 而非 index）以支持后续 patch protocol？
+4. **交互模型** —— 单击 vs 双击进入编辑、Excel 键位（Enter/Tab/Esc/方向键/
+   F2）、列宽调整、固定首列/首行、复制粘贴（多 cell）、撤销/重做。
+5. **性能边界与降级策略** —— 1k / 10k / 100k 行各场景的预期行为；什么时候
+   强制切回 text 模式；阻止用户加载的硬阈值。
+6. **变更面（前端）** —— 列出需要新增 / 修改 / 拆分的文件清单（不写代码）。
+7. **风险与回滚** —— 主要风险三条 + 回滚成本一句话。
+
+## 评审视角差异化
+
+- **codex**：偏实施视角，告诉我"如果让你写，你会怎么拆 PR / 落第一个可发布
+  增量"。
+- **agy**：偏架构与对比视角，告诉我"react-virtuoso / tanstack-virtual /
+  glide-data-grid / 自研 windowing 的取舍坐标"。
+
+exec
+/bin/bash -lc "sed -n '1,260p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `sed -n '1,260p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx'
+
+exec
+/bin/bash -lc "sed -n '1,320p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/_lib/csv.ts" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `sed -n '1,320p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/_lib/csv.ts'
+
+exec
+/bin/bash -lc "sed -n '1,360p' pkg/api/space/service.go" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+package space
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+const maxInlineSpaceBytes = 1024 * 1024
+const maxSpaceUploadBytes = 5 * 1024 * 1024
+
+var (
+	ErrProjectNotFound    = errors.New("project not found")
+	ErrNotAuthorized      = errors.New("not authorized to access this project")
+	ErrInvalidPath        = errors.New("invalid space path")
+	ErrItemNotFound       = errors.New("space item not found")
+	ErrItemAlreadyExists  = errors.New("space item already exists")
+	ErrRevisionConflict   = errors.New("space revision conflict")
+	ErrSpaceProtectedItem = errors.New("space protected item")
+	ErrSpaceTargetExists  = errors.New("space target already exists")
+	ErrSpaceNotFound      = errors.New("space item not found")
+	ErrUnsupportedContent = errors.New("unsupported content")
+	ErrUploadTooLarge     = errors.New("space upload too large")
+)
+
+type Service struct {
+	db *gorm.DB
+}
+
+func NewService(db *gorm.DB) *Service {
+	return &Service{db: db}
+}
+
+func (s *Service) ListTree(ctx context.Context, projectID, userID uuid.UUID) (*SpaceTreeResponse, error) {
+	if _, err := s.authorizeProject(ctx, projectID, userID, false); err != nil {
+		return nil, err
+	}
+	var items []models.ProjectSpaceItem
+	if err := s.db.WithContext(ctx).
+		Where("project_id = ? AND (visibility = ? OR owner_id = ?)", projectID, models.SpaceVisibilityProject, userID).
+		Order("path ASC").
+		Find(&items).Error; err != nil {
+		return nil, err
+	}
+	return buildTree(items), nil
+}
+
+func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, req CreateItemRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+	project, err := s.authorizeProject(ctx, projectID, userID, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	cleanPath, err := cleanSpacePath(req.Path)
+	if err != nil {
+		return nil, nil, err
+	}
+	itemType := req.ItemType
+	if itemType == "" {
+		itemType = models.SpaceItemTypeFile
+	}
+	if itemType != models.SpaceItemTypeFile && itemType != models.SpaceItemTypeDirectory {
+		return nil, nil, ErrUnsupportedContent
+	}
+	visibility := req.Visibility
+	if visibility == "" {
+		visibility = models.SpaceVisibilityProject
+	}
+	if visibility != models.SpaceVisibilityProject && visibility != models.SpaceVisibilityPrivate {
+		return nil, nil, ErrUnsupportedContent
+	}
+	kind, mime, ext := inferFileKind(cleanPath, itemType)
+	now := time.Now()
+
+	var item models.ProjectSpaceItem
+	var rev *models.ProjectSpaceRevision
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.ensureParentDirs(ctx, tx, project, userID, cleanPath, visibility); err != nil {
+			return err
+		}
+		parentID, err := s.findParentID(ctx, tx, projectID, cleanPath)
+		if err != nil {
+			return err
+		}
+		var duplicate int64
+		if err := tx.Model(&models.ProjectSpaceItem{}).Where("project_id = ? AND path = ?", projectID, cleanPath).Count(&duplicate).Error; err != nil {
+			return err
+		}
+		if duplicate > 0 {
+			return ErrItemAlreadyExists
+		}
+		item = models.ProjectSpaceItem{
+			ProjectID:      projectID,
+			OwnerID:        project.OwnerID,
+			ParentID:       parentID,
+			Path:           cleanPath,
+			Name:           path.Base(cleanPath),
+			ItemType:       itemType,
+			FileKind:       kind,
+			MimeType:       mime,
+			Extension:      ext,
+			StorageBackend: models.SpaceStorageInline,
+			SourceKind:     models.SpaceSourceManual,
+			Visibility:     visibility,
+			Metadata:       "{}",
+			CreatedBy:      userID,
+			UpdatedBy:      userID,
+			CreatedAt:      now,
+			UpdatedAt:      now,
+		}
+		if err := tx.Create(&item).Error; err != nil {
+			return err
+		}
+		if itemType == models.SpaceItemTypeFile {
+			created, err := s.createRevision(ctx, tx, &item, userID, req.Content, req.ChangeSummary)
+			if err != nil {
+				return err
+			}
+			rev = created
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return &item, rev, nil
+}
+
+func (s *Service) UploadFile(ctx context.Context, projectID, userID uuid.UUID, filePath string, data []byte, mimeType string, visibility string) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+	project, err := s.authorizeProject(ctx, projectID, userID, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(data) > maxSpaceUploadBytes {
+		return nil, nil, ErrUploadTooLarge
+	}
+	cleanPath, err := cleanSpacePath(filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if visibility == "" {
+		visibility = models.SpaceVisibilityProject
+	}
+	if visibility != models.SpaceVisibilityProject && visibility != models.SpaceVisibilityPrivate {
+		return nil, nil, ErrUnsupportedContent
+	}
+	kind, inferredMime, ext := inferFileKind(cleanPath, models.SpaceItemTypeFile)
+	if kind == models.SpaceFileKindUnknown {
+		return nil, nil, ErrUnsupportedContent
+	}
+	if mimeType == "" {
+		mimeType = inferredMime
+	}
+	content, encoding, err := uploadContentForKind(kind, data)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var item models.ProjectSpaceItem
+	var rev *models.ProjectSpaceRevision
+	now := time.Now()
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.ensureParentDirs(ctx, tx, project, userID, cleanPath, visibility); err != nil {
+			return err
+		}
+		var row models.ProjectSpaceItem
+		err := tx.Where("project_id = ? AND path = ?", projectID, cleanPath).First(&row).Error
+		switch {
+		case err == nil:
+			if row.OwnerID != userID {
+				return ErrNotAuthorized
+			}
+			if row.ItemType != models.SpaceItemTypeFile {
+				return ErrInvalidPath
+			}
+			if err := tx.Model(&row).Updates(map[string]any{
+				"file_kind":       kind,
+				"mime_type":       mimeType,
+				"extension":       ext,
+				"storage_backend": models.SpaceStorageInline,
+				"source_kind":     models.SpaceSourceUpload,
+				"visibility":      visibility,
+				"updated_by":      userID,
+				"updated_at":      now,
+			}).Error; err != nil {
+				return err
+			}
+			row.FileKind = kind
+			row.MimeType = mimeType
+			row.Extension = ext
+			row.StorageBackend = models.SpaceStorageInline
+			row.SourceKind = models.SpaceSourceUpload
+			row.Visibility = visibility
+			row.UpdatedBy = userID
+			row.UpdatedAt = now
+			item = row
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			parentID, err := s.findParentID(ctx, tx, projectID, cleanPath)
+			if err != nil {
+				return err
+			}
+			item = models.ProjectSpaceItem{
+				ProjectID:      projectID,
+				OwnerID:        project.OwnerID,
+				ParentID:       parentID,
+				Path:           cleanPath,
+				Name:           path.Base(cleanPath),
+				ItemType:       models.SpaceItemTypeFile,
+				FileKind:       kind,
+				MimeType:       mimeType,
+				Extension:      ext,
+				StorageBackend: models.SpaceStorageInline,
+				SourceKind:     models.SpaceSourceUpload,
+				Visibility:     visibility,
+				Metadata:       "{}",
+				CreatedBy:      userID,
+				UpdatedBy:      userID,
+				CreatedAt:      now,
+				UpdatedAt:      now,
+			}
+			if err := tx.Create(&item).Error; err != nil {
+				return err
+			}
+		default:
+			return err
+		}
+		created, err := s.createRevisionData(ctx, tx, &item, userID, content, "上传 Space 文件", encoding, int64(len(data)))
+		if err != nil {
+			return err
+		}
+		rev = created
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return &item, rev, nil
+}
+
+func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, filePath string) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+	if _, err := s.authorizeProject(ctx, projectID, userID, false); err != nil {
+		return nil, nil, err
+	}
+	cleanPath, err := cleanSpacePath(filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	item, err := s.findItemByPath(ctx, projectID, userID, cleanPath, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	if item.ItemType != models.SpaceItemTypeFile {
+		return nil, nil, ErrItemNotFound
+	}
+	if item.CurrentRevisionID == nil {
+		return item, nil, nil
+	}
+	var rev models.ProjectSpaceRevision
+	if err := s.db.WithContext(ctx).First(&rev, "id = ?", *item.CurrentRevisionID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return item, nil, nil
+		}
+		return nil, nil, err
+	}
+	return item, &rev, nil
+}
+
+func (s *Service) UpdateContent(ctx context.Context, projectID, userID uuid.UUID, filePath string, req UpdateContentRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+	if _, err := s.authorizeProject(ctx, projectID, userID, true); err != nil {
+		return nil, nil, err
+	}
+	cleanPath, err := cleanSpacePath(filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	var item *models.ProjectSpaceItem
+	var rev *models.ProjectSpaceRevision
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row models.ProjectSpaceItem
+		if err := tx.Where("project_id = ? AND path = ?", projectID, cleanPath).First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrItemNotFound
+			}
+			return err
+		}
+		if row.OwnerID != userID {
+			return ErrNotAuthorized
+		}
+		if row.ItemType != models.SpaceItemTypeFile {
+			return ErrItemNotFound
+		}
+		if req.BaseRevisionID != nil {
+			baseID, err := uuid.Parse(*req.BaseRevisionID)
+			if err != nil {
+				return ErrRevisionConflict
+			}
+			if row.CurrentRevisionID == nil || *row.CurrentRevisionID != baseID {
+				return ErrRevisionConflict
+			}
+		}
+		created, err := s.createRevision(ctx, tx, &row, userID, req.Content, req.ChangeSummary)
+		if err != nil {
+			return err
+		}
+		item = &row
+		rev = created
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return item, rev, nil
+}
+
+func (s *Service) DeleteItem(ctx context.Context, projectID, userID uuid.UUID, itemPath string, expectedRevisionID *string) (int64, error) {
+	if _, err := s.authorizeProject(ctx, projectID, userID, true); err != nil {
+		return 0, err
+	}
+	cleanPath, err := cleanSpacePath(itemPath)
+	if err != nil {
+		return 0, err
+	}
+
+	var deletedItems int64
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var rootItem models.ProjectSpaceItem
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("project_id = ? AND deleted_at IS NULL AND path = ?", projectID, cleanPath).
+			First(&rootItem).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrItemNotFound
+			}
+			return err
+		}
+		if rootItem.OwnerID != userID {
+			return ErrNotAuthorized
+		}
+		if expectedRevisionID != nil {
+			if rootItem.ItemType == models.SpaceItemTypeFile && (rootItem.CurrentRevisionID == nil || rootItem.CurrentRevisionID.String() != *expectedRevisionID) {
+				return ErrRevisionConflict
+			}
+		}
+
+		subtree, err := s.findSubtreeItemsByPath(ctx, tx, projectID, cleanPath)
+		if err != nil {
+
+exec
+/bin/bash -lc "sed -n '1,360p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/_lib/use-space-file.ts" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `sed -n '1,360p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/_lib/use-space-file.ts'
+
+exec
+/bin/bash -lc "sed -n '1,280p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `sed -n '1,280p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx'
+
+codex
+我已拿到 brief 的完整约束与现状。现在补读 4 个前端关键文件的源码（含路径中括号/括号转义），用于给你基于现状的实施型方案。
+exec
+/bin/bash -lc "sed -n '1,360p' \"web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx\"" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+'use client'
+
+import dynamic from 'next/dynamic'
+import { useEffect, useMemo, useRef } from 'react'
+import { Plate, PlateContent, usePlateEditor } from '@udecode/plate-core/react'
+
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+
+import {
+    MARKDOWN_EDITOR_PLUGINS,
+    createSpacePlateEditor,
+    parseMarkdownToValue,
+    valueToMarkdown,
+} from '../../_lib/markdown'
+import { MARKDOWN_COMPONENTS } from '../../_lib/markdown-components'
+
+const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
+
+const MONACO_OPTIONS = {
+    fontSize: 13,
+    minimap: {
+        enabled: false,
+    },
+    scrollBeyondLastLine: false,
+    wordWrap: 'on',
+    tabSize: 2,
+    automaticLayout: true,
+} as const
+
+interface Props {
+    projectId: string
+    path: string
+    content: string
+    draft: string
+    setDraft: (next: string) => void
+    mode: 'split' | 'live' | 'read'
+    readOnly?: boolean
+}
+
+// 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
+const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-6 py-4 outline-none'
+
+/**
+ * Live (WYSIWYG) editor. Isolated as its own component so we can drive
+ * re-initialisation purely via React `key`, with no manual editor.children
+ * mutation. The parent supplies `key={path}` so each file gets a fresh
+ * `usePlateEditor({ value })` call — Plate sees the parsed Slate tree at
+ * mount and renders it, instead of staying stuck at its default empty value.
+ *
+ * Why not the previous shape (useRef + `editor.children = parse(...)`):
+ *   Direct mutation of `editor.children` bypasses Slate's controlled-update
+ *   flow, so the React subtree never re-renders. Combined with empty-default
+ *   editor state, the visible result was either an empty editor or
+ *   (when the fallback paragraph caught a deserialize failure) the raw
+ *   markdown source painted as plain text. Going through `usePlateEditor`'s
+ *   `value` config is the documented way to seed initial content in Plate
+ *   0.48; remount-on-key is the documented way to switch documents.
+ */
+function MarkdownLiveBody({
+    initialMarkdown,
+    onMarkdownChange,
+    readOnly = false,
+}: {
+    initialMarkdown: string
+    onMarkdownChange: (md: string) => void
+    readOnly?: boolean
+}) {
+    // Compute the initial Slate Value once per mount. The deserialise needs
+    // an editor; spinning a throwaway one is cheap and decouples it from
+    // the live editor instance (avoids ordering issues with usePlateEditor).
+    const initialValue = useMemo(() => {
+        const tempEditor = createSpacePlateEditor()
+        return parseMarkdownToValue(tempEditor, initialMarkdown)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []) // mount only — outer `key` causes a fresh mount on file/mode change
+
+    const editor = usePlateEditor({
+        plugins: MARKDOWN_EDITOR_PLUGINS,
+        components: MARKDOWN_COMPONENTS,
+        value: initialValue,
+    })
+
+    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    useEffect(() => {
+        return () => {
+            if (timerRef.current) clearTimeout(timerRef.current)
+        }
+    }, [])
+
+    return (
+        <div className="things-markdown theme-light fancy-code fancy-highlight heading-underline-color h-full overflow-auto bg-background">
+            <div className="markdown-reading-view">
+                <div className="markdown-preview-view markdown-rendered">
+                    <Plate
+                        editor={editor}
+                        readOnly={readOnly}
+                        onChange={({ value }) => {
+                            if (timerRef.current) clearTimeout(timerRef.current)
+                            timerRef.current = setTimeout(() => {
+                                const md = valueToMarkdown(editor, value)
+                                onMarkdownChange(md)
+                            }, 800)
+                        }}
+                    >
+                        <PlateContent placeholder="开始编写..." className={PLATE_STYLES} />
+                    </Plate>
+                </div>
+            </div>
+        </div>
+    )
+}
+
+export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly }: Props) {
+    if (mode === 'read') {
+        return (
+            <div className="h-full overflow-auto bg-background">
+                <div className="mx-auto max-w-3xl">
+                    <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-6 py-4" />
+                </div>
+            </div>
+        )
+    }
+
+    if (mode === 'live') {
+        // key={path} forces a fresh mount on file switch (so the new
+        // file's draft seeds the editor). Live also unmounts/remounts when
+        // toggling out of and back into live mode (different conditional
+        // branch in this component), which is the second moment we need to
+        // pick up draft edits made in split-Monaco.
+        return (
+            <MarkdownLiveBody
+                key={path}
+                initialMarkdown={draft}
+                readOnly={readOnly}
+                onMarkdownChange={(md) => {
+                    if (md !== draft) setDraft(md)
+                }}
+            />
+        )
+    }
+
+    return (
+        <div className="grid h-full min-h-0 grid-cols-2">
+            <div className="border-r border-border">
+                <MonacoEditor
+                    language="markdown"
+                    value={draft}
+                    onChange={(next) => setDraft(next ?? '')}
+                    options={{
+                        ...MONACO_OPTIONS,
+                        readOnly,
+                    }}
+                />
+            </div>
+            <div className="overflow-auto">
+                <MarkdownView markdown={draft} theme="things" className="prose px-6 py-4" />
+            </div>
+        </div>
+    )
+}
+
+exec
+/bin/bash -lc "sed -n '1,360p' \"web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx\"" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+'use client'
+
+import dynamic from 'next/dynamic'
+import { useMemo, useState } from 'react'
+
+import { createEmptyCsv, normalizeCsvInput, parseCsvContent, stringifyCsvContent } from '../../_lib/csv'
+
+const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
+
+const MONACO_OPTIONS = {
+    fontSize: 13,
+    minimap: {
+        enabled: false,
+    },
+    scrollBeyondLastLine: false,
+    wordWrap: 'on',
+    tabSize: 2,
+    automaticLayout: true,
+} as const
+
+interface Props {
+    content: string
+    draft: string
+    setDraft: (next: string) => void
+    mode: 'text' | 'grid'
+    readOnly?: boolean
+}
+
+export function CsvEditor({ draft, setDraft, mode, readOnly }: Props) {
+    const [editing, setEditing] = useState<{ row: number; col: number } | null>(null)
+    const [editingValue, setEditingValue] = useState('')
+
+    const normalizedDraft = useMemo(() => normalizeCsvInput(draft), [draft])
+
+    const rows = useMemo(() => {
+        return parseCsvContent(normalizedDraft || createEmptyCsv())
+    }, [normalizedDraft])
+
+    const columns = rows[0]?.length ?? 0
+    // Performance guard for grid mode: do NOT render unbounded rows. The full
+    // `rows` array is kept in memory and is the source of truth for serialise;
+    // only the rendered slice is capped. Editing past the cap requires text
+    // mode (banner makes that explicit). This is a pragmatic substitute for a
+    // virtual scroller — sufficient for the typical Space-CSV scale.
+    const MAX_GRID_RENDER_ROWS = 500
+    const truncatedRows = rows.length - 1 > MAX_GRID_RENDER_ROWS
+        ? rows.length - 1 - MAX_GRID_RENDER_ROWS
+        : 0
+
+    const syncDraft = (nextRows: string[][]) => {
+        const next = stringifyCsvContent(nextRows)
+        setDraft(next)
+    }
+
+    const startEdit = (row: number, col: number) => {
+        setEditing({ row, col })
+        setEditingValue(rows[row]?.[col] ?? '')
+    }
+
+    const cancelEdit = () => {
+        setEditing(null)
+        setEditingValue('')
+    }
+
+    const confirmEdit = (nextRow: number, nextCol: number) => {
+        if (!editing) return
+        const nextRows = rows.map((row) => [...row])
+        while (nextRows[editing.row].length < nextRows[0].length) nextRows[editing.row].push('')
+        nextRows[editing.row][editing.col] = editingValue
+        syncDraft(nextRows)
+
+        if (nextRow < 0 || nextCol < 0) {
+            setEditing(null)
+            setEditingValue('')
+            return
+        }
+
+        if (nextRow < nextRows.length && nextCol < nextRows[0].length) {
+            setEditing({ row: nextRow, col: nextCol })
+            setEditingValue(nextRows[nextRow][nextCol] ?? '')
+            return
+        }
+        setEditing(null)
+        setEditingValue('')
+    }
+
+    const ensureRect = () => {
+        const maxCols = Math.max(2, ...rows.map((row) => row.length))
+        return rows.map((row) => {
+            const next = [...row]
+            while (next.length < maxCols) next.push('')
+            return next
+        })
+    }
+
+    const addRow = () => {
+        const next = ensureRect()
+        next.push(new Array(columns || 2).fill(''))
+        syncDraft(next)
+    }
+
+    const removeRow = () => {
+        if (rows.length <= 1) return
+        const next = ensureRect().slice(0, Math.max(1, rows.length - 1))
+        syncDraft(next)
+        if (editing && editing.row >= next.length) {
+            cancelEdit()
+        }
+    }
+
+    const addCol = () => {
+        const next = ensureRect().map((row) => [...row, ''])
+        syncDraft(next)
+    }
+
+    const removeCol = () => {
+        const maxCols = Math.max(2, ...rows.map((row) => row.length))
+        if (maxCols <= 2) return
+        const next = ensureRect().map((row) => row.slice(0, row.length - 1))
+        syncDraft(next)
+        if (editing && editing.col >= next[0].length) {
+            setEditing({ row: editing.row, col: next[editing.row].length - 1 })
+            setEditingValue(next[editing.row]?.[next[editing.row].length - 1] ?? '')
+        }
+    }
+
+    if (mode === 'text') {
+        return (
+            <div className="h-full">
+                <MonacoEditor
+                    language="plaintext"
+                    value={draft}
+                    onChange={(next) => setDraft(next ?? '')}
+                    options={{
+                        ...MONACO_OPTIONS,
+                        readOnly,
+                    }}
+                />
+            </div>
+        )
+    }
+
+    const rectRows = ensureRect()
+
+    return (
+        <div className="flex h-full flex-col">
+            <div className="mb-2 flex items-center justify-end gap-2 border-b border-border px-2 py-1 text-xs">
+                <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+                    onClick={addRow}
+                    disabled={readOnly}
+                >
+                    + 行
+                </button>
+                <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+                    onClick={addCol}
+                    disabled={readOnly}
+                >
+                    + 列
+                </button>
+                <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+                    onClick={removeRow}
+                    disabled={readOnly || rows.length <= 1}
+                >
+                    − 行
+                </button>
+                <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+                    onClick={removeCol}
+                    disabled={readOnly || Math.max(2, ...rows.map((row) => row.length)) <= 2}
+                >
+                    − 列
+                </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto">
+                <table className="min-w-full border-collapse text-sm">
+                    <thead>
+                        <tr>
+                            {rectRows[0]?.map((cell, colIndex) => (
+                                <th
+                                    key={`h-${colIndex}`}
+                                    className="sticky top-0 z-10 bg-muted border-b border-r border-border px-3 py-2"
+                                >
+                                    {editing && editing.row === 0 && editing.col === colIndex ? (
+                                        <input
+                                            value={editingValue}
+                                            onChange={(event) => setEditingValue(event.target.value)}
+                                            onKeyDown={(event) => {
+                                                if (event.key === 'Enter') {
+                                                    event.preventDefault()
+                                                    confirmEdit(0, colIndex + 1)
+                                                } else if (event.key === 'Tab') {
+                                                    event.preventDefault()
+                                                    confirmEdit(0, colIndex + 1)
+                                                } else if (event.key === 'Escape') {
+                                                    event.preventDefault()
+                                                    cancelEdit()
+                                                }
+                                            }}
+                                            onBlur={() => {
+                                                confirmEdit(editing.row, editing.col)
+                                            }}
+                                            autoFocus
+                                            className="w-full bg-transparent outline-none"
+                                        />
+                                    ) : (
+                                        <span
+                                            role="presentation"
+                                            onDoubleClick={() => {
+                                                if (readOnly) return
+                                                startEdit(0, colIndex)
+                                            }}
+                                            className="block cursor-text"
+                                        >
+                                            {cell}
+                                        </span>
+                                    )}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rectRows.slice(1, 1 + MAX_GRID_RENDER_ROWS).map((row, rowOffset) => {
+                            const rowIndex = rowOffset + 1
+                            return (
+                                <tr key={`r-${rowIndex}`}>
+                                    {row.map((cell, colIndex) => (
+                                        <td
+                                            key={`c-${rowIndex}-${colIndex}`}
+                                            className="border-b border-r border-border px-3 py-2"
+                                        >
+                                            {editing && editing.row === rowIndex && editing.col === colIndex ? (
+                                                <input
+                                                    value={editingValue}
+                                                    onChange={(event) => setEditingValue(event.target.value)}
+                                                    onKeyDown={(event) => {
+                                                        if (event.key === 'Enter') {
+                                                            event.preventDefault()
+                                                            const canDown = rowIndex + 1 < rectRows.length
+                                                            confirmEdit(canDown ? rowIndex + 1 : rowIndex, editing.col)
+                                                        } else if (event.key === 'Tab') {
+                                                            event.preventDefault()
+                                                            const canRight = colIndex + 1 < row.length
+                                                            confirmEdit(canRight ? rowIndex : rowIndex, canRight ? colIndex + 1 : colIndex)
+                                                        } else if (event.key === 'Escape') {
+                                                            event.preventDefault()
+                                                            cancelEdit()
+                                                        }
+                                                    }}
+                                                    onBlur={() => {
+                                                        confirmEdit(editing.row, editing.col)
+                                                    }}
+                                                    autoFocus
+                                                    className="w-full bg-transparent outline-none"
+                                                />
+                                            ) : (
+                                                <span
+                                                    role="presentation"
+                                                    onDoubleClick={() => {
+                                                        if (readOnly) return
+                                                        startEdit(rowIndex, colIndex)
+                                                    }}
+                                                    className="block cursor-text"
+                                                >
+                                                    {cell}
+                                                </span>
+                                            )}
+                                        </td>
+                                    ))}
+                                </tr>
+                            )
+                        })}
+                    </tbody>
+                </table>
+                {truncatedRows > 0 ? (
+                    <p className="px-3 py-2 text-xs text-muted-foreground">
+                        已渲染前 {MAX_GRID_RENDER_ROWS} 行；剩余 {truncatedRows} 行未在表格显示，请切到文本模式编辑或浏览。
+                    </p>
+                ) : null}
+            </div>
+        </div>
+    )
+}
+
+exec
+/bin/bash -lc "sed -n '1,360p' \"web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/_lib/csv.ts\"" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+sed: can't read web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/_lib/csv.ts: No such file or directory
+
+exec
+/bin/bash -lc "sed -n '1,420p' \"web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/_lib/use-space-file.ts\"" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+sed: can't read web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/_lib/use-space-file.ts: No such file or directory
+
+codex
+我刚抓到 2 个文件；另外两个路径不存在（看起来在 `space/_lib` 而非 `space/_components/editors/_lib`），我再快速定位并继续读取准确文件。
+exec
+/bin/bash -lc "rg --files web/app/src/app/(dashboard)/codesets/[id]/space | sed -n '1,220p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `rg --files web/app/src/app/(dashboard)/codesets/[id]/space | sed -n '1,220p''
+
+exec
+/bin/bash -lc "rg --files \"web/app/src/app/(dashboard)/codesets/[id]/space\" | sed -n '1,260p'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+web/app/src/app/(dashboard)/codesets/[id]/space/_lib/diagram-adapter.ts
+web/app/src/app/(dashboard)/codesets/[id]/space/_lib/path.ts
+web/app/src/app/(dashboard)/codesets/[id]/space/_lib/markdown.ts
+web/app/src/app/(dashboard)/codesets/[id]/space/_lib/file-kind.ts
+web/app/src/app/(dashboard)/codesets/[id]/space/_lib/markdown-components.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv.ts
+web/app/src/app/(dashboard)/codesets/[id]/space/_hooks/use-space-file.ts
+web/app/src/app/(dashboard)/codesets/[id]/space/_hooks/use-space-tabs.ts
+web/app/src/app/(dashboard)/codesets/[id]/space/_hooks/use-space-tree.ts
+web/app/src/app/(dashboard)/codesets/[id]/space/page.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceTabs.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceToolbar.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceEditorHost.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/outline/space-outline.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/MarkdownEditor.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/DiagramEditor.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceTree.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceSidebar.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/sidebar/SpaceTreeNode.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/SpaceShell.tsx
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/states/space-states.tsx
+
+exec
+/bin/bash -lc "sed -n '1,440p' \"web/app/src/app/(dashboard)/codesets/[id]/space/_hooks/use-space-file.ts\"" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+exec
+/bin/bash -lc "sed -n '1,360p' \"web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv.ts\"" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+export type CsvRow = string[]
+export type CsvRows = CsvRow[]
+
+const MINIMAL_TABLE_COLUMN = 2
+const MAX_PREVIEW_ROWS = 200
+const DEFAULT_DELIMITER = ','
+
+export function parseCsvContent(content: string, delimiter = DEFAULT_DELIMITER): CsvRows {
+    const normalizedInput = normalizeCsvInput(content)
+    if (!normalizedInput) return [['']]
+
+    const rows: CsvRows = []
+    let row: CsvRow = []
+    let field = ''
+    let inQuotes = false
+
+    for (let i = 0; i < normalizedInput.length; i++) {
+        const ch = normalizedInput[i]
+        const next = normalizedInput[i + 1]
+
+        if (inQuotes) {
+            if (ch === '"') {
+                if (next === '"') {
+                    field += '"'
+                    i += 1
+                    continue
+                }
+                inQuotes = false
+                continue
+            }
+            field += ch
+            continue
+        }
+
+        if (ch === '"') {
+            inQuotes = true
+            continue
+        }
+
+        if (ch === delimiter) {
+            row.push(field)
+            field = ''
+            continue
+        }
+
+        if (ch === '\n') {
+            row.push(field)
+            rows.push(row)
+            row = []
+            field = ''
+            continue
+        }
+
+        field += ch
+    }
+
+    row.push(field)
+    rows.push(row)
+
+    const normalized = rows.filter((r, index) => r.some((c) => c.length > 0) || index === 0)
+    return padColumns(normalized)
+}
+
+function padColumns(rows: CsvRows): CsvRows {
+    const maxCols = Math.max(
+        MINIMAL_TABLE_COLUMN,
+        ...rows.map((r) => r.length),
+    )
+
+    return rows.map((r) => {
+        if (r.length === maxCols) return [...r]
+        const next = [...r]
+        while (next.length < maxCols) next.push('')
+        return next
+    })
+}
+
+export function stringifyCsvContent(rows: CsvRows, delimiter = DEFAULT_DELIMITER): string {
+    const escaped = rows.map((r) =>
+        r
+            .map((cell) => toCsvCell(cell ?? '', delimiter))
+            .join(delimiter),
+    )
+    return escaped.join('\n')
+}
+
+function toCsvCell(value: string, delimiter = DEFAULT_DELIMITER): string {
+    const source = value ?? ''
+    const shouldQuote = /[\",\n\r]/.test(source) || source.includes(delimiter)
+    if (!shouldQuote) return source
+    return `"${source.replace(/"/g, '""')}"`
+}
+
+export function normalizeCsvInput(content: string): string {
+    return (content ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+}
+
+export function truncateRows(rows: CsvRows, limit = MAX_PREVIEW_ROWS): { rows: CsvRows; truncated: boolean } {
+    if (rows.length <= limit) {
+        return { rows, truncated: false }
+    }
+    return {
+        rows: rows.slice(0, limit),
+        truncated: true,
+    }
+}
+
+export function createEmptyCsv(): string {
+    return 'header1,header2\nvalue1,value2'
+}
+
+ succeeded in 0ms:
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, type SpaceContentResponse, type SpaceItem } from '@/lib/api'
+import { editableTextKinds } from '../_lib/file-kind'
+
+type SaveInput = {
+    projectId: string
+    filePath: string
+    content: string
+    revisionId?: string
+}
+
+export function useSpaceFile(projectId: string, selectedPath: string) {
+    const queryClient = useQueryClient()
+
+    const contentQuery = useQuery({
+        queryKey: ['space-content', projectId, selectedPath],
+        queryFn: () => api.space.content(projectId, selectedPath),
+        enabled: !!selectedPath,
+    })
+
+    const [draft, setDraft] = useState('')
+
+    useEffect(() => {
+        if (!contentQuery.data) return
+        setDraft(contentQuery.data.content)
+    }, [contentQuery.data?.content])
+
+    const revisionId = contentQuery.data?.revision?.id
+    const item: SpaceItem | undefined = contentQuery.data?.item
+
+    const isDirty = useMemo(() => {
+        if (!contentQuery.data) return false
+        return contentQuery.data.content !== draft
+    }, [contentQuery.data?.content, draft])
+
+    const isEditableText = useMemo(() => {
+        return item?.file_kind ? editableTextKinds.includes(item.file_kind as (typeof editableTextKinds)[number]) : false
+    }, [item?.file_kind])
+
+    const saveMutation = useMutation({
+        mutationFn: ({ projectId: id, filePath, content, revisionId: currentRevisionId }: SaveInput) =>
+            api.space.updateContent(id, filePath, {
+                content,
+                base_revision_id: currentRevisionId,
+                change_summary: '更新 Space 文件',
+            }),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: ['space-content', projectId, selectedPath] })
+            void queryClient.invalidateQueries({ queryKey: ['space-tree', projectId] })
+        },
+    })
+
+    const save = () => {
+        if (!selectedPath || !item) {
+            return Promise.resolve()
+        }
+        return saveMutation.mutateAsync({
+            projectId,
+            filePath: selectedPath,
+            content: draft,
+            revisionId,
+        })
+    }
+
+    const saveWithoutEmptyGuard = () => {
+        if (!selectedPath || !item) {
+            return Promise.resolve()
+        }
+        return saveMutation.mutateAsync({
+            projectId,
+            filePath: selectedPath,
+            content: draft,
+            revisionId,
+        })
+    }
+
+    useEffect(() => {
+        if (!selectedPath || !item || !isEditableText || !isDirty || saveMutation.isPending) {
+            return
+        }
+
+        const timer = window.setTimeout(() => {
+            void save()
+        }, 1500)
+
+        return () => {
+            window.clearTimeout(timer)
+        }
+    }, [draft, isDirty, isEditableText, selectedPath, item?.file_kind, saveMutation.isPending, save])
+
+    return {
+        item,
+        contentData: contentQuery.data as SpaceContentResponse | undefined,
+        isLoading: contentQuery.isLoading,
+        error: contentQuery.error,
+        draft,
+        setDraft,
+        isSaving: saveMutation.isPending,
+        save,
+        saveWithoutEmptyGuard,
+        saveError: saveMutation.error,
+        isDirty,
+        revisionId,
+        refreshContent: () => {
+            void contentQuery.refetch()
+        },
+    }
+}
+
+codex
+## 1. 编辑器/虚拟化选型
+- 候选 A：`react-virtuoso`（优先）  
+  - 已有依赖，直接进 `client` 组件用 `TableVirtuoso`，实现行虚拟化成本低。  
+  - Bundle 增量小（复用现有生态），SSR 友好（可配合 `ssr={false}` 或仅在 `client` 下挂载）。  
+- 候选 B：`@tanstack/react-virtual`  
+  - 更轻量、可控度高，但要自己实现表格滚动窗口、键盘导航、行高测量，整体工作量偏高。  
+- 推荐：第一轮选 `react-virtuoso`，先解决行性能；列虚拟化先不加（仅加列宽拖拽与 `sticky` 固定首列/首行）。  
+- 不引入 grid 付费库；暂不引入 `handsontable`、ag-grid 等。
+
+## 2. 数据模型
+- 保留 `string[][]` 作为渲染源，避免改太大；再加 `rowId` 维度：
+  - `type RowModel = { id: string; cells: string[] }`，`rows: RowModel[]`。  
+- 变更单元格采用 `Map<string, Map<number, string>>` 的 `dirtyCells`，只记录脏单元格；  
+- 行列增删时更新 `rows` 与 `rowId`，避免纯 index 方案在大规模 patch 下错位，给将来增量协议打基础。
+
+## 3. 序列化与持久化策略
+- 单元格输入期间只更新内存 `rows + dirtyCells`（O(1) 单元格路径更新，不 stringify）。  
+- confirm / blur / 切 tab/行时触发“轻量一致化”（如补齐行列长度）。  
+- stringify 保留到：
+  - 显式切回文本模式前；
+  - 手动保存（已有 1.5s autosave 时机）；
+  - 1.5s timer 触发前先做脏检查（`dirtyRows>0` 再 stringify）。  
+- 这样保持与 `use-space-file` 的 `base_revision_id` 兼容，且无需后端变更。  
+- 仍需全文上传，所以最终保存代价仍是 O(N×M)。
+
+## 4. 交互模型
+- 单击选中，F2/Enter 进入编辑；Esc 取消；Tab/Enter 提交后移动；方向键切焦点。  
+- 左键 + shift+方向键可扩展范围（后续）  
+- 复制粘贴多 cell：在编辑状态 intercept paste，按 CSV 分片入库并 `dirtyCells` 标记。  
+- 列宽拖拽 + 首行/首列 `sticky`；多列编辑保留横向滚动，暂不做列虚拟化。  
+
+## 5. 性能边界与降级
+- O(1)：单 cell patch。  
+- O(R×C)：全量 `stringify`。  
+- O(V)：虚拟渲染（V=可视行数）。  
+- 预期：
+  - 1k 行：流畅，轻微首屏 parse。  
+  - 10k 行：编辑基本无抖动，依赖列数/单元格长度。  
+  - 100k 行：打开即偏慢，建议自动退化到文本模式，只保留只读 preview。  
+- 强制阈值：`rows>20k || bytes>1MB || cols>80` 显示“请用文本模式/外部工具”并降级。
+
+## 6. 变更面（前端）
+- 新增/改动：  
+  - `web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx`  
+  - `web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv.ts`（新增增量序列化接口）  
+  - `web/app/src/app/(dashboard)/codesets/[id]/space/_hooks/use-space-file.ts`（接入 dirty/序列化触发）  
+  - 必要时：`_components/workspace/SpaceEditorHost.tsx` 或同级容器，处理模式切换与提示文案。  
+
+## 7. 风险与回滚
+- 风险 1：虚拟列表与 selection/焦点不同步（主风险）。  
+- 风险 2：粘贴/IME 与 cell editor 的 composition 冲突。  
+- 风险 3：1.5s autosave 与乐观锁冲突窗口变窄，导致频繁重试。  
+- 回滚：保留旧 `CsvEditor` 分支变量，feature flag 切回原双击表格；回滚成本约 0.5 天（恢复旧组件+移除新 hooks）。
+
+### 实施侧 PR 拆分与工日（最小可发布）
+- PR1（1.0d）：加入 `rowId + dirtyCells` 模型，editor 内部改为“编辑不立即 stringify”；  
+- PR2（1.5d）：接 `react-virtuoso` 行虚拟化 + sticky header/首列、键位交互；  
+- PR3（0.5d）：阈值降级提示、复制粘贴基础、文案与 fallback；  
+- 首个可发布增量 = PR1+PR2，总计约 2.5 工日；PR3 作为同一版本增强建议。
+tokens used
+25,780

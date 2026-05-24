@@ -1,0 +1,1195 @@
+Reading additional input from stdin...
+OpenAI Codex v0.133.0
+--------
+workdir: /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+model: gpt-5.3-codex-spark
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 019e57b1-fde6-7a83-acd9-95528af531c6
+--------
+user
+请 review 本次 Space CSV Live 编辑功能的实施。变更面：
+1. 新增 web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv-state.ts —— 行级 structural sharing reducer
+2. 新增 web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvGrid.tsx —— TableVirtuoso + 单击/F2/双击 + 全键盘 + IME + 撤销
+3. 改写 web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx 为 mode router
+4. 新增 web/app/src/__tests__/space/csv-state.test.ts —— 11 项单测
+
+请逐一 Read 上述 4 个文件。设计文档在 docs/change/202605232129-space-csv-live-edit/03-design.md。
+
+重点审视：
+- 性能：行级 structural sharing 是否真的避免了全表 clone？stringify 时机是否合理？
+- IME composition 兼容（onCompositionStart/End + nativeEvent.isComposing）
+- 键盘流：Enter/Tab/Shift/Esc/F2/方向键/Ctrl+Z/Y 边界条件
+- TableVirtuoso 用法：computeItemKey / components / fixedHeaderContent / data 切片是否正确
+- React useEffect / useCallback 依赖是否完整、是否有 stale closure
+- 单击/双击/MouseDown event.preventDefault() 是否会破坏原生 selection/复制
+- 撤销栈深度（HISTORY_DEPTH=50）截断逻辑
+- readOnly 模式所有编辑路径是否真的禁用
+- 空文件 / 单行 / 宽表 / 长 cell 文本 等 edge cases
+
+输出 markdown 反馈，按严重度分类（🔴 必修 / 🟡 建议 / 🟢 通过点）。不要修改任何文件。中文（新加坡中文），不超过 600 字。
+codex
+收到，我先按你给的 4 个目标文件和 `03-design.md` 逐一读取，重点对齐你列的性能、IME、键盘、TableVirtuoso 与依赖闭包风险进行逐项审视，然后给出分级结论。
+exec
+/bin/bash -lc "sed -n '1,260p' web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv-state.ts" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `sed -n '1,260p' web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv-state.ts'
+
+exec
+/bin/bash -lc "sed -n '1,300p' docs/change/202605232129-space-csv-live-edit/03-design.md" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+# 03 - 方案设计（三方讨论后合并版本）
+
+- Task ID: 202605232129-space-csv-live-edit
+- 日期：2026-05-23
+- 讨论参与：claude / codex spark / agy
+- 独立方案原文：`_claude-design.md` / `_codex-design-raw.md` / `_agy-design-raw.md`
+
+## 一、三方方案对比
+
+| 维度 | claude | codex spark | agy |
+|---|---|---|---|
+| 虚拟化库 | react-virtuoso `TableVirtuoso`（零新依赖） | react-virtuoso 同 | **拒** virtuoso；@tanstack/react-virtual + 双轴 |
+| 列虚拟化 | 不做 | 不做 | 做（行列双轴） |
+| 数据模型 | `string[][]` + 行级 structural sharing + rowId | `RowModel{id,cells}` + `dirtyCells` Map | sparse `Map<rowIdx, Record<col, val>>` |
+| 编辑期 stringify | 300ms debounce | 推到 autosave 时 dirty 检查后跑 | 推到 autosave 时跑 |
+| 进入编辑 | 单击 + F2/Enter/键入 | 单击选中 + F2/Enter 进入 | 单击选中 + 双击/F2 进入 |
+| 硬阈值 | 50k 行 / 1MB 切只读；5MB 拒 | 20k 行 / 1MB / 80 列 切文本 | 100k 行或 > 1MB 强制 Monaco |
+| Worker | PR3 引入 | 未提 | 明确引入（>10k 时） |
+| 复制粘贴 | PR4 多 cell | PR3 基础 | 内嵌 paste handler |
+| 风险关注 | sticky thead / 单击冲突 / 延迟叠加 | 焦点同步 / IME composition / autosave 冲突 | 测量闪烁 / 粘贴拥堵 / 切换数据丢失 |
+| PR 拆分 | 4 PR；MVP=PR1（1.5d） | 3 PR；MVP=PR1+PR2（2.5d） | 未拆 |
+
+## 二、关键分歧的决断
+
+### 分歧 1：虚拟化库
+
+- **决断：react-virtuoso `TableVirtuoso`**
+- 理由：
+  - 已在 `package.json` deps（`react-virtuoso@4.18.4`，Space 未用），**零 bundle 代价**
+  - `TableVirtuoso` 对 `<table>`/`<thead>`/`<tbody>` sticky 模式有现成支持，与当前
+    CsvEditor 的 DOM 结构对齐，迁移成本最低
+  - 当前样本 CSV 列数 ≤ 12，agy 主张的"列虚拟化"在 1MB 上限内是过度设计；如未来真有
+    宽表痛点（>50 列），迁移到 `@tanstack/react-virtual` 不会被这次选型锁死
+  - virtuoso 的"动态行高"支持比 tanstack-virtual 简单
+
+### 分歧 2：列虚拟化
+
+- **决断：不做**
+- 理由：CSV 实际列数极少超过 30；后端 1MB 上限内宽表很难成为瓶颈；行虚拟化能解
+  绝大多数痛点。agy 的列虚拟化方案是技术正确但场景错配。
+
+### 分歧 3：数据模型
+
+- **决断：`rows: string[][]` + 并行 `rowIds: string[]` + 行级 structural sharing**
+- 理由：
+  - claude 方案最简，与 `csv.ts` 现有 API 完全兼容
+  - agy 的稀疏 Map：CSV 是稠密二维表，稀疏化只是把"全表 clone 成本"换成"
+    stringify 时按行重建成本"，没有净收益
+  - codex 的 `dirtyCells` 思想吸收为"是否需要重新 stringify"的判断条件（见分歧 4），
+    但不引入复杂的 RowModel 结构
+  - rowId 用 nanoid 持久化在 React state，**仅作 React `key`**，不写入 CSV 协议
+
+### 分歧 4：编辑期序列化时机（最关键）
+
+- **决断：取消编辑期 stringify；引入 `flush()` 钩子推到 autosave 时机**
+- 理由：
+  - 当前实现：每次 cell confirm → 全表 stringify O(N×M) → setDraft → 父 1.5s autosave
+  - claude 的"300ms debounce stringify"是渐进改进，仍有按键期开销
+  - **codex/agy 共同主张**：编辑期完全 O(1)，stringify 只在 autosave 触发前跑一次
+  - 实现：use-space-file 暴露 `register(flush: () => string | null)`，autosave timer
+    fire 前先调 `flush()` 拿最新 text 再 PUT；CsvEditor 在 flush 中按需 stringify
+    （`dirty=false` 时 return null 跳过保存）
+  - 这是性能上**质的提升**（编辑期成本从 O(N×M) → O(M)）
+
+### 分歧 5：进入编辑
+
+- **决断：单击选中（蓝框焦点）+ F2/Enter/双击 进入编辑；Esc 取消**
+- 三方共识；claude 主张的"直接键入即进入"留 PR2 验证（IME 兼容风险）
+
+### 分歧 6：硬阈值
+
+- **决断**：
+  - 软提示：`rows > 10k` 顶部 banner"建议外部工具"
+  - 硬只读：`bytes > 1 MB`（与后端 inline 上限对齐），强制只能浏览、禁用编辑按钮
+  - 硬拒：`bytes > 5 MB`（与后端 upload 上限对齐），UI 提示无法加载
+- 不用行数硬阈值；以字节数为准（与后端契约对齐更可靠）
+
+## 三、最终方案
+
+### 3.1 架构
+
+```
+CsvEditor (mode router)
+├─ text mode  → MonacoEditor（保留现状）
+└─ grid mode  → CsvGrid
+    ├─ TableVirtuoso（react-virtuoso）
+    │   ├─ thead sticky（首行）
+    │   └─ tbody 虚拟化行（itemContent = render row）
+    ├─ useCsvState（行级 structural sharing reducer）
+    │   state: { rows: string[][], rowIds: string[], dirty: boolean }
+    │   actions: setCell / insertRow / removeRow / addCol / removeCol / loadFromText
+    └─ useSpaceFileFlush（注册 flush 到父 hook）
+        flush(): dirty ? stringify(rows) : null
+```
+
+### 3.2 数据流
+
+```
+新方案：
+  cell input
+    ↓ O(M) （仅改动行 clone）
+  useCsvState reducer
+    ↓ React reconciler（同 ref 行跳过）
+  UI 立即更新
+    ↓（无 setDraft、无 stringify）
+
+autosave 1.5s timer fire
+    ↓
+  父 hook 调 flush()
+    ↓ O(N×M) stringify （仅本次）
+  draft = result
+    ↓
+  PUT /space/content
+
+文件切换 / mode 切换 → key={path}-{mode} 强制 remount → 用 props.draft 重 parse
+```
+
+### 3.3 use-space-file flush 协议
+
+```ts
+// use-space-file.ts 新增
+interface FlushRegistration {
+    registerFlush: (fn: (() => string | null) | null) => void
+}
+
+// CsvGrid 内：
+useEffect(() => {
+    registerFlush(() => {
+        if (!stateRef.current.dirty) return null
+        const text = stringifyCsvContent(stateRef.current.rows)
+        stateRef.current.dirty = false
+        return text
+    })
+    return () => registerFlush(null)
+}, [registerFlush])
+
+// use-space-file.ts autosave timer：
+const handleAutosave = () => {
+    const flushed = flushRef.current?.()
+    const next = flushed ?? draft
+    if (!hasUnsavedChanges(next)) return
+    api.space.updateContent(projectId, path, next, baseRevisionId)
+}
+```
+
+兼容现状：Markdown 走 setDraft 路径（不注册 flush）；CSV grid 走 flush 路径；
+两者共存不冲突。
+
+### 3.4 交互细节
+
+| 操作 | 行为 |
+|---|---|
+| 单击 cell | focus（蓝框） |
+| F2 / Enter / 双击 | 进入编辑（`<input>`） |
+| Esc | 退出编辑，丢弃本次输入 |
+| Enter | 保存当前 → 下移 |
+| Shift+Enter | 保存当前 → 上移 |
+| Tab | 保存当前 → 右移 |
+| Shift+Tab | 保存当前 → 左移 |
+| 方向键 | 移动 focus（未在编辑态时） |
+| readOnly | 全部禁用编辑路径，仅可 focus + 复制 |
+| IME composition | `onCompositionStart/End` 标记，期间不响应 Enter |
+
+### 3.5 性能边界
+
+| 文件大小 | 行数典型 | 行为 |
+|---|---|---|
+| < 100 KB | < 1k | 全功能 grid，全键盘 |
+| 100 KB – 1 MB | 1k – 10k | TableVirtuoso 虚拟化；编辑期 O(1)；autosave 时一次 stringify（主线程 < 50ms 可接受） |
+| 软提示阈值 `rows > 10k` | — | banner："大表建议外部工具" |
+| > 1 MB | — | banner：强制只读 grid + Monaco；禁编辑（与后端 inline 上限对齐） |
+| > 5 MB | — | 拒加载，提示用户拆分（与后端 upload 上限对齐） |
+| > 50k cells | — | PR3：autosave 前 stringify 迁 Web Worker（避免主线程卡顿） |
+
+### 3.6 变更面清单
+
+**新增**：
+- `web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv-state.ts`
+  - `createCsvState(text)` / `setCell` / `insertRow` / `removeRow` / `addCol` /
+    `removeCol` / `serialize` 行级 structural sharing helpers
+  - 单测同步
+- `web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvGrid.tsx`
+  - TableVirtuoso 封装 + 单元格 + 键盘行为
+- `web/app/src/__tests__/space/csv-state.test.ts`
+- `web/app/src/__tests__/space/csv-grid.test.tsx`（可选；测渲染流）
+
+**修改**：
+- `web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx`
+  - 拆 mode router；grid 委托 CsvGrid；text 保留 monaco
+  - 删除 500 硬上限与 truncatedRows banner
+- `web/app/src/app/(dashboard)/codesets/[id]/space/_hooks/use-space-file.ts`
+  - 新增 `registerFlush` / `flushRef`；autosave timer fire 前先 flush
+- `web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv.ts`
+  - 抽出 `parseCsvContent` / `stringifyCsvContent` 为独立 export（已是，确认 API 稳定）
+  - 后续 Worker 可复用
+
+**不动**：
+- 后端、所有 Go 代码、数据库 schema
+- MarkdownEditor.tsx
+- SpaceShell 父链与 immersive-mode
+
+### 3.7 PR 拆分（实施视角）
+
+| PR | 范围 | 工日 | 风险 | 可独立发布 |
+|---|---|---|---|---|
+| **PR1（MVP）** | TableVirtuoso 接入 + 去 500 硬上限 + 行级 structural sharing + 保留双击编辑；不动 use-space-file | 1.0 | 低 | ✅ |
+| PR2 | `flush()` 钩子改造 + 编辑期 O(1) + 单击进入编辑 + 全键盘 + IME 兼容 + 撤销/重做 | 1.5 | 中（hook 改造） | ✅ |
+| PR3 | 1MB / 5MB / 10k 行阈值降级 + banner + Worker stringify（>50k cells） | 1.0 | 中 | ✅ |
+| PR4（可选） | sticky 首列 + 列宽拖拽 + multi-cell 复制粘贴 | 1.5 | 低 | ✅ |
+
+总工日 ~5d；MVP（PR1）≈1d，可单独发布。
+
+## 四、兼容性影响
+
+- API：无后端变化；前端 `setDraft` 仍可走（向后兼容），新 `registerFlush` 是附加
+- 数据：CSV 文件字节级不变（无新字段 / 新协议）
+- 用户：grid 模式继续可用，仅性能与体验提升
+- read-only：保留
+
+## 五、回滚方案
+
+| 粒度 | 步骤 |
+|---|---|
+| 全任务 | `git revert <PR1..PR4 合并提交>`；前端编辑器回到当前实现 |
+| 单 PR | 每 PR 自含；逐个 revert 无依赖 |
+| 局部禁用 | 加 `process.env.NEXT_PUBLIC_CSV_GRID_V2 = '0'` 走旧分支（可选；按需加） |
+
+## 六、验证方案
+
+| 项 | 方法 |
+|---|---|
+| AC1 / AC2 性能 | DevTools Performance 录 1k 行 scroll + 编辑；FPS / 主线程占用 |
+| AC3 渲染上限 | 上传 1k 行 / 5k 行 / 10k 行 fixture 验证 |
+| AC4 grid ⇄ text 切换无损 | 切换前后 `git diff`（前端 diff 后字节级一致） |
+| AC5 1MB 边界 banner | 上传 1.1 MB CSV 验证强制只读 |
+| AC6 autosave 时序 | 编辑后等 1.5s，看 Network PUT body 与最新 rows 一致；改 cell 后立即切文件，验证 flush 触发保存 |
+| AC7 read-only | readOnly=true 时验证全部编辑路径禁用 |
+| AC8 IME | 中文拼音输入"你好"，期间按 Enter 不应中断 |
+
+## 七、后续待办（不在本任务范围）
+
+- 后端如未来扩 inline 上限或加 PATCH 协议，可重新评估增量序列化
+- 大表协同编辑 / CRDT（不在路线图）
+- 列公式 / 引用（不做）
+
+exec
+/bin/bash -lc "sed -n '1,280p' web/app/src/__tests__/space/csv-state.test.ts" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+import { describe, expect, it } from 'vitest'
+
+import {
+    addColumn,
+    appendRow,
+    byteSize,
+    columnCount,
+    createState,
+    insertRowAfter,
+    removeColumn,
+    removeRowAt,
+    serialize,
+    setCell,
+} from '@/app/(dashboard)/codesets/[id]/space/_lib/csv-state'
+
+const SAMPLE = 'h1,h2,h3\na,b,c\nd,e,f'
+
+describe('csv-state', () => {
+    it('parses & rectifies on create; rowIds match row count', () => {
+        const s = createState(SAMPLE)
+        expect(s.rows).toEqual([
+            ['h1', 'h2', 'h3'],
+            ['a', 'b', 'c'],
+            ['d', 'e', 'f'],
+        ])
+        expect(s.rowIds).toHaveLength(3)
+        expect(new Set(s.rowIds).size).toBe(3)
+    })
+
+    it('setCell preserves row refs for non-edited rows (structural sharing)', () => {
+        const s = createState(SAMPLE)
+        const next = setCell(s, 1, 1, 'BB')
+        expect(next.rows[1]).not.toBe(s.rows[1])
+        expect(next.rows[0]).toBe(s.rows[0])
+        expect(next.rows[2]).toBe(s.rows[2])
+        expect(next.rowIds).toBe(s.rowIds)
+        expect(next.rows[1][1]).toBe('BB')
+    })
+
+    it('setCell returns same state when no change', () => {
+        const s = createState(SAMPLE)
+        const next = setCell(s, 1, 1, 'b')
+        expect(next).toBe(s)
+    })
+
+    it('setCell pads narrow row to fit cell', () => {
+        const s = createState('a,b\nx')
+        const next = setCell(s, 1, 1, 'Y')
+        expect(next.rows[1]).toEqual(['x', 'Y'])
+    })
+
+    it('insertRowAfter inserts blank row with rect columns', () => {
+        const s = createState(SAMPLE)
+        const next = insertRowAfter(s, 0)
+        expect(next.rows).toHaveLength(4)
+        expect(next.rows[1]).toEqual(['', '', ''])
+        expect(next.rowIds[1]).toBeDefined()
+        expect(next.rowIds[1]).not.toEqual(s.rowIds[1])
+        expect(next.rowIds[0]).toBe(s.rowIds[0])
+    })
+
+    it('appendRow adds at end', () => {
+        const s = createState(SAMPLE)
+        const next = appendRow(s)
+        expect(next.rows).toHaveLength(4)
+        expect(next.rows[3]).toEqual(['', '', ''])
+    })
+
+    it('removeRowAt removes; refuses to empty', () => {
+        const s = createState(SAMPLE)
+        const next = removeRowAt(s, 1)
+        expect(next.rows.map((r) => r[0])).toEqual(['h1', 'd'])
+        expect(next.rowIds).toHaveLength(2)
+
+        const single = createState('only')
+        const stillSingle = removeRowAt(single, 0)
+        expect(stillSingle).toBe(single)
+    })
+
+    it('addColumn / removeColumn keep MIN_COLS=2 lower bound', () => {
+        const s = createState('a,b\nc,d')
+        expect(columnCount(s.rows)).toBe(2)
+        const noShrink = removeColumn(s)
+        expect(noShrink).toBe(s)
+
+        const wider = addColumn(s)
+        expect(columnCount(wider.rows)).toBe(3)
+        const back = removeColumn(wider)
+        expect(columnCount(back.rows)).toBe(2)
+    })
+
+    it('serialize roundtrips simple sample', () => {
+        const s = createState(SAMPLE)
+        expect(serialize(s)).toBe(SAMPLE)
+    })
+
+    it('serialize handles quoted / multiline / delimiter cells', () => {
+        const tricky = 'a,b\n"x,y","line1\nline2"'
+        const s = createState(tricky)
+        expect(s.rows[1]).toEqual(['x,y', 'line1\nline2'])
+        expect(serialize(s)).toBe(tricky)
+    })
+
+    it('byteSize uses UTF-8 length', () => {
+        expect(byteSize('abc')).toBe(3)
+        expect(byteSize('中文')).toBe(6)
+    })
+})
+
+exec
+/bin/bash -lc "sed -n '1,260p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `sed -n '1,260p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx'
+
+exec
+/bin/bash -lc "sed -n '1,320p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvGrid.tsx" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `sed -n '1,320p' web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvGrid.tsx'
+
+codex
+我先把被 shell 路径解析卡住的三类组件文件重新读取，确认实现细节后再给出逐项结论。
+exec
+/bin/bash -lc "sed -n '1,260p' 'web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv-state.ts'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+import { normalizeCsvInput, parseCsvContent, stringifyCsvContent } from './csv'
+
+export interface CsvState {
+    rows: string[][]
+    rowIds: string[]
+}
+
+const MIN_COLS = 2
+
+function makeId(): string {
+    const g = globalThis as { crypto?: { randomUUID?: () => string } }
+    if (g.crypto?.randomUUID) return g.crypto.randomUUID()
+    return `r-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`
+}
+
+export function createState(text: string): CsvState {
+    const normalized = normalizeCsvInput(text)
+    const rows = parseCsvContent(normalized || '')
+    const rectified = ensureRect(rows)
+    return {
+        rows: rectified,
+        rowIds: rectified.map(() => makeId()),
+    }
+}
+
+export function serialize(state: CsvState): string {
+    return stringifyCsvContent(state.rows)
+}
+
+// 行级 structural sharing：除改动行外，其它行 ref 不变。
+// React 列表用 rowId 作 key，未改动行不会触发 row component 重渲染。
+export function setCell(state: CsvState, r: number, c: number, val: string): CsvState {
+    if (r < 0 || r >= state.rows.length) return state
+    const targetRow = state.rows[r]
+    const currentVal = targetRow[c] ?? ''
+    if (currentVal === val && c < targetRow.length) return state
+
+    const nextRow = ensureRowWidth([...targetRow], c + 1)
+    nextRow[c] = val
+    const nextRows = state.rows.map((row, i) => (i === r ? nextRow : row))
+    return { rows: nextRows, rowIds: state.rowIds }
+}
+
+export function insertRowAfter(state: CsvState, afterIndex: number): CsvState {
+    const cols = columnCount(state.rows)
+    const blank = new Array(cols).fill('')
+    const insertAt = Math.min(state.rows.length, Math.max(0, afterIndex + 1))
+    const nextRows = [...state.rows.slice(0, insertAt), blank, ...state.rows.slice(insertAt)]
+    const nextIds = [...state.rowIds.slice(0, insertAt), makeId(), ...state.rowIds.slice(insertAt)]
+    return { rows: nextRows, rowIds: nextIds }
+}
+
+export function appendRow(state: CsvState): CsvState {
+    return insertRowAfter(state, state.rows.length - 1)
+}
+
+export function removeRowAt(state: CsvState, index: number): CsvState {
+    if (state.rows.length <= 1) return state
+    if (index < 0 || index >= state.rows.length) return state
+    return {
+        rows: [...state.rows.slice(0, index), ...state.rows.slice(index + 1)],
+        rowIds: [...state.rowIds.slice(0, index), ...state.rowIds.slice(index + 1)],
+    }
+}
+
+export function addColumn(state: CsvState): CsvState {
+    const nextRows = state.rows.map((row) => [...row, ''])
+    return { rows: nextRows, rowIds: state.rowIds }
+}
+
+export function removeColumn(state: CsvState): CsvState {
+    const cols = columnCount(state.rows)
+    if (cols <= MIN_COLS) return state
+    const nextRows = state.rows.map((row) => row.slice(0, row.length - 1))
+    return { rows: nextRows, rowIds: state.rowIds }
+}
+
+export function columnCount(rows: string[][]): number {
+    return Math.max(MIN_COLS, ...rows.map((row) => row.length))
+}
+
+export function byteSize(text: string): number {
+    if (typeof TextEncoder !== 'undefined') {
+        return new TextEncoder().encode(text).length
+    }
+    return text.length
+}
+
+function ensureRect(rows: string[][]): string[][] {
+    const cols = columnCount(rows)
+    return rows.map((row) => {
+        if (row.length === cols) return row
+        const next = [...row]
+        while (next.length < cols) next.push('')
+        return next
+    })
+}
+
+function ensureRowWidth(row: string[], minWidth: number): string[] {
+    while (row.length < minWidth) row.push('')
+    return row
+}
+
+exec
+/bin/bash -lc "sed -n '1,340p' 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+'use client'
+
+import dynamic from 'next/dynamic'
+
+import { CsvGrid } from './CsvGrid'
+
+const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
+
+const MONACO_OPTIONS = {
+    fontSize: 13,
+    minimap: {
+        enabled: false,
+    },
+    scrollBeyondLastLine: false,
+    wordWrap: 'on',
+    tabSize: 2,
+    automaticLayout: true,
+} as const
+
+interface Props {
+    content: string
+    draft: string
+    setDraft: (next: string) => void
+    mode: 'text' | 'grid'
+    readOnly?: boolean
+}
+
+export function CsvEditor({ draft, setDraft, mode, readOnly }: Props) {
+    if (mode === 'text') {
+        return (
+            <div className="h-full">
+                <MonacoEditor
+                    language="plaintext"
+                    value={draft}
+                    onChange={(next) => setDraft(next ?? '')}
+                    options={{
+                        ...MONACO_OPTIONS,
+                        readOnly,
+                    }}
+                />
+            </div>
+        )
+    }
+    return <CsvGrid draft={draft} setDraft={setDraft} readOnly={readOnly} />
+}
+
+exec
+/bin/bash -lc "sed -n '1,360p' 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvGrid.tsx'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TableVirtuoso } from 'react-virtuoso'
+
+import {
+    addColumn,
+    appendRow,
+    columnCount,
+    createState,
+    type CsvState,
+    insertRowAfter,
+    removeColumn,
+    removeRowAt,
+    serialize,
+    setCell,
+} from '../../_lib/csv-state'
+
+interface Props {
+    draft: string
+    setDraft: (next: string) => void
+    readOnly?: boolean
+}
+
+interface Focus {
+    r: number
+    c: number
+}
+
+const HISTORY_DEPTH = 50
+const FOCUS_KEY_ENTER = 'Enter'
+const FOCUS_KEY_TAB = 'Tab'
+const FOCUS_KEY_ESC = 'Escape'
+const FOCUS_KEY_F2 = 'F2'
+
+export function CsvGrid({ draft, setDraft, readOnly = false }: Props) {
+    const [state, setState] = useState<CsvState>(() => createState(draft))
+    const [focus, setFocus] = useState<Focus | null>(null)
+    const [editing, setEditing] = useState<Focus | null>(null)
+    const [editingValue, setEditingValue] = useState('')
+
+    const lastSerializedRef = useRef<string>(serialize(state))
+    const pastRef = useRef<CsvState[]>([])
+    const futureRef = useRef<CsvState[]>([])
+    const composingRef = useRef(false)
+    const scrollerRef = useRef<HTMLDivElement | null>(null)
+
+    // External draft 变化时（切文件 / 撤销外部更新）才重置内部 state。
+    // 自家 commit 写出的 text 由 lastSerializedRef 兜住，不会触发循环 reset。
+    useEffect(() => {
+        if (draft === lastSerializedRef.current) return
+        const fresh = createState(draft)
+        setState(fresh)
+        lastSerializedRef.current = serialize(fresh)
+        pastRef.current = []
+        futureRef.current = []
+        setFocus(null)
+        setEditing(null)
+        setEditingValue('')
+    }, [draft])
+
+    const cols = columnCount(state.rows)
+
+    const commitState = useCallback((next: CsvState, opts?: { recordHistory?: boolean }) => {
+        if (opts?.recordHistory !== false) {
+            pastRef.current = [...pastRef.current.slice(-HISTORY_DEPTH + 1), state]
+            futureRef.current = []
+        }
+        setState(next)
+        const text = serialize(next)
+        lastSerializedRef.current = text
+        setDraft(text)
+    }, [setDraft, state])
+
+    const startEdit = useCallback((r: number, c: number) => {
+        if (readOnly) return
+        setFocus({ r, c })
+        setEditing({ r, c })
+        setEditingValue(state.rows[r]?.[c] ?? '')
+    }, [readOnly, state.rows])
+
+    const cancelEdit = useCallback(() => {
+        setEditing(null)
+        setEditingValue('')
+    }, [])
+
+    // commitEdit：把 editingValue 写入 cell；可选移动焦点
+    const commitEdit = useCallback((moveTo?: Focus | null) => {
+        if (!editing) return
+        const { r, c } = editing
+        const current = state.rows[r]?.[c] ?? ''
+        if (current !== editingValue) {
+            const next = setCell(state, r, c, editingValue)
+            commitState(next)
+        }
+        if (moveTo) {
+            setFocus(moveTo)
+            setEditing(null)
+            setEditingValue('')
+        } else {
+            setEditing(null)
+            setEditingValue('')
+        }
+    }, [commitState, editing, editingValue, state])
+
+    const moveFocus = useCallback((dr: number, dc: number) => {
+        setFocus((prev) => {
+            const base = prev ?? { r: 0, c: 0 }
+            const r = clamp(base.r + dr, 0, state.rows.length - 1)
+            const c = clamp(base.c + dc, 0, cols - 1)
+            return { r, c }
+        })
+    }, [cols, state.rows.length])
+
+    const undo = useCallback(() => {
+        if (pastRef.current.length === 0) return
+        const prev = pastRef.current[pastRef.current.length - 1]
+        pastRef.current = pastRef.current.slice(0, -1)
+        futureRef.current = [state, ...futureRef.current.slice(0, HISTORY_DEPTH - 1)]
+        setState(prev)
+        const text = serialize(prev)
+        lastSerializedRef.current = text
+        setDraft(text)
+        setEditing(null)
+        setEditingValue('')
+    }, [setDraft, state])
+
+    const redo = useCallback(() => {
+        if (futureRef.current.length === 0) return
+        const next = futureRef.current[0]
+        futureRef.current = futureRef.current.slice(1)
+        pastRef.current = [...pastRef.current.slice(-HISTORY_DEPTH + 1), state]
+        setState(next)
+        const text = serialize(next)
+        lastSerializedRef.current = text
+        setDraft(text)
+        setEditing(null)
+        setEditingValue('')
+    }, [setDraft, state])
+
+    // 焦点态键盘（未在编辑）
+    const onGridKeyDown = useCallback((event: React.KeyboardEvent) => {
+        if (editing) return
+        const mod = event.ctrlKey || event.metaKey
+        if (mod && (event.key === 'z' || event.key === 'Z')) {
+            event.preventDefault()
+            if (event.shiftKey) redo()
+            else undo()
+            return
+        }
+        if (mod && (event.key === 'y' || event.key === 'Y')) {
+            event.preventDefault()
+            redo()
+            return
+        }
+        if (!focus) return
+        switch (event.key) {
+            case 'ArrowUp':
+                event.preventDefault()
+                moveFocus(-1, 0)
+                return
+            case 'ArrowDown':
+                event.preventDefault()
+                moveFocus(1, 0)
+                return
+            case 'ArrowLeft':
+                event.preventDefault()
+                moveFocus(0, -1)
+                return
+            case 'ArrowRight':
+                event.preventDefault()
+                moveFocus(0, 1)
+                return
+            case FOCUS_KEY_F2:
+            case FOCUS_KEY_ENTER:
+                event.preventDefault()
+                startEdit(focus.r, focus.c)
+                return
+            default:
+                return
+        }
+    }, [editing, focus, moveFocus, redo, startEdit, undo])
+
+    // 编辑态键盘
+    const onCellInputKeyDown = useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.nativeEvent.isComposing || composingRef.current) return
+        if (!editing) return
+        const { r, c } = editing
+        if (event.key === FOCUS_KEY_ENTER) {
+            event.preventDefault()
+            const nr = event.shiftKey ? r - 1 : r + 1
+            const target = nr >= 0 && nr < state.rows.length ? { r: nr, c } : { r, c }
+            commitEdit(target)
+            return
+        }
+        if (event.key === FOCUS_KEY_TAB) {
+            event.preventDefault()
+            const nc = event.shiftKey ? c - 1 : c + 1
+            const target = nc >= 0 && nc < cols ? { r, c: nc } : { r, c }
+            commitEdit(target)
+            return
+        }
+        if (event.key === FOCUS_KEY_ESC) {
+            event.preventDefault()
+            cancelEdit()
+            return
+        }
+    }, [cancelEdit, cols, commitEdit, editing, state.rows.length])
+
+    const onAddRow = () => commitState(appendRow(state))
+    const onRemoveRow = () => {
+        const target = focus?.r ?? state.rows.length - 1
+        commitState(removeRowAt(state, target))
+    }
+    const onAddCol = () => commitState(addColumn(state))
+    const onRemoveCol = () => commitState(removeColumn(state))
+    const onInsertRowBelow = () => {
+        const after = focus?.r ?? state.rows.length - 1
+        commitState(insertRowAfter(state, after))
+    }
+
+    const data = useMemo(() => state.rows.slice(1), [state.rows])
+
+    const renderCell = (r: number, c: number, isHeader = false) => {
+        const cellValue = state.rows[r]?.[c] ?? ''
+        const isFocused = focus?.r === r && focus?.c === c
+        const isEditing = editing?.r === r && editing?.c === c
+        const Cell = isHeader ? 'th' : 'td'
+        const baseClass = isHeader
+            ? 'sticky top-0 z-10 bg-muted border-b border-r border-border px-3 py-2 text-left font-medium'
+            : 'border-b border-r border-border px-3 py-2'
+        const focusedClass = isFocused && !isEditing ? 'outline outline-2 outline-primary -outline-offset-2' : ''
+        return (
+            <Cell
+                key={`${isHeader ? 'h' : 'c'}-${c}`}
+                className={`${baseClass} ${focusedClass}`}
+                onMouseDown={(event) => {
+                    if (isEditing) return
+                    event.preventDefault()
+                    if (isFocused && !readOnly) {
+                        startEdit(r, c)
+                    } else {
+                        setFocus({ r, c })
+                    }
+                }}
+                onDoubleClick={() => {
+                    if (readOnly) return
+                    startEdit(r, c)
+                }}
+            >
+                {isEditing ? (
+                    <input
+                        value={editingValue}
+                        onChange={(event) => setEditingValue(event.target.value)}
+                        onKeyDown={onCellInputKeyDown}
+                        onCompositionStart={() => { composingRef.current = true }}
+                        onCompositionEnd={() => { composingRef.current = false }}
+                        onBlur={() => { commitEdit(null) }}
+                        autoFocus
+                        className="w-full bg-transparent outline-none"
+                    />
+                ) : (
+                    <span className="block min-h-[1.25rem] cursor-text whitespace-pre-wrap break-words">
+                        {cellValue}
+                    </span>
+                )}
+            </Cell>
+        )
+    }
+
+    const fixedHeaderContent = () => {
+        return (
+            <tr>
+                {Array.from({ length: cols }, (_v, c) => renderCell(0, c, true))}
+            </tr>
+        )
+    }
+
+    const itemContent = (index: number, _row: string[]) => {
+        const r = index + 1
+        return (
+            <>
+                {Array.from({ length: cols }, (_v, c) => renderCell(r, c, false))}
+            </>
+        )
+    }
+
+    return (
+        <div
+            className="flex h-full flex-col outline-none"
+            tabIndex={0}
+            onKeyDown={onGridKeyDown}
+            onFocus={() => {
+                if (!focus && state.rows.length > 0) setFocus({ r: 0, c: 0 })
+            }}
+        >
+            <div className="mb-2 flex items-center justify-end gap-2 border-b border-border px-2 py-1 text-xs">
+                <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+                    onClick={onInsertRowBelow}
+                    disabled={readOnly}
+                    title="在焦点行下方插入"
+                >
+                    + 行
+                </button>
+                <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+                    onClick={onAddCol}
+                    disabled={readOnly}
+                >
+                    + 列
+                </button>
+                <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+                    onClick={onRemoveRow}
+                    disabled={readOnly || state.rows.length <= 1}
+                    title="删除焦点所在行"
+                >
+                    − 行
+                </button>
+                <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 disabled:opacity-50"
+                    onClick={onRemoveCol}
+                    disabled={readOnly || cols <= 2}
+                >
+                    − 列
+                </button>
+                <span className="ml-2 text-muted-foreground">
+                    {state.rows.length - 1} 行 × {cols} 列
+                </span>
+            </div>
+
+            <div className="min-h-0 flex-1" ref={scrollerRef}>
+                <TableVirtuoso
+                    data={data}
+                    fixedHeaderContent={fixedHeaderContent}
+                    itemContent={itemContent}
+                    computeItemKey={(index) => state.rowIds[index + 1] ?? `i-${index}`}
+                    components={{
+                        Table: (props) => (
+                            <table className="min-w-full border-collapse text-sm" {...props} />
+                        ),
+                        TableRow: ({ item: _item, ...props }) => <tr {...props} />,
+                    }}
+                    style={{ height: '100%' }}
+                />
+            </div>
+        </div>
+    )
+}
+
+function clamp(n: number, lo: number, hi: number): number {
+    if (hi < lo) return lo
+    return Math.max(lo, Math.min(hi, n))
+}
+
+codex
+我已拿到核心实现细节，接下来补一个很短的上下文读取（`csv.ts`）确认空文件与解析行为是否符合预期，然后直接给结论。
+exec
+/bin/bash -lc "sed -n '1,260p' 'web/app/src/app/(dashboard)/codesets/[id]/space/_lib/csv.ts'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+export type CsvRow = string[]
+export type CsvRows = CsvRow[]
+
+const MINIMAL_TABLE_COLUMN = 2
+const MAX_PREVIEW_ROWS = 200
+const DEFAULT_DELIMITER = ','
+
+export function parseCsvContent(content: string, delimiter = DEFAULT_DELIMITER): CsvRows {
+    const normalizedInput = normalizeCsvInput(content)
+    if (!normalizedInput) return [['']]
+
+    const rows: CsvRows = []
+    let row: CsvRow = []
+    let field = ''
+    let inQuotes = false
+
+    for (let i = 0; i < normalizedInput.length; i++) {
+        const ch = normalizedInput[i]
+        const next = normalizedInput[i + 1]
+
+        if (inQuotes) {
+            if (ch === '"') {
+                if (next === '"') {
+                    field += '"'
+                    i += 1
+                    continue
+                }
+                inQuotes = false
+                continue
+            }
+            field += ch
+            continue
+        }
+
+        if (ch === '"') {
+            inQuotes = true
+            continue
+        }
+
+        if (ch === delimiter) {
+            row.push(field)
+            field = ''
+            continue
+        }
+
+        if (ch === '\n') {
+            row.push(field)
+            rows.push(row)
+            row = []
+            field = ''
+            continue
+        }
+
+        field += ch
+    }
+
+    row.push(field)
+    rows.push(row)
+
+    const normalized = rows.filter((r, index) => r.some((c) => c.length > 0) || index === 0)
+    return padColumns(normalized)
+}
+
+function padColumns(rows: CsvRows): CsvRows {
+    const maxCols = Math.max(
+        MINIMAL_TABLE_COLUMN,
+        ...rows.map((r) => r.length),
+    )
+
+    return rows.map((r) => {
+        if (r.length === maxCols) return [...r]
+        const next = [...r]
+        while (next.length < maxCols) next.push('')
+        return next
+    })
+}
+
+export function stringifyCsvContent(rows: CsvRows, delimiter = DEFAULT_DELIMITER): string {
+    const escaped = rows.map((r) =>
+        r
+            .map((cell) => toCsvCell(cell ?? '', delimiter))
+            .join(delimiter),
+    )
+    return escaped.join('\n')
+}
+
+function toCsvCell(value: string, delimiter = DEFAULT_DELIMITER): string {
+    const source = value ?? ''
+    const shouldQuote = /[\",\n\r]/.test(source) || source.includes(delimiter)
+    if (!shouldQuote) return source
+    return `"${source.replace(/"/g, '""')}"`
+}
+
+export function normalizeCsvInput(content: string): string {
+    return (content ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+}
+
+export function truncateRows(rows: CsvRows, limit = MAX_PREVIEW_ROWS): { rows: CsvRows; truncated: boolean } {
+    if (rows.length <= limit) {
+        return { rows, truncated: false }
+    }
+    return {
+        rows: rows.slice(0, limit),
+        truncated: true,
+    }
+}
+
+export function createEmptyCsv(): string {
+    return 'header1,header2\nvalue1,value2'
+}
+
+exec
+/bin/bash -lc "rg -n \"<CsvEditor|CsvGrid\" web/app/src/app/(dashboard)/codesets/[id]/space -g '*.tsx'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ exited 2 in 0ms:
+/bin/bash: -c: line 1: syntax error near unexpected token `('
+/bin/bash: -c: line 1: `rg -n "<CsvEditor|CsvGrid" web/app/src/app/(dashboard)/codesets/[id]/space -g '*.tsx''
+
+codex
+我还补读一处引用关系时被路径解析再次拦住，先把关键审阅结论先整理；如果你要我再核对调用方，我再继续补一次精确路径搜索。
+exec
+/bin/bash -lc "rg -n \"<CsvEditor|CsvGrid\" 'web/app/src/app/(dashboard)/codesets/[id]/space' -g '*.tsx'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceEditorHost.tsx:56:        return <CsvEditor content={content} draft={draft} setDraft={fileState.setDraft} mode={csvMode} />
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx:5:import { CsvGrid } from './CsvGrid'
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor.tsx:44:    return <CsvGrid draft={draft} setDraft={setDraft} readOnly={readOnly} />
+web/app/src/app/(dashboard)/codesets/[id]/space/_components/editors/CsvGrid.tsx:36:export function CsvGrid({ draft, setDraft, readOnly = false }: Props) {
+
+codex
+我再快速确认父级调用是否把 readOnly 与 mode 传对齐，避免把问题定位到组件内部时偏题。
+2026-05-24T01:56:02.628854Z ERROR codex_core::tools::router: error=exec_command failed for `/bin/bash -lc "sed -n '1,140p' 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceEditorHost.tsx'"`: CreateProcess { message: "Rejected(\"Failed to create unified exec process: No such file or directory (os error 2)\")" }
+exec
+/bin/bash -lc "sed -n '1,160p' 'web/app/src/app/(dashboard)/codesets/[id]/space/_components/workspace/SpaceEditorHost.tsx'" in /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel
+ succeeded in 0ms:
+'use client'
+
+import { CodeEditorPanel } from '@/app/(dashboard)/draw/components/CodeEditorPanel'
+import { SpaceFileKind } from '../../_lib/file-kind'
+
+import { CsvEditor } from '../editors/CsvEditor'
+import { DiagramEditor } from '../editors/DiagramEditor'
+import { ImageViewer } from '../editors/ImageViewer'
+import { MarkdownEditor } from '../editors/MarkdownEditor'
+
+interface SpaceFileState {
+    contentData?: {
+        content: string
+    }
+    item?: {
+        id?: string
+        file_kind?: SpaceFileKind
+        mime_type?: string
+        extension?: string
+        name?: string
+    }
+    isLoading: boolean
+    error?: unknown
+    draft: string
+    setDraft: (value: string) => void
+}
+
+interface SpaceEditorHostProps {
+    projectId: string
+    path: string
+    fileKind: SpaceFileKind
+    fileState: SpaceFileState
+    markdownMode: 'split' | 'live' | 'read'
+    csvMode: 'text' | 'grid'
+}
+
+export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdownMode, csvMode }: SpaceEditorHostProps) {
+    const content = fileState.contentData?.content ?? ''
+    const draft = fileState.draft
+    const item = fileState.item
+
+    if (fileKind === 'markdown') {
+        return (
+            <MarkdownEditor
+                projectId={projectId}
+                path={path}
+                content={content}
+                draft={draft}
+                setDraft={fileState.setDraft}
+                mode={markdownMode}
+            />
+        )
+    }
+
+    if (fileKind === 'csv') {
+        return <CsvEditor content={content} draft={draft} setDraft={fileState.setDraft} mode={csvMode} />
+    }
+
+    if (fileKind === 'drawio' || fileKind === 'excalidraw' || fileKind === 'd2') {
+        return (
+            <DiagramEditor
+                projectId={projectId}
+                path={path}
+                fileKind={fileKind}
+                content={content}
+                draft={draft}
+                setDraft={fileState.setDraft}
+                itemId={item?.id}
+            />
+        )
+    }
+
+    if (fileKind === 'image' || fileKind === 'svg') {
+        return (
+            <ImageViewer
+                fileKind={fileKind}
+                mimeType={item?.mime_type}
+                extension={item?.extension}
+                content={content}
+                name={item?.name ?? path}
+            />
+        )
+    }
+
+    if (fileKind === 'graphviz') {
+        return <CodeEditorPanel value={draft} language='dot' onChange={fileState.setDraft} />
+    }
+
+    return <pre className='p-4 text-xs'>{content}</pre>
+}
+
+codex
+## 🔴 必修
+
+1. **编辑期 stringify 仍是 O(N×M) 高频执行（未实现增量序列化目标）**  
+   文件 `CsvGrid.tsx:41-49`，`commitState` 每次状态提交都会 `serialize(next)`，并把全文 `draft` 回传。  
+   这会在逐字编辑时触发整表序列化，行级 sharing 优化只能减轻 React 重渲染成本，未解决主瓶颈。与设计“编辑期 O(1，autosave 前 stringify 一次”不一致，回归明显。
+
+2. **readOnly 路径仍可被撤销改写数据**  
+   `CsvGrid.tsx` 的 `onGridKeyDown` 对 `Ctrl/Cmd+Z/Y` 未判断 `readOnly`，会走 `undo/redo`，即使未开放编辑输入。  
+   更严重的是 `SpaceEditorHost.tsx` 调用 `<CsvEditor ...>` 时未传 `readOnly` 属性，说明该保护链路未闭环，readOnly 开关多数场景下形同未接通。
+
+## 🟡 建议修
+
+1. **`onMouseDown` 全量 `preventDefault` 会影响原生交互语义**  
+   `renderCell` 中对每个单元格 `onMouseDown` 都 `preventDefault`。这会抑制默认 focus/selection 行为，可能影响复制、拖选、点击聚焦路径（尤其是从未聚焦状态下首次点击后仍靠键盘导航场景）。
+
+2. **键盘行为边界有少量不一致**  
+   - `onGridKeyDown` 没有处理编辑模式以外的 `Tab`/`Shift+Tab`/`Esc` 等，可能与“全键盘”预期存在分歧。  
+   - `onCellInputKeyDown` 已正确用 `nativeEvent.isComposing` + `composingRef` 拦截，但 `readOnly` 下仍建议统一阻断键盘写入分支，避免未来遗漏。
+
+3. **接口/清理问题**  
+   `CsvEditor.tsx` 仍保留 `content` 入参但未使用；若项目启用严格无用参数检查可能触发静态检查噪音，也增加审阅成本。
+
+4. **测试覆盖不完整**  
+   `csv-state.test.ts` 只覆盖状态层逻辑（11 条），但未覆盖 `CsvGrid` 的核心交互（单击进入、双击/F2、IME、撤销边界、readOnly、`TableVirtuoso` 的 `computeItemKey` 与数据切片一致性）。这类缺口会让关键路径回归难以捕捉。
+
+## 绿点（通过）
+
+1. `csv-state.ts` 的行级 sharing 方向正确：改行新数组、其它行引用复用，且 `rowIds` 与 `rows` 解耦，`remove/add` 列保持稳定引用。  
+2. `CSV` 解析与序列化边界（空值、宽窄行、引号/换行、多字节长度）有基本单测覆盖，基础兼容性尚可。  
+3. `TableVirtuoso` 用法基本合理：`data={state.rows.slice(1)}` 与 `computeItemKey(index + 1)` 对齐 header 与正文行映射。
+tokens used
+38,085
