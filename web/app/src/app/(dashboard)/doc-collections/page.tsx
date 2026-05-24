@@ -4,19 +4,24 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+    Archive,
     Calendar,
     ChevronDown,
     ChevronUp,
     FileText,
     Layers,
+    MoreVertical,
+    Pin,
+    PinOff,
     Plus,
     Search,
+    Settings2,
     Tag,
     Trash2,
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type DocumentItem } from '@/lib/api'
+import { api, type DocumentItem, type DocumentTagCount } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -25,9 +30,17 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip'
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { formatDate } from '@/lib/utils'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { TagManagerDialog } from '@/components/doc-collection/TagManagerDialog'
 import {
     coverGradient,
     extractFirstParagraph,
@@ -61,6 +74,8 @@ export default function DocCollectionsPage() {
     const [activeTags, setActiveTags] = useState<Set<string>>(new Set())
     const [search, setSearch] = useState('')
     const [tagBarExpanded, setTagBarExpanded] = useState(false)
+    // PR2b: 标签管理 Dialog 开关
+    const [tagManagerOpen, setTagManagerOpen] = useState(false)
 
     const collectionsQuery = useQuery({
         queryKey: ['doc-collections-resolve-default'],
@@ -105,6 +120,31 @@ export default function DocCollectionsPage() {
         },
     })
 
+    // PR2b: pin toggle + archive
+    const pinMutation = useMutation({
+        mutationFn: ({ id, isPinned }: { id: string; isPinned: boolean }) =>
+            api.documents.pin(id, isPinned),
+        onSuccess: (_, { isPinned }) => {
+            queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
+            toast.success(
+                isPinned
+                    ? locale === 'zh' ? '已置顶' : 'Pinned'
+                    : locale === 'zh' ? '已取消置顶' : 'Unpinned',
+            )
+        },
+        onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
+    })
+
+    const archiveMutation = useMutation({
+        mutationFn: (id: string) => api.documents.update(id, { is_archived: true }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
+            queryClient.invalidateQueries({ queryKey: ['doc-flat-tags'] })
+            toast.success(locale === 'zh' ? '已归档' : 'Archived')
+        },
+        onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
+    })
+
     const allDocuments: DocumentItem[] = documentsQuery.data?.documents || []
     const tags = tagsQuery.data?.tags || []
     const isLoading = collectionsQuery.isLoading || documentsQuery.isLoading
@@ -123,7 +163,12 @@ export default function DocCollectionsPage() {
                     (d.markdown || '').toLowerCase().includes(q),
             )
         }
-        return list
+        // PR2b：前端 OR filter 后稳定排序，pinned 在前；同组按后端 updated_at 顺序
+        return [...list].sort((a, b) => {
+            const ap = a.is_pinned ? 1 : 0
+            const bp = b.is_pinned ? 1 : 0
+            return bp - ap
+        })
     }, [allDocuments, search, activeTags])
 
     const toggleTag = (name: string) => {
@@ -226,10 +271,22 @@ export default function DocCollectionsPage() {
                                         key={t.name}
                                         name={t.name}
                                         count={t.count}
+                                        color={t.color}
+                                        namespace={t.namespace}
                                         active={activeTags.has(t.name)}
                                         onClick={() => toggleTag(t.name)}
                                     />
                                 ))}
+                                {/* PR2b: 齿轮 icon → 标签管理 Dialog */}
+                                <button
+                                    onClick={() => setTagManagerOpen(true)}
+                                    className="ml-1 inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                                    aria-label={locale === 'zh' ? '标签管理' : 'Tag manager'}
+                                    title={locale === 'zh' ? '标签管理' : 'Tag manager'}
+                                >
+                                    <Settings2 className="h-3 w-3" />
+                                    {locale === 'zh' ? '管理' : 'Manage'}
+                                </button>
                                 {hiddenTagCount > 0 && (
                                     <button
                                         onClick={() => setTagBarExpanded((v) => !v)}
@@ -264,6 +321,16 @@ export default function DocCollectionsPage() {
                     </div>
                 </div>
 
+                {/* PR2b: Tag manager dialog */}
+                {defaultCollectionId && (
+                    <TagManagerDialog
+                        open={tagManagerOpen}
+                        onOpenChange={setTagManagerOpen}
+                        collectionId={defaultCollectionId}
+                        tags={tags}
+                    />
+                )}
+
                 {/* Body — card grid */}
                 <div className="space-y-6 py-6">
                     {isLoading ? (
@@ -295,19 +362,24 @@ export default function DocCollectionsPage() {
                                 <DocCard
                                     key={doc.id}
                                     doc={doc}
+                                    tagsMeta={tags}
                                     locale={locale}
                                     onOpen={() => router.push(`/doc-collections/${doc.id}`)}
                                     onTagClick={(t) => {
-                                        // 卡片 pill 点击 = 追加到 filter；不替换已有选中
                                         setActiveTags((prev) => {
                                             if (prev.has(t)) return prev
                                             const next = new Set(prev)
                                             next.add(t)
                                             return next
                                         })
-                                        // 平滑滚到顶部让用户看到 filter 状态变化
                                         if (typeof window !== 'undefined') {
                                             window.scrollTo({ top: 0, behavior: 'smooth' })
+                                        }
+                                    }}
+                                    onPin={() => pinMutation.mutate({ id: doc.id, isPinned: !doc.is_pinned })}
+                                    onArchive={() => {
+                                        if (confirm(locale === 'zh' ? `归档「${doc.title}」？` : `Archive "${doc.title}"?`)) {
+                                            archiveMutation.mutate(doc.id)
                                         }
                                     }}
                                     onDelete={() => {
@@ -330,28 +402,36 @@ export default function DocCollectionsPage() {
 function TagPill({
     name,
     count,
+    color,
+    namespace,
     active,
     onClick,
 }: {
     name: string
     count?: number
+    color?: string
+    namespace?: 'user' | 'auto'
     active: boolean
     onClick: () => void
 }) {
-    const c = tagColor(name)
+    // PR2b: tag_metadata.color 优先；空则 fallback hash
+    const c = color
+        ? { bg: color, fg: 'inherit', border: 'transparent' }
+        : tagColor(name)
     return (
         <button
             onClick={onClick}
-            className="rounded-full px-2.5 py-1 text-xs font-medium transition-all hover:brightness-95 dark:hover:brightness-110"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-all hover:brightness-95 dark:hover:brightness-110"
             style={{
-                backgroundColor: active ? c.fg : c.bg,
-                color: active ? c.bg : c.fg,
-                border: `1px solid ${active ? c.fg : c.border}`,
+                backgroundColor: active ? (color || tagColor(name).fg) : c.bg,
+                color: active ? '#fff' : c.fg,
+                border: `1px solid ${active ? (color || tagColor(name).fg) : c.border}`,
             }}
-            title={name}
+            title={namespace === 'auto' ? `${name} (AI)` : name}
         >
             #{name}
-            {typeof count === 'number' && <span className="ml-1 opacity-70">{count}</span>}
+            {namespace === 'auto' && <span className="text-[9px] opacity-70">AI</span>}
+            {typeof count === 'number' && <span className="opacity-70">{count}</span>}
         </button>
     )
 }
@@ -365,17 +445,29 @@ function countModules(doc: DocumentItem): number {
 
 function DocCard({
     doc,
+    tagsMeta,
     locale,
     onOpen,
     onTagClick,
+    onPin,
+    onArchive,
     onDelete,
 }: {
     doc: DocumentItem
+    tagsMeta: DocumentTagCount[]
     locale: Locale
     onOpen: () => void
     onTagClick: (tag: string) => void
+    onPin: () => void
+    onArchive: () => void
     onDelete: () => void
 }) {
+    // PR2b: 把全局 tagsMeta 转 Map 给每个 doc tag 找 metadata.color/namespace
+    const metaByName = useMemo(() => {
+        const m = new Map<string, DocumentTagCount>()
+        for (const t of tagsMeta) m.set(t.name, t)
+        return m
+    }, [tagsMeta])
     const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 80), [doc.markdown])
     const grad = useMemo(() => coverGradient(doc.id || doc.title), [doc.id, doc.title])
     const emoji = doc.icon || firstEmoji(doc.title) || doc.title.charAt(0) || '📄'
@@ -437,6 +529,8 @@ function DocCard({
                                         <CardTagPill
                                             key={t}
                                             name={t}
+                                            color={metaByName.get(t)?.color}
+                                            namespace={metaByName.get(t)?.namespace}
                                             onClick={(e) => {
                                                 e.stopPropagation()
                                                 onTagClick(t)
@@ -489,40 +583,93 @@ function DocCard({
                     </TooltipContent>
                 )}
             </Tooltip>
-            <button
-                onClick={(e) => {
-                    e.stopPropagation()
-                    onDelete()
-                }}
-                className="absolute right-2 top-2 z-20 rounded-md bg-card/90 p-1.5 text-muted-foreground/50 opacity-0 shadow-sm backdrop-blur transition-opacity hover:text-destructive group-hover:opacity-100 focus:opacity-100"
-                aria-label="delete"
-            >
-                <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            {/* PR2b: 左上常驻 Pin 指示（仅置顶时显示），让用户一眼分辨置顶卡片 */}
+            {doc.is_pinned && (
+                <span
+                    className="absolute left-2 top-2 z-20 inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-400/95 text-white shadow-sm"
+                    title={locale === 'zh' ? '已置顶' : 'Pinned'}
+                >
+                    <Pin className="h-3 w-3 fill-current" />
+                </span>
+            )}
+            {/* PR2b: 右上常驻 DropdownMenu —— 编辑/置顶/归档/删除 */}
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-2 top-2 z-20 rounded-md bg-card/90 p-1.5 text-muted-foreground/70 shadow-sm backdrop-blur transition-colors hover:text-foreground"
+                        aria-label="more"
+                    >
+                        <MoreVertical className="h-3.5 w-3.5" />
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                    align="end"
+                    className="w-44"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <DropdownMenuItem onClick={onOpen}>
+                        {locale === 'zh' ? '打开' : 'Open'}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={onPin}>
+                        {doc.is_pinned ? (
+                            <>
+                                <PinOff className="mr-2 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '取消置顶' : 'Unpin'}
+                            </>
+                        ) : (
+                            <>
+                                <Pin className="mr-2 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '置顶' : 'Pin'}
+                            </>
+                        )}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={onArchive}>
+                        <Archive className="mr-2 h-3.5 w-3.5" />
+                        {locale === 'zh' ? '归档' : 'Archive'}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                        onClick={onDelete}
+                        className="text-destructive focus:text-destructive"
+                    >
+                        <Trash2 className="mr-2 h-3.5 w-3.5" />
+                        {locale === 'zh' ? '删除' : 'Delete'}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
         </article>
     )
 }
 
 function CardTagPill({
     name,
+    color,
+    namespace,
     onClick,
 }: {
     name: string
+    color?: string
+    namespace?: 'user' | 'auto'
     onClick: (e: React.MouseEvent) => void
 }) {
-    const c = tagColor(name)
+    // PR2b: metadata.color 优先；空则 fallback hash
+    const c = color
+        ? { bg: color, fg: 'inherit', border: 'transparent' }
+        : tagColor(name)
     return (
         <button
             onClick={onClick}
-            className="rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-all hover:brightness-95 dark:hover:brightness-110"
+            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-all hover:brightness-95 dark:hover:brightness-110"
             style={{
                 backgroundColor: c.bg,
                 color: c.fg,
                 border: `1px solid ${c.border}`,
             }}
-            title={`Click to filter by ${name}`}
+            title={namespace === 'auto' ? `Click to filter by ${name} (AI)` : `Click to filter by ${name}`}
         >
             #{name}
+            {namespace === 'auto' && <span className="text-[8px] opacity-70">AI</span>}
         </button>
     )
 }
