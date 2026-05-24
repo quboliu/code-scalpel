@@ -39,3 +39,48 @@ M1 和 M2 实施时明确留了 4 项 follow-up（详见各自 05-delivery.md �
 | AC2 | web/app npx tsc + vitest 全过 | ✅ 14/100 |
 | AC3 | feat 分支 → main rebase / merge 成功 | ✅ |
 | AC4 | main push 远端 | ✅ |
+
+## 六、FU2 运行态修复补充（2026-05-24）
+
+### 需求背景
+
+FU2 原本在 `deployments/docker-compose.yml` 为 server 增加 `/health` healthcheck，但 healthcheck 使用 `wget`。server runtime 镜像是 `gcr.io/distroless/static-debian12:nonroot`，distroless 镜像不提供 shell、wget、curl、which 等常用工具。部署时 Docker Compose 将 `codescalpel-server` 判定为 unhealthy，导致依赖 `condition: service_healthy` 的 hocuspocus 无法启动。
+
+### 目标与非目标
+
+- 目标：确认 healthcheck 失败原因，保留 server healthcheck，并让 distroless runtime 内的 healthcheck 可执行。
+- 目标：保持 hocuspocus 的 `depends_on: condition: service_healthy` 语义。
+- 目标：最小改动，不影响 server API、端口、数据、鉴权、存储和其他服务。
+- 非目标：移除 healthcheck、替换 distroless runtime 镜像、放宽 hocuspocus 依赖条件。
+
+### 输入输出
+
+- 输入：现有 `/health` endpoint、server Dockerfile、docker-compose server healthcheck 配置。
+- 输出：一个可复制进 distroless 镜像的最小 Go healthcheck binary；compose healthcheck 改为执行该 binary。
+
+### 影响范围
+
+- `cmd/healthcheck/main.go`：新增健康检查命令。
+- `deployments/docker/Dockerfile.server`：builder 阶段构建 healthcheck binary，runtime 阶段复制到 `/app/healthcheck`。
+- `deployments/docker-compose.yml`：server healthcheck test 改为 `["CMD", "/app/healthcheck"]`。
+- `tasks/202605241104-space-storage-followups/`：补充本次修复的分析、设计、验证和闭环记录。
+
+### 约束条件
+
+- runtime 镜像继续使用 distroless nonroot。
+- 不新增外部依赖。
+- healthcheck 只依赖 Go 标准库。
+- commit message 必须包含 `task: 202605241104-space-storage-followups`。
+
+### 风险点
+
+- 当前会话无法访问 Docker daemon，运行态验证可能受限，需要在验证文档中明确记录。
+- 如果 server 监听端口或 `/health` 路径未来变更，healthcheck binary 需同步调整。
+- binary 需要静态编译并复制到 distroless 镜像，否则 healthcheck 会继续失败。
+
+### 验收标准
+
+- `go build ./cmd/healthcheck` 通过。
+- `go build ./cmd/server` 通过。
+- `docker compose -f deployments/docker-compose.yml config` 通过。
+- 可访问 Docker daemon 的环境中，`docker compose up -d --build server hocuspocus` 后 `codescalpel-server` 状态为 healthy，`codescalpel-hocuspocus` 正常启动。

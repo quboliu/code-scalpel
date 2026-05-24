@@ -192,10 +192,10 @@ services:
       - render-internal
     # task 202605241104-space-storage-followups (FU2): healthcheck so other
     # services (notably hocuspocus) can depends_on: service_healthy without
-    # racing the API bootstrap. Curl the existing /health endpoint added by
-    # the router (pkg/api/router.go:485).
+    # racing the API bootstrap. The server image is distroless, so this uses
+    # a tiny Go binary copied into the runtime image instead of wget/curl.
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      test: ["CMD", "/app/healthcheck"]
       interval: 10s
       timeout: 3s
       start_period: 30s
