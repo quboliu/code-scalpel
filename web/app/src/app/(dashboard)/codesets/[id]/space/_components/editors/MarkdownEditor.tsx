@@ -153,18 +153,25 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
     }
 
     if (mode === 'live') {
-        // task 202605241200-space-ux-polish (post-review):
+        // task 202605241200-space-ux-polish (round 3 — actually fixes it):
         //
-        // Previously remounted by `key={path|loaded|empty}` so the editor
-        // would pick up the draft when async fetch resolved — but codex +
-        // agy review caught the race: if a user starts typing while
-        // content is still loading, draft transitions "" → real text,
-        // key flips, the editor remounts, and the user's keystrokes are
-        // discarded with the throwaway editor instance.
+        // The previous patch (isLoading-only guard) still showed empty
+        // because `draft` lives in use-space-file as
+        //     const [draft, setDraft] = useState('')
+        //     useEffect(() => setDraft(contentData.content), [content])
+        // so the timing is:
+        //   isLoading: true                   → "加载中…"
+        //   isLoading: false, draft: ''       → MarkdownLiveBody mounts
+        //                                       with initialMarkdown=''
+        //   (next tick) draft: <real text>    → too late, useMemo([])
+        //                                       already seeded editor empty
         //
-        // Safer model: don't mount the Plate editor until the parent's
-        // fetch has resolved. key={path} alone is then correct because
-        // by the time we render, draft already holds the file content.
+        // Fix: at mount time, seed the editor from `content` instead of
+        // `draft`. `content` comes directly from contentData and is
+        // available synchronously the same render that flips isLoading
+        // to false. `draft` falls back when the user has unsaved edits
+        // they want to keep across a split→live toggle (split's Monaco
+        // binds draft; live's Plate seeds from it on remount).
         if (isLoading) {
             return (
                 <div className="relative h-full overflow-auto bg-background">
@@ -175,10 +182,14 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
                 </div>
             )
         }
+        // draft || content: prefer user-edited draft if it diverged, else
+        // the server content. Empty draft on a brand-new file is fine —
+        // both are '' so the editor stays empty by design.
+        const initialMarkdown = draft || content
         return (
             <MarkdownLiveBody
                 key={path}
-                initialMarkdown={draft}
+                initialMarkdown={initialMarkdown}
                 readOnly={readOnly}
                 collab={collab}
                 onMarkdownChange={(md) => {
