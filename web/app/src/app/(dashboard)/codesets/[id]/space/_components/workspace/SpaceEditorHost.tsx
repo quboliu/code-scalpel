@@ -1,6 +1,6 @@
 'use client'
 
-import { CodeEditorPanel } from '@/app/(dashboard)/draw/components/CodeEditorPanel'
+import { CodeEditorPanel } from '@/app/(dashboard)/workbench/draw/components/CodeEditorPanel'
 import { SpaceFileKind } from '../../_lib/file-kind'
 
 import { CsvEditor } from '../editors/CsvEditor'

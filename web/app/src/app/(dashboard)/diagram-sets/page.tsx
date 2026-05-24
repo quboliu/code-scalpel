@@ -3,12 +3,12 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Search, X } from 'lucide-react'
-import { DiagramCard } from '@/app/(dashboard)/draw/components/library/DiagramCard'
-import { TagFilter } from '@/app/(dashboard)/draw/components/library/TagFilter'
+import { DiagramCard } from '@/app/(dashboard)/workbench/draw/components/library/DiagramCard'
+import { TagFilter } from '@/app/(dashboard)/workbench/draw/components/library/TagFilter'
 import {
     useDiagramSets,
     type DiagramSetRow,
-} from '@/app/(dashboard)/draw/hooks/useDiagramSets'
+} from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
 import { DiagramDetailDrawer } from './_components/DiagramDetailDrawer'
 import { useI18n } from '@/lib/i18n'
 
@@ -23,12 +23,12 @@ const KIND_OPTIONS = [
 /**
  * /diagram-sets — Diagram Sets 管理页。
  *
- * 与 /draw 内 DiagramLibrary modal 的差别：
+ * 与 /workbench/draw 内 DiagramLibrary modal 的差别：
  *  · 全屏 grid（modal 是分类 tab + 行卡）
  *  · 全部 sourceKind 都可见，并增加引擎筛选
  *  · 详情抽屉支持编辑名称 / 描述 / 标签、重新索引、删除
  *
- * 创建新条目当前由「在 /draw 中另存为图集」流程承担（P5 范围；UI 暂未实装），
+ * 创建新条目当前由「在 /workbench/draw 中另存为图集」流程承担（P5 范围；UI 暂未实装），
  * 此页 P5-β 仅做读 / 编辑 / 删除 / 重索引。
  */
 export default function DiagramSetsPage() {
@@ -75,13 +75,13 @@ export default function DiagramSetsPage() {
                 <div>
                     <h1 className="text-lg font-semibold">{locale === 'zh' ? '图表' : 'Diagrams'}</h1>
                     <p className="text-xs text-muted-foreground">
-                        管理项目内的全部图集模板与生成图。`/draw` 左栏会按来源筛选后展示这里的子集。
+                        管理项目内的全部图集模板与生成图。`/workbench/draw` 左栏会按来源筛选后展示这里的子集。
                     </p>
                 </div>
                 {/* templates → diagram-sets 融合 M4：列表页"新建空白图"快捷入口；
-                    进 /draw 由用户选引擎写代码，画完用"另存为图集"持久化为 user 图。 */}
+                    进 /workbench/draw 由用户选引擎写代码，画完用"另存为图集"持久化为 user 图。 */}
                 <a
-                    href="/draw"
+                    href="/workbench/draw"
                     className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10"
                 >
                     + 新建空白图
@@ -177,7 +177,7 @@ export default function DiagramSetsPage() {
                                     // Fire-and-forget; refetch lets the user see "待索引" tick down
                                     // shortly after the runner finishes.
                                     const { reindexDiagramSet } = await import(
-                                        '@/app/(dashboard)/draw/hooks/useDiagramSets'
+                                        '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
                                     )
                                     await reindexDiagramSet(id).catch(() => {})
                                     setTimeout(refetch, 1500)

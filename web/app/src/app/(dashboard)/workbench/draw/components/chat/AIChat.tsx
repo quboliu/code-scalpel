@@ -15,8 +15,8 @@ import {
     SendHorizontal,
     User2,
 } from 'lucide-react'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
-import { getEngine } from '@/app/(dashboard)/draw/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
+import { getEngine } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 import { useDrawAgentChat } from '../../hooks/useDrawAgentChat'
 import type { AgentEvent, ChatMessage } from '../../lib/types'
 import { MentionInput } from './MentionInput'

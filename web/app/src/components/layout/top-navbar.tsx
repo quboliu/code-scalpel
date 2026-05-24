@@ -14,8 +14,8 @@ import {
     LogOut,
     Menu,
     Network,
-    PenTool,
     X,
+    Sparkles,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { LanguageToggle } from '@/components/ui/language-toggle'
@@ -49,7 +49,7 @@ export function TopNavbar() {
         { href: '/skills', label: t('layout.skills'), icon: ClipboardList },
         { href: '/tack', label: t('layout.tack'), icon: Bot },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
-        { href: '/draw', label: t('layout.draw'), icon: PenTool },
+        { href: '/workbench', label: t('layout.workbench'), icon: Sparkles },
     ]
 
     const handleLogout = () => {

@@ -1,6 +1,6 @@
 'use client'
 
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 import type { ChatMessage } from './types'
 
 export type DrawChatConversation = {

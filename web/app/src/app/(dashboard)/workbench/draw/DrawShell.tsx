@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
-import { useDrawProject } from '@/app/(dashboard)/draw/hooks/useDrawProject'
-import { useEngine } from '@/app/(dashboard)/draw/hooks/useEngine'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+import { useDrawProject } from '@/app/(dashboard)/workbench/draw/hooks/useDrawProject'
+import { useEngine } from '@/app/(dashboard)/workbench/draw/hooks/useEngine'
+import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 import { ExportMenu } from './components/ExportMenu'
 import { CanvasArea } from './components/layout/CanvasArea'
 import { FloatingSourcePanel } from './components/layout/FloatingSourcePanel'
@@ -134,7 +134,7 @@ export default function DrawShell() {
     }, [])
 
     return (
-        <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
+        <div className="flex flex-1 min-h-0 flex-col bg-background text-foreground">
             <TopToolbar
                 state={state}
                 onSetTheme={setTheme}

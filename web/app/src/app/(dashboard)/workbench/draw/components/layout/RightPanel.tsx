@@ -1,7 +1,7 @@
 'use client'
 
 import { AIChat } from '../chat/AIChat'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 
 type Props = {
     engineId: RegisteredEngineId

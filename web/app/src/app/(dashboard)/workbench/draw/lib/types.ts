@@ -3,7 +3,7 @@
 // the chat UI itself manipulates (messages, attachments, mention chips, agent
 // events).
 
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 
 /** A single mention recognised in the input text, after parser pass. */
 export type Mention = {

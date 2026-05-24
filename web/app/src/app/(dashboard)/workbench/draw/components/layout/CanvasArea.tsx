@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Maximize, Minus, Plus, RotateCcw } from 'lucide-react'
-import { DiagramLibrary } from '@/app/(dashboard)/draw/components/DiagramLibrary'
-import { EngineSelector } from '@/app/(dashboard)/draw/components/EngineSelector'
-import { PreviewPanel, type PreviewViewport } from '@/app/(dashboard)/draw/components/PreviewPanel'
+import { DiagramLibrary } from '@/app/(dashboard)/workbench/draw/components/DiagramLibrary'
+import { EngineSelector } from '@/app/(dashboard)/workbench/draw/components/EngineSelector'
+import { PreviewPanel, type PreviewViewport } from '@/app/(dashboard)/workbench/draw/components/PreviewPanel'
 import type {
     CanvasImperativeApi,
     EngineAdapter,
-} from '@/app/(dashboard)/draw/lib/engines/types'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+} from '@/app/(dashboard)/workbench/draw/lib/engines/types'
+import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 
 type Props = {
     engineId: RegisteredEngineId

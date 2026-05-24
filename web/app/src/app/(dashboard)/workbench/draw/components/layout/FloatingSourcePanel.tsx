@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import { Check, Copy, Pin, X } from 'lucide-react'
-import { CodeEditorPanel } from '@/app/(dashboard)/draw/components/CodeEditorPanel'
-import { getEngine } from '@/app/(dashboard)/draw/lib/engines/registry'
-import type { RegisteredEngineId } from '@/app/(dashboard)/draw/lib/engines/registry'
+import { CodeEditorPanel } from '@/app/(dashboard)/workbench/draw/components/CodeEditorPanel'
+import { getEngine } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
+import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 
 type Props = {
     engineId: RegisteredEngineId
