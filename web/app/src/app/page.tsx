@@ -16,9 +16,7 @@ import {
     Workflow,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { LanguageToggle } from '@/components/ui/language-toggle'
-import { Logo } from '@/components/layout/logo'
-import { AdvisorIcon } from '@/components/advisor/advisor-icon'
+import { TopNavbar } from '@/components/layout/top-navbar'
 import { AdvisorWidget } from '@/components/advisor/advisor-widget'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -60,35 +58,7 @@ export default function HomePage() {
 
     return (
         <main className="min-h-screen bg-[#fbfbf8] text-[#151714]">
-            <header className="sticky top-0 z-50 border-b border-black/[0.06] bg-[#fbfbf8]/90 backdrop-blur-md">
-                <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-                    <div className="flex items-center">
-                        <div className="flex items-center gap-2.5 pr-3 lg:pr-4">
-                            <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
-                                <Logo className="h-8 w-8" />
-                                <span className="text-lg font-bold leading-7 tracking-normal text-black">Code Scalpel</span>
-                            </Link>
-                        </div>
-                        <AdvisorIcon />
-                    </div>
-                    <nav className="hidden items-center gap-6 text-base font-semibold leading-6 text-black md:flex">
-                        <Link href="/codesets" className="transition-colors hover:text-neutral-700">{t('home.nav.codesets')}</Link>
-                        <Link href="/diagram-sets" className="transition-colors hover:text-neutral-700">{t('home.nav.diagramSets')}</Link>
-                        <Link href="/tack" className="transition-colors hover:text-neutral-700">{t('home.nav.tack')}</Link>
-                        <Link href="/workbench" className="transition-colors hover:text-neutral-700">
-                            {t('home.nav.workbench')}
-                        </Link>
-                    </nav>
-                    <div className="flex items-center gap-2">
-                        <LanguageToggle />
-                        <Button variant="ghost" size="sm" asChild>
-                            <Link href={isAuthenticated ? '/codesets' : '/login'}>
-                                {isAuthenticated ? t('home.openWorkspace') : t('home.signIn')}
-                            </Link>
-                        </Button>
-                    </div>
-                </div>
-            </header>
+            <TopNavbar />
 
             <section className="relative overflow-hidden border-b border-black/[0.06]">
                 <div className="mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-12">

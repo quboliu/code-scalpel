@@ -35,7 +35,7 @@ import { AdvisorIcon } from '@/components/advisor/advisor-icon'
 export function TopNavbar() {
     const pathname = usePathname()
     const router = useRouter()
-    const { user, logout } = useAuthStore()
+    const { user, isAuthenticated, logout } = useAuthStore()
     const { t } = useI18n()
     const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -83,7 +83,7 @@ export function TopNavbar() {
                     <div className="mx-1 hidden h-5 w-px bg-border/50 lg:block" />
 
                     {/* Center: Nav items (HuggingFace style - horizontal list) */}
-                    <nav className="hidden items-center gap-0.5 lg:ml-8 lg:flex">
+                    <nav className="hidden items-center gap-0.5 lg:ml-12 lg:flex xl:ml-14">
                         {navItems.map((item) => (
                             <Link
                                 key={item.href}
@@ -107,29 +107,38 @@ export function TopNavbar() {
 
                         <div className="mx-1 h-4 w-px bg-border" />
 
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <button className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base leading-6 transition-colors hover:bg-muted">
-                                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
-                                        <span className="text-[10px] font-bold">
-                                            {(user?.display_name || user?.email || 'U')[0].toUpperCase()}
-                                        </span>
-                                    </div>
-                                    <ChevronDown className="h-3 w-3 text-muted-foreground" />
-                                </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-56">
-                                <DropdownMenuLabel>
-                                    <p className="text-sm font-medium">{user?.display_name || user?.email}</p>
-                                    <p className="text-xs font-normal text-muted-foreground">{user?.email}</p>
-                                </DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                                    <LogOut className="mr-2 h-3.5 w-3.5" />
-                                    {t('layout.logOut')}
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        {isAuthenticated && user ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <button className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-base leading-6 transition-colors hover:bg-muted">
+                                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
+                                            <span className="text-[10px] font-bold">
+                                                {(user.display_name || user.email || 'U')[0].toUpperCase()}
+                                            </span>
+                                        </div>
+                                        <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                                    </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-56">
+                                    <DropdownMenuLabel>
+                                        <p className="text-sm font-medium">{user.display_name || user.email}</p>
+                                        <p className="text-xs font-normal text-muted-foreground">{user.email}</p>
+                                    </DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
+                                        <LogOut className="mr-2 h-3.5 w-3.5" />
+                                        {t('layout.logOut')}
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        ) : (
+                            <Link
+                                href="/login"
+                                className="rounded-lg px-2.5 py-1.5 text-[15px] font-medium leading-6 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                                {t('home.signIn')}
+                            </Link>
+                        )}
                     </div>
 
                     {/* Mobile hamburger */}
@@ -168,29 +177,39 @@ export function TopNavbar() {
 
                         <div className="mt-3 flex items-center justify-between border-t pt-3">
                             <LanguageToggle />
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-base leading-6 hover:bg-muted">
-                                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
-                                            <span className="text-[10px] font-bold">
-                                                {(user?.display_name || user?.email || 'U')[0].toUpperCase()}
-                                            </span>
-                                        </div>
-                                        <span className="text-base leading-6 text-foreground">{user?.display_name || user?.email}</span>
-                                    </button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-56">
-                                    <DropdownMenuLabel>
-                                        <p className="text-sm font-medium">{user?.display_name || user?.email}</p>
-                                        <p className="text-xs font-normal text-muted-foreground">{user?.email}</p>
-                                    </DropdownMenuLabel>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                                        <LogOut className="mr-2 h-3.5 w-3.5" />
-                                        {t('layout.logOut')}
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
+                            {isAuthenticated && user ? (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <button className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-base leading-6 hover:bg-muted">
+                                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-white">
+                                                <span className="text-[10px] font-bold">
+                                                    {(user.display_name || user.email || 'U')[0].toUpperCase()}
+                                                </span>
+                                            </div>
+                                            <span className="text-base leading-6 text-foreground">{user.display_name || user.email}</span>
+                                        </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-56">
+                                        <DropdownMenuLabel>
+                                            <p className="text-sm font-medium">{user.display_name || user.email}</p>
+                                            <p className="text-xs font-normal text-muted-foreground">{user.email}</p>
+                                        </DropdownMenuLabel>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
+                                            <LogOut className="mr-2 h-3.5 w-3.5" />
+                                            {t('layout.logOut')}
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            ) : (
+                                <Link
+                                    href="/login"
+                                    onClick={() => setMobileOpen(false)}
+                                    className="rounded-lg px-3 py-2 text-[15px] font-medium leading-6 text-foreground hover:bg-muted"
+                                >
+                                    {t('home.signIn')}
+                                </Link>
+                            )}
                         </div>
                     </nav>
                 </div>
