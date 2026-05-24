@@ -60,6 +60,14 @@ const (
 	SpaceProfilePhaseSuccess      = "success"
 	SpaceProfilePhaseFailed       = "failed"
 	SpaceProfilePhaseSkipped      = "skipped"
+
+	// task 202605240923-space-storage-m1-foundations: CAS blob storage class + lifecycle
+	SpaceBlobClassInline = "inline"
+	SpaceBlobClassObject = "object"
+
+	SpaceBlobStatePending   = "pending"
+	SpaceBlobStateCommitted = "committed"
+	SpaceBlobStateOrphaned  = "orphaned"
 )
 
 // ProjectSpaceItem stores one file or directory in a project's Space.
@@ -88,11 +96,17 @@ type ProjectSpaceItem struct {
 	Locale            string            `gorm:"size:16;index" json:"locale,omitempty"`
 	Visibility        string            `gorm:"size:32;not null;default:'project';index" json:"visibility"`
 	Metadata          string            `gorm:"type:jsonb;not null;default:'{}'" json:"metadata"`
-	CreatedBy         uuid.UUID         `gorm:"type:uuid;not null" json:"created_by"`
-	UpdatedBy         uuid.UUID         `gorm:"type:uuid;not null" json:"updated_by"`
-	CreatedAt         time.Time         `json:"created_at"`
-	UpdatedAt         time.Time         `json:"updated_at"`
-	DeletedAt         gorm.DeletedAt    `gorm:"index" json:"-"`
+	// task 202605240923-m1-T1: physical-ID ltree materialized path (1.15.34 form).
+	// Maintained in application code alongside Path. GIST index installed by bootstrap.
+	PathLtree string `gorm:"type:text" json:"path_ltree,omitempty"`
+	// task 202605240923-m1-T1: subtree change counter used as cache key version.
+	// Increments on any descendant mutation; do NOT add a unique index.
+	SubtreeVersion    int64          `gorm:"not null;default:0" json:"subtree_version"`
+	CreatedBy         uuid.UUID      `gorm:"type:uuid;not null" json:"created_by"`
+	UpdatedBy         uuid.UUID      `gorm:"type:uuid;not null" json:"updated_by"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
+	DeletedAt         gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (ProjectSpaceItem) TableName() string {
@@ -118,7 +132,11 @@ type ProjectSpaceRevision struct {
 	SizeBytes      int64            `gorm:"not null;default:0" json:"size_bytes"`
 	ChecksumSHA256 string           `gorm:"size:64;not null" json:"checksum_sha256"`
 	Encoding       string           `gorm:"size:32;not null;default:'utf-8'" json:"encoding"`
-	ChangeSummary  string           `gorm:"type:text" json:"change_summary,omitempty"`
+	// task 202605240923-m1-T1: pointer to CAS blob row (nil during dual-write rollback path).
+	BlobID *uuid.UUID `gorm:"type:uuid;index" json:"blob_id,omitempty"`
+	// task 202605240923-m1-T1: previous revision in the version chain (Git-like CAS parent).
+	ParentRevisionID *uuid.UUID `gorm:"type:uuid;index" json:"parent_revision_id,omitempty"`
+	ChangeSummary    string     `gorm:"type:text" json:"change_summary,omitempty"`
 	CreatedBy      uuid.UUID        `gorm:"type:uuid;not null" json:"created_by"`
 	CreatedAt      time.Time        `json:"created_at"`
 	DeletedAt      gorm.DeletedAt   `gorm:"index" json:"-"`
@@ -178,4 +196,34 @@ type ProjectSpaceProfileJob struct {
 
 func (ProjectSpaceProfileJob) TableName() string {
 	return "project_space_profile_jobs"
+}
+
+// ProjectSpaceBlob is the content-addressable storage (CAS) row for Space file
+// payloads. Each unique sha256 is stored once and referenced from one or more
+// ProjectSpaceRevision rows via BlobID (RefCount tracks references for GC).
+//
+// task 202605240923-space-storage-m1-foundations (T1):
+//   - StorageClass = "inline" → bytes in InlineData (≤ 16 KB)
+//   - StorageClass = "object" → ObjectKey points to MinIO; uses two-phase commit
+//     (ObjectState pending → committed) so orphans can be garbage-collected.
+type ProjectSpaceBlob struct {
+	ID           uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	SHA256       string    `gorm:"size:64;not null;uniqueIndex:idx_project_space_blobs_sha256" json:"sha256"`
+	SizeBytes    int64     `gorm:"not null;default:0" json:"size_bytes"`
+	MimeType     string    `gorm:"size:128" json:"mime_type,omitempty"`
+	StorageClass string    `gorm:"size:16;not null;default:'inline';index" json:"storage_class"`
+	InlineData   []byte    `gorm:"type:bytea" json:"-"`
+	ObjectKey    string    `gorm:"type:text" json:"object_key,omitempty"`
+	ObjectETag   string    `gorm:"size:128" json:"object_etag,omitempty"`
+	// ObjectState lifecycle: pending (uploaded but not yet confirmed) → committed
+	// (referenced by a revision) → orphaned (ref_count fell to 0, awaiting GC).
+	ObjectState string         `gorm:"size:16;not null;default:'committed';index" json:"object_state"`
+	RefCount    int            `gorm:"not null;default:0" json:"ref_count"`
+	CreatedAt   time.Time      `json:"created_at"`
+	CommittedAt *time.Time     `json:"committed_at,omitempty"`
+	DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+func (ProjectSpaceBlob) TableName() string {
+	return "project_space_blobs"
 }

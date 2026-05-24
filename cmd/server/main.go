@@ -75,6 +75,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202605240923-space-storage-m1-foundations: enable ltree extension
+	// BEFORE AutoMigrate so the path_ltree column / GIST index can be added.
+	if err := bootstrap.EnsureLtreeExtension(db); err != nil {
+		slog.Error("Failed to ensure ltree extension", "error", err)
+		os.Exit(1)
+	}
+
 	// task 202605191058: rename generation_runs / card_decks template_id columns
 	// to diagram_set_id BEFORE AutoMigrate so GORM sees the new schema directly.
 	if err := bootstrap.MigrateTemplateColumnsToDiagramSet(db); err != nil {
@@ -123,6 +130,8 @@ func main() {
 		&models.ProjectSpaceRevision{},
 		&models.ProjectSpaceProfileGroup{},
 		&models.ProjectSpaceProfileJob{},
+		// task 202605240923-space-storage-m1-foundations: CAS blob row.
+		&models.ProjectSpaceBlob{},
 		// Draw V3: Diagram Sets domain
 		&models.DiagramSet{},
 		&models.DiagramTag{},
@@ -145,6 +154,17 @@ func main() {
 
 	if err := bootstrap.MigrateSpaceItemPathIndex(db); err != nil {
 		slog.Error("Failed to migrate project space item path unique index", "error", err)
+		os.Exit(1)
+	}
+
+	// task 202605240923-space-storage-m1-foundations: install ltree GIST index +
+	// CAS blob partial indexes. Must run AFTER AutoMigrate created the columns.
+	if err := bootstrap.MigrateSpaceLtreeIndex(db); err != nil {
+		slog.Error("Failed to migrate space ltree GIST index", "error", err)
+		os.Exit(1)
+	}
+	if err := bootstrap.MigrateSpaceBlobStatePartialIndex(db); err != nil {
+		slog.Error("Failed to migrate space blob state partial index", "error", err)
 		os.Exit(1)
 	}
 
