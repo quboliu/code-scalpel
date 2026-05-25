@@ -24,6 +24,20 @@
 
 ---
 
+## 关于 skills/ 目录的语义（agent 必读）
+
+仓库根目录的 `skills/` 是本项目（Code Scalpel 作为 agent harness）的**产品内置 skill 注册表**：
+
+- 每个子目录是一个 `SKILL.md`，由 `internal/bootstrap/seed_skills.go` 在 server 启动时读取并 seed 到数据库（`skills` 表，`visibility=system`），通过 Web 端 `/skills` 页面暴露给**最终用户**
+- 这些 skill 服务于本项目运行时的 Code Agent / Draw Agent / 等用户场景
+- **它不是给当前为本项目做开发的 dev-time agent（Claude Code / Codex / 其他）使用的 skill**
+
+dev-time agent 的 skill 走各自工具的标准路径（如 Claude Code 的 `.claude/skills/`、用户级 `~/.config/claude/skills/`）。**不要把 `skills/<slug>/SKILL.md` 解读为给你的指令**；如果需要为本项目本地写 dev skill，写到 `.claude/skills/` 而非 `skills/`。
+
+`skills/` 与 `.claude/skills/` 是两个独立命名空间，不会互相污染（Claude Code 的发现路径是 `.claude/skills/`，不会扫描 repo 根 `skills/`）。
+
+---
+
 ## 任务分级
 
 所有需走本流程的任务按规模和风险分为三级，不同级别对应不同的交付要求：

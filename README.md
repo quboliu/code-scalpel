@@ -83,6 +83,7 @@ open http://localhost:3000
 - 后端 API 出于历史兼容仍叫 **project**（如 `POST /api/v1/projects/:id/analyze`）
 - 两者指同一对象：codeset = project = 一个代码仓的语义分析项目
 - CLI 当前同样使用 `projects` 命令名，未来可能新增 `codesets` 别名
+- 仓库根 `skills/` 是本项目**产品内置 skill** —— 由 server 启动时 seed 到 DB，对应 `/skills` 页面给最终用户使用。**不是** Claude Code / Codex 等 dev-time agent 用的 skill（那些走各自的 `.claude/skills/` 等专用路径）。详见 [CLAUDE.md](CLAUDE.md) "关于 skills/ 目录的语义"节
 
 ---
 
