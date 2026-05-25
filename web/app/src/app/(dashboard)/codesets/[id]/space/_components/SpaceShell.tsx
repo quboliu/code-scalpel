@@ -23,6 +23,11 @@ interface SpaceShellProps {
 
 type ShellMode = MarkdownMode | CsvMode
 
+// task 202605242300-space-editor-padding-control: localStorage key
+// and default for the user-tunable editor horizontal padding.
+const EDITOR_PADDING_X_STORAGE_KEY = 'space.editor.padding-x'
+const EDITOR_PADDING_X_DEFAULT = 12
+
 type TreeContextAction = 'rename' | 'delete' | 'create-file' | 'create-directory'
 
 function formatError(error: unknown): string {
@@ -75,6 +80,34 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const [csvMode, setCsvMode] = useState<CsvMode>('text')
     const [outlineOpen, setOutlineOpen] = useState(false)
     const [collabEnabled, setCollabEnabled] = useState(false)
+    // task 202605242300-space-editor-padding-control: user-tunable
+    // horizontal padding for the markdown editor (Live/Split/Read).
+    // Persisted in localStorage so it survives reload. CSS variable
+    // injected on the workspace <section> root so all descendant
+    // editors that opt in via `var(--space-editor-pad-x)` respond
+    // in the same frame.
+    const [editorPaddingX, setEditorPaddingX] = useState<number>(EDITOR_PADDING_X_DEFAULT)
+
+    useEffect(() => {
+        try {
+            const raw = window.localStorage.getItem(EDITOR_PADDING_X_STORAGE_KEY)
+            if (raw === null) return
+            const parsed = Number.parseInt(raw, 10)
+            if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 80) {
+                setEditorPaddingX(parsed)
+            }
+        } catch {
+            // localStorage 可能在 iframe / 私密模式下抛错，忽略即可
+        }
+    }, [])
+
+    useEffect(() => {
+        try {
+            window.localStorage.setItem(EDITOR_PADDING_X_STORAGE_KEY, String(editorPaddingX))
+        } catch {
+            // quota / disabled storage —— 不影响功能，忽略
+        }
+    }, [editorPaddingX])
 
     const tabs = useMemo(
         () => ({
@@ -389,7 +422,14 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     busy={mutationBusy}
                 />
             </aside>
-            <section className="min-h-0 flex min-w-0 flex-1 flex-col">
+            <section
+                className="min-h-0 flex min-w-0 flex-1 flex-col"
+                // task 202605242300: inject editor padding as a CSS variable
+                // so every descendant editor that opts in (via
+                // `paddingInline: var(--space-editor-pad-x, 12px)`) updates
+                // in the same frame, no props drilling required.
+                style={{ ['--space-editor-pad-x' as string]: `${editorPaddingX}px` }}
+            >
                 <SpaceTabs
                     tabsState={{
                         ...tabs,
@@ -412,6 +452,10 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                     collabEnabled={fileKind === 'markdown' ? collabEnabled : undefined}
                     collabStatus={fileKind === 'markdown' ? markdownCollab.status : undefined}
                     onToggleCollab={fileKind === 'markdown' ? () => setCollabEnabled((prev) => !prev) : undefined}
+                    paddingX={editorPaddingX}
+                    onPaddingXChange={setEditorPaddingX}
+                    paddingDefault={EDITOR_PADDING_X_DEFAULT}
+                    showPadding={fileKind === 'markdown'}
                 />
                 <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
                     {treeEmpty ? <SpaceEmptyState /> : renderEditor()}

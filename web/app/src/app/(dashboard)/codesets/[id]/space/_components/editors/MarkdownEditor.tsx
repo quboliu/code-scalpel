@@ -1,6 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import type React from 'react'
 import { useEffect, useMemo, useRef } from 'react'
 import { Plate, PlateContent, usePlateEditor } from '@udecode/plate-core/react'
 
@@ -58,11 +59,14 @@ interface Props {
 }
 
 // 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
-// task 202605242255-space-markdown-padding-smaller: 把左右内边距从
-// px-3 降到 px-2 让内容更贴边；上下 py-2 → py-1 同步收紧。things-fullwidth
-// 类在 obsidian-things-scoped.css 里解除 things 主题默认的 max-width:40rem
-// 居中限制（那才是用户感觉"页边距大"的真正来源，Tailwind padding 只是表面）。
-const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-2 py-1 outline-none'
+// task 202605242300-space-editor-padding-control: 水平 padding 改用
+// CSS variable `--space-editor-pad-x`（由 SpaceShell 注入到 <section>），
+// 用户在 toolbar 的 EditorPaddingControl 滑块上拖动时实时更新。
+// 垂直 padding 仍保留 Tailwind py-1（用户没要求动 vertical）。
+const PLATE_STYLES = 'plate-editor min-h-[480px] w-full py-1 outline-none'
+const EDITOR_PAD_X_STYLE: React.CSSProperties = {
+    paddingInline: 'var(--space-editor-pad-x, 12px)',
+}
 
 function CollabBadge({ collab }: { collab?: SpaceCollabHandle }) {
     if (!collab || collab.status === 'disabled') return null
@@ -146,7 +150,11 @@ function MarkdownLiveBody({
                             }, 800)
                         }}
                     >
-                        <PlateContent placeholder="开始编写..." className={PLATE_STYLES} />
+                        <PlateContent
+                            placeholder="开始编写..."
+                            className={PLATE_STYLES}
+                            style={EDITOR_PAD_X_STYLE}
+                        />
                     </Plate>
                 </div>
             </div>
@@ -156,16 +164,24 @@ function MarkdownLiveBody({
 
 export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly, collab, isLoading, revisionId }: Props) {
     if (mode === 'read') {
-        // task 202605242255-space-markdown-padding-smaller: Read mode
-        // intentionally keeps the centered narrow column (max-w-3xl)
-        // for comfortable long-form reading; only tighten the inner
-        // padding so it doesn't read as a giant blank frame.
+        // task 202605242300-space-editor-padding-control: Read mode now
+        // uses the same things-fullwidth as Live/Split (user feedback:
+        // "Live 和 Read 不应不一致") and the same `--space-editor-pad-x`
+        // CSS variable so the toolbar slider tunes all three modes
+        // uniformly. The old centered max-w-3xl column has been dropped
+        // — users who want a narrow reading column can crank the slider
+        // up themselves (40px+ visually approximates the old centered
+        // column on common laptop widths).
         return (
             <div className="relative h-full overflow-auto bg-background">
                 <CollabBadge collab={collab} />
-                <div className="mx-auto max-w-3xl">
-                    <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-2 py-1" />
-                </div>
+                <MarkdownView
+                    markdown={content}
+                    theme="things"
+                    headingAnchors
+                    className="things-fullwidth prose py-1"
+                    bodyStyle={EDITOR_PAD_X_STYLE}
+                />
             </div>
         )
     }
@@ -238,9 +254,14 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
                 />
             </div>
             <div className="overflow-auto">
-                {/* task 202605242255: split 右栏空间窄，things-fullwidth 解除
-                    40rem 居中限制让预览真正铺满，padding 同步收紧。 */}
-                <MarkdownView markdown={draft} theme="things" className="things-fullwidth prose px-2 py-1" />
+                {/* task 202605242300: split 右栏与 Live/Read 共用 --space-editor-pad-x，
+                    水平边距由 toolbar slider 实时调节。 */}
+                <MarkdownView
+                    markdown={draft}
+                    theme="things"
+                    className="things-fullwidth prose py-1"
+                    bodyStyle={EDITOR_PAD_X_STYLE}
+                />
             </div>
         </div>
     )

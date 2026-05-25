@@ -1,6 +1,6 @@
 'use client'
 
-import { isValidElement, useMemo, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import { isValidElement, useMemo, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
@@ -268,6 +268,8 @@ export interface MarkdownViewProps {
     headingIdPrefix?: string
     /** 预览模式禁用图表组件渲染，用于卡片列表等小尺寸高密度场景。 */
     preview?: boolean
+    /** 外层容器 inline style；用于注入 CSS variables 如 padding。 */
+    bodyStyle?: CSSProperties
 }
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
@@ -286,7 +288,7 @@ function renderHeading(
     )
 }
 
-export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false }: MarkdownViewProps) {
+export function MarkdownView({ markdown, className, theme = 'things', compact = false, headingAnchors = false, headingIdPrefix = '', preview = false, bodyStyle }: MarkdownViewProps) {
     const headingCounts: Record<string, number> = {}
 
     const remarkPlugins = useMemo(
@@ -307,7 +309,10 @@ export function MarkdownView({ markdown, className, theme = 'things', compact = 
 
     if (theme === 'things') {
         return (
-            <div className={['things-markdown theme-light fancy-code fancy-highlight heading-underline-color', compact ? 'compact-markdown' : '', className].filter(Boolean).join(' ')}>
+            <div
+                className={['things-markdown theme-light fancy-code fancy-highlight heading-underline-color', compact ? 'compact-markdown' : '', className].filter(Boolean).join(' ')}
+                style={bodyStyle}
+            >
                 <div className="markdown-reading-view">
                     <div className="markdown-preview-view markdown-rendered">
                         <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
@@ -320,7 +325,7 @@ export function MarkdownView({ markdown, className, theme = 'things', compact = 
     }
 
     return (
-        <div className={className}>
+        <div className={className} style={bodyStyle}>
             <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
                 {markdown}
             </ReactMarkdown>

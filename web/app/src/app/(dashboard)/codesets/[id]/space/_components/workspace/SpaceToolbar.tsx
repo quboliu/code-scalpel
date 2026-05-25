@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button'
 import { SpaceFileKind } from '../../_lib/file-kind'
+import { EditorPaddingControl } from './EditorPaddingControl'
 
 export type MarkdownMode = 'split' | 'live' | 'read'
 export type CsvMode = 'text' | 'grid'
@@ -21,6 +22,14 @@ interface SpaceToolbarProps {
     collabEnabled?: boolean
     collabStatus?: 'idle' | 'connecting' | 'connected' | 'error' | 'disabled'
     onToggleCollab?: () => void
+    // task 202605242300-space-editor-padding-control: optional padding tweaker.
+    // Only rendered when `showPadding` is true (markdown files) — for CSV /
+    // Diagram the Monaco editor has its own padding model and the control
+    // would be misleading.
+    paddingX?: number
+    onPaddingXChange?: (next: number) => void
+    showPadding?: boolean
+    paddingDefault?: number
 }
 
 function buildBreadcrumb(path: string) {
@@ -115,9 +124,14 @@ export function SpaceToolbar({
     collabEnabled,
     collabStatus,
     onToggleCollab,
+    paddingX,
+    onPaddingXChange,
+    showPadding,
+    paddingDefault,
 }: SpaceToolbarProps) {
     const parts = buildBreadcrumb(path)
     const showCollabToggle = fileKind === 'markdown' && onToggleCollab
+    const showPaddingControl = showPadding && typeof paddingX === 'number' && onPaddingXChange
 
     return (
         <div className="flex h-10 items-center justify-between border-b border-border bg-background px-3">
@@ -131,6 +145,13 @@ export function SpaceToolbar({
             </div>
             <div>{renderModeSwitcher(fileKind, mode, onModeChange)}</div>
             <div className="flex items-center gap-2">
+                {showPaddingControl ? (
+                    <EditorPaddingControl
+                        value={paddingX!}
+                        onChange={onPaddingXChange!}
+                        defaultValue={paddingDefault}
+                    />
+                ) : null}
                 {showCollabToggle ? (
                     <Button
                         type="button"
