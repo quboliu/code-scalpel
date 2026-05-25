@@ -58,7 +58,11 @@ interface Props {
 }
 
 // 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
-const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-3 py-2 outline-none'
+// task 202605242255-space-markdown-padding-smaller: 把左右内边距从
+// px-3 降到 px-2 让内容更贴边；上下 py-2 → py-1 同步收紧。things-fullwidth
+// 类在 obsidian-things-scoped.css 里解除 things 主题默认的 max-width:40rem
+// 居中限制（那才是用户感觉"页边距大"的真正来源，Tailwind padding 只是表面）。
+const PLATE_STYLES = 'plate-editor min-h-[480px] w-full px-2 py-1 outline-none'
 
 function CollabBadge({ collab }: { collab?: SpaceCollabHandle }) {
     if (!collab || collab.status === 'disabled') return null
@@ -127,7 +131,7 @@ function MarkdownLiveBody({
     }, [])
 
     return (
-        <div className="things-markdown theme-light fancy-code fancy-highlight heading-underline-color relative h-full overflow-auto bg-background">
+        <div className="things-markdown things-fullwidth theme-light fancy-code fancy-highlight heading-underline-color relative h-full overflow-auto bg-background">
             <CollabBadge collab={collab} />
             <div className="markdown-reading-view">
                 <div className="markdown-preview-view markdown-rendered">
@@ -152,11 +156,15 @@ function MarkdownLiveBody({
 
 export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly, collab, isLoading, revisionId }: Props) {
     if (mode === 'read') {
+        // task 202605242255-space-markdown-padding-smaller: Read mode
+        // intentionally keeps the centered narrow column (max-w-3xl)
+        // for comfortable long-form reading; only tighten the inner
+        // padding so it doesn't read as a giant blank frame.
         return (
             <div className="relative h-full overflow-auto bg-background">
                 <CollabBadge collab={collab} />
                 <div className="mx-auto max-w-3xl">
-                    <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-3 py-2" />
+                    <MarkdownView markdown={content} theme="things" headingAnchors className="prose px-2 py-1" />
                 </div>
             </div>
         )
@@ -230,7 +238,9 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
                 />
             </div>
             <div className="overflow-auto">
-                <MarkdownView markdown={draft} theme="things" className="prose px-3 py-2" />
+                {/* task 202605242255: split 右栏空间窄，things-fullwidth 解除
+                    40rem 居中限制让预览真正铺满，padding 同步收紧。 */}
+                <MarkdownView markdown={draft} theme="things" className="things-fullwidth prose px-2 py-1" />
             </div>
         </div>
     )

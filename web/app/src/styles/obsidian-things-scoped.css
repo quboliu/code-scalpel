@@ -1983,6 +1983,18 @@ community:
   font-family: var(--font-editor-theme);
 }
 
+/* task 202605242255-space-markdown-padding-smaller:
+   opt-in full-width variant for Space Live/Split editors. Keeps the
+   default 40rem centered column for doc-card previews and Read mode,
+   but lets the active editor surface fill its container instead of
+   stranding 200+px of whitespace on each side. Font/heading/spacing
+   intentionally unchanged — only the line-width limit lifts. */
+.things-markdown.things-fullwidth .markdown-preview-view,
+.things-markdown.things-fullwidth .markdown-rendered {
+  max-width: 100%;
+  margin: 0;
+}
+
 .things-markdown.compact-markdown {
   --line-width: 100%;
   --h1-size: 1.15rem;
