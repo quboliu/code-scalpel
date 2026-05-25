@@ -43,3 +43,8 @@ __pycache__/
 
 # Local debugging artifacts (browser console dumps, error stacks, screenshots)
 errors/
+
+
+# 一些参考资料，不仓库不负责对参考资料进行管理
+
+reference/
