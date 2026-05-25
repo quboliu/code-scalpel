@@ -409,6 +409,63 @@ task: 202603110902-agents-md-rules-update-20260311
 
 ---
 
+## Docker 资源约束
+
+本机磁盘是稀缺资源。Docker BuildKit 默认无 GC 策略，build cache 反复留 `[builder N/M] COPY . .` 旧层永不自删，单层可达 8 GB。仓库历史上曾因此被 Docker 占满 570 GB（94% 是 build cache + dangling image），见 `tasks/202605250030-disk-usage-analysis-and-control/05-delivery.md`。所有 agent 在执行 Docker 相关动作时必须遵守以下纪律：
+
+### 每次 `docker compose --build` 之后必须
+
+- 如果是常规迭代（小幅 source 变化）：什么都不做，让 daemon.json 的 builder GC 自动回收（已配 20 GB 上限）
+- 如果一次性跑了多次 build（比如调 bug 时连续 5 次 rebuild 同一服务）：立即 `docker image prune -f` 把变成 `<none>:<none>` 的老 tag 清掉
+- 如果 build 失败 / 异常终止：`docker builder prune -f --filter 'until=1h'` 清最近的失败缓存
+
+### 手动停容器 / 不再使用某个 stack 后必须
+
+- `docker compose down` 而非只 `docker stop`（前者会同时清网络和 stopped 容器）
+- 临时跑的容器（`docker run` 非 compose 启）：**必须**用 `--rm` 标记，停后自动删，避免堆积
+- 长期不再用的服务：`docker compose down --rmi local --volumes` 一次性清干净
+- 留下任何 `Exited (非 0)` 容器是 anti-pattern —— 它会引用 image 阻止 prune
+
+### 拉了试错镜像后必须
+
+- 实验完成确认不再用：立即 `docker rmi <image>:<tag>`
+- 同一镜像不同 tag（如 timescaledb 6 个版本）：只留正在用的，其余 rmi
+- 不要"留着以后说不定还用"—— 历史 6 个月数据：本仓库 zero 复用率，全部是死库存
+
+### 定期巡检（每周或感觉变慢时）
+
+```bash
+docker system df                 # 看总览
+docker buildx du | tail -3       # 看 build cache 是否被 GC 控制住
+docker images | grep '<none>'    # 看 dangling，应该 < 5 个
+df -h /                          # 系统盘剩余
+```
+
+如果 `docker system df` 总占用突破 100 GB，立即跑：
+
+```bash
+docker container prune -f
+docker image prune -f
+docker builder prune -af --filter 'until=24h'
+```
+
+### Daemon 配置已就位
+
+`/etc/docker/daemon.json` 已配：
+
+- `builder.gc.defaultKeepStorage: 20GB` — BuildKit cache 自动 GC 上限
+- `log-opts.max-size: 10m` + `max-file: 3` — 单容器日志最多 30 MB
+
+如果换机器 / 重装 Docker，先把这个文件复制过来（模板在 `tasks/202605250030-disk-usage-analysis-and-control/`）再启动 stack。
+
+### 禁止事项
+
+- 不要 `docker system prune --volumes` 除非显式确认 named volume 全是 dangling（误删用户数据）
+- 不要在 daemon.json 关闭 builder.gc —— 历史已经证明无 GC 必然涨满磁盘
+- 不要为了"build 快一点"绕过 GC 上限（cache 命中率换磁盘空间永远不值）
+
+---
+
 ## 禁止事项
 
 禁止以下行为：
