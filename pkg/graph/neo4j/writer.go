@@ -107,6 +107,9 @@ type IncrementalWriteStats struct {
 func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1.AnalysisResult, processTime string, stats *IncrementalWriteStats, report func(WriteProgress)) error {
 	grouped := make(map[string][]map[string]any)
 	for _, node := range result.GetNodes() {
+		if err := ValidateNodeType(node.GetType()); err != nil {
+			return fmt.Errorf("invalid node type for node_id=%s: %w", node.GetId(), err)
+		}
 		label := nodeTypeToLabel(node.GetType())
 		contentHash := ComputeContentHash(node)
 
@@ -215,11 +218,15 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 	// Create new edges from IR
 	grouped := make(map[string][]map[string]any)
 	for _, edge := range result.GetEdges() {
+		if err := ValidateEdgeType(edge.GetType()); err != nil {
+			return fmt.Errorf("invalid edge type for %s -> %s: %w", edge.GetSourceId(), edge.GetTargetId(), err)
+		}
 		relType := edgeTypeToRelType(edge.GetType())
 		props := make(map[string]any, len(edge.GetProperties())+2)
 		for k, v := range edge.GetProperties() {
 			props[k] = v
 		}
+		setDefaultEdgeProps(props)
 		grouped[relType] = append(grouped[relType], map[string]any{
 			"source_id":  edge.GetSourceId(),
 			"target_id":  edge.GetTargetId(),
@@ -388,6 +395,9 @@ func (c *Client) ClearProject(ctx context.Context, projectID string, report func
 func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
 	grouped := make(map[string][]map[string]any)
 	for _, node := range result.GetNodes() {
+		if err := ValidateNodeType(node.GetType()); err != nil {
+			return fmt.Errorf("invalid node type for node_id=%s: %w", node.GetId(), err)
+		}
 		label := nodeTypeToLabel(node.GetType())
 		props := map[string]any{
 			"id":             node.GetId(),
@@ -451,11 +461,15 @@ func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.
 func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
 	grouped := make(map[string][]map[string]any)
 	for _, edge := range result.GetEdges() {
+		if err := ValidateEdgeType(edge.GetType()); err != nil {
+			return fmt.Errorf("invalid edge type for %s -> %s: %w", edge.GetSourceId(), edge.GetTargetId(), err)
+		}
 		relType := edgeTypeToRelType(edge.GetType())
 		props := make(map[string]any, len(edge.GetProperties())+2)
 		for k, v := range edge.GetProperties() {
 			props[k] = v
 		}
+		setDefaultEdgeProps(props)
 		grouped[relType] = append(grouped[relType], map[string]any{
 			"source_id": edge.GetSourceId(),
 			"target_id": edge.GetTargetId(),
@@ -651,6 +665,15 @@ func parseInt64(s string) (int64, error) {
 	return n, nil
 }
 
+func setDefaultEdgeProps(props map[string]any) {
+	if v, ok := props["provenance"]; !ok || v == nil || v == "" {
+		props["provenance"] = "static"
+	}
+	if v, ok := props["confidence"]; !ok || v == nil || v == "" {
+		props["confidence"] = 1.0
+	}
+}
+
 func nodeTypeToLabel(nodeType irv1.NodeType) string {
 	switch nodeType {
 	case irv1.NodeType_NODE_TYPE_PACKAGE:
@@ -690,78 +713,11 @@ func nodeTypeToLabel(nodeType irv1.NodeType) string {
 	case irv1.NodeType_NODE_TYPE_TYPE_PARAM:
 		return "TypeParam"
 	default:
-		return "Unknown"
+		return ""
 	}
 }
 
 // edgeTypeToRelType converts an EdgeType to a Neo4j relationship type.
 func edgeTypeToRelType(edgeType irv1.EdgeType) string {
-	switch edgeType {
-	case irv1.EdgeType_EDGE_TYPE_CONTAINS:
-		return "CONTAINS"
-	case irv1.EdgeType_EDGE_TYPE_DEFINES:
-		return "DEFINES"
-	case irv1.EdgeType_EDGE_TYPE_CALLS:
-		return "CALLS"
-	case irv1.EdgeType_EDGE_TYPE_IMPORTS:
-		return "IMPORTS"
-	case irv1.EdgeType_EDGE_TYPE_IMPLEMENTS:
-		return "IMPLEMENTS"
-	case irv1.EdgeType_EDGE_TYPE_EXTENDS:
-		return "EXTENDS"
-	case irv1.EdgeType_EDGE_TYPE_EMBEDS:
-		return "EMBEDS"
-	case irv1.EdgeType_EDGE_TYPE_REFERENCES:
-		return "REFERENCES"
-	case irv1.EdgeType_EDGE_TYPE_RETURNS:
-		return "RETURNS"
-	case irv1.EdgeType_EDGE_TYPE_ACCEPTS:
-		return "ACCEPTS"
-	case irv1.EdgeType_EDGE_TYPE_READS:
-		return "READS"
-	case irv1.EdgeType_EDGE_TYPE_WRITES:
-		return "WRITES"
-	case irv1.EdgeType_EDGE_TYPE_INSTANTIATES:
-		return "INSTANTIATES"
-	case irv1.EdgeType_EDGE_TYPE_CFG_NEXT:
-		return "CFG_NEXT"
-	case irv1.EdgeType_EDGE_TYPE_CFG_TRUE_BRANCH:
-		return "CFG_TRUE"
-	case irv1.EdgeType_EDGE_TYPE_CFG_FALSE_BRANCH:
-		return "CFG_FALSE"
-	case irv1.EdgeType_EDGE_TYPE_DECLARES:
-		return "DECLARES"
-	case irv1.EdgeType_EDGE_TYPE_ALIASES:
-		return "ALIASES"
-	case irv1.EdgeType_EDGE_TYPE_FIELD_OF_TYPE:
-		return "FIELD_OF_TYPE"
-	case irv1.EdgeType_EDGE_TYPE_CONSTRAINS:
-		return "CONSTRAINS"
-	case irv1.EdgeType_EDGE_TYPE_TYPE_PARAM_OF:
-		return "TYPE_PARAM_OF"
-	case irv1.EdgeType_EDGE_TYPE_SENDS_TO:
-		return "SENDS_TO"
-	case irv1.EdgeType_EDGE_TYPE_RECEIVES_FROM:
-		return "RECEIVES_FROM"
-	case irv1.EdgeType_EDGE_TYPE_CAPTURES:
-		return "CAPTURES"
-	case irv1.EdgeType_EDGE_TYPE_LAUNCHES:
-		return "LAUNCHES"
-	case irv1.EdgeType_EDGE_TYPE_DEFERS:
-		return "DEFERS"
-	case irv1.EdgeType_EDGE_TYPE_TYPE_ASSERTS:
-		return "TYPE_ASSERTS"
-	case irv1.EdgeType_EDGE_TYPE_PROMOTES:
-		return "PROMOTES"
-	case irv1.EdgeType_EDGE_TYPE_UNDERLYING:
-		return "UNDERLYING"
-	case irv1.EdgeType_EDGE_TYPE_CONVERTS_TO:
-		return "CONVERTS_TO"
-	case irv1.EdgeType_EDGE_TYPE_SELECTS:
-		return "SELECTS"
-	case irv1.EdgeType_EDGE_TYPE_PANICS_WITH:
-		return "PANICS_WITH"
-	default:
-		return "RELATED"
-	}
+	return RelationName(edgeType)
 }
