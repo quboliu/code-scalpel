@@ -527,12 +527,12 @@ docker builder prune -af --filter 'until=24h'
 
 ### Issue tracker
 
-Issues 与 PRD 存放于 GitHub 仓库 `quboliu/code-scalpel` 的 Issues，统一使用 `gh` CLI 操作。详见 `docs/agents/issue-tracker.md`。
+Issues 与 PRD 存放于 GitHub 仓库 `quboliu/code-scalpel` 的 Issues，统一使用 `gh` CLI 操作。详见 `agentic/conventions/issue-tracker.md`。
 
 ### Triage labels
 
-使用 canonical 五角色默认标签名：`needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `wontfix`。详见 `docs/agents/triage-labels.md`。
+使用 canonical 五角色默认标签名：`needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `wontfix`。详见 `agentic/conventions/triage-labels.md`。
 
 ### Domain docs
 
-单上下文布局：仓库根 `CONTEXT.md` + `docs/adr/`（按需懒创建）。详见 `docs/agents/domain.md`。
+单上下文布局：仓库根 `CONTEXT.md` + `docs/adr/`（按需懒创建）。详见 `agentic/conventions/domain.md`。
