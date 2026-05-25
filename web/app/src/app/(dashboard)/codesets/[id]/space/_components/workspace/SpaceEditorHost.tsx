@@ -1,12 +1,13 @@
 'use client'
 
+import { forwardRef, useImperativeHandle, useRef } from 'react'
 import { CodeEditorPanel } from '@/app/(dashboard)/workbench/draw/components/CodeEditorPanel'
 import { SpaceFileKind } from '../../_lib/file-kind'
 
 import { CsvEditor } from '../editors/CsvEditor'
 import { DiagramEditor } from '../editors/DiagramEditor'
 import { ImageViewer } from '../editors/ImageViewer'
-import { MarkdownEditor } from '../editors/MarkdownEditor'
+import { MarkdownEditor, type MarkdownEditorHandle } from '../editors/MarkdownEditor'
 import type { SpaceCollabHandle } from '../../_hooks/use-space-collab'
 
 interface SpaceFileState {
@@ -35,16 +36,34 @@ interface SpaceEditorHostProps {
     markdownMode: 'split' | 'live' | 'read'
     csvMode: 'text' | 'grid'
     collab?: SpaceCollabHandle
+    headingIdPrefix: string
 }
 
-export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdownMode, csvMode, collab }: SpaceEditorHostProps) {
+export const SpaceEditorHost = forwardRef<MarkdownEditorHandle, SpaceEditorHostProps>(function SpaceEditorHost({
+    projectId,
+    path,
+    fileKind,
+    fileState,
+    markdownMode,
+    csvMode,
+    collab,
+    headingIdPrefix,
+}, ref) {
+    const markdownEditorRef = useRef<MarkdownEditorHandle | null>(null)
     const content = fileState.contentData?.content ?? ''
     const draft = fileState.draft
     const item = fileState.item
 
+    useImperativeHandle(ref, () => ({
+        get scrollContainer() {
+            return markdownEditorRef.current?.scrollContainer ?? null
+        },
+    }), [])
+
     if (fileKind === 'markdown') {
         return (
             <MarkdownEditor
+                ref={markdownEditorRef}
                 projectId={projectId}
                 path={path}
                 content={content}
@@ -61,6 +80,7 @@ export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdown
                 // revision id so Live editor remounts on hydration / revision
                 // change (Plate v48 usePlateEditor({value}) is mount-only).
                 revisionId={fileState.contentData?.revision?.id}
+                headingIdPrefix={headingIdPrefix}
             />
         )
     }
@@ -104,4 +124,4 @@ export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdown
     }
 
     return <pre className='p-4 text-xs'>{content}</pre>
-}
+})

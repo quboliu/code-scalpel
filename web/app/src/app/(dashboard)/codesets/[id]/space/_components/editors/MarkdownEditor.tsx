@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import type React from 'react'
-import { useEffect, useMemo, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { Plate, PlateContent, usePlateEditor } from '@udecode/plate-core/react'
 
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
@@ -13,7 +13,7 @@ import {
     parseMarkdownToValue,
     valueToMarkdown,
 } from '../../_lib/markdown'
-import { MARKDOWN_COMPONENTS } from '../../_lib/markdown-components'
+import { MARKDOWN_COMPONENTS, SPACE_HEADING_PREFIX } from '../../_lib/markdown-components'
 import type { SpaceCollabHandle } from '../../_hooks/use-space-collab'
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react').then((m) => m.default), { ssr: false })
@@ -56,6 +56,11 @@ interface Props {
     // (empty → first revision) which is what fixed the "default Live
     // is blank" symptom.
     revisionId?: string
+    headingIdPrefix?: string
+}
+
+export interface MarkdownEditorHandle {
+    scrollContainer: HTMLDivElement | null
 }
 
 // 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
@@ -101,17 +106,17 @@ function CollabBadge({ collab }: { collab?: SpaceCollabHandle }) {
  *   `value` config is the documented way to seed initial content in Plate
  *   0.48; remount-on-key is the documented way to switch documents.
  */
-function MarkdownLiveBody({
-    initialMarkdown,
-    onMarkdownChange,
-    readOnly = false,
-    collab,
-}: {
+const MarkdownLiveBody = forwardRef<HTMLDivElement, {
     initialMarkdown: string
     onMarkdownChange: (md: string) => void
     readOnly?: boolean
     collab?: SpaceCollabHandle
-}) {
+}>(function MarkdownLiveBody({
+    initialMarkdown,
+    onMarkdownChange,
+    readOnly = false,
+    collab,
+}, ref) {
     // Compute the initial Slate Value once per mount. The deserialise needs
     // an editor; spinning a throwaway one is cheap and decouples it from
     // the live editor instance (avoids ordering issues with usePlateEditor).
@@ -135,7 +140,7 @@ function MarkdownLiveBody({
     }, [])
 
     return (
-        <div className="things-markdown things-fullwidth theme-light fancy-code fancy-highlight heading-underline-color relative h-full overflow-auto bg-background">
+        <div ref={ref} className="things-markdown things-fullwidth theme-light fancy-code fancy-highlight heading-underline-color relative h-full overflow-auto bg-background">
             <CollabBadge collab={collab} />
             <div className="markdown-reading-view">
                 <div className="markdown-preview-view markdown-rendered">
@@ -160,9 +165,32 @@ function MarkdownLiveBody({
             </div>
         </div>
     )
-}
+})
 
-export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly, collab, isLoading, revisionId }: Props) {
+export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(function MarkdownEditor({
+    path,
+    content,
+    draft,
+    setDraft,
+    mode,
+    readOnly,
+    collab,
+    isLoading,
+    revisionId,
+    headingIdPrefix = SPACE_HEADING_PREFIX,
+}, ref) {
+    const readContainerRef = useRef<HTMLDivElement | null>(null)
+    const liveContainerRef = useRef<HTMLDivElement | null>(null)
+    const splitPreviewContainerRef = useRef<HTMLDivElement | null>(null)
+
+    useImperativeHandle(ref, () => ({
+        get scrollContainer() {
+            if (mode === 'read') return readContainerRef.current
+            if (mode === 'live') return liveContainerRef.current
+            return splitPreviewContainerRef.current
+        },
+    }), [mode])
+
     if (mode === 'read') {
         // task 202605242300-space-editor-padding-control: Read mode now
         // uses the same things-fullwidth as Live/Split (user feedback:
@@ -173,12 +201,13 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
         // up themselves (40px+ visually approximates the old centered
         // column on common laptop widths).
         return (
-            <div className="relative h-full overflow-auto bg-background">
+            <div ref={readContainerRef} className="relative h-full overflow-auto bg-background">
                 <CollabBadge collab={collab} />
                 <MarkdownView
                     markdown={content}
                     theme="things"
                     headingAnchors
+                    headingIdPrefix={headingIdPrefix}
                     className="things-fullwidth prose py-1"
                     bodyStyle={EDITOR_PAD_X_STYLE}
                 />
@@ -228,6 +257,7 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
         const liveKey = `${path}::${revisionId ?? 'empty'}`
         return (
             <MarkdownLiveBody
+                ref={liveContainerRef}
                 key={liveKey}
                 initialMarkdown={initialMarkdown}
                 readOnly={readOnly}
@@ -253,16 +283,18 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
                     }}
                 />
             </div>
-            <div className="overflow-auto">
+            <div ref={splitPreviewContainerRef} className="overflow-auto">
                 {/* task 202605242300: split 右栏与 Live/Read 共用 --space-editor-pad-x，
                     水平边距由 toolbar slider 实时调节。 */}
                 <MarkdownView
                     markdown={draft}
                     theme="things"
+                    headingAnchors
+                    headingIdPrefix={headingIdPrefix}
                     className="things-fullwidth prose py-1"
                     bodyStyle={EDITOR_PAD_X_STYLE}
                 />
             </div>
         </div>
     )
-}
+})

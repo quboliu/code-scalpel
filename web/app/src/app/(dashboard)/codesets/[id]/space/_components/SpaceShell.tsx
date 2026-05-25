@@ -1,11 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
+import { extractMarkdownHeadings } from '@/components/doc-collection/markdown-headings'
 import { api, type SpaceNode } from '@/lib/api'
 import { SpaceFileKind } from '../_lib/file-kind'
 import { getBaseName, getParentPath, joinPathWithName, getSafeFileName } from '../_lib/path'
+import { SPACE_HEADING_PREFIX } from '../_lib/markdown-components'
 import { useSpaceFile } from '../_hooks/use-space-file'
 import { useSpaceCollab } from '../_hooks/use-space-collab'
 import { useSpaceTree } from '../_hooks/use-space-tree'
@@ -16,6 +18,7 @@ import { SpaceSidebar } from './sidebar/SpaceSidebar'
 import { SpaceTabs } from './workspace/SpaceTabs'
 import { SpaceToolbar, type CsvMode, type MarkdownMode } from './workspace/SpaceToolbar'
 import { SpaceEditorHost } from './workspace/SpaceEditorHost'
+import type { MarkdownEditorHandle } from './editors/MarkdownEditor'
 
 interface SpaceShellProps {
     projectId: string
@@ -83,7 +86,9 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('live')
     const [csvMode, setCsvMode] = useState<CsvMode>('text')
     const [outlineOpen, setOutlineOpen] = useState(false)
+    const [activeHeadingId, setActiveHeadingId] = useState('')
     const [collabEnabled, setCollabEnabled] = useState(false)
+    const markdownEditorRef = useRef<MarkdownEditorHandle | null>(null)
     // task 202605242300-space-editor-padding-control: user-tunable
     // horizontal padding for the markdown editor (Live/Split/Read).
     // Persisted in localStorage so it survives reload. CSS variable
@@ -129,11 +134,66 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
     const selectedPath = tabs.active
     const fileState = useSpaceFile(projectId, selectedPath)
     const fileKind = fileState.item?.file_kind ?? inferKindFromPath(selectedPath)
+    const markdownContent = fileKind === 'markdown' ? fileState.contentData?.content ?? '' : ''
+    const outlineHeadings = useMemo(
+        () => (markdownContent ? extractMarkdownHeadings(markdownContent, SPACE_HEADING_PREFIX) : []),
+        [markdownContent],
+    )
     const markdownCollab = useSpaceCollab({
         codesetId: projectId,
         itemId: fileKind === 'markdown' ? fileState.item?.id ?? null : null,
         enabled: collabEnabled && fileKind === 'markdown',
     })
+
+    useEffect(() => {
+        setActiveHeadingId(outlineHeadings[0]?.id || '')
+    }, [outlineHeadings])
+
+    useEffect(() => {
+        const container = markdownEditorRef.current?.scrollContainer
+        if (!container || outlineHeadings.length === 0) return
+
+        let frame = 0
+        const updateActiveHeading = () => {
+            frame = 0
+            const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 2
+            if (isAtBottom) {
+                const lastId = outlineHeadings[outlineHeadings.length - 1]?.id || ''
+                setActiveHeadingId((prev) => prev === lastId ? prev : lastId)
+                return
+            }
+
+            const markerTop = container.getBoundingClientRect().top + 28
+            let current = outlineHeadings[0]?.id || ''
+
+            for (const heading of outlineHeadings) {
+                const element = document.getElementById(heading.id)
+                if (!element) continue
+                if (element.getBoundingClientRect().top <= markerTop) {
+                    current = heading.id
+                } else {
+                    break
+                }
+            }
+
+            setActiveHeadingId((prev) => prev === current ? prev : current)
+        }
+
+        const onScroll = () => {
+            if (frame) return
+            frame = window.requestAnimationFrame(updateActiveHeading)
+        }
+
+        updateActiveHeading()
+        container.addEventListener('scroll', onScroll, { passive: true })
+        window.addEventListener('resize', onScroll, { passive: true })
+
+        return () => {
+            container.removeEventListener('scroll', onScroll)
+            window.removeEventListener('resize', onScroll)
+            if (frame) window.cancelAnimationFrame(frame)
+        }
+    }, [fileKind, fileState.isLoading, markdownMode, outlineHeadings, selectedPath])
 
     useEffect(() => {
         const handleSaveShortcut = (event: KeyboardEvent) => {
@@ -332,6 +392,20 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
         [fileKind],
     )
 
+    const handleOutlineJump = useCallback((headingId: string) => {
+        const container = markdownEditorRef.current?.scrollContainer
+        const target = document.getElementById(headingId)
+        if (!container || !target) return
+
+        const containerTop = container.getBoundingClientRect().top
+        const targetTop = target.getBoundingClientRect().top
+        container.scrollTo({
+            top: targetTop - containerTop + container.scrollTop - 16,
+            behavior: 'smooth',
+        })
+        setActiveHeadingId(headingId)
+    }, [])
+
     const renderEditor = () => {
         if (!selectedPath) {
             return <SpaceEmptyState />
@@ -351,6 +425,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
 
                 return (
                     <SpaceEditorHost
+                        ref={markdownEditorRef}
                         projectId={projectId}
                         path={selectedPath}
                         fileKind={fileKind}
@@ -358,6 +433,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
                         markdownMode={markdownMode}
                         csvMode={csvMode}
                         collab={fileKind === 'markdown' ? markdownCollab : undefined}
+                        headingIdPrefix={SPACE_HEADING_PREFIX}
                     />
                 )
             }
@@ -367,8 +443,9 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
             ? (
                 <SpaceOutline
                     content={fileState.contentData.content}
-                    headingPrefix={selectedPath}
-                    onJump={() => undefined}
+                    headingPrefix={SPACE_HEADING_PREFIX}
+                    activeHeadingId={activeHeadingId}
+                    onJump={handleOutlineJump}
                 />
             )
             : <p className="p-3 text-xs text-muted-foreground">当前内容无可生成大纲内容</p>
