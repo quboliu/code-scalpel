@@ -18,7 +18,7 @@
 
 豁免不等于免除交付。豁免任务仍必须产出总结性复盘文档，落盘到对应的任务目录：
 
-- 在 `tasks/<task-id>/` 下创建 `05-delivery.md`（可简化为一段式摘要）
+- 在 `agentic/tasks/<task-id>/` 下创建 `05-delivery.md`（可简化为一段式摘要）
 - 至少包含：任务目标、结论、关键发现或决策
 - 不得仅在对话中口头说明而不产出落盘文档
 
@@ -83,10 +83,10 @@ YYYYMMDDHHMM-<task-slug>
 
 ### 目录结构
 
-每个任务在 `tasks/` 下创建独立目录：
+每个任务在 `agentic/tasks/` 下创建独立目录：
 
 ```text
-tasks/<task-id>/
+agentic/tasks/<task-id>/
 ├── 01-requirements.md      # 需求分析
 ├── 02-current-state.md     # 现状分析
 ├── 03-design.md            # 方案设计
@@ -98,7 +98,7 @@ S 级任务仅需产出 `01-requirements.md` 和 `05-delivery.md`。
 
 ### 模板
 
-所有交付文档建议以 `tasks/202603100322-_template/` 中的模板为基础填写。
+所有交付文档建议以 `agentic/tasks/202603100322-_template/` 中的模板为基础填写。
 
 ### task-id 一致性
 
@@ -137,7 +137,7 @@ S 级任务可简化流程，但必须产出对应的最小交付文档。
 - 风险点
 - 验收标准
 
-输出文件：`tasks/<task-id>/01-requirements.md`
+输出文件：`agentic/tasks/<task-id>/01-requirements.md`
 
 ---
 
@@ -152,7 +152,7 @@ S 级任务可简化流程，但必须产出对应的最小交付文档。
 - 与本次需求相关的模块、接口、配置、表结构
 - 可能受影响的上下游
 
-输出文件：`tasks/<task-id>/02-current-state.md`
+输出文件：`agentic/tasks/<task-id>/02-current-state.md`
 
 ---
 
@@ -168,7 +168,7 @@ S 级任务可简化流程，但必须产出对应的最小交付文档。
 - 回滚方案
 - 验证方案
 
-输出文件：`tasks/<task-id>/03-design.md`
+输出文件：`agentic/tasks/<task-id>/03-design.md`
 
 ---
 
@@ -200,7 +200,7 @@ S 级任务可简化流程，但必须产出对应的最小交付文档。
 
 如果无法部署或无法完成某项验证，必须说明原因、风险和替代验证方式。
 
-输出文件：`tasks/<task-id>/04-verification.md`
+输出文件：`agentic/tasks/<task-id>/04-verification.md`
 
 ---
 
@@ -226,7 +226,7 @@ S 级任务可简化流程，但必须产出对应的最小交付文档。
 - 上线建议/是否可发布
 - 后续待办
 
-输出文件：`tasks/<task-id>/05-delivery.md`
+输出文件：`agentic/tasks/<task-id>/05-delivery.md`
 
 未产出闭环文档，不视为任务完成。
 
@@ -278,7 +278,7 @@ task: <task-id>
 - `type` 仅可使用：`feat`、`fix`、`refactor`、`docs`、`test`、`chore`
 - `scope` 应填写本次任务涉及的模块或主题，例如 `artifact`、`studio`、`agents`
 - `summary` 必须简洁明确，说明本次提交核心变更
-- `task-id` 必须对应 `tasks/<task-id>/`，且满足 `YYYYMMDDHHMM-<task-slug>` 格式
+- `task-id` 必须对应 `agentic/tasks/<task-id>/`，且满足 `YYYYMMDDHHMM-<task-slug>` 格式
 
 示例：
 
@@ -314,8 +314,8 @@ task: 202603110902-agents-md-rules-update-20260311
 
 ## 文档归档机制
 
-- `tasks/` 下的任务目录为长期保留，作为项目变更历史记录
-- 当目录数量超过 200 时，建议将 6 个月前已闭环的任务目录归档到 `tasks/_archive/` 子目录
+- `agentic/tasks/` 下的任务目录为长期保留，作为项目变更历史记录
+- 当目录数量超过 200 时，建议将 6 个月前已闭环的任务目录归档到 `agentic/tasks/_archive/` 子目录
 - 归档操作本身不需要走完整工作流，但应在 commit message 中说明
 
 ---
@@ -326,7 +326,7 @@ task: 202603110902-agents-md-rules-update-20260311
 
 ### 记录位置
 
-- 记录文件：`tasks/<task-id>/commands.md`
+- 记录文件：`agentic/tasks/<task-id>/commands.md`
 - 该文件与其他交付文档一同提交到 Git
 
 ### 记录格式
@@ -425,7 +425,7 @@ task: 202603110902-agents-md-rules-update-20260311
 
 ## Docker 资源约束
 
-本机磁盘是稀缺资源。Docker BuildKit 默认无 GC 策略，build cache 反复留 `[builder N/M] COPY . .` 旧层永不自删，单层可达 8 GB。仓库历史上曾因此被 Docker 占满 570 GB（94% 是 build cache + dangling image），见 `tasks/202605250030-disk-usage-analysis-and-control/05-delivery.md`。所有 agent 在执行 Docker 相关动作时必须遵守以下纪律：
+本机磁盘是稀缺资源。Docker BuildKit 默认无 GC 策略，build cache 反复留 `[builder N/M] COPY . .` 旧层永不自删，单层可达 8 GB。仓库历史上曾因此被 Docker 占满 570 GB（94% 是 build cache + dangling image），见 `agentic/tasks/202605250030-disk-usage-analysis-and-control/05-delivery.md`。所有 agent 在执行 Docker 相关动作时必须遵守以下纪律：
 
 ### 每次 `docker compose --build` 之后必须
 
@@ -470,7 +470,7 @@ docker builder prune -af --filter 'until=24h'
 - `builder.gc.defaultKeepStorage: 20GB` — BuildKit cache 自动 GC 上限
 - `log-opts.max-size: 10m` + `max-file: 3` — 单容器日志最多 30 MB
 
-如果换机器 / 重装 Docker，先把这个文件复制过来（模板在 `tasks/202605250030-disk-usage-analysis-and-control/`）再启动 stack。
+如果换机器 / 重装 Docker，先把这个文件复制过来（模板在 `agentic/tasks/202605250030-disk-usage-analysis-and-control/`）再启动 stack。
 
 ### 禁止事项
 

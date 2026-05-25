@@ -164,7 +164,7 @@ task: <task-id>
 - `type`：仅可为 `feat`、`fix`、`refactor`、`docs`、`test`、`chore`
 - `scope`：本次涉及的模块或主题，例如 `graph-viz`、`agents`、`backend`
 - `summary`：简洁明确，单行不超过 72 字符
-- `task: <task-id>` 必须存在，且与 `tasks/<task-id>/` 目录一致
+- `task: <task-id>` 必须存在，且与 `agentic/tasks/<task-id>/` 目录一致
 
 示例：
 
@@ -1101,7 +1101,7 @@ git fetch --prune origin
 
 本手册仅覆盖 **Git 操作层面**。每次代码改动都必须叠加 `CLAUDE.md` 中规定的「分析—设计—实施—验证—闭环」交付流程：
 
-1. 在 `tasks/<task-id>/` 下产出 5 份交付文档（S 级任务可简化）
+1. 在 `agentic/tasks/<task-id>/` 下产出 5 份交付文档（S 级任务可简化）
 2. 在 `commands.md` 中如实记录所有 shell 命令
 3. commit message 中的 `task: <task-id>` 必须与目录名一致
 4. 未完成闭环不视为任务完成

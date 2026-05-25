@@ -209,5 +209,5 @@ make serve-visualizer    # 或 cd web/visualizer && python3 -m http.server 8000
 - 完整页面 / 控制台 / 端口清单：[docs/access-pages.md](docs/access-pages.md)
 - CLI 详细命令：[docs/cli.md](docs/cli.md)
 - 项目工作流约定（必读）：[CLAUDE.md](CLAUDE.md)
-- 任务级文档（设计 / 验证 / 闭环）：`tasks/<task-id>/`
+- 任务级文档（设计 / 验证 / 闭环）：`agentic/tasks/<task-id>/`
 - 路由漂移检测脚本：`scripts/check-routes-drift.sh`
