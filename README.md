@@ -1,250 +1,136 @@
-# Code Scalpel - Semantic Code Knowledge Graph
+# Code Scalpel
 
-Code Scalpel 是一个面向多语言项目的语义分析平台。它支持上传项目源码（ZIP），在后台生成语义图谱，并通过 Web 界面浏览项目、文件和知识图谱。
+Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分析与图谱为底，向上扩展出文档协同、图表创作、技能与代理、任务编排等能力，提供给团队一个统一的"读代码、写文档、做图、跑流程"的平台。
 
-当前版本已支持：**Go + Java + Rust**（通过多语言 Worker 运行时）。
-
-## 项目承接关系
-
-本仓库承接自原始项目 [`quboliu/code-scalpel`](https://github.com/quboliu/code-scalpel)。
-
-- 历史层面：原始仓库提交历史已合并接入当前仓库，旧历史可在 Git 提交图中追溯。
-- 代码基线：当前默认代码基线以本仓库 `code-scalpel` 的实现为准，并未回退到原始项目旧版本。
+当前版本：**v1.0**（首个正式发布）。本地默认以 `docker compose` 一键拉起全套服务。
 
 ---
 
-## 1) 架构概览
+## 1) 模块速览
+
+| 模块 | Web 入口 | 一句话 |
+| --- | --- | --- |
+| **Code（Codeset）** | `/codesets` | 上传项目 ZIP → 后台多语言 Worker（Go / Java / Rust）解析 → Neo4j 图谱 → 文件浏览 / Q&A / Agent Cards / Profile 等子页面 |
+| **Space** | `/codesets/[id]/space` | Markdown 三模式编辑器（Live / Split / Read）+ Things 主题 + 跨模式大纲联动 + Hocuspocus 协同 + 自动保存 |
+| **Diagrams** | `/diagram-sets`、`/doc-collections` | 图集与文档集管理；后台支持 mermaid / d2 / graphviz / drawio / plantuml / excalidraw 六引擎统一渲染 |
+| **Workbench** | `/workbench`（`/code`、`/doc`、`/draw`） | 通用工作区，Draw V3 在 `/workbench/draw` 提供六引擎统一作图 + AI Chat |
+| **Skills & Tack** | `/skills`、`/tack`（`/tools`、`/workflows`、`/skills`、`/llm`、`/memory`） | Skill / Tool / Workflow 注册与编排 |
+| **Tasks** | `/tasks`（`/services`、`/jobs`、`/active`、`/generation`、`/agent`、`/profile-cards`） | 全局任务观测中心，聚合分析任务、生成任务、Agent 会话等 |
+
+完整页面、API、控制台地址清单：[docs/access-pages.md](docs/access-pages.md)。
+
+---
+
+## 2) 10 分钟 Quickstart
+
+```bash
+# 1. 克隆 + 启动栈
+git clone git@github.com:quboliu/code-scalpel.git
+cd code-scalpel
+docker compose -f deployments/docker-compose.yml up -d
+# 等待 frontend 健康（约 30 秒）
+
+# 2. 打开 Web
+open http://localhost:3000
+# 登录：admin@codescalpel.local / Admin123456!（已预填，直接点 Access Dashboard）
+
+# 3. 体验 Code 模块
+# 浏览器：/codesets/new 创建 codeset → 概览页弹出的上传弹窗里选
+# example/gin-v1.10.0.zip → 点 "Run Analysis"
+# 完成后看 /codesets/[id]/graph 出图谱
+
+# 4. 体验 Space 模块
+# 浏览器：/codesets/[id]/space
+# Live 模式编辑 markdown，右上角"大纲"按钮看跨模式联动
+
+# 5. 体验 Draw 模块
+# 浏览器：/workbench/draw 选 mermaid，描述一段流程，看渲染
+```
+
+---
+
+## 3) 架构与依赖服务
 
 **核心组件**
 
-- **Frontend (Next.js)**: 用户界面（项目管理 / 上传 / 文件浏览 / 知识图谱）
-- **API Server (Go / Gin)**: 认证、项目、上传、图谱接口
-- **Worker (Go)**: 多语言分析执行器（LANGUAGE=go/java/rust）
-- **PostgreSQL**: 任务队列与业务数据存储
-- **Neo4j**: 图谱存储
-- **S3/MinIO**: 源码 ZIP 的对象存储
-- **Prometheus/Grafana**: 监控（可选）
+- **Frontend (Next.js 14)**：单 SPA 容纳全部模块
+- **API Server (Go / Gin)**：认证 / Codeset / Space / Diagram / Skills / Agent / Generation / 任务观测 等 15+ 模块
+- **Worker (Go)**：多语言代码分析执行器（`LANGUAGE=go|java|rust` 切换运行时）
+- **Generation Worker (Go)**：异步生成任务（Profile Card / 文档汇总等），独立 metrics 端口 9094
+- **Hocuspocus (Node)**：Space 模块的 Yjs 协同 WebSocket 服务
+- **图表渲染 sidecar**：PlantUML / D2 / Mermaid 三个独立渲染容器，Draw V3 统一调度
 
-**部署方式**
+**存储与基础设施**
 
-- 使用 `docker compose` 一键启动全套服务
-- 容器内 Go 版本已统一到 **go1.25.5**
+| 服务 | 用途 | 默认端口 |
+| --- | --- | --- |
+| PostgreSQL | 任务队列、业务数据、Space 持久化 | 5433（外） |
+| Neo4j | 图谱存储 | 7474（Browser）/ 7687（Bolt） |
+| Redis | 缓存与轻量队列 | 6379 |
+| MinIO | 源码 ZIP / 上传文件对象存储（可替换为云 S3） | 9000（API）/ 9001（Console） |
+| Prometheus | 指标采集 | 9090 |
+| Grafana | 监控仪表盘 | 3001 |
 
----
+**容器内 Go 版本**：统一 `go1.25.5`（go.mod 声明 `go 1.25.0`）。
 
-## 2) 执行流（Execution Flow）
-
-```text
-用户操作
-  └─> 前端创建项目 / 上传源码
-      └─> API Server 生成上传地址
-          └─> 客户端直传 ZIP 到 S3/MinIO
-              └─> API Server 确认上传完成
-                  └─> 用户点击 “Run Analysis”
-                      └─> API Server 创建任务
-                          └─> Worker 拉取任务 & 下载 ZIP
-                              └─> 解析源码 -> IR
-                                  └─> 写入 Neo4j
-                                      └─> 前端展示图谱与文件树
-```
-
-### 系统时序图（Mermaid）
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant Web as Frontend (Next.js)
-    participant API as API Server (Go/Gin)
-    participant S3 as Object Storage (S3/MinIO)
-    participant DB as PostgreSQL
-    participant W as Worker (Go)
-    participant N4J as Neo4j
-
-    User->>Web: 登录 / 创建项目
-    Web->>API: POST /auth/login /projects
-    API->>DB: 写入用户/项目
-    API-->>Web: 返回项目ID
-
-    User->>Web: 上传 ZIP
-    Web->>API: POST /projects/:id/upload-url
-    API->>S3: 生成预签名 URL
-    API-->>Web: 返回 upload_url
-    Web->>S3: PUT ZIP 文件
-    Web->>API: POST /projects/:id/upload-complete
-
-    User->>Web: Run Analysis
-    Web->>API: POST /projects/:id/analyze
-    API->>DB: 写入任务
-    W->>DB: 轮询任务
-    W->>S3: 下载 ZIP
-    W->>W: 解析源码 -> IR
-    W->>N4J: 写入图谱
-    API-->>Web: 图谱/文件数据查询
-```
+完整 21 个 compose 服务清单见 `deployments/docker-compose.yml`。
 
 ---
 
-## 3) 数据流（Data Flow）
+## 4) 术语与命名
 
-**上传与存储**
-
-1. 前端请求 `POST /api/v1/projects/:id/upload-url`
-2. API 返回预签名 URL
-3. 前端直传 ZIP 至对象存储 (S3/MinIO)
-4. 前端通知 `POST /api/v1/projects/:id/upload-complete`
-
-**分析与图谱**
-
-- Worker 下载 ZIP -> 解压 -> 解析 -> 输出 IR
-- 写入 Neo4j：节点（Package/Function/Struct/Method/Interface）、边（CALLS/DEFINES/IMPLEMENTS）
-
-**前端展示**
-
-- `/graph` 页面从 API 取图谱数据并使用 G6 可视化
-- `/files` 页面从 API 取 ZIP 内文件树 + 文件内容
+- 用户界面统一称 **codeset**（如 `/codesets/...`）
+- 后端 API 出于历史兼容仍叫 **project**（如 `POST /api/v1/projects/:id/analyze`）
+- 两者指同一对象：codeset = project = 一个代码仓的语义分析项目
+- CLI 当前同样使用 `projects` 命令名，未来可能新增 `codesets` 别名
 
 ---
 
-## 4) 页面与地址
+## 5) 页面、API 与 CLI 入口
 
-完整页面地址、默认管理员凭据和用途总表见：
+### 5.1 页面入口
+
+按模块速览（第 1 节）找入口；完整列表（含状态：`alive` / `redirect` / `deleted`）：
 
 - [docs/access-pages.md](docs/access-pages.md)
+- 路由漂移检测：`scripts/check-routes-drift.sh`
 
-### 4.1 业务页面（Web UI）
+### 5.2 API
 
-默认 Web 地址：`http://localhost:3000`
+API Base: `http://localhost:8080/api/v1`
 
-```
-/                         首页
-/login                    登录
-/register                 注册
-/projects                 项目列表
-/projects/new             新建项目
-/observability            可观测中心
-/projects/:id             项目详情
-/projects/:id/upload      上传源码
-/projects/:id/graph       知识图谱
-/projects/:id/files       文件浏览 (File Browser)
-```
+主要模块及源码位置（每个模块下若干 endpoint）：
 
-### 4.1.1 内置管理员账号
+| 模块 | URL 前缀 | 源码 |
+| --- | --- | --- |
+| 认证 | `/auth` | `pkg/api/auth/` |
+| Codeset | `/projects`（向用户呈现为 codeset） | `pkg/api/project/` |
+| 任务 / 观测 | `/projects/:id/jobs`、`/observability/*` | `pkg/api/job/`、`pkg/api/observability/` |
+| 文件 / 图谱 / 上传 | `/projects/:id/files`、`/graph`、`/upload-url` | `pkg/api/files/`、`pkg/api/graph/`、`pkg/api/upload/` |
+| Space 协同 | `/projects/:id/workspace/*`、`/projects/:id/space/*` | `pkg/api/space/`、`pkg/api/workspace/` |
+| Diagrams | `/diagrams`、`/draw-agent` | `pkg/api/diagramset/`、`pkg/api/drawchat/` |
+| Documents | `/document-collections`、`/documents` | `pkg/api/doccollection/` |
+| Generation | `/generation` | `pkg/api/generation/` |
+| Agent / Skills | `/agent/sessions`、`/agent/skills`、`/projects/:id/agent` | `pkg/api/agent/` |
+| Profile / Profile Card | `/projects/:id/profile`、`/projects/:id/space/profile-card/*` | `pkg/api/profile/`、`pkg/api/profilecard/` |
+| Artifact / Advisor | `/artifacts`、`/advisor` | `pkg/api/artifact/`、`pkg/api/advisor/` |
 
-本地通过 `docker compose -f deployments/docker-compose.yml up -d` 启动后，API Server 会自动确保以下管理员账号存在：
+路由总注册：`pkg/api/router.go:498` 起。
 
-- 邮箱: `admin@codescalpel.local`
-- 密码: `Admin123456!`
+健康与可观测：
 
-说明：
+- `http://localhost:8080/health` / `/ready` / `/metrics`
 
-- 该账号由 `DEMO_USER_*` 环境变量控制，默认仅在当前 `docker-compose` 本地部署中启用。
-- 每次服务重启都会刷新该账号的密码和显示名，避免环境重建后凭据漂移。
-- 不建议在生产环境启用这组默认凭据。
+### 5.3 CLI
 
-### 4.2 管理与可视化页面（可登录/可访问）
+平台 CLI（位于 `cmd/cli/`）当前**仅覆盖代码分析主链路**：
 
-以下是项目中**所有可登录或可直接访问的管理页面**（来自 docker-compose 配置）：\n
+- `auth`：登录 / 注册 / 当前用户 / 退出
+- `projects`：项目 CRUD / 上传 ZIP / 触发分析 / 查询图谱 / 文件树
+- `jobs`：查询分析任务
+- `config`：CLI 本地配置
 
-- **Code Scalpel Web**: `http://localhost:3000`  \n  作用：项目管理、上传、分析、图谱与文件浏览（需登录）。
-
-- **Neo4j Browser**: `http://localhost:7474`  \n  作用：图数据库管理与查询（默认账号 `neo4j` / `Admin123456!`）。
-
-- **MinIO Console**: `http://localhost:9001`  \n  作用：对象存储管理（默认账号 `admin` / `Admin123456!`）。\n  备注：如果你使用云对象存储，MinIO 可能不会用到。
-
-- **Prometheus UI**: `http://localhost:9090`  \n  作用：监控数据查询与告警（默认无登录）。
-
-- **Grafana**: `http://localhost:3001`  \n  作用：监控仪表盘展示（默认账号 `admin` / `Admin123456!`）。
-
-- **中间产物可视化控制台（静态）**: `http://localhost:8000`  \n  作用：加载 CSV/JSON/RDF 等中间产物并进行可视化检查。  \n  启动方式：在项目根目录执行 `make serve-visualizer`（或 `cd web/visualizer && python3 -m http.server 8000`）。
-
-### 4.3 API 与监控端点（可访问）
-
-- API Base: `http://localhost:8080/api/v1`\n- 健康检查: `http://localhost:8080/health`\n- 就绪检查: `http://localhost:8080/ready`\n- Metrics: `http://localhost:8080/metrics`
-
----
-
-## 5) API 基础地址
-
-默认 API 地址：`http://localhost:8080/api/v1`
-
-主要接口示例（简要）：
-
-- `POST /auth/register`
-- `POST /auth/login`
-- `GET /projects`
-- `POST /projects`
-- `POST /projects/:id/upload-url`
-- `POST /projects/:id/upload-complete`
-- `POST /projects/:id/analyze`
-- `GET /projects/:id/graph`
-- `GET /projects/:id/files/tree`
-- `GET /projects/:id/files/content?path=...`
-
----
-
-## 6) 目录结构
-
-```
-.
-├── cmd/                     可执行入口
-│   ├── server/              API Server
-│   ├── worker/              多语言 Worker
-│   └── cli/                 CLI 工具
-├── internal/                配置/模型/数据库
-├── pkg/                     业务逻辑
-│   ├── api/                 REST API
-│   ├── analyzer/            多语言分析器
-│   ├── graph/               Neo4j 客户端
-│   ├── storage/             S3/MinIO 客户端
-│   └── worker/              任务处理逻辑
-├── web/                     前端应用
-├── deployments/             Docker 与部署配置
-├── example/                 示例数据与输出
-│   ├── sample_project/
-│   ├── testdata/
-│   └── output/
-└── verification_docs/       验证记录
-```
-
----
-
-## 7) 本地构建与运行
-
-**构建镜像**
-
-```bash
-docker compose -f deployments/docker-compose.yml build
-```
-
-**启动全套服务**
-
-```bash
-docker compose -f deployments/docker-compose.yml up -d
-```
-
-启动完成后可直接使用内置管理员账号登录：
-
-- 邮箱: `admin@codescalpel.local`
-- 密码: `Admin123456!`
-
----
-
-## 9) CLI（覆盖 Web 核心操作）
-
-项目现在提供一套类似 `gh` 的平台 CLI，覆盖 Web 端核心操作：
-
-- 认证：登录 / 注册 / 查看当前用户 / 退出
-- 项目：创建 / 列表 / 查询 / 更新 / 删除
-- 上传：申请预签名地址 + 上传 ZIP + 确认上传
-- 分析：触发任务 / 查询任务
-- 浏览：图谱查询 / 文件树 / 文件内容
-
-CLI 文档见：
-
-- [docs/cli.md](docs/cli.md)
-
-快速示例：
+**未覆盖** Space / Draw / Skills / Tack / Agent / Generation / Tasks / Doc Collections —— 这些模块目前只能通过 Web 操作。
 
 ```bash
 make build-cli
@@ -254,15 +140,18 @@ make build-cli
 ./bin/code-scalpel projects analyze <project-id> --language go --wait
 ```
 
+完整 CLI 命令：[docs/cli.md](docs/cli.md)。
+
 ---
 
-## 10) 配置说明（S3 / MinIO）
+## 6) 配置（S3 / MinIO / LLM）
 
-- 默认支持 **云对象存储** 或 **MinIO**
-- 配置放在 `.env`，优先使用 `S3_*`
+默认配置走 MinIO，可替换为云对象存储；LLM/Embedding 默认未启用，相关 AI 能力会降级到"未配置 → 显示提示"。
 
-示例（云对象存储）：
-```
+**对象存储**（`.env` 优先 `S3_*`）
+
+```env
+# 云对象存储
 S3_ENDPOINT=...
 S3_PUBLIC_ENDPOINT=...
 S3_REGION=...
@@ -270,10 +159,8 @@ S3_BUCKET=...
 S3_ACCESS_KEY=...
 S3_SECRET_KEY=...
 S3_USE_SSL=true
-```
 
-示例（MinIO）：
-```
+# 或本地 MinIO（compose 默认即此配置）
 MINIO_ENDPOINT=minio:9000
 MINIO_PUBLIC_ENDPOINT=http://localhost:9000
 MINIO_BUCKET=codescalpel
@@ -282,14 +169,44 @@ MINIO_SECRET_KEY=Admin123456!
 MINIO_USE_SSL=false
 ```
 
+**LLM / Embedding**（不配则关闭对应功能）
+
+```env
+# Draw V3 / Agent / Skills 用到的 OpenAI 兼容服务
+DRAW_AI_BASE_URL=https://api.deepseek.com
+DRAW_AI_MODEL=deepseek-chat
+DRAW_AI_API_KEY=...
+```
+
+未配置时：Draw AI Chat / Skills 执行 / Agent 调用会降级为"模型未配置"提示，其他模块不受影响。
+
 ---
 
-## 11) 说明
+## 7) 本地开发与构建
 
-- 图谱可视化采用 G6，并支持搜索、包过滤、节点展开、详情侧栏等功能。
-- Worker 通过 `LANGUAGE` 环境变量切换语言运行时。
-- 文件浏览（File Browser）直接读取对象存储中的 ZIP 并解析结构。
+```bash
+# 构建全部镜像
+docker compose -f deployments/docker-compose.yml build
+
+# 启动全套服务
+docker compose -f deployments/docker-compose.yml up -d
+
+# 单独重建 frontend
+docker compose -f deployments/docker-compose.yml up -d --build frontend
+
+# 仅构建 CLI 二进制
+make build-cli
+
+# 启动中间产物可视化页（独立静态站）
+make serve-visualizer    # 或 cd web/visualizer && python3 -m http.server 8000
+```
 
 ---
 
-如需扩展语言支持、增加图谱导出或权限控制，请继续提出需求。
+## 8) 进一步阅读
+
+- 完整页面 / 控制台 / 端口清单：[docs/access-pages.md](docs/access-pages.md)
+- CLI 详细命令：[docs/cli.md](docs/cli.md)
+- 项目工作流约定（必读）：[CLAUDE.md](CLAUDE.md)
+- 任务级文档（设计 / 验证 / 闭环）：`tasks/<task-id>/`
+- 路由漂移检测脚本：`scripts/check-routes-drift.sh`
