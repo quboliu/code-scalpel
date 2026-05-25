@@ -12,6 +12,7 @@ import type { SpaceCollabHandle } from '../../_hooks/use-space-collab'
 interface SpaceFileState {
     contentData?: {
         content: string
+        revision?: { id?: string }
     }
     item?: {
         id?: string
@@ -56,6 +57,10 @@ export function SpaceEditorHost({ projectId, path, fileKind, fileState, markdown
                 // races can't clobber user input — see the comment in
                 // MarkdownEditor.tsx for the full reasoning.
                 isLoading={fileState.isLoading}
+                // task 202605242145-space-autosave-data-loss-fix: pass server
+                // revision id so Live editor remounts on hydration / revision
+                // change (Plate v48 usePlateEditor({value}) is mount-only).
+                revisionId={fileState.contentData?.revision?.id}
             />
         )
     }

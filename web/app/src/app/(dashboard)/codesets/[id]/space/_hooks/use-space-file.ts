@@ -22,19 +22,43 @@ export function useSpaceFile(projectId: string, selectedPath: string) {
     })
 
     const [draft, setDraft] = useState('')
+    // task 202605242145-space-autosave-data-loss-fix:
+    // Track which selectedPath's content we've mirrored into `draft`.
+    // Until this matches the active selectedPath, the draft is "stale"
+    // (initial '', or leftover from another file) and must not be
+    // dirty-checked or auto-saved — otherwise the empty/stale initial
+    // draft races the async contentData fetch and the auto-save effect
+    // writes 0 bytes back to the server, clobbering the real content.
+    // This is exactly how profile-card.md v10 was created at 0 bytes
+    // (v9 = 11299 bytes, change_summary "更新 Space 文件" from this hook).
+    const [draftSource, setDraftSource] = useState<string | null>(null)
 
     useEffect(() => {
         if (!contentQuery.data) return
+        // Re-hydrate only when we haven't mirrored *this* selectedPath's
+        // content yet. Subsequent refetches (after save) intentionally
+        // skip this branch so they don't clobber the user's in-progress
+        // edits — they already match `selectedPath` and the new server
+        // content matches the draft they just saved.
+        if (draftSource === selectedPath) return
         setDraft(contentQuery.data.content)
-    }, [contentQuery.data?.content])
+        setDraftSource(selectedPath)
+    }, [contentQuery.data, selectedPath, draftSource])
 
     const revisionId = contentQuery.data?.revision?.id
     const item: SpaceItem | undefined = contentQuery.data?.item
 
+    const isHydrated = draftSource === selectedPath
+
     const isDirty = useMemo(() => {
         if (!contentQuery.data) return false
+        // Hydration guard: until `draft` actually mirrors this file's
+        // server content, "draft !== content" is a lie (it's just the
+        // stale initial '' vs the real text), and acting on it would
+        // auto-save 0 bytes.
+        if (!isHydrated) return false
         return contentQuery.data.content !== draft
-    }, [contentQuery.data?.content, draft])
+    }, [contentQuery.data?.content, draft, isHydrated])
 
     const isEditableText = useMemo(() => {
         return item?.file_kind ? editableTextKinds.includes(item.file_kind as (typeof editableTextKinds)[number]) : false
@@ -57,6 +81,12 @@ export function useSpaceFile(projectId: string, selectedPath: string) {
         if (!selectedPath || !item) {
             return Promise.resolve()
         }
+        // task 202605242145: never save before hydration completes —
+        // `draft` here is still '' (the useState seed) and would write
+        // 0 bytes over real server content.
+        if (!isHydrated) {
+            return Promise.resolve()
+        }
         return saveMutation.mutateAsync({
             projectId,
             filePath: selectedPath,
@@ -67,6 +97,9 @@ export function useSpaceFile(projectId: string, selectedPath: string) {
 
     const saveWithoutEmptyGuard = () => {
         if (!selectedPath || !item) {
+            return Promise.resolve()
+        }
+        if (!isHydrated) {
             return Promise.resolve()
         }
         return saveMutation.mutateAsync({

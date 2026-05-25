@@ -45,6 +45,16 @@ interface Props {
     //   (b) display a permanently blank document if remount never fires.
     // SpaceEditorHost wires this in from use-space-file's isLoading.
     isLoading?: boolean
+    // task 202605242145-space-autosave-data-loss-fix: server-side revision id
+    // is used as part of the MarkdownLiveBody remount key. Plate v48's
+    // `usePlateEditor({value})` only honors value at mount; if the same
+    // file's content swaps from empty → real (or vice versa) under the
+    // same path key, Plate keeps showing the original mount snapshot.
+    // Keying on `path::revisionId` makes Plate remount exactly when the
+    // server-known revision changes — including the initial hydration
+    // (empty → first revision) which is what fixed the "default Live
+    // is blank" symptom.
+    revisionId?: string
 }
 
 // 保留最小必要样式：容器布局与编辑光标处理；其余由 Things 主题接管。
@@ -101,7 +111,7 @@ function MarkdownLiveBody({
         const tempEditor = createSpacePlateEditor()
         return parseMarkdownToValue(tempEditor, initialMarkdown)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []) // mount only — outer `key` causes a fresh mount on file/mode change
+    }, []) // mount only — outer `key` causes a fresh mount on file/revision change
 
     const editor = usePlateEditor({
         plugins: MARKDOWN_EDITOR_PLUGINS,
@@ -140,7 +150,7 @@ function MarkdownLiveBody({
     )
 }
 
-export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly, collab, isLoading }: Props) {
+export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly, collab, isLoading, revisionId }: Props) {
     if (mode === 'read') {
         return (
             <div className="relative h-full overflow-auto bg-background">
@@ -186,9 +196,15 @@ export function MarkdownEditor({ path, content, draft, setDraft, mode, readOnly,
         // the server content. Empty draft on a brand-new file is fine —
         // both are '' so the editor stays empty by design.
         const initialMarkdown = draft || content
+        // task 202605242145: key = path::revisionId so Plate remounts when
+        // server-known revision changes (including the initial '' → real
+        // content hydration). Without the revisionId part, Plate stays
+        // mounted with the initial empty Slate value forever (Plate v48's
+        // usePlateEditor({value}) is mount-only).
+        const liveKey = `${path}::${revisionId ?? 'empty'}`
         return (
             <MarkdownLiveBody
-                key={path}
+                key={liveKey}
                 initialMarkdown={initialMarkdown}
                 readOnly={readOnly}
                 collab={collab}
