@@ -1,10 +1,29 @@
 package agent
 
 import (
+	_ "embed" // 给 //go:embed prompts/graph_first.md 用（仅 string 类型不引用 embed.FS）
 	"fmt"
 	"strings"
 	"sync"
 )
+
+const (
+	SectionIdentity        = "identity"
+	SectionWorkflow        = "workflow"
+	SectionToolUsage       = "tool_usage"
+	SectionOutputFormat    = "output_format"
+	SectionSafety          = "safety"
+	SectionGraphFirst      = "graph_first"
+	SectionMemory          = "memory"
+	SectionEnvironment     = "environment"
+	SectionToolsHint       = "tools_hint"
+	SectionBudgetHint      = "budget_hint"
+	SectionRelayContext    = "relay_context"
+	SectionCustomPrompt    = "custom_prompt"
+)
+
+//go:embed prompts/graph_first.md
+var graphFirstPrompt string
 
 // PromptContext holds dynamic information for building the system prompt.
 type PromptContext struct {
@@ -38,19 +57,20 @@ func NewSystemPromptBuilder() *SystemPromptBuilder {
 	b := &SystemPromptBuilder{cache: make(map[string]string)}
 	b.sections = []promptSection{
 		// Static sections (cacheable across rounds)
-		{Name: "identity", Compute: buildIdentitySection, Cacheable: true},
-		{Name: "workflow", Compute: buildWorkflowSection, Cacheable: true},
-		{Name: "tool_usage", Compute: buildToolUsageSection, Cacheable: true},
-		{Name: "output_format", Compute: buildOutputFormatSection, Cacheable: true},
-		{Name: "safety", Compute: buildSafetySection, Cacheable: true},
+		{Name: SectionIdentity, Compute: buildIdentitySection, Cacheable: true},
+		{Name: SectionWorkflow, Compute: buildWorkflowSection, Cacheable: true},
+		{Name: SectionToolUsage, Compute: buildToolUsageSection, Cacheable: true},
+		{Name: SectionOutputFormat, Compute: buildOutputFormatSection, Cacheable: true},
+		{Name: SectionSafety, Compute: buildSafetySection, Cacheable: true},
+		{Name: SectionGraphFirst, Compute: buildGraphFirstSection, Cacheable: true},
 
 		// Dynamic sections (may change each round)
-		{Name: "memory", Compute: buildMemorySection, Cacheable: false},
-		{Name: "environment", Compute: buildEnvironmentSection, Cacheable: false},
-		{Name: "tools_hint", Compute: buildToolsHintSection, Cacheable: false},
-		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
-		{Name: "relay_context", Compute: buildRelaySection, Cacheable: false},
-		{Name: "custom_prompt", Compute: buildCustomPromptSection, Cacheable: false},
+		{Name: SectionMemory, Compute: buildMemorySection, Cacheable: false},
+		{Name: SectionEnvironment, Compute: buildEnvironmentSection, Cacheable: false},
+		{Name: SectionToolsHint, Compute: buildToolsHintSection, Cacheable: false},
+		{Name: SectionBudgetHint, Compute: buildBudgetHintSection, Cacheable: false},
+		{Name: SectionRelayContext, Compute: buildRelaySection, Cacheable: false},
+		{Name: SectionCustomPrompt, Compute: buildCustomPromptSection, Cacheable: false},
 	}
 	return b
 }
@@ -191,6 +211,10 @@ func buildSafetySection(_ *PromptContext) string {
 - 所有结论必须有工具返回的数据支撑，不要凭空推测
 - 如果数据不足以支撑某个结论，明确说明"数据不足，建议进一步分析"
 - 区分"静态结构分析结论"和"运行时行为推测"`
+}
+
+func buildGraphFirstSection(_ *PromptContext) string {
+	return strings.TrimSpace(graphFirstPrompt)
 }
 
 func buildEnvironmentSection(ctx *PromptContext) string {
