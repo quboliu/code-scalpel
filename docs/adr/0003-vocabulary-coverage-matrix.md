@@ -1,0 +1,225 @@
+# ADR-0003：跨语言能力矩阵（NodeType / EdgeType × Worker）
+
+- **状态**：已接受（accepted）
+- **日期**：2026-05-25
+- **决策范围**：所有 Worker（Go / Java / Rust / 未来 Python 等）的词表产出能力声明
+- **依赖**：[ADR-0001](./0001-vocabulary.md)、[ADR-0002](./0002-vocabulary-evolution.md)
+
+---
+
+## 1. 背景
+
+ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上限，不是下限**——不同 Worker 由于底层分析技术不同，能产出的 NodeType / EdgeType 子集不同。具体而言：
+
+- **Go Worker**：基于 `go/ssa` + `go/types`，SSA-rich 分析，可产 CFG、goroutine、defer、channel、闭包捕获等深度信息
+- **Java Worker**：基于 javac AST + tree-sitter，类型系统深但无 SSA，CFG / 并发原语暂不产出
+- **Rust Worker**：基于 tree-sitter（shallow），类型系统不全
+- **Future Python Worker**：基于 tree-sitter，动态类型，类型推导极弱
+- **Treesitter Worker**（通用回退）：仅做语法级解析
+
+如果没有显式能力矩阵：
+
+1. Agent 会问"为什么 Java 项目查不到 CFG_TRUE_BRANCH"——这是 Worker 能力差异，不是数据缺失
+2. 验收会出现"每种 EdgeType 必须在每种语言可见"这类不合理标准（参见 `docs/research/v1.1-rd-guidance.md` §2.5 codex r2 评审纪录）
+3. 新接入 Worker 时无对照表，可能默认实现一堆无意义占位边
+4. MCP retrieval 工具无法做语言感知降级（Java 项目查不到 goroutine 类边时应直接回答"该语言不支持"而非"查询失败"）
+
+本 ADR 显式列出每种 Worker 对每种 NodeType / EdgeType 的产出能力，并规定能力矩阵的维护职责。
+
+## 2. 决策
+
+### 2.1 矩阵符号定义
+
+| 符号 | 含义 |
+|---|---|
+| ✅ | 该 Worker 已实现产出，且为常规情形（每个相关源码结构都会产出） |
+| ⚠️ | 该 Worker 部分产出（仅在某些代码模式下产出，或粒度不全） |
+| ❌ | 该 Worker 暂未实现，但语言上可行（未来可补） |
+| N/A | 该语言本身不存在此概念，永远不会产出 |
+
+### 2.2 NodeType 能力矩阵（18 项）
+
+| NodeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `MODULE` | ✅ Go module | ✅ Java JAR module | ✅ Rust crate | ⚠️ 视语言映射 | ✅ Python top-level package |
+| `PACKAGE` | ✅ | ✅ | ✅ Rust mod | ⚠️ | ✅ |
+| `FILE` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `CLASS` | N/A | ✅ | N/A | ⚠️ 看 grammar | ✅ |
+| `STRUCT` | ✅ | N/A（用 CLASS） | ✅ | ⚠️ | N/A |
+| `INTERFACE` | ✅ | ✅ | ✅ Rust trait | ⚠️ | ❌（Python protocol 暂不识别） |
+| `FUNCTION` | ✅ | ⚠️（Java 无顶层函数，仅 static method 被部分映射） | ✅ | ✅ | ✅ |
+| `METHOD` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `VARIABLE` | ✅ package-level | ✅ static field | ✅ | ⚠️ | ✅ |
+| `CONSTANT` | ✅ | ✅ static final | ✅ | ⚠️ | ✅ |
+| `ENUM` | ✅ | ✅ | ✅ | ⚠️ | ❌（Python `enum.Enum` 暂不识别） |
+| `TYPE_ALIAS` | ✅ `type X = Y` | ❌（Java 无 type alias） | ✅ `type X = Y` | ❌ | ❌ |
+| `FIELD` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `PARAMETER` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `BASIC_BLOCK` | ✅ go/ssa | ❌（无 SSA） | ❌（无 SSA） | ❌ | ❌ |
+| `NAMED_TYPE` | ✅ `type X int` | N/A（Java 无 named type） | ✅ `struct X(i32)` | ❌ | N/A |
+| `RESULT` | ✅ named/anonymous return | ⚠️（仅 return type，无 named result） | ⚠️ | ❌ | ❌ |
+| `TYPE_PARAM` | ✅ generics | ✅ generics | ✅ generics | ❌ | ⚠️（PEP 695） |
+
+### 2.3 EdgeType 能力矩阵（32 项）
+
+#### 容器关系（Structural · 4 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `CONTAINS` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `DEFINES` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `DECLARES` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `IMPORTS` | ✅ | ✅ | ✅ Rust use | ⚠️ | ✅ |
+
+#### 类型层级（Type · 7 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `IMPLEMENTS` | ✅（隐式 + 合成 provenance=`heuristic_go_interface_implements`） | ✅ implements 关键字 | ✅ impl Trait for Type | ⚠️ | ❌ |
+| `EXTENDS` | N/A（Go 不支持继承） | ✅ extends | ✅ trait → trait | ⚠️ | ⚠️（Python 多继承） |
+| `EMBEDS` | ✅ Go 嵌入 | N/A | N/A | ❌ | N/A |
+| `ALIASES` | ✅ `type X = Y` | N/A | ✅ | ❌ | ❌ |
+| `UNDERLYING` | ✅ `type X int` | N/A | ✅ | ❌ | N/A |
+| `CONSTRAINS` | ✅ `[T comparable]` | ✅ `<T extends ...>` | ✅ `<T: Trait>` | ❌ | ❌ |
+| `TYPE_PARAM_OF` | ✅ | ✅ | ✅ | ❌ | ❌ |
+
+#### 调用与引用（Behavioral · 4 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `CALLS` | ✅ | ✅ | ✅ | ⚠️（仅语法级，缺方法解析） | ⚠️ |
+| `REFERENCES` | ⚠️ 兜底用，少产 | ⚠️ | ⚠️ | ✅ 主要 | ✅ |
+| `INSTANTIATES` | ✅ `Foo{}` | ✅ `new Foo()` | ✅ `Foo::new()` | ⚠️ | ⚠️ |
+| `TYPE_ASSERTS` | ✅ `x.(T)` | ✅ `(T) x` cast | ✅ `match` 类型分支 | ❌ | ❌ |
+
+#### 数据流（Data flow · 4 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `READS` | ✅ | ⚠️（仅顶层 field 读） | ⚠️ | ❌ | ❌ |
+| `WRITES` | ✅ | ⚠️ | ⚠️ | ❌ | ❌ |
+| `ACCEPTS` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `RETURNS` | ✅ | ✅ | ✅ | ❌ | ❌ |
+
+#### 类型成员（Type member · 2 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `FIELD_OF_TYPE` | ✅ | ✅ | ✅ | ⚠️ | ⚠️ |
+| `PROMOTES` | ✅（Go 嵌入唯一） | N/A | N/A | N/A | N/A |
+
+#### 控制流（CFG · 3 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `CFG_NEXT` | ✅ go/ssa | ❌（无 SSA） | ❌ | ❌ | ❌ |
+| `CFG_TRUE_BRANCH`（Neo4j 短名 `CFG_TRUE`，详见 ADR-0001 §2.4） | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `CFG_FALSE_BRANCH`（Neo4j 短名 `CFG_FALSE`） | ✅ | ❌ | ❌ | ❌ | ❌ |
+
+#### 并发原语（Concurrency · 4 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `SENDS_TO` | ✅ Go channel | N/A | ⚠️（mpsc / crossbeam channel 暂不识别） | ❌ | ❌ |
+| `RECEIVES_FROM` | ✅ | N/A | ⚠️ | ❌ | ❌ |
+| `LAUNCHES` | ✅ goroutine | ⚠️（new Thread / ExecutorService 暂不识别） | ⚠️（std::thread::spawn 暂不识别） | ❌ | ⚠️（asyncio.create_task） |
+| `SELECTS` | ✅ Go select | N/A | N/A | N/A | N/A |
+
+#### 控制流副作用（Side effect · 3 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `CAPTURES` | ✅ Go func literal | ⚠️ Java lambda | ⚠️ Rust closure | ❌ | ⚠️ Python lambda |
+| `DEFERS` | ✅ defer | N/A | N/A（Drop trait 是另一回事） | N/A | N/A |
+| `PANICS_WITH` | ✅ panic() | ⚠️（throw 暂未映射到此） | ⚠️（panic!() 暂不识别） | N/A | ⚠️（raise 暂未映射） |
+
+#### 类型转换（Conversion · 1 项）
+
+| EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
+|---|---|---|---|---|---|
+| `CONVERTS_TO` | ✅ `T(x)` | ✅ cast | ✅ `as T` | ❌ | N/A |
+
+### 2.4 为什么不强求"每种类型每种语言都有"
+
+承接 [`docs/research/v1.1-rd-guidance.md`](../research/v1.1-rd-guidance.md) §2.5 codex r2 评审结论：
+
+1. **语言特性差异是事实**：Go 有 goroutine，Java/Rust/Python 没有等价物（thread/spawn/asyncio 各有不同语义，不能简单映射成 `LAUNCHES`）。强行让 Java Worker 产 `LAUNCHES` 边只会让数据噪音化。
+2. **Worker 技术栈差异是事实**：Go Worker 用 `go/ssa` 才有 CFG；Java/Rust 没有 SSA-rich 静态分析就是不能产 CFG_*。补 SSA 是 Worker 维度的 RFP 决策，不是词表问题。
+3. **partial coverage 比 no coverage 更糟**（CodeGraph 反复强调，见 `docs/research/reference-codegraph-research.md` §3.3）：让 Java Worker 强行产 50% 不完整的 CFG 边，会让 Agent 误以为 CFG 数据可信，比直接 N/A 还差。
+
+**验收原则**：每种 Worker 产出的类型**必须**全部在 ADR-0001 白名单内（fail-fast 由 [`pkg/graph/neo4j/vocab_validator.go`](../../pkg/graph/neo4j/vocab_validator.go) 保证）；**不强求**每种类型在每种语言都有产出。
+
+### 2.5 维护职责
+
+| 时机 | 责任人 | 必做事项 |
+|---|---|---|
+| 新增 NodeType / EdgeType（ADR-0002 §2.2） | 提案 PR 作者 | 在本 ADR 矩阵追加一列单元格（每个 Worker 一项） |
+| 新增 Worker（如未来 Python Worker） | Worker owner | 在本 ADR 矩阵追加一列（18 + 32 = 50 个单元格） |
+| Worker 提升能力（例如 Java Worker 接入 SSA） | Worker owner | 把对应单元格从 ❌ 改为 ✅ / ⚠️，PR 必须更新本 ADR |
+| 每个 MINOR 版本 ship 前 | 项目 lead | 跑一次 dead vocab 扫描（ADR-0002 §2.7）核对矩阵与实际产出 |
+
+### 2.6 矩阵与 Worker 验证的关系
+
+为防止矩阵与实际产出脱节，CI 流水线必须包含：
+
+1. **存在性测试**：对每个 Worker，跑一个标准 fixture 项目，把实际产出的 (NodeType, count) 与 (EdgeType, count) dump 出来
+2. **矩阵一致性校验**：把 dump 与本 ADR 矩阵 cross-check：
+   - 矩阵标 ✅ 但实际产 0 条 → CI fail，要么改矩阵要么修 Worker
+   - 矩阵标 ❌ 但实际产 > 0 条 → CI fail，矩阵滞后于实际
+   - 矩阵标 ⚠️ 暂不校验数量，但要 ≥ 1 条
+
+校验脚本：`scripts/verify_vocab_coverage.sh`（待 v1.1 P0.1 实施阶段创建）。
+
+### 2.7 MCP 工具的语言感知降级
+
+承接矩阵，MCP retrieval 工具应在查询前做语言检查：
+
+- `get_cfg_path(...)`：若项目主语言不是 Go，直接返回"本语言 Worker 暂不产 CFG 数据"提示，不发起 Cypher 查询
+- `get_channel_ops(...)`：仅 Go 项目可用
+- `get_call_path(...)`：所有项目可用，但 Java/Rust 的覆盖率会显著低于 Go
+
+该降级逻辑在 `pkg/mcp/tools.go` 实现，本 ADR 提供数据依据。
+
+## 3. 影响范围
+
+| 模块 | 影响 |
+|---|---|
+| 本 ADR 文档 | 每次词表 / Worker 变更必须更新 |
+| `scripts/verify_vocab_coverage.sh` | CI 必须跑 |
+| MCP retrieval | 接入语言感知降级 |
+| 前端 schema 页面 | 可基于本矩阵渲染"本项目支持哪些查询"提示 |
+| 第三方 Worker 接入文档 | 必须包含"声明本 Worker 能力矩阵"步骤 |
+
+## 4. 验收
+
+1. 本 ADR 落盘，18 NodeType + 32 EdgeType × 5 Worker = 250 个单元格全部有值
+2. CI 流水线包含 `verify_vocab_coverage.sh`
+3. MCP `tools.go` 的语言感知降级逻辑实现
+4. 至少跑一次 dead vocab 扫描，确认矩阵与实际产出一致
+
+## 5. 风险与降级
+
+| 风险 | 概率 | 缓解 |
+|---|---|---|
+| 矩阵滞后于 Worker 实际产出 | 高 | CI 强制 verify_vocab_coverage 一致性 |
+| 第三方 Worker 接入时不更新矩阵 | 中 | Worker 接入 checklist 强制；PR template 拦截 |
+| 用户看到 ❌ 误解为"产品 bug" | 中 | 前端在显示 ❌ 时附文案"该语言/Worker 暂不支持此类型，详见 ADR-0003" |
+| ⚠️ 语义模糊（"部分产出"到底是多少？）| 中 | v1.2 时可考虑改为 (✅/⚠️ + 覆盖率百分比) 二段式 |
+
+## 6. 与 ADR-0001 / 0002 的关系
+
+- **ADR-0001 是上限**：定义"哪些类型存在"
+- **ADR-0003 是覆盖**：定义"哪些 Worker 真的产出哪些类型"
+- **ADR-0002 是流程**：定义"如何演进上限"
+
+三者关系：上限变（ADR-0002 流程触发的 ADR-0001 修订）→ 必须同步更新覆盖（ADR-0003）；覆盖提升（Worker 能力进化）→ 仅 ADR-0003 更新，不动 ADR-0001。
+
+## 7. 参考资料
+
+- [ADR-0001](./0001-vocabulary.md)：v1.1 canonical 词表
+- [ADR-0002](./0002-vocabulary-evolution.md)：词表演进规范
+- [ADR-0004](./0004-vocabulary-domain-range.yaml)：domain/range 约束
+- `docs/research/v1.1-rd-guidance.md` §2.5（codex r2 评审：跨语言验收标准修订）
+- `docs/research/reference-codegraph-research.md` §3.3（partial coverage 反直觉案例）
+- `pkg/analyzer/golang/cfg.go:268-270`（Go Worker CFG 边产出实例）
+- `pkg/graph/neo4j/writer.go:692-693`（NodeType fail-fast 入口）

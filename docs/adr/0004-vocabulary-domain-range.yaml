@@ -1,0 +1,373 @@
+# ADR-0004：词表 domain / range 约束（SHACL-style，YAML 表达）
+#
+# 状态：已接受（accepted）
+# 日期：2026-05-25
+# 决策范围：所有 32 条 EdgeType 的合法 source / target NodeType 组合 + 基数约束
+# 依赖：ADR-0001（词表 canonical）、ADR-0002（演进规范）、ADR-0003（能力矩阵）
+#
+# ----------------------------------------------------------------------------------
+# 设计原则（吸收 docs/research/ontology-in-kg-and-agent.md §9.1 L1 代码本体建议）
+# ----------------------------------------------------------------------------------
+# 1. 表达形式：YAML，无 OWL / SHACL XML / Turtle 等重武装
+# 2. 校验入口：pkg/graph/neo4j/vocab_validator.go 在 Worker 写入前跑 closed-world 校验
+#    （SHACL-style，不是 OWL 推理）
+# 3. 失败模式：fail-fast——违反约束的边返回 error 拒绝写入，不静默落库
+# 4. 演进流程：本文件改动必须走 ADR-0002 §2.2 流程；新增 EdgeType 必须在此追加条目
+# 5. cardinality 三档：one-to-one / one-to-many / many-to-many；one-* 在 IR 层强约束
+# 6. provenance：每条边在 IR 层都必须有 provenance 属性（详见 ADR-0001 §2.5）；
+#    本文件不重复列出 provenance 字段，但 validator 会同时校验它存在
+#
+# ----------------------------------------------------------------------------------
+# YAML 结构说明
+# ----------------------------------------------------------------------------------
+# edges:
+#   <EDGE_TYPE_NAME>:
+#     source_types: [<NodeType>, ...]      # 允许的 source NodeType（proto enum 名）
+#     target_types: [<NodeType>, ...]      # 允许的 target NodeType
+#     cardinality: <one-to-one | one-to-many | many-to-many>
+#     description: <一句话说明>
+#     synthesized_only: <bool>             # 是否仅由合成器产出（默认 false=Worker 静态产出）
+#     notes: <可选补充>
+#
+# NodeType 引用使用 proto enum 短名（去 NODE_TYPE_ 前缀），与 ADR-0001 §2.2 表头一致。
+# ----------------------------------------------------------------------------------
+
+vocabulary_version: "1.0.0"
+
+# ============================================================================
+# 1. 容器关系（Structural · 4 项）
+# ============================================================================
+
+edges:
+
+  CONTAINS:
+    source_types: [MODULE, PACKAGE, FILE, FUNCTION, METHOD]
+    target_types: [PACKAGE, FILE, CLASS, STRUCT, INTERFACE, ENUM, FUNCTION, METHOD, VARIABLE, CONSTANT, TYPE_ALIAS, NAMED_TYPE, BASIC_BLOCK]
+    cardinality: one-to-many
+    description: 包含关系——module 含 package、package 含 file、file 含顶层实体、function/method 含 basic block。强归属，target 仅属于一个 source。
+    notes: |
+      CONTAINS 是 PARENT 唯一性约束的载体。任意 target 在图中只允许有一条入边 CONTAINS（除非 PACKAGE 在多 module 共享，但 v1.1 不支持此模式）。
+
+  DEFINES:
+    source_types: [CLASS, STRUCT, INTERFACE, ENUM, FUNCTION, METHOD]
+    target_types: [METHOD, FIELD, PARAMETER, RESULT]
+    cardinality: one-to-many
+    description: 定义关系——拥有者声明被拥有的成员。class 定义 method、struct 定义 field、function 定义 parameter / result。
+    notes: |
+      DEFINES 与 CONTAINS 的区别：CONTAINS 表达组织结构（file 含 function），DEFINES 表达类型/函数对其成员的拥有（function 拥有 parameter）。
+
+  DECLARES:
+    source_types: [FILE]
+    target_types: [FUNCTION, METHOD, CLASS, STRUCT, INTERFACE, ENUM, VARIABLE, CONSTANT, TYPE_ALIAS, NAMED_TYPE]
+    cardinality: one-to-many
+    description: 文件声明顶层实体。FILE 通过 DECLARES 列出本文件直接定义的所有顶层符号。
+    notes: |
+      与 CONTAINS 同时存在：file CONTAINS package（容器层级）+ file DECLARES function（声明语义）。CONTAINS 表达组织，DECLARES 表达"该实体的源代码位置在此文件"。
+
+  IMPORTS:
+    source_types: [PACKAGE, FILE, MODULE]
+    target_types: [PACKAGE, MODULE]
+    cardinality: many-to-many
+    description: 包/模块导入关系。Go `import` / Java `import` / Rust `use` / Python `import`。
+
+# ============================================================================
+# 2. 类型层级（Type · 7 项）
+# ============================================================================
+
+  IMPLEMENTS:
+    source_types: [STRUCT, CLASS]
+    target_types: [INTERFACE]
+    cardinality: many-to-many
+    description: 类型实现接口。STRUCT/CLASS → INTERFACE。Go 隐式（合成器产，provenance=heuristic_go_interface_implements）；Java 显式（Worker 直接产，provenance=static）。
+    notes: |
+      Go Worker 的 IMPLEMENTS 边 80%+ 来自合成器（隐式接口实现推导），provenance 区分这一点对 Agent 推理可靠性很关键。
+
+  EXTENDS:
+    source_types: [CLASS, INTERFACE]
+    target_types: [CLASS, INTERFACE]
+    cardinality: many-to-many
+    description: 类型扩展类型。Java class → class（单继承）/ TypeScript interface → interface（多继承）/ Rust trait → trait。Go N/A（不支持继承）。
+    notes: |
+      在 Java 等单继承语言下，CLASS source 的出度最多为 1；INTERFACE → INTERFACE 可多对多。
+
+  EMBEDS:
+    source_types: [STRUCT, INTERFACE]
+    target_types: [STRUCT, INTERFACE, NAMED_TYPE]
+    cardinality: many-to-many
+    description: Go 嵌入语义。struct 嵌入 struct / interface 嵌入 interface，用于 method/field 提升。
+    notes: |
+      仅 Go Worker 产出。Rust trait bounds / Java extends 不是 EMBEDS。
+
+  ALIASES:
+    source_types: [TYPE_ALIAS]
+    target_types: [CLASS, STRUCT, INTERFACE, ENUM, NAMED_TYPE, TYPE_ALIAS]
+    cardinality: one-to-one
+    description: 类型别名指向目标类型。Go `type X = Y` 中 X 通过 ALIASES 指向 Y。
+    notes: |
+      TYPE_ALIAS 节点至多一条 ALIASES 出边；多重别名链（A=B, B=C）展开为 A→B、B→C 两条边。
+
+  UNDERLYING:
+    source_types: [NAMED_TYPE]
+    target_types: [CLASS, STRUCT, INTERFACE, ENUM, NAMED_TYPE]
+    cardinality: one-to-one
+    description: 命名类型的底层类型。Go `type X int` 中 X 通过 UNDERLYING 指向 int 的底层类型节点。
+    notes: |
+      与 ALIASES 的区别：ALIASES 不引入新类型（X 与 Y 是同一个类型），UNDERLYING 引入新类型（X 与底层类型在类型系统中不同）。
+
+  CONSTRAINS:
+    source_types: [TYPE_PARAM]
+    target_types: [INTERFACE, CLASS]
+    cardinality: many-to-many
+    description: 类型参数约束。Go `[T comparable]` / Java `<T extends Number>` / Rust `<T: Trait>` 中 T 通过 CONSTRAINS 指向约束。
+    notes: |
+      Rust trait bound 一个 TypeParam 可有多个 CONSTRAINS（`<T: Send + Sync>`）。
+
+  TYPE_PARAM_OF:
+    source_types: [TYPE_PARAM]
+    target_types: [FUNCTION, METHOD, CLASS, STRUCT, INTERFACE]
+    cardinality: many-to-one
+    description: 类型参数归属。TypeParam 通过 TYPE_PARAM_OF 反向指向其宿主泛型实体。
+    notes: |
+      每个 TypeParam 节点只能有一条 TYPE_PARAM_OF 出边（归属唯一）。
+
+# ============================================================================
+# 3. 调用与引用（Behavioral · 4 项）
+# ============================================================================
+
+  CALLS:
+    source_types: [FUNCTION, METHOD]
+    target_types: [FUNCTION, METHOD]
+    cardinality: many-to-many
+    description: 函数/方法调用。最高频的图谱边，跨包跨模块都成立。
+    notes: |
+      接口方法调用通常先 CALLS 到 INTERFACE METHOD，由合成器再加 CALLS 到具体 STRUCT METHOD（provenance=heuristic_*）。MCP retrieval 用 provenance 过滤区分静态确定调用与启发式推导调用。
+
+  REFERENCES:
+    source_types: [FUNCTION, METHOD, FILE, FIELD, PARAMETER, RESULT, VARIABLE, CONSTANT]
+    target_types: [CLASS, STRUCT, INTERFACE, ENUM, FUNCTION, METHOD, VARIABLE, CONSTANT, FIELD, NAMED_TYPE, TYPE_ALIAS]
+    cardinality: many-to-many
+    description: 通用引用边——找不到更强语义关系时兜底使用。
+    notes: |
+      REFERENCES 是噪音最大的 EdgeType。Worker 应优先使用强语义边（CALLS / READS / WRITES / FIELD_OF_TYPE）；REFERENCES 仅在文档链接、注释提及、跨包符号引用等弱关系时使用。CodeGraph 19 种语言的实证（`docs/research/reference-codegraph-research.md` §3.2）显示，REFERENCES 在图谱中占比应 < 20%。
+
+  INSTANTIATES:
+    source_types: [FUNCTION, METHOD]
+    target_types: [CLASS, STRUCT, NAMED_TYPE]
+    cardinality: many-to-many
+    description: 创建实例。`new Foo()` / `Foo{}` / `Foo::new()`。
+    notes: |
+      Go 的 `&Foo{}` 也产 INSTANTIATES 到 STRUCT。
+
+  TYPE_ASSERTS:
+    source_types: [FUNCTION, METHOD]
+    target_types: [INTERFACE, CLASS, STRUCT, NAMED_TYPE]
+    cardinality: many-to-many
+    description: 类型断言。Go `x.(T)` / Java `(T) x` cast / Rust `match` 类型分支。
+
+# ============================================================================
+# 4. 数据流（Data flow · 4 项）
+# ============================================================================
+
+  READS:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [VARIABLE, CONSTANT, FIELD]
+    cardinality: many-to-many
+    description: 读取变量 / 常量 / 字段。
+    notes: |
+      仅记录"被读取了"，不区分读次数。READS 边不带 SourceLocation 时上游可能多个 site 折叠为一条边。
+
+  WRITES:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [VARIABLE, FIELD]
+    cardinality: many-to-many
+    description: 修改变量 / 字段。CONSTANT 永远不出现在 WRITES 的 target_types 中。
+
+  ACCEPTS:
+    source_types: [PARAMETER]
+    target_types: [CLASS, STRUCT, INTERFACE, ENUM, NAMED_TYPE, TYPE_ALIAS, TYPE_PARAM]
+    cardinality: many-to-one
+    description: 参数接收的类型。PARAMETER 节点 → 类型节点。
+    notes: |
+      每个 PARAMETER 至多一条 ACCEPTS 出边（一个参数一个类型）。Go variadic 参数（`...T`）的 PARAMETER 仍只产一条 ACCEPTS 到 T。
+
+  RETURNS:
+    source_types: [RESULT, FUNCTION, METHOD]
+    target_types: [CLASS, STRUCT, INTERFACE, ENUM, NAMED_TYPE, TYPE_ALIAS, TYPE_PARAM]
+    cardinality: many-to-many
+    description: 函数返回值类型。RESULT 节点 → 类型节点；多返回值场景 FUNCTION/METHOD 直接产多条 RETURNS。
+    notes: |
+      Go 多返回值（`func f() (int, error)`）的实现可选：要么产两个 RESULT 节点（推荐），要么直接 FUNCTION RETURNS 到两个类型。v1.1 期间两种模式都允许，由 Worker 决定。
+
+# ============================================================================
+# 5. 类型成员（Type member · 2 项）
+# ============================================================================
+
+  FIELD_OF_TYPE:
+    source_types: [FIELD]
+    target_types: [CLASS, STRUCT, INTERFACE, ENUM, NAMED_TYPE, TYPE_ALIAS]
+    cardinality: many-to-one
+    description: 字段的类型。FIELD 节点 → 类型节点。
+    notes: |
+      每个 FIELD 至多一条 FIELD_OF_TYPE 出边（一个字段一个类型）。
+
+  PROMOTES:
+    source_types: [STRUCT]
+    target_types: [METHOD, FIELD]
+    cardinality: many-to-many
+    description: Go 嵌入提升的 method / field。某 STRUCT 嵌入了另一个 STRUCT/INTERFACE 时，被嵌入者的 method/field 通过 PROMOTES 暴露在外层 STRUCT 上。
+    notes: |
+      仅 Go Worker 产出。与 EMBEDS 配套：EMBEDS 表达嵌入关系，PROMOTES 表达嵌入后被暴露的方法/字段。
+
+# ============================================================================
+# 6. 控制流（CFG · 3 项，仅 SSA-rich worker 产出）
+# ============================================================================
+
+  CFG_NEXT:
+    source_types: [BASIC_BLOCK]
+    target_types: [BASIC_BLOCK]
+    cardinality: many-to-many
+    description: CFG 无条件后继。basic block → basic block。
+    notes: |
+      仅 Go Worker（go/ssa）产出。Java/Rust/Treesitter Worker 不产 CFG_*。BASIC_BLOCK 单出边场景常见，但 switch fall-through 等可能多出边。
+
+  CFG_TRUE_BRANCH:
+    source_types: [BASIC_BLOCK]
+    target_types: [BASIC_BLOCK]
+    cardinality: one-to-one
+    description: CFG 条件分支真分支。每个 BASIC_BLOCK 至多一条 CFG_TRUE_BRANCH 出边。
+    notes: |
+      Neo4j wire-format 短名为 CFG_TRUE（详见 ADR-0001 §2.4 兼容映射决策）。proto enum 名带 _BRANCH 后缀是 canonical 真理源。
+
+  CFG_FALSE_BRANCH:
+    source_types: [BASIC_BLOCK]
+    target_types: [BASIC_BLOCK]
+    cardinality: one-to-one
+    description: CFG 条件分支假分支。
+    notes: |
+      Neo4j wire-format 短名为 CFG_FALSE。同 CFG_TRUE_BRANCH。
+
+# ============================================================================
+# 7. 并发原语（Concurrency · 4 项，主要 Go Worker 产出）
+# ============================================================================
+
+  SENDS_TO:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [VARIABLE, PARAMETER, FIELD]
+    cardinality: many-to-many
+    description: 向 channel 发送。Go `ch <- x`。target 是持有 channel 类型的 VARIABLE / PARAMETER / FIELD。
+    notes: |
+      仅 Go Worker 产出。Rust mpsc / crossbeam channel 暂未实现产出。
+
+  RECEIVES_FROM:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [VARIABLE, PARAMETER, FIELD]
+    cardinality: many-to-many
+    description: 从 channel 接收。Go `<-ch`。
+
+  LAUNCHES:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [FUNCTION, METHOD]
+    cardinality: many-to-many
+    description: 启动并发执行单元。Go `go f()` 启动 goroutine。
+    notes: |
+      Java new Thread / ExecutorService、Rust std::thread::spawn、Python asyncio.create_task 在概念上类似但语义有差异，v1.1 暂不映射；ADR-0002 流程下可补。
+
+  SELECTS:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [VARIABLE, PARAMETER, FIELD]
+    cardinality: many-to-many
+    description: select 语句涉及的 channel 操作。Go select { case <-ch1: case ch2 <- x: }。
+    notes: |
+      仅 Go Worker 产出。每个 case 一条 SELECTS 边。
+
+# ============================================================================
+# 8. 控制流副作用（Side effect · 3 项）
+# ============================================================================
+
+  CAPTURES:
+    source_types: [FUNCTION, METHOD]
+    target_types: [VARIABLE, PARAMETER, FIELD]
+    cardinality: many-to-many
+    description: 闭包捕获外层变量。Go func literal / Rust closure / Java lambda / Python lambda。
+    notes: |
+      Java/Rust/Python Worker 部分实现（详见 ADR-0003 §2.3）。CAPTURES 对 escape analysis / 内存生命周期分析很重要。
+
+  DEFERS:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [FUNCTION, METHOD]
+    cardinality: many-to-many
+    description: defer 延迟调用。Go `defer f()`。
+    notes: |
+      仅 Go Worker 产出。Rust Drop trait 不通过 DEFERS 表达——Drop 是类型层 lifecycle，不是语句层 defer。
+
+  PANICS_WITH:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [CLASS, STRUCT, INTERFACE, ENUM, NAMED_TYPE, VARIABLE]
+    cardinality: many-to-many
+    description: panic 值的类型。Go `panic(err)`。target 是被 panic 的值的类型。
+    notes: |
+      仅 Go Worker 产出。Java throw / Python raise / Rust panic!() 概念类似但语义有差异，未来可考虑统一到 PANICS_WITH 或新增 THROWS 边（走 ADR-0002）。
+
+# ============================================================================
+# 9. 类型转换（Conversion · 1 项）
+# ============================================================================
+
+  CONVERTS_TO:
+    source_types: [FUNCTION, METHOD, BASIC_BLOCK]
+    target_types: [CLASS, STRUCT, INTERFACE, ENUM, NAMED_TYPE, TYPE_ALIAS]
+    cardinality: many-to-many
+    description: 类型转换目标。Go `T(x)` / Rust `as T` / Java cast。
+    notes: |
+      与 TYPE_ASSERTS 的区别：TYPE_ASSERTS 是 runtime 类型检查（可能失败），CONVERTS_TO 是 compile-time 转换（不可失败）。Go `T(x)` 是 CONVERTS_TO；Go `x.(T)` 是 TYPE_ASSERTS。
+
+# ----------------------------------------------------------------------------------
+# 全局约束（非 per-edge，validator 入口统一校验）
+# ----------------------------------------------------------------------------------
+global_constraints:
+
+  - id: provenance_required
+    description: 每条 Edge 在 IR 层的 properties 必须包含 provenance 字段
+    rule: |
+      edge.properties["provenance"] in {"static"} ∪ {"heuristic_<name>"}
+    enforcement: pkg/graph/neo4j/vocab_validator.go
+    severity: error
+
+  - id: no_self_loop_for_strong_edges
+    description: |
+      强归属边禁止自环：CONTAINS、DEFINES、DECLARES、IMPLEMENTS、EXTENDS、EMBEDS、ALIASES、UNDERLYING、CONSTRAINS、TYPE_PARAM_OF、FIELD_OF_TYPE、PROMOTES、CFG_*
+    rule: edge.source_id != edge.target_id
+    enforcement: pkg/graph/neo4j/vocab_validator.go
+    severity: error
+    notes: CALLS / REFERENCES 等可以自环（递归函数 / 自引用类型）
+
+  - id: no_unspecified
+    description: EDGE_TYPE_UNSPECIFIED / NODE_TYPE_UNSPECIFIED 永远禁止写入
+    rule: edge.type != EDGE_TYPE_UNSPECIFIED && node.type != NODE_TYPE_UNSPECIFIED
+    enforcement: pkg/graph/neo4j/vocab_validator.go
+    severity: error
+
+  - id: cardinality_strict_one
+    description: |
+      对 cardinality 含 'one-' 前缀的边，单条 source 节点的同类出边数必须 ≤ 1
+      影响：ALIASES、UNDERLYING、ACCEPTS、FIELD_OF_TYPE、TYPE_PARAM_OF、CFG_TRUE_BRANCH、CFG_FALSE_BRANCH
+    rule: COUNT(edge WHERE source = X AND type = T) <= 1 for each one-* edge T
+    enforcement: pkg/graph/neo4j/vocab_validator.go
+    severity: error
+    notes: 验证时机在 Worker 写入前；存量数据不强制（v1.1 启动时跑一次扫描报告违规）
+
+# ----------------------------------------------------------------------------------
+# 维护指南
+# ----------------------------------------------------------------------------------
+# 1. 本文件改动必须走 ADR-0002 §2.2 流程，三方评审签字
+# 2. 新增 EdgeType 必须同时追加 source_types / target_types / cardinality / description
+# 3. 修改 source_types / target_types 是 MAJOR 变更（语义收紧或扩大）
+# 4. 删除 EdgeType 走 ADR-0002 §2.4 deprecated → 1 个 MINOR → 删除流程
+# 5. 全局约束追加属于 MAJOR 变更（影响存量数据合规性）
+#
+# 参考资料：
+# - ADR-0001 词表 canonical：./0001-vocabulary.md
+# - ADR-0002 演进规范：./0002-vocabulary-evolution.md
+# - ADR-0003 能力矩阵：./0003-vocabulary-coverage-matrix.md
+# - SHACL 设计参考：https://www.w3.org/TR/shacl/（仅借鉴形式，不引入工具链）
+# - L1 代码本体调研：docs/research/ontology-in-kg-and-agent.md §9.1
+# - proto 真理源：proto/ir/v1/analysis.proto:49-132
