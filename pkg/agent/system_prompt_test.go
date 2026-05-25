@@ -79,6 +79,85 @@ func TestSystemPromptBuilder_ToolsHint(t *testing.T) {
 	}
 }
 
+func TestSystemPromptBuilder_GraphFirstSection(t *testing.T) {
+	builder := NewSystemPromptBuilder()
+	ctx := &PromptContext{
+		ProjectID:  "proj-123",
+		Model:      "claude-3",
+		ToolCount:  2,
+		ToolNames:  []string{"list_packages", "search_entities"},
+	}
+
+	prompt := builder.Build(ctx)
+
+	if !strings.Contains(prompt, "Code Scalpel Agent — graph-first 检索约束") {
+		t.Error("prompt should contain graph-first section title")
+	}
+	if !strings.Contains(prompt, "Neo4j 是项目的预构建结构索引") {
+		t.Error("graph-first section should state neo4j index")
+	}
+	if !strings.Contains(prompt, "Tool selection by intent") {
+		t.Error("graph-first section should include tool selection by intent")
+	}
+}
+
+func TestSystemPromptBuilder_GraphFirstSectionOrder(t *testing.T) {
+	builder := NewSystemPromptBuilder()
+
+	ctx := &PromptContext{
+		ProjectID:  "proj-graph-order",
+		Model:      "claude-3",
+		ToolCount:  2,
+		ToolNames:  []string{"list_packages", "search_entities"},
+		TotalTokens: 0,
+		ContextWindow: 200000,
+	}
+
+	prompt := builder.Build(ctx)
+
+	graphIndex := strings.Index(prompt, "Code Scalpel Agent — graph-first 检索约束")
+	if graphIndex == -1 {
+		t.Fatal("prompt missing graph-first section")
+	}
+
+	// Graph-first should be after generic static sections and before dynamic sections.
+	safetyIndex := strings.Index(prompt, "# 准确性要求")
+	if safetyIndex == -1 {
+		t.Fatal("prompt missing safety section")
+	}
+
+	envIndex := strings.Index(prompt, "# 环境信息")
+	if envIndex == -1 {
+		t.Fatal("prompt missing environment section")
+	}
+
+	if graphIndex <= safetyIndex {
+		t.Errorf("graph-first section should be after generic section, got index %d <= %d", graphIndex, safetyIndex)
+	}
+	if graphIndex >= envIndex {
+		t.Errorf("graph-first section should be before environment section, got index %d >= %d", graphIndex, envIndex)
+	}
+}
+
+func TestSystemPromptBuilder_GraphFirstEmbed(t *testing.T) {
+	builder := NewSystemPromptBuilder()
+	ctx := &PromptContext{
+		ProjectID: "proj-embed",
+		Model:     "claude-3",
+		ToolCount: 2,
+	}
+
+	prompt := builder.Build(ctx)
+	embedded := strings.TrimSpace(graphFirstPrompt)
+	if embedded == "" {
+		t.Fatal("embedded graph-first prompt is empty")
+	}
+
+	if !strings.Contains(prompt, embedded) {
+		t.Fatal("prompt should include embedded graph-first prompt content")
+	}
+}
+
 func TestSystemPromptBuilder_CacheableSection(t *testing.T) {
 	builder := NewSystemPromptBuilder()
 
