@@ -33,8 +33,15 @@ import { useI18n } from '@/lib/i18n'
 import { UploadDialog } from './upload/upload-dialog'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
+import {
+    useStoredEditorPaddingX,
+    SPACE_EDITOR_PADDING_X_DEFAULT,
+} from './space/_hooks/use-stored-padding'
 
-const PROFILE_PROSE_CLASS = 'prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
+// task 202605242355-profile-card-share-padding: 共享 SpaceShell 的
+// things-fullwidth 体系，让 Profile Card 与 Space 编辑器视觉一致；
+// 用户在 Space 拖滑块改的 padding 切到本页也生效。
+const PROFILE_PROSE_CLASS = 'things-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
 
 interface OutlineNode extends MarkdownHeading {
@@ -118,6 +125,14 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
     const [outlineCollapsed, setOutlineCollapsed] = useState(false)
     const [activeId, setActiveId] = useState('')
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+    // task 202605242355-profile-card-share-padding: 读 SpaceShell 写的同一
+    // localStorage key，让 Profile Card 自动 mirror 用户在 Space 设的边距。
+    // 同 tab 内切回本页 mount 时重读；其他 tab 改的话靠 storage event 同步。
+    const paddingX = useStoredEditorPaddingX(SPACE_EDITOR_PADDING_X_DEFAULT)
+    const profileBodyStyle = useMemo(
+        () => ({ paddingInline: `${paddingX}px` }),
+        [paddingX],
+    )
 
     useEffect(() => {
         setActiveId(headings[0]?.id || '')
@@ -204,8 +219,8 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
 
     if (headings.length === 0) {
         return (
-            <div ref={scrollContainerRef} className="max-h-[620px] overflow-auto p-5">
-                <MarkdownView markdown={markdown} className={PROFILE_PROSE_CLASS} />
+            <div ref={scrollContainerRef} className="max-h-[620px] overflow-auto py-5">
+                <MarkdownView markdown={markdown} className={PROFILE_PROSE_CLASS} bodyStyle={profileBodyStyle} />
             </div>
         )
     }
@@ -319,12 +334,13 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
                 )}
             </aside>
 
-            <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-auto p-5">
+            <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-auto py-5">
                 <MarkdownView
                     markdown={markdown}
                     className={PROFILE_PROSE_CLASS}
                     headingAnchors
                     headingIdPrefix={PROFILE_HEADING_PREFIX}
+                    bodyStyle={profileBodyStyle}
                 />
             </div>
         </div>
