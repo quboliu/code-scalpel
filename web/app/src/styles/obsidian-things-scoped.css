@@ -104,7 +104,10 @@ https://www.buymeacoffee.com/colineckert
   --radius-xl: 16px;
 
   --line-width: 40rem;
-  --line-height: 1.5;
+  /* task 202605250005-markdown-line-height-larger: 1.5 → 1.7，介于 Obsidian
+     默认 1.6 与 Tailwind prose 1.75 之间，"稍微大一点点"的标尺。受影响：
+     things-markdown 下所有 .markdown-rendered 段落、Live/Split/Read + Profile Card。 */
+  --line-height: 1.7;
   --max-width: 90%;
   --max-col-width: 18em;
   --icon-muted: 0.5;
