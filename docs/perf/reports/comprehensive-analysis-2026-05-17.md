@@ -1,6 +1,6 @@
 # Draw V2 综合性能分析 + 优化路线（2026-05-17）
 
-> **本文档定位**：是 `docs/perf-plan-draw-v2.md` 和 `perf-reports/baseline-2026-05-17.md` 的**综合延伸**。
+> **本文档定位**：是 `docs/perf/draw-v2-plan.md` 和 `docs/perf/reports/baseline-2026-05-17.md` 的**综合延伸**。
 > - perf-plan = 设计方案（事先）
 > - baseline = 真实数据（事后）
 > - **本文 = 把环境、架构、数据三者合起来做根因分析 + 出可执行优化路线**
@@ -655,8 +655,8 @@ Vercel Edge 或 Cloudflare Workers 跑 Next.js，地理就近。
 
 | 报告 | 用途 |
 | --- | --- |
-| `perf-reports/baseline-2026-05-17.md` | **数据快照** —— 5 套 smoke 的原始数字 + 跟通过线对比表 |
-| `docs/perf-plan-draw-v2.md` | **方案 + 评估** —— 三高现状 + 5 套 smoke 草案 + 改进路线 P0-P3 |
+| `docs/perf/reports/baseline-2026-05-17.md` | **数据快照** —— 5 套 smoke 的原始数字 + 跟通过线对比表 |
+| `docs/perf/draw-v2-plan.md` | **方案 + 评估** —— 三高现状 + 5 套 smoke 草案 + 改进路线 P0-P3 |
 | **本文档** | **综合分析** —— 物理环境 + 架构映射 + 数据深度推论 + 优化路线带 ROI |
 
 读者建议：

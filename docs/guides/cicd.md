@@ -426,9 +426,8 @@ Dependabot 是 GitHub 原生的自动依赖更新服务。它会：
 exclude-dirs:
   - .tmp          # 临时文件
   - vendor        # 第三方代码
-  - 设计参照       # 参考文档
   - example       # 示例数据
-  - verification_docs  # 验证记录
+  - docs/archive/m1-refactoring/verification-docs  # M1 重构验证记录（历史）
 ```
 
 这些目录不是核心业务代码，无需进行 lint 检查。

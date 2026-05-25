@@ -129,7 +129,7 @@
 
 #### 当前数据点（基于 2026-05-17 真实 baseline）
 
-> **已跑过一次完整 baseline 压测**（k6 / lighthouse / playwright），详细数据见 `perf-reports/baseline-2026-05-17.md`。
+> **已跑过一次完整 baseline 压测**（k6 / lighthouse / playwright），详细数据见 `docs/perf/reports/baseline-2026-05-17.md`。
 > 早期文档里的"估计 / 肉眼观察"被本节真实数字替换。
 
 **关键测量**：
@@ -494,7 +494,7 @@ HTTP request → Next handler → fetch plantuml → fetch DeepSeek
 
 ## 5. 立即可执行的 Day-1 行动
 
-1. **写并跑一次 §3.3 的 S1 Lighthouse 脚本**，建立 baseline 数据。落到 `perf-reports/baseline-YYYY-MM-DD.html`。
+1. **写并跑一次 §3.3 的 S1 Lighthouse 脚本**，建立 baseline 数据。落到 `docs/perf/reports/baseline-YYYY-MM-DD.html`。
 2. **写并跑 §3.3 S2 k6 render 压测**，看 PlantUML 在多大 QPS 下崩。记录拐点。
 3. **加 §4.1 P0.1 health check**，给运维一个标准接入点。
 4. **加 §4.1 P0.3 限流**，至少防恶意 / bug 循环调爆 LLM 配额。

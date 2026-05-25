@@ -16,7 +16,7 @@
 ## 目录结构
 
 ```text
-benchmarks/layer4_capacity/
+docs/perf/benchmarks/layer4_capacity/
 ├── README.md                       本文件
 ├── config/
 │   ├── corpus.json                 5 个真实开源仓库描述
@@ -140,7 +140,7 @@ make detect-knee ARGS="--input run-b-go.csv --primary-col pending_jobs \
 | Layer 3（v1） | 集成 pipeline benchmark | 同上 |
 | α 观测打底（本仓） | 3 个关键指标 + 1 个新 Grafana 面板 | Layer 4 直接消费 |
 | β 测试工装（本仓） | 4 剧本 + 拐点 + 语料 | 本目录 |
-| γ 跑测与基线（未来） | 真实跑 + 填 `docs/perf-capacity-baseline.md` | 待新任务 |
+| γ 跑测与基线（未来） | 真实跑 + 填 `docs/perf/capacity-baseline.md` | 待新任务 |
 
 ---
 
