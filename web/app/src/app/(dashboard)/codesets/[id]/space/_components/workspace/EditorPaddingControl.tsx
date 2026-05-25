@@ -34,7 +34,8 @@ export function EditorPaddingControl({
     // 1440 屏单侧 300px 后剩 840px，仍是舒适阅读宽度；step 改 4 更顺滑。
     max = 300,
     step = 4,
-    defaultValue = 100,
+    // task 202605242345-space-padding-default-160: 100 → 160（用户偏好）
+    defaultValue = 160,
 }: EditorPaddingControlProps) {
     const [open, setOpen] = useState(false)
     const containerRef = useRef<HTMLDivElement | null>(null)

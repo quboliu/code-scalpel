@@ -28,7 +28,8 @@ type ShellMode = MarkdownMode | CsvMode
 // task 202605242335-space-padding-range-and-default: 默认 12 → 100，
 // 上限 80 → 300（与 EditorPaddingControl 默认 max 同步）。
 const EDITOR_PADDING_X_STORAGE_KEY = 'space.editor.padding-x'
-const EDITOR_PADDING_X_DEFAULT = 100
+// task 202605242345-space-padding-default-160: 100 → 160（用户偏好）
+const EDITOR_PADDING_X_DEFAULT = 160
 const EDITOR_PADDING_X_MAX = 300
 
 type TreeContextAction = 'rename' | 'delete' | 'create-file' | 'create-directory'
