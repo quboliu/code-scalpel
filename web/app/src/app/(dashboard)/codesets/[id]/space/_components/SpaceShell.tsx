@@ -25,8 +25,11 @@ type ShellMode = MarkdownMode | CsvMode
 
 // task 202605242300-space-editor-padding-control: localStorage key
 // and default for the user-tunable editor horizontal padding.
+// task 202605242335-space-padding-range-and-default: 默认 12 → 100，
+// 上限 80 → 300（与 EditorPaddingControl 默认 max 同步）。
 const EDITOR_PADDING_X_STORAGE_KEY = 'space.editor.padding-x'
-const EDITOR_PADDING_X_DEFAULT = 12
+const EDITOR_PADDING_X_DEFAULT = 100
+const EDITOR_PADDING_X_MAX = 300
 
 type TreeContextAction = 'rename' | 'delete' | 'create-file' | 'create-directory'
 
@@ -93,7 +96,7 @@ export function SpaceShell({ projectId }: SpaceShellProps) {
             const raw = window.localStorage.getItem(EDITOR_PADDING_X_STORAGE_KEY)
             if (raw === null) return
             const parsed = Number.parseInt(raw, 10)
-            if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 80) {
+            if (Number.isFinite(parsed) && parsed >= 0 && parsed <= EDITOR_PADDING_X_MAX) {
                 setEditorPaddingX(parsed)
             }
         } catch {

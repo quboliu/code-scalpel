@@ -30,9 +30,11 @@ export function EditorPaddingControl({
     value,
     onChange,
     min = 0,
-    max = 80,
-    step = 2,
-    defaultValue = 12,
+    // task 202605242335: 80 太紧用户反馈拉到上限仍嫌小，调到 300。
+    // 1440 屏单侧 300px 后剩 840px，仍是舒适阅读宽度；step 改 4 更顺滑。
+    max = 300,
+    step = 4,
+    defaultValue = 100,
 }: EditorPaddingControlProps) {
     const [open, setOpen] = useState(false)
     const containerRef = useRef<HTMLDivElement | null>(null)
