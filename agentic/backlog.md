@@ -20,7 +20,6 @@
    等真出现"跨工具共享 plugin"需求再立项。
 9. **sync-agentic pre-commit hook**：自动在每次 commit 前跑 `sync.py --dry-run` 
    预警；冲突时 commit 拒绝。当前手动触发起步，未来防漂移。
-10. **sync-agentic 写操作 no-op 检测**：当前重跑会重复 `写: ...` 日志，虽然内容
-    一致但日志噪音。可加 hash 比对在内容未变时跳过写操作。
+10. ~~**sync-agentic 写操作 no-op 检测**~~：✅ 已完成（task `202605250520-sync-agentic-noop-detection`）。重构 Codex config 写入为 main 统一 commit + 全局 write_if_changed helper，第 2 次后零写入。
 11. **Antigravity plugin 体系跟进**：Antigravity 把 hook / subagent 都打包为
     plugin；等 Antigravity plugin schema 文档稳定后补 Antigravity 端的 hook 投射。

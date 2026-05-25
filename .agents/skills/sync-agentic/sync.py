@@ -56,6 +56,21 @@ def content_hash_dir(path: Path) -> str:
     return h.hexdigest()
 
 
+def write_if_changed(path: Path, new_content: str, label: str, dry_run: bool, verbose: bool) -> bool:
+    """若 path 已有 new_content 完全一致，跳过写入（消除 mtime 噪音与 I/O 浪费）。
+    返回是否真的写了文件。
+    """
+    if path.exists() and path.read_text() == new_content:
+        if verbose:
+            info(f"  跳过（内容未变）: {label}")
+        return False
+    info(f"  写: {label}")
+    if not dry_run:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(new_content)
+    return True
+
+
 def content_hash_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -313,7 +328,7 @@ def agents_conflict(a: CanonicalAgent, b: CanonicalAgent) -> bool:
     return agent_semantic_key(a, include_body=body_match_required) != agent_semantic_key(b, include_body=body_match_required)
 
 
-def write_md_yaml_agent(path: Path, agent: CanonicalAgent, dry_run: bool) -> None:
+def write_md_yaml_agent(path: Path, agent: CanonicalAgent, dry_run: bool, verbose: bool = False) -> None:
     fm: dict[str, Any] = {"name": agent.name, "description": agent.description}
     if agent.model:
         fm["model"] = agent.model
@@ -324,10 +339,7 @@ def write_md_yaml_agent(path: Path, agent: CanonicalAgent, dry_run: bool) -> Non
     for k, v in agent.extras.items():
         fm[k] = v
     content = serialize_yaml_frontmatter(fm, agent.body + "\n" if agent.body else "")
-    info(f"  写: {path.relative_to(REPO_ROOT)}")
-    if not dry_run:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
+    write_if_changed(path, content, str(path.relative_to(REPO_ROOT)), dry_run, verbose)
 
 
 def strip_toml_sections(toml_text: str, prefixes: list[str]) -> str:
@@ -353,15 +365,8 @@ def strip_toml_sections(toml_text: str, prefixes: list[str]) -> str:
     return "\n".join(out).rstrip()
 
 
-def patch_codex_config(config_path: Path, agents: dict[str, CanonicalAgent], dry_run: bool) -> None:
-    """更新 .codex/config.toml 的 [agents.<name>] 段，保留其他段不动。"""
-    if config_path.exists():
-        original = config_path.read_text()
-    else:
-        original = ""
-
-    cleaned = strip_toml_sections(original, ["agents"])
-
+def render_codex_agents_block(agents: dict[str, CanonicalAgent]) -> str:
+    """生成 codex config.toml 的 [agents.<name>] 段文本（不含周围 newline）。"""
     new_blocks = []
     for name, agent in agents.items():
         block = [f"[agents.{name}]"]
@@ -372,20 +377,63 @@ def patch_codex_config(config_path: Path, agents: dict[str, CanonicalAgent], dry
             quoted = ", ".join(f'"{t}"' for t in agent.tools)
             block.append(f"tools = [{quoted}]")
         new_blocks.append("\n".join(block))
+    return "\n\n".join(new_blocks)
 
-    if new_blocks:
-        new_section = "\n\n".join(new_blocks)
-        merged = (cleaned + "\n\n" if cleaned else "") + new_section + "\n"
+
+def render_codex_hooks_block(union: dict[str, list[dict[str, Any]]]) -> str:
+    """生成 codex config.toml 的 [[hooks.<Event>]] 段文本。"""
+    lines = []
+    for event, matchers in union.items():
+        for m in matchers:
+            lines.append(f"[[hooks.{event}]]")
+            for k, v in m.items():
+                if k == "hooks":
+                    for h in v if isinstance(v, list) else []:
+                        lines.append(f"\n[[hooks.{event}.hooks]]")
+                        for hk, hv in h.items():
+                            lines.append(_toml_kv(hk, hv))
+                else:
+                    lines.append(_toml_kv(k, v))
+            lines.append("")
+    return "\n".join(lines).rstrip()
+
+
+def commit_codex_config(
+    agents: dict[str, CanonicalAgent],
+    hooks: dict[str, list[dict[str, Any]]],
+    dry_run: bool,
+    verbose: bool,
+) -> None:
+    """一次性把 [agents.*] + [hooks.*] 写回 codex config.toml，固定顺序避免 ping-pong。
+
+    保留用户自己的非 agentic 段（如 [security] [tools.shell] 等）在最前；
+    agentic 段固定 agents 在前 hooks 在后。
+    """
+    if CODEX_CONFIG.exists():
+        original = CODEX_CONFIG.read_text()
     else:
-        merged = (cleaned + "\n") if cleaned else ""
+        original = ""
 
-    info(f"  写: {config_path.relative_to(REPO_ROOT)} (agents 段 ×{len(new_blocks)})")
-    if not dry_run:
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        config_path.write_text(merged)
+    # 把 agentic 管理的两类段一次性 strip 掉
+    user_part = strip_toml_sections(original, ["agents", "hooks"])
+    user_part = user_part.rstrip()
+
+    agents_part = render_codex_agents_block(agents)
+    hooks_part = render_codex_hooks_block(hooks)
+
+    parts = [p for p in (user_part, agents_part, hooks_part) if p]
+    merged = ("\n\n".join(parts) + "\n") if parts else ""
+
+    write_if_changed(
+        CODEX_CONFIG,
+        merged,
+        f"{CODEX_CONFIG.relative_to(REPO_ROOT)} (agents + hooks)",
+        dry_run,
+        verbose,
+    )
 
 
-def sync_subagents(dry_run: bool, verbose: bool) -> int:
+def sync_subagents(dry_run: bool, verbose: bool, codex_agents_out: dict[str, CanonicalAgent] | None = None) -> int:
     info("=== Subagent 同步 ===")
 
     union: dict[str, CanonicalAgent] = {}
@@ -425,10 +473,11 @@ def sync_subagents(dry_run: bool, verbose: bool) -> int:
     for name, agent in union.items():
         for tag, root in SUBAGENT_PATHS.items():
             target = root / f"{name}.md"
-            write_md_yaml_agent(target, agent, dry_run)
+            write_md_yaml_agent(target, agent, dry_run, verbose=verbose)
 
-    # 写回 Codex TOML
-    patch_codex_config(CODEX_CONFIG, union, dry_run)
+    # Codex TOML 不在此处写——汇总到 main 一次性 commit，避免 [agents.*] / [hooks.*] 顺序 ping-pong
+    if codex_agents_out is not None:
+        codex_agents_out.update(union)
 
     info(f"Subagent 同步完成：{len(union)} 个 agent")
     return 0
@@ -479,7 +528,7 @@ def hook_fingerprint(hook_entry: Any) -> str:
     return json.dumps(hook_entry, sort_keys=True, default=str)
 
 
-def sync_hooks(dry_run: bool, verbose: bool) -> int:
+def sync_hooks(dry_run: bool, verbose: bool, codex_hooks_out: dict[str, list[dict[str, Any]]] | None = None) -> int:
     info("=== Hook 同步 ===")
 
     sources = {
@@ -527,10 +576,8 @@ def sync_hooks(dry_run: bool, verbose: bool) -> int:
         return 0
 
     # 写回 canonical JSON
-    info(f"  写: {CANONICAL_HOOKS.relative_to(REPO_ROOT)}")
-    if not dry_run:
-        CANONICAL_HOOKS.parent.mkdir(parents=True, exist_ok=True)
-        CANONICAL_HOOKS.write_text(json.dumps(union, indent=2, ensure_ascii=False) + "\n")
+    canonical_content = json.dumps(union, indent=2, ensure_ascii=False) + "\n"
+    write_if_changed(CANONICAL_HOOKS, canonical_content, str(CANONICAL_HOOKS.relative_to(REPO_ROOT)), dry_run, verbose)
 
     # 写回 Claude .claude/settings.json 的 hooks 段（保留其他字段）
     settings_data: dict[str, Any] = {}
@@ -540,19 +587,24 @@ def sync_hooks(dry_run: bool, verbose: bool) -> int:
         except Exception:
             settings_data = {}
     settings_data["hooks"] = union
-    info(f"  写: {CLAUDE_SETTINGS.relative_to(REPO_ROOT)} (hooks 段)")
-    if not dry_run:
-        CLAUDE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-        CLAUDE_SETTINGS.write_text(json.dumps(settings_data, indent=2, ensure_ascii=False) + "\n")
+    settings_content = json.dumps(settings_data, indent=2, ensure_ascii=False) + "\n"
+    write_if_changed(
+        CLAUDE_SETTINGS,
+        settings_content,
+        f"{CLAUDE_SETTINGS.relative_to(REPO_ROOT)} (hooks 段)",
+        dry_run,
+        verbose,
+    )
 
-    # 写回 Codex .codex/config.toml 的 [hooks] 段
-    write_codex_hooks(union, dry_run)
+    # Codex TOML 由 main 统一 commit
+    if codex_hooks_out is not None:
+        codex_hooks_out.update(union)
 
     info(f"Hook 同步完成：{sum(len(v) for v in union.values())} 条规则")
     return 0
 
 
-def write_codex_hooks(union: dict[str, list[dict[str, Any]]], dry_run: bool) -> None:
+def write_codex_hooks(union: dict[str, list[dict[str, Any]]], dry_run: bool, verbose: bool = False) -> None:
     """更新 Codex config.toml 的 [hooks] 段，保留 [agents.*] 等其他段不动。"""
     if CODEX_CONFIG.exists():
         original = CODEX_CONFIG.read_text()
@@ -581,10 +633,13 @@ def write_codex_hooks(union: dict[str, list[dict[str, Any]]], dry_run: bool) -> 
     new_section = "\n".join(lines).rstrip()
     merged = (cleaned + "\n\n" if cleaned else "") + new_section + "\n"
 
-    info(f"  写: {CODEX_CONFIG.relative_to(REPO_ROOT)} (hooks 段)")
-    if not dry_run:
-        CODEX_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        CODEX_CONFIG.write_text(merged)
+    write_if_changed(
+        CODEX_CONFIG,
+        merged,
+        f"{CODEX_CONFIG.relative_to(REPO_ROOT)} (hooks 段)",
+        dry_run,
+        verbose,
+    )
 
 
 def _toml_kv(key: str, value: Any) -> str:
@@ -627,12 +682,26 @@ def main() -> int:
         info("【DRY-RUN】不会实际写文件")
 
     failures = 0
+    codex_agents: dict[str, CanonicalAgent] = {}
+    codex_hooks: dict[str, list[dict[str, Any]]] = {}
+
     if args.phase in ("all", "skills"):
         failures += sync_skills(args.dry_run, args.verbose)
     if args.phase in ("all", "subagents"):
-        failures += sync_subagents(args.dry_run, args.verbose)
+        failures += sync_subagents(args.dry_run, args.verbose, codex_agents_out=codex_agents)
     if args.phase in ("all", "hooks"):
-        failures += sync_hooks(args.dry_run, args.verbose)
+        failures += sync_hooks(args.dry_run, args.verbose, codex_hooks_out=codex_hooks)
+
+    # 一次性 commit Codex config.toml 避免 [agents.*] / [hooks.*] 顺序 ping-pong
+    if not failures and args.phase in ("all",) and (codex_agents or codex_hooks or CODEX_CONFIG.exists()):
+        commit_codex_config(codex_agents, codex_hooks, args.dry_run, args.verbose)
+    elif not failures and args.phase == "subagents" and (codex_agents or CODEX_CONFIG.exists()):
+        # 单阶段 subagent：用 main 现有 codex hooks 部分（读文件）+ 新 agents
+        existing_hooks = load_codex_hooks()
+        commit_codex_config(codex_agents, existing_hooks, args.dry_run, args.verbose)
+    elif not failures and args.phase == "hooks" and (codex_hooks or CODEX_CONFIG.exists()):
+        existing_agents = parse_codex_agents(CODEX_CONFIG)
+        commit_codex_config(existing_agents, codex_hooks, args.dry_run, args.verbose)
 
     if failures:
         err(f"sync 退出码 1，{failures} 个冲突未解决")
