@@ -13,9 +13,9 @@
 
 三者职责互不重叠：
 
-- 把 dev-time skill 写到 `.claude/skills/`，**不要**写到 `agentic/skills/`（本目录刻意不建这个子目录，避免与产品 `skills/` 制造第三个命名空间）
-- 把产品 skill 写到根 `skills/`，**不要**写到 `agentic/`
-- 把协作流程文档写到 `agentic/`，**不要**散落到 `docs/` 各处
+- dev-time skill 写到 `.claude/skills/`（单工具）或 `.agents/skills/`（vendor-neutral 多工具共享）
+- 产品 skill 写到根 `skills/`
+- 协作流程文档写到 `agentic/`
 
 ## 内部结构
 
