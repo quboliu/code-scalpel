@@ -9,13 +9,17 @@ import (
 )
 
 var (
-	reMethodParams = regexp.MustCompile(`^\(([^)]*)\)`)
-	reMethodReturn = regexp.MustCompile(`\)\s*:\s*([\w.\[\]<>,?\s]+?)(?:\s+throws\b|$)`)
-	reMethodThrows = regexp.MustCompile(`throws\s+(.+)$`)
-	reFieldType    = regexp.MustCompile(`^\s*:\s*([\w.\[\]<>,?\s]+)$`)
+	reMethodParams     = regexp.MustCompile(`^\(([^)]*)\)`)
+	reMethodNameParams = regexp.MustCompile(`\(([^)]*)\)`)
+	reMethodReturn     = regexp.MustCompile(`\)\s*:\s*([\w.\[\]<>,?\s]+?)(?:\s+throws\b|$)`)
+	reMethodThrows     = regexp.MustCompile(`throws\s+(.+)$`)
+	reFieldType        = regexp.MustCompile(`^\s*:\s*([\w.\[\]<>,?\s]+)$`)
 )
 
-// parseMethodSignatures emits ACCEPTS, RETURNS and PANICS_WITH edges from JDT method detail strings.
+// parseMethodSignatures emits ACCEPTS, RETURNS and PANICS_WITH edges from JDT method
+// detail strings. When detail is empty (jdt.ls 1.41.0 isolated-file mode often returns
+// empty detail), it falls back to parsing the method `name` field which jdt.ls embeds
+// the parameter list into, e.g. "save(T)" or "main(String[])".
 func parseMethodSignatures(nodes []*irv1.Node) []*irv1.Edge {
 	typeParams := indexTypeParams(nodes)
 	var edges []*irv1.Edge
@@ -24,14 +28,49 @@ func parseMethodSignatures(nodes []*irv1.Node) []*irv1.Edge {
 			continue
 		}
 		detail := n.Properties["detail"]
-		if detail == "" {
+		if detail != "" {
+			edges = append(edges, accepts(n, detail, typeParams)...)
+			if e := returns(n, detail, typeParams); e != nil {
+				edges = append(edges, e)
+			}
+			edges = append(edges, panicsWith(n, detail)...)
 			continue
 		}
-		edges = append(edges, accepts(n, detail, typeParams)...)
-		if e := returns(n, detail, typeParams); e != nil {
-			edges = append(edges, e)
+		// fallback: jdt.ls name like "save(T)" / "main(String[])" / "UserService(Logger)"
+		edges = append(edges, acceptsFromName(n, typeParams)...)
+	}
+	return edges
+}
+
+// acceptsFromName extracts ACCEPTS edges from a method node when detail is empty.
+// jdt.ls 1.41.0 embeds parameter types into the symbol name, like "save(T)" or
+// "main(String[])". We extract the `(...)` portion and reuse splitParamTypes.
+func acceptsFromName(method *irv1.Node, typeParams map[string]*irv1.Node) []*irv1.Edge {
+	m := reMethodNameParams.FindStringSubmatch(method.Name)
+	if len(m) < 2 || strings.TrimSpace(m[1]) == "" {
+		return nil
+	}
+	paramTypes := splitParamTypes(m[1])
+	edges := make([]*irv1.Edge, 0, len(paramTypes))
+	for i, rawType := range paramTypes {
+		targetID := resolveTypeID(method, rawType, typeParams)
+		if targetID == "" {
+			continue
 		}
-		edges = append(edges, panicsWith(n, detail)...)
+		e := &irv1.Edge{
+			SourceId: method.Id,
+			TargetId: targetID,
+			Type:     irv1.EdgeType_EDGE_TYPE_ACCEPTS,
+			Properties: map[string]string{
+				"provenance":  "static",
+				"param_index": strconv.Itoa(i),
+				"source":      "jdt_method_name_fallback",
+			},
+		}
+		if isExternal(rawType) {
+			e.Properties["is_external"] = "true"
+		}
+		edges = append(edges, e)
 	}
 	return edges
 }

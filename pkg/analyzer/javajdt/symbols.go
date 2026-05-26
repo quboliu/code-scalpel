@@ -4,12 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
+
+var rePackageDecl = regexp.MustCompile(`(?m)^\s*package\s+([\w.]+)\s*;`)
 
 const (
 	lspKindFile          = 1
@@ -65,7 +69,7 @@ func parseDocumentSymbols(raw json.RawMessage, javaFile, rootDir string) (*Parse
 	result := &ParseResult{
 		Nodes:       make([]*irv1.Node, 0),
 		Edges:       make([]*irv1.Edge, 0),
-		PackageName: packageNameFromPath(javaFile, rootDir),
+		PackageName: derivePackageName(javaFile, rootDir),
 	}
 
 	var walk func([]lspDocumentSymbol, string, int, irv1.NodeType)
@@ -204,6 +208,29 @@ func packageNameFromPath(javaFile, rootDir string) string {
 		return ""
 	}
 	return strings.ReplaceAll(dir, "/", ".")
+}
+
+// packageNameFromSource reads the source file and extracts `package X;` declaration.
+// Returns empty string if no package declaration is found.
+func packageNameFromSource(javaFile string) string {
+	contents, err := os.ReadFile(javaFile)
+	if err != nil {
+		return ""
+	}
+	m := rePackageDecl.FindSubmatch(contents)
+	if len(m) < 2 {
+		return ""
+	}
+	return strings.TrimSpace(string(m[1]))
+}
+
+// derivePackageName prefers source-based parsing (authoritative) over path-based
+// (heuristic; only works when fixture mirrors com/example/X.java layout).
+func derivePackageName(javaFile, rootDir string) string {
+	if pkg := packageNameFromSource(javaFile); pkg != "" {
+		return pkg
+	}
+	return packageNameFromPath(javaFile, rootDir)
 }
 
 func relativePath(rootDir, javaFile string) string {

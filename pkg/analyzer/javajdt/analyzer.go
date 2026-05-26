@@ -221,10 +221,12 @@ func (a *JdtAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 		}
 	}
 
-	shutdownCtx, cancelShutdown := lspTimeoutContext(ctx)
+	// shutdown must use a fresh background context: parent ctx may already be
+	// exhausted after a long Analyze run, but jdt.ls still deserves a clean exit.
+	// Shutdown failure must NOT discard the Analyze result — IR data is the deliverable.
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), lspRequestTimeout)
 	if err := client.Shutdown(shutdownCtx); err != nil {
-		cancelShutdown()
-		return nil, fmt.Errorf("shutdown jdt.ls: %w", err)
+		log.Printf("javajdt: shutdown jdt.ls failed (non-fatal, preserving IR): %v", err)
 	}
 	cancelShutdown()
 
