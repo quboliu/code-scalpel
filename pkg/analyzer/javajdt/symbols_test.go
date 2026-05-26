@@ -20,7 +20,7 @@ func TestMapSymbolToNodeKinds(t *testing.T) {
 		wantPropOK bool
 	}{
 		{"file", 1, "", "file:/workspace/com/example/Sample.java", irv1.NodeType_NODE_TYPE_FILE, "", false},
-		{"module", 2, "", "pkg:com.example", irv1.NodeType_NODE_TYPE_PACKAGE, "", false},
+		{"module", 2, "", "module:com.example", irv1.NodeType_NODE_TYPE_MODULE, "provenance", true},
 		{"namespace", 3, "", "pkg:com.example", irv1.NodeType_NODE_TYPE_PACKAGE, "", false},
 		{"package", 4, "", "pkg:com.example", irv1.NodeType_NODE_TYPE_PACKAGE, "", false},
 		{"class", 5, "", "class:com.example.Sample", irv1.NodeType_NODE_TYPE_CLASS, "", false},

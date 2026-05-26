@@ -191,7 +191,9 @@ class UserService {}
 	}
 	for i, edge := range result.Edges {
 		switch edge.Properties["provenance"] {
-		case "static", "heuristic_java_generic_bound", "heuristic_java_cast_regex":
+		case "static", "heuristic_java_generic_bound", "heuristic_java_cast_regex", "heuristic_java_type_ref_fallback",
+			"heuristic_java_new_expr", "heuristic_java_thread_launch", "heuristic_java_data_flow_regex",
+			"heuristic_java_lambda_capture":
 		default:
 			t.Fatalf("edge[%d] provenance = %q: %#v", i, edge.Properties["provenance"], edge)
 		}

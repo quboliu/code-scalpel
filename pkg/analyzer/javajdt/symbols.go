@@ -132,7 +132,9 @@ func mapSymbolToNode(s lspDocumentSymbol, javaFile, pkgName, parentID string) *i
 		node.Id = "file:" + javaFile
 		node.Type = irv1.NodeType_NODE_TYPE_FILE
 		node.QualifiedName = filepath.Base(javaFile)
-	case lspKindModule, lspKindNamespace, lspKindPackage:
+	case lspKindModule:
+		return moduleNodeFromSymbol(s, javaFile)
+	case lspKindNamespace, lspKindPackage:
 		name := s.Name
 		if name == "" {
 			name = pkgName

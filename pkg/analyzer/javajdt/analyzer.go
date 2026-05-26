@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const analyzerVersion = "javajdt-w5"
+const analyzerVersion = "javajdt-w6"
 
 var (
 	workspaceReadyDelay = 5 * time.Second
@@ -157,6 +157,11 @@ func (a *JdtAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 			log.Printf("javajdt: parse document symbols %s: %v", javaFile, err)
 			continue
 		}
+		if filepath.Base(javaFile) == "module-info.java" && !hasModuleNode(parseResult.Nodes) {
+			if module := moduleNodeFromSource(contents, javaFile, rootDir); module != nil {
+				parseResult.Nodes = append(parseResult.Nodes, module)
+			}
+		}
 		result.Nodes = append(result.Nodes, parseResult.Nodes...)
 		result.Edges = append(result.Edges, parseResult.Edges...)
 
@@ -185,6 +190,8 @@ func (a *JdtAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 		result.Edges = append(result.Edges, parseFieldSignatures(parseResult.Nodes)...)
 		result.Edges = append(result.Edges, parseGenericBounds(parseResult.Nodes)...)
 		result.Edges = append(result.Edges, parseCastExprs(contents, file, parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseCaptures(contents, file, parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseExpressionEdges(contents, file, parseResult.Nodes)...)
 
 		for _, node := range parseResult.Nodes {
 			if !isTypeHierarchySource(node) {
@@ -314,7 +321,7 @@ func isTopLevelType(node *irv1.Node) bool {
 		return false
 	}
 	switch node.Type {
-	case irv1.NodeType_NODE_TYPE_CLASS, irv1.NodeType_NODE_TYPE_INTERFACE, irv1.NodeType_NODE_TYPE_ENUM:
+	case irv1.NodeType_NODE_TYPE_MODULE, irv1.NodeType_NODE_TYPE_CLASS, irv1.NodeType_NODE_TYPE_INTERFACE, irv1.NodeType_NODE_TYPE_ENUM:
 		return true
 	default:
 		return false
