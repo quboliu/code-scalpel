@@ -7,7 +7,8 @@ import (
 )
 
 const (
-	namespace = "codescalpel"
+	namespace             = "codescalpel"
+	metricsCatalogVersion = "v1.1-p0.4-design-r1"
 )
 
 // HTTP Metrics (API Server)
@@ -192,6 +193,17 @@ var (
 			Help:      "Number of pending generation runs in the queue",
 		},
 	)
+
+	// GenerationTokensConsumedTotal counts model tokens consumed by provider, model, and token type.
+	GenerationTokensConsumedTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "generation",
+			Name:      "tokens_consumed_total",
+			Help:      "Total generation tokens consumed",
+		},
+		[]string{"provider", "model", "token_type"},
+	)
 )
 
 // Graph Metrics
@@ -311,6 +323,17 @@ var (
 			Help:      "Total bytes transferred to/from S3",
 		},
 		[]string{"direction"}, // "upload" or "download"
+	)
+
+	// StorageDBOpenConnections tracks open DB connections by backing service.
+	StorageDBOpenConnections = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "storage",
+			Name:      "db_open_connections",
+			Help:      "Open database connections by backing service",
+		},
+		[]string{"db"},
 	)
 )
 
@@ -461,6 +484,16 @@ var (
 		},
 		[]string{"result"},
 	)
+
+	// MetricsCatalogVersion exposes the metrics catalog version as a gauge.
+	MetricsCatalogVersion = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Name:      "metrics_catalog_version",
+			Help:      "Metrics catalog version",
+		},
+		[]string{"version"},
+	)
 )
 
 // Analysis Pipeline Metrics — instrument each stage of analyzeWithOpts().
@@ -493,4 +526,8 @@ var (
 // SetBuildInfo sets the build info metric for a component.
 func SetBuildInfo(version, component string) {
 	BuildInfo.WithLabelValues(version, component).Set(1)
+}
+
+func init() {
+	MetricsCatalogVersion.WithLabelValues(metricsCatalogVersion).Set(1)
 }

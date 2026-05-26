@@ -1,0 +1,17 @@
+# Initial stub: fill p95/p99 from measured baseline runs.
+endpoints:
+  - name: POST /auth/login
+    p95_ms: TBD
+    p99_ms: TBD
+  - name: POST /api/v1/projects
+    p95_ms: TBD
+    p99_ms: TBD
+  - name: GET /api/v1/projects
+    p95_ms: TBD
+    p99_ms: TBD
+  - name: GET /api/v1/projects/:id
+    p95_ms: TBD
+    p99_ms: TBD
+  - name: DELETE /api/v1/projects/:id
+    p95_ms: TBD
+    p99_ms: TBD
