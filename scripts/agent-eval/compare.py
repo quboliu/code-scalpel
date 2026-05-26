@@ -144,7 +144,9 @@ def pretty_num(value):
     return str(value)
 
 
-def diff_ratio(base: float, feat: float) -> str:
+def diff_ratio(base: float | None, feat: float | None) -> str:
+    if base is None or feat is None:
+        return "N/A"
     if base == 0:
         return "N/A"
     delta = ((feat - base) / base) * 100.0

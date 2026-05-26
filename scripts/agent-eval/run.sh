@@ -395,12 +395,12 @@ run_once() {
     cost=$(estimate_cost "${prompt_tokens}" "${completion_tokens}")
   else
     if ! login_if_needed; then
-      echo "token 准备失败"
+      echo "token 准备失败" >&2
       return 1
     fi
 
     if [[ -z "${project_id}" ]]; then
-      echo "fixture ${fixture_id} 未配置 project_id，当前实现不支持按名称自动创建/匹配"
+      echo "fixture ${fixture_id} 未配置 project_id，当前实现不支持按名称自动创建/匹配" >&2
       return 1
     fi
 
@@ -414,17 +414,17 @@ PY
 )
 
     if ! api_request POST "/projects/${project_id}/agent/ask" "$ask_payload"; then
-      echo "agent/ask 请求失败"
+      echo "agent/ask 请求失败" >&2
       return 1
     fi
     if [[ "${HTTP_STATUS}" != "202" ]]; then
-      echo "agent/ask 返回异常：HTTP ${HTTP_STATUS}"
+      echo "agent/ask 返回异常：HTTP ${HTTP_STATUS}" >&2
       return 1
     fi
 
     session_id=$(json_get "${HTTP_BODY}" session_id)
     if [[ -z "${session_id}" ]]; then
-      echo "agent/ask 返回缺少 session_id"
+      echo "agent/ask 返回缺少 session_id" >&2
       return 1
     fi
 
@@ -434,7 +434,7 @@ PY
         return 1
       fi
       if [[ "${HTTP_STATUS}" != "200" ]]; then
-        echo "查询会话失败：HTTP ${HTTP_STATUS}"
+        echo "查询会话失败：HTTP ${HTTP_STATUS}" >&2
         return 1
       fi
 
@@ -446,7 +446,7 @@ PY
 
       wall_clock_ms=$(( $(now_ms) - start_ms ))
       if (( wall_clock_ms >= POLL_TIMEOUT_SECONDS * 1000 )); then
-        echo "agent session timeout: ${session_id}"
+        echo "agent session timeout: ${session_id}" >&2
         return 1
       fi
       sleep "${POLL_INTERVAL}"
