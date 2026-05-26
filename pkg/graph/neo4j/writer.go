@@ -204,6 +204,10 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 
 // recreateEdges deletes all active edges for the project, then creates new ones.
 func (c *Client) recreateEdges(ctx context.Context, projectID string, result *irv1.AnalysisResult, processTime string, report func(WriteProgress)) error {
+	if err := validateEdgeVocabulary(result); err != nil {
+		return fmt.Errorf("writer: vocab validation failed: %w", err)
+	}
+
 	// Delete existing edges between non-deleted nodes
 	_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		_, err := tx.Run(ctx, `
@@ -218,29 +222,9 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 		return fmt.Errorf("failed to delete old edges: %w", err)
 	}
 
-	nodeIDToType := make(map[string]irv1.NodeType, len(result.GetNodes()))
-	for _, node := range result.GetNodes() {
-		nodeIDToType[node.GetId()] = node.GetType()
-	}
-
-	if err := ValidateBatchOutDegree(result.GetEdges()); err != nil {
-		return fmt.Errorf("invalid edge batch out-degree: %w", err)
-	}
-
 	// Create new edges from IR
 	grouped := make(map[string][]map[string]any)
 	for _, edge := range result.GetEdges() {
-		srcType, ok := nodeIDToType[edge.GetSourceId()]
-		if !ok {
-			return fmt.Errorf("writer: edge source node missing in batch: %s", edge.GetSourceId())
-		}
-		dstType, ok := nodeIDToType[edge.GetTargetId()]
-		if !ok {
-			return fmt.Errorf("writer: edge target node missing in batch: %s", edge.GetTargetId())
-		}
-		if err := ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
-			return fmt.Errorf("invalid edge type for %s -> %s: %w", edge.GetSourceId(), edge.GetTargetId(), err)
-		}
 		relType := edgeTypeToRelType(edge.GetType())
 		props := make(map[string]any, len(edge.GetProperties())+2)
 		for k, v := range edge.GetProperties() {
@@ -482,28 +466,12 @@ func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.
 
 // WriteEdges creates relationships in Neo4j from the IR result.
 func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
-	nodeIDToType := make(map[string]irv1.NodeType, len(result.GetNodes()))
-	for _, node := range result.GetNodes() {
-		nodeIDToType[node.GetId()] = node.GetType()
-	}
-
-	if err := ValidateBatchOutDegree(result.GetEdges()); err != nil {
-		return fmt.Errorf("invalid edge batch out-degree: %w", err)
+	if err := validateEdgeVocabulary(result); err != nil {
+		return fmt.Errorf("writer: vocab validation failed: %w", err)
 	}
 
 	grouped := make(map[string][]map[string]any)
 	for _, edge := range result.GetEdges() {
-		srcType, ok := nodeIDToType[edge.GetSourceId()]
-		if !ok {
-			return fmt.Errorf("writer: edge source node missing in batch: %s", edge.GetSourceId())
-		}
-		dstType, ok := nodeIDToType[edge.GetTargetId()]
-		if !ok {
-			return fmt.Errorf("writer: edge target node missing in batch: %s", edge.GetTargetId())
-		}
-		if err := ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
-			return fmt.Errorf("invalid edge type for %s -> %s: %w", edge.GetSourceId(), edge.GetTargetId(), err)
-		}
 		relType := edgeTypeToRelType(edge.GetType())
 		props := make(map[string]any, len(edge.GetProperties())+2)
 		for k, v := range edge.GetProperties() {
@@ -548,6 +516,33 @@ func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.
 			})
 		}); err != nil {
 			return fmt.Errorf("failed to write %s edges: %w", relType, err)
+		}
+	}
+
+	return nil
+}
+
+func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
+	nodeIDToType := make(map[string]irv1.NodeType, len(result.GetNodes()))
+	for _, node := range result.GetNodes() {
+		nodeIDToType[node.GetId()] = node.GetType()
+	}
+
+	if err := ValidateBatchOutDegree(result.GetEdges()); err != nil {
+		return fmt.Errorf("invalid edge batch out-degree: %w", err)
+	}
+
+	for _, edge := range result.GetEdges() {
+		srcType, ok := nodeIDToType[edge.GetSourceId()]
+		if !ok {
+			return fmt.Errorf("edge source node missing in batch: %s", edge.GetSourceId())
+		}
+		dstType, ok := nodeIDToType[edge.GetTargetId()]
+		if !ok {
+			return fmt.Errorf("edge target node missing in batch: %s", edge.GetTargetId())
+		}
+		if err := ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
+			return fmt.Errorf("invalid edge type for %s -> %s: %w", edge.GetSourceId(), edge.GetTargetId(), err)
 		}
 	}
 
