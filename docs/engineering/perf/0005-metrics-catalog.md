@@ -92,8 +92,7 @@ Prometheus convention：值用 base unit，**指标名尾缀写明单位**。
 |---|---|
 | label 名 lowercase snake_case | `status_code`、`task_type` |
 | label value 必须低 cardinality | `endpoint=/projects/:id` 而非 `/projects/abc-uuid-真值` |
-| **禁用**作为 label：user_id / project_id 全量 / session_id / IP | 高 cardinality 直接干爆 Prometheus TSDB |
-| 例外：可控小集 project_id（< 100）允许，但要写文档说明 | 见 §4 graph metrics 的 `project_id` |
+| **禁用**作为 label：user_id / project_id / session_id / IP / 任何业务主键 | 高 cardinality 直接干爆 Prometheus TSDB（v1.1 决策：graph metrics 也不开 project_id 例外，见 §4.4） |
 | label 名稳定，不轻易改 | 改 label 名 = 不兼容变更，需走 §6 演进流程 |
 
 ### 3.5 Histogram bucket 选择
@@ -137,6 +136,28 @@ Help: "HTTP request duration in seconds. Labels: method, path (templated, not ra
 > 已有 = `metrics.go` 已实现；
 > 新增 = v1.1 必须落地；
 > 提议 = v1.1 范围内但可视优先级延后。
+
+### 4.0 "新增"指标的 v1.1 任务归属（kickoff 必读）
+
+agy r3 review C3 blocker 3 指出：catalog 中标"新增"的项如果不绑定到具体 v1.1 sprint
+子任务，PR reviewer 可能误以为"这些指标已经在哪里实现了"或"本 PR 应当一次性全落地"。
+本节明确每条"新增"指标的归属子任务，作为 v1.1 sprint kickoff 的对齐表：
+
+| 子任务 | 新增指标（属于该任务交付的一部分）| 个数 |
+|---|---|---|
+| `T11-P0.1-vocab` | #35 graph_nodes_total / #36 graph_edges_total / #37 graph_query_errors_total | 3 |
+| `T12-P0.2-fingerprint` | #17 worker_fingerprint_skip_total / #18 worker_fingerprint_skip_ratio / #19 worker_fingerprint_compute_seconds | 3 |
+| `T12-P0.2-fingerprint`（增量锁监控）| **新增** `codescalpel_project_lock_heartbeat_failures_total` (Counter, label `language`) + `codescalpel_project_lock_held_duration_seconds` (Histogram, label `language`) —— 来自 ADR-0005 §4.6 修订 | 2 |
+| `T13-P0.3-agent` | #49 agent_graph_first_ratio / #50 agent_tool_calls_per_session | 2 |
+| `T17-P1.1-mcp` | #51 mcp_tool_invocations_total / #52 mcp_tool_invocation_duration_seconds / #53 mcp_initialize_total | 3 |
+| `T18-P0.4-perf` | #25 generation_tokens_consumed_total（agent eval 用）+ #5 http_response_size / #6 http_request_size（API loadtest 配套）| 3 |
+| catalog meta | #60 metrics_catalog_version + #57 storage_db_open_connections（基建项 + observability）| 2 |
+
+**v1.1 "新增"指标合计：18 项**（含 ADR-0005 §4.6 修订 2 项，原 catalog 16 项 + 增 2）。
+
+**精核与 agy r3 数字差异**：agy r3 报 16 项、codex r2 报 13 项；实际逐项精核后 v1.1 P0+P1.1
+sprint 范围内"新增"指标为 18 项（含 v1.1 r3 review 后新增的 lock heartbeat 双指标）。
+所有"新增"项必须由对应子任务在 sprint 内一并落地到 `pkg/metrics/`，**不允许只更 catalog 不实施代码**。
 
 ### 4.1 API / HTTP（subsystem=http）
 
@@ -191,12 +212,22 @@ Help: "HTTP request duration in seconds. Labels: method, path (templated, not ra
 | 32 | `codescalpel_graph_insights_snapshot_requests_total` | Counter | `source` | insights 命中 cache / 现算 | 已有 |
 | 33 | `codescalpel_graph_insights_prebuild_total` | Counter | `language, result` | 后台预构建 | 已有 |
 | 34 | `codescalpel_graph_cache_requests_total` | Counter | `result` | graph cache hit/miss | 已有 |
-| 35 | **`codescalpel_graph_nodes_total`** | Gauge | `project_id, label` | **当前活跃节点数（按 label 切片）** | **新增（v1.1 P0.1 收益体现）** |
-| 36 | **`codescalpel_graph_edges_total`** | Gauge | `project_id, edge_kind` | **当前活跃边数（按封闭词表 edge_kind 切片）** | **新增（v1.1 P0.1 收益体现）** |
-| 37 | **`codescalpel_graph_query_errors_total`** | Counter | `operation, error_class` | **查询失败计数（neo4j timeout / syntax / 其它）** | **新增** |
+| 35 | **`codescalpel_graph_nodes_total`** | Gauge | `label` | **当前活跃节点数（按 NodeType 切片，跨项目聚合）** | **新增（v1.1 P0.1 收益体现，task: T11-vocab）** |
+| 36 | **`codescalpel_graph_edges_total`** | Gauge | `edge_kind` | **当前活跃边数（按封闭词表 edge_kind 切片，跨项目聚合）** | **新增（v1.1 P0.1 收益体现，task: T11-vocab）** |
+| 37 | **`codescalpel_graph_query_errors_total`** | Counter | `operation, error_class` | **查询失败计数（neo4j timeout / syntax / 其它）** | **新增（task: T11-vocab）** |
 | 38 | `codescalpel_graph_indexes_online_count` | Gauge | — | 在线索引数（健康检查用）| 提议 |
 
-**关于 `project_id` label 的高 cardinality 风险**：v1.1 阶段产品级用户 project 数 < 1000，label 可控；超过 1000 时改成 top-N 聚合或下推 logging。
+**关于 graph metrics 不带 project_id label 的决策（v1.1 r3 修订）**：
+
+原设计开了 `project_id` label 例外（"v1.1 < 1000 项目，可控"），但 agy r3 review C3 blocker 4 指出：
+1000 项目 × ~20 NodeType + ~32 EdgeType = 数万 active series，会显著放大 Prometheus 内存压力 +
+违反 Prometheus 高 cardinality 最佳实践。
+
+修订：
+- Prometheus 系列**禁止**携带 `project_id` label，graph metrics 仅按 NodeType / EdgeType 聚合
+- 项目级细粒度数据走 **Postgres `benchmark_runs` 表 + 应用日志/trace**（已有渠道）
+- 如需"某 project 的 NodeType 分布"等细粒度查询：走 `MATCH ... WHERE project_id` Cypher 实时算（已有路径），
+  不在时序库里固化
 
 ### 4.5 Agent（subsystem=agent）
 

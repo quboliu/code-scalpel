@@ -248,9 +248,17 @@ export default function (data) {
   let projectId;
 
   group('create', () => {
+    // create endpoint 必填字段（参考 pkg/api/project/dto.go CreateProjectRequest）:
+    //   name (required)
+    //   visibility (required, oneof: public/private)
+    //   source_type (required, oneof: git_url/zip_upload)
+    //   language (optional but recommended)
+    // 缺 visibility/source_type 会触发 400 Bad Request → k6 thresholds 100% 失败
     const payload = JSON.stringify({
       name:        `perf-${randomString(8)}`,
       description: 'k6 generated',
+      visibility:  'private',
+      source_type: 'zip_upload',
       language:    'go',
     });
     const r = http.post(`${BASE_URL}/api/v1/projects`, payload, { headers });
@@ -329,7 +337,12 @@ export function handleSummary(data) {
 
 ### 5.1 全 endpoint SLO 表（v1.1 baseline）
 
-把 §3 的所有 endpoint 汇总成一张表，作为 PR gate 的 ground truth：
+⚠️ **上表是设计目标值（v1.1 实施前拍板的预期），不是当前实测值。
+PR-gate 真实阈值必须从 §6 baseline 采集流程 step 5 收完实测后，按"实测中位数 × 1.3 倍 buffer"
+反算入库，再由 §5.3 引用。在 baseline 入库前禁止把目标值直接当 PR-gate fail-on-regression 阈值
+（agy r3 review C3 blocker 2 明确警告：会引起 CI 大面积假阳性）。**
+
+把 §3 的所有 endpoint 汇总成一张表，作为 PR-gate 阈值反算的初始设计参考：
 
 | Endpoint | p50 | p95 | p99 | RPS @ 200 VU | error rate |
 |---|---|---|---|---|---|
@@ -349,7 +362,7 @@ export function handleSummary(data) {
 | `GET /diagram-sets` | 40 ms | 150 ms | 400 ms | ≥ 150 | < 0.1% |
 | `POST /render/plantuml` | 500 ms | 2 s | 5 s | ≥ 20 | < 1% |
 
-**注**：上表是**目标 SLO**，不是当前实测。首次跑完 nightly 后填实测列，差距大于 30% 的要进 issue 跟踪。
+**注**：上表是**目标 SLO**（设计期预期值），不是当前实测。首次跑完 nightly 后填实测列，差距大于 30% 的要进 issue 跟踪。**PR-gate 真实阈值由 §6 baseline 采集后反算填入 `scripts/perf/api/slo.yaml`（v1.1 实施 sprint W2 落地），在那之前 thresholds 仅作 observability 不卡 PR**。
 
 ### 5.2 资源占用上限
 
@@ -366,9 +379,13 @@ export function handleSummary(data) {
 
 ### 5.3 PR-gate 判定逻辑
 
+> **门禁前置条件**：`scripts/perf/api/slo.yaml` 已由 §6 baseline 采集流程产出且入库到
+> `benchmark_runs` 标记 `tags.baseline=true`；在此之前 k6 用
+> `--no-fail-on-thresholds` 模式跑（仅 observability，不 fail PR）。
+
 ```
 PASS  ⇔  http_req_failed rate < 1%
-     ∧  每个 group 的 p95 < threshold
+     ∧  每个 group 的 p95 < threshold（threshold = baseline_median_p95 × 1.3 ~ 1.5）
      ∧  cs_business_errors count < 10
      ∧  相对 baseline 中位数 p95 不退化 > 30%
 ```
@@ -388,6 +405,8 @@ PASS  ⇔  http_req_failed rate < 1%
 | 3 | 跑 `scripts/perf/api/full-suite.k6.js`（PROFILE=standard）连续 3 轮 | `runs/baseline-{1,2,3}.json` |
 | 4 | `python3 scripts/perf/api/ingest.py --baseline runs/baseline-*.json` | 写入 `benchmark_runs` 表，标记 `tags.baseline=true` |
 | 5 | 校验 §5.1 SLO 表与实测的偏差，差太大的开 issue | `docs/engineering/perf/baseline-2026-05-25.md`（人工归档） |
+| 6 | **反算 PR-gate 阈值**：以实测中位数 × 1.3 ~ 1.5 buffer 写入 `scripts/perf/api/slo.yaml`；切换 k6 CI 命令从 `--no-fail-on-thresholds` 到 fail-on-regression 模式 | `scripts/perf/api/slo.yaml` + `.github/workflows/perf-api.yml` |
+| 7 | 至此 §5.3 PR-gate 才真正开启；之前阶段所有 k6 跑只作 observability，CI status 始终为 success | — |
 
 后续每次 nightly run 自动跟前 7 天的 baseline 中位数比，超阈值开 issue。
 
