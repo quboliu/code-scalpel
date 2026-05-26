@@ -1,6 +1,6 @@
 # ADR-0006：Java analyzer 引擎选型 — Eclipse JDT
 
-- **状态**：proposed（待用户同意）
+- **状态**：accepted（用户已同意 2026-05-26）
 - **日期**：2026-05-26
 - **决策范围**：v1.2 sprint Java analyzer 换语义引擎
 - **依赖**：ADR-0001 词表 / ADR-0002 演进 / ADR-0003 矩阵（v0.3.0）/ ADR-0004 SHACL
@@ -141,7 +141,148 @@ RUN apt-get install -y openjdk-21-jre-headless
 RUN curl -fsSL https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz | tar -xz -C /opt/jdt.ls
 ```
 
-## 5. 风险 + 缓解
+## 5. 上云部署架构（云产品视角）
+
+> 强制约束：JDT 是重型有状态进程（70-100MB binary + 500MB-1GB RAM/项目）。
+> 严禁直接装宿主机，必须容器化 + 按语言隔离 + 资源限额 + 池化。
+
+### 5.1 容器镜像分层
+
+```
+cs-worker-base (Go binary + 通用依赖)
+  └─ cs-worker-java (FROM cs-worker-base)
+        + JRE 17+ (~200MB)
+        + jdt-language-server (~80MB)
+        + JDT workspace cache mount
+```
+
+镜像构建在 `deployments/docker/worker-java/Dockerfile`：
+
+```dockerfile
+FROM cs-worker-base:v1.2
+RUN apt-get install -y --no-install-recommends openjdk-21-jre-headless && \
+    rm -rf /var/lib/apt/lists/*
+ARG JDT_LS_VERSION=1.40.0
+RUN curl -fsSL https://download.eclipse.org/jdtls/milestones/${JDT_LS_VERSION}/jdt-language-server-${JDT_LS_VERSION}.tar.gz \
+    | tar -xz -C /opt/jdt.ls
+ENV JDT_LS_HOME=/opt/jdt.ls
+ENV JAVA_OPTS="-Xmx768m -XX:MaxRAMPercentage=75"
+```
+
+镜像大小约 1.2 GB（vs Go-only 约 800 MB）。
+
+### 5.2 K8s 路由（按 project.language）
+
+Job queue → scheduler 按 `project.language=java` 路由到 `cs-worker-java` pod label：
+
+```yaml
+# cs-worker-java pod spec
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cs-worker-java
+  labels:
+    cs-language: java
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+      - name: worker
+        image: cs-worker-java:v1.2
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"  # JDT 池中 2-3 个项目共享
+            cpu: "2"
+        volumeMounts:
+        - name: jdt-cache
+          mountPath: /jdt-cache
+      volumes:
+      - name: jdt-cache
+        persistentVolumeClaim:
+          claimName: jdt-workspace-cache
+```
+
+Worker 端 dispatch：
+
+```go
+// pkg/worker/dispatcher.go (W14 实施)
+func routeJob(job *Job) WorkerPodLabel {
+    switch job.Project.Language {
+    case "java":  return "cs-language=java"
+    case "rust":  return "cs-language=rust"
+    case "go":    return "cs-language=go"
+    default:      return "cs-language=treesitter"
+    }
+}
+```
+
+### 5.3 LSP 进程池化（在 pod 内）
+
+每个 worker pod 内运行 1 个 worker process，pin 1-3 个 JDT 进程（看 pod 资源限额）。Pod 内：
+
+```text
+worker pod (cs-worker-java)
+├── worker process (Go)
+├── JDT process 1  ← acquire project A (advisory lock)
+├── JDT process 2  ← acquire project B
+└── JDT process 3  ← idle / 可被 schedule
+```
+
+按 ADR-0005 advisory lock 保证一个 project 不被两个 worker pod 并发跑。Pod 内通过 LSP 进程池调度多项目分时复用。
+
+### 5.4 水平扩展
+
+| 信号 | 动作 |
+|---|---|
+| Java job queue 长度 > 阈值 | K8s HPA 扩 cs-worker-java replica count |
+| Java job 平均 wall_clock > 阈值 | HPA + 监控告警 |
+| JDT 进程 OOM | pod 自动重启；emit `codescalpel_worker_pod_oom_total` metric |
+
+每语言独立 HPA 配置；Java / Rust / Go 互不干扰。
+
+### 5.5 多语言 worker 隔离
+
+| 隔离维度 | 实现 |
+|---|---|
+| 镜像 | cs-worker-{go,java,rust,treesitter} 各自 image |
+| 资源限额 | 每 pod 独立 K8s requests/limits |
+| 进程 | LSP 进程在 pod 内起，pod 崩溃不影响其它 pod |
+| 数据 | JDT workspace cache 走 PV（项目级隔离） |
+| Metric | `codescalpel_worker_*` 加 label `language` |
+
+### 5.6 故障恢复
+
+| 故障 | 恢复 |
+|---|---|
+| JDT 进程崩 | pod 内 worker 检测 → 重启 LSP 进程 → 当前 job fallback to tree-sitter |
+| Pod OOM kill | K8s 自动重启 + job 重新入队 |
+| Pod 长期不健康 | K8s readinessProbe / livenessProbe 触发 reschedule |
+| 整个 cs-worker-java deployment 挂 | 路由层降级所有 java job 到 cs-worker-treesitter pod |
+
+### 5.7 dev / spike 环境
+
+dev 环境用 `docker compose -f deployments/docker-compose.java.yml`：
+
+```yaml
+services:
+  cs-worker-java:
+    image: cs-worker-java:v1.2-dev
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    volumes:
+      - jdt-cache:/jdt-cache
+      - ./:/workspace
+```
+
+W1 spike 也走此路径，**与生产架构 1:1 对应**。
+
+## 6. 风险 + 缓解
 
 | 风险 | 缓解 |
 |---|---|
@@ -152,7 +293,7 @@ RUN curl -fsSL https://download.eclipse.org/jdtls/snapshots/jdt-language-server-
 | Maven / Gradle 依赖解析失败 | log warning + 降级到无依赖模式（只分析项目内 source）|
 | 多 module（multi-module Maven）| JDT workspace 加载 each module 为 root |
 
-## 6. 替代方案 / 退路
+## 7. 替代方案 / 退路
 
 如果 v1.2 W6 实施发现 JDT 路径有重大问题（性能、稳定、Go ↔ LSP 集成）：
 
@@ -160,7 +301,7 @@ RUN curl -fsSL https://download.eclipse.org/jdtls/snapshots/jdt-language-server-
 **退路 B**：暂停 Java 引擎切换，先做 Rust（W7+）→ Java 重新评估
 **退路 C**：彻底放弃换引擎，文档定位"Java 仅结构索引"
 
-## 7. 验收 + 实施路径
+## 8. 验收 + 实施路径
 
 | 时机 | 项 |
 |---|---|
@@ -168,7 +309,7 @@ RUN curl -fsSL https://download.eclipse.org/jdtls/snapshots/jdt-language-server-
 | W2-W6 实施 | 见 v1.2 sprint kickoff 03-design.md §2 |
 | W6 末 | spring-boot-demo 跑通；CALLS ≥ 100 / IMPLEMENTS ≥ 5 / EXTENDS ≥ 5 |
 
-## 8. 参考
+## 9. 参考
 
 - Eclipse JDT.LS: https://github.com/eclipse/eclipse.jdt.ls
 - LSP 协议: https://microsoft.github.io/language-server-protocol/

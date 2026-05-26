@@ -1,6 +1,6 @@
 # ADR-0007：Rust analyzer 引擎选型 — rust-analyzer
 
-- **状态**：proposed（待用户同意）
+- **状态**：accepted（用户已同意 2026-05-26）
 - **日期**：2026-05-26
 - **决策范围**：v1.2 sprint Rust analyzer 换语义引擎
 
@@ -131,7 +131,116 @@ RUN cargo install rust-analyzer --locked --version 0.4.x  # 锁版本
 ENV PATH="/root/.cargo/bin:${PATH}"
 ```
 
-## 5. 风险 + 缓解
+## 5. 上云部署架构（云产品视角）
+
+> 强制约束：rust-analyzer 重型有状态进程（80MB binary + 300MB-1GB RAM/项目）+
+> 需要 cargo / rustc toolchain（~500MB）。严禁直接装宿主机。
+
+### 5.1 容器镜像分层
+
+```
+cs-worker-base (Go binary + 通用依赖)
+  └─ cs-worker-rust (FROM cs-worker-base)
+        + rustup (~10MB) → install rust toolchain (~500MB)
+        + rust-analyzer (~80MB)
+        + cargo registry cache mount
+```
+
+`deployments/docker/worker-rust/Dockerfile`：
+
+```dockerfile
+FROM cs-worker-base:v1.2
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    sh -s -- -y --default-toolchain stable --profile minimal
+ENV PATH="/root/.cargo/bin:${PATH}"
+ARG RA_VERSION=2026-02-15
+RUN rustup component add rust-analyzer --toolchain stable
+ENV RUST_ANALYZER_MAX_MEMORY=1024
+```
+
+镜像大小约 1.5 GB（cargo toolchain 占大头）。
+
+### 5.2 K8s 路由
+
+同 ADR-0006 §5.2 模式：`project.language=rust` → `cs-worker-rust` pod label。
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cs-worker-rust
+  labels:
+    cs-language: rust
+spec:
+  replicas: 2  # Rust 用户量小，初始 replica 少
+  template:
+    spec:
+      containers:
+      - name: worker
+        image: cs-worker-rust:v1.2
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2.5Gi"  # rust-analyzer 比 JDT 略耗
+            cpu: "2"
+        volumeMounts:
+        - name: cargo-cache
+          mountPath: /root/.cargo
+      volumes:
+      - name: cargo-cache
+        persistentVolumeClaim:
+          claimName: cargo-registry-cache
+```
+
+### 5.3 LSP 进程池化
+
+同 ADR-0006 §5.3 模式：worker pod 内 1-2 个 rust-analyzer 进程，按 advisory lock 调度多项目分时复用。
+
+注意：rust-analyzer 首次加载大型 crate 可能 ~2 分钟（cargo dependency 下载 + index）。需要 **cargo registry cache PV** 持久化，否则每次 pod 重启都要重新拉依赖。
+
+### 5.4 水平扩展
+
+| 信号 | 动作 |
+|---|---|
+| Rust job queue 长度 > 阈值 | HPA 扩 replica |
+| rust-analyzer cold start > 60s | 监控告警；考虑加 pod replica（pre-warm）|
+| Macro 展开导致 RA 卡死 | 进程 60s timeout kill + fallback to tree-sitter |
+
+### 5.5 多语言 worker 隔离
+
+同 ADR-0006 §5.5。Rust pod 与 Java pod 完全独立（镜像 / 资源 / 进程 / 数据 / metric）。
+
+### 5.6 故障恢复
+
+| 故障 | 恢复 |
+|---|---|
+| rust-analyzer 进程崩 | pod 内 worker 重启 RA；当前 job fallback tree-sitter |
+| Pod OOM kill | K8s 自动重启 + job 入队 |
+| Cargo dependency 拉取失败（offline / 防火墙）| 标 `provenance=heuristic_rust_offline`；仅做 source 内分析 |
+| Macro 展开 panic | rust-analyzer 进程级隔离；不影响 worker pod |
+
+### 5.7 dev / spike 环境
+
+`deployments/docker-compose.rust.yml`：
+
+```yaml
+services:
+  cs-worker-rust:
+    image: cs-worker-rust:v1.2-dev
+    deploy:
+      resources:
+        limits:
+          memory: 2.5g
+    volumes:
+      - cargo-cache:/root/.cargo
+      - ./:/workspace
+```
+
+W1 spike 同此路径。
+
+## 6. 风险 + 缓解
 
 | 风险 | 缓解 |
 |---|---|
@@ -142,7 +251,7 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 | LSP timeout / 卡死 | 同 ADR-0006 |
 | 大 crate（rust-lang/rust 类）首次 ~2min | 跑前预热；CI 缓存 |
 
-## 6. 替代方案 / 退路
+## 7. 替代方案 / 退路
 
 如 W12 发现 rust-analyzer 路径有重大问题：
 
@@ -150,7 +259,7 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 - **退路 B**：放弃 Rust 引擎，文档定位"Rust 仅结构索引（同 tree-sitter）"
 - **退路 C**：等 rust-analyzer 上游修复后再做（推 v1.3）
 
-## 7. 验收 + 实施路径
+## 8. 验收 + 实施路径
 
 | 时机 | 项 |
 |---|---|
@@ -158,7 +267,7 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 | W7-W12 实施 | 见 v1.2 sprint kickoff 03-design.md §2 |
 | W12 末 | demo crate e2e；CALLS ≥ 50 / IMPLEMENTS ≥ 5 |
 
-## 8. 参考
+## 9. 参考
 
 - rust-analyzer: https://rust-analyzer.github.io/
 - LSP: https://microsoft.github.io/language-server-protocol/
