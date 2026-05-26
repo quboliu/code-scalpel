@@ -11,11 +11,13 @@ callgraph_split/
 设计参照/
 
 # Build artifacts
+# 注意：原本写 cli/mcp/server/worker（无路径限定）会错误 ignore
+# 任何同名子目录或文件（如 pkg/worker/*.go）。改为 cmd 子目录下的同名 binary。
 bin/
-cli
-mcp
-server
-worker
+cmd/cli/cli
+cmd/mcp/mcp
+cmd/server/server
+cmd/worker/worker
 .next/
 deployments/.next/
 deployments/d2-renderer
