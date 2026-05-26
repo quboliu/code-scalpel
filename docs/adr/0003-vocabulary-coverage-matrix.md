@@ -41,7 +41,7 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 
 | NodeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `MODULE` | ✅ Go module | ✅ Java JAR module | ✅ Rust crate | ⚠️ 视语言映射 | ✅ Python top-level package |
+| `MODULE` | ❌（go.mod 是构建概念，analyzer 暂未产 MODULE 节点）| ✅ Java JAR module | ✅ Rust crate | ⚠️ 视语言映射 | ✅ Python top-level package |
 | `PACKAGE` | ✅ | ✅ | ✅ Rust mod | ⚠️ | ✅ |
 | `FILE` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `CLASS` | N/A | ✅ | N/A | ⚠️ 看 grammar | ✅ |
@@ -51,14 +51,14 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 | `METHOD` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `VARIABLE` | ✅ package-level | ✅ static field | ✅ | ⚠️ | ✅ |
 | `CONSTANT` | ✅ | ✅ static final | ✅ | ⚠️ | ✅ |
-| `ENUM` | ✅ | ✅ | ✅ | ⚠️ | ❌（Python `enum.Enum` 暂不识别） |
+| `ENUM` | ⚠️（Go 无原生 enum；const block 模式可识别但 analyzer 暂未产 ENUM 节点）| ✅ | ✅ | ⚠️ | ❌（Python `enum.Enum` 暂不识别） |
 | `TYPE_ALIAS` | ✅ `type X = Y` | ❌（Java 无 type alias） | ✅ `type X = Y` | ❌ | ❌ |
 | `FIELD` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `PARAMETER` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `BASIC_BLOCK` | ✅ go/ssa | ❌（无 SSA） | ❌（无 SSA） | ❌ | ❌ |
 | `NAMED_TYPE` | ✅ `type X int` | N/A（Java 无 named type） | ✅ `struct X(i32)` | ❌ | N/A |
 | `RESULT` | ✅ named/anonymous return | ⚠️（仅 return type，无 named result） | ⚠️ | ❌ | ❌ |
-| `TYPE_PARAM` | ✅ generics | ✅ generics | ✅ generics | ❌ | ⚠️（PEP 695） |
+| `TYPE_PARAM` | ❌（Go generics 已支持但 analyzer 暂未产 TYPE_PARAM 节点）| ✅ generics | ✅ generics | ❌ | ⚠️（PEP 695） |
 
 ### 2.3 EdgeType 能力矩阵（32 项）
 
@@ -79,17 +79,17 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 | `EXTENDS` | N/A（Go 不支持继承） | ✅ extends | ✅ trait → trait | ⚠️ | ⚠️（Python 多继承） |
 | `EMBEDS` | ✅ Go 嵌入 | N/A | N/A | ❌ | N/A |
 | `ALIASES` | ✅ `type X = Y` | N/A | ✅ | ❌ | ❌ |
-| `UNDERLYING` | ✅ `type X int` | N/A | ✅ | ❌ | N/A |
-| `CONSTRAINS` | ✅ `[T comparable]` | ✅ `<T extends ...>` | ✅ `<T: Trait>` | ❌ | ❌ |
-| `TYPE_PARAM_OF` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `UNDERLYING` | ❌（`type X int` 暂未产 UNDERLYING 边）| N/A | ✅ | ❌ | N/A |
+| `CONSTRAINS` | ❌（`[T comparable]` 约束暂未产 CONSTRAINS 边）| ✅ `<T extends ...>` | ✅ `<T: Trait>` | ❌ | ❌ |
+| `TYPE_PARAM_OF` | ❌（依赖 TYPE_PARAM 节点；该节点未产）| ✅ | ✅ | ❌ | ❌ |
 
 #### 调用与引用（Behavioral · 4 项）
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
 | `CALLS` | ✅ | ✅ | ✅ | ⚠️（仅语法级，缺方法解析） | ⚠️ |
-| `REFERENCES` | ⚠️ 兜底用，少产 | ⚠️ | ⚠️ | ✅ 主要 | ✅ |
-| `INSTANTIATES` | ✅ `Foo{}` | ✅ `new Foo()` | ✅ `Foo::new()` | ⚠️ | ⚠️ |
+| `REFERENCES` | ❌（设计为兜底，但 Go analyzer 已用专用边覆盖，未产 REFERENCES）| ⚠️ | ⚠️ | ✅ 主要 | ✅ |
+| `INSTANTIATES` | ❌（`Foo{}` 等 struct literal 暂未识别为 INSTANTIATES 边）| ✅ `new Foo()` | ✅ `Foo::new()` | ⚠️ | ⚠️ |
 | `TYPE_ASSERTS` | ✅ `x.(T)` | ✅ `(T) x` cast | ✅ `match` 类型分支 | ❌ | ❌ |
 
 #### 数据流（Data flow · 4 项）
@@ -106,7 +106,7 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
 | `FIELD_OF_TYPE` | ✅ | ✅ | ✅ | ⚠️ | ⚠️ |
-| `PROMOTES` | ✅（Go 嵌入唯一） | N/A | N/A | N/A | N/A |
+| `PROMOTES` | ❌（Go 嵌入仅产 EMBEDS 边；promotion 链未独立产 PROMOTES 边）| N/A | N/A | N/A | N/A |
 
 #### 控制流（CFG · 3 项）
 
@@ -131,13 +131,13 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 |---|---|---|---|---|---|
 | `CAPTURES` | ✅ Go func literal | ⚠️ Java lambda | ⚠️ Rust closure | ❌ | ⚠️ Python lambda |
 | `DEFERS` | ✅ defer | N/A | N/A（Drop trait 是另一回事） | N/A | N/A |
-| `PANICS_WITH` | ✅ panic() | ⚠️（throw 暂未映射到此） | ⚠️（panic!() 暂不识别） | N/A | ⚠️（raise 暂未映射） |
+| `PANICS_WITH` | ❌（panic() 暂未产 PANICS_WITH 边）| ⚠️（throw 暂未映射到此） | ⚠️（panic!() 暂不识别） | N/A | ⚠️（raise 暂未映射） |
 
 #### 类型转换（Conversion · 1 项）
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `CONVERTS_TO` | ✅ `T(x)` | ✅ cast | ✅ `as T` | ❌ | N/A |
+| `CONVERTS_TO` | ❌（`T(x)` 等转换暂未产 CONVERTS_TO 边）| ✅ cast | ✅ `as T` | ❌ | N/A |
 
 ### 2.4 为什么不强求"每种类型每种语言都有"
 
@@ -223,3 +223,23 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 - `docs/research/reference-codegraph-research.md` §3.3（partial coverage 反直觉案例）
 - `pkg/analyzer/golang/cfg.go:268-270`（Go Worker CFG 边产出实例）
 - `pkg/graph/neo4j/writer.go:692-693`（NodeType fail-fast 入口）
+
+---
+
+## 8. Changelog
+
+| 版本 | 日期 | 摘要 | 来源 |
+|---|---|---|---|
+| 0.2.0 | 2026-05-26 | **Go 列实测校对**：基于 `pkg/analyzer/golang/` grep 实测，修正 11 项与设计期推断不符的标记。修后 Go 列产出实测：14/18 NodeType + 22/32 EdgeType 真产出（不算 N/A）；其余 11 项标 ❌（"语言可行但 analyzer 未实现"）。改动列表：MODULE / ENUM / TYPE_PARAM 三个 NodeType；UNDERLYING / CONSTRAINS / TYPE_PARAM_OF / REFERENCES / INSTANTIATES / PROMOTES / PANICS_WITH / CONVERTS_TO 八个 EdgeType。 | v1.1 sprint W1 P0.1 sub-task |
+| 0.1.0 | 2026-05-25 | 初版（task `202605251153-v1.1-p0-foundation` 设计阶段）| — |
+
+### 实测方法论（Go 列）
+
+- 数据来源：跑 `grep -rE "irv1\.(Node\|Edge)Type_(NODE\|EDGE)_TYPE_[A-Z_]+" pkg/analyzer/golang/ --include='*.go' -h | grep -v "_test"` 实测 Go analyzer 真实引用的 NodeType / EdgeType
+- 实测时间：本次 P0.1 sub-task W1（2026-05-26）
+- 覆盖判定标准：
+  - ✅ = analyzer 主动产出且语义正确（grep 确认）
+  - ⚠️ = 部分场景产出 / 粒度不全 / 语言概念存在但实现部分
+  - ❌ = 语言上可行但 analyzer 暂未实现（grep 未见，但语言不阻塞未来实现）
+  - N/A = 语言本身不存在此概念，永远不会产出
+- 后续 Java / Rust / Treesitter / Python 列采用同方法（按 P2.1 W9-W12 落实）
