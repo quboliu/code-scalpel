@@ -3,6 +3,7 @@ package worker
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/sandbox"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
+	"gorm.io/gorm"
 )
 
 const (
@@ -52,11 +54,20 @@ type InsightsPrebuilder interface {
 	PrebuildProjectInsights(ctx context.Context, projectID uuid.UUID) error
 }
 
+type graphClient interface {
+	WriteIRIncremental(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error)
+	GetLatestSnapshotVersion(ctx context.Context, projectID string) (int, error)
+	CreateSnapshot(ctx context.Context, snap *neo4jclient.Snapshot) error
+}
+
 // Worker processes analysis jobs from the task queue.
 type Worker struct {
+	cfg                    config.WorkerConfig
+	db                     *gorm.DB
+	sqlDB                  *sql.DB
 	queue                  *queue.Queue
 	s3                     *s3.Client
-	neo4j                  *neo4jclient.Client
+	neo4j                  graphClient
 	analyzer               Analyzer
 	sandbox                sandbox.Sandbox
 	language               string
@@ -76,6 +87,15 @@ type Worker struct {
 	nextWorkerID           int
 	busyWorkers            int64
 	wg                     sync.WaitGroup
+
+	executeJobLegacyFunc         func(context.Context, *models.Job) error
+	acquireProjectLockFunc       func(context.Context, *sql.Conn, uuid.UUID) error
+	releaseProjectLockFunc       func(context.Context, *sql.Conn, uuid.UUID) error
+	startLockHeartbeatFunc       func(context.Context, *sql.Conn, uuid.UUID) context.CancelFunc
+	closeProjectConnFunc         func(*sql.Conn) error
+	downloadSourceFunc           func(context.Context, *models.Job) (string, func(), error)
+	runAnalyzerFunc              func(context.Context, string, *models.Job) (*irv1.AnalysisResult, error)
+	computeFingerprintsForIRFunc func(context.Context, string, *irv1.AnalysisResult) (map[string]*models.ProjectFileFingerprint, error)
 }
 
 type pooledWorker struct {
@@ -93,9 +113,11 @@ type EmbeddingGenerator interface {
 
 // Config holds the worker configuration.
 type Config struct {
+	WorkerConfig             config.WorkerConfig
+	DB                       *gorm.DB
 	Queue                    *queue.Queue
 	S3                       *s3.Client
-	Neo4j                    *neo4jclient.Client
+	Neo4j                    graphClient
 	Analyzer                 Analyzer
 	SandboxConfig            config.SandboxConfig
 	Language                 string
@@ -109,6 +131,7 @@ type Config struct {
 	PoolMinWorkers           int
 	PoolMaxWorkers           int
 	PoolScaleInterval        time.Duration
+	IncrementalEnabled       bool
 	Logger                   *slog.Logger
 }
 
@@ -143,8 +166,25 @@ func New(cfg Config) *Worker {
 	if insightsBuildConcurrency < 1 {
 		insightsBuildConcurrency = 1
 	}
+	workerCfg := cfg.WorkerConfig
+	if cfg.IncrementalEnabled {
+		workerCfg.IncrementalEnabled = true
+	}
+
+	var sqlDB *sql.DB
+	if cfg.DB != nil {
+		db, err := cfg.DB.DB()
+		if err != nil {
+			logger.Warn("failed to unwrap worker postgres DB", "error", err)
+		} else {
+			sqlDB = db
+		}
+	}
 
 	return &Worker{
+		cfg:                    workerCfg,
+		db:                     cfg.DB,
+		sqlDB:                  sqlDB,
 		queue:                  cfg.Queue,
 		s3:                     cfg.S3,
 		neo4j:                  cfg.Neo4j,
@@ -544,6 +584,17 @@ func (w *Worker) runHeartbeat(ctx context.Context, jobID string) {
 
 // executeJob performs the actual job processing.
 func (w *Worker) executeJob(ctx context.Context, job *models.Job) error {
+	if w.cfg.IncrementalEnabled {
+		return w.AnalyzeWithFingerprint(ctx, job)
+	}
+	return w.executeJobLegacy(ctx, job)
+}
+
+func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
+	if w.executeJobLegacyFunc != nil {
+		return w.executeJobLegacyFunc(ctx, job)
+	}
+
 	// Update progress: Starting
 	w.queue.UpdateProgress(ctx, job.ID.String(), 10)
 

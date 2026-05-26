@@ -158,6 +158,8 @@ func main() {
 
 	// Create and run worker
 	w := worker.New(worker.Config{
+		WorkerConfig:             cfg.Worker,
+		DB:                       db,
 		Queue:                    taskQueue,
 		S3:                       s3,
 		Neo4j:                    neo4j,
@@ -173,6 +175,7 @@ func main() {
 		PoolMinWorkers:           cfg.Worker.PoolMinWorkers,
 		PoolMaxWorkers:           cfg.Worker.PoolMaxWorkers,
 		PoolScaleInterval:        cfg.Worker.PoolScaleInterval,
+		IncrementalEnabled:       cfg.Worker.IncrementalEnabled,
 		Logger:                   logger,
 	})
 
