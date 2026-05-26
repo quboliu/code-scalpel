@@ -14,10 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # 装 jdt.ls（Eclipse JDT Language Server）
-ARG JDT_LS_VERSION=1.40.0
-ARG JDT_LS_DATE=202410311900
+# 用 snapshots/latest 稳定链接；生产建议锁版本（W2 实施时改用具体 milestone）
 RUN mkdir -p /opt/jdt.ls && \
-    curl -fsSL "https://download.eclipse.org/jdtls/milestones/${JDT_LS_VERSION}/jdt-language-server-${JDT_LS_VERSION}-${JDT_LS_DATE}.tar.gz" \
+    curl -fsSL "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz" \
     | tar -xz -C /opt/jdt.ls
 ENV JDT_LS_HOME=/opt/jdt.ls
 ENV JAVA_OPTS="-Xmx768m"

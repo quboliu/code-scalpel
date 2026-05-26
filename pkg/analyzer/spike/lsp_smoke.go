@@ -29,6 +29,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -152,6 +153,16 @@ func (c *lspClient) close() error {
 	return c.cmd.Wait()
 }
 
+// isArm detects ARM64 host (Go: GOARCH=arm64; uname -m arm64/aarch64)
+func isArm() bool {
+	out, err := exec.Command("uname", "-m").Output()
+	if err != nil {
+		return false
+	}
+	m := strings.TrimSpace(string(out))
+	return m == "aarch64" || m == "arm64"
+}
+
 func spike(lang string) error {
 	var cmd string
 	var args []string
@@ -162,14 +173,33 @@ func spike(lang string) error {
 		cmd = "rust-analyzer"
 		workspaceURI = "file:///workspace/example/testdata/rust-spike"
 	case "java":
+		// glob expand the launcher jar (Go exec.Command doesn't shell-expand *)
+		matches, err := filepath.Glob("/opt/jdt.ls/plugins/org.eclipse.equinox.launcher_*.jar")
+		if err != nil || len(matches) == 0 {
+			return fmt.Errorf("jdt.ls launcher jar not found: %v", err)
+		}
+		launcher := matches[0]
+		fmt.Printf("[spike] resolved launcher: %s\n", launcher)
+		// pick config dir by host arch (jdt.ls ships config_linux + config_linux_arm)
+		configDir := "/opt/jdt.ls/config_linux"
+		if _, err := os.Stat("/opt/jdt.ls/config_linux_arm"); err == nil {
+			// prefer ARM if present; runtime.GOARCH-based check would also work
+			if isArm() {
+				configDir = "/opt/jdt.ls/config_linux_arm"
+			}
+		}
+		fmt.Printf("[spike] using config dir: %s\n", configDir)
 		cmd = "java"
 		args = []string{
-			"-jar",
-			"/opt/jdt.ls/plugins/org.eclipse.equinox.launcher_*.jar",
-			"-configuration", "/opt/jdt.ls/config_linux",
+			"-Declipse.application=org.eclipse.jdt.ls.core.id1",
+			"-Dosgi.bundles.defaultStartLevel=4",
+			"-Declipse.product=org.eclipse.jdt.ls.core.product",
+			"-Xmx512m",
+			"-jar", launcher,
+			"-configuration", configDir,
 			"-data", "/tmp/jdt-workspace",
 		}
-		workspaceURI = "file:///workspace/example/testdata/java"
+		workspaceURI = "file:///workspace/example/testdata/java-spike"
 	default:
 		return fmt.Errorf("unknown lang: %s (use 'rust' or 'java')", lang)
 	}
