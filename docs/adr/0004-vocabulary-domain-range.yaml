@@ -13,7 +13,8 @@
 #    （SHACL-style，不是 OWL 推理）
 # 3. 失败模式：fail-fast——违反约束的边返回 error 拒绝写入，不静默落库
 # 4. 演进流程：本文件改动必须走 ADR-0002 §2.2 流程；新增 EdgeType 必须在此追加条目
-# 5. cardinality 三档：one-to-one / one-to-many / many-to-many；one-* 在 IR 层强约束
+# 5. cardinality 四档：one-to-one / one-to-many / many-to-one / many-to-many；
+#    *-to-one 后缀（含 one-to-one + many-to-one）在 IR 层强约束 source 出度 ≤ 1
 # 6. provenance：每条边在 IR 层都必须有 provenance 属性（详见 ADR-0001 §2.5）；
 #    本文件不重复列出 provenance 字段，但 validator 会同时校验它存在
 #
@@ -24,7 +25,7 @@
 #   <EDGE_TYPE_NAME>:
 #     source_types: [<NodeType>, ...]      # 允许的 source NodeType（proto enum 名）
 #     target_types: [<NodeType>, ...]      # 允许的 target NodeType
-#     cardinality: <one-to-one | one-to-many | many-to-many>
+#     cardinality: <one-to-one | one-to-many | many-to-one | many-to-many>
 #     description: <一句话说明>
 #     synthesized_only: <bool>             # 是否仅由合成器产出（默认 false=Worker 静态产出）
 #     notes: <可选补充>
@@ -32,7 +33,7 @@
 # NodeType 引用使用 proto enum 短名（去 NODE_TYPE_ 前缀），与 ADR-0001 §2.2 表头一致。
 # ----------------------------------------------------------------------------------
 
-vocabulary_version: "1.0.0"
+vocabulary_version: "1.1.0"
 
 # ============================================================================
 # 1. 容器关系（Structural · 4 项）
@@ -346,14 +347,25 @@ global_constraints:
     enforcement: pkg/graph/neo4j/vocab_validator.go
     severity: error
 
-  - id: cardinality_strict_one
+  - id: source_out_degree_strict_one
     description: |
-      对 cardinality 含 'one-' 前缀的边，单条 source 节点的同类出边数必须 ≤ 1
-      影响：ALIASES、UNDERLYING、ACCEPTS、FIELD_OF_TYPE、TYPE_PARAM_OF、CFG_TRUE_BRANCH、CFG_FALSE_BRANCH
-    rule: COUNT(edge WHERE source = X AND type = T) <= 1 for each one-* edge T
+      对 cardinality 后缀为 '-to-one' 的边（含 one-to-one 与 many-to-one），
+      单条 source 节点的同类出边数必须 ≤ 1（约束 source 出度）。
+      覆盖 7 条边（按本文件 vocabulary_version 1.1.0 实测）：
+        - one-to-one (4): ALIASES、UNDERLYING、CFG_TRUE_BRANCH、CFG_FALSE_BRANCH
+        - many-to-one (3): TYPE_PARAM_OF、ACCEPTS、FIELD_OF_TYPE
+    rule: COUNT(edge WHERE source = X AND type = T) <= 1 for each T whose cardinality ends with '-to-one'
     enforcement: pkg/graph/neo4j/vocab_validator.go
     severity: error
-    notes: 验证时机在 Worker 写入前；存量数据不强制（v1.1 启动时跑一次扫描报告违规）
+    notes: |
+      验证时机在 Worker 写入前；存量数据不强制（v1.1 启动时跑一次扫描报告违规）。
+
+      历史（v1.0.0 ↦ v1.1.0）：旧规则名 cardinality_strict_one 用"含 'one-' 前缀"字面匹配，
+      会错拦 one-to-many 边（CONTAINS/DEFINES/DECLARES），同时漏掉 many-to-one 边
+      （TYPE_PARAM_OF/ACCEPTS/FIELD_OF_TYPE）。本次改为后缀匹配 '-to-one'，与原影响清单一致。
+
+      target 入度（one-to-* 边对 target 节点的入度约束）未在 v1.1 引入；
+      若未来需要请在 ADR-0002 §2.2 流程下单独立项 target_in_degree_strict_one。
 
 # ----------------------------------------------------------------------------------
 # 维护指南
@@ -371,3 +383,27 @@ global_constraints:
 # - SHACL 设计参考：https://www.w3.org/TR/shacl/（仅借鉴形式，不引入工具链）
 # - L1 代码本体调研：docs/research/ontology-in-kg-and-agent.md §9.1
 # - proto 真理源：proto/ir/v1/analysis.proto:49-132
+
+# ----------------------------------------------------------------------------------
+# Changelog
+# ----------------------------------------------------------------------------------
+changelog:
+  - version: "1.1.0"
+    date: "2026-05-25"
+    summary: |
+      修复 cardinality_strict_one 规则的前缀匹配 bug；改名为 source_out_degree_strict_one；
+      用后缀 '-to-one' 匹配（覆盖 one-to-one + many-to-one 共 7 条边，与原影响清单一致）；
+      文件头 §5 cardinality 说明从"三档"更正为"四档"（缺漏 many-to-one）；
+      YAML 结构说明也补 many-to-one。
+    sources:
+      - agy r3 review C1+C2 blocker 1 (2026-05-25)
+      - agentic/tasks/202605252300-v1.1-p0-blocker-fix/02-current-state.md §1.1 B-ADR-1
+    impact: |
+      validator 实施层需按新规则跑：对 7 条 '*-to-one' 边强约束 source 出度 ≤ 1。
+      存量数据不强制，v1.1 启动时跑一次扫描报告违规即可。
+    affects_files:
+      - pkg/graph/neo4j/vocab_validator.go (待 W3 实施)
+      - scripts/migrate_v1.1_vocab.go (扫描报告参考此规则)
+  - version: "1.0.0"
+    date: "2026-05-25"
+    summary: 初版（task 202605251153-v1.1-p0-foundation 设计阶段）
