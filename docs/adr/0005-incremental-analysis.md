@@ -495,6 +495,9 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
     if err := w.acquireProjectLock(ctx, conn, job.ProjectID); err != nil {
         return err
     }
+    // 立即启动 heartbeat 保持 pinned conn 活跃（详见 §4.6）
+    hbCancel := w.startLockHeartbeat(ctx, conn, job.ProjectID)
+    defer hbCancel()  // 在下面 defer releaseProjectLock 之前停 ticker（LIFO）
     // 失败兜底：无论 panic 还是 error 都要 unlock
     defer func() {
         if uerr := w.releaseProjectLock(context.Background(), conn, job.ProjectID); uerr != nil {
@@ -513,9 +516,12 @@ func (w *Worker) AnalyzeWithFingerprint(ctx context.Context, job *models.Job) (r
 要点：
 
 1. **必须 pin conn**：advisory lock 是连接绑定的，必须 `db.Conn(ctx)` 拿到固定连接
-2. **defer LIFO**：先 `defer conn.Close()`、后 `defer releaseProjectLock` —— release 跑在 close 前
+2. **defer LIFO**：先 `defer conn.Close()`、然后 `defer releaseProjectLock`、再 `defer hbCancel`
+   —— heartbeat 取消跑在 release 前，release 跑在 close 前
 3. **release 用 `context.Background()`**：上层 ctx 可能已经 cancel，但 unlock 不能因为 cancel 跳过
 4. **release 失败 log + 兜底**：错连接 release 静默失败，要 log + 把 unlock 失败传播到 rerr
+5. **heartbeat 必须用同一 conn**：心跳必须发到 acquire lock 的那个 pinned conn 上，否则保不住锁
+   持有的连接（详见 §4.6）
 
 ### 4.4 锁粒度选择
 
@@ -537,6 +543,91 @@ metrics.ProjectLockWaitDuration.WithLabelValues(w.language).Observe(waitDur)
 ```
 
 如果等待 > 阈值（如 5 分钟），可以触发告警；不阻塞主流程。
+
+### 4.6 防 TCP idle 静默断连（锁失效保护）
+
+**问题**（agy r3 review C1+C2 blocker 3 暴露）：
+
+session-level advisory lock 强依赖 pinned TCP 连接存活。云原生 / 公司内网常见的 idle TCP 断连行为
+会使锁悄无声息失效：
+
+- AWS NAT Gateway：350s idle 之后丢 socket
+- 公司防火墙 / load balancer：典型 60s ~ 5min idle 后断
+- Postgres backend 一旦感知到 socket 断开（read EOF），就终止该 backend session
+- session 终止 → 该 session 持有的所有 advisory lock 自动释放
+- 其它 worker `pg_advisory_lock` 立即拿到锁 → 数据竞态（同项目并发分析）
+
+大仓全量分析（SSA 加载 + analyzer + Neo4j write）耗时 5 ~ 30 分钟，pinned conn 在这段时间内
+**完全没有任何 SQL 流量**（advisory_lock 拿完到 analyzeUnderLock 内 LOAD 之间几乎全静默）。
+
+**双层保护**：
+
+#### 4.6.1 DSN 级 TCP keepalive（最低保护）
+
+PostgreSQL DSN 参数（libpq 标准）：
+
+```
+keepalives=1&keepalives_idle=60&keepalives_interval=10&keepalives_count=3
+```
+
+含义：60 秒无流量启动 TCP keepalive；每 10 秒探测一次；3 次未应答则报死。
+
+部署位置：
+- `internal/config/postgres.go`（或等价 DSN builder）
+- 兼容 Docker / 单机 / 云环境
+
+#### 4.6.2 应用级 heartbeat goroutine（推荐叠加）
+
+DSN keepalive 是 OS 层保护，**应用感知不到失败**——除非下一个 SQL 调用才会触发。
+对 advisory_lock 这种"持锁但长时间无活动"的场景，**应用主动发心跳**才能感知失效并采取措施。
+
+```go
+// startLockHeartbeat 在 pinned conn 上每 60s 跑一次 SELECT 1，
+// 主动维持 TCP socket 活跃；任何失败都立即 emit metric + 取消上层 ctx。
+//
+// 注意：心跳必须用 acquire 时的同一个 conn —— 否则不能保住 advisory_lock 的连接。
+func (w *Worker) startLockHeartbeat(
+    parent context.Context,
+    conn *sql.Conn,
+    projectID uuid.UUID,
+) (cancel context.CancelFunc) {
+    hbCtx, cancel := context.WithCancel(parent)
+    go func() {
+        ticker := time.NewTicker(60 * time.Second)
+        defer ticker.Stop()
+        for {
+            select {
+            case <-hbCtx.Done():
+                return
+            case <-ticker.C:
+                if _, err := conn.ExecContext(hbCtx, "SELECT 1"); err != nil {
+                    metrics.ProjectLockHeartbeatFailures.WithLabelValues(w.language).Inc()
+                    w.logger.Error("advisory_lock heartbeat failed; lock may be lost",
+                        "project_id", projectID, "err", err)
+                    // 不在这里主动 cancel parent ctx；让主流程在下一次 SQL/Cypher 写入时
+                    // 感知失败并通过 fail-fast 链路上报；避免在 heartbeat 路径处理 unwind。
+                }
+            }
+        }
+    }()
+    return cancel
+}
+```
+
+在 §4.3 `AnalyzeWithFingerprint` 调用规范中，acquire 成功后立即启动 heartbeat、
+release 前停止：
+
+```go
+// 接 §4.3 acquireProjectLock 成功之后：
+hbCancel := w.startLockHeartbeat(ctx, conn, job.ProjectID)
+defer hbCancel()  // 在 defer releaseProjectLock 之前停 ticker
+```
+
+#### 4.6.3 监控点（与 0005 perf metrics catalog §4 对齐）
+
+- `codescalpel_project_lock_heartbeat_failures_total` (Counter)
+- `codescalpel_project_lock_held_duration_seconds` (Histogram) —— acquire 到 release 的耗时；
+  长尾若超 idle drop 阈值（如 350s 在 AWS NAT 后），强烈提示要确认 heartbeat 工作中
 
 ---
 
@@ -560,11 +651,12 @@ CS 不能犯同样的错：UpdateFull 路径只能写本轮真实扫到的文件
 func (w *Worker) saveFingerprintsLoadPatch(
     ctx context.Context,
     tx *gorm.DB,
-    runID uuid.UUID,
+    run *models.AnalysisRun,        // 需要 run.StartedAt 做 DELETE 边界
     projectID uuid.UUID,
     existing map[string]*models.ProjectFileFingerprint,
     newFps map[string]*models.ProjectFileFingerprint,
 ) error {
+    runID := run.ID
     // GUARD #1：空 set 检测（UA #152 根因）
     if len(existing) > 0 && len(newFps) == 0 {
         return fmt.Errorf(
@@ -597,14 +689,16 @@ func (w *Worker) saveFingerprintsLoadPatch(
         }
     }
 
-    // DELETE：本轮没有的 file_path（视为文件已删除）
-    var newPaths []string
-    for p := range newFps {
-        newPaths = append(newPaths, p)
-    }
+    // DELETE：本轮未触达的 file_path（视为文件已删除）
+    //
+    // 为什么用 last_seen_at < run.StartedAt 而非 NOT IN (newPaths)：
+    //   - Postgres 协议参数槽位上限 65535（16-bit unsigned）；大仓 newPaths 超限 → 协议错误
+    //   - last_seen_at 在 PATCH 阶段已经 bump 到 now（>= run.StartedAt），未 PATCH 的文件
+    //     last_seen_at 仍是上一 run 的时间戳（< run.StartedAt），单参数完成清理，免疫规模
+    //   - 索引 (project_id, last_seen_at) 上 range scan 复杂度 O(log n + k)，k = 待删数
     if err := tx.Where(
-        "project_id = ? AND file_path NOT IN (?)",
-        projectID, newPaths,
+        "project_id = ? AND last_seen_at < ?",
+        projectID, run.StartedAt,
     ).Delete(&models.ProjectFileFingerprint{}).Error; err != nil {
         return fmt.Errorf("delete stale fingerprints: %w", err)
     }
@@ -1114,3 +1208,13 @@ graph_write_status:
 
 > **本 ADR 状态**：Proposed。等 v1.1 P0.2 kickoff 后进入 Accepted。
 > **下一步**：按 §12 实施计划起 `agentic/tasks/<task-id>-v1.1-p0.2/` 走完整 5 份文档流程。
+
+---
+
+## Changelog
+
+| 版本 | 日期 | 摘要 | 来源 |
+|---|---|---|---|
+| 0.2.0 | 2026-05-25 | §5.2 失效指纹 DELETE 从 `file_path NOT IN (?)` 改为 `last_seen_at < run.StartedAt`：免疫大仓 Postgres 65535 参数槽位上限；`saveFingerprintsLoadPatch` 函数签名 `runID uuid.UUID` 改为 `run *models.AnalysisRun`（同时取 ID 与 StartedAt）；migration SQL 加复合索引 `idx_fingerprints_project_last_seen` 支持 range scan | agy r3 review C1+C2 blocker 2 (B-ADR-2) |
+| 0.2.0 | 2026-05-25 | §4 新增 §4.6 防 TCP idle 静默断连保护：DSN 加 keepalives 参数 + 应用级 heartbeat goroutine 60s `SELECT 1` 维持 pinned conn；§4.3 调用规范加入 heartbeat 启停；新增 metric `codescalpel_project_lock_heartbeat_failures_total` + `codescalpel_project_lock_held_duration_seconds` | agy r3 review C1+C2 blocker 3 (B-ADR-3) |
+| 0.1.0 | 2026-05-25 | 初版（task 202605251153-v1.1-p0-foundation 设计阶段）| — |

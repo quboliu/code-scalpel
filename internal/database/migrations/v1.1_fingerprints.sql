@@ -81,6 +81,10 @@ CREATE TABLE IF NOT EXISTS project_file_fingerprints (
 
 CREATE INDEX IF NOT EXISTS idx_fingerprints_project ON project_file_fingerprints(project_id);
 CREATE INDEX IF NOT EXISTS idx_fingerprints_run     ON project_file_fingerprints(last_analyzed_run);
+-- v1.1.1 复合索引：支持 ADR-0005 §5.2 用 last_seen_at < run.StartedAt 删除失效指纹
+-- 避免大仓 NOT IN (?) 触发 Postgres 65535 参数槽位上限（agy r3 review C1+C2 blocker 2）
+CREATE INDEX IF NOT EXISTS idx_fingerprints_project_last_seen
+    ON project_file_fingerprints(project_id, last_seen_at);
 
 -- ============================================================================
 -- 3. projects 表加 2 列 + CAS index —— 防止旧 run 覆盖新 run 的 latest_successful
