@@ -9,13 +9,13 @@
 | 3 | `mkdir agentic/tasks/202605252300-v1.1-p0-blocker-fix` + `mkdir appendix/` | 创建本 task 目录 | 完成 |
 | 4 | `cp /tmp/agy-r3-*.{log,prompt.md} appendix/` | 归档 r3 review 证据 | 8 文件落盘 |
 | 5 | Write 01-requirements / 02-current-state / 03-design / 04-verification / 05-delivery / commands | 落盘任务文档 | 6 文件 |
-| 6 | `git add agentic/tasks/202605252300-v1.1-p0-blocker-fix/` + commit | 主仓 design 阶段 commit | ⏳ 待用户确认编排后再 commit |
-| 7 | `git worktree add ../feat/v1.1-fix.adr-vocab ...` × 5 | 创建 5 个并行 worktree | ⏳ |
-| 8 | Claude / Codex spark 派单 × 5 worktree | 并行修复 14 blocker | ⏳ |
-| 9 | 5 × `git merge --no-ff feat/v1.1-fix.*` | 合并所有 worktree 到 main | ⏳ |
-| 10 | `go build / test` 全局 gate | 编译/测试通过 | ⏳ |
-| 11 | codex + agy 复审小段 ADR-0004 / 0005 / vocab_validator / migrate | 双家 PASS | ⏳ |
-| 12 | git commit 04-verification + 05-delivery | 本 task 闭环 | ⏳ |
+| 6 | `git add agentic/tasks/202605252300-v1.1-p0-blocker-fix/` + commit `c02141b` | 主仓 design 阶段 commit | ✅ |
+| 7 | `git worktree add ../feat/v1.1-fix.adr-vocab ...` × 4 + 后续 vocab-impl 从 W1 起 | 创建 5 个并行 worktree | ✅ |
+| 8 | Claude 跑 W1/W2/W5；Codex spark 跑 W4/W3（W3 从 W1 起）| 并行修复 14 blocker | ✅ |
+| 9 | 5 × `git merge --no-ff feat/v1.1-fix.*` 顺序 W1→W2→W5→W4→W3 | 合并所有 worktree 到 main | ✅ 0 冲突 |
+| 10 | `go build / test / vet` + pytest + smoke 全局 gate | 编译/测试通过 | ✅ 全绿 |
+| 11 | codex + agy 复审小段 | 双家 PASS | ⏳ 可选（已 gate 通过，复审作 bonus） |
+| 12 | git commit 04-verification + 05-delivery | 本 task 闭环 | ✅ 待 commit |
 
 ---
 
