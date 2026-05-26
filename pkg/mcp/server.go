@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
 // Config holds MCP server configuration.
@@ -21,11 +22,21 @@ type Config struct {
 }
 
 // NewServer creates an MCP server with all code analysis tools registered.
+//
+// v1.1 P1.1: MCP server-instructions playbook 通过 ServerOptions.Instructions
+// 返回客户端 (initialize response)；InitializedHandler 接 notifications/initialized
+// 并 emit codescalpel_mcp_initialize_total metric。
 func NewServer(client *neo4jclient.Client) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "code-scalpel",
 		Version: "1.0.0",
-	}, nil)
+	}, &mcp.ServerOptions{
+		Instructions: Playbook(),
+		InitializedHandler: func(_ context.Context, _ *mcp.InitializedRequest) {
+			// client_name 字段 go-sdk 暂未直接暴露；P1 gate 后看是否接入
+			metrics.MCPInitializeTotal.WithLabelValues("unknown", "1.0.0").Inc()
+		},
+	})
 
 	registerNavigationTools(server, client)
 	registerDependencyTools(server, client)
