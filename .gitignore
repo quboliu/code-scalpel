@@ -18,6 +18,11 @@ cmd/cli/cli
 cmd/mcp/mcp
 cmd/server/server
 cmd/worker/worker
+cmd/bench-worker/bench-worker
+cmd/bench-neo4j/bench-neo4j
+
+# Perf baseline 跑出的 JSON 数据（每次跑值不同，不进版本）
+runs/
 .next/
 deployments/.next/
 deployments/d2-renderer
