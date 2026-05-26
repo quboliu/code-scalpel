@@ -3,14 +3,23 @@ package rustanalyzer
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/url"
+	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/lsp"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// RustAnalyzerAnalyzer runs rust-analyzer and returns an empty W2 analysis result.
+const analyzerVersion = "rustanalyzer-w7"
+
+var lspRequestTimeout = 30 * time.Second
+
+// RustAnalyzerAnalyzer runs rust-analyzer and produces W7 framework analysis results.
 type RustAnalyzerAnalyzer struct {
 	cfg RaConfig
 }
@@ -44,39 +53,68 @@ func (a *RustAnalyzerAnalyzer) SupportedExtensions() []string {
 	return []string{".rs"}
 }
 
-// Analyze starts rust-analyzer, initializes LSP, then returns an empty W2 IR.
+// Analyze starts rust-analyzer, opens Rust files, requests DocumentSymbol, then returns an empty W7 IR.
 func (a *RustAnalyzerAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
-	client, err := lsp.NewClient(a.cfg.RaCmd, nil)
+	startedAt := time.Now()
+
+	rootDir, err := filepath.Abs(rootDir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve root dir: %w", err)
+	}
+
+	rustFiles, err := walkRustFiles(rootDir)
+	if err != nil {
+		return nil, err
+	}
+
+	result := emptyResult(startedAt, len(rustFiles))
+	if len(rustFiles) == 0 {
+		return result, nil
+	}
+
+	cmd, args, err := buildRustAnalyzerCommand(a.cfg)
+	if err != nil {
+		return nil, err
+	}
+	client, err := lsp.NewClient(cmd, args)
 	if err != nil {
 		return nil, fmt.Errorf("start rust-analyzer: %w", err)
 	}
-	shutdown := true
 	defer func() {
-		if !shutdown {
-			_ = client.Close()
-		}
+		_ = client.Close()
 	}()
 
 	rootURI, err := pathToFileURI(rootDir)
 	if err != nil {
-		_ = client.Close()
-		shutdown = true
 		return nil, err
 	}
-	if _, err := client.Initialize(ctx, rootURI, map[string]any{}); err != nil {
-		_ = client.Close()
-		shutdown = true
+
+	initCtx, cancelInit := lspTimeoutContext(ctx)
+	if _, err := client.Initialize(initCtx, rootURI, map[string]any{}); err != nil {
+		cancelInit()
 		return nil, fmt.Errorf("initialize rust-analyzer: %w", err)
 	}
-	if err := client.Shutdown(ctx); err != nil {
-		shutdown = false
+	cancelInit()
+
+	for _, rustFile := range rustFiles {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err := a.openAndRequestSymbols(ctx, client, rustFile); err != nil {
+			log.Printf("rustanalyzer: document symbols %s: %v", rustFile, err)
+			continue
+		}
+	}
+
+	shutdownCtx, cancelShutdown := lspTimeoutContext(ctx)
+	if err := client.Shutdown(shutdownCtx); err != nil {
+		cancelShutdown()
 		return nil, fmt.Errorf("shutdown rust-analyzer: %w", err)
 	}
-	return &irv1.AnalysisResult{
-		Language: "rust",
-		Nodes:    []*irv1.Node{},
-		Edges:    []*irv1.Edge{},
-	}, nil
+	cancelShutdown()
+
+	finalizeMetrics(result, startedAt)
+	return result, nil
 }
 
 func withDefaults(cfg RaConfig) RaConfig {
@@ -90,10 +128,95 @@ func withDefaults(cfg RaConfig) RaConfig {
 	return cfg
 }
 
+func (a *RustAnalyzerAnalyzer) openAndRequestSymbols(ctx context.Context, client *lsp.Client, rustFile string) error {
+	fileURI, err := pathToFileURI(rustFile)
+	if err != nil {
+		return err
+	}
+	contents, err := os.ReadFile(rustFile)
+	if err != nil {
+		return fmt.Errorf("read rust file: %w", err)
+	}
+	if err := client.Notify("textDocument/didOpen", map[string]any{
+		"textDocument": map[string]any{
+			"uri":        fileURI,
+			"languageId": "rust",
+			"version":    1,
+			"text":       string(contents),
+		},
+	}); err != nil {
+		return fmt.Errorf("didOpen: %w", err)
+	}
+
+	reqCtx, cancelReq := lspTimeoutContext(ctx)
+	_, err = client.Request(reqCtx, "textDocument/documentSymbol", map[string]any{
+		"textDocument": map[string]any{"uri": fileURI},
+	})
+	cancelReq()
+	if err != nil {
+		return fmt.Errorf("documentSymbol: %w", err)
+	}
+	return nil
+}
+
+func emptyResult(startedAt time.Time, fileCount int) *irv1.AnalysisResult {
+	result := &irv1.AnalysisResult{
+		Language:        "rust",
+		AnalyzerVersion: analyzerVersion,
+		AnalyzedAt:      timestamppb.New(time.Now()),
+		Nodes:           []*irv1.Node{},
+		Edges:           []*irv1.Edge{},
+		Metrics: &irv1.AnalysisMetrics{
+			TotalFiles: int64(fileCount),
+		},
+	}
+	finalizeMetrics(result, startedAt)
+	return result
+}
+
+func finalizeMetrics(result *irv1.AnalysisResult, startedAt time.Time) {
+	if result.Metrics == nil {
+		result.Metrics = &irv1.AnalysisMetrics{}
+	}
+	result.Metrics.TotalNodes = int64(len(result.Nodes))
+	result.Metrics.TotalEdges = int64(len(result.Edges))
+	result.Metrics.DurationMs = time.Since(startedAt).Milliseconds()
+	result.Metrics.NodesByType = countNodesByType(result.Nodes)
+	result.Metrics.EdgesByType = countEdgesByType(result.Edges)
+}
+
 func pathToFileURI(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("resolve root dir: %w", err)
 	}
 	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String(), nil
+}
+
+func lspTimeoutContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(parent, lspRequestTimeout)
+}
+
+func countNodesByType(nodes []*irv1.Node) map[string]int64 {
+	counts := make(map[string]int64)
+	for _, node := range nodes {
+		if node == nil {
+			continue
+		}
+		typeName := strings.TrimPrefix(node.Type.String(), "NODE_TYPE_")
+		counts[typeName]++
+	}
+	return counts
+}
+
+func countEdgesByType(edges []*irv1.Edge) map[string]int64 {
+	counts := make(map[string]int64)
+	for _, edge := range edges {
+		if edge == nil {
+			continue
+		}
+		typeName := strings.TrimPrefix(edge.Type.String(), "EDGE_TYPE_")
+		counts[typeName]++
+	}
+	return counts
 }

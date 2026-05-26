@@ -2,8 +2,10 @@ package rustanalyzer
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -15,6 +17,22 @@ func TestDefaultConfig(t *testing.T) {
 	}
 	if cfg.MaxMemoryMB != 1024 {
 		t.Fatalf("MaxMemoryMB = %d, want 1024", cfg.MaxMemoryMB)
+	}
+}
+
+func TestBuildRustAnalyzerCommand(t *testing.T) {
+	cmd, args, err := buildRustAnalyzerCommand(RaConfig{RaCmd: "mock-ra"})
+	if err != nil {
+		t.Fatalf("buildRustAnalyzerCommand() error = %v", err)
+	}
+	if cmd != "mock-ra" {
+		t.Fatalf("cmd = %q, want mock-ra", cmd)
+	}
+	if len(args) != 0 {
+		t.Fatalf("args = %v, want empty", args)
+	}
+	if RustAnalyzerVersion != "rustup-component-rust-1.93" {
+		t.Fatalf("RustAnalyzerVersion = %q", RustAnalyzerVersion)
 	}
 }
 
@@ -31,8 +49,8 @@ func TestNewAppliesDefaults(t *testing.T) {
 	}
 }
 
-func TestAnalyzeStub(t *testing.T) {
-	analyzer := New(RaConfig{RaCmd: writeMockLSPCommand(t)})
+func TestAnalyzeEmptyRustProject(t *testing.T) {
+	analyzer := New(RaConfig{RaCmd: filepath.Join(t.TempDir(), "missing-rust-analyzer")})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -43,24 +61,130 @@ func TestAnalyzeStub(t *testing.T) {
 	if result.Language != "rust" {
 		t.Fatalf("Language = %q, want rust", result.Language)
 	}
+	if result.AnalyzerVersion != analyzerVersion {
+		t.Fatalf("AnalyzerVersion = %q, want %q", result.AnalyzerVersion, analyzerVersion)
+	}
+	if result.Metrics.TotalFiles != 0 {
+		t.Fatalf("TotalFiles = %d, want 0", result.Metrics.TotalFiles)
+	}
 	if len(result.Nodes) != 0 || len(result.Edges) != 0 {
-		t.Fatalf("stub result len = nodes %d edges %d, want empty", len(result.Nodes), len(result.Edges))
+		t.Fatalf("result len = nodes %d edges %d, want empty", len(result.Nodes), len(result.Edges))
 	}
 }
 
-func writeMockLSPCommand(t *testing.T) string {
+func TestAnalyzeDocumentSymbolsWithMockLSP(t *testing.T) {
+	mockCmd, logPath := writeMockLSPCommand(t)
+	analyzer := New(RaConfig{RaCmd: mockCmd})
+
+	rootDir := t.TempDir()
+	srcDir := filepath.Join(rootDir, "src")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatalf("mkdir src: %v", err)
+	}
+	source := `pub struct User {
+    id: u64,
+}
+
+pub fn greet(name: &str) -> String {
+    format!("hello {name}")
+}
+`
+	if err := os.WriteFile(filepath.Join(srcDir, "lib.rs"), []byte(source), 0o600); err != nil {
+		t.Fatalf("write rust file: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	result, err := analyzer.Analyze(ctx, rootDir)
+	if err != nil {
+		t.Fatalf("Analyze() error = %v", err)
+	}
+	if result.Language != "rust" {
+		t.Fatalf("Language = %q, want rust", result.Language)
+	}
+	if result.AnalyzerVersion != "rustanalyzer-w7" {
+		t.Fatalf("AnalyzerVersion = %q, want rustanalyzer-w7", result.AnalyzerVersion)
+	}
+	if result.Metrics.TotalFiles != 1 {
+		t.Fatalf("TotalFiles = %d, want 1", result.Metrics.TotalFiles)
+	}
+	if result.Metrics.TotalNodes != 0 || result.Metrics.TotalEdges != 0 {
+		t.Fatalf("metrics nodes=%d edges=%d, want 0/0", result.Metrics.TotalNodes, result.Metrics.TotalEdges)
+	}
+
+	logBytes, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read mock log: %v", err)
+	}
+	logText := string(logBytes)
+	for _, want := range []string{
+		"initialize=1",
+		"initialized=1",
+		"textDocument/didOpen=1",
+		"textDocument/documentSymbol=1",
+		"shutdown=1",
+		"exit=1",
+	} {
+		if !strings.Contains(logText, want) {
+			t.Fatalf("mock log %q does not contain %q", logText, want)
+		}
+	}
+}
+
+func TestWalkRustFilesSkipsGeneratedDirs(t *testing.T) {
+	rootDir := t.TempDir()
+	keep := filepath.Join(rootDir, "src", "main.rs")
+	skipFiles := []string{
+		filepath.Join(rootDir, "target", "debug", "build.rs"),
+		filepath.Join(rootDir, ".git", "hidden.rs"),
+		filepath.Join(rootDir, ".cargo", "registry", "cached.rs"),
+		filepath.Join(rootDir, ".idea", "scratch.rs"),
+		filepath.Join(rootDir, ".vscode", "scratch.rs"),
+		filepath.Join(rootDir, "node_modules", "hidden.rs"),
+	}
+	for _, path := range append([]string{keep}, skipFiles...) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", path, err)
+		}
+		if err := os.WriteFile(path, []byte("fn main() {}\n"), 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(rootDir, "README.md"), []byte("nope"), 0o600); err != nil {
+		t.Fatalf("write README: %v", err)
+	}
+
+	files, err := walkRustFiles(rootDir)
+	if err != nil {
+		t.Fatalf("walkRustFiles() error = %v", err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("len(files) = %d, want 1: %v", len(files), files)
+	}
+	want, err := filepath.Abs(keep)
+	if err != nil {
+		t.Fatalf("abs keep: %v", err)
+	}
+	if files[0] != want {
+		t.Fatalf("files[0] = %q, want %q", files[0], want)
+	}
+}
+
+func writeMockLSPCommand(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	server := filepath.Join(dir, "mock_lsp.go")
 	if err := os.WriteFile(server, []byte(mockLSPServerSource), 0o600); err != nil {
 		t.Fatalf("write mock server: %v", err)
 	}
+	logPath := filepath.Join(dir, "mock_lsp.log")
 	script := filepath.Join(dir, "mock-lsp")
-	content := "#!/bin/sh\nexec go run " + server + " \"$@\"\n"
+	content := fmt.Sprintf("#!/bin/sh\nMOCK_LSP_LOG=%q exec /usr/local/go/bin/go run %q \"$@\"\n", logPath, server)
 	if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
 		t.Fatalf("write mock command: %v", err)
 	}
-	return script
+	return script, logPath
 }
 
 const mockLSPServerSource = `package main
@@ -71,6 +195,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -84,6 +209,24 @@ type message struct {
 }
 
 func main() {
+	methodCounts := map[string]int{}
+	defer func() {
+		logPath := os.Getenv("MOCK_LSP_LOG")
+		if logPath == "" {
+			return
+		}
+		methods := make([]string, 0, len(methodCounts))
+		for method := range methodCounts {
+			methods = append(methods, method)
+		}
+		sort.Strings(methods)
+		var b strings.Builder
+		for _, method := range methods {
+			fmt.Fprintf(&b, "%s=%d\n", method, methodCounts[method])
+		}
+		_ = os.WriteFile(logPath, []byte(b.String()), 0o600)
+	}()
+
 	r := bufio.NewReader(os.Stdin)
 	for {
 		msg, err := readMessage(r)
@@ -94,10 +237,16 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+		if msg.Method != "" {
+			methodCounts[msg.Method]++
+		}
 		switch msg.Method {
 		case "initialize":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: map[string]any{"capabilities": map[string]any{}}})
 		case "initialized":
+		case "textDocument/didOpen":
+		case "textDocument/documentSymbol":
+			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleDocumentSymbols()})
 		case "shutdown":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: nil})
 		case "exit":
@@ -105,6 +254,30 @@ func main() {
 		default:
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: map[string]any{}})
 		}
+	}
+}
+
+func sampleDocumentSymbols() []map[string]any {
+	return []map[string]any{
+		{
+			"name": "User",
+			"kind": 23,
+			"range": lspRange(0, 0, 2, 1),
+			"selectionRange": lspRange(0, 11, 0, 15),
+		},
+		{
+			"name": "greet",
+			"kind": 12,
+			"range": lspRange(4, 0, 6, 1),
+			"selectionRange": lspRange(4, 7, 4, 12),
+		},
+	}
+}
+
+func lspRange(startLine, startCharacter, endLine, endCharacter int) map[string]any {
+	return map[string]any{
+		"start": map[string]any{"line": startLine, "character": startCharacter},
+		"end": map[string]any{"line": endLine, "character": endCharacter},
 	}
 }
 
