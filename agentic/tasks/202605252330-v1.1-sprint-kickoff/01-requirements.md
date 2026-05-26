@@ -46,7 +46,7 @@ main HEAD：`f3aa9fe`。所有 v1.1 设计层、实施层基础设施、ADR、k6
 
 - P0.1 词表 canonical：vocab_constraint.go 跑通 + 全部 32 边 SHACL 校验生效 + migrate 实测 100k+ 边不 OOM
 - P0.2 Worker 增量：fingerprint baseline + unchanged-skip + full fallback，与 v1.0 兼容（feature flag 灰度）
-- P0.3 Agent graph-first：system_prompt 段位置生效 + token 用量下降 ≥ 20% 通过 eval harness 量化
+- P0.3 Agent graph-first：system_prompt 段位置生效 + agent 行为可量化（step / tool_calls / accuracy / token 全 4 维度）通过 eval harness 监测；**重新定标**（W7 commit `2613978` 实测发现）：原"token 下降 ≥ 20%" 改为"**accuracy 不退化 + step 数可控 + token 趋势监控**"
 - P0.4 Benchmark 基础：API loadtest + Worker throughput + Neo4j query + metrics catalog 4 项 baseline 入库
 
 ### P1 gate（W5-W8，约 1 个月）

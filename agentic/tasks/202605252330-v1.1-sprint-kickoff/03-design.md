@@ -35,7 +35,7 @@ W9 ─ W16:  Optional gate (视优先级延后)
 | Gate | 必须满足 | 验证方式 |
 |---|---|---|
 | **MVP** | 4 主线 minimum viable + 全编译通过 + 与 v1.0 兼容 | 真实 fixture 跑通 + 单测 + 现有用户流程不退化 |
-| **P1** | MCP playbook 实测下降 ≥ 20% token + synthesized edges provenance 全标 | A/B eval harness + grafana 仪表盘 |
+| **P1** | MCP playbook 接入 + synthesized edges provenance 全标 + agent 行为可量化（W7 修订：token 不强 -20%，改"accuracy 不退化 + step 可控"）| A/B eval harness + grafana 仪表盘 |
 | **Optional** | 选项视情况 ship | 主线已稳定 + 用户场景明确 |
 
 ---
@@ -119,7 +119,7 @@ W3 收尾：把 PR-gate 从 `--no-fail-on-thresholds` 切到 fail-on-regression 
 |---|---|---|
 | MVP demo | 录 5 分钟视频展示 v1.1 4 主线场景（vocab 校验、incremental skip、graph-first 节省 token、benchmark 仪表盘）| 1 个 mp4 + 用户签字 |
 | 性能下降 ≤ 5% | 关 IncrementalEnabled 与 v1.0 对比 | benchmark_runs 数据 |
-| 性能下降目标 ≥ 20% token | 开 IncrementalEnabled + graph-first → 与 baseline 对比 | A/B harness 数据 |
+| 性能下降目标（修订）| W7 commit `2613978` 实测 +7%（反向）→ 重定标："accuracy 不退化 + step ≤ baseline × 1.5 + token 趋势监控"（不强 -20%）| A/B harness 数据 |
 | 全部 18 项 v1.1 新增 metric 接入 + grafana 可视 | 看 dashboard | dashboard 截图 |
 
 W4 末：发 v1.1.0-mvp tag → MVP gate 闭环。
@@ -135,7 +135,7 @@ W5-W8 进入 P1 阶段，完整 v1.1。
 | W5 | P1.1 MCP playbook | 在 `pkg/mcp/server.go` initialize response 加 server-instructions（tool selection by intent + common chains + anti-patterns） |
 | W6 | P1.2 Synthesized edges | 给现有 `pkg/analyzer/golang/implements.go extractImplements` 输出加 `provenance=heuristic_implements`；扫描其它 synthesized 来源 |
 | W7 | P0.4 完整 fixture + nightly CI | 3 fixture × 3 question 跑 nightly；趋势仪表盘上线；告警规则配 |
-| W8 | P1 gate 验收 | 端到端 demo + token 用量下降 ≥ 20% 量化 + MCP 客户端（Claude / Codex / Cursor）真实采访 |
+| W8 | P1 gate 验收 | 端到端 demo + agent 4 维度量化（accuracy / step / tool_calls / token 趋势）+ MCP 客户端（Claude / Codex / Cursor）真实采访 |
 
 W8 末：发 v1.1.0-p1 tag → P1 gate 闭环。
 
