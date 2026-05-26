@@ -1,0 +1,32 @@
+# v1.2 W1 spike: 验 rust-analyzer + JDT LSP 通路（独立 stack，不污染现有 stack）
+#
+# 用法:
+#   cd deployments/docker
+#   docker compose -f docker-compose.spike.yml build       # 首次 ~10 min
+#   docker compose -f docker-compose.spike.yml run --rm cs-spike-rust
+#   docker compose -f docker-compose.spike.yml run --rm cs-spike-java
+#
+# 与 deployments/docker-compose.yml 完全独立；不影响 cs server / postgres / neo4j stack。
+
+services:
+  cs-spike-rust:
+    image: cs-spike-rust:v1.2
+    container_name: cs-spike-rust
+    build:
+      context: ../..
+      dockerfile: deployments/docker/worker-rust/Dockerfile
+    volumes:
+      - ../..:/workspace
+    working_dir: /workspace
+    command: ["bash"]
+
+  cs-spike-java:
+    image: cs-spike-java:v1.2
+    container_name: cs-spike-java
+    build:
+      context: ../..
+      dockerfile: deployments/docker/worker-java/Dockerfile
+    volumes:
+      - ../..:/workspace
+    working_dir: /workspace
+    command: ["bash"]
