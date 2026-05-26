@@ -23,7 +23,7 @@
 - ✅ [04-verification.md](./04-verification.md) 含全局 gate 实测 + 各 blocker 逐项验收
 - ✅ [05-delivery.md](./05-delivery.md)（本文档）
 - ✅ [commands.md](./commands.md) 命令记录
-- ✅ [appendix/](./appendix/) agy r3 4 段 log + 4 段 prompt（8 文件证据留存）
+- ✅ [appendix/](./appendix/) agy + codex r3 4 段 log + 4 段 prompt + r4 复审 log + prompt（12 文件证据留存）
 
 ### 代码改动汇总
 
@@ -73,6 +73,19 @@
 - ✅ ADR-0004 32 条边 cardinality 实测核对，新规则匹配原影响清单 100% 一致
 
 详见 [04-verification.md](./04-verification.md)。
+
+## r4 双家复审结果（kickoff bonus 信号）
+
+合并 main 后又派了一次小段双家复审（**仅看 15 个修复点**，不重新找新 blocker），结果：
+
+| Reviewer | 结论 | 复审核查项 | 残留 |
+|---|---|---|---|
+| Codex (gpt-5.3-codex-spark) r4 | ✅ **PASS with minor notes** | 14/14 blocker ✅ | 1 个表述差异（test/test_compare.py 真实路径前缀；不影响功能） |
+| Agy (antigravity-cli 1.0.2) r4 | ✅ **PASS** | 15/15 验证点 ✅ | 无 |
+
+双家独立 PASS，dual-review 共识达成。v1.1 实施 sprint kickoff 可以信心十足启动。
+
+复审证据留 [appendix/codex-r4.log](./appendix/codex-r4.log) + [appendix/agy-r4.log](./appendix/agy-r4.log)。
 
 ---
 
