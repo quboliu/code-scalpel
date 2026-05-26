@@ -101,7 +101,12 @@ func appendImplementsToIR(ir *irv1.AnalysisResult, edges []ImplementsEdge) {
 		if !nodeIDs[edge.TypeID] || !nodeIDs[edge.InterfaceID] {
 			continue
 		}
-		props := map[string]string{}
+		// v1.1 P1.2 synthesized edges 收口：Go interface implementation 是编译器
+		// 推导出来的（duck-typed），不是源码显式声明。按 ADR-0001 §2.5 provenance
+		// 标 "heuristic_go_interface_implements"，agent 解读时能区分静态铁证 vs 启发式。
+		props := map[string]string{
+			"provenance": "heuristic_go_interface_implements",
+		}
 		if edge.ViaPointer {
 			props["via_pointer"] = "true"
 		}
