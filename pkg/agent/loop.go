@@ -226,6 +226,7 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 			ContextWindow:    l.contextWindowMgr.EffectiveWindowSize(),
 			TotalTokens:      l.tokenTracker.LastContextTokens(),
 			RelevantMemories: relevantMemories,
+			Options:          options, // W7 P1: per-request toggles (graph_first_disabled, etc.)
 		}
 		if cp, ok := options["custom_prompt"]; ok && cp != "" {
 			promptCtx.CustomPrompt = cp
@@ -484,6 +485,7 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 			ContextWindow:    l.contextWindowMgr.EffectiveWindowSize(),
 			TotalTokens:      l.tokenTracker.LastContextTokens(),
 			RelevantMemories: relevantMemories,
+			Options:          options, // W7 P1: per-request toggles
 		}
 		if cp, ok := options["custom_prompt"]; ok && cp != "" {
 			promptCtx.CustomPrompt = cp

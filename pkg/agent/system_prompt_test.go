@@ -223,3 +223,28 @@ func TestSystemPromptBuilder_Reset(t *testing.T) {
 		t.Error("after reset, should rebuild with new context")
 	}
 }
+
+func TestSystemPromptBuilder_GraphFirstDisabledByOption(t *testing.T) {
+	// W7 P1 A/B 实测开关 (per-request override)：
+	// ctx.Options["graph_first_disabled"]="true" 时段为空，不需 server restart 切 env
+	builder := NewSystemPromptBuilder()
+
+	ctx := &PromptContext{
+		ProjectID: "p1",
+		Model:     "m",
+		ToolCount: 5,
+		Options:   map[string]string{"graph_first_disabled": "true"},
+	}
+	prompt := builder.Build(ctx)
+	if strings.Contains(prompt, "Code Scalpel Agent — graph-first 检索约束") {
+		t.Error("graph-first section should be disabled by ctx.Options graph_first_disabled=true")
+	}
+
+	// Reset + 不设 Options → 段应启用
+	builder.Reset()
+	ctx2 := &PromptContext{ProjectID: "p2", Model: "m", ToolCount: 5}
+	prompt2 := builder.Build(ctx2)
+	if !strings.Contains(prompt2, "Code Scalpel Agent — graph-first 检索约束") {
+		t.Error("graph-first section should be present when Options not set")
+	}
+}

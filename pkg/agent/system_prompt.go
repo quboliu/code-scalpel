@@ -34,9 +34,10 @@ type PromptContext struct {
 	ToolCount        int
 	ContextWindow    int
 	TotalTokens      int
-	RelayContext     string        // Relay session context (if continuation)
-	CustomPrompt     string        // Custom prompt (from Skill.Prompt)
-	RelevantMemories []MemoryEntry // Recalled memories for this session
+	RelayContext     string            // Relay session context (if continuation)
+	CustomPrompt     string            // Custom prompt (from Skill.Prompt)
+	RelevantMemories []MemoryEntry     // Recalled memories for this session
+	Options          map[string]string // Per-request options (W7: graph_first_disabled, etc.)
 }
 
 // promptSection is a named, optionally-cached section of the system prompt.
@@ -214,10 +215,15 @@ func buildSafetySection(_ *PromptContext) string {
 - 区分"静态结构分析结论"和"运行时行为推测"`
 }
 
-func buildGraphFirstSection(_ *PromptContext) string {
-	// W2 P0.3 A/B 实测开关：CS_AGENT_GRAPH_FIRST_DISABLED=true 时返回空段，
-	// 用于 baseline arm（与 feature arm 仅 graph_first 段差异）。
-	// 生产部署默认不设此 env，段始终启用。
+func buildGraphFirstSection(ctx *PromptContext) string {
+	// W2 P0.3 / W7 A/B 实测开关，两级生效：
+	//   1) per-request override（W7 P1）：ctx.Options["graph_first_disabled"]="true"
+	//      允许同一 server 进程下 baseline/feature 两组 request 切换，无需 restart
+	//   2) process-level fallback（W2 P0.3）：env var CS_AGENT_GRAPH_FIRST_DISABLED
+	// 生产部署默认两者都不设，段始终启用。
+	if ctx != nil && ctx.Options != nil && ctx.Options["graph_first_disabled"] == "true" {
+		return ""
+	}
 	if os.Getenv("CS_AGENT_GRAPH_FIRST_DISABLED") == "true" {
 		return ""
 	}
