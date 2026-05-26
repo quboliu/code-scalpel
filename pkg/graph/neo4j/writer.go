@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	nodeBatchSize = 500
-	edgeBatchSize = 1000
+	nodeBatchSize  = 500
+	edgeBatchSize  = 1000
 	clearBatchSize = 1000
 )
 
@@ -110,7 +110,10 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 		if err := ValidateNodeType(node.GetType()); err != nil {
 			return fmt.Errorf("invalid node type for node_id=%s: %w", node.GetId(), err)
 		}
-		label := nodeTypeToLabel(node.GetType())
+		label, err := nodeTypeToLabel(node.GetType())
+		if err != nil {
+			return fmt.Errorf("writer: %w", err)
+		}
 		contentHash := ComputeContentHash(node)
 
 		props := map[string]any{
@@ -215,10 +218,27 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 		return fmt.Errorf("failed to delete old edges: %w", err)
 	}
 
+	nodeIDToType := make(map[string]irv1.NodeType, len(result.GetNodes()))
+	for _, node := range result.GetNodes() {
+		nodeIDToType[node.GetId()] = node.GetType()
+	}
+
+	if err := ValidateBatchOutDegree(result.GetEdges()); err != nil {
+		return fmt.Errorf("invalid edge batch out-degree: %w", err)
+	}
+
 	// Create new edges from IR
 	grouped := make(map[string][]map[string]any)
 	for _, edge := range result.GetEdges() {
-		if err := ValidateEdgeType(edge.GetType()); err != nil {
+		srcType, ok := nodeIDToType[edge.GetSourceId()]
+		if !ok {
+			return fmt.Errorf("writer: edge source node missing in batch: %s", edge.GetSourceId())
+		}
+		dstType, ok := nodeIDToType[edge.GetTargetId()]
+		if !ok {
+			return fmt.Errorf("writer: edge target node missing in batch: %s", edge.GetTargetId())
+		}
+		if err := ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
 			return fmt.Errorf("invalid edge type for %s -> %s: %w", edge.GetSourceId(), edge.GetTargetId(), err)
 		}
 		relType := edgeTypeToRelType(edge.GetType())
@@ -398,7 +418,10 @@ func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.
 		if err := ValidateNodeType(node.GetType()); err != nil {
 			return fmt.Errorf("invalid node type for node_id=%s: %w", node.GetId(), err)
 		}
-		label := nodeTypeToLabel(node.GetType())
+		label, err := nodeTypeToLabel(node.GetType())
+		if err != nil {
+			return fmt.Errorf("writer: %w", err)
+		}
 		props := map[string]any{
 			"id":             node.GetId(),
 			"name":           node.GetName(),
@@ -459,9 +482,26 @@ func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.
 
 // WriteEdges creates relationships in Neo4j from the IR result.
 func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
+	nodeIDToType := make(map[string]irv1.NodeType, len(result.GetNodes()))
+	for _, node := range result.GetNodes() {
+		nodeIDToType[node.GetId()] = node.GetType()
+	}
+
+	if err := ValidateBatchOutDegree(result.GetEdges()); err != nil {
+		return fmt.Errorf("invalid edge batch out-degree: %w", err)
+	}
+
 	grouped := make(map[string][]map[string]any)
 	for _, edge := range result.GetEdges() {
-		if err := ValidateEdgeType(edge.GetType()); err != nil {
+		srcType, ok := nodeIDToType[edge.GetSourceId()]
+		if !ok {
+			return fmt.Errorf("writer: edge source node missing in batch: %s", edge.GetSourceId())
+		}
+		dstType, ok := nodeIDToType[edge.GetTargetId()]
+		if !ok {
+			return fmt.Errorf("writer: edge target node missing in batch: %s", edge.GetTargetId())
+		}
+		if err := ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
 			return fmt.Errorf("invalid edge type for %s -> %s: %w", edge.GetSourceId(), edge.GetTargetId(), err)
 		}
 		relType := edgeTypeToRelType(edge.GetType())
@@ -471,9 +511,9 @@ func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.
 		}
 		setDefaultEdgeProps(props)
 		grouped[relType] = append(grouped[relType], map[string]any{
-			"source_id": edge.GetSourceId(),
-			"target_id": edge.GetTargetId(),
-			"props":     props,
+			"source_id":  edge.GetSourceId(),
+			"target_id":  edge.GetTargetId(),
+			"props":      props,
 			"project_id": projectID,
 		})
 	}
@@ -674,46 +714,46 @@ func setDefaultEdgeProps(props map[string]any) {
 	}
 }
 
-func nodeTypeToLabel(nodeType irv1.NodeType) string {
+func nodeTypeToLabel(nodeType irv1.NodeType) (string, error) {
 	switch nodeType {
 	case irv1.NodeType_NODE_TYPE_PACKAGE:
-		return "Package"
+		return "Package", nil
 	case irv1.NodeType_NODE_TYPE_FILE:
-		return "File"
+		return "File", nil
 	case irv1.NodeType_NODE_TYPE_CLASS:
-		return "Class"
+		return "Class", nil
 	case irv1.NodeType_NODE_TYPE_STRUCT:
-		return "Struct"
+		return "Struct", nil
 	case irv1.NodeType_NODE_TYPE_INTERFACE:
-		return "Interface"
+		return "Interface", nil
 	case irv1.NodeType_NODE_TYPE_FUNCTION:
-		return "Function"
+		return "Function", nil
 	case irv1.NodeType_NODE_TYPE_METHOD:
-		return "Method"
+		return "Method", nil
 	case irv1.NodeType_NODE_TYPE_VARIABLE:
-		return "Variable"
+		return "Variable", nil
 	case irv1.NodeType_NODE_TYPE_CONSTANT:
-		return "Constant"
+		return "Constant", nil
 	case irv1.NodeType_NODE_TYPE_ENUM:
-		return "Enum"
+		return "Enum", nil
 	case irv1.NodeType_NODE_TYPE_TYPE_ALIAS:
-		return "TypeAlias"
+		return "TypeAlias", nil
 	case irv1.NodeType_NODE_TYPE_FIELD:
-		return "Field"
+		return "Field", nil
 	case irv1.NodeType_NODE_TYPE_PARAMETER:
-		return "Parameter"
+		return "Parameter", nil
 	case irv1.NodeType_NODE_TYPE_BASIC_BLOCK:
-		return "BasicBlock"
+		return "BasicBlock", nil
 	case irv1.NodeType_NODE_TYPE_MODULE:
-		return "Module"
+		return "Module", nil
 	case irv1.NodeType_NODE_TYPE_NAMED_TYPE:
-		return "NamedType"
+		return "NamedType", nil
 	case irv1.NodeType_NODE_TYPE_RESULT:
-		return "Result"
+		return "Result", nil
 	case irv1.NodeType_NODE_TYPE_TYPE_PARAM:
-		return "TypeParam"
+		return "TypeParam", nil
 	default:
-		return ""
+		return "", fmt.Errorf("NodeType %s has no Neo4j label mapping", nodeType.String())
 	}
 }
 
