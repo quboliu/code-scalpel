@@ -14,9 +14,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # 装 jdt.ls（Eclipse JDT Language Server）
-# 用 snapshots/latest 稳定链接；生产建议锁版本（W2 实施时改用具体 milestone）
+ARG JDT_LS_VERSION=1.41.0
+ARG JDT_LS_DATE=202502261506
 RUN mkdir -p /opt/jdt.ls && \
-    curl -fsSL "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz" \
+    curl -fsSL "https://download.eclipse.org/jdtls/milestones/${JDT_LS_VERSION}/jdt-language-server-${JDT_LS_VERSION}-${JDT_LS_DATE}.tar.gz" \
     | tar -xz -C /opt/jdt.ls
 ENV JDT_LS_HOME=/opt/jdt.ls
 ENV JAVA_OPTS="-Xmx768m"
@@ -29,4 +30,4 @@ ENV GOCACHE=/tmp/go-build-cache
 
 WORKDIR /workspace
 
-CMD ["bash", "-c", "echo 'spike container ready; run: go run ./pkg/analyzer/spike/lsp_smoke.go java'"]
+CMD ["bash", "-c", "echo 'worker-java container ready; jdt.ls installed at $JDT_LS_HOME'"]

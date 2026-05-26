@@ -176,6 +176,8 @@ type WorkerConfig struct {
 	GraphWriteLockNamespace    int64         `env:"GRAPH_WRITE_LOCK_NAMESPACE" envDefault:"42042"`
 	GraphWriteLockPollInterval time.Duration `env:"GRAPH_WRITE_LOCK_POLL_INTERVAL" envDefault:"1s"`
 	IncrementalEnabled         bool          `env:"CS_INCREMENTAL_ENABLED" envDefault:"false" mapstructure:"incremental_enabled"`
+	JavaEngine                 bool          `env:"CS_JAVA_ENGINE" envDefault:"false"`
+	RustEngine                 bool          `env:"CS_RUST_ENGINE" envDefault:"false"`
 }
 
 // ServerConfig holds HTTP server configuration.

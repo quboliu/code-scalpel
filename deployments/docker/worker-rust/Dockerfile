@@ -25,5 +25,4 @@ ENV RUST_ANALYZER_MAX_MEMORY=1024
 
 WORKDIR /workspace
 
-# spike 默认入口：run go test in spike package（W1 验通路）
-CMD ["bash", "-c", "echo 'spike container ready; run: go run ./pkg/analyzer/spike/lsp_smoke.go'"]
+CMD ["bash", "-c", "echo 'worker-rust container ready; rust-analyzer installed'"]
