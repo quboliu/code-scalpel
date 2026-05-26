@@ -83,11 +83,11 @@ run_agent_ab() {
     else
       opts='"options": {}'
     fi
-    payload=$(printf '{"project_id":"%s","query":"%s",%s}' \
-      "$GIN_PROJECT_ID" "请说明这个项目的路由入口主链路。" "$opts")
+    payload=$(printf '{"query":"%s",%s}' \
+      "请说明这个项目的路由入口主链路。" "$opts")
     for i in 1 2; do
       echo "    arm=$arm run=$i ..."
-      curl -sf -X POST "$API_BASE/api/v1/agent/ask" \
+      curl -sf -X POST "$API_BASE/api/v1/projects/$GIN_PROJECT_ID/agent/ask" \
         -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
         -d "$payload" \
         > "$RUNS_DIR/nightly-$DATE-agent-$arm-$i.json" 2>&1 || true
