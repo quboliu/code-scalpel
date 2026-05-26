@@ -175,6 +175,7 @@ type WorkerConfig struct {
 	GraphWriteMaxConcurrency   int           `env:"GRAPH_WRITE_MAX_CONCURRENCY" envDefault:"1"`
 	GraphWriteLockNamespace    int64         `env:"GRAPH_WRITE_LOCK_NAMESPACE" envDefault:"42042"`
 	GraphWriteLockPollInterval time.Duration `env:"GRAPH_WRITE_LOCK_POLL_INTERVAL" envDefault:"1s"`
+	IncrementalEnabled         bool          `env:"CS_INCREMENTAL_ENABLED" envDefault:"false" mapstructure:"incremental_enabled"`
 }
 
 // ServerConfig holds HTTP server configuration.
