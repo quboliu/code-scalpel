@@ -115,7 +115,18 @@ func TestAnalyzeDocumentSymbolsWithMockLSP(t *testing.T) {
 	if err := os.MkdirAll(javaDir, 0o755); err != nil {
 		t.Fatalf("mkdir java dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(javaDir, "UserService.java"), []byte("package com.example;\nclass UserService {}\n"), 0o600); err != nil {
+	source := `package com.example;
+
+import java.util.List;
+import static java.lang.Math.PI;
+import java.util.*;
+
+interface Repository {}
+interface Logger {}
+class BaseService {}
+class UserService {}
+`
+	if err := os.WriteFile(filepath.Join(javaDir, "UserService.java"), []byte(source), 0o600); err != nil {
 		t.Fatalf("write java file: %v", err)
 	}
 
@@ -134,16 +145,17 @@ func TestAnalyzeDocumentSymbolsWithMockLSP(t *testing.T) {
 	if result.Language != "java" {
 		t.Fatalf("Language = %q, want java", result.Language)
 	}
-	if len(result.Nodes) != 6 {
-		t.Fatalf("len(Nodes) = %d, want 6", len(result.Nodes))
+	if len(result.Nodes) != 20 {
+		t.Fatalf("len(Nodes) = %d, want 20", len(result.Nodes))
 	}
 	wantCounts := map[string]int64{
 		"PACKAGE":   1,
 		"FILE":      1,
-		"CLASS":     1,
+		"CLASS":     3,
+		"INTERFACE": 2,
 		"FIELD":     1,
-		"METHOD":    1,
-		"PARAMETER": 1,
+		"METHOD":    7,
+		"PARAMETER": 5,
 	}
 	for nodeType, want := range wantCounts {
 		if got := result.Metrics.NodesByType[nodeType]; got != want {
@@ -152,6 +164,30 @@ func TestAnalyzeDocumentSymbolsWithMockLSP(t *testing.T) {
 	}
 	if result.Metrics.TotalNodes != int64(len(result.Nodes)) {
 		t.Fatalf("TotalNodes = %d, want %d", result.Metrics.TotalNodes, len(result.Nodes))
+	}
+	if len(result.Edges) < 10 {
+		t.Fatalf("len(Edges) = %d, want >= 10", len(result.Edges))
+	}
+	wantEdgeCounts := map[string]int64{
+		"CONTAINS":   2,
+		"DEFINES":    8,
+		"DECLARES":   4,
+		"IMPORTS":    3,
+		"IMPLEMENTS": 3,
+		"EXTENDS":    5,
+	}
+	for edgeType, want := range wantEdgeCounts {
+		if got := result.Metrics.EdgesByType[edgeType]; got != want {
+			t.Fatalf("EdgesByType[%s] = %d, want %d", edgeType, got, want)
+		}
+	}
+	for i, edge := range result.Edges {
+		if edge.Properties["provenance"] != "static" {
+			t.Fatalf("edge[%d] provenance = %q, want static: %#v", i, edge.Properties["provenance"], edge)
+		}
+	}
+	if result.Metrics.TotalEdges != int64(len(result.Edges)) {
+		t.Fatalf("TotalEdges = %d, want %d", result.Metrics.TotalEdges, len(result.Edges))
 	}
 }
 
@@ -277,6 +313,10 @@ func main() {
 		case "textDocument/didOpen":
 		case "textDocument/documentSymbol":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleDocumentSymbols()})
+		case "textDocument/prepareTypeHierarchy":
+			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleTypeHierarchyPrepare()})
+		case "textDocument/typeHierarchy/supertypes":
+			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleSupertypes()})
 		case "shutdown":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: nil})
 		case "exit":
@@ -335,32 +375,166 @@ func writeMessage(msg message) {
 func sampleDocumentSymbols() []map[string]any {
 	return []map[string]any{
 		{
-			"name": "UserService",
-			"kind": 5,
-			"range": lspRange(0, 0, 8, 1),
-			"selectionRange": lspRange(0, 6, 0, 17),
+			"name": "Repository",
+			"kind": 11,
+			"range": lspRange(5, 0, 7, 1),
+			"selectionRange": lspRange(5, 10, 5, 20),
 			"children": []map[string]any{
 				{
-					"name": "prefix",
-					"kind": 8,
-					"range": lspRange(1, 2, 1, 22),
-					"selectionRange": lspRange(1, 15, 1, 21),
-				},
-				{
-					"name": "greet",
+					"name": "save",
 					"kind": 6,
-					"range": lspRange(3, 2, 5, 3),
-					"selectionRange": lspRange(3, 16, 3, 21),
+					"range": lspRange(6, 2, 6, 23),
+					"selectionRange": lspRange(6, 7, 6, 11),
 					"children": []map[string]any{
 						{
 							"name": "name",
 							"kind": 13,
-							"range": lspRange(3, 29, 3, 33),
-							"selectionRange": lspRange(3, 29, 3, 33),
+							"range": lspRange(6, 18, 6, 22),
+							"selectionRange": lspRange(6, 18, 6, 22),
 						},
 					},
 				},
 			},
+		},
+		{
+			"name": "Logger",
+			"kind": 11,
+			"range": lspRange(9, 0, 11, 1),
+			"selectionRange": lspRange(9, 10, 9, 16),
+			"children": []map[string]any{
+				{
+					"name": "log",
+					"kind": 6,
+					"range": lspRange(10, 2, 10, 25),
+					"selectionRange": lspRange(10, 7, 10, 10),
+					"children": []map[string]any{
+						{
+							"name": "message",
+							"kind": 13,
+							"range": lspRange(10, 17, 10, 24),
+							"selectionRange": lspRange(10, 17, 10, 24),
+						},
+					},
+				},
+			},
+		},
+		{
+			"name": "BaseService",
+			"kind": 5,
+			"range": lspRange(13, 0, 16, 1),
+			"selectionRange": lspRange(13, 6, 13, 17),
+			"children": []map[string]any{
+				{
+					"name": "base",
+					"kind": 6,
+					"range": lspRange(14, 2, 15, 3),
+					"selectionRange": lspRange(14, 7, 14, 11),
+				},
+			},
+		},
+		{
+			"name": "UserService",
+			"kind": 5,
+			"range": lspRange(18, 0, 32, 1),
+			"selectionRange": lspRange(18, 6, 18, 17),
+			"children": []map[string]any{
+				{
+					"name": "prefix",
+					"kind": 8,
+					"range": lspRange(19, 2, 19, 22),
+					"selectionRange": lspRange(19, 15, 19, 21),
+				},
+				{
+					"name": "UserService",
+					"kind": 9,
+					"range": lspRange(21, 2, 23, 3),
+					"selectionRange": lspRange(21, 9, 21, 20),
+					"children": []map[string]any{
+						{
+							"name": "prefix",
+							"kind": 13,
+							"range": lspRange(21, 28, 21, 34),
+							"selectionRange": lspRange(21, 28, 21, 34),
+						},
+					},
+				},
+				{
+					"name": "greet",
+					"kind": 6,
+					"range": lspRange(25, 2, 27, 3),
+					"selectionRange": lspRange(25, 16, 25, 21),
+					"children": []map[string]any{
+						{
+							"name": "name",
+							"kind": 13,
+							"range": lspRange(25, 29, 25, 33),
+							"selectionRange": lspRange(25, 29, 25, 33),
+						},
+					},
+				},
+				{
+					"name": "save",
+					"kind": 6,
+					"range": lspRange(29, 2, 31, 3),
+					"selectionRange": lspRange(29, 14, 29, 18),
+					"children": []map[string]any{
+						{
+							"name": "name",
+							"kind": 13,
+							"range": lspRange(29, 26, 29, 30),
+							"selectionRange": lspRange(29, 26, 29, 30),
+						},
+					},
+				},
+				{
+					"name": "Helper",
+					"kind": 5,
+					"range": lspRange(33, 2, 37, 3),
+					"selectionRange": lspRange(33, 8, 33, 14),
+					"children": []map[string]any{
+						{
+							"name": "help",
+							"kind": 6,
+							"range": lspRange(34, 4, 36, 5),
+							"selectionRange": lspRange(34, 9, 34, 13),
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func sampleTypeHierarchyPrepare() []map[string]any {
+	return []map[string]any{
+		{
+			"name": "UserService",
+			"kind": 5,
+			"uri": "file:///workspace/com/example/UserService.java",
+			"range": lspRange(18, 0, 32, 1),
+			"selectionRange": lspRange(18, 6, 18, 17),
+			"detail": "com.example",
+		},
+	}
+}
+
+func sampleSupertypes() []map[string]any {
+	return []map[string]any{
+		{
+			"name": "Repository",
+			"kind": 11,
+			"uri": "file:///workspace/com/example/Repository.java",
+			"range": lspRange(5, 0, 7, 1),
+			"selectionRange": lspRange(5, 10, 5, 20),
+			"detail": "com.example",
+		},
+		{
+			"name": "BaseService",
+			"kind": 5,
+			"uri": "file:///workspace/com/example/BaseService.java",
+			"range": lspRange(13, 0, 16, 1),
+			"selectionRange": lspRange(13, 6, 13, 17),
+			"detail": "com.example",
 		},
 	}
 }

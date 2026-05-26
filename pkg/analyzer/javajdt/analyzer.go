@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const analyzerVersion = "javajdt-w3"
+const analyzerVersion = "javajdt-w4"
 
 var (
 	workspaceReadyDelay = 5 * time.Second
@@ -151,13 +152,48 @@ func (a *JdtAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 			continue
 		}
 
-		nodes, pkgName := parseDocumentSymbols(rawSymbols, javaFile, rootDir)
-		result.Nodes = append(result.Nodes, nodes...)
-		if pkgName != "" && !packages[pkgName] {
-			result.Nodes = append(result.Nodes, packageNode(pkgName))
-			packages[pkgName] = true
+		parseResult, err := parseDocumentSymbols(rawSymbols, javaFile, rootDir)
+		if err != nil {
+			log.Printf("javajdt: parse document symbols %s: %v", javaFile, err)
+			continue
 		}
-		result.Nodes = append(result.Nodes, fileNode(javaFile, rootDir, pkgName))
+		result.Nodes = append(result.Nodes, parseResult.Nodes...)
+		result.Edges = append(result.Edges, parseResult.Edges...)
+
+		file := fileNode(javaFile, rootDir, parseResult.PackageName)
+		if parseResult.PackageName != "" && !packages[parseResult.PackageName] {
+			result.Nodes = append(result.Nodes, packageNode(parseResult.PackageName))
+			packages[parseResult.PackageName] = true
+		}
+		result.Nodes = append(result.Nodes, file)
+
+		if parseResult.PackageName != "" {
+			result.Edges = append(result.Edges, staticEdge("pkg:"+parseResult.PackageName, file.Id, irv1.EdgeType_EDGE_TYPE_CONTAINS))
+		}
+		for _, node := range parseResult.Nodes {
+			if isTopLevelType(node) {
+				result.Edges = append(result.Edges, staticEdge(file.Id, node.Id, irv1.EdgeType_EDGE_TYPE_DECLARES))
+			}
+		}
+
+		importEdges, err := parseImports(javaFile, file.Id)
+		if err != nil {
+			log.Printf("javajdt: imports %s: %v", javaFile, err)
+		}
+		result.Edges = append(result.Edges, importEdges...)
+
+		for _, node := range parseResult.Nodes {
+			if !isTypeHierarchySource(node) {
+				continue
+			}
+			lineStart, charStart := nodePosition(node)
+			edges, err := fetchTypeHierarchy(ctx, client, javaFile, node, lineStart, charStart)
+			if err != nil {
+				log.Printf("javajdt: typeHierarchy %s %s: %v", javaFile, node.Id, err)
+				continue
+			}
+			result.Edges = append(result.Edges, edges...)
+		}
 	}
 
 	shutdownCtx, cancelShutdown := lspTimeoutContext(ctx)
@@ -172,7 +208,7 @@ func (a *JdtAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 	result.Metrics.TotalEdges = int64(len(result.Edges))
 	result.Metrics.DurationMs = time.Since(startedAt).Milliseconds()
 	result.Metrics.NodesByType = countNodesByType(result.Nodes)
-	result.Metrics.EdgesByType = map[string]int64{}
+	result.Metrics.EdgesByType = countEdgesByType(result.Edges)
 
 	return result, nil
 }
@@ -241,4 +277,55 @@ func countNodesByType(nodes []*irv1.Node) map[string]int64 {
 		counts[typeName]++
 	}
 	return counts
+}
+
+func countEdgesByType(edges []*irv1.Edge) map[string]int64 {
+	counts := make(map[string]int64)
+	for _, edge := range edges {
+		if edge == nil {
+			continue
+		}
+		typeName := strings.TrimPrefix(edge.Type.String(), "EDGE_TYPE_")
+		counts[typeName]++
+	}
+	return counts
+}
+
+func isTopLevelType(node *irv1.Node) bool {
+	if node == nil || node.Properties["parent_id"] != "" {
+		return false
+	}
+	switch node.Type {
+	case irv1.NodeType_NODE_TYPE_CLASS, irv1.NodeType_NODE_TYPE_INTERFACE, irv1.NodeType_NODE_TYPE_ENUM:
+		return true
+	default:
+		return false
+	}
+}
+
+func isTypeHierarchySource(node *irv1.Node) bool {
+	if node == nil {
+		return false
+	}
+	switch node.Type {
+	case irv1.NodeType_NODE_TYPE_CLASS, irv1.NodeType_NODE_TYPE_INTERFACE:
+		return true
+	default:
+		return false
+	}
+}
+
+func nodePosition(node *irv1.Node) (int, int) {
+	lineStart := 1
+	charStart := 1
+	if node == nil {
+		return lineStart, charStart
+	}
+	if v, err := strconv.Atoi(node.Properties["line_start"]); err == nil && v > 0 {
+		lineStart = v
+	}
+	if v, err := strconv.Atoi(node.Properties["column_start"]); err == nil && v > 0 {
+		charStart = v
+	}
+	return lineStart, charStart
 }

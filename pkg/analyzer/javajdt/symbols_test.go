@@ -84,12 +84,15 @@ func TestParseDocumentSymbolsNestedParameter(t *testing.T) {
 		}},
 	}})
 
-	nodes, pkgName := parseDocumentSymbols(raw, javaFile, rootDir)
-	if pkgName != "com.example" {
-		t.Fatalf("pkgName = %q, want com.example", pkgName)
+	result, err := parseDocumentSymbols(raw, javaFile, rootDir)
+	if err != nil {
+		t.Fatalf("parseDocumentSymbols() error = %v", err)
 	}
-	if len(nodes) != 3 {
-		t.Fatalf("len(nodes) = %d, want 3", len(nodes))
+	if result.PackageName != "com.example" {
+		t.Fatalf("PackageName = %q, want com.example", result.PackageName)
+	}
+	if len(result.Nodes) != 3 {
+		t.Fatalf("len(Nodes) = %d, want 3", len(result.Nodes))
 	}
 	want := []struct {
 		id       string
@@ -100,8 +103,8 @@ func TestParseDocumentSymbolsNestedParameter(t *testing.T) {
 		{"param:method:class:com.example.UserService.greet.name", irv1.NodeType_NODE_TYPE_PARAMETER},
 	}
 	for i, tt := range want {
-		if nodes[i].Id != tt.id || nodes[i].Type != tt.nodeType {
-			t.Fatalf("nodes[%d] = (%q, %s), want (%q, %s)", i, nodes[i].Id, nodes[i].Type, tt.id, tt.nodeType)
+		if result.Nodes[i].Id != tt.id || result.Nodes[i].Type != tt.nodeType {
+			t.Fatalf("Nodes[%d] = (%q, %s), want (%q, %s)", i, result.Nodes[i].Id, result.Nodes[i].Type, tt.id, tt.nodeType)
 		}
 	}
 }
@@ -130,11 +133,14 @@ func TestParseDocumentSymbolsJdtSample(t *testing.T) {
 		]}
 	]`)
 
-	nodes, pkgName := parseDocumentSymbols(raw, javaFile, rootDir)
-	if pkgName != "com.example" {
-		t.Fatalf("pkgName = %q, want com.example", pkgName)
+	result, err := parseDocumentSymbols(raw, javaFile, rootDir)
+	if err != nil {
+		t.Fatalf("parseDocumentSymbols() error = %v", err)
 	}
-	counts := countNodesByType(nodes)
+	if result.PackageName != "com.example" {
+		t.Fatalf("PackageName = %q, want com.example", result.PackageName)
+	}
+	counts := countNodesByType(result.Nodes)
 	wantCounts := map[string]int64{
 		"INTERFACE": 2,
 		"CLASS":     1,

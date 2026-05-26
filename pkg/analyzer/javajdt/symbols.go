@@ -29,6 +29,12 @@ const (
 	lspKindEnumMember  = 22
 )
 
+type ParseResult struct {
+	Nodes       []*irv1.Node
+	Edges       []*irv1.Edge
+	PackageName string
+}
+
 type lspDocumentSymbol struct {
 	Name           string              `json:"name"`
 	Detail         string              `json:"detail,omitempty"`
@@ -48,40 +54,55 @@ type lspPos struct {
 	Character int `json:"character"`
 }
 
-func parseDocumentSymbols(raw json.RawMessage, javaFile, rootDir string) (nodes []*irv1.Node, pkgName string) {
+func parseDocumentSymbols(raw json.RawMessage, javaFile, rootDir string) (*ParseResult, error) {
 	var symbols []lspDocumentSymbol
 	if err := json.Unmarshal(raw, &symbols); err != nil {
 		log.Printf("javajdt: decode document symbols %s: %v", javaFile, err)
-		return nil, ""
+		return nil, fmt.Errorf("decode document symbols %s: %w", javaFile, err)
 	}
 
-	pkgName = packageNameFromPath(javaFile, rootDir)
+	result := &ParseResult{
+		Nodes:       make([]*irv1.Node, 0),
+		Edges:       make([]*irv1.Edge, 0),
+		PackageName: packageNameFromPath(javaFile, rootDir),
+	}
 
-	var walk func([]lspDocumentSymbol, string, irv1.NodeType)
-	walk = func(symbols []lspDocumentSymbol, parentID string, parentType irv1.NodeType) {
+	var walk func([]lspDocumentSymbol, string, int, irv1.NodeType)
+	walk = func(symbols []lspDocumentSymbol, parentID string, parentKind int, parentType irv1.NodeType) {
 		for _, symbol := range symbols {
-			node := mapSymbolToNode(symbol, javaFile, pkgName, parentID)
+			node := mapSymbolToNode(symbol, javaFile, result.PackageName, parentID)
 			if node == nil {
-				walk(symbol.Children, parentID, parentType)
+				walk(symbol.Children, parentID, parentKind, parentType)
 				continue
 			}
 			if symbol.Kind == lspKindVariable && parentType == irv1.NodeType_NODE_TYPE_METHOD {
 				node = parameterNode(symbol, javaFile, parentID)
 			}
-			nodes = append(nodes, node)
+			if parentID != "" {
+				node.Properties["parent_id"] = parentID
+			}
+			result.Nodes = append(result.Nodes, node)
+
+			if parentID != "" {
+				if edgeType := pickContainerEdge(parentKind, symbol.Kind); edgeType != irv1.EdgeType_EDGE_TYPE_UNSPECIFIED {
+					result.Edges = append(result.Edges, staticEdge(parentID, node.Id, edgeType))
+				}
+			}
 
 			childParentID := parentID
+			childParentKind := parentKind
 			childParentType := parentType
 			if isDocumentSymbolContainer(symbol.Kind) {
 				childParentID = node.Id
+				childParentKind = symbol.Kind
 				childParentType = node.Type
 			}
-			walk(symbol.Children, childParentID, childParentType)
+			walk(symbol.Children, childParentID, childParentKind, childParentType)
 		}
 	}
-	walk(symbols, "", irv1.NodeType_NODE_TYPE_UNSPECIFIED)
+	walk(symbols, "", 0, irv1.NodeType_NODE_TYPE_UNSPECIFIED)
 
-	return nodes, pkgName
+	return result, nil
 }
 
 func mapSymbolToNode(s lspDocumentSymbol, javaFile, pkgName, parentID string) *irv1.Node {
@@ -227,5 +248,59 @@ func isDocumentSymbolContainer(kind int) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func pickContainerEdge(parentKind, childKind int) irv1.EdgeType {
+	switch parentKind {
+	case lspKindClass:
+		if isTypeSymbolKind(childKind) {
+			return irv1.EdgeType_EDGE_TYPE_CONTAINS
+		}
+		if isMemberSymbolKind(childKind) {
+			return irv1.EdgeType_EDGE_TYPE_DEFINES
+		}
+	case lspKindInterface:
+		if childKind == lspKindMethod || childKind == lspKindFunction {
+			return irv1.EdgeType_EDGE_TYPE_DEFINES
+		}
+		if isTypeSymbolKind(childKind) {
+			return irv1.EdgeType_EDGE_TYPE_CONTAINS
+		}
+	case lspKindEnum:
+		if isTypeSymbolKind(childKind) {
+			return irv1.EdgeType_EDGE_TYPE_CONTAINS
+		}
+		if isMemberSymbolKind(childKind) || childKind == lspKindConstant || childKind == lspKindEnumMember {
+			return irv1.EdgeType_EDGE_TYPE_DEFINES
+		}
+	}
+	return irv1.EdgeType_EDGE_TYPE_UNSPECIFIED
+}
+
+func isTypeSymbolKind(kind int) bool {
+	switch kind {
+	case lspKindClass, lspKindInterface, lspKindEnum:
+		return true
+	default:
+		return false
+	}
+}
+
+func isMemberSymbolKind(kind int) bool {
+	switch kind {
+	case lspKindMethod, lspKindProperty, lspKindField, lspKindConstructor, lspKindFunction, lspKindConstant, lspKindEnumMember:
+		return true
+	default:
+		return false
+	}
+}
+
+func staticEdge(sourceID, targetID string, edgeType irv1.EdgeType) *irv1.Edge {
+	return &irv1.Edge{
+		SourceId:   sourceID,
+		TargetId:   targetID,
+		Type:       edgeType,
+		Properties: map[string]string{"provenance": "static"},
 	}
 }
