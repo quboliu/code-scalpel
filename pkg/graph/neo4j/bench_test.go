@@ -39,7 +39,10 @@ func BenchmarkNodeGrouping(b *testing.B) {
 			for b.Loop() {
 				grouped := make(map[string][]map[string]any)
 				for _, node := range nodes {
-					label := nodeTypeToLabel(node.GetType())
+					label, err := nodeTypeToLabel(node.GetType())
+					if err != nil {
+						b.Fatalf("writer: %v", err)
+					}
 					props := map[string]any{
 						"id":             node.GetId(),
 						"name":           node.GetName(),

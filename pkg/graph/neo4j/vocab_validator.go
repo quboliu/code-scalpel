@@ -40,6 +40,7 @@ func ValidateNodeType(nodeType irv1.NodeType) error {
 	return nil
 }
 
+// Deprecated: use ValidateEdgeWithEndpoints.
 func ValidateEdgeType(edgeType irv1.EdgeType) error {
 	if _, ok := validEdgeTypes[edgeType]; !ok {
 		return fmt.Errorf("unsupported EdgeType: %d", edgeType)
