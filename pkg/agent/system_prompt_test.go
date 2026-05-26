@@ -115,27 +115,23 @@ func TestSystemPromptBuilder_GraphFirstSectionOrder(t *testing.T) {
 
 	prompt := builder.Build(ctx)
 
+	workflowIndex := strings.Index(prompt, "# 工作方式")
+	if workflowIndex == -1 {
+		t.Fatal("prompt missing workflow section")
+	}
+
 	graphIndex := strings.Index(prompt, "Code Scalpel Agent — graph-first 检索约束")
 	if graphIndex == -1 {
 		t.Fatal("prompt missing graph-first section")
 	}
 
-	// Graph-first should be after generic static sections and before dynamic sections.
-	safetyIndex := strings.Index(prompt, "# 准确性要求")
-	if safetyIndex == -1 {
-		t.Fatal("prompt missing safety section")
+	toolUsageIndex := strings.Index(prompt, "# 工具使用策略")
+	if toolUsageIndex == -1 {
+		t.Fatal("prompt missing tool_usage section")
 	}
 
-	envIndex := strings.Index(prompt, "# 环境信息")
-	if envIndex == -1 {
-		t.Fatal("prompt missing environment section")
-	}
-
-	if graphIndex <= safetyIndex {
-		t.Errorf("graph-first section should be after generic section, got index %d <= %d", graphIndex, safetyIndex)
-	}
-	if graphIndex >= envIndex {
-		t.Errorf("graph-first section should be before environment section, got index %d >= %d", graphIndex, envIndex)
+	if !(workflowIndex < graphIndex && graphIndex < toolUsageIndex) {
+		t.Errorf("graph-first section should be between workflow and tool_usage, got workflow=%d graph=%d tool_usage=%d", workflowIndex, graphIndex, toolUsageIndex)
 	}
 }
 

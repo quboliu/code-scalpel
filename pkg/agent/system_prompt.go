@@ -59,10 +59,10 @@ func NewSystemPromptBuilder() *SystemPromptBuilder {
 		// Static sections (cacheable across rounds)
 		{Name: SectionIdentity, Compute: buildIdentitySection, Cacheable: true},
 		{Name: SectionWorkflow, Compute: buildWorkflowSection, Cacheable: true},
+		{Name: SectionGraphFirst, Compute: buildGraphFirstSection, Cacheable: true},
 		{Name: SectionToolUsage, Compute: buildToolUsageSection, Cacheable: true},
 		{Name: SectionOutputFormat, Compute: buildOutputFormatSection, Cacheable: true},
 		{Name: SectionSafety, Compute: buildSafetySection, Cacheable: true},
-		{Name: SectionGraphFirst, Compute: buildGraphFirstSection, Cacheable: true},
 
 		// Dynamic sections (may change each round)
 		{Name: SectionMemory, Compute: buildMemorySection, Cacheable: false},
