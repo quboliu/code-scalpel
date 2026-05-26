@@ -196,6 +196,19 @@ func TestSystemPromptBuilder_RelayContext(t *testing.T) {
 	}
 }
 
+func TestSystemPromptBuilder_GraphFirstDisabledByEnv(t *testing.T) {
+	// W2 P0.3 A/B baseline arm 用例：env var=true 时 graph_first 段为空
+	t.Setenv("CS_AGENT_GRAPH_FIRST_DISABLED", "true")
+	builder := NewSystemPromptBuilder()
+
+	ctx := &PromptContext{ProjectID: "p1", Model: "m", ToolCount: 5}
+	prompt := builder.Build(ctx)
+
+	if strings.Contains(prompt, "Code Scalpel Agent — graph-first 检索约束") {
+		t.Error("graph-first section should be disabled by CS_AGENT_GRAPH_FIRST_DISABLED=true")
+	}
+}
+
 func TestSystemPromptBuilder_Reset(t *testing.T) {
 	builder := NewSystemPromptBuilder()
 

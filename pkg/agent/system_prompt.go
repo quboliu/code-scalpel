@@ -3,6 +3,7 @@ package agent
 import (
 	_ "embed" // 给 //go:embed prompts/graph_first.md 用（仅 string 类型不引用 embed.FS）
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 )
@@ -214,6 +215,12 @@ func buildSafetySection(_ *PromptContext) string {
 }
 
 func buildGraphFirstSection(_ *PromptContext) string {
+	// W2 P0.3 A/B 实测开关：CS_AGENT_GRAPH_FIRST_DISABLED=true 时返回空段，
+	// 用于 baseline arm（与 feature arm 仅 graph_first 段差异）。
+	// 生产部署默认不设此 env，段始终启用。
+	if os.Getenv("CS_AGENT_GRAPH_FIRST_DISABLED") == "true" {
+		return ""
+	}
 	return strings.TrimSpace(graphFirstPrompt)
 }
 
