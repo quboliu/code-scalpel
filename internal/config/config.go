@@ -194,13 +194,18 @@ type DatabaseConfig struct {
 }
 
 // DSN returns the PostgreSQL connection string.
+//
+// TCP keepalive parameters（ADR-0005 §4.6.1）：防云原生 NAT / 防火墙 silently drop idle
+// 连接导致 session-level advisory lock 失效。60s idle → keepalive 探测；10s 间隔 ×3 次
+// 探测不通即认定断线。Worker 长跑分析（5-30 分钟）期间保证 pinned conn 存活。
 func (c DatabaseConfig) DSN() string {
 	return "host=" + c.Host +
 		" port=" + itoa(c.Port) +
 		" user=" + c.User +
 		" password=" + c.Password +
 		" dbname=" + c.DBName +
-		" sslmode=" + c.SSLMode
+		" sslmode=" + c.SSLMode +
+		" keepalives=1 keepalives_idle=60 keepalives_interval=10 keepalives_count=3"
 }
 
 // Neo4jConfig holds Neo4j connection configuration.
