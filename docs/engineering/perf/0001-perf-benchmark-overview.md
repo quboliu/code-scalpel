@@ -91,27 +91,25 @@ CS 是一个 21-service 的多模块系统，性能维度天然多。本节把"�
 - **owner**：`pkg/graph/` 或 cypher 改动者
 - **设计稿**：`0004-neo4j-query-benchmark.md`
 
-### 1.5 Storage benchmark（Postgres / Redis / MinIO）
+### 1.5 Storage benchmark（Postgres / Redis / MinIO）⛔ **v1.1 暂不落地，推迟至 v1.2**
 
-- **测什么**：
-  - Postgres：jobs 表插入 QPS、project list 查询 latency、connection pool 饱和点
-  - Redis：cache get/set p99、connection 数上限
-  - MinIO：100 MB ZIP 上传 / 下载吞吐
-- **怎么测**：
-  - `pgbench -c 50 -j 4 -T 60`
-  - `redis-benchmark -t get,set -n 100000 -P 16`
-  - `mc cp` 大文件 + `dd`
-- **何时跑**：release 全量
-- **owner**：DBA / 基础设施
-- **设计稿**：`0005-metrics-catalog.md` §3.3 给最低验收门槛
+> 推迟理由（agy r3 review C3 blocker 5）：本类只给最低验收门槛，没具体 harness 脚本，
+> 在 v1.1 sprint W3 交付不出可跑的 CI 流程。避免画饼，正式标 v1.2 立项。
+>
+> 当前 v1.0 的 storage 层已有 docker-compose 起 Postgres + Redis + MinIO 的健康检查；
+> 性能瓶颈靠现有 Prometheus 指标（如 `db_open_connections`）观察，不阻塞 v1.1。
 
-### 1.6 E2E smoke perf（用户从上传到出图全链路）
+- **v1.2 起立项**：见 `docs/engineering/perf/v1.2-roadmap.md`（v1.1 实施收尾时建立）
+- **v1.1 范围**：**❌ 不落地**（既无 PR 也无 release 触发）
 
-- **测什么**：从 `projects upload` 到 `graph` 页可见 + diagram 渲染完成的端到端 wall-clock
-- **怎么测**：playwright 脚本，记录 4 个 milestone（upload-end / analyze-end / graph-ready / diagram-ready）
-- **何时跑**：release
-- **owner**：QA + Draw 团队
-- **设计稿**：本文档仅给最低验收（gin demo E2E ≤ 90 秒）；详细脚本推到 `tests/e2e/perf/`（暂留空）
+### 1.6 E2E smoke perf（用户从上传到出图全链路）⛔ **v1.1 暂不落地，推迟至 v1.2**
+
+> 推迟理由（agy r3 review C3 blocker 5）：playwright 端到端脚本未写，"暂留空"使 v1.1 sprint
+> W3 没法交付。v1.1 用现有 Agent eval (1.1) + Worker throughput (1.3) 覆盖端到端的代理路径，
+> 真 E2E 推 v1.2。
+
+- **v1.2 起立项**：见 `docs/engineering/perf/v1.2-roadmap.md`
+- **v1.1 范围**：**❌ 不落地**（既无 PR 也无 release 触发）
 
 ---
 
@@ -129,8 +127,8 @@ CS 是一个 21-service 的多模块系统，性能维度天然多。本节把"�
 | Worker throughput medium | — | ✅ 10 分钟 | ✅ | `benchmark/worker-medium` |
 | Worker throughput large | — | — | ✅ 30 分钟 | `benchmark/worker-large` |
 | Neo4j query benchmark (1.4) | ✅ < 2 分钟（核心 7）| ✅ 5 分钟 | ✅ 全量 15 分钟 | — |
-| Storage benchmark (1.5) | — | — | ✅ 20 分钟 | `benchmark/storage` |
-| E2E smoke perf (1.6) | — | — | ✅ 10 分钟 | — |
+| Storage benchmark (1.5) | ❌ | ❌ | ❌ | ❌ — v1.2 起立项 |
+| E2E smoke perf (1.6) | ❌ | ❌ | ❌ | ❌ — v1.2 起立项 |
 
 **总 PR 时长目标**：所有 PR-gated 加起来 ≤ 6 分钟（CI runner 友好）。
 
