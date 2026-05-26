@@ -34,6 +34,7 @@ func TestMapSymbolToNodeKinds(t *testing.T) {
 		{"variable", 13, "method:class:com.example.Sample.save", "var:method:class:com.example.Sample.save.value", irv1.NodeType_NODE_TYPE_VARIABLE, "", false},
 		{"constant", 14, "class:com.example.Sample", "const:class:com.example.Sample.LIMIT", irv1.NodeType_NODE_TYPE_CONSTANT, "", false},
 		{"enum member", 22, "enum:com.example.Status", "const:enum:com.example.Status.ACTIVE", irv1.NodeType_NODE_TYPE_CONSTANT, "is_enum_member", true},
+		{"type parameter", 26, "class:com.example.Sample", "typeparam:class:com.example.Sample.T", irv1.NodeType_NODE_TYPE_TYPE_PARAM, "entity_kind", true},
 	}
 
 	for _, tt := range tests {
@@ -60,8 +61,8 @@ func TestMapSymbolToNodeKinds(t *testing.T) {
 				t.Fatalf("line_start = %q, want 2", got)
 			}
 			if tt.wantPropOK {
-				if got := node.Properties[tt.wantProp]; got != "true" {
-					t.Fatalf("Properties[%q] = %q, want true", tt.wantProp, got)
+				if got := node.Properties[tt.wantProp]; got == "" {
+					t.Fatalf("Properties[%q] is empty", tt.wantProp)
 				}
 			}
 		})
@@ -155,6 +156,35 @@ func TestParseDocumentSymbolsJdtSample(t *testing.T) {
 	}
 }
 
+func TestParseDocumentSymbolsTypeParameterOf(t *testing.T) {
+	rootDir := t.TempDir()
+	javaFile := filepath.Join(rootDir, "com", "example", "UserService.java")
+	raw := mustMarshalSymbols(t, []lspDocumentSymbol{{
+		Name: "UserService",
+		Kind: lspKindClass,
+		Children: []lspDocumentSymbol{{
+			Name: "T",
+			Kind: lspKindTypeParameter,
+		}},
+	}})
+
+	result, err := parseDocumentSymbols(raw, javaFile, rootDir)
+	if err != nil {
+		t.Fatalf("parseDocumentSymbols() error = %v", err)
+	}
+	if len(result.Nodes) != 2 {
+		t.Fatalf("len(Nodes) = %d, want 2", len(result.Nodes))
+	}
+	typeParam := result.Nodes[1]
+	if typeParam.Id != "typeparam:class:com.example.UserService.T" {
+		t.Fatalf("TYPE_PARAM id = %q", typeParam.Id)
+	}
+	if typeParam.Type != irv1.NodeType_NODE_TYPE_TYPE_PARAM {
+		t.Fatalf("TYPE_PARAM type = %s", typeParam.Type)
+	}
+	assertEdge(t, result.Edges, "typeparam:class:com.example.UserService.T", "class:com.example.UserService", irv1.EdgeType_EDGE_TYPE_TYPE_PARAM_OF)
+}
+
 func TestMapSymbolToNodeSkipsUnknownKind(t *testing.T) {
 	node := mapSymbolToNode(lspDocumentSymbol{Name: "mystery", Kind: 99}, "/workspace/Sample.java", "com.example", "")
 	if node != nil {
@@ -197,6 +227,8 @@ func kindName(kind int) string {
 		return "LIMIT"
 	case lspKindEnumMember:
 		return "ACTIVE"
+	case lspKindTypeParameter:
+		return "T"
 	default:
 		return "unknown"
 	}

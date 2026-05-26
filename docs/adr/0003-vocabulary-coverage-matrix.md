@@ -58,7 +58,7 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 | `BASIC_BLOCK` | ✅ go/ssa | ❌（无 SSA） | ❌（无 SSA） | ❌ | ❌ |
 | `NAMED_TYPE` | ✅ `type X int` | N/A（Java 无 named type） | ❌（treesitter 暂未产；Rust newtype 应可识别但未实现）| ❌ | N/A |
 | `RESULT` | ✅ named/anonymous return | ❌（treesitter 暂未产）| ❌（treesitter 暂未产）| ❌ | ❌ |
-| `TYPE_PARAM` | ❌（Go generics 已支持但 analyzer 暂未产 TYPE_PARAM 节点）| ❌（treesitter 暂未提取 Java generics）| ❌（treesitter 暂未提取 Rust generics）| ❌ | ⚠️（PEP 695） |
+| `TYPE_PARAM` | ❌（Go generics 已支持但 analyzer 暂未产 TYPE_PARAM 节点）| ✅（JDT DocumentSymbol TypeParameter）| ❌（treesitter 暂未提取 Rust generics）| ❌ | ⚠️（PEP 695） |
 
 ### 2.3 EdgeType 能力矩阵（32 项）
 
@@ -80,17 +80,17 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 | `EMBEDS` | ✅ Go 嵌入 | N/A | N/A | ❌ | N/A |
 | `ALIASES` | ✅ `type X = Y` | N/A | ❌（treesitter 暂未提取）| ❌ | ❌ |
 | `UNDERLYING` | ❌（`type X int` 暂未产 UNDERLYING 边）| N/A | ❌（treesitter 暂未提取）| ❌ | N/A |
-| `CONSTRAINS` | ❌（`[T comparable]` 约束暂未产 CONSTRAINS 边）| ❌（treesitter 暂未提取 Java 约束）| ❌（treesitter 暂未提取 Rust trait bound）| ❌ | ❌ |
-| `TYPE_PARAM_OF` | ❌（依赖 TYPE_PARAM 节点；该节点未产）| ❌（依赖 TYPE_PARAM 节点）| ❌（依赖 TYPE_PARAM 节点）| ❌ | ❌ |
+| `CONSTRAINS` | ❌（`[T comparable]` 约束暂未产 CONSTRAINS 边）| ⚠️（Java generic bound regex heuristic）| ❌（treesitter 暂未提取 Rust trait bound）| ❌ | ❌ |
+| `TYPE_PARAM_OF` | ❌（依赖 TYPE_PARAM 节点；该节点未产）| ✅（TYPE_PARAM → class/interface/method）| ❌（依赖 TYPE_PARAM 节点）| ❌ | ❌ |
 
 #### 调用与引用（Behavioral · 4 项）
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `CALLS` | ✅ | ❌（treesitter 暂未产 CALLS；语法级方法调用未跨包解析）| ❌（treesitter Rust 暂未产 CALLS）| ⚠️（仅语法级，缺方法解析） | ⚠️ |
+| `CALLS` | ✅ | ✅（JDT callHierarchy outgoingCalls）| ❌（treesitter Rust 暂未产 CALLS）| ⚠️（仅语法级，缺方法解析） | ⚠️ |
 | `REFERENCES` | ❌（设计为兜底，但 Go analyzer 已用专用边覆盖，未产 REFERENCES）| ❌（treesitter 暂未产）| ❌（treesitter 暂未产）| ✅ 主要 | ✅ |
 | `INSTANTIATES` | ❌（`Foo{}` 等 struct literal 暂未识别为 INSTANTIATES 边）| ❌（treesitter 暂未提取 `new Foo()`）| ❌（treesitter 暂未提取 `Foo::new()`）| ⚠️ | ⚠️ |
-| `TYPE_ASSERTS` | ✅ `x.(T)` | ❌（treesitter 暂未提取 Java cast）| ❌（treesitter 暂未提取 `match` 类型分支）| ❌ | ❌ |
+| `TYPE_ASSERTS` | ✅ `x.(T)` | ⚠️（Java cast regex heuristic）| ❌（treesitter 暂未提取 `match` 类型分支）| ❌ | ❌ |
 
 #### 数据流（Data flow · 4 项）
 
@@ -98,14 +98,14 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 |---|---|---|---|---|---|
 | `READS` | ✅ | ❌（treesitter 暂未做数据流分析）| ❌（treesitter 暂未做数据流分析）| ❌ | ❌ |
 | `WRITES` | ✅ | ❌（同上）| ❌（同上）| ❌ | ❌ |
-| `ACCEPTS` | ✅ | ❌（treesitter 暂未产 ACCEPTS）| ❌（treesitter 暂未产）| ❌ | ❌ |
-| `RETURNS` | ✅ | ❌（treesitter 暂未产 RETURNS）| ❌（treesitter 暂未产）| ❌ | ❌ |
+| `ACCEPTS` | ✅ | ✅（JDT DocumentSymbol detail）| ❌（treesitter 暂未产）| ❌ | ❌ |
+| `RETURNS` | ✅ | ✅（JDT DocumentSymbol detail）| ❌（treesitter 暂未产）| ❌ | ❌ |
 
 #### 类型成员（Type member · 2 项）
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `FIELD_OF_TYPE` | ✅ | ❌（treesitter 暂未提取 FIELD 节点，故无 FIELD_OF_TYPE 边）| ❌（同上）| ⚠️ | ⚠️ |
+| `FIELD_OF_TYPE` | ✅ | ✅（JDT field detail）| ❌（同上）| ⚠️ | ⚠️ |
 | `PROMOTES` | ❌（Go 嵌入仅产 EMBEDS 边；promotion 链未独立产 PROMOTES 边）| N/A | N/A | N/A | N/A |
 
 #### 控制流（CFG · 3 项）
@@ -131,13 +131,13 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 |---|---|---|---|---|---|
 | `CAPTURES` | ✅ Go func literal | ❌（treesitter 暂未提取 Java lambda）| ❌（treesitter 暂未提取 Rust closure）| ❌ | ❌（treesitter 暂未提取 Python lambda）|
 | `DEFERS` | ✅ defer | N/A | N/A（Drop trait 是另一回事） | N/A | N/A |
-| `PANICS_WITH` | ❌（panic() 暂未产 PANICS_WITH 边）| ❌（treesitter 暂未映射 Java throw）| ❌（treesitter 暂未映射 panic!()）| N/A | ❌（treesitter 暂未映射 raise）|
+| `PANICS_WITH` | ❌（panic() 暂未产 PANICS_WITH 边）| ⚠️（JDT method detail throws 子句，partial）| ❌（treesitter 暂未映射 panic!()）| N/A | ❌（treesitter 暂未映射 raise）|
 
 #### 类型转换（Conversion · 1 项）
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `CONVERTS_TO` | ❌（`T(x)` 等转换暂未产 CONVERTS_TO 边）| ❌（treesitter 暂未提取 Java cast）| ❌（treesitter 暂未提取 Rust `as T`）| ❌ | N/A |
+| `CONVERTS_TO` | ❌（`T(x)` 等转换暂未产 CONVERTS_TO 边）| ⚠️（Java cast regex heuristic）| ❌（treesitter 暂未提取 Rust `as T`）| ❌ | N/A |
 
 ### 2.4 为什么不强求"每种类型每种语言都有"
 
@@ -230,6 +230,7 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 
 | 版本 | 日期 | 摘要 | 来源 |
 |---|---|---|---|
+| 0.4.0 | 2026-05-26 | **Java JDT Worker W5 能力升级**：Java 列新增 +1 NodeType (`TYPE_PARAM`)；+5 EdgeType 升 ✅（`TYPE_PARAM_OF` / `ACCEPTS` / `RETURNS` / `FIELD_OF_TYPE` / `CALLS`）；+4 EdgeType 升 ⚠️（`PANICS_WITH` detail partial；`CONSTRAINS` / `TYPE_ASSERTS` / `CONVERTS_TO` heuristic）。 | task `202605260525-v1.2-W5-java-edgetype-batch2` |
 | 0.3.0 | 2026-05-26 | **Java / Rust 列实测校对**：基于 `pkg/analyzer/treesitter/{java,rust}.go` grep 实测，修正大量"过乐观"标记。实测产出：Treesitter Java = 4 NodeType (CLASS, INTERFACE, METHOD, ENUM) + 1 EdgeType (CONTAINS)；Treesitter Rust = 6 NodeType (PACKAGE, STRUCT, INTERFACE, ENUM, FUNCTION, METHOD) + 0 EdgeType。其余设计期标 ✅/⚠️ 的几乎全部降为 ❌（"语言可行但 treesitter Worker 暂未实现"）。N/A 标记保留。CFG / 并发 / 数据流等深度边类型仍 ❌（需 SSA 级分析，不是 treesitter 能产）。 | v1.1 sprint W9 P2.1 sub-task |
 | 0.2.0 | 2026-05-26 | **Go 列实测校对**：基于 `pkg/analyzer/golang/` grep 实测，修正 11 项与设计期推断不符的标记。修后 Go 列产出实测：14/18 NodeType + 22/32 EdgeType 真产出（不算 N/A）；其余 11 项标 ❌（"语言可行但 analyzer 未实现"）。改动列表：MODULE / ENUM / TYPE_PARAM 三个 NodeType；UNDERLYING / CONSTRAINS / TYPE_PARAM_OF / REFERENCES / INSTANTIATES / PROMOTES / PANICS_WITH / CONVERTS_TO 八个 EdgeType。 | v1.1 sprint W1 P0.1 sub-task |
 | 0.1.0 | 2026-05-25 | 初版（task `202605251153-v1.1-p0-foundation` 设计阶段）| — |

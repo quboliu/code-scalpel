@@ -12,21 +12,22 @@ import (
 )
 
 const (
-	lspKindFile        = 1
-	lspKindModule      = 2
-	lspKindNamespace   = 3
-	lspKindPackage     = 4
-	lspKindClass       = 5
-	lspKindMethod      = 6
-	lspKindProperty    = 7
-	lspKindField       = 8
-	lspKindConstructor = 9
-	lspKindEnum        = 10
-	lspKindInterface   = 11
-	lspKindFunction    = 12
-	lspKindVariable    = 13
-	lspKindConstant    = 14
-	lspKindEnumMember  = 22
+	lspKindFile          = 1
+	lspKindModule        = 2
+	lspKindNamespace     = 3
+	lspKindPackage       = 4
+	lspKindClass         = 5
+	lspKindMethod        = 6
+	lspKindProperty      = 7
+	lspKindField         = 8
+	lspKindConstructor   = 9
+	lspKindEnum          = 10
+	lspKindInterface     = 11
+	lspKindFunction      = 12
+	lspKindVariable      = 13
+	lspKindConstant      = 14
+	lspKindEnumMember    = 22
+	lspKindTypeParameter = 26
 )
 
 type ParseResult struct {
@@ -86,6 +87,9 @@ func parseDocumentSymbols(raw json.RawMessage, javaFile, rootDir string) (*Parse
 			if parentID != "" {
 				if edgeType := pickContainerEdge(parentKind, symbol.Kind); edgeType != irv1.EdgeType_EDGE_TYPE_UNSPECIFIED {
 					result.Edges = append(result.Edges, staticEdge(parentID, node.Id, edgeType))
+				}
+				if symbol.Kind == lspKindTypeParameter {
+					result.Edges = append(result.Edges, staticEdge(node.Id, parentID, irv1.EdgeType_EDGE_TYPE_TYPE_PARAM_OF))
 				}
 			}
 
@@ -172,6 +176,14 @@ func mapSymbolToNode(s lspDocumentSymbol, javaFile, pkgName, parentID string) *i
 		node.Type = irv1.NodeType_NODE_TYPE_CONSTANT
 		node.QualifiedName = qualifiedNameFromParent(parentID, s.Name)
 		props["is_enum_member"] = "true"
+	case lspKindTypeParameter:
+		if parentID == "" {
+			return nil
+		}
+		node.Id = fmt.Sprintf("typeparam:%s.%s", parentID, s.Name)
+		node.Type = irv1.NodeType_NODE_TYPE_TYPE_PARAM
+		node.QualifiedName = qualifiedNameFromParent(parentID, s.Name)
+		props["entity_kind"] = "type_param"
 	default:
 		log.Printf("javajdt: skip unsupported DocumentSymbol kind=%d name=%q file=%s", s.Kind, s.Name, javaFile)
 		return nil

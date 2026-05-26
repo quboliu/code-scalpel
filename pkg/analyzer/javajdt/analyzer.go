@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const analyzerVersion = "javajdt-w4"
+const analyzerVersion = "javajdt-w5"
 
 var (
 	workspaceReadyDelay = 5 * time.Second
@@ -181,6 +181,10 @@ func (a *JdtAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 			log.Printf("javajdt: imports %s: %v", javaFile, err)
 		}
 		result.Edges = append(result.Edges, importEdges...)
+		result.Edges = append(result.Edges, parseMethodSignatures(parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseFieldSignatures(parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseGenericBounds(parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseCastExprs(contents, file, parseResult.Nodes)...)
 
 		for _, node := range parseResult.Nodes {
 			if !isTypeHierarchySource(node) {
@@ -190,6 +194,20 @@ func (a *JdtAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 			edges, err := fetchTypeHierarchy(ctx, client, javaFile, node, lineStart, charStart)
 			if err != nil {
 				log.Printf("javajdt: typeHierarchy %s %s: %v", javaFile, node.Id, err)
+				continue
+			}
+			result.Edges = append(result.Edges, edges...)
+		}
+		for _, node := range parseResult.Nodes {
+			if node.Type != irv1.NodeType_NODE_TYPE_METHOD {
+				continue
+			}
+			lineStart, charStart := nodePosition(node)
+			callCtx, cancelCall := lspTimeoutContext(ctx)
+			edges, err := fetchOutgoingCalls(callCtx, client, javaFile, node, lineStart-1, charStart-1)
+			cancelCall()
+			if err != nil {
+				log.Printf("javajdt: callHierarchy %s %s: %v", javaFile, node.Id, err)
 				continue
 			}
 			result.Edges = append(result.Edges, edges...)

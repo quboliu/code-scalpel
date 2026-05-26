@@ -145,17 +145,18 @@ class UserService {}
 	if result.Language != "java" {
 		t.Fatalf("Language = %q, want java", result.Language)
 	}
-	if len(result.Nodes) != 20 {
-		t.Fatalf("len(Nodes) = %d, want 20", len(result.Nodes))
+	if len(result.Nodes) != 21 {
+		t.Fatalf("len(Nodes) = %d, want 21", len(result.Nodes))
 	}
 	wantCounts := map[string]int64{
-		"PACKAGE":   1,
-		"FILE":      1,
-		"CLASS":     3,
-		"INTERFACE": 2,
-		"FIELD":     1,
-		"METHOD":    7,
-		"PARAMETER": 5,
+		"PACKAGE":    1,
+		"FILE":       1,
+		"CLASS":      3,
+		"INTERFACE":  2,
+		"FIELD":      1,
+		"METHOD":     7,
+		"PARAMETER":  5,
+		"TYPE_PARAM": 1,
 	}
 	for nodeType, want := range wantCounts {
 		if got := result.Metrics.NodesByType[nodeType]; got != want {
@@ -169,12 +170,19 @@ class UserService {}
 		t.Fatalf("len(Edges) = %d, want >= 10", len(result.Edges))
 	}
 	wantEdgeCounts := map[string]int64{
-		"CONTAINS":   2,
-		"DEFINES":    8,
-		"DECLARES":   4,
-		"IMPORTS":    3,
-		"IMPLEMENTS": 3,
-		"EXTENDS":    5,
+		"CONTAINS":      2,
+		"DEFINES":       8,
+		"DECLARES":      4,
+		"IMPORTS":       3,
+		"IMPLEMENTS":    3,
+		"EXTENDS":       5,
+		"TYPE_PARAM_OF": 1,
+		"ACCEPTS":       5,
+		"RETURNS":       3,
+		"FIELD_OF_TYPE": 1,
+		"PANICS_WITH":   1,
+		"CONSTRAINS":    1,
+		"CALLS":         2,
 	}
 	for edgeType, want := range wantEdgeCounts {
 		if got := result.Metrics.EdgesByType[edgeType]; got != want {
@@ -182,8 +190,10 @@ class UserService {}
 		}
 	}
 	for i, edge := range result.Edges {
-		if edge.Properties["provenance"] != "static" {
-			t.Fatalf("edge[%d] provenance = %q, want static: %#v", i, edge.Properties["provenance"], edge)
+		switch edge.Properties["provenance"] {
+		case "static", "heuristic_java_generic_bound", "heuristic_java_cast_regex":
+		default:
+			t.Fatalf("edge[%d] provenance = %q: %#v", i, edge.Properties["provenance"], edge)
 		}
 	}
 	if result.Metrics.TotalEdges != int64(len(result.Edges)) {
@@ -317,6 +327,10 @@ func main() {
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleTypeHierarchyPrepare()})
 		case "textDocument/typeHierarchy/supertypes":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleSupertypes()})
+		case "textDocument/prepareCallHierarchy":
+			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleCallHierarchyPrepare(msg.Params)})
+		case "callHierarchy/outgoingCalls":
+			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleOutgoingCalls()})
 		case "shutdown":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: nil})
 		case "exit":
@@ -383,6 +397,7 @@ func sampleDocumentSymbols() []map[string]any {
 				{
 					"name": "save",
 					"kind": 6,
+					"detail": "(Object) : Object",
 					"range": lspRange(6, 2, 6, 23),
 					"selectionRange": lspRange(6, 7, 6, 11),
 					"children": []map[string]any{
@@ -405,6 +420,7 @@ func sampleDocumentSymbols() []map[string]any {
 				{
 					"name": "log",
 					"kind": 6,
+					"detail": "(String) : void",
 					"range": lspRange(10, 2, 10, 25),
 					"selectionRange": lspRange(10, 7, 10, 10),
 					"children": []map[string]any{
@@ -427,6 +443,7 @@ func sampleDocumentSymbols() []map[string]any {
 				{
 					"name": "base",
 					"kind": 6,
+					"detail": "() : void",
 					"range": lspRange(14, 2, 15, 3),
 					"selectionRange": lspRange(14, 7, 14, 11),
 				},
@@ -435,18 +452,27 @@ func sampleDocumentSymbols() []map[string]any {
 		{
 			"name": "UserService",
 			"kind": 5,
+			"detail": "<T extends Comparable<T>>",
 			"range": lspRange(18, 0, 32, 1),
 			"selectionRange": lspRange(18, 6, 18, 17),
 			"children": []map[string]any{
 				{
+					"name": "T",
+					"kind": 26,
+					"range": lspRange(18, 18, 18, 19),
+					"selectionRange": lspRange(18, 18, 18, 19),
+				},
+				{
 					"name": "prefix",
 					"kind": 8,
+					"detail": " : Logger",
 					"range": lspRange(19, 2, 19, 22),
 					"selectionRange": lspRange(19, 15, 19, 21),
 				},
 				{
 					"name": "UserService",
 					"kind": 9,
+					"detail": "(Logger)",
 					"range": lspRange(21, 2, 23, 3),
 					"selectionRange": lspRange(21, 9, 21, 20),
 					"children": []map[string]any{
@@ -461,6 +487,7 @@ func sampleDocumentSymbols() []map[string]any {
 				{
 					"name": "greet",
 					"kind": 6,
+					"detail": "(String) : String",
 					"range": lspRange(25, 2, 27, 3),
 					"selectionRange": lspRange(25, 16, 25, 21),
 					"children": []map[string]any{
@@ -475,11 +502,12 @@ func sampleDocumentSymbols() []map[string]any {
 				{
 					"name": "save",
 					"kind": 6,
+					"detail": "(T) : T throws RuntimeException",
 					"range": lspRange(29, 2, 31, 3),
 					"selectionRange": lspRange(29, 14, 29, 18),
 					"children": []map[string]any{
 						{
-							"name": "name",
+							"name": "entity",
 							"kind": 13,
 							"range": lspRange(29, 26, 29, 30),
 							"selectionRange": lspRange(29, 26, 29, 30),
@@ -495,6 +523,7 @@ func sampleDocumentSymbols() []map[string]any {
 						{
 							"name": "help",
 							"kind": 6,
+							"detail": "() : void",
 							"range": lspRange(34, 4, 36, 5),
 							"selectionRange": lspRange(34, 9, 34, 13),
 						},
@@ -535,6 +564,53 @@ func sampleSupertypes() []map[string]any {
 			"range": lspRange(13, 0, 16, 1),
 			"selectionRange": lspRange(13, 6, 13, 17),
 			"detail": "com.example",
+		},
+	}
+}
+
+func sampleCallHierarchyPrepare(raw json.RawMessage) []map[string]any {
+	var params map[string]any
+	_ = json.Unmarshal(raw, &params)
+	position, _ := params["position"].(map[string]any)
+	line, _ := position["line"].(float64)
+	if int(line) != 25 {
+		return []map[string]any{}
+	}
+	return []map[string]any{
+		{
+			"name": "greet",
+			"kind": 6,
+			"uri": "file:///workspace/com/example/UserService.java",
+			"range": lspRange(25, 2, 27, 3),
+			"selectionRange": lspRange(25, 16, 25, 21),
+			"detail": "com.example.UserService.greet(String) : String",
+		},
+	}
+}
+
+func sampleOutgoingCalls() []map[string]any {
+	return []map[string]any{
+		{
+			"to": map[string]any{
+				"name": "log",
+				"kind": 6,
+				"uri": "file:///workspace/com/example/UserService.java",
+				"range": lspRange(10, 2, 10, 25),
+				"selectionRange": lspRange(10, 7, 10, 10),
+				"detail": "com.example.Logger.log(String) : void",
+			},
+			"fromRanges": []map[string]any{lspRange(26, 4, 26, 20)},
+		},
+		{
+			"to": map[string]any{
+				"name": "currentTimeMillis",
+				"kind": 6,
+				"uri": "jdt://contents/java.base/java/lang/System.class",
+				"range": lspRange(0, 0, 0, 0),
+				"selectionRange": lspRange(0, 0, 0, 0),
+				"detail": "java.lang.System.currentTimeMillis() : long",
+			},
+			"fromRanges": []map[string]any{lspRange(26, 4, 26, 20)},
 		},
 	}
 }
