@@ -80,17 +80,17 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 | `EMBEDS` | ✅ Go 嵌入 | N/A | N/A | ❌ | N/A |
 | `ALIASES` | ✅ `type X = Y` | N/A | ❌（treesitter 暂未提取）| ❌ | ❌ |
 | `UNDERLYING` | ❌（`type X int` 暂未产 UNDERLYING 边）| N/A | ❌（treesitter 暂未提取）| ❌ | N/A |
-| `CONSTRAINS` | ❌（`[T comparable]` 约束暂未产 CONSTRAINS 边）| ⚠️（Java generic bound regex heuristic）| ❌（treesitter 暂未提取 Rust trait bound）| ❌ | ❌ |
+| `CONSTRAINS` | ❌（`[T comparable]` 约束暂未产 CONSTRAINS 边）| ⚠️（Java generic bound regex heuristic）| ⚠️（W10 heuristics.go `<T: Bound>` / `where T: Bound` regex）| ❌ | ❌ |
 | `TYPE_PARAM_OF` | ❌（依赖 TYPE_PARAM 节点；该节点未产）| ✅（TYPE_PARAM → class/interface/method）| ✅（W8 symbols.go：TYPE_PARAM → struct/trait/fn 主体）| ❌ | ❌ |
 
 #### 调用与引用（Behavioral · 4 项）
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `CALLS` | ✅ | ✅（JDT callHierarchy outgoingCalls）| ❌（treesitter Rust 暂未产 CALLS）| ⚠️（仅语法级，缺方法解析） | ⚠️ |
+| `CALLS` | ✅ | ✅（JDT callHierarchy outgoingCalls）| ✅（W10 callhierarchy.go rust-analyzer prepareCallHierarchy + outgoingCalls；isolated 模式 silent skip）| ⚠️（仅语法级，缺方法解析） | ⚠️ |
 | `REFERENCES` | ❌（设计为兜底，但 Go analyzer 已用专用边覆盖，未产 REFERENCES）| ⚠️（Java identifier fallback heuristic）| ❌（treesitter 暂未产）| ✅ 主要 | ✅ |
 | `INSTANTIATES` | ❌（`Foo{}` 等 struct literal 暂未识别为 INSTANTIATES 边）| ⚠️（Java `new` regex heuristic）| ❌（treesitter 暂未提取 `Foo::new()`）| ⚠️ | ⚠️ |
-| `TYPE_ASSERTS` | ✅ `x.(T)` | ⚠️（Java cast regex heuristic）| ❌（treesitter 暂未提取 `match` 类型分支）| ❌ | ❌ |
+| `TYPE_ASSERTS` | ✅ `x.(T)` | ⚠️（Java cast regex heuristic）| ⚠️（W10 heuristics.go `as TargetType` regex）| ❌ | ❌ |
 
 #### 数据流（Data flow · 4 项）
 
@@ -98,14 +98,14 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 |---|---|---|---|---|---|
 | `READS` | ✅ | ⚠️（Java identifier regex heuristic）| ❌（treesitter 暂未做数据流分析）| ❌ | ❌ |
 | `WRITES` | ✅ | ⚠️（Java assignment regex heuristic）| ❌（同上）| ❌ | ❌ |
-| `ACCEPTS` | ✅ | ✅（JDT DocumentSymbol detail）| ❌（treesitter 暂未产）| ❌ | ❌ |
-| `RETURNS` | ✅ | ✅（JDT DocumentSymbol detail）| ❌（treesitter 暂未产）| ❌ | ❌ |
+| `ACCEPTS` | ✅ | ✅（JDT DocumentSymbol detail）| ✅（W10 signatures.go rust-analyzer fn detail；receiver self/&self/&mut self 不算 ACCEPTS）| ❌ | ❌ |
+| `RETURNS` | ✅ | ✅（JDT DocumentSymbol detail）| ✅（W10 signatures.go rust-analyzer fn detail `-> T`）| ❌ | ❌ |
 
 #### 类型成员（Type member · 2 项）
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `FIELD_OF_TYPE` | ✅ | ✅（JDT field detail）| ❌（同上）| ⚠️ | ⚠️ |
+| `FIELD_OF_TYPE` | ✅ | ✅（JDT field detail）| ✅（W10 signatures.go rust-analyzer field detail）| ⚠️ | ⚠️ |
 | `PROMOTES` | ❌（Go 嵌入仅产 EMBEDS 边；promotion 链未独立产 PROMOTES 边）| N/A | N/A | N/A | N/A |
 
 #### 控制流（CFG · 3 项）
@@ -137,7 +137,7 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `CONVERTS_TO` | ❌（`T(x)` 等转换暂未产 CONVERTS_TO 边）| ⚠️（Java cast regex heuristic）| ❌（treesitter 暂未提取 Rust `as T`）| ❌ | N/A |
+| `CONVERTS_TO` | ❌（`T(x)` 等转换暂未产 CONVERTS_TO 边）| ⚠️（Java cast regex heuristic）| ⚠️（W10 heuristics.go `.into()` / `Type::from()` regex）| ❌ | N/A |
 
 ### 2.4 为什么不强求"每种类型每种语言都有"
 
@@ -230,6 +230,7 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 
 | 版本 | 日期 | 摘要 | 来源 |
 |---|---|---|---|
+| 0.6.2 | 2026-05-26 | **Rust rust-analyzer Worker W10 EdgeType batch 2**：Rust 列 EdgeType 从 W9 7 unique 跃迁至 **14 unique** ≥12 验收。新增 ✅（Tier 1 LSP/detail）：`CALLS`（callhierarchy.go callHierarchy outgoing）/ `ACCEPTS` / `RETURNS` / `FIELD_OF_TYPE`（signatures.go detail 解析）。新增 ⚠️（Tier 2 regex）：`CONSTRAINS`（`<T: Bound>` / `where`）/ `TYPE_ASSERTS`（`as T`）/ `CONVERTS_TO`（`.into()` / `Type::from()`）。Rust analyzer 累计：11 NodeType + 14 EdgeType ≥12 ✅。 | task `202605262146-v1.2-W10-rust-edgetype-batch2` |
 | 0.6.1 | 2026-05-26 | **Rust rust-analyzer Worker W9 EdgeType batch 1 + W11 e2e harness**：Rust 列 EdgeType **7 unique** ≥5 验收：W8 symbols.go silent emit `CONTAINS` / `DEFINES` / `TYPE_PARAM_OF` ✅；W9 edges.go + imports.go 新增 `DECLARES` ✅ / `IMPORTS` ⚠️ / `IMPLEMENTS` ⚠️ / `EXTENDS` ⚠️（后 3 Tier 2 regex heuristic）。W11 ship Rust analyzer docker e2e harness (cmd/spike-rust + scripts/spike-rust-e2e.sh)，与 Java W6 模式对齐。 | task `202605262130-v1.2-W9-rust-edgetype-batch1` + `202605262134-v1.2-W11-rust-e2e-docker` |
 | 0.6.0 | 2026-05-26 | **Rust rust-analyzer Worker W8 NodeType 产出**：Rust 列从 W7 framework 阶段（0 NodeType 实测）跃迁至 W8 实测 **11 NodeType** ✅。新增 / 升级 ✅：`MODULE` / `FILE` / `STRUCT` / `INTERFACE`(trait) / `FUNCTION` / `METHOD` / `FIELD` / `VARIABLE` / `CONSTANT` / `ENUM` / `TYPE_PARAM`。`PACKAGE` 修正为 ❌（W8 用 MODULE 表达 mod，crate-level PACKAGE 暂不产）。EdgeType 留 W9-W10 batch。 | task `202605262113-v1.2-W8-rust-nodetype` |
 | 0.5.0 | 2026-05-26 | **Java JDT Worker W6 收口**：Java 列新增 +1 NodeType (`MODULE`)；+6 EdgeType 升 ⚠️ (`INSTANTIATES` / `READS` / `WRITES` / `CAPTURES` / `LAUNCHES` / `REFERENCES`，全 Tier 2 heuristic)。同时审计修正 W3/W4 stale 单元格：+6 NodeType (`PACKAGE` / `FILE` / `VARIABLE` / `CONSTANT` / `FIELD` / `PARAMETER`) + +5 EdgeType (`DEFINES` / `DECLARES` / `IMPORTS` / `IMPLEMENTS` / `EXTENDS`) 从 ❌（treesitter）升 ✅（JDT）。Java 累计：**12 NodeType + 21 EdgeType ✅/⚠️**（kickoff §5 EdgeType 22+ 差 1，作 W7 follow-up；不强加 partial CFG 以遵循 §2.4）。 | task `202605260957-v1.2-W6-java-e2e-docker` |

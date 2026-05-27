@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const analyzerVersion = "rustanalyzer-w9"
+const analyzerVersion = "rustanalyzer-w10"
 
 var lspRequestTimeout = 30 * time.Second
 
@@ -116,6 +117,28 @@ func (a *RustAnalyzerAnalyzer) Analyze(ctx context.Context, rootDir string) (*ir
 		result.Edges = append(result.Edges, parseImports(contents, file)...)
 		result.Edges = append(result.Edges, implementsEdges(contents, file, parseResult.Nodes)...)
 		result.Edges = append(result.Edges, extendsEdges(contents, file, parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseMethodSignatures(parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseFieldSignatures(parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseGenericBounds(contents, parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseTypeAssertions(contents, file, parseResult.Nodes)...)
+		result.Edges = append(result.Edges, parseConversions(contents, file, parseResult.Nodes)...)
+
+		indexRustCallHierarchyTargets(parseResult.Nodes)
+		for _, node := range parseResult.Nodes {
+			if node.Type != irv1.NodeType_NODE_TYPE_METHOD && node.Type != irv1.NodeType_NODE_TYPE_FUNCTION {
+				continue
+			}
+			lineStart, _ := strconv.Atoi(node.Properties["line_start"])
+			charStart, _ := strconv.Atoi(node.Properties["column_start"])
+			callCtx, cancelCall := lspTimeoutContext(ctx)
+			edges, err := fetchRustOutgoingCalls(callCtx, client, rustFile, node, lineStart-1, charStart-1)
+			cancelCall()
+			if err != nil {
+				log.Printf("rustanalyzer: callHierarchy %s %s: %v", rustFile, node.Id, err)
+				continue
+			}
+			result.Edges = append(result.Edges, edges...)
+		}
 	}
 
 	shutdownCtx, cancelShutdown := lspTimeoutContext(ctx)

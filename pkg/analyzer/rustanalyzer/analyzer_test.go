@@ -86,8 +86,11 @@ func TestAnalyzeDocumentSymbolsWithMockLSP(t *testing.T) {
 	source := `use std::collections::HashMap;
 use crate::models::User;
 
-pub struct User {
+pub struct User<T: Clone> {
     id: u64,
+    name: String,
+    handler: Box<dyn Greeter>,
+    marker: T,
 }
 
 pub trait BaseGreeter {}
@@ -98,7 +101,11 @@ pub trait Greeter: BaseGreeter + ExternalTrait {
 
 impl Greeter for User {}
 
-pub fn greet(name: &str) -> String {
+pub async fn greet<T: Clone>(name: &str, age: u32) -> User<T>
+where T: Clone + BaseGreeter {
+    let id = age as u64;
+    let converted: User<T> = User::from(name);
+    let boxed = converted.into();
     format!("hello {name}")
 }
 `
@@ -129,16 +136,25 @@ pub fn greet(name: &str) -> String {
 	for _, want := range []irv1.EdgeType{
 		irv1.EdgeType_EDGE_TYPE_CONTAINS,
 		irv1.EdgeType_EDGE_TYPE_DECLARES,
+		irv1.EdgeType_EDGE_TYPE_DEFINES,
 		irv1.EdgeType_EDGE_TYPE_IMPORTS,
 		irv1.EdgeType_EDGE_TYPE_IMPLEMENTS,
 		irv1.EdgeType_EDGE_TYPE_EXTENDS,
+		irv1.EdgeType_EDGE_TYPE_TYPE_PARAM_OF,
+		irv1.EdgeType_EDGE_TYPE_ACCEPTS,
+		irv1.EdgeType_EDGE_TYPE_RETURNS,
+		irv1.EdgeType_EDGE_TYPE_FIELD_OF_TYPE,
+		irv1.EdgeType_EDGE_TYPE_CONSTRAINS,
+		irv1.EdgeType_EDGE_TYPE_TYPE_ASSERTS,
+		irv1.EdgeType_EDGE_TYPE_CONVERTS_TO,
+		irv1.EdgeType_EDGE_TYPE_CALLS,
 	} {
 		if !edgeTypes[want] {
 			t.Fatalf("missing edge type %s; got %v", want, edgeTypes)
 		}
 	}
-	if len(edgeTypes) < 5 {
-		t.Fatalf("edge type count = %d, want >= 5: %v", len(edgeTypes), edgeTypes)
+	if len(edgeTypes) < 12 {
+		t.Fatalf("edge type count = %d, want >= 12: %v", len(edgeTypes), edgeTypes)
 	}
 	assertRustEdge(t, result.Edges, "file:"+filepath.Join(srcDir, "lib.rs"), "use:std::collections::HashMap", irv1.EdgeType_EDGE_TYPE_IMPORTS)
 	assertRustEdge(t, result.Edges, "struct:crate::models::User", "trait:crate::Greeter", irv1.EdgeType_EDGE_TYPE_IMPLEMENTS)
@@ -155,6 +171,8 @@ pub fn greet(name: &str) -> String {
 		"initialized=1",
 		"textDocument/didOpen=1",
 		"textDocument/documentSymbol=1",
+		"textDocument/prepareCallHierarchy=3",
+		"callHierarchy/outgoingCalls=3",
 		"shutdown=1",
 		"exit=1",
 	} {
@@ -290,6 +308,23 @@ func main() {
 		case "textDocument/didOpen":
 		case "textDocument/documentSymbol":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: sampleDocumentSymbols()})
+		case "textDocument/prepareCallHierarchy":
+			uri := uriFromTextDocumentParams(msg.Params)
+			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: []map[string]any{
+				callHierarchyItem("caller", 12, uri, 4, 0),
+			}})
+		case "callHierarchy/outgoingCalls":
+			uri := uriFromCallHierarchyParams(msg.Params)
+			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: []map[string]any{
+				{
+					"to":         callHierarchyItem("make_user", 12, uri, 23, 0),
+					"fromRanges": []map[string]any{lspRange(4, 4, 4, 14)},
+				},
+				{
+					"to":         callHierarchyItem("println!", 12, "rust-analyzer://stdlib/macros.rs", 0, 0),
+					"fromRanges": []map[string]any{lspRange(5, 4, 5, 14)},
+				},
+			}})
 		case "shutdown":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: nil})
 		case "exit":
@@ -311,13 +346,14 @@ func sampleDocumentSymbols() []map[string]any {
 				{
 					"name": "User",
 					"kind": 23,
+					"detail": "struct User<T: Clone>",
 					"range": lspRange(1, 0, 6, 1),
 					"selectionRange": lspRange(1, 11, 1, 15),
 					"children": []map[string]any{
 						{"name": "T", "kind": 26, "range": lspRange(1, 16, 1, 17), "selectionRange": lspRange(1, 16, 1, 17)},
-						{"name": "name", "kind": 8, "range": lspRange(2, 4, 2, 16), "selectionRange": lspRange(2, 4, 2, 8)},
-						{"name": "age", "kind": 8, "range": lspRange(3, 4, 3, 12), "selectionRange": lspRange(3, 4, 3, 7)},
-						{"name": "display", "kind": 6, "range": lspRange(4, 4, 5, 5), "selectionRange": lspRange(4, 7, 4, 14)},
+						{"name": "name", "kind": 8, "detail": ": String", "range": lspRange(2, 4, 2, 16), "selectionRange": lspRange(2, 4, 2, 8)},
+						{"name": "age", "kind": 8, "detail": ": u64", "range": lspRange(3, 4, 3, 12), "selectionRange": lspRange(3, 4, 3, 7)},
+						{"name": "display", "kind": 6, "detail": "fn(&self, other: &Self) -> String", "range": lspRange(4, 4, 5, 5), "selectionRange": lspRange(4, 7, 4, 14)},
 					},
 				},
 				{
@@ -341,11 +377,12 @@ func sampleDocumentSymbols() []map[string]any {
 		{
 			"name": "Greeter",
 			"kind": 11,
+			"detail": "trait Greeter<T: BaseGreeter>",
 			"range": lspRange(14, 0, 17, 1),
 			"selectionRange": lspRange(14, 10, 14, 17),
 			"children": []map[string]any{
 				{"name": "T", "kind": 26, "range": lspRange(14, 18, 14, 19), "selectionRange": lspRange(14, 18, 14, 19)},
-				{"name": "greet", "kind": 6, "range": lspRange(15, 4, 15, 42), "selectionRange": lspRange(15, 7, 15, 12)},
+				{"name": "greet", "kind": 6, "detail": "fn(&self) -> String", "range": lspRange(15, 4, 15, 42), "selectionRange": lspRange(15, 7, 15, 12)},
 			},
 		},
 		{
@@ -357,6 +394,7 @@ func sampleDocumentSymbols() []map[string]any {
 		{
 			"name": "make_user",
 			"kind": 12,
+			"detail": "pub async fn make_user<T: Clone>(name: &str, age: u32) -> User<T> where T: Clone",
 			"range": lspRange(23, 0, 27, 1),
 			"selectionRange": lspRange(23, 7, 23, 16),
 			"children": []map[string]any{
@@ -378,6 +416,36 @@ func lspRange(startLine, startCharacter, endLine, endCharacter int) map[string]a
 		"start": map[string]any{"line": startLine, "character": startCharacter},
 		"end": map[string]any{"line": endLine, "character": endCharacter},
 	}
+}
+
+func callHierarchyItem(name string, kind int, uri string, line, character int) map[string]any {
+	return map[string]any{
+		"name":           name,
+		"kind":           kind,
+		"uri":            uri,
+		"range":          lspRange(line, character, line, character+len(name)),
+		"selectionRange": lspRange(line, character, line, character+len(name)),
+	}
+}
+
+func uriFromTextDocumentParams(raw json.RawMessage) string {
+	var params struct {
+		TextDocument struct {
+			URI string ` + "`json:\"uri\"`" + `
+		} ` + "`json:\"textDocument\"`" + `
+	}
+	_ = json.Unmarshal(raw, &params)
+	return params.TextDocument.URI
+}
+
+func uriFromCallHierarchyParams(raw json.RawMessage) string {
+	var params struct {
+		Item struct {
+			URI string ` + "`json:\"uri\"`" + `
+		} ` + "`json:\"item\"`" + `
+	}
+	_ = json.Unmarshal(raw, &params)
+	return params.Item.URI
 }
 
 func readMessage(r *bufio.Reader) (*message, error) {
