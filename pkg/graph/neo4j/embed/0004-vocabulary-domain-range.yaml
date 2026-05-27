@@ -43,7 +43,7 @@ edges:
 
   CONTAINS:
     source_types: [MODULE, PACKAGE, FILE, FUNCTION, METHOD]
-    target_types: [PACKAGE, FILE, CLASS, STRUCT, INTERFACE, ENUM, FUNCTION, METHOD, VARIABLE, CONSTANT, TYPE_ALIAS, NAMED_TYPE, BASIC_BLOCK]
+    target_types: [MODULE, PACKAGE, FILE, CLASS, STRUCT, INTERFACE, ENUM, FUNCTION, METHOD, VARIABLE, CONSTANT, TYPE_ALIAS, NAMED_TYPE, BASIC_BLOCK]
     cardinality: one-to-many
     description: 包含关系——module 含 package、package 含 file、file 含顶层实体、function/method 含 basic block。强归属，target 仅属于一个 source。
     notes: |
@@ -69,9 +69,12 @@ edges:
 
   IMPORTS:
     source_types: [PACKAGE, FILE, MODULE]
-    target_types: [PACKAGE, MODULE]
+    target_types: [PACKAGE, MODULE, CLASS, INTERFACE, ENUM, NAMED_TYPE, TYPE_ALIAS, FUNCTION, METHOD]
     cardinality: many-to-many
-    description: 包/模块导入关系。Go `import` / Java `import` / Rust `use` / Python `import`。
+    description: 包/模块导入关系。Go package-level import；Java/Python/Rust/TypeScript 可 import 具体类型/函数/方法。
+    notes: |
+      v1.1.1 扩 target_types：Java `import com.foo.Bar` / Python `from foo import bar` /
+      Rust `use foo::Bar` / TypeScript `import {Bar} from 'foo'` 等 import 具体符号的语义。
 
 # ============================================================================
 # 2. 类型层级（Type · 7 项）
