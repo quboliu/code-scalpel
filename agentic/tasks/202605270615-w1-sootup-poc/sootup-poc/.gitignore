@@ -1,0 +1,3 @@
+target/
+test-fixtures/classes/
+test-fixtures/java21-fixtures.jar
