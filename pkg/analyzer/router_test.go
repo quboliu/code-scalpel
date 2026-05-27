@@ -30,6 +30,10 @@ func TestResolve(t *testing.T) {
 	registry.Register(fakeAnalyzer{language: "java-jdt"})
 	registry.Register(fakeAnalyzer{language: "java-sootup"})
 	registry.Register(fakeAnalyzer{language: "rust-analyzer"})
+	registry.Register(fakeAnalyzer{language: "joern-rust"})
+	registry.Register(fakeAnalyzer{language: "joern-c"})
+	registry.Register(fakeAnalyzer{language: "joern-cpp"})
+	registry.Register(fakeAnalyzer{language: "joern-python"})
 
 	tests := []struct {
 		name        string
@@ -42,6 +46,10 @@ func TestResolve(t *testing.T) {
 		{"java soot engine wins over jdt", LanguageJava, EngineFlags{JavaEngine: true, JavaEngineSoot: true}, "java-sootup"},
 		{"rust engine off", LanguageRust, EngineFlags{}, LanguageRust},
 		{"rust engine on", LanguageRust, EngineFlags{RustEngine: true}, "rust-analyzer"},
+		{"joern rust wins over rust analyzer", LanguageRust, EngineFlags{JoernEngine: true, RustEngine: true}, "joern-rust"},
+		{"joern c engine on", LanguageC, EngineFlags{JoernEngine: true}, "joern-c"},
+		{"joern cpp engine on", LanguageCpp, EngineFlags{JoernEngine: true}, "joern-cpp"},
+		{"joern python engine on", LanguagePython, EngineFlags{JoernEngine: true}, "joern-python"},
 	}
 
 	for _, tt := range tests {

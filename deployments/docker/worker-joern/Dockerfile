@@ -1,0 +1,55 @@
+# Production Dockerfile for Code Scalpel Joern Worker.
+#
+# 架构：Go worker 负责 PG queue / S3 / Neo4j；pkg/analyzer/joern 作为 shim
+# fork Joern frontend 生成 CPG，再调用 Step 4 cpg-to-ir.sc 输出 IR proto bytes。
+
+# ============================================================================
+# Stage 1: Go builder — 编译 worker binary
+# ============================================================================
+FROM golang:1.25.5-bookworm AS go-builder
+
+WORKDIR /app
+
+ENV GOTOOLCHAIN=local
+ENV GOPROXY=https://proxy.golang.org,https://goproxy.cn,https://goproxy.io GOSUMDB=off
+
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go mod download
+
+COPY . .
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -o /app/worker ./cmd/worker/main.go
+
+# ============================================================================
+# Stage 2: Runtime — Java 21 JRE + Joern CLI + Go worker
+# ============================================================================
+FROM eclipse-temurin:21-jre
+
+ARG JOERN_VERSION=v4.0.548
+ARG JOERN_URL=https://github.com/joernio/joern/releases/download/${JOERN_VERSION}/joern-cli.zip
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash ca-certificates curl git unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /opt/joern && \
+    curl -L "${JOERN_URL}" -o /tmp/joern-cli.zip && \
+    unzip -q /tmp/joern-cli.zip -d /opt/joern && \
+    rm -f /tmp/joern-cli.zip
+
+COPY agentic/tasks/202605270615-w1-joern-benchmark/cpg-to-ir.sc /opt/cpg-to-ir.sc
+COPY --from=go-builder /app/worker /usr/local/bin/worker
+
+ENV PATH="/opt/joern/joern-cli:/opt/joern/joern-cli/bin:${PATH}"
+ENV CS_JOERN_ENGINE=true
+ENV CS_RUST_ENGINE=false
+ENV JAVA_OPTS="-Xmx4096m"
+
+WORKDIR /app
+
+CMD ["worker"]
+

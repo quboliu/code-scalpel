@@ -33,8 +33,10 @@ func TestWorkerIncrementalEnabledEnvTrue(t *testing.T) {
 func TestWorkerEngineFlagsDefaultFalse(t *testing.T) {
 	restoreEnv(t, "CS_JAVA_ENGINE")
 	restoreEnv(t, "CS_RUST_ENGINE")
+	restoreEnv(t, "CS_JOERN_ENGINE")
 	os.Unsetenv("CS_JAVA_ENGINE")
 	os.Unsetenv("CS_RUST_ENGINE")
+	os.Unsetenv("CS_JOERN_ENGINE")
 
 	cfg, err := Load()
 	if err != nil {
@@ -46,11 +48,15 @@ func TestWorkerEngineFlagsDefaultFalse(t *testing.T) {
 	if cfg.Worker.RustEngine {
 		t.Fatal("Worker.RustEngine = true, want default false")
 	}
+	if cfg.Worker.JoernEngine {
+		t.Fatal("Worker.JoernEngine = true, want default false")
+	}
 }
 
 func TestWorkerEngineFlagsEnvTrue(t *testing.T) {
 	t.Setenv("CS_JAVA_ENGINE", "true")
 	t.Setenv("CS_RUST_ENGINE", "true")
+	t.Setenv("CS_JOERN_ENGINE", "true")
 
 	cfg, err := Load()
 	if err != nil {
@@ -61,6 +67,9 @@ func TestWorkerEngineFlagsEnvTrue(t *testing.T) {
 	}
 	if !cfg.Worker.RustEngine {
 		t.Fatal("Worker.RustEngine = false, want true")
+	}
+	if !cfg.Worker.JoernEngine {
+		t.Fatal("Worker.JoernEngine = false, want true")
 	}
 }
 

@@ -31,6 +31,7 @@ func TestAnalyzerForJobResolvesEngineFlags(t *testing.T) {
 	registry.Register(routerTestAnalyzer{language: "java-jdt"})
 	registry.Register(routerTestAnalyzer{language: "java-sootup"})
 	registry.Register(routerTestAnalyzer{language: "rust-analyzer"})
+	registry.Register(routerTestAnalyzer{language: "joern-rust"})
 
 	tests := []struct {
 		name             string
@@ -67,6 +68,12 @@ func TestAnalyzerForJobResolvesEngineFlags(t *testing.T) {
 			baselineLanguage: analyzerpkg.LanguageRust,
 			flags:            analyzerpkg.EngineFlags{RustEngine: false},
 			wantLanguage:     analyzerpkg.LanguageRust,
+		},
+		{
+			name:             "joern engine resolves rust before rust-analyzer",
+			baselineLanguage: analyzerpkg.LanguageRust,
+			flags:            analyzerpkg.EngineFlags{JoernEngine: true, RustEngine: true},
+			wantLanguage:     "joern-rust",
 		},
 	}
 

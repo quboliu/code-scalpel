@@ -179,6 +179,7 @@ type WorkerConfig struct {
 	JavaEngine                 bool          `env:"CS_JAVA_ENGINE" envDefault:"false"`
 	JavaEngineSoot             bool          `env:"CS_JAVA_ENGINE_SOOT" envDefault:"false"`
 	RustEngine                 bool          `env:"CS_RUST_ENGINE" envDefault:"false"`
+	JoernEngine                bool          `env:"CS_JOERN_ENGINE" envDefault:"false"`
 }
 
 // ServerConfig holds HTTP server configuration.

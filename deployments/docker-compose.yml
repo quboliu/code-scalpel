@@ -332,16 +332,17 @@ services:
     restart: unless-stopped
 
   worker-rust-runtime:
-    # v1.2.1：独立 production 镜像，基于 rust:1.93-slim-bookworm + rust-analyzer，开 LSP 全
-    # 语义引擎。treesitter Rust 0 边输出问题（节点孤岛）由此修复。
+    # v1.3 Step 5：切到 Joern v4 worker，Rust/C/C++/Python 共享同一镜像。
+    # Rust LSP 路线保留为 fallback；本 runtime 通过 CS_JOERN_ENGINE 优先走 Joern。
     build:
       context: ..
-      dockerfile: deployments/docker/worker-rust/Dockerfile
-    image: code-scalpel-worker-rust:latest
+      dockerfile: deployments/docker/worker-joern/Dockerfile
+    image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-rust
     environment:
       - LANGUAGE=rust
-      - CS_RUST_ENGINE=true
+      - CS_RUST_ENGINE=false
+      - CS_JOERN_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
       - WORKER_POOL_MAX_WORKERS=2
