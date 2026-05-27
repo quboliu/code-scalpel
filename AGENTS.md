@@ -131,6 +131,7 @@ task: <task-id>
 
 - `type` ∈ {`feat`, `fix`, `refactor`, `docs`, `test`, `chore`}
 - `task-id` 必须对应 `agentic/tasks/<task-id>/`
+- **commit message 正文一律使用中文**（新加坡中文风格）。`type(scope):` 前缀因 conventional commits 规范保持英文；`<summary>` 与 body / footer 一律用中文。技术名词与代码标识符（函数名、文件名、proto enum 名、命令行）保持原英文，不要硬翻译
 
 **完整规则（分支策略、worktree 命名空间、rebase / merge / cherry-pick / stash 全部场景）见 [agentic/workflows/git.md](agentic/workflows/git.md)**。
 
