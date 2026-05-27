@@ -10,17 +10,19 @@ import (
 
 // Supported languages
 const (
-	LanguageGo     = "go"
-	LanguageJava   = "java"
-	LanguagePython = "python"
-	LanguageC      = "c"
-	LanguageCpp    = "cpp"
-	LanguageRust   = "rust"
+	LanguageGo         = "go"
+	LanguageJava       = "java"
+	LanguagePython     = "python"
+	LanguageC          = "c"
+	LanguageCpp        = "cpp"
+	LanguageRust       = "rust"
+	LanguageTypescript = "typescript"
+	LanguageJavascript = "javascript"
 )
 
 // SupportedLanguages returns all supported language identifiers.
 func SupportedLanguages() []string {
-	return []string{LanguageGo, LanguageJava, LanguagePython, LanguageC, LanguageCpp, LanguageRust}
+	return []string{LanguageGo, LanguageJava, LanguagePython, LanguageC, LanguageCpp, LanguageRust, LanguageTypescript, LanguageJavascript}
 }
 
 // Analyzer defines the interface for language-specific code analyzers.

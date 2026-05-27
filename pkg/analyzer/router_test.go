@@ -27,13 +27,12 @@ func TestResolve(t *testing.T) {
 	registry := NewRegistry()
 	registry.Register(fakeAnalyzer{language: LanguageJava})
 	registry.Register(fakeAnalyzer{language: LanguageRust})
+	registry.Register(fakeAnalyzer{language: LanguageTypescript})
+	registry.Register(fakeAnalyzer{language: LanguageJavascript})
 	registry.Register(fakeAnalyzer{language: "java-jdt"})
 	registry.Register(fakeAnalyzer{language: "java-sootup"})
 	registry.Register(fakeAnalyzer{language: "rust-analyzer"})
-	registry.Register(fakeAnalyzer{language: "joern-rust"})
-	registry.Register(fakeAnalyzer{language: "joern-c"})
-	registry.Register(fakeAnalyzer{language: "joern-cpp"})
-	registry.Register(fakeAnalyzer{language: "joern-python"})
+	registry.Register(fakeAnalyzer{language: "typescript-tsc"})
 
 	tests := []struct {
 		name        string
@@ -46,10 +45,9 @@ func TestResolve(t *testing.T) {
 		{"java soot engine wins over jdt", LanguageJava, EngineFlags{JavaEngine: true, JavaEngineSoot: true}, "java-sootup"},
 		{"rust engine off", LanguageRust, EngineFlags{}, LanguageRust},
 		{"rust engine on", LanguageRust, EngineFlags{RustEngine: true}, "rust-analyzer"},
-		{"joern rust wins over rust analyzer", LanguageRust, EngineFlags{JoernEngine: true, RustEngine: true}, "joern-rust"},
-		{"joern c engine on", LanguageC, EngineFlags{JoernEngine: true}, "joern-c"},
-		{"joern cpp engine on", LanguageCpp, EngineFlags{JoernEngine: true}, "joern-cpp"},
-		{"joern python engine on", LanguagePython, EngineFlags{JoernEngine: true}, "joern-python"},
+		{"typescript engine off", LanguageTypescript, EngineFlags{}, LanguageTypescript},
+		{"typescript engine on", LanguageTypescript, EngineFlags{TypescriptEngine: true}, "typescript-tsc"},
+		{"javascript engine on", LanguageJavascript, EngineFlags{TypescriptEngine: true}, "typescript-tsc"},
 	}
 
 	for _, tt := range tests {
@@ -75,5 +73,18 @@ func TestResolveFallsBackWhenEngineAnalyzerMissing(t *testing.T) {
 	}
 	if got.Language() != LanguageJava {
 		t.Fatalf("Resolve().Language() = %q, want %q", got.Language(), LanguageJava)
+	}
+}
+
+func TestResolveEngineOnlyTypeScriptAnalyzer(t *testing.T) {
+	registry := NewRegistry()
+	registry.Register(fakeAnalyzer{language: "typescript-tsc"})
+
+	got := Resolve(registry, LanguageTypescript, EngineFlags{TypescriptEngine: true})
+	if got == nil {
+		t.Fatal("Resolve() = nil")
+	}
+	if got.Language() != "typescript-tsc" {
+		t.Fatalf("Resolve().Language() = %q, want typescript-tsc", got.Language())
 	}
 }

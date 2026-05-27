@@ -18,9 +18,9 @@ import (
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javajdt"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javasoot"
-	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/joern"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/rustanalyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/typescript"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
@@ -76,19 +76,19 @@ func main() {
 
 	analyzer.DefaultRegistry.Register(javajdt.New(javajdt.DefaultConfig()))
 	analyzer.DefaultRegistry.Register(javasoot.New(javasoot.DefaultConfig()))
-	joern.RegisterAll(analyzer.DefaultRegistry, joern.DefaultConfig())
 	analyzer.DefaultRegistry.Register(rustanalyzer.New(rustanalyzer.DefaultConfig()))
+	analyzer.DefaultRegistry.Register(typescript.New(typescript.DefaultConfig()))
 	engineFlags := analyzer.EngineFlags{
-		JavaEngine:     cfg.Worker.JavaEngine,
-		JavaEngineSoot: cfg.Worker.JavaEngineSoot,
-		RustEngine:     cfg.Worker.RustEngine,
-		JoernEngine:    cfg.Worker.JoernEngine,
+		JavaEngine:       cfg.Worker.JavaEngine,
+		JavaEngineSoot:   cfg.Worker.JavaEngineSoot,
+		RustEngine:       cfg.Worker.RustEngine,
+		TypescriptEngine: cfg.Worker.TypescriptEngine,
 	}
 
 	// Get analyzer for language
-	az, err := analyzer.Get(lang)
-	if err != nil {
-		logger.Error("unsupported language", "language", lang, "error", err)
+	az := analyzer.Resolve(analyzer.DefaultRegistry, lang, engineFlags)
+	if az == nil {
+		logger.Error("unsupported language", "language", lang)
 		// List supported languages
 		supported := strings.Join(analyzer.DefaultRegistry.Languages(), ", ")
 		logger.Info("supported languages", "languages", supported)

@@ -28,10 +28,12 @@ func TestAnalyzerForJobResolvesEngineFlags(t *testing.T) {
 	registry := analyzerpkg.NewRegistry()
 	registry.Register(routerTestAnalyzer{language: analyzerpkg.LanguageJava})
 	registry.Register(routerTestAnalyzer{language: analyzerpkg.LanguageRust})
+	registry.Register(routerTestAnalyzer{language: analyzerpkg.LanguageTypescript})
+	registry.Register(routerTestAnalyzer{language: analyzerpkg.LanguageJavascript})
 	registry.Register(routerTestAnalyzer{language: "java-jdt"})
 	registry.Register(routerTestAnalyzer{language: "java-sootup"})
 	registry.Register(routerTestAnalyzer{language: "rust-analyzer"})
-	registry.Register(routerTestAnalyzer{language: "joern-rust"})
+	registry.Register(routerTestAnalyzer{language: "typescript-tsc"})
 
 	tests := []struct {
 		name             string
@@ -70,10 +72,16 @@ func TestAnalyzerForJobResolvesEngineFlags(t *testing.T) {
 			wantLanguage:     analyzerpkg.LanguageRust,
 		},
 		{
-			name:             "joern engine resolves rust before rust-analyzer",
-			baselineLanguage: analyzerpkg.LanguageRust,
-			flags:            analyzerpkg.EngineFlags{JoernEngine: true, RustEngine: true},
-			wantLanguage:     "joern-rust",
+			name:             "typescript engine on resolves tsc analyzer",
+			baselineLanguage: analyzerpkg.LanguageTypescript,
+			flags:            analyzerpkg.EngineFlags{TypescriptEngine: true},
+			wantLanguage:     "typescript-tsc",
+		},
+		{
+			name:             "javascript engine on resolves tsc analyzer",
+			baselineLanguage: analyzerpkg.LanguageJavascript,
+			flags:            analyzerpkg.EngineFlags{TypescriptEngine: true},
+			wantLanguage:     "typescript-tsc",
 		},
 	}
 

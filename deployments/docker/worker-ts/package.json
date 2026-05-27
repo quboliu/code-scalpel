@@ -1,0 +1,17 @@
+{
+  "name": "code-scalpel-worker-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node test/smoke.js"
+  },
+  "dependencies": {
+    "protobufjs": "^7.5.0",
+    "typescript": "^5.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0"
+  }
+}

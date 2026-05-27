@@ -332,17 +332,16 @@ services:
     restart: unless-stopped
 
   worker-rust-runtime:
-    # v1.3 Step 5：切到 Joern v4 worker，Rust/C/C++/Python 共享同一镜像。
-    # Rust LSP 路线保留为 fallback；本 runtime 通过 CS_JOERN_ENGINE 优先走 Joern。
+    # v1.2.1：独立 production 镜像，基于 rust:1.93-slim-bookworm + rust-analyzer，开 LSP 全
+    # 语义引擎。treesitter Rust 0 边输出问题（节点孤岛）由此修复。
     build:
       context: ..
-      dockerfile: deployments/docker/worker-joern/Dockerfile
-    image: code-scalpel-worker-joern:latest
+      dockerfile: deployments/docker/worker-rust/Dockerfile
+    image: code-scalpel-worker-rust:latest
     container_name: codescalpel-worker-rust
     environment:
       - LANGUAGE=rust
-      - CS_RUST_ENGINE=false
-      - CS_JOERN_ENGINE=true
+      - CS_RUST_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
       - WORKER_POOL_MAX_WORKERS=2
@@ -370,6 +369,58 @@ services:
       - SANDBOX_MEMORY_LIMIT=2147483648
     ports:
       - "9093:9091"
+    security_opt:
+      - seccomp=./seccomp/worker-seccomp.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - codescalpel
+    restart: unless-stopped
+
+  worker-ts-runtime:
+    # v1.3 Step 6：TypeScript / JavaScript 走官方 TypeScript Compiler API。
+    # Go worker 负责 PG queue / S3 / Neo4j，Node subprocess 只分析 source root
+    # 并向 stdout 写 IR proto bytes。
+    build:
+      context: ..
+      dockerfile: deployments/docker/worker-ts/Dockerfile
+    image: code-scalpel-worker-ts:latest
+    container_name: codescalpel-worker-ts
+    environment:
+      - LANGUAGE=typescript
+      - CS_TYPESCRIPT_ENGINE=true
+      - WORKER_METRICS_PORT=9091
+      - WORKER_POOL_MIN_WORKERS=1
+      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_SCALE_INTERVAL=5s
+      - GRAPH_WRITE_MAX_CONCURRENCY=1
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=codescalpel
+      - DB_SSLMODE=disable
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USERNAME=neo4j
+      - NEO4J_PASSWORD=Admin123456!
+      - NEO4J_DATABASE=neo4j
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=admin
+      - MINIO_SECRET_KEY=Admin123456!
+      - MINIO_BUCKET=codescalpel
+      - MINIO_USE_SSL=false
+      # Sandbox configuration
+      - SANDBOX_MODE=container
+      - SANDBOX_TIMEOUT=15m
+      - SANDBOX_CPU_LIMIT=300
+      - SANDBOX_MEMORY_LIMIT=2147483648
+    ports:
+      - "9094:9091"
     security_opt:
       - seccomp=./seccomp/worker-seccomp.json
     depends_on:
