@@ -332,16 +332,19 @@ services:
     restart: unless-stopped
 
   worker-rust-runtime:
-    # v1.2.1：独立 production 镜像，基于 rust:1.93-slim-bookworm + rust-analyzer，开 LSP 全
-    # 语义引擎。treesitter Rust 0 边输出问题（节点孤岛）由此修复。
+    # v1.3 Step 5：默认走 Joern v4 rust2cpg，复用统一 worker-joern image。
+    # Go worker fork Joern subprocess（先 rust2cpg 出 CPG，再 cpg-to-ir.sc 出 IR proto），
+    # 写 Neo4j。如需回退 v1.2.1 LSP 路线，改回 worker-rust/Dockerfile 并设
+    # CS_RUST_ENGINE=true、CS_JOERN_ENGINE=false。
     build:
       context: ..
-      dockerfile: deployments/docker/worker-rust/Dockerfile
-    image: code-scalpel-worker-rust:latest
+      dockerfile: deployments/docker/worker-joern/Dockerfile
+    image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-rust
     environment:
       - LANGUAGE=rust
-      - CS_RUST_ENGINE=true
+      - CS_RUST_ENGINE=false
+      - CS_JOERN_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
       - WORKER_POOL_MAX_WORKERS=2
@@ -369,6 +372,144 @@ services:
       - SANDBOX_MEMORY_LIMIT=2147483648
     ports:
       - "9093:9091"
+    security_opt:
+      - seccomp=./seccomp/worker-seccomp.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - codescalpel
+    restart: unless-stopped
+
+  worker-c-runtime:
+    # v1.3 Step 5：C 语言走 Joern v4 c2cpg。复用 worker-joern 镜像。
+    image: code-scalpel-worker-joern:latest
+    container_name: codescalpel-worker-c
+    environment:
+      - LANGUAGE=c
+      - CS_JOERN_ENGINE=true
+      - WORKER_METRICS_PORT=9091
+      - WORKER_POOL_MIN_WORKERS=1
+      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_SCALE_INTERVAL=5s
+      - GRAPH_WRITE_MAX_CONCURRENCY=1
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=codescalpel
+      - DB_SSLMODE=disable
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USERNAME=neo4j
+      - NEO4J_PASSWORD=Admin123456!
+      - NEO4J_DATABASE=neo4j
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=admin
+      - MINIO_SECRET_KEY=Admin123456!
+      - MINIO_BUCKET=codescalpel
+      - MINIO_USE_SSL=false
+      - SANDBOX_MODE=container
+      - SANDBOX_TIMEOUT=15m
+      - SANDBOX_CPU_LIMIT=300
+      - SANDBOX_MEMORY_LIMIT=2147483648
+    ports:
+      - "9095:9091"
+    security_opt:
+      - seccomp=./seccomp/worker-seccomp.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - codescalpel
+    restart: unless-stopped
+
+  worker-cpp-runtime:
+    # v1.3 Step 5：C++ 走 Joern v4 c2cpg（与 C 共享 frontend）。复用 worker-joern 镜像。
+    image: code-scalpel-worker-joern:latest
+    container_name: codescalpel-worker-cpp
+    environment:
+      - LANGUAGE=cpp
+      - CS_JOERN_ENGINE=true
+      - WORKER_METRICS_PORT=9091
+      - WORKER_POOL_MIN_WORKERS=1
+      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_SCALE_INTERVAL=5s
+      - GRAPH_WRITE_MAX_CONCURRENCY=1
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=codescalpel
+      - DB_SSLMODE=disable
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USERNAME=neo4j
+      - NEO4J_PASSWORD=Admin123456!
+      - NEO4J_DATABASE=neo4j
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=admin
+      - MINIO_SECRET_KEY=Admin123456!
+      - MINIO_BUCKET=codescalpel
+      - MINIO_USE_SSL=false
+      - SANDBOX_MODE=container
+      - SANDBOX_TIMEOUT=15m
+      - SANDBOX_CPU_LIMIT=300
+      - SANDBOX_MEMORY_LIMIT=2147483648
+    ports:
+      - "9096:9091"
+    security_opt:
+      - seccomp=./seccomp/worker-seccomp.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - codescalpel
+    restart: unless-stopped
+
+  worker-python-runtime:
+    # v1.3 Step 5：Python 走 Joern v4 pysrc2cpg。复用 worker-joern 镜像。
+    image: code-scalpel-worker-joern:latest
+    container_name: codescalpel-worker-python
+    environment:
+      - LANGUAGE=python
+      - CS_JOERN_ENGINE=true
+      - WORKER_METRICS_PORT=9091
+      - WORKER_POOL_MIN_WORKERS=1
+      - WORKER_POOL_MAX_WORKERS=2
+      - WORKER_POOL_SCALE_INTERVAL=5s
+      - GRAPH_WRITE_MAX_CONCURRENCY=1
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=codescalpel
+      - DB_SSLMODE=disable
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USERNAME=neo4j
+      - NEO4J_PASSWORD=Admin123456!
+      - NEO4J_DATABASE=neo4j
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=admin
+      - MINIO_SECRET_KEY=Admin123456!
+      - MINIO_BUCKET=codescalpel
+      - MINIO_USE_SSL=false
+      - SANDBOX_MODE=container
+      - SANDBOX_TIMEOUT=15m
+      - SANDBOX_CPU_LIMIT=300
+      - SANDBOX_MEMORY_LIMIT=2147483648
+    ports:
+      - "9097:9091"
     security_opt:
       - seccomp=./seccomp/worker-seccomp.json
     depends_on:
