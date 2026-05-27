@@ -42,6 +42,11 @@ func (a *JavaAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analy
 		Edges:    make([]*irv1.Edge, 0),
 	}
 
+	// 跨文件去重的 package 集合（同一包出现在多个 .java 文件中，只产一个
+	// Package 节点；解决 list_packages 工具调用返空导致 profile-card "数据缺失"
+	// 的根因——spring-core 8000+ Method 但 0 Package）。
+	seenPackages := map[string]string{}
+
 	for _, file := range files {
 		tree, content, err := a.parser.ParseFile(ctx, file)
 		if err != nil {
@@ -49,16 +54,17 @@ func (a *JavaAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analy
 		}
 
 		relPath, _ := filepath.Rel(rootDir, file)
-		a.extractNodes(tree.RootNode(), content, relPath, result)
+		a.extractNodes(tree.RootNode(), content, relPath, seenPackages, result)
 		tree.Close()
 	}
 
 	return result, nil
 }
 
-func (a *JavaAnalyzer) extractNodes(root *sitter.Node, content []byte, file string, result *irv1.AnalysisResult) {
+func (a *JavaAnalyzer) extractNodes(root *sitter.Node, content []byte, file string, seenPackages map[string]string, result *irv1.AnalysisResult) {
 	// Extract package
 	var pkgName string
+	var pkgID string
 	pkgDecl := FindChildByType(root, "package_declaration")
 	if pkgDecl != nil {
 		scopedIdent := FindChildByType(pkgDecl, "scoped_identifier")
@@ -66,12 +72,23 @@ func (a *JavaAnalyzer) extractNodes(root *sitter.Node, content []byte, file stri
 			pkgName = GetNodeText(scopedIdent, content)
 		}
 	}
+	if pkgName != "" {
+		existing, ok := seenPackages[pkgName]
+		if ok {
+			pkgID = existing
+		} else {
+			pkgID = generateID("package", pkgName)
+			pkgNode := CreateNode(irv1.NodeType_NODE_TYPE_PACKAGE, pkgID, pkgName, pkgName, "", 0, 0)
+			result.Nodes = append(result.Nodes, pkgNode)
+			seenPackages[pkgName] = pkgID
+		}
+	}
 
-	// Extract classes
-	a.extractClasses(root, content, file, pkgName, result)
+	// Extract classes（带 pkgID 用于补 Package→Class DEFINES 边）
+	a.extractClasses(root, content, file, pkgName, pkgID, result)
 }
 
-func (a *JavaAnalyzer) extractClasses(node *sitter.Node, content []byte, file, pkgName string, result *irv1.AnalysisResult) {
+func (a *JavaAnalyzer) extractClasses(node *sitter.Node, content []byte, file, pkgName, pkgID string, result *irv1.AnalysisResult) {
 	for i := uint(0); i < node.ChildCount(); i++ {
 		child := node.Child(i)
 		if child == nil {
@@ -80,16 +97,16 @@ func (a *JavaAnalyzer) extractClasses(node *sitter.Node, content []byte, file, p
 
 		switch child.Kind() {
 		case "class_declaration":
-			a.extractClass(child, content, file, pkgName, result)
+			a.extractClass(child, content, file, pkgName, pkgID, result)
 		case "interface_declaration":
-			a.extractInterface(child, content, file, pkgName, result)
+			a.extractInterface(child, content, file, pkgName, pkgID, result)
 		case "enum_declaration":
-			a.extractEnum(child, content, file, pkgName, result)
+			a.extractEnum(child, content, file, pkgName, pkgID, result)
 		}
 	}
 }
 
-func (a *JavaAnalyzer) extractClass(node *sitter.Node, content []byte, file, pkgName string, result *irv1.AnalysisResult) {
+func (a *JavaAnalyzer) extractClass(node *sitter.Node, content []byte, file, pkgName, pkgID string, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "identifier")
 	if nameNode == nil {
 		return
@@ -108,6 +125,10 @@ func (a *JavaAnalyzer) extractClass(node *sitter.Node, content []byte, file, pkg
 	classNode := CreateNode(irv1.NodeType_NODE_TYPE_CLASS, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, classNode)
 
+	if pkgID != "" {
+		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, pkgID, id))
+	}
+
 	// Extract methods
 	body := FindChildByType(node, "class_body")
 	if body != nil {
@@ -115,7 +136,7 @@ func (a *JavaAnalyzer) extractClass(node *sitter.Node, content []byte, file, pkg
 	}
 }
 
-func (a *JavaAnalyzer) extractInterface(node *sitter.Node, content []byte, file, pkgName string, result *irv1.AnalysisResult) {
+func (a *JavaAnalyzer) extractInterface(node *sitter.Node, content []byte, file, pkgName, pkgID string, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "identifier")
 	if nameNode == nil {
 		return
@@ -133,9 +154,12 @@ func (a *JavaAnalyzer) extractInterface(node *sitter.Node, content []byte, file,
 
 	interfaceNode := CreateNode(irv1.NodeType_NODE_TYPE_INTERFACE, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, interfaceNode)
+	if pkgID != "" {
+		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, pkgID, id))
+	}
 }
 
-func (a *JavaAnalyzer) extractEnum(node *sitter.Node, content []byte, file, pkgName string, result *irv1.AnalysisResult) {
+func (a *JavaAnalyzer) extractEnum(node *sitter.Node, content []byte, file, pkgName, pkgID string, result *irv1.AnalysisResult) {
 	nameNode := FindChildByType(node, "identifier")
 	if nameNode == nil {
 		return
@@ -153,6 +177,9 @@ func (a *JavaAnalyzer) extractEnum(node *sitter.Node, content []byte, file, pkgN
 
 	enumNode := CreateNode(irv1.NodeType_NODE_TYPE_ENUM, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, enumNode)
+	if pkgID != "" {
+		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, pkgID, id))
+	}
 }
 
 func (a *JavaAnalyzer) extractMethods(body *sitter.Node, content []byte, file, className, classID string, result *irv1.AnalysisResult) {

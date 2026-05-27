@@ -47,9 +47,13 @@ func LoadPackages(cfg LoadConfig) ([]*packages.Package, error) {
 	// - GOTOOLCHAIN=local prevents downloading unavailable toolchains
 	//   (e.g. when analyzing Go master branch with go 1.27 on Go 1.26)
 	// - GOFLAGS=-mod=mod allows modifying go.sum if necessary
+	// - GOWORK=off disables workspace mode（与 -mod=mod 冲突会导致
+	//   "go: -mod may only be set to readonly or vendor when in workspace mode" 错误，
+	//   实测 prometheus 等带 go.work 的项目分析失败）。
 	env := append(os.Environ(), cfg.Env...)
 	env = appendEnvIfMissing(env, "GOTOOLCHAIN", "local")
 	env = appendEnvIfMissing(env, "GOFLAGS", "-mod=mod")
+	env = appendEnvIfMissing(env, "GOWORK", "off")
 
 	pkgConfig := &packages.Config{
 		Mode:    mode,
