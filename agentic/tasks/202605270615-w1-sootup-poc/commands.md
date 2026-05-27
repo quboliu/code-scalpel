@@ -38,3 +38,4 @@
 | 34 | `git status --short --ignored agentic/tasks/202605270615-w1-sootup-poc` | 确认 `target/` 与 fixture 构建产物被忽略 | 成功，构建产物显示为 ignored |
 | 35 | `git add ... && git diff --cached --stat` | 只暂存本任务 POC 与交付文档，排除既有 log 和构建产物 | 成功 |
 | 36 | `git commit -m "chore(sootup): 新增 SootUp Java POC" ...` | 创建任务提交 | 成功，后续补录命令记录后执行过 amend |
+| 37 | `git push origin main` | 推送任务提交 | 成功，远端提示仓库大小写位置已迁移，但 push 已完成 |
