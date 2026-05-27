@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	analyzerpkg "github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
@@ -69,6 +70,8 @@ type Worker struct {
 	s3                     *s3.Client
 	neo4j                  graphClient
 	analyzer               Analyzer
+	engineFlags            analyzerpkg.EngineFlags
+	registry               *analyzerpkg.Registry
 	sandbox                sandbox.Sandbox
 	language               string
 	graphWriteLimiter      *coordination.GraphWriteLimiter
@@ -119,6 +122,8 @@ type Config struct {
 	S3                       *s3.Client
 	Neo4j                    graphClient
 	Analyzer                 Analyzer
+	EngineFlags              analyzerpkg.EngineFlags
+	Registry                 *analyzerpkg.Registry
 	SandboxConfig            config.SandboxConfig
 	Language                 string
 	GraphWriteLimiter        *coordination.GraphWriteLimiter
@@ -170,6 +175,10 @@ func New(cfg Config) *Worker {
 	if cfg.IncrementalEnabled {
 		workerCfg.IncrementalEnabled = true
 	}
+	registry := cfg.Registry
+	if registry == nil {
+		registry = analyzerpkg.DefaultRegistry
+	}
 
 	var sqlDB *sql.DB
 	if cfg.DB != nil {
@@ -189,6 +198,8 @@ func New(cfg Config) *Worker {
 		s3:                     cfg.S3,
 		neo4j:                  cfg.Neo4j,
 		analyzer:               cfg.Analyzer,
+		engineFlags:            cfg.EngineFlags,
+		registry:               registry,
 		sandbox:                sb,
 		language:               cfg.Language,
 		graphWriteLimiter:      cfg.GraphWriteLimiter,
@@ -565,6 +576,22 @@ func (w *Worker) adjustBusyWorkers(delta int64) {
 	metrics.WorkerPoolBusy.WithLabelValues(w.language).Set(float64(current))
 }
 
+func (w *Worker) analyzerForJob() Analyzer {
+	if w == nil || w.analyzer == nil {
+		return nil
+	}
+	lang := w.language
+	if lang == "" {
+		if languageAnalyzer, ok := w.analyzer.(interface{ Language() string }); ok {
+			lang = languageAnalyzer.Language()
+		}
+	}
+	if resolved := analyzerpkg.Resolve(w.registry, lang, w.engineFlags); resolved != nil {
+		return resolved
+	}
+	return w.analyzer
+}
+
 // runHeartbeat sends periodic heartbeats to prevent job timeout.
 func (w *Worker) runHeartbeat(ctx context.Context, jobID string) {
 	ticker := time.NewTicker(HeartbeatInterval)
@@ -611,11 +638,16 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 	var result *irv1.AnalysisResult
 	err = w.sandbox.Execute(ctx, func() error {
 		var analyzeErr error
+		selectedAnalyzer := w.analyzerForJob()
+		if selectedAnalyzer == nil {
+			return fmt.Errorf("analyzer not configured")
+		}
+
 		// If the analyzer supports per-job options and the job has options, use them.
-		if optAz, ok := w.analyzer.(OptionsAnalyzer); ok && job.Options != "" {
+		if optAz, ok := selectedAnalyzer.(OptionsAnalyzer); ok && job.Options != "" {
 			result, analyzeErr = optAz.AnalyzeWithOptions(ctx, tempDir, json.RawMessage(job.Options))
 		} else {
-			result, analyzeErr = w.analyzer.Analyze(ctx, tempDir)
+			result, analyzeErr = selectedAnalyzer.Analyze(ctx, tempDir)
 		}
 		return analyzeErr
 	})

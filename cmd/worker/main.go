@@ -16,6 +16,8 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javajdt"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/rustanalyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
@@ -69,6 +71,13 @@ func main() {
 	lang = strings.ToLower(lang)
 
 	logger.Info("starting analysis worker", "version", version, "language", lang)
+
+	analyzer.DefaultRegistry.Register(javajdt.New(javajdt.DefaultConfig()))
+	analyzer.DefaultRegistry.Register(rustanalyzer.New(rustanalyzer.DefaultConfig()))
+	engineFlags := analyzer.EngineFlags{
+		JavaEngine: cfg.Worker.JavaEngine,
+		RustEngine: cfg.Worker.RustEngine,
+	}
 
 	// Get analyzer for language
 	az, err := analyzer.Get(lang)
@@ -164,6 +173,8 @@ func main() {
 		S3:                       s3,
 		Neo4j:                    neo4j,
 		Analyzer:                 az,
+		EngineFlags:              engineFlags,
+		Registry:                 analyzer.DefaultRegistry,
 		SandboxConfig:            cfg.Sandbox,
 		Language:                 lang,
 		GraphWriteLimiter:        graphWriteLimiter,
