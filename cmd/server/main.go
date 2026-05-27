@@ -289,6 +289,26 @@ func main() {
 			} else if result.SkippedReason != "" {
 				slog.Info("Skipped rust demo codeset bootstrap", "reason", result.SkippedReason)
 			}
+			if result, err := bootstrap.EnsureCDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
+				slog.Warn("Failed to seed c demo codeset", "error", err)
+			} else if result.SkippedReason != "" {
+				slog.Info("Skipped c demo codeset bootstrap", "reason", result.SkippedReason)
+			}
+			if result, err := bootstrap.EnsureCppDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
+				slog.Warn("Failed to seed cpp demo codeset", "error", err)
+			} else if result.SkippedReason != "" {
+				slog.Info("Skipped cpp demo codeset bootstrap", "reason", result.SkippedReason)
+			}
+			if result, err := bootstrap.EnsurePythonDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
+				slog.Warn("Failed to seed python demo codeset", "error", err)
+			} else if result.SkippedReason != "" {
+				slog.Info("Skipped python demo codeset bootstrap", "reason", result.SkippedReason)
+			}
+			if result, err := bootstrap.EnsureTypescriptDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
+				slog.Warn("Failed to seed typescript demo codeset", "error", err)
+			} else if result.SkippedReason != "" {
+				slog.Info("Skipped typescript demo codeset bootstrap", "reason", result.SkippedReason)
+			}
 		}
 	}
 
