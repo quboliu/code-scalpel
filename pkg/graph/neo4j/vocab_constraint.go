@@ -227,6 +227,14 @@ func IsSourceOutDegreeStrictOne(edge irv1.EdgeType) bool {
 	return strings.HasSuffix(constraint.Cardinality, oneToOneSuffix)
 }
 
+// isStrongEdgeType reports whether the edge belongs to the "strong-edge"
+// class used by ADR-0004 `no_self_loop_for_strong_edges` —— 即归属/继承类语义
+// 边，自环无意义（CONTAINS/DEFINES/IMPLEMENTS/...）。
+//
+// 注意：CFG_NEXT / CFG_TRUE_BRANCH / CFG_FALSE_BRANCH 在 v1.0/v1.1 曾被
+// 误列入此名单。控制流自环是命令式语言（`for{}` / `loop{}` / `goto label`）
+// 在 SSA basic-block 表示里的合法原语，与 CALLS（递归）同等性质。v1.1.x bug-fix
+// 修订（详见 ADR-0004 changelog）将其移出。
 func isStrongEdgeType(edge irv1.EdgeType) bool {
 	switch edge {
 	case irv1.EdgeType_EDGE_TYPE_CONTAINS,
@@ -240,10 +248,7 @@ func isStrongEdgeType(edge irv1.EdgeType) bool {
 		irv1.EdgeType_EDGE_TYPE_CONSTRAINS,
 		irv1.EdgeType_EDGE_TYPE_TYPE_PARAM_OF,
 		irv1.EdgeType_EDGE_TYPE_FIELD_OF_TYPE,
-		irv1.EdgeType_EDGE_TYPE_PROMOTES,
-		irv1.EdgeType_EDGE_TYPE_CFG_NEXT,
-		irv1.EdgeType_EDGE_TYPE_CFG_TRUE_BRANCH,
-		irv1.EdgeType_EDGE_TYPE_CFG_FALSE_BRANCH:
+		irv1.EdgeType_EDGE_TYPE_PROMOTES:
 		return true
 	default:
 		return false

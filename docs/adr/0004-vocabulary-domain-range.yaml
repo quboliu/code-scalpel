@@ -50,12 +50,14 @@ edges:
       CONTAINS 是 PARENT 唯一性约束的载体。任意 target 在图中只允许有一条入边 CONTAINS（除非 PACKAGE 在多 module 共享，但 v1.1 不支持此模式）。
 
   DEFINES:
-    source_types: [CLASS, STRUCT, INTERFACE, ENUM, FUNCTION, METHOD]
+    source_types: [CLASS, STRUCT, INTERFACE, ENUM, NAMED_TYPE, FUNCTION, METHOD]
     target_types: [METHOD, FIELD, PARAMETER, RESULT]
     cardinality: one-to-many
     description: 定义关系——拥有者声明被拥有的成员。class 定义 method、struct 定义 field、function 定义 parameter / result。
     notes: |
       DEFINES 与 CONTAINS 的区别：CONTAINS 表达组织结构（file 含 function），DEFINES 表达类型/函数对其成员的拥有（function 拥有 parameter）。
+
+      NAMED_TYPE 在 v1.1.1 加入：Go `type Configs []Config` + `func (c *Configs) SetDirectory()` 这种 named type 上挂 method 的写法（不止 struct/class 可拥有 method）。Rust impl 块、Kotlin extension function 等类似场景也走 NAMED_TYPE 路径。prometheus discovery.Configs.SetDirectory 实测触发。
 
   DECLARES:
     source_types: [FILE]
@@ -76,12 +78,14 @@ edges:
 # ============================================================================
 
   IMPLEMENTS:
-    source_types: [STRUCT, CLASS]
+    source_types: [STRUCT, CLASS, NAMED_TYPE]
     target_types: [INTERFACE]
     cardinality: many-to-many
-    description: 类型实现接口。STRUCT/CLASS → INTERFACE。Go 隐式（合成器产，provenance=heuristic_go_interface_implements）；Java 显式（Worker 直接产，provenance=static）。
+    description: 类型实现接口。STRUCT/CLASS/NAMED_TYPE → INTERFACE。Go 隐式（合成器产，provenance=heuristic_go_interface_implements）；Java 显式（Worker 直接产，provenance=static）。
     notes: |
       Go Worker 的 IMPLEMENTS 边 80%+ 来自合成器（隐式接口实现推导），provenance 区分这一点对 Agent 推理可靠性很关键。
+
+      NAMED_TYPE 在 v1.1.1 加入：Go `type MyInt int` + `func (m MyInt) String() string` 这种 named type 实现 interface 的场景（命令式语言通用）。prometheus 大量基础设施代码用这种模式（如 model.Duration 实现 Marshaler）。
 
   EXTENDS:
     source_types: [CLASS, INTERFACE]
@@ -335,11 +339,18 @@ global_constraints:
 
   - id: no_self_loop_for_strong_edges
     description: |
-      强归属边禁止自环：CONTAINS、DEFINES、DECLARES、IMPLEMENTS、EXTENDS、EMBEDS、ALIASES、UNDERLYING、CONSTRAINS、TYPE_PARAM_OF、FIELD_OF_TYPE、PROMOTES、CFG_*
+      强归属边禁止自环：CONTAINS、DEFINES、DECLARES、IMPLEMENTS、EXTENDS、EMBEDS、ALIASES、UNDERLYING、CONSTRAINS、TYPE_PARAM_OF、FIELD_OF_TYPE、PROMOTES
     rule: edge.source_id != edge.target_id
     enforcement: pkg/graph/neo4j/vocab_validator.go
     severity: error
-    notes: CALLS / REFERENCES 等可以自环（递归函数 / 自引用类型）
+    notes: |
+      CALLS / REFERENCES 等可以自环（递归函数 / 自引用类型）。
+
+      CFG_NEXT / CFG_TRUE_BRANCH / CFG_FALSE_BRANCH 在 v1.0/v1.1 曾被误列入此名单。
+      控制流自环是命令式语言（`for{}` / `loop{}` / `goto label` / Linux 服务主循环等）
+      在 SSA basic-block 表示里的合法原语，与 CALLS（递归）同等性质。
+      实测：prometheus v3.11.3 写图时被该规则误拦，整个分析作废。
+      v1.1.x bug-fix 修订（见 changelog v1.1.1）将 CFG_* 移出名单。
 
   - id: no_unspecified
     description: EDGE_TYPE_UNSPECIFIED / NODE_TYPE_UNSPECIFIED 永远禁止写入
@@ -388,6 +399,23 @@ global_constraints:
 # Changelog
 # ----------------------------------------------------------------------------------
 changelog:
+  - version: "1.1.1"
+    date: "2026-05-27"
+    summary: |
+      把 CFG_NEXT / CFG_TRUE_BRANCH / CFG_FALSE_BRANCH 从 no_self_loop_for_strong_edges
+      规则的覆盖范围里移除。该规则的语义意图是"归属/继承类强边的自环无意义"
+      （与 CALLS / REFERENCES 自环合法对偶），CFG_* 控制流自环（loop back-edges
+      在单 basic-block 死循环里的合法表示）被一起列入是原始设计 bug。
+    sources:
+      - 三方设计论坛 2026-05-27（codex / Explore / Claude），Claude 主持裁决
+      - agentic/tasks/202605270218-reaper-stale-failed-prometheus-perf/forum-verdict.md
+    impact: |
+      isStrongEdgeType (pkg/graph/neo4j/vocab_constraint.go) 移除 CFG_* 三项；
+      embed/0004-vocabulary-domain-range.yaml 同步；存量数据无影响（CFG_* 自环之前
+      根本写不进，所以不存在需要清理的历史违规）。
+    affects_files:
+      - pkg/graph/neo4j/vocab_constraint.go
+      - pkg/graph/neo4j/embed/0004-vocabulary-domain-range.yaml
   - version: "1.1.0"
     date: "2026-05-25"
     summary: |

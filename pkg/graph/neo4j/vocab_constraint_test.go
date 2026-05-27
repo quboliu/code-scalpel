@@ -56,6 +56,25 @@ func TestValidateBatchOutDegree_RejectsStrongEdgeSelfLoop(t *testing.T) {
 	}
 }
 
+// TestValidateBatchOutDegree_AllowsCFGSelfLoop 是 ADR-0004 v1.1.1 修订的回归测试：
+// CFG_NEXT / CFG_TRUE_BRANCH / CFG_FALSE_BRANCH 自环必须放行（loop back-edges
+// 在单 basic-block 死循环里的合法表示，prometheus v3.11.3 实测触发）。
+func TestValidateBatchOutDegree_AllowsCFGSelfLoop(t *testing.T) {
+	cfgEdges := []irv1.EdgeType{
+		irv1.EdgeType_EDGE_TYPE_CFG_NEXT,
+		irv1.EdgeType_EDGE_TYPE_CFG_TRUE_BRANCH,
+		irv1.EdgeType_EDGE_TYPE_CFG_FALSE_BRANCH,
+	}
+	for _, edgeType := range cfgEdges {
+		err := ValidateBatchOutDegree([]*irv1.Edge{
+			{Type: edgeType, SourceId: "bb:fn:0", TargetId: "bb:fn:0"},
+		})
+		if err != nil {
+			t.Fatalf("CFG self-loop must be allowed for %s, got: %v", RelationName(edgeType), err)
+		}
+	}
+}
+
 func TestValidateEdgeWithEndpoints_RejectsAliasesWrongSource(t *testing.T) {
 	constraint, ok := edgeConstraints[irv1.EdgeType_EDGE_TYPE_ALIASES]
 	if !ok {
