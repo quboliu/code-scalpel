@@ -172,6 +172,40 @@ agentic/tasks/202605270849-static-analyzer-survey/06-research-v3.md  # 调研 ca
 5. 最后端到端用 prometheus + spring-core + tokio 三 fixture 验证全链路
 ```
 
+## 进度（实时刷新）
+
+Step 3-6 全部 land：
+
+- Step 3 SootUp Java worker ✅ commit `bf77eb8`
+- Step 4 cpg-to-ir.sc ✅ commit `9aeacef`
+- Step 5 worker-joern 容器 ✅ commit `ae8b77a`
+- Step 6 worker-ts ✅ commit `70db3c6`
+- Phase B1 cpg-to-ir.sc WRITES 修复 ✅ 同 70db3c6
+
+**Phase 2 进行中**（用户授权全权收口，6 语言对标 Go 17 类边）：
+
+- Phase B2（SootUp 扩边到 ≥12 类）：codex 双跑 `bh54cgf4g` + `bxbrd3rec`
+- Phase C1（4 个新语言样例 redis/leveldb/fastapi/prettier）：codex `bfhzn4afj`
+- Phase C2 docker 镜像 build + self-test：pending（Joern zip 预下载 `bqdhirj5o`）
+- Phase C3 7 语言 fixture e2e：pending
+- Phase D 浏览器实测 + tag v1.3.0：pending
+
+详见：
+- memory `v1_3_autonomy_directive.md`（用户授权 + 不允许偷工）
+- memory `v1_3_quality_baseline.md`（Go 23 类边，跨语言 baseline 17 类）
+
+## 关键参考路径（已 land）
+
+```
+pkg/analyzer/javasoot/    # Step 3 Java SootUp Go shim
+pkg/analyzer/joern/        # Step 5 Joern Go shim
+pkg/analyzer/typescript/   # Step 6 TS Compiler API Go shim
+deployments/docker/worker-java-soot/   # Step 3 image
+deployments/docker/worker-joern/        # Step 5 image
+deployments/docker/worker-ts/            # Step 6 image
+agentic/tasks/202605270615-w1-joern-benchmark/cpg-to-ir.sc  # Step 4 + B1 修复
+```
+
 ## 用户偏好（不要违反）
 
 - commit message 中文（type(scope) 前缀保英文；技术名词不硬翻译）
