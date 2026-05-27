@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/token"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,6 +104,16 @@ func (a *SSAAnalyzer) analyzeWithOpts(ctx context.Context, rootDir string, opts 
 		return nil, fmt.Errorf("failed to load packages: %w", err)
 	}
 	metrics.AnalysisStageDuration.WithLabelValues("load_packages").Observe(time.Since(stageStart).Seconds())
+
+	// 释放非 root 包（transitive deps）的 AST + TypesInfo，立刻 GC。对带 414 个云 SDK
+	// module 的项目（实测 prometheus VmRSS 17.8 GB → 预估 4-6 GB），这是把峰值压回
+	// 单机可承受范围的关键一步。详见 loader.go::FreeNonRootSyntax 注释 + ADR-0004 v1.1.1。
+	freedPkgs := FreeNonRootSyntax(pkgs)
+	if freedPkgs > 0 {
+		slog.Info("freed non-root package syntax",
+			"roots", len(pkgs),
+			"freed_dep_packages", freedPkgs)
+	}
 
 	stageStart = time.Now()
 	prog, err := BuildSSA(pkgs, DefaultSSAConfig())

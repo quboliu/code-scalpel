@@ -136,11 +136,15 @@ func ToIR(result *AnalysisResult, version string) (*irv1.AnalysisResult, error) 
 					Properties:    props,
 				}, "FIELD")
 
+				// struct → field 走 DEFINES（成员所属），不是 CONTAINS（容器组织）。
+				// CONTAINS 不允许 STRUCT 作 source 也不允许 FIELD 作 target（见 ADR-0004 §CONTAINS）；
+				// DEFINES 显式允许 STRUCT/CLASS 等定义 FIELD/METHOD/PARAMETER/RESULT。
+				// prometheus discovery/targetgroup.Group 实测触发。
 				addEdge(&irv1.Edge{
 					SourceId: structNodeID,
 					TargetId: fieldNodeID,
-					Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
-				}, "CONTAINS")
+					Type:     irv1.EdgeType_EDGE_TYPE_DEFINES,
+				}, "DEFINES")
 
 				// Embedded fields generate an EMBEDS edge from struct to the embedded type
 				if f.Embedded {

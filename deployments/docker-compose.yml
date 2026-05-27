@@ -237,6 +237,11 @@ services:
       - WORKER_POOL_MAX_WORKERS=4
       - WORKER_POOL_SCALE_INTERVAL=5s
       - GRAPH_WRITE_MAX_CONCURRENCY=1
+      # 控制 go/packages 解析并行度 + 给 Go GC 一个软上限，配合 loader.go 的
+      # FreeNonRootSyntax 把云监控级项目（prometheus 等含 414+ module 依赖图）
+      # 的 VmRSS 峰值从 17.8 GB 压到 4-6 GB。详见 ADR-0004 v1.1.1 + forum-verdict.md C3。
+      - GOMAXPROCS=4
+      - GOMEMLIMIT=12GiB
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=postgres
@@ -254,7 +259,7 @@ services:
       - MINIO_USE_SSL=false
       # Sandbox configuration
       - SANDBOX_MODE=container
-      - SANDBOX_TIMEOUT=5m
+      - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
     ports:
@@ -306,7 +311,7 @@ services:
       - MINIO_USE_SSL=false
       # Sandbox configuration
       - SANDBOX_MODE=container
-      - SANDBOX_TIMEOUT=5m
+      - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
     ports:
@@ -355,7 +360,7 @@ services:
       - MINIO_USE_SSL=false
       # Sandbox configuration
       - SANDBOX_MODE=container
-      - SANDBOX_TIMEOUT=5m
+      - SANDBOX_TIMEOUT=15m
       - SANDBOX_CPU_LIMIT=300
       - SANDBOX_MEMORY_LIMIT=2147483648
     ports:

@@ -148,16 +148,20 @@ func emitParamsAndResults(
 		})
 		*paramCount++
 
-		// CONTAINS: function → parameter
+		// DEFINES: function → parameter（成员所属，非容器组织）。
+		// CONTAINS 不允许 PARAMETER 作 target，DEFINES 显式允许 FUNCTION/METHOD 定义 PARAMETER/RESULT（ADR-0004）。
 		ir.Edges = append(ir.Edges, &irv1.Edge{
 			SourceId:   funcNodeID,
 			TargetId:   paramID,
-			Type:       irv1.EdgeType_EDGE_TYPE_CONTAINS,
+			Type:       irv1.EdgeType_EDGE_TYPE_DEFINES,
 			Properties: map[string]string{"index": fmt.Sprintf("%d", p.Index)},
 		})
 
-		// ACCEPTS: function → parameter's named type (if it resolves to a known type)
-		emitTypeRefEdge(ir, funcNodeID, p.TypeName, pkgPath, nodeIDs,
+		// ACCEPTS: parameter → its named type (cardinality many-to-one：一个参数一个
+		// 类型）。ADR-0004 §ACCEPTS 明示 source_types=[PARAMETER]，老版本错把 source
+		// 写成 funcNodeID，导致一个多参数方法发多条 ACCEPTS 出边，被 SHACL
+		// source_out_degree_strict_one 拦截（prometheus discovery.Manager.updateGroup 实测）。
+		emitTypeRefEdge(ir, paramID, p.TypeName, pkgPath, nodeIDs,
 			irv1.EdgeType_EDGE_TYPE_ACCEPTS,
 			map[string]string{"param_index": fmt.Sprintf("%d", p.Index), "param_name": p.Name},
 			acceptsCount)
@@ -178,11 +182,11 @@ func emitParamsAndResults(
 		})
 		*resultCount++
 
-		// CONTAINS: function → result
+		// DEFINES: function → result（同 parameter 的处理，CONTAINS 不允许 RESULT 作 target）。
 		ir.Edges = append(ir.Edges, &irv1.Edge{
 			SourceId:   funcNodeID,
 			TargetId:   resultID,
-			Type:       irv1.EdgeType_EDGE_TYPE_CONTAINS,
+			Type:       irv1.EdgeType_EDGE_TYPE_DEFINES,
 			Properties: map[string]string{"index": fmt.Sprintf("%d", r.Index)},
 		})
 

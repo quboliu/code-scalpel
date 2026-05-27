@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"runtime"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -118,4 +119,59 @@ func appendEnvIfMissing(env []string, key, value string) []string {
 		}
 	}
 	return append(env, prefix+value)
+}
+
+// FreeNonRootSyntax 释放非 root 包（transitive deps）的 AST 与 TypesInfo 内存。
+//
+// 背景（ADR-0004 v1.1.x / forum-verdict.md C3）：go/packages 的 NeedDeps + NeedSyntax +
+// NeedTypesInfo mode flags 是全局作用的——root 与所有 transitive deps 都被完整 parse
+// + type-check 进内存。对 prometheus（go.sum 828 行 ≈ 414 module，含 AWS/Azure/k8s/
+// Docker 全套云 SDK），单次 Load 峰值 VmRSS 实测 17.8 GB（19.5 GB 容器边缘）。
+//
+// 设计：Load 完成、得到完整 types.Package 头信息后，**立即**把非 root 的 Syntax 与
+// TypesInfo 置 nil 并 runtime.GC()。`types.Package`（导出符号、签名、interface
+// method set）保留，SSA 仍能正确解析 imports 类型；但 deps 的 AST + per-file
+// TypesInfo 不再驻留，预估峰值降到 4-6 GB。
+//
+// 副作用：deps 的 SSA function body 不会被构建（ssautil.AllPackages 看不到 Syntax
+// 就跳过构建）。这正是我们要的：CHA callgraph 只需 types interface set，不需要
+// dep 函数体。RTA/VTA 算法会损失 ~5% indirect call 精度——默认 CHA 不受影响。
+//
+// 返回被释放 syntax 的非 root 包计数（用于日志）。
+func FreeNonRootSyntax(roots []*packages.Package) int {
+	rootIDs := make(map[string]bool, len(roots))
+	for _, p := range roots {
+		if p != nil {
+			rootIDs[p.ID] = true
+		}
+	}
+
+	freed := 0
+	visited := make(map[string]bool)
+	var walk func(p *packages.Package)
+	walk = func(p *packages.Package) {
+		if p == nil || visited[p.ID] {
+			return
+		}
+		visited[p.ID] = true
+		if !rootIDs[p.ID] {
+			if p.Syntax != nil {
+				p.Syntax = nil
+				freed++
+			}
+			if p.TypesInfo != nil {
+				p.TypesInfo = nil
+			}
+		}
+		for _, imp := range p.Imports {
+			walk(imp)
+		}
+	}
+	for _, p := range roots {
+		walk(p)
+	}
+	if freed > 0 {
+		runtime.GC()
+	}
+	return freed
 }
