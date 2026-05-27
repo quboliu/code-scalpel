@@ -819,10 +819,26 @@ public final class JavaWorkerMain {
             try (Stream<Path> stream = Files.walk(root)) {
                 return stream.filter(path -> Files.isRegularFile(path)
                                 && path.getFileName().toString().endsWith(".java")
-                                && !path.toString().contains("/target/generated-sources/"))
+                                && !isExcludedSourcePath(path))
                         .sorted()
                         .collect(Collectors.toList());
             }
+        }
+
+        // 过滤非主干源码：test / jmh / examples / benchmarks 等通常依赖未在 classpath
+        // 的外部库（JMH / JUnit / Mockito），OTF 编译会失败。生产分析只看 src/main/java。
+        // 这里用 path-substring 做粗粒度过滤，对常见 Maven / Gradle 布局有效。
+        private static boolean isExcludedSourcePath(Path path) {
+            String s = path.toString().replace('\\', '/');
+            return s.contains("/src/test/")
+                    || s.contains("/src/jmh/")
+                    || s.contains("/src/it/")
+                    || s.contains("/src/example/")
+                    || s.contains("/src/examples/")
+                    || s.contains("/src/benchmark/")
+                    || s.contains("/src/benchmarks/")
+                    || s.contains("/target/generated-sources/")
+                    || s.contains("/build/generated/");
         }
 
         private static long countJavaFiles(Path root) throws IOException {
