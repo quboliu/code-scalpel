@@ -522,25 +522,54 @@ func (c *Client) WriteEdges(ctx context.Context, projectID string, result *irv1.
 	return nil
 }
 
+// validateEdgeVocabulary 校验边集合并对 result.Edges 做"orphan endpoint"清洗：
+//
+//   - 端点缺失的边（source/target 节点不在 batch 中）→ 静默 drop + 累计 log
+//     这种边来自合成路径（SSA/callgraph/dataflow），可能引用未在本批 emit 的
+//     节点（如 deps 内 unexported 类型的 method、interface 方法节点暂未补、被
+//     C3 FreeNonRootSyntax 释放掉 syntax 的 deps）。它们不是 SHACL 违规，
+//     只是数据完整性不足；让整次写入失败成本太高。prometheus 实测因合成器
+//     引用 util/netconnlimit.sharedLimitListener / web/api/v1.alertmanagerRetrieverAdapter
+//     等私有类型的方法触发。v1.3 可考虑补 interface method 节点 + deps stub method
+//     节点彻底消灭 orphan，本次先按"丢弃 + 监控"兜底。
+//
+//   - SHACL strong-edge / cardinality / 节点类型约束违规 → 仍 fail-fast（保 ADR-0004 契约底线）
 func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 	nodeIDToType := make(map[string]irv1.NodeType, len(result.GetNodes()))
 	for _, node := range result.GetNodes() {
 		nodeIDToType[node.GetId()] = node.GetType()
 	}
 
+	kept := make([]*irv1.Edge, 0, len(result.GetEdges()))
+	var orphanSrc, orphanDst int
+	for _, edge := range result.GetEdges() {
+		if _, ok := nodeIDToType[edge.GetSourceId()]; !ok {
+			orphanSrc++
+			continue
+		}
+		if _, ok := nodeIDToType[edge.GetTargetId()]; !ok {
+			orphanDst++
+			continue
+		}
+		kept = append(kept, edge)
+	}
+	if dropped := orphanSrc + orphanDst; dropped > 0 {
+		slog.Warn("dropped orphan edges (endpoint missing from node batch)",
+			"orphan_source", orphanSrc,
+			"orphan_target", orphanDst,
+			"dropped", dropped,
+			"original", len(result.GetEdges()),
+			"kept", len(kept))
+	}
+	result.Edges = kept
+
 	if err := ValidateBatchOutDegree(result.GetEdges()); err != nil {
 		return fmt.Errorf("invalid edge batch out-degree: %w", err)
 	}
 
 	for _, edge := range result.GetEdges() {
-		srcType, ok := nodeIDToType[edge.GetSourceId()]
-		if !ok {
-			return fmt.Errorf("edge source node missing in batch: %s", edge.GetSourceId())
-		}
-		dstType, ok := nodeIDToType[edge.GetTargetId()]
-		if !ok {
-			return fmt.Errorf("edge target node missing in batch: %s", edge.GetTargetId())
-		}
+		srcType := nodeIDToType[edge.GetSourceId()]
+		dstType := nodeIDToType[edge.GetTargetId()]
 		if err := ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
 			return fmt.Errorf("invalid edge type for %s -> %s: %w", edge.GetSourceId(), edge.GetTargetId(), err)
 		}
