@@ -41,24 +41,24 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 
 | NodeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `MODULE` | ❌（go.mod 是构建概念，analyzer 暂未产 MODULE 节点）| ✅（JDT documentSymbol kind=Module + module-info.java）| ❌（treesitter Rust 暂未产）| ❌ | ✅ Python top-level package |
-| `PACKAGE` | ✅ | ✅（JDT package declaration + walkSymbols）| ✅ Rust mod | ⚠️ | ✅ |
-| `FILE` | ✅ | ✅（每 .java 文件产 FILE 节点）| ❌（treesitter Rust 暂未产）| ✅ | ✅ |
+| `MODULE` | ❌（go.mod 是构建概念，analyzer 暂未产 MODULE 节点）| ✅（JDT documentSymbol kind=Module + module-info.java）| ✅（W8 rust-analyzer kind=Module + mod 声明）| ❌ | ✅ Python top-level package |
+| `PACKAGE` | ✅ | ✅（JDT package declaration + walkSymbols）| ❌（W8 改用 MODULE 表达 Rust mod；crate-level PACKAGE 暂未产）| ⚠️ | ✅ |
+| `FILE` | ✅ | ✅（每 .java 文件产 FILE 节点）| ✅（W8 每 .rs 文件产 FILE 节点）| ✅ | ✅ |
 | `CLASS` | N/A | ✅ | N/A | ⚠️ 看 grammar | ✅ |
-| `STRUCT` | ✅ | N/A（用 CLASS） | ✅ | ⚠️ | N/A |
-| `INTERFACE` | ✅ | ✅ | ✅ Rust trait | ⚠️ | ❌（Python protocol 暂不识别） |
-| `FUNCTION` | ✅ | ❌（Java 无顶层函数；treesitter 仅产 METHOD）| ✅ | ✅ | ✅ |
-| `METHOD` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `VARIABLE` | ✅ package-level | ✅（JDT kind=13）| ❌（treesitter Rust 暂未产）| ⚠️ | ✅ |
-| `CONSTANT` | ✅ | ✅（JDT kind=14）| ❌（treesitter 未识别 const）| ⚠️ | ✅ |
-| `ENUM` | ⚠️（Go 无原生 enum；const block 模式可识别但 analyzer 暂未产 ENUM 节点）| ✅ | ✅ | ⚠️ | ❌（Python `enum.Enum` 暂不识别） |
+| `STRUCT` | ✅ | N/A（用 CLASS） | ✅（W8 rust-analyzer kind=Struct）| ⚠️ | N/A |
+| `INTERFACE` | ✅ | ✅ | ✅（W8 rust-analyzer trait kind=Interface）| ⚠️ | ❌（Python protocol 暂不识别） |
+| `FUNCTION` | ✅ | ❌（Java 无顶层函数；treesitter 仅产 METHOD）| ✅（W8 rust-analyzer 自由 fn）| ✅ | ✅ |
+| `METHOD` | ✅ | ✅ | ✅（W8 rust-analyzer impl 内 fn）| ✅ | ✅ |
+| `VARIABLE` | ✅ package-level | ✅（JDT kind=13）| ✅（W8 rust-analyzer static + fn-local let）| ⚠️ | ✅ |
+| `CONSTANT` | ✅ | ✅（JDT kind=14）| ✅（W8 rust-analyzer const + enum variant）| ⚠️ | ✅ |
+| `ENUM` | ⚠️（Go 无原生 enum；const block 模式可识别但 analyzer 暂未产 ENUM 节点）| ✅ | ✅（W8 rust-analyzer kind=Enum）| ⚠️ | ❌（Python `enum.Enum` 暂不识别） |
 | `TYPE_ALIAS` | ✅ `type X = Y` | ❌（Java 无 type alias） | ❌（treesitter 暂未产；Rust `type X = Y` 应可识别但未实现）| ❌ | ❌ |
-| `FIELD` | ✅ | ✅（JDT kind=8）| ❌（treesitter 暂未提取 Rust struct field）| ✅ | ✅ |
+| `FIELD` | ✅ | ✅（JDT kind=8）| ✅（W8 rust-analyzer kind=Field）| ✅ | ✅ |
 | `PARAMETER` | ✅ | ✅（JDT kind=8 inside METHOD）| ❌（treesitter 暂未产 PARAMETER）| ✅ | ✅ |
 | `BASIC_BLOCK` | ✅ go/ssa | ❌（无 SSA） | ❌（无 SSA） | ❌ | ❌ |
 | `NAMED_TYPE` | ✅ `type X int` | N/A（Java 无 named type） | ❌（treesitter 暂未产；Rust newtype 应可识别但未实现）| ❌ | N/A |
 | `RESULT` | ✅ named/anonymous return | ❌（treesitter 暂未产）| ❌（treesitter 暂未产）| ❌ | ❌ |
-| `TYPE_PARAM` | ❌（Go generics 已支持但 analyzer 暂未产 TYPE_PARAM 节点）| ✅（JDT DocumentSymbol TypeParameter）| ❌（treesitter 暂未提取 Rust generics）| ❌ | ⚠️（PEP 695） |
+| `TYPE_PARAM` | ❌（Go generics 已支持但 analyzer 暂未产 TYPE_PARAM 节点）| ✅（JDT DocumentSymbol TypeParameter）| ✅（W8 rust-analyzer kind=TypeParameter）| ❌ | ⚠️（PEP 695） |
 
 ### 2.3 EdgeType 能力矩阵（32 项）
 
@@ -230,6 +230,7 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 
 | 版本 | 日期 | 摘要 | 来源 |
 |---|---|---|---|
+| 0.6.0 | 2026-05-26 | **Rust rust-analyzer Worker W8 NodeType 产出**：Rust 列从 W7 framework 阶段（0 NodeType 实测）跃迁至 W8 实测 **11 NodeType** ✅。新增 / 升级 ✅：`MODULE` / `FILE` / `STRUCT` / `INTERFACE`(trait) / `FUNCTION` / `METHOD` / `FIELD` / `VARIABLE` / `CONSTANT` / `ENUM` / `TYPE_PARAM`。`PACKAGE` 修正为 ❌（W8 用 MODULE 表达 mod，crate-level PACKAGE 暂不产）。EdgeType 留 W9-W10 batch。 | task `202605262113-v1.2-W8-rust-nodetype` |
 | 0.5.0 | 2026-05-26 | **Java JDT Worker W6 收口**：Java 列新增 +1 NodeType (`MODULE`)；+6 EdgeType 升 ⚠️ (`INSTANTIATES` / `READS` / `WRITES` / `CAPTURES` / `LAUNCHES` / `REFERENCES`，全 Tier 2 heuristic)。同时审计修正 W3/W4 stale 单元格：+6 NodeType (`PACKAGE` / `FILE` / `VARIABLE` / `CONSTANT` / `FIELD` / `PARAMETER`) + +5 EdgeType (`DEFINES` / `DECLARES` / `IMPORTS` / `IMPLEMENTS` / `EXTENDS`) 从 ❌（treesitter）升 ✅（JDT）。Java 累计：**12 NodeType + 21 EdgeType ✅/⚠️**（kickoff §5 EdgeType 22+ 差 1，作 W7 follow-up；不强加 partial CFG 以遵循 §2.4）。 | task `202605260957-v1.2-W6-java-e2e-docker` |
 | 0.4.0 | 2026-05-26 | **Java JDT Worker W5 能力升级**：Java 列新增 +1 NodeType (`TYPE_PARAM`)；+5 EdgeType 升 ✅（`TYPE_PARAM_OF` / `ACCEPTS` / `RETURNS` / `FIELD_OF_TYPE` / `CALLS`）；+4 EdgeType 升 ⚠️（`PANICS_WITH` detail partial；`CONSTRAINS` / `TYPE_ASSERTS` / `CONVERTS_TO` heuristic）。 | task `202605260525-v1.2-W5-java-edgetype-batch2` |
 | 0.3.0 | 2026-05-26 | **Java / Rust 列实测校对**：基于 `pkg/analyzer/treesitter/{java,rust}.go` grep 实测，修正大量"过乐观"标记。实测产出：Treesitter Java = 4 NodeType (CLASS, INTERFACE, METHOD, ENUM) + 1 EdgeType (CONTAINS)；Treesitter Rust = 6 NodeType (PACKAGE, STRUCT, INTERFACE, ENUM, FUNCTION, METHOD) + 0 EdgeType。其余设计期标 ✅/⚠️ 的几乎全部降为 ❌（"语言可行但 treesitter Worker 暂未实现"）。N/A 标记保留。CFG / 并发 / 数据流等深度边类型仍 ❌（需 SSA 级分析，不是 treesitter 能产）。 | v1.1 sprint W9 P2.1 sub-task |

@@ -103,14 +103,14 @@ pub fn greet(name: &str) -> String {
 	if result.Language != "rust" {
 		t.Fatalf("Language = %q, want rust", result.Language)
 	}
-	if result.AnalyzerVersion != "rustanalyzer-w7" {
-		t.Fatalf("AnalyzerVersion = %q, want rustanalyzer-w7", result.AnalyzerVersion)
+	if result.AnalyzerVersion != analyzerVersion {
+		t.Fatalf("AnalyzerVersion = %q, want %q", result.AnalyzerVersion, analyzerVersion)
 	}
 	if result.Metrics.TotalFiles != 1 {
 		t.Fatalf("TotalFiles = %d, want 1", result.Metrics.TotalFiles)
 	}
-	if result.Metrics.TotalNodes != 0 || result.Metrics.TotalEdges != 0 {
-		t.Fatalf("metrics nodes=%d edges=%d, want 0/0", result.Metrics.TotalNodes, result.Metrics.TotalEdges)
+	if result.Metrics.TotalNodes < 10 {
+		t.Fatalf("TotalNodes = %d, want >= 10", result.Metrics.TotalNodes)
 	}
 
 	logBytes, err := os.ReadFile(logPath)
@@ -260,16 +260,66 @@ func main() {
 func sampleDocumentSymbols() []map[string]any {
 	return []map[string]any{
 		{
-			"name": "User",
-			"kind": 23,
-			"range": lspRange(0, 0, 2, 1),
-			"selectionRange": lspRange(0, 11, 0, 15),
+			"name": "models",
+			"kind": 2,
+			"range": lspRange(0, 0, 12, 1),
+			"selectionRange": lspRange(0, 8, 0, 14),
+			"children": []map[string]any{
+				{
+					"name": "User",
+					"kind": 23,
+					"range": lspRange(1, 0, 6, 1),
+					"selectionRange": lspRange(1, 11, 1, 15),
+					"children": []map[string]any{
+						{"name": "T", "kind": 26, "range": lspRange(1, 16, 1, 17), "selectionRange": lspRange(1, 16, 1, 17)},
+						{"name": "name", "kind": 8, "range": lspRange(2, 4, 2, 16), "selectionRange": lspRange(2, 4, 2, 8)},
+						{"name": "age", "kind": 8, "range": lspRange(3, 4, 3, 12), "selectionRange": lspRange(3, 4, 3, 7)},
+						{"name": "display", "kind": 6, "range": lspRange(4, 4, 5, 5), "selectionRange": lspRange(4, 7, 4, 14)},
+					},
+				},
+				{
+					"name": "Role",
+					"kind": 10,
+					"range": lspRange(7, 0, 10, 1),
+					"selectionRange": lspRange(7, 9, 7, 13),
+					"children": []map[string]any{
+						{"name": "Admin", "kind": 22, "range": lspRange(8, 4, 8, 9), "selectionRange": lspRange(8, 4, 8, 9)},
+					},
+				},
+				{"name": "MAX_USERS", "kind": 14, "range": lspRange(11, 0, 11, 27), "selectionRange": lspRange(11, 10, 11, 19)},
+			},
 		},
 		{
-			"name": "greet",
+			"name": "Greeter",
+			"kind": 11,
+			"range": lspRange(14, 0, 17, 1),
+			"selectionRange": lspRange(14, 10, 14, 17),
+			"children": []map[string]any{
+				{"name": "T", "kind": 26, "range": lspRange(14, 18, 14, 19), "selectionRange": lspRange(14, 18, 14, 19)},
+				{"name": "greet", "kind": 6, "range": lspRange(15, 4, 15, 42), "selectionRange": lspRange(15, 7, 15, 12)},
+			},
+		},
+		{
+			"name": "FallbackTrait",
+			"kind": 5,
+			"range": lspRange(19, 0, 21, 1),
+			"selectionRange": lspRange(19, 10, 19, 23),
+		},
+		{
+			"name": "make_user",
 			"kind": 12,
-			"range": lspRange(4, 0, 6, 1),
-			"selectionRange": lspRange(4, 7, 4, 12),
+			"range": lspRange(23, 0, 27, 1),
+			"selectionRange": lspRange(23, 7, 23, 16),
+			"children": []map[string]any{
+				{"name": "T", "kind": 26, "range": lspRange(23, 17, 23, 18), "selectionRange": lspRange(23, 17, 23, 18)},
+				{"name": "name", "kind": 13, "range": lspRange(24, 8, 24, 12), "selectionRange": lspRange(24, 8, 24, 12)},
+			},
+		},
+		{
+			"name": "GLOBAL_COUNT",
+			"kind": 13,
+			"range": lspRange(29, 0, 29, 28),
+			"selectionRange": lspRange(29, 11, 29, 23),
 		},
 	}
 }

@@ -15,11 +15,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const analyzerVersion = "rustanalyzer-w7"
+const analyzerVersion = "rustanalyzer-w8"
 
 var lspRequestTimeout = 30 * time.Second
 
-// RustAnalyzerAnalyzer runs rust-analyzer and produces W7 framework analysis results.
+// RustAnalyzerAnalyzer runs rust-analyzer and produces Rust IR from LSP DocumentSymbol.
 type RustAnalyzerAnalyzer struct {
 	cfg RaConfig
 }
@@ -53,7 +53,7 @@ func (a *RustAnalyzerAnalyzer) SupportedExtensions() []string {
 	return []string{".rs"}
 }
 
-// Analyze starts rust-analyzer, opens Rust files, requests DocumentSymbol, then returns an empty W7 IR.
+// Analyze starts rust-analyzer, opens Rust files, requests DocumentSymbol, then maps symbols to IR nodes.
 func (a *RustAnalyzerAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.AnalysisResult, error) {
 	startedAt := time.Now()
 
@@ -71,6 +71,7 @@ func (a *RustAnalyzerAnalyzer) Analyze(ctx context.Context, rootDir string) (*ir
 	if len(rustFiles) == 0 {
 		return result, nil
 	}
+	crateName := crateNameFromCargo(rootDir)
 
 	cmd, args, err := buildRustAnalyzerCommand(a.cfg)
 	if err != nil {
@@ -100,10 +101,15 @@ func (a *RustAnalyzerAnalyzer) Analyze(ctx context.Context, rootDir string) (*ir
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if err := a.openAndRequestSymbols(ctx, client, rustFile); err != nil {
+		parseResult, err := a.openAndRequestSymbols(ctx, client, rustFile, rootDir, crateName)
+		if err != nil {
 			log.Printf("rustanalyzer: document symbols %s: %v", rustFile, err)
 			continue
 		}
+		result.Nodes = append(result.Nodes, fileNode(rustFile, rootDir, crateName))
+		result.Nodes = append(result.Nodes, moduleNodeFromFile(rustFile, rootDir, crateName))
+		result.Nodes = append(result.Nodes, parseResult.Nodes...)
+		result.Edges = append(result.Edges, parseResult.Edges...)
 	}
 
 	shutdownCtx, cancelShutdown := lspTimeoutContext(ctx)
@@ -128,14 +134,14 @@ func withDefaults(cfg RaConfig) RaConfig {
 	return cfg
 }
 
-func (a *RustAnalyzerAnalyzer) openAndRequestSymbols(ctx context.Context, client *lsp.Client, rustFile string) error {
+func (a *RustAnalyzerAnalyzer) openAndRequestSymbols(ctx context.Context, client *lsp.Client, rustFile, rootDir, crateName string) (*ParseResult, error) {
 	fileURI, err := pathToFileURI(rustFile)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	contents, err := os.ReadFile(rustFile)
 	if err != nil {
-		return fmt.Errorf("read rust file: %w", err)
+		return nil, fmt.Errorf("read rust file: %w", err)
 	}
 	if err := client.Notify("textDocument/didOpen", map[string]any{
 		"textDocument": map[string]any{
@@ -145,18 +151,22 @@ func (a *RustAnalyzerAnalyzer) openAndRequestSymbols(ctx context.Context, client
 			"text":       string(contents),
 		},
 	}); err != nil {
-		return fmt.Errorf("didOpen: %w", err)
+		return nil, fmt.Errorf("didOpen: %w", err)
 	}
 
 	reqCtx, cancelReq := lspTimeoutContext(ctx)
-	_, err = client.Request(reqCtx, "textDocument/documentSymbol", map[string]any{
+	rawSymbols, err := client.Request(reqCtx, "textDocument/documentSymbol", map[string]any{
 		"textDocument": map[string]any{"uri": fileURI},
 	})
 	cancelReq()
 	if err != nil {
-		return fmt.Errorf("documentSymbol: %w", err)
+		return nil, fmt.Errorf("documentSymbol: %w", err)
 	}
-	return nil
+	parseResult, err := parseDocumentSymbols(rawSymbols, rustFile, rootDir, crateName)
+	if err != nil {
+		return nil, fmt.Errorf("parse document symbols: %w", err)
+	}
+	return parseResult, nil
 }
 
 func emptyResult(startedAt time.Time, fileCount int) *irv1.AnalysisResult {
