@@ -36,10 +36,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl git unzip \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /opt/joern && \
-    curl -L "${JOERN_URL}" -o /tmp/joern-cli.zip && \
-    unzip -q /tmp/joern-cli.zip -d /opt/joern && \
-    rm -f /tmp/joern-cli.zip
+# Joern CLI 安装：优先用 buildx --build-context joern_cache=<path> 挂的本地缓存；
+# 缓存不存在时 fallback 到 GitHub release 下载（1.97GB，慢）。
+# 用法（推荐）：
+#   docker buildx build --build-context joern_cache=agentic/tasks/202605270615-w1-joern-benchmark/joern-install/downloads \
+#       -f deployments/docker/worker-joern/Dockerfile -t code-scalpel-worker-joern:latest .
+RUN --mount=from=joern_cache,target=/joern-cache \
+    mkdir -p /opt/joern && \
+    if [ -f /joern-cache/joern-cli-v4.0.548.zip ]; then \
+        echo "using cached joern zip"; \
+        unzip -q /joern-cache/joern-cli-v4.0.548.zip -d /opt/joern; \
+    else \
+        echo "no cache; downloading from ${JOERN_URL}"; \
+        curl -L "${JOERN_URL}" -o /tmp/joern-cli.zip && \
+        unzip -q /tmp/joern-cli.zip -d /opt/joern && \
+        rm -f /tmp/joern-cli.zip; \
+    fi
 
 COPY agentic/tasks/202605270615-w1-joern-benchmark/cpg-to-ir.sc /opt/cpg-to-ir.sc
 COPY --from=go-builder /app/worker /usr/local/bin/worker
