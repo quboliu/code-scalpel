@@ -18,7 +18,10 @@ import (
 
 const analyzerVersion = "rustanalyzer-w10"
 
-var lspRequestTimeout = 30 * time.Second
+var (
+	workspaceReadyDelay = 5 * time.Second
+	lspRequestTimeout   = 30 * time.Second
+)
 
 // RustAnalyzerAnalyzer runs rust-analyzer and produces Rust IR from LSP DocumentSymbol.
 type RustAnalyzerAnalyzer struct {
@@ -97,6 +100,7 @@ func (a *RustAnalyzerAnalyzer) Analyze(ctx context.Context, rootDir string) (*ir
 		return nil, fmt.Errorf("initialize rust-analyzer: %w", err)
 	}
 	cancelInit()
+	waitRustReady(ctx, client, workspaceReadyDelay)
 
 	for _, rustFile := range rustFiles {
 		if err := ctx.Err(); err != nil {
@@ -234,6 +238,23 @@ func pathToFileURI(path string) (string, error) {
 
 func lspTimeoutContext(parent context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(parent, lspRequestTimeout)
+}
+
+func waitRustReady(ctx context.Context, client *lsp.Client, timeout time.Duration) {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+
+	select {
+	case _, ok := <-client.Notifications():
+		if !ok {
+			return
+		}
+		return
+	case <-deadline.C:
+		return
+	case <-ctx.Done():
+		return
+	}
 }
 
 func countNodesByType(nodes []*irv1.Node) map[string]int64 {

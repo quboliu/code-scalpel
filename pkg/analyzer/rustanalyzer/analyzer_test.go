@@ -116,9 +116,13 @@ where T: Clone + BaseGreeter {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	startedAt := time.Now()
 	result, err := analyzer.Analyze(ctx, rootDir)
 	if err != nil {
 		t.Fatalf("Analyze() error = %v", err)
+	}
+	if elapsed := time.Since(startedAt); elapsed >= 2*time.Second {
+		t.Fatalf("Analyze() took %v, want < 2s with mock ready notification", elapsed)
 	}
 	if result.Language != "rust" {
 		t.Fatalf("Language = %q, want rust", result.Language)
@@ -304,6 +308,7 @@ func main() {
 		switch msg.Method {
 		case "initialize":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: map[string]any{"capabilities": map[string]any{}}})
+			writeMessage(message{JSONRPC: "2.0", Method: "$/progress", Params: mustRaw(map[string]any{"token": "rustAnalyzer/Indexing", "value": map[string]any{"kind": "end"}})})
 		case "initialized":
 		case "textDocument/didOpen":
 		case "textDocument/documentSymbol":
@@ -491,5 +496,13 @@ func writeMessage(msg message) {
 		panic(err)
 	}
 	fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n%s", len(body), body)
+}
+
+func mustRaw(v any) json.RawMessage {
+	body, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return body
 }
 `

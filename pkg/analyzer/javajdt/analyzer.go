@@ -2,6 +2,7 @@ package javajdt
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/url"
@@ -94,11 +95,7 @@ func (a *JdtAnalyzer) Analyze(ctx context.Context, rootDir string) (*irv1.Analys
 	}
 	cancelInit()
 
-	select {
-	case <-time.After(workspaceReadyDelay):
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	waitJdtReady(ctx, client, workspaceReadyDelay)
 
 	javaFiles, err := walkJavaFiles(rootDir)
 	if err != nil {
@@ -267,6 +264,39 @@ func pathToFileURI(path string) (string, error) {
 
 func lspTimeoutContext(parent context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(parent, lspRequestTimeout)
+}
+
+func waitJdtReady(ctx context.Context, client *lsp.Client, timeout time.Duration) {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+
+	notifCh := client.Notifications()
+	for {
+		select {
+		case n, ok := <-notifCh:
+			if !ok {
+				return
+			}
+			if n.Method != "language/status" {
+				continue
+			}
+			var params struct {
+				Type    string `json:"type"`
+				Message string `json:"message"`
+			}
+			if err := json.Unmarshal(n.Params, &params); err != nil {
+				continue
+			}
+			if params.Type == "Ready" || params.Type == "Started" {
+				return
+			}
+		case <-deadline.C:
+			log.Printf("javajdt: workspaceReady timeout (%v), fallback to documentSymbol", timeout)
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func packageNode(pkgName string) *irv1.Node {

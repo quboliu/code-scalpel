@@ -53,6 +53,50 @@ func TestClient_RequestResponseMatching(t *testing.T) {
 	}
 }
 
+func TestClient_ServerNotificationsRoutedWithoutBreakingRequests(t *testing.T) {
+	cmd, args := newMockLSPServer(t)
+	client, err := NewClient(cmd, args)
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	raw, err := client.Request(ctx, "mock/sendNotification", nil)
+	if err != nil {
+		t.Fatalf("Request() error = %v", err)
+	}
+	var result struct {
+		OK bool `json:"ok"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatalf("unmarshal result: %v", err)
+	}
+	if !result.OK {
+		t.Fatal("result.OK = false, want true")
+	}
+
+	select {
+	case n := <-client.Notifications():
+		if n.Method != "language/status" {
+			t.Fatalf("notification method = %q, want language/status", n.Method)
+		}
+		var params struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal(n.Params, &params); err != nil {
+			t.Fatalf("unmarshal notification params: %v", err)
+		}
+		if params.Type != "Ready" {
+			t.Fatalf("notification type = %q, want Ready", params.Type)
+		}
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("notification not received within 100ms")
+	}
+}
+
 func TestClient_RequestResponseMatchingOutOfOrder(t *testing.T) {
 	cmd, args := newMockLSPServer(t)
 	client, err := NewClient(cmd, args)

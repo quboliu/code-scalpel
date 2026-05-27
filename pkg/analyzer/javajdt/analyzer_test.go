@@ -130,17 +130,17 @@ class UserService {}
 		t.Fatalf("write java file: %v", err)
 	}
 
-	oldDelay := workspaceReadyDelay
-	workspaceReadyDelay = 0
-	defer func() { workspaceReadyDelay = oldDelay }()
-
 	analyzer := New(cfg)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	startedAt := time.Now()
 	result, err := analyzer.Analyze(ctx, rootDir)
 	if err != nil {
 		t.Fatalf("Analyze() error = %v", err)
+	}
+	if elapsed := time.Since(startedAt); elapsed >= 2*time.Second {
+		t.Fatalf("Analyze() took %v, want < 2s with mock language/status Ready", elapsed)
 	}
 	if result.Language != "java" {
 		t.Fatalf("Language = %q, want java", result.Language)
@@ -321,6 +321,7 @@ func main() {
 		switch msg.Method {
 		case "initialize":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: map[string]any{"capabilities": map[string]any{}}})
+			writeMessage(message{JSONRPC: "2.0", Method: "language/status", Params: mustRaw(map[string]any{"type": "Ready", "message": "workspace ready"})})
 		case "initialized":
 		case "textDocument/didOpen":
 		case "textDocument/documentSymbol":
@@ -386,6 +387,14 @@ func writeMessage(msg message) {
 		panic(err)
 	}
 	fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n%s", len(body), body)
+}
+
+func mustRaw(v any) json.RawMessage {
+	body, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return body
 }
 
 func sampleDocumentSymbols() []map[string]any {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"sync"
@@ -16,6 +17,12 @@ import (
 type pendingResponse struct {
 	result json.RawMessage
 	err    error
+}
+
+// ServerNotification is a server-sent JSON-RPC notification.
+type ServerNotification struct {
+	Method string
+	Params json.RawMessage
 }
 
 // Client is a minimal stdio JSON-RPC client for LSP servers.
@@ -28,9 +35,11 @@ type Client struct {
 	nextID atomic.Int64
 	closed atomic.Bool
 
-	pending sync.Map
-	writeMu sync.Mutex
-	waitCh  chan error
+	pending  sync.Map
+	writeMu  sync.Mutex
+	waitCh   chan error
+	readDone chan struct{}
+	notifCh  chan ServerNotification
 }
 
 // NewClient starts an LSP process and begins reading responses from stdout.
@@ -54,11 +63,13 @@ func NewClient(name string, args []string) (*Client, error) {
 	}
 
 	c := &Client{
-		cmd:    cmd,
-		stdin:  stdin,
-		stdout: bufio.NewReader(stdoutPipe),
-		stderr: stderr,
-		waitCh: make(chan error, 1),
+		cmd:      cmd,
+		stdin:    stdin,
+		stdout:   bufio.NewReader(stdoutPipe),
+		stderr:   stderr,
+		waitCh:   make(chan error, 1),
+		readDone: make(chan struct{}),
+		notifCh:  make(chan ServerNotification, 256),
 	}
 	go c.readLoop()
 	go func() {
@@ -69,6 +80,12 @@ func NewClient(name string, args []string) (*Client, error) {
 		close(c.waitCh)
 	}()
 	return c, nil
+}
+
+// Notifications returns the server-sent notification channel.
+// Callers should consume promptly; notifications are dropped when the buffer is full.
+func (c *Client) Notifications() <-chan ServerNotification {
+	return c.notifCh
 }
 
 // Initialize sends initialize and then the initialized notification.
@@ -169,6 +186,7 @@ func (c *Client) Shutdown(ctx context.Context) error {
 	select {
 	case err := <-c.waitCh:
 		c.closed.Store(true)
+		<-c.readDone
 		return err
 	case <-ctx.Done():
 		_ = c.Close()
@@ -187,8 +205,10 @@ func (c *Client) Close() error {
 		_ = c.cmd.Process.Kill()
 	}
 	if err, ok := <-c.waitCh; ok {
+		<-c.readDone
 		return err
 	}
+	<-c.readDone
 	return nil
 }
 
@@ -202,6 +222,9 @@ func (c *Client) write(msg Message) error {
 }
 
 func (c *Client) readLoop() {
+	defer close(c.readDone)
+	defer close(c.notifCh)
+
 	for {
 		msg, err := readMessage(c.stdout)
 		if err != nil {
@@ -209,6 +232,14 @@ func (c *Client) readLoop() {
 				c.closePending(err)
 			}
 			return
+		}
+		if msg.Method != "" && isEmptyID(msg.ID) {
+			select {
+			case c.notifCh <- ServerNotification{Method: msg.Method, Params: msg.Params}:
+			default:
+				log.Printf("lsp: notification channel full, dropping server notification %q", msg.Method)
+			}
+			continue
 		}
 		key, ok := idKey(msg.ID)
 		if !ok {
@@ -237,4 +268,15 @@ func (c *Client) closePending(err error) {
 		}
 		return true
 	})
+}
+
+func isEmptyID(id any) bool {
+	switch v := id.(type) {
+	case nil:
+		return true
+	case string:
+		return v == ""
+	default:
+		return false
+	}
 }

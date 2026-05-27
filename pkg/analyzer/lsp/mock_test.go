@@ -72,6 +72,9 @@ func main() {
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: map[string]any{"name": "fast"}})
 		case "workspace/executeCommand":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: map[string]any{"ok": true}})
+		case "mock/sendNotification":
+			writeMessage(message{JSONRPC: "2.0", Method: "language/status", Params: mustRaw(map[string]any{"type": "Ready"})})
+			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: map[string]any{"ok": true}})
 		case "shutdown":
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Result: nil})
 		case "exit":
@@ -125,5 +128,13 @@ func writeMessage(msg message) {
 		panic(err)
 	}
 	fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n%s", len(body), body)
+}
+
+func mustRaw(v any) json.RawMessage {
+	body, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return body
 }
 `
