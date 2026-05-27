@@ -178,7 +178,9 @@ func (a *JavaAnalyzer) extractMethods(body *sitter.Node, content []byte, file, c
 			methodNode := CreateNode(irv1.NodeType_NODE_TYPE_METHOD, id, name, qualifiedName, file, startLine, endLine)
 			result.Nodes = append(result.Nodes, methodNode)
 
-			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, classID, id)
+			// SHACL: class→method 走 DEFINES（成员），不是 CONTAINS（容器关系）。
+			// CONTAINS source domain 不允许 CLASS（见 ADR-0004）。
+			edge := CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, classID, id)
 			result.Edges = append(result.Edges, edge)
 		}
 	}

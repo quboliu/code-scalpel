@@ -279,6 +279,11 @@ services:
     container_name: codescalpel-worker-java
     environment:
       - LANGUAGE=java
+      # v1.2 W13 JDT 引擎 flag。注意：开启需要 worker-java 镜像内有 jdt.ls binary
+      # (/opt/jdt.ls/plugins)；当前 image=code-scalpel-worker:latest 无 jdt.ls，
+      # 强行开启会 fail "jdt.ls launcher jar not found"。
+      # 接 jdt.ls 到 prod worker image 留 v1.2.1 follow-up，现在走 treesitter Java。
+      - CS_JAVA_ENGINE=false
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
       - WORKER_POOL_MAX_WORKERS=2
@@ -325,6 +330,9 @@ services:
     container_name: codescalpel-worker-rust
     environment:
       - LANGUAGE=rust
+      # v1.2 W13 rust-analyzer 引擎 flag。同 java，prod worker image 需有
+      # rust-analyzer binary 才能开启。留 v1.2.1 follow-up。
+      - CS_RUST_ENGINE=false
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
       - WORKER_POOL_MAX_WORKERS=2
