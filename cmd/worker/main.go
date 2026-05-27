@@ -18,6 +18,7 @@ import (
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javajdt"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javasoot"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/joern"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/rustanalyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/typescript"
@@ -78,11 +79,21 @@ func main() {
 	analyzer.DefaultRegistry.Register(javasoot.New(javasoot.DefaultConfig()))
 	analyzer.DefaultRegistry.Register(rustanalyzer.New(rustanalyzer.DefaultConfig()))
 	analyzer.DefaultRegistry.Register(typescript.New(typescript.DefaultConfig()))
+	// 注册 4 个 Joern analyzer（rust/c/cpp/python 共享 JoernAnalyzer struct，按 Language() 区分）。
+	for _, joernLang := range []string{analyzer.LanguageRust, analyzer.LanguageC, analyzer.LanguageCpp, analyzer.LanguagePython} {
+		ja, err := joern.New(joernLang, joern.DefaultConfig())
+		if err != nil {
+			logger.Warn("joern analyzer register failed", "language", joernLang, "error", err)
+			continue
+		}
+		analyzer.DefaultRegistry.Register(ja)
+	}
 	engineFlags := analyzer.EngineFlags{
 		JavaEngine:       cfg.Worker.JavaEngine,
 		JavaEngineSoot:   cfg.Worker.JavaEngineSoot,
 		RustEngine:       cfg.Worker.RustEngine,
 		TypescriptEngine: cfg.Worker.TypescriptEngine,
+		JoernEngine:      cfg.Worker.JoernEngine,
 	}
 
 	// Get analyzer for language
