@@ -278,18 +278,19 @@ services:
     restart: unless-stopped
 
   worker-java-runtime:
-    # v1.2.1：独立 production 镜像，基于 eclipse-temurin:21-jre + jdt.ls，开 LSP 全语义引擎。
-    # 历史：W13 sprint 引入 CS_JAVA_ENGINE flag 但镜像没集成 jdt.ls binary，默认 false 走
-    # treesitter（只产 CONTAINS+DEFINES 骨架，无 CALLS/IMPLEMENTS/EXTENDS/ACCEPTS/RETURNS）。
-    # 现在 Dockerfile 把 jdt.ls 1.41.0 装进 /opt/jdt.ls，CS_JAVA_ENGINE=true 启用 javajdt 通路。
+    # v1.3 Step 3：默认走 SootUp Java worker。Go worker 仍接 PG queue / S3 / Neo4j，
+    # Java fat jar 只作为 subprocess 做分析并向 stdout 写 IR proto bytes。
+    # 如需回退 v1.2.1 LSP 路线，可改回 worker-java/Dockerfile 并设
+    # CS_JAVA_ENGINE_SOOT=false、CS_JAVA_ENGINE=true。
     build:
       context: ..
-      dockerfile: deployments/docker/worker-java/Dockerfile
-    image: code-scalpel-worker-java:latest
+      dockerfile: deployments/docker/worker-java-soot/Dockerfile
+    image: code-scalpel-worker-java-soot:latest
     container_name: codescalpel-worker-java
     environment:
       - LANGUAGE=java
-      - CS_JAVA_ENGINE=true
+      - CS_JAVA_ENGINE=false
+      - CS_JAVA_ENGINE_SOOT=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
       - WORKER_POOL_MAX_WORKERS=2

@@ -36,16 +36,16 @@ type AgentConfig struct {
 	MaxSteps         int           `env:"AGENT_MAX_STEPS" envDefault:"20"`
 	StepTimeout      time.Duration `env:"AGENT_STEP_TIMEOUT" envDefault:"30s"`
 	MaxTimeout       time.Duration `env:"AGENT_MAX_TIMEOUT" envDefault:"5m"`
-	TokenBudget      int           `env:"AGENT_TOKEN_BUDGET" envDefault:"0"`     // Per-session token budget (0 = unlimited)
-	MaxParallel      int           `env:"AGENT_MAX_PARALLEL" envDefault:"3"`     // Max parallel tool calls per round
+	TokenBudget      int           `env:"AGENT_TOKEN_BUDGET" envDefault:"0"`          // Per-session token budget (0 = unlimited)
+	MaxParallel      int           `env:"AGENT_MAX_PARALLEL" envDefault:"3"`          // Max parallel tool calls per round
 	EnableEvaluation bool          `env:"AGENT_ENABLE_EVALUATION" envDefault:"false"` // Enable report quality evaluation
-	EvalThreshold    float64       `env:"AGENT_EVAL_THRESHOLD" envDefault:"0.7"`     // Minimum eval score to pass
-	MaxEvalRetries   int           `env:"AGENT_MAX_EVAL_RETRIES" envDefault:"2"`     // Max synthesis retries on eval failure
+	EvalThreshold    float64       `env:"AGENT_EVAL_THRESHOLD" envDefault:"0.7"`      // Minimum eval score to pass
+	MaxEvalRetries   int           `env:"AGENT_MAX_EVAL_RETRIES" envDefault:"2"`      // Max synthesis retries on eval failure
 	// Context window management (P0)
-	ContextWindowSize    int  `env:"AGENT_CONTEXT_WINDOW" envDefault:"200000"`    // Model context window in tokens
-	ReservedOutputTokens int  `env:"AGENT_RESERVED_OUTPUT" envDefault:"20000"`    // Tokens reserved for output generation
+	ContextWindowSize    int `env:"AGENT_CONTEXT_WINDOW" envDefault:"200000"` // Model context window in tokens
+	ReservedOutputTokens int `env:"AGENT_RESERVED_OUTPUT" envDefault:"20000"` // Tokens reserved for output generation
 	// Memory system
-	MemoryEnabled bool   `env:"AGENT_MEMORY_ENABLED" envDefault:"true"`    // Enable file-based memory store
+	MemoryEnabled  bool   `env:"AGENT_MEMORY_ENABLED" envDefault:"true"`                // Enable file-based memory store
 	MemoryBasePath string `env:"AGENT_MEMORY_PATH" envDefault:".code-scalpel/memories"` // Memory storage directory
 }
 
@@ -85,32 +85,32 @@ type GenerationConfig struct {
 	DeepSeekTemperature float64       `env:"DEEPSEEK_TEMPERATURE" envDefault:"0.2"`
 
 	// Multi-provider credentials (environment variables)
-	OpenAIAPIKey      string `env:"PROVIDER_OPENAI_API_KEY" envDefault:""`
-	OpenAIModel       string `env:"PROVIDER_OPENAI_MODEL" envDefault:"gpt-4o"`
-	OpenAIBaseURL     string `env:"PROVIDER_OPENAI_BASE_URL" envDefault:"https://api.openai.com"`
+	OpenAIAPIKey  string `env:"PROVIDER_OPENAI_API_KEY" envDefault:""`
+	OpenAIModel   string `env:"PROVIDER_OPENAI_MODEL" envDefault:"gpt-4o"`
+	OpenAIBaseURL string `env:"PROVIDER_OPENAI_BASE_URL" envDefault:"https://api.openai.com"`
 
-	ClaudeAPIKey      string `env:"PROVIDER_CLAUDE_API_KEY" envDefault:""`
-	ClaudeModel       string `env:"PROVIDER_CLAUDE_MODEL" envDefault:"claude-sonnet-4-20250514"`
-	ClaudeBaseURL     string `env:"PROVIDER_CLAUDE_BASE_URL" envDefault:"https://api.anthropic.com"`
+	ClaudeAPIKey  string `env:"PROVIDER_CLAUDE_API_KEY" envDefault:""`
+	ClaudeModel   string `env:"PROVIDER_CLAUDE_MODEL" envDefault:"claude-sonnet-4-20250514"`
+	ClaudeBaseURL string `env:"PROVIDER_CLAUDE_BASE_URL" envDefault:"https://api.anthropic.com"`
 
-	QwenAPIKey        string `env:"PROVIDER_QWEN_API_KEY" envDefault:""`
-	QwenModel         string `env:"PROVIDER_QWEN_MODEL" envDefault:"qwen-max"`
-	QwenBaseURL       string `env:"PROVIDER_QWEN_BASE_URL" envDefault:"https://dashscope.aliyuncs.com/compatible-mode"`
+	QwenAPIKey  string `env:"PROVIDER_QWEN_API_KEY" envDefault:""`
+	QwenModel   string `env:"PROVIDER_QWEN_MODEL" envDefault:"qwen-max"`
+	QwenBaseURL string `env:"PROVIDER_QWEN_BASE_URL" envDefault:"https://dashscope.aliyuncs.com/compatible-mode"`
 
-	MiniMaxAPIKey     string `env:"PROVIDER_MINIMAX_API_KEY" envDefault:""`
-	MiniMaxModel      string `env:"PROVIDER_MINIMAX_MODEL" envDefault:"MiniMax-Text-01"`
-	MiniMaxBaseURL    string `env:"PROVIDER_MINIMAX_BASE_URL" envDefault:"https://api.minimax.chat"`
+	MiniMaxAPIKey  string `env:"PROVIDER_MINIMAX_API_KEY" envDefault:""`
+	MiniMaxModel   string `env:"PROVIDER_MINIMAX_MODEL" envDefault:"MiniMax-Text-01"`
+	MiniMaxBaseURL string `env:"PROVIDER_MINIMAX_BASE_URL" envDefault:"https://api.minimax.chat"`
 
-	GLMAPIKey         string `env:"PROVIDER_GLM_API_KEY" envDefault:""`
-	GLMModel          string `env:"PROVIDER_GLM_MODEL" envDefault:"glm-4"`
-	GLMBaseURL        string `env:"PROVIDER_GLM_BASE_URL" envDefault:"https://open.bigmodel.cn/api/paas"`
+	GLMAPIKey  string `env:"PROVIDER_GLM_API_KEY" envDefault:""`
+	GLMModel   string `env:"PROVIDER_GLM_MODEL" envDefault:"glm-4"`
+	GLMBaseURL string `env:"PROVIDER_GLM_BASE_URL" envDefault:"https://open.bigmodel.cn/api/paas"`
 
 	// Custom/self-hosted provider (OpenAI-compatible)
-	CustomLLMName     string `env:"CUSTOM_LLM_NAME" envDefault:""`
-	CustomLLMAPIKey   string `env:"CUSTOM_LLM_API_KEY" envDefault:""`
-	CustomLLMModel    string `env:"CUSTOM_LLM_MODEL" envDefault:""`
-	CustomLLMBaseURL  string `env:"CUSTOM_LLM_BASE_URL" envDefault:""`
-	CustomLLMCtxSize  int    `env:"CUSTOM_LLM_CONTEXT_WINDOW" envDefault:"32000"`
+	CustomLLMName    string `env:"CUSTOM_LLM_NAME" envDefault:""`
+	CustomLLMAPIKey  string `env:"CUSTOM_LLM_API_KEY" envDefault:""`
+	CustomLLMModel   string `env:"CUSTOM_LLM_MODEL" envDefault:""`
+	CustomLLMBaseURL string `env:"CUSTOM_LLM_BASE_URL" envDefault:""`
+	CustomLLMCtxSize int    `env:"CUSTOM_LLM_CONTEXT_WINDOW" envDefault:"32000"`
 
 	// Per-component provider/model overrides (empty = use default)
 	LoopProvider        string `env:"AGENT_LOOP_PROVIDER" envDefault:""`
@@ -177,6 +177,7 @@ type WorkerConfig struct {
 	GraphWriteLockPollInterval time.Duration `env:"GRAPH_WRITE_LOCK_POLL_INTERVAL" envDefault:"1s"`
 	IncrementalEnabled         bool          `env:"CS_INCREMENTAL_ENABLED" envDefault:"false" mapstructure:"incremental_enabled"`
 	JavaEngine                 bool          `env:"CS_JAVA_ENGINE" envDefault:"false"`
+	JavaEngineSoot             bool          `env:"CS_JAVA_ENGINE_SOOT" envDefault:"false"`
 	RustEngine                 bool          `env:"CS_RUST_ENGINE" envDefault:"false"`
 }
 
@@ -299,13 +300,13 @@ type SandboxConfig struct {
 
 // ObservabilityConfig holds URLs used by the observability dashboard.
 type ObservabilityConfig struct {
-	PrometheusURL       string `env:"PROMETHEUS_URL" envDefault:"http://prometheus:9090"`
-	PrometheusPort      int    `env:"PROMETHEUS_PUBLIC_PORT" envDefault:"9090"`
-	GrafanaPort         int    `env:"GRAFANA_PUBLIC_PORT" envDefault:"3001"`
-	Neo4jBrowserPort    int    `env:"NEO4J_BROWSER_PORT" envDefault:"7474"`
-	MinIOConsolePort    int    `env:"MINIO_CONSOLE_PORT" envDefault:"9001"`
-	GenerationWorkerURL string `env:"GENERATION_WORKER_URL" envDefault:"http://generation-worker:9094"`
-	GenerationWorkerPort int   `env:"GENERATION_WORKER_PUBLIC_PORT" envDefault:"9094"`
+	PrometheusURL        string `env:"PROMETHEUS_URL" envDefault:"http://prometheus:9090"`
+	PrometheusPort       int    `env:"PROMETHEUS_PUBLIC_PORT" envDefault:"9090"`
+	GrafanaPort          int    `env:"GRAFANA_PUBLIC_PORT" envDefault:"3001"`
+	Neo4jBrowserPort     int    `env:"NEO4J_BROWSER_PORT" envDefault:"7474"`
+	MinIOConsolePort     int    `env:"MINIO_CONSOLE_PORT" envDefault:"9001"`
+	GenerationWorkerURL  string `env:"GENERATION_WORKER_URL" envDefault:"http://generation-worker:9094"`
+	GenerationWorkerPort int    `env:"GENERATION_WORKER_PUBLIC_PORT" envDefault:"9094"`
 }
 
 // Load loads configuration from environment variables.

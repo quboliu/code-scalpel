@@ -1,15 +1,21 @@
 package analyzer
 
-// EngineFlags controls v1.2 LSP analyzer routing.
+// EngineFlags controls alternate analyzer routing.
 type EngineFlags struct {
-	JavaEngine bool
-	RustEngine bool
+	JavaEngine     bool
+	JavaEngineSoot bool
+	RustEngine     bool
 }
 
-// Resolve picks the right analyzer for a project, honoring v1.2 engine flags.
+// Resolve picks the right analyzer for a project, honoring engine flags.
 func Resolve(registry *Registry, projectLang string, flags EngineFlags) Analyzer {
 	if registry == nil {
 		return nil
+	}
+	if projectLang == LanguageJava && flags.JavaEngineSoot {
+		if a, err := registry.Get("java-sootup"); err == nil {
+			return a
+		}
 	}
 	if projectLang == LanguageJava && flags.JavaEngine {
 		if a, err := registry.Get("java-jdt"); err == nil {

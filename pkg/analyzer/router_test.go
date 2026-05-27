@@ -28,6 +28,7 @@ func TestResolve(t *testing.T) {
 	registry.Register(fakeAnalyzer{language: LanguageJava})
 	registry.Register(fakeAnalyzer{language: LanguageRust})
 	registry.Register(fakeAnalyzer{language: "java-jdt"})
+	registry.Register(fakeAnalyzer{language: "java-sootup"})
 	registry.Register(fakeAnalyzer{language: "rust-analyzer"})
 
 	tests := []struct {
@@ -38,6 +39,7 @@ func TestResolve(t *testing.T) {
 	}{
 		{"java engine off", LanguageJava, EngineFlags{}, LanguageJava},
 		{"java engine on", LanguageJava, EngineFlags{JavaEngine: true}, "java-jdt"},
+		{"java soot engine wins over jdt", LanguageJava, EngineFlags{JavaEngine: true, JavaEngineSoot: true}, "java-sootup"},
 		{"rust engine off", LanguageRust, EngineFlags{}, LanguageRust},
 		{"rust engine on", LanguageRust, EngineFlags{RustEngine: true}, "rust-analyzer"},
 	}
@@ -59,7 +61,7 @@ func TestResolveFallsBackWhenEngineAnalyzerMissing(t *testing.T) {
 	registry := NewRegistry()
 	registry.Register(fakeAnalyzer{language: LanguageJava})
 
-	got := Resolve(registry, LanguageJava, EngineFlags{JavaEngine: true})
+	got := Resolve(registry, LanguageJava, EngineFlags{JavaEngine: true, JavaEngineSoot: true})
 	if got == nil {
 		t.Fatal("Resolve() = nil")
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javajdt"
+	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javasoot"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/rustanalyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
@@ -73,10 +74,12 @@ func main() {
 	logger.Info("starting analysis worker", "version", version, "language", lang)
 
 	analyzer.DefaultRegistry.Register(javajdt.New(javajdt.DefaultConfig()))
+	analyzer.DefaultRegistry.Register(javasoot.New(javasoot.DefaultConfig()))
 	analyzer.DefaultRegistry.Register(rustanalyzer.New(rustanalyzer.DefaultConfig()))
 	engineFlags := analyzer.EngineFlags{
-		JavaEngine: cfg.Worker.JavaEngine,
-		RustEngine: cfg.Worker.RustEngine,
+		JavaEngine:     cfg.Worker.JavaEngine,
+		JavaEngineSoot: cfg.Worker.JavaEngineSoot,
+		RustEngine:     cfg.Worker.RustEngine,
 	}
 
 	// Get analyzer for language

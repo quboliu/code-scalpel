@@ -1,0 +1,151 @@
+// Protocol Buffer definition for Code Scalpel Intermediate Representation (IR)
+// This is the language-agnostic standard format for all code analyzers.
+syntax = "proto3";
+
+package codescalpel.ir.v1;
+
+option go_package = "github.com/quboliu/code-scalpel/backend/proto/ir/v1;irv1";
+
+import "google/protobuf/timestamp.proto";
+
+// AnalysisResult is the root message containing all analysis data
+message AnalysisResult {
+    // Project identifier (UUID or project name)
+    string project_id = 1;
+    // Git commit hash if available
+    string commit_hash = 2;
+    // Programming language: "go", "java", "python", etc.
+    string language = 3;
+    // Version of the analyzer that produced this result
+    string analyzer_version = 4;
+    // Timestamp when analysis was performed
+    google.protobuf.Timestamp analyzed_at = 5;
+
+    // All nodes (packages, classes, functions, etc.)
+    repeated Node nodes = 10;
+    // All edges (calls, imports, inheritance, etc.)
+    repeated Edge edges = 11;
+    // Summary metrics
+    AnalysisMetrics metrics = 12;
+}
+
+// Node represents a code entity (package, class, function, variable, etc.)
+message Node {
+    // Globally unique identifier within this analysis result
+    string id = 1;
+    // Type of the node
+    NodeType type = 2;
+    // Short name (e.g., "Foo", "main")
+    string name = 3;
+    // Fully qualified name (e.g., "github.com/org/pkg.Foo")
+    string qualified_name = 4;
+    // Source code location
+    Location location = 5;
+    // Extensible properties (modifiers, visibility, signature, etc.)
+    map<string, string> properties = 6;
+}
+
+// NodeType defines the kind of code entity
+enum NodeType {
+    NODE_TYPE_UNSPECIFIED = 0;
+    NODE_TYPE_PACKAGE = 1;      // Go package, Java package
+    NODE_TYPE_FILE = 2;         // Source file
+    NODE_TYPE_CLASS = 3;        // Java/Python class
+    NODE_TYPE_STRUCT = 4;       // Go struct
+    NODE_TYPE_INTERFACE = 5;    // Go/Java interface
+    NODE_TYPE_FUNCTION = 6;     // Top-level function
+    NODE_TYPE_METHOD = 7;       // Method attached to type
+    NODE_TYPE_VARIABLE = 8;     // Package-level variable
+    NODE_TYPE_CONSTANT = 9;     // Constant
+    NODE_TYPE_ENUM = 10;        // Enum type
+    NODE_TYPE_TYPE_ALIAS = 11;  // Type alias
+    NODE_TYPE_FIELD = 12;       // Struct/class field
+    NODE_TYPE_PARAMETER = 13;   // Function parameter
+    NODE_TYPE_BASIC_BLOCK = 14; // CFG basic block within a function
+    NODE_TYPE_MODULE = 15;      // Go module
+    NODE_TYPE_NAMED_TYPE = 16;  // Named type definition (type X int)
+    NODE_TYPE_RESULT = 17;      // Function return value
+    NODE_TYPE_TYPE_PARAM = 18;  // Generic type parameter
+}
+
+// Location represents source code position
+message Location {
+    // Relative file path from project root
+    string file_path = 1;
+    // Starting line number (1-indexed)
+    int32 start_line = 2;
+    // Starting column number (1-indexed)  
+    int32 start_column = 3;
+    // Ending line number (1-indexed)
+    int32 end_line = 4;
+    // Ending column number (1-indexed)
+    int32 end_column = 5;
+}
+
+// Edge represents a relationship between two nodes
+message Edge {
+    // Source node ID (caller, importer, parent, etc.)
+    string source_id = 1;
+    // Target node ID (callee, imported, child, etc.)
+    string target_id = 2;
+    // Type of relationship
+    EdgeType type = 3;
+    // Extensible properties (call site location, dynamic/static, etc.)
+    map<string, string> properties = 4;
+}
+
+// EdgeType defines the kind of relationship
+enum EdgeType {
+    EDGE_TYPE_UNSPECIFIED = 0;
+    EDGE_TYPE_CONTAINS = 1;          // Package contains file, file contains class
+    EDGE_TYPE_DEFINES = 2;           // Class defines method
+    EDGE_TYPE_CALLS = 3;             // Function calls function
+    EDGE_TYPE_IMPORTS = 4;           // Package imports package
+    EDGE_TYPE_IMPLEMENTS = 5;        // Type implements interface
+    EDGE_TYPE_EXTENDS = 6;           // Class extends class
+    EDGE_TYPE_EMBEDS = 7;            // Go struct/interface embedding
+    EDGE_TYPE_REFERENCES = 8;        // Generic reference
+    EDGE_TYPE_RETURNS = 9;           // Function returns type
+    EDGE_TYPE_ACCEPTS = 10;          // Function accepts parameter type
+    EDGE_TYPE_READS = 11;            // Reads variable/field
+    EDGE_TYPE_WRITES = 12;           // Writes variable/field
+    EDGE_TYPE_INSTANTIATES = 13;     // Creates instance of type
+    EDGE_TYPE_CFG_NEXT = 14;         // CFG unconditional successor
+    EDGE_TYPE_CFG_TRUE_BRANCH = 15;  // CFG conditional true branch
+    EDGE_TYPE_CFG_FALSE_BRANCH = 16; // CFG conditional false branch
+    EDGE_TYPE_DECLARES = 17;         // File declares entity
+    EDGE_TYPE_ALIASES = 18;          // Type alias points to target type
+    EDGE_TYPE_FIELD_OF_TYPE = 19;    // Field references a named type
+    EDGE_TYPE_CONSTRAINS = 20;       // TypeParam constrained by interface
+    EDGE_TYPE_TYPE_PARAM_OF = 21;    // TypeParam belongs to generic type/func
+    EDGE_TYPE_SENDS_TO = 22;         // Function sends to channel
+    EDGE_TYPE_RECEIVES_FROM = 23;    // Function receives from channel
+    EDGE_TYPE_CAPTURES = 24;         // Closure captures variable
+    EDGE_TYPE_LAUNCHES = 25;         // go statement launches goroutine
+    EDGE_TYPE_DEFERS = 26;           // defer statement defers call
+    EDGE_TYPE_TYPE_ASSERTS = 27;     // Type assertion target
+    EDGE_TYPE_PROMOTES = 28;         // Struct promotes embedded method/field
+    EDGE_TYPE_UNDERLYING = 29;       // Named type underlying type kind
+    EDGE_TYPE_CONVERTS_TO = 30;      // Type conversion target
+    EDGE_TYPE_SELECTS = 31;          // Select statement channel operation
+    EDGE_TYPE_PANICS_WITH = 32;      // Panic value type
+    EDGE_TYPE_OVERRIDES = 33;        // Method overrides parent class/interface method
+}
+
+// AnalysisMetrics contains summary statistics
+message AnalysisMetrics {
+    // Total number of source files analyzed
+    int64 total_files = 1;
+    // Total lines of code
+    int64 total_lines = 2;
+    // Total number of nodes
+    int64 total_nodes = 3;
+    // Total number of edges
+    int64 total_edges = 4;
+    // Analysis duration in milliseconds
+    int64 duration_ms = 5;
+    // Node count by type (e.g., "FUNCTION": 150)
+    map<string, int64> nodes_by_type = 6;
+    // Edge count by type (e.g., "CALLS": 500)
+    map<string, int64> edges_by_type = 7;
+}
