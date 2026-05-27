@@ -55,3 +55,7 @@ errors/
 # 一些参考资料，不仓库不负责对参考资料进行管理
 
 reference/
+
+# Dev-time CLI 工具的本地状态（不入仓）
+.antigravitycli/
+.claude/scheduled_tasks.lock
