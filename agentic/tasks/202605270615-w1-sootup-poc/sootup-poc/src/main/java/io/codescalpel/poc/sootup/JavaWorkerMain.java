@@ -6,12 +6,19 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.google.protobuf.Timestamp;
 import sootup.core.graph.StmtGraph;
 import sootup.core.inputlocation.AnalysisInputLocation;
+import sootup.core.jimple.basic.LValue;
+import sootup.core.jimple.basic.Local;
+import sootup.core.jimple.basic.Value;
+import sootup.core.jimple.common.constant.Constant;
 import sootup.core.jimple.common.expr.AbstractInvokeExpr;
+import sootup.core.jimple.common.ref.JFieldRef;
+import sootup.core.jimple.common.ref.JInstanceFieldRef;
 import sootup.core.jimple.common.stmt.JIfStmt;
 import sootup.core.jimple.common.stmt.Stmt;
 import sootup.core.jimple.javabytecode.stmt.JSwitchStmt;
 import sootup.core.model.Body;
 import sootup.core.model.SourceType;
+import sootup.core.signatures.FieldSignature;
 import sootup.core.signatures.MethodSignature;
 import sootup.core.signatures.MethodSubSignature;
 import sootup.core.types.ClassType;
@@ -148,9 +155,11 @@ public final class JavaWorkerMain {
         private final Path source;
         private final EmitResult result = new EmitResult();
         private final Set<String> nodeKeys = new HashSet<>();
+        private final Map<String, Integer> nodeIndexes = new HashMap<>();
         private final Set<String> edgeKeys = new HashSet<>();
         private final Set<String> strictOneKeys = new HashSet<>();
         private final Map<String, JavaSootClass> classesByName = new HashMap<>();
+        private JavaView view;
 
         private GraphEmitter(Path source) {
             this.source = source;
@@ -158,7 +167,7 @@ public final class JavaWorkerMain {
 
         private EmitResult analyze() throws IOException {
             AnalysisInputLocation inputLocation = inputLocation(source);
-            JavaView view = new JavaView(inputLocation);
+            view = new JavaView(inputLocation);
 
             List<JavaSootClass> classes = view.getClasses()
                     .sorted(Comparator.comparing(cls -> cls.getType().getFullyQualifiedName()))
@@ -186,20 +195,20 @@ public final class JavaWorkerMain {
                     emptyToDefault(packageName, "(default)"), emptyToDefault(packageName, "(default)"), Map.of());
             addNode(classId, classNodeType(cls), cls.getType().getClassName(),
                     cls.getType().getFullyQualifiedName(), Map.of("java_kind", classKind(cls)));
-            addEdge(packageId, classId, Analysis.EdgeType.EDGE_TYPE_CONTAINS, Map.of("provenance", "sootup"));
+            addEdge(packageId, classId, Analysis.EdgeType.EDGE_TYPE_CONTAINS, staticProps());
 
             Optional<? extends ClassType> superclass = cls.getSuperclass();
-            if (superclass.isPresent()) {
+            if (superclass.isPresent() && !cls.isEnum()) {
                 ClassType target = superclass.get();
                 addTypeNode(target);
-                addEdge(classId, classId(target), Analysis.EdgeType.EDGE_TYPE_EXTENDS, Map.of("provenance", "sootup"));
+                addEdge(classId, classId(target), Analysis.EdgeType.EDGE_TYPE_EXTENDS, staticProps());
             }
 
             for (ClassType iface : sortClassTypes(cls.getInterfaces())) {
-                addTypeNode(iface);
+                addTypeNode(iface, Analysis.NodeType.NODE_TYPE_INTERFACE);
                 addEdge(classId, classId(iface),
                         cls.isInterface() ? Analysis.EdgeType.EDGE_TYPE_EXTENDS : Analysis.EdgeType.EDGE_TYPE_IMPLEMENTS,
-                        Map.of("provenance", "sootup"));
+                        staticProps());
             }
 
             List<JavaSootField> fields = new ArrayList<>(cls.getFields());
@@ -208,8 +217,8 @@ public final class JavaWorkerMain {
                 String fieldId = "field:" + field.getSignature();
                 addNode(fieldId, Analysis.NodeType.NODE_TYPE_FIELD, field.getName(), field.getSignature().toString(),
                         Map.of("signature", field.getSignature().toString()));
-                addEdge(classId, fieldId, Analysis.EdgeType.EDGE_TYPE_DEFINES, Map.of("provenance", "sootup"));
-                emitFieldType(fieldId, field.getSignature().getType());
+                addEdge(classId, fieldId, Analysis.EdgeType.EDGE_TYPE_DEFINES, staticProps());
+                emitFieldType(fieldId, field.getType());
             }
 
             List<JavaSootMethod> methods = new ArrayList<>(cls.getMethods());
@@ -223,7 +232,7 @@ public final class JavaWorkerMain {
             String methodId = methodId(method.getSignature());
             addNode(methodId, Analysis.NodeType.NODE_TYPE_METHOD, method.getName(), method.getSignature().toString(),
                     Map.of("signature", method.getSignature().toString()));
-            addEdge(classId, methodId, Analysis.EdgeType.EDGE_TYPE_DEFINES, Map.of("provenance", "sootup"));
+            addEdge(classId, methodId, Analysis.EdgeType.EDGE_TYPE_DEFINES, staticProps());
             emitMethodSignature(methodId, method);
             emitOverrideEdges(owner, method);
 
@@ -249,11 +258,12 @@ public final class JavaWorkerMain {
                 stmtIds.put(stmt, stmtId);
                 addNode(stmtId, Analysis.NodeType.NODE_TYPE_BASIC_BLOCK, "stmt_" + i, stmtId,
                         Map.of("jimple", stmt.toString()));
-                addEdge(methodId, stmtId, Analysis.EdgeType.EDGE_TYPE_CONTAINS, Map.of("provenance", "sootup"));
+                addEdge(methodId, stmtId, Analysis.EdgeType.EDGE_TYPE_CONTAINS, staticProps());
 
                 if (stmt.isInvokableStmt()) {
                     stmt.asInvokableStmt().getInvokeExpr().ifPresent(invoke -> emitCall(methodId, invoke));
                 }
+                emitDataFlow(methodId, stmtId, stmt);
             }
 
             for (Stmt stmt : stmts) {
@@ -266,21 +276,32 @@ public final class JavaWorkerMain {
         }
 
         private void emitMethodSignature(String methodId, JavaSootMethod method) {
-            List<Type> params = method.getParameterTypes();
+            emitMethodSignature(methodId, method.getParameterTypes(), method.getReturnType());
+        }
+
+        private void emitMethodSignature(String methodId, MethodSignature signature) {
+            emitMethodSignature(methodId, signature.getSubSignature().getParameterTypes(), signature.getType());
+        }
+
+        private void emitMethodSignature(String methodId, List<Type> params, Type returnType) {
             for (int i = 0; i < params.size(); i++) {
                 String paramId = methodId + ":param:" + i;
                 addNode(paramId, Analysis.NodeType.NODE_TYPE_PARAMETER, "param_" + i, paramId,
                         Map.of("index", Integer.toString(i), "type", params.get(i).toString()));
-                addEdge(methodId, paramId, Analysis.EdgeType.EDGE_TYPE_DEFINES, Map.of("provenance", "sootup"));
+                addEdge(methodId, paramId, Analysis.EdgeType.EDGE_TYPE_DEFINES, staticProps());
                 String typeId = addTypeNode(params.get(i));
                 addEdge(paramId, typeId, Analysis.EdgeType.EDGE_TYPE_ACCEPTS,
-                        Map.of("provenance", "sootup", "index", Integer.toString(i)));
+                        props("index", Integer.toString(i)));
             }
 
-            Type returnType = method.getReturnType();
             if (returnType != null && !"void".equals(returnType.toString())) {
                 String typeId = addTypeNode(returnType);
-                addEdge(methodId, typeId, Analysis.EdgeType.EDGE_TYPE_RETURNS, Map.of("provenance", "sootup"));
+                String resultId = methodId + ":result:0";
+                addNode(resultId, Analysis.NodeType.NODE_TYPE_RESULT, "result_0", resultId,
+                        Map.of("index", "0", "type", returnType.toString()));
+                addEdge(methodId, resultId, Analysis.EdgeType.EDGE_TYPE_DEFINES, staticProps());
+                addEdge(methodId, typeId, Analysis.EdgeType.EDGE_TYPE_RETURNS, staticProps());
+                addEdge(resultId, typeId, Analysis.EdgeType.EDGE_TYPE_RETURNS, props("index", "0"));
             }
         }
 
@@ -289,28 +310,68 @@ public final class JavaWorkerMain {
                 return;
             }
             String typeId = addTypeNode(type);
-            addEdge(fieldId, typeId, Analysis.EdgeType.EDGE_TYPE_FIELD_OF_TYPE, Map.of("provenance", "sootup"));
+            addEdge(fieldId, typeId, Analysis.EdgeType.EDGE_TYPE_FIELD_OF_TYPE, staticProps());
         }
 
         private void emitOverrideEdges(JavaSootClass owner, JavaSootMethod method) {
-            if (!hasOverrideAnnotation(method)) {
+            if (method.isPrivate() || method.isStatic() || "<init>".equals(method.getName())
+                    || "<clinit>".equals(method.getName())) {
                 return;
             }
             MethodSubSignature subSignature = method.getSubSignature();
-            List<ClassType> parents = new ArrayList<>();
-            owner.getSuperclass().ifPresent(parents::add);
-            parents.addAll(sortClassTypes(owner.getInterfaces()));
-            for (ClassType parent : parents) {
-                JavaSootClass parentClass = classesByName.get(parent.getFullyQualifiedName());
+            for (ClassType parent : collectSupertypes(owner)) {
+                JavaSootClass parentClass = resolveClass(parent).orElse(null);
                 if (parentClass == null) {
                     continue;
                 }
-                for (JavaSootMethod parentMethod : parentClass.getMethods()) {
-                    if (parentMethod.getSubSignature().equals(subSignature)) {
-                        addEdge(methodId(method.getSignature()), methodId(parentMethod.getSignature()),
-                                Analysis.EdgeType.EDGE_TYPE_OVERRIDES, Map.of("provenance", "override_annotation"));
-                    }
+                parentClass.getMethod(subSignature).ifPresent(parentMethod -> {
+                    addNode(methodId(parentMethod.getSignature()), Analysis.NodeType.NODE_TYPE_METHOD,
+                            parentMethod.getName(), parentMethod.getSignature().toString(),
+                            Map.of("signature", parentMethod.getSignature().toString(),
+                                    "external", Boolean.toString(!classesByName.containsKey(
+                                            parentClass.getType().getFullyQualifiedName()))));
+                    addEdge(methodId(method.getSignature()), methodId(parentMethod.getSignature()),
+                            Analysis.EdgeType.EDGE_TYPE_OVERRIDES,
+                            props("match", "sub_signature", "override_annotation",
+                                    Boolean.toString(hasOverrideAnnotation(method))));
+                });
+            }
+        }
+
+        private List<ClassType> collectSupertypes(JavaSootClass owner) {
+            List<ClassType> result = new ArrayList<>();
+            Set<String> visited = new HashSet<>();
+            List<ClassType> pending = new ArrayList<>();
+            owner.getSuperclass().ifPresent(pending::add);
+            pending.addAll(sortClassTypes(owner.getInterfaces()));
+            for (int i = 0; i < pending.size(); i++) {
+                ClassType current = pending.get(i);
+                if (!visited.add(current.getFullyQualifiedName())) {
+                    continue;
                 }
+                result.add(current);
+                Optional<JavaSootClass> parentClass = resolveClass(current);
+                if (parentClass.isEmpty()) {
+                    continue;
+                }
+                parentClass.get().getSuperclass().ifPresent(pending::add);
+                pending.addAll(sortClassTypes(parentClass.get().getInterfaces()));
+            }
+            return result;
+        }
+
+        private Optional<JavaSootClass> resolveClass(ClassType type) {
+            JavaSootClass cached = classesByName.get(type.getFullyQualifiedName());
+            if (cached != null) {
+                return Optional.of(cached);
+            }
+            if (view == null) {
+                return Optional.empty();
+            }
+            try {
+                return view.getClass(type);
+            } catch (RuntimeException ex) {
+                return Optional.empty();
             }
         }
 
@@ -321,7 +382,93 @@ public final class JavaWorkerMain {
             addTypeNode(owner);
             addNode(targetMethodId, Analysis.NodeType.NODE_TYPE_METHOD, signature.getName(), signature.toString(),
                     Map.of("signature", signature.toString(), "external", "true"));
-            addEdge(sourceMethodId, targetMethodId, Analysis.EdgeType.EDGE_TYPE_CALLS, Map.of("provenance", "sootup"));
+            emitMethodSignature(targetMethodId, signature);
+            addEdge(sourceMethodId, targetMethodId, Analysis.EdgeType.EDGE_TYPE_CALLS, staticProps());
+        }
+
+        private void emitDataFlow(String methodId, String stmtId, Stmt stmt) {
+            Optional<LValue> def = stmt.getDef();
+            def.ifPresent(value -> emitValueDataFlow(methodId, stmtId, value, true, new HashSet<>()));
+            stmt.getUses().forEach(value -> emitValueDataFlow(methodId, stmtId, value, false, new HashSet<>()));
+            if (stmt.containsFieldRef()) {
+                JFieldRef fieldRef = stmt.getFieldRef();
+                boolean isDef = def.isPresent() && def.get().equals(fieldRef);
+                emitValueDataFlow(methodId, stmtId, fieldRef, isDef, new HashSet<>());
+            }
+        }
+
+        private void emitValueDataFlow(String methodId, String stmtId, Value value, boolean isWrite, Set<String> seen) {
+            if (value == null) {
+                return;
+            }
+            String seenKey = value.getClass().getName() + "\u0000" + value;
+            if (!seen.add(seenKey)) {
+                return;
+            }
+
+            if (value instanceof JFieldRef) {
+                JFieldRef fieldRef = (JFieldRef) value;
+                String fieldId = ensureFieldNode(fieldRef.getFieldSignature());
+                addEdge(methodId, fieldId,
+                        isWrite ? Analysis.EdgeType.EDGE_TYPE_WRITES : Analysis.EdgeType.EDGE_TYPE_READS,
+                        staticProps());
+                if (fieldRef instanceof JInstanceFieldRef) {
+                    emitValueDataFlow(methodId, stmtId, ((JInstanceFieldRef) fieldRef).getBase(), false, seen);
+                }
+            } else if (value instanceof Local) {
+                Local local = (Local) value;
+                String localId = ensureLocalNode(methodId, local);
+                addEdge(methodId, localId,
+                        isWrite ? Analysis.EdgeType.EDGE_TYPE_WRITES : Analysis.EdgeType.EDGE_TYPE_READS,
+                        staticProps());
+                String accessId = ensureLocalAccessNode(stmtId, local, localId, isWrite);
+                addEdge(methodId, accessId,
+                        isWrite ? Analysis.EdgeType.EDGE_TYPE_WRITES : Analysis.EdgeType.EDGE_TYPE_READS,
+                        props("granularity", "access"));
+            } else if (!isWrite && value instanceof Constant) {
+                String constantId = ensureConstantNode(stmtId, (Constant) value);
+                addEdge(methodId, constantId, Analysis.EdgeType.EDGE_TYPE_READS, staticProps());
+            }
+
+            value.getUses().forEach(nested -> emitValueDataFlow(methodId, stmtId, nested, false, seen));
+        }
+
+        private String ensureFieldNode(FieldSignature signature) {
+            String fieldId = "field:" + signature;
+            addTypeNode(signature.getDeclClassType());
+            addNode(fieldId, Analysis.NodeType.NODE_TYPE_FIELD, signature.getName(), signature.toString(),
+                    Map.of("signature", signature.toString(), "external", "true"));
+            addEdge(classId(signature.getDeclClassType()), fieldId, Analysis.EdgeType.EDGE_TYPE_DEFINES, staticProps());
+            emitFieldType(fieldId, signature.getType());
+            return fieldId;
+        }
+
+        private String ensureLocalNode(String methodId, Local local) {
+            String localId = methodId + ":local:" + local.getName();
+            addNode(localId, Analysis.NodeType.NODE_TYPE_VARIABLE, local.getName(), localId,
+                    Map.of("scope", "local", "type", local.getType().toString()));
+            return localId;
+        }
+
+        private String ensureLocalAccessNode(String stmtId, Local local, String symbolId, boolean isWrite) {
+            String accessId = stmtId + ":localref:" + (isWrite ? "def:" : "use:") + local.getName();
+            addNode(accessId, Analysis.NodeType.NODE_TYPE_VARIABLE, local.getName(), accessId,
+                    Map.of("scope", "local_access",
+                            "symbol_id", symbolId,
+                            "access", isWrite ? "write" : "read",
+                            "type", local.getType().toString()));
+            return accessId;
+        }
+
+        private String ensureConstantNode(String stmtId, Constant constant) {
+            String value = constant.toString();
+            String constantId = stmtId + ":const:" + constant.getClass().getSimpleName() + ":"
+                    + Integer.toHexString(value.hashCode());
+            addNode(constantId, Analysis.NodeType.NODE_TYPE_CONSTANT, value, constantId,
+                    Map.of("constant_kind", constant.getClass().getSimpleName(),
+                            "type", constant.getType().toString(),
+                            "value", value));
+            return constantId;
         }
 
         private void emitCfgEdges(Body body, StmtGraph<?> graph, Stmt stmt, String sourceId, Map<Stmt, String> stmtIds) {
@@ -332,14 +479,13 @@ public final class JavaWorkerMain {
                         Analysis.EdgeType.EDGE_TYPE_CFG_TRUE_BRANCH);
                 addBranchTarget(sourceId, targets, JIfStmt.FALSE_BRANCH_IDX, stmtIds,
                         Analysis.EdgeType.EDGE_TYPE_CFG_FALSE_BRANCH);
+            } else if (stmt instanceof JSwitchStmt) {
+                emitSwitchCfgEdges(body, (JSwitchStmt) stmt, sourceId, stmtIds);
             } else {
-                Analysis.EdgeType type = stmt instanceof JSwitchStmt
-                        ? Analysis.EdgeType.EDGE_TYPE_CFG_NEXT
-                        : Analysis.EdgeType.EDGE_TYPE_CFG_NEXT;
                 for (Stmt successor : graph.successors(stmt)) {
                     String targetId = stmtIds.get(successor);
                     if (targetId != null) {
-                        addEdge(sourceId, targetId, type, Map.of("provenance", "sootup"));
+                        addEdge(sourceId, targetId, Analysis.EdgeType.EDGE_TYPE_CFG_NEXT, staticProps());
                     }
                 }
             }
@@ -348,8 +494,29 @@ public final class JavaWorkerMain {
                 String targetId = stmtIds.get(successor);
                 if (targetId != null) {
                     addEdge(sourceId, targetId, Analysis.EdgeType.EDGE_TYPE_CFG_NEXT,
-                            Map.of("provenance", "sootup", "exceptional", "true"));
+                            props("exceptional", "true"));
                 }
+            }
+        }
+
+        private void emitSwitchCfgEdges(Body body, JSwitchStmt switchStmt, String sourceId, Map<Stmt, String> stmtIds) {
+            Optional<Stmt> defaultTarget = switchStmt.getDefaultTarget(body);
+            List<Stmt> targets = switchStmt.getTargetStmts(body);
+            for (int i = 0; i < targets.size(); i++) {
+                Stmt target = targets.get(i);
+                String targetId = stmtIds.get(target);
+                if (targetId == null) {
+                    continue;
+                }
+                if (defaultTarget.isPresent() && defaultTarget.get().equals(target)) {
+                    addEdge(sourceId, targetId, Analysis.EdgeType.EDGE_TYPE_CFG_FALSE_BRANCH,
+                            props("branch", "default"));
+                    continue;
+                }
+                Map<String, String> properties = i < switchStmt.getValueCount()
+                        ? props("case_value", Integer.toString(switchStmt.getValue(i)))
+                        : props("branch", "case");
+                addEdge(sourceId, targetId, Analysis.EdgeType.EDGE_TYPE_CFG_TRUE_BRANCH, properties);
             }
         }
 
@@ -360,8 +527,22 @@ public final class JavaWorkerMain {
             }
             String targetId = stmtIds.get(targets.get(index));
             if (targetId != null) {
-                addEdge(sourceId, targetId, edgeType, Map.of("provenance", "sootup"));
+                addEdge(sourceId, targetId, edgeType, staticProps());
             }
+        }
+
+        private static Map<String, String> staticProps(String... extras) {
+            Map<String, String> values = new LinkedHashMap<>();
+            values.put("provenance", "static");
+            values.put("analyzer", "sootup");
+            for (int i = 0; i + 1 < extras.length; i += 2) {
+                values.put(extras[i], extras[i + 1]);
+            }
+            return values;
+        }
+
+        private static Map<String, String> props(String... extras) {
+            return staticProps(extras);
         }
 
         private String addTypeNode(Type type) {
@@ -376,9 +557,15 @@ public final class JavaWorkerMain {
         }
 
         private String addTypeNode(ClassType type) {
+            return addTypeNode(type, null);
+        }
+
+        private String addTypeNode(ClassType type, Analysis.NodeType fallbackType) {
             String id = classId(type);
             JavaSootClass known = classesByName.get(type.getFullyQualifiedName());
-            Analysis.NodeType nodeType = known == null ? Analysis.NodeType.NODE_TYPE_CLASS : classNodeType(known);
+            Analysis.NodeType nodeType = known == null
+                    ? (fallbackType == null ? Analysis.NodeType.NODE_TYPE_CLASS : fallbackType)
+                    : classNodeType(known);
             addNode(id, nodeType, type.getClassName(), type.getFullyQualifiedName(),
                     known == null ? Map.of("external", "true") : Map.of("java_kind", classKind(known)));
             return id;
@@ -390,16 +577,40 @@ public final class JavaWorkerMain {
             name = sanitizeProtoString(name);
             qualifiedName = sanitizeProtoString(qualifiedName);
             properties = sanitizeProtoMap(properties);
-            if (nodeKeys.add(id)) {
-                result.nodes.add(Analysis.Node.newBuilder()
+            Analysis.Node node = Analysis.Node.newBuilder()
                         .setId(id)
                         .setType(type)
                         .setName(name)
                         .setQualifiedName(qualifiedName)
                         .putAllProperties(properties)
-                        .build());
+                        .build();
+            if (nodeKeys.add(id)) {
+                nodeIndexes.put(id, result.nodes.size());
+                result.nodes.add(node);
+                result.nodesByType.merge(type.name(), 1L, Long::sum);
+                return;
+            }
+
+            Integer index = nodeIndexes.get(id);
+            if (index == null) {
+                return;
+            }
+            Analysis.Node existing = result.nodes.get(index);
+            if (shouldUpgradeNodeType(existing, type)) {
+                Analysis.Node upgraded = existing.toBuilder()
+                        .setType(type)
+                        .putAllProperties(properties)
+                        .build();
+                result.nodes.set(index, upgraded);
+                result.nodesByType.merge(existing.getType().name(), -1L, Long::sum);
                 result.nodesByType.merge(type.name(), 1L, Long::sum);
             }
+        }
+
+        private static boolean shouldUpgradeNodeType(Analysis.Node existing, Analysis.NodeType requested) {
+            return existing.getType() == Analysis.NodeType.NODE_TYPE_CLASS
+                    && requested == Analysis.NodeType.NODE_TYPE_INTERFACE
+                    && "true".equals(existing.getPropertiesOrDefault("external", ""));
         }
 
         private void addEdge(String source, String target, Analysis.EdgeType type, Map<String, String> properties) {
