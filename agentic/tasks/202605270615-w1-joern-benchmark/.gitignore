@@ -9,3 +9,10 @@ work/
 
 # 大日志（含 Java stacktrace 等，已总结到 01-results.md / 02-cpg-to-adr-mapping.md）
 logs/
+
+# Joern shell workspace（CPG 缓存 22MB）
+workspace/
+
+# 偶发 misnomer file（stray Scala script 输出）
+0
+
