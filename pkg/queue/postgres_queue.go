@@ -146,11 +146,17 @@ func (q *Queue) Heartbeat(ctx context.Context, jobID string) error {
 	return nil
 }
 
-// RecoverStaleJobs finds jobs that have been locked for too long and resets them to pending.
-func (q *Queue) RecoverStaleJobs(ctx context.Context) (int, error) {
+// RecoverStaleJobs handles jobs whose lock has expired:
+//   - 仍有重试次数 → 重置为 pending，让 worker 重新 pick
+//   - 已达 MaxAttempts → 标记 failed，避免烂在 processing 状态导致后续 dequeue
+//     永远跳过（之前的 bug：worker 反复被 docker compose 重启打断 3 次后，
+//     prometheus 这种长任务会停在 processing 永不退出，UI 也永远看不到 failed）。
+//
+// 返回 (requeued, failed, err)：分别是被重置回 pending 的数量和被终结为 failed 的数量。
+func (q *Queue) RecoverStaleJobs(ctx context.Context) (int, int, error) {
 	staleTime := time.Now().Add(-LockTimeout)
 
-	result := q.db.WithContext(ctx).Model(&models.Job{}).
+	requeue := q.db.WithContext(ctx).Model(&models.Job{}).
 		Where("status = ?", models.JobStatusProcessing).
 		Where("locked_at < ?", staleTime).
 		Where("attempts < ?", MaxAttempts).
@@ -158,12 +164,26 @@ func (q *Queue) RecoverStaleJobs(ctx context.Context) (int, error) {
 			"status":    models.JobStatusPending,
 			"locked_at": nil,
 		})
-
-	if result.Error != nil {
-		return 0, fmt.Errorf("failed to recover stale jobs: %w", result.Error)
+	if requeue.Error != nil {
+		return 0, 0, fmt.Errorf("failed to requeue stale jobs: %w", requeue.Error)
 	}
 
-	return int(result.RowsAffected), nil
+	now := time.Now()
+	fail := q.db.WithContext(ctx).Model(&models.Job{}).
+		Where("status = ?", models.JobStatusProcessing).
+		Where("locked_at < ?", staleTime).
+		Where("attempts >= ?", MaxAttempts).
+		Updates(map[string]interface{}{
+			"status":        models.JobStatusFailed,
+			"locked_at":     nil,
+			"completed_at":  now,
+			"error_message": "lock timeout reached after max attempts; worker likely crashed mid-job",
+		})
+	if fail.Error != nil {
+		return int(requeue.RowsAffected), 0, fmt.Errorf("failed to mark exhausted stale jobs failed: %w", fail.Error)
+	}
+
+	return int(requeue.RowsAffected), int(fail.RowsAffected), nil
 }
 
 // PendingCount returns the number of pending jobs for a language that are

@@ -263,11 +263,13 @@ func (w *Worker) runRecoveryLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			recovered, err := w.queue.RecoverStaleJobs(ctx)
+			requeued, failed, err := w.queue.RecoverStaleJobs(ctx)
 			if err != nil {
 				w.logger.Error("failed to recover stale jobs", "error", err)
-			} else if recovered > 0 {
-				w.logger.Info("recovered stale jobs", "count", recovered)
+			} else if requeued > 0 || failed > 0 {
+				w.logger.Info("recovered stale jobs",
+					"requeued", requeued,
+					"failed_exhausted", failed)
 			}
 		}
 	}
