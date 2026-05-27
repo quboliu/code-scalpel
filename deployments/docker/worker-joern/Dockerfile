@@ -34,6 +34,8 @@ ARG JOERN_URL=https://github.com/joernio/joern/releases/download/${JOERN_VERSION
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl git unzip \
+    rustc cargo \
+    python3 python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
 # Joern CLI 安装：优先用 buildx --build-context joern_cache=<path> 挂的本地缓存；

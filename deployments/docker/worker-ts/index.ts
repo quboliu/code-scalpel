@@ -446,10 +446,32 @@ class Emitter {
   }
 
   private fileId(file: ts.SourceFile): string {
-    const id = this.fileIds.get(file.fileName);
-    if (!id) {
-      throw new Error(`missing FILE node for ${file.fileName}`);
+    let id = this.fileIds.get(file.fileName);
+    if (id) {
+      return id;
     }
+    // 懒注册：AST 遍历过程中可能引用源码根外的 .d.ts（TypeScript 自带 lib.*.d.ts /
+    // node_modules 类型定义）。这些文件没在 registerFile 主循环登记，但 type checker
+    // 解析签名时还是会回到它们。为了让 fileId() 不抛错，按需在此补 FILE 节点 +
+    // 一条 PACKAGE→FILE CONTAINS 边。standard lib / node_modules 走 provenance=external。
+    const rel = relativePath(this.sourceRoot, file.fileName);
+    id = `file:${stableKey(file.fileName)}`;
+    this.fileIds.set(file.fileName, id);
+    this.addNode({
+      id,
+      type: "NODE_TYPE_FILE",
+      name: path.basename(file.fileName),
+      qualifiedName: rel,
+      location: {
+        filePath: rel,
+        startLine: 1,
+        startColumn: 1,
+        endLine: file.getLineAndCharacterOfPosition(file.end).line + 1,
+        endColumn: file.getLineAndCharacterOfPosition(file.end).character + 1,
+      },
+      properties: { provenance: "external" },
+    });
+    this.addEdge(this.packageId, id, "EDGE_TYPE_CONTAINS");
     return id;
   }
 

@@ -39,9 +39,14 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -o /app/worker ./cmd/worker/main.go
 
 # ============================================================================
-# Stage 3: Runtime — Java 21 JRE + SootUp fat jar + Go worker
+# Stage 3: Runtime — Java 21 JDK + SootUp fat jar + Go worker
 # ============================================================================
-FROM eclipse-temurin:21-jre
+# 必须用 JDK（含 javax.tools.JavaCompiler），不能用 JRE：SootUp v2 的
+# OTFCompileAnalysisInputLocation 需要 javac 把 source archive (.zip 含 .java)
+# 即时编译成 .class 才能跑分析。JRE 缺 compiler 会触发
+# NullPointerException: Cannot invoke "javax.tools.JavaCompiler.getStandardFileManager"
+# because "compiler" is null。
+FROM eclipse-temurin:21-jdk
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git ca-certificates bash \
