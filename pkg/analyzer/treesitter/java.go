@@ -84,7 +84,8 @@ func (a *JavaAnalyzer) extractNodes(root *sitter.Node, content []byte, file stri
 		}
 	}
 
-	// Extract classes（带 pkgID 用于补 Package→Class DEFINES 边）
+	// Extract classes（带 pkgID 用于补 PACKAGE→CLASS CONTAINS 边；
+	// ADR-0004 SHACL：CONTAINS source 允许 PACKAGE，DEFINES source 不允许）
 	a.extractClasses(root, content, file, pkgName, pkgID, result)
 }
 
@@ -126,7 +127,7 @@ func (a *JavaAnalyzer) extractClass(node *sitter.Node, content []byte, file, pkg
 	result.Nodes = append(result.Nodes, classNode)
 
 	if pkgID != "" {
-		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, pkgID, id))
+		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, pkgID, id))
 	}
 
 	// Extract methods
@@ -155,7 +156,7 @@ func (a *JavaAnalyzer) extractInterface(node *sitter.Node, content []byte, file,
 	interfaceNode := CreateNode(irv1.NodeType_NODE_TYPE_INTERFACE, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, interfaceNode)
 	if pkgID != "" {
-		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, pkgID, id))
+		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, pkgID, id))
 	}
 }
 
@@ -178,7 +179,7 @@ func (a *JavaAnalyzer) extractEnum(node *sitter.Node, content []byte, file, pkgN
 	enumNode := CreateNode(irv1.NodeType_NODE_TYPE_ENUM, id, name, qualifiedName, file, startLine, endLine)
 	result.Nodes = append(result.Nodes, enumNode)
 	if pkgID != "" {
-		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_DEFINES, pkgID, id))
+		result.Edges = append(result.Edges, CreateEdge(irv1.EdgeType_EDGE_TYPE_CONTAINS, pkgID, id))
 	}
 }
 
