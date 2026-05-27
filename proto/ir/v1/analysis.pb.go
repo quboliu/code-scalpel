@@ -5,7 +5,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v3.21.12
-// source: proto/ir/v1/analysis.proto
+// source: ir/v1/analysis.proto
 
 package irv1
 
@@ -107,11 +107,11 @@ func (x NodeType) String() string {
 }
 
 func (NodeType) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_ir_v1_analysis_proto_enumTypes[0].Descriptor()
+	return file_ir_v1_analysis_proto_enumTypes[0].Descriptor()
 }
 
 func (NodeType) Type() protoreflect.EnumType {
-	return &file_proto_ir_v1_analysis_proto_enumTypes[0]
+	return &file_ir_v1_analysis_proto_enumTypes[0]
 }
 
 func (x NodeType) Number() protoreflect.EnumNumber {
@@ -120,7 +120,7 @@ func (x NodeType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NodeType.Descriptor instead.
 func (NodeType) EnumDescriptor() ([]byte, []int) {
-	return file_proto_ir_v1_analysis_proto_rawDescGZIP(), []int{0}
+	return file_ir_v1_analysis_proto_rawDescGZIP(), []int{0}
 }
 
 // EdgeType defines the kind of relationship
@@ -160,6 +160,7 @@ const (
 	EdgeType_EDGE_TYPE_CONVERTS_TO      EdgeType = 30 // Type conversion target
 	EdgeType_EDGE_TYPE_SELECTS          EdgeType = 31 // Select statement channel operation
 	EdgeType_EDGE_TYPE_PANICS_WITH      EdgeType = 32 // Panic value type
+	EdgeType_EDGE_TYPE_OVERRIDES        EdgeType = 33 // Method overrides parent class/interface method
 )
 
 // Enum value maps for EdgeType.
@@ -198,6 +199,7 @@ var (
 		30: "EDGE_TYPE_CONVERTS_TO",
 		31: "EDGE_TYPE_SELECTS",
 		32: "EDGE_TYPE_PANICS_WITH",
+		33: "EDGE_TYPE_OVERRIDES",
 	}
 	EdgeType_value = map[string]int32{
 		"EDGE_TYPE_UNSPECIFIED":      0,
@@ -233,6 +235,7 @@ var (
 		"EDGE_TYPE_CONVERTS_TO":      30,
 		"EDGE_TYPE_SELECTS":          31,
 		"EDGE_TYPE_PANICS_WITH":      32,
+		"EDGE_TYPE_OVERRIDES":        33,
 	}
 )
 
@@ -247,11 +250,11 @@ func (x EdgeType) String() string {
 }
 
 func (EdgeType) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_ir_v1_analysis_proto_enumTypes[1].Descriptor()
+	return file_ir_v1_analysis_proto_enumTypes[1].Descriptor()
 }
 
 func (EdgeType) Type() protoreflect.EnumType {
-	return &file_proto_ir_v1_analysis_proto_enumTypes[1]
+	return &file_ir_v1_analysis_proto_enumTypes[1]
 }
 
 func (x EdgeType) Number() protoreflect.EnumNumber {
@@ -260,7 +263,7 @@ func (x EdgeType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EdgeType.Descriptor instead.
 func (EdgeType) EnumDescriptor() ([]byte, []int) {
-	return file_proto_ir_v1_analysis_proto_rawDescGZIP(), []int{1}
+	return file_ir_v1_analysis_proto_rawDescGZIP(), []int{1}
 }
 
 // AnalysisResult is the root message containing all analysis data
@@ -288,7 +291,7 @@ type AnalysisResult struct {
 
 func (x *AnalysisResult) Reset() {
 	*x = AnalysisResult{}
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[0]
+	mi := &file_ir_v1_analysis_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +303,7 @@ func (x *AnalysisResult) String() string {
 func (*AnalysisResult) ProtoMessage() {}
 
 func (x *AnalysisResult) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[0]
+	mi := &file_ir_v1_analysis_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -313,7 +316,7 @@ func (x *AnalysisResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalysisResult.ProtoReflect.Descriptor instead.
 func (*AnalysisResult) Descriptor() ([]byte, []int) {
-	return file_proto_ir_v1_analysis_proto_rawDescGZIP(), []int{0}
+	return file_ir_v1_analysis_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *AnalysisResult) GetProjectId() string {
@@ -393,7 +396,7 @@ type Node struct {
 
 func (x *Node) Reset() {
 	*x = Node{}
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[1]
+	mi := &file_ir_v1_analysis_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -405,7 +408,7 @@ func (x *Node) String() string {
 func (*Node) ProtoMessage() {}
 
 func (x *Node) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[1]
+	mi := &file_ir_v1_analysis_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -418,7 +421,7 @@ func (x *Node) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Node.ProtoReflect.Descriptor instead.
 func (*Node) Descriptor() ([]byte, []int) {
-	return file_proto_ir_v1_analysis_proto_rawDescGZIP(), []int{1}
+	return file_ir_v1_analysis_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Node) GetId() string {
@@ -482,7 +485,7 @@ type Location struct {
 
 func (x *Location) Reset() {
 	*x = Location{}
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[2]
+	mi := &file_ir_v1_analysis_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -494,7 +497,7 @@ func (x *Location) String() string {
 func (*Location) ProtoMessage() {}
 
 func (x *Location) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[2]
+	mi := &file_ir_v1_analysis_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -507,7 +510,7 @@ func (x *Location) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Location.ProtoReflect.Descriptor instead.
 func (*Location) Descriptor() ([]byte, []int) {
-	return file_proto_ir_v1_analysis_proto_rawDescGZIP(), []int{2}
+	return file_ir_v1_analysis_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Location) GetFilePath() string {
@@ -562,7 +565,7 @@ type Edge struct {
 
 func (x *Edge) Reset() {
 	*x = Edge{}
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[3]
+	mi := &file_ir_v1_analysis_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -574,7 +577,7 @@ func (x *Edge) String() string {
 func (*Edge) ProtoMessage() {}
 
 func (x *Edge) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[3]
+	mi := &file_ir_v1_analysis_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -587,7 +590,7 @@ func (x *Edge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Edge.ProtoReflect.Descriptor instead.
 func (*Edge) Descriptor() ([]byte, []int) {
-	return file_proto_ir_v1_analysis_proto_rawDescGZIP(), []int{3}
+	return file_ir_v1_analysis_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Edge) GetSourceId() string {
@@ -641,7 +644,7 @@ type AnalysisMetrics struct {
 
 func (x *AnalysisMetrics) Reset() {
 	*x = AnalysisMetrics{}
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[4]
+	mi := &file_ir_v1_analysis_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -653,7 +656,7 @@ func (x *AnalysisMetrics) String() string {
 func (*AnalysisMetrics) ProtoMessage() {}
 
 func (x *AnalysisMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_ir_v1_analysis_proto_msgTypes[4]
+	mi := &file_ir_v1_analysis_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -666,7 +669,7 @@ func (x *AnalysisMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalysisMetrics.ProtoReflect.Descriptor instead.
 func (*AnalysisMetrics) Descriptor() ([]byte, []int) {
-	return file_proto_ir_v1_analysis_proto_rawDescGZIP(), []int{4}
+	return file_ir_v1_analysis_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AnalysisMetrics) GetTotalFiles() int64 {
@@ -718,11 +721,11 @@ func (x *AnalysisMetrics) GetEdgesByType() map[string]int64 {
 	return nil
 }
 
-var File_proto_ir_v1_analysis_proto protoreflect.FileDescriptor
+var File_ir_v1_analysis_proto protoreflect.FileDescriptor
 
-const file_proto_ir_v1_analysis_proto_rawDesc = "" +
+const file_ir_v1_analysis_proto_rawDesc = "" +
 	"\n" +
-	"\x1aproto/ir/v1/analysis.proto\x12\x11codescalpel.ir.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf0\x02\n" +
+	"\x14ir/v1/analysis.proto\x12\x11codescalpel.ir.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf0\x02\n" +
 	"\x0eAnalysisResult\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x1f\n" +
@@ -805,7 +808,7 @@ const file_proto_ir_v1_analysis_proto_rawDesc = "" +
 	"\x10NODE_TYPE_MODULE\x10\x0f\x12\x18\n" +
 	"\x14NODE_TYPE_NAMED_TYPE\x10\x10\x12\x14\n" +
 	"\x10NODE_TYPE_RESULT\x10\x11\x12\x18\n" +
-	"\x14NODE_TYPE_TYPE_PARAM\x10\x12*\xc6\x06\n" +
+	"\x14NODE_TYPE_TYPE_PARAM\x10\x12*\xdf\x06\n" +
 	"\bEdgeType\x12\x19\n" +
 	"\x15EDGE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12EDGE_TYPE_CONTAINS\x10\x01\x12\x15\n" +
@@ -840,23 +843,24 @@ const file_proto_ir_v1_analysis_proto_rawDesc = "" +
 	"\x14EDGE_TYPE_UNDERLYING\x10\x1d\x12\x19\n" +
 	"\x15EDGE_TYPE_CONVERTS_TO\x10\x1e\x12\x15\n" +
 	"\x11EDGE_TYPE_SELECTS\x10\x1f\x12\x19\n" +
-	"\x15EDGE_TYPE_PANICS_WITH\x10 B:Z8github.com/quboliu/code-scalpel/backend/proto/ir/v1;irv1b\x06proto3"
+	"\x15EDGE_TYPE_PANICS_WITH\x10 \x12\x17\n" +
+	"\x13EDGE_TYPE_OVERRIDES\x10!B:Z8github.com/quboliu/code-scalpel/backend/proto/ir/v1;irv1b\x06proto3"
 
 var (
-	file_proto_ir_v1_analysis_proto_rawDescOnce sync.Once
-	file_proto_ir_v1_analysis_proto_rawDescData []byte
+	file_ir_v1_analysis_proto_rawDescOnce sync.Once
+	file_ir_v1_analysis_proto_rawDescData []byte
 )
 
-func file_proto_ir_v1_analysis_proto_rawDescGZIP() []byte {
-	file_proto_ir_v1_analysis_proto_rawDescOnce.Do(func() {
-		file_proto_ir_v1_analysis_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_proto_ir_v1_analysis_proto_rawDesc), len(file_proto_ir_v1_analysis_proto_rawDesc)))
+func file_ir_v1_analysis_proto_rawDescGZIP() []byte {
+	file_ir_v1_analysis_proto_rawDescOnce.Do(func() {
+		file_ir_v1_analysis_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_ir_v1_analysis_proto_rawDesc), len(file_ir_v1_analysis_proto_rawDesc)))
 	})
-	return file_proto_ir_v1_analysis_proto_rawDescData
+	return file_ir_v1_analysis_proto_rawDescData
 }
 
-var file_proto_ir_v1_analysis_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_proto_ir_v1_analysis_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
-var file_proto_ir_v1_analysis_proto_goTypes = []any{
+var file_ir_v1_analysis_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_ir_v1_analysis_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_ir_v1_analysis_proto_goTypes = []any{
 	(NodeType)(0),                 // 0: codescalpel.ir.v1.NodeType
 	(EdgeType)(0),                 // 1: codescalpel.ir.v1.EdgeType
 	(*AnalysisResult)(nil),        // 2: codescalpel.ir.v1.AnalysisResult
@@ -870,7 +874,7 @@ var file_proto_ir_v1_analysis_proto_goTypes = []any{
 	nil,                           // 10: codescalpel.ir.v1.AnalysisMetrics.EdgesByTypeEntry
 	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
 }
-var file_proto_ir_v1_analysis_proto_depIdxs = []int32{
+var file_ir_v1_analysis_proto_depIdxs = []int32{
 	11, // 0: codescalpel.ir.v1.AnalysisResult.analyzed_at:type_name -> google.protobuf.Timestamp
 	3,  // 1: codescalpel.ir.v1.AnalysisResult.nodes:type_name -> codescalpel.ir.v1.Node
 	5,  // 2: codescalpel.ir.v1.AnalysisResult.edges:type_name -> codescalpel.ir.v1.Edge
@@ -889,27 +893,27 @@ var file_proto_ir_v1_analysis_proto_depIdxs = []int32{
 	0,  // [0:11] is the sub-list for field type_name
 }
 
-func init() { file_proto_ir_v1_analysis_proto_init() }
-func file_proto_ir_v1_analysis_proto_init() {
-	if File_proto_ir_v1_analysis_proto != nil {
+func init() { file_ir_v1_analysis_proto_init() }
+func file_ir_v1_analysis_proto_init() {
+	if File_ir_v1_analysis_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_ir_v1_analysis_proto_rawDesc), len(file_proto_ir_v1_analysis_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ir_v1_analysis_proto_rawDesc), len(file_ir_v1_analysis_proto_rawDesc)),
 			NumEnums:      2,
 			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_proto_ir_v1_analysis_proto_goTypes,
-		DependencyIndexes: file_proto_ir_v1_analysis_proto_depIdxs,
-		EnumInfos:         file_proto_ir_v1_analysis_proto_enumTypes,
-		MessageInfos:      file_proto_ir_v1_analysis_proto_msgTypes,
+		GoTypes:           file_ir_v1_analysis_proto_goTypes,
+		DependencyIndexes: file_ir_v1_analysis_proto_depIdxs,
+		EnumInfos:         file_ir_v1_analysis_proto_enumTypes,
+		MessageInfos:      file_ir_v1_analysis_proto_msgTypes,
 	}.Build()
-	File_proto_ir_v1_analysis_proto = out.File
-	file_proto_ir_v1_analysis_proto_goTypes = nil
-	file_proto_ir_v1_analysis_proto_depIdxs = nil
+	File_ir_v1_analysis_proto = out.File
+	file_ir_v1_analysis_proto_goTypes = nil
+	file_ir_v1_analysis_proto_depIdxs = nil
 }

@@ -98,6 +98,16 @@ edges:
     notes: |
       在 Java 等单继承语言下，CLASS source 的出度最多为 1；INTERFACE → INTERFACE 可多对多。
 
+  OVERRIDES:
+    source_types: [METHOD]
+    target_types: [METHOD]
+    cardinality: many-to-many
+    description: 方法 override 父类/接口同名同签名方法。Java `@Override` / Rust trait method 实现 / C++ virtual 方法。
+    notes: |
+      v1.1.3 加入（W1 Glean/Kythe 调研 + Kythe `overrides` EdgeKind 对照引出）。Java 单继承下 OVERRIDES 通常 source 出度 1（一个 method 覆盖一个父类 method）；多接口实现 + 多重继承场景可 >1，故 cardinality 取 many-to-many。
+      与 IMPLEMENTS 的区别：IMPLEMENTS 是 type→interface 的整体满足关系；OVERRIDES 是 method→method 的成员级覆盖关系，提供更细的"哪个方法覆盖了哪个"信息。
+      Go N/A（duck typing，没有显式 override 概念）。
+
   EMBEDS:
     source_types: [STRUCT, INTERFACE]
     target_types: [STRUCT, INTERFACE, NAMED_TYPE]
@@ -402,6 +412,45 @@ global_constraints:
 # Changelog
 # ----------------------------------------------------------------------------------
 changelog:
+  - version: "1.1.3"
+    date: "2026-05-27"
+    summary: |
+      新增 OVERRIDES 边类型：METHOD → METHOD 的成员级方法覆盖关系（Java
+      `@Override` / Rust trait method 实现 / C++ virtual 方法）。
+
+      与 IMPLEMENTS 的区别：IMPLEMENTS 是 type → interface 的整体满足
+      关系，OVERRIDES 是 method → method 的精细级关系，提供"哪个方法
+      覆盖了父类哪个方法"的可查询信息（对 Agent 推理"行为是否在子类被
+      修改"很有价值）。
+
+      Kythe 的 `overrides` EdgeKind 是同义。Glean / Kythe schema 调研
+      （W1 Track C）确认这是 ADR-0004 与业界主流的 gap，本次补齐。
+    sources:
+      - W1 Track C Glean / Kythe schema 调研
+      - agentic/tasks/202605270615-w1-glean-schema-research/01-comparison.md
+    impact: |
+      纯新增 EdgeType，无 breaking change。W2 SootUp Java worker 落地后
+      可立即 emit。Joern Java pipeline 当前用 BINDS + AST 推导，CPG → IR
+      转换层将映射到 OVERRIDES。
+    affects_files:
+      - docs/adr/0004-vocabulary-domain-range.yaml
+      - pkg/graph/neo4j/embed/0004-vocabulary-domain-range.yaml
+      - proto/ir/v1/analysis.proto（待 W2 加 EDGE_TYPE_OVERRIDES）
+  - version: "1.1.2"
+    date: "2026-05-27"
+    summary: |
+      扩 IMPORTS target_types 加 CLASS/INTERFACE/ENUM/NAMED_TYPE/TYPE_ALIAS/
+      FUNCTION/METHOD；CONTAINS target_types 加 MODULE；DEFINES source_types
+      加 NAMED_TYPE；IMPLEMENTS source_types 加 NAMED_TYPE。覆盖 Java/Python/
+      Rust/TypeScript 等命令式语言的真实 import 与 named-type-method 语义。
+    sources:
+      - v1.2.1 LSP 引擎实测（spring-core / tokio / prometheus）
+      - agentic/tasks/202605270218-reaper-stale-failed-prometheus-perf/
+    impact: |
+      纯扩展 source/target_types，向后兼容。已 land。
+    affects_files:
+      - docs/adr/0004-vocabulary-domain-range.yaml
+      - pkg/graph/neo4j/embed/0004-vocabulary-domain-range.yaml
   - version: "1.1.1"
     date: "2026-05-27"
     summary: |

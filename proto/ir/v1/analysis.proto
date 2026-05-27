@@ -129,6 +129,7 @@ enum EdgeType {
     EDGE_TYPE_CONVERTS_TO = 30;      // Type conversion target
     EDGE_TYPE_SELECTS = 31;          // Select statement channel operation
     EDGE_TYPE_PANICS_WITH = 32;      // Panic value type
+    EDGE_TYPE_OVERRIDES = 33;        // Method overrides parent class/interface method
 }
 
 // AnalysisMetrics contains summary statistics

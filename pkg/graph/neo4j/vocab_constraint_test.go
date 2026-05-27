@@ -8,8 +8,8 @@ import (
 )
 
 func TestValidateEdgeWithEndpoints_AllEdgesWithValidEndpointsPass(t *testing.T) {
-	if len(edgeConstraints) != 32 {
-		t.Fatalf("expect 32 edges in vocabulary, got %d", len(edgeConstraints))
+	if len(edgeConstraints) != 33 {
+		t.Fatalf("expect 33 edges in vocabulary, got %d", len(edgeConstraints))
 	}
 
 	for edgeType, constraint := range edgeConstraints {
@@ -72,6 +72,18 @@ func TestValidateBatchOutDegree_AllowsCFGSelfLoop(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CFG self-loop must be allowed for %s, got: %v", RelationName(edgeType), err)
 		}
+	}
+}
+
+// TestValidateEdgeWithEndpoints_AcceptsOverrides 是 ADR-0004 v1.1.3 修订的回归测试：
+// OVERRIDES（METHOD → METHOD）是 v1.1.3 新增的成员级方法覆盖关系。
+func TestValidateEdgeWithEndpoints_AcceptsOverrides(t *testing.T) {
+	if err := ValidateEdgeWithEndpoints(
+		irv1.EdgeType_EDGE_TYPE_OVERRIDES,
+		irv1.NodeType_NODE_TYPE_METHOD,
+		irv1.NodeType_NODE_TYPE_METHOD,
+	); err != nil {
+		t.Fatalf("OVERRIDES METHOD→METHOD must pass, got: %v", err)
 	}
 }
 
