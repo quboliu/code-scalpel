@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
 
 func TestDefaultConfig(t *testing.T) {
@@ -81,9 +83,20 @@ func TestAnalyzeDocumentSymbolsWithMockLSP(t *testing.T) {
 	if err := os.MkdirAll(srcDir, 0o755); err != nil {
 		t.Fatalf("mkdir src: %v", err)
 	}
-	source := `pub struct User {
+	source := `use std::collections::HashMap;
+use crate::models::User;
+
+pub struct User {
     id: u64,
 }
+
+pub trait BaseGreeter {}
+
+pub trait Greeter: BaseGreeter + ExternalTrait {
+    fn greet(&self) -> String;
+}
+
+impl Greeter for User {}
 
 pub fn greet(name: &str) -> String {
     format!("hello {name}")
@@ -112,6 +125,25 @@ pub fn greet(name: &str) -> String {
 	if result.Metrics.TotalNodes < 10 {
 		t.Fatalf("TotalNodes = %d, want >= 10", result.Metrics.TotalNodes)
 	}
+	edgeTypes := rustEdgeTypes(result.Edges)
+	for _, want := range []irv1.EdgeType{
+		irv1.EdgeType_EDGE_TYPE_CONTAINS,
+		irv1.EdgeType_EDGE_TYPE_DECLARES,
+		irv1.EdgeType_EDGE_TYPE_IMPORTS,
+		irv1.EdgeType_EDGE_TYPE_IMPLEMENTS,
+		irv1.EdgeType_EDGE_TYPE_EXTENDS,
+	} {
+		if !edgeTypes[want] {
+			t.Fatalf("missing edge type %s; got %v", want, edgeTypes)
+		}
+	}
+	if len(edgeTypes) < 5 {
+		t.Fatalf("edge type count = %d, want >= 5: %v", len(edgeTypes), edgeTypes)
+	}
+	assertRustEdge(t, result.Edges, "file:"+filepath.Join(srcDir, "lib.rs"), "use:std::collections::HashMap", irv1.EdgeType_EDGE_TYPE_IMPORTS)
+	assertRustEdge(t, result.Edges, "struct:crate::models::User", "trait:crate::Greeter", irv1.EdgeType_EDGE_TYPE_IMPLEMENTS)
+	assertRustEdge(t, result.Edges, "trait:crate::Greeter", "trait:crate::BaseGreeter", irv1.EdgeType_EDGE_TYPE_EXTENDS)
+	assertRustEdge(t, result.Edges, "trait:crate::Greeter", "class:ExternalTrait", irv1.EdgeType_EDGE_TYPE_EXTENDS)
 
 	logBytes, err := os.ReadFile(logPath)
 	if err != nil {
@@ -130,6 +162,17 @@ pub fn greet(name: &str) -> String {
 			t.Fatalf("mock log %q does not contain %q", logText, want)
 		}
 	}
+}
+
+func rustEdgeTypes(edges []*irv1.Edge) map[irv1.EdgeType]bool {
+	edgeTypes := map[irv1.EdgeType]bool{}
+	for _, edge := range edges {
+		if edge == nil {
+			continue
+		}
+		edgeTypes[edge.Type] = true
+	}
+	return edgeTypes
 }
 
 func TestWalkRustFilesSkipsGeneratedDirs(t *testing.T) {
@@ -288,6 +331,12 @@ func sampleDocumentSymbols() []map[string]any {
 				},
 				{"name": "MAX_USERS", "kind": 14, "range": lspRange(11, 0, 11, 27), "selectionRange": lspRange(11, 10, 11, 19)},
 			},
+		},
+		{
+			"name": "BaseGreeter",
+			"kind": 11,
+			"range": lspRange(13, 0, 13, 22),
+			"selectionRange": lspRange(13, 10, 13, 21),
 		},
 		{
 			"name": "Greeter",

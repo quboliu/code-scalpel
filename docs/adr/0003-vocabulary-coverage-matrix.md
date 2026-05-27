@@ -66,22 +66,22 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `CONTAINS` | ✅ | ✅ | ❌（treesitter Rust 仅产 NodeType，未产 CONTAINS 边）| ✅ | ✅ |
-| `DEFINES` | ✅ | ✅（W4 walkSymbols 推导）| ❌（treesitter 暂未产）| ✅ | ✅ |
-| `DECLARES` | ✅ | ✅（W4 file → top-level type）| ❌ | ✅ | ✅ |
-| `IMPORTS` | ✅ | ✅（W4 regex import 解析）| ❌（treesitter Rust 暂未提取 use）| ⚠️ | ✅ |
+| `CONTAINS` | ✅ | ✅ | ✅（W8 symbols.go parent_id + W9 edges.go file→mod/struct→field/method/trait→method）| ✅ | ✅ |
+| `DEFINES` | ✅ | ✅（W4 walkSymbols 推导）| ✅（W8 symbols.go 内嵌：struct→field/method, enum→variant, mod→const, trait→method, fn→var）| ✅ | ✅ |
+| `DECLARES` | ✅ | ✅（W4 file → top-level type）| ✅（W9 edges.go file → top-level struct/enum/trait/fn）| ✅ | ✅ |
+| `IMPORTS` | ✅ | ✅（W4 regex import 解析）| ⚠️（W9 imports.go heuristic_rust_use_regex；target_id=`use:<path>` 字符串）| ⚠️ | ✅ |
 
 #### 类型层级（Type · 7 项）
 
 | EdgeType | Go Worker | Java Worker | Rust Worker | Treesitter Worker | Future Python Worker |
 |---|---|---|---|---|---|
-| `IMPLEMENTS` | ✅（隐式 + 合成 provenance=`heuristic_go_interface_implements`） | ✅（W4 typeHierarchy interface supertypes）| ❌（treesitter 暂未提取 Rust impl Trait for Type）| ⚠️ | ❌ |
-| `EXTENDS` | N/A（Go 不支持继承） | ✅（W4 typeHierarchy class supertypes）| ❌（treesitter 暂未提取 trait → trait）| ⚠️ | ⚠️（Python 多继承） |
+| `IMPLEMENTS` | ✅（隐式 + 合成 provenance=`heuristic_go_interface_implements`） | ✅（W4 typeHierarchy interface supertypes）| ⚠️（W9 edges.go heuristic_rust_impl_regex `impl Trait for Type`）| ⚠️ | ❌ |
+| `EXTENDS` | N/A（Go 不支持继承） | ✅（W4 typeHierarchy class supertypes）| ⚠️（W9 edges.go heuristic_rust_supertrait_regex `trait Foo: Bar + Baz`）| ⚠️ | ⚠️（Python 多继承） |
 | `EMBEDS` | ✅ Go 嵌入 | N/A | N/A | ❌ | N/A |
 | `ALIASES` | ✅ `type X = Y` | N/A | ❌（treesitter 暂未提取）| ❌ | ❌ |
 | `UNDERLYING` | ❌（`type X int` 暂未产 UNDERLYING 边）| N/A | ❌（treesitter 暂未提取）| ❌ | N/A |
 | `CONSTRAINS` | ❌（`[T comparable]` 约束暂未产 CONSTRAINS 边）| ⚠️（Java generic bound regex heuristic）| ❌（treesitter 暂未提取 Rust trait bound）| ❌ | ❌ |
-| `TYPE_PARAM_OF` | ❌（依赖 TYPE_PARAM 节点；该节点未产）| ✅（TYPE_PARAM → class/interface/method）| ❌（依赖 TYPE_PARAM 节点）| ❌ | ❌ |
+| `TYPE_PARAM_OF` | ❌（依赖 TYPE_PARAM 节点；该节点未产）| ✅（TYPE_PARAM → class/interface/method）| ✅（W8 symbols.go：TYPE_PARAM → struct/trait/fn 主体）| ❌ | ❌ |
 
 #### 调用与引用（Behavioral · 4 项）
 
@@ -230,6 +230,7 @@ ADR-0001 定义了 18 NodeType + 32 EdgeType 的封闭词表。但**词表是上
 
 | 版本 | 日期 | 摘要 | 来源 |
 |---|---|---|---|
+| 0.6.1 | 2026-05-26 | **Rust rust-analyzer Worker W9 EdgeType batch 1 + W11 e2e harness**：Rust 列 EdgeType **7 unique** ≥5 验收：W8 symbols.go silent emit `CONTAINS` / `DEFINES` / `TYPE_PARAM_OF` ✅；W9 edges.go + imports.go 新增 `DECLARES` ✅ / `IMPORTS` ⚠️ / `IMPLEMENTS` ⚠️ / `EXTENDS` ⚠️（后 3 Tier 2 regex heuristic）。W11 ship Rust analyzer docker e2e harness (cmd/spike-rust + scripts/spike-rust-e2e.sh)，与 Java W6 模式对齐。 | task `202605262130-v1.2-W9-rust-edgetype-batch1` + `202605262134-v1.2-W11-rust-e2e-docker` |
 | 0.6.0 | 2026-05-26 | **Rust rust-analyzer Worker W8 NodeType 产出**：Rust 列从 W7 framework 阶段（0 NodeType 实测）跃迁至 W8 实测 **11 NodeType** ✅。新增 / 升级 ✅：`MODULE` / `FILE` / `STRUCT` / `INTERFACE`(trait) / `FUNCTION` / `METHOD` / `FIELD` / `VARIABLE` / `CONSTANT` / `ENUM` / `TYPE_PARAM`。`PACKAGE` 修正为 ❌（W8 用 MODULE 表达 mod，crate-level PACKAGE 暂不产）。EdgeType 留 W9-W10 batch。 | task `202605262113-v1.2-W8-rust-nodetype` |
 | 0.5.0 | 2026-05-26 | **Java JDT Worker W6 收口**：Java 列新增 +1 NodeType (`MODULE`)；+6 EdgeType 升 ⚠️ (`INSTANTIATES` / `READS` / `WRITES` / `CAPTURES` / `LAUNCHES` / `REFERENCES`，全 Tier 2 heuristic)。同时审计修正 W3/W4 stale 单元格：+6 NodeType (`PACKAGE` / `FILE` / `VARIABLE` / `CONSTANT` / `FIELD` / `PARAMETER`) + +5 EdgeType (`DEFINES` / `DECLARES` / `IMPORTS` / `IMPLEMENTS` / `EXTENDS`) 从 ❌（treesitter）升 ✅（JDT）。Java 累计：**12 NodeType + 21 EdgeType ✅/⚠️**（kickoff §5 EdgeType 22+ 差 1，作 W7 follow-up；不强加 partial CFG 以遵循 §2.4）。 | task `202605260957-v1.2-W6-java-e2e-docker` |
 | 0.4.0 | 2026-05-26 | **Java JDT Worker W5 能力升级**：Java 列新增 +1 NodeType (`TYPE_PARAM`)；+5 EdgeType 升 ✅（`TYPE_PARAM_OF` / `ACCEPTS` / `RETURNS` / `FIELD_OF_TYPE` / `CALLS`）；+4 EdgeType 升 ⚠️（`PANICS_WITH` detail partial；`CONSTRAINS` / `TYPE_ASSERTS` / `CONVERTS_TO` heuristic）。 | task `202605260525-v1.2-W5-java-edgetype-batch2` |
