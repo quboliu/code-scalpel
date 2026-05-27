@@ -279,6 +279,16 @@ func main() {
 			} else if result.SkippedReason != "" {
 				slog.Info("Skipped gin demo codeset bootstrap", "reason", result.SkippedReason)
 			}
+			if result, err := bootstrap.EnsureJavaDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
+				slog.Warn("Failed to seed java demo codeset", "error", err)
+			} else if result.SkippedReason != "" {
+				slog.Info("Skipped java demo codeset bootstrap", "reason", result.SkippedReason)
+			}
+			if result, err := bootstrap.EnsureRustDemoCodeset(ctx, db, s3Client, cfg.DemoUser); err != nil {
+				slog.Warn("Failed to seed rust demo codeset", "error", err)
+			} else if result.SkippedReason != "" {
+				slog.Info("Skipped rust demo codeset bootstrap", "reason", result.SkippedReason)
+			}
 		}
 	}
 
