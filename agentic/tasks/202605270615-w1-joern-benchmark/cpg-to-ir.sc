@@ -118,7 +118,25 @@ object Reflect {
     }
   }
 
-  def first(obj: Any, names: String*): Option[Any] = names.view.flatMap(name => noArg(obj, name)).headOption
+  private def propertyKeys(name: String): Seq[String] = {
+    val snake = name.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toUpperCase
+    Seq(name, name.toUpperCase, snake).distinct
+  }
+
+  def property(obj: Any, name: String): Option[Any] = {
+    noArg(obj, "propertiesMap").flatMap {
+      case m: scala.collection.Map[_, _] =>
+        val typed = m.asInstanceOf[scala.collection.Map[Any, Any]]
+        propertyKeys(name).view.flatMap(key => typed.get(key)).headOption
+      case m: java.util.Map[_, _] =>
+        val typed = m.asInstanceOf[java.util.Map[Any, Any]]
+        propertyKeys(name).view.map(key => typed.get(key)).find(_ != null)
+      case _ => None
+    }
+  }
+
+  def first(obj: Any, names: String*): Option[Any] =
+    names.view.flatMap(name => noArg(obj, name).orElse(property(obj, name))).headOption
 
   def asString(value: Any): String = value match {
     case null => ""
@@ -371,12 +389,18 @@ object Mapping {
   val rawById = graphNodes.map(n => cpgId(n) -> n).toMap
 
   val astParent = mutable.Map.empty[Long, Long]
+  val astChildren = mutable.Map.empty[Long, mutable.ArrayBuffer[Long]]
   graphEdges.foreach { edge =>
     if (label(edge) == "AST") {
       for {
         out <- Reflect.first(edge, "outNode", "src")
         in <- Reflect.first(edge, "inNode", "dst")
-      } astParent(cpgId(in)) = cpgId(out)
+      } {
+        val outCpgId = cpgId(out)
+        val inCpgId = cpgId(in)
+        astParent(inCpgId) = outCpgId
+        astChildren.getOrElseUpdate(outCpgId, mutable.ArrayBuffer.empty) += inCpgId
+      }
     }
   }
 
@@ -385,7 +409,12 @@ object Mapping {
     val code = Reflect.str(n, "code")
     val kind = Reflect.str(n, "kind")
     Mapping.nodeType(cpgLabel, code, kind).map { nt =>
-      val fullName = Reflect.str(n, "fullName", "fullNameOption", "methodFullName", "typeFullName")
+      val declaredFullName = Reflect.str(n, "fullName", "fullNameOption", "methodFullName")
+      val typeFullName = Reflect.str(n, "typeFullName")
+      val fullName =
+        if (declaredFullName.nonEmpty) declaredFullName
+        else if (Set("TYPE_DECL", "TYPE_REF").contains(cpgLabel)) typeFullName
+        else ""
       val fileName = Reflect.str(n, "filename", "fileName")
       val name = Seq(Reflect.str(n, "name"), fullName.split("[.$:/#]").lastOption.getOrElse(""), code.take(80), cpgLabel + ":" + cpgId(n).toString)
         .find(_.nonEmpty).get
@@ -395,7 +424,7 @@ object Mapping {
         "cpg_label" -> cpgLabel,
         "code" -> code,
         "signature" -> Reflect.str(n, "signature"),
-        "type_full_name" -> Reflect.str(n, "typeFullName"),
+        "type_full_name" -> typeFullName,
         "method_full_name" -> Reflect.str(n, "methodFullName")
       ).filter { case (_, v) => v.nonEmpty }
       IRNode(
@@ -418,24 +447,145 @@ object Mapping {
 
   val nodeById = irNodes.map(n => n.id -> n).toMap
   val nodeByCpgId = irNodes.map(n => n.id.stripPrefix("cpg:").toLong -> n).toMap
-  val typeByFullName = irNodes
-    .filter(n => Set(IrEnum.Class, IrEnum.Struct, IrEnum.Interface, IrEnum.Enum, IrEnum.NamedType, IrEnum.TypeAlias).contains(n.nodeType))
-    .flatMap(n => Seq(n.qualifiedName -> n, n.name -> n))
-    .filter(_._1.nonEmpty)
-    .toMap
+  val typeNodeTypes = Set(IrEnum.Class, IrEnum.Struct, IrEnum.Interface, IrEnum.Enum, IrEnum.NamedType, IrEnum.TypeAlias, IrEnum.TypeParam)
+  val callableNodeTypes = Set(IrEnum.Function, IrEnum.Method)
+
+  def cleanKey(value: String): String = Option(value).getOrElse("").trim.stripPrefix("Option(").stripSuffix(")")
+
+  def shortName(value: String): String =
+    cleanKey(value).split("[.$:/#<>]").filter(_.nonEmpty).lastOption.getOrElse("")
+
+  def normalizedSymbol(value: String): String =
+    cleanKey(value)
+      .replace("::", ".")
+      .replace("/", ".")
+      .replace("#", ".")
+      .replaceAll("""\s+""", "")
+
+  def normalizedType(value: String): String = {
+    var out = normalizedSymbol(value)
+    if (out == "const") out = ""
+    else if (out.startsWith("const.")) out = out.stripPrefix("const.")
+    out = out.replaceAll("""^[&*]+""", "")
+    out = out.replaceAll("""[&*]+$""", "")
+    out = out.replaceAll("""\[[0-9]*\]$""", "")
+    out = out.replaceAll("""<.*>""", "")
+    out.stripPrefix("Option[").stripSuffix("]")
+  }
+
+  def usefulName(value: String): Boolean = {
+    val v = cleanKey(value)
+    v.nonEmpty && v != "<empty>" && v != "<unknownFullName>" && v != "ANY" && v != "VOID"
+  }
+
+  def uniqueIndex(nodes: Seq[IRNode], keysOf: IRNode => Seq[String]): Map[String, IRNode] = {
+    val seen = mutable.Map.empty[String, IRNode]
+    val duplicate = mutable.Set.empty[String]
+    nodes.foreach { node =>
+      keysOf(node).map(cleanKey).filter(usefulName).distinct.foreach { key =>
+        seen.get(key) match {
+          case Some(existing) if existing.id != node.id => duplicate += key
+          case Some(_) =>
+          case None => seen(key) = node
+        }
+      }
+    }
+    seen.filterNot { case (key, _) => duplicate.contains(key) }.toMap
+  }
+
+  val typeNodes = irNodes.filter(n => typeNodeTypes.contains(n.nodeType))
+  val callableNodes = irNodes.filter(n => callableNodeTypes.contains(n.nodeType))
+  val packageNodes = irNodes.filter(n => Set(IrEnum.Package, IrEnum.Module).contains(n.nodeType))
+
+  val typeByFullName = uniqueIndex(typeNodes, n =>
+    Seq(n.qualifiedName, n.name, n.properties.getOrElse("type_full_name", ""))
+      .flatMap(v => Seq(v, normalizedSymbol(v), normalizedType(v), shortName(v)))
+  )
+  val callableByName = uniqueIndex(callableNodes, n =>
+    Seq(n.qualifiedName, n.name, n.properties.getOrElse("method_full_name", ""))
+      .flatMap(v => Seq(v, normalizedSymbol(v), shortName(v)))
+  )
+  val importTargetByName =
+    typeByFullName ++
+      callableByName ++
+      uniqueIndex(packageNodes, n => Seq(n.qualifiedName, n.name).flatMap(v => Seq(v, normalizedSymbol(v), shortName(v))))
 
   def enclosingCallableId(cpgNodeId: Long): Option[String] = {
     var current: Option[Long] = Some(cpgNodeId)
     var guard = 0
     while (current.nonEmpty && guard < 200) {
       nodeByCpgId.get(current.get) match {
-        case Some(n) if Set(IrEnum.Method, IrEnum.Function).contains(n.nodeType) => return Some(n.id)
+        case Some(n) if callableNodeTypes.contains(n.nodeType) => return Some(n.id)
         case _ =>
       }
       current = astParent.get(current.get)
       guard += 1
     }
     None
+  }
+
+  def enclosingNodeId(cpgNodeId: Long, allowedTypes: Set[Int]): Option[String] = {
+    var current: Option[Long] = Some(cpgNodeId)
+    var guard = 0
+    while (current.nonEmpty && guard < 200) {
+      nodeByCpgId.get(current.get) match {
+        case Some(n) if allowedTypes.contains(n.nodeType) => return Some(n.id)
+        case _ =>
+      }
+      current = astParent.get(current.get)
+      guard += 1
+    }
+    None
+  }
+
+  def astChildNodes(cpgNodeId: Long): Seq[Any] =
+    astChildren.get(cpgNodeId).toSeq.flatten.flatMap(rawById.get)
+
+  def lookupType(typeName: String): Option[IRNode] = {
+    val candidates = Seq(typeName, normalizedSymbol(typeName), normalizedType(typeName), shortName(typeName))
+      .map(cleanKey).filter(usefulName).distinct
+    candidates.view.flatMap(typeByFullName.get).headOption
+  }
+
+  def lookupCallable(methodName: String): Option[IRNode] = {
+    val candidates = Seq(methodName, normalizedSymbol(methodName), shortName(methodName))
+      .map(cleanKey).filter(usefulName).distinct
+    candidates.view.flatMap(callableByName.get).headOption
+  }
+
+  def lookupImportTarget(name: String): Option[IRNode] = {
+    val candidates = Seq(name, normalizedSymbol(name), normalizedType(name), shortName(name))
+      .map(cleanKey).filter(usefulName).distinct
+    candidates.view.flatMap(importTargetByName.get).headOption
+  }
+
+  def typeNamesFrom(obj: Any, names: String*): Seq[String] =
+    names.flatMap(name => Reflect.stringList(obj, name)).map(cleanKey).filter(usefulName).distinct
+
+  def importNameCandidates(n: Any): Seq[String] = {
+    val direct = typeNamesFrom(
+      n,
+      "importedEntity",
+      "importedEntityFullName",
+      "importedAs",
+      "importedName",
+      "importedNamespace",
+      "resolvedImportedEntity",
+      "name"
+    )
+    val code = Reflect.str(n, "code")
+    val fromCode =
+      if (code.isEmpty) Seq.empty
+      else code
+        .replace("use ", " ")
+        .replace("import ", " ")
+        .replace("from ", " ")
+        .replace("{", " ")
+        .replace("}", " ")
+        .replace(";", " ")
+        .split("[,\\s]+").toSeq
+        .map(_.trim).filter(usefulName)
+    (direct ++ fromCode).distinct
   }
 
   def addEdge(
@@ -528,18 +678,122 @@ object Mapping {
   }
 
   graphNodes.foreach { n =>
-    if (label(n) == "TYPE_DECL") {
-      nodeByCpgId.get(cpgId(n)).foreach { src =>
-        val inherited = Reflect.stringList(n, "inheritsFromTypeFullName", "inheritsFromTypeFullNameOption")
-        inherited.zipWithIndex.foreach { case (targetName, idx) =>
-          typeByFullName.get(targetName).foreach { dst =>
-            val edgeType =
-              if (src.nodeType == IrEnum.Interface || idx > 0) IrEnum.Implements
-              else IrEnum.Extends
-            addEdge(edgeBuffer, src.id, dst.id, edgeType, Map("cpg_inferred" -> "inheritsFromTypeFullName"))
+    label(n) match {
+      case "CALL" =>
+        val calleeNames = typeNamesFrom(n, "methodFullName", "methodFullNameOption", "dispatchType", "name")
+        for {
+          srcId <- enclosingCallableId(cpgId(n))
+          dst <- calleeNames.view.flatMap(lookupCallable).headOption
+        } {
+          addEdge(
+            edgeBuffer,
+            srcId,
+            dst.id,
+            IrEnum.Calls,
+            Map("cpg_inferred" -> "CALL.methodFullName", "cpg_call_node" -> irId(n))
+          )
+        }
+
+      case "IMPORT" | "IMPORTS" =>
+        for {
+          srcId <- enclosingNodeId(cpgId(n), Set(IrEnum.File)).orElse(enclosingNodeId(cpgId(n), Set(IrEnum.Package, IrEnum.Module)))
+          dst <- importNameCandidates(n).view.flatMap(lookupImportTarget).headOption
+        } {
+          addEdge(
+            edgeBuffer,
+            srcId,
+            dst.id,
+            IrEnum.Imports,
+            Map("cpg_inferred" -> "IMPORT.properties", "cpg_import_node" -> irId(n))
+          )
+        }
+
+      case "TYPE_DECL" =>
+        nodeByCpgId.get(cpgId(n)).foreach { src =>
+          val inherited = typeNamesFrom(
+            n,
+            "inheritsFromTypeFullName",
+            "inheritsFromTypeFullNameOption",
+            "baseTypeFullName",
+            "baseTypeFullNameOption",
+            "baseTypeFullNames",
+            "superClassFullName",
+            "superClassFullNameOption",
+            "implementedInterfaceFullName",
+            "implementedInterfaceFullNames",
+            "interfaceFullName",
+            "interfaceFullNames"
+          )
+          inherited.zipWithIndex.foreach { case (targetName, idx) =>
+            lookupType(targetName).foreach { dst =>
+              val edgeType =
+                if (dst.nodeType == IrEnum.Interface && src.nodeType != IrEnum.Interface) IrEnum.Implements
+                else if (src.nodeType == IrEnum.Interface && dst.nodeType == IrEnum.Interface) IrEnum.Extends
+                else if (idx > 0 && dst.nodeType == IrEnum.Interface) IrEnum.Implements
+                else IrEnum.Extends
+              addEdge(edgeBuffer, src.id, dst.id, edgeType, Map("cpg_inferred" -> "TYPE_DECL.inheritance_properties"))
+            }
           }
         }
-      }
+
+      case "METHOD_PARAMETER_IN" =>
+        nodeByCpgId.get(cpgId(n)).foreach { src =>
+          val names = typeNamesFrom(n, "typeFullName", "typeFullNameOption", "dynamicTypeHintFullName", "dynamicTypeHintFullNameOption")
+          names.view.flatMap(lookupType).headOption.foreach { dst =>
+            addEdge(edgeBuffer, src.id, dst.id, IrEnum.Accepts, Map("cpg_inferred" -> "PARAMETER.typeFullName"))
+          }
+        }
+
+      case "METHOD_RETURN" =>
+        nodeByCpgId.get(cpgId(n)).foreach { src =>
+          val names = typeNamesFrom(n, "typeFullName", "typeFullNameOption", "dynamicTypeHintFullName", "dynamicTypeHintFullNameOption")
+          names.view.flatMap(lookupType).headOption.foreach { dst =>
+            addEdge(edgeBuffer, src.id, dst.id, IrEnum.Returns, Map("cpg_inferred" -> "METHOD_RETURN.typeFullName"))
+          }
+        }
+
+      case "METHOD" =>
+        nodeByCpgId.get(cpgId(n)).foreach { methodNode =>
+          val returnNames = typeNamesFrom(
+            n,
+            "methodReturnType",
+            "methodReturnTypeOption",
+            "returnType",
+            "returnTypeFullName",
+            "returnTypeFullNameOption",
+            "typeFullName"
+          )
+          returnNames.view.flatMap(lookupType).headOption.foreach { dst =>
+            val resultId = astChildNodes(cpgId(n))
+              .flatMap(child => nodeByCpgId.get(cpgId(child)))
+              .find(_.nodeType == IrEnum.Result)
+              .map(_.id)
+              .getOrElse(methodNode.id)
+            addEdge(edgeBuffer, resultId, dst.id, IrEnum.Returns, Map("cpg_inferred" -> "METHOD.return_type_properties"))
+          }
+
+          val parameterTypes = typeNamesFrom(n, "parameterTypes", "parameterTypeFullNames", "parameterTypeFullName")
+          if (parameterTypes.nonEmpty) {
+            val params = astChildNodes(cpgId(n))
+              .flatMap(child => nodeByCpgId.get(cpgId(child)))
+              .filter(_.nodeType == IrEnum.Parameter)
+            params.zip(parameterTypes).foreach { case (param, typeName) =>
+              lookupType(typeName).foreach { dst =>
+                addEdge(edgeBuffer, param.id, dst.id, IrEnum.Accepts, Map("cpg_inferred" -> "METHOD.parameterTypes"))
+              }
+            }
+          }
+        }
+
+      case "MEMBER" =>
+        nodeByCpgId.get(cpgId(n)).foreach { src =>
+          val names = typeNamesFrom(n, "typeFullName", "typeFullNameOption", "dynamicTypeHintFullName", "dynamicTypeHintFullNameOption")
+          names.view.flatMap(lookupType).headOption.foreach { dst =>
+            addEdge(edgeBuffer, src.id, dst.id, IrEnum.FieldOfType, Map("cpg_inferred" -> "MEMBER.typeFullName"))
+          }
+        }
+
+      case _ =>
     }
   }
 
