@@ -278,17 +278,18 @@ services:
     restart: unless-stopped
 
   worker-java-runtime:
-    # 复用 worker service 构建的镜像，避免 BuildKit 并行 export 时撞同 tag。
-    # 见 tasks/202605182225-seed-builtin-verify-and-fix/03-design.md
-    image: code-scalpel-worker:latest
+    # v1.2.1：独立 production 镜像，基于 eclipse-temurin:21-jre + jdt.ls，开 LSP 全语义引擎。
+    # 历史：W13 sprint 引入 CS_JAVA_ENGINE flag 但镜像没集成 jdt.ls binary，默认 false 走
+    # treesitter（只产 CONTAINS+DEFINES 骨架，无 CALLS/IMPLEMENTS/EXTENDS/ACCEPTS/RETURNS）。
+    # 现在 Dockerfile 把 jdt.ls 1.41.0 装进 /opt/jdt.ls，CS_JAVA_ENGINE=true 启用 javajdt 通路。
+    build:
+      context: ..
+      dockerfile: deployments/docker/worker-java/Dockerfile
+    image: code-scalpel-worker-java:latest
     container_name: codescalpel-worker-java
     environment:
       - LANGUAGE=java
-      # v1.2 W13 JDT 引擎 flag。注意：开启需要 worker-java 镜像内有 jdt.ls binary
-      # (/opt/jdt.ls/plugins)；当前 image=code-scalpel-worker:latest 无 jdt.ls，
-      # 强行开启会 fail "jdt.ls launcher jar not found"。
-      # 接 jdt.ls 到 prod worker image 留 v1.2.1 follow-up，现在走 treesitter Java。
-      - CS_JAVA_ENGINE=false
+      - CS_JAVA_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
       - WORKER_POOL_MAX_WORKERS=2
@@ -330,14 +331,16 @@ services:
     restart: unless-stopped
 
   worker-rust-runtime:
-    # 复用 worker service 构建的镜像（同 worker-java-runtime）
-    image: code-scalpel-worker:latest
+    # v1.2.1：独立 production 镜像，基于 rust:1.93-slim-bookworm + rust-analyzer，开 LSP 全
+    # 语义引擎。treesitter Rust 0 边输出问题（节点孤岛）由此修复。
+    build:
+      context: ..
+      dockerfile: deployments/docker/worker-rust/Dockerfile
+    image: code-scalpel-worker-rust:latest
     container_name: codescalpel-worker-rust
     environment:
       - LANGUAGE=rust
-      # v1.2 W13 rust-analyzer 引擎 flag。同 java，prod worker image 需有
-      # rust-analyzer binary 才能开启。留 v1.2.1 follow-up。
-      - CS_RUST_ENGINE=false
+      - CS_RUST_ENGINE=true
       - WORKER_METRICS_PORT=9091
       - WORKER_POOL_MIN_WORKERS=1
       - WORKER_POOL_MAX_WORKERS=2

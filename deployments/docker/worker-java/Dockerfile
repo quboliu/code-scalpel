@@ -1,33 +1,64 @@
-# v1.2 W1 spike: worker-java container
-# 验证 Eclipse JDT (jdt.ls) LSP 通路（不是产品镜像，spike PoC）
+# Production Dockerfile for Code Scalpel Java Worker
 #
-# 按 ADR-0006 §5.1 容器镜像分层（dev 版）
+# 基于 Eclipse Temurin 21 JRE，装 jdt.ls (Eclipse JDT Language Server)，
+# 加 Code Scalpel worker binary。运行时由 worker 进程直接 fork jdt.ls 子进程，
+# 走 LSP / JSON-RPC 通信（pkg/analyzer/javajdt）。
 #
-# build:   docker build -f deployments/docker/worker-java/Dockerfile -t cs-spike-java:v1.2 .
-# spike run: docker run --rm -v $(pwd):/workspace -w /workspace cs-spike-java:v1.2 bash -c "ls $JDT_LS_HOME/plugins"
+# 历史：v1.2 W1 spike 版用于 PoC（只装 jdt.ls + Go 工具链做调试）。本次
+# v1.2.1 升级为 production：加入 builder stage 编译 worker binary + 改
+# entrypoint 为 worker，使 docker-compose worker-java-runtime 服务能直接
+# 用此镜像跑 CS_JAVA_ENGINE=true 全语义引擎（CALLS / IMPLEMENTS / EXTENDS /
+# ACCEPTS / RETURNS 等），告别 treesitter 半瘸输出（只有 CONTAINS+DEFINES）。
+#
+# 构建：
+#   docker build -f deployments/docker/worker-java/Dockerfile -t code-scalpel-worker-java:latest .
+# 或在 docker-compose up 时通过 build:context 自动构建。
 
+# ============================================================================
+# Stage 1: Builder — 编译 worker binary（与 Dockerfile.worker 一致）
+# ============================================================================
+FROM golang:1.25.5-bookworm AS builder
+
+WORKDIR /app
+
+ENV GOTOOLCHAIN=local
+ENV GOPROXY=https://proxy.golang.org,https://goproxy.cn,https://goproxy.io GOSUMDB=off
+
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go mod download
+
+COPY . .
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -o /app/worker ./cmd/worker/main.go
+
+# ============================================================================
+# Stage 2: Runtime — Eclipse Temurin JRE + jdt.ls
+# ============================================================================
 FROM eclipse-temurin:21-jre
 
-# 装基础工具
+# 基础工具：worker 需要 git（克隆源码场景）、curl（健康检查）、ca-certificates
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git ca-certificates curl bash \
     && rm -rf /var/lib/apt/lists/*
 
-# 装 jdt.ls（Eclipse JDT Language Server）
-ARG JDT_LS_VERSION=1.41.0
-ARG JDT_LS_DATE=202502261506
+# jdt.ls (Eclipse JDT Language Server)
+# 用 snapshots/latest 拉 latest stable build，避免 hard-code 日期 bit-rot
+# （W1 spike 的 1.41.0-202502261506 已 404；实际文件名 1.41.0-202410311350，
+# Eclipse 偶尔会 rotate）。pkg/analyzer/javajdt/analyzer.go 默认 JdtLsHome=/opt/jdt.ls。
 RUN mkdir -p /opt/jdt.ls && \
-    curl -fsSL "https://download.eclipse.org/jdtls/milestones/${JDT_LS_VERSION}/jdt-language-server-${JDT_LS_VERSION}-${JDT_LS_DATE}.tar.gz" \
-    | tar -xz -C /opt/jdt.ls
+    curl -fsSL "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz" \
+    | tar -xz -C /opt/jdt.ls && \
+    ls /opt/jdt.ls/plugins/org.eclipse.equinox.launcher_*.jar
 ENV JDT_LS_HOME=/opt/jdt.ls
-ENV JAVA_OPTS="-Xmx768m"
+ENV JAVA_OPTS="-Xmx1024m"
 
-# 装 Go (用于跑 spike 客户端代码)
-ARG GO_VERSION=1.24.1
-RUN curl -fsSL https://go.dev/dl/go${GO_VERSION}.linux-arm64.tar.gz | tar -xz -C /usr/local
-ENV PATH="/usr/local/go/bin:${PATH}"
-ENV GOCACHE=/tmp/go-build-cache
+# worker binary
+COPY --from=builder /app/worker /usr/local/bin/worker
 
-WORKDIR /workspace
+WORKDIR /app
 
-CMD ["bash", "-c", "echo 'worker-java container ready; jdt.ls installed at $JDT_LS_HOME'"]
+CMD ["worker"]
