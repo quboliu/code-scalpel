@@ -273,6 +273,10 @@ func (s *Service) startAttempt(ctx context.Context, job models.ProjectSpaceProfi
 		"source_job_id":   latestJob.ID.String(),
 		"output_language": locale,
 		"goal":            "Generate project profile-card.md for Space and Overview.",
+		// 显式提供项目语言（防 LLM 误判，如 Rust mini-redis 被当成 Go 项目）。
+		// output_language 是输出报告的自然语言（zh/en），project_language 是项目源码的编程语言。
+		"project_language": project.Language,
+		"project_name":     project.Name,
 	})
 	sessionID, err := s.runner.RunSkill(ctx, project.ID, project.OwnerID, &skill, string(input), map[string]string{
 		"trigger":        "space_profile_" + triggerKind,

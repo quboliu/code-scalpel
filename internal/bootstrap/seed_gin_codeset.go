@@ -20,13 +20,13 @@ import (
 )
 
 const (
-	GinDemoProjectName = "gin (default sample)"
+	GinDemoProjectName = "prometheus (default sample)"
 
-	ginDemoDescription = "github.com/gin-gonic/gin v1.10.0 source archive - default deployment sample"
+	ginDemoDescription = "github.com/prometheus/prometheus v3.11.3 source archive - default Go deployment sample (TSDB + Service Monitoring)"
 	ginDemoLanguage    = "go"
 )
 
-//go:embed assets/gin-v1.10.0.zip
+//go:embed assets/prometheus-3.11.3.zip
 var ginDemoZip []byte
 
 type ginDemoObjectStore interface {

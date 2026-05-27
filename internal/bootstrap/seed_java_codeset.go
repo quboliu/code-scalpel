@@ -19,13 +19,13 @@ import (
 )
 
 const (
-	JavaDemoProjectName = "spring-petclinic (default sample)"
+	JavaDemoProjectName = "spring-core (default sample)"
 
-	javaDemoDescription = "github.com/spring-projects/spring-petclinic main branch source archive - default Java deployment sample"
+	javaDemoDescription = "github.com/spring-projects/spring-framework v6.2.0 spring-core 子模块源码 - 默认 Java 部署样例（1000+ Java 文件，Spring IoC / Reflection 核心）"
 	javaDemoLanguage    = "java"
 )
 
-//go:embed assets/spring-petclinic-main.zip
+//go:embed assets/spring-core-6.2.0.zip
 var javaDemoZip []byte
 
 // JavaDemoSeedResult summarises what the deployment bootstrap changed.

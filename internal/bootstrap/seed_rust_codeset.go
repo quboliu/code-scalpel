@@ -19,13 +19,13 @@ import (
 )
 
 const (
-	RustDemoProjectName = "mini-redis (default sample)"
+	RustDemoProjectName = "tokio (default sample)"
 
-	rustDemoDescription = "github.com/tokio-rs/mini-redis v0.3.0 source archive - default Rust deployment sample (tokio async tutorial codebase)"
+	rustDemoDescription = "github.com/tokio-rs/tokio v1.41.0 source archive - 默认 Rust 部署样例（720+ Rust 文件，Rust 异步运行时事实标准）"
 	rustDemoLanguage    = "rust"
 )
 
-//go:embed assets/mini-redis-0.3.0.zip
+//go:embed assets/tokio-1.41.0.zip
 var rustDemoZip []byte
 
 // RustDemoSeedResult summarises what the deployment bootstrap changed.
