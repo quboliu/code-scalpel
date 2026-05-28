@@ -3,6 +3,8 @@ package bootstrap
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,6 +17,18 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
+
+// setupGinExampleArchive points CS_EXAMPLE_DIR at a temp dir holding a fake
+// prometheus-3.11.3.zip so EnsureGinDemoCodeset (now reading from example/)
+// works under test.
+func setupGinExampleArchive(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "prometheus-3.11.3.zip"), []byte("fake prometheus zip bytes"), 0o644); err != nil {
+		t.Fatalf("write example archive: %v", err)
+	}
+	t.Setenv("CS_EXAMPLE_DIR", dir)
+}
 
 type fakeGinDemoStore struct {
 	objects map[string][]byte
@@ -51,6 +65,7 @@ func (s *fakeGinDemoStore) Upload(_ context.Context, objectKey string, reader io
 }
 
 func TestEnsureGinDemoCodesetCreatesProjectSourceAndJob(t *testing.T) {
+	setupGinExampleArchive(t)
 	db := newGinDemoTestDB(t)
 	owner := seedGinDemoUser(t, db)
 	store := newFakeGinDemoStore()
@@ -95,6 +110,7 @@ func TestEnsureGinDemoCodesetCreatesProjectSourceAndJob(t *testing.T) {
 }
 
 func TestEnsureGinDemoCodesetIsIdempotentWithActiveJob(t *testing.T) {
+	setupGinExampleArchive(t)
 	db := newGinDemoTestDB(t)
 	seedGinDemoUser(t, db)
 	store := newFakeGinDemoStore()
@@ -134,6 +150,7 @@ func TestEnsureGinDemoCodesetIsIdempotentWithActiveJob(t *testing.T) {
 }
 
 func TestEnsureGinDemoCodesetDoesNotRequeueSuccessfulSameSource(t *testing.T) {
+	setupGinExampleArchive(t)
 	db := newGinDemoTestDB(t)
 	seedGinDemoUser(t, db)
 	store := newFakeGinDemoStore()

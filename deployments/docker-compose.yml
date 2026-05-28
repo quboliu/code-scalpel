@@ -176,6 +176,9 @@ services:
     volumes:
       - ../.api_key:/app/.api_key:ro
       - ./.data/server-memories:/app/.code-scalpel/memories
+      # 7 默认样例 zip 预置在仓库根 example/，只读挂进来；bootstrap seed 从这里
+      # 读取上传（不再 go:embed、不再 github 下载）。每次 .data 清空重部署自动重跑。
+      - ../example:/app/example:ro
     depends_on:
       postgres:
         condition: service_healthy

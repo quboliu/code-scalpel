@@ -16,10 +16,10 @@ var cppDemoCodesetSpec = demoCodesetSpec{
 	Language:    "cpp",
 	SourceURL:   "https://github.com/google/leveldb.git",
 	SourceRef:   "1.23@99b3c03b3284f5886f9ef9a4ef703d57373e61be",
-	ArchiveURL:  "https://github.com/google/leveldb/archive/refs/tags/1.23.zip",
+	ArchiveFile: "leveldb-1.23.zip",
 	LogName:     "cpp",
 }
 
 func EnsureCppDemoCodeset(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, cfg config.DemoUserConfig) (*DemoCodesetSeedResult, error) {
-	return ensureDemoCodesetFromRemoteArchive(ctx, db, store, cfg, cppDemoCodesetSpec)
+	return ensureDemoCodesetFromLocalArchive(ctx, db, store, cfg, cppDemoCodesetSpec)
 }

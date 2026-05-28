@@ -5,11 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -22,14 +21,48 @@ import (
 
 const maxRemoteDemoArchiveBytes = 100 << 20
 
+// defaultExampleDir is where the 7 默认样例 zip 预置在本地（compose 把仓库根
+// example/ 只读挂到这里）。可用 CS_EXAMPLE_DIR 覆盖。所有 seed 都从这里读源码
+// archive，不再 //go:embed、不再运行时从 github 下载——每次 .data 清空重部署都
+// 从 example/ 自动上传。
+const defaultExampleDir = "/app/example"
+
 type demoCodesetSpec struct {
 	ProjectName string
 	Description string
 	Language    string
 	SourceURL   string
 	SourceRef   string
-	ArchiveURL  string
+	// ArchiveFile 是 example 目录下的 zip 文件名（如 redis-7.4.9.zip）。
+	ArchiveFile string
 	LogName     string
+}
+
+// exampleDir returns the local directory holding sample archives.
+func exampleDir() string {
+	if dir := strings.TrimSpace(os.Getenv("CS_EXAMPLE_DIR")); dir != "" {
+		return dir
+	}
+	return defaultExampleDir
+}
+
+// readExampleArchive reads a sample archive zip from the local example dir.
+func readExampleArchive(filename string) ([]byte, error) {
+	if strings.TrimSpace(filename) == "" {
+		return nil, errors.New("example archive filename is empty")
+	}
+	path := filepath.Join(exampleDir(), filename)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read example archive %s: %w", path, err)
+	}
+	if len(data) == 0 {
+		return nil, fmt.Errorf("example archive %s is empty", path)
+	}
+	if len(data) > maxRemoteDemoArchiveBytes {
+		return nil, fmt.Errorf("example archive %s exceeds %d bytes", path, maxRemoteDemoArchiveBytes)
+	}
+	return data, nil
 }
 
 // DemoCodesetSeedResult summarises what the deployment bootstrap changed.
@@ -41,15 +74,15 @@ type DemoCodesetSeedResult struct {
 	SkippedReason  string
 }
 
-func ensureDemoCodesetFromRemoteArchive(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, cfg config.DemoUserConfig, spec demoCodesetSpec) (*DemoCodesetSeedResult, error) {
+func ensureDemoCodesetFromLocalArchive(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, cfg config.DemoUserConfig, spec demoCodesetSpec) (*DemoCodesetSeedResult, error) {
 	if !cfg.Enabled {
 		return &DemoCodesetSeedResult{SkippedReason: "demo user disabled"}, nil
 	}
 	if store == nil {
 		return nil, fmt.Errorf("%s demo seed requires S3 object store", spec.LogName)
 	}
-	if strings.TrimSpace(spec.ArchiveURL) == "" {
-		return nil, fmt.Errorf("%s demo archive URL is empty", spec.LogName)
+	if strings.TrimSpace(spec.ArchiveFile) == "" {
+		return nil, fmt.Errorf("%s demo archive file is empty", spec.LogName)
 	}
 
 	email := strings.TrimSpace(strings.ToLower(cfg.Email))
@@ -74,7 +107,7 @@ func ensureDemoCodesetFromRemoteArchive(ctx context.Context, db *gorm.DB, store 
 	result.ProjectCreated = created
 
 	objectKey := s3.GenerateProjectSourcePath(project.ID.String())
-	uploaded, err := ensureRemoteDemoSource(ctx, store, objectKey, spec)
+	uploaded, err := ensureLocalDemoSource(ctx, store, objectKey, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +178,12 @@ func ensureDemoProject(db *gorm.DB, ownerID uuid.UUID, spec demoCodesetSpec) (*m
 	return &project, true, nil
 }
 
-func ensureRemoteDemoSource(ctx context.Context, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec) (bool, error) {
+func ensureLocalDemoSource(ctx context.Context, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec) (bool, error) {
+	archive, err := readExampleArchive(spec.ArchiveFile)
+	if err != nil {
+		return false, err
+	}
+
 	exists, err := store.ObjectExists(ctx, objectKey)
 	if err != nil {
 		return false, fmt.Errorf("failed to check %s demo source object: %w", spec.LogName, err)
@@ -155,56 +193,16 @@ func ensureRemoteDemoSource(ctx context.Context, store ginDemoObjectStore, objec
 		if err != nil {
 			return false, fmt.Errorf("failed to stat %s demo source object: %w", spec.LogName, err)
 		}
-		if info.Size > 0 {
+		if info.Size == int64(len(archive)) {
 			return false, nil
 		}
 	}
 
-	archive, err := downloadRemoteDemoArchive(ctx, spec)
-	if err != nil {
-		return false, err
-	}
 	reader := bytes.NewReader(archive)
 	if err := store.Upload(ctx, objectKey, reader, int64(len(archive)), "application/zip"); err != nil {
 		return false, fmt.Errorf("failed to upload %s demo source object: %w", spec.LogName, err)
 	}
 	return true, nil
-}
-
-func downloadRemoteDemoArchive(ctx context.Context, spec demoCodesetSpec) ([]byte, error) {
-	reqCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, spec.ArchiveURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to build %s demo archive request: %w", spec.LogName, err)
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to download %s demo archive: %w", spec.LogName, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return nil, fmt.Errorf("failed to download %s demo archive: unexpected status %s", spec.LogName, resp.Status)
-	}
-	if resp.ContentLength > maxRemoteDemoArchiveBytes {
-		return nil, fmt.Errorf("%s demo archive is too large: %d bytes", spec.LogName, resp.ContentLength)
-	}
-
-	limited := io.LimitReader(resp.Body, maxRemoteDemoArchiveBytes+1)
-	archive, err := io.ReadAll(limited)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read %s demo archive: %w", spec.LogName, err)
-	}
-	if len(archive) == 0 {
-		return nil, fmt.Errorf("%s demo archive is empty", spec.LogName)
-	}
-	if len(archive) > maxRemoteDemoArchiveBytes {
-		return nil, fmt.Errorf("%s demo archive exceeded %d bytes", spec.LogName, maxRemoteDemoArchiveBytes)
-	}
-	return archive, nil
 }
 
 func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store ginDemoObjectStore, objectKey string, spec demoCodesetSpec) (bool, error) {
@@ -229,7 +227,7 @@ func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store 
 	}
 	sourceFingerprint := fmt.Sprintf("%s:%d", strings.Trim(info.ETag, `"`), info.Size)
 	if sourceFingerprint == ":0" {
-		sourceFingerprint = fmt.Sprintf("%s:%s", spec.SourceRef, spec.ArchiveURL)
+		sourceFingerprint = fmt.Sprintf("%s:%s", spec.SourceRef, spec.ArchiveFile)
 	}
 
 	var successful models.Job

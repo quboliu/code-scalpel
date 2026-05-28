@@ -16,10 +16,10 @@ var pythonDemoCodesetSpec = demoCodesetSpec{
 	Language:    "python",
 	SourceURL:   "https://github.com/fastapi/fastapi.git",
 	SourceRef:   "0.115.14@ebdeda2de6e17036e3048940b7a9e725ef6a95b7",
-	ArchiveURL:  "https://github.com/fastapi/fastapi/archive/refs/tags/0.115.14.zip",
+	ArchiveFile: "fastapi-0.115.14.zip",
 	LogName:     "python",
 }
 
 func EnsurePythonDemoCodeset(ctx context.Context, db *gorm.DB, store ginDemoObjectStore, cfg config.DemoUserConfig) (*DemoCodesetSeedResult, error) {
-	return ensureDemoCodesetFromRemoteArchive(ctx, db, store, cfg, pythonDemoCodesetSpec)
+	return ensureDemoCodesetFromLocalArchive(ctx, db, store, cfg, pythonDemoCodesetSpec)
 }

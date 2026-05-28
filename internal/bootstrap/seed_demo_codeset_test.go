@@ -2,38 +2,38 @@ package bootstrap
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
-func TestEnsureDemoCodesetFromRemoteArchiveCreatesProjectSourceAndJob(t *testing.T) {
+func TestEnsureDemoCodesetFromLocalArchiveCreatesProjectSourceAndJob(t *testing.T) {
 	db := newGinDemoTestDB(t)
 	owner := seedGinDemoUser(t, db)
 	store := newFakeGinDemoStore()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/zip")
-		_, _ = w.Write([]byte("fake zip bytes"))
-	}))
-	defer server.Close()
+	exampleDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(exampleDir, "archive.zip"), []byte("fake zip bytes"), 0o644); err != nil {
+		t.Fatalf("write example archive: %v", err)
+	}
+	t.Setenv("CS_EXAMPLE_DIR", exampleDir)
 
 	spec := demoCodesetSpec{
-		ProjectName: "remote sample",
-		Description: "remote archive sample",
+		ProjectName: "local sample",
+		Description: "local archive sample",
 		Language:    "python",
 		SourceURL:   "https://example.com/repo.git",
 		SourceRef:   "v1@test",
-		ArchiveURL:  server.URL + "/archive.zip",
-		LogName:     "remote-test",
+		ArchiveFile: "archive.zip",
+		LogName:     "local-test",
 	}
 
-	result, err := ensureDemoCodesetFromRemoteArchive(context.Background(), db, store, demoSeedConfig(), spec)
+	result, err := ensureDemoCodesetFromLocalArchive(context.Background(), db, store, demoSeedConfig(), spec)
 	if err != nil {
-		t.Fatalf("ensureDemoCodesetFromRemoteArchive returned error: %v", err)
+		t.Fatalf("ensureDemoCodesetFromLocalArchive returned error: %v", err)
 	}
 	if !result.ProjectCreated {
 		t.Fatalf("expected project to be created")
@@ -47,7 +47,7 @@ func TestEnsureDemoCodesetFromRemoteArchiveCreatesProjectSourceAndJob(t *testing
 
 	var project models.Project
 	if err := db.Where("owner_id = ? AND name = ?", owner.ID, spec.ProjectName).First(&project).Error; err != nil {
-		t.Fatalf("expected remote demo project: %v", err)
+		t.Fatalf("expected local demo project: %v", err)
 	}
 	if project.SourceType != models.SourceTypeZipUpload {
 		t.Fatalf("source type = %s, want %s", project.SourceType, models.SourceTypeZipUpload)
@@ -63,7 +63,7 @@ func TestEnsureDemoCodesetFromRemoteArchiveCreatesProjectSourceAndJob(t *testing
 
 	var job models.Job
 	if err := db.Where("project_id = ? AND language = ?", project.ID, spec.Language).First(&job).Error; err != nil {
-		t.Fatalf("expected remote demo job: %v", err)
+		t.Fatalf("expected local demo job: %v", err)
 	}
 	if job.Status != models.JobStatusPending {
 		t.Fatalf("job status = %s, want %s", job.Status, models.JobStatusPending)
