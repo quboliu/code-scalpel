@@ -441,6 +441,22 @@ func (c *Client) ClearProject(ctx context.Context, projectID string, report func
 		return nil
 	}
 
+	// Delete relationships first (batched), then the now-edgeless nodes. A node
+	// DETACH DELETE drops every incident relationship in the same transaction;
+	// on high-degree nodes (e.g. a File/Method containing/called-by 100k AST
+	// nodes) a 1000-node batch can delete millions of relationships in one
+	// transaction and blow Neo4j's dbms.memory.transaction.total.max. Clearing
+	// edges in their own LIMIT-bounded transactions keeps memory bounded.
+	for {
+		deleted, err := c.deleteProjectEdgesBatch(ctx, projectID, bulkMutationBatchSize)
+		if err != nil {
+			return err
+		}
+		if deleted == 0 {
+			break
+		}
+	}
+
 	totalBatches := batchCount(totalNodes, clearBatchSize)
 	completedBatches := 0
 	for {
@@ -911,6 +927,44 @@ func (c *Client) countProjectNodes(ctx context.Context, projectID string) (int, 
 			return v, nil
 		default:
 			return 0, fmt.Errorf("unexpected count type %T", total)
+		}
+	})
+	if err != nil {
+		return 0, err
+	}
+	return result.(int), nil
+}
+
+// deleteProjectEdgesBatch deletes up to limit relationships incident to any
+// node of the project (any label/direction, including :Deleted versions and
+// Snapshot edges — ClearProject wipes everything). Callers loop until it
+// returns 0 so each transaction stays memory-bounded regardless of node degree.
+func (c *Client) deleteProjectEdgesBatch(ctx context.Context, projectID string, limit int) (int, error) {
+	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (n:Entity {project_id: $projectId})-[r]-()
+			WITH DISTINCT r LIMIT $limit
+			DELETE r
+			RETURN count(*) AS deleted
+		`, map[string]any{
+			"projectId": projectID,
+			"limit":     limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+		record, err := cursor.Single(ctx)
+		if err != nil {
+			return nil, err
+		}
+		deleted, _ := record.Get("deleted")
+		switch v := deleted.(type) {
+		case int64:
+			return int(v), nil
+		case int:
+			return v, nil
+		default:
+			return 0, fmt.Errorf("unexpected deleted count type %T", deleted)
 		}
 	})
 	if err != nil {
