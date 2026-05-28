@@ -59,3 +59,5 @@ reference/
 # Dev-time CLI 工具的本地状态（不入仓）
 .antigravitycli/
 .claude/scheduled_tasks.lock
+# WALA 本地运行残留（SootUp JavaSourcePath 实验已排除，不应入库）
+wala.properties
