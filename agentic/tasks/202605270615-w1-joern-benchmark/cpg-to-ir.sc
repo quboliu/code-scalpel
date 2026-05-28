@@ -1,4 +1,10 @@
 import io.shiftleft.semanticcpg.language._
+import io.joern.dataflowengineoss.DefaultSemantics
+import io.joern.dataflowengineoss.passes.reachingdef.ReachingDefPass
+import io.joern.x2cpg.passes.base.TypeRefPass
+import io.joern.x2cpg.passes.callgraph.{DynamicCallLinker, NaiveCallLinker, StaticCallLinker}
+import io.joern.x2cpg.passes.controlflow.CfgCreationPass
+import io.joern.x2cpg.passes.typerelations.{AliasLinkerPass, FieldAccessLinkerPass, TypeHierarchyPass}
 import java.io.ByteArrayOutputStream
 import java.nio.file.{Files, Paths}
 import scala.collection.mutable
@@ -61,11 +67,16 @@ object IrEnum {
   val Accepts = 10
   val Reads = 11
   val Writes = 12
+  val Instantiates = 13
   val CfgNext = 14
   val CfgTrue = 15
   val CfgFalse = 16
   val Declares = 17
+  val Aliases = 18
   val FieldOfType = 19
+  val SendsTo = 22
+  val ReceivesFrom = 23
+  val Launches = 25
 
   val nodeNames: Map[Int, String] = Map(
     Package -> "PACKAGE",
@@ -100,11 +111,16 @@ object IrEnum {
     Accepts -> "ACCEPTS",
     Reads -> "READS",
     Writes -> "WRITES",
+    Instantiates -> "INSTANTIATES",
     CfgNext -> "CFG_NEXT",
     CfgTrue -> "CFG_TRUE_BRANCH",
     CfgFalse -> "CFG_FALSE_BRANCH",
     Declares -> "DECLARES",
-    FieldOfType -> "FIELD_OF_TYPE"
+    Aliases -> "ALIASES",
+    FieldOfType -> "FIELD_OF_TYPE",
+    SendsTo -> "SENDS_TO",
+    ReceivesFrom -> "RECEIVES_FROM",
+    Launches -> "LAUNCHES"
   )
 }
 
@@ -354,29 +370,79 @@ object Mapping {
       Set(Package, File, Module).contains(srcType) &&
         Set(Package, Module, Class, Interface, Enum, NamedType, TypeAlias, Function, Method).contains(dstType)
     case Implements => Set(Class, Struct, Interface, NamedType).contains(srcType) && Set(Interface, Class).contains(dstType)
-    case Extends => Set(Class, Interface).contains(srcType) && Set(Class, Interface).contains(dstType)
+    case Extends => Set(Class, Struct, Interface).contains(srcType) && Set(Class, Struct, Interface).contains(dstType)
     case References => sourceRefs.contains(srcType) && targetRefs.contains(dstType)
-    case Reads => Set(Function, Method, BasicBlock).contains(srcType) && Set(Variable, Constant, Field).contains(dstType)
-    case Writes => Set(Function, Method, BasicBlock).contains(srcType) && Set(Variable, Field).contains(dstType)
+    case Reads => Set(Function, Method, BasicBlock).contains(srcType) && Set(Variable, Constant, Field, Parameter).contains(dstType)
+    case Writes => Set(Function, Method, BasicBlock).contains(srcType) && Set(Variable, Field, Parameter).contains(dstType)
+    case Instantiates => Set(Function, Method, BasicBlock).contains(srcType) && typeTargets.contains(dstType)
     case CfgNext | CfgTrue | CfgFalse => srcType == BasicBlock && dstType == BasicBlock
     case Declares =>
       srcType == File &&
         Set(Function, Method, Class, Struct, Interface, Enum, Variable, Constant, TypeAlias, NamedType).contains(dstType)
     case Accepts => srcType == Parameter && typeTargets.contains(dstType)
     case Returns => Set(Result, Function, Method).contains(srcType) && typeTargets.contains(dstType)
+    case Aliases => Set(TypeAlias, NamedType).contains(srcType) && typeTargets.contains(dstType)
     case FieldOfType => srcType == Field && Set(Class, Struct, Interface, Enum, NamedType, TypeAlias).contains(dstType)
+    case SendsTo | ReceivesFrom =>
+      Set(Function, Method, BasicBlock).contains(srcType) &&
+        Set(Variable, Field, Parameter, BasicBlock).contains(dstType)
+    case Launches =>
+      Set(Function, Method, BasicBlock).contains(srcType) &&
+        Set(Function, Method, BasicBlock).contains(dstType)
     case _ => false
   }
 
-  def isStrong(edgeType: Int): Boolean = Set(Contains, Defines, Declares, Implements, Extends, FieldOfType).contains(edgeType)
+  def isStrong(edgeType: Int): Boolean = Set(Contains, Defines, Declares, Implements, Extends, Aliases, FieldOfType).contains(edgeType)
 
-  def strictSourceOut(edgeType: Int): Boolean = Set(Accepts, FieldOfType, CfgTrue, CfgFalse).contains(edgeType)
+  def strictSourceOut(edgeType: Int): Boolean = Set(Accepts, Aliases, FieldOfType, CfgTrue, CfgFalse).contains(edgeType)
 }
 
 @main def main(cpgPath: String, outPath: String, language: String): Unit = {
   val startNanos = System.nanoTime()
   val projectName = Paths.get(cpgPath).getFileName.toString.replaceAll("[^A-Za-z0-9_.-]", "_") + "-" + System.currentTimeMillis().toString
   val loadedCpg = importCpg(cpgPath, projectName, false).getOrElse(cpg)
+
+  def runSemanticOverlayPass(name: String)(run: => Unit): Unit = {
+    val passStart = System.nanoTime()
+    try {
+      run
+      val durationMs = (System.nanoTime() - passStart) / 1000000L
+      System.err.println(s"semantic_overlay.${name}=ok duration_ms=${durationMs}")
+    } catch {
+      case t: Throwable =>
+        val message = Option(t.getMessage).getOrElse(t.getClass.getName)
+        System.err.println(s"semantic_overlay.${name}=warning ${t.getClass.getSimpleName}: ${message}")
+    }
+  }
+
+  runSemanticOverlayPass("type-ref") {
+    new TypeRefPass(loadedCpg).createAndApply()
+  }
+  runSemanticOverlayPass("type-hierarchy") {
+    new TypeHierarchyPass(loadedCpg).createAndApply()
+  }
+  runSemanticOverlayPass("alias-linker") {
+    new AliasLinkerPass(loadedCpg).createAndApply()
+  }
+  runSemanticOverlayPass("field-access-linker") {
+    new FieldAccessLinkerPass(loadedCpg).createAndApply()
+  }
+  runSemanticOverlayPass("cfg-creation") {
+    new CfgCreationPass(loadedCpg).createAndApply()
+  }
+  runSemanticOverlayPass("static-call-linker") {
+    new StaticCallLinker(loadedCpg).createAndApply()
+  }
+  runSemanticOverlayPass("dynamic-call-linker") {
+    new DynamicCallLinker(loadedCpg).createAndApply()
+  }
+  runSemanticOverlayPass("naive-call-linker") {
+    new NaiveCallLinker(loadedCpg).createAndApply()
+  }
+  runSemanticOverlayPass("reaching-def") {
+    implicit val semantics: io.joern.dataflowengineoss.semanticsloader.Semantics = DefaultSemantics()
+    new ReachingDefPass(loadedCpg, 4000).createAndApply()
+  }
 
   val graph = loadedCpg.graph
   val graphNodes = Reflect.first(graph, "allNodes", "nodes").map(Reflect.iter).getOrElse(Iterator.empty).toVector
@@ -478,6 +544,12 @@ object Mapping {
     v.nonEmpty && v != "<empty>" && v != "<unknownFullName>" && v != "ANY" && v != "VOID"
   }
 
+  def fileCandidates(value: String): Seq[String] = {
+    val v = cleanKey(value)
+    val base = v.split("[/\\\\]").filter(_.nonEmpty).lastOption.getOrElse(v)
+    Seq(v, normalizedSymbol(v), base).filter(usefulName).distinct
+  }
+
   def uniqueIndex(nodes: Seq[IRNode], keysOf: IRNode => Seq[String]): Map[String, IRNode] = {
     val seen = mutable.Map.empty[String, IRNode]
     val duplicate = mutable.Set.empty[String]
@@ -496,6 +568,7 @@ object Mapping {
   val typeNodes = irNodes.filter(n => typeNodeTypes.contains(n.nodeType))
   val callableNodes = irNodes.filter(n => callableNodeTypes.contains(n.nodeType))
   val packageNodes = irNodes.filter(n => Set(IrEnum.Package, IrEnum.Module).contains(n.nodeType))
+  val fileNodes = irNodes.filter(_.nodeType == IrEnum.File)
 
   val typeByFullName = uniqueIndex(typeNodes, n =>
     Seq(n.qualifiedName, n.name, n.properties.getOrElse("type_full_name", ""))
@@ -509,6 +582,9 @@ object Mapping {
     typeByFullName ++
       callableByName ++
       uniqueIndex(packageNodes, n => Seq(n.qualifiedName, n.name).flatMap(v => Seq(v, normalizedSymbol(v), shortName(v))))
+  val fileByName = uniqueIndex(fileNodes, n =>
+    Seq(n.qualifiedName, n.name, n.location.filePath).flatMap(fileCandidates)
+  )
 
   def enclosingCallableId(cpgNodeId: Long): Option[String] = {
     var current: Option[Long] = Some(cpgNodeId)
@@ -588,6 +664,32 @@ object Mapping {
     (direct ++ fromCode).distinct
   }
 
+  def callNameCandidates(n: Any): Seq[String] =
+    typeNamesFrom(n, "methodFullName", "methodFullNameOption", "name")
+
+  def callOperationNames(n: Any): Seq[String] =
+    callNameCandidates(n).flatMap(v => Seq(v, normalizedSymbol(v), shortName(v))).map(cleanKey).filter(usefulName).distinct
+
+  def callOperationTargetId(n: Any): String =
+    astChildNodes(cpgId(n))
+      .flatMap(child => nodeByCpgId.get(cpgId(child)))
+      .find(node => Set(IrEnum.Variable, IrEnum.Field, IrEnum.Parameter).contains(node.nodeType))
+      .map(_.id)
+      .getOrElse(irId(n))
+
+  def constructorTypeCandidates(n: Any): Seq[String] = {
+    val returnTypes = typeNamesFrom(n, "typeFullName", "typeFullNameOption", "dynamicTypeHintFullName", "dynamicTypeHintFullNameOption")
+    val fromMethod = callNameCandidates(n).flatMap { raw =>
+      val normalized = normalizedSymbol(raw)
+      val stripped =
+        if (shortName(normalized) == "new") normalized.stripSuffix(".new")
+        else if (normalized.endsWith(".<init>")) normalized.stripSuffix(".<init>")
+        else ""
+      Seq(stripped, normalizedType(stripped)).filter(usefulName)
+    }
+    (returnTypes ++ fromMethod).map(normalizedType).filter(usefulName).distinct
+  }
+
   def addEdge(
       buffer: mutable.ArrayBuffer[IREdge],
       srcId: String,
@@ -648,13 +750,40 @@ object Mapping {
           addEdge(edgeBuffer, outId, inId, IrEnum.Imports, props)
         case "BINDS" =>
           addEdge(edgeBuffer, outId, inId, IrEnum.Defines, props)
+        case "INHERITS_FROM" =>
+          (nodeById.get(outId), nodeById.get(inId)) match {
+            case (Some(src), Some(dst)) =>
+              val edgeType =
+                if (dst.nodeType == IrEnum.Interface && src.nodeType != IrEnum.Interface) IrEnum.Implements
+                else IrEnum.Extends
+              addEdge(edgeBuffer, outId, inId, edgeType, props)
+            case _ =>
+          }
+        case "ALIAS_OF" =>
+          addEdge(edgeBuffer, outId, inId, IrEnum.Aliases, props)
         case "REF" =>
           val src = enclosingCallableId(outCpgId).getOrElse(outId)
           addEdge(edgeBuffer, src, inId, IrEnum.References, props)
         case "REACHING_DEF" =>
-          val reader = enclosingCallableId(inCpgId).getOrElse(outId)
-          val variable = if (nodeById.get(outId).exists(n => Set(IrEnum.Variable, IrEnum.Field, IrEnum.Parameter).contains(n.nodeType))) outId else inId
-          addEdge(edgeBuffer, reader, variable, IrEnum.Reads, props)
+          val reader = enclosingCallableId(inCpgId).orElse(enclosingNodeId(inCpgId, Set(IrEnum.BasicBlock))).getOrElse(outId)
+          val readTarget =
+            if (nodeById.get(outId).exists(n => Set(IrEnum.Variable, IrEnum.Field, IrEnum.Parameter).contains(n.nodeType))) outId
+            else inId
+          addEdge(edgeBuffer, reader, readTarget, IrEnum.Reads, props)
+
+          val writeTarget =
+            if (nodeById.get(outId).exists(n => Set(IrEnum.Variable, IrEnum.Field, IrEnum.Parameter).contains(n.nodeType))) Some(outId)
+            else if (nodeById.get(inId).exists(n => Set(IrEnum.Variable, IrEnum.Field, IrEnum.Parameter).contains(n.nodeType))) Some(inId)
+            else None
+          val writer =
+            if (nodeById.get(outId).exists(n => Set(IrEnum.Function, IrEnum.Method).contains(n.nodeType))) Some(outId)
+            else enclosingCallableId(outCpgId).orElse(enclosingNodeId(outCpgId, Set(IrEnum.BasicBlock)))
+          for {
+            writerId <- writer
+            targetId <- writeTarget
+          } {
+            addEdge(edgeBuffer, writerId, targetId, IrEnum.Writes, props)
+          }
         case "EVAL_TYPE" =>
           nodeById.get(outId).foreach { src =>
             val edgeType = src.nodeType match {
@@ -692,6 +821,48 @@ object Mapping {
             IrEnum.Calls,
             Map("cpg_inferred" -> "CALL.methodFullName", "cpg_call_node" -> irId(n))
           )
+        }
+
+        enclosingCallableId(cpgId(n)).foreach { srcId =>
+          constructorTypeCandidates(n).view.flatMap(lookupType).headOption.foreach { dst =>
+            addEdge(
+              edgeBuffer,
+              srcId,
+              dst.id,
+              IrEnum.Instantiates,
+              Map("cpg_inferred" -> "CALL.constructor", "cpg_call_node" -> irId(n))
+            )
+          }
+
+          val operations = callOperationNames(n)
+          if (operations.exists(op => op == "spawn" || op.endsWith(".spawn"))) {
+            val targetId = calleeNames.view.flatMap(lookupCallable).headOption.map(_.id).getOrElse(irId(n))
+            addEdge(
+              edgeBuffer,
+              srcId,
+              targetId,
+              IrEnum.Launches,
+              Map("cpg_inferred" -> "CALL.spawn", "cpg_call_node" -> irId(n))
+            )
+          }
+          if (operations.exists(op => op == "send" || op.endsWith(".send"))) {
+            addEdge(
+              edgeBuffer,
+              srcId,
+              callOperationTargetId(n),
+              IrEnum.SendsTo,
+              Map("cpg_inferred" -> "CALL.send", "cpg_call_node" -> irId(n))
+            )
+          }
+          if (operations.exists(op => op == "recv" || op == "receive" || op.endsWith(".recv") || op.endsWith(".receive"))) {
+            addEdge(
+              edgeBuffer,
+              srcId,
+              callOperationTargetId(n),
+              IrEnum.ReceivesFrom,
+              Map("cpg_inferred" -> "CALL.recv", "cpg_call_node" -> irId(n))
+            )
+          }
         }
 
       case "IMPORT" | "IMPORTS" =>
@@ -733,6 +904,17 @@ object Mapping {
                 else IrEnum.Extends
               addEdge(edgeBuffer, src.id, dst.id, edgeType, Map("cpg_inferred" -> "TYPE_DECL.inheritance_properties"))
             }
+          }
+
+          val aliases = typeNamesFrom(
+            n,
+            "aliasTypeFullName",
+            "aliasTypeFullNameOption",
+            "aliasedTypeFullName",
+            "aliasedTypeFullNameOption"
+          )
+          aliases.view.flatMap(lookupType).headOption.foreach { dst =>
+            addEdge(edgeBuffer, src.id, dst.id, IrEnum.Aliases, Map("cpg_inferred" -> "TYPE_DECL.alias_properties"))
           }
         }
 
@@ -794,6 +976,26 @@ object Mapping {
         }
 
       case _ =>
+    }
+  }
+
+  val fileDeclaredLabels = Set("TYPE_DECL", "METHOD")
+  graphNodes.foreach { n =>
+    val cpgLabel = label(n)
+    if (fileDeclaredLabels.contains(cpgLabel)) {
+      for {
+        declared <- nodeByCpgId.get(cpgId(n))
+        fileName = Reflect.str(n, "filename", "fileName")
+        file <- fileCandidates(fileName).view.flatMap(fileByName.get).headOption
+      } {
+        addEdge(
+          edgeBuffer,
+          file.id,
+          declared.id,
+          IrEnum.Declares,
+          Map("cpg_inferred" -> "node.filename", "cpg_filename" -> fileName)
+        )
+      }
     }
   }
 
