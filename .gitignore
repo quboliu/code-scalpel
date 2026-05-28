@@ -61,3 +61,6 @@ reference/
 .claude/scheduled_tasks.lock
 # WALA 本地运行残留（SootUp JavaSourcePath 实验已排除，不应入库）
 wala.properties
+
+# 运维备份产物（pg_dump 快照）不入库
+ops/backups/

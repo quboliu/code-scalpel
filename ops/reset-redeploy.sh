@@ -42,7 +42,7 @@ for arg in "$@"; do
   esac
 done
 
-# ---- 定位仓库根（脚本在 scripts/ 下，仓库根是上一级）-------------------------
+# ---- 定位仓库根（脚本在 ops/ 下，仓库根是上一级）-----------------------------
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 COMPOSE_DIR="$REPO_ROOT/deployments"
