@@ -109,7 +109,10 @@ export default function FileBrowserPage() {
 
     const { data: graphFileQueryData } = useQuery({
         queryKey: ['graph-file-paths', projectId],
-        queryFn: () => api.graph.query(projectId, 'MATCH (n) WHERE n.file IS NOT NULL AND n.file <> "" WITH DISTINCT split(n.file, ":")[0] AS fp RETURN fp LIMIT 10000'),
+        // CRITICAL：必须 WHERE n.project_id = $projectId 过滤当前 project。
+        // 否则 Neo4j 跨所有 project 返回 10K 路径里全是其它语言的，filter 走完
+        // 全部 mismatch → tree 空白（实际 bug 现象）。
+        queryFn: () => api.graph.query(projectId, `MATCH (n) WHERE n.project_id = '${projectId}' AND n.file IS NOT NULL AND n.file <> "" WITH DISTINCT split(n.file, ":")[0] AS fp RETURN fp LIMIT 10000`),
         enabled: graphFilterOn,
         staleTime: 10 * 60 * 1000,
     })
