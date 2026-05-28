@@ -111,17 +111,19 @@ export function filenameToLanguage(name: string): string | null {
 export type ThemeVars = Record<string, string>
 
 export const darkThemeVars: ThemeVars = {
-    '--fb-bg':            '#1e1e1e',
-    '--fb-bg-secondary':  '#252526',
-    '--fb-bg-tertiary':   '#2d2d2d',
-    '--fb-bg-activitybar':'#333333',
-    '--fb-bg-input':      '#3c3c3c',
-    '--fb-bg-hover':      '#2a2d2e',
+    // 背景色阶锚定到整站深色背景 #0a0a0a（globals.css --background: 0 0% 4%），
+    // 其余层在其上做微妙抬升以区分面板，避免文件浏览器整块比全站偏亮不协调。
+    '--fb-bg':            '#0a0a0a',
+    '--fb-bg-secondary':  '#141414',
+    '--fb-bg-tertiary':   '#1a1a1a',
+    '--fb-bg-activitybar':'#1f1f1f',
+    '--fb-bg-input':      '#242424',
+    '--fb-bg-hover':      '#1c1c1c',
     '--fb-bg-status':     '#007acc',
     '--fb-bg-warning':    '#352a05',
     '--fb-bg-selection':  '#04395e',
     '--fb-bg-ctx-hover':  '#094771',
-    '--fb-border':        '#3c3c3c',
+    '--fb-border':        '#262626',
     '--fb-border-focus':  '#007fd4',
     '--fb-text':          '#cccccc',
     '--fb-text-heading':  '#bbbbbb',

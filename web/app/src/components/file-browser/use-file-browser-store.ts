@@ -59,7 +59,9 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
     previewTabId: null,
     sidebarVisible: true,
     sidebarView: 'explorer',
-    codeTheme: (typeof window !== 'undefined' ? window.localStorage.getItem('files.code-theme') as CodeTheme : null) || 'dark',
+    // 默认跟随站点：整站默认浅色，文件浏览器也默认浅色（#fff 与站点背景一致），
+    // 避免浅色站点上出现深色孤岛。用户在工具栏切到 dark 后由 localStorage 记住。
+    codeTheme: (typeof window !== 'undefined' ? window.localStorage.getItem('files.code-theme') as CodeTheme : null) || 'light',
     viewMode: 'code',
     minimapEnabled: true,
     commandPaletteOpen: false,
