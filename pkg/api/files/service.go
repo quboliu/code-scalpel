@@ -2,11 +2,13 @@ package files
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -29,6 +31,7 @@ const maxPreviewBytes = 512 * 1024
 const (
 	filesCacheTTL             = 2 * time.Minute
 	filesCacheCleanupInterval = 5 * time.Minute
+	decompilerTimeout         = 10 * time.Second
 )
 
 var (
@@ -38,6 +41,8 @@ var (
 	ErrInvalidPath       = errors.New("invalid file path")
 	ErrFileNotFound      = errors.New("file not found")
 	ErrUnsupportedSource = errors.New("unsupported source type")
+
+	decompilerHTTPClient = &http.Client{Timeout: decompilerTimeout}
 )
 
 type Service struct {
@@ -142,6 +147,18 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 		IsBinary:  isBinary,
 	}
 
+	if response.Extension == ".class" {
+		if decompiled, decompiledTruncated, ok := decompileClassFile(ctx, zipReader.File[entry.Index]); ok {
+			response.Content = decompiled
+			response.Encoding = "utf-8"
+			response.Extension = ".java"
+			response.LineCount = countLines(decompiled, false)
+			response.Truncated = decompiledTruncated
+			response.IsBinary = false
+			response.Decompiled = true
+		}
+	}
+
 	s.mu.Lock()
 	if current, ok := s.projectCache[projectID]; ok && current == cacheEntry && current.expiresAt.After(time.Now()) {
 		current.contentCache[cleanPath] = response
@@ -149,6 +166,56 @@ func (s *Service) GetContent(ctx context.Context, projectID, userID uuid.UUID, f
 	s.mu.Unlock()
 
 	return &response, nil
+}
+
+func decompileClassFile(ctx context.Context, file *zip.File) (string, bool, bool) {
+	decompilerURL := strings.TrimSpace(os.Getenv("DECOMPILER_URL"))
+	if decompilerURL == "" {
+		return "", false, false
+	}
+
+	data, _, err := readZipFileBytes(file, 0)
+	if err != nil {
+		return "", false, false
+	}
+
+	javaSource, truncated, err := requestDecompile(ctx, decompilerURL, data)
+	if err != nil || strings.TrimSpace(javaSource) == "" {
+		return "", false, false
+	}
+	return javaSource, truncated, true
+}
+
+func requestDecompile(ctx context.Context, baseURL string, classBytes []byte) (string, bool, error) {
+	endpoint := strings.TrimRight(baseURL, "/") + "/decompile"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(classBytes))
+	if err != nil {
+		return "", false, err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("Accept", "text/plain")
+
+	resp, err := decompilerHTTPClient.Do(req)
+	if err != nil {
+		return "", false, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPreviewBytes+1))
+	if err != nil {
+		return "", false, err
+	}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return "", false, fmt.Errorf("decompiler returned %s: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	truncated := len(body) > maxPreviewBytes
+	if len(body) > maxPreviewBytes {
+		body = body[:maxPreviewBytes]
+	}
+	if !utf8.Valid(body) {
+		return "", false, fmt.Errorf("decompiler returned non-utf8 content")
+	}
+	return string(body), truncated, nil
 }
 
 // GetContentByProjectID retrieves raw file content (UTF-8 text only) for internal use.
@@ -619,16 +686,9 @@ func readZipFile(file *zip.File, maxBytes int64) (string, string, bool, bool, er
 	}
 	defer rc.Close()
 
-	limit := maxBytes + 1
-	limited := &io.LimitedReader{R: rc, N: limit}
-	data, err := io.ReadAll(limited)
+	data, truncated, err := readAllWithLimit(rc, maxBytes)
 	if err != nil {
 		return "", "", false, false, fmt.Errorf("failed to read file: %w", err)
-	}
-
-	truncated := int64(len(data)) > maxBytes
-	if truncated {
-		data = data[:maxBytes]
 	}
 
 	isBinary := isBinaryContent(data)
@@ -641,6 +701,39 @@ func readZipFile(file *zip.File, maxBytes int64) (string, string, bool, bool, er
 	}
 
 	return string(data), "utf-8", truncated, false, nil
+}
+
+func readZipFileBytes(file *zip.File, maxBytes int64) ([]byte, bool, error) {
+	rc, err := file.Open()
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to open file: %w", err)
+	}
+	defer rc.Close()
+
+	data, truncated, err := readAllWithLimit(rc, maxBytes)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to read file: %w", err)
+	}
+	return data, truncated, nil
+}
+
+func readAllWithLimit(r io.Reader, maxBytes int64) ([]byte, bool, error) {
+	if maxBytes <= 0 {
+		data, err := io.ReadAll(r)
+		return data, false, err
+	}
+
+	limited := &io.LimitedReader{R: r, N: maxBytes + 1}
+	data, err := io.ReadAll(limited)
+	if err != nil {
+		return nil, false, err
+	}
+
+	truncated := int64(len(data)) > maxBytes
+	if truncated {
+		data = data[:maxBytes]
+	}
+	return data, truncated, nil
 }
 
 func isBinaryContent(data []byte) bool {

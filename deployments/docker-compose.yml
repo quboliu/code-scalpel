@@ -172,6 +172,7 @@ services:
       - EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS:-1536}
       - HOCUSPOCUS_JWT_SECRET=${HOCUSPOCUS_JWT_SECRET:-dev-secret-change-me}
       - INTERNAL_TOKEN=${INTERNAL_TOKEN:-internal-dev-secret-change-me}
+      - DECOMPILER_URL=http://decompiler:8090
     volumes:
       - ../.api_key:/app/.api_key:ro
       - ./.data/server-memories:/app/.code-scalpel/memories
@@ -186,6 +187,8 @@ services:
         condition: service_healthy
       memory-init:
         condition: service_completed_successfully
+      decompiler:
+        condition: service_healthy
     networks:
       - codescalpel
       # render-internal: 与 mermaid-renderer 共享的隔离网络（task 202605210841）
@@ -200,6 +203,24 @@ services:
       timeout: 3s
       start_period: 30s
       retries: 5
+    restart: unless-stopped
+
+  decompiler:
+    build:
+      context: ./docker/decompiler
+      dockerfile: Dockerfile
+    image: code-scalpel-decompiler:latest
+    container_name: codescalpel-decompiler
+    ports:
+      - "8090:8090"
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/app", "DecompilerHealthcheck"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+    networks:
+      - codescalpel
     restart: unless-stopped
 
   hocuspocus:
