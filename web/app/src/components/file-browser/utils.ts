@@ -78,7 +78,18 @@ export function splitLines(content: string): string[] {
 }
 
 export function nodeHasGraphFile(node: FileNode, graphPaths: Set<string>): boolean {
-    if (node.type === 'file') return graphPaths.has(node.path)
+    if (node.type === 'file') {
+        // graphPaths 已经包含 Neo4j 每条 file 路径的所有后缀（见 files/page.tsx）。
+        // 但 tree path 也可能比 Neo4j path 更长（Java: tree=src/main/java/org/x/Foo.java,
+        // neo4j=org/x/Foo.java；C++: tree=benchmarks/db_bench.cc, neo4j=leveldb-1.23/benchmarks/db_bench.cc）。
+        // 所以再对 tree path 枚举后缀，任一命中 graphPaths 即算命中（双向 suffix match）。
+        if (graphPaths.has(node.path)) return true
+        const segments = node.path.split('/')
+        for (let i = 1; i < segments.length; i++) {
+            if (graphPaths.has(segments.slice(i).join('/'))) return true
+        }
+        return false
+    }
     if (!node.children?.length) return false
     return node.children.some(child => nodeHasGraphFile(child, graphPaths))
 }

@@ -160,6 +160,9 @@ public final class JavaWorkerMain {
         private final Set<String> strictOneKeys = new HashSet<>();
         private final Map<String, JavaSootClass> classesByName = new HashMap<>();
         private JavaView view;
+        // 跟踪当前 class 的源码文件路径（推导自 FQN），让 addNode 自动给类/方法/字段/
+        // 参数/常量/局部变量等都打上 Location.file_path。空字符串表示未在 class 上下文。
+        private String currentFilePath = "";
 
         private GraphEmitter(Path source) {
             this.source = source;
@@ -191,8 +194,11 @@ public final class JavaWorkerMain {
             String classId = classId(cls.getType());
             String packageName = cls.getType().getPackageName().getName();
             String packageId = packageId(packageName);
+            // 先 emit package（无 file），再设 currentFilePath，让 class + 内部成员都打上 file。
+            currentFilePath = "";
             addNode(packageId, Analysis.NodeType.NODE_TYPE_PACKAGE,
                     emptyToDefault(packageName, "(default)"), emptyToDefault(packageName, "(default)"), Map.of());
+            currentFilePath = classFilePath(cls.getType().getFullyQualifiedName());
             addNode(classId, classNodeType(cls), cls.getType().getClassName(),
                     cls.getType().getFullyQualifiedName(), Map.of("java_kind", classKind(cls)));
             addEdge(packageId, classId, Analysis.EdgeType.EDGE_TYPE_CONTAINS, staticProps());
@@ -541,6 +547,20 @@ public final class JavaWorkerMain {
             return values;
         }
 
+        // 从 FQN 推导源码文件路径，匹配 Maven 标准目录约定（`<package>/<class>.java`）。
+        // 内部类用外层 class 的文件（剥掉 `$Inner` 后缀）。
+        //   org.springframework.core.Foo            → org/springframework/core/Foo.java
+        //   org.springframework.core.Foo$Bar        → org/springframework/core/Foo.java
+        //   (default).Foo                            → Foo.java
+        private static String classFilePath(String fqn) {
+            if (fqn == null || fqn.isEmpty()) {
+                return "";
+            }
+            int dollar = fqn.indexOf('$');
+            String outer = dollar >= 0 ? fqn.substring(0, dollar) : fqn;
+            return outer.replace('.', '/') + ".java";
+        }
+
         private static Map<String, String> props(String... extras) {
             return staticProps(extras);
         }
@@ -577,13 +597,27 @@ public final class JavaWorkerMain {
             name = sanitizeProtoString(name);
             qualifiedName = sanitizeProtoString(qualifiedName);
             properties = sanitizeProtoMap(properties);
-            Analysis.Node node = Analysis.Node.newBuilder()
+            Analysis.Node.Builder builder = Analysis.Node.newBuilder()
                         .setId(id)
                         .setType(type)
                         .setName(name)
                         .setQualifiedName(qualifiedName)
-                        .putAllProperties(properties)
-                        .build();
+                        .putAllProperties(properties);
+            // 给 class 上下文内的所有节点打上 Location.file_path，让前端 "Graph files only"
+            // filter 能匹配上 file tree（filter 走 file 属性 + suffix 匹配）。
+            //
+            // 跳过 setLocation 的情况：
+            //   - currentFilePath 为空（package / pre-class 上下文）
+            //   - NODE_TYPE_PACKAGE 自身（package 节点不属于任何 .java 文件）
+            //   - external=true 节点（如 java.lang.Object / boolean / String 这些不是
+            //     用户源码的类型；用 outer class 的 file 会误导 file filter）
+            boolean isExternal = "true".equals(properties.get("external"));
+            if (!currentFilePath.isEmpty()
+                    && type != Analysis.NodeType.NODE_TYPE_PACKAGE
+                    && !isExternal) {
+                builder.setLocation(Analysis.Location.newBuilder().setFilePath(currentFilePath).build());
+            }
+            Analysis.Node node = builder.build();
             if (nodeKeys.add(id)) {
                 nodeIndexes.put(id, result.nodes.size());
                 result.nodes.add(node);

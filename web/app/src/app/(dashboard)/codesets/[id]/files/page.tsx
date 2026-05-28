@@ -119,7 +119,11 @@ export default function FileBrowserPage() {
         if (!graphFileQueryData?.rows) return paths
         for (const row of graphFileQueryData.rows) {
             const absPath = row[0] as string
-            if (!absPath || absPath.includes('/go-build/')) continue
+            // 过滤明显的非源文件路径：空 / Go build cache / 各 frontend 的占位符（"N/A" 来自
+            // Joern pysrc2cpg 等）/ 无扩展名（非文件标识符）
+            if (!absPath || absPath === 'N/A' || absPath === '<empty>' || absPath === '<unknown>') continue
+            if (absPath.includes('/go-build/')) continue
+            if (!absPath.includes('.')) continue
             const segments = absPath.replace(/^\/+/, '').split('/')
             for (let i = 0; i < segments.length; i++) {
                 paths.add(segments.slice(i).join('/'))
