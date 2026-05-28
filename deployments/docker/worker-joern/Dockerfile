@@ -53,7 +53,50 @@ RUN --mount=from=joern_cache,target=/joern-cache \
         curl -L "${JOERN_URL}" -o /tmp/joern-cli.zip && \
         unzip -q /tmp/joern-cli.zip -d /opt/joern && \
         rm -f /tmp/joern-cli.zip; \
-    fi
+    fi && \
+    cd /opt/joern/joern-cli && \
+    rm -f \
+        abap2cpg csharpsrc2cpg ghidra2cpg gosrc2cpg javasrc2cpg jimple2cpg \
+        jssrc2cpg.sh kotlin2cpg kotlinsrc2cpg php2cpg phpsrc2cpg rubysrc2cpg \
+        swiftsrc2cpg.sh && \
+    find . -maxdepth 1 -type f -name '*.bat' -delete && \
+    rm -rf \
+        frontends/abap2cpg \
+        frontends/csharpsrc2cpg \
+        frontends/ghidra2cpg \
+        frontends/gosrc2cpg \
+        frontends/javasrc2cpg \
+        frontends/jimple2cpg \
+        frontends/jssrc2cpg \
+        frontends/kotlin2cpg \
+        frontends/kotlinsrc2cpg \
+        frontends/php2cpg \
+        frontends/phpsrc2cpg \
+        frontends/rubysrc2cpg \
+        frontends/swiftsrc2cpg && \
+    find lib -maxdepth 1 -type f \( \
+        -name 'io.joern.abap2cpg*' -o \
+        -name 'io.joern.csharpsrc2cpg*' -o \
+        -name 'io.joern.ghidra2cpg*' -o \
+        -name 'io.joern.gosrc2cpg*' -o \
+        -name 'io.joern.javasrc2cpg*' -o \
+        -name 'io.joern.jimple2cpg*' -o \
+        -name 'io.joern.jssrc2cpg*' -o \
+        -name 'io.joern.kotlin2cpg*' -o \
+        -name 'io.joern.kotlinsrc2cpg*' -o \
+        -name 'io.joern.php2cpg*' -o \
+        -name 'io.joern.phpsrc2cpg*' -o \
+        -name 'io.joern.rubysrc2cpg*' -o \
+        -name 'io.joern.swiftsrc2cpg*' \
+    \) -delete && \
+    test -x rust2cpg && \
+    test -x c2cpg.sh && \
+    test -x pysrc2cpg && \
+    test -d frontends/rust2cpg && \
+    test -d frontends/c2cpg && \
+    test -d frontends/pysrc2cpg && \
+    test -n "$(find lib -maxdepth 1 -type f -name 'io.joern.semanticcpg-*' -print -quit)" && \
+    du -sh /opt/joern/joern-cli
 
 COPY agentic/tasks/202605270615-w1-joern-benchmark/cpg-to-ir.sc /opt/cpg-to-ir.sc
 COPY --from=go-builder /app/worker /usr/local/bin/worker
@@ -66,4 +109,3 @@ ENV JAVA_OPTS="-Xmx4096m"
 WORKDIR /app
 
 CMD ["worker"]
-
