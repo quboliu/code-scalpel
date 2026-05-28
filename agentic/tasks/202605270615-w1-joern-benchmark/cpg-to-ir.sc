@@ -629,6 +629,76 @@ object Mapping {
     candidates.view.flatMap(callableByName.get).headOption
   }
 
+  case class FastApiRoute(method: String, path: String, handlerId: String, callNodeId: String)
+
+  val fastApiHttpMethods = Set("get", "post", "put", "delete", "patch", "options", "head")
+  val decoratedDefName = """.*\bdef\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(.*""".r
+
+  def parentRawNode(cpgNodeId: Long): Option[Any] =
+    astParent.get(cpgNodeId).flatMap(rawById.get)
+
+  def literalStringValue(code: String): Option[String] = {
+    val trimmed = cleanKey(code).trim
+    val value =
+      if ((trimmed.startsWith("\"\"\"") && trimmed.endsWith("\"\"\"")) || (trimmed.startsWith("'''") && trimmed.endsWith("'''"))) {
+        trimmed.drop(3).dropRight(3)
+      } else if ((trimmed.startsWith("\"") && trimmed.endsWith("\"")) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+        trimmed.drop(1).dropRight(1)
+      } else ""
+    Option(value).filter(v => v.startsWith("/"))
+  }
+
+  def firstRoutePathLiteral(callNodeId: Long): Option[String] =
+    astChildNodes(callNodeId)
+      .filter(child => label(child) == "LITERAL")
+      .flatMap(child => literalStringValue(Reflect.str(child, "code")))
+      .headOption
+
+  def handlerNameCandidatesFromDecoratorWrapper(wrapper: Any): Seq[String] = {
+    val wrapperId = cpgId(wrapper)
+    val methodRefNames = astChildNodes(wrapperId)
+      .filter(child => label(child) == "METHOD_REF")
+      .flatMap { ref =>
+        Seq(
+          Reflect.str(ref, "methodFullName", "methodFullNameOption"),
+          Reflect.str(ref, "fullName", "fullNameOption"),
+          Reflect.str(ref, "name"),
+          Reflect.str(ref, "code")
+        )
+      }
+    val assignmentNames = parentRawNode(wrapperId).toSeq
+      .filter(parent => label(parent) == "CALL" && Reflect.str(parent, "name") == "<operator>.assignment")
+      .flatMap(parent => astChildNodes(cpgId(parent)))
+      .filter(child => label(child) == "IDENTIFIER")
+      .flatMap(child => Seq(Reflect.str(child, "name"), Reflect.str(child, "code")))
+    val defNames = Reflect.str(wrapper, "code") match {
+      case decoratedDefName(name) => Seq(name)
+      case _ => Seq.empty
+    }
+    (methodRefNames ++ assignmentNames ++ defNames)
+      .flatMap(v => Seq(v, normalizedSymbol(v), shortName(v)))
+      .map(cleanKey)
+      .filter(usefulName)
+      .distinct
+  }
+
+  def fastApiRouteFromCall(n: Any): Option[FastApiRoute] = {
+    val method = Reflect.str(n, "name").toLowerCase
+    if (!fastApiHttpMethods.contains(method)) return None
+    for {
+      path <- firstRoutePathLiteral(cpgId(n))
+      wrapper <- parentRawNode(cpgId(n))
+      if label(wrapper) == "CALL"
+      if astChildNodes(cpgId(wrapper)).exists(child => label(child) == "METHOD_REF")
+      handler <- handlerNameCandidatesFromDecoratorWrapper(wrapper).view.flatMap(lookupCallable).headOption
+    } yield FastApiRoute(
+      method = method.toUpperCase,
+      path = path,
+      handlerId = handler.id,
+      callNodeId = irId(n)
+    )
+  }
+
   def lookupImportTarget(name: String): Option[IRNode] = {
     val candidates = Seq(name, normalizedSymbol(name), normalizedType(name), shortName(name))
       .map(cleanKey).filter(usefulName).distinct
@@ -709,6 +779,7 @@ object Mapping {
   }
 
   val edgeBuffer = mutable.ArrayBuffer.empty[IREdge]
+  val fastApiRoutesByHandler = mutable.Map.empty[String, mutable.ArrayBuffer[FastApiRoute]]
 
   graphEdges.foreach { edge =>
     val edgeLabel = label(edge)
@@ -809,6 +880,24 @@ object Mapping {
   graphNodes.foreach { n =>
     label(n) match {
       case "CALL" =>
+        fastApiRouteFromCall(n).foreach { route =>
+          enclosingNodeId(cpgId(n), Set(IrEnum.File)).foreach { fileId =>
+            addEdge(
+              edgeBuffer,
+              fileId,
+              route.handlerId,
+              IrEnum.References,
+              Map(
+                "cpg_inferred" -> "fastapi.route",
+                "cpg_call_node" -> route.callNodeId,
+                "route_method" -> route.method,
+                "route_path" -> route.path
+              )
+            )
+            fastApiRoutesByHandler.getOrElseUpdate(route.handlerId, mutable.ArrayBuffer.empty) += route
+          }
+        }
+
         val calleeNames = typeNamesFrom(n, "methodFullName", "methodFullNameOption", "dispatchType", "name")
         for {
           srcId <- enclosingCallableId(cpgId(n))
@@ -1000,18 +1089,39 @@ object Mapping {
   }
 
   val seenExact = mutable.HashSet.empty[(String, String, Int)]
+  val seenRoute = mutable.HashSet.empty[(String, String, Int, String, String)]
   val seenStrict = mutable.HashSet.empty[(String, Int)]
   val dedupedEdges = edgeBuffer.filter { e =>
     val exact = (e.sourceId, e.targetId, e.edgeType)
+    val routeExact = (
+      e.sourceId,
+      e.targetId,
+      e.edgeType,
+      e.properties.getOrElse("route_method", ""),
+      e.properties.getOrElse("route_path", "")
+    )
     val strict = (e.sourceId, e.edgeType)
-    if (seenExact.contains(exact)) false
+    if (e.properties.contains("route_path") && seenRoute.contains(routeExact)) false
+    else if (!e.properties.contains("route_path") && seenExact.contains(exact)) false
     else if (Mapping.strictSourceOut(e.edgeType) && seenStrict.contains(strict)) false
     else {
-      seenExact += exact
+      if (e.properties.contains("route_path")) seenRoute += routeExact
+      else seenExact += exact
       if (Mapping.strictSourceOut(e.edgeType)) seenStrict += strict
       true
     }
   }.toVector
+
+  val finalIrNodes = irNodes.map { node =>
+    fastApiRoutesByHandler.get(node.id) match {
+      case Some(routes) if routes.nonEmpty =>
+        node.copy(properties = node.properties ++ Map(
+          "fastapi_route_methods" -> routes.map(_.method).distinct.sorted.mkString(","),
+          "fastapi_route_paths" -> routes.map(_.path).distinct.sorted.mkString(",")
+        ))
+      case _ => node
+    }
+  }
 
   val projectId = graphNodes.find(n => label(n) == "META_DATA").map(n => Reflect.str(n, "root")).getOrElse("")
   val durationMs = (System.nanoTime() - startNanos) / 1000000L
@@ -1020,14 +1130,14 @@ object Mapping {
     language = language,
     analyzerVersion = "joern-v4-cpg-to-ir-v0.1",
     analyzedAtSeconds = System.currentTimeMillis() / 1000L,
-    nodes = irNodes,
+    nodes = finalIrNodes,
     edges = dedupedEdges,
     durationMs = durationMs
   )
   Files.write(Paths.get(outPath), bytes)
 
   System.err.println(s"wrote ${bytes.length} bytes to ${outPath}")
-  System.err.println(s"nodes=${irNodes.size} edges=${dedupedEdges.size} edge_types=${dedupedEdges.map(_.edgeTypeName).toSet.size}")
+  System.err.println(s"nodes=${finalIrNodes.size} edges=${dedupedEdges.size} edge_types=${dedupedEdges.map(_.edgeTypeName).toSet.size}")
   dedupedEdges.groupBy(_.edgeTypeName).toSeq.sortBy(_._1).foreach { case (name, xs) =>
     System.err.println(s"edge_type.${name}=${xs.size}")
   }
