@@ -10,6 +10,8 @@ import sootup.core.jimple.basic.LValue;
 import sootup.core.jimple.basic.Local;
 import sootup.core.jimple.basic.Value;
 import sootup.core.jimple.common.constant.Constant;
+import sootup.core.jimple.common.constant.EnumConstant;
+import sootup.core.jimple.common.constant.StringConstant;
 import sootup.core.jimple.common.expr.AbstractInvokeExpr;
 import sootup.core.jimple.common.ref.JFieldRef;
 import sootup.core.jimple.common.ref.JInstanceFieldRef;
@@ -53,6 +55,14 @@ import java.util.stream.Stream;
 
 public final class JavaWorkerMain {
     private static final String ANALYZER_VERSION = "sootup-worker-w1";
+    private static final String SPRING_REQUEST_MAPPING = "org.springframework.web.bind.annotation.RequestMapping";
+    private static final Map<String, String> SPRING_MAPPING_METHODS = Map.of(
+            "org.springframework.web.bind.annotation.GetMapping", "GET",
+            "org.springframework.web.bind.annotation.PostMapping", "POST",
+            "org.springframework.web.bind.annotation.PutMapping", "PUT",
+            "org.springframework.web.bind.annotation.DeleteMapping", "DELETE",
+            "org.springframework.web.bind.annotation.PatchMapping", "PATCH"
+    );
     private static final Set<Analysis.EdgeType> STRONG_NO_SELF_LOOP = Set.of(
             Analysis.EdgeType.EDGE_TYPE_CONTAINS,
             Analysis.EdgeType.EDGE_TYPE_DEFINES,
@@ -208,6 +218,7 @@ public final class JavaWorkerMain {
             addNode(classId, classNodeType(cls), cls.getType().getClassName(),
                     cls.getType().getFullyQualifiedName(), Map.of("java_kind", classKind(cls)));
             addEdge(packageId, classId, Analysis.EdgeType.EDGE_TYPE_CONTAINS, staticProps());
+            List<String> classRoutePaths = springRequestMappingPaths(cls.getAnnotations());
 
             Optional<? extends ClassType> superclass = cls.getSuperclass();
             if (superclass.isPresent() && !cls.isEnum()) {
@@ -236,17 +247,18 @@ public final class JavaWorkerMain {
             List<JavaSootMethod> methods = new ArrayList<>(cls.getMethods());
             methods.sort(Comparator.comparing(method -> method.getSignature().toString()));
             for (JavaSootMethod method : methods) {
-                emitMethod(cls, classId, method);
+                emitMethod(cls, classId, method, classRoutePaths);
             }
         }
 
-        private void emitMethod(JavaSootClass owner, String classId, JavaSootMethod method) {
+        private void emitMethod(JavaSootClass owner, String classId, JavaSootMethod method, List<String> classRoutePaths) {
             String methodId = methodId(method.getSignature());
             addNode(methodId, Analysis.NodeType.NODE_TYPE_METHOD, method.getName(), method.getSignature().toString(),
                     Map.of("signature", method.getSignature().toString()));
             addEdge(classId, methodId, Analysis.EdgeType.EDGE_TYPE_DEFINES, staticProps());
             emitMethodSignature(methodId, method);
             emitOverrideEdges(owner, method);
+            emitSpringRouteEdges(classId, methodId, method, classRoutePaths);
 
             if (!method.hasBody() || method.isAbstract() || method.isNative()) {
                 return;
@@ -583,6 +595,154 @@ public final class JavaWorkerMain {
             return staticProps(extras);
         }
 
+        private void emitSpringRouteEdges(String classId, String methodId, JavaSootMethod method,
+                                          List<String> classRoutePaths) {
+            for (AnnotationUsage annotation : method.getAnnotations()) {
+                String annotationName = annotationName(annotation);
+                List<String> methods = springRouteMethods(annotationName, annotation);
+                if (methods.isEmpty()) {
+                    continue;
+                }
+                List<String> methodPaths = springRoutePaths(annotation.getValues());
+                for (String classPath : classRoutePaths) {
+                    for (String methodPath : methodPaths) {
+                        String routePath = joinRoutePaths(classPath, methodPath);
+                        for (String routeMethod : methods) {
+                            addEdge(classId, methodId, Analysis.EdgeType.EDGE_TYPE_REFERENCES,
+                                    props("cpg_inferred", "spring.route",
+                                            "route_method", routeMethod,
+                                            "route_path", routePath));
+                        }
+                    }
+                }
+            }
+        }
+
+        private static List<String> springRequestMappingPaths(Iterable<AnnotationUsage> annotations) {
+            for (AnnotationUsage annotation : annotations) {
+                if (SPRING_REQUEST_MAPPING.equals(annotationName(annotation))) {
+                    return springRoutePaths(annotation.getValues());
+                }
+            }
+            return List.of("");
+        }
+
+        private static List<String> springRouteMethods(String annotationName, AnnotationUsage annotation) {
+            String directMethod = SPRING_MAPPING_METHODS.get(annotationName);
+            if (directMethod != null) {
+                return List.of(directMethod);
+            }
+            if (!SPRING_REQUEST_MAPPING.equals(annotationName)) {
+                return List.of();
+            }
+            List<String> methods = annotationValueStrings(annotation.getValues().get("method"));
+            return methods.isEmpty() ? List.of("ANY") : methods;
+        }
+
+        private static List<String> springRoutePaths(Map<String, Object> values) {
+            LinkedHashSet<String> paths = new LinkedHashSet<>();
+            paths.addAll(annotationValueStrings(values.get("path")));
+            paths.addAll(annotationValueStrings(values.get("value")));
+            if (paths.isEmpty()) {
+                return List.of("");
+            }
+            return new ArrayList<>(paths);
+        }
+
+        private static List<String> annotationValueStrings(Object value) {
+            if (value == null) {
+                return List.of();
+            }
+            List<String> values = new ArrayList<>();
+            collectAnnotationValueStrings(value, values);
+            return values.stream()
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .distinct()
+                    .collect(Collectors.toList());
+        }
+
+        private static void collectAnnotationValueStrings(Object value, List<String> values) {
+            if (value == null) {
+                return;
+            }
+            if (value instanceof Iterable<?>) {
+                for (Object item : (Iterable<?>) value) {
+                    collectAnnotationValueStrings(item, values);
+                }
+                return;
+            }
+            if (value instanceof StringConstant) {
+                values.add(((StringConstant) value).getValue());
+                return;
+            }
+            if (value instanceof EnumConstant) {
+                values.add(((EnumConstant) value).getValue());
+                return;
+            }
+            if (value instanceof String) {
+                values.add(stripQuotes((String) value));
+                return;
+            }
+            values.add(stripQuotes(value.toString()));
+        }
+
+        private static String annotationName(AnnotationUsage annotation) {
+            return annotation.getAnnotation().getFullyQualifiedName();
+        }
+
+        private static String stripQuotes(String value) {
+            if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+                return value.substring(1, value.length() - 1);
+            }
+            return value;
+        }
+
+        private static String joinRoutePaths(String classPath, String methodPath) {
+            String left = normalizeRoutePath(classPath);
+            String right = normalizeRoutePath(methodPath);
+            if (left.isEmpty()) {
+                return right.isEmpty() ? "/" : right;
+            }
+            if ("/".equals(left)) {
+                return right.isEmpty() ? "/" : right;
+            }
+            if (right.isEmpty()) {
+                return left;
+            }
+            if ("/".equals(right)) {
+                return trimTrailingSlash(left) + "/";
+            }
+            return trimTrailingSlash(left) + "/" + trimLeadingSlash(right);
+        }
+
+        private static String normalizeRoutePath(String path) {
+            if (path == null) {
+                return "";
+            }
+            String value = stripQuotes(path.trim());
+            if (value.isEmpty()) {
+                return "";
+            }
+            return value.startsWith("/") ? value : "/" + value;
+        }
+
+        private static String trimTrailingSlash(String value) {
+            int end = value.length();
+            while (end > 1 && value.charAt(end - 1) == '/') {
+                end--;
+            }
+            return value.substring(0, end);
+        }
+
+        private static String trimLeadingSlash(String value) {
+            int start = 0;
+            while (start < value.length() && value.charAt(start) == '/') {
+                start++;
+            }
+            return value.substring(start);
+        }
+
         private String addTypeNode(Type type) {
             if (type instanceof ClassType) {
                 ClassType classType = (ClassType) type;
@@ -681,6 +841,12 @@ public final class JavaWorkerMain {
                 }
             }
             String key = type.name() + "\u0000" + source + "\u0000" + target;
+            if (properties.containsKey("route_path")) {
+                key += "\u0000route\u0000"
+                        + properties.getOrDefault("route_method", "")
+                        + "\u0000"
+                        + properties.getOrDefault("route_path", "");
+            }
             if (edgeKeys.add(key)) {
                 result.edges.add(Analysis.Edge.newBuilder()
                         .setSourceId(source)
