@@ -628,7 +628,7 @@ export default function ProjectDetailPage() {
                                     {profileCard?.status?.error_message && (
                                         <p className="text-destructive">{profileCard.status.error_message}</p>
                                     )}
-                                    <Link href="/tasks/profile-cards" className="text-xs font-medium text-primary hover:underline">
+                                    <Link href="/tasks/all?kind=profile-card" className="text-xs font-medium text-primary hover:underline">
                                         {locale === 'zh' ? '打开 Tasks 观测页' : 'Open Tasks observability'}
                                     </Link>
                                 </div>
