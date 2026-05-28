@@ -18,6 +18,13 @@ const (
 	nodeBatchSize  = 500
 	edgeBatchSize  = 1000
 	clearBatchSize = 1000
+	// bulkMutationBatchSize bounds lightweight per-row mutations (delete edge,
+	// SET :Deleted, REMOVE markers) that touch every matched row but allocate
+	// little per row. 10k stays far under Neo4j's 3.4 GiB transaction memory
+	// limit while cutting round-trips ~10x vs clearBatchSize on large projects
+	// (redis ~2.15M edges: ~215 vs ~2150 transactions). Node DETACH DELETE keeps
+	// clearBatchSize because it also drops every incident relationship per node.
+	bulkMutationBatchSize = 10000
 )
 
 type WriteStage string
@@ -215,7 +222,7 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 	// projects (e.g. redis ~2.15M edges → MemoryPoolOutOfMemoryError). Loop
 	// LIMIT-bounded deletes in separate transactions to keep memory bounded.
 	for {
-		deleted, err := c.deleteEdgesBatch(ctx, projectID, clearBatchSize)
+		deleted, err := c.deleteEdgesBatch(ctx, projectID, bulkMutationBatchSize)
 		if err != nil {
 			return fmt.Errorf("failed to delete old edges: %w", err)
 		}
@@ -286,7 +293,7 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 func (c *Client) detectDeletions(ctx context.Context, projectID, processTime string) (int, error) {
 	total := 0
 	for {
-		marked, err := c.detectDeletionsBatch(ctx, projectID, processTime, clearBatchSize)
+		marked, err := c.detectDeletionsBatch(ctx, projectID, processTime, bulkMutationBatchSize)
 		if err != nil {
 			return total, err
 		}
@@ -369,7 +376,7 @@ func (c *Client) countUpsertStats(ctx context.Context, projectID string) (int64,
 // projects. Each batch shrinks the match set (cleared nodes drop out).
 func (c *Client) cleanupUpsertMarkers(ctx context.Context, projectID string) error {
 	for {
-		cleaned, err := c.cleanupUpsertMarkersBatch(ctx, projectID, clearBatchSize)
+		cleaned, err := c.cleanupUpsertMarkersBatch(ctx, projectID, bulkMutationBatchSize)
 		if err != nil {
 			return err
 		}
