@@ -32,3 +32,26 @@
 ## 闭环结论
 
 代码层闭环已完成：后端现在可在 sidecar 可用时把 `.class` 预览转换为 Java 文本，并在 sidecar 异常时保持原 binary fallback。部署与症状级浏览器验收仍需 Claude 在主仓库完成 docker 构建和 live stack 验证后最终确认。
+
+---
+
+## Claude 部署级验证（2026-05-28）
+
+主仓库 `docker build` decompiler sidecar 镜像 + `docker compose build server`
+（含 B2 代码）+ `docker compose up -d decompiler`（healthy）+ `--no-deps
+--force-recreate server`（设 DECOMPILER_URL=http://decompiler:8090，未碰 DB）。
+
+真实 API 端到端验证（走前端实际调用的 files/content 端点）：
+- `GET /api/v1/projects/{spring-core}/files/content?path=springframework/aot/generate/AccessControl$Visibility.class`
+- 返回：`extension=.java`、`is_binary=false`、`decompiled=true`、`line_count=131`
+- content 为真实 CFR 0.152 反编译 Java（package org.springframework.aot.generate
+  + import + 类体），非 binary 占位。
+
+sidecar 层验证（更早）：`docker run --rm` 临时起 decompiler，真实
+`WildcardTypeName.class`(6492B) → `/decompile` 返 4681B 可读 Java；`/health` 200。
+
+前端零改动：is_binary=false + extension=.java 走既有 MonacoViewer Java 高亮路径
+（该路径被所有文本文件复用，无需 B2 专门改前端）。Decompiled 字段供后续可选
+「字节码反编译」横幅。
+
+闭环：.class 在文件浏览器可作可读 Java 预览，达 IDE 同等体验。
