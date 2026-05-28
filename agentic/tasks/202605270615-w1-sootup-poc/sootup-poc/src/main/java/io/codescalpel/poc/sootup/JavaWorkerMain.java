@@ -163,6 +163,10 @@ public final class JavaWorkerMain {
         // 跟踪当前 class 的源码文件路径（推导自 FQN），让 addNode 自动给类/方法/字段/
         // 参数/常量/局部变量等都打上 Location.file_path。空字符串表示未在 class 上下文。
         private String currentFilePath = "";
+        // 文件扩展名：bytecode 输入用 .class（匹配 source.zip 实际内容），source 输入
+        // 用 .java（OTF 编译 source 时 tree 里就是 .java）。analyze() 时根据 inputLocation
+        // 类型决定。
+        private String fileExtension = ".class";
 
         private GraphEmitter(Path source) {
             this.source = source;
@@ -170,6 +174,8 @@ public final class JavaWorkerMain {
 
         private EmitResult analyze() throws IOException {
             AnalysisInputLocation inputLocation = inputLocation(source);
+            // OTF 编译 source 时 file tree 有 .java；其它 (Archive/Path bytecode) 都是 .class
+            fileExtension = (inputLocation instanceof OTFCompileAnalysisInputLocation) ? ".java" : ".class";
             view = new JavaView(inputLocation);
 
             List<JavaSootClass> classes = view.getClasses()
@@ -198,7 +204,7 @@ public final class JavaWorkerMain {
             currentFilePath = "";
             addNode(packageId, Analysis.NodeType.NODE_TYPE_PACKAGE,
                     emptyToDefault(packageName, "(default)"), emptyToDefault(packageName, "(default)"), Map.of());
-            currentFilePath = classFilePath(cls.getType().getFullyQualifiedName());
+            currentFilePath = classFilePath(cls.getType().getFullyQualifiedName(), fileExtension);
             addNode(classId, classNodeType(cls), cls.getType().getClassName(),
                     cls.getType().getFullyQualifiedName(), Map.of("java_kind", classKind(cls)));
             addEdge(packageId, classId, Analysis.EdgeType.EDGE_TYPE_CONTAINS, staticProps());
@@ -547,18 +553,30 @@ public final class JavaWorkerMain {
             return values;
         }
 
-        // 从 FQN 推导源码文件路径，匹配 Maven 标准目录约定（`<package>/<class>.java`）。
-        // 内部类用外层 class 的文件（剥掉 `$Inner` 后缀）。
-        //   org.springframework.core.Foo            → org/springframework/core/Foo.java
-        //   org.springframework.core.Foo$Bar        → org/springframework/core/Foo.java
-        //   (default).Foo                            → Foo.java
-        private static String classFilePath(String fqn) {
+        // 从 FQN 推导源码文件路径，匹配 Maven 标准目录约定。extension 由 analyze() 时
+        // 根据 inputLocation 类型决定：
+        //   - bytecode (.class)：javac 给每个内部类编译独立 .class（Foo$Bar.class），
+        //     保留 $Inner 后缀让 file path 跟 source.zip 里的实际文件 1:1 对应
+        //   - source (.java)：内部类在外层 .java 里定义，剥掉 $Inner 后缀
+        //
+        //   .java 模式：
+        //     org.springframework.core.Foo            → org/springframework/core/Foo.java
+        //     org.springframework.core.Foo$Bar        → org/springframework/core/Foo.java（同外层）
+        //   .class 模式：
+        //     org.springframework.core.Foo            → org/springframework/core/Foo.class
+        //     org.springframework.core.Foo$Bar        → org/springframework/core/Foo$Bar.class（独立）
+        private static String classFilePath(String fqn, String extension) {
             if (fqn == null || fqn.isEmpty()) {
                 return "";
             }
-            int dollar = fqn.indexOf('$');
-            String outer = dollar >= 0 ? fqn.substring(0, dollar) : fqn;
-            return outer.replace('.', '/') + ".java";
+            String resolved;
+            if (".class".equals(extension)) {
+                resolved = fqn;
+            } else {
+                int dollar = fqn.indexOf('$');
+                resolved = dollar >= 0 ? fqn.substring(0, dollar) : fqn;
+            }
+            return resolved.replace('.', '/') + extension;
         }
 
         private static Map<String, String> props(String... extras) {
