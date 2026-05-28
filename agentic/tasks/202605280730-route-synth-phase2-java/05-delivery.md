@@ -47,3 +47,20 @@ Class --REFERENCES {cpg_inferred=spring.route, route_method=<METHOD>, route_path
 ## 闭环结论
 
 本地实现与真实 Spring `.class` 验证已闭环。Java worker 已能从 bytecode annotation 中合成 Spring route edge，且 route path、HTTP method、handler target 均经 Go proto 反序列化验证。
+
+---
+
+## Claude 部署级验证 + 回归确认（2026-05-28）
+
+主仓库重建 worker-java-soot 镜像（含新 JavaWorkerMain，mvn package 通过，938MB）+
+recreate worker-java。
+
+**回归确认**（路由代码跑在所有 Java 分析路径上，必须不破坏正常分析）：真实
+re-queue spring-core（`force=true`），job **success**，生产 Neo4j：
+- 边类型 = **14 类**（与修改前一致，无回归）
+- 总边 567692
+- `cpg_inferred='spring.route'` 的 REFERENCES 边 = **0**（spring-core 无 Spring
+  控制器，路由代码正确 no-op，不凭空造边）
+
+**结论**：Spring 路由合成能力已部署，对无路由 Java 项目零副作用。生产展示 route
+边需另 seed 带路由的 Spring web 样例（petclinic，编译 .class），留 follow-up。
