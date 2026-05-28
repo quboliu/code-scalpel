@@ -209,18 +209,19 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 		return fmt.Errorf("writer: vocab validation failed: %w", err)
 	}
 
-	// Delete existing edges between non-deleted nodes
-	_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		_, err := tx.Run(ctx, `
-			MATCH (a:Entity {project_id: $projectId})-[r]->(b:Entity {project_id: $projectId})
-			WHERE NOT a:Deleted AND NOT b:Deleted
-			  AND type(r) <> 'Snapshot'
-			DELETE r
-		`, map[string]any{"projectId": projectID})
-		return nil, err
-	})
-	if err != nil {
-		return fmt.Errorf("failed to delete old edges: %w", err)
+	// Delete existing edges between non-deleted nodes. Batched: a single
+	// DELETE of all project edges holds every relationship in one transaction
+	// and blows past Neo4j's dbms.memory.transaction.total.max on large
+	// projects (e.g. redis ~2.15M edges → MemoryPoolOutOfMemoryError). Loop
+	// LIMIT-bounded deletes in separate transactions to keep memory bounded.
+	for {
+		deleted, err := c.deleteEdgesBatch(ctx, projectID, clearBatchSize)
+		if err != nil {
+			return fmt.Errorf("failed to delete old edges: %w", err)
+		}
+		if deleted == 0 {
+			break
+		}
 	}
 
 	// Create new edges from IR
@@ -277,18 +278,39 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 	return nil
 }
 
-// detectDeletions marks nodes not updated in this cycle as deleted.
+// detectDeletions marks nodes not updated in this cycle as deleted. Batched in
+// LIMIT-bounded transactions: marking every stale node of a large project in a
+// single transaction can blow past Neo4j's dbms.memory.transaction.total.max.
+// Each batch shrinks the match set (newly :Deleted nodes drop out), so it
+// converges to 0.
 func (c *Client) detectDeletions(ctx context.Context, projectID, processTime string) (int, error) {
+	total := 0
+	for {
+		marked, err := c.detectDeletionsBatch(ctx, projectID, processTime, clearBatchSize)
+		if err != nil {
+			return total, err
+		}
+		if marked == 0 {
+			break
+		}
+		total += marked
+	}
+	return total, nil
+}
+
+func (c *Client) detectDeletionsBatch(ctx context.Context, projectID, processTime string, limit int) (int, error) {
 	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
 			MATCH (n:Entity {project_id: $projectId})
 			WHERE NOT n:Deleted
 			  AND n.last_updated <> datetime($processTime)
+			WITH n LIMIT $limit
 			SET n.valid_to = datetime($processTime), n:Deleted
 			RETURN count(n) AS removed
 		`, map[string]any{
 			"projectId":   projectID,
 			"processTime": processTime,
+			"limit":       limit,
 		})
 		if err != nil {
 			return nil, err
@@ -341,17 +363,53 @@ func (c *Client) countUpsertStats(ctx context.Context, projectID string) (int64,
 	return counts[0], counts[1], nil
 }
 
-// cleanupUpsertMarkers removes temporary _created/_modified markers.
+// cleanupUpsertMarkers removes temporary _created/_modified markers. Batched in
+// LIMIT-bounded transactions: a full incremental write touches every existing
+// project node, so removing markers in one transaction can OOM on large
+// projects. Each batch shrinks the match set (cleared nodes drop out).
 func (c *Client) cleanupUpsertMarkers(ctx context.Context, projectID string) error {
-	_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		_, err := tx.Run(ctx, `
+	for {
+		cleaned, err := c.cleanupUpsertMarkersBatch(ctx, projectID, clearBatchSize)
+		if err != nil {
+			return err
+		}
+		if cleaned == 0 {
+			break
+		}
+	}
+	return nil
+}
+
+func (c *Client) cleanupUpsertMarkersBatch(ctx context.Context, projectID string, limit int) (int, error) {
+	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
 			MATCH (n:Entity {project_id: $projectId})
 			WHERE n._created IS NOT NULL OR n._modified IS NOT NULL
+			WITH n LIMIT $limit
 			REMOVE n._created, n._modified
-		`, map[string]any{"projectId": projectID})
-		return nil, err
+			RETURN count(n) AS cleaned
+		`, map[string]any{"projectId": projectID, "limit": limit})
+		if err != nil {
+			return nil, err
+		}
+		record, err := cursor.Single(ctx)
+		if err != nil {
+			return nil, err
+		}
+		v, _ := record.Get("cleaned")
+		switch val := v.(type) {
+		case int64:
+			return int(val), nil
+		case int:
+			return val, nil
+		default:
+			return 0, nil
+		}
 	})
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.(int), nil
 }
 
 func toInt64(v any) int64 {
@@ -861,6 +919,45 @@ func (c *Client) deleteProjectBatch(ctx context.Context, projectID string, limit
 			WHERE n.project_id = $projectId
 			WITH n LIMIT $limit
 			DETACH DELETE n
+			RETURN count(*) AS deleted
+		`, map[string]any{
+			"projectId": projectID,
+			"limit":     limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+		record, err := cursor.Single(ctx)
+		if err != nil {
+			return nil, err
+		}
+		deleted, _ := record.Get("deleted")
+		switch v := deleted.(type) {
+		case int64:
+			return int(v), nil
+		case int:
+			return v, nil
+		default:
+			return 0, fmt.Errorf("unexpected deleted count type %T", deleted)
+		}
+	})
+	if err != nil {
+		return 0, err
+	}
+	return result.(int), nil
+}
+
+// deleteEdgesBatch deletes up to limit active (non-deleted, non-Snapshot) edges
+// for the project in a single transaction and returns how many were deleted.
+// Callers loop until it returns 0 so each transaction stays memory-bounded.
+func (c *Client) deleteEdgesBatch(ctx context.Context, projectID string, limit int) (int, error) {
+	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (a:Entity {project_id: $projectId})-[r]->(b:Entity {project_id: $projectId})
+			WHERE NOT a:Deleted AND NOT b:Deleted
+			  AND type(r) <> 'Snapshot'
+			WITH r LIMIT $limit
+			DELETE r
 			RETURN count(*) AS deleted
 		`, map[string]any{
 			"projectId": projectID,
