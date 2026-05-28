@@ -783,6 +783,11 @@ public final class JavaWorkerMain {
                 return new ArchiveBasedAnalysisInputLocation(input, SourceType.Application);
             }
             if (Files.isDirectory(input)) {
+                // 优先：dir 内含单个或多个 .jar，直接走 ArchiveBased（最稳，无需 classpath 解析）。
+                Optional<Path> bareJar = findBareJar(input);
+                if (bareJar.isPresent()) {
+                    return new ArchiveBasedAnalysisInputLocation(bareJar.get(), SourceType.Application);
+                }
                 Optional<Path> bytecodeRoot = findBytecodeRoot(input);
                 if (bytecodeRoot.isPresent()) {
                     return PathBasedAnalysisInputLocation.create(bytecodeRoot.get(), SourceType.Application);
@@ -793,6 +798,21 @@ public final class JavaWorkerMain {
                 }
             }
             return PathBasedAnalysisInputLocation.create(input, SourceType.Application);
+        }
+
+        // 在 dir 根目录搜单个 .jar / .war / .ear；常见场景：Maven Central 下载的 bytecode
+        // artifact 打包成 zip（zip 解开后是一个 jar）。比 OTF 编译 source 更稳健。
+        private static Optional<Path> findBareJar(Path root) throws IOException {
+            try (Stream<Path> stream = Files.list(root)) {
+                List<Path> jars = stream
+                        .filter(path -> Files.isRegularFile(path) && isArchive(path))
+                        .sorted()
+                        .collect(Collectors.toList());
+                if (jars.size() == 1) {
+                    return Optional.of(jars.get(0));
+                }
+                return Optional.empty();
+            }
         }
 
         private static Optional<Path> findBytecodeRoot(Path input) throws IOException {
