@@ -98,3 +98,20 @@ sh: 1: next: not found
 
 - 是否满足上线前最小验证要求: 未完全满足，编译链路受本地依赖缺失阻塞。
 - 是否存在阻塞: 存在验证阻塞；代码改动本身已按方案 A 完成，发布前需在依赖完整的环境补跑 `npm run lint`、`npm run build`，以及项目采用的类型检查命令。
+
+## 7. 落地部署补充验证（主控 agent 在主仓 main 上执行）
+
+worktree 因缺 node_modules 没跑通的编译验证，已在 docker 镜像构建阶段补齐：
+
+- 已 ff 合入 main（commit `ccc2197`），worktree 与已合并分支已清理。
+- `ops/rebuild.sh frontend` 重建前端镜像 `code-scalpel:latest` 并 `--no-deps --force-recreate` 热替换容器（未碰 DB / 其他服务）：
+  - 镜像内 `npm run build`（`next build` 14.2.35）**成功** → 等于补齐了 worktree 没跑成的 TS 类型检查 + 生产构建。
+  - 容器 `codescalpel-frontend` 重新 Started，`0.0.0.0:3000->3000`。
+  - `curl http://192.168.67.3:3000/` 返回 **HTTP 200**。
+- 部署产物核验（docker exec 进容器 grep `.next/`）：
+  - `object-contain` 已出现在 `diagram-sets/page-*.js` 生产 chunk → 新代码已生效。
+  - 旧的 `scale-[0.55]` 填充裁切 hack 在 `.next/` 中**已完全消失** → 裁切路径已移除。
+
+### 仍待人工的症状级验收
+
+`/diagram-sets` 属鉴权后台路由，无头截图需注入会话 token，未在本次自动完成。最终「封面是否刚好完整呈现整张图、居中、不裁切」需由用户在浏览器打开 `http://192.168.67.3:3000/diagram-sets` 目视确认各引擎（mermaid/graphviz/d2/plantuml）封面效果。
