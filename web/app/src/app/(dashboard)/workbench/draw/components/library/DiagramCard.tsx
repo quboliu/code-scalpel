@@ -177,19 +177,17 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                         alt={diagram.name}
                         loading="lazy"
                         decoding="async"
-                        className="h-full w-full object-cover transition group-hover:scale-105"
+                        className="h-full w-full bg-gray-50/70 object-contain transition dark:bg-zinc-900/60"
                     />
                 ) : canRender ? (
                     hasBeenSeen ? (
-                        <div className="pointer-events-none relative h-full w-full overflow-hidden bg-gray-50/70 dark:bg-zinc-900/60">
-                            <div className="absolute inset-0 origin-top-left scale-[0.55]">
-                                <GraphRenderer
-                                    engine={diagram.engine as GraphEngine}
-                                    source={diagram.source}
-                                    interactionMode="static"
-                                    className="h-[182%] w-[182%] border-0 rounded-none bg-transparent"
-                                />
-                            </div>
+                        <div className="pointer-events-none h-full w-full overflow-hidden bg-gray-50/70 dark:bg-zinc-900/60">
+                            <GraphRenderer
+                                engine={diagram.engine as GraphEngine}
+                                source={diagram.source}
+                                interactionMode="static"
+                                className="h-full w-full border-0 rounded-none bg-transparent"
+                            />
                         </div>
                     ) : (
                         placeholder
