@@ -782,6 +782,39 @@ export interface DocCreationPlan {
     updated_at: string;
 }
 
+export interface DocCreationPreset {
+    id: string;
+    user_id: string;
+    name: string;
+    description?: string;
+    goal: string;
+    output_language: string;
+    source_project_ids: string[];
+    document_template_version_id?: string;
+    apply_mode: 'confirm' | 'auto' | string;
+    web_policy: 'off' | 'ask' | 'auto' | string;
+    operation_intent: 'create' | 'rewrite_document' | 'append_section' | 'replace_section' | string;
+    plan_json: unknown;
+    tags: string[];
+    last_used_at?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DocCreationUsePresetResponse {
+    preset: DocCreationPreset;
+    plan: DocCreationPlan;
+}
+
+export interface DocCreationCollaborator {
+    id: string;
+    document_id: string;
+    user_id: string;
+    role: 'viewer' | 'commenter' | 'editor' | 'owner' | string;
+    created_at: string;
+    updated_at: string;
+}
+
 export interface DocCreationTemplateVersion {
     id: string;
     template_id: string;
@@ -797,6 +830,27 @@ export interface DocCreationTemplateVersion {
     updated_at: string;
 }
 
+export interface DocCreationDocumentTemplate {
+    id: string;
+    slug: string;
+    name: string;
+    description?: string;
+    category?: string;
+    visibility: string;
+    owner_id?: string;
+    default_version_id?: string;
+    status: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface CreateTemplateFromDraftResponse {
+    template: DocCreationDocumentTemplate;
+    template_version: DocCreationTemplateVersion;
+    sanitized: boolean;
+    removed_markers: string[];
+}
+
 export interface DocCreationGenerateResponse {
     plan: DocCreationPlan;
     document: DocCreationDocumentResponse;
@@ -807,6 +861,62 @@ export interface DocCreationApplyProposalResponse {
     proposal: DocCreationProposal;
     revision: DocCreationRevision;
     document: DocCreationDocumentResponse;
+}
+
+export interface DocCreationPublishResponse {
+    document: DocCreationDocumentResponse;
+    revision: DocCreationRevision;
+    space_item: SpaceItem;
+    space_revision: SpaceRevision;
+}
+
+export interface DocCreationDiagramBlock {
+    index: number;
+    title: string;
+    engine: string;
+    source: string;
+    diagram_set_id?: string;
+}
+
+export interface DocCreationSaveDiagramAssetResponse {
+    proposal: DocCreationProposal;
+    diagram_set: DiagramSetDetail;
+    diagram_set_version: DiagramSetVersion;
+    diagram_block: DocCreationDiagramBlock;
+}
+
+export interface DocCreationTraceSession {
+    id: string;
+    status: string;
+    strategy?: string;
+    skill_id?: string;
+    output_language?: string;
+    step_count: number;
+    result?: string;
+    error_message?: string;
+    created_at: string;
+    completed_at?: string;
+}
+
+export interface DocCreationTraceStep {
+    step_number: number;
+    step_type: string;
+    tool_name?: string;
+    tool_input?: string;
+    tool_output?: string;
+    reasoning?: string;
+    duration_ms: number;
+    status: string;
+    prompt_tokens: number;
+    completion_tokens: number;
+    created_at: string;
+}
+
+export interface DocCreationProposalTrace {
+    proposal: DocCreationProposal;
+    session?: DocCreationTraceSession;
+    steps: DocCreationTraceStep[];
+    evidence_refs: unknown;
 }
 
 // templates → diagram-sets fusion M4 (task 202605182307)
@@ -2084,6 +2194,37 @@ export const api = {
                 body: JSON.stringify(data),
             }),
 
+        listPresets: () =>
+            fetchApi<{ presets: DocCreationPreset[]; total: number }>(`/doc-creation/presets`),
+
+        createPreset: (data: {
+            from_plan_id?: string;
+            name: string;
+            description?: string;
+            goal?: string;
+            output_language?: string;
+            source_project_ids?: string[];
+            document_template_version_id?: string;
+            apply_mode?: 'confirm' | 'auto';
+            web_policy?: 'off' | 'ask' | 'auto';
+            operation_intent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section';
+            plan_json?: unknown;
+            tags?: string[];
+        }) =>
+            fetchApi<DocCreationPreset>(`/doc-creation/presets`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        usePreset: (id: string, data: { target_document_id?: string }) =>
+            fetchApi<DocCreationUsePresetResponse>(`/doc-creation/presets/${id}/use`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        deletePreset: (id: string) =>
+            fetchApi<void>(`/doc-creation/presets/${id}`, { method: 'DELETE' }),
+
         confirmPlan: (id: string) =>
             fetchApi<DocCreationPlan>(`/doc-creation/plans/${id}/confirm`, { method: 'POST' }),
 
@@ -2093,11 +2234,66 @@ export const api = {
         applyProposal: (id: string) =>
             fetchApi<DocCreationApplyProposalResponse>(`/doc-creation/proposals/${id}/apply`, { method: 'POST' }),
 
+        getProposalTrace: (id: string) =>
+            fetchApi<DocCreationProposalTrace>(`/doc-creation/proposals/${id}/trace`),
+
+        saveProposalDiagramAsset: (proposalId: string, data: {
+            diagram_index: number;
+            name?: string;
+            description?: string;
+            tags?: string[];
+        }) =>
+            fetchApi<DocCreationSaveDiagramAssetResponse>(`/doc-creation/proposals/${proposalId}/diagrams`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
         rejectProposal: (id: string) =>
             fetchApi<DocCreationProposal>(`/doc-creation/proposals/${id}/reject`, { method: 'POST' }),
 
+        publishDraft: (documentId: string, data: {
+            project_id: string;
+            path?: string;
+            revision_id?: string;
+            proposal_id?: string;
+            visibility?: 'project' | 'private';
+            overwrite?: boolean;
+        }) =>
+            fetchApi<DocCreationPublishResponse>(`/doc-creation/drafts/${documentId}/publish`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        listCollaborators: (documentId: string) =>
+            fetchApi<{ collaborators: DocCreationCollaborator[]; total: number }>(
+                `/doc-creation/drafts/${documentId}/collaborators`
+            ),
+
+        addCollaborator: (documentId: string, data: { user_id: string; role?: 'viewer' | 'commenter' | 'editor' | 'owner' }) =>
+            fetchApi<DocCreationCollaborator>(`/doc-creation/drafts/${documentId}/collaborators`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        removeCollaborator: (documentId: string, userId: string) =>
+            fetchApi<void>(`/doc-creation/drafts/${documentId}/collaborators/${userId}`, {
+                method: 'DELETE',
+            }),
+
         listTemplates: () =>
             fetchApi<{ templates: DocCreationTemplateVersion[]; total: number }>(`/doc-creation/templates`),
+        createTemplateFromDraft: (documentId: string, data: {
+            revision_id?: string;
+            name: string;
+            slug?: string;
+            description?: string;
+            sanitize: boolean;
+            tags?: string[];
+        }) =>
+            fetchApi<CreateTemplateFromDraftResponse>(`/doc-creation/drafts/${documentId}/templates`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
     },
 
     generation: {

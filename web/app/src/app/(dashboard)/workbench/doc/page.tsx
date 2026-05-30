@@ -20,9 +20,12 @@ import { toast } from 'sonner'
 import {
     api,
     type DiagramSetDetail,
+    type DocCreationCollaborator,
     type DocCreationDocumentResponse,
     type DocCreationPlan,
+    type DocCreationPreset,
     type DocCreationProposal,
+    type DocCreationProposalTrace,
     type DocumentItem,
     type Project,
 } from '@/lib/api'
@@ -55,13 +58,50 @@ type ProposalPatchView = {
     documentTemplateVersionNo: number | null
     diagramSetIds: string[]
     diagramUsages: Record<string, unknown>[]
+    generatedBy: string
+    agentSessionId: string
+    patchStatus: string
+    conflictReason: string
     generatedAt: string
+    namespaceChain: string[]
 }
 type ProposalEvidenceView = {
     type: string
     id: string
+    citationId: string
     label: string
     title: string
+    summary: string
+    reference: string
+}
+type ProposalDiagramBlockView = {
+    index: number
+    title: string
+    engine: string
+    source: string
+    diagramSetId?: string
+}
+type CreateDraftInput = string | { title?: string; markdown?: string } | undefined
+type PublishDraftInput = {
+    project_id: string
+    path?: string
+    revision_id?: string
+    proposal_id?: string
+    visibility?: 'project' | 'private'
+    overwrite?: boolean
+}
+type SaveProposalDiagramInput = {
+    diagram_index: number
+    name?: string
+    description?: string
+    tags?: string[]
+}
+type WorkbenchRevisionView = {
+    id: string
+    change_kind: string
+    summary?: string
+    created_at: string
+    markdown_snapshot?: string
 }
 
 const OPERATION_OPTIONS: Array<{ value: OperationIntent; label: string }> = [
@@ -134,6 +174,17 @@ export default function WorkbenchDocPage() {
         enabled: Boolean(selectedDocumentId),
     })
 
+    const collaboratorsQuery = useQuery({
+        queryKey: [...PLAN_QUERY_KEY, 'collaborators', selectedDocumentId],
+        queryFn: () => api.docCreation.listCollaborators(selectedDocumentId as string),
+        enabled: Boolean(selectedDocumentId),
+    })
+
+    const presetsQuery = useQuery({
+        queryKey: [...PLAN_QUERY_KEY, 'presets'],
+        queryFn: () => api.docCreation.listPresets(),
+    })
+
     useEffect(() => {
         if (!selectedDocumentId && documentsFromDraftList.length) {
             setSelectedDocumentId(documentsFromDraftList[0].id)
@@ -168,6 +219,8 @@ export default function WorkbenchDocPage() {
     )
     const sourceProjects = projectsQuery.data?.projects ?? []
     const diagramSets = diagramSetsQuery.data?.items ?? []
+    const presets = presetsQuery.data?.presets ?? []
+    const collaborators = collaboratorsQuery.data?.collaborators ?? []
 
     useEffect(() => {
         if (activePlan) {
@@ -191,13 +244,16 @@ export default function WorkbenchDocPage() {
     }, [queryClient, selectedDocumentId])
 
     const createDraftMutation = useMutation({
-        mutationFn: (title?: string) =>
-            api.docCreation.createDraft({
+        mutationFn: (input?: CreateDraftInput) => {
+            const title = typeof input === 'string' ? input : input?.title
+            const markdown = typeof input === 'string' ? '' : input?.markdown ?? ''
+            return api.docCreation.createDraft({
                 title: title?.trim() || '无标题创作',
-                markdown: '',
+                markdown,
                 content: {},
                 tags: ['creation-draft'],
-            }),
+            })
+        },
         onSuccess: async (res) => {
             setSelectedDocumentId(res.document.id)
             setTitleDraft(res.document.title)
@@ -322,6 +378,61 @@ export default function WorkbenchDocPage() {
         onError: (err) => toast.error(errorMessage(err, '保存 plan_json 失败')),
     })
 
+    const createPresetMutation = useMutation({
+        mutationFn: (name: string) => {
+            if (!activePlan) throw new Error('请先创建计划')
+            return api.docCreation.createPreset({
+                from_plan_id: activePlan.id,
+                name: name.trim() || titleFromGoal(activePlan.goal),
+                tags: ['workbench-doc'],
+            })
+        },
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'presets'] })
+            toast.success('已保存创作 preset')
+        },
+        onError: (err) => toast.error(errorMessage(err, '保存 preset 失败')),
+    })
+
+    const usePresetMutation = useMutation({
+        mutationFn: (presetId: string) =>
+            api.docCreation.usePreset(presetId, {
+                target_document_id: selectedDocumentId ?? undefined,
+            }),
+        onSuccess: (res) => {
+            const plan = res.plan
+            setActivePlan(plan)
+            setGoal(plan.goal)
+            setOutputLanguage(plan.output_language === 'en' ? 'en' : 'zh')
+            setApplyMode(asApplyMode(plan.apply_mode))
+            setOperationIntent(asOperationIntent(plan.operation_intent))
+            setSelectedSourceProjectIds(plan.source_project_ids ?? [])
+            setSelectedTemplateVersionId(plan.document_template_version_id ?? '')
+            setSelectedDiagramSetIds(planDiagramSetIds(plan.plan_json))
+            toast.success(`已套用 preset：${res.preset.name}`)
+        },
+        onError: (err) => toast.error(errorMessage(err, '套用 preset 失败')),
+    })
+
+    const createTemplateFromDraftMutation = useMutation({
+        mutationFn: (input: { name: string; slug?: string; description?: string; sanitize: boolean }) => {
+            if (!selectedDocumentId) throw new Error('请先选择草稿')
+            return api.docCreation.createTemplateFromDraft(selectedDocumentId, {
+                name: input.name.trim(),
+                slug: input.slug?.trim() || undefined,
+                description: input.description?.trim() || undefined,
+                sanitize: input.sanitize,
+                tags: ['workbench-doc'],
+            })
+        },
+        onSuccess: async (res) => {
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'templates'] })
+            setSelectedTemplateVersionId(res.template_version.id)
+            toast.success(`已保存为模板：${res.template.name}`)
+        },
+        onError: (err) => toast.error(errorMessage(err, '保存模板失败')),
+    })
+
     const generateProposalMutation = useMutation({
         mutationFn: async () => {
             if (!activePlan) throw new Error('missing plan')
@@ -432,6 +543,50 @@ export default function WorkbenchDocPage() {
         onError: (err) => toast.error(errorMessage(err, '拒绝建议失败')),
     })
 
+    const publishDraftMutation = useMutation({
+        mutationFn: (data: PublishDraftInput) => {
+            if (!selectedDocumentId) throw new Error('请先选择草稿')
+            return api.docCreation.publishDraft(selectedDocumentId, data)
+        },
+        onSuccess: (res) => {
+            toast.success(`已发布到 Space：${res.space_item.path}`)
+        },
+        onError: (err) => toast.error(errorMessage(err, '发布到 Space 失败')),
+    })
+
+    const saveProposalDiagramMutation = useMutation({
+        mutationFn: ({ proposalId, input }: { proposalId: string; input: SaveProposalDiagramInput }) =>
+            api.docCreation.saveProposalDiagramAsset(proposalId, input),
+        onSuccess: (res) => {
+            toast.success(`已保存图表资产：${res.diagram_set.name}`)
+        },
+        onError: (err) => toast.error(errorMessage(err, '保存图表资产失败')),
+    })
+
+    const addCollaboratorMutation = useMutation({
+        mutationFn: (input: { user_id: string; role: 'viewer' | 'commenter' | 'editor' | 'owner' }) => {
+            if (!selectedDocumentId) throw new Error('请先选择草稿')
+            return api.docCreation.addCollaborator(selectedDocumentId, input)
+        },
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'collaborators', selectedDocumentId] })
+            toast.success('已添加协作者')
+        },
+        onError: (err) => toast.error(errorMessage(err, '添加协作者失败')),
+    })
+
+    const removeCollaboratorMutation = useMutation({
+        mutationFn: (userId: string) => {
+            if (!selectedDocumentId) throw new Error('请先选择草稿')
+            return api.docCreation.removeCollaborator(selectedDocumentId, userId)
+        },
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'collaborators', selectedDocumentId] })
+            toast.success('已移除协作者')
+        },
+        onError: (err) => toast.error(errorMessage(err, '移除协作者失败')),
+    })
+
     const handleTitleBlur = useCallback(() => {
         if (!selectedDocument || !titleDraft.trim() || titleDraft.trim() === selectedDocument.title) return
         saveDocumentMutation.mutate({ title: titleDraft.trim() })
@@ -507,6 +662,18 @@ export default function WorkbenchDocPage() {
                         onForkRevision={(revisionId) => forkDraftFromRevisionMutation.mutate(revisionId)}
                         recoverPending={recoverDraftMutation.isPending}
                         forkPending={forkDraftFromRevisionMutation.isPending}
+                        documentTitle={selectedDocument?.title ?? ''}
+                        onPublish={(input) => publishDraftMutation.mutate(input)}
+                        publishPending={publishDraftMutation.isPending}
+                        onSaveDiagramAsset={(proposalId, input) =>
+                            saveProposalDiagramMutation.mutate({ proposalId, input })
+                        }
+                        saveDiagramPending={saveProposalDiagramMutation.isPending}
+                        collaborators={collaborators}
+                        collaboratorsLoading={collaboratorsQuery.isLoading}
+                        onAddCollaborator={(input) => addCollaboratorMutation.mutate(input)}
+                        onRemoveCollaborator={(userId) => removeCollaboratorMutation.mutate(userId)}
+                        collaboratorPending={addCollaboratorMutation.isPending || removeCollaboratorMutation.isPending}
                     />
                 </aside>
 
@@ -534,7 +701,7 @@ export default function WorkbenchDocPage() {
                         />
                     ) : (
                         <EmptyWorkbench
-                            onCreate={() => createDraftMutation.mutate(goal ? titleFromGoal(goal) : undefined)}
+                            onCreate={(input) => createDraftMutation.mutate(input)}
                             pending={createDraftMutation.isPending}
                         />
                     )}
@@ -560,6 +727,15 @@ export default function WorkbenchDocPage() {
                         setSelectedDiagramSetIds={setSelectedDiagramSetIds}
                         diagramSetsLoading={diagramSetsQuery.isLoading}
                         activePlan={activePlan}
+                        presets={presets}
+                        presetsLoading={presetsQuery.isLoading}
+                        onSavePreset={(name) => createPresetMutation.mutate(name)}
+                        onUsePreset={(presetId) => usePresetMutation.mutate(presetId)}
+                        savePresetPending={createPresetMutation.isPending}
+                        usePresetPending={usePresetMutation.isPending}
+                        selectedDocumentId={selectedDocumentId}
+                        onCreateTemplate={(input) => createTemplateFromDraftMutation.mutate(input)}
+                        createTemplatePending={createTemplateFromDraftMutation.isPending}
                         onCreatePlan={() => createPlanMutation.mutate()}
                         onGenerateProposal={() => generateProposalMutation.mutate()}
                         applyMode={applyMode}
@@ -597,6 +773,15 @@ function CreationControlPanel({
     setSelectedDiagramSetIds,
     diagramSetsLoading,
     activePlan,
+    presets,
+    presetsLoading,
+    onSavePreset,
+    onUsePreset,
+    savePresetPending,
+    usePresetPending,
+    selectedDocumentId,
+    onCreateTemplate,
+    createTemplatePending,
     onCreatePlan,
     onGenerateProposal,
     applyMode,
@@ -627,6 +812,15 @@ function CreationControlPanel({
     setSelectedDiagramSetIds: (value: string[]) => void
     diagramSetsLoading: boolean
     activePlan: DocCreationPlan | null
+    presets: DocCreationPreset[]
+    presetsLoading: boolean
+    onSavePreset: (name: string) => void
+    onUsePreset: (presetId: string) => void
+    savePresetPending: boolean
+    usePresetPending: boolean
+    selectedDocumentId: string | null
+    onCreateTemplate: (input: { name: string; slug?: string; description?: string; sanitize: boolean }) => void
+    createTemplatePending: boolean
     onCreatePlan: () => void
     onGenerateProposal: () => void
     applyMode: ApplyMode
@@ -650,6 +844,7 @@ function CreationControlPanel({
     const activePlanSourceNames = activePlan ? sourceNames(sourceProjects, activePlan.source_project_ids) : []
     const selectedSourceNames = sourceNames(sourceProjects, selectedSourceProjectIds)
     const activePlanTemplateName = activePlan ? templateName(templates, activePlan.document_template_version_id, planTemplateSlug(activePlan.plan_json)) : ''
+    const activeTemplateRecommendation = activePlan ? planTemplateRecommendation(activePlan.plan_json) : null
     const selectedTemplateName = selectedTemplateVersionId ? templateName(templates, selectedTemplateVersionId) : '无模板'
     const activePlanDiagramSetIds = activePlan ? planDiagramSetIds(activePlan.plan_json) : []
     const activePlanDiagramNames = diagramSetNames(diagramSets, activePlanDiagramSetIds)
@@ -781,6 +976,22 @@ function CreationControlPanel({
                 </Button>
             </div>
 
+            <CreationPresetPanel
+                activePlan={activePlan}
+                presets={presets}
+                loading={presetsLoading}
+                onSavePreset={onSavePreset}
+                onUsePreset={onUsePreset}
+                savePending={savePresetPending}
+                usePending={usePresetPending}
+            />
+
+            <TemplateFromDraftPanel
+                selectedDocumentId={selectedDocumentId}
+                onCreateTemplate={onCreateTemplate}
+                pending={createTemplatePending}
+            />
+
             <div className="rounded-md border border-border bg-background p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="text-xs font-medium">plan_json</span>
@@ -821,6 +1032,11 @@ function CreationControlPanel({
                             {hasPendingTemplateChange ? <Badge variant="outline" className="text-[10px]">模板待同步</Badge> : null}
                         </div>
                         <p className="line-clamp-2">文档模板：{activePlanTemplateName || '无模板'}</p>
+                        {activeTemplateRecommendation ? (
+                            <p className="line-clamp-2">
+                                模板推荐：{activeTemplateRecommendation.templateName || shortId(activeTemplateRecommendation.templateVersionId)} · {activeTemplateRecommendation.reason}
+                            </p>
+                        ) : null}
                         <p className="line-clamp-2">
                             图表模板：{activePlanDiagramSetIds.length ? `${activePlanDiagramSetIds.length} 个 · ${activePlanDiagramNames.join('、')}` : '未指定'}
                         </p>
@@ -851,6 +1067,168 @@ function CreationControlPanel({
                         ) : null}
                     </div>
                 )}
+            </div>
+        </div>
+    )
+}
+
+function CreationPresetPanel({
+    activePlan,
+    presets,
+    loading,
+    onSavePreset,
+    onUsePreset,
+    savePending,
+    usePending,
+}: {
+    activePlan: DocCreationPlan | null
+    presets: DocCreationPreset[]
+    loading: boolean
+    onSavePreset: (name: string) => void
+    onUsePreset: (presetId: string) => void
+    savePending: boolean
+    usePending: boolean
+}) {
+    const [presetName, setPresetName] = useState('')
+    const [selectedPresetId, setSelectedPresetId] = useState('')
+    const defaultPresetName = activePlan ? titleFromGoal(activePlan.goal) : ''
+    const selectedPreset = presets.find((preset) => preset.id === selectedPresetId) ?? null
+
+    return (
+        <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-medium">创作 preset</span>
+                {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" /> : (
+                    <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">{presets.length} 个</Badge>
+                )}
+            </div>
+            <div className="space-y-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                    <Input
+                        value={presetName}
+                        onChange={(event) => setPresetName(event.target.value)}
+                        placeholder={defaultPresetName || 'Preset 名称'}
+                        className="h-8 text-xs"
+                        aria-label="Preset 名称"
+                    />
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-2 text-[11px]"
+                        disabled={!activePlan || savePending}
+                        isLoading={savePending}
+                        onClick={() => onSavePreset(presetName.trim() || defaultPresetName)}
+                    >
+                        保存
+                    </Button>
+                </div>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                    <Select
+                        value={selectedPresetId}
+                        onChange={(event) => setSelectedPresetId(event.target.value)}
+                        className="h-8 text-xs"
+                        aria-label="选择 preset"
+                    >
+                        <option value="">选择 preset</option>
+                        {presets.map((preset) => (
+                            <option key={preset.id} value={preset.id}>
+                                {preset.name}
+                            </option>
+                        ))}
+                    </Select>
+                    <Button
+                        size="sm"
+                        className="h-8 px-2 text-[11px]"
+                        disabled={!selectedPresetId || usePending}
+                        isLoading={usePending}
+                        onClick={() => selectedPresetId && onUsePreset(selectedPresetId)}
+                    >
+                        套用
+                    </Button>
+                </div>
+                {selectedPreset ? (
+                    <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                        {selectedPreset.operation_intent} · {selectedPreset.apply_mode} · {selectedPreset.goal}
+                    </p>
+                ) : (
+                    <p className="text-[11px] text-muted-foreground">Preset 会保存目标、模板、来源、图表和 plan_json。</p>
+                )}
+            </div>
+        </div>
+    )
+}
+
+function TemplateFromDraftPanel({
+    selectedDocumentId,
+    onCreateTemplate,
+    pending,
+}: {
+    selectedDocumentId: string | null
+    onCreateTemplate: (input: { name: string; slug?: string; description?: string; sanitize: boolean }) => void
+    pending: boolean
+}) {
+    const [name, setName] = useState('')
+    const [slug, setSlug] = useState('')
+    const [description, setDescription] = useState('')
+    const [sanitize, setSanitize] = useState(true)
+    const cleanName = name.trim()
+
+    return (
+        <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-medium">保存为模板</span>
+                <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">private</Badge>
+            </div>
+            <div className="space-y-2">
+                <Input
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="模板名称"
+                    className="h-8 text-xs"
+                    aria-label="模板名称"
+                />
+                <Input
+                    value={slug}
+                    onChange={(event) => setSlug(event.target.value)}
+                    placeholder="slug，可留空"
+                    className="h-8 text-xs"
+                    aria-label="模板 slug"
+                />
+                <Textarea
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="模板描述，可留空"
+                    className="min-h-16 resize-none text-xs"
+                    aria-label="模板描述"
+                />
+                <label className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-[11px] text-muted-foreground">
+                    <input
+                        type="checkbox"
+                        checked={sanitize}
+                        onChange={(event) => setSanitize(event.target.checked)}
+                        className="h-3.5 w-3.5 accent-foreground"
+                    />
+                    清理项目 ID、citation 和图表 marker
+                </label>
+                <Button
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    isLoading={pending}
+                    disabled={!selectedDocumentId || !cleanName || pending}
+                    onClick={() =>
+                        onCreateTemplate({
+                            name: cleanName,
+                            slug,
+                            description,
+                            sanitize,
+                        })
+                    }
+                >
+                    从当前草稿保存模板
+                </Button>
+                <p className="text-[11px] text-muted-foreground">
+                    模板会保存为你的 private 模板，并在上方模板选择器中可用。
+                </p>
             </div>
         </div>
     )
@@ -1090,6 +1468,16 @@ function TracePanel({
     onForkRevision,
     recoverPending,
     forkPending,
+    documentTitle,
+    onPublish,
+    publishPending,
+    onSaveDiagramAsset,
+    saveDiagramPending,
+    collaborators,
+    collaboratorsLoading,
+    onAddCollaborator,
+    onRemoveCollaborator,
+    collaboratorPending,
 }: {
     activePlan: DocCreationPlan | null
     proposals: DocCreationProposal[]
@@ -1103,9 +1491,22 @@ function TracePanel({
     onForkRevision: (revisionId: string) => void
     recoverPending: boolean
     forkPending: boolean
-    revisions: Array<{ id: string; change_kind: string; summary?: string; created_at: string }>
+    revisions: WorkbenchRevisionView[]
     loading: boolean
+    documentTitle: string
+    onPublish: (input: PublishDraftInput) => void
+    publishPending: boolean
+    onSaveDiagramAsset: (proposalId: string, input: SaveProposalDiagramInput) => void
+    saveDiagramPending: boolean
+    collaborators: DocCreationCollaborator[]
+    collaboratorsLoading: boolean
+    onAddCollaborator: (input: { user_id: string; role: 'viewer' | 'commenter' | 'editor' | 'owner' }) => void
+    onRemoveCollaborator: (userId: string) => void
+    collaboratorPending: boolean
 }) {
+    const [viewRevisionId, setViewRevisionId] = useState<string | null>(null)
+    const [compareRevisionId, setCompareRevisionId] = useState<string | null>(null)
+    const currentRevision = revisions[0] ?? null
     const hasProposalRecord = proposals.length > 0
     const hasAppliedRevision =
         proposals.some((p) => p.status === 'applied') || revisions.some((r) => r.change_kind === 'agent_suggestion')
@@ -1114,6 +1515,12 @@ function TracePanel({
         () => (previewProposalId ? proposals.find((proposal) => proposal.id === previewProposalId) : proposals[0]) ?? null,
         [previewProposalId, proposals],
     )
+    const proposalTraceQuery = useQuery({
+        queryKey: [...PLAN_QUERY_KEY, 'proposal-trace', traceProposal?.id],
+        queryFn: () => api.docCreation.getProposalTrace(traceProposal?.id as string),
+        enabled: Boolean(traceProposal?.id),
+        staleTime: 5000,
+    })
 
     return (
         <div className="space-y-5">
@@ -1147,7 +1554,29 @@ function TracePanel({
                 )}
             </div>
 
-            <ProposalEvidencePanel proposal={traceProposal} activePlan={activePlan} />
+            <ProposalEvidencePanel
+                proposal={traceProposal}
+                activePlan={activePlan}
+                trace={proposalTraceQuery.data}
+                traceLoading={proposalTraceQuery.isFetching}
+                onSaveDiagramAsset={onSaveDiagramAsset}
+                saveDiagramPending={saveDiagramPending}
+            />
+
+            <PublishToSpacePanel
+                documentTitle={documentTitle}
+                currentRevision={currentRevision}
+                onPublish={onPublish}
+                pending={publishPending}
+            />
+
+            <CollaboratorPanel
+                collaborators={collaborators}
+                loading={collaboratorsLoading}
+                pending={collaboratorPending}
+                onAdd={onAddCollaborator}
+                onRemove={onRemoveCollaborator}
+            />
 
             <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -1219,6 +1648,25 @@ function TracePanel({
                                 <p className="mt-1 text-[11px] text-muted-foreground">{formatDate(revision.created_at, 'zh')}</p>
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                     <Button
+                                        variant={viewRevisionId === revision.id ? 'secondary' : 'outline'}
+                                        size="sm"
+                                        onClick={() => setViewRevisionId(viewRevisionId === revision.id ? null : revision.id)}
+                                        className="h-7 px-2 text-[11px]"
+                                    >
+                                        <Eye className="mr-1 h-3 w-3" />
+                                        查看
+                                    </Button>
+                                    <Button
+                                        variant={compareRevisionId === revision.id ? 'secondary' : 'outline'}
+                                        size="sm"
+                                        onClick={() => setCompareRevisionId(compareRevisionId === revision.id ? null : revision.id)}
+                                        disabled={!currentRevision || currentRevision.id === revision.id}
+                                        className="h-7 px-2 text-[11px]"
+                                    >
+                                        <GitBranch className="mr-1 h-3 w-3" />
+                                        对比当前
+                                    </Button>
+                                    <Button
                                         variant="outline"
                                         size="sm"
                                         onClick={() => onRecoverRevision(revision.id)}
@@ -1239,6 +1687,12 @@ function TracePanel({
                                         另存为新草稿
                                     </Button>
                                 </div>
+                                {viewRevisionId === revision.id ? (
+                                    <RevisionSnapshotCard revision={revision} />
+                                ) : null}
+                                {compareRevisionId === revision.id && currentRevision ? (
+                                    <RevisionCompareCard revision={revision} currentRevision={currentRevision} />
+                                ) : null}
                             </div>
                         ))}
                     </div>
@@ -1250,13 +1704,274 @@ function TracePanel({
     )
 }
 
+function PublishToSpacePanel({
+    documentTitle,
+    currentRevision,
+    onPublish,
+    pending,
+}: {
+    documentTitle: string
+    currentRevision: WorkbenchRevisionView | null
+    onPublish: (input: PublishDraftInput) => void
+    pending: boolean
+}) {
+    const [projectId, setProjectId] = useState('')
+    const [path, setPath] = useState('')
+    const [visibility, setVisibility] = useState<'project' | 'private'>('project')
+    const [overwrite, setOverwrite] = useState(false)
+    const defaultPath = useMemo(() => defaultPublishPathForTitle(documentTitle), [documentTitle])
+    const cleanProjectId = projectId.trim()
+    const cleanPath = path.trim()
+
+    return (
+        <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+                <PanelTitle icon={<FileText className="h-4 w-4" />} title="发布到 Space" />
+                <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">
+                    {currentRevision ? shortId(currentRevision.id) : '无版本'}
+                </Badge>
+            </div>
+            <div className="space-y-2">
+                <Input
+                    value={projectId}
+                    onChange={(event) => setProjectId(event.target.value)}
+                    placeholder="目标 Project ID"
+                    aria-label="目标 Project ID"
+                    className="h-8 text-xs"
+                />
+                <Input
+                    value={path}
+                    onChange={(event) => setPath(event.target.value)}
+                    placeholder={defaultPath}
+                    aria-label="发布路径"
+                    className="h-8 text-xs"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                    <Select
+                        value={visibility}
+                        onChange={(event) => setVisibility(event.target.value === 'private' ? 'private' : 'project')}
+                        className="h-8 text-xs"
+                        aria-label="发布可见性"
+                    >
+                        <option value="project">项目可见</option>
+                        <option value="private">仅自己可见</option>
+                    </Select>
+                    <label className="flex h-8 items-center gap-2 rounded-md border border-border px-2 text-[11px] text-muted-foreground">
+                        <input
+                            type="checkbox"
+                            checked={overwrite}
+                            onChange={(event) => setOverwrite(event.target.checked)}
+                            className="h-3.5 w-3.5 accent-foreground"
+                        />
+                        覆盖同路径
+                    </label>
+                </div>
+                <Button
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    isLoading={pending}
+                    disabled={!cleanProjectId || !currentRevision || pending}
+                    onClick={() =>
+                        onPublish({
+                            project_id: cleanProjectId,
+                            path: cleanPath || defaultPath,
+                            revision_id: currentRevision?.id,
+                            visibility,
+                            overwrite,
+                        })
+                    }
+                >
+                    发布当前版本
+                </Button>
+                <p className="text-[11px] text-muted-foreground">
+                    发布内容来自当前 document revision；proposal 与 agent session 由后端根据 revision 追溯并写入 Space metadata。
+                </p>
+            </div>
+        </div>
+    )
+}
+
+function CollaboratorPanel({
+    collaborators,
+    loading,
+    pending,
+    onAdd,
+    onRemove,
+}: {
+    collaborators: DocCreationCollaborator[]
+    loading: boolean
+    pending: boolean
+    onAdd: (input: { user_id: string; role: 'viewer' | 'commenter' | 'editor' | 'owner' }) => void
+    onRemove: (userId: string) => void
+}) {
+    const [userId, setUserId] = useState('')
+    const [role, setRole] = useState<'viewer' | 'commenter' | 'editor' | 'owner'>('editor')
+    const cleanUserId = userId.trim()
+
+    return (
+        <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 flex items-center justify-between">
+                <PanelTitle icon={<GitBranch className="h-4 w-4" />} title="协作者" />
+                {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" /> : (
+                    <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">{collaborators.length} 人</Badge>
+                )}
+            </div>
+            <div className="space-y-2">
+                <Input
+                    value={userId}
+                    onChange={(event) => setUserId(event.target.value)}
+                    placeholder="协作者 User ID"
+                    className="h-8 text-xs"
+                    aria-label="协作者 User ID"
+                />
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                    <Select
+                        value={role}
+                        onChange={(event) => setRole(asCollaboratorRole(event.target.value))}
+                        className="h-8 text-xs"
+                        aria-label="协作者角色"
+                    >
+                        <option value="editor">可编辑</option>
+                        <option value="viewer">可查看</option>
+                        <option value="commenter">可评论</option>
+                        <option value="owner">共同 owner</option>
+                    </Select>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-2 text-[11px]"
+                        disabled={!cleanUserId || pending}
+                        isLoading={pending}
+                        onClick={() => onAdd({ user_id: cleanUserId, role })}
+                    >
+                        添加
+                    </Button>
+                </div>
+                {collaborators.length ? (
+                    <div className="space-y-1">
+                        {collaborators.map((collaborator) => (
+                            <div key={collaborator.user_id} className="flex items-center justify-between gap-2 rounded border border-border bg-muted/30 px-2 py-1.5">
+                                <div className="min-w-0">
+                                    <p className="truncate text-[11px] font-medium">{shortId(collaborator.user_id)}</p>
+                                    <p className="text-[10px] text-muted-foreground">{collaborator.role}</p>
+                                </div>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-[11px]"
+                                    disabled={pending}
+                                    onClick={() => onRemove(collaborator.user_id)}
+                                >
+                                    移除
+                                </Button>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="text-[11px] text-muted-foreground">owner 可添加协作者；editor 可参与编辑。</p>
+                )}
+            </div>
+        </div>
+    )
+}
+
+function RevisionSnapshotCard({ revision }: { revision: WorkbenchRevisionView }) {
+    const markdown = revision.markdown_snapshot ?? ''
+    return (
+        <div className="mt-3 rounded-md border border-border bg-muted/30 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-muted-foreground">版本快照</span>
+                <span className="text-[10px] text-muted-foreground">{revisionLineCount(markdown)} 行</span>
+            </div>
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-background p-2 text-[11px] leading-relaxed text-foreground">
+                {markdown || '该版本没有 Markdown 内容'}
+            </pre>
+        </div>
+    )
+}
+
+function RevisionCompareCard({
+    revision,
+    currentRevision,
+}: {
+    revision: WorkbenchRevisionView
+    currentRevision: WorkbenchRevisionView
+}) {
+    const left = revision.markdown_snapshot ?? ''
+    const right = currentRevision.markdown_snapshot ?? ''
+    const stats = revisionDiffStats(left, right)
+
+    return (
+        <div className="mt-3 rounded-md border border-border bg-muted/30 p-3">
+            <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">对比当前版本</span>
+                <Badge variant="secondary" className="h-5 text-[10px]">+{stats.added}</Badge>
+                <Badge variant="secondary" className="h-5 text-[10px]">-{stats.removed}</Badge>
+                <Badge variant="outline" className="h-5 text-[10px]">{stats.changed} 修改</Badge>
+            </div>
+            <div className="grid gap-2 lg:grid-cols-2">
+                <RevisionComparePane title="历史版本" markdown={left} />
+                <RevisionComparePane title="当前版本" markdown={right} />
+            </div>
+        </div>
+    )
+}
+
+function RevisionComparePane({ title, markdown }: { title: string; markdown: string }) {
+    return (
+        <div className="min-w-0 rounded border border-border bg-background">
+            <div className="border-b border-border px-2 py-1 text-[10px] font-medium text-muted-foreground">{title}</div>
+            <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-words p-2 text-[11px] leading-relaxed text-foreground">
+                {markdown || '空内容'}
+            </pre>
+        </div>
+    )
+}
+
+function revisionLineCount(markdown: string) {
+    if (!markdown) return 0
+    return markdown.split('\n').length
+}
+
+function revisionDiffStats(leftMarkdown: string, rightMarkdown: string) {
+    const left = leftMarkdown.split('\n')
+    const right = rightMarkdown.split('\n')
+    const max = Math.max(left.length, right.length)
+    let added = 0
+    let removed = 0
+    let changed = 0
+
+    for (let index = 0; index < max; index += 1) {
+        const hasLeft = index < left.length
+        const hasRight = index < right.length
+        if (hasLeft && hasRight) {
+            if (left[index] !== right[index]) changed += 1
+            continue
+        }
+        if (hasRight) added += 1
+        if (hasLeft) removed += 1
+    }
+
+    return { added, removed, changed }
+}
+
 function ProposalEvidencePanel({
     proposal,
     activePlan,
+    trace,
+    traceLoading,
+    onSaveDiagramAsset,
+    saveDiagramPending,
 }: {
     proposal: DocCreationProposal | null
     activePlan: DocCreationPlan | null
+    trace?: DocCreationProposalTrace
+    traceLoading?: boolean
+    onSaveDiagramAsset: (proposalId: string, input: SaveProposalDiagramInput) => void
+    saveDiagramPending: boolean
 }) {
+    const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null)
+
     if (!proposal) {
         return (
             <div className="rounded-md border border-border bg-background p-3">
@@ -1270,7 +1985,11 @@ function ProposalEvidencePanel({
     }
 
     const patch = proposalPatch(proposal.patch_json)
-    const evidenceRefs = proposalEvidenceRefs(proposal.evidence_refs)
+    const evidenceRefs = proposalEvidenceRefs(trace?.evidence_refs ?? proposal.evidence_refs)
+    const selectedEvidence = evidenceRefs.find((ref) => ref.id === selectedEvidenceId) ?? null
+    const session = trace?.session
+    const traceSteps = trace?.steps ?? []
+    const diagramBlocks = proposalDiagramBlocks(proposal.preview_markdown)
     const planId = patch.planId || proposal.plan_id || activePlan?.id || ''
     const goal = patch.goal || activePlan?.goal || proposal.summary || '未记录'
     const generatedAt = patch.generatedAt || proposal.created_at
@@ -1282,22 +2001,104 @@ function ProposalEvidencePanel({
         <div className="rounded-md border border-border bg-background p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-medium">证据与过程</span>
-                <StatusBadge status={proposal.status} />
+                <div className="flex items-center gap-1.5">
+                    {traceLoading ? <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" /> : null}
+                    <StatusBadge status={proposal.status} />
+                </div>
             </div>
 
             <div className="space-y-2 text-xs">
                 <TraceFact label="操作" value={patch.operationType || proposal.operation_type || '未记录'} />
+                <TraceFact label="Patch" value={patch.patchStatus || '未记录'} title={patch.conflictReason || undefined} />
                 <TraceFact label="计划" value={planId ? shortId(planId) : '未记录'} title={planId || undefined} />
                 <TraceFact label="目标" value={goal} />
                 <TraceFact label="生成" value={generatedAt ? formatDate(generatedAt, 'zh') : '未记录'} />
+                <TraceFact
+                    label="Agent"
+                    value={
+                        session
+                            ? `${session.status} · ${shortId(session.id)}`
+                            : proposal.session_id || patch.agentSessionId
+                              ? `等待 session ${shortId(proposal.session_id || patch.agentSessionId)}`
+                              : '无 agent session'
+                    }
+                    title={session?.id || proposal.session_id || patch.agentSessionId || undefined}
+                />
 
                 <div className="flex flex-wrap gap-1 pt-1">
                     <Badge variant="secondary" className="text-[10px]">{patch.sourceProjectIds.length} 项目</Badge>
                     <Badge variant="secondary" className="max-w-full truncate text-[10px]">模板：{templateLabel}</Badge>
                     <Badge variant="secondary" className="text-[10px]">{patch.diagramSetIds.length} 图表</Badge>
+                    {patch.generatedBy ? (
+                        <Badge variant="outline" className="text-[10px]">{patch.generatedBy}</Badge>
+                    ) : null}
+                    {patch.namespaceChain.map((namespace) => (
+                        <Badge key={namespace} variant="outline" className="text-[10px]">ns:{namespace}</Badge>
+                    ))}
                     {patch.diagramUsages.length ? (
                         <Badge variant="outline" className="text-[10px]">{patch.diagramUsages.length} 图表用法</Badge>
                     ) : null}
+                </div>
+
+                <div className="space-y-1 pt-2">
+                    <p className="text-[11px] font-medium text-muted-foreground">Agent steps</p>
+                    {traceSteps.length ? (
+                        <ol className="space-y-1">
+                            {traceSteps.slice(0, 5).map((step) => (
+                                <li key={`${step.step_number}-${step.step_type}`} className="rounded border border-border bg-muted/30 p-2 text-[11px]">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-medium">#{step.step_number} {step.step_type}</span>
+                                        <Badge variant="outline" className="h-5 text-[10px]">{step.status}</Badge>
+                                    </div>
+                                    <p className="mt-1 truncate text-muted-foreground" title={step.tool_name || step.reasoning || ''}>
+                                        {step.tool_name || step.reasoning || '无 step 详情'}
+                                    </p>
+                                </li>
+                            ))}
+                        </ol>
+                    ) : (
+                        <p className="text-[11px] text-muted-foreground">
+                            {session ? '未记录 agent steps' : '该 proposal 没有关联 agent session'}
+                        </p>
+                    )}
+                </div>
+
+                <div className="space-y-1 pt-2">
+                    <p className="text-[11px] font-medium text-muted-foreground">图表代码块</p>
+                    {diagramBlocks.length ? (
+                        <div className="space-y-1">
+                            {diagramBlocks.slice(0, 4).map((block) => (
+                                <div key={`${block.engine}-${block.index}`} className="rounded border border-border bg-muted/30 p-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="truncate text-[11px] font-medium">{block.title || `图表 ${block.index + 1}`}</p>
+                                            <p className="mt-0.5 text-[10px] text-muted-foreground">
+                                                {block.engine} · {revisionLineCount(block.source)} 行
+                                                {block.diagramSetId ? ` · ${shortId(block.diagramSetId)}` : ''}
+                                            </p>
+                                        </div>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-7 shrink-0 px-2 text-[11px]"
+                                            disabled={saveDiagramPending}
+                                            onClick={() =>
+                                                onSaveDiagramAsset(proposal.id, {
+                                                    diagram_index: block.index,
+                                                    name: block.title || proposal.summary || `图表 ${block.index + 1}`,
+                                                    tags: ['workbench-doc'],
+                                                })
+                                            }
+                                        >
+                                            保存为图表资产
+                                        </Button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-[11px] text-muted-foreground">暂无可保存的图表代码块</p>
+                    )}
                 </div>
 
                 <div className="space-y-1 pt-2">
@@ -1305,15 +2106,31 @@ function ProposalEvidencePanel({
                     {evidenceRefs.length ? (
                         <ul className="space-y-1">
                             {evidenceRefs.map((ref, index) => (
-                                <li key={`${ref.type}-${ref.id}-${index}`} className="flex min-w-0 items-center gap-2 text-[11px]">
-                                    <Badge variant="outline" className="h-5 shrink-0 text-[10px]">{ref.type}</Badge>
-                                    <span className="min-w-0 truncate" title={ref.title}>{ref.label}</span>
+                                <li key={`${ref.type}-${ref.id}-${index}`}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedEvidenceId(selectedEvidenceId === ref.id ? null : ref.id)}
+                                        className="flex w-full min-w-0 items-center gap-2 rounded text-left text-[11px] hover:bg-muted/60"
+                                    >
+                                        <Badge variant="outline" className="h-5 shrink-0 text-[10px]">
+                                            {ref.citationId ? `[^${ref.citationId}]` : ref.type}
+                                        </Badge>
+                                        <span className="min-w-0 truncate" title={ref.title}>{ref.label}</span>
+                                    </button>
                                 </li>
                             ))}
                         </ul>
                     ) : (
                         <p className="text-[11px] text-muted-foreground">未记录 evidence refs</p>
                     )}
+                    {selectedEvidence ? (
+                        <div className="space-y-1 rounded border border-border bg-muted/30 p-2 text-[10px] leading-relaxed text-muted-foreground">
+                            <p className="font-medium text-foreground">{selectedEvidence.title}</p>
+                            {selectedEvidence.summary ? <p>{selectedEvidence.summary}</p> : null}
+                            {selectedEvidence.reference ? <p>来源字段：{selectedEvidence.reference}</p> : null}
+                            <p className="break-all">证据 ID：{selectedEvidence.id}</p>
+                        </div>
+                    ) : null}
                 </div>
             </div>
         </div>
@@ -1447,17 +2264,48 @@ function EmptyLine({ text }: { text: string }) {
     )
 }
 
-function EmptyWorkbench({ onCreate, pending }: { onCreate: () => void; pending: boolean }) {
+function EmptyWorkbench({ onCreate, pending }: { onCreate: (input?: CreateDraftInput) => void; pending: boolean }) {
+    const [draftTitle, setDraftTitle] = useState('')
+    const [draftMarkdown, setDraftMarkdown] = useState('')
+    const hasManualInput = Boolean(draftTitle.trim() || draftMarkdown.trim())
+
     return (
         <div className="flex h-full items-center justify-center p-6">
-            <div className="w-full max-w-md rounded-md border border-border bg-background p-6 text-center">
+            <div className="w-full max-w-2xl rounded-md border border-border bg-background p-6">
                 <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
-                <h2 className="mt-3 text-base font-semibold">暂无创作草稿</h2>
-                <p className="mt-2 text-sm text-muted-foreground">创建一份草稿后即可进入 live 编辑和 proposal 审查。</p>
-                <Button className="mt-4" onClick={onCreate} isLoading={pending}>
-                    <FilePlus2 className="mr-1.5 h-4 w-4" />
-                    新建草稿
-                </Button>
+                <div className="text-center">
+                    <h2 className="mt-3 text-base font-semibold">暂无创作草稿</h2>
+                    <p className="mt-2 text-sm text-muted-foreground">可以先写标题或正文，系统会把内容创建为正式草稿。</p>
+                </div>
+                <div className="mt-5 space-y-3 text-left">
+                    <Input
+                        value={draftTitle}
+                        onChange={(e) => setDraftTitle(e.target.value)}
+                        placeholder="先写一个标题"
+                        aria-label="草稿标题"
+                    />
+                    <Textarea
+                        value={draftMarkdown}
+                        onChange={(e) => setDraftMarkdown(e.target.value)}
+                        placeholder="# 直接开始写 Markdown..."
+                        rows={10}
+                        aria-label="草稿正文"
+                    />
+                </div>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button
+                        onClick={() => onCreate({ title: draftTitle, markdown: draftMarkdown })}
+                        isLoading={pending}
+                        disabled={!hasManualInput || pending}
+                    >
+                        <PenLine className="mr-1.5 h-4 w-4" />
+                        开始写作
+                    </Button>
+                    <Button variant="outline" onClick={() => onCreate()} isLoading={pending} disabled={pending}>
+                        <FilePlus2 className="mr-1.5 h-4 w-4" />
+                        新建空白草稿
+                    </Button>
+                </div>
             </div>
         </div>
     )
@@ -1467,6 +2315,16 @@ function titleFromGoal(goal: string) {
     const normalized = goal.trim().replace(/\s+/g, ' ')
     if (!normalized) return '无标题创作'
     return normalized.length > 36 ? `${normalized.slice(0, 36)}...` : normalized
+}
+
+function defaultPublishPathForTitle(title: string) {
+    const slug =
+        title
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '') || 'workbench-doc'
+    return `docs/${slug}.md`
 }
 
 function sourceNames(projects: Project[], ids: string[]) {
@@ -1516,6 +2374,17 @@ function planTemplateSlug(raw: unknown) {
     return raw.template_slug
 }
 
+function planTemplateRecommendation(raw: unknown) {
+    if (!isRecord(raw) || !isRecord(raw.template_recommendation)) return null
+    const recommendation = raw.template_recommendation
+    return {
+        templateVersionId: stringValue(recommendation.template_version_id),
+        templateName: stringValue(recommendation.template_name) || stringValue(recommendation.template_slug),
+        reason: stringValue(recommendation.reason),
+        selected: Boolean(recommendation.selected),
+    }
+}
+
 function proposalPatch(raw: unknown): ProposalPatchView {
     const patch = isRecord(raw) ? raw : {}
     return {
@@ -1529,7 +2398,12 @@ function proposalPatch(raw: unknown): ProposalPatchView {
         documentTemplateVersionNo: numberValue(patch.document_template_version_no),
         diagramSetIds: stringArrayFromUnknown(patch.diagram_set_ids),
         diagramUsages: recordsFromUnknown(patch.diagram_usages),
+        generatedBy: stringValue(patch.generated_by),
+        agentSessionId: stringValue(patch.agent_session_id),
+        patchStatus: stringValue(patch.patch_status),
+        conflictReason: stringValue(patch.conflict_reason),
         generatedAt: stringValue(patch.generated_at),
+        namespaceChain: stringArrayFromUnknown(patch.namespace_chain),
     }
 }
 
@@ -1538,17 +2412,79 @@ function proposalEvidenceRefs(raw: unknown): ProposalEvidenceView[] {
     return raw.filter(isRecord).map((ref, index) => {
         const type = stringValue(ref.type) || 'unknown'
         const id = evidenceRefID(ref, index)
+        const label = stringValue(ref.label) || evidenceLabel(type, ref, id)
+        const title = stringValue(ref.title) || label
         return {
             type,
             id,
-            label: evidenceLabel(type, ref, id),
-            title: JSON.stringify(ref),
+            citationId: stringValue(ref.citation_id),
+            label,
+            title,
+            summary: stringValue(ref.summary),
+            reference: stringValue(ref.reference),
         }
     })
 }
 
+function proposalDiagramBlocks(markdown: string): ProposalDiagramBlockView[] {
+    const lines = markdown.split('\n')
+    const blocks: ProposalDiagramBlockView[] = []
+    let currentTitle = ''
+    let pendingDiagramSetId = ''
+
+    for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index].trim()
+        const heading = markdownHeadingTitle(line)
+        if (heading) {
+            currentTitle = heading
+            continue
+        }
+        if (line.startsWith('<!-- workbench-doc-diagram:')) {
+            pendingDiagramSetId = line.replace('<!-- workbench-doc-diagram:', '').replace('-->', '').trim()
+            continue
+        }
+        if (!line.startsWith('```')) continue
+
+        const engine = line.replace(/^```/, '').trim().split(/\s+/)[0]?.toLowerCase() ?? ''
+        if (!isDiagramEngine(engine)) continue
+
+        const start = index + 1
+        let end = start
+        while (end < lines.length && !lines[end].trim().startsWith('```')) {
+            end += 1
+        }
+        if (end >= lines.length) break
+
+        const source = lines.slice(start, end).join('\n').trim()
+        if (source) {
+            blocks.push({
+                index: blocks.length,
+                title: currentTitle,
+                engine,
+                source,
+                diagramSetId: pendingDiagramSetId || undefined,
+            })
+        }
+        pendingDiagramSetId = ''
+        index = end
+    }
+
+    return blocks
+}
+
+function markdownHeadingTitle(line: string) {
+    if (!line.startsWith('#')) return ''
+    const title = line.replace(/^#+\s+/, '').trim()
+    return title === line ? '' : title
+}
+
+function isDiagramEngine(engine: string) {
+    return ['mermaid', 'plantuml', 'graphviz', 'd2', 'markmap', 'excalidraw', 'drawio'].includes(engine)
+}
+
 function evidenceRefID(ref: Record<string, unknown>, index: number) {
     return (
+        stringValue(ref.id) ||
         stringValue(ref.project_id) ||
         stringValue(ref.template_version_id) ||
         stringValue(ref.template_id) ||
@@ -1611,6 +2547,11 @@ function asWebPolicy(value: string): 'off' | 'ask' | 'auto' {
 
 function asOperationIntent(value: string): OperationIntent {
     return value === 'rewrite_document' || value === 'append_section' || value === 'replace_section' ? value : 'create'
+}
+
+function asCollaboratorRole(value: string): 'viewer' | 'commenter' | 'editor' | 'owner' {
+    if (value === 'viewer' || value === 'commenter' || value === 'owner') return value
+    return 'editor'
 }
 
 function stableJSONStringify(value: unknown) {

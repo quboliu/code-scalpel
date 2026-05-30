@@ -49,7 +49,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 	for _, ddl := range []string{
 		`CREATE TABLE IF NOT EXISTS agent_sessions (
 			id TEXT PRIMARY KEY,
-			project_id TEXT NOT NULL,
+			project_id TEXT,
 			user_id TEXT NOT NULL,
 			task_type TEXT NOT NULL DEFAULT '',
 			strategy TEXT DEFAULT '',

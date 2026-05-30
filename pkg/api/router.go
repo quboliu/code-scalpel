@@ -599,6 +599,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// payloads to MinIO instead of cramming them into project_space_revisions.
 	// task 202605241104-FU1: pass cache for tree/content read-through.
 	spaceService := spaceapi.NewService(r.db, r.s3Client, r.cacheClient)
+	docCreationService.WithSpacePublisher(spaceService)
+	docCreationService.WithDiagramAssetPublisher(diagramSetService)
 	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
 	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —
 	// endpoints respond 503 in that case so dev environments without the
@@ -838,6 +840,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				r.cfg.Agent,
 			)
 			r.agentEngine = agentEngine
+			docCreationService.WithDocAgentRunner(doccreationapi.NewEngineDocAgentRunner(agentEngine, r.cfg.Agent.MaxTimeout))
 			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation)
 			agentHandler.RegisterRoutes(rg, authMiddleware)
 

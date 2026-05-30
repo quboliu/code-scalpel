@@ -276,6 +276,59 @@ func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skil
 	return session.ID, nil
 }
 
+// RunSkillGlobal starts a skill session that is not bound to a single code
+// project. It is used by document-facing workflows such as Workbench Doc where
+// a plan may have zero, one or many source projects.
+func (e *Engine) RunSkillGlobal(ctx context.Context, userID uuid.UUID, skill *models.Skill, inputJSON string, options map[string]string) (uuid.UUID, error) {
+	strat, err := SkillToStrategy(skill)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("parse skill: %w", err)
+	}
+
+	var sourceJobID *uuid.UUID
+	outputLanguage := ""
+	if parsed := parseInputJSON(inputJSON); parsed != nil {
+		if sjid, ok := parsed["source_job_id"].(string); ok {
+			if id, err := uuid.Parse(sjid); err == nil {
+				sourceJobID = &id
+			}
+		}
+		if lang, ok := parsed["output_language"].(string); ok {
+			outputLanguage = lang
+		}
+	}
+
+	session, err := e.store.CreateCardSession(nil, userID, skill, inputJSON, sourceJobID, outputLanguage)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create skill session: %w", err)
+	}
+
+	allowedTools := ParseAllowedTools(skill)
+
+	switch skill.ExecutionMode {
+	case models.SkillModeFreeform:
+		goal := ""
+		if parsed := parseInputJSON(inputJSON); parsed != nil {
+			if g, ok := parsed["goal"].(string); ok {
+				goal = g
+			}
+		}
+		if options == nil {
+			options = map[string]string{}
+		}
+		options["skill_mode"] = "true"
+		options["skill_slug"] = skill.Slug
+		if skill.Prompt != "" {
+			options["skill_prompt"] = skill.Prompt
+		}
+		go e.executeFreeFormFiltered(context.Background(), session.ID, "", goal, options, allowedTools)
+	default:
+		go e.executeCardStrategy(context.Background(), session.ID, "", strat, skill, inputJSON, options)
+	}
+
+	return session.ID, nil
+}
+
 // ListSkills returns all available card decks.
 func (e *Engine) ListSkills() ([]models.Skill, error) {
 	return e.store.ListSkills()

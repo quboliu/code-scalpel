@@ -1,7 +1,10 @@
 package doccreation
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -11,7 +14,160 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
+	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 )
+
+type fakeDocAgentRunner struct {
+	result   *DocAgentResult
+	err      error
+	requests []DocAgentRequest
+}
+
+func (f *fakeDocAgentRunner) RunDocCreation(_ context.Context, req DocAgentRequest) (*DocAgentResult, error) {
+	f.requests = append(f.requests, req)
+	return f.result, f.err
+}
+
+type fakeSpacePublisher struct {
+	projectID uuid.UUID
+	userID    uuid.UUID
+	req       spaceapi.PublishGeneratedMarkdownRequest
+	item      *models.ProjectSpaceItem
+	revision  *models.ProjectSpaceRevision
+	err       error
+}
+
+func (f *fakeSpacePublisher) PublishGeneratedMarkdown(_ context.Context, projectID, userID uuid.UUID, req spaceapi.PublishGeneratedMarkdownRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+	f.projectID = projectID
+	f.userID = userID
+	f.req = req
+	if f.err != nil {
+		return nil, nil, f.err
+	}
+	return f.item, f.revision, nil
+}
+
+type fakeDiagramAssetPublisher struct {
+	createReq  diagramsetapi.CreateDiagramSetRequest
+	versionReq diagramsetapi.CreateDiagramSetVersionRequest
+	userID     uuid.UUID
+	diagram    *models.DiagramSet
+	version    *models.DiagramSetVersion
+	err        error
+}
+
+func (f *fakeDiagramAssetPublisher) CreateAIGenerated(req diagramsetapi.CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error) {
+	f.createReq = req
+	f.userID = userID
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.diagram != nil {
+		return f.diagram, nil
+	}
+	id := uuid.New()
+	return &models.DiagramSet{
+		ID:         id,
+		Name:       req.Name,
+		Engine:     req.Engine,
+		Source:     req.Source,
+		SourceKind: models.DiagramSourceAIGenerated,
+		OwnerID:    &userID,
+	}, nil
+}
+
+func (f *fakeDiagramAssetPublisher) CreateVersion(diagramSetID uuid.UUID, userID *uuid.UUID, req diagramsetapi.CreateDiagramSetVersionRequest) (*models.DiagramSetVersion, error) {
+	f.versionReq = req
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.version != nil {
+		return f.version, nil
+	}
+	return &models.DiagramSetVersion{
+		ID:           uuid.New(),
+		DiagramSetID: diagramSetID,
+		VersionNo:    1,
+		Title:        req.Title,
+		TemplateBody: req.TemplateBody,
+		CreatedBy:    userID,
+	}, nil
+}
+
+type docCreationProposalFixture struct {
+	UserID         uuid.UUID
+	DocumentID     uuid.UUID
+	BaseRevisionID uuid.UUID
+	ProposalID     uuid.UUID
+}
+
+func seedDocCreationProposalFixture(t *testing.T, db *gorm.DB, baseMarkdown, patchJSON, previewMarkdown string) docCreationProposalFixture {
+	t.Helper()
+	userID := uuid.New()
+	collectionID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	proposalID := uuid.New()
+
+	collection := models.DocumentCollection{
+		ID:         collectionID,
+		OwnerID:    userID,
+		Name:       "创作草稿",
+		Slug:       CreationDraftsCollectionSlug,
+		Visibility: "private",
+	}
+	doc := models.Document{
+		ID:                docID,
+		CollectionID:      collectionID,
+		Title:             "结构化 Patch 文档",
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          baseMarkdown,
+		Attachments:       "{}",
+		CurrentRevisionID: &baseRevisionID,
+		CreatedBy:         userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: baseMarkdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	proposal := models.DocumentChangeProposal{
+		ID:              proposalID,
+		DocumentID:      docID,
+		BaseRevisionID:  &baseRevisionID,
+		Status:          models.DocumentProposalStatusPending,
+		OperationType:   models.DocumentProposalOpReplaceDocument,
+		PatchJSON:       patchJSON,
+		PreviewMarkdown: previewMarkdown,
+		Summary:         "结构化 patch 测试",
+		EvidenceRefs:    "[]",
+		CreatedBy:       userID,
+	}
+	for _, record := range []any{&collection, &doc, &baseRevision, &proposal} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+	return docCreationProposalFixture{
+		UserID:         userID,
+		DocumentID:     docID,
+		BaseRevisionID: baseRevisionID,
+		ProposalID:     proposalID,
+	}
+}
+
+func stringPtr(value string) *string {
+	return &value
+}
 
 func TestNormalizeTagsTrimsAndDedupes(t *testing.T) {
 	got := normalizeTags([]string{" arch ", "", "doc", "arch", " doc "})
@@ -110,15 +266,25 @@ func TestRenderProposalPreviewUsesDocumentTemplate(t *testing.T) {
 		BodyMarkdown: "# {{ title }}\n\n## 背景与目标\n\n{{ goal }}\n\n" +
 			"## 图表\n\n已选 {{ diagram_template_count }} 个图表模板。",
 	}
-	diagramSetID := uuid.NewString()
+	diagramRef := diagramReference{
+		ID:              uuid.NewString(),
+		Name:            "服务调用流程",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		SourceKind:      string(models.DiagramSourceBuiltin),
+		LatestVersionNo: 1,
+	}
 
-	got := renderProposalPreview(plan, doc, models.DocumentProposalOpReplaceDocument, template, []string{diagramSetID})
+	got := renderProposalPreview(plan, doc, models.DocumentProposalOpReplaceDocument, template, []diagramReference{diagramRef})
 
 	for _, fragment := range []string{
 		"# 跨项目设计",
 		"## 背景与目标",
 		"生成跨项目设计文档",
 		"已选 1 个图表模板",
+		"## 图表草案",
+		"```mermaid",
+		"flowchart TD",
 		"## 生成上下文",
 		"文档模板：技术设计 v3",
 		"已选择 1 个图表模板作为图表格式参考",
@@ -178,6 +344,9 @@ func TestSourceEvidenceRefs(t *testing.T) {
 	if refs[0]["type"] != "project" || refs[0]["project_id"] != projectID {
 		t.Fatalf("unexpected refs: %v", refs)
 	}
+	if refs[0]["citation_id"] != "wd-1" || refs[0]["label"] == "" || refs[0]["summary"] == "" {
+		t.Fatalf("expected citation fields, got %v", refs[0])
+	}
 }
 
 func TestGenerationEvidenceRefsIncludesTemplates(t *testing.T) {
@@ -205,6 +374,506 @@ func TestGenerationEvidenceRefsIncludesTemplates(t *testing.T) {
 	if refs[2]["type"] != "diagram_set" || refs[2]["diagram_set_id"] != diagramSetID {
 		t.Fatalf("unexpected diagram ref: %v", refs)
 	}
+	for index, ref := range refs {
+		if ref["citation_id"] == "" || ref["title"] == "" || ref["reference"] == "" {
+			t.Fatalf("ref %d missing citation card fields: %v", index, ref)
+		}
+	}
+}
+
+func TestEnsureCitationFootnotesInMarkdown(t *testing.T) {
+	projectID := uuid.NewString()
+	raw := generationEvidenceRefs([]string{projectID}, nil, nil)
+
+	got := ensureCitationFootnotesInMarkdown("# 标题\n\n正文", raw)
+
+	if !strings.Contains(got, "## 引用与证据") || !strings.Contains(got, "[^wd-1]") || !strings.Contains(got, "[^wd-1]:") {
+		t.Fatalf("citation footnotes missing:\n%s", got)
+	}
+	again := ensureCitationFootnotesInMarkdown(got, raw)
+	if strings.Count(again, "[^wd-1]:") != 1 {
+		t.Fatalf("citation footnotes duplicated:\n%s", again)
+	}
+}
+
+func TestCreateTemplateFromDraftSanitizesWorkbenchProvenance(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	projectID := uuid.NewString()
+	diagramID := uuid.NewString()
+	markdown := "# 项目专用标题\n\n" +
+		"正文引用项目 " + projectID + " [^wd-1]\n\n" +
+		"<!-- workbench-doc-diagram: " + diagramID + " -->\n" +
+		"```mermaid\nflowchart TD\nA-->B\n```\n\n" +
+		"## 引用与证据\n\n" +
+		"本文生成时使用以下系统证据：项目 [^wd-1]。\n\n" +
+		"[^wd-1]: 项目来源 " + projectID
+	fixture := seedDocCreationProposalFixture(t, db, markdown, "{}", "# Preview")
+	svc := NewService(db)
+
+	template, version, sanitized, removed, err := svc.CreateTemplateFromDraft(fixture.UserID, fixture.DocumentID, CreateTemplateFromDraftRequest{
+		Name:        "泛化模板",
+		Slug:        "generalized-template",
+		Description: "从成功文档生成",
+		Sanitize:    true,
+		Tags:        []string{"stage10"},
+	})
+	if err != nil {
+		t.Fatalf("CreateTemplateFromDraft: %v", err)
+	}
+	if template.Visibility != models.DocumentTemplateVisibilityPrivate || template.OwnerID == nil || *template.OwnerID != fixture.UserID {
+		t.Fatalf("unexpected template ownership: %+v", template)
+	}
+	if template.DefaultVersionID == nil || *template.DefaultVersionID != version.ID {
+		t.Fatalf("default_version_id = %v, want %s", template.DefaultVersionID, version.ID)
+	}
+	if !sanitized || len(removed) == 0 {
+		t.Fatalf("expected sanitizer markers, sanitized=%v removed=%v", sanitized, removed)
+	}
+	if !strings.Contains(version.BodyMarkdown, "# {{ title }}") {
+		t.Fatalf("template title was not generalized:\n%s", version.BodyMarkdown)
+	}
+	for _, forbidden := range []string{projectID, diagramID, "workbench-doc-diagram", "[^wd-1]:"} {
+		if strings.Contains(version.BodyMarkdown, forbidden) {
+			t.Fatalf("template body still contains %q:\n%s", forbidden, version.BodyMarkdown)
+		}
+	}
+	templates, total, err := svc.ListTemplates(fixture.UserID)
+	if err != nil {
+		t.Fatalf("ListTemplates: %v", err)
+	}
+	if total != 1 || templates[0].ID != version.ID {
+		t.Fatalf("ListTemplates total=%d templates=%+v, want version %s", total, templates, version.ID)
+	}
+}
+
+func TestCreatePlanAddsTemplateRecommendation(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	template := models.DocumentTemplate{
+		ID:         uuid.New(),
+		Slug:       "prd",
+		Name:       "PRD",
+		Tags:       "[]",
+		Visibility: models.DocumentTemplateVisibilityPrivate,
+		OwnerID:    &userID,
+		Status:     models.DocumentTemplateStatusActive,
+	}
+	version := models.DocumentTemplateVersion{
+		ID:              uuid.New(),
+		TemplateID:      template.ID,
+		VersionNo:       1,
+		BodyMarkdown:    "# {{ title }}",
+		VariablesSchema: "{}",
+		DiagramSlots:    "[]",
+		SampleContext:   "{}",
+		Status:          models.DocumentTemplateStatusActive,
+		CreatedBy:       &userID,
+	}
+	if err := db.Create(&template).Error; err != nil {
+		t.Fatalf("create template: %v", err)
+	}
+	if err := db.Create(&version).Error; err != nil {
+		t.Fatalf("create template version: %v", err)
+	}
+
+	plan, err := svc.CreatePlan(userID, CreatePlanRequest{
+		Goal:     "生成 PRD",
+		PlanJSON: json.RawMessage(`{"ui_mode":"live"}`),
+	})
+	if err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(plan.PlanJSON), &payload); err != nil {
+		t.Fatalf("plan_json invalid: %v", err)
+	}
+	recommendation, ok := payload["template_recommendation"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing template_recommendation: %v", payload)
+	}
+	if recommendation["template_version_id"] != version.ID.String() || recommendation["selected"] != false {
+		t.Fatalf("unexpected recommendation: %v", recommendation)
+	}
+}
+
+func TestProposalNamespaceChainIncludesDrawWhenDiagramRefsExist(t *testing.T) {
+	if got := proposalNamespaceChain(nil); len(got) != 1 || got[0] != "doc" {
+		t.Fatalf("proposalNamespaceChain(nil) = %v, want [doc]", got)
+	}
+	got := proposalNamespaceChain([]string{uuid.NewString()})
+	if len(got) != 2 || got[0] != "doc" || got[1] != "draw" {
+		t.Fatalf("proposalNamespaceChain(diagram) = %v, want [doc draw]", got)
+	}
+}
+
+func TestGeneratePlanUsesDocAgentRunnerResult(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	sessionID := uuid.New()
+	runner := &fakeDocAgentRunner{
+		result: &DocAgentResult{
+			SessionID:       sessionID,
+			PreviewMarkdown: "# Agent Preview\n\n由真实 Doc Agent 生成。",
+		},
+	}
+	svc := NewService(db).WithDocAgentRunner(runner)
+	userID := uuid.New()
+	collectionID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	planID := uuid.New()
+
+	collection := models.DocumentCollection{
+		ID:         collectionID,
+		OwnerID:    userID,
+		Name:       "创作草稿",
+		Slug:       CreationDraftsCollectionSlug,
+		Visibility: "private",
+	}
+	doc := models.Document{
+		ID:                docID,
+		CollectionID:      collectionID,
+		Title:             "旧文档",
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          "# 旧文档\n\n旧内容",
+		Attachments:       "{}",
+		CurrentRevisionID: &baseRevisionID,
+		CreatedBy:         userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: doc.Markdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	plan := models.DocCreationPlan{
+		ID:               planID,
+		UserID:           userID,
+		TargetDocumentID: &docID,
+		Status:           models.DocCreationPlanStatusConfirmed,
+		Goal:             "生成真实 Agent 文档",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "rewrite_document",
+		PlanJSON:         "{}",
+	}
+	for _, record := range []any{&collection, &doc, &baseRevision, &plan} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	generatedPlan, generatedDoc, currentRevision, proposal, err := svc.GeneratePlan(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("GeneratePlan: %v", err)
+	}
+	if generatedPlan.Status != models.DocCreationPlanStatusExecuted {
+		t.Fatalf("plan status = %s, want executed", generatedPlan.Status)
+	}
+	if generatedDoc.ID != docID {
+		t.Fatalf("document id = %s, want %s", generatedDoc.ID, docID)
+	}
+	if currentRevision == nil || currentRevision.ID != baseRevisionID {
+		t.Fatalf("current revision = %v, want base revision %s", currentRevision, baseRevisionID)
+	}
+	if proposal.SessionID == nil || *proposal.SessionID != sessionID {
+		t.Fatalf("proposal session_id = %v, want %s", proposal.SessionID, sessionID)
+	}
+	if proposal.PreviewMarkdown != runner.result.PreviewMarkdown {
+		t.Fatalf("proposal preview = %q, want agent preview", proposal.PreviewMarkdown)
+	}
+	if len(runner.requests) != 1 {
+		t.Fatalf("runner requests = %d, want 1", len(runner.requests))
+	}
+	if runner.requests[0].OperationType != models.DocumentProposalOpReplaceDocument {
+		t.Fatalf("runner operation = %s, want replace_document", runner.requests[0].OperationType)
+	}
+	if runner.requests[0].CurrentRevision == nil || runner.requests[0].CurrentRevision.ID != baseRevisionID {
+		t.Fatalf("runner current revision = %v, want %s", runner.requests[0].CurrentRevision, baseRevisionID)
+	}
+
+	var patch struct {
+		GeneratedBy    string `json:"generated_by"`
+		AgentSessionID string `json:"agent_session_id"`
+		AgentSkillSlug string `json:"agent_skill_slug"`
+	}
+	if err := json.Unmarshal([]byte(proposal.PatchJSON), &patch); err != nil {
+		t.Fatalf("proposal patch invalid JSON: %v", err)
+	}
+	if patch.GeneratedBy != "doc_creation_agent" {
+		t.Fatalf("generated_by = %q, want doc_creation_agent", patch.GeneratedBy)
+	}
+	if patch.AgentSessionID != sessionID.String() {
+		t.Fatalf("agent_session_id = %q, want %s", patch.AgentSessionID, sessionID)
+	}
+	if patch.AgentSkillSlug != docCreationAgentSkillSlug {
+		t.Fatalf("agent_skill_slug = %q, want %s", patch.AgentSkillSlug, docCreationAgentSkillSlug)
+	}
+}
+
+func TestApplyProposalUsesStructuredAppendSectionPatch(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	patchJSON := mustMarshalMap(map[string]any{
+		"markdown_patch": markdownPatchDocument{
+			Format: markdownPatchFormatV1,
+			Operations: []markdownPatchOperation{{
+				Op:       models.DocumentProposalOpAppendSection,
+				Heading:  "新增章节",
+				Markdown: "## 新增章节\n\n这是结构化追加内容。",
+			}},
+		},
+	})
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档\n\n已有内容", patchJSON, "# 错误预览不应被使用")
+
+	_, revision, doc, err := svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+
+	want := "# 原文档\n\n已有内容\n\n## 新增章节\n\n这是结构化追加内容。"
+	if revision.MarkdownSnapshot != want {
+		t.Fatalf("revision markdown = %q, want %q", revision.MarkdownSnapshot, want)
+	}
+	if doc.Markdown != want {
+		t.Fatalf("document markdown = %q, want %q", doc.Markdown, want)
+	}
+}
+
+func TestApplyProposalMarksStructuredReplaceSectionConflict(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	patchJSON := mustMarshalMap(map[string]any{
+		"markdown_patch": markdownPatchDocument{
+			Format: markdownPatchFormatV1,
+			Operations: []markdownPatchOperation{{
+				Op:       models.DocumentProposalOpReplaceSection,
+				Heading:  "不存在的章节",
+				Markdown: "## 不存在的章节\n\n替换内容。",
+			}},
+		},
+	})
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档\n\n## 已有章节\n\n内容", patchJSON, "# 错误预览不应被使用")
+
+	_, _, _, err := svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
+	if !errors.Is(err, ErrProposalConflict) {
+		t.Fatalf("ApplyProposal error = %v, want ErrProposalConflict", err)
+	}
+
+	var stored models.DocumentChangeProposal
+	if err := db.First(&stored, "id = ?", fixture.ProposalID).Error; err != nil {
+		t.Fatalf("load proposal: %v", err)
+	}
+	if stored.Status != models.DocumentProposalStatusConflicted {
+		t.Fatalf("proposal status = %s, want conflicted", stored.Status)
+	}
+	var revisionCount int64
+	if err := db.Model(&models.DocumentRevision{}).Where("proposal_id = ?", fixture.ProposalID).Count(&revisionCount).Error; err != nil {
+		t.Fatalf("count revisions: %v", err)
+	}
+	if revisionCount != 0 {
+		t.Fatalf("revision count = %d, want 0", revisionCount)
+	}
+}
+
+func TestApplyProposalFallsBackToLegacyPreviewWithoutMarkdownPatch(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Legacy Preview\n\n旧 proposal 仍按 preview 应用。")
+
+	_, revision, doc, err := svc.ApplyProposal(fixture.UserID, fixture.ProposalID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+
+	want := "# Legacy Preview\n\n旧 proposal 仍按 preview 应用。"
+	if revision.MarkdownSnapshot != want {
+		t.Fatalf("revision markdown = %q, want %q", revision.MarkdownSnapshot, want)
+	}
+	if doc.Markdown != want {
+		t.Fatalf("document markdown = %q, want %q", doc.Markdown, want)
+	}
+}
+
+func TestGetProposalTraceReturnsOwnedSessionSteps(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
+	sessionID := uuid.New()
+	skillID := uuid.New()
+	session := models.AgentSession{
+		ID:             sessionID,
+		UserID:         fixture.UserID,
+		TaskType:       "card",
+		Strategy:       docCreationAgentSkillSlug,
+		Input:          "{}",
+		Status:         models.AgentStatusSuccess,
+		Result:         "# Agent result",
+		StepCount:      2,
+		SkillID:        &skillID,
+		OutputFormat:   models.SkillOutputReport,
+		OutputLanguage: "zh",
+	}
+	step1 := models.AgentStep{
+		ID:         uuid.New(),
+		SessionID:  sessionID,
+		StepNumber: 1,
+		StepType:   "reason",
+		Reasoning:  "读取计划",
+		Status:     "success",
+	}
+	step2 := models.AgentStep{
+		ID:         uuid.New(),
+		SessionID:  sessionID,
+		StepNumber: 2,
+		StepType:   "act",
+		ToolName:   "doc_write",
+		ToolOutput: "proposal ready",
+		Status:     "success",
+	}
+	for _, record := range []any{&session, &step2, &step1} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create trace fixture %T: %v", record, err)
+		}
+	}
+	if err := db.Model(&models.DocumentChangeProposal{}).
+		Where("id = ?", fixture.ProposalID).
+		Update("session_id", sessionID).Error; err != nil {
+		t.Fatalf("attach session_id: %v", err)
+	}
+
+	proposal, gotSession, steps, err := svc.GetProposalTrace(fixture.UserID, fixture.ProposalID)
+	if err != nil {
+		t.Fatalf("GetProposalTrace: %v", err)
+	}
+	if proposal.ID != fixture.ProposalID {
+		t.Fatalf("proposal id = %s, want %s", proposal.ID, fixture.ProposalID)
+	}
+	if gotSession == nil || gotSession.ID != sessionID {
+		t.Fatalf("session = %v, want %s", gotSession, sessionID)
+	}
+	if len(steps) != 2 {
+		t.Fatalf("steps len = %d, want 2", len(steps))
+	}
+	if steps[0].StepNumber != 1 || steps[1].StepNumber != 2 {
+		t.Fatalf("steps order = [%d %d], want [1 2]", steps[0].StepNumber, steps[1].StepNumber)
+	}
+}
+
+func TestGetProposalTraceWithoutSessionReturnsEmptySteps(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
+
+	_, session, steps, err := svc.GetProposalTrace(fixture.UserID, fixture.ProposalID)
+	if err != nil {
+		t.Fatalf("GetProposalTrace: %v", err)
+	}
+	if session != nil {
+		t.Fatalf("session = %v, want nil", session)
+	}
+	if len(steps) != 0 {
+		t.Fatalf("steps len = %d, want 0", len(steps))
+	}
+}
+
+func TestPublishDraftToSpaceUsesRevisionProvenance(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	projectID := uuid.New()
+	spaceItem := &models.ProjectSpaceItem{
+		ID:         uuid.New(),
+		ProjectID:  projectID,
+		Path:       "docs/published.md",
+		Name:       "published.md",
+		ItemType:   models.SpaceItemTypeFile,
+		FileKind:   models.SpaceFileKindMarkdown,
+		SourceKind: models.SpaceSourceGenerated,
+	}
+	spaceRevision := &models.ProjectSpaceRevision{
+		ID:        uuid.New(),
+		ItemID:    spaceItem.ID,
+		ProjectID: projectID,
+		VersionNo: 1,
+	}
+	publisher := &fakeSpacePublisher{item: spaceItem, revision: spaceRevision}
+	svc := NewService(db).WithSpacePublisher(publisher)
+	fixture := seedDocCreationProposalFixture(t, db, "# Published\n\nBody", "{}", "# Preview")
+	sessionID := uuid.New()
+	if err := db.Model(&models.DocumentChangeProposal{}).
+		Where("id = ?", fixture.ProposalID).
+		Update("session_id", sessionID).Error; err != nil {
+		t.Fatalf("attach proposal session: %v", err)
+	}
+	if err := db.Model(&models.DocumentRevision{}).
+		Where("id = ?", fixture.BaseRevisionID).
+		Updates(map[string]any{
+			"proposal_id": fixture.ProposalID,
+			"session_id":  sessionID,
+		}).Error; err != nil {
+		t.Fatalf("attach revision provenance: %v", err)
+	}
+
+	req := PublishDraftRequest{
+		ProjectID:  projectID.String(),
+		Path:       "docs/published.md",
+		RevisionID: stringPtr(fixture.BaseRevisionID.String()),
+		ProposalID: stringPtr(fixture.ProposalID.String()),
+		Visibility: models.SpaceVisibilityProject,
+		Overwrite:  true,
+	}
+	_, revision, item, _, err := svc.PublishDraftToSpace(context.Background(), fixture.UserID, fixture.DocumentID, req)
+	if err != nil {
+		t.Fatalf("PublishDraftToSpace: %v", err)
+	}
+	if revision.ID != fixture.BaseRevisionID {
+		t.Fatalf("revision id = %s, want %s", revision.ID, fixture.BaseRevisionID)
+	}
+	if item.ID != spaceItem.ID {
+		t.Fatalf("space item id = %s, want %s", item.ID, spaceItem.ID)
+	}
+	if publisher.projectID != projectID {
+		t.Fatalf("project id = %s, want %s", publisher.projectID, projectID)
+	}
+	if publisher.req.Content != "# Published\n\nBody" {
+		t.Fatalf("published content = %q", publisher.req.Content)
+	}
+	if publisher.req.SourceSessionID == nil || *publisher.req.SourceSessionID != sessionID {
+		t.Fatalf("source session = %v, want %s", publisher.req.SourceSessionID, sessionID)
+	}
+	if publisher.req.Metadata["document_id"] != fixture.DocumentID.String() {
+		t.Fatalf("metadata document_id = %v, want %s", publisher.req.Metadata["document_id"], fixture.DocumentID)
+	}
+	if publisher.req.Metadata["document_revision_id"] != fixture.BaseRevisionID.String() {
+		t.Fatalf("metadata document_revision_id = %v, want %s", publisher.req.Metadata["document_revision_id"], fixture.BaseRevisionID)
+	}
+	if publisher.req.Metadata["proposal_id"] != fixture.ProposalID.String() {
+		t.Fatalf("metadata proposal_id = %v, want %s", publisher.req.Metadata["proposal_id"], fixture.ProposalID)
+	}
+	if publisher.req.Metadata["agent_session_id"] != sessionID.String() {
+		t.Fatalf("metadata agent_session_id = %v, want %s", publisher.req.Metadata["agent_session_id"], sessionID)
+	}
+}
+
+func TestPublishDraftToSpaceRequiresPublisher(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	fixture := seedDocCreationProposalFixture(t, db, "# Published", "{}", "# Preview")
+
+	_, _, _, _, err := svc.PublishDraftToSpace(context.Background(), fixture.UserID, fixture.DocumentID, PublishDraftRequest{
+		ProjectID: uuid.NewString(),
+	})
+	if !errors.Is(err, ErrSpacePublishUnavailable) {
+		t.Fatalf("PublishDraftToSpace error = %v, want ErrSpacePublishUnavailable", err)
+	}
 }
 
 func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
@@ -216,6 +885,7 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 	baseRevisionID := uuid.New()
 	planID := uuid.New()
 	proposalID := uuid.New()
+	sessionID := uuid.New()
 	templateID := uuid.New()
 	templateVersionID := uuid.New()
 	diagramSetID := uuid.New()
@@ -305,6 +975,7 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		ID:              proposalID,
 		DocumentID:      docID,
 		BaseRevisionID:  &baseRevisionID,
+		SessionID:       &sessionID,
 		PlanID:          &planID,
 		Status:          models.DocumentProposalStatusPending,
 		OperationType:   models.DocumentProposalOpReplaceDocument,
@@ -336,12 +1007,227 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 	if revision.DocumentTemplateVersionID == nil || *revision.DocumentTemplateVersionID != templateVersionID {
 		t.Fatalf("revision document_template_version_id = %v, want %s", revision.DocumentTemplateVersionID, templateVersionID)
 	}
-	var diagramUsages []map[string]string
+	if revision.SessionID == nil || *revision.SessionID != sessionID {
+		t.Fatalf("revision session_id = %v, want %s", revision.SessionID, sessionID)
+	}
+	var diagramUsages []map[string]any
 	if err := json.Unmarshal([]byte(revision.DiagramUsages), &diagramUsages); err != nil {
 		t.Fatalf("revision diagram_usages invalid JSON: %v", err)
 	}
 	if len(diagramUsages) != 1 || diagramUsages[0]["diagram_set_id"] != diagramSetID.String() {
 		t.Fatalf("revision diagram_usages = %v, want diagram_set_id %s", diagramUsages, diagramSetID)
+	}
+	if diagramUsages[0]["engine"] != "mermaid" || diagramUsages[0]["name"] != "流程图模板" {
+		t.Fatalf("revision diagram_usages missing diagram metadata: %v", diagramUsages)
+	}
+}
+
+func TestSaveProposalDiagramAssetUsesProposalDiagramBlock(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	preview := "# Proposal\n\n## 图表草案\n\n### 服务调用流程\n\n<!-- workbench-doc-diagram: source-diagram -->\n```mermaid\nflowchart TD\nA-->B\n```\n"
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", preview)
+	publisher := &fakeDiagramAssetPublisher{}
+	svc := NewService(db).WithDiagramAssetPublisher(publisher)
+
+	proposal, diagram, version, block, err := svc.SaveProposalDiagramAsset(fixture.UserID, fixture.ProposalID, SaveProposalDiagramAssetRequest{
+		DiagramIndex: 0,
+		Name:         "保存后的流程图",
+		Tags:         []string{"architecture"},
+	})
+	if err != nil {
+		t.Fatalf("SaveProposalDiagramAsset: %v", err)
+	}
+	if proposal.ID != fixture.ProposalID {
+		t.Fatalf("proposal id = %s, want %s", proposal.ID, fixture.ProposalID)
+	}
+	if block.Engine != "mermaid" || !strings.Contains(block.Source, "A-->B") || block.DiagramSetID != "source-diagram" {
+		t.Fatalf("unexpected diagram block: %+v", block)
+	}
+	if publisher.createReq.Name != "保存后的流程图" || publisher.createReq.Engine != "mermaid" || !strings.Contains(publisher.createReq.Source, "A-->B") {
+		t.Fatalf("unexpected create request: %+v", publisher.createReq)
+	}
+	if len(publisher.createReq.Tags) != 3 {
+		t.Fatalf("expected default tags plus user tag, got %+v", publisher.createReq.Tags)
+	}
+	if diagram.SourceKind != models.DiagramSourceAIGenerated || diagram.OwnerID == nil || *diagram.OwnerID != fixture.UserID {
+		t.Fatalf("diagram provenance = source_kind %s owner %v", diagram.SourceKind, diagram.OwnerID)
+	}
+	if version.TemplateBody != publisher.createReq.Source || publisher.versionReq.TemplateBody != publisher.createReq.Source {
+		t.Fatalf("version body not sourced from proposal block")
+	}
+}
+
+func TestSaveProposalDiagramAssetRequiresPublisher(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "```mermaid\nflowchart TD\nA-->B\n```")
+	svc := NewService(db)
+
+	_, _, _, _, err := svc.SaveProposalDiagramAsset(fixture.UserID, fixture.ProposalID, SaveProposalDiagramAssetRequest{})
+	if !errors.Is(err, ErrDiagramAssetUnavailable) {
+		t.Fatalf("SaveProposalDiagramAsset err = %v, want ErrDiagramAssetUnavailable", err)
+	}
+}
+
+func TestCreateAndUsePresetFromPlan(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	plan := models.DocCreationPlan{
+		ID:               uuid.New(),
+		UserID:           userID,
+		Status:           models.DocCreationPlanStatusDraft,
+		Goal:             "生成标准设计",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeAuto,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "append_section",
+		PlanJSON:         `{"ui_mode":"live","trace_level":"visible"}`,
+	}
+	if err := db.Create(&plan).Error; err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+
+	preset, err := svc.CreatePreset(userID, CreatePresetRequest{
+		FromPlanID: stringPtr(plan.ID.String()),
+		Name:       "标准设计 preset",
+		Tags:       []string{"design"},
+	})
+	if err != nil {
+		t.Fatalf("CreatePreset: %v", err)
+	}
+	if preset.Goal != plan.Goal || preset.ApplyMode != models.DocumentApplyModeAuto || preset.OperationIntent != "append_section" {
+		t.Fatalf("preset did not copy plan fields: %+v", preset)
+	}
+
+	presets, total, err := svc.ListPresets(userID)
+	if err != nil {
+		t.Fatalf("ListPresets: %v", err)
+	}
+	if total != 1 || presets[0].ID != preset.ID {
+		t.Fatalf("ListPresets = total %d presets %+v, want preset %s", total, presets, preset.ID)
+	}
+
+	usedPreset, newPlan, err := svc.UsePreset(userID, preset.ID, UsePresetRequest{})
+	if err != nil {
+		t.Fatalf("UsePreset: %v", err)
+	}
+	if usedPreset.LastUsedAt == nil {
+		t.Fatalf("expected last_used_at to be set")
+	}
+	if newPlan.ID == plan.ID || newPlan.Goal != plan.Goal || newPlan.Status != models.DocCreationPlanStatusDraft {
+		t.Fatalf("unexpected plan from preset: %+v", newPlan)
+	}
+}
+
+func TestPresetOwnerOnly(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	preset := models.DocCreationPreset{
+		ID:               uuid.New(),
+		UserID:           ownerID,
+		Name:             "私有 preset",
+		Goal:             "生成标准设计",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "create",
+		PlanJSON:         "{}",
+		Tags:             "[]",
+	}
+	if err := db.Create(&preset).Error; err != nil {
+		t.Fatalf("create preset: %v", err)
+	}
+
+	presets, total, err := svc.ListPresets(otherID)
+	if err != nil {
+		t.Fatalf("ListPresets other: %v", err)
+	}
+	if total != 0 || len(presets) != 0 {
+		t.Fatalf("other user saw presets: total=%d presets=%+v", total, presets)
+	}
+	_, _, err = svc.UsePreset(otherID, preset.ID, UsePresetRequest{})
+	if !errors.Is(err, ErrPresetNotFound) {
+		t.Fatalf("UsePreset other err = %v, want ErrPresetNotFound", err)
+	}
+}
+
+func TestCollaboratorReadAndEditRoles(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
+	viewerID := uuid.New()
+	editorID := uuid.New()
+	for _, user := range []models.User{
+		{ID: viewerID, Email: "viewer@example.test", PasswordHash: "x", DisplayName: "Viewer"},
+		{ID: editorID, Email: "editor@example.test", PasswordHash: "x", DisplayName: "Editor"},
+	} {
+		if err := db.Create(&user).Error; err != nil {
+			t.Fatalf("create user: %v", err)
+		}
+	}
+	svc := NewService(db)
+
+	if _, err := svc.AddCollaborator(fixture.UserID, fixture.DocumentID, UpsertCollaboratorRequest{UserID: viewerID.String(), Role: models.DocumentCollaboratorViewer}); err != nil {
+		t.Fatalf("AddCollaborator viewer: %v", err)
+	}
+	if _, err := svc.AddCollaborator(fixture.UserID, fixture.DocumentID, UpsertCollaboratorRequest{UserID: editorID.String(), Role: models.DocumentCollaboratorEditor}); err != nil {
+		t.Fatalf("AddCollaborator editor: %v", err)
+	}
+
+	if _, _, err := svc.GetDocument(viewerID, fixture.DocumentID); err != nil {
+		t.Fatalf("viewer GetDocument: %v", err)
+	}
+	_, _, err := svc.UpdateDocument(viewerID, fixture.DocumentID, UpdateDocumentRequest{Markdown: stringPtr("# Viewer edit")})
+	if !errors.Is(err, ErrForbidden) {
+		t.Fatalf("viewer UpdateDocument err = %v, want ErrForbidden", err)
+	}
+
+	_, revision, err := svc.UpdateDocument(editorID, fixture.DocumentID, UpdateDocumentRequest{Markdown: stringPtr("# Editor edit")})
+	if err != nil {
+		t.Fatalf("editor UpdateDocument: %v", err)
+	}
+	if revision.CreatedBy != editorID || revision.MarkdownSnapshot != "# Editor edit" {
+		t.Fatalf("editor revision = %+v", revision)
+	}
+
+	docs, total, err := svc.ListDocuments(editorID)
+	if err != nil {
+		t.Fatalf("editor ListDocuments: %v", err)
+	}
+	if total != 1 || docs[0].ID != fixture.DocumentID {
+		t.Fatalf("editor ListDocuments total=%d docs=%+v", total, docs)
+	}
+}
+
+func TestCollaboratorManagementOwnerOnly(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
+	editorID := uuid.New()
+	otherID := uuid.New()
+	for _, user := range []models.User{
+		{ID: editorID, Email: "editor2@example.test", PasswordHash: "x", DisplayName: "Editor"},
+		{ID: otherID, Email: "other@example.test", PasswordHash: "x", DisplayName: "Other"},
+	} {
+		if err := db.Create(&user).Error; err != nil {
+			t.Fatalf("create user: %v", err)
+		}
+	}
+	svc := NewService(db)
+	if _, err := svc.AddCollaborator(fixture.UserID, fixture.DocumentID, UpsertCollaboratorRequest{UserID: editorID.String(), Role: models.DocumentCollaboratorEditor}); err != nil {
+		t.Fatalf("AddCollaborator: %v", err)
+	}
+	_, err := svc.AddCollaborator(editorID, fixture.DocumentID, UpsertCollaboratorRequest{UserID: otherID.String(), Role: models.DocumentCollaboratorViewer})
+	if !errors.Is(err, ErrDocumentNotFound) {
+		t.Fatalf("editor AddCollaborator err = %v, want ErrDocumentNotFound", err)
+	}
+	if err := svc.RemoveCollaborator(fixture.UserID, fixture.DocumentID, editorID); err != nil {
+		t.Fatalf("owner RemoveCollaborator: %v", err)
+	}
+	if _, _, err := svc.GetDocument(editorID, fixture.DocumentID); !errors.Is(err, ErrDocumentNotFound) {
+		t.Fatalf("removed editor GetDocument err = %v, want ErrDocumentNotFound", err)
 	}
 }
 
@@ -372,7 +1258,26 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	db.Callback().Create().Before("gorm:create").Register("doccreation_generate_uuid", func(tx *gorm.DB) {
+		if tx.Statement.ReflectValue.IsValid() && tx.Statement.ReflectValue.Kind() == reflect.Struct {
+			idField := tx.Statement.ReflectValue.FieldByName("ID")
+			if idField.IsValid() && idField.Type() == reflect.TypeOf(uuid.UUID{}) {
+				if idField.Interface().(uuid.UUID) == uuid.Nil {
+					idField.Set(reflect.ValueOf(uuid.New()))
+				}
+			}
+		}
+	})
 	for _, stmt := range []string{
+		`CREATE TABLE users (
+			id text primary key,
+			email text,
+			password_hash text,
+			display_name text,
+			created_at datetime,
+			updated_at datetime,
+			deleted_at datetime
+		)`,
 		`CREATE TABLE projects (
 			id text primary key,
 			owner_id text not null,
@@ -500,6 +1405,76 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			plan_json text not null,
 			created_at datetime,
 			updated_at datetime
+		)`,
+		`CREATE TABLE doc_creation_presets (
+			id text primary key,
+			user_id text not null,
+			name text not null,
+			description text,
+			goal text not null,
+			output_language text not null,
+			source_project_ids text not null,
+			document_template_version_id text,
+			apply_mode text not null,
+			web_policy text not null,
+			operation_intent text not null,
+			plan_json text not null,
+			tags text not null,
+			last_used_at datetime,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE document_collaborators (
+			id text primary key,
+			document_id text not null,
+			user_id text not null,
+			role text not null,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE agent_sessions (
+			id text primary key,
+			project_id text,
+			user_id text not null,
+			task_type text not null,
+			strategy text,
+			input text,
+			status text not null,
+			result text,
+			error_msg text,
+			step_count integer,
+			total_duration_ms integer,
+			total_tool_calls integer,
+			total_tool_errors integer,
+			total_prompt_tokens integer,
+			total_completion_tokens integer,
+			parent_session_id text,
+			relay_chain_id text,
+			relay_sequence integer,
+			progress_summary text,
+			skill_id text,
+			artifact_id text,
+			output_format text,
+			source_job_id text,
+			output_language text,
+			created_at datetime,
+			completed_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE agent_steps (
+			id text primary key,
+			session_id text not null,
+			step_number integer not null,
+			step_type text not null,
+			tool_name text,
+			tool_input text,
+			tool_output text,
+			reasoning text,
+			duration_ms integer,
+			prompt_tokens integer,
+			completion_tokens integer,
+			status text,
+			created_at datetime
 		)`,
 		`CREATE TABLE document_change_proposals (
 			id text primary key,

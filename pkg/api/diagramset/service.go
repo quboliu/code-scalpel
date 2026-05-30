@@ -175,6 +175,17 @@ func (s *Service) ThumbnailRef(id uuid.UUID) (string, error) {
 // Create inserts a user-authored diagram and any user-namespace tags supplied
 // in the request, then queues a re-index job (if an indexer is wired).
 func (s *Service) Create(req CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error) {
+	return s.createWithSourceKind(req, userID, models.DiagramSourceUser)
+}
+
+// CreateAIGenerated inserts an AI-generated diagram asset on behalf of a user.
+// The public /diagrams create endpoint continues to call Create and therefore
+// cannot self-select source_kind=ai_generated.
+func (s *Service) CreateAIGenerated(req CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error) {
+	return s.createWithSourceKind(req, userID, models.DiagramSourceAIGenerated)
+}
+
+func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.UUID, sourceKind models.DiagramSourceKind) (*models.DiagramSet, error) {
 	row := models.DiagramSet{
 		Name:            req.Name,
 		Engine:          req.Engine,
@@ -183,7 +194,8 @@ func (s *Service) Create(req CreateDiagramSetRequest, userID uuid.UUID) (*models
 		Thumbnail:       req.Thumbnail,
 		ThumbnailStatus: models.ThumbnailPending,
 		Author:          userID.String(),
-		SourceKind:      models.DiagramSourceUser,
+		SourceKind:      sourceKind,
+		OwnerID:         &userID,
 	}
 	if err := s.db.Create(&row).Error; err != nil {
 		return nil, err

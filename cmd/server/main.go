@@ -141,6 +141,7 @@ func main() {
 		&models.DocumentChangeProposal{},
 		&models.DocumentCollaborator{},
 		&models.DocCreationPlan{},
+		&models.DocCreationPreset{},
 		// Task 202605240500-doc-collections-pr2：标签元信息（namespace / color）
 		&models.TagMetadata{},
 		&models.GraphBookmark{},

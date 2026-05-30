@@ -158,3 +158,25 @@ type DocCreationPlan struct {
 }
 
 func (DocCreationPlan) TableName() string { return "doc_creation_plans" }
+
+// DocCreationPreset stores a reusable Workbench Doc creation plan blueprint.
+type DocCreationPreset struct {
+	ID                        uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	UserID                    uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:idx_doc_creation_presets_user_name,priority:1;index" json:"user_id"`
+	Name                      string     `gorm:"size:255;not null;uniqueIndex:idx_doc_creation_presets_user_name,priority:2" json:"name"`
+	Description               string     `gorm:"type:text" json:"description,omitempty"`
+	Goal                      string     `gorm:"type:text;not null" json:"goal"`
+	OutputLanguage            string     `gorm:"size:16;not null;default:'zh'" json:"output_language"`
+	SourceProjectIDs          string     `gorm:"type:jsonb;not null;default:'[]'" json:"source_project_ids"`
+	DocumentTemplateVersionID *uuid.UUID `gorm:"type:uuid;index" json:"document_template_version_id,omitempty"`
+	ApplyMode                 string     `gorm:"size:32;not null;default:'confirm';index" json:"apply_mode"`
+	WebPolicy                 string     `gorm:"size:32;not null;default:'off';index" json:"web_policy"`
+	OperationIntent           string     `gorm:"size:64;not null;default:'create';index" json:"operation_intent"`
+	PlanJSON                  string     `gorm:"type:jsonb;not null;default:'{}'" json:"plan_json"`
+	Tags                      string     `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
+	LastUsedAt                *time.Time `gorm:"index" json:"last_used_at,omitempty"`
+	CreatedAt                 time.Time  `json:"created_at"`
+	UpdatedAt                 time.Time  `json:"updated_at"`
+}
+
+func (DocCreationPreset) TableName() string { return "doc_creation_presets" }

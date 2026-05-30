@@ -152,6 +152,8 @@ func (h *Handler) DeleteCollection(c *gin.Context) {
 		switch {
 		case errors.Is(err, ErrCollectionNotFound):
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document collection not found"})
+		case errors.Is(err, ErrProtectedCollection):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "Document collection is protected"})
 		default:
 			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to delete document collection"})
 		}

@@ -7,7 +7,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
+	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 )
 
 type ErrorResponse struct {
@@ -38,6 +40,31 @@ type ForkDraftFromRevisionRequest struct {
 	Title      string `json:"title"`
 }
 
+type PublishDraftRequest struct {
+	ProjectID  string  `json:"project_id" binding:"required,uuid"`
+	Path       string  `json:"path"`
+	RevisionID *string `json:"revision_id" binding:"omitempty,uuid"`
+	ProposalID *string `json:"proposal_id" binding:"omitempty,uuid"`
+	Visibility string  `json:"visibility"`
+	Overwrite  bool    `json:"overwrite"`
+}
+
+type SaveProposalDiagramAssetRequest struct {
+	DiagramIndex int      `json:"diagram_index"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	Tags         []string `json:"tags"`
+}
+
+type CreateTemplateFromDraftRequest struct {
+	RevisionID  *string  `json:"revision_id" binding:"omitempty,uuid"`
+	Name        string   `json:"name" binding:"required,min=1,max=255"`
+	Slug        string   `json:"slug"`
+	Description string   `json:"description"`
+	Sanitize    bool     `json:"sanitize"`
+	Tags        []string `json:"tags"`
+}
+
 type CreatePlanRequest struct {
 	Goal                      string          `json:"goal" binding:"required"`
 	TargetDocumentID          *string         `json:"target_document_id" binding:"omitempty,uuid"`
@@ -60,6 +87,30 @@ type UpdatePlanRequest struct {
 	WebPolicy                 *string          `json:"web_policy"`
 	OperationIntent           *string          `json:"operation_intent"`
 	PlanJSON                  *json.RawMessage `json:"plan_json"`
+}
+
+type CreatePresetRequest struct {
+	FromPlanID                *string         `json:"from_plan_id" binding:"omitempty,uuid"`
+	Name                      string          `json:"name" binding:"required,min=1,max=255"`
+	Description               string          `json:"description"`
+	Goal                      string          `json:"goal"`
+	OutputLanguage            string          `json:"output_language"`
+	SourceProjectIDs          []string        `json:"source_project_ids"`
+	DocumentTemplateVersionID *string         `json:"document_template_version_id" binding:"omitempty,uuid"`
+	ApplyMode                 string          `json:"apply_mode"`
+	WebPolicy                 string          `json:"web_policy"`
+	OperationIntent           string          `json:"operation_intent"`
+	PlanJSON                  json.RawMessage `json:"plan_json"`
+	Tags                      []string        `json:"tags"`
+}
+
+type UsePresetRequest struct {
+	TargetDocumentID *string `json:"target_document_id" binding:"omitempty,uuid"`
+}
+
+type UpsertCollaboratorRequest struct {
+	UserID string `json:"user_id" binding:"required,uuid"`
+	Role   string `json:"role" binding:"omitempty,oneof=viewer commenter editor owner"`
 }
 
 type DocumentResponse struct {
@@ -109,6 +160,49 @@ type DocumentChangeProposalResponse struct {
 	UpdatedAt         string          `json:"updated_at"`
 }
 
+type DocCreationPresetResponse struct {
+	ID                        string          `json:"id"`
+	UserID                    string          `json:"user_id"`
+	Name                      string          `json:"name"`
+	Description               string          `json:"description,omitempty"`
+	Goal                      string          `json:"goal"`
+	OutputLanguage            string          `json:"output_language"`
+	SourceProjectIDs          json.RawMessage `json:"source_project_ids"`
+	DocumentTemplateVersionID *string         `json:"document_template_version_id,omitempty"`
+	ApplyMode                 string          `json:"apply_mode"`
+	WebPolicy                 string          `json:"web_policy"`
+	OperationIntent           string          `json:"operation_intent"`
+	PlanJSON                  json.RawMessage `json:"plan_json"`
+	Tags                      json.RawMessage `json:"tags"`
+	LastUsedAt                *string         `json:"last_used_at,omitempty"`
+	CreatedAt                 string          `json:"created_at"`
+	UpdatedAt                 string          `json:"updated_at"`
+}
+
+type ListPresetsResponse struct {
+	Presets []DocCreationPresetResponse `json:"presets"`
+	Total   int64                       `json:"total"`
+}
+
+type UsePresetResponse struct {
+	Preset DocCreationPresetResponse `json:"preset"`
+	Plan   DocCreationPlanResponse   `json:"plan"`
+}
+
+type DocumentCollaboratorResponse struct {
+	ID         string `json:"id"`
+	DocumentID string `json:"document_id"`
+	UserID     string `json:"user_id"`
+	Role       string `json:"role"`
+	CreatedAt  string `json:"created_at"`
+	UpdatedAt  string `json:"updated_at"`
+}
+
+type ListCollaboratorsResponse struct {
+	Collaborators []DocumentCollaboratorResponse `json:"collaborators"`
+	Total         int                            `json:"total"`
+}
+
 type ListProposalsResponse struct {
 	Proposals []DocumentChangeProposalResponse `json:"proposals"`
 	Total     int64                            `json:"total"`
@@ -143,6 +237,76 @@ type ApplyProposalResponse struct {
 	Document DocumentResponse               `json:"document"`
 }
 
+type PublishDraftResponse struct {
+	Document      DocumentResponse           `json:"document"`
+	Revision      DocumentRevisionResponse   `json:"revision"`
+	SpaceItem     spaceapi.SpaceItemResponse `json:"space_item"`
+	SpaceRevision spaceapi.RevisionResponse  `json:"space_revision"`
+}
+
+type ProposalDiagramBlockResponse struct {
+	Index        int    `json:"index"`
+	Title        string `json:"title"`
+	Engine       string `json:"engine"`
+	Source       string `json:"source"`
+	DiagramSetID string `json:"diagram_set_id,omitempty"`
+}
+
+type SaveProposalDiagramAssetResponse struct {
+	Proposal          DocumentChangeProposalResponse          `json:"proposal"`
+	DiagramSet        diagramsetapi.DiagramSetResponse        `json:"diagram_set"`
+	DiagramSetVersion diagramsetapi.DiagramSetVersionResponse `json:"diagram_set_version"`
+	DiagramBlock      ProposalDiagramBlockResponse            `json:"diagram_block"`
+}
+
+type DocCreationTraceSessionResponse struct {
+	ID             string  `json:"id"`
+	Status         string  `json:"status"`
+	Strategy       string  `json:"strategy,omitempty"`
+	SkillID        *string `json:"skill_id,omitempty"`
+	OutputLanguage string  `json:"output_language,omitempty"`
+	StepCount      int     `json:"step_count"`
+	Result         string  `json:"result,omitempty"`
+	ErrorMessage   string  `json:"error_message,omitempty"`
+	CreatedAt      string  `json:"created_at"`
+	CompletedAt    *string `json:"completed_at,omitempty"`
+}
+
+type DocCreationTraceStepResponse struct {
+	StepNumber       int    `json:"step_number"`
+	StepType         string `json:"step_type"`
+	ToolName         string `json:"tool_name,omitempty"`
+	ToolInput        string `json:"tool_input,omitempty"`
+	ToolOutput       string `json:"tool_output,omitempty"`
+	Reasoning        string `json:"reasoning,omitempty"`
+	DurationMs       int    `json:"duration_ms"`
+	Status           string `json:"status"`
+	PromptTokens     int    `json:"prompt_tokens"`
+	CompletionTokens int    `json:"completion_tokens"`
+	CreatedAt        string `json:"created_at"`
+}
+
+type ProposalTraceResponse struct {
+	Proposal     DocumentChangeProposalResponse   `json:"proposal"`
+	Session      *DocCreationTraceSessionResponse `json:"session,omitempty"`
+	Steps        []DocCreationTraceStepResponse   `json:"steps"`
+	EvidenceRefs json.RawMessage                  `json:"evidence_refs"`
+}
+
+type DocumentTemplateResponse struct {
+	ID               string  `json:"id"`
+	Slug             string  `json:"slug"`
+	Name             string  `json:"name"`
+	Description      string  `json:"description,omitempty"`
+	Category         string  `json:"category,omitempty"`
+	Visibility       string  `json:"visibility"`
+	OwnerID          *string `json:"owner_id,omitempty"`
+	DefaultVersionID *string `json:"default_version_id,omitempty"`
+	Status           string  `json:"status"`
+	CreatedAt        string  `json:"created_at"`
+	UpdatedAt        string  `json:"updated_at"`
+}
+
 type TemplateVersionResponse struct {
 	ID              string          `json:"id"`
 	TemplateID      string          `json:"template_id"`
@@ -161,6 +325,13 @@ type TemplateVersionResponse struct {
 type ListTemplatesResponse struct {
 	Templates []TemplateVersionResponse `json:"templates"`
 	Total     int64                     `json:"total"`
+}
+
+type CreateTemplateFromDraftResponse struct {
+	Template        DocumentTemplateResponse `json:"template"`
+	TemplateVersion TemplateVersionResponse  `json:"template_version"`
+	Sanitized       bool                     `json:"sanitized"`
+	RemovedMarkers  []string                 `json:"removed_markers"`
 }
 
 type templateVersionRecord struct {
@@ -258,6 +429,100 @@ func toPlanResponse(p *models.DocCreationPlan) DocCreationPlanResponse {
 	}
 }
 
+func toPresetResponse(p *models.DocCreationPreset) DocCreationPresetResponse {
+	if p == nil {
+		return DocCreationPresetResponse{}
+	}
+	return DocCreationPresetResponse{
+		ID:                        p.ID.String(),
+		UserID:                    p.UserID.String(),
+		Name:                      p.Name,
+		Description:               p.Description,
+		Goal:                      p.Goal,
+		OutputLanguage:            p.OutputLanguage,
+		SourceProjectIDs:          rawOrDefault(p.SourceProjectIDs, "[]"),
+		DocumentTemplateVersionID: uuidString(p.DocumentTemplateVersionID),
+		ApplyMode:                 p.ApplyMode,
+		WebPolicy:                 p.WebPolicy,
+		OperationIntent:           p.OperationIntent,
+		PlanJSON:                  rawOrDefault(p.PlanJSON, "{}"),
+		Tags:                      rawOrDefault(p.Tags, "[]"),
+		LastUsedAt:                timeString(p.LastUsedAt),
+		CreatedAt:                 formatTime(p.CreatedAt),
+		UpdatedAt:                 formatTime(p.UpdatedAt),
+	}
+}
+
+func toCollaboratorResponse(c *models.DocumentCollaborator) DocumentCollaboratorResponse {
+	if c == nil {
+		return DocumentCollaboratorResponse{}
+	}
+	return DocumentCollaboratorResponse{
+		ID:         c.ID.String(),
+		DocumentID: c.DocumentID.String(),
+		UserID:     c.UserID.String(),
+		Role:       c.Role,
+		CreatedAt:  formatTime(c.CreatedAt),
+		UpdatedAt:  formatTime(c.UpdatedAt),
+	}
+}
+
+func toTraceSessionResponse(s *models.AgentSession) *DocCreationTraceSessionResponse {
+	if s == nil {
+		return nil
+	}
+	return &DocCreationTraceSessionResponse{
+		ID:             s.ID.String(),
+		Status:         string(s.Status),
+		Strategy:       s.Strategy,
+		SkillID:        uuidString(s.SkillID),
+		OutputLanguage: s.OutputLanguage,
+		StepCount:      s.StepCount,
+		Result:         s.Result,
+		ErrorMessage:   s.ErrorMsg,
+		CreatedAt:      formatTime(s.CreatedAt),
+		CompletedAt:    timeString(s.CompletedAt),
+	}
+}
+
+func toTraceStepResponse(s *models.AgentStep) DocCreationTraceStepResponse {
+	if s == nil {
+		return DocCreationTraceStepResponse{}
+	}
+	return DocCreationTraceStepResponse{
+		StepNumber:       s.StepNumber,
+		StepType:         s.StepType,
+		ToolName:         s.ToolName,
+		ToolInput:        s.ToolInput,
+		ToolOutput:       s.ToolOutput,
+		Reasoning:        s.Reasoning,
+		DurationMs:       s.DurationMs,
+		Status:           s.Status,
+		PromptTokens:     s.PromptTokens,
+		CompletionTokens: s.CompletionTokens,
+		CreatedAt:        formatTime(s.CreatedAt),
+	}
+}
+
+func toDocumentTemplateResponse(t *models.DocumentTemplate) DocumentTemplateResponse {
+	if t == nil {
+		return DocumentTemplateResponse{}
+	}
+	return DocumentTemplateResponse{
+		ID:               t.ID.String(),
+		Slug:             t.Slug,
+		Name:             t.Name,
+		Description:      t.Description,
+		Category:         t.Category,
+		Visibility:       t.Visibility,
+		OwnerID:          uuidString(t.OwnerID),
+		DefaultVersionID: uuidString(t.DefaultVersionID),
+		Status:           t.Status,
+		CreatedAt:        formatTime(t.CreatedAt),
+		UpdatedAt:        formatTime(t.UpdatedAt),
+	}
+}
+
 func toTemplateVersionResponse(t templateVersionRecord) TemplateVersionResponse {
 	return TemplateVersionResponse{
 		ID:              t.ID.String(),
@@ -295,4 +560,12 @@ func formatTime(t time.Time) string {
 		return ""
 	}
 	return t.UTC().Format("2006-01-02T15:04:05Z")
+}
+
+func timeString(t *time.Time) *string {
+	if t == nil || t.IsZero() {
+		return nil
+	}
+	value := formatTime(*t)
+	return &value
 }

@@ -1,0 +1,3 @@
+# 05-delivery.md
+
+Stage 9 已完成 Workbench Doc citation/export 标准闭环。后端增强 `evidence_refs`，加入 `citation_id`、`label`、`title`、`summary`、`reference` 等证据卡字段，并在 proposal preview 进入 Markdown patch 前追加 `## 引用与证据` 与 `[^wd-n]` 脚注，因此 auto apply 后 revision markdown 和发布到 Space 的内容都会保留引用。前端 evidence 面板从原始 JSON 展示升级为 citation card，显示脚注标识、标题、摘要、来源字段和证据 ID。新增 `scripts/workbench-doc-citation-smoke.mjs`，验证 proposal markdown、trace evidence refs 和 revision markdown 均保留 citation。完整回归通过：基础 API 24/24、浏览器冒烟、Space 发布 21/21、Doc/Draw 14/14、preset 12/12、collab 11/11、citation 12/12。US-25、US-26、US-27 可回填为已闭环；真实联网搜索与外部事实校验仍不是本阶段目标。

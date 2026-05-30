@@ -194,6 +194,28 @@ for item in current:
 PY
 }
 
+json_collection_id_by_slug() {
+  local file=$1
+  local slug=$2
+  python3 - "$file" "$slug" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], 'r', encoding='utf-8') as f:
+        payload = json.load(f)
+except Exception:
+    sys.exit(1)
+
+slug = sys.argv[2]
+for item in payload.get('collections', []):
+    if isinstance(item, dict) and item.get('slug') == slug:
+        print(item.get('id', ''))
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
 status_in() {
   local status=$1
   local expect_csv=$2
@@ -342,12 +364,37 @@ fi
 assert_status GET '/doc-creation/drafts' '' '200' 'list_drafts_primary'
 assert_status GET '/doc-creation/documents' '' '200' 'list_documents_compat'
 
+collections_status=$(api_request GET '/document-collections')
+if [ "$collections_status" = "200" ]; then
+  creation_drafts_collection_id=$(json_collection_id_by_slug /tmp/doccreation-smoke-last.json 'creation-drafts' || true)
+  if [ -n "$creation_drafts_collection_id" ]; then
+    protected_delete_status=$(api_request DELETE "/document-collections/$creation_drafts_collection_id")
+    record "$([ "$protected_delete_status" = "409" ]; echo $?)" 'protect_creation_drafts_collection' "HTTP $protected_delete_status"
+  else
+    record 1 'protect_creation_drafts_collection' 'creation-drafts collection not found'
+  fi
+else
+  record 1 'protect_creation_drafts_collection' "list collections HTTP $collections_status"
+fi
+
 draft_create_status=$(api_request POST '/doc-creation/drafts' '{"title":"smoke-draft"}')
 record "$([ "$draft_create_status" = "201" ]; echo $?)" 'create_draft' "HTTP $draft_create_status"
 if [ "$draft_create_status" = "201" ]; then
   draft_id=$(json_get /tmp/doccreation-smoke-last.json 'document.id')
 else
   draft_id=''
+fi
+
+manual_create_status=$(api_request POST '/doc-creation/drafts' '{"title":"manual-first-smoke","markdown":"Manual First smoke body"}')
+record "$([ "$manual_create_status" = "201" ]; echo $?)" 'create_manual_first_draft' "HTTP $manual_create_status"
+if [ "$manual_create_status" = "201" ]; then
+  manual_draft_id=$(json_get /tmp/doccreation-smoke-last.json 'document.id')
+  manual_get_status=$(api_request GET "/doc-creation/drafts/$manual_draft_id")
+  record "$([ "$manual_get_status" = "200" ]; echo $?)" 'get_manual_first_draft' "HTTP $manual_get_status"
+  if [ "$manual_get_status" = "200" ]; then
+    manual_markdown=$(json_get /tmp/doccreation-smoke-last.json 'document.markdown')
+    assert_eq "$manual_markdown" 'Manual First smoke body' 'manual_first_markdown_preserved'
+  fi
 fi
 
 assert_status POST '/doc-creation/documents' '{"title":"smoke-draft-compat"}' '201' 'create_draft_compat'
