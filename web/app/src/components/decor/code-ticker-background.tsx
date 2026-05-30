@@ -1,8 +1,8 @@
 /**
- * CodeTickerBackground —— hero 区全屏装饰背景：多行横向滚动的代码符号 / 关键字。
+ * CodeTickerBackground —— hero 区全屏装饰背景：多行静态铺底的代码符号 / 关键字。
  *
- * - 奇偶行反向滚动形成视差，各行速度略不同（duration = 1200 + i * 60s，几乎静止的极缓漂移）。
- * - 纯 CSS transform 动画（keyframes 在 globals.css），零 JS 运行时开销。
+ * - 完全静止，不做动画（曾迭代过滚动版，最终用户选定静态）。
+ * - 奇偶行做小幅水平错位，避免整齐网格的呆板感。
  * - 仅装饰：pointer-events: none / user-select: none / aria-hidden。
  * - 中心渐隐由外层 .code-ticker-fade 遮罩负责（见 page.tsx）。
  */
@@ -26,10 +26,10 @@ const ROWS = [
 ]
 
 // 用 nbsp + 中点分隔，避免 white-space:nowrap 下空格塌缩
-const SEP = '  ·  '
+const SEP = '  ·  '
 
-// 把单行重复成「半幅」内容，含尾分隔；半幅宽 > 容器宽，杜绝露边
-function buildHalf(row: string): string {
+// 把单行重复到足够宽（铺满容器横向）
+function buildLine(row: string): string {
     return Array(8).fill(row).join(SEP) + SEP
 }
 
@@ -43,19 +43,16 @@ export function CodeTickerBackground() {
             aria-hidden="true"
         >
             <div className="flex h-full flex-col justify-center">
-                {DISPLAY_ROWS.map((row, i) => {
-                    const half = buildHalf(row)
-                    const animationName = i % 2 === 0 ? 'codeTickerLeft' : 'codeTickerRight'
-                    const animationDuration = `${1200 + i * 60}s`
-                    return (
-                        <div key={i} className="code-ticker-row font-mono">
-                            <span style={{ animationName, animationDuration }}>
-                                {half}
-                                {half}
-                            </span>
-                        </div>
-                    )
-                })}
+                {DISPLAY_ROWS.map((row, i) => (
+                    <div
+                        key={i}
+                        className="code-ticker-row font-mono"
+                        // 奇偶行小幅错位，打破整齐网格感
+                        style={{ textIndent: i % 2 === 0 ? '0' : '-3.5em' }}
+                    >
+                        {buildLine(row)}
+                    </div>
+                ))}
             </div>
         </div>
     )

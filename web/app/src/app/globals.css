@@ -421,10 +421,7 @@
   animation: accentPulse 2s ease-in-out infinite;
 }
 
-/* ── Hero 滚动代码装饰背景（code-ticker） ── */
-@keyframes codeTickerLeft  { from { transform: translateX(0);    } to { transform: translateX(-50%); } }
-@keyframes codeTickerRight { from { transform: translateX(-50%); } to { transform: translateX(0);    } }
-
+/* ── Hero 静态代码装饰背景（code-ticker） ── */
 .code-ticker-row {
   white-space: nowrap;
   overflow: hidden;
@@ -436,12 +433,6 @@
 .dark .code-ticker-row {
   color: rgba(160, 185, 255, 0.07);
 }
-.code-ticker-row > span {
-  display: inline-block;
-  will-change: transform;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
 
 /* 中心渐隐遮罩：让代码只在四周边缘隐约浮现，主内容区干净 */
 .code-ticker-fade {
@@ -451,10 +442,6 @@
 .dark .code-ticker-fade {
   background: radial-gradient(ellipse 90% 70% at 50% 45%,
     #0a0a0a 0%, rgba(10, 10, 10, 0.6) 45%, rgba(10, 10, 10, 0) 68%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .code-ticker-row > span { animation: none !important; }
 }
 
 /* ── HuggingFace utilities ── */
