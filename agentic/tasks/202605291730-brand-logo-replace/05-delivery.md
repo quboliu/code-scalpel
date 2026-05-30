@@ -59,3 +59,11 @@
 - 全套资产（brand-icon / brand-wordmark / favicon.ico / apple-touch / 512）统一用 B6 重做；
   代码无改动（logo.tsx / login 已指向同名资产）。
 - 验证：重建 3000，无头截图确认 navbar 金标浓郁清晰、登录大金标加粗优雅。
+
+## 灰标 favicon（用户要求浏览器标签页图标用单色版 + 完整灰 + 更2D + 更粗）
+
+- 源：灰色单色版标。处理：灰度阈值 88% 抠笔触轮廓（避开 3D 高光与投影）→ 填均匀炭灰
+  `#3F4247`（彻底去 3D 渐变，纯 2D）→ Dilate Disk:20 加粗 → 透明底 favicon.ico（16/32/48）。
+- 仅替换浏览器标签页 favicon；navbar 金徽章、登录大金标、apple-touch（金标白底）保持不变。
+- 新增 `public/brand-mark-gray.png` 留存灰标资产。
+- 验证：线上 `/favicon.ico` 200、含 16/32/48；渲染确认 32px 粗壮清晰、扁平炭灰 2D。
