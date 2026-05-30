@@ -67,28 +67,47 @@ export default function HomePage() {
                 <div className="code-ticker-fade pointer-events-none absolute inset-0" aria-hidden="true" />
                 <div className="relative z-10 mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-12">
                     <div className="relative z-10 max-w-2xl">
-                        {/* 大金标 + 花体 slogan 锁定为品牌主视觉 */}
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                            src="/brand-wordmark.png"
-                            alt="Code Scalpel"
-                            className="h-20 w-auto sm:h-24"
-                            draggable={false}
-                        />
-                        <p
-                            className="font-slogan mt-2 pb-3 pt-3 text-7xl leading-[1.5] sm:text-8xl"
-                            style={{
-                                background: 'linear-gradient(135deg, #08112a 0%, #2855f5 120%)',
-                                WebkitBackgroundClip: 'text',
-                                backgroundClip: 'text',
-                                WebkitTextFillColor: 'transparent',
-                            }}
-                        >
-                            Code Scalpel
-                        </p>
-                        <p className="mt-6 max-w-xl text-lg font-medium leading-8 text-neutral-700">
+                        {/* 品牌锁定：大金标 + 同行描述语 */}
+                        <div className="flex items-center gap-4">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                                src="/brand-wordmark.png"
+                                alt="Code Scalpel"
+                                className="h-14 w-auto shrink-0 sm:h-16"
+                                draggable={false}
+                            />
+                            <span className="h-10 w-px shrink-0 bg-gradient-to-b from-amber-300/0 via-amber-400/60 to-amber-300/0" />
+                            <span
+                                className="text-xl font-semibold leading-snug sm:text-2xl"
+                                style={{
+                                    background: 'linear-gradient(135deg, #08112a 0%, #2855f5 120%)',
+                                    WebkitBackgroundClip: 'text',
+                                    backgroundClip: 'text',
+                                    WebkitTextFillColor: 'transparent',
+                                }}
+                            >
+                                {t('home.brandDescriptor')}
+                            </span>
+                        </div>
+                        <p className="mt-7 max-w-xl text-lg font-medium leading-8 text-neutral-700">
                             {t('home.description')}
                         </p>
+                        {/* 能力胶囊：承接核心产出，统一蓝色品牌色 */}
+                        <div className="mt-7 flex flex-wrap gap-2.5">
+                            {[
+                                { icon: Network, label: t('home.feature.graph') },
+                                { icon: Workflow, label: t('home.feature.impact') },
+                                { icon: FileCode2, label: t('home.feature.docs') },
+                            ].map(({ icon: Icon, label }) => (
+                                <span
+                                    key={label}
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50/70 px-3 py-1.5 text-sm font-medium text-blue-700"
+                                >
+                                    <Icon className="h-3.5 w-3.5" />
+                                    {label}
+                                </span>
+                            ))}
+                        </div>
                         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                             <Button size="lg" asChild>
                                 <Link href={primaryHref}>

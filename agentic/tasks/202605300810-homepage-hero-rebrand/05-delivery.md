@@ -55,6 +55,21 @@
   并整体加深），略粗更清晰。
 - 验证：重建 3000、curl 200、放大左栏截图确认 slogan 顶部笔锋完整无遮挡、介绍文字更醒目。
 
+## 三迭代（用户：去花体 Code Scalpel + logo 同行加描述语 + 增协调元素）
+
+- 去花体：移除 Great Vibes 花体「Code Scalpel」；卸载 `@fontsource/great-vibes`、删 layout 引入、
+  删 `.font-slogan` 类（已无引用）。
+- 品牌锁定行：大金标（h-14/16）+ 金色竖线分隔 + 描述语（新增 `home.brandDescriptor`）：
+  - zh：`对代码仓库的精细专业解剖`
+  - en：`Precise, professional dissection of your codebase`
+  描述语用藏青→亮蓝渐变（沿用上一轮品牌色），`flex items-center` 同行，英文长则在 logo 旁换行。
+- 协调元素：新增一排能力胶囊（蓝色），承接被删标题的核心产出，统一品牌蓝：
+  `home.feature.graph/impact/docs` →（调用图谱/影响地图/架构文档 · Call graph/Impact map/Architecture docs），
+  图标 Network/Workflow/FileCode2。
+- 价值主张段落保持上一轮（font-medium neutral-700）。
+- 验证：重建 3000、curl 200、截图（en）确认锁定行 + 蓝胶囊 + 渐变描述语协调、花体已消失；
+  zh 描述语更短，单行排布更稳妥。
+
 ## 备注
 
 - `home.heroTitle` / `home.kicker` 键保留但不再被首页引用（零风险，未删以免误伤潜在引用）。

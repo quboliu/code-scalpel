@@ -421,13 +421,6 @@
   animation: accentPulse 2s ease-in-out infinite;
 }
 
-/* 花体 slogan 字体（Great Vibes 连笔书法体），用于首页 hero 品牌名 */
-.font-slogan {
-  font-family: 'Great Vibes', 'Cormorant', cursive;
-  font-weight: 400;
-  font-style: normal;
-}
-
 /* ── Hero 静态代码装饰背景（code-ticker） ── */
 .code-ticker-row {
   white-space: nowrap;
