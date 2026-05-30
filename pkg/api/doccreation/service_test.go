@@ -5,7 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -75,6 +78,151 @@ func TestRenderProposalPreviewReplaceDocumentIncludesTraceNotice(t *testing.T) {
 	}
 }
 
+func TestRenderProposalPreviewIncludesSourceScope(t *testing.T) {
+	plan := &models.DocCreationPlan{
+		Goal:             "生成跨项目设计文档",
+		SourceProjectIDs: mustMarshalStrings([]string{uuid.NewString(), uuid.NewString()}),
+	}
+	doc := &models.Document{Title: "跨项目设计"}
+
+	got := renderProposalPreview(plan, doc, models.DocumentProposalOpReplaceDocument)
+
+	if !strings.Contains(got, "## 来源范围") {
+		t.Fatalf("preview missing source scope section, got:\n%s", got)
+	}
+	if !strings.Contains(got, "已选择 2 个项目作为生成来源") {
+		t.Fatalf("preview missing source count, got:\n%s", got)
+	}
+}
+
+func TestSourceProjectIDsFromPatch(t *testing.T) {
+	first := uuid.NewString()
+	second := uuid.NewString()
+	raw := mustMarshalMap(map[string]any{
+		"source_project_ids": []string{" " + first + " ", second, first, ""},
+	})
+
+	got := sourceProjectIDsFromPatch(raw)
+
+	if len(got) != 2 {
+		t.Fatalf("got %v want two ids", got)
+	}
+	if got[0] != first || got[1] != second {
+		t.Fatalf("got %v want [%s %s]", got, first, second)
+	}
+}
+
+func TestSourceEvidenceRefs(t *testing.T) {
+	projectID := uuid.NewString()
+
+	raw := sourceEvidenceRefs([]string{projectID})
+
+	var refs []map[string]string
+	if err := json.Unmarshal([]byte(raw), &refs); err != nil {
+		t.Fatalf("sourceEvidenceRefs returned invalid JSON: %v", err)
+	}
+	if len(refs) != 1 {
+		t.Fatalf("got %v want one ref", refs)
+	}
+	if refs[0]["type"] != "project" || refs[0]["project_id"] != projectID {
+		t.Fatalf("unexpected refs: %v", refs)
+	}
+}
+
+func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	projectID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	planID := uuid.New()
+	proposalID := uuid.New()
+
+	project := models.Project{
+		ID:         projectID,
+		OwnerID:    userID,
+		Name:       "source-project",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeZipUpload,
+	}
+	collection := models.DocumentCollection{
+		ID:         uuid.New(),
+		OwnerID:    userID,
+		Name:       "创作草稿",
+		Slug:       CreationDraftsCollectionSlug,
+		Visibility: "private",
+	}
+	doc := models.Document{
+		ID:                docID,
+		CollectionID:      collection.ID,
+		Title:             "设计文档",
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          "# 旧版本",
+		Attachments:       "{}",
+		CurrentRevisionID: &baseRevisionID,
+		CreatedBy:         userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: doc.Markdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	plan := models.DocCreationPlan{
+		ID:               planID,
+		UserID:           userID,
+		TargetDocumentID: &docID,
+		Status:           models.DocCreationPlanStatusConfirmed,
+		Goal:             "生成设计",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: mustMarshalStrings([]string{projectID.String()}),
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "create",
+		PlanJSON:         "{}",
+	}
+	proposal := models.DocumentChangeProposal{
+		ID:              proposalID,
+		DocumentID:      docID,
+		BaseRevisionID:  &baseRevisionID,
+		PlanID:          &planID,
+		Status:          models.DocumentProposalStatusPending,
+		OperationType:   models.DocumentProposalOpReplaceDocument,
+		PatchJSON:       "{}",
+		PreviewMarkdown: "# 新版本",
+		Summary:         "生成设计",
+		EvidenceRefs:    "[]",
+		CreatedBy:       userID,
+	}
+
+	for _, record := range []any{&project, &collection, &doc, &baseRevision, &plan, &proposal} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	appliedProposal, revision, _, err := svc.ApplyProposal(userID, proposalID)
+	if err != nil {
+		t.Fatalf("ApplyProposal: %v", err)
+	}
+	if appliedProposal.Status != models.DocumentProposalStatusApplied {
+		t.Fatalf("proposal status = %s, want applied", appliedProposal.Status)
+	}
+
+	got := storedStringArray(revision.SourceProjectIDs)
+	if len(got) != 1 || got[0] != projectID.String() {
+		t.Fatalf("revision source_project_ids = %v, want [%s]", got, projectID)
+	}
+}
+
 func TestSameUUIDPointer(t *testing.T) {
 	left := uuid.New()
 	right := left
@@ -92,4 +240,119 @@ func TestSameUUIDPointer(t *testing.T) {
 	if sameUUIDPointer(&left, nil) {
 		t.Fatal("one nil pointer should not match")
 	}
+}
+
+func newDocCreationTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE projects (
+			id text primary key,
+			owner_id text not null,
+			name text not null,
+			description text,
+			visibility text not null,
+			source_type text not null,
+			source_url text,
+			language text,
+			created_at datetime,
+			updated_at datetime,
+			deleted_at datetime
+		)`,
+		`CREATE TABLE document_collections (
+			id text primary key,
+			owner_id text not null,
+			name text not null,
+			slug text not null,
+			icon text,
+			description text,
+			visibility text not null,
+			sort_order integer,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE documents (
+			id text primary key,
+			collection_id text not null,
+			parent_id text,
+			title text not null,
+			icon text,
+			tags text not null,
+			content text not null,
+			markdown text,
+			framework text,
+			attachments text not null,
+			current_revision_id text,
+			forked_from_document_id text,
+			forked_from_revision_id text,
+			sort_order integer,
+			word_count integer,
+			is_archived boolean,
+			is_pinned boolean,
+			created_by text not null,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE document_revisions (
+			id text primary key,
+			document_id text not null,
+			parent_revision_id text,
+			markdown_snapshot text,
+			content_snapshot text not null,
+			patch_json text not null,
+			session_id text,
+			proposal_id text,
+			document_template_version_id text,
+			source_project_ids text not null,
+			diagram_usages text not null,
+			change_kind text not null,
+			apply_mode text not null,
+			summary text,
+			created_by text not null,
+			created_at datetime
+		)`,
+		`CREATE TABLE doc_creation_plans (
+			id text primary key,
+			user_id text not null,
+			target_document_id text,
+			status text not null,
+			goal text not null,
+			output_language text not null,
+			source_project_ids text not null,
+			document_template_version_id text,
+			apply_mode text not null,
+			web_policy text not null,
+			operation_intent text not null,
+			plan_json text not null,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE document_change_proposals (
+			id text primary key,
+			document_id text not null,
+			base_revision_id text,
+			session_id text,
+			plan_id text,
+			status text not null,
+			operation_type text not null,
+			patch_json text not null,
+			preview_markdown text,
+			summary text,
+			evidence_refs text not null,
+			created_by text not null,
+			applied_revision_id text,
+			created_at datetime,
+			updated_at datetime
+		)`,
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatalf("create schema: %v", err)
+		}
+	}
+	return db
 }

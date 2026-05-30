@@ -17,7 +17,7 @@ import {
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type DocCreationPlan, type DocCreationProposal, type DocumentItem } from '@/lib/api'
+import { api, type DocCreationPlan, type DocCreationProposal, type DocumentItem, type Project } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -54,6 +54,7 @@ export default function WorkbenchDocPage() {
     const [operationIntent, setOperationIntent] = useState<OperationIntent>('create')
     const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>('zh')
     const [selectedTemplateVersionId, setSelectedTemplateVersionId] = useState('')
+    const [selectedSourceProjectIds, setSelectedSourceProjectIds] = useState<string[]>([])
     const [activePlan, setActivePlan] = useState<DocCreationPlan | null>(null)
     const [previewProposalId, setPreviewProposalId] = useState<string | null>(null)
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
@@ -66,6 +67,11 @@ export default function WorkbenchDocPage() {
     const templatesQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'templates'],
         queryFn: () => api.docCreation.listTemplates(),
+    })
+
+    const projectsQuery = useQuery({
+        queryKey: [...PLAN_QUERY_KEY, 'source-projects'],
+        queryFn: () => api.projects.list({ page_size: 100, include_public: true }),
     })
 
     const documentQuery = useQuery({
@@ -109,6 +115,7 @@ export default function WorkbenchDocPage() {
     const displayMarkdown = previewProposal?.preview_markdown ?? liveMarkdown ?? selectedDocument?.markdown ?? ''
     const templates = templatesQuery.data?.templates ?? []
     const selectedTemplate = templates.find((t) => t.id === selectedTemplateVersionId)
+    const sourceProjects = projectsQuery.data?.projects ?? []
 
     const invalidateDocumentState = useCallback(async () => {
         await Promise.all([
@@ -173,15 +180,12 @@ export default function WorkbenchDocPage() {
                 goal: cleanGoal,
                 target_document_id: documentId,
                 output_language: outputLanguage,
+                source_project_ids: selectedSourceProjectIds,
                 operation_intent: operationIntent,
                 document_template_version_id: selectedTemplateVersionId || undefined,
                 apply_mode: 'confirm',
                 web_policy: 'off',
-                plan_json: {
-                    ui_mode: 'live',
-                    template_slug: selectedTemplate?.template_slug,
-                    trace_level: 'visible',
-                },
+                plan_json: creationPlanJson({}, selectedSourceProjectIds, selectedTemplate?.template_slug),
             })
         },
         onSuccess: async (plan) => {
@@ -195,8 +199,32 @@ export default function WorkbenchDocPage() {
     const generateProposalMutation = useMutation({
         mutationFn: async () => {
             if (!activePlan) throw new Error('missing plan')
-            await api.docCreation.confirmPlan(activePlan.id)
-            return api.docCreation.generatePlan(activePlan.id)
+            const cleanGoal = goal.trim()
+            if (!cleanGoal) throw new Error('请先输入创作目标')
+
+            let planForGeneration = activePlan
+            const needsSync =
+                activePlan.goal !== cleanGoal ||
+                activePlan.output_language !== outputLanguage ||
+                activePlan.operation_intent !== operationIntent ||
+                (activePlan.document_template_version_id ?? '') !== selectedTemplateVersionId ||
+                !sameStringArray(activePlan.source_project_ids, selectedSourceProjectIds)
+
+            if (needsSync) {
+                planForGeneration = await api.docCreation.updatePlan(activePlan.id, {
+                    goal: cleanGoal,
+                    target_document_id: selectedDocumentId ?? activePlan.target_document_id ?? '',
+                    output_language: outputLanguage,
+                    source_project_ids: selectedSourceProjectIds,
+                    document_template_version_id: selectedTemplateVersionId || '',
+                    operation_intent: operationIntent,
+                    plan_json: creationPlanJson(activePlan.plan_json, selectedSourceProjectIds, selectedTemplate?.template_slug),
+                })
+                setActivePlan(planForGeneration)
+            }
+
+            await api.docCreation.confirmPlan(planForGeneration.id)
+            return api.docCreation.generatePlan(planForGeneration.id)
         },
         onSuccess: async (res) => {
             setActivePlan(res.plan)
@@ -343,6 +371,10 @@ export default function WorkbenchDocPage() {
                         templates={templates}
                         selectedTemplateVersionId={selectedTemplateVersionId}
                         setSelectedTemplateVersionId={setSelectedTemplateVersionId}
+                        sourceProjects={sourceProjects}
+                        selectedSourceProjectIds={selectedSourceProjectIds}
+                        setSelectedSourceProjectIds={setSelectedSourceProjectIds}
+                        sourceProjectsLoading={projectsQuery.isLoading}
                         activePlan={activePlan}
                         onCreatePlan={() => createPlanMutation.mutate()}
                         onGenerateProposal={() => generateProposalMutation.mutate()}
@@ -365,6 +397,10 @@ function CreationControlPanel({
     templates,
     selectedTemplateVersionId,
     setSelectedTemplateVersionId,
+    sourceProjects,
+    selectedSourceProjectIds,
+    setSelectedSourceProjectIds,
+    sourceProjectsLoading,
     activePlan,
     onCreatePlan,
     onGenerateProposal,
@@ -380,12 +416,20 @@ function CreationControlPanel({
     templates: Array<{ id: string; template_name: string; template_slug: string; version_no: number }>
     selectedTemplateVersionId: string
     setSelectedTemplateVersionId: (value: string) => void
+    sourceProjects: Project[]
+    selectedSourceProjectIds: string[]
+    setSelectedSourceProjectIds: (value: string[]) => void
+    sourceProjectsLoading: boolean
     activePlan: DocCreationPlan | null
     onCreatePlan: () => void
     onGenerateProposal: () => void
     createPending: boolean
     generatePending: boolean
 }) {
+    const hasPendingSourceChange = Boolean(activePlan && !sameStringArray(activePlan.source_project_ids, selectedSourceProjectIds))
+    const activePlanSourceNames = activePlan ? sourceNames(sourceProjects, activePlan.source_project_ids) : []
+    const selectedSourceNames = sourceNames(sourceProjects, selectedSourceProjectIds)
+
     return (
         <div className="space-y-5">
             <PanelTitle icon={<Sparkles className="h-4 w-4" />} title="创作输入" />
@@ -399,6 +443,13 @@ function CreationControlPanel({
                     className="min-h-[120px] resize-none text-sm"
                 />
             </div>
+
+            <SourceProjectPicker
+                projects={sourceProjects}
+                selectedIds={selectedSourceProjectIds}
+                onChange={setSelectedSourceProjectIds}
+                loading={sourceProjectsLoading}
+            />
 
             <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground">操作</label>
@@ -488,12 +539,92 @@ function CreationControlPanel({
                             <Badge variant="secondary" className="text-[10px]">{activePlan.operation_intent}</Badge>
                             <Badge variant="secondary" className="text-[10px]">{activePlan.output_language}</Badge>
                             <Badge variant="secondary" className="text-[10px]">{activePlan.web_policy}</Badge>
+                            <Badge variant="secondary" className="text-[10px]">{activePlan.source_project_ids.length} 来源</Badge>
+                            {hasPendingSourceChange ? <Badge variant="outline" className="text-[10px]">来源待同步</Badge> : null}
                         </div>
+                        {activePlan.source_project_ids.length ? (
+                            <p className="line-clamp-2">来源：{activePlanSourceNames.join('、')}</p>
+                        ) : (
+                            <p>来源：未指定项目</p>
+                        )}
+                        {hasPendingSourceChange ? (
+                            <p className="line-clamp-2">待同步来源：{selectedSourceNames.length ? selectedSourceNames.join('、') : '未指定项目'}</p>
+                        ) : null}
                     </div>
                 ) : (
-                    <p className="text-xs text-muted-foreground">尚未生成计划</p>
+                    <div className="space-y-1 text-xs text-muted-foreground">
+                        <p>尚未生成计划</p>
+                        {selectedSourceProjectIds.length ? (
+                            <p className="line-clamp-2">已选来源：{selectedSourceNames.join('、')}</p>
+                        ) : null}
+                    </div>
                 )}
             </div>
+        </div>
+    )
+}
+
+function SourceProjectPicker({
+    projects,
+    selectedIds,
+    onChange,
+    loading,
+}: {
+    projects: Project[]
+    selectedIds: string[]
+    onChange: (value: string[]) => void
+    loading: boolean
+}) {
+    const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+    const toggleProject = (projectId: string) => {
+        if (selectedSet.has(projectId)) {
+            onChange(selectedIds.filter((id) => id !== projectId))
+        } else {
+            onChange([...selectedIds, projectId])
+        }
+    }
+
+    return (
+        <div className="space-y-2">
+            <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-muted-foreground">项目来源</label>
+                <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">{selectedIds.length} 已选</Badge>
+            </div>
+
+            {loading ? (
+                <div className="space-y-2">
+                    <Skeleton className="h-9 rounded-md" />
+                    <Skeleton className="h-9 rounded-md" />
+                </div>
+            ) : projects.length ? (
+                <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border border-border bg-background p-1.5">
+                    {projects.map((project) => {
+                        const checked = selectedSet.has(project.id)
+                        return (
+                            <label
+                                key={project.id}
+                                className={[
+                                    'flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs transition-colors',
+                                    checked ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                                ].join(' ')}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleProject(project.id)}
+                                    className="h-3.5 w-3.5 shrink-0 accent-foreground"
+                                />
+                                <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                                <Badge variant="secondary" className="h-5 shrink-0 text-[10px]">
+                                    {project.language || project.visibility}
+                                </Badge>
+                            </label>
+                        )
+                    })}
+                </div>
+            ) : (
+                <EmptyLine text="暂无可选项目" />
+            )}
         </div>
     )
 }
@@ -834,6 +965,32 @@ function titleFromGoal(goal: string) {
     const normalized = goal.trim().replace(/\s+/g, ' ')
     if (!normalized) return '无标题创作'
     return normalized.length > 36 ? `${normalized.slice(0, 36)}...` : normalized
+}
+
+function sourceNames(projects: Project[], ids: string[]) {
+    if (!ids.length) return []
+    const namesById = new Map(projects.map((project) => [project.id, project.name]))
+    return ids.map((id) => namesById.get(id) ?? id.slice(0, 8)).filter(Boolean)
+}
+
+function creationPlanJson(raw: unknown, sourceProjectIds: string[], templateSlug?: string) {
+    const base = isRecord(raw) ? raw : {}
+    return {
+        ...base,
+        ui_mode: 'live',
+        template_slug: templateSlug,
+        source_project_ids: sourceProjectIds,
+        trace_level: 'visible',
+    }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function sameStringArray(left: string[], right: string[]) {
+    if (left.length !== right.length) return false
+    return left.every((value, index) => value === right[index])
 }
 
 function errorMessage(err: unknown, fallback: string) {

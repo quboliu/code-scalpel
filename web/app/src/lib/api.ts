@@ -727,7 +727,7 @@ export interface DocCreationRevision {
     session_id?: string;
     proposal_id?: string;
     document_template_version_id?: string;
-    source_project_ids: unknown;
+    source_project_ids: string[];
     diagram_usages: unknown;
     change_kind: 'initial' | 'manual' | 'agent_suggestion' | 'agent_auto_apply' | 'restore' | string;
     apply_mode: 'confirm' | 'auto' | string;
@@ -766,7 +766,7 @@ export interface DocCreationPlan {
     status: 'draft' | 'confirmed' | 'executed' | 'cancelled' | string;
     goal: string;
     output_language: string;
-    source_project_ids: unknown;
+    source_project_ids: string[];
     document_template_version_id?: string;
     apply_mode: 'confirm' | 'auto' | string;
     web_policy: 'off' | 'ask' | 'auto' | string;

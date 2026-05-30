@@ -43,10 +43,10 @@ type CreatePlanRequest struct {
 
 type UpdatePlanRequest struct {
 	Goal                      *string          `json:"goal"`
-	TargetDocumentID          *string          `json:"target_document_id" binding:"omitempty,uuid"`
+	TargetDocumentID          *string          `json:"target_document_id"`
 	OutputLanguage            *string          `json:"output_language"`
 	SourceProjectIDs          *[]string        `json:"source_project_ids"`
-	DocumentTemplateVersionID *string          `json:"document_template_version_id" binding:"omitempty,uuid"`
+	DocumentTemplateVersionID *string          `json:"document_template_version_id"`
 	ApplyMode                 *string          `json:"apply_mode"`
 	WebPolicy                 *string          `json:"web_policy"`
 	OperationIntent           *string          `json:"operation_intent"`

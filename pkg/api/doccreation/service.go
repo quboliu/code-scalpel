@@ -441,6 +441,12 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 		}
 		plan = foundPlan
 
+		sourceProjectIDs, err := s.validateSourceProjectIDsWithDB(tx, userID, storedStringArray(plan.SourceProjectIDs))
+		if err != nil {
+			return err
+		}
+		plan.SourceProjectIDs = mustMarshalStrings(sourceProjectIDs)
+
 		if plan.TargetDocumentID == nil {
 			created, initialRevision, err := s.createDocumentInTx(tx, userID, CreateDocumentRequest{
 				Title: titleFromGoal(plan.Goal),
@@ -476,11 +482,12 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 		operation := operationTypeForIntent(plan.OperationIntent)
 		preview := renderProposalPreview(plan, doc, operation)
 		patchJSON := mustMarshalMap(map[string]any{
-			"operation_type": operation,
-			"goal":           plan.Goal,
-			"plan_id":        plan.ID.String(),
-			"generated_by":   "doc_creation_mvp",
-			"generated_at":   time.Now().UTC().Format(time.RFC3339),
+			"operation_type":     operation,
+			"goal":               plan.Goal,
+			"plan_id":            plan.ID.String(),
+			"source_project_ids": sourceProjectIDs,
+			"generated_by":       "doc_creation_mvp",
+			"generated_at":       time.Now().UTC().Format(time.RFC3339),
 		})
 
 		var baseRevisionID *uuid.UUID
@@ -496,7 +503,7 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 			PatchJSON:       patchJSON,
 			PreviewMarkdown: preview,
 			Summary:         proposalSummary(plan, operation),
-			EvidenceRefs:    "[]",
+			EvidenceRefs:    sourceEvidenceRefs(sourceProjectIDs),
 			CreatedBy:       userID,
 		}
 		if err := tx.Create(&proposal).Error; err != nil {
@@ -538,6 +545,11 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 			return ErrProposalConflict
 		}
 
+		sourceProjectIDs, err := s.sourceProjectIDsForProposalWithDB(tx, userID, proposal)
+		if err != nil {
+			return err
+		}
+
 		nextMarkdown := proposal.PreviewMarkdown
 		if strings.TrimSpace(nextMarkdown) == "" {
 			return ErrInvalidRequest
@@ -550,7 +562,7 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 			ContentSnapshot:  nextContent,
 			PatchJSON:        proposal.PatchJSON,
 			ProposalID:       &proposal.ID,
-			SourceProjectIDs: "[]",
+			SourceProjectIDs: mustMarshalStrings(sourceProjectIDs),
 			DiagramUsages:    "[]",
 			ChangeKind:       models.DocumentRevisionChangeAgentSuggestion,
 			ApplyMode:        models.DocumentApplyModeConfirm,
@@ -740,6 +752,10 @@ func (s *Service) findOwnedProposalWithDB(db *gorm.DB, userID, proposalID uuid.U
 }
 
 func (s *Service) validateSourceProjectIDs(userID uuid.UUID, raw []string) ([]string, error) {
+	return s.validateSourceProjectIDsWithDB(s.db, userID, raw)
+}
+
+func (s *Service) validateSourceProjectIDsWithDB(db *gorm.DB, userID uuid.UUID, raw []string) ([]string, error) {
 	if len(raw) == 0 {
 		return []string{}, nil
 	}
@@ -757,7 +773,7 @@ func (s *Service) validateSourceProjectIDs(userID uuid.UUID, raw []string) ([]st
 		seen[key] = struct{}{}
 
 		var count int64
-		if err := s.db.Model(&models.Project{}).
+		if err := db.Model(&models.Project{}).
 			Where("id = ? AND (owner_id = ? OR visibility = ?)", projectID, userID, models.VisibilityPublic).
 			Count(&count).Error; err != nil {
 			return nil, err
@@ -768,6 +784,28 @@ func (s *Service) validateSourceProjectIDs(userID uuid.UUID, raw []string) ([]st
 		out = append(out, key)
 	}
 	return out, nil
+}
+
+func (s *Service) sourceProjectIDsForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) ([]string, error) {
+	if proposal == nil {
+		return []string{}, nil
+	}
+
+	sourceProjectIDs := sourceProjectIDsFromPatch(proposal.PatchJSON)
+	if len(sourceProjectIDs) == 0 && proposal.PlanID != nil {
+		var plan models.DocCreationPlan
+		err := db.Where("id = ? AND user_id = ?", *proposal.PlanID, userID).First(&plan).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+		if err == nil {
+			sourceProjectIDs = storedStringArray(plan.SourceProjectIDs)
+		}
+	}
+	if len(sourceProjectIDs) == 0 {
+		return []string{}, nil
+	}
+	return s.validateSourceProjectIDsWithDB(db, userID, sourceProjectIDs)
 }
 
 func (s *Service) validateTemplateVersion(userID, templateVersionID uuid.UUID) error {
@@ -899,6 +937,7 @@ func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, o
 	if title == "" {
 		title = titleFromGoal(goal)
 	}
+	sourceScope := renderSourceScope(plan)
 
 	stub := "这是 Doc Creation MVP 生成的可审查草稿占位。后续 agent 接入后，这里会替换为带来源证据、推理过程与结构化 patch 的正式内容。"
 	switch operation {
@@ -907,19 +946,28 @@ func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, o
 		if base == "" {
 			base = "# " + title
 		}
-		return base + "\n\n## " + goal + "\n\n" + stub
+		return base + "\n\n## " + goal + "\n\n" + stub + sourceScope
 	case models.DocumentProposalOpReplaceSection:
 		base := strings.TrimSpace(doc.Markdown)
 		if base == "" {
 			base = "# " + title
 		}
-		return base + "\n\n## 替换建议：" + goal + "\n\n" + stub
+		return base + "\n\n## 替换建议：" + goal + "\n\n" + stub + sourceScope
 	default:
 		return "# " + title + "\n\n" +
 			"## 创作目标\n\n" + goal + "\n\n" +
 			"## 草稿正文\n\n" + stub + "\n\n" +
-			"## 证据与过程\n\n- MVP 阶段尚未接入联网搜索或代码检索；本建议只基于用户 prompt 与当前计划生成。"
+			"## 证据与过程\n\n- MVP 阶段尚未接入联网搜索或代码检索；本建议只基于用户 prompt 与当前计划生成。" +
+			sourceScope
 	}
+}
+
+func renderSourceScope(plan *models.DocCreationPlan) string {
+	sourceProjectIDs := storedStringArray(plan.SourceProjectIDs)
+	if len(sourceProjectIDs) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("\n\n## 来源范围\n\n- 已选择 %d 个项目作为生成来源。", len(sourceProjectIDs))
 }
 
 func proposalSummary(plan *models.DocCreationPlan, operation string) string {
@@ -959,6 +1007,63 @@ func mustMarshalStrings(values []string) string {
 		return "[]"
 	}
 	return string(b)
+}
+
+func storedStringArray(raw string) []string {
+	var values []string
+	if err := json.Unmarshal([]byte(raw), &values); err != nil {
+		return []string{}
+	}
+	return cleanStringArray(values)
+}
+
+func sourceProjectIDsFromPatch(raw string) []string {
+	var payload struct {
+		SourceProjectIDs []string `json:"source_project_ids"`
+	}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return []string{}
+	}
+	return cleanStringArray(payload.SourceProjectIDs)
+}
+
+func sourceEvidenceRefs(sourceProjectIDs []string) string {
+	sourceProjectIDs = cleanStringArray(sourceProjectIDs)
+	if len(sourceProjectIDs) == 0 {
+		return "[]"
+	}
+	refs := make([]map[string]string, 0, len(sourceProjectIDs))
+	for _, projectID := range sourceProjectIDs {
+		refs = append(refs, map[string]string{
+			"type":       "project",
+			"project_id": projectID,
+		})
+	}
+	b, err := json.Marshal(refs)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+func cleanStringArray(values []string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+	out := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out
 }
 
 func mustMarshalMap(value map[string]any) string {
