@@ -75,3 +75,11 @@
   Lanczos 降采样 + 轻 unsharp 提锐，做 favicon.ico（16/32/48），新增 `brand-mark-mono.png` 留存。
 - 取舍：3D 版 32px 质感好；16px 因细节挤进小像素偏噪点，属该标固有限制，用户接受（现代浏览器多用 32px+）。
 - 仅换 favicon；navbar 金徽章、登录大金标、apple-touch 不变。验证线上 /favicon.ico 200 含 16/32/48。
+
+## favicon 最终：针特写简化版（用户反馈整标 16px 太细看不清）
+
+- 整标因太宽，16px 下每笔变细看不清。改用「针 + 起笔」局部特写：从 3D 单色标精确裁出
+  手术针（刃+针眼），排除下方游离珠，居中放方形（留 ~18% 边），保留 3D 质感。
+- Lanczos 降采样 + 轻 unsharp 做 favicon.ico（16/32/48），新增 `brand-favicon-needle.png` 留存。
+- 效果：32px 清晰可辨是带针眼的手术针、16px 认得出对角针形，清爽有质感。
+- 仅换 favicon；其余资产不变。验证线上 /favicon.ico 200 含 16/32/48。
