@@ -35,6 +35,25 @@ const MarkdownSourceEditor = dynamic(
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 type OperationIntent = 'create' | 'rewrite_document' | 'append_section' | 'replace_section'
 type OutputLanguage = 'zh' | 'en'
+type ProposalPatchView = {
+    operationType: string
+    goal: string
+    planId: string
+    sourceProjectIds: string[]
+    documentTemplateVersionId: string
+    documentTemplateSlug: string
+    documentTemplateName: string
+    documentTemplateVersionNo: number | null
+    diagramSetIds: string[]
+    diagramUsages: Record<string, unknown>[]
+    generatedAt: string
+}
+type ProposalEvidenceView = {
+    type: string
+    id: string
+    label: string
+    title: string
+}
 
 const OPERATION_OPTIONS: Array<{ value: OperationIntent; label: string }> = [
     { value: 'create', label: '新建' },
@@ -873,6 +892,10 @@ function TracePanel({
     const hasAppliedRevision =
         proposals.some((p) => p.status === 'applied') || revisions.some((r) => r.change_kind === 'agent_suggestion')
     const hasPlanRecord = Boolean(activePlan) || hasProposalRecord
+    const traceProposal = useMemo(
+        () => (previewProposalId ? proposals.find((proposal) => proposal.id === previewProposalId) : proposals[0]) ?? null,
+        [previewProposalId, proposals],
+    )
 
     return (
         <div className="space-y-5">
@@ -906,6 +929,8 @@ function TracePanel({
                 )}
             </div>
 
+            <ProposalEvidencePanel proposal={traceProposal} activePlan={activePlan} />
+
             <div className="space-y-2">
                 <div className="flex items-center justify-between">
                     <PanelTitle icon={<Sparkles className="h-4 w-4" />} title="建议" />
@@ -924,6 +949,7 @@ function TracePanel({
                                     </div>
                                     <StatusBadge status={proposal.status} />
                                 </div>
+                                <ProposalSourceBadges proposal={proposal} />
                                 <div className="flex flex-wrap gap-1.5">
                                     <Button
                                         variant={previewProposalId === proposal.id ? 'secondary' : 'outline'}
@@ -980,6 +1006,114 @@ function TracePanel({
                     <EmptyLine text="暂无版本" />
                 )}
             </div>
+        </div>
+    )
+}
+
+function ProposalEvidencePanel({
+    proposal,
+    activePlan,
+}: {
+    proposal: DocCreationProposal | null
+    activePlan: DocCreationPlan | null
+}) {
+    if (!proposal) {
+        return (
+            <div className="rounded-md border border-border bg-background p-3">
+                <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-medium">证据与过程</span>
+                    <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">无 proposal</Badge>
+                </div>
+                <EmptyLine text="暂无证据" />
+            </div>
+        )
+    }
+
+    const patch = proposalPatch(proposal.patch_json)
+    const evidenceRefs = proposalEvidenceRefs(proposal.evidence_refs)
+    const planId = patch.planId || proposal.plan_id || activePlan?.id || ''
+    const goal = patch.goal || activePlan?.goal || proposal.summary || '未记录'
+    const generatedAt = patch.generatedAt || proposal.created_at
+    const templateLabel = patch.documentTemplateName
+        ? `${patch.documentTemplateName}${patch.documentTemplateVersionNo ? ` v${patch.documentTemplateVersionNo}` : ''}`
+        : patch.documentTemplateSlug || shortId(patch.documentTemplateVersionId) || '未记录'
+
+    return (
+        <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-medium">证据与过程</span>
+                <StatusBadge status={proposal.status} />
+            </div>
+
+            <div className="space-y-2 text-xs">
+                <TraceFact label="操作" value={patch.operationType || proposal.operation_type || '未记录'} />
+                <TraceFact label="计划" value={planId ? shortId(planId) : '未记录'} title={planId || undefined} />
+                <TraceFact label="目标" value={goal} />
+                <TraceFact label="生成" value={generatedAt ? formatDate(generatedAt, 'zh') : '未记录'} />
+
+                <div className="flex flex-wrap gap-1 pt-1">
+                    <Badge variant="secondary" className="text-[10px]">{patch.sourceProjectIds.length} 项目</Badge>
+                    <Badge variant="secondary" className="max-w-full truncate text-[10px]">模板：{templateLabel}</Badge>
+                    <Badge variant="secondary" className="text-[10px]">{patch.diagramSetIds.length} 图表</Badge>
+                    {patch.diagramUsages.length ? (
+                        <Badge variant="outline" className="text-[10px]">{patch.diagramUsages.length} 图表用法</Badge>
+                    ) : null}
+                </div>
+
+                <div className="space-y-1 pt-2">
+                    <p className="text-[11px] font-medium text-muted-foreground">证据引用</p>
+                    {evidenceRefs.length ? (
+                        <ul className="space-y-1">
+                            {evidenceRefs.map((ref, index) => (
+                                <li key={`${ref.type}-${ref.id}-${index}`} className="flex min-w-0 items-center gap-2 text-[11px]">
+                                    <Badge variant="outline" className="h-5 shrink-0 text-[10px]">{ref.type}</Badge>
+                                    <span className="min-w-0 truncate" title={ref.title}>{ref.label}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-[11px] text-muted-foreground">未记录 evidence refs</p>
+                    )}
+                </div>
+            </div>
+        </div>
+    )
+}
+
+function ProposalSourceBadges({ proposal }: { proposal: DocCreationProposal }) {
+    const patch = proposalPatch(proposal.patch_json)
+    const evidenceRefs = proposalEvidenceRefs(proposal.evidence_refs)
+    const hasTemplate = Boolean(patch.documentTemplateName || patch.documentTemplateSlug || patch.documentTemplateVersionId)
+
+    if (!patch.sourceProjectIds.length && !patch.diagramSetIds.length && !hasTemplate && !evidenceRefs.length) {
+        return null
+    }
+
+    return (
+        <div className="mb-2 flex flex-wrap gap-1">
+            {patch.sourceProjectIds.length ? (
+                <Badge variant="secondary" className="text-[10px]">{patch.sourceProjectIds.length} 项目证据</Badge>
+            ) : null}
+            {hasTemplate ? (
+                <Badge variant="secondary" className="max-w-full truncate text-[10px]">
+                    {patch.documentTemplateName || patch.documentTemplateSlug || '文档模板'}
+                </Badge>
+            ) : null}
+            {patch.diagramSetIds.length ? (
+                <Badge variant="secondary" className="text-[10px]">{patch.diagramSetIds.length} 图表模板</Badge>
+            ) : null}
+            {evidenceRefs.length ? (
+                <Badge variant="outline" className="text-[10px]">{evidenceRefs.length} refs</Badge>
+            ) : null}
+        </div>
+    )
+}
+
+function TraceFact({ label, value, title }: { label: string; value: string; title?: string }) {
+    return (
+        <div className="grid grid-cols-[46px_minmax(0,1fr)] gap-2 text-[11px]">
+            <span className="text-muted-foreground">{label}</span>
+            <span className="truncate text-foreground" title={title ?? value}>{value}</span>
         </div>
     )
 }
@@ -1140,6 +1274,78 @@ function planDiagramSetIds(raw: unknown) {
 function planTemplateSlug(raw: unknown) {
     if (!isRecord(raw) || typeof raw.template_slug !== 'string' || !raw.template_slug) return undefined
     return raw.template_slug
+}
+
+function proposalPatch(raw: unknown): ProposalPatchView {
+    const patch = isRecord(raw) ? raw : {}
+    return {
+        operationType: stringValue(patch.operation_type),
+        goal: stringValue(patch.goal),
+        planId: stringValue(patch.plan_id),
+        sourceProjectIds: stringArrayFromUnknown(patch.source_project_ids),
+        documentTemplateVersionId: stringValue(patch.document_template_version_id),
+        documentTemplateSlug: stringValue(patch.document_template_slug),
+        documentTemplateName: stringValue(patch.document_template_name),
+        documentTemplateVersionNo: numberValue(patch.document_template_version_no),
+        diagramSetIds: stringArrayFromUnknown(patch.diagram_set_ids),
+        diagramUsages: recordsFromUnknown(patch.diagram_usages),
+        generatedAt: stringValue(patch.generated_at),
+    }
+}
+
+function proposalEvidenceRefs(raw: unknown): ProposalEvidenceView[] {
+    if (!Array.isArray(raw)) return []
+    return raw.filter(isRecord).map((ref, index) => {
+        const type = stringValue(ref.type) || 'unknown'
+        const id = evidenceRefID(ref, index)
+        return {
+            type,
+            id,
+            label: evidenceLabel(type, ref, id),
+            title: JSON.stringify(ref),
+        }
+    })
+}
+
+function evidenceRefID(ref: Record<string, unknown>, index: number) {
+    return (
+        stringValue(ref.project_id) ||
+        stringValue(ref.template_version_id) ||
+        stringValue(ref.template_id) ||
+        stringValue(ref.diagram_set_id) ||
+        `ref-${index + 1}`
+    )
+}
+
+function evidenceLabel(type: string, ref: Record<string, unknown>, id: string) {
+    if (type === 'project') return `项目 ${shortId(stringValue(ref.project_id) || id)}`
+    if (type === 'document_template') {
+        return stringValue(ref.template_name) || stringValue(ref.template_slug) || `文档模板 ${shortId(id)}`
+    }
+    if (type === 'diagram_set') return `图表模板 ${shortId(stringValue(ref.diagram_set_id) || id)}`
+    return `${type} ${shortId(id)}`
+}
+
+function stringArrayFromUnknown(raw: unknown) {
+    if (!Array.isArray(raw)) return []
+    return raw.filter((value): value is string => typeof value === 'string' && value.trim() !== '')
+}
+
+function recordsFromUnknown(raw: unknown) {
+    if (!Array.isArray(raw)) return []
+    return raw.filter(isRecord)
+}
+
+function stringValue(raw: unknown) {
+    return typeof raw === 'string' ? raw.trim() : ''
+}
+
+function numberValue(raw: unknown) {
+    return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+}
+
+function shortId(value: string) {
+    return value ? value.slice(0, 8) : ''
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
