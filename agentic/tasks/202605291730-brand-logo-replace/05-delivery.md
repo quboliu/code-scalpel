@@ -83,3 +83,14 @@
 - Lanczos 降采样 + 轻 unsharp 做 favicon.ico（16/32/48），新增 `brand-favicon-needle.png` 留存。
 - 效果：32px 清晰可辨是带针眼的手术针、16px 认得出对角针形，清爽有质感。
 - 仅换 favicon；其余资产不变。验证线上 /favicon.ico 200 含 16/32/48。
+
+## 最终统一：采用加粗简化新 app 图标（用户提供「更大更合理」版）
+
+- 用户提供一枚加粗、简化、占比更大的新 app 图标（白圆角磁贴 + 金色 C+针+三珠），
+  小尺寸友好。决定统一替换**所有方形图标槽位**，消除多版本不一致：
+  - 抠出纯金标（`-fuzz 18% -transparent white`）→ 合成到干净白圆角磁贴
+  - `brand-icon.png`（navbar 徽章，+边框+投影）、`favicon.ico`（16/32/48）、
+    `apple-touch-icon.png`（满幅白底 180）、`brand-icon-512.png` 全部用新标
+  - 新增源 `brand-mark-gold-bold.png`；删除被取代的 `brand-favicon-needle.png`、`brand-mark-mono.png`
+- 登录页横向大金标 `brand-wordmark.png` 保持不变。
+- 验证：重建 3000，navbar 截图 + favicon 渲染确认 navbar 徽章醒目、favicon 32/16px 均清晰可辨。
