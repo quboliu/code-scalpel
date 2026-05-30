@@ -18,6 +18,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { TopNavbar } from '@/components/layout/top-navbar'
 import { AdvisorWidget } from '@/components/advisor/advisor-widget'
+import { CodeTickerBackground } from '@/components/decor/code-ticker-background'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
@@ -61,7 +62,10 @@ export default function HomePage() {
             <TopNavbar />
 
             <section className="relative overflow-hidden border-b border-black/[0.06]">
-                <div className="mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-12">
+                {/* 装饰背景：滚动代码符号 + 中心渐隐遮罩（z 默认，被下方 z-10 内容压住） */}
+                <CodeTickerBackground />
+                <div className="code-ticker-fade pointer-events-none absolute inset-0" aria-hidden="true" />
+                <div className="relative z-10 mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-12">
                     <div className="relative z-10 max-w-2xl">
                         <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800">
                             <Sparkles className="h-3.5 w-3.5" />
