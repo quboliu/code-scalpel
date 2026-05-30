@@ -76,7 +76,7 @@ export default function HomePage() {
                             draggable={false}
                         />
                         <p
-                            className="font-slogan mt-3 pb-2 text-7xl leading-[1.25] sm:text-8xl"
+                            className="font-slogan mt-2 pb-3 pt-3 text-7xl leading-[1.5] sm:text-8xl"
                             style={{
                                 background: 'linear-gradient(135deg, #08112a 0%, #2855f5 120%)',
                                 WebkitBackgroundClip: 'text',
@@ -86,7 +86,7 @@ export default function HomePage() {
                         >
                             Code Scalpel
                         </p>
-                        <p className="mt-6 max-w-xl text-lg leading-8 text-neutral-600">
+                        <p className="mt-6 max-w-xl text-lg font-medium leading-8 text-neutral-700">
                             {t('home.description')}
                         </p>
                         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
