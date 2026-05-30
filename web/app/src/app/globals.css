@@ -421,6 +421,13 @@
   animation: accentPulse 2s ease-in-out infinite;
 }
 
+/* 花体 slogan 字体（Cormorant Italic），用于首页 hero 品牌名 */
+.font-slogan {
+  font-family: 'Cormorant', Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 600;
+}
+
 /* ── Hero 静态代码装饰背景（code-ticker） ── */
 .code-ticker-row {
   white-space: nowrap;

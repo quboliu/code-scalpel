@@ -16,6 +16,7 @@
     "@antv/g6": "^5.0.25",
     "@excalidraw/excalidraw": "^0.18.0",
     "@excalidraw/mermaid-to-excalidraw": "^2.2.2",
+    "@fontsource/cormorant": "^5.2.8",
     "@fontsource/maple-mono": "^5.2.6",
     "@fontsource/noto-sans-sc": "^5.2.9",
     "@fontsource/source-sans-pro": "^5.2.5",

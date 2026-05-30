@@ -67,13 +67,17 @@ export default function HomePage() {
                 <div className="code-ticker-fade pointer-events-none absolute inset-0" aria-hidden="true" />
                 <div className="relative z-10 mx-auto grid min-h-[720px] max-w-7xl content-center gap-10 px-4 py-10 sm:px-6 lg:min-h-[760px] lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-12">
                     <div className="relative z-10 max-w-2xl">
-                        <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800">
-                            <Sparkles className="h-3.5 w-3.5" />
-                            {t('home.kicker')}
-                        </div>
-                        <h1 className="mt-7 max-w-3xl text-5xl font-bold leading-none tracking-normal text-neutral-950">
-                            {t('home.heroTitle')}
-                        </h1>
+                        {/* 大金标 + 花体 slogan 锁定为品牌主视觉 */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src="/brand-wordmark.png"
+                            alt="Code Scalpel"
+                            className="h-20 w-auto sm:h-24"
+                            draggable={false}
+                        />
+                        <p className="font-slogan mt-4 bg-gradient-to-r from-amber-700 via-amber-500 to-yellow-500 bg-clip-text pb-1 text-6xl leading-[1.15] text-transparent sm:text-7xl">
+                            Code Scalpel
+                        </p>
                         <p className="mt-6 max-w-xl text-lg leading-8 text-neutral-600">
                             {t('home.description')}
                         </p>
