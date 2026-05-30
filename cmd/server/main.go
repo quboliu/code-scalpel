@@ -135,6 +135,12 @@ func main() {
 		&models.AdvisorMessage{},
 		&models.DocumentCollection{},
 		&models.Document{},
+		&models.DocumentTemplate{},
+		&models.DocumentTemplateVersion{},
+		&models.DocumentRevision{},
+		&models.DocumentChangeProposal{},
+		&models.DocumentCollaborator{},
+		&models.DocCreationPlan{},
 		// Task 202605240500-doc-collections-pr2：标签元信息（namespace / color）
 		&models.TagMetadata{},
 		&models.GraphBookmark{},
@@ -233,6 +239,10 @@ func main() {
 
 	if err := bootstrap.EnsureSystemSkills(db); err != nil {
 		slog.Warn("Failed to seed system skills", "error", err)
+	}
+
+	if err := bootstrap.EnsureSystemDocumentTemplates(db); err != nil {
+		slog.Warn("Failed to seed system document templates", "error", err)
 	}
 
 	if err := bootstrap.EnsureSystemDiagrams(db); err != nil {

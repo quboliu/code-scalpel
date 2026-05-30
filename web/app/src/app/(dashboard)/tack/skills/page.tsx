@@ -13,6 +13,33 @@ const CATEGORY_COLORS: Record<string, string> = {
     generation: 'bg-purple-100 text-purple-700',
 }
 
+const NAMESPACE_OPTIONS = ['doc', 'common', 'code', 'draw', 'system'] as const
+
+type SkillNamespace = (typeof NAMESPACE_OPTIONS)[number]
+type NamespaceFilter = 'all' | SkillNamespace
+
+const NAMESPACE_BADGE_COLORS: Record<SkillNamespace, string> = {
+    doc: 'bg-sky-100 text-sky-700',
+    common: 'bg-slate-100 text-slate-700',
+    code: 'bg-emerald-100 text-emerald-700',
+    draw: 'bg-fuchsia-100 text-fuchsia-700',
+    system: 'bg-amber-100 text-amber-700',
+}
+
+function getSkillNamespace(skill: Skill): SkillNamespace {
+    if (skill.namespace) return skill.namespace
+    return skill.visibility === 'system' ? 'system' : 'common'
+}
+
+function filterButtonClass(active: boolean): string {
+    return [
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-medium transition-colors',
+        active
+            ? 'bg-foreground text-background shadow-sm'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+    ].join(' ')
+}
+
 function parseList(json: string): string[] {
     try {
         const v = JSON.parse(json || '[]')
@@ -24,6 +51,7 @@ function parseList(json: string): string[] {
 
 export default function TackSkillsPage() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
+    const [namespaceFilter, setNamespaceFilter] = useState<NamespaceFilter>('all')
 
     const { data, isLoading } = useQuery({
         queryKey: ['tack-skills'],
@@ -31,7 +59,15 @@ export default function TackSkillsPage() {
     })
 
     // Freeform skills carry a role prompt and decide their own tool calls.
-    const skills = (data?.skills ?? []).filter((s) => s.execution_mode === 'freeform')
+    const freeformSkills = (data?.skills ?? []).filter((s) => s.execution_mode === 'freeform')
+    const namespaceCounts = NAMESPACE_OPTIONS.reduce<Record<SkillNamespace, number>>((acc, namespace) => {
+        acc[namespace] = 0
+        return acc
+    }, {} as Record<SkillNamespace, number>)
+    for (const skill of freeformSkills) namespaceCounts[getSkillNamespace(skill)] += 1
+    const skills = namespaceFilter === 'all'
+        ? freeformSkills
+        : freeformSkills.filter((s) => getSkillNamespace(s) === namespaceFilter)
 
     const toggle = (slug: string) => {
         setExpanded((prev) => {
@@ -48,13 +84,20 @@ export default function TackSkillsPage() {
                 技能是 Agent 的原子能力单元。自主式技能拥有专属角色定义、限定工具集和自主决策能力——给它一个目标，它自己决定怎么做。
             </p>
 
+            <NamespaceFilterBar
+                value={namespaceFilter}
+                onChange={setNamespaceFilter}
+                counts={namespaceCounts}
+                total={freeformSkills.length}
+            />
+
             {isLoading ? (
                 <div className="space-y-2">
                     {Array.from({ length: 3 }).map((_, i) => (
                         <div key={i} className="h-16 rounded-xl bg-muted/50 animate-pulse" />
                     ))}
                 </div>
-            ) : skills.length === 0 ? (
+            ) : freeformSkills.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
                     <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
                         <Zap className="h-7 w-7" />
@@ -70,24 +113,70 @@ export default function TackSkillsPage() {
                         <Zap className="h-4 w-4 text-amber-500" />
                         自主式技能 ({skills.length})
                     </h2>
-                    <div className="space-y-2">
-                        {skills.map((skill) => (
-                            <SkillCard
-                                key={skill.slug}
-                                skill={skill}
-                                expanded={expanded.has(skill.slug)}
-                                onToggle={() => toggle(skill.slug)}
-                            />
-                        ))}
-                    </div>
+                    {skills.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-border bg-card py-10 text-center text-sm text-muted-foreground">
+                            当前 namespace 下暂无自主式技能
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            {skills.map((skill) => (
+                                <SkillCard
+                                    key={skill.slug}
+                                    skill={skill}
+                                    expanded={expanded.has(skill.slug)}
+                                    onToggle={() => toggle(skill.slug)}
+                                />
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
         </div>
     )
 }
 
+function NamespaceFilterBar({
+    value,
+    onChange,
+    counts,
+    total,
+}: {
+    value: NamespaceFilter
+    onChange: (value: NamespaceFilter) => void
+    counts: Record<SkillNamespace, number>
+    total: number
+}) {
+    return (
+        <div className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-border/60 bg-card/60 p-1">
+            <button type="button" onClick={() => onChange('all')} className={filterButtonClass(value === 'all')}>
+                全部
+                <span className={value === 'all' ? 'rounded-full bg-white/20 px-1.5 text-[10px]' : 'rounded-full bg-muted px-1.5 text-[10px]'}>
+                    {total}
+                </span>
+            </button>
+            {NAMESPACE_OPTIONS.map((namespace) => {
+                const active = value === namespace
+                return (
+                    <button
+                        key={namespace}
+                        type="button"
+                        onClick={() => onChange(active ? 'all' : namespace)}
+                        className={filterButtonClass(active)}
+                    >
+                        {namespace}
+                        <span className={active ? 'rounded-full bg-white/20 px-1.5 text-[10px]' : 'rounded-full bg-muted px-1.5 text-[10px]'}>
+                            {counts[namespace]}
+                        </span>
+                    </button>
+                )
+            })}
+        </div>
+    )
+}
+
 function SkillCard({ skill, expanded, onToggle }: { skill: Skill; expanded: boolean; onToggle: () => void }) {
     const catColor = CATEGORY_COLORS[skill.category] || 'bg-gray-100 text-gray-700'
+    const namespace = getSkillNamespace(skill)
     const tools = parseList(skill.allowed_tools)
 
     return (
@@ -103,6 +192,7 @@ function SkillCard({ skill, expanded, onToggle }: { skill: Skill; expanded: bool
                 )}
                 <span className="text-sm font-medium text-foreground">{skill.name}</span>
                 <Badge className={`text-[10px] ${catColor}`}>{skill.category}</Badge>
+                <Badge className={`text-[10px] ${NAMESPACE_BADGE_COLORS[namespace]}`}>{namespace}</Badge>
                 <span className="text-xs text-muted-foreground">— {skill.description}</span>
             </div>
             {expanded && (

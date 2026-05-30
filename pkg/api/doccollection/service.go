@@ -757,6 +757,11 @@ func (s *Service) ListExtractionWorkflows() []ExtractionWorkflowInfo {
 
 	out := make([]ExtractionWorkflowInfo, 0, len(skills))
 	for _, sk := range skills {
+		switch sk.Slug {
+		case ExtractionStructure, ExtractionFormat, ExtractionReasoning:
+		default:
+			continue
+		}
 		var cfg struct {
 			OutputShape []string `json:"output_shape"`
 		}

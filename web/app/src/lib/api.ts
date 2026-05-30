@@ -717,6 +717,92 @@ export interface DocumentExtractionWorkflow {
     llm_model: string;
 }
 
+export interface DocCreationRevision {
+    id: string;
+    document_id: string;
+    parent_revision_id?: string;
+    markdown_snapshot: string;
+    content_snapshot: unknown;
+    patch_json: unknown;
+    session_id?: string;
+    proposal_id?: string;
+    document_template_version_id?: string;
+    source_project_ids: unknown;
+    diagram_usages: unknown;
+    change_kind: 'initial' | 'manual' | 'agent_suggestion' | 'agent_auto_apply' | 'restore' | string;
+    apply_mode: 'confirm' | 'auto' | string;
+    summary?: string;
+    created_by: string;
+    created_at: string;
+}
+
+export interface DocCreationDocumentResponse {
+    document: DocumentItem;
+    current_revision?: DocCreationRevision;
+}
+
+export interface DocCreationProposal {
+    id: string;
+    document_id: string;
+    base_revision_id?: string;
+    session_id?: string;
+    plan_id?: string;
+    status: 'pending' | 'applied' | 'rejected' | 'conflicted' | string;
+    operation_type: 'replace_document' | 'append_section' | 'replace_section' | string;
+    patch_json: unknown;
+    preview_markdown: string;
+    summary?: string;
+    evidence_refs: unknown;
+    created_by: string;
+    applied_revision_id?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DocCreationPlan {
+    id: string;
+    user_id: string;
+    target_document_id?: string;
+    status: 'draft' | 'confirmed' | 'executed' | 'cancelled' | string;
+    goal: string;
+    output_language: string;
+    source_project_ids: unknown;
+    document_template_version_id?: string;
+    apply_mode: 'confirm' | 'auto' | string;
+    web_policy: 'off' | 'ask' | 'auto' | string;
+    operation_intent: 'create' | 'rewrite_document' | 'append_section' | 'replace_section' | string;
+    plan_json: unknown;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DocCreationTemplateVersion {
+    id: string;
+    template_id: string;
+    template_slug: string;
+    template_name: string;
+    version_no: number;
+    body_markdown: string;
+    variables_schema: unknown;
+    diagram_slots: unknown;
+    sample_context: unknown;
+    status: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DocCreationGenerateResponse {
+    plan: DocCreationPlan;
+    document: DocCreationDocumentResponse;
+    proposal: DocCreationProposal;
+}
+
+export interface DocCreationApplyProposalResponse {
+    proposal: DocCreationProposal;
+    revision: DocCreationRevision;
+    document: DocCreationDocumentResponse;
+}
+
 // templates → diagram-sets fusion M4 (task 202605182307)
 export interface DiagramSetDetail {
     id: string;
@@ -1895,6 +1981,86 @@ export const api = {
             }),
     },
 
+    docCreation: {
+        listDocuments: () =>
+            fetchApi<{ documents: DocumentItem[]; total: number }>(`/doc-creation/documents`),
+
+        createDocument: (data: { title?: string; markdown?: string; content?: unknown; tags?: string[] }) =>
+            fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        getDocument: (id: string) =>
+            fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents/${id}`),
+
+        updateDocument: (id: string, data: { title?: string; markdown?: string; content?: unknown; summary?: string }) =>
+            fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify(data),
+            }),
+
+        listRevisions: (documentId: string) =>
+            fetchApi<{ revisions: DocCreationRevision[]; total: number }>(
+                `/doc-creation/documents/${documentId}/revisions`
+            ),
+
+        listProposals: (documentId: string) =>
+            fetchApi<{ proposals: DocCreationProposal[]; total: number }>(
+                `/doc-creation/documents/${documentId}/proposals`
+            ),
+
+        createPlan: (data: {
+            goal: string;
+            target_document_id?: string;
+            output_language?: string;
+            source_project_ids?: string[];
+            document_template_version_id?: string;
+            apply_mode?: 'confirm' | 'auto';
+            web_policy?: 'off' | 'ask' | 'auto';
+            operation_intent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section';
+            plan_json?: unknown;
+        }) =>
+            fetchApi<DocCreationPlan>(`/doc-creation/plans`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        getPlan: (id: string) =>
+            fetchApi<DocCreationPlan>(`/doc-creation/plans/${id}`),
+
+        updatePlan: (id: string, data: Partial<{
+            goal: string;
+            target_document_id: string;
+            output_language: string;
+            source_project_ids: string[];
+            document_template_version_id: string;
+            apply_mode: 'confirm' | 'auto';
+            web_policy: 'off' | 'ask' | 'auto';
+            operation_intent: 'create' | 'rewrite_document' | 'append_section' | 'replace_section';
+            plan_json: unknown;
+        }>) =>
+            fetchApi<DocCreationPlan>(`/doc-creation/plans/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify(data),
+            }),
+
+        confirmPlan: (id: string) =>
+            fetchApi<DocCreationPlan>(`/doc-creation/plans/${id}/confirm`, { method: 'POST' }),
+
+        generatePlan: (id: string) =>
+            fetchApi<DocCreationGenerateResponse>(`/doc-creation/plans/${id}/generate`, { method: 'POST' }),
+
+        applyProposal: (id: string) =>
+            fetchApi<DocCreationApplyProposalResponse>(`/doc-creation/proposals/${id}/apply`, { method: 'POST' }),
+
+        rejectProposal: (id: string) =>
+            fetchApi<DocCreationProposal>(`/doc-creation/proposals/${id}/reject`, { method: 'POST' }),
+
+        listTemplates: () =>
+            fetchApi<{ templates: DocCreationTemplateVersion[]; total: number }>(`/doc-creation/templates`),
+    },
+
     generation: {
         // task 202605191058: template_id / template_version_id → diagram_set_id /
         // diagram_set_version_id; reference_document_ids attaches 0~5 documents
@@ -2304,6 +2470,7 @@ export interface Skill {
     name: string;
     description: string;
     category: 'analysis' | 'generation' | 'exploration' | 'custom';
+    namespace?: 'doc' | 'common' | 'code' | 'draw' | 'system';
     target_type: 'codeset' | 'document';
     execution_mode: 'strategy' | 'freeform';
     allowed_tools: string;

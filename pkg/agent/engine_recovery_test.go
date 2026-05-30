@@ -96,6 +96,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			slug TEXT NOT NULL,
 			name TEXT NOT NULL DEFAULT '',
 			description TEXT DEFAULT '',
+			namespace TEXT NOT NULL DEFAULT 'code',
 			category TEXT NOT NULL DEFAULT 'analysis',
 			target_type TEXT NOT NULL DEFAULT 'codeset',
 			execution_mode TEXT NOT NULL DEFAULT 'strategy',

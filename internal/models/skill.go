@@ -20,6 +20,7 @@ type Skill struct {
 	Slug                string      `gorm:"size:100;not null;uniqueIndex" json:"slug"`
 	Name                string      `gorm:"size:255;not null" json:"name"`
 	Description         string      `gorm:"type:text" json:"description,omitempty"`
+	Namespace           string      `gorm:"size:32;not null;default:'code';index" json:"namespace"`          // doc, common, code, draw, system
 	Category            string      `gorm:"size:32;not null;default:'analysis';index" json:"category"`       // analysis, generation, exploration, custom
 	TargetType          string      `gorm:"size:32;not null;default:'codeset';index" json:"target_type"`     // codeset, document
 	ExecutionMode       string      `gorm:"size:20;not null;default:'strategy'" json:"execution_mode"`       // strategy, freeform
@@ -40,17 +41,26 @@ type Skill struct {
 	// 由「把内置技能复制到项目」动作写入；NULL 表示内置技能或无项目归属的全局技能。
 	// 仅作归属标记与编辑入口判定，不参与可见性过滤；故只建索引、不加硬外键约束。
 	ProjectID *uuid.UUID `gorm:"type:uuid;index" json:"project_id,omitempty"`
-	Status              string      `gorm:"size:32;not null;default:'active';index" json:"status"` // active, draft, archived
-	Icon                string      `gorm:"size:64" json:"icon,omitempty"`                         // lucide icon name
-	Color               string      `gorm:"size:32" json:"color,omitempty"`                        // tailwind color key
-	CreatedAt           time.Time   `json:"created_at"`
-	UpdatedAt           time.Time   `json:"updated_at"`
+	Status    string     `gorm:"size:32;not null;default:'active';index" json:"status"` // active, draft, archived
+	Icon      string     `gorm:"size:64" json:"icon,omitempty"`                         // lucide icon name
+	Color     string     `gorm:"size:32" json:"color,omitempty"`                        // tailwind color key
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 // TableName returns the table name for the Skill model.
 func (Skill) TableName() string {
 	return "skills"
 }
+
+// Skill namespaces — product surface/runtime compatibility boundary.
+const (
+	SkillNamespaceDoc    = "doc"
+	SkillNamespaceCommon = "common"
+	SkillNamespaceCode   = "code"
+	SkillNamespaceDraw   = "draw"
+	SkillNamespaceSystem = "system"
+)
 
 // Skill categories.
 const (

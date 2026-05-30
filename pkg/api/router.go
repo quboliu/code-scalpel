@@ -27,6 +27,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
+	doccreationapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccreation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/drawchat"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
@@ -577,6 +578,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	}
 
 	docCollectionService := doccollectionapi.NewService(r.db)
+	docCreationService := doccreationapi.NewService(r.db)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
 	// produce real LLM output instead of placeholder stubs.
@@ -614,6 +616,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	filesHandler := files.NewHandler(filesService)
 	diagramSetHandler := diagramset.NewHandler(diagramSetService)
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
+	docCreationHandler := doccreationapi.NewHandler(docCreationService)
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
 	artifactHandler := artifactapi.NewHandler(artifactService)
@@ -646,6 +649,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	drawChatHandler := drawchat.NewHandler(drawChatService)
 	drawChatHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)
+	docCreationHandler.RegisterRoutes(rg, authMiddleware)
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)

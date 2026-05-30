@@ -45,6 +45,7 @@ func EnsureSystemSkills(db *gorm.DB) error {
 	all = append(all, builtinSkills()...)
 	all = append(all, skillMarkdownSkills()...)
 	all = append(all, documentSkills()...)
+	all = append(all, docCreationSkills()...)
 
 	for _, sk := range all {
 		upsertSystemSkill(db, sk)
@@ -58,6 +59,17 @@ func EnsureSystemSkills(db *gorm.DB) error {
 // tag kicks in. Strategy-mode builtin skills carry no Config, so it must be
 // coerced to `{}` here before either path runs.
 func normalizeSkillJSON(sk *models.Skill) {
+	switch sk.Namespace {
+	case models.SkillNamespaceDoc, models.SkillNamespaceCommon, models.SkillNamespaceCode, models.SkillNamespaceDraw, models.SkillNamespaceSystem:
+	case "":
+		if sk.TargetType == models.SkillTargetDocument {
+			sk.Namespace = models.SkillNamespaceDoc
+		} else {
+			sk.Namespace = models.SkillNamespaceCode
+		}
+	default:
+		sk.Namespace = models.SkillNamespaceCode
+	}
 	if !json.Valid([]byte(sk.Config)) {
 		sk.Config = "{}"
 	}
@@ -80,6 +92,7 @@ func upsertSystemSkill(db *gorm.DB, sk models.Skill) {
 			if uErr := db.Model(&existing).Updates(map[string]any{
 				"name":           sk.Name,
 				"description":    sk.Description,
+				"namespace":      sk.Namespace,
 				"category":       sk.Category,
 				"target_type":    sk.TargetType,
 				"execution_mode": sk.ExecutionMode,
@@ -122,6 +135,7 @@ func skillMarkdownSkills() []models.Skill {
 			Slug:          d.Slug,
 			Name:          d.Name,
 			Description:   d.Description,
+			Namespace:     inferSkillNamespace(d),
 			Category:      d.Category,
 			TargetType:    models.SkillTargetCodeset,
 			ExecutionMode: models.SkillModeFreeform,
@@ -137,6 +151,21 @@ func skillMarkdownSkills() []models.Skill {
 		})
 	}
 	return out
+}
+
+func inferSkillNamespace(d *skillMarkdownDef) string {
+	switch d.Namespace {
+	case models.SkillNamespaceDoc, models.SkillNamespaceCommon, models.SkillNamespaceCode, models.SkillNamespaceDraw, models.SkillNamespaceSystem:
+		return d.Namespace
+	}
+	switch d.Slug {
+	case "draw_agent":
+		return models.SkillNamespaceDraw
+	case "doc_generator":
+		return models.SkillNamespaceDoc
+	default:
+		return models.SkillNamespaceCode
+	}
 }
 
 // builtinSkills returns the Go-defined codeset skills: 5 strategy-mode analysis
@@ -437,6 +466,50 @@ func documentSkills() []models.Skill {
 			Visibility:    models.SkillVisibilitySystem,
 			Status:        models.SkillStatusActive,
 			Icon:          "🏷️",
+			Color:         "teal",
+		},
+	}
+}
+
+// docCreationSkills are the Workbench Doc orchestration skills. MVP uses a
+// deterministic proposal generator, but these rows establish the Tack-visible
+// skill namespace and runtime contract for the later agent implementation.
+func docCreationSkills() []models.Skill {
+	return []models.Skill{
+		{
+			Slug:          "doc_creation_agent",
+			Name:          "Doc 创作 Agent",
+			Description:   "Workbench Doc 的跨项目文档创作编排入口：生成计划、整理来源、产出可审查的文档修改建议。",
+			Namespace:     models.SkillNamespaceDoc,
+			Category:      models.SkillCategoryGeneration,
+			TargetType:    models.SkillTargetDocument,
+			ExecutionMode: models.SkillModeFreeform,
+			AllowedTools:  "[]",
+			Steps:         "[]",
+			Prompt:        `你是 Workbench Doc 的文档创作编排 agent。你必须先形成结构化创作计划，再产出可审查的文档修改建议。所有事实性结论必须说明来源；不能直接覆盖用户文档，必须通过 proposal 让用户接受或拒绝。`,
+			Config:        mustJSON(map[string]any{"output_shape": []string{"创作计划", "修改建议", "证据摘要"}}),
+			OutputFormat:  models.SkillOutputReport,
+			Visibility:    models.SkillVisibilitySystem,
+			Status:        models.SkillStatusActive,
+			Icon:          "FileText",
+			Color:         "emerald",
+		},
+		{
+			Slug:          "doc_change_proposer",
+			Name:          "Doc 修改建议 Agent",
+			Description:   "基于当前文档和用户目标生成 Markdown AST patch 与应用后预览。",
+			Namespace:     models.SkillNamespaceDoc,
+			Category:      models.SkillCategoryGeneration,
+			TargetType:    models.SkillTargetDocument,
+			ExecutionMode: models.SkillModeFreeform,
+			AllowedTools:  "[]",
+			Steps:         "[]",
+			Prompt:        `你是文档修改建议 agent。输出必须可审查：包含修改摘要、结构化 patch、应用后预览和必要证据。不要直接要求用户复制整段文本。`,
+			Config:        mustJSON(map[string]any{"output_shape": []string{"summary", "patch_json", "preview_markdown"}}),
+			OutputFormat:  models.SkillOutputReport,
+			Visibility:    models.SkillVisibilitySystem,
+			Status:        models.SkillStatusActive,
+			Icon:          "PenLine",
 			Color:         "teal",
 		},
 	}
