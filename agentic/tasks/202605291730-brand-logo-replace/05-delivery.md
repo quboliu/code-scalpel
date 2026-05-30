@@ -50,3 +50,12 @@
 - 登录页大 logo：`login/page.tsx` 原 48px `<Logo>` 改为横向大金标
   `<img src="/brand-wordmark.png" className="mx-auto w-44">`（176px 宽），并移除未用的 Logo import。
 - 验证：重建 3000，无头截图确认 navbar 徽章醒目、登录页大金标清晰无光晕。
+
+## 再次迭代（用户仍反馈「太淡」→ 加粗加大线条与点）
+
+- 试过直接形态学 Dilate 膨胀：小尺寸变粗，但大尺寸会把金标高光一并外扩 → 发糊洗白，不可用。
+- 改用 **B6 加粗法**：对金标 alpha 做 `Dilate Disk:6` 得胖轮廓 → 填浓金 `#D98A00` →
+  原图叠顶保留 3D 高光。结果浓郁实金、笔触粗壮、圆点更显，且**大小尺寸都干净**。
+- 全套资产（brand-icon / brand-wordmark / favicon.ico / apple-touch / 512）统一用 B6 重做；
+  代码无改动（logo.tsx / login 已指向同名资产）。
+- 验证：重建 3000，无头截图确认 navbar 金标浓郁清晰、登录大金标加粗优雅。
