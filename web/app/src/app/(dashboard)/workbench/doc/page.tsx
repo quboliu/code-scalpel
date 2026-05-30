@@ -17,7 +17,15 @@ import {
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type DiagramSetDetail, type DocCreationPlan, type DocCreationProposal, type DocumentItem, type Project } from '@/lib/api'
+import {
+    api,
+    type DiagramSetDetail,
+    type DocCreationDocumentResponse,
+    type DocCreationPlan,
+    type DocCreationProposal,
+    type DocumentItem,
+    type Project,
+} from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -33,6 +41,7 @@ const MarkdownSourceEditor = dynamic(
 )
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+type ApplyMode = 'confirm' | 'auto'
 type OperationIntent = 'create' | 'rewrite_document' | 'append_section' | 'replace_section'
 type OutputLanguage = 'zh' | 'en'
 type ProposalPatchView = {
@@ -70,19 +79,27 @@ export default function WorkbenchDocPage() {
     const [titleDraft, setTitleDraft] = useState('')
     const [liveMarkdown, setLiveMarkdown] = useState<string | null>(null)
     const [goal, setGoal] = useState('')
+    const [applyMode, setApplyMode] = useState<ApplyMode>('confirm')
     const [operationIntent, setOperationIntent] = useState<OperationIntent>('create')
     const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>('zh')
     const [selectedTemplateVersionId, setSelectedTemplateVersionId] = useState('')
     const [selectedDiagramSetIds, setSelectedDiagramSetIds] = useState<string[]>([])
     const [selectedSourceProjectIds, setSelectedSourceProjectIds] = useState<string[]>([])
     const [activePlan, setActivePlan] = useState<DocCreationPlan | null>(null)
+    const [planJsonText, setPlanJsonText] = useState(`{\n  "ui_mode": "live",\n  "trace_level": "visible"\n}`)
+    const [planJsonError, setPlanJsonError] = useState('')
     const [previewProposalId, setPreviewProposalId] = useState<string | null>(null)
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
 
     const documentsQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'documents'],
-        queryFn: () => api.docCreation.listDocuments(),
+        queryFn: () => api.docCreation.listDrafts(),
     })
+
+    const documentsFromDraftList = useMemo(
+        () => documentsQuery.data?.drafts ?? documentsQuery.data?.documents ?? [],
+        [documentsQuery.data?.drafts, documentsQuery.data?.documents],
+    )
 
     const templatesQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'templates'],
@@ -101,27 +118,27 @@ export default function WorkbenchDocPage() {
 
     const documentQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'document', selectedDocumentId],
-        queryFn: () => api.docCreation.getDocument(selectedDocumentId as string),
+        queryFn: () => api.docCreation.getDraft(selectedDocumentId as string),
         enabled: Boolean(selectedDocumentId),
     })
 
     const proposalsQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'proposals', selectedDocumentId],
-        queryFn: () => api.docCreation.listProposals(selectedDocumentId as string),
+        queryFn: () => api.docCreation.listDraftProposals(selectedDocumentId as string),
         enabled: Boolean(selectedDocumentId),
     })
 
     const revisionsQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'revisions', selectedDocumentId],
-        queryFn: () => api.docCreation.listRevisions(selectedDocumentId as string),
+        queryFn: () => api.docCreation.listDraftRevisions(selectedDocumentId as string),
         enabled: Boolean(selectedDocumentId),
     })
 
     useEffect(() => {
-        if (!selectedDocumentId && documentsQuery.data?.documents.length) {
-            setSelectedDocumentId(documentsQuery.data.documents[0].id)
+        if (!selectedDocumentId && documentsFromDraftList.length) {
+            setSelectedDocumentId(documentsFromDraftList[0].id)
         }
-    }, [documentsQuery.data?.documents, selectedDocumentId])
+    }, [documentsFromDraftList, selectedDocumentId])
 
     useEffect(() => {
         const doc = documentQuery.data?.document
@@ -140,8 +157,29 @@ export default function WorkbenchDocPage() {
     const displayMarkdown = previewProposal?.preview_markdown ?? liveMarkdown ?? selectedDocument?.markdown ?? ''
     const templates = templatesQuery.data?.templates ?? []
     const selectedTemplate = templates.find((t) => t.id === selectedTemplateVersionId)
+    const selectedPlanDefaults = useMemo(
+        () =>
+            creationPlanJson({}, {
+                sourceProjectIds: selectedSourceProjectIds,
+                templateSlug: selectedTemplate?.template_slug,
+                diagramSetIds: selectedDiagramSetIds,
+            }),
+        [selectedSourceProjectIds, selectedTemplate?.template_slug, selectedDiagramSetIds],
+    )
     const sourceProjects = projectsQuery.data?.projects ?? []
     const diagramSets = diagramSetsQuery.data?.items ?? []
+
+    useEffect(() => {
+        if (activePlan) {
+            setPlanJsonText(stableJSONStringify(activePlan.plan_json))
+            setPlanJsonError('')
+            setApplyMode(asApplyMode(activePlan.apply_mode))
+            return
+        }
+
+        setPlanJsonText(stableJSONStringify(selectedPlanDefaults))
+        setPlanJsonError('')
+    }, [activePlan, selectedPlanDefaults])
 
     const invalidateDocumentState = useCallback(async () => {
         await Promise.all([
@@ -154,7 +192,7 @@ export default function WorkbenchDocPage() {
 
     const createDraftMutation = useMutation({
         mutationFn: (title?: string) =>
-            api.docCreation.createDocument({
+            api.docCreation.createDraft({
                 title: title?.trim() || '无标题创作',
                 markdown: '',
                 content: {},
@@ -173,7 +211,7 @@ export default function WorkbenchDocPage() {
     const saveDocumentMutation = useMutation({
         mutationFn: (data: { title?: string; markdown?: string }) => {
             if (!selectedDocumentId) throw new Error('missing document')
-            return api.docCreation.updateDocument(selectedDocumentId, data)
+            return api.docCreation.updateDraft(selectedDocumentId, data)
         },
         onMutate: () => setSaveStatus('saving'),
         onSuccess: async () => {
@@ -187,13 +225,48 @@ export default function WorkbenchDocPage() {
         },
     })
 
+    const parsePlanJsonText = useCallback((raw: string) => {
+        try {
+            const parsed = JSON.parse(raw)
+            if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                return { error: 'plan_json 必须是 JSON 对象', parsed: null as unknown }
+            }
+            return { error: '', parsed }
+        } catch (error) {
+            return { error: error instanceof Error ? error.message : '非法 JSON', parsed: null as unknown }
+        }
+    }, [])
+
+    const parseCurrentPlanJson = useCallback(() => {
+        const parsed = parsePlanJsonText(planJsonText)
+        if (parsed.error) {
+            setPlanJsonError(parsed.error)
+            return null
+        }
+        setPlanJsonError('')
+        return parsed.parsed
+    }, [parsePlanJsonText, planJsonText])
+
+    const handlePlanJsonChange = useCallback(
+        (value: string) => {
+            setPlanJsonText(value)
+            const parsed = parsePlanJsonText(value)
+            setPlanJsonError(parsed.error)
+        },
+        [parsePlanJsonText],
+    )
+
     const createPlanMutation = useMutation({
         mutationFn: async () => {
             const cleanGoal = goal.trim()
             if (!cleanGoal) throw new Error('请先输入创作目标')
+
+            const planJSON = parseCurrentPlanJson()
+            if (!planJSON) throw new Error(planJsonError || '请先修正 plan_json')
+
             let documentId = selectedDocumentId
             if (!documentId) {
-                const created = await api.docCreation.createDocument({
+                const created = await api.docCreation.createDraft({
                     title: titleFromGoal(cleanGoal),
                     markdown: '',
                     content: {},
@@ -209,21 +282,44 @@ export default function WorkbenchDocPage() {
                 source_project_ids: selectedSourceProjectIds,
                 operation_intent: operationIntent,
                 document_template_version_id: selectedTemplateVersionId || undefined,
-                apply_mode: 'confirm',
+                apply_mode: applyMode,
                 web_policy: 'off',
-                plan_json: creationPlanJson({}, {
-                    sourceProjectIds: selectedSourceProjectIds,
-                    templateSlug: selectedTemplate?.template_slug,
-                    diagramSetIds: selectedDiagramSetIds,
-                }),
+                plan_json: planJSON,
             })
         },
         onSuccess: async (plan) => {
             setActivePlan(plan)
+            setApplyMode(asApplyMode(plan.apply_mode))
             await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'documents'] })
             toast.success('已生成创作计划')
         },
         onError: (err) => toast.error(errorMessage(err, '生成计划失败')),
+    })
+
+    const savePlanJsonMutation = useMutation({
+        mutationFn: async () => {
+            if (!activePlan) throw new Error('请先选择/创建计划')
+
+            const planJSON = parseCurrentPlanJson()
+            if (!planJSON) throw new Error(planJsonError || '请先修正 plan_json')
+
+            return api.docCreation.updatePlan(activePlan.id, {
+                goal: activePlan.goal,
+                output_language: activePlan.output_language,
+                source_project_ids: activePlan.source_project_ids,
+                document_template_version_id: activePlan.document_template_version_id || '',
+                apply_mode: asApplyMode(activePlan.apply_mode),
+                web_policy: asWebPolicy(activePlan.web_policy),
+                operation_intent: asOperationIntent(activePlan.operation_intent),
+                plan_json: planJSON,
+            })
+        },
+        onSuccess: (plan) => {
+            setActivePlan(plan)
+            setPlanJsonText(stableJSONStringify(plan.plan_json))
+            toast.success('已保存 plan_json')
+        },
+        onError: (err) => toast.error(errorMessage(err, '保存 plan_json 失败')),
     })
 
     const generateProposalMutation = useMutation({
@@ -232,15 +328,20 @@ export default function WorkbenchDocPage() {
             const cleanGoal = goal.trim()
             if (!cleanGoal) throw new Error('请先输入创作目标')
 
+            const planJSON = parseCurrentPlanJson()
+            if (!planJSON) throw new Error(planJsonError || '请先修正 plan_json')
+
             let planForGeneration = activePlan
             const needsSync =
                 activePlan.goal !== cleanGoal ||
                 activePlan.output_language !== outputLanguage ||
                 activePlan.operation_intent !== operationIntent ||
+                activePlan.apply_mode !== applyMode ||
                 (activePlan.document_template_version_id ?? '') !== selectedTemplateVersionId ||
                 !sameStringArray(activePlan.source_project_ids, selectedSourceProjectIds) ||
                 !sameStringArray(planDiagramSetIds(activePlan.plan_json), selectedDiagramSetIds) ||
-                planTemplateSlug(activePlan.plan_json) !== (selectedTemplate?.template_slug ?? undefined)
+                planTemplateSlug(activePlan.plan_json) !== (selectedTemplate?.template_slug ?? undefined) ||
+                !sameStructuredObject(planJSON, activePlan.plan_json)
 
             if (needsSync) {
                 planForGeneration = await api.docCreation.updatePlan(activePlan.id, {
@@ -250,13 +351,12 @@ export default function WorkbenchDocPage() {
                     source_project_ids: selectedSourceProjectIds,
                     document_template_version_id: selectedTemplateVersionId || '',
                     operation_intent: operationIntent,
-                    plan_json: creationPlanJson(activePlan.plan_json, {
-                        sourceProjectIds: selectedSourceProjectIds,
-                        templateSlug: selectedTemplate?.template_slug,
-                        diagramSetIds: selectedDiagramSetIds,
-                    }),
+                    apply_mode: asApplyMode(applyMode),
+                    web_policy: asWebPolicy(activePlan.web_policy),
+                    plan_json: planJSON,
                 })
                 setActivePlan(planForGeneration)
+                setApplyMode(asApplyMode(planForGeneration.apply_mode))
             }
 
             await api.docCreation.confirmPlan(planForGeneration.id)
@@ -264,11 +364,51 @@ export default function WorkbenchDocPage() {
         },
         onSuccess: async (res) => {
             setActivePlan(res.plan)
-            setPreviewProposalId(res.proposal.id)
+            if (res.proposal.status === 'applied') {
+                setPreviewProposalId(null)
+                setLiveMarkdown(null)
+                toast.success('已自动应用生成结果')
+            } else {
+                setPreviewProposalId(res.proposal.id)
+                toast.success('已生成修改建议')
+            }
             await invalidateDocumentState()
-            toast.success('已生成修改建议')
         },
         onError: (err) => toast.error(errorMessage(err, '生成建议失败')),
+    })
+
+    const recoverDraftMutation = useMutation({
+        mutationFn: (revisionId: string) => {
+            if (!selectedDocumentId) throw new Error('missing document')
+            return api.docCreation.recoverDraft(selectedDocumentId, { revision_id: revisionId })
+        },
+        onSuccess: async () => {
+            setActivePlan(null)
+            setPreviewProposalId(null)
+            setLiveMarkdown(null)
+            await invalidateDocumentState()
+            toast.success('已恢复到历史版本')
+        },
+        onError: (err) => toast.error(errorMessage(err, '恢复历史版本失败')),
+    })
+
+    const forkDraftFromRevisionMutation = useMutation<DocCreationDocumentResponse, Error, string>({
+        mutationFn: (revisionId: string) => {
+            if (!selectedDocumentId) throw new Error('missing document')
+            return api.docCreation.forkDraft(selectedDocumentId, {
+                revision_id: revisionId,
+                title: selectedDocument ? `${titleFromGoal(selectedDocument.title)}-复刻` : undefined,
+            })
+        },
+        onSuccess: async (res) => {
+            setSelectedDocumentId(res.document.id)
+            setActivePlan(null)
+            setPreviewProposalId(null)
+            setLiveMarkdown(null)
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'documents'] })
+            toast.success('已基于该版本另存为新草稿')
+        },
+        onError: (err) => toast.error(errorMessage(err, '另存为新草稿失败')),
     })
 
     const applyProposalMutation = useMutation({
@@ -333,7 +473,7 @@ export default function WorkbenchDocPage() {
                         aria-label="选择草稿"
                     >
                         <option value="">选择草稿</option>
-                        {(documentsQuery.data?.documents ?? []).map((doc) => (
+                        {documentsFromDraftList.map((doc) => (
                             <option key={doc.id} value={doc.id}>{doc.title}</option>
                         ))}
                     </Select>
@@ -363,6 +503,10 @@ export default function WorkbenchDocPage() {
                         rejectPending={rejectProposalMutation.isPending}
                         revisions={revisionsQuery.data?.revisions ?? []}
                         loading={proposalsQuery.isLoading || revisionsQuery.isLoading}
+                        onRecoverRevision={(revisionId) => recoverDraftMutation.mutate(revisionId)}
+                        onForkRevision={(revisionId) => forkDraftFromRevisionMutation.mutate(revisionId)}
+                        recoverPending={recoverDraftMutation.isPending}
+                        forkPending={forkDraftFromRevisionMutation.isPending}
                     />
                 </aside>
 
@@ -418,6 +562,13 @@ export default function WorkbenchDocPage() {
                         activePlan={activePlan}
                         onCreatePlan={() => createPlanMutation.mutate()}
                         onGenerateProposal={() => generateProposalMutation.mutate()}
+                        applyMode={applyMode}
+                        setApplyMode={setApplyMode}
+                        planJsonText={planJsonText}
+                        onPlanJsonChange={handlePlanJsonChange}
+                        planJsonError={planJsonError}
+                        onSavePlanJson={() => savePlanJsonMutation.mutate()}
+                        savePlanJsonPending={savePlanJsonMutation.isPending}
                         createPending={createPlanMutation.isPending}
                         generatePending={generateProposalMutation.isPending}
                     />
@@ -448,6 +599,13 @@ function CreationControlPanel({
     activePlan,
     onCreatePlan,
     onGenerateProposal,
+    applyMode,
+    setApplyMode,
+    planJsonText,
+    onPlanJsonChange,
+    planJsonError,
+    onSavePlanJson,
+    savePlanJsonPending,
     createPending,
     generatePending,
 }: {
@@ -471,6 +629,13 @@ function CreationControlPanel({
     activePlan: DocCreationPlan | null
     onCreatePlan: () => void
     onGenerateProposal: () => void
+    applyMode: ApplyMode
+    setApplyMode: (mode: ApplyMode) => void
+    planJsonText: string
+    onPlanJsonChange: (value: string) => void
+    planJsonError: string
+    onSavePlanJson: () => void
+    savePlanJsonPending: boolean
     createPending: boolean
     generatePending: boolean
 }) {
@@ -489,6 +654,7 @@ function CreationControlPanel({
     const activePlanDiagramSetIds = activePlan ? planDiagramSetIds(activePlan.plan_json) : []
     const activePlanDiagramNames = diagramSetNames(diagramSets, activePlanDiagramSetIds)
     const selectedDiagramNames = diagramSetNames(diagramSets, selectedDiagramSetIds)
+    const hasPlanJsonError = Boolean(planJsonError)
 
     return (
         <div className="space-y-5">
@@ -527,6 +693,27 @@ function CreationControlPanel({
                             ].join(' ')}
                         >
                             {option.label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground">应用模式</label>
+                <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-background p-1">
+                    {(['confirm', 'auto'] as const).map((mode) => (
+                        <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setApplyMode(mode)}
+                            className={[
+                                'h-8 rounded text-xs font-medium transition-colors',
+                                applyMode === mode
+                                    ? 'bg-foreground text-background'
+                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                            ].join(' ')}
+                        >
+                            {mode === 'confirm' ? '确认模式' : '自动应用'}
                         </button>
                     ))}
                 </div>
@@ -595,6 +782,28 @@ function CreationControlPanel({
             </div>
 
             <div className="rounded-md border border-border bg-background p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium">plan_json</span>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={onSavePlanJson}
+                        isLoading={savePlanJsonPending}
+                        disabled={!activePlan || hasPlanJsonError}
+                        className="h-7 px-2 text-[11px]"
+                    >
+                        保存 plan_json
+                    </Button>
+                </div>
+                <Textarea
+                    value={planJsonText}
+                    onChange={(e) => onPlanJsonChange(e.target.value)}
+                    className="min-h-[180px] resize-none font-mono text-[11px]"
+                />
+                {hasPlanJsonError ? <p className="mt-1.5 text-[11px] text-destructive">{planJsonError}</p> : null}
+            </div>
+
+            <div className="rounded-md border border-border bg-background p-3">
                 <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-medium">当前计划</span>
                     {activePlan ? <StatusBadge status={activePlan.status} /> : <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">未开始</Badge>}
@@ -606,6 +815,7 @@ function CreationControlPanel({
                             <Badge variant="secondary" className="text-[10px]">{activePlan.operation_intent}</Badge>
                             <Badge variant="secondary" className="text-[10px]">{activePlan.output_language}</Badge>
                             <Badge variant="secondary" className="text-[10px]">{activePlan.web_policy}</Badge>
+                            <Badge variant="secondary" className="text-[10px]">{activePlan.apply_mode === 'auto' ? '自动应用' : '确认模式'}</Badge>
                             <Badge variant="secondary" className="text-[10px]">{activePlan.source_project_ids.length} 来源</Badge>
                             {hasPendingSourceChange ? <Badge variant="outline" className="text-[10px]">来源待同步</Badge> : null}
                             {hasPendingTemplateChange ? <Badge variant="outline" className="text-[10px]">模板待同步</Badge> : null}
@@ -876,6 +1086,10 @@ function TracePanel({
     rejectPending,
     revisions,
     loading,
+    onRecoverRevision,
+    onForkRevision,
+    recoverPending,
+    forkPending,
 }: {
     activePlan: DocCreationPlan | null
     proposals: DocCreationProposal[]
@@ -885,6 +1099,10 @@ function TracePanel({
     onReject: (id: string) => void
     applyPending: boolean
     rejectPending: boolean
+    onRecoverRevision: (revisionId: string) => void
+    onForkRevision: (revisionId: string) => void
+    recoverPending: boolean
+    forkPending: boolean
     revisions: Array<{ id: string; change_kind: string; summary?: string; created_at: string }>
     loading: boolean
 }) {
@@ -999,6 +1217,28 @@ function TracePanel({
                                     <Badge variant="secondary" className="h-5 text-[10px]">{revision.change_kind}</Badge>
                                 </div>
                                 <p className="mt-1 text-[11px] text-muted-foreground">{formatDate(revision.created_at, 'zh')}</p>
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => onRecoverRevision(revision.id)}
+                                        disabled={recoverPending}
+                                        className="h-7 px-2 text-[11px]"
+                                    >
+                                        <RefreshCw className="mr-1 h-3 w-3" />
+                                        恢复到版本
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => onForkRevision(revision.id)}
+                                        disabled={forkPending}
+                                        className="h-7 px-2 text-[11px]"
+                                    >
+                                        <GitBranch className="mr-1 h-3 w-3" />
+                                        另存为新草稿
+                                    </Button>
+                                </div>
                             </div>
                         ))}
                     </div>
@@ -1359,4 +1599,40 @@ function sameStringArray(left: string[], right: string[]) {
 
 function errorMessage(err: unknown, fallback: string) {
     return err instanceof Error && err.message ? err.message : fallback
+}
+
+function asApplyMode(value: string): ApplyMode {
+    return value === 'auto' ? 'auto' : 'confirm'
+}
+
+function asWebPolicy(value: string): 'off' | 'ask' | 'auto' {
+    return value === 'ask' || value === 'auto' ? value : 'off'
+}
+
+function asOperationIntent(value: string): OperationIntent {
+    return value === 'rewrite_document' || value === 'append_section' || value === 'replace_section' ? value : 'create'
+}
+
+function stableJSONStringify(value: unknown) {
+    return JSON.stringify(stableNormalize(value), null, 2)
+}
+
+function stableNormalize(raw: unknown): unknown {
+    if (Array.isArray(raw)) {
+        return raw.map(stableNormalize)
+    }
+
+    if (!isRecord(raw)) {
+        return raw
+    }
+
+    const normalized: Record<string, unknown> = {}
+    for (const key of Object.keys(raw).sort()) {
+        normalized[key] = stableNormalize(raw[key])
+    }
+    return normalized
+}
+
+function sameStructuredObject(left: unknown, right: unknown) {
+    return stableJSONStringify(left) === stableJSONStringify(right)
 }

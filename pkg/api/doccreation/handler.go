@@ -26,6 +26,17 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	group := rg.Group("/doc-creation")
 	group.Use(authMiddleware)
 	{
+		group.GET("/drafts", h.ListDrafts)
+		group.POST("/drafts", h.CreateDraft)
+		group.GET("/drafts/:id", h.GetDraft)
+		group.PATCH("/drafts/:id", h.UpdateDraft)
+		group.GET("/drafts/:id/revisions", h.ListDraftRevisions)
+		group.GET("/drafts/:id/proposals", h.ListDraftProposals)
+		group.POST("/drafts/:id/recover", h.RecoverDraft)
+		group.POST("/drafts/:id/fork", h.ForkDraft)
+
+		// Compatibility aliases kept for callers created before the draft API
+		// naming was separated from document-collections documents.
 		group.GET("/documents", h.ListDocuments)
 		group.POST("/documents", h.CreateDocument)
 		group.GET("/documents/:id", h.GetDocument)
@@ -46,8 +57,17 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	}
 }
 
-// ListDocuments handles GET /doc-creation/documents.
+// ListDrafts handles GET /doc-creation/drafts.
+func (h *Handler) ListDrafts(c *gin.Context) {
+	h.listDocuments(c, "drafts")
+}
+
+// ListDocuments handles the legacy GET /doc-creation/documents alias.
 func (h *Handler) ListDocuments(c *gin.Context) {
+	h.listDocuments(c, "documents")
+}
+
+func (h *Handler) listDocuments(c *gin.Context, responseKey string) {
 	userID, ok := currentUserID(c)
 	if !ok {
 		return
@@ -61,10 +81,15 @@ func (h *Handler) ListDocuments(c *gin.Context) {
 	for i := range docs {
 		responses[i] = doccollectionapi.ToDocumentResponse(&docs[i])
 	}
-	c.JSON(http.StatusOK, gin.H{"documents": responses, "total": total})
+	c.JSON(http.StatusOK, gin.H{responseKey: responses, "total": total})
 }
 
-// CreateDocument handles POST /doc-creation/documents.
+// CreateDraft handles POST /doc-creation/drafts.
+func (h *Handler) CreateDraft(c *gin.Context) {
+	h.CreateDocument(c)
+}
+
+// CreateDocument handles the legacy POST /doc-creation/documents alias.
 func (h *Handler) CreateDocument(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
@@ -83,7 +108,12 @@ func (h *Handler) CreateDocument(c *gin.Context) {
 	c.JSON(http.StatusCreated, toDocumentResponse(doc, revision))
 }
 
-// GetDocument handles GET /doc-creation/documents/:id.
+// GetDraft handles GET /doc-creation/drafts/:id.
+func (h *Handler) GetDraft(c *gin.Context) {
+	h.GetDocument(c)
+}
+
+// GetDocument handles the legacy GET /doc-creation/documents/:id alias.
 func (h *Handler) GetDocument(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
@@ -101,7 +131,12 @@ func (h *Handler) GetDocument(c *gin.Context) {
 	c.JSON(http.StatusOK, toDocumentResponse(doc, revision))
 }
 
-// UpdateDocument handles PATCH /doc-creation/documents/:id.
+// UpdateDraft handles PATCH /doc-creation/drafts/:id.
+func (h *Handler) UpdateDraft(c *gin.Context) {
+	h.UpdateDocument(c)
+}
+
+// UpdateDocument handles the legacy PATCH /doc-creation/documents/:id alias.
 func (h *Handler) UpdateDocument(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
@@ -124,7 +159,76 @@ func (h *Handler) UpdateDocument(c *gin.Context) {
 	c.JSON(http.StatusOK, toDocumentResponse(doc, revision))
 }
 
-// ListRevisions handles GET /doc-creation/documents/:id/revisions.
+// ListDraftRevisions handles GET /doc-creation/drafts/:id/revisions.
+func (h *Handler) ListDraftRevisions(c *gin.Context) {
+	h.ListRevisions(c)
+}
+
+// RecoverDraft handles POST /doc-creation/drafts/:id/recover.
+func (h *Handler) RecoverDraft(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+
+	documentID, ok := parseIDParam(c, "id", "Invalid document ID")
+	if !ok {
+		return
+	}
+
+	var req RecoverDraftRevisionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+
+	revisionID, err := uuid.Parse(req.RevisionID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid revision ID", Details: err.Error()})
+		return
+	}
+
+	doc, revision, err := h.service.RestoreDraftToRevision(userID, documentID, revisionID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to recover draft revision")
+		return
+	}
+	c.JSON(http.StatusOK, toDocumentResponse(doc, revision))
+}
+
+// ForkDraft handles POST /doc-creation/drafts/:id/fork.
+func (h *Handler) ForkDraft(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+
+	documentID, ok := parseIDParam(c, "id", "Invalid document ID")
+	if !ok {
+		return
+	}
+
+	var req ForkDraftFromRevisionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+
+	revisionID, err := uuid.Parse(req.RevisionID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid revision ID", Details: err.Error()})
+		return
+	}
+
+	doc, revision, err := h.service.ForkDraftFromRevision(userID, documentID, revisionID, req.Title)
+	if err != nil {
+		writeServiceError(c, err, "Failed to fork draft")
+		return
+	}
+	c.JSON(http.StatusOK, toDocumentResponse(doc, revision))
+}
+
+// ListRevisions handles the legacy GET /doc-creation/documents/:id/revisions alias.
 func (h *Handler) ListRevisions(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
@@ -146,7 +250,12 @@ func (h *Handler) ListRevisions(c *gin.Context) {
 	c.JSON(http.StatusOK, ListRevisionsResponse{Revisions: responses, Total: total})
 }
 
-// ListProposals handles GET /doc-creation/documents/:id/proposals.
+// ListDraftProposals handles GET /doc-creation/drafts/:id/proposals.
+func (h *Handler) ListDraftProposals(c *gin.Context) {
+	h.ListProposals(c)
+}
+
+// ListProposals handles the legacy GET /doc-creation/documents/:id/proposals alias.
 func (h *Handler) ListProposals(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
@@ -360,6 +469,8 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source project not found"})
 	case errors.Is(err, ErrDiagramSetNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
+	case errors.Is(err, ErrRevisionNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Revision not found"})
 	case errors.Is(err, ErrProposalConflict):
 		c.JSON(http.StatusConflict, ErrorResponse{Error: "Proposal conflicts with the current document revision"})
 	case errors.Is(err, ErrProposalFinalized):

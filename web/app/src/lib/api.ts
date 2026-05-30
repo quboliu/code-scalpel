@@ -741,6 +741,12 @@ export interface DocCreationDocumentResponse {
     current_revision?: DocCreationRevision;
 }
 
+export interface DocCreationDraftsResponse {
+    documents?: DocumentItem[]
+    drafts: DocumentItem[];
+    total: number;
+}
+
 export interface DocCreationProposal {
     id: string;
     document_id: string;
@@ -1981,34 +1987,67 @@ export const api = {
             }),
     },
 
-    docCreation: {
+        docCreation: {
+            listDrafts: () =>
+                fetchApi<DocCreationDraftsResponse>(`/doc-creation/drafts`),
+            createDraft: (data: { title?: string; markdown?: string; content?: unknown; tags?: string[] }) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/drafts`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
+            getDraft: (id: string) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/drafts/${id}`),
+            updateDraft: (id: string, data: { title?: string; markdown?: string; content?: unknown; summary?: string }) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/drafts/${id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(data),
+                }),
+        listDraftRevisions: (documentId: string) =>
+            fetchApi<{ revisions: DocCreationRevision[]; total: number }>(
+                `/doc-creation/drafts/${documentId}/revisions`
+            ),
+        listDraftProposals: (documentId: string) =>
+            fetchApi<{ proposals: DocCreationProposal[]; total: number }>(
+                `/doc-creation/drafts/${documentId}/proposals`
+            ),
+            recoverDraft: (documentId: string, data: { revision_id: string }) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/drafts/${documentId}/recover`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
+            forkDraft: (documentId: string, data: { revision_id: string; title?: string }) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/drafts/${documentId}/fork`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
+            // Backward-compatible alias for workbench components that still use draft naming.
+            forkDraftFromRevision: (documentId: string, data: { revision_id: string; title?: string }) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/drafts/${documentId}/fork`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
         listDocuments: () =>
             fetchApi<{ documents: DocumentItem[]; total: number }>(`/doc-creation/documents`),
-
-        createDocument: (data: { title?: string; markdown?: string; content?: unknown; tags?: string[] }) =>
-            fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-
-        getDocument: (id: string) =>
-            fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents/${id}`),
-
-        updateDocument: (id: string, data: { title?: string; markdown?: string; content?: unknown; summary?: string }) =>
-            fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents/${id}`, {
-                method: 'PATCH',
-                body: JSON.stringify(data),
-            }),
-
-        listRevisions: (documentId: string) =>
-            fetchApi<{ revisions: DocCreationRevision[]; total: number }>(
-                `/doc-creation/documents/${documentId}/revisions`
-            ),
-
-        listProposals: (documentId: string) =>
-            fetchApi<{ proposals: DocCreationProposal[]; total: number }>(
-                `/doc-creation/documents/${documentId}/proposals`
-            ),
+            createDocument: (data: { title?: string; markdown?: string; content?: unknown; tags?: string[] }) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
+            getDocument: (id: string) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents/${id}`),
+            updateDocument: (id: string, data: { title?: string; markdown?: string; content?: unknown; summary?: string }) =>
+                fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents/${id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(data),
+                }),
+            listRevisions: (documentId: string) =>
+                fetchApi<{ revisions: DocCreationRevision[]; total: number }>(
+                    `/doc-creation/documents/${documentId}/revisions`
+                ),
+            listProposals: (documentId: string) =>
+                fetchApi<{ proposals: DocCreationProposal[]; total: number }>(
+                    `/doc-creation/documents/${documentId}/proposals`
+                ),
 
         createPlan: (data: {
             goal: string;

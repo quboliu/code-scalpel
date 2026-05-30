@@ -29,6 +29,15 @@ type UpdateDocumentRequest struct {
 	Summary  *string          `json:"summary"`
 }
 
+type RecoverDraftRevisionRequest struct {
+	RevisionID string `json:"revision_id" binding:"required,uuid"`
+}
+
+type ForkDraftFromRevisionRequest struct {
+	RevisionID string `json:"revision_id" binding:"required,uuid"`
+	Title      string `json:"title"`
+}
+
 type CreatePlanRequest struct {
 	Goal                      string          `json:"goal" binding:"required"`
 	TargetDocumentID          *string         `json:"target_document_id" binding:"omitempty,uuid"`

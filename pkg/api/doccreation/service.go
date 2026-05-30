@@ -23,6 +23,7 @@ var (
 	ErrDocumentNotFound   = errors.New("doc creation document not found")
 	ErrPlanNotFound       = errors.New("doc creation plan not found")
 	ErrProposalNotFound   = errors.New("doc creation proposal not found")
+	ErrRevisionNotFound   = errors.New("doc creation revision not found")
 	ErrTemplateNotFound   = errors.New("document template version not found")
 	ErrProjectNotFound    = errors.New("source project not found")
 	ErrDiagramSetNotFound = errors.New("diagram set not found")
@@ -249,6 +250,132 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 	return doc, revision, nil
 }
 
+// RestoreDraftToRevision restores a draft document content to a historical revision.
+func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUID) (*models.Document, *models.DocumentRevision, error) {
+	var doc *models.Document
+	var restoredRevision *models.DocumentRevision
+
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		revision, targetDoc, err := s.findOwnedRevisionWithDB(tx, userID, revisionID)
+		if err != nil {
+			return err
+		}
+		if targetDoc.ID != documentID {
+			return ErrRevisionNotFound
+		}
+
+		doc = targetDoc
+		restoredRevision = &models.DocumentRevision{
+			DocumentID:                doc.ID,
+			ParentRevisionID:          doc.CurrentRevisionID,
+			MarkdownSnapshot:          revision.MarkdownSnapshot,
+			ContentSnapshot:           revision.ContentSnapshot,
+			PatchJSON:                 "{}",
+			ProposalID:                nil,
+			DocumentTemplateVersionID: revision.DocumentTemplateVersionID,
+			SourceProjectIDs:           revision.SourceProjectIDs,
+			DiagramUsages:              revision.DiagramUsages,
+			ChangeKind:                 models.DocumentRevisionChangeRestore,
+			ApplyMode:                  models.DocumentApplyModeConfirm,
+			Summary:                    "恢复到历史版本",
+			CreatedBy:                  userID,
+		}
+
+		if err := tx.Model(doc).Updates(map[string]any{
+			"markdown":   revision.MarkdownSnapshot,
+			"content":    revision.ContentSnapshot,
+			"word_count": computeWordCount(revision.MarkdownSnapshot),
+		}).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Create(restoredRevision).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(doc).Update("current_revision_id", restoredRevision.ID).Error; err != nil {
+			return err
+		}
+
+		restoredRevision.DocumentID = doc.ID
+		return tx.First(doc, "id = ?", doc.ID).Error
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if restoredRevision == nil {
+		return nil, nil, ErrRevisionNotFound
+	}
+	return doc, restoredRevision, nil
+}
+
+// ForkDraftFromRevision creates a new draft document from a historical revision.
+func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID, title string) (*models.Document, *models.DocumentRevision, error) {
+	var doc models.Document
+	var revision *models.DocumentRevision
+
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		sourceRevision, sourceDoc, err := s.findOwnedRevisionWithDB(tx, userID, revisionID)
+		if err != nil {
+			return err
+		}
+		if sourceDoc.ID != documentID {
+			return ErrRevisionNotFound
+		}
+
+		collection, err := s.ensureCreationDraftsCollection(tx, userID)
+		if err != nil {
+			return err
+		}
+
+		cleanTitle := strings.TrimSpace(title)
+		if cleanTitle == "" {
+			cleanTitle = sourceDoc.Title
+		}
+		doc = models.Document{
+			CollectionID:           collection.ID,
+			Title:                  truncateString(cleanTitle, 512),
+			Tags:                   sourceDoc.Tags,
+			Content:                sourceRevision.ContentSnapshot,
+			Markdown:               sourceRevision.MarkdownSnapshot,
+			Attachments:            "{}",
+			ForkedFromDocumentID:   &sourceDoc.ID,
+			ForkedFromRevisionID:   &sourceRevision.ID,
+			WordCount:              computeWordCount(sourceRevision.MarkdownSnapshot),
+			CreatedBy:              userID,
+		}
+		if err := tx.Create(&doc).Error; err != nil {
+			return err
+		}
+
+		revision = &models.DocumentRevision{
+			DocumentID:               doc.ID,
+			MarkdownSnapshot:         sourceRevision.MarkdownSnapshot,
+			ContentSnapshot:          sourceRevision.ContentSnapshot,
+			PatchJSON:                "{}",
+			ProposalID:               nil,
+			DocumentTemplateVersionID: sourceRevision.DocumentTemplateVersionID,
+			SourceProjectIDs:         sourceRevision.SourceProjectIDs,
+			DiagramUsages:            sourceRevision.DiagramUsages,
+			ChangeKind:               models.DocumentRevisionChangeInitial,
+			ApplyMode:                models.DocumentApplyModeConfirm,
+			Summary:                  "从历史版本创建草稿",
+			CreatedBy:                userID,
+		}
+		if err := tx.Create(revision).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&doc).Update("current_revision_id", revision.ID).Error; err != nil {
+			return err
+		}
+		doc.CurrentRevisionID = &revision.ID
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return &doc, revision, nil
+}
+
 // ListRevisions lists all revisions for an owned document.
 func (s *Service) ListRevisions(userID, documentID uuid.UUID) ([]models.DocumentRevision, int64, error) {
 	doc, err := s.findOwnedDocument(userID, documentID)
@@ -440,6 +567,7 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 	var doc *models.Document
 	var currentRevision *models.DocumentRevision
 	var proposal models.DocumentChangeProposal
+	var appliedRevision *models.DocumentRevision
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		foundPlan, err := s.findOwnedPlanWithDB(tx, userID, planID)
@@ -540,10 +668,30 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 		if err := tx.Create(&proposal).Error; err != nil {
 			return err
 		}
+
+		if plan.ApplyMode == models.DocumentApplyModeAuto {
+			appliedProposal, applied, appliedDoc, err := s.applyPendingProposalWithTx(
+				tx,
+				userID,
+				proposal.ID,
+				models.DocumentApplyModeAuto,
+				models.DocumentRevisionChangeAgentAutoApply,
+			)
+			if err != nil {
+				return err
+			}
+			proposal = *appliedProposal
+			doc = appliedDoc
+			appliedRevision = applied
+		}
+
 		return nil
 	})
 	if err != nil {
 		return nil, nil, nil, nil, err
+	}
+	if appliedRevision != nil {
+		currentRevision = appliedRevision
 	}
 	return plan, doc, currentRevision, &proposal, nil
 }
@@ -551,90 +699,112 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 // ApplyProposal accepts a pending proposal and writes the next document revision.
 func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentChangeProposal, *models.DocumentRevision, *models.Document, error) {
 	var proposal *models.DocumentChangeProposal
-	var revision models.DocumentRevision
+	var revision *models.DocumentRevision
 	var doc *models.Document
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		foundProposal, err := s.findOwnedProposalWithDB(tx, userID, proposalID)
+		foundProposal, appliedRevision, appliedDoc, err := s.applyPendingProposalWithTx(
+			tx,
+			userID,
+			proposalID,
+			models.DocumentApplyModeConfirm,
+			models.DocumentRevisionChangeAgentSuggestion,
+		)
 		if err != nil {
 			return err
 		}
 		proposal = foundProposal
-		if proposal.Status != models.DocumentProposalStatusPending {
-			return ErrProposalFinalized
-		}
-
-		doc, err = s.findOwnedDocumentWithDB(tx, userID, proposal.DocumentID)
-		if err != nil {
-			return err
-		}
-		if !sameUUIDPointer(proposal.BaseRevisionID, doc.CurrentRevisionID) {
-			if uErr := tx.Model(proposal).Update("status", models.DocumentProposalStatusConflicted).Error; uErr != nil {
-				return uErr
-			}
-			proposal.Status = models.DocumentProposalStatusConflicted
-			return ErrProposalConflict
-		}
-
-		sourceProjectIDs, err := s.sourceProjectIDsForProposalWithDB(tx, userID, proposal)
-		if err != nil {
-			return err
-		}
-
-		templateVersionID, err := s.templateVersionIDForProposalWithDB(tx, userID, proposal)
-		if err != nil {
-			return err
-		}
-		diagramUsages, err := s.diagramUsagesForProposalWithDB(tx, userID, proposal)
-		if err != nil {
-			return err
-		}
-
-		nextMarkdown := proposal.PreviewMarkdown
-		if strings.TrimSpace(nextMarkdown) == "" {
-			return ErrInvalidRequest
-		}
-		nextContent := doc.Content
-		revision = models.DocumentRevision{
-			DocumentID:                doc.ID,
-			ParentRevisionID:          doc.CurrentRevisionID,
-			MarkdownSnapshot:          nextMarkdown,
-			ContentSnapshot:           nextContent,
-			PatchJSON:                 proposal.PatchJSON,
-			ProposalID:                &proposal.ID,
-			DocumentTemplateVersionID: templateVersionID,
-			SourceProjectIDs:          mustMarshalStrings(sourceProjectIDs),
-			DiagramUsages:             diagramUsages,
-			ChangeKind:                models.DocumentRevisionChangeAgentSuggestion,
-			ApplyMode:                 models.DocumentApplyModeConfirm,
-			Summary:                   proposal.Summary,
-			CreatedBy:                 userID,
-		}
-		if err := tx.Create(&revision).Error; err != nil {
-			return err
-		}
-		if err := tx.Model(doc).Updates(map[string]any{
-			"markdown":            nextMarkdown,
-			"content":             nextContent,
-			"word_count":          computeWordCount(nextMarkdown),
-			"current_revision_id": revision.ID,
-		}).Error; err != nil {
-			return err
-		}
-		if err := tx.Model(proposal).Updates(map[string]any{
-			"status":              models.DocumentProposalStatusApplied,
-			"applied_revision_id": revision.ID,
-		}).Error; err != nil {
-			return err
-		}
-		proposal.Status = models.DocumentProposalStatusApplied
-		proposal.AppliedRevisionID = &revision.ID
-		return tx.First(doc, "id = ?", doc.ID).Error
+		revision = appliedRevision
+		doc = appliedDoc
+		return nil
 	})
 	if err != nil {
 		return proposal, nil, doc, err
 	}
-	return proposal, &revision, doc, nil
+	return proposal, revision, doc, nil
+}
+
+func (s *Service) applyPendingProposalWithTx(
+	tx *gorm.DB,
+	userID, proposalID uuid.UUID,
+	applyMode, changeKind string,
+) (*models.DocumentChangeProposal, *models.DocumentRevision, *models.Document, error) {
+	foundProposal, err := s.findOwnedProposalWithDB(tx, userID, proposalID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if foundProposal.Status != models.DocumentProposalStatusPending {
+		return nil, nil, nil, ErrProposalFinalized
+	}
+
+	doc, err := s.findOwnedDocumentWithDB(tx, userID, foundProposal.DocumentID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if !sameUUIDPointer(foundProposal.BaseRevisionID, doc.CurrentRevisionID) {
+		if uErr := tx.Model(foundProposal).Update("status", models.DocumentProposalStatusConflicted).Error; uErr != nil {
+			return nil, nil, nil, uErr
+		}
+		foundProposal.Status = models.DocumentProposalStatusConflicted
+		return nil, nil, nil, ErrProposalConflict
+	}
+
+	sourceProjectIDs, err := s.sourceProjectIDsForProposalWithDB(tx, userID, foundProposal)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	templateVersionID, err := s.templateVersionIDForProposalWithDB(tx, userID, foundProposal)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	diagramUsages, err := s.diagramUsagesForProposalWithDB(tx, userID, foundProposal)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	nextMarkdown := foundProposal.PreviewMarkdown
+	if strings.TrimSpace(nextMarkdown) == "" {
+		return nil, nil, nil, ErrInvalidRequest
+	}
+	nextContent := doc.Content
+	revision := models.DocumentRevision{
+		DocumentID:               doc.ID,
+		ParentRevisionID:         doc.CurrentRevisionID,
+		MarkdownSnapshot:         nextMarkdown,
+		ContentSnapshot:          nextContent,
+		PatchJSON:                foundProposal.PatchJSON,
+		ProposalID:               &foundProposal.ID,
+		DocumentTemplateVersionID: templateVersionID,
+		SourceProjectIDs:          mustMarshalStrings(sourceProjectIDs),
+		DiagramUsages:             diagramUsages,
+		ChangeKind:                changeKind,
+		ApplyMode:                 applyMode,
+		Summary:                   foundProposal.Summary,
+		CreatedBy:                 userID,
+	}
+	if err := tx.Create(&revision).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	if err := tx.Model(doc).Updates(map[string]any{
+		"markdown":            nextMarkdown,
+		"content":             nextContent,
+		"word_count":          computeWordCount(nextMarkdown),
+		"current_revision_id": revision.ID,
+	}).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	if err := tx.Model(foundProposal).Updates(map[string]any{
+		"status":              models.DocumentProposalStatusApplied,
+		"applied_revision_id": revision.ID,
+	}).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	foundProposal.Status = models.DocumentProposalStatusApplied
+	foundProposal.AppliedRevisionID = &revision.ID
+	if err := tx.First(doc, "id = ?", doc.ID).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	return foundProposal, &revision, doc, nil
 }
 
 // RejectProposal marks a pending proposal as rejected.
@@ -790,6 +960,23 @@ func (s *Service) findOwnedProposalWithDB(db *gorm.DB, userID, proposalID uuid.U
 		return nil, err
 	}
 	return &proposal, nil
+}
+
+func (s *Service) findOwnedRevisionWithDB(db *gorm.DB, userID, revisionID uuid.UUID) (*models.DocumentRevision, *models.Document, error) {
+	var revision models.DocumentRevision
+	err := db.First(&revision, "id = ?", revisionID).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil, ErrRevisionNotFound
+		}
+		return nil, nil, err
+	}
+
+	document, err := s.findOwnedDocumentWithDB(db, userID, revision.DocumentID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &revision, document, nil
 }
 
 func (s *Service) validateSourceProjectIDs(userID uuid.UUID, raw []string) ([]string, error) {
