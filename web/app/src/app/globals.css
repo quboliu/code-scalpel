@@ -437,7 +437,7 @@
 /* 中心渐隐遮罩：让代码只在四周边缘隐约浮现，主内容区干净 */
 .code-ticker-fade {
   background: radial-gradient(ellipse 90% 70% at 50% 45%,
-    #fbfbfa 0%, rgba(251, 251, 250, 0.6) 45%, rgba(251, 251, 250, 0) 68%);
+    #ffffff 0%, rgba(255, 255, 255, 0.6) 45%, rgba(255, 255, 255, 0) 68%);
 }
 .dark .code-ticker-fade {
   background: radial-gradient(ellipse 90% 70% at 50% 45%,
