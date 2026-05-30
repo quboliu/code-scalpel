@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
 import { LanguageToggle } from '@/components/ui/language-toggle'
-import { Logo } from '@/components/layout/logo'
 import { useI18n } from '@/lib/i18n'
 
 const defaultEmail = process.env.NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL || 'admin@codescalpel.local'
@@ -49,7 +48,8 @@ export default function LoginPage() {
                 <div className="w-full max-w-sm">
                     {/* Logo */}
                     <div className="mb-8 text-center">
-                        <Logo className="mx-auto h-12 w-12" />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src="/brand-wordmark.png" alt="Code Scalpel" className="mx-auto w-44" draggable={false} />
                         <h1 className="mt-4 text-2xl font-bold text-gray-900">{t('login.title')}</h1>
                         <p className="mt-1 text-sm text-gray-500">{t('login.description')}</p>
                     </div>

@@ -41,3 +41,12 @@
 ## 备注
 
 小尺寸偏淡是所选书法标的固有特性，非缺陷；已在 04 记录。
+
+## 追加迭代（用户反馈「太淡」+ 要登录页大 logo）
+
+- navbar 徽章增强：白磁贴加可见暖灰边框（`#E2DDD0`）+ 柔和投影，使其在白底「浮」出为
+  独立 app 徽章；尺寸 32→40px（`top-navbar.tsx` h-8→h-10）。favicon/apple-touch/512
+  同步重做（favicon 用带边框磁贴；apple-touch 改满幅白底方形供 iOS 自圆角）。
+- 登录页大 logo：`login/page.tsx` 原 48px `<Logo>` 改为横向大金标
+  `<img src="/brand-wordmark.png" className="mx-auto w-44">`（176px 宽），并移除未用的 Logo import。
+- 验证：重建 3000，无头截图确认 navbar 徽章醒目、登录页大金标清晰无光晕。

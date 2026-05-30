@@ -71,7 +71,7 @@ export function TopNavbar() {
                     {/* Left: Logo */}
                     <div className="flex items-center gap-2.5 pr-3 lg:pr-4">
                         <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
-                            <Logo className="h-8 w-8 shrink-0" />
+                            <Logo className="h-10 w-10 shrink-0" />
                             <span className="hidden text-lg font-bold leading-7 text-black sm:inline">Code Scalpel</span>
                         </Link>
                     </div>
