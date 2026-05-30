@@ -58,7 +58,7 @@ export default function HomePage() {
     ]
 
     return (
-        <main className="min-h-screen bg-[#fbfbf8] text-[#151714]">
+        <main className="min-h-screen bg-[#fbfbfa] text-[#151714]">
             <TopNavbar />
 
             <section className="relative overflow-hidden border-b border-black/[0.06]">
