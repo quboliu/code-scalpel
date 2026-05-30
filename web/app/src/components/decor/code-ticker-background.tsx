@@ -1,7 +1,7 @@
 /**
  * CodeTickerBackground —— hero 区全屏装饰背景：多行横向滚动的代码符号 / 关键字。
  *
- * - 奇偶行反向滚动形成视差，各行速度略不同（duration = 130 + i * 7s，越往下越慢）。
+ * - 奇偶行反向滚动形成视差，各行速度略不同（duration = 220 + i * 12s，越往下越慢）。
  * - 纯 CSS transform 动画（keyframes 在 globals.css），零 JS 运行时开销。
  * - 仅装饰：pointer-events: none / user-select: none / aria-hidden。
  * - 中心渐隐由外层 .code-ticker-fade 遮罩负责（见 page.tsx）。
@@ -46,7 +46,7 @@ export function CodeTickerBackground() {
                 {DISPLAY_ROWS.map((row, i) => {
                     const half = buildHalf(row)
                     const animationName = i % 2 === 0 ? 'codeTickerLeft' : 'codeTickerRight'
-                    const animationDuration = `${130 + i * 7}s`
+                    const animationDuration = `${220 + i * 12}s`
                     return (
                         <div key={i} className="code-ticker-row font-mono">
                             <span style={{ animationName, animationDuration }}>
