@@ -358,6 +358,8 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document template version not found"})
 	case errors.Is(err, ErrProjectNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source project not found"})
+	case errors.Is(err, ErrDiagramSetNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
 	case errors.Is(err, ErrProposalConflict):
 		c.JSON(http.StatusConflict, ErrorResponse{Error: "Proposal conflicts with the current document revision"})
 	case errors.Is(err, ErrProposalFinalized):

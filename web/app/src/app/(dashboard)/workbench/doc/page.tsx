@@ -17,7 +17,7 @@ import {
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type DocCreationPlan, type DocCreationProposal, type DocumentItem, type Project } from '@/lib/api'
+import { api, type DiagramSetDetail, type DocCreationPlan, type DocCreationProposal, type DocumentItem, type Project } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -54,6 +54,7 @@ export default function WorkbenchDocPage() {
     const [operationIntent, setOperationIntent] = useState<OperationIntent>('create')
     const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>('zh')
     const [selectedTemplateVersionId, setSelectedTemplateVersionId] = useState('')
+    const [selectedDiagramSetIds, setSelectedDiagramSetIds] = useState<string[]>([])
     const [selectedSourceProjectIds, setSelectedSourceProjectIds] = useState<string[]>([])
     const [activePlan, setActivePlan] = useState<DocCreationPlan | null>(null)
     const [previewProposalId, setPreviewProposalId] = useState<string | null>(null)
@@ -72,6 +73,11 @@ export default function WorkbenchDocPage() {
     const projectsQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'source-projects'],
         queryFn: () => api.projects.list({ page_size: 100, include_public: true }),
+    })
+
+    const diagramSetsQuery = useQuery({
+        queryKey: [...PLAN_QUERY_KEY, 'diagram-sets'],
+        queryFn: () => api.diagramSets.list({ page: 1, page_size: 100 }),
     })
 
     const documentQuery = useQuery({
@@ -116,6 +122,7 @@ export default function WorkbenchDocPage() {
     const templates = templatesQuery.data?.templates ?? []
     const selectedTemplate = templates.find((t) => t.id === selectedTemplateVersionId)
     const sourceProjects = projectsQuery.data?.projects ?? []
+    const diagramSets = diagramSetsQuery.data?.items ?? []
 
     const invalidateDocumentState = useCallback(async () => {
         await Promise.all([
@@ -185,7 +192,11 @@ export default function WorkbenchDocPage() {
                 document_template_version_id: selectedTemplateVersionId || undefined,
                 apply_mode: 'confirm',
                 web_policy: 'off',
-                plan_json: creationPlanJson({}, selectedSourceProjectIds, selectedTemplate?.template_slug),
+                plan_json: creationPlanJson({}, {
+                    sourceProjectIds: selectedSourceProjectIds,
+                    templateSlug: selectedTemplate?.template_slug,
+                    diagramSetIds: selectedDiagramSetIds,
+                }),
             })
         },
         onSuccess: async (plan) => {
@@ -208,7 +219,9 @@ export default function WorkbenchDocPage() {
                 activePlan.output_language !== outputLanguage ||
                 activePlan.operation_intent !== operationIntent ||
                 (activePlan.document_template_version_id ?? '') !== selectedTemplateVersionId ||
-                !sameStringArray(activePlan.source_project_ids, selectedSourceProjectIds)
+                !sameStringArray(activePlan.source_project_ids, selectedSourceProjectIds) ||
+                !sameStringArray(planDiagramSetIds(activePlan.plan_json), selectedDiagramSetIds) ||
+                planTemplateSlug(activePlan.plan_json) !== (selectedTemplate?.template_slug ?? undefined)
 
             if (needsSync) {
                 planForGeneration = await api.docCreation.updatePlan(activePlan.id, {
@@ -218,7 +231,11 @@ export default function WorkbenchDocPage() {
                     source_project_ids: selectedSourceProjectIds,
                     document_template_version_id: selectedTemplateVersionId || '',
                     operation_intent: operationIntent,
-                    plan_json: creationPlanJson(activePlan.plan_json, selectedSourceProjectIds, selectedTemplate?.template_slug),
+                    plan_json: creationPlanJson(activePlan.plan_json, {
+                        sourceProjectIds: selectedSourceProjectIds,
+                        templateSlug: selectedTemplate?.template_slug,
+                        diagramSetIds: selectedDiagramSetIds,
+                    }),
                 })
                 setActivePlan(planForGeneration)
             }
@@ -375,6 +392,10 @@ export default function WorkbenchDocPage() {
                         selectedSourceProjectIds={selectedSourceProjectIds}
                         setSelectedSourceProjectIds={setSelectedSourceProjectIds}
                         sourceProjectsLoading={projectsQuery.isLoading}
+                        diagramSets={diagramSets}
+                        selectedDiagramSetIds={selectedDiagramSetIds}
+                        setSelectedDiagramSetIds={setSelectedDiagramSetIds}
+                        diagramSetsLoading={diagramSetsQuery.isLoading}
                         activePlan={activePlan}
                         onCreatePlan={() => createPlanMutation.mutate()}
                         onGenerateProposal={() => generateProposalMutation.mutate()}
@@ -401,6 +422,10 @@ function CreationControlPanel({
     selectedSourceProjectIds,
     setSelectedSourceProjectIds,
     sourceProjectsLoading,
+    diagramSets,
+    selectedDiagramSetIds,
+    setSelectedDiagramSetIds,
+    diagramSetsLoading,
     activePlan,
     onCreatePlan,
     onGenerateProposal,
@@ -420,6 +445,10 @@ function CreationControlPanel({
     selectedSourceProjectIds: string[]
     setSelectedSourceProjectIds: (value: string[]) => void
     sourceProjectsLoading: boolean
+    diagramSets: DiagramSetDetail[]
+    selectedDiagramSetIds: string[]
+    setSelectedDiagramSetIds: (value: string[]) => void
+    diagramSetsLoading: boolean
     activePlan: DocCreationPlan | null
     onCreatePlan: () => void
     onGenerateProposal: () => void
@@ -427,8 +456,20 @@ function CreationControlPanel({
     generatePending: boolean
 }) {
     const hasPendingSourceChange = Boolean(activePlan && !sameStringArray(activePlan.source_project_ids, selectedSourceProjectIds))
+    const hasPendingDocumentTemplateChange = Boolean(
+        activePlan && (activePlan.document_template_version_id ?? '') !== selectedTemplateVersionId,
+    )
+    const hasPendingDiagramTemplateChange = Boolean(
+        activePlan && !sameStringArray(planDiagramSetIds(activePlan.plan_json), selectedDiagramSetIds),
+    )
+    const hasPendingTemplateChange = hasPendingDocumentTemplateChange || hasPendingDiagramTemplateChange
     const activePlanSourceNames = activePlan ? sourceNames(sourceProjects, activePlan.source_project_ids) : []
     const selectedSourceNames = sourceNames(sourceProjects, selectedSourceProjectIds)
+    const activePlanTemplateName = activePlan ? templateName(templates, activePlan.document_template_version_id, planTemplateSlug(activePlan.plan_json)) : ''
+    const selectedTemplateName = selectedTemplateVersionId ? templateName(templates, selectedTemplateVersionId) : '无模板'
+    const activePlanDiagramSetIds = activePlan ? planDiagramSetIds(activePlan.plan_json) : []
+    const activePlanDiagramNames = diagramSetNames(diagramSets, activePlanDiagramSetIds)
+    const selectedDiagramNames = diagramSetNames(diagramSets, selectedDiagramSetIds)
 
     return (
         <div className="space-y-5">
@@ -510,6 +551,13 @@ function CreationControlPanel({
                 </div>
             </div>
 
+            <DiagramSetPicker
+                diagramSets={diagramSets}
+                selectedIds={selectedDiagramSetIds}
+                onChange={setSelectedDiagramSetIds}
+                loading={diagramSetsLoading}
+            />
+
             <div className="grid grid-cols-2 gap-2">
                 <Button onClick={onCreatePlan} isLoading={createPending} disabled={!goal.trim()} size="sm">
                     <GitBranch className="mr-1.5 h-3.5 w-3.5" />
@@ -541,7 +589,12 @@ function CreationControlPanel({
                             <Badge variant="secondary" className="text-[10px]">{activePlan.web_policy}</Badge>
                             <Badge variant="secondary" className="text-[10px]">{activePlan.source_project_ids.length} 来源</Badge>
                             {hasPendingSourceChange ? <Badge variant="outline" className="text-[10px]">来源待同步</Badge> : null}
+                            {hasPendingTemplateChange ? <Badge variant="outline" className="text-[10px]">模板待同步</Badge> : null}
                         </div>
+                        <p className="line-clamp-2">文档模板：{activePlanTemplateName || '无模板'}</p>
+                        <p className="line-clamp-2">
+                            图表模板：{activePlanDiagramSetIds.length ? `${activePlanDiagramSetIds.length} 个 · ${activePlanDiagramNames.join('、')}` : '未指定'}
+                        </p>
                         {activePlan.source_project_ids.length ? (
                             <p className="line-clamp-2">来源：{activePlanSourceNames.join('、')}</p>
                         ) : (
@@ -550,12 +603,22 @@ function CreationControlPanel({
                         {hasPendingSourceChange ? (
                             <p className="line-clamp-2">待同步来源：{selectedSourceNames.length ? selectedSourceNames.join('、') : '未指定项目'}</p>
                         ) : null}
+                        {hasPendingDocumentTemplateChange ? (
+                            <p className="line-clamp-2">待同步文档模板：{selectedTemplateName}</p>
+                        ) : null}
+                        {hasPendingDiagramTemplateChange ? (
+                            <p className="line-clamp-2">待同步图表模板：{selectedDiagramNames.length ? selectedDiagramNames.join('、') : '未指定'}</p>
+                        ) : null}
                     </div>
                 ) : (
                     <div className="space-y-1 text-xs text-muted-foreground">
                         <p>尚未生成计划</p>
                         {selectedSourceProjectIds.length ? (
                             <p className="line-clamp-2">已选来源：{selectedSourceNames.join('、')}</p>
+                        ) : null}
+                        {selectedTemplateVersionId ? <p className="line-clamp-2">已选文档模板：{selectedTemplateName}</p> : null}
+                        {selectedDiagramSetIds.length ? (
+                            <p className="line-clamp-2">已选图表模板：{selectedDiagramNames.join('、')}</p>
                         ) : null}
                     </div>
                 )}
@@ -624,6 +687,71 @@ function SourceProjectPicker({
                 </div>
             ) : (
                 <EmptyLine text="暂无可选项目" />
+            )}
+        </div>
+    )
+}
+
+function DiagramSetPicker({
+    diagramSets,
+    selectedIds,
+    onChange,
+    loading,
+}: {
+    diagramSets: DiagramSetDetail[]
+    selectedIds: string[]
+    onChange: (value: string[]) => void
+    loading: boolean
+}) {
+    const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+    const toggleDiagramSet = (diagramSetId: string) => {
+        if (selectedSet.has(diagramSetId)) {
+            onChange(selectedIds.filter((id) => id !== diagramSetId))
+        } else {
+            onChange([...selectedIds, diagramSetId])
+        }
+    }
+
+    return (
+        <div className="space-y-2">
+            <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-muted-foreground">图表模板</label>
+                <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">{selectedIds.length} 已选</Badge>
+            </div>
+
+            {loading ? (
+                <div className="space-y-2">
+                    <Skeleton className="h-9 rounded-md" />
+                    <Skeleton className="h-9 rounded-md" />
+                </div>
+            ) : diagramSets.length ? (
+                <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border border-border bg-background p-1.5">
+                    {diagramSets.map((diagramSet) => {
+                        const checked = selectedSet.has(diagramSet.id)
+                        return (
+                            <label
+                                key={diagramSet.id}
+                                className={[
+                                    'flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs transition-colors',
+                                    checked ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                                ].join(' ')}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleDiagramSet(diagramSet.id)}
+                                    className="h-3.5 w-3.5 shrink-0 accent-foreground"
+                                />
+                                <span className="min-w-0 flex-1 truncate">{diagramSet.name}</span>
+                                <Badge variant="secondary" className="h-5 shrink-0 text-[10px]">
+                                    {diagramSet.engine}
+                                </Badge>
+                            </label>
+                        )
+                    })}
+                </div>
+            ) : (
+                <EmptyLine text="暂无可选图表模板" />
             )}
         </div>
     )
@@ -973,15 +1101,45 @@ function sourceNames(projects: Project[], ids: string[]) {
     return ids.map((id) => namesById.get(id) ?? id.slice(0, 8)).filter(Boolean)
 }
 
-function creationPlanJson(raw: unknown, sourceProjectIds: string[], templateSlug?: string) {
+function diagramSetNames(diagramSets: DiagramSetDetail[], ids: string[]) {
+    if (!ids.length) return []
+    const namesById = new Map(diagramSets.map((diagramSet) => [diagramSet.id, diagramSet.name]))
+    return ids.map((id) => namesById.get(id) ?? id.slice(0, 8)).filter(Boolean)
+}
+
+function templateName(
+    templates: Array<{ id: string; template_name: string; template_slug: string; version_no: number }>,
+    templateVersionId?: string,
+    fallbackSlug?: string,
+) {
+    const template = templateVersionId ? templates.find((item) => item.id === templateVersionId) : undefined
+    if (template) return `${template.template_name} v${template.version_no}`
+    return fallbackSlug || ''
+}
+
+function creationPlanJson(
+    raw: unknown,
+    input: { sourceProjectIds: string[]; templateSlug?: string; diagramSetIds: string[] },
+) {
     const base = isRecord(raw) ? raw : {}
     return {
         ...base,
         ui_mode: 'live',
-        template_slug: templateSlug,
-        source_project_ids: sourceProjectIds,
+        template_slug: input.templateSlug,
+        source_project_ids: input.sourceProjectIds,
+        diagram_set_ids: input.diagramSetIds,
         trace_level: 'visible',
     }
+}
+
+function planDiagramSetIds(raw: unknown) {
+    if (!isRecord(raw) || !Array.isArray(raw.diagram_set_ids)) return []
+    return raw.diagram_set_ids.filter((value): value is string => typeof value === 'string')
+}
+
+function planTemplateSlug(raw: unknown) {
+    if (!isRecord(raw) || typeof raw.template_slug !== 'string' || !raw.template_slug) return undefined
+    return raw.template_slug
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

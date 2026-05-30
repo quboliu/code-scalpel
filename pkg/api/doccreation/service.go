@@ -20,14 +20,15 @@ const (
 )
 
 var (
-	ErrDocumentNotFound  = errors.New("doc creation document not found")
-	ErrPlanNotFound      = errors.New("doc creation plan not found")
-	ErrProposalNotFound  = errors.New("doc creation proposal not found")
-	ErrTemplateNotFound  = errors.New("document template version not found")
-	ErrProjectNotFound   = errors.New("source project not found")
-	ErrInvalidRequest    = errors.New("invalid doc creation request")
-	ErrProposalConflict  = errors.New("document proposal base revision conflict")
-	ErrProposalFinalized = errors.New("document proposal already finalized")
+	ErrDocumentNotFound   = errors.New("doc creation document not found")
+	ErrPlanNotFound       = errors.New("doc creation plan not found")
+	ErrProposalNotFound   = errors.New("doc creation proposal not found")
+	ErrTemplateNotFound   = errors.New("document template version not found")
+	ErrProjectNotFound    = errors.New("source project not found")
+	ErrDiagramSetNotFound = errors.New("diagram set not found")
+	ErrInvalidRequest     = errors.New("invalid doc creation request")
+	ErrProposalConflict   = errors.New("document proposal base revision conflict")
+	ErrProposalFinalized  = errors.New("document proposal already finalized")
 )
 
 // Service implements the Workbench Doc creation aggregate API.
@@ -312,6 +313,9 @@ func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.D
 	if err != nil {
 		return nil, ErrInvalidRequest
 	}
+	if _, err := s.validateDiagramSetIDsWithDB(s.db, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
+		return nil, err
+	}
 
 	plan := models.DocCreationPlan{
 		UserID:                    userID,
@@ -400,6 +404,9 @@ func (s *Service) UpdatePlan(userID, planID uuid.UUID, req UpdatePlanRequest) (*
 		if err != nil {
 			return nil, ErrInvalidRequest
 		}
+		if _, err := s.validateDiagramSetIDsWithDB(s.db, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
+			return nil, err
+		}
 		updates["plan_json"] = planJSON
 	}
 
@@ -447,6 +454,20 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 		}
 		plan.SourceProjectIDs = mustMarshalStrings(sourceProjectIDs)
 
+		var template *templateVersionRecord
+		if plan.DocumentTemplateVersionID != nil {
+			template, err = s.findTemplateVersionWithDB(tx, userID, *plan.DocumentTemplateVersionID)
+			if err != nil {
+				return err
+			}
+		}
+
+		diagramSetIDs, err := s.validateDiagramSetIDsWithDB(tx, userID, diagramSetIDsFromPlanJSON(plan.PlanJSON))
+		if err != nil {
+			return err
+		}
+		diagramUsages := diagramUsagesForDiagramSetIDs(diagramSetIDs)
+
 		if plan.TargetDocumentID == nil {
 			created, initialRevision, err := s.createDocumentInTx(tx, userID, CreateDocumentRequest{
 				Title: titleFromGoal(plan.Goal),
@@ -480,15 +501,25 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 		}
 
 		operation := operationTypeForIntent(plan.OperationIntent)
-		preview := renderProposalPreview(plan, doc, operation)
-		patchJSON := mustMarshalMap(map[string]any{
+		preview := renderProposalPreview(plan, doc, operation, template, diagramSetIDs)
+		patch := map[string]any{
 			"operation_type":     operation,
 			"goal":               plan.Goal,
 			"plan_id":            plan.ID.String(),
 			"source_project_ids": sourceProjectIDs,
+			"diagram_set_ids":    diagramSetIDs,
+			"diagram_usages":     diagramUsages,
 			"generated_by":       "doc_creation_mvp",
 			"generated_at":       time.Now().UTC().Format(time.RFC3339),
-		})
+		}
+		if template != nil {
+			patch["document_template_version_id"] = template.ID.String()
+			patch["document_template_id"] = template.TemplateID.String()
+			patch["document_template_slug"] = template.TemplateSlug
+			patch["document_template_name"] = template.TemplateName
+			patch["document_template_version_no"] = template.VersionNo
+		}
+		patchJSON := mustMarshalMap(patch)
 
 		var baseRevisionID *uuid.UUID
 		if currentRevision != nil {
@@ -503,7 +534,7 @@ func (s *Service) GeneratePlan(userID, planID uuid.UUID) (*models.DocCreationPla
 			PatchJSON:       patchJSON,
 			PreviewMarkdown: preview,
 			Summary:         proposalSummary(plan, operation),
-			EvidenceRefs:    sourceEvidenceRefs(sourceProjectIDs),
+			EvidenceRefs:    generationEvidenceRefs(sourceProjectIDs, template, diagramSetIDs),
 			CreatedBy:       userID,
 		}
 		if err := tx.Create(&proposal).Error; err != nil {
@@ -550,24 +581,34 @@ func (s *Service) ApplyProposal(userID, proposalID uuid.UUID) (*models.DocumentC
 			return err
 		}
 
+		templateVersionID, err := s.templateVersionIDForProposalWithDB(tx, userID, proposal)
+		if err != nil {
+			return err
+		}
+		diagramUsages, err := s.diagramUsagesForProposalWithDB(tx, userID, proposal)
+		if err != nil {
+			return err
+		}
+
 		nextMarkdown := proposal.PreviewMarkdown
 		if strings.TrimSpace(nextMarkdown) == "" {
 			return ErrInvalidRequest
 		}
 		nextContent := doc.Content
 		revision = models.DocumentRevision{
-			DocumentID:       doc.ID,
-			ParentRevisionID: doc.CurrentRevisionID,
-			MarkdownSnapshot: nextMarkdown,
-			ContentSnapshot:  nextContent,
-			PatchJSON:        proposal.PatchJSON,
-			ProposalID:       &proposal.ID,
-			SourceProjectIDs: mustMarshalStrings(sourceProjectIDs),
-			DiagramUsages:    "[]",
-			ChangeKind:       models.DocumentRevisionChangeAgentSuggestion,
-			ApplyMode:        models.DocumentApplyModeConfirm,
-			Summary:          proposal.Summary,
-			CreatedBy:        userID,
+			DocumentID:                doc.ID,
+			ParentRevisionID:          doc.CurrentRevisionID,
+			MarkdownSnapshot:          nextMarkdown,
+			ContentSnapshot:           nextContent,
+			PatchJSON:                 proposal.PatchJSON,
+			ProposalID:                &proposal.ID,
+			DocumentTemplateVersionID: templateVersionID,
+			SourceProjectIDs:          mustMarshalStrings(sourceProjectIDs),
+			DiagramUsages:             diagramUsages,
+			ChangeKind:                models.DocumentRevisionChangeAgentSuggestion,
+			ApplyMode:                 models.DocumentApplyModeConfirm,
+			Summary:                   proposal.Summary,
+			CreatedBy:                 userID,
 		}
 		if err := tx.Create(&revision).Error; err != nil {
 			return err
@@ -809,19 +850,125 @@ func (s *Service) sourceProjectIDsForProposalWithDB(db *gorm.DB, userID uuid.UUI
 }
 
 func (s *Service) validateTemplateVersion(userID, templateVersionID uuid.UUID) error {
-	var count int64
-	err := s.db.Table("document_template_versions v").
+	_, err := s.findTemplateVersionWithDB(s.db, userID, templateVersionID)
+	return err
+}
+
+func (s *Service) findTemplateVersionWithDB(db *gorm.DB, userID, templateVersionID uuid.UUID) (*templateVersionRecord, error) {
+	var record templateVersionRecord
+	err := db.Table("document_template_versions v").
+		Select(`v.id, v.template_id, t.slug AS template_slug, t.name AS template_name,
+			v.version_no, v.body_markdown, v.variables_schema, v.diagram_slots,
+			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ? AND t.status = ?", templateVersionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
 		Where("t.visibility = ? OR t.owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
-		Count(&count).Error
+		Scan(&record).Error
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if count == 0 {
-		return ErrTemplateNotFound
+	if record.ID == uuid.Nil {
+		return nil, ErrTemplateNotFound
 	}
-	return nil
+	return &record, nil
+}
+
+func (s *Service) validateDiagramSetIDsWithDB(db *gorm.DB, userID uuid.UUID, raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return []string{}, nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, value := range raw {
+		diagramSetID, err := uuid.Parse(strings.TrimSpace(value))
+		if err != nil {
+			return nil, ErrInvalidRequest
+		}
+		key := diagramSetID.String()
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+
+		var count int64
+		err = db.Model(&models.DiagramSet{}).
+			Where("id = ? AND (source_kind = ? OR owner_id = ?)", diagramSetID, models.DiagramSourceBuiltin, userID).
+			Count(&count).Error
+		if err != nil {
+			return nil, err
+		}
+		if count == 0 {
+			return nil, ErrDiagramSetNotFound
+		}
+		out = append(out, key)
+	}
+	return out, nil
+}
+
+func (s *Service) templateVersionIDForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) (*uuid.UUID, error) {
+	if proposal == nil {
+		return nil, nil
+	}
+
+	templateVersionID, err := templateVersionIDFromPatch(proposal.PatchJSON)
+	if err != nil {
+		return nil, err
+	}
+	if templateVersionID != nil {
+		found, err := s.findTemplateVersionWithDB(db, userID, *templateVersionID)
+		if err != nil {
+			return nil, err
+		}
+		id := found.ID
+		return &id, nil
+	}
+	if proposal.PlanID == nil {
+		return nil, nil
+	}
+
+	var plan models.DocCreationPlan
+	err = db.Where("id = ? AND user_id = ?", *proposal.PlanID, userID).First(&plan).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if plan.DocumentTemplateVersionID == nil {
+		return nil, nil
+	}
+	found, err := s.findTemplateVersionWithDB(db, userID, *plan.DocumentTemplateVersionID)
+	if err != nil {
+		return nil, err
+	}
+	id := found.ID
+	return &id, nil
+}
+
+func (s *Service) diagramUsagesForProposalWithDB(db *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) (string, error) {
+	if proposal == nil {
+		return "[]", nil
+	}
+
+	diagramSetIDs := diagramSetIDsFromPatch(proposal.PatchJSON)
+	if len(diagramSetIDs) == 0 && proposal.PlanID != nil {
+		var plan models.DocCreationPlan
+		err := db.Where("id = ? AND user_id = ?", *proposal.PlanID, userID).First(&plan).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", err
+		}
+		if err == nil {
+			diagramSetIDs = diagramSetIDsFromPlanJSON(plan.PlanJSON)
+		}
+	}
+	if len(diagramSetIDs) == 0 {
+		return "[]", nil
+	}
+	validated, err := s.validateDiagramSetIDsWithDB(db, userID, diagramSetIDs)
+	if err != nil {
+		return "", err
+	}
+	return mustMarshalValue(diagramUsagesForDiagramSetIDs(validated), "[]"), nil
 }
 
 func parseOptionalUUID(value *string) (*uuid.UUID, error) {
@@ -928,7 +1075,7 @@ func operationTypeForIntent(intent string) string {
 	}
 }
 
-func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, operation string) string {
+func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, operation string, template *templateVersionRecord, diagramSetIDs []string) string {
 	goal := strings.TrimSpace(plan.Goal)
 	if goal == "" {
 		goal = "未命名创作目标"
@@ -937,23 +1084,36 @@ func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, o
 	if title == "" {
 		title = titleFromGoal(goal)
 	}
-	sourceScope := renderSourceScope(plan)
+	sourceScope := renderSourceScope(plan, template, diagramSetIDs)
 
 	stub := "这是 Doc Creation MVP 生成的可审查草稿占位。后续 agent 接入后，这里会替换为带来源证据、推理过程与结构化 patch 的正式内容。"
+	templateBody := renderTemplateMarkdown(template, title, goal, len(storedStringArray(plan.SourceProjectIDs)), len(diagramSetIDs))
 	switch operation {
 	case models.DocumentProposalOpAppendSection:
 		base := strings.TrimSpace(doc.Markdown)
 		if base == "" {
 			base = "# " + title
 		}
-		return base + "\n\n## " + goal + "\n\n" + stub + sourceScope
+		sectionBody := stub
+		if templateBody != "" {
+			sectionBody = templateBody
+		}
+		return base + "\n\n## " + goal + "\n\n" + sectionBody + sourceScope
 	case models.DocumentProposalOpReplaceSection:
 		base := strings.TrimSpace(doc.Markdown)
 		if base == "" {
 			base = "# " + title
 		}
-		return base + "\n\n## 替换建议：" + goal + "\n\n" + stub + sourceScope
+		sectionBody := stub
+		if templateBody != "" {
+			sectionBody = templateBody
+		}
+		return base + "\n\n## 替换建议：" + goal + "\n\n" + sectionBody + sourceScope
 	default:
+		if templateBody != "" {
+			return templateBody + "\n\n" +
+				"## 生成上下文\n\n- 创作目标：" + goal + sourceScope
+		}
 		return "# " + title + "\n\n" +
 			"## 创作目标\n\n" + goal + "\n\n" +
 			"## 草稿正文\n\n" + stub + "\n\n" +
@@ -962,12 +1122,50 @@ func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, o
 	}
 }
 
-func renderSourceScope(plan *models.DocCreationPlan) string {
-	sourceProjectIDs := storedStringArray(plan.SourceProjectIDs)
-	if len(sourceProjectIDs) == 0 {
+func renderTemplateMarkdown(template *templateVersionRecord, title, goal string, sourceProjectCount, diagramTemplateCount int) string {
+	if template == nil {
 		return ""
 	}
-	return fmt.Sprintf("\n\n## 来源范围\n\n- 已选择 %d 个项目作为生成来源。", len(sourceProjectIDs))
+	body := strings.TrimSpace(template.BodyMarkdown)
+	if body == "" {
+		return ""
+	}
+	replacements := map[string]string{
+		"title":                  title,
+		"goal":                   goal,
+		"source_project_count":   fmt.Sprintf("%d", sourceProjectCount),
+		"diagram_template_count": fmt.Sprintf("%d", diagramTemplateCount),
+	}
+	for key, value := range replacements {
+		body = strings.ReplaceAll(body, "{{"+key+"}}", value)
+		body = strings.ReplaceAll(body, "{{ "+key+" }}", value)
+	}
+	if !strings.HasPrefix(body, "#") {
+		body = "# " + title + "\n\n" + body
+	}
+	return body
+}
+
+func renderSourceScope(plan *models.DocCreationPlan, template *templateVersionRecord, diagramSetIDs []string) string {
+	lines := []string{}
+	sourceProjectIDs := storedStringArray(plan.SourceProjectIDs)
+	if len(sourceProjectIDs) > 0 {
+		lines = append(lines, fmt.Sprintf("- 已选择 %d 个项目作为生成来源。", len(sourceProjectIDs)))
+	}
+	if template != nil {
+		templateName := strings.TrimSpace(template.TemplateName)
+		if templateName == "" {
+			templateName = template.TemplateSlug
+		}
+		lines = append(lines, fmt.Sprintf("- 文档模板：%s v%d。", templateName, template.VersionNo))
+	}
+	if len(diagramSetIDs) > 0 {
+		lines = append(lines, fmt.Sprintf("- 已选择 %d 个图表模板作为图表格式参考。", len(diagramSetIDs)))
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "\n\n## 来源范围\n\n" + strings.Join(lines, "\n")
 }
 
 func proposalSummary(plan *models.DocCreationPlan, operation string) string {
@@ -1027,16 +1225,85 @@ func sourceProjectIDsFromPatch(raw string) []string {
 	return cleanStringArray(payload.SourceProjectIDs)
 }
 
-func sourceEvidenceRefs(sourceProjectIDs []string) string {
-	sourceProjectIDs = cleanStringArray(sourceProjectIDs)
-	if len(sourceProjectIDs) == 0 {
-		return "[]"
+func diagramSetIDsFromPlanJSON(raw string) []string {
+	var payload struct {
+		DiagramSetIDs []string `json:"diagram_set_ids"`
 	}
-	refs := make([]map[string]string, 0, len(sourceProjectIDs))
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return []string{}
+	}
+	return cleanStringArray(payload.DiagramSetIDs)
+}
+
+func diagramSetIDsFromPatch(raw string) []string {
+	var payload struct {
+		DiagramSetIDs []string `json:"diagram_set_ids"`
+	}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return []string{}
+	}
+	return cleanStringArray(payload.DiagramSetIDs)
+}
+
+func templateVersionIDFromPatch(raw string) (*uuid.UUID, error) {
+	var payload struct {
+		DocumentTemplateVersionID string `json:"document_template_version_id"`
+	}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return nil, nil
+	}
+	if strings.TrimSpace(payload.DocumentTemplateVersionID) == "" {
+		return nil, nil
+	}
+	templateVersionID, err := uuid.Parse(strings.TrimSpace(payload.DocumentTemplateVersionID))
+	if err != nil {
+		return nil, ErrInvalidRequest
+	}
+	return &templateVersionID, nil
+}
+
+func diagramUsagesForDiagramSetIDs(diagramSetIDs []string) []map[string]string {
+	diagramSetIDs = cleanStringArray(diagramSetIDs)
+	if len(diagramSetIDs) == 0 {
+		return []map[string]string{}
+	}
+	usages := make([]map[string]string, 0, len(diagramSetIDs))
+	for _, diagramSetID := range diagramSetIDs {
+		usages = append(usages, map[string]string{
+			"diagram_set_id": diagramSetID,
+			"role":           "template_reference",
+		})
+	}
+	return usages
+}
+
+func sourceEvidenceRefs(sourceProjectIDs []string) string {
+	return generationEvidenceRefs(sourceProjectIDs, nil, nil)
+}
+
+func generationEvidenceRefs(sourceProjectIDs []string, template *templateVersionRecord, diagramSetIDs []string) string {
+	sourceProjectIDs = cleanStringArray(sourceProjectIDs)
+	diagramSetIDs = cleanStringArray(diagramSetIDs)
+	refs := make([]map[string]string, 0, len(sourceProjectIDs)+len(diagramSetIDs)+1)
 	for _, projectID := range sourceProjectIDs {
 		refs = append(refs, map[string]string{
 			"type":       "project",
 			"project_id": projectID,
+		})
+	}
+	if template != nil {
+		refs = append(refs, map[string]string{
+			"type":                "document_template",
+			"template_id":         template.TemplateID.String(),
+			"template_version_id": template.ID.String(),
+			"template_slug":       template.TemplateSlug,
+			"template_name":       template.TemplateName,
+		})
+	}
+	for _, diagramSetID := range diagramSetIDs {
+		refs = append(refs, map[string]string{
+			"type":           "diagram_set",
+			"diagram_set_id": diagramSetID,
 		})
 	}
 	b, err := json.Marshal(refs)
@@ -1070,6 +1337,14 @@ func mustMarshalMap(value map[string]any) string {
 	b, err := json.Marshal(value)
 	if err != nil {
 		return "{}"
+	}
+	return string(b)
+}
+
+func mustMarshalValue(value any, fallback string) string {
+	b, err := json.Marshal(value)
+	if err != nil {
+		return fallback
 	}
 	return string(b)
 }
