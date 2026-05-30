@@ -75,7 +75,15 @@ export default function HomePage() {
                             className="h-20 w-auto sm:h-24"
                             draggable={false}
                         />
-                        <p className="font-slogan mt-4 bg-gradient-to-r from-amber-700 via-amber-500 to-yellow-500 bg-clip-text pb-1 text-6xl leading-[1.15] text-transparent sm:text-7xl">
+                        <p
+                            className="font-slogan mt-3 pb-2 text-7xl leading-[1.25] sm:text-8xl"
+                            style={{
+                                background: 'linear-gradient(135deg, #08112a 0%, #2855f5 120%)',
+                                WebkitBackgroundClip: 'text',
+                                backgroundClip: 'text',
+                                WebkitTextFillColor: 'transparent',
+                            }}
+                        >
                             Code Scalpel
                         </p>
                         <p className="mt-6 max-w-xl text-lg leading-8 text-neutral-600">

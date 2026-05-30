@@ -32,6 +32,21 @@
 - ✅ 构建通过、线上落地 200、症状级截图确认。
 - 无未完成项。
 
+## 追加迭代（用户反馈：花体更华丽 + 配色取自参考站 + 标语去夸张并润色）
+
+- 花体换字体：Cormorant Italic → **Great Vibes** 连笔书法体（更华丽、大写带飘逸拖尾）。
+  依赖 `@fontsource/cormorant` 卸载、装 `@fontsource/great-vibes`（400），layout 改引入，
+  `.font-slogan` 改 `'Great Vibes', cursive` weight 400 normal。
+- slogan 配色：抓取参考站 `https://ohttd.netlify.app/` 「finally thinking」文字样式，得渐变
+  `linear-gradient(135deg, #08112a 0%, #2855f5 120%)`（藏青→亮蓝 bg-clip-text）。
+  page.tsx slogan 由金色 Tailwind 渐变改为该 inline 渐变；字号提到 `text-7xl sm:text-8xl`、
+  `leading-[1.25] pb-2` 给连笔书法体降部留量。
+- 标语重写（去掉夸张不实的「秒级解剖」并润色）：
+  - zh：`AI 时代，Agent 生成代码的速度早已超越人类阅读。Code Scalpel 把任意代码库解剖成一张可读的地图，让人的理解速度，重新 cover 住机器生成代码的速度。`
+  - en：`In the AI era, agents write code faster than anyone can read it. Code Scalpel dissects any codebase into a map you can actually read — so human understanding keeps pace with machine-generated code.`
+- 验证：重建 3000、curl 200、放大左栏截图确认 Great Vibes 华丽花体生效、藏青→亮蓝渐变、
+  标语无「秒级」、降部无裁切。
+
 ## 备注
 
 - `home.heroTitle` / `home.kicker` 键保留但不再被首页引用（零风险，未删以免误伤潜在引用）。
