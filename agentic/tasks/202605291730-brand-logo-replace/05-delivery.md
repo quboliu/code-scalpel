@@ -67,3 +67,11 @@
 - 仅替换浏览器标签页 favicon；navbar 金徽章、登录大金标、apple-touch（金标白底）保持不变。
 - 新增 `public/brand-mark-gray.png` 留存灰标资产。
 - 验证：线上 `/favicon.ico` 200、含 16/32/48；渲染确认 32px 粗壮清晰、扁平炭灰 2D。
+
+## favicon 改回 3D 质感单色版（用户反馈扁平版太糊、无质感）
+
+- 扁平 2D 灰标在 16px 糊成噪点且无质感，弃用（删 brand-mark-gray.png）。
+- 改用 **3D 单色版**：仅四角 floodfill 抠米底→透明，**保留金属明暗 3D 质感**（不阈值压平）；
+  Lanczos 降采样 + 轻 unsharp 提锐，做 favicon.ico（16/32/48），新增 `brand-mark-mono.png` 留存。
+- 取舍：3D 版 32px 质感好；16px 因细节挤进小像素偏噪点，属该标固有限制，用户接受（现代浏览器多用 32px+）。
+- 仅换 favicon；navbar 金徽章、登录大金标、apple-touch 不变。验证线上 /favicon.ico 200 含 16/32/48。
