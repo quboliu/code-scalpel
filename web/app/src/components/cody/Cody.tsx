@@ -71,7 +71,6 @@ export function Cody() {
     const glassOpacity = useAdvisorStore((s) => s.glassOpacity)
     const setGlassOpacity = useAdvisorStore((s) => s.setGlassOpacity)
     const authed = useAuthStore((s) => s.isAuthenticated)
-    const user = useAuthStore((s) => s.user)
 
     // —— 页面感知 + 动作桥 ——
     const router = useRouter()
@@ -592,12 +591,6 @@ export function Cody() {
                                     )}
 
                                     <div className="border-t border-border/40 px-3 py-3">
-                                        <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-                                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-medium text-foreground/80">
-                                                {(user?.display_name || 'Guest').slice(0, 2).toUpperCase()}
-                                            </div>
-                                            <span className="truncate text-foreground">{user?.display_name || 'Guest'}</span>
-                                        </div>
                                         <label className="block">
                                             <span className="mb-1 block text-xs text-muted-foreground">Glass</span>
                                             <input
