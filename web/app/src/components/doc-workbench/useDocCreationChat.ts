@@ -1,0 +1,179 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, type DocCreationProposal } from '@/lib/api'
+
+/**
+ * doc-creation 创作闭环的对话 hook（S-3）。
+ *
+ * 闭环（非流式）：send(goal) → createPlan → generatePlan → 得到 proposal →
+ * 在对话里以助手卡呈现 preview + Accept/Reject；accept 走 applyProposal 把新
+ * markdown 回写文档。
+ *
+ * 说明：doc-creation 的 generate 是请求/响应（非 SSE），故对话为请求/响应式，
+ * 不复用 draw 的流式外壳——见 04-verification S-3 决策记录。
+ *
+ * 已含 codex 复审硬化：网络级互斥（inflightRef）、卸载/stale 守卫（mountedRef +
+ * docIdRef + proposal.document_id 校验）、proposal.status 状态机（非 pending 不可
+ * 采纳）、conflicted/409 处理、回写优先用 revision.markdown_snapshot 且缺失不清空。
+ * 仍延后到生产：operation_intent 推断、长 generate 取消/进度、多轮 refinement 复用
+ * plan、apply 后全量 query invalidation（见 04-verification S-3）。
+ */
+
+export type DocChatStatus =
+    | 'generating'
+    | 'ready'
+    | 'applying'
+    | 'applied'
+    | 'rejected'
+    | 'conflicted'
+    | 'error'
+
+export interface DocChatMessage {
+    id: string
+    role: 'user' | 'assistant'
+    content: string
+    status?: DocChatStatus
+    proposal?: DocCreationProposal
+    error?: string
+}
+
+export interface UseDocCreationChatOptions {
+    documentId: string | null
+    onDocumentUpdated?: (markdown: string) => void
+    operationIntent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section'
+    outputLanguage?: string
+}
+
+function errText(e: unknown): string {
+    return e instanceof Error ? e.message : String(e)
+}
+
+function isConflict(e: unknown): boolean {
+    const m = errText(e).toLowerCase()
+    return m.includes('409') || m.includes('conflict')
+}
+
+export function useDocCreationChat({
+    documentId,
+    onDocumentUpdated,
+    operationIntent = 'rewrite_document',
+    outputLanguage = 'zh',
+}: UseDocCreationChatOptions) {
+    const [messages, setMessages] = useState<DocChatMessage[]>([])
+    const [busy, setBusy] = useState(false)
+
+    const seq = useRef(0)
+    const nextId = () => `m${++seq.current}`
+    const mounted = useRef(true)
+    const inflight = useRef(false) // 网络级互斥：send/accept/reject 共用
+    const docIdRef = useRef(documentId)
+
+    useEffect(() => {
+        docIdRef.current = documentId
+    }, [documentId])
+    useEffect(() => {
+        mounted.current = true
+        return () => {
+            mounted.current = false
+        }
+    }, [])
+
+    const patch = (id: string, p: Partial<DocChatMessage>) => {
+        if (!mounted.current) return
+        setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...p } : m)))
+    }
+
+    const send = useCallback(
+        async (goal: string) => {
+            const text = goal.trim()
+            const reqDocId = documentId
+            if (!text || inflight.current || !reqDocId) return
+            inflight.current = true
+            const userId = nextId()
+            const asstId = nextId()
+            setMessages((prev) => [
+                ...prev,
+                { id: userId, role: 'user', content: text },
+                { id: asstId, role: 'assistant', content: '正在生成提案…', status: 'generating' },
+            ])
+            setBusy(true)
+            try {
+                const plan = await api.docCreation.createPlan({
+                    goal: text,
+                    target_document_id: reqDocId,
+                    operation_intent: operationIntent,
+                    output_language: outputLanguage,
+                    apply_mode: 'confirm',
+                })
+                const gen = await api.docCreation.generatePlan(plan.id)
+                // stale 守卫：请求途中文档被切换则丢弃（不串到别的文档）
+                if (!mounted.current || docIdRef.current !== reqDocId) return
+                const p = gen.proposal
+                const pending = p.status === 'pending'
+                patch(asstId, {
+                    status: pending ? 'ready' : 'conflicted',
+                    proposal: p,
+                    content: pending
+                        ? p.summary || '已生成提案'
+                        : '提案已失效（文档可能已变化），请重新生成',
+                })
+            } catch (e) {
+                patch(asstId, { status: 'error', error: errText(e) })
+            } finally {
+                inflight.current = false
+                if (mounted.current) setBusy(false)
+            }
+        },
+        [documentId, operationIntent, outputLanguage],
+    )
+
+    const accept = useCallback(
+        async (msgId: string, proposal: DocCreationProposal) => {
+            // 按 proposal 粒度互斥 + 仅 pending 可采纳 + 文档一致性校验
+            if (inflight.current) return
+            if (proposal.status !== 'pending') {
+                patch(msgId, { status: 'conflicted', content: '提案已失效，请重新生成' })
+                return
+            }
+            if (proposal.document_id !== docIdRef.current) {
+                patch(msgId, { status: 'error', error: '提案属于其它文档，已忽略' })
+                return
+            }
+            inflight.current = true
+            patch(msgId, { status: 'applying' })
+            try {
+                const res = await api.docCreation.applyProposal(proposal.id)
+                // 权威回写：优先 revision 快照，缺失不清空 canvas
+                const md = res.revision?.markdown_snapshot || res.document?.document?.markdown
+                if (md) onDocumentUpdated?.(md)
+                patch(msgId, { status: 'applied' })
+            } catch (e) {
+                if (isConflict(e)) {
+                    patch(msgId, { status: 'conflicted', content: '文档已变化，请重新生成提案' })
+                } else {
+                    patch(msgId, { status: 'ready', error: errText(e) })
+                }
+            } finally {
+                inflight.current = false
+            }
+        },
+        [onDocumentUpdated],
+    )
+
+    const reject = useCallback(async (msgId: string, proposal: DocCreationProposal) => {
+        if (inflight.current) return
+        inflight.current = true
+        patch(msgId, { status: 'applying' })
+        try {
+            await api.docCreation.rejectProposal(proposal.id)
+            patch(msgId, { status: 'rejected' })
+        } catch (e) {
+            patch(msgId, { status: 'ready', error: errText(e) })
+        } finally {
+            inflight.current = false
+        }
+    }, [])
+
+    return { messages, busy, send, accept, reject }
+}

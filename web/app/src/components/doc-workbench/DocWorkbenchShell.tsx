@@ -1,16 +1,9 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import {
-    ChevronDown,
-    Clock,
-    MessageSquarePlus,
-    Send,
-    Share2,
-    Sparkles,
-    UploadCloud,
-} from 'lucide-react'
+import { ChevronDown, Clock, Share2, Sparkles, UploadCloud } from 'lucide-react'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
+import { DocAiRail } from './DocAiRail'
 
 /**
  * Doc Workbench 外壳（IA-1，S-2）。
@@ -28,11 +21,22 @@ export interface DocWorkbenchShellProps {
     title: string
     value: string
     onChange: (value: string) => void
+    /** 当前文档 id，传给 AI 副栏做创作上下文。 */
+    documentId?: string | null
+    /** AI proposal 被采纳、文档更新后回调（带新 markdown）。 */
+    onDocumentUpdated?: (markdown: string) => void
     /** 顶栏保存状态徽标（占位，S-3 接 saveStatus）。 */
     saveBadge?: ReactNode
 }
 
-export function DocWorkbenchShell({ title, value, onChange, saveBadge }: DocWorkbenchShellProps) {
+export function DocWorkbenchShell({
+    title,
+    value,
+    onChange,
+    documentId = null,
+    onDocumentUpdated,
+    saveBadge,
+}: DocWorkbenchShellProps) {
     const [mode, setMode] = useState<CanvasViewMode>('live')
     const [railOpen, setRailOpen] = useState(true)
 
@@ -95,46 +99,11 @@ export function DocWorkbenchShell({ title, value, onChange, saveBadge }: DocWork
 
                 {railOpen && (
                     <aside className="flex w-[360px] shrink-0 flex-col border-l border-black/[0.08] bg-[#fcfcfb]">
-                        <AiAssistantRailPlaceholder />
+                        <DocAiRail documentId={documentId} onDocumentUpdated={onDocumentUpdated} />
                     </aside>
                 )}
             </div>
         </div>
-    )
-}
-
-/** AI 创作助手副栏占位（S-3 接对话流 + @ 上下文 + proposal 评审）。 */
-function AiAssistantRailPlaceholder() {
-    return (
-        <>
-            <div className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
-                <Sparkles className="h-4 w-4 text-blue-600" />
-                <span className="text-sm font-semibold text-neutral-800">AI 创作助手</span>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-                <MessageSquarePlus className="h-8 w-8 text-neutral-300" />
-                <p className="text-sm text-neutral-400">对话流将在 S-3 接入</p>
-                <p className="text-xs text-neutral-300">@ 上下文 · 行内 diff 评审 · tool 内联活动</p>
-            </div>
-            {/* composer 占位 */}
-            <div className="border-t border-black/[0.06] p-3">
-                <div className="flex items-end gap-2 rounded-xl border border-black/10 bg-white p-2">
-                    <textarea
-                        rows={2}
-                        disabled
-                        placeholder="描述你想创作或修改的内容…（S-3）"
-                        className="min-h-0 flex-1 resize-none bg-transparent px-1 text-sm text-neutral-700 placeholder:text-neutral-300 focus:outline-none"
-                    />
-                    <button
-                        type="button"
-                        disabled
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-200 text-neutral-400"
-                    >
-                        <Send className="h-4 w-4" />
-                    </button>
-                </div>
-            </div>
-        </>
     )
 }
 

@@ -103,3 +103,58 @@ dev server `next dev -p 4123`，脚本 `/tmp/cm6-spike-test.js` 真实点击/打
 ### 结论
 
 IA-1 骨架成立、可视验证通过。后续：S-3 接对话流到 AI 副栏、S-4 @ 上下文、S-5 行内 diff（含 DocCanvas 第四档 diff 视图）、S-6 tool 内联、S-7 视觉 token + i18n + 真集成（替换旧 page.tsx、删除 spike 页）。
+
+---
+
+## S-3 · 对话流接入 AI 副栏
+
+### 目标
+
+把 doc-creation 创作闭环接进 AI 副栏：下指令 → AI 生成 proposal → 副栏内预览 + Accept/Reject → 采纳回写文档。
+
+### 关键决策（有据偏离 ADR「优先复用 draw chat」）
+
+侦察发现：① doc-creation 的 `generatePlan` 是**请求/响应、非流式**（不同于 draw 的 SSE）；② 复用 draw 的 `AIChat` 需先抽出 `GenericChatShell` + 通用流式 hook，会改动 draw 代码、有 destabilize 风险。
+**决策**：S-3 建 doc 专用、自包含的 AI 副栏（复用视觉模式 + `MarkdownView` 渲染 proposal 预览），不entangle draw；「抽公共 chat 壳」列为后续重构。理由：doc 非流式更简单，自建成本低于安全地泛化 draw。
+
+### 产物
+
+- `useDocCreationChat.ts`：对话 hook——`send(goal)` → `createPlan` → `generatePlan` → proposal；`accept` → `applyProposal` 回写 markdown；`reject` → `rejectProposal`。
+- `DocAiRail.tsx`：副栏 UI（用户气泡 + 助手卡 proposal 预览 + 采纳/拒绝 + composer，Enter 发送）。
+- `DocWorkbenchShell` 接入 `documentId` + `onDocumentUpdated`，替换占位副栏。
+- `doc-shell-spike` 升级为真建 draft 提供真实 documentId。
+
+### 验证（真后端 e2e，非模拟）
+
+先 curl 冒烟确认闭环可用：登录拿 token → createDraft → createPlan → generate → proposal 落库（status=pending, preview 1103 字, agent 真跑）。
+再 puppeteer 端到端（注入真实 token，打 localhost:8080 真后端，CORS=`*`）：
+
+| 验证项 | 结果 |
+| --- | --- |
+| 真建 draft | ✅ draftCreated |
+| AI 生成 proposal | ✅ 真 agent 产出，副栏卡内 MarkdownView 预览（截图 s3-2）|
+| 采纳回写文档 | ✅ docUpdated：canvas 137 → 674 字，AI 全文（含 GFM 表格/行内码）经 Live Preview 正确渲染（截图 s3-3）|
+
+### 观察（印证 S-4 必要性）
+
+测试指令未附源项目，agent 因「缺少 project_id」产出的是"分析报告"而非简介本身——**机制完美，内容受限于无 @ 上下文**，正是 S-4 @项目/@图集/@模板 要解决的。
+
+### codex 复审（已完成，triage）
+
+codex 总判定：S-3 作为验证切片可合入，但别直接当生产副栏上线。
+
+**当场修复并复验（tsc 0 + e2e 重跑通过 137→389 字）：**
+1. **网络级互斥**：加 `inflightRef`（send/accept/reject 共用），accept/reject 按 proposal 粒度防重复点（原 `busy` state 挡不住同闭包连点）。
+2. **卸载 / stale 守卫**：`mountedRef` 防卸载后 setState；`docIdRef` + 请求前后比对 + `proposal.document_id === 当前文档` 校验，防长 generate 返回后串到已切换的文档、防把旧文档 markdown 写进当前 canvas。
+3. **proposal 状态机**：generate 返回非 `pending`（如 conflicted）不显示为可采纳；accept 仅 `pending` 可点；apply 409/conflict 转 conflicted 态并提示"文档已变化，请重新生成"。
+4. **回写安全**：优先用 `revision.markdown_snapshot` 权威值，缺失则不更新（去掉 `?? ''` 清空 canvas 的危险兜底）。
+
+**记录延后到生产（较重 / 依赖后续切片）：**
+- **operation_intent**：固定 `rewrite_document` 对"追加一段"不安全（后端映射成 replace_document）；需指令分类或显式模式选择 → S-4/S-5 范围。
+- **长 generate 无取消/进度**：仅 spinner；生产需 AbortController + 超时文案 + 重试，理想改 server job + polling/SSE。
+- **多轮 refinement**：每次 send 新建 plan，"再短一点"类追加会丢上轮上下文；生产需复用/更新 active plan 或引入 session。
+- **apply 后全量一致性**：spike 页仅本地 state；生产需 invalidate canvas/current revision/proposal list/revision list（依赖 S-7 真集成）。
+
+### S-3 总结
+
+对话闭环真后端 e2e 通过且经 codex 复审硬化（互斥/卸载/stale/状态机/回写安全四项必修当场修复）。四项生产硬化明确记录，分别归入 S-4（intent）、S-5（评审态）、S-7（一致性）及独立 UX 任务（取消/进度、多轮 session）。
