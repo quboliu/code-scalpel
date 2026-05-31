@@ -15,4 +15,12 @@
 .things-markdown .markdown-rendered,
 .things-markdown .markdown-preview-view {
     font-family: var(--font-text-theme);
+    /* 霞鹜文楷偏细，细描边让正文稍粗一点点（currentColor，随字色） */
+    -webkit-text-stroke: 0.25px;
+}
+/* 代码/等宽不描边，保持清晰 */
+.things-markdown code,
+.things-markdown pre,
+.things-markdown kbd {
+    -webkit-text-stroke: 0;
 }
