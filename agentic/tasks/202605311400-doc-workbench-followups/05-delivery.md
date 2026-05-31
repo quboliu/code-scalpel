@@ -26,13 +26,15 @@
 
 ## #2 trace 工具入/出参摘要（透明度）
 
-`DocCreationTraceStep` 已有 `tool_input`/`tool_output` 字段，`DocTraceTimeline` 此前未渲染。派 codex 在 act 步 chip 下加截断的入/出参摘要 + 展开/收起 + i18n。
+`DocCreationTraceStep` 已有 `tool_input`/`tool_output` 字段，`DocTraceTimeline` 此前未渲染。
 
-**状态**：codex 实施中，待 Claude 审 diff → cp → 验证。
+**改动**（codex 实施，Claude 审 + cp）：`DocTraceTimeline.tsx` 把 act 步抽成 `ActStep` 子组件持局部 `useState` 展开态；chip 下加 `输入`/`输出` 摘要（120 字符预览 + line-clamp-2，展开后 pre-wrap 全显）；任一为空不渲染该项，两者皆空保持旧样式；展开/收起小按钮克制。`i18n.tsx` 增 input/output/expand/collapse 中英 4 key。
+
+**验证**（真后端 e2e）：生成 proposal（trace 含 list_packages act 步、tool_input/output 非空）→ 点「查看过程」→ 出现 `输入`/`输出` 标签 + `展开` 按钮 + tool_name；点展开切到「收起」。tsc 0。
 
 ## 闭环结论
 
 - #1 ✅ 闭环（e2e 验 flush 早于 send）
+- #2 ✅ 闭环（e2e 验入/出参标签 + 展开/收起）
 - #3 ✅ 闭环（e2e 验真 Bold woff2 加载）
-- #2 ⏳ codex 实施中
 - 三项随同一次前端部署上线。
