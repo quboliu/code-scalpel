@@ -21,7 +21,7 @@ import { ChatInput } from '@/components/advisor/chat-input'
 import { ChatMessage } from '@/components/advisor/chat-message'
 import { StreamingMessage } from '@/components/advisor/streaming-message'
 
-const PERCH = { left: 180, top: 12 } // navbar 左区（桌面；S5 微调对齐）
+const PERCH = { left: 210, top: 12 } // navbar 左区，让开「Code Scalpel」品牌字（实测 brand right≈183，留 ~27px gap）
 const INLINE_SIZE = 40
 const W_OPEN = 640
 const SHELL = { type: 'spring', stiffness: 360, damping: 32, mass: 0.85 } as const
