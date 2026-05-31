@@ -13,10 +13,10 @@
  * 后端走 store 复用的 /advisor/* SSE，本组件不碰后端。
  */
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { type FormEvent, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
-import { ChevronUp, MessageSquare, Minimize2, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, MessageSquare, Minimize2, Plus, Send, Square, Trash2 } from 'lucide-react'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
@@ -26,6 +26,7 @@ import { CodyParrot, type CodyState } from './CodyParrot'
 import { ChatInput } from '@/components/advisor/chat-input'
 import { ChatMessage } from '@/components/advisor/chat-message'
 import { StreamingMessage } from '@/components/advisor/streaming-message'
+import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
 const PERCH = { left: 210, top: 12 } // navbar 左区，让开「Code Scalpel」品牌字（实测 brand right≈183，留 ~27px gap）
 const INLINE_SIZE = 40
@@ -67,7 +68,10 @@ export function Cody() {
     const setSize = useAdvisorStore((s) => s.setSize)
     const size = useAdvisorStore((s) => s.size)
     const setPosition = useAdvisorStore((s) => s.setPosition)
+    const glassOpacity = useAdvisorStore((s) => s.glassOpacity)
+    const setGlassOpacity = useAdvisorStore((s) => s.setGlassOpacity)
     const authed = useAuthStore((s) => s.isAuthenticated)
+    const user = useAuthStore((s) => s.user)
 
     // —— 页面感知 + 动作桥 ——
     const router = useRouter()
@@ -79,6 +83,8 @@ export function Cody() {
 
     const [flying, setFlying] = useState(false)
     const [barDraft, setBarDraft] = useState('')
+    const [fullscreenDraft, setFullscreenDraft] = useState('')
+    const [isFullSidebarOpen, setIsFullSidebarOpen] = useState(true)
     const [vp, setVp] = useState({ w: 1280, h: 800 })
     const [isResizingBar, setIsResizingBar] = useState(false)
     const [isResizingPanel, setIsResizingPanel] = useState(false)
@@ -93,6 +99,7 @@ export function Cody() {
     const dragControls = useDragControls()
     const barInputRef = useRef<HTMLInputElement>(null)
     const endRef = useRef<HTMLDivElement>(null)
+    const fullScreenInputRef = useRef<HTMLTextAreaElement>(null)
 
     const isInline = form === 'inline'
     const isBar = form === 'bar'
@@ -104,6 +111,8 @@ export function Cody() {
     const isStreaming = stream.status === 'connecting' || stream.status === 'streaming'
     const isResizing = isResizingBar || isResizingPanel
     const shouldRenderHistory = isFull && authed
+    const shellBackground = `hsl(var(--background) / ${glassOpacity})`
+    const sectionBackground = `hsl(var(--background) / ${Math.max(glassOpacity - 0.08, 0.34)})`
     const barMaxWidth = Math.max(VIEWPORT_PADDING * 2, vp.w - VIEWPORT_PADDING * 2)
     const panelMaxWidth = Math.max(VIEWPORT_PADDING * 2, vp.w - VIEWPORT_PADDING * 2)
     const panelMaxHeight = Math.max(VIEWPORT_PADDING * 2, vp.h - VIEWPORT_PADDING * 2)
@@ -226,6 +235,29 @@ export function Cody() {
         flightBeat()
         recall()
     }
+
+    const handleFullscreenInputResize = () => {
+        if (!fullScreenInputRef.current) return
+        fullScreenInputRef.current.style.height = 'auto'
+        fullScreenInputRef.current.style.height = `${Math.min(fullScreenInputRef.current.scrollHeight, 200)}px`
+    }
+
+    const sendFromFullscreen = (e?: FormEvent) => {
+        e?.preventDefault()
+        const trimmed = fullscreenDraft.trim()
+        if (!trimmed || isStreaming) return
+        sendMessage(trimmed)
+        setFullscreenDraft('')
+        if (fullScreenInputRef.current) {
+            fullScreenInputRef.current.style.height = 'auto'
+        }
+    }
+
+    const copyMessage = (text: string) => {
+        if (!text) return
+        void navigator.clipboard?.writeText(text)
+    }
+
     const sendFromBar = () => {
         const t = barDraft.trim()
         expand()
@@ -332,7 +364,11 @@ export function Cody() {
 
     return (
         <motion.div
-            style={{ x, y, width: shellWidth, height: shellHeight }}
+            style={
+                isInline
+                    ? { x, y, width: shellWidth, height: shellHeight }
+                    : { x, y, width: shellWidth, height: shellHeight, backgroundColor: shellBackground }
+            }
             animate={{ borderRadius: isFull ? 0 : 16 }}
             transition={SHELL}
             drag={draggable}
@@ -408,139 +444,377 @@ export function Cody() {
             {/* panel / fullscreen：完整会话 */}
             {(isPanel || isFull) && (
                 <div className="flex h-full min-h-0">
-                    {shouldRenderHistory && (
-                        <aside className="hidden w-64 flex-col border-r border-border/60 bg-muted/45 lg:flex">
-                            <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
-                                <span className="text-sm font-medium">{t('cody.history')}</span>
-                                <button
-                                    type="button"
-                                    onClick={newConversation}
-                                    title={t('cody.newConversation')}
-                                    aria-label={t('cody.newConversation')}
-                                    className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    {isFull ? (
+                        <>
+                            {shouldRenderHistory && (
+                                <aside
+                                    style={{ backgroundColor: shellBackground }}
+                                    className={`hidden h-full min-h-0 overflow-hidden border-r border-border/40 lg:flex ${
+                                        isFullSidebarOpen ? 'w-[260px]' : 'w-14'
+                                    } flex-col`}
                                 >
-                                    <Plus className="h-4 w-4" />
-                                </button>
-                            </div>
-                            <div className="flex-1 overflow-y-auto">
-                                {conversations.length === 0 ? (
-                                    <div className="px-3 py-8 text-center text-xs text-muted-foreground">{t('cody.noConversations')}</div>
-                                ) : (
-                                    <ul className="p-1">
-                                        {conversations.map((conv) => {
-                                            const active = conversationId === conv.id
-                                            const title = conv.title || t('cody.newConversation')
-                                            return (
-                                                <li
-                                                    key={conv.id}
-                                                    className={`group flex items-center gap-2 rounded-md px-2 py-2 ${
-                                                        active ? 'bg-background text-foreground' : 'text-muted-foreground'
-                                                    } hover:bg-background/70`}
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => loadConversation(conv.id)}
-                                                        className="min-w-0 flex-1 text-left"
-                                                    >
-                                                        <div className="flex items-center gap-2">
-                                                            <MessageSquare className={`h-4 w-4 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
-                                                            <span className="truncate text-sm">{title}</span>
-                                                        </div>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation()
-                                                            deleteConversation(conv.id)
-                                                        }}
-                                                        title={t('cody.deleteConversation')}
-                                                        aria-label={t('cody.deleteConversation')}
-                                                        className="invisible rounded p-1 text-muted-foreground transition-all group-hover:visible hover:bg-red-500/10 hover:text-red-500"
-                                                    >
-                                                        <Trash2 className="h-4 w-4" />
-                                                    </button>
-                                                </li>
+                                    <div className="flex items-center justify-between border-b border-border/40 px-3 py-2">
+                                        <div className={`flex items-center gap-2 ${isFullSidebarOpen ? '' : 'justify-center w-full'}`}>
+                                            <CodyParrot size={18} state={codyState} />
+                                            <span className={isFullSidebarOpen ? 'text-sm font-medium' : 'sr-only'}>{t('cody.title')}</span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsFullSidebarOpen((value) => !value)}
+                                            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-background/70 hover:text-foreground"
+                                            aria-label={isFullSidebarOpen ? t('cody.collapse') : t('cody.expandCody')}
+                                            title={isFullSidebarOpen ? t('cody.collapse') : t('cody.expandCody')}
+                                        >
+                                            {isFullSidebarOpen ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                        </button>
+                                    </div>
+
+                                    {isFullSidebarOpen && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={newConversation}
+                                                title={t('cody.newConversation')}
+                                                aria-label={t('cody.newConversation')}
+                                                className="m-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-border/40 bg-background/80 px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-background/90"
+                                            >
+                                                <Plus className="h-4 w-4" />
+                                                <span>{t('cody.newChat')}</span>
+                                            </button>
+
+                                            <div className="border-t border-border/40 p-3">
+                                                <p className="mb-1 text-xs font-medium text-muted-foreground">{t('cody.workspace')}</p>
+                                                {/* 预留功能区：后续接入 Cody 专属项目功能入口 */}
+                                                <div className="rounded-md border border-dashed border-border/50 px-3 py-2 text-xs text-muted-foreground">
+                                                    {t('cody.comingSoon')}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between border-b border-border/40 px-3 py-2">
+                                                <span className="text-sm font-medium">{t('cody.recents')}</span>
+                                            </div>
+                                            <div className="flex-1 overflow-y-auto">
+                                                {conversations.length === 0 ? (
+                                                    <div className="px-3 py-8 text-center text-xs text-muted-foreground">{t('cody.noConversations')}</div>
+                                                ) : (
+                                                    <ul className="p-1">
+                                                        {conversations.map((conv) => {
+                                                            const active = conversationId === conv.id
+                                                            const title = conv.title || t('cody.newConversation')
+                                                            return (
+                                                                <li
+                                                                    key={conv.id}
+                                                                    className={`group flex items-center gap-2 rounded-md px-2 py-2 ${
+                                                                        active ? 'bg-background text-foreground' : 'text-muted-foreground'
+                                                                    } hover:bg-background/70`}
+                                                                >
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => loadConversation(conv.id)}
+                                                                        className="min-w-0 flex-1 text-left"
+                                                                    >
+                                                                        <div className="flex items-center gap-2">
+                                                                            <MessageSquare className={`h-4 w-4 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
+                                                                            <span className="truncate text-sm">{title}</span>
+                                                                        </div>
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation()
+                                                                            deleteConversation(conv.id)
+                                                                        }}
+                                                                        title={t('cody.deleteConversation')}
+                                                                        aria-label={t('cody.deleteConversation')}
+                                                                        className="invisible rounded p-1 text-muted-foreground transition-all group-hover:visible hover:bg-red-500/10 hover:text-red-500"
+                                                                    >
+                                                                        <Trash2 className="h-4 w-4" />
+                                                                    </button>
+                                                                </li>
+                                                            )
+                                                        })}
+                                                    </ul>
+                                                )}
+                                            </div>
+                                        </>
+                                    )}
+
+                                    <div className="border-t border-border/40 px-3 py-3">
+                                        <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+                                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-medium text-foreground/80">
+                                                {(user?.display_name || 'Guest').slice(0, 2).toUpperCase()}
+                                            </div>
+                                            <span className="truncate text-foreground">{user?.display_name || 'Guest'}</span>
+                                        </div>
+                                        <label className="block">
+                                            <span className="mb-1 block text-xs text-muted-foreground">Glass</span>
+                                            <input
+                                                type="range"
+                                                min={0.4}
+                                                max={1}
+                                                step={0.05}
+                                                value={glassOpacity}
+                                                onChange={(event) =>
+                                                    setGlassOpacity(Number(event.target.value))
+                                                }
+                                                className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted/40"
+                                                aria-label="Glass opacity"
+                                            />
+                                            <div className="mt-1 text-xs text-muted-foreground">
+                                                {Math.round(glassOpacity * 100)}%
+                                            </div>
+                                        </label>
+                                    </div>
+                                </aside>
+                            )}
+
+                            <section className="relative flex min-h-0 min-w-0 flex-1 flex-col" style={{ backgroundColor: sectionBackground }}>
+                                <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
+                                    <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
+                                        <CodyParrot size={26} state={codyState} />
+                                    </motion.div>
+                                    <span className="text-sm font-medium">{t('cody.title')}</span>
+                                    <div className="ml-auto flex items-center gap-1">
+                                        <button
+                                            onClick={collapse}
+                                            title={t('cody.collapse')}
+                                            aria-label={t('cody.collapse')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            <Minimize2 className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                            onClick={toggleFullscreen}
+                                            title={isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
+                                            aria-label={isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            {isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
+                                        </button>
+                                        <button
+                                            onClick={doRecall}
+                                            title={t('cody.recall')}
+                                            aria-label={t('cody.recall')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            <ChevronDown className="h-3.5 w-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
+                                    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-4">
+                                        {messages.length === 0 && stream.status === 'idle' && (
+                                            <div className="flex flex-1 items-center justify-center py-12 text-center">
+                                                <p className="max-w-md text-sm text-muted-foreground">{authed ? t('cody.emptyAuthed') : t('cody.emptyGuest')}</p>
+                                            </div>
+                                        )}
+                                        {messages.map((m) =>
+                                            m.role === 'user' ? (
+                                                <div key={m.id} className="flex justify-end">
+                                                    <div className="max-w-[76%] rounded-2xl bg-muted/60 px-3 py-2 text-sm text-foreground">{m.content}</div>
+                                                </div>
+                                            ) : (
+                                                <div key={m.id} className="w-full space-y-2">
+                                                    {m.content ? <MarkdownView markdown={m.content} compact /> : <p className="text-sm text-muted-foreground">{t('cody.noReply')}</p>}
+                                                    <div className="flex justify-start">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => copyMessage(m.content)}
+                                                            className="inline-flex items-center gap-1 rounded-md border border-border/40 bg-background/80 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-background"
+                                                        >
+                                                            <Copy className="h-3.5 w-3.5" />
+                                                            {t('cody.copy')}
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             )
-                                        })}
-                                    </ul>
-                                )}
-                            </div>
-                        </aside>
-                    )}
+                                        )}
+                                        <StreamingMessage stream={stream} onRetry={retryLastMessage} />
+                                        <div ref={endRef} />
+                                    </div>
+                                </div>
 
-                    {/* flex flex-col 必须有：header(auto)/消息区(flex-1 可滚)/输入框(auto) 纵向堆叠；
-                        S2 重构插入此 section 时漏了 flex-col，导致消息区 flex-1 失效、滚不动、内容溢出（已修 bug）。 */}
-                    <section className="flex min-h-0 flex-1 flex-col">
-                        <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
-                            <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
-                                <CodyParrot size={26} state={codyState} />
-                            </motion.div>
-                            <span className="text-sm font-medium">{t('cody.title')}</span>
-                            <div className="ml-auto flex items-center gap-1">
-                                <button
-                                    onClick={collapse}
-                                    title={t('cody.collapse')}
-                                    aria-label={t('cody.collapse')}
-                                    className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                >
-                                    <Minimize2 className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                    onClick={toggleFullscreen}
-                                    title={isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
-                                    aria-label={isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
-                                    className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                >
-                                    {isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
-                                </button>
-                                <button
-                                    onClick={doRecall}
-                                    title={t('cody.recall')}
-                                    aria-label={t('cody.recall')}
-                                    className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                >
-                                    ✕
-                                </button>
-                            </div>
-                        </div>
+                                <div className="border-t border-border/40 p-4">
+                                    <div className="mx-auto w-full max-w-3xl space-y-2">
+                                        <form onSubmit={sendFromFullscreen} className="relative">
+                                            <div
+                                                style={{ backgroundColor: shellBackground }}
+                                                className="relative flex items-end rounded-full border border-border/50 bg-background/75 px-4 py-2 shadow-sm backdrop-blur"
+                                            >
+                                                <textarea
+                                                    ref={fullScreenInputRef}
+                                                    value={fullscreenDraft}
+                                                    onChange={(event) => {
+                                                        setFullscreenDraft(event.target.value)
+                                                        handleFullscreenInputResize()
+                                                    }}
+                                                    onKeyDown={(event) => {
+                                                        if (event.key === 'Enter' && !event.shiftKey) {
+                                                            event.preventDefault()
+                                                            sendFromFullscreen()
+                                                        }
+                                                    }}
+                                                    placeholder={t('cody.askAnything')}
+                                                    rows={1}
+                                                    className="min-h-[32px] flex-1 resize-none bg-transparent py-2 pr-11 text-sm outline-none placeholder:text-muted-foreground/60 max-h-[200px]"
+                                                />
+                                                <button
+                                                    type={isStreaming ? 'button' : 'submit'}
+                                                    onClick={isStreaming ? () => cancelSession() : undefined}
+                                                    disabled={!isStreaming && !fullscreenDraft.trim()}
+                                                    className={`absolute right-2 bottom-1.5 flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                                                        isStreaming
+                                                            ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                                                            : 'bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30'
+                                                    }`}
+                                                >
+                                                    {isStreaming ? <Square className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
+                                                </button>
+                                            </div>
+                                        </form>
+                                        <p className="px-2 text-center text-xs text-muted-foreground">{t('cody.disclaimer')}</p>
+                                    </div>
+                                </div>
+                            </section>
+                        </>
+                    ) : (
+                        <>
+                            {shouldRenderHistory && (
+                                <aside className="hidden w-64 flex-col border-r border-border/60 bg-muted/45 lg:flex">
+                                    <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
+                                        <span className="text-sm font-medium">{t('cody.history')}</span>
+                                        <button
+                                            type="button"
+                                            onClick={newConversation}
+                                            title={t('cody.newConversation')}
+                                            aria-label={t('cody.newConversation')}
+                                            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                                        >
+                                            <Plus className="h-4 w-4" />
+                                        </button>
+                                    </div>
+                                    <div className="flex-1 overflow-y-auto">
+                                        {conversations.length === 0 ? (
+                                            <div className="px-3 py-8 text-center text-xs text-muted-foreground">{t('cody.noConversations')}</div>
+                                        ) : (
+                                            <ul className="p-1">
+                                                {conversations.map((conv) => {
+                                                    const active = conversationId === conv.id
+                                                    const title = conv.title || t('cody.newConversation')
+                                                    return (
+                                                        <li
+                                                            key={conv.id}
+                                                            className={`group flex items-center gap-2 rounded-md px-2 py-2 ${
+                                                                active ? 'bg-background text-foreground' : 'text-muted-foreground'
+                                                            } hover:bg-background/70`}
+                                                        >
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => loadConversation(conv.id)}
+                                                                className="min-w-0 flex-1 text-left"
+                                                            >
+                                                                <div className="flex items-center gap-2">
+                                                                    <MessageSquare className={`h-4 w-4 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
+                                                                    <span className="truncate text-sm">{title}</span>
+                                                                </div>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation()
+                                                                    deleteConversation(conv.id)
+                                                                }}
+                                                                title={t('cody.deleteConversation')}
+                                                                aria-label={t('cody.deleteConversation')}
+                                                                className="invisible rounded p-1 text-muted-foreground transition-all group-hover:visible hover:bg-red-500/10 hover:text-red-500"
+                                                            >
+                                                                <Trash2 className="h-4 w-4" />
+                                                            </button>
+                                                        </li>
+                                                    )
+                                                })}
+                                            </ul>
+                                        )}
+                                    </div>
+                                </aside>
+                            )}
 
-                        <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
-                            <div className={`space-y-4 ${isFull ? 'w-full' : 'mx-auto max-w-3xl'}`}>
-                                {messages.length === 0 && stream.status === 'idle' && (
-                                    <div className="flex flex-col items-center justify-center py-12 text-center">
-                                        <p className="text-sm text-muted-foreground">
-                                            {authed
-                                                ? t('cody.emptyAuthed')
-                                                : t('cody.emptyGuest')
-                                            }
-                                        </p>
+                            {/* flex flex-col 必须有：header(auto)/消息区(flex-1 可滚)/输入框(auto) 纵向堆叠；
+                                S2 重构插入此 section 时漏了 flex-col，导致消息区 flex-1 失效、滚不动、内容溢出（已修 bug）。 */}
+                            <section className="flex min-h-0 flex-1 flex-col">
+                                <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
+                                    <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
+                                        <CodyParrot size={26} state={codyState} />
+                                    </motion.div>
+                                    <span className="text-sm font-medium">{t('cody.title')}</span>
+                                    <div className="ml-auto flex items-center gap-1">
+                                        <button
+                                            onClick={collapse}
+                                            title={t('cody.collapse')}
+                                            aria-label={t('cody.collapse')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            <Minimize2 className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                            onClick={toggleFullscreen}
+                                            title={isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
+                                            aria-label={isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            {isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
+                                        </button>
+                                        <button
+                                            onClick={doRecall}
+                                            title={t('cody.recall')}
+                                            aria-label={t('cody.recall')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            ✕
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
+                                    <div className={`space-y-4 ${isFull ? 'w-full' : 'mx-auto max-w-3xl'}`}>
+                                        {messages.length === 0 && stream.status === 'idle' && (
+                                            <div className="flex flex-col items-center justify-center py-12 text-center">
+                                                <p className="text-sm text-muted-foreground">
+                                                    {authed
+                                                        ? t('cody.emptyAuthed')
+                                                        : t('cody.emptyGuest')
+                                                    }
+                                                </p>
+                                            </div>
+                                        )}
+                                        {messages.map((m) => (
+                                            <ChatMessage key={m.id} message={m} />
+                                        ))}
+                                        <StreamingMessage stream={stream} onRetry={retryLastMessage} />
+                                        <div ref={endRef} />
+                                    </div>
+                                </div>
+
+                                <div className="border-t border-border/40 p-3">
+                                    <div className={isFull ? '' : 'mx-auto max-w-3xl'}>
+                                        <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder={t('cody.chatInputPlaceholder')} autoFocus />
+                                    </div>
+                                </div>
+
+                                {isPanel && !isNarrow && (
+                                    <div
+                                        role="presentation"
+                                        onPointerDown={onPanelResizePointerDown}
+                                        title="拖拽调整宽高"
+                                        className="absolute right-2 bottom-2 z-10 h-4 w-4 cursor-nwse-resize touch-none"
+                                    >
+                                        <span className="absolute inset-0 border-r-2 border-b-2 border-muted-foreground/50" />
                                     </div>
                                 )}
-                                {messages.map((m) => (
-                                    <ChatMessage key={m.id} message={m} />
-                                ))}
-                                <StreamingMessage stream={stream} onRetry={retryLastMessage} />
-                                <div ref={endRef} />
-                            </div>
-                        </div>
-
-                        <div className="border-t border-border/40 p-3">
-                            <div className={isFull ? '' : 'mx-auto max-w-3xl'}>
-                                <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder={t('cody.chatInputPlaceholder')} autoFocus />
-                            </div>
-                        </div>
-
-                        {isPanel && !isNarrow && (
-                            <div
-                                role="presentation"
-                                onPointerDown={onPanelResizePointerDown}
-                                title="拖拽调整宽高"
-                                className="absolute right-2 bottom-2 z-10 h-4 w-4 cursor-nwse-resize touch-none"
-                            >
-                                <span className="absolute inset-0 border-r-2 border-b-2 border-muted-foreground/50" />
-                            </div>
-                        )}
-                    </section>
+                            </section>
+                        </>
+                    )}
                 </div>
             )}
         </motion.div>

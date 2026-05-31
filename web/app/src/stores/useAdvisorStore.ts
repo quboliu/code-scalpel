@@ -14,6 +14,9 @@ interface CodySize {
     panelHeight: number
 }
 
+const MIN_GLASS_OPACITY = 0.4
+const DEFAULT_GLASS_OPACITY = 0.8
+
 export interface AdvisorStreamState {
     textDelta: string
     toolUses: Map<string, any>
@@ -31,6 +34,7 @@ interface AdvisorState {
     messages: AdvisorMessage[]
     currentSessionId: string | null
     lastUserMessage: string | null
+    glassOpacity: number
     form: CodyForm
     position: { x: number; y: number } | null
     size: CodySize | null
@@ -53,6 +57,7 @@ interface AdvisorState {
     setPosition: (pos: { x: number; y: number }) => void
     deleteConversation: (id: string) => Promise<void>
     newConversation: () => void
+    setGlassOpacity: (glassOpacity: number) => void
     cancelSession: () => Promise<void>
 }
 
@@ -316,6 +321,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                 messages: [],
                 currentSessionId: null,
                 lastUserMessage: null,
+                glassOpacity: DEFAULT_GLASS_OPACITY,
                 stream: { ...initialStream },
                 form: 'inline',
                 position: null,
@@ -407,6 +413,9 @@ export const useAdvisorStore = create<AdvisorState>()(
                         currentSessionId: null,
                     }),
 
+                setGlassOpacity: (glassOpacity: number) =>
+                    set({ glassOpacity: Math.min(1, Math.max(MIN_GLASS_OPACITY, glassOpacity)) }),
+
                 retryLastMessage: async () => {
                     const { lastUserMessage, messages } = get()
                     const fallback =
@@ -438,9 +447,10 @@ export const useAdvisorStore = create<AdvisorState>()(
         {
             name: 'advisor-storage',
             partialize: (state) => ({
-                conversationId: state.conversationId,
+            conversationId: state.conversationId,
                 position: state.position,
                 size: state.size,
+                glassOpacity: state.glassOpacity,
             }),
         },
     ),
