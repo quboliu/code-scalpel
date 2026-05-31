@@ -84,3 +84,16 @@ Task ID: 202605311117-doc-template-relation
 - **构建/测试**：组长独立复验 `go build ./...` exit 0；`go test ./pkg/api/doccreation/... ./pkg/paradigm/...` 全 ok；新测试 `TestDocAgentInputInjectsParadigmGuidanceIntoGoal`（断言 goal 字符串含指导片段）+ `TestPrepareDocAgentRequestUsesBoundTemplateWhenPlanHasNoTemplate` force PASS。
 - **组长 review 结论**：goal 注入正确（非结构字段坑）、审计点到位、binding fallback 正确。**PASS**。
 - **里程碑：后端 S-1..S-6 全部完成。** 剩 S-7/S-8/S-9 前端（双视图 IA + 蒸馏工作室 UI），属 UX 重头，待与用户对齐方向后实施。
+
+## 部署与真实环境冒烟（隔离 stack，遵守"真实数据非模拟"纪律）
+
+- **隔离环境**：`deployments/docker-compose.doctmpl-verify.yml`（project `doctmpl-verify`，容器名 `doctmpl-*`，端口 5733/9300/9301/8480/3400，数据 `.data-doctmpl`，镜像 `:doctmpl`）——与主栈 `codescalpel-*` 和 `cody-*` 完全隔离，规避固定 container_name + 相对 .data bind mount 的 wipe 风险。极简栈（postgres+minio+server+frontend，砍 neo4j/redis/decompiler）。
+- **server 镜像**从本 worktree 构建（带 S-1..S-6）；frontend 暂从 `:cody` retag（前端 S-7+ 未做，此处只验后端 + 老前端回归）。
+- **迁移**：fresh DB 上 AutoMigrate 跑通无锁死；列真实落库——`document_template_versions.schema_version`(bigint default 0)/`paradigm_json`(jsonb)、`documents.bound_template_version_id`(uuid+index)。
+- **真实 API 冒烟**（打 deployed endpoint http://192.168.67.3:8480，真实登录 token）：
+  - 列模板：2 个 legacy seed（schema_version=0）经真实 API 读出完整 6 键归一化 paradigm ✅（S-2+S-3 端到端）。
+  - 建带 paradigm 模板 → schema_version=1、guidance 保留、use_when 归一化 ✅；非法 paradigm（priority 含未知轴）→ HTTP 400 ✅（S-2 校验经 API 生效）。
+  - 绑定：建文档→PUT 绑定 200→GET 绑定 bound=true/is_outdated=false/版本名正确→反查列表 1 篇 ✅（S-4）。
+  - **蒸馏（真 DeepSeek 调用）**：无 target→新建 private 模板、version_no=1/schema_version=1、真实 LLM 产出范式 guidance、sample_context 溯源齐全（source=distill/source_document_ids/model/distilled_at）✅；**铁律**：源文档绑定保持「测试写作范式A」未被改动 ✅（S-5）。
+- **健康**：server /health 200、frontend 200。
+- **结论**：后端 S-1..S-6 在真实隔离环境端到端验证通过。前端 S-7+ 完成后将 rebuild frontend 镜像进同一隔离栈做新功能浏览器测试。
