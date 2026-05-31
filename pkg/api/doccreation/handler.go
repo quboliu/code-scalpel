@@ -78,6 +78,14 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		group.POST("/comments/:id/replies", h.ReplyCommentThread)
 		group.POST("/comments/:id/resolve", h.ResolveCommentThread)
 	}
+
+	templates := rg.Group("/document-templates")
+	templates.Use(authMiddleware)
+	{
+		// Keep the public URL as /document-templates/distill without
+		// conflicting with existing POST /document-templates/:id/* routes.
+		templates.POST("/:id", h.DistillParadigm)
+	}
 }
 
 // ListDrafts handles GET /doc-creation/drafts.
@@ -788,6 +796,29 @@ func (h *Handler) CreateTemplateFromDraft(c *gin.Context) {
 	})
 }
 
+// DistillParadigm handles POST /document-templates/distill.
+func (h *Handler) DistillParadigm(c *gin.Context) {
+	if c.Param("id") != "distill" {
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Not found"})
+		return
+	}
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	var req DistillParadigmRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	result, err := h.service.DistillParadigm(c.Request.Context(), userID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to distill document template paradigm")
+		return
+	}
+	c.JSON(http.StatusCreated, toDistillParadigmResponse(result))
+}
+
 // ScanDraftDLP handles POST /doc-creation/drafts/:id/dlp-scan.
 func (h *Handler) ScanDraftDLP(c *gin.Context) {
 	userID, ok := currentUserID(c)
@@ -974,6 +1005,8 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Proposal not found"})
 	case errors.Is(err, ErrTemplateNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document template version not found"})
+	case errors.Is(err, ErrDocumentTemplateNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document template not found"})
 	case errors.Is(err, ErrProjectNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source project not found"})
 	case errors.Is(err, ErrDiagramSetNotFound):
@@ -994,6 +1027,12 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Diagram block not found"})
 	case errors.Is(err, ErrWebSnapshotNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Web snapshot not found"})
+	case errors.Is(err, ErrParadigmDistillLLMUnavailable):
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Paradigm distiller LLM is unavailable", Details: err.Error()})
+	case errors.Is(err, ErrParadigmDistillLLMFailed):
+		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Paradigm distiller LLM failed", Details: err.Error()})
+	case errors.Is(err, ErrParadigmDistillInvalidOutput):
+		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Paradigm distiller returned invalid output", Details: err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: fallback, Details: err.Error()})
 	}

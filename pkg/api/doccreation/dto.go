@@ -10,6 +10,7 @@ import (
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
 type ErrorResponse struct {
@@ -63,6 +64,14 @@ type CreateTemplateFromDraftRequest struct {
 	Description string   `json:"description"`
 	Sanitize    bool     `json:"sanitize"`
 	Tags        []string `json:"tags"`
+}
+
+type DistillParadigmRequest struct {
+	SourceDocumentIDs []string `json:"source_document_ids"`
+	TargetTemplateID  *string  `json:"target_template_id" binding:"omitempty,uuid"`
+	Goal              string   `json:"goal"`
+	Tuning            string   `json:"tuning"`
+	Name              string   `json:"name"`
 }
 
 type DLPScanDraftRequest struct {
@@ -435,6 +444,32 @@ type CreateTemplateFromDraftResponse struct {
 	RemovedMarkers  []string                 `json:"removed_markers"`
 	DLPScanRun      *DLPScanRunResponse      `json:"dlp_scan_run,omitempty"`
 	DLPFindings     []DLPFindingResponse     `json:"dlp_findings,omitempty"`
+}
+
+type DistillParadigmVersionResponse struct {
+	ID              string          `json:"id"`
+	TemplateID      string          `json:"template_id"`
+	VersionNo       int             `json:"version_no"`
+	BodyMarkdown    string          `json:"body_markdown"`
+	SchemaVersion   int             `json:"schema_version"`
+	ParadigmJSON    json.RawMessage `json:"paradigm_json"`
+	VariablesSchema json.RawMessage `json:"variables_schema"`
+	DiagramSlots    json.RawMessage `json:"diagram_slots"`
+	SampleContext   json.RawMessage `json:"sample_context"`
+	Status          string          `json:"status"`
+	CreatedAt       string          `json:"created_at"`
+	UpdatedAt       string          `json:"updated_at"`
+}
+
+type DistillParadigmResponse struct {
+	TemplateID      string                         `json:"template_id"`
+	VersionID       string                         `json:"version_id"`
+	VersionNo       int                            `json:"version_no"`
+	CreatedTemplate bool                           `json:"created_template"`
+	Template        DocumentTemplateResponse       `json:"template"`
+	TemplateVersion DistillParadigmVersionResponse `json:"template_version"`
+	Paradigm        paradigm.ParadigmDoc           `json:"paradigm"`
+	Notice          string                         `json:"notice"`
 }
 
 type DLPScanRunResponse struct {
@@ -936,6 +971,32 @@ func toTemplateVersionResponse(t templateVersionRecord) TemplateVersionResponse 
 		Status:          t.Status,
 		CreatedAt:       formatTime(t.CreatedAt),
 		UpdatedAt:       formatTime(t.UpdatedAt),
+	}
+}
+
+func toDistillParadigmResponse(result *DistillParadigmResult) DistillParadigmResponse {
+	return DistillParadigmResponse{
+		TemplateID:      result.Template.ID.String(),
+		VersionID:       result.Version.ID.String(),
+		VersionNo:       result.Version.VersionNo,
+		CreatedTemplate: result.CreatedTemplate,
+		Template:        toDocumentTemplateResponse(&result.Template),
+		TemplateVersion: DistillParadigmVersionResponse{
+			ID:              result.Version.ID.String(),
+			TemplateID:      result.Version.TemplateID.String(),
+			VersionNo:       result.Version.VersionNo,
+			BodyMarkdown:    result.Version.BodyMarkdown,
+			SchemaVersion:   result.Version.SchemaVersion,
+			ParadigmJSON:    rawOrDefault(result.Version.ParadigmJSON, "{}"),
+			VariablesSchema: rawOrDefault(result.Version.VariablesSchema, "{}"),
+			DiagramSlots:    rawOrDefault(result.Version.DiagramSlots, "[]"),
+			SampleContext:   rawOrDefault(result.Version.SampleContext, "{}"),
+			Status:          result.Version.Status,
+			CreatedAt:       formatTime(result.Version.CreatedAt),
+			UpdatedAt:       formatTime(result.Version.UpdatedAt),
+		},
+		Paradigm: result.Paradigm,
+		Notice:   result.Notice,
 	}
 }
 

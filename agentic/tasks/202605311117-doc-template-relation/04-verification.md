@@ -61,3 +61,14 @@ Task ID: 202605311117-doc-template-relation
 - **构建/测试**：组长独立复验 `go build` exit 0；`go test ./pkg/api/doccollection/... ./pkg/api/documenttemplate/...` 双 ok。
 - **组长 review 结论**（读 service 核对）：绑定/历史严格分离（升级不碰 revision）；漂移判定正确；反查"仅自己文档"是合理隐私默认。**PASS**。
 - **里程碑**：AFK 后端批次 S-1..S-4 完成。下一片 S-5（蒸馏）为 HITL，需组长设计蒸馏 prompt + 用户确认后再交 codex。
+
+## S-5 写作范式蒸馏后端
+
+- **实施**: codex（管线）+ Claude（蒸馏 prompt 定稿 + review 修正）。
+- **改动**：新增 `doccreation/distill.go`+`distill_test.go`；`dto/handler/service.go`+`router.go`（接 WithLLM）；`seed_skills.go` 加 `doc_paradigm_distiller` skill。
+  - `POST /document-templates/distill`：读 1..N 源文章 attachments(structure/format/reasoning)+正文摘要 → LLM(组长定稿 prompt) → ParadigmDoc JSON → Normalize+Validate → 产候选版本。
+  - **三条铁律组长逐条核验通过**：① 源文章 bound **零写入**（全程只读源）；② target 路径只 `version_no+1`、**不碰 default_version_id**，无 target 才新建 private 模板设默认；③ 非法 LLM JSON 在事务**前**校验失败即 return，**不建任何版本**。
+  - LLM 不可用/失败/空 → 明确报错，**不 stub 假范式**（蒸馏是高价值显式动作）。sample_context 写溯源（source_document_ids/goal/model/time）。
+- **组长 review 修正**：codex 把蒸馏 prompt 硬编码进 distill.go 且不读 DB skill（与 RunExtraction 读 skill.Prompt 不一致、双源漂移）。已改为 `resolveParadigmDistillerPrompt`：优先 DB `doc_paradigm_distiller`.Prompt（单一真源、可后台编辑），const 作 fallback。
+- **构建/测试**：组长独立复验 `go build` exit 0；`go test ./pkg/api/doccreation/...` ok；三条铁律测试 force `-count=1` 全 PASS。
+- **里程碑**：蒸馏闭环（后端）完成。S-6（doc_creation_agent 消费 agent_meta）为最后一片后端。

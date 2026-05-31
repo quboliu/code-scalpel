@@ -16,6 +16,7 @@ import (
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
 const (
@@ -25,23 +26,27 @@ const (
 )
 
 var (
-	ErrDocumentNotFound        = errors.New("doc creation document not found")
-	ErrForbidden               = errors.New("doc creation forbidden")
-	ErrPlanNotFound            = errors.New("doc creation plan not found")
-	ErrPresetNotFound          = errors.New("doc creation preset not found")
-	ErrProposalNotFound        = errors.New("doc creation proposal not found")
-	ErrRevisionNotFound        = errors.New("doc creation revision not found")
-	ErrTemplateNotFound        = errors.New("document template version not found")
-	ErrProjectNotFound         = errors.New("source project not found")
-	ErrDiagramSetNotFound      = errors.New("diagram set not found")
-	ErrInvalidRequest          = errors.New("invalid doc creation request")
-	ErrProposalConflict        = errors.New("document proposal base revision conflict")
-	ErrProposalFinalized       = errors.New("document proposal already finalized")
-	ErrSpacePublishUnavailable = errors.New("space publisher unavailable")
-	ErrSpacePublishConflict    = errors.New("space publish target conflict")
-	ErrDiagramAssetUnavailable = errors.New("diagram asset publisher unavailable")
-	ErrDiagramBlockNotFound    = errors.New("diagram block not found")
-	ErrWebSnapshotNotFound     = errors.New("web snapshot not found")
+	ErrDocumentNotFound              = errors.New("doc creation document not found")
+	ErrForbidden                     = errors.New("doc creation forbidden")
+	ErrPlanNotFound                  = errors.New("doc creation plan not found")
+	ErrPresetNotFound                = errors.New("doc creation preset not found")
+	ErrProposalNotFound              = errors.New("doc creation proposal not found")
+	ErrRevisionNotFound              = errors.New("doc creation revision not found")
+	ErrTemplateNotFound              = errors.New("document template version not found")
+	ErrDocumentTemplateNotFound      = errors.New("document template not found")
+	ErrProjectNotFound               = errors.New("source project not found")
+	ErrDiagramSetNotFound            = errors.New("diagram set not found")
+	ErrInvalidRequest                = errors.New("invalid doc creation request")
+	ErrProposalConflict              = errors.New("document proposal base revision conflict")
+	ErrProposalFinalized             = errors.New("document proposal already finalized")
+	ErrSpacePublishUnavailable       = errors.New("space publisher unavailable")
+	ErrSpacePublishConflict          = errors.New("space publish target conflict")
+	ErrDiagramAssetUnavailable       = errors.New("diagram asset publisher unavailable")
+	ErrDiagramBlockNotFound          = errors.New("diagram block not found")
+	ErrWebSnapshotNotFound           = errors.New("web snapshot not found")
+	ErrParadigmDistillLLMUnavailable = errors.New("paradigm distiller llm unavailable")
+	ErrParadigmDistillLLMFailed      = errors.New("paradigm distiller llm failed")
+	ErrParadigmDistillInvalidOutput  = errors.New("paradigm distiller returned invalid output")
 )
 
 var (
@@ -84,6 +89,8 @@ type Service struct {
 	dlpService            *dlp.Service
 	webSearchAdapter      WebSearchAdapter
 	webSnapshotFetcher    WebSnapshotFetcher
+	llm                   generationruntime.CompletionProvider
+	llmModel              string
 }
 
 // NewService creates a Doc Creation service.
@@ -118,6 +125,12 @@ func (s *Service) WithDLPService(service *dlp.Service) *Service {
 	if service != nil {
 		s.dlpService = service
 	}
+	return s
+}
+
+func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model string) *Service {
+	s.llm = provider
+	s.llmModel = model
 	return s
 }
 
