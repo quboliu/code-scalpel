@@ -14,6 +14,7 @@ import (
 )
 
 const docCreationAgentSkillSlug = "doc_creation_agent"
+const docRangeEditorSkillSlug = "doc_range_editor"
 
 // DocAgentRunner runs the document-facing agent that produces proposal preview
 // markdown. Production uses the unified agent engine; tests can inject a fake.
@@ -63,9 +64,14 @@ func (r *EngineDocAgentRunner) RunDocCreation(ctx context.Context, req DocAgentR
 		return nil, ErrInvalidRequest
 	}
 
-	skill, err := r.engine.GetSkill(docCreationAgentSkillSlug)
+	// replace_range 走专用"选区精修"skill（只产选区修订版，无"写报告"竞争指令）
+	skillSlug := docCreationAgentSkillSlug
+	if req.OperationType == models.DocumentProposalOpReplaceRange {
+		skillSlug = docRangeEditorSkillSlug
+	}
+	skill, err := r.engine.GetSkill(skillSlug)
 	if err != nil {
-		return nil, fmt.Errorf("load %s skill: %w", docCreationAgentSkillSlug, err)
+		return nil, fmt.Errorf("load %s skill: %w", skillSlug, err)
 	}
 
 	inputJSON := mustMarshalValue(docAgentInput(req), "{}")
