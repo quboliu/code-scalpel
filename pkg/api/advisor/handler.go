@@ -34,9 +34,22 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	advisor.POST("/conversations/:id/cancel/:session_id", h.CancelSession)
 }
 
+// RegisterPublicRoutes registers unauthenticated public advisor routes.
+func (h *Handler) RegisterPublicRoutes(rg *gin.RouterGroup, rateLimit gin.HandlerFunc) {
+	pub := rg.Group("/advisor/public", rateLimit)
+	pub.POST("/chat", h.PublicChat)
+	pub.GET("/stream/:session_id", h.StreamSession)
+}
+
 type chatRequest struct {
 	Message        string  `json:"message" binding:"required"`
 	ConversationID *string `json:"conversation_id,omitempty"`
+	PageContext    string  `json:"page_context,omitempty"`
+}
+
+type publicChatRequest struct {
+	Message     string `json:"message" binding:"required"`
+	PageContext string `json:"page_context,omitempty"`
 }
 
 // Chat sends a message to the advisor and starts an agent session.
@@ -59,7 +72,7 @@ func (h *Handler) Chat(c *gin.Context) {
 		convID = &id
 	}
 
-	sessionID, conversationID, err := h.advisor.Chat(c.Request.Context(), userID, convID, req.Message)
+	sessionID, conversationID, err := h.advisor.Chat(c.Request.Context(), userID, convID, req.Message, req.PageContext)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -70,6 +83,23 @@ func (h *Handler) Chat(c *gin.Context) {
 		"conversation_id": conversationID,
 		"status":          "pending",
 	})
+}
+
+// PublicChat sends a message to the public advisor.
+func (h *Handler) PublicChat(c *gin.Context) {
+	var req publicChatRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	sessionID, err := h.advisor.PublicChat(c.Request.Context(), req.Message, req.PageContext)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, gin.H{"session_id": sessionID})
 }
 
 // ListConversations returns recent conversations for the current user.

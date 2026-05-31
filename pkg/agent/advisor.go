@@ -2,11 +2,13 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -15,13 +17,26 @@ import (
 // AdvisorEngine wraps the core Engine to provide global (non-project-scoped) advisor capabilities.
 // It manages advisor conversations, global memory, and platform-level tools.
 type AdvisorEngine struct {
-	engine      *Engine
-	db          *gorm.DB
-	globalMem   *GlobalMemoryStore
+	engine    *Engine
+	db        *gorm.DB
+	globalMem *GlobalMemoryStore
 }
+
+const (
+	publicAdvisorUserIDString    = "00000000-0000-0000-0000-0000000000a1"
+	publicAdvisorUserEmail       = "anonymous@public.local"
+	publicAdvisorUserDisplayName = "访客"
+	publicAdvisorUserPassword    = "anonymous-public-password-2026"
+)
+
+var publicAdvisorUserID = uuid.MustParse(publicAdvisorUserIDString)
 
 // NewAdvisorEngine creates an advisor engine.
 func NewAdvisorEngine(engine *Engine, db *gorm.DB, globalMem *GlobalMemoryStore) *AdvisorEngine {
+	if _, err := ensurePublicAdvisorUser(db); err != nil {
+		slog.Warn("advisor: failed to ensure public advisor user", "error", err)
+	}
+
 	return &AdvisorEngine{
 		engine:    engine,
 		db:        db,
@@ -31,7 +46,7 @@ func NewAdvisorEngine(engine *Engine, db *gorm.DB, globalMem *GlobalMemoryStore)
 
 // Chat sends a message in an advisor conversation and starts an agent session.
 // Returns the session ID for SSE streaming.
-func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversationID *uuid.UUID, message string) (uuid.UUID, uuid.UUID, error) {
+func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversationID *uuid.UUID, message string, pageContext string) (uuid.UUID, uuid.UUID, error) {
 	// Get or create conversation. A non-nil conversationID that no longer
 	// resolves — e.g. the client persisted an id whose row was since removed
 	// (database re-init, manual cleanup) — is NOT a hard error: we fall back
@@ -74,9 +89,14 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 		Update("last_message_at", &now)
 
 	// Start agent session (no project binding)
-	sessionID, err := a.engine.RunAdvisorChat(ctx, userID, message, map[string]string{
+	options := map[string]string{
 		"conversation_id": convID.String(),
-	})
+	}
+	if pageContext != "" {
+		options["page_context"] = pageContext
+	}
+
+	sessionID, err := a.engine.RunAdvisorChat(ctx, userID, message, options)
 	if err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("start advisor session: %w", err)
 	}
@@ -97,6 +117,31 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 	go a.saveResultOnCompletion(convID, assistantMsg.ID, sessionID)
 
 	return sessionID, convID, nil
+}
+
+// PublicChat starts a public advisor session without persisting conversation history.
+// It uses an internal anonymous user and a restricted public advisor option profile.
+func (a *AdvisorEngine) PublicChat(ctx context.Context, message string, pageContext string) (uuid.UUID, error) {
+	publicUserID, err := ensurePublicAdvisorUser(a.db)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("ensure public advisor user: %w", err)
+	}
+
+	options := map[string]string{
+		"advisor_mode":        "true",
+		"public_advisor_mode": "true",
+		"skill_allowed_tools": "",
+	}
+	if pageContext != "" {
+		options["page_context"] = pageContext
+	}
+
+	sessionID, err := a.engine.RunAdvisorChat(ctx, publicUserID, message, options)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("start public advisor session: %w", err)
+	}
+
+	return sessionID, nil
 }
 
 // saveResultOnCompletion polls for session completion and saves the result as a message.
@@ -190,4 +235,39 @@ func advisorTruncate(s string, maxLen int) string {
 		return s
 	}
 	return string(runes[:maxLen]) + "..."
+}
+
+func ensurePublicAdvisorUser(db *gorm.DB) (uuid.UUID, error) {
+	if db == nil {
+		return uuid.Nil, errors.New("database is nil")
+	}
+
+	var user models.User
+	if err := db.First(&user, "id = ?", publicAdvisorUserID).Error; err == nil {
+		return publicAdvisorUserID, nil
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return uuid.Nil, err
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(publicAdvisorUserPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	newUser := models.User{
+		ID:           publicAdvisorUserID,
+		Email:        publicAdvisorUserEmail,
+		PasswordHash: string(hash),
+		DisplayName:  publicAdvisorUserDisplayName,
+	}
+
+	if err := db.Create(&newUser).Error; err != nil {
+		if err := db.First(&user, "id = ?", publicAdvisorUserID).Error; err == nil {
+			return publicAdvisorUserID, nil
+		}
+		return uuid.Nil, err
+	}
+
+	slog.Info("advisor: public advisor user ensured", "user_id", publicAdvisorUserIDString, "email", publicAdvisorUserEmail)
+	return publicAdvisorUserID, nil
 }

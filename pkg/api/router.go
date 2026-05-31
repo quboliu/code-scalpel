@@ -510,6 +510,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	authMiddleware := middleware.Auth(r.cfg.JWT)
 	publicAuthRateLimit := middleware.NewRateLimiter("auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
 	overviewRateLimit := middleware.NewRateLimiter("observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()
+	publicAdvisorRateLimit := middleware.NewRateLimiter("advisor_public", 0.2, 3, middleware.RateLimitByIP).Middleware()
 
 	// Create services
 	authService := auth.NewService(r.db, r.cfg.JWT)
@@ -859,6 +860,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			advisorEngine := agent.NewAdvisorEngine(agentEngine, r.db, globalMemStore)
 			advisorHandler := advisorapi.NewHandler(advisorEngine)
 			advisorHandler.RegisterRoutes(rg, authMiddleware)
+			advisorHandler.RegisterPublicRoutes(rg, publicAdvisorRateLimit)
 
 			// Wire agentic QA pipeline into graph service
 			// Reuses the same Neo4j tool executor for QA tool-use loop

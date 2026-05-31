@@ -2898,7 +2898,7 @@ export const api = {
     },
 
     advisor: {
-        chat: (data: { message: string; conversation_id?: string }) =>
+        chat: (data: { message: string; conversation_id?: string; page_context?: string }) =>
             fetchApi<{ session_id: string; conversation_id: string; status: string }>('/advisor/chat', {
                 method: 'POST',
                 body: JSON.stringify(data),
@@ -2922,6 +2922,43 @@ export const api = {
             const resp = await fetch(`${base}/advisor/stream/${sessionId}`, {
                 headers: token ? { Authorization: `Bearer ${token}` } : {},
             });
+            if (!resp.ok || !resp.body) return;
+            const reader = resp.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let currentEvent = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop() || '';
+                for (const line of lines) {
+                    if (line.startsWith('event: ')) {
+                        currentEvent = line.slice(7).trim();
+                    } else if (line.startsWith('data: ') && currentEvent) {
+                        const data = line.slice(6);
+                        try {
+                            yield { event: currentEvent, data: JSON.parse(data) };
+                        } catch {
+                            yield { event: currentEvent, data };
+                        }
+                        currentEvent = '';
+                    }
+                }
+            }
+        },
+
+        // —— 公共/匿名链路（未登录"公共客服"，后端 /advisor/public/*，无需鉴权）——
+        publicChat: (data: { message: string; page_context?: string }) =>
+            fetchApi<{ session_id: string; status: string }>('/advisor/public/chat', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        publicStream: async function* (sessionId: string) {
+            const base = resolveApiBase();
+            const resp = await fetch(`${base}/advisor/public/stream/${sessionId}`, {});
             if (!resp.ok || !resp.body) return;
             const reader = resp.body.getReader();
             const decoder = new TextDecoder();

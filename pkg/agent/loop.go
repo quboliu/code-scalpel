@@ -158,7 +158,9 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 
 	// Skill mode: filter tools to allowed set
 	activeRegistry := l.registry
-	if allowedCSV, ok := options["skill_allowed_tools"]; ok && allowedCSV != "" {
+	if _, isPublic := options["public_advisor_mode"]; isPublic {
+		activeRegistry = l.registry.Filter([]string{})
+	} else if allowedCSV, ok := options["skill_allowed_tools"]; ok && allowedCSV != "" {
 		allowed := strings.Split(allowedCSV, ",")
 		activeRegistry = l.registry.Filter(allowed)
 	}
@@ -238,7 +240,9 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 
 		// Select prompt builder based on execution mode
 		promptBuilder := l.promptBuilder
-		if _, isAdvisor := options["advisor_mode"]; isAdvisor {
+		if _, isPublicAdvisor := options["public_advisor_mode"]; isPublicAdvisor {
+			promptBuilder = NewPublicAdvisorPromptBuilder()
+		} else if _, isAdvisor := options["advisor_mode"]; isAdvisor {
 			promptBuilder = NewAdvisorPromptBuilder()
 		} else if _, isSkill := options["skill_mode"]; isSkill {
 			promptBuilder = NewSkillPromptBuilder()
@@ -394,7 +398,9 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 
 	// Skill mode: filter tools to allowed set
 	nativeActiveRegistry := l.registry
-	if allowedCSV, ok := options["skill_allowed_tools"]; ok && allowedCSV != "" {
+	if _, isPublic := options["public_advisor_mode"]; isPublic {
+		nativeActiveRegistry = l.registry.Filter([]string{})
+	} else if allowedCSV, ok := options["skill_allowed_tools"]; ok && allowedCSV != "" {
 		allowed := strings.Split(allowedCSV, ",")
 		nativeActiveRegistry = l.registry.Filter(allowed)
 	}
@@ -495,7 +501,9 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		}
 		// Select prompt builder based on execution mode
 		nativePromptBuilder := l.promptBuilder
-		if _, isAdvisor := options["advisor_mode"]; isAdvisor {
+		if _, isPublicAdvisor := options["public_advisor_mode"]; isPublicAdvisor {
+			nativePromptBuilder = NewPublicAdvisorPromptBuilder()
+		} else if _, isAdvisor := options["advisor_mode"]; isAdvisor {
 			nativePromptBuilder = NewAdvisorPromptBuilder()
 		} else if _, isSkill := options["skill_mode"]; isSkill {
 			nativePromptBuilder = NewSkillPromptBuilder()
@@ -919,6 +927,9 @@ func (l *AgentLoop) runPlannerBased(ctx context.Context, sessionID uuid.UUID, pr
 	maxSteps := l.cfg.MaxSteps
 	var history []stepRecord
 	availableTools := l.executor.ListToolInfos()
+	if _, isPublicAdvisor := options["public_advisor_mode"]; isPublicAdvisor {
+		availableTools = nil
+	}
 	stepNum := 0
 	var totalPromptTokens, totalCompletionTokens int
 

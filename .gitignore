@@ -64,3 +64,4 @@ wala.properties
 
 # 运维备份产物（pg_dump 快照）不入库
 ops/backups/
+deployments/.data-cody/
