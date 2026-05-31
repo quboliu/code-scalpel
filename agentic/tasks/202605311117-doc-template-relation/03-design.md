@@ -1,0 +1,168 @@
+# 03 方案设计
+
+## 文档信息
+
+- Task ID: 202605311117-doc-template-relation
+- 需求标题: 文章与文章模板关系的深度重设计（模板=写作范式）
+- 日期: 2026-05-31
+- 负责人: Claude（设计 + review），codex（实施）
+
+> 本文只记决策（接口/schema/契约/交互级）。具体文件路径/代码片段随实现漂移，落在实施 commit 与 04-verification.md。概念与不可回退取舍见 ADR 0009。
+
+## 1. 设计目标
+
+- 把模板重定义为「写作范式」并以 versioned JSON 落地，预留 schema 演进逃生窗口。
+- 建立稳定的文章↔模板绑定，与 per-revision 历史分离，支撑漂移/可升级提示。
+- 让三项抽取成为"蒸馏范式"的原材料，给出安全蒸馏流程（只读源、产候选版本、不自动改绑）。
+- 为「Document 知识库」单页双视图（文章视图/模板视图）铺数据/概念基础。
+
+## 2. 候选方案对比
+
+| 方案 | 描述 | 优点 | 缺点 | 是否采用 |
+| --- | --- | --- | --- | --- |
+| A | 模板=一行 Skill（namespace=doc 新 category） | 复用 skills 注册表 | Skill 为执行设计，方法论字段全空；双向稀释语义 | 否 |
+| B | 进化 DocumentTemplate 为写作范式，paradigm_json 存 | 复用一对多+版本骨架；配方/方法论分层干净；可演进 | 两个注册表并存 | **是** |
+| B-列 | 同 B 但范式四轴拆 typed 列 | 强约束 | 每次 schema 调整都要 DB migration、难兼容旧数据 | 否 |
+
+## 3. 最终方案
+
+### 3.1 方案说明
+
+采用方案 B（详见 ADR 0009）。要点：
+
+- `DocumentTemplateVersion` 新增 `paradigm_json`(jsonb) + `schema_version`(int)；范式四轴 + guidance + 可选 outline + `agent_meta` 落 `paradigm_json`，配 typed struct + 校验 + 归一化。
+- `documents` 新增 `bound_template_version_id`(uuid, nullable, 0..1)，与 `DocumentRevision.document_template_version_id`（历史痕迹）分离。
+- 蒸馏：读源文章抽取 → 人+AI 提炼 → 产候选模板版本；绑定为独立显式动作。
+- IA：`/doc-collections`+`/document-templates` 合并为单页双视图；蒸馏工作室落模板视图。
+
+### 3.2 选择理由
+
+- 消灭"两套模板"冗余，给抽取元信息一个复用出口（蒸馏原材料）。
+- 抬高模板抽象层级以承载方法论并供 agent 解析。
+- versioned JSON 提供 schema 演进逃生窗口（用户硬性要求）。
+
+## 4. 实施切片（Vertical Slices）
+
+> 先数据/概念模型（后端），再蒸馏闭环，最后 IA 合并。优先 AFK；HITL 标注需人介入处。
+
+| 编号 | 切片标题 | 类型 | 被阻塞于 | 覆盖用户故事 | 独立验证方式 |
+| --- | --- | --- | --- | --- | --- |
+| S-1 | DB+模型：`paradigm_json`/`schema_version`（template_version）、`bound_template_version_id`（documents）；AutoMigrate；旧数据归一化哨兵 schema_version=0 | AFK | — | 1,9,10 | 迁移后查列存在；旧模板读出归一化 |
+| S-2 | `ParadigmDoc` typed struct + JSON schema 校验 + 归一化器（schema_version 路由 + 默认值 + 未知字段保留） | AFK | S-1 | 1,8,9 | 单测：v0 markdown / v1 JSON / 缺字段 / 未知字段 |
+| S-3 | 模板 API 升级：create/update/version 接口读写 paradigm_json；body_markdown 降级 legacy；diagram_slots 废弃 | AFK | S-2 | 1,7 | curl 建/读模板带 paradigm_json |
+| S-4 | 绑定 API：set/clear `bound_template_version_id`；模板反查绑定文档列表；文章查范式+漂移状态 | AFK | S-1 | 5,6,7 | curl 绑定后反查列表 + 漂移标志 |
+| S-5 | 蒸馏后端：从 1..N 源文章抽取 → 产候选模板版本（新模板 v1 或目标 version_no+1）；写 sample_context 溯源；**不改源绑定** | HITL（蒸馏 prompt 设计） | S-2,S-3 | 2,3,4 | curl 蒸馏 → 得候选版本；源绑定不变 |
+| S-6 | doc-creation 消费 agent_meta：doc_creation_agent 读 bound 范式的 agent_meta 指导产出；审计 body_markdown 不漏进正文 | HITL | S-2 | 8 | 创作时 trace 含范式指导；正文无方法论文字 |
+| S-7 | 模板视图：范式四轴 + agent_meta + 版本列表 + 绑定文档反向列表 + 蒸馏工作室 | AFK | S-3,S-4,S-5 | 3,7 | 浏览器实测 |
+| S-8 | 文章视图 + 入口合并：`/doc-collections` 接管，轻量蒸馏入口、范式标识、可升级提示；`/document-templates` 并入或重定向 | AFK | S-4,S-7 | 2,6,8 | 浏览器实测单页双视图 |
+| S-9 | 右侧四卡调整：撤"框架"卡（framework 废弃）、保留 structure/format/reasoning 作蒸馏原材料、接蒸馏入口 | AFK | S-5 | 2 | 浏览器实测 |
+
+## 5. 变更点清单
+
+| 类型 | 变更点 | 说明 |
+| --- | --- | --- |
+| 数据（P 级） | template_version 增 paradigm_json/schema_version；documents 增 bound_template_version_id | 加法式、非破坏 |
+| 数据 | sample_context 改作溯源；body_markdown/diagram_slots/documents.framework 降级或废弃 | 保留旧数据不删 |
+| 接口 | 模板 CRUD/版本接口承载 paradigm；新增绑定/解绑/升级、反查绑定列表、蒸馏 | 见 §6.1 |
+| 代码（模块级） | ParadigmDoc struct + 校验/归一化器；蒸馏 service；doc-creation 读 agent_meta | — |
+| 配置 | seed_doc_templates 输出 paradigm_json（或 schema_version=0 兼容） | — |
+| 文档 | ADR 0009、CONTEXT.md（已更新） | — |
+
+## 6. 接口 / 数据结构 / 配置变更
+
+### 6.1 接口变更
+
+- 模板：`POST/PATCH /document-templates`、`POST /document-templates/:id/versions` 请求/响应体增 `paradigm`(对象) + `schema_version`；`body_markdown` 转可选 legacy。
+- 绑定：`PUT /documents/:id/template`（body: `{template_version_id}` 或 null 解绑）；`GET /documents/:id/template`（返回 bound 范式 + 漂移状态 is_outdated/latest_version）；`GET /document-templates/:id/documents`（绑定文档反向列表）。
+- 蒸馏：`POST /document-templates/distill`（body: `{source_document_ids[], target_template_id?, goal, tuning?}`）→ 产候选版本；明确**不**改源文档绑定。
+- 升级：`POST /documents/:id/template/upgrade`（绑到模板最新默认版本，显式）。
+- 兼容性: 旧接口字段保留；新增字段可空；前端渐进接入。
+
+### 6.2 数据结构变更
+
+`paradigm_json`（schema_version=1）形状（codex 议题 A 结论，`moves`/`review_checklist` 为可选）：
+
+```jsonc
+{
+  "guidance": "总纲，自由文",
+  "structure_paradigm": {"summary":"","progression":[],"section_roles":[{"title":"","purpose":"","must_include":[],"avoid":[]}]},
+  "format_rules":       {"summary":"","tone":[],"heading_style":"","paragraph_style":"","lists_tables":"","must":[],"avoid":[]},
+  "reasoning_pattern":  {"summary":"","claim_flow":[],"evidence_policy":[],"tradeoff_style":"","counterargument_handling":""},
+  "outline":            {"enabled":false,"sections":[{"level":2,"title":"","purpose":"","required":true}]},
+  "agent_meta": {
+    "meta_version":1,"summary":"",
+    "applicability":{"use_when":[],"avoid_when":[]},
+    "priority":["reasoning_pattern","structure_paradigm","format_rules","outline"],
+    "constraints":{"must":[],"should":[],"avoid":[]},
+    "style_profile":{"tone":[],"format":[],"evidence":[]}
+    /* 可选: "moves":[{"id","goal","inputs","outputs"}], "review_checklist":[] */
+  }
+}
+```
+
+- `version_no`（内容版本）≠ `schema_version`（存储协议版本）。`schema_version=0`=旧 markdown 模板兼容哨兵，读时归一化为 `NormalizedParadigm`（body_markdown 投影为 outline + guidance）。
+- `documents.bound_template_version_id`：nullable uuid，0..1。
+
+### 6.3 配置变更
+
+- `seed_doc_templates.go`：两个内置模板改为输出 `paradigm_json`（schema_version=1），或暂以 schema_version=0 + 现有 body_markdown 兼容、后续切片补范式内容。
+
+## 7. 兼容性影响
+
+- 向后兼容: 旧模板 schema_version=0 归一化读取；旧接口字段保留。
+- 前端兼容: 新字段渐进接入；旧模板页在切片完成前仍可用。
+- 数据兼容: 加列均可空/有默认；不删旧列（body_markdown/diagram_slots/framework 仅降级）。
+- 部署兼容: AutoMigrate 加列为加法式；遵守 AutoMigrate 锁死排查纪律。
+
+## 8. 风险评估
+
+| 风险 | 影响 | 规避措施 | 监控点 |
+| --- | --- | --- | --- |
+| paradigm_json 退化 blob | 高 | typed struct+校验+归一化+未知字段保留 | 校验失败率 |
+| body_markdown 方法论漏进正文 | 高 | 切换前审计 doc-creation 输出；body_markdown 仅 legacy | 创作产出抽检 |
+| 蒸馏副作用改绑 | 高 | 只读源+候选版本+显式绑定+冲突确认 | 绑定变更审计 |
+| migration 锁死 | 高 | 加法式非破坏；杀宿主机泄漏 idle-in-transaction | pg_stat_activity |
+| 两版本轴混用 | 中 | 注释+归一化+测试覆盖 | 单测 |
+
+## 9. 回滚方案
+
+### 9.1 回滚条件
+
+- migration 后服务异常、模板读写校验大面积失败、或创作链路把方法论渲染进正文。
+
+### 9.2 回滚步骤
+
+1. 前端切回旧 `/document-templates` + `/doc-collections`（feature flag 或路由回退）。
+2. 后端关闭新接口（绑定/蒸馏）；模板读写回退到 body_markdown 路径。
+3. 新增列为加法式、可空，**无需删列**即可回滚（保留数据）；必要时单独 drop column。
+
+### 9.3 回滚影响
+
+- 已写入的 paradigm_json / bound_template_version_id 闲置但无害；旧链路不受影响。
+
+## 10. 验证方案
+
+### 10.1 构建验证
+
+- `go build ./...`；前端 `pnpm -C web/app build`（或对应命令）。
+
+### 10.2 测试验证
+
+- 单测：归一化器（v0/v1/缺字段/未知字段）、绑定/历史分离、蒸馏不改源绑定。
+- 集成：模板 CRUD 带 paradigm、绑定反查、蒸馏产候选版本。
+
+### 10.3 冒烟验证（真实数据，打 deployed endpoint）
+
+- 浏览器走完整路径：模板视图查看范式+绑定列表+蒸馏；文章视图绑定+可升级；创作链读 agent_meta。
+- 遵守"验证必须用真实数据非模拟"纪律。
+
+### 10.4 监控观察点
+
+- 模板校验失败率、绑定/升级动作量、漂移文档数、蒸馏运行成功率、创作产出方法论泄漏抽检。
+
+## 11. 设计结论
+
+- 是否可实施: 是。按 S-1..S-9 切片，先后端数据/概念模型，再蒸馏闭环，最后 IA 合并。
+- 实施边界: 不动产品 Skill 模型；不进 /workbench；不启用 Plate。
+- 需补充事项: S-5 蒸馏 prompt 与 S-6 agent_meta 消费契约为 HITL，需 Claude 设计/评审后再交 codex 实施。
+- 实施分工: codex 写代码（fast+gpt-5.5+xhigh），Claude 逐切片 review + 把质量关。
