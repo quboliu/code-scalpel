@@ -2898,7 +2898,7 @@ export const api = {
     },
 
     advisor: {
-        chat: (data: { message: string; conversation_id?: string }) =>
+        chat: (data: { message: string; conversation_id?: string; page_context?: string }) =>
             fetchApi<{ session_id: string; conversation_id: string; status: string }>('/advisor/chat', {
                 method: 'POST',
                 body: JSON.stringify(data),
@@ -2950,7 +2950,7 @@ export const api = {
         },
 
         // —— 公共/匿名链路（未登录"公共客服"，后端 /advisor/public/*，无需鉴权）——
-        publicChat: (data: { message: string }) =>
+        publicChat: (data: { message: string; page_context?: string }) =>
             fetchApi<{ session_id: string; status: string }>('/advisor/public/chat', {
                 method: 'POST',
                 body: JSON.stringify(data),

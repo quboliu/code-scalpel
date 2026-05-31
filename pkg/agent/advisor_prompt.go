@@ -29,6 +29,7 @@ func NewAdvisorPromptBuilder() *SystemPromptBuilder {
 
 		// Dynamic sections
 		{Name: "advisor_environment", Compute: buildAdvisorEnvironmentSection, Cacheable: false},
+		{Name: "advisor_page_context", Compute: buildAdvisorPageContextSection, Cacheable: false},
 		{Name: "tools_hint", Compute: buildToolsHintSection, Cacheable: false},
 		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
 	}
@@ -82,6 +83,25 @@ func buildAdvisorEnvironmentSection(ctx *PromptContext) string {
 	return sb.String()
 }
 
+func buildAdvisorPageContextSection(ctx *PromptContext) string {
+	if ctx == nil || ctx.Options == nil {
+		return ""
+	}
+
+	pageContext := ctx.Options["page_context"]
+	if pageContext == "" {
+		return ""
+	}
+
+	return fmt.Sprintf("# 当前页面上下文\n\n"+
+		"用户当前正停留在下面这个页面。回答「当前页面/这个页面/这里」相关问题时，**优先**使用此上下文，不要笼统地泛泛而谈。\n\n"+
+		"```json\n%s\n```\n\n"+
+		"## 页面操作（重要）\n"+
+		"当用户表达任何**切换页面 / 切 tab / 换视图 / 打开某页 / 带我去…**的意图时（如「打开文件」「切到查询」「看洞察」「去概览」等任意措辞），你**必须立即调用 request_page_action 工具**来真正执行，而**不要只用文字描述步骤**。\n"+
+		"做法：把用户意图与上面 actions 白名单里每个动作的 label/description 做语义匹配，选出最贴近的那个，调用 request_page_action 传它的 action_id（必须是白名单里的 id）与必要 params。\n"+
+		"只有当白名单里确实没有任何匹配动作时，才改为口头指引用户；其余情况一律优先调用工具。调用工具后再用一句话告诉用户你已带他过去。", pageContext)
+}
+
 // NewPublicAdvisorPromptBuilder creates a system prompt builder for unauthenticated public chat.
 func NewPublicAdvisorPromptBuilder() *SystemPromptBuilder {
 	b := &SystemPromptBuilder{cache: make(map[string]string)}
@@ -94,6 +114,7 @@ func NewPublicAdvisorPromptBuilder() *SystemPromptBuilder {
 
 		// Dynamic
 		{Name: "advisor_environment", Compute: buildPublicAdvisorEnvironmentSection, Cacheable: false},
+		{Name: "public_advisor_page_context", Compute: buildAdvisorPageContextSection, Cacheable: false},
 		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
 	}
 	return b

@@ -17,11 +17,13 @@ type ListProjectsTool struct {
 	DB *gorm.DB
 }
 
-func (t *ListProjectsTool) Name() string                       { return "list_projects" }
-func (t *ListProjectsTool) Description() string                { return "列出当前用户可访问的所有项目，包括项目名称、ID、语言、状态等信息" }
-func (t *ListProjectsTool) IsReadOnly() bool                   { return true }
-func (t *ListProjectsTool) IsConcurrencySafe() bool            { return true }
-func (t *ListProjectsTool) Category() agent.ToolCategory       { return agent.ToolCategoryPlatform }
+func (t *ListProjectsTool) Name() string { return "list_projects" }
+func (t *ListProjectsTool) Description() string {
+	return "列出当前用户可访问的所有项目，包括项目名称、ID、语言、状态等信息"
+}
+func (t *ListProjectsTool) IsReadOnly() bool             { return true }
+func (t *ListProjectsTool) IsConcurrencySafe() bool      { return true }
+func (t *ListProjectsTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
 
 func (t *ListProjectsTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{}
@@ -62,11 +64,13 @@ type GetProjectSummaryTool struct {
 	DB *gorm.DB
 }
 
-func (t *GetProjectSummaryTool) Name() string                       { return "get_project_summary" }
-func (t *GetProjectSummaryTool) Description() string                { return "获取指定项目的详细摘要信息，包括名称、语言、Job 统计等" }
-func (t *GetProjectSummaryTool) IsReadOnly() bool                   { return true }
-func (t *GetProjectSummaryTool) IsConcurrencySafe() bool            { return true }
-func (t *GetProjectSummaryTool) Category() agent.ToolCategory       { return agent.ToolCategoryPlatform }
+func (t *GetProjectSummaryTool) Name() string { return "get_project_summary" }
+func (t *GetProjectSummaryTool) Description() string {
+	return "获取指定项目的详细摘要信息，包括名称、语言、Job 统计等"
+}
+func (t *GetProjectSummaryTool) IsReadOnly() bool             { return true }
+func (t *GetProjectSummaryTool) IsConcurrencySafe() bool      { return true }
+func (t *GetProjectSummaryTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
 
 func (t *GetProjectSummaryTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
@@ -92,14 +96,14 @@ func (t *GetProjectSummaryTool) Execute(ctx context.Context, args map[string]any
 	t.DB.WithContext(ctx).Model(&models.Job{}).Where("project_id = ? AND status = ?", projectID, "success").Count(&successCount)
 
 	return map[string]any{
-		"id":            project.ID.String(),
-		"name":          project.Name,
-		"description":   project.Description,
-		"language":      project.Language,
-		"visibility":    string(project.Visibility),
-		"total_jobs":    jobCount,
-		"success_jobs":  successCount,
-		"created_at":    project.CreatedAt.Format("2006-01-02 15:04"),
+		"id":           project.ID.String(),
+		"name":         project.Name,
+		"description":  project.Description,
+		"language":     project.Language,
+		"visibility":   string(project.Visibility),
+		"total_jobs":   jobCount,
+		"success_jobs": successCount,
+		"created_at":   project.CreatedAt.Format("2006-01-02 15:04"),
 	}, nil
 }
 
@@ -111,11 +115,13 @@ type SwitchProjectContextTool struct {
 	DB *gorm.DB
 }
 
-func (t *SwitchProjectContextTool) Name() string                       { return "switch_project_context" }
-func (t *SwitchProjectContextTool) Description() string                { return "切换当前项目上下文，之后的工具调用将以指定项目为目标。调用前应先用 list_projects 确认项目 ID" }
-func (t *SwitchProjectContextTool) IsReadOnly() bool                   { return false }
-func (t *SwitchProjectContextTool) IsConcurrencySafe() bool            { return false }
-func (t *SwitchProjectContextTool) Category() agent.ToolCategory       { return agent.ToolCategoryPlatform }
+func (t *SwitchProjectContextTool) Name() string { return "switch_project_context" }
+func (t *SwitchProjectContextTool) Description() string {
+	return "切换当前项目上下文，之后的工具调用将以指定项目为目标。调用前应先用 list_projects 确认项目 ID"
+}
+func (t *SwitchProjectContextTool) IsReadOnly() bool             { return false }
+func (t *SwitchProjectContextTool) IsConcurrencySafe() bool      { return false }
+func (t *SwitchProjectContextTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
 
 func (t *SwitchProjectContextTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
@@ -151,11 +157,13 @@ type RecallGlobalMemoryTool struct {
 	Store *agent.GlobalMemoryStore
 }
 
-func (t *RecallGlobalMemoryTool) Name() string                       { return "recall_memory" }
-func (t *RecallGlobalMemoryTool) Description() string                { return "回忆全局记忆，按关键词搜索用户的历史偏好、洞察和备注" }
-func (t *RecallGlobalMemoryTool) IsReadOnly() bool                   { return true }
-func (t *RecallGlobalMemoryTool) IsConcurrencySafe() bool            { return true }
-func (t *RecallGlobalMemoryTool) Category() agent.ToolCategory       { return agent.ToolCategoryPlatform }
+func (t *RecallGlobalMemoryTool) Name() string { return "recall_memory" }
+func (t *RecallGlobalMemoryTool) Description() string {
+	return "回忆全局记忆，按关键词搜索用户的历史偏好、洞察和备注"
+}
+func (t *RecallGlobalMemoryTool) IsReadOnly() bool             { return true }
+func (t *RecallGlobalMemoryTool) IsConcurrencySafe() bool      { return true }
+func (t *RecallGlobalMemoryTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
 
 func (t *RecallGlobalMemoryTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
@@ -186,11 +194,13 @@ type SaveGlobalMemoryTool struct {
 	Store *agent.GlobalMemoryStore
 }
 
-func (t *SaveGlobalMemoryTool) Name() string                       { return "save_memory" }
-func (t *SaveGlobalMemoryTool) Description() string                { return "保存全局记忆，用于记住用户的偏好、重要发现、分析结论等" }
-func (t *SaveGlobalMemoryTool) IsReadOnly() bool                   { return false }
-func (t *SaveGlobalMemoryTool) IsConcurrencySafe() bool            { return false }
-func (t *SaveGlobalMemoryTool) Category() agent.ToolCategory       { return agent.ToolCategoryPlatform }
+func (t *SaveGlobalMemoryTool) Name() string { return "save_memory" }
+func (t *SaveGlobalMemoryTool) Description() string {
+	return "保存全局记忆，用于记住用户的偏好、重要发现、分析结论等"
+}
+func (t *SaveGlobalMemoryTool) IsReadOnly() bool             { return false }
+func (t *SaveGlobalMemoryTool) IsConcurrencySafe() bool      { return false }
+func (t *SaveGlobalMemoryTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
 
 func (t *SaveGlobalMemoryTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{

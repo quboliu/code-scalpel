@@ -14,9 +14,12 @@
  */
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
+import { resolveActionTarget } from '@/lib/cody/page-context'
 import { CodyParrot, type CodyState } from './CodyParrot'
 import { ChatInput } from '@/components/advisor/chat-input'
 import { ChatMessage } from '@/components/advisor/chat-message'
@@ -44,6 +47,13 @@ export function Cody() {
     const toggleFullscreen = useAdvisorStore((s) => s.toggleFullscreen)
     const setPosition = useAdvisorStore((s) => s.setPosition)
     const authed = useAuthStore((s) => s.isAuthenticated)
+
+    // —— 页面感知 + 动作桥 ——
+    const router = useRouter()
+    const pathname = usePathname()
+    const syncPath = useCodyPageContextStore((s) => s.syncPath)
+    const pendingAction = useCodyPageContextStore((s) => s.pendingAction)
+    const clearPendingAction = useCodyPageContextStore((s) => s.clearPendingAction)
 
     const [flying, setFlying] = useState(false)
     const [barDraft, setBarDraft] = useState('')
@@ -78,6 +88,35 @@ export function Cody() {
         window.addEventListener('resize', u)
         return () => window.removeEventListener('resize', u)
     }, [])
+
+    // 路由变化 → 同步当前页面上下文快照（供 sendMessage 携带给 advisor）
+    useEffect(() => {
+        syncPath(pathname || '/')
+    }, [pathname, syncPath])
+
+    // 动作桥：消费 advisor 经 request_page_action 发来的 pendingAction。
+    // 安全边界：只执行当前页面 PageContext.actions 白名单内的动作，且第一阶段
+    // 仅放行 navigate 类（纯前端路由跳转、无副作用）；click/custom 暂不执行。
+    useEffect(() => {
+        if (!pendingAction) return
+        const { context } = useCodyPageContextStore.getState()
+        const action = context.actions.find((a) => a.id === pendingAction.actionId)
+        try {
+            if (!action) {
+                console.warn('[Cody] 页面动作未在白名单内，拒绝执行:', pendingAction.actionId)
+                return
+            }
+            if (action.kind === 'navigate' && action.to) {
+                const target = resolveActionTarget(action.to, pendingAction.params)
+                router.push(target)
+            } else {
+                // click/custom：第一阶段不执行破坏性/页面内副作用动作
+                console.warn('[Cody] 暂不支持的页面动作类型:', action.kind, action.id)
+            }
+        } finally {
+            clearPendingAction()
+        }
+    }, [pendingAction, router, clearPendingAction])
 
     // 恢复持久会话（仅登录态——公共客服不持久化历史）
     useEffect(() => {

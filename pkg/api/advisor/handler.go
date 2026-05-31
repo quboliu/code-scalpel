@@ -44,10 +44,12 @@ func (h *Handler) RegisterPublicRoutes(rg *gin.RouterGroup, rateLimit gin.Handle
 type chatRequest struct {
 	Message        string  `json:"message" binding:"required"`
 	ConversationID *string `json:"conversation_id,omitempty"`
+	PageContext    string  `json:"page_context,omitempty"`
 }
 
 type publicChatRequest struct {
-	Message string `json:"message" binding:"required"`
+	Message     string `json:"message" binding:"required"`
+	PageContext string `json:"page_context,omitempty"`
 }
 
 // Chat sends a message to the advisor and starts an agent session.
@@ -70,7 +72,7 @@ func (h *Handler) Chat(c *gin.Context) {
 		convID = &id
 	}
 
-	sessionID, conversationID, err := h.advisor.Chat(c.Request.Context(), userID, convID, req.Message)
+	sessionID, conversationID, err := h.advisor.Chat(c.Request.Context(), userID, convID, req.Message, req.PageContext)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -91,7 +93,7 @@ func (h *Handler) PublicChat(c *gin.Context) {
 		return
 	}
 
-	sessionID, err := h.advisor.PublicChat(c.Request.Context(), req.Message)
+	sessionID, err := h.advisor.PublicChat(c.Request.Context(), req.Message, req.PageContext)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

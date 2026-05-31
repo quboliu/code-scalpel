@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { api, ApiError, type AdvisorConversation, type AdvisorMessage } from '@/lib/api'
 import { useAuthStore } from './useAuthStore'
+import { useCodyPageContextStore } from './useCodyPageContextStore'
 
 export type CodyForm = 'inline' | 'bar' | 'panel' | 'fullscreen'
 
@@ -90,6 +91,16 @@ export const useAdvisorStore = create<AdvisorState>()(
                 })
 
                 try {
+                    // 页面感知：把当前页面上下文快照随请求带给 advisor，使 Cody 能答
+                    // 「当前页面」相关问题并触发页面动作（登录/公共链路都带）。
+                    let pageContextJSON: string | undefined
+                    try {
+                        const snap = useCodyPageContextStore.getState().getSnapshot()
+                        pageContextJSON = JSON.stringify(snap)
+                    } catch {
+                        pageContextJSON = undefined
+                    }
+
                     // 认证态分支：登录走 /advisor/chat（专属管家），未登录走
                     // /advisor/public/chat（公共客服，无项目工具、不持久化会话）
                     const authed = useAuthStore.getState().isAuthenticated
@@ -99,6 +110,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                         const resp = await api.advisor.chat({
                             message: content,
                             conversation_id: conversationId || undefined,
+                            page_context: pageContextJSON,
                         })
                         set({
                             conversationId: resp.conversation_id,
@@ -108,7 +120,10 @@ export const useAdvisorStore = create<AdvisorState>()(
                         sessionId = resp.session_id
                         streamGen = api.advisor.stream(resp.session_id)
                     } else {
-                        const resp = await api.advisor.publicChat({ message: content })
+                        const resp = await api.advisor.publicChat({
+                            message: content,
+                            page_context: pageContextJSON,
+                        })
                         set({
                             currentSessionId: resp.session_id,
                             stream: { ...get().stream, status: 'streaming' },
@@ -141,6 +156,29 @@ export const useAdvisorStore = create<AdvisorState>()(
                                 const newUses = new Map(get().stream.toolUses)
                                 newUses.set(data.tool_use_id || data.id, data)
                                 set({ stream: { ...get().stream, toolUses: newUses } })
+
+                                // 动作桥：advisor 调用 request_page_action 工具时，从
+                                // tool_use 事件的 args 里取 action_id + params，交给
+                                // 页面上下文 store（Cody 组件在白名单校验后执行）。
+                                if (data.tool_name === 'request_page_action') {
+                                    try {
+                                        const rawArgs = data.args
+                                        const args =
+                                            typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs || {}
+                                        const actionId = args.action_id
+                                        if (typeof actionId === 'string' && actionId) {
+                                            const params =
+                                                args.params && typeof args.params === 'object'
+                                                    ? args.params
+                                                    : undefined
+                                            useCodyPageContextStore
+                                                .getState()
+                                                .requestAction(actionId, params)
+                                        }
+                                    } catch {
+                                        // 忽略解析失败，不影响主流
+                                    }
+                                }
                                 break
                             }
                             case 'tool_result': {

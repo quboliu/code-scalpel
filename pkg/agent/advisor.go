@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -17,9 +17,9 @@ import (
 // AdvisorEngine wraps the core Engine to provide global (non-project-scoped) advisor capabilities.
 // It manages advisor conversations, global memory, and platform-level tools.
 type AdvisorEngine struct {
-	engine      *Engine
-	db          *gorm.DB
-	globalMem   *GlobalMemoryStore
+	engine    *Engine
+	db        *gorm.DB
+	globalMem *GlobalMemoryStore
 }
 
 const (
@@ -46,7 +46,7 @@ func NewAdvisorEngine(engine *Engine, db *gorm.DB, globalMem *GlobalMemoryStore)
 
 // Chat sends a message in an advisor conversation and starts an agent session.
 // Returns the session ID for SSE streaming.
-func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversationID *uuid.UUID, message string) (uuid.UUID, uuid.UUID, error) {
+func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversationID *uuid.UUID, message string, pageContext string) (uuid.UUID, uuid.UUID, error) {
 	// Get or create conversation. A non-nil conversationID that no longer
 	// resolves — e.g. the client persisted an id whose row was since removed
 	// (database re-init, manual cleanup) — is NOT a hard error: we fall back
@@ -89,9 +89,14 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 		Update("last_message_at", &now)
 
 	// Start agent session (no project binding)
-	sessionID, err := a.engine.RunAdvisorChat(ctx, userID, message, map[string]string{
+	options := map[string]string{
 		"conversation_id": convID.String(),
-	})
+	}
+	if pageContext != "" {
+		options["page_context"] = pageContext
+	}
+
+	sessionID, err := a.engine.RunAdvisorChat(ctx, userID, message, options)
 	if err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("start advisor session: %w", err)
 	}
@@ -116,17 +121,22 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 
 // PublicChat starts a public advisor session without persisting conversation history.
 // It uses an internal anonymous user and a restricted public advisor option profile.
-func (a *AdvisorEngine) PublicChat(ctx context.Context, message string) (uuid.UUID, error) {
+func (a *AdvisorEngine) PublicChat(ctx context.Context, message string, pageContext string) (uuid.UUID, error) {
 	publicUserID, err := ensurePublicAdvisorUser(a.db)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("ensure public advisor user: %w", err)
 	}
 
-	sessionID, err := a.engine.RunAdvisorChat(ctx, publicUserID, message, map[string]string{
+	options := map[string]string{
 		"advisor_mode":        "true",
 		"public_advisor_mode": "true",
 		"skill_allowed_tools": "",
-	})
+	}
+	if pageContext != "" {
+		options["page_context"] = pageContext
+	}
+
+	sessionID, err := a.engine.RunAdvisorChat(ctx, publicUserID, message, options)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("start public advisor session: %w", err)
 	}
