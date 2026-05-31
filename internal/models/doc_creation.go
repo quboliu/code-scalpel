@@ -70,10 +70,15 @@ func (DocumentTemplate) TableName() string { return "document_templates" }
 
 // DocumentTemplateVersion stores immutable-ish version content for a template.
 type DocumentTemplateVersion struct {
-	ID              uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	TemplateID      uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:idx_doc_template_versions_template_version,priority:1" json:"template_id"`
-	VersionNo       int        `gorm:"not null;uniqueIndex:idx_doc_template_versions_template_version,priority:2" json:"version_no"`
-	BodyMarkdown    string     `gorm:"type:text;not null" json:"body_markdown"`
+	ID           uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	TemplateID   uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_doc_template_versions_template_version,priority:1" json:"template_id"`
+	VersionNo    int       `gorm:"not null;uniqueIndex:idx_doc_template_versions_template_version,priority:2" json:"version_no"`
+	BodyMarkdown string    `gorm:"type:text;not null" json:"body_markdown"`
+	// SchemaVersion 是 paradigm_json 的存储协议版本，不等于 VersionNo（内容版本）；
+	// 0 是旧 markdown 模板的兼容哨兵，后续读取层会据此归一化。
+	SchemaVersion int `gorm:"not null;default:0" json:"schema_version"`
+	// ParadigmJSON 先存写作范式原始 JSON；typed struct 与校验留给后续切片。
+	ParadigmJSON    string     `gorm:"type:jsonb;not null;default:'{}'" json:"paradigm_json"`
 	VariablesSchema string     `gorm:"type:jsonb;not null;default:'{}'" json:"variables_schema"`
 	DiagramSlots    string     `gorm:"type:jsonb;not null;default:'[]'" json:"diagram_slots"`
 	SampleContext   string     `gorm:"type:jsonb;not null;default:'{}'" json:"sample_context"`
