@@ -97,3 +97,10 @@ Task ID: 202605311117-doc-template-relation
   - **蒸馏（真 DeepSeek 调用）**：无 target→新建 private 模板、version_no=1/schema_version=1、真实 LLM 产出范式 guidance、sample_context 溯源齐全（source=distill/source_document_ids/model/distilled_at）✅；**铁律**：源文档绑定保持「测试写作范式A」未被改动 ✅（S-5）。
 - **健康**：server /health 200、frontend 200。
 - **结论**：后端 S-1..S-6 在真实隔离环境端到端验证通过。前端 S-7+ 完成后将 rebuild frontend 镜像进同一隔离栈做新功能浏览器测试。
+
+## S-7 前端「Document 知识库」双视图 + 模板视图 + 蒸馏工作室
+
+- **实施**: codex；**review/把关**: Claude。
+- **改动**：`lib/api.ts`（ParadigmDoc 类型、版本带 paradigm/schema_version、create/createVersion 支持 paradigm、listBoundDocuments、getTemplateBinding/setTemplateBinding/upgradeTemplateBinding、docCreation.distill）；`document-templates/page.tsx`（1174 行，重构为顶部 Tabs 双视图：模板视图=范式四轴+agent_meta+版本+绑定反查+蒸馏工作室；文章视图=文档列表+绑定徽章+跳详情）。codex 发现蒸馏响应版本字段实为 `template_version`，前端已归一化。
+- **构建/部署**：组长独立复验 `tsc --noEmit` exit 0；`next build` 通过；镜像 `code-scalpel:doctmpl` 部署进隔离栈 HTTP 200，登录页 headless 截图正常。
+- **未决**：认证后双视图 UI 渲染/交互验证——本环境持久 chromium CDP 被沙盒信号杀，留待与用户联合浏览器测试（http://192.168.67.3:3400）。

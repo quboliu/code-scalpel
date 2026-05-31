@@ -690,6 +690,7 @@ export interface DocumentItem {
     sort_order: number;
     word_count: number;
     is_archived: boolean;
+    bound_template_version_id?: string | null;
     // Task 202605240500-doc-collections-pr2：置顶 doc 排在列表前
     is_pinned?: boolean;
     created_by: string;
@@ -960,6 +961,93 @@ export interface DocWebSnapshot {
     updated_at: string;
 }
 
+export interface ParadigmSectionRole {
+    title: string;
+    purpose: string;
+    must_include: string[];
+    avoid: string[];
+}
+
+export interface ParadigmStructure {
+    summary: string;
+    progression: string[];
+    section_roles: ParadigmSectionRole[];
+}
+
+export interface ParadigmFormatRules {
+    summary: string;
+    tone: string[];
+    heading_style: string;
+    paragraph_style: string;
+    lists_tables: string;
+    must: string[];
+    avoid: string[];
+}
+
+export interface ParadigmReasoningPattern {
+    summary: string;
+    claim_flow: string[];
+    evidence_policy: string[];
+    tradeoff_style: string;
+    counterargument_handling: string;
+}
+
+export interface ParadigmOutlineSection {
+    level: number;
+    title: string;
+    purpose: string;
+    required: boolean;
+}
+
+export interface ParadigmOutline {
+    enabled: boolean;
+    sections: ParadigmOutlineSection[];
+}
+
+export interface ParadigmAgentApplicability {
+    use_when: string[];
+    avoid_when: string[];
+}
+
+export interface ParadigmAgentConstraints {
+    must: string[];
+    should: string[];
+    avoid: string[];
+}
+
+export interface ParadigmAgentStyleProfile {
+    tone: string[];
+    format: string[];
+    evidence: string[];
+}
+
+export interface ParadigmAgentMove {
+    id: string;
+    goal: string;
+    inputs: string[];
+    outputs: string[];
+}
+
+export interface ParadigmAgentMeta {
+    meta_version?: number;
+    summary: string;
+    applicability: ParadigmAgentApplicability;
+    priority: string[];
+    constraints: ParadigmAgentConstraints;
+    style_profile: ParadigmAgentStyleProfile;
+    moves?: ParadigmAgentMove[];
+    review_checklist?: string[];
+}
+
+export interface ParadigmDoc {
+    guidance: string;
+    structure_paradigm: ParadigmStructure;
+    format_rules: ParadigmFormatRules;
+    reasoning_pattern: ParadigmReasoningPattern;
+    outline?: ParadigmOutline;
+    agent_meta: ParadigmAgentMeta;
+}
+
 export interface WebSearchPlanResponse {
     run: DocWebSearchRun;
     snapshots: DocWebSnapshot[];
@@ -987,6 +1075,8 @@ export interface DocumentTemplateVersionAdmin {
     template_id: string;
     version_no: number;
     body_markdown: string;
+    paradigm?: ParadigmDoc;
+    schema_version: number;
     variables_schema: unknown;
     diagram_slots: unknown;
     sample_context: unknown;
@@ -1010,6 +1100,48 @@ export interface DocumentTemplateAdmin {
     versions?: DocumentTemplateVersionAdmin[];
     created_at: string;
     updated_at: string;
+}
+
+export interface BoundTemplateSummary {
+    id: string;
+    name: string;
+    slug: string;
+}
+
+export interface DocumentTemplateBinding {
+    bound: boolean;
+    bound_template_version_id?: string;
+    template?: BoundTemplateSummary;
+    version_no?: number;
+    paradigm?: ParadigmDoc;
+    schema_version?: number;
+    is_outdated: boolean;
+    latest_version_id?: string;
+    latest_version_no?: number;
+}
+
+export interface DocumentTemplateBoundDocument {
+    id: string;
+    title: string;
+    bound_template_version_id: string;
+    version_no: number;
+    is_outdated: boolean;
+}
+
+export interface DistillParadigmVersionAdmin extends DocumentTemplateVersionAdmin {
+    paradigm_json?: ParadigmDoc;
+}
+
+export interface DistillParadigmResponse {
+    template_id?: string;
+    version_id?: string;
+    version_no?: number;
+    created_template: boolean;
+    template: DocumentTemplateAdmin;
+    version?: DistillParadigmVersionAdmin;
+    template_version?: DistillParadigmVersionAdmin;
+    paradigm: ParadigmDoc;
+    notice: string;
 }
 
 export interface DocCreationGenerateResponse {
@@ -2291,6 +2423,20 @@ export const api = {
             fetchApi<{ tags: string[] }>(`/documents/${id}/auto-tag`, {
                 method: 'POST',
             }),
+
+        getTemplateBinding: (id: string) =>
+            fetchApi<DocumentTemplateBinding>(`/documents/${id}/template`),
+
+        setTemplateBinding: (id: string, versionId: string | null) =>
+            fetchApi<DocumentTemplateBinding>(`/documents/${id}/template`, {
+                method: 'PUT',
+                body: JSON.stringify({ template_version_id: versionId }),
+            }),
+
+        upgradeTemplateBinding: (id: string) =>
+            fetchApi<DocumentTemplateBinding>(`/documents/${id}/template/upgrade`, {
+                method: 'POST',
+            }),
     },
 
     docCreation: {
@@ -2545,6 +2691,23 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
+
+        distill: async (data: {
+            source_document_ids: string[];
+            target_template_id?: string;
+            goal: string;
+            tuning?: string;
+            name?: string;
+        }) => {
+            const response = await fetchApi<DistillParadigmResponse>(`/document-templates/distill`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            });
+            if (!response.version && response.template_version) {
+                return { ...response, version: response.template_version };
+            }
+            return response;
+        },
     },
 
     documentTemplates: {
@@ -2555,7 +2718,9 @@ export const api = {
             description?: string;
             category?: string;
             tags?: string[];
-            body_markdown: string;
+            body_markdown?: string;
+            paradigm?: ParadigmDoc;
+            schema_version?: number;
             variables_schema?: unknown;
             diagram_slots?: unknown;
             sample_context?: unknown;
@@ -2570,7 +2735,9 @@ export const api = {
                 body: JSON.stringify(data),
             }),
         createVersion: (id: string, data: {
-            body_markdown: string;
+            body_markdown?: string;
+            paradigm?: ParadigmDoc;
+            schema_version?: number;
             variables_schema?: unknown;
             diagram_slots?: unknown;
             sample_context?: unknown;
@@ -2587,6 +2754,8 @@ export const api = {
             }),
         archive: (id: string) =>
             fetchApi<void>(`/document-templates/${id}/archive`, { method: 'POST' }),
+        listBoundDocuments: (id: string) =>
+            fetchApi<{ documents: DocumentTemplateBoundDocument[]; total: number }>(`/document-templates/${id}/documents`),
     },
 
     generation: {
