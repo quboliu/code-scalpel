@@ -503,26 +503,8 @@ func (s *Service) filterAutoSelectedDocuments(userID uuid.UUID, catalogue []mode
 }
 
 func (s *Service) listParadigmAutoSelectDocuments(userID uuid.UUID, limit int) ([]models.Document, bool, error) {
-	if limit <= 0 {
-		return []models.Document{}, false, nil
-	}
-	var docs []models.Document
-	err := s.db.Table("documents").
-		Select("DISTINCT documents.*").
-		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
-		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
-		Where("documents.is_archived = false AND (dc.owner_id = ? OR dco.user_id IS NOT NULL)", userID).
-		Order("documents.is_pinned DESC, documents.updated_at DESC, documents.created_at DESC").
-		Limit(limit + 1).
-		Find(&docs).Error
-	if err != nil {
-		return nil, false, err
-	}
-	truncated := len(docs) > limit
-	if truncated {
-		docs = docs[:limit]
-	}
-	return docs, truncated, nil
+	docs, _, truncated, err := s.listSourceDocumentsRaw(userID, limit)
+	return docs, truncated, err
 }
 
 // resolveParadigmDistillerPrompt 优先用 DB 里 doc_paradigm_distiller skill 的 Prompt

@@ -31,7 +31,6 @@ import { toast } from 'sonner'
 import {
     api,
     type BoundParadigmDocument,
-    type DocumentItem,
     type ParadigmAgentMove,
     type ParadigmDoc,
     type ParadigmListItem,
@@ -39,6 +38,7 @@ import {
     type ParadigmSectionRole,
     type ParadigmTurnSelectedSource,
     type ParadigmVersion,
+    type SourceDocumentItem,
 } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -419,7 +419,7 @@ function ParadigmWorkbench({
                         readOnly={!isNew}
                         onChange={(event) => setName(event.target.value)}
                         placeholder="未命名范式"
-                        className="h-8 w-[220px] border-transparent bg-transparent px-2 text-sm font-medium text-neutral-800 shadow-none hover:bg-neutral-50 focus-visible:border-input read-only:cursor-default read-only:hover:bg-transparent"
+                        className="h-8 w-[180px] shrink border-transparent bg-transparent px-2 text-sm font-medium text-neutral-800 shadow-none hover:bg-neutral-50 focus-visible:border-input read-only:cursor-default read-only:hover:bg-transparent"
                     />
                     <SaveBadge isNew={isNew} dirty={dirty} saving={saveMutation.isPending} />
                 </div>
@@ -543,7 +543,7 @@ function SaveBadge({
     saving: boolean
 }) {
     if (saving) return <Badge variant="warning">保存中</Badge>
-    if (isNew) return <Badge variant={dirty ? 'warning' : 'outline'}>新草稿</Badge>
+    if (isNew) return <Badge variant="outline">未保存</Badge>
     return <Badge variant={dirty ? 'warning' : 'success'}>{dirty ? '未保存' : '已保存'}</Badge>
 }
 
@@ -1063,7 +1063,7 @@ function ParadigmAiRail({
 }) {
     const [messages, setMessages] = useState<ParadigmChatMessage[]>([])
     const [draft, setDraft] = useState('')
-    const [selectedDocs, setSelectedDocs] = useState<DocumentItem[]>([])
+    const [selectedDocs, setSelectedDocs] = useState<SourceDocumentItem[]>([])
     const [busy, setBusy] = useState(false)
     const listRef = useRef<HTMLDivElement | null>(null)
     const seq = useRef(0)
@@ -1225,16 +1225,16 @@ function ParadigmDocumentTray({
     value,
     onChange,
 }: {
-    value: DocumentItem[]
-    onChange: (documents: DocumentItem[]) => void
+    value: SourceDocumentItem[]
+    onChange: (documents: SourceDocumentItem[]) => void
 }) {
     const [open, setOpen] = useState(false)
     const [search, setSearch] = useState('')
     const [previewId, setPreviewId] = useState<string | null>(null)
     const boxRef = useRef<HTMLDivElement | null>(null)
     const documentsQuery = useQuery({
-        queryKey: ['doc-creation-documents'],
-        queryFn: () => api.docCreation.listDocuments(),
+        queryKey: ['doc-creation-source-documents'],
+        queryFn: () => api.docCreation.listSourceDocuments(),
     })
     const documents = documentsQuery.data?.documents ?? []
 
@@ -1254,13 +1254,13 @@ function ParadigmDocumentTray({
         return documents.filter(
             (document) =>
                 document.title.toLowerCase().includes(q) ||
-                (document.markdown ?? '').toLowerCase().includes(q) ||
+                document.summary.toLowerCase().includes(q) ||
                 (document.tags ?? []).some((tag) => tag.toLowerCase().includes(q)),
         )
     }, [documents, search])
     const previewDoc = documents.find((document) => document.id === previewId) ?? filtered[0] ?? null
 
-    const toggle = (document: DocumentItem) => {
+    const toggle = (document: SourceDocumentItem) => {
         if (selectedIds.has(document.id)) {
             onChange(value.filter((item) => item.id !== document.id))
             return
@@ -1308,7 +1308,7 @@ function ParadigmDocumentTray({
                             <Input
                                 value={search}
                                 onChange={(event) => setSearch(event.target.value)}
-                                placeholder="搜索文档标题、标签或正文"
+                                placeholder="搜索文档标题、标签或摘要"
                                 className="h-8 pl-9"
                             />
                         </div>
@@ -1350,7 +1350,7 @@ function ParadigmDocumentTray({
                                                         {document.title}
                                                     </span>
                                                     <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-neutral-400">
-                                                        {(document.markdown ?? '').replace(/\s+/g, ' ').slice(0, 120) || '无正文预览'}
+                                                        {document.summary.replace(/\s+/g, ' ').slice(0, 120) || '无摘要'}
                                                     </span>
                                                 </span>
                                             </button>
@@ -1387,7 +1387,7 @@ function ParadigmDocumentTray({
                                         </div>
                                         <div className="max-h-[400px] overflow-hidden rounded-lg border border-black/[0.06] bg-neutral-50 p-3">
                                             <MarkdownView
-                                                markdown={(previewDoc.markdown ?? '无正文预览').slice(0, 3000)}
+                                                markdown={(previewDoc.summary || '无摘要').slice(0, 3000)}
                                                 theme="things"
                                                 compact
                                                 preview

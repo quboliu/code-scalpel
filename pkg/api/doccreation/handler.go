@@ -49,6 +49,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		// Compatibility aliases kept for callers created before the draft API
 		// naming was separated from document-collections documents.
 		group.GET("/documents", h.ListDocuments)
+		group.GET("/source-documents", h.ListSourceDocuments)
 		group.POST("/documents", h.CreateDocument)
 		group.GET("/documents/:id", h.GetDocument)
 		group.PATCH("/documents/:id", h.UpdateDocument)
@@ -114,6 +115,20 @@ func (h *Handler) listDocuments(c *gin.Context, responseKey string) {
 		responses[i] = doccollectionapi.ToDocumentResponse(&docs[i])
 	}
 	c.JSON(http.StatusOK, gin.H{responseKey: responses, "total": total})
+}
+
+// ListSourceDocuments handles GET /doc-creation/source-documents.
+func (h *Handler) ListSourceDocuments(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	docs, total, err := h.service.ListSourceDocuments(userID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to list doc creation source documents")
+		return
+	}
+	c.JSON(http.StatusOK, ListSourceDocumentsResponse{Documents: docs, Total: total})
 }
 
 // CreateDraft handles POST /doc-creation/drafts.

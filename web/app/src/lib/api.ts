@@ -698,6 +698,14 @@ export interface DocumentItem {
     updated_at: string;
 }
 
+export interface SourceDocumentItem {
+    id: string;
+    title: string;
+    tags: string[];
+    word_count: number;
+    summary: string;
+}
+
 export interface DocumentTagCount {
     name: string;
     count: number;
@@ -2515,6 +2523,8 @@ export const api = {
                 }),
         listDocuments: () =>
             fetchApi<{ documents: DocumentItem[]; total: number }>(`/doc-creation/documents`),
+        listSourceDocuments: () =>
+            fetchApi<{ documents: SourceDocumentItem[]; total: number }>(`/doc-creation/source-documents`),
             createDocument: (data: { title?: string; markdown?: string; content?: unknown; tags?: string[] }) =>
                 fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents`, {
                     method: 'POST',

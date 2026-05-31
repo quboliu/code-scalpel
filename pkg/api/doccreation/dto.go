@@ -185,6 +185,19 @@ type DocumentResponse struct {
 	CurrentRevision *DocumentRevisionResponse         `json:"current_revision,omitempty"`
 }
 
+type SourceDocumentResponse struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Tags      []string `json:"tags"`
+	WordCount int      `json:"word_count"`
+	Summary   string   `json:"summary"`
+}
+
+type ListSourceDocumentsResponse struct {
+	Documents []SourceDocumentResponse `json:"documents"`
+	Total     int64                    `json:"total"`
+}
+
 type DocumentRevisionResponse struct {
 	ID                        string          `json:"id"`
 	DocumentID                string          `json:"document_id"`
