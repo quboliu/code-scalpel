@@ -51,3 +51,11 @@ codex 确认方向正确（锚点重解析 + 0/多匹配 conflict + base_revisio
 ## 结论
 
 replace_range 精准编辑端到端打通、byte-preserving、上线验证；Things 全局统一 + 标题揭开不缩小已上线。用户诉求（选中说扩写却整文替换、主题不统一、点击缩小）全部解决。
+
+## 追加修复（用户截图 bug）
+
+**症状**：多行选区 + 指令 → proposal conflicted（"提案已失效"）。
+**根因（DB 取证）**：anchor.suffix="\n"，agent 多行替换必含 "\n"，`rangeReplacementOverreach` 的 `Contains(replacement, suffix)` 误判为"带出上下文"→越界→conflicted（agent 其实改对了）。
+**修复**：越界守卫只在 prefix/suffix 是"去空白后 ≥12 字符的实质上下文"且被整段包含时才判越界；短/空白串跳过。加回归单测。
+**复验（真后端）**：同场景 status=pending，agent 正确加注释。
+**已知边角**：选区若从空行开始（selected_text 含前导 \n），agent 片段可能不保留该前导换行 → 段间空行合并；选区在范围内、范围外字节不变。可后续在前端 trim 选区首尾空白/换行优化。

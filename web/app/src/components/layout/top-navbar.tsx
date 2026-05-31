@@ -29,7 +29,6 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Logo } from './logo'
-import { AdvisorIcon } from '@/components/advisor/advisor-icon'
 
 export function TopNavbar() {
     const pathname = usePathname()
@@ -75,8 +74,8 @@ export function TopNavbar() {
                         </Link>
                     </div>
 
-                    {/* Advisor icon */}
-                    <AdvisorIcon />
+                    {/* Cody（全局智能体）由 components/cody/Cody.tsx 以悬浮 overlay 渲染，
+                        inline 栖木锚定在此 navbar 左区，不再在导航栏内嵌图标 */}
 
                     {/* Separator */}
                     <div className="mx-1 hidden h-5 w-px bg-border/50 lg:block" />

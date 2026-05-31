@@ -2876,15 +2876,22 @@ func spliceText(markdown string, start, end int, replacement string) string {
 	return markdown[:start] + replacement + markdown[end:]
 }
 
-// rangeReplacementOverreach 兜底：agent 输出疑似整篇/包裹了前后文 → 视为越界。
+// rangeReplacementOverreach 兜底：agent 输出疑似整篇/把上下文带了出来 → 视为越界。
+// 注意：prefix/suffix 可能是 "\n" 之类短/空白串，多行替换必然包含它们；只有当
+// 上下文是"足够长的非空白片段"且被整段包含时才判越界，否则会误杀正常多行替换。
 func rangeReplacementOverreach(replacement string, a rangeAnchor) bool {
-	if a.Prefix != "" && strings.Contains(replacement, a.Prefix) {
+	if isSubstantialContext(a.Prefix) && strings.Contains(replacement, a.Prefix) {
 		return true
 	}
-	if a.Suffix != "" && strings.Contains(replacement, a.Suffix) {
+	if isSubstantialContext(a.Suffix) && strings.Contains(replacement, a.Suffix) {
 		return true
 	}
 	return len(replacement) > len(a.SelectedText)*30+512
+}
+
+// isSubstantialContext：非空白内容 ≥ 12 字符才算"实质上下文"，避免 "\n"/短前缀误判。
+func isSubstantialContext(s string) bool {
+	return len([]rune(strings.TrimSpace(s))) >= 12
 }
 
 func parsePlanSelectionAnchor(planJSON string) *rangeAnchor {

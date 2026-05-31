@@ -64,6 +64,7 @@ wala.properties
 
 # 运维备份产物（pg_dump 快照）不入库
 ops/backups/
+deployments/.data-cody/
 
 # 隔离验证 stack 数据 + dev-time codex 临时文件
 deployments/.data-doctmpl/

@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, Clock, FileText, Plus, Share2, Sparkles, UploadCloud } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Clock, FileText, Plus, Sparkles, UploadCloud } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
+import { DocRevisionsDrawer } from './DocRevisionsDrawer'
 import type { DocContextValue } from './DocContextTray'
 import { useDocCreationChat, type SelectionAnchor } from './useDocCreationChat'
 
@@ -36,6 +37,8 @@ export interface DocWorkbenchShellProps {
     onNewDocument?: () => void
     /** 发布回调（占位，S-7 后续接 publishDraft）。 */
     onPublish?: () => void
+    /** 发送 AI 指令前 flush 待保存（防 agent 基于旧文档生成）。 */
+    onFlushBeforeSend?: () => Promise<void>
 }
 
 export function DocWorkbenchShell({
@@ -49,12 +52,15 @@ export function DocWorkbenchShell({
     onSelectDocument,
     onNewDocument,
     onPublish,
+    onFlushBeforeSend,
 }: DocWorkbenchShellProps) {
     const { t } = useI18n()
     const [mode, setMode] = useState<CanvasViewMode>('live')
     const [railOpen, setRailOpen] = useState(true)
     const [switcherOpen, setSwitcherOpen] = useState(false)
-    const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
+    // S-6：版本历史抽屉（Clock 触发）；仅在有 documentId 时可开
+    const [revisionsOpen, setRevisionsOpen] = useState(false)
+    const [context, setContext] = useState<DocContextValue>({ projects: [], diagramSets: [], template: null })
     // F2：选区加入对话——quotedContext 显示在 composer 上方；replace_range 时作选区锚点
     const [quotedContext, setQuotedContext] = useState<SelectionAnchor | null>(null)
     const QUOTE_MAX = 4000
@@ -69,6 +75,7 @@ export function DocWorkbenchShell({
     // 切换文档时清空引用，避免跨文档串上下文（codex 复审 P1）
     useEffect(() => {
         setQuotedContext(null)
+        setRevisionsOpen(false)
     }, [documentId])
 
     const chat = useDocCreationChat({
@@ -76,10 +83,27 @@ export function DocWorkbenchShell({
         onDocumentUpdated,
         sourceProjectIds: context.projects.map((p) => p.id),
         templateVersionId: context.template?.id,
+        diagramSetIds: context.diagramSets.map((d) => d.id),
     })
 
+    // 发送前先 flush 待保存，再走 chat.send：保证 agent 读到的是用户最新文档而非防抖窗口内的旧版
+    const chatSend = chat.send
+    const handleSend = useCallback(
+        async (goal: string, selection?: SelectionAnchor) => {
+            if (onFlushBeforeSend) {
+                try {
+                    await onFlushBeforeSend()
+                } catch {
+                    // flush 失败不阻断发送（保存错误已由 saveBadge 反映）；agent 仍按服务端现状生成
+                }
+            }
+            await chatSend(goal, selection)
+        },
+        [onFlushBeforeSend, chatSend],
+    )
+
     // S-5：最近一个待评审 proposal 驱动主区行内 diff（当前 ↔ 提案）
-    // 单 active proposal（hasPendingReview 已禁发新指令）；并校验 document_id 防跨文档 diff
+    // 多轮细修会先 reject 旧 proposal 再生成新版；这里继续校验 document_id 防跨文档 diff
     const reviewMsg = [...chat.messages].reverse().find((m) => m.status === 'ready' && m.proposal)
     const review =
         reviewMsg?.proposal && reviewMsg.proposal.document_id === documentId
@@ -146,16 +170,11 @@ export function DocWorkbenchShell({
                     <button
                         type="button"
                         title={t('workbench.doc.shell.versionHistory')}
-                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100"
+                        onClick={() => documentId && setRevisionsOpen(true)}
+                        disabled={!documentId}
+                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                         <Clock className="h-4 w-4" />
-                    </button>
-                    <button
-                        type="button"
-                        title={t('workbench.doc.shell.collaborate')}
-                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100"
-                    >
-                        <Share2 className="h-4 w-4" />
                     </button>
                     {onPublish && (
                         <button
@@ -202,7 +221,8 @@ export function DocWorkbenchShell({
                             messages={chat.messages}
                             busy={chat.busy}
                             hasPendingReview={chat.hasPendingReview}
-                            onSend={chat.send}
+                            hasRefinablePendingReview={chat.hasRefinablePendingReview}
+                            onSend={handleSend}
                             onAccept={chat.accept}
                             onReject={chat.reject}
                             context={context}
@@ -213,6 +233,15 @@ export function DocWorkbenchShell({
                     </aside>
                 )}
             </div>
+
+            {documentId && (
+                <DocRevisionsDrawer
+                    documentId={documentId}
+                    open={revisionsOpen}
+                    onClose={() => setRevisionsOpen(false)}
+                    onRecovered={(markdown) => onDocumentUpdated?.(markdown)}
+                />
+            )}
         </div>
     )
 }

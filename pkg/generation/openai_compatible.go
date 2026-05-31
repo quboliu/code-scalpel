@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -68,6 +69,19 @@ func NewOpenAICompatibleClient(cfg OpenAIClientConfig) *OpenAICompatibleClient {
 	if timeout <= 0 {
 		timeout = 90 * time.Second
 	}
+	baseTransport := http.DefaultTransport.(*http.Transport).Clone()
+	baseTransport.ResponseHeaderTimeout = 30 * time.Second
+	baseTransport.IdleConnTimeout = 60 * time.Second
+	baseTransport.DialContext = (&net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext
+	baseTransport.TLSHandshakeTimeout = 10 * time.Second
+	baseTransport.ExpectContinueTimeout = 1 * time.Second
+	baseTransport.MaxIdleConns = 100
+	baseTransport.MaxIdleConnsPerHost = 10
+	baseTransport.ForceAttemptHTTP2 = true
+
 	apiPath := cfg.APIPath
 	if apiPath == "" {
 		apiPath = "/v1/chat/completions"
@@ -85,7 +99,7 @@ func NewOpenAICompatibleClient(cfg OpenAIClientConfig) *OpenAICompatibleClient {
 		temperature:       cfg.Temperature,
 		ContextWindowSize: cfg.ContextWindowSize,
 		apiPath:           apiPath,
-		httpClient:        &http.Client{Timeout: timeout},
+		httpClient:        &http.Client{Timeout: timeout, Transport: baseTransport},
 	}
 }
 

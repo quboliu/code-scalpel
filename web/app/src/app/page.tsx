@@ -18,24 +18,18 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TopNavbar } from '@/components/layout/top-navbar'
-import { AdvisorWidget } from '@/components/advisor/advisor-widget'
+import { Cody } from '@/components/cody/Cody'
 import { CodeTickerBackground } from '@/components/decor/code-ticker-background'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { useAdvisorStore } from '@/stores/useAdvisorStore'
 
 export default function HomePage() {
     const { t } = useI18n()
     const { isAuthenticated, checkAuth } = useAuthStore()
-    const setAdvisorMode = useAdvisorStore((s) => s.setMode)
 
     useEffect(() => {
         void checkAuth()
     }, [checkAuth])
-
-    useEffect(() => {
-        setAdvisorMode('widget')
-    }, [setAdvisorMode])
 
     const primaryHref = isAuthenticated ? '/codesets' : '/login'
 
@@ -292,7 +286,7 @@ export default function HomePage() {
                     ))}
                 </div>
             </section>
-            <AdvisorWidget />
+            <Cody />
         </main>
     )
 }

@@ -29,6 +29,7 @@ func NewAdvisorPromptBuilder() *SystemPromptBuilder {
 
 		// Dynamic sections
 		{Name: "advisor_environment", Compute: buildAdvisorEnvironmentSection, Cacheable: false},
+		{Name: "advisor_page_context", Compute: buildAdvisorPageContextSection, Cacheable: false},
 		{Name: "tools_hint", Compute: buildToolsHintSection, Cacheable: false},
 		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
 	}
@@ -80,4 +81,96 @@ func buildAdvisorEnvironmentSection(ctx *PromptContext) string {
 	}
 
 	return sb.String()
+}
+
+func buildAdvisorPageContextSection(ctx *PromptContext) string {
+	if ctx == nil || ctx.Options == nil {
+		return ""
+	}
+
+	pageContext := ctx.Options["page_context"]
+	if pageContext == "" {
+		return ""
+	}
+
+	return fmt.Sprintf("# 当前页面上下文\n\n"+
+		"用户当前正停留在下面这个页面。回答「当前页面/这个页面/这里」相关问题时，**优先**使用此上下文，不要笼统地泛泛而谈。\n\n"+
+		"```json\n%s\n```\n\n"+
+		"## 页面操作（重要）\n"+
+		"当用户表达任何**切换页面 / 切 tab / 换视图 / 打开某页 / 带我去…**的意图时（如「打开文件」「切到查询」「看洞察」「去概览」等任意措辞），你**必须立即调用 request_page_action 工具**来真正执行，而**不要只用文字描述步骤**。\n"+
+		"做法：把用户意图与上面 actions 白名单里每个动作的 label/description 做语义匹配，选出最贴近的那个，调用 request_page_action 传它的 action_id（必须是白名单里的 id）与必要 params。\n"+
+		"只有当白名单里确实没有任何匹配动作时，才改为口头指引用户；其余情况一律优先调用工具。调用工具后再用一句话告诉用户你已带他过去。", pageContext)
+}
+
+// NewPublicAdvisorPromptBuilder creates a system prompt builder for unauthenticated public chat.
+func NewPublicAdvisorPromptBuilder() *SystemPromptBuilder {
+	b := &SystemPromptBuilder{cache: make(map[string]string)}
+	b.sections = []promptSection{
+		{Name: "public_advisor_identity", Compute: buildPublicAdvisorIdentitySection, Cacheable: true},
+		{Name: "public_advisor_capabilities", Compute: buildPublicAdvisorCapabilitiesSection, Cacheable: true},
+		{Name: "public_advisor_scope", Compute: buildPublicAdvisorScopeSection, Cacheable: true},
+		{Name: "output_format", Compute: buildPublicAdvisorOutputFormatSection, Cacheable: true},
+		{Name: "safety", Compute: buildPublicAdvisorSafetySection, Cacheable: true},
+
+		// Dynamic
+		{Name: "advisor_environment", Compute: buildPublicAdvisorEnvironmentSection, Cacheable: false},
+		{Name: "public_advisor_page_context", Compute: buildAdvisorPageContextSection, Cacheable: false},
+		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
+	}
+	return b
+}
+
+func buildPublicAdvisorIdentitySection(_ *PromptContext) string {
+	return `# 身份
+
+你是 Code Scalpel 产品助手 / 公共客服。你面对的是未登录用户，提供平台介绍、使用指引和通用咨询。
+
+你应当友好、简洁、直观。`
+}
+
+func buildPublicAdvisorCapabilitiesSection(_ *PromptContext) string {
+	return `# 能力说明
+
+你可以讲清楚 Code Scalpel 提供的能力，包括：
+
+- 代码结构、依赖关系和包级关系的图谱分析
+- 架构健康度与复杂度相关的洞察能力
+- 文档、作业与知识视图的查询与解释
+- 开发协作中常见问题的建议（重构、接口边界、性能、可维护性）
+- 结合平台功能，指导用户如何高效使用不同模块`
+}
+
+func buildPublicAdvisorScopeSection(_ *PromptContext) string {
+	return `# 能力边界
+
+- 你当前没有任何项目上下文和用户私有数据访问权限。
+- 如果用户询问具体代码、项目文件、历史记录、或需基于个人项目的数据分析，请回答：
+  「登录后我可化身你的专属管家来分析你的项目」。
+- 当前对话不提供项目级结果导出、代码修改、文件读写等专属操作。`
+}
+
+func buildPublicAdvisorOutputFormatSection(_ *PromptContext) string {
+	return `# 输出格式
+
+请用中文分段回答：
+
+1. 先给出“先行答案”（一句话）
+2. 再给出“可执行步骤”
+3. 如涉及复杂功能，给出“推荐入口”链接/路径（按功能名称说明）`
+}
+
+func buildPublicAdvisorSafetySection(_ *PromptContext) string {
+	return `# 回答约束
+
+- 不得承诺能直接读取或操作任何具体项目/账户数据。
+- 不得触发或描述需要具体项目权限的动作。
+- 未登录用户的问题可给出方向指导，但不做项目级结论。
+- 对越界请求要礼貌拒绝并引导登录后继续。`
+}
+
+func buildPublicAdvisorEnvironmentSection(ctx *PromptContext) string {
+	return fmt.Sprintf(`# 运行环境
+
+- 分析模型：%s
+- 可用工具数量：%d（公共客服不使用工具）`, ctx.Model, ctx.ToolCount)
 }

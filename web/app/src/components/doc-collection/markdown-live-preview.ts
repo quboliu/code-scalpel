@@ -396,7 +396,7 @@ export const editorBaseTheme = EditorView.theme({
 
 // 对齐 Obsidian Things 主题 token（与 Reading 模式 MarkdownView theme="things" 统一）
 const THINGS_TEXT_FONT =
-    '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Ubuntu, "PingFang SC", sans-serif'
+    '"LXGW WenKai", "霞鹜文楷", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Ubuntu, "PingFang SC", sans-serif'
 const THINGS_MONO_FONT =
     '"JetBrains Mono", "Fira Code", Menlo, SFMono-Regular, Consolas, "Roboto Mono", monospace'
 const THINGS_TEXT_NORMAL = '#222222'
@@ -413,6 +413,8 @@ const sourceTheme = EditorView.theme({
         fontSize: '16px',
         lineHeight: '1.7',
         color: THINGS_TEXT_NORMAL,
+        // 霞鹜文楷偏细，细描边让正文稍粗一点点（currentColor，随字色）
+        WebkitTextStroke: '0.25px',
     },
 })
 
@@ -423,6 +425,7 @@ const liveTheme = EditorView.theme({
         fontSize: '16px',
         lineHeight: '1.7',
         color: THINGS_TEXT_NORMAL,
+        WebkitTextStroke: '0.25px',
     },
     '.cm-line': { paddingTop: '1px', paddingBottom: '1px' },
     '.cm-md-h1': { fontSize: '1.7em', fontWeight: '700', lineHeight: '1.3', padding: '0.5em 0 0.1em' },
@@ -440,6 +443,7 @@ const liveTheme = EditorView.theme({
         fontFamily: THINGS_MONO_FONT,
         fontSize: '0.9em',
         padding: '0.08em 0.34em',
+        WebkitTextStroke: '0', // 代码保持清晰，不随正文描边
     },
     // F1 表格（沿用 Things 风格的中性边框/表头）
     '.cm-md-table-wrap': { margin: '0.6em 0', overflowX: 'auto', cursor: 'text' },

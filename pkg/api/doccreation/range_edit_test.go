@@ -80,13 +80,18 @@ func TestApplyReplaceRange(t *testing.T) {
 }
 
 func TestRangeReplacementOverreach(t *testing.T) {
-	a := rangeAnchor{SelectedText: "短句", Prefix: "前文", Suffix: "后文"}
+	// 实质上下文（≥12 非空白字符）用于 contains 检测
+	a := rangeAnchor{
+		SelectedText: "短句",
+		Prefix:       "这是一段足够长的上文上下文内容",
+		Suffix:       "这是一段足够长的下文上下文内容",
+	}
 	if rangeReplacementOverreach("正常的扩写", a) {
 		t.Fatal("normal replacement flagged as overreach")
 	}
-	// 包含 prefix → 越界
-	if !rangeReplacementOverreach("前文整篇都来了", a) {
-		t.Fatal("replacement containing prefix not flagged")
+	// 替换里整段包含了实质 prefix → 判越界（agent 把上下文带了出来）
+	if !rangeReplacementOverreach("这是一段足够长的上文上下文内容 后面又跟了一堆", a) {
+		t.Fatal("replacement containing substantial prefix not flagged")
 	}
 	// 超长 → 越界
 	long := make([]byte, len(a.SelectedText)*30+600)
@@ -95,6 +100,16 @@ func TestRangeReplacementOverreach(t *testing.T) {
 	}
 	if !rangeReplacementOverreach(string(long), a) {
 		t.Fatal("over-long replacement not flagged")
+	}
+
+	// 回归：suffix 为 "\n" 等短/空白串时，正常多行替换不应误判越界（截图 bug）
+	shortCtx := rangeAnchor{
+		SelectedText: "\n保留这句不变。\n改这一句。\n尾部保留。",
+		Prefix:       "# T\n",
+		Suffix:       "\n",
+	}
+	if rangeReplacementOverreach("保留这句不变。\n改这一句。 // modify this\n尾部保留。", shortCtx) {
+		t.Fatal("multi-line replacement with short context falsely flagged as overreach")
 	}
 }
 

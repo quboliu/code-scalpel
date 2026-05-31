@@ -17,8 +17,8 @@ import { useI18n } from '@/lib/i18n'
  * 已含 codex 复审硬化：网络级互斥（inflightRef）、卸载/stale 守卫（mountedRef +
  * docIdRef + proposal.document_id 校验）、proposal.status 状态机（非 pending 不可
  * 采纳）、conflicted/409 处理、回写优先用 revision.markdown_snapshot 且缺失不清空。
- * 仍延后到生产：operation_intent 推断、长 generate 取消/进度、多轮 refinement 复用
- * plan、apply 后全量 query invalidation（见 04-verification S-3）。
+ * 多轮细修只复用上一版整文 proposal.preview_markdown，并按 doc-creation 引擎事实约束
+ * 拼入 goal；replace_range 仍保持一次性选区编辑。
  */
 
 export type DocChatStatus =
@@ -46,6 +46,13 @@ export interface SelectionAnchor {
     suffix: string
 }
 
+type DocCreationOperationIntent =
+    | 'create'
+    | 'rewrite_document'
+    | 'append_section'
+    | 'replace_section'
+    | 'replace_range'
+
 export interface UseDocCreationChatOptions {
     documentId: string | null
     onDocumentUpdated?: (markdown: string) => void
@@ -55,6 +62,8 @@ export interface UseDocCreationChatOptions {
     sourceProjectIds?: string[]
     /** @模板：文档骨架模板版本 id（S-4 @ 上下文）。 */
     templateVersionId?: string
+    /** @图集：图表集合 id，经 plan_json.diagram_set_ids 透传给 doc-creation。 */
+    diagramSetIds?: string[]
 }
 
 function errText(e: unknown): string {
@@ -66,6 +75,22 @@ function isConflict(e: unknown): boolean {
     return m.includes('409') || m.includes('conflict')
 }
 
+const REFINEMENT_PREVIEW_LIMIT = 6000
+
+function isRangeProposal(proposal: DocCreationProposal): boolean {
+    return proposal.operation_type === 'replace_range'
+}
+
+function trimPreviousPreview(markdown: string): string {
+    const text = markdown.trim()
+    if (text.length <= REFINEMENT_PREVIEW_LIMIT) return text
+    return `${text.slice(0, REFINEMENT_PREVIEW_LIMIT)}\n\n[上一版内容过长，已截断到前 ${REFINEMENT_PREVIEW_LIMIT} 字]`
+}
+
+function buildRefinementGoal(previousMarkdown: string, instruction: string): string {
+    return `这是上一版生成的完整文档：\n${trimPreviousPreview(previousMarkdown)}\n\n请在此基础上按以下要求调整，并仍输出完整文档：${instruction}`
+}
+
 export function useDocCreationChat({
     documentId,
     onDocumentUpdated,
@@ -73,6 +98,7 @@ export function useDocCreationChat({
     outputLanguage = 'zh',
     sourceProjectIds,
     templateVersionId,
+    diagramSetIds,
 }: UseDocCreationChatOptions) {
     const { t } = useI18n()
     const [messages, setMessages] = useState<DocChatMessage[]>([])
@@ -83,26 +109,34 @@ export function useDocCreationChat({
     const mounted = useRef(true)
     const inflight = useRef(false) // 网络级互斥：send/accept/reject 共用
     const docIdRef = useRef(documentId)
+    const messagesRef = useRef<DocChatMessage[]>([])
     // @ 上下文走 ref，避免数组身份变化导致 useCallback churn / stale
-    const attachRef = useRef<{ sourceProjectIds?: string[]; templateVersionId?: string }>({
+    const attachRef = useRef<{ sourceProjectIds?: string[]; templateVersionId?: string; diagramSetIds?: string[] }>({
         sourceProjectIds,
         templateVersionId,
+        diagramSetIds,
     })
 
     useEffect(() => {
         docIdRef.current = documentId
     }, [documentId])
     useEffect(() => {
-        attachRef.current = { sourceProjectIds, templateVersionId }
-    }, [sourceProjectIds, templateVersionId])
-
-    // 单 active proposal（codex S-5 复审 #1）：有未处理的 ready proposal 时禁发新指令，
-    // 避免"主区显示 B 的 diff、用户却采纳 A"的错位
-    const hasPendingReview = messages.some((m) => m.status === 'ready')
-    const pendingReviewRef = useRef(hasPendingReview)
+        attachRef.current = { sourceProjectIds, templateVersionId, diagramSetIds }
+    }, [sourceProjectIds, templateVersionId, diagramSetIds])
     useEffect(() => {
-        pendingReviewRef.current = hasPendingReview
-    }, [hasPendingReview])
+        messagesRef.current = messages
+    }, [messages])
+
+    // 单 active proposal 信号：整文 proposal 可继续细修；replace_range 保持一次性。
+    const hasPendingReview = messages.some((m) => m.status === 'ready')
+    const hasRefinablePendingReview = messages.some(
+        (m) =>
+            m.status === 'ready' &&
+            m.proposal &&
+            m.proposal.status === 'pending' &&
+            m.proposal.document_id === documentId &&
+            !isRangeProposal(m.proposal),
+    )
     useEffect(() => {
         mounted.current = true
         return () => {
@@ -115,14 +149,35 @@ export function useDocCreationChat({
         setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...p } : m)))
     }
 
+    const findPendingReview = (reqDocId: string): DocChatMessage | null => {
+        return (
+            [...messagesRef.current]
+                .reverse()
+                .find(
+                    (m) =>
+                        m.role === 'assistant' &&
+                        m.status === 'ready' &&
+                        m.proposal &&
+                        m.proposal.status === 'pending' &&
+                        m.proposal.document_id === reqDocId,
+                ) ?? null
+        )
+    }
+
     const send = useCallback(
         async (goal: string, selection?: SelectionAnchor) => {
             const text = goal.trim()
             const reqDocId = documentId
-            if (!text || inflight.current || !reqDocId || pendingReviewRef.current) return
+            if (!text || inflight.current || !reqDocId) return
             inflight.current = true
             const userId = nextId()
             const asstId = nextId()
+            const rangeEdit = selection && selection.text.trim()
+            const pendingReview = findPendingReview(reqDocId)
+            const refinementBase =
+                !rangeEdit && pendingReview?.proposal && !isRangeProposal(pendingReview.proposal)
+                    ? pendingReview
+                    : null
             setMessages((prev) => [
                 ...prev,
                 { id: userId, role: 'user', content: text },
@@ -130,13 +185,29 @@ export function useDocCreationChat({
             ])
             setBusy(true)
             try {
-                const { sourceProjectIds: spIds, templateVersionId: tvId } = attachRef.current
-                // 有选区 → replace_range 精准编辑（选区经 plan_json.selection_anchor，后端锚定）
-                const rangeEdit = selection && selection.text.trim()
+                const { sourceProjectIds: spIds, templateVersionId: tvId, diagramSetIds: dsIds } = attachRef.current
+                let planGoal = text
+                let planOperationIntent: DocCreationOperationIntent = rangeEdit ? 'replace_range' : operationIntent
+                if (pendingReview?.proposal) {
+                    patch(pendingReview.id, { status: 'applying', error: undefined })
+                    try {
+                        await api.docCreation.rejectProposal(pendingReview.proposal.id)
+                        patch(pendingReview.id, { status: 'rejected', error: undefined })
+                    } catch (e) {
+                        patch(pendingReview.id, { status: 'ready', error: errText(e) })
+                        throw e
+                    }
+                    if (!mounted.current || docIdRef.current !== reqDocId) return
+                }
+                if (refinementBase?.proposal) {
+                    planGoal = buildRefinementGoal(refinementBase.proposal.preview_markdown, text)
+                    planOperationIntent = 'rewrite_document'
+                }
+                // 有选区 → replace_range 精准编辑（选区经 plan_json.selection_anchor，后端锚定），不参与上一版细修。
                 const plan = await api.docCreation.createPlan({
-                    goal: text,
+                    goal: planGoal,
                     target_document_id: reqDocId,
-                    operation_intent: rangeEdit ? 'replace_range' : operationIntent,
+                    operation_intent: planOperationIntent,
                     output_language: outputLanguage,
                     apply_mode: 'confirm',
                     ...(spIds && spIds.length ? { source_project_ids: spIds } : {}),
@@ -152,6 +223,8 @@ export function useDocCreationChat({
                                   },
                               },
                           }
+                        : dsIds && dsIds.length
+                          ? { plan_json: { diagram_set_ids: dsIds } }
                         : {}),
                 })
                 const gen = await api.docCreation.generatePlan(plan.id)
@@ -227,5 +300,5 @@ export function useDocCreationChat({
         }
     }, [])
 
-    return { messages, busy, send, accept, reject, hasPendingReview }
+    return { messages, busy, send, accept, reject, hasPendingReview, hasRefinablePendingReview }
 }

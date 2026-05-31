@@ -66,12 +66,17 @@ export function MarkdownLiveEditor({
         const addSelectionToChat = (view: EditorView): boolean => {
             const sel = view.state.selection.main
             if (sel.empty) return false
-            // 连同前后各 48 字上下文一起带出，供后端 text-context 唯一锚定
+            // 把选区首尾的空白/换行 trim 掉，锚点只针对实际文字（随手拖选跨空行也稳，
+            // 不会把段间空行卷进选区导致结构合并）
+            const raw = view.state.sliceDoc(sel.from, sel.to)
+            const from = sel.from + (raw.length - raw.trimStart().length)
+            const to = sel.to - (raw.length - raw.trimEnd().length)
+            if (from >= to) return false // 选区全是空白
             const docLen = view.state.doc.length
             onAddToChatRef.current?.({
-                text: view.state.sliceDoc(sel.from, sel.to),
-                prefix: view.state.sliceDoc(Math.max(0, sel.from - 48), sel.from),
-                suffix: view.state.sliceDoc(sel.to, Math.min(docLen, sel.to + 48)),
+                text: view.state.sliceDoc(from, to),
+                prefix: view.state.sliceDoc(Math.max(0, from - 48), from),
+                suffix: view.state.sliceDoc(to, Math.min(docLen, to + 48)),
             })
             return true
         }
