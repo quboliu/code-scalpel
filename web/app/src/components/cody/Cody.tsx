@@ -101,6 +101,7 @@ export function Cody() {
     const endRef = useRef<HTMLDivElement>(null)
     const fullScreenInputRef = useRef<HTMLTextAreaElement>(null)
     const shellRef = useRef<HTMLDivElement>(null)
+    const lastParrotClickRef = useRef(0)
 
     const isInline = form === 'inline'
     const isBar = form === 'bar'
@@ -258,6 +259,16 @@ export function Cody() {
         flightBeat()
         summon()
         setTimeout(() => barInputRef.current?.focus(), 80)
+    }
+    // bar 态双击鹦鹉 → 进全屏（两次点击在 350ms 内）
+    const onParrotDoubleTap = () => {
+        const now = performance.now()
+        if (now - lastParrotClickRef.current < 350) {
+            lastParrotClickRef.current = 0
+            toggleFullscreen()
+        } else {
+            lastParrotClickRef.current = now
+        }
     }
     const doRecall = () => {
         flightBeat()
@@ -430,9 +441,21 @@ export function Cody() {
             {/* bar：居中横条输入条 */}
             {isBar && (
                 <div className="flex h-full cursor-grab items-center gap-3 px-4 active:cursor-grabbing" onPointerDown={startDrag}>
-                    <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
-                        <CodyParrot size={28} state={codyState} />
-                    </motion.div>
+                    {/* 双击鹦鹉直接进全屏。用 button（startDrag 排除 button，不当拖拽起点）+
+                        两次点击计时检测，比依赖原生 dblclick 与 framer-motion 拖拽共存更稳。 */}
+                    <button
+                        type="button"
+                        onClick={onParrotDoubleTap}
+                        title={t('cody.dblClickFullscreen')}
+                        className="flex shrink-0 cursor-pointer select-none items-center"
+                    >
+                        <motion.div
+                            animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }}
+                            transition={{ type: 'spring', stiffness: 300, damping: 18 }}
+                        >
+                            <CodyParrot size={28} state={codyState} />
+                        </motion.div>
+                    </button>
                     <input
                         ref={barInputRef}
                         value={barDraft}
