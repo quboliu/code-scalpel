@@ -66,6 +66,16 @@ type Service struct {
 	cache *cache.Client
 }
 
+type PublishGeneratedMarkdownRequest struct {
+	Path            string
+	Content         string
+	Visibility      string
+	ChangeSummary   string
+	Overwrite       bool
+	SourceSessionID *uuid.UUID
+	Metadata        map[string]any
+}
+
 // NewService wires the Space service.
 //
 // s3Client may be nil — when nil, the content router transparently falls
@@ -192,6 +202,17 @@ func revisionCacheKey(revisionID uuid.UUID) string {
 	return fmt.Sprintf("space:content:%s", revisionID.String())
 }
 
+func mustMarshalSpaceMetadata(value map[string]any) string {
+	if len(value) == 0 {
+		return "{}"
+	}
+	b, err := json.Marshal(value)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
+
 func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, req CreateItemRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
 	project, err := s.authorizeProject(ctx, projectID, userID, true)
 	if err != nil {
@@ -275,6 +296,115 @@ func (s *Service) CreateItem(ctx context.Context, projectID, userID uuid.UUID, r
 		return nil, nil, err
 	}
 	// task 202605241104-FU1: tree changed → drop the project tree cache.
+	s.invalidateProjectTreeCache(ctx, projectID)
+	return &item, rev, nil
+}
+
+func (s *Service) PublishGeneratedMarkdown(ctx context.Context, projectID, userID uuid.UUID, req PublishGeneratedMarkdownRequest) (*models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+	project, err := s.authorizeProject(ctx, projectID, userID, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	cleanPath, err := cleanSpacePath(req.Path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if filepath.Ext(cleanPath) == "" {
+		cleanPath += ".md"
+	}
+	kind, mime, ext := inferFileKind(cleanPath, models.SpaceItemTypeFile)
+	if kind != models.SpaceFileKindMarkdown {
+		return nil, nil, ErrUnsupportedContent
+	}
+	visibility := req.Visibility
+	if visibility == "" {
+		visibility = models.SpaceVisibilityProject
+	}
+	if visibility != models.SpaceVisibilityProject && visibility != models.SpaceVisibilityPrivate {
+		return nil, nil, ErrUnsupportedContent
+	}
+	metadata := mustMarshalSpaceMetadata(req.Metadata)
+	now := time.Now()
+
+	var item models.ProjectSpaceItem
+	var rev *models.ProjectSpaceRevision
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.ensureParentDirs(ctx, tx, project, userID, cleanPath, visibility); err != nil {
+			return err
+		}
+		parentID, err := s.findParentID(ctx, tx, projectID, cleanPath)
+		if err != nil {
+			return err
+		}
+
+		var existing models.ProjectSpaceItem
+		findErr := tx.WithContext(ctx).
+			Where("project_id = ? AND path = ?", projectID, cleanPath).
+			First(&existing).Error
+		switch {
+		case findErr == nil:
+			if existing.ItemType != models.SpaceItemTypeFile {
+				return ErrUnsupportedContent
+			}
+			if !req.Overwrite {
+				return ErrItemAlreadyExists
+			}
+			if err := tx.WithContext(ctx).Model(&existing).Updates(map[string]any{
+				"source_kind":       models.SpaceSourceGenerated,
+				"source_session_id": req.SourceSessionID,
+				"metadata":          metadata,
+				"visibility":        visibility,
+				"updated_by":        userID,
+				"updated_at":        now,
+			}).Error; err != nil {
+				return err
+			}
+			existing.SourceKind = models.SpaceSourceGenerated
+			existing.SourceSessionID = req.SourceSessionID
+			existing.Metadata = metadata
+			existing.Visibility = visibility
+			item = existing
+		case errors.Is(findErr, gorm.ErrRecordNotFound):
+			item = models.ProjectSpaceItem{
+				ProjectID:       projectID,
+				OwnerID:         project.OwnerID,
+				ParentID:        parentID,
+				Path:            cleanPath,
+				Name:            path.Base(cleanPath),
+				ItemType:        models.SpaceItemTypeFile,
+				FileKind:        kind,
+				MimeType:        mime,
+				Extension:       ext,
+				StorageBackend:  models.SpaceStorageInline,
+				SourceKind:      models.SpaceSourceGenerated,
+				SourceSessionID: req.SourceSessionID,
+				Visibility:      visibility,
+				Metadata:        metadata,
+				CreatedBy:       userID,
+				UpdatedBy:       userID,
+				CreatedAt:       now,
+				UpdatedAt:       now,
+			}
+			if err := tx.Create(&item).Error; err != nil {
+				return err
+			}
+			if err := updateItemLtree(ctx, tx, &item); err != nil {
+				return err
+			}
+		default:
+			return findErr
+		}
+
+		summary := req.ChangeSummary
+		if strings.TrimSpace(summary) == "" {
+			summary = "从 Workbench Doc 发布"
+		}
+		rev, err = s.createRevision(ctx, tx, &item, userID, req.Content, summary)
+		return err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
 	s.invalidateProjectTreeCache(ctx, projectID)
 	return &item, rev, nil
 }

@@ -34,6 +34,8 @@ var (
 	// ErrInvalidArgument is returned when a request parameter is empty / malformed.
 	// Task 202605240500-doc-collections-pr2 引入：tag CRUD 与 pin 切换的校验失败。
 	ErrInvalidArgument = errors.New("invalid argument")
+	// ErrProtectedCollection is returned when a reserved system collection cannot be deleted.
+	ErrProtectedCollection = errors.New("document collection is protected")
 )
 
 // ExtractionType is one of the predefined agent workflows that produces an
@@ -192,6 +194,9 @@ func (s *Service) DeleteCollection(collectionID, userID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	if collection.Slug == models.CreationDraftsCollectionSlug {
+		return ErrProtectedCollection
+	}
 
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("collection_id = ?", collection.ID).
@@ -229,7 +234,7 @@ func (s *Service) ListDocuments(collectionID, userID uuid.UUID, tag string) ([]m
 // user-owned collection, ordered by descending count then name ascending.
 //
 // Task 202605240500：LEFT JOIN tag_metadata 带出 namespace / color。无
-// metadata 行时回退 namespace='user' / color=''，前端 fallback hash 配色。
+// metadata 行时回退 namespace='user' / color=”，前端 fallback hash 配色。
 func (s *Service) ListTags(collectionID, userID uuid.UUID) ([]TagCount, error) {
 	collection, err := s.findOwnedCollection(collectionID, userID)
 	if err != nil {
@@ -757,6 +762,11 @@ func (s *Service) ListExtractionWorkflows() []ExtractionWorkflowInfo {
 
 	out := make([]ExtractionWorkflowInfo, 0, len(skills))
 	for _, sk := range skills {
+		switch sk.Slug {
+		case ExtractionStructure, ExtractionFormat, ExtractionReasoning:
+		default:
+			continue
+		}
 		var cfg struct {
 			OutputShape []string `json:"output_shape"`
 		}

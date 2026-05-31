@@ -19,14 +19,22 @@ type Document struct {
 	Markdown     string     `gorm:"type:text" json:"markdown,omitempty"`
 	Framework    string     `gorm:"type:text" json:"framework,omitempty"`
 	Attachments  string     `gorm:"type:jsonb;not null;default:'{}'" json:"attachments"`
-	SortOrder    int        `gorm:"not null;default:0" json:"sort_order"`
-	WordCount    int        `gorm:"not null;default:0" json:"word_count"`
-	IsArchived   bool       `gorm:"not null;default:false;index" json:"is_archived"`
+	// CurrentRevisionID points at the latest document_revisions row for
+	// Workbench Doc / Doc Creation flows. Legacy documents may have this nil
+	// until they are first edited through /doc-creation.
+	CurrentRevisionID *uuid.UUID `gorm:"type:uuid;index" json:"current_revision_id,omitempty"`
+	// Fork source fields support "save old revision as new document" without
+	// introducing same-document branching.
+	ForkedFromDocumentID *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_document_id,omitempty"`
+	ForkedFromRevisionID *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_revision_id,omitempty"`
+	SortOrder            int        `gorm:"not null;default:0" json:"sort_order"`
+	WordCount            int        `gorm:"not null;default:0" json:"word_count"`
+	IsArchived           bool       `gorm:"not null;default:false;index" json:"is_archived"`
 	// Task 202605240500-doc-collections-pr2：置顶 doc 排在列表前
-	IsPinned     bool       `gorm:"not null;default:false;index" json:"is_pinned"`
-	CreatedBy    uuid.UUID  `gorm:"type:uuid;not null;index" json:"created_by"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	IsPinned  bool      `gorm:"not null;default:false;index" json:"is_pinned"`
+	CreatedBy uuid.UUID `gorm:"type:uuid;not null;index" json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // TableName returns the table name for Document.

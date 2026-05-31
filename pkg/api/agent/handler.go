@@ -382,6 +382,7 @@ type createSkillRequest struct {
 	Name          string                   `json:"name" binding:"required"`
 	Slug          string                   `json:"slug"`
 	Description   string                   `json:"description"`
+	Namespace     string                   `json:"namespace"`
 	Category      string                   `json:"category"`
 	TargetType    string                   `json:"target_type"`
 	ExecutionMode string                   `json:"execution_mode"`
@@ -433,6 +434,7 @@ func (h *Handler) CreateSkillHandler(c *gin.Context) {
 		Name:          req.Name,
 		Slug:          req.Slug,
 		Description:   req.Description,
+		Namespace:     normalizeSkillNamespace(req.Namespace, targetType),
 		Category:      category,
 		TargetType:    targetType,
 		ExecutionMode: executionMode,
@@ -482,6 +484,10 @@ func (h *Handler) UpdateSkillHandler(c *gin.Context) {
 			"output_format", "icon", "color", "status", "target_type",
 			"model_provider", "model_name":
 			updates[key] = val
+		case "namespace":
+			if namespace, ok := val.(string); ok {
+				updates[key] = normalizeSkillNamespace(namespace, "")
+			}
 		}
 	}
 
@@ -492,6 +498,25 @@ func (h *Handler) UpdateSkillHandler(c *gin.Context) {
 
 	deck, _ := h.engine.GetSkillByID(id)
 	c.JSON(http.StatusOK, deck)
+}
+
+func normalizeSkillNamespace(namespace string, targetType string) string {
+	switch strings.TrimSpace(namespace) {
+	case models.SkillNamespaceDoc:
+		return models.SkillNamespaceDoc
+	case models.SkillNamespaceCommon:
+		return models.SkillNamespaceCommon
+	case models.SkillNamespaceCode:
+		return models.SkillNamespaceCode
+	case models.SkillNamespaceDraw:
+		return models.SkillNamespaceDraw
+	case models.SkillNamespaceSystem:
+		return models.SkillNamespaceSystem
+	}
+	if targetType == models.SkillTargetDocument {
+		return models.SkillNamespaceDoc
+	}
+	return models.SkillNamespaceCode
 }
 
 func (h *Handler) DeleteSkillHandler(c *gin.Context) {

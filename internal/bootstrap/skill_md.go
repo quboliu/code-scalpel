@@ -22,6 +22,7 @@ import (
 //	description: 资深架构师，自主评估项目整体架构健康度
 //	allowed_tools: [list_packages, detect_circular_deps, ...]
 //	category: analysis
+//	namespace: code
 //	icon: Building2
 //	color: blue
 //	---
@@ -32,6 +33,7 @@ type skillMarkdownDef struct {
 	Description  string   // short description for discovery
 	AllowedTools []string // tool whitelist (empty = all)
 	Category     string   // analysis, exploration, generation
+	Namespace    string   // doc, common, code, draw, system
 	Icon         string   // lucide icon name
 	Color        string   // tailwind color key
 	Prompt       string   // markdown body — the system/role prompt
@@ -43,6 +45,7 @@ type skillMarkdownFrontmatter struct {
 	Description  string   `yaml:"description"`
 	AllowedTools []string `yaml:"allowed_tools"`
 	Category     string   `yaml:"category"`
+	Namespace    string   `yaml:"namespace"`
 	Icon         string   `yaml:"icon"`
 	Color        string   `yaml:"color"`
 }
@@ -105,6 +108,7 @@ func parseSkillMarkdownFile(path, slug string) (*skillMarkdownDef, error) {
 		Description:  fm.Description,
 		AllowedTools: fm.AllowedTools,
 		Category:     fm.Category,
+		Namespace:    fm.Namespace,
 		Icon:         fm.Icon,
 		Color:        fm.Color,
 		Prompt:       strings.TrimSpace(body),

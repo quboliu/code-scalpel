@@ -47,6 +47,10 @@ type ListDiagramSetVersionsResponse struct {
 }
 
 func versionToResponse(v models.DiagramSetVersion) DiagramSetVersionResponse {
+	return ToVersionResponse(v)
+}
+
+func ToVersionResponse(v models.DiagramSetVersion) DiagramSetVersionResponse {
 	resp := DiagramSetVersionResponse{
 		ID:                v.ID.String(),
 		DiagramSetID:      v.DiagramSetID.String(),

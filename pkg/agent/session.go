@@ -277,6 +277,10 @@ func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, o
 	if !json.Valid([]byte(config)) {
 		config = "{}"
 	}
+	namespace := source.Namespace
+	if namespace == "" {
+		namespace = models.SkillNamespaceCode
+	}
 	targetType := source.TargetType
 	if targetType == "" {
 		targetType = models.SkillTargetCodeset
@@ -285,6 +289,7 @@ func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, o
 		Slug:                newSlug,
 		Name:                newName,
 		Description:         source.Description,
+		Namespace:           namespace,
 		Category:            models.SkillCategoryCustom,
 		TargetType:          targetType,
 		ExecutionMode:       source.ExecutionMode,

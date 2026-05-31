@@ -4,6 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 // mockLLM is a test double for CompletionProvider.
@@ -12,8 +17,8 @@ type mockLLM struct {
 	callCount int
 }
 
-func (m *mockLLM) Name() string      { return "mock" }
-func (m *mockLLM) Available() bool    { return true }
+func (m *mockLLM) Name() string    { return "mock" }
+func (m *mockLLM) Available() bool { return true }
 func (m *mockLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionResult, error) {
 	idx := m.callCount
 	if idx >= len(m.responses) {
@@ -53,6 +58,58 @@ func (m *mockExecutor) Execute(_ context.Context, toolName string, _ string) (st
 		return result, nil
 	}
 	return `{"result":"ok"}`, nil
+}
+
+func TestRunSkillGlobalCreatesSessionWithoutProject(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+	engine := NewEngine(
+		&mockLLM{responses: []string{`{"done":true,"reasoning":"done"}`, "# Agent result"}},
+		"test-model",
+		&mockExecutor{results: map[string]string{}},
+		store,
+		testConfig(30*time.Second),
+	)
+	userID := uuid.New()
+	skill := models.Skill{
+		Slug:          "doc-global-agent",
+		Name:          "Doc Global Agent",
+		Namespace:     models.SkillNamespaceDoc,
+		Category:      models.SkillCategoryGeneration,
+		TargetType:    models.SkillTargetDocument,
+		ExecutionMode: models.SkillModeFreeform,
+		AllowedTools:  "[]",
+		Steps:         "[]",
+		Config:        "{}",
+		OutputFormat:  models.SkillOutputReport,
+		Visibility:    models.SkillVisibilitySystem,
+		Status:        models.SkillStatusActive,
+	}
+	if err := db.Create(&skill).Error; err != nil {
+		t.Fatalf("seed skill: %v", err)
+	}
+
+	sessionID, err := engine.RunSkillGlobal(context.Background(), userID, &skill, `{"goal":"写一份文档","output_language":"zh"}`, nil)
+	if err != nil {
+		t.Fatalf("RunSkillGlobal: %v", err)
+	}
+
+	session, err := store.GetSession(sessionID)
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if session.ProjectID != nil {
+		t.Fatalf("project_id = %v, want nil", session.ProjectID)
+	}
+	if session.UserID != userID {
+		t.Fatalf("user_id = %s, want %s", session.UserID, userID)
+	}
+	if session.SkillID == nil || *session.SkillID != skill.ID {
+		t.Fatalf("skill_id = %v, want %s", session.SkillID, skill.ID)
+	}
+	if session.Strategy != skill.Slug {
+		t.Fatalf("strategy = %q, want %q", session.Strategy, skill.Slug)
+	}
 }
 
 func TestParsePlannerResponse(t *testing.T) {
