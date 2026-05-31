@@ -1,0 +1,18 @@
+/*
+ * markdown 显示区默认字体 → 霞鹜文楷（LXGW WenKai）。
+ * Reading 模式与 AI proposal 预览走 MarkdownView 的 .things-markdown，
+ * 其正文字体取 var(--font-text-theme)；在 things 主题之后覆盖该变量即可。
+ * 代码块/行内码保持等宽（不动 --font-monospace-theme）。
+ * Live / Source（CM6）在 markdown-live-preview.ts 的主题里前置同一字体。
+ */
+.things-markdown {
+    --font-text-theme:
+        "LXGW WenKai", "霞鹜文楷", -apple-system, BlinkMacSystemFont, "Segoe UI",
+        Roboto, "PingFang SC", sans-serif;
+}
+
+/* 兜底：直接给渲染容器正文字体（不波及 code/pre/等宽）。 */
+.things-markdown .markdown-rendered,
+.things-markdown .markdown-preview-view {
+    font-family: var(--font-text-theme);
+}

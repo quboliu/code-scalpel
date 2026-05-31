@@ -396,7 +396,7 @@ export const editorBaseTheme = EditorView.theme({
 
 // 对齐 Obsidian Things 主题 token（与 Reading 模式 MarkdownView theme="things" 统一）
 const THINGS_TEXT_FONT =
-    '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Ubuntu, "PingFang SC", sans-serif'
+    '"LXGW WenKai", "霞鹜文楷", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Ubuntu, "PingFang SC", sans-serif'
 const THINGS_MONO_FONT =
     '"JetBrains Mono", "Fira Code", Menlo, SFMono-Regular, Consolas, "Roboto Mono", monospace'
 const THINGS_TEXT_NORMAL = '#222222'
