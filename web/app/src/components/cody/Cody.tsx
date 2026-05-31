@@ -77,8 +77,11 @@ export function Cody() {
 
     const x = useMotionValue(PERCH.left)
     const y = useMotionValue(PERCH.top)
-    const shellWidth = useMotionValue(BAR_WIDTH)
-    const shellHeight = useMotionValue(BAR_HEIGHT)
+    // 初始尺寸必须用 inline 尺寸（初始 form 恒为 'inline'）：若用 BAR_WIDTH，
+    // 每次挂载（跨 layout 切换会 remount Cody）shell 从 640→40 收缩，居中的栖木
+    // 鹦鹉随之从右往左滑出一条轨迹（已修 bug）。
+    const shellWidth = useMotionValue(INLINE_SIZE)
+    const shellHeight = useMotionValue(INLINE_SIZE)
     const dragControls = useDragControls()
     const barInputRef = useRef<HTMLInputElement>(null)
     const endRef = useRef<HTMLDivElement>(null)
