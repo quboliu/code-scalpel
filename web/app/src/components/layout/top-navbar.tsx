@@ -8,7 +8,6 @@ import {
     Bot,
     ChevronDown,
     ClipboardList,
-    FileText,
     FolderGit2,
     ListTodo,
     LogOut,
@@ -42,7 +41,6 @@ export function TopNavbar() {
     const navItems = [
         { href: '/codesets', label: t('layout.codesets'), icon: FolderGit2 },
         { href: '/doc-collections', label: t('layout.docCollections'), icon: BookOpen },
-        { href: '/document-templates', label: 'Doc Templates', icon: FileText },
         // templates → diagram-sets 融合 M5（task 202605182307）：
         // 移除旧 /graph-templates 入口，统一指向 /diagram-sets。
         // /graph-templates 路由仍保留并 server-side redirect，保留旧书签可用。

@@ -114,3 +114,14 @@ Task ID: 202605311117-doc-template-relation
 - **保留不动**：models、doccollection 绑定端点、distill/agent_meta 核心逻辑。
 - **构建/测试**：组长独立复验 `go build ./...` exit 0、全仓无 documenttemplate 残留引用；`go test doccreation/doccollection/paradigm` 全 ok；新测试 `TestManualParadigmLifecycleAndBoundDocuments` force PASS。
 - **组长 review 结论**：方案2 手工建范式经 Validate；端点齐全；删除干净。**PASS**。
+
+## S-9R 前端：/doc-collections 双视图 + 模板视图迁入 + 删旧页
+
+- **实施**: codex；**review**: Claude。背景见 03-design R2。
+- **改动**：`lib/api.ts`（删 api.documentTemplates/`/document-templates` 方法，新增 `api.docCreation.paradigms.*`，distill 改打 `/doc-creation/distill`，保留绑定方法）；`doc-collections/page.tsx`（顶部 Tabs 双视图，文章视图保留全部既有功能 + 卡片绑定范式入口：懒加载绑定状态/范式列表，可绑定/解绑/升级）；新增 `components/doc-collection/ParadigmWorkspace.tsx`（模板视图迁移：四轴+agent_meta+版本设默认+绑定反查+蒸馏工作室+手工建/精修范式）；删 `document-templates/page.tsx` + top-navbar 入口；`.dockerignore` 补 `.data-doctmpl`。
+- **构建**：组长独立复验 `tsc --noEmit` exit 0；frontend 镜像 Docker 内 `next build` ✓ Compiled successfully（路由有 /doc-collections、无 /document-templates）；server 镜像（S-8R）重建。
+- **真实环境验证**（隔离栈 rebuild 双镜像 + recreate）：
+  - `GET /doc-creation/paradigms` 返回 4 个范式（含 default_version.paradigm 归一化数据），真实持久数据 ✅。
+  - 旧 `GET /document-templates` → 404；旧前端页 `/document-templates` → 404 ✅（模块彻底移除）。
+  - `/doc-collections` → 200。
+- **未决**：认证后双视图 UI 渲染/交互——沙盒持久 chromium CDP 被杀无法自动截图，**留待与用户联合浏览器测试**（http://192.168.67.3:3400/doc-collections）。

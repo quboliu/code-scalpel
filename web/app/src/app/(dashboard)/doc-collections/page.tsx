@@ -23,9 +23,19 @@ import {
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type DocumentItem, type DocumentTagCount } from '@/lib/api'
+import { api, type DocumentItem, type DocumentParadigmBinding, type DocumentTagCount, type ParadigmListItem } from '@/lib/api'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
     Tooltip,
     TooltipContent,
@@ -42,6 +52,7 @@ import {
 import { formatDate } from '@/lib/utils'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { ParadigmWorkspace } from '@/components/doc-collection/ParadigmWorkspace'
 import { TagManagerDialog } from '@/components/doc-collection/TagManagerDialog'
 import {
     coverGradient,
@@ -78,6 +89,7 @@ export default function DocCollectionsPage() {
     const [tagBarExpanded, setTagBarExpanded] = useState(false)
     // PR2b: 标签管理 Dialog 开关
     const [tagManagerOpen, setTagManagerOpen] = useState(false)
+    const [activeView, setActiveView] = useState<'articles' | 'templates'>('articles')
     // PR2d: Grid/List 视图切换，localStorage 持久（SSR 安全延迟读）
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
     useEffect(() => {
@@ -203,7 +215,11 @@ export default function DocCollectionsPage() {
 
     return (
         <TooltipProvider delayDuration={500}>
-            <div className="flex flex-col">
+            <Tabs
+                value={activeView}
+                onValueChange={(value) => setActiveView(value as 'articles' | 'templates')}
+                className="flex flex-col"
+            >
                 {/* Sticky header：标题 / 描述 / 新建按钮 + 搜索 + tag bar 三段都吸顶 */}
                 <div className="sticky top-0 z-20 -mx-6 border-b border-border/40 bg-background/85 px-6 backdrop-blur-md">
                     <div className="space-y-4 py-5">
@@ -211,20 +227,20 @@ export default function DocCollectionsPage() {
                         <div className="flex flex-wrap items-end justify-between gap-3">
                             <div>
                                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                                    {locale === 'zh' ? '文章' : 'Articles'}
+                                    {locale === 'zh' ? 'Document 知识库' : 'Document Library'}
                                 </h1>
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     {locale === 'zh'
-                                        ? '浏览全部文档，点开查看全文与功能模块'
-                                        : 'Browse all documents — open one for the full text and modules'}
+                                        ? '统一浏览文章与写作范式'
+                                        : 'Browse articles and writing paradigms in one place'}
                                 </p>
                             </div>
-                            {!creating ? (
+                            {activeView === 'articles' && !creating ? (
                                 <Button size="sm" onClick={() => setCreating(true)} disabled={!defaultCollectionId}>
                                     <Plus className="mr-1.5 h-3.5 w-3.5" />
                                     {locale === 'zh' ? '新建文档' : 'New Document'}
                                 </Button>
-                            ) : (
+                            ) : activeView === 'articles' ? (
                                 <div className="flex items-center gap-2">
                                     <input
                                         autoFocus
@@ -248,9 +264,22 @@ export default function DocCollectionsPage() {
                                         {locale === 'zh' ? '取消' : 'Cancel'}
                                     </Button>
                                 </div>
-                            )}
+                            ) : null}
                         </div>
 
+                        <TabsList className="bg-muted/60">
+                            <TabsTrigger value="articles" className="gap-1.5">
+                                <FileText className="h-3.5 w-3.5" />
+                                {locale === 'zh' ? '文章视图' : 'Articles'}
+                            </TabsTrigger>
+                            <TabsTrigger value="templates" className="gap-1.5">
+                                <Layers className="h-3.5 w-3.5" />
+                                {locale === 'zh' ? '模板视图' : 'Templates'}
+                            </TabsTrigger>
+                        </TabsList>
+
+                        {activeView === 'articles' ? (
+                            <>
                         {/* Row 2：搜索 + PR2d 视图切换 */}
                         <div className="flex items-center gap-3">
                             <div className="relative max-w-md flex-1">
@@ -357,11 +386,13 @@ export default function DocCollectionsPage() {
                                 )}
                             </div>
                         )}
+                            </>
+                        ) : null}
                     </div>
                 </div>
 
                 {/* PR2b: Tag manager dialog */}
-                {defaultCollectionId && (
+                {activeView === 'articles' && defaultCollectionId && (
                     <TagManagerDialog
                         open={tagManagerOpen}
                         onOpenChange={setTagManagerOpen}
@@ -371,7 +402,7 @@ export default function DocCollectionsPage() {
                 )}
 
                 {/* Body — card grid */}
-                <div className="space-y-6 py-6">
+                <TabsContent value="articles" className="mt-0 space-y-6 py-6">
                     {isLoading ? (
                         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                             {[...Array(6)].map((_, i) => (
@@ -458,8 +489,11 @@ export default function DocCollectionsPage() {
                             })}
                         </div>
                     )}
-                </div>
-            </div>
+                </TabsContent>
+                <TabsContent value="templates" className="mt-0 py-6">
+                    <ParadigmWorkspace />
+                </TabsContent>
+            </Tabs>
         </TooltipProvider>
     )
 }
@@ -611,6 +645,9 @@ function DocCard({
                                     )}
                                 </div>
                             )}
+                            <div className="mt-3" onClick={(e) => e.stopPropagation()}>
+                                <DocumentParadigmControl documentId={doc.id} locale={locale} />
+                            </div>
                             {/* Metadata */}
                             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/30 pt-2 text-[11px] text-muted-foreground">
                                 <span className="inline-flex items-center gap-1">
@@ -741,6 +778,182 @@ function CardTagPill({
     )
 }
 
+function DocumentParadigmControl({
+    documentId,
+    locale,
+    compact = false,
+}: {
+    documentId: string
+    locale: Locale
+    compact?: boolean
+}) {
+    const queryClient = useQueryClient()
+    const [open, setOpen] = useState(false)
+    const [selectedVersionId, setSelectedVersionId] = useState('')
+
+    const bindingQuery = useQuery({
+        enabled: open,
+        queryKey: ['document-template-binding', documentId],
+        queryFn: () => api.documents.getTemplateBinding(documentId),
+    })
+    const paradigmsQuery = useQuery({
+        enabled: open,
+        queryKey: ['doc-creation-paradigms'],
+        queryFn: () => api.docCreation.paradigms.list(),
+    })
+
+    useEffect(() => {
+        if (!open) return
+        setSelectedVersionId(bindingQuery.data?.bound_template_version_id ?? '')
+    }, [bindingQuery.data?.bound_template_version_id, open])
+
+    const invalidate = async (binding?: DocumentParadigmBinding) => {
+        await queryClient.invalidateQueries({ queryKey: ['document-template-binding', documentId] })
+        await queryClient.invalidateQueries({ queryKey: ['doc-creation-paradigms'] })
+        if (binding?.template?.id) {
+            await queryClient.invalidateQueries({ queryKey: ['doc-creation-paradigm-documents', binding.template.id] })
+        }
+    }
+
+    const setBindingMutation = useMutation({
+        mutationFn: () => api.documents.setTemplateBinding(documentId, selectedVersionId || null),
+        onSuccess: async (binding) => {
+            await invalidate(binding)
+            toast.success(selectedVersionId ? '范式绑定已更新' : '范式绑定已解除')
+            setOpen(false)
+        },
+        onError: (err) => toast.error(errorMessage(err, '更新范式绑定失败')),
+    })
+
+    const upgradeMutation = useMutation({
+        mutationFn: () => api.documents.upgradeTemplateBinding(documentId),
+        onSuccess: async (binding) => {
+            await invalidate(binding)
+            toast.success('已升级到默认版本')
+        },
+        onError: (err) => toast.error(errorMessage(err, '升级绑定失败')),
+    })
+
+    const binding = bindingQuery.data
+    const paradigms = paradigmsQuery.data?.paradigms ?? []
+    const selectedParadigm = findParadigmByVersion(paradigms, selectedVersionId)
+
+    return (
+        <>
+            <button
+                type="button"
+                onClick={(event) => {
+                    event.stopPropagation()
+                    setOpen(true)
+                }}
+                className={[
+                    'inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/80 text-muted-foreground transition hover:text-foreground',
+                    compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs',
+                ].join(' ')}
+                title={locale === 'zh' ? '绑定写作范式' : 'Bind writing paradigm'}
+            >
+                <Layers className="h-3 w-3" />
+                {binding?.bound ? binding.template?.name ?? '已绑定范式' : locale === 'zh' ? '绑定范式' : 'Paradigm'}
+                {binding?.is_outdated ? <span className="text-amber-600">需升级</span> : null}
+            </button>
+
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>绑定写作范式</DialogTitle>
+                        <DialogDescription>
+                            选择范式的默认版本；源 Document 不会被改写，只更新绑定关系。
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4">
+                        {bindingQuery.isLoading ? (
+                            <Skeleton className="h-10 rounded-md" />
+                        ) : binding?.bound ? (
+                            <div className="rounded-lg border border-border/70 p-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Badge variant={binding.is_outdated ? 'warning' : 'success'}>
+                                        {binding.template?.name ?? '已绑定'} · v{binding.version_no ?? '?'}
+                                    </Badge>
+                                    {binding.is_outdated ? (
+                                        <Badge variant="outline">最新 v{binding.latest_version_no ?? '?'}</Badge>
+                                    ) : null}
+                                </div>
+                                {binding.is_outdated ? (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="mt-3"
+                                        isLoading={upgradeMutation.isPending}
+                                        onClick={() => upgradeMutation.mutate()}
+                                    >
+                                        升级到默认版本
+                                    </Button>
+                                ) : null}
+                            </div>
+                        ) : (
+                            <p className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">
+                                当前未绑定写作范式。
+                            </p>
+                        )}
+
+                        <label className="block space-y-1">
+                            <span className="text-xs font-medium text-muted-foreground">写作范式</span>
+                            <select
+                                value={selectedVersionId}
+                                onChange={(event) => setSelectedVersionId(event.target.value)}
+                                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/30"
+                                disabled={paradigmsQuery.isLoading}
+                            >
+                                <option value="">不绑定</option>
+                                {paradigms.map((paradigm) => {
+                                    const versionId = paradigm.default_version?.id ?? paradigm.default_version_id ?? ''
+                                    return (
+                                        <option key={paradigm.id} value={versionId} disabled={!versionId}>
+                                            {paradigm.name}
+                                            {paradigm.default_version ? ` · v${paradigm.default_version.version_no}` : ''}
+                                        </option>
+                                    )
+                                })}
+                            </select>
+                        </label>
+
+                        {selectedParadigm ? (
+                            <p className="text-xs text-muted-foreground">
+                                将绑定到「{selectedParadigm.name}」的默认版本。
+                            </p>
+                        ) : null}
+                    </div>
+
+                    <DialogFooter>
+                        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+                            取消
+                        </Button>
+                        <Button
+                            type="button"
+                            isLoading={setBindingMutation.isPending}
+                            onClick={() => setBindingMutation.mutate()}
+                        >
+                            保存绑定
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
+    )
+}
+
+function findParadigmByVersion(paradigms: ParadigmListItem[], versionId: string) {
+    if (!versionId) return null
+    return paradigms.find((paradigm) => (paradigm.default_version?.id ?? paradigm.default_version_id) === versionId) ?? null
+}
+
+function errorMessage(error: unknown, fallback: string) {
+    if (error instanceof Error && error.message) return error.message
+    return fallback
+}
+
 /* ─── PR2d: List 视图紧凑组件 ────────────────────────────────────────── */
 function DocListItem({
     doc,
@@ -818,6 +1031,7 @@ function DocListItem({
                     </span>
                 </div>
             </button>
+            <DocumentParadigmControl documentId={doc.id} locale={locale} compact />
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <button

@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-    ArrowUpRight,
     Bot,
     BookOpen,
     CheckCircle2,
@@ -19,12 +18,13 @@ import { toast } from 'sonner'
 import {
     api,
     type DistillParadigmResponse,
+    type BoundParadigmDocument,
     type DocumentItem,
-    type DocumentTemplateAdmin,
-    type DocumentTemplateBinding,
-    type DocumentTemplateBoundDocument,
-    type DocumentTemplateVersionAdmin,
+    type ParadigmDetail,
     type ParadigmDoc,
+    type ParadigmListItem,
+    type ParadigmTemplate,
+    type ParadigmVersion,
 } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
@@ -46,40 +46,59 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 
-const EMPTY_PARADIGM_TEXT = '这版模板还没有可展示的写作范式。'
+const EMPTY_PARADIGM_TEXT = '这版范式还没有可展示的写作范式。'
 
-export default function DocumentTemplatesPage() {
+export function ParadigmWorkspace() {
     const { locale } = useI18n()
     const router = useRouter()
     const queryClient = useQueryClient()
     const [selectedId, setSelectedId] = useState<string | null>(null)
     const [templateSearch, setTemplateSearch] = useState('')
-    const [articleSearch, setArticleSearch] = useState('')
     const [studioOpen, setStudioOpen] = useState(false)
+    const [editorMode, setEditorMode] = useState<'create' | 'version' | null>(null)
 
-    const templatesQuery = useQuery({
-        queryKey: ['document-templates'],
-        queryFn: () => api.documentTemplates.list(),
+    const paradigmsQuery = useQuery({
+        queryKey: ['doc-creation-paradigms'],
+        queryFn: () => api.docCreation.paradigms.list(),
     })
     const documentsQuery = useQuery({
         queryKey: ['doc-creation-documents'],
         queryFn: () => api.docCreation.listDocuments(),
     })
 
-    const templates = templatesQuery.data?.templates ?? []
+    const paradigms = paradigmsQuery.data?.paradigms ?? []
     const documents = documentsQuery.data?.documents ?? []
-    const selected = useMemo(
-        () => templates.find((template) => template.id === selectedId) ?? templates[0] ?? null,
-        [selectedId, templates],
+    const selectedListItem = useMemo(
+        () => paradigms.find((paradigm) => paradigm.id === selectedId) ?? paradigms[0] ?? null,
+        [selectedId, paradigms],
     )
 
-    const refreshTemplates = () => queryClient.invalidateQueries({ queryKey: ['document-templates'] })
+    useEffect(() => {
+        if (!selectedId && paradigms[0]?.id) setSelectedId(paradigms[0].id)
+    }, [paradigms, selectedId])
+
+    const detailQuery = useQuery({
+        enabled: Boolean(selectedListItem?.id),
+        queryKey: ['doc-creation-paradigm', selectedListItem?.id],
+        queryFn: () => api.docCreation.paradigms.get(selectedListItem!.id),
+    })
+
+    const selectedDetail = detailQuery.data ?? null
+    const selectedTemplate = selectedDetail?.template ?? selectedListItem ?? null
+
+    const refreshParadigms = async (id?: string | null) => {
+        await queryClient.invalidateQueries({ queryKey: ['doc-creation-paradigms'] })
+        if (id) {
+            await queryClient.invalidateQueries({ queryKey: ['doc-creation-paradigm', id] })
+            await queryClient.invalidateQueries({ queryKey: ['doc-creation-paradigm-documents', id] })
+        }
+    }
 
     const setDefaultMutation = useMutation({
         mutationFn: ({ templateId, versionId }: { templateId: string; versionId: string }) =>
-            api.documentTemplates.setDefaultVersion(templateId, versionId),
+            api.docCreation.paradigms.setDefaultVersion(templateId, versionId),
         onSuccess: async () => {
-            await refreshTemplates()
+            await refreshParadigms(selectedTemplate?.id)
             await queryClient.invalidateQueries({ queryKey: ['document-template-binding'] })
             toast.success('默认版本已更新')
         },
@@ -87,57 +106,44 @@ export default function DocumentTemplatesPage() {
     })
 
     return (
-        <main className="min-h-[calc(100vh-4rem)] bg-[#f6f1e8] p-6">
-            <div className="mx-auto max-w-7xl space-y-5">
-                <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-5">
+                <header className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-border/60 bg-card p-4">
                     <div>
-                        <h1 className="text-2xl font-semibold tracking-tight text-black">Document 知识库</h1>
+                        <h2 className="text-lg font-semibold tracking-tight text-foreground">写作范式</h2>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            统一浏览 Document 与写作范式，模板视图承载蒸馏与版本管理。
+                            浏览范式四轴、agent_meta、版本与绑定 Document，并从现有 Document 蒸馏新范式。
                         </p>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="outline">{documents.length} 篇 Document</Badge>
-                        <Badge variant="outline">{templates.length} 份模板</Badge>
+                        <Badge variant="outline">{paradigms.length} 份范式</Badge>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setEditorMode('create')}>
+                            手工新建
+                        </Button>
+                        <Button type="button" size="sm" onClick={() => setStudioOpen(true)} className="gap-1.5">
+                            <FlaskConical className="h-3.5 w-3.5" />
+                            蒸馏工作室
+                        </Button>
                     </div>
                 </header>
 
-                <Tabs defaultValue="templates" className="space-y-4">
-                    <TabsList className="bg-white/75">
-                        <TabsTrigger value="articles" className="gap-1.5">
-                            <BookOpen className="h-3.5 w-3.5" />
-                            文章视图
-                        </TabsTrigger>
-                        <TabsTrigger value="templates" className="gap-1.5">
-                            <Layers3 className="h-3.5 w-3.5" />
-                            模板视图
-                        </TabsTrigger>
-                    </TabsList>
-
-                    <TabsContent value="articles" className="mt-0">
-                        <ArticleView
-                            documents={documents}
-                            isLoading={documentsQuery.isLoading}
-                            search={articleSearch}
-                            onSearchChange={setArticleSearch}
-                            onOpenDocument={(id) => router.push(`/doc-collections/${id}`)}
-                        />
-                    </TabsContent>
-
-                    <TabsContent value="templates" className="mt-0">
                         <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
                             <TemplateList
-                                templates={templates}
-                                selectedId={selected?.id ?? null}
-                                isLoading={templatesQuery.isLoading}
+                                templates={paradigms}
+                                selectedId={selectedListItem?.id ?? null}
+                                isLoading={paradigmsQuery.isLoading}
                                 search={templateSearch}
                                 onSearchChange={setTemplateSearch}
                                 onSelect={setSelectedId}
                             />
                             <TemplateDetail
-                                template={selected}
+                                detail={selectedDetail}
+                                template={selectedTemplate}
+                                listItem={selectedListItem}
+                                isLoading={detailQuery.isLoading}
                                 locale={locale}
                                 onOpenStudio={() => setStudioOpen(true)}
+                                onOpenEditor={() => setEditorMode('version')}
                                 onOpenDocument={(id) => router.push(`/doc-collections/${id}`)}
                                 onSetDefault={(templateId, versionId) =>
                                     setDefaultMutation.mutate({ templateId, versionId })
@@ -145,128 +151,34 @@ export default function DocumentTemplatesPage() {
                                 isSettingDefault={setDefaultMutation.isPending}
                             />
                         </div>
-                    </TabsContent>
-                </Tabs>
-            </div>
 
             <DistillStudio
                 open={studioOpen}
                 onOpenChange={setStudioOpen}
-                selectedTemplate={selected}
+                selectedTemplate={selectedTemplate}
                 documents={documents}
                 isDocumentsLoading={documentsQuery.isLoading}
                 onDistilled={async (result) => {
                     if (result.template?.id) setSelectedId(result.template.id)
-                    await refreshTemplates()
+                    await refreshParadigms(result.template?.id)
                 }}
             />
-        </main>
-    )
-}
-
-function ArticleView({
-    documents,
-    isLoading,
-    search,
-    onSearchChange,
-    onOpenDocument,
-}: {
-    documents: DocumentItem[]
-    isLoading: boolean
-    search: string
-    onSearchChange: (value: string) => void
-    onOpenDocument: (id: string) => void
-}) {
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase()
-        if (!q) return documents
-        return documents.filter(
-            (document) =>
-                document.title.toLowerCase().includes(q) ||
-                (document.markdown ?? '').toLowerCase().includes(q) ||
-                (document.tags ?? []).some((tag) => tag.toLowerCase().includes(q)),
-        )
-    }, [documents, search])
-
-    const bindingQueries = useQueries({
-        queries: filtered.map((document) => ({
-            queryKey: ['document-template-binding', document.id],
-            queryFn: () => api.documents.getTemplateBinding(document.id),
-            staleTime: 30_000,
-        })),
-    })
-
-    const bindingsById = useMemo(() => {
-        const map = new Map<string, DocumentTemplateBinding>()
-        filtered.forEach((document, index) => {
-            const binding = bindingQueries[index]?.data
-            if (binding) map.set(document.id, binding)
-        })
-        return map
-    }, [bindingQueries, filtered])
-
-    return (
-        <section className="rounded-lg border border-black/10 bg-white/85 p-4 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-lg font-semibold text-black">文章视图</h2>
-                    <p className="text-xs text-muted-foreground">轻量浏览 Document，点开进入现有详情页。</p>
-                </div>
-                <div className="relative w-full max-w-sm">
-                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-                    <Input
-                        value={search}
-                        onChange={(event) => onSearchChange(event.target.value)}
-                        className="pl-9"
-                        placeholder="搜索标题、正文或标签"
-                    />
-                </div>
-            </div>
-
-            {isLoading ? (
-                <div className="space-y-2">
-                    <Skeleton className="h-16 rounded-lg" />
-                    <Skeleton className="h-16 rounded-lg" />
-                    <Skeleton className="h-16 rounded-lg" />
-                </div>
-            ) : filtered.length === 0 ? (
-                <EmptyState icon={<FileText className="h-8 w-8" />} text="没有匹配的 Document" />
-            ) : (
-                <div className="divide-y divide-border rounded-lg border border-border/70 bg-white">
-                    {filtered.map((document, index) => {
-                        const binding = bindingsById.get(document.id)
-                        const bindingLoading = bindingQueries[index]?.isLoading
-                        return (
-                            <button
-                                key={document.id}
-                                type="button"
-                                onClick={() => onOpenDocument(document.id)}
-                                className="grid w-full gap-3 px-4 py-3 text-left transition hover:bg-[#fff7dc]/60 md:grid-cols-[minmax(0,1fr)_240px_120px]"
-                            >
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
-                                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                        <span className="truncate text-sm font-medium text-black">{document.title}</span>
-                                    </div>
-                                    <div className="mt-1 flex flex-wrap gap-1">
-                                        {(document.tags ?? []).slice(0, 4).map((tag) => (
-                                            <Badge key={tag} variant="outline" className="text-[10px]">
-                                                #{tag}
-                                            </Badge>
-                                        ))}
-                                    </div>
-                                </div>
-                                <BindingBadge binding={binding} isLoading={bindingLoading} />
-                                <span className="flex items-center gap-1 text-xs text-muted-foreground md:justify-end">
-                                    打开详情
-                                    <ArrowUpRight className="h-3.5 w-3.5" />
-                                </span>
-                            </button>
-                        )
-                    })}
-                </div>
-            )}
-        </section>
+            <ParadigmEditorDialog
+                mode={editorMode}
+                onOpenChange={(open) => {
+                    if (!open) setEditorMode(null)
+                }}
+                template={selectedTemplate}
+                baseParadigm={
+                    selectedDetail?.versions.find((version) => version.id === selectedTemplate?.default_version_id)?.paradigm ??
+                    selectedDetail?.versions[0]?.paradigm
+                }
+                onSaved={async (detail) => {
+                    setSelectedId(detail.template.id)
+                    await refreshParadigms(detail.template.id)
+                }}
+            />
+        </div>
     )
 }
 
@@ -278,7 +190,7 @@ function TemplateList({
     onSearchChange,
     onSelect,
 }: {
-    templates: DocumentTemplateAdmin[]
+    templates: ParadigmListItem[]
     selectedId: string | null
     isLoading: boolean
     search: string
@@ -311,7 +223,7 @@ function TemplateList({
                     value={search}
                     onChange={(event) => onSearchChange(event.target.value)}
                     className="pl-9"
-                    placeholder="搜索模板"
+                    placeholder="搜索范式"
                 />
             </div>
 
@@ -321,7 +233,7 @@ function TemplateList({
                     <Skeleton className="h-20 rounded-lg" />
                 </div>
             ) : filtered.length === 0 ? (
-                <EmptyState icon={<Layers3 className="h-8 w-8" />} text="没有匹配的模板" />
+                <EmptyState icon={<Layers3 className="h-8 w-8" />} text="没有匹配的范式" />
             ) : (
                 <ScrollArea className="h-[calc(100vh-250px)] min-h-[420px]">
                     <div className="space-y-2 pr-3">
@@ -347,8 +259,8 @@ function TemplateList({
                                     {template.description || template.slug}
                                 </p>
                                 <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
-                                    <span>{template.versions?.length ?? 0} 个版本</span>
-                                    <span>{template.default_version_id ? '已有默认版' : '未设默认版'}</span>
+                                    <span>{template.versions_count} 个版本</span>
+                                    <span>{template.bound_documents_count} 篇绑定</span>
                                 </div>
                             </button>
                         ))}
@@ -360,35 +272,55 @@ function TemplateList({
 }
 
 function TemplateDetail({
+    detail,
     template,
+    listItem,
+    isLoading,
     locale,
     onOpenStudio,
+    onOpenEditor,
     onOpenDocument,
     onSetDefault,
     isSettingDefault,
 }: {
-    template: DocumentTemplateAdmin | null
+    detail: ParadigmDetail | null
+    template: ParadigmTemplate | ParadigmListItem | null
+    listItem: ParadigmListItem | null
+    isLoading: boolean
     locale: 'en' | 'zh'
     onOpenStudio: () => void
+    onOpenEditor: () => void
     onOpenDocument: (id: string) => void
     onSetDefault: (templateId: string, versionId: string) => void
     isSettingDefault: boolean
 }) {
-    const versions = useMemo(() => sortVersions(template?.versions ?? []), [template?.versions])
+    const versions = useMemo(() => sortVersions(detail?.versions ?? []), [detail?.versions])
     const selectedVersion = useMemo(
         () => versions.find((version) => version.id === template?.default_version_id) ?? versions[0] ?? null,
         [template?.default_version_id, versions],
     )
     const boundDocumentsQuery = useQuery({
         enabled: Boolean(template?.id),
-        queryKey: ['document-template-bound-documents', template?.id],
-        queryFn: () => api.documentTemplates.listBoundDocuments(template!.id),
+        queryKey: ['doc-creation-paradigm-documents', template?.id],
+        queryFn: () => api.docCreation.paradigms.listDocuments(template!.id),
     })
+
+    if (isLoading) {
+        return (
+            <section className="space-y-4">
+                <Skeleton className="h-28 rounded-lg" />
+                <div className="grid gap-4 xl:grid-cols-2">
+                    <Skeleton className="h-48 rounded-lg" />
+                    <Skeleton className="h-48 rounded-lg" />
+                </div>
+            </section>
+        )
+    }
 
     if (!template) {
         return (
             <section className="rounded-lg border border-black/10 bg-white/85 p-6 shadow-sm">
-                <EmptyState icon={<Layers3 className="h-8 w-8" />} text="选择一份模板查看写作范式" />
+                <EmptyState icon={<Layers3 className="h-8 w-8" />} text="选择一份范式查看写作范式" />
             </section>
         )
     }
@@ -416,14 +348,24 @@ function TemplateDetail({
                             更新于 {formatDate(template.updated_at, locale)}
                         </p>
                     </div>
-                    <Button onClick={onOpenStudio} size="sm" className="gap-1.5">
-                        <FlaskConical className="h-3.5 w-3.5" />
-                        蒸馏工作室
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {listItem ? (
+                            <Badge variant="outline">{listItem.bound_documents_count} 篇绑定</Badge>
+                        ) : null}
+                        {template.visibility === 'private' ? (
+                            <Button type="button" onClick={onOpenEditor} size="sm" variant="outline">
+                                手工精修
+                            </Button>
+                        ) : null}
+                        <Button onClick={onOpenStudio} size="sm" className="gap-1.5">
+                            <FlaskConical className="h-3.5 w-3.5" />
+                            蒸馏工作室
+                        </Button>
+                    </div>
                 </div>
             </div>
 
-            <ParadigmReadout paradigm={selectedVersion?.paradigm} legacyMarkdown={selectedVersion?.body_markdown} />
+            <ParadigmReadout paradigm={selectedVersion?.paradigm} />
 
             <AgentMetaCard paradigm={selectedVersion?.paradigm} />
 
@@ -555,7 +497,7 @@ function AgentMetaCard({ paradigm }: { paradigm?: ParadigmDoc }) {
             </CardHeader>
             <CardContent className="space-y-4 p-4 pt-0">
                 {!meta ? (
-                    <p className="text-sm text-muted-foreground">这版模板没有 agent_meta。</p>
+                    <p className="text-sm text-muted-foreground">这版范式没有 agent_meta。</p>
                 ) : (
                     <>
                         <p className="text-sm leading-relaxed text-foreground">{meta.summary || '未提供 summary'}</p>
@@ -625,8 +567,8 @@ function VersionList({
     onSetDefault,
     isSettingDefault,
 }: {
-    template: DocumentTemplateAdmin
-    versions: DocumentTemplateVersionAdmin[]
+    template: ParadigmTemplate | ParadigmListItem
+    versions: ParadigmVersion[]
     onSetDefault: (templateId: string, versionId: string) => void
     isSettingDefault: boolean
 }) {
@@ -683,7 +625,7 @@ function BoundDocumentsList({
     isLoading,
     onOpenDocument,
 }: {
-    documents: DocumentTemplateBoundDocument[]
+    documents: BoundParadigmDocument[]
     isLoading: boolean
     onOpenDocument: (id: string) => void
 }) {
@@ -702,7 +644,7 @@ function BoundDocumentsList({
                         <Skeleton className="h-12 rounded-lg" />
                     </div>
                 ) : documents.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">暂无 Document 绑定这份模板。</p>
+                    <p className="text-sm text-muted-foreground">暂无 Document 绑定这份范式。</p>
                 ) : (
                     <div className="space-y-2">
                         {documents.map((document) => (
@@ -740,7 +682,7 @@ function DistillStudio({
 }: {
     open: boolean
     onOpenChange: (open: boolean) => void
-    selectedTemplate: DocumentTemplateAdmin | null
+    selectedTemplate: ParadigmTemplate | ParadigmListItem | null
     documents: DocumentItem[]
     isDocumentsLoading: boolean
     onDistilled: (result: DistillParadigmResponse) => Promise<void>
@@ -786,7 +728,7 @@ function DistillStudio({
         onSuccess: async (response) => {
             setResult(response)
             await onDistilled(response)
-            toast.success(response.created_template ? '候选模板已创建' : '候选版本已创建')
+            toast.success(response.created_template ? '候选范式已创建' : '候选版本已创建')
         },
         onError: (err) => toast.error(errorMessage(err, '蒸馏失败')),
     })
@@ -821,7 +763,7 @@ function DistillStudio({
                                 蒸馏工作室
                             </DialogTitle>
                             <DialogDescription>
-                                从现有 Document 提炼候选写作范式；源 Document 的模板绑定不会被自动改动。
+                                从现有 Document 提炼候选写作范式；源 Document 的范式绑定不会被自动改动。
                             </DialogDescription>
                         </DialogHeader>
 
@@ -839,9 +781,9 @@ function DistillStudio({
                                         !canTargetCurrent ? 'cursor-not-allowed opacity-50' : 'hover:bg-white',
                                     ].join(' ')}
                                 >
-                                    <span className="block font-medium">当前模板</span>
+                                    <span className="block font-medium">当前范式</span>
                                     <span className="mt-1 block truncate">
-                                        {selectedTemplate ? `${selectedTemplate.name} · version+1` : '未选择模板'}
+                                        {selectedTemplate ? `${selectedTemplate.name} · version+1` : '未选择范式'}
                                     </span>
                                 </button>
                                 <button
@@ -854,7 +796,7 @@ function DistillStudio({
                                             : 'border-border bg-white/60 text-muted-foreground hover:bg-white',
                                     ].join(' ')}
                                 >
-                                    <span className="block font-medium">新模板</span>
+                                    <span className="block font-medium">新范式</span>
                                     <span className="mt-1 block">创建 private v1</span>
                                 </button>
                             </div>
@@ -961,7 +903,7 @@ function DistillStudio({
                                             <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <Badge variant="success">
-                                                        {result.created_template ? '新模板候选' : '新版本候选'}
+                                                        {result.created_template ? '新范式候选' : '新版本候选'}
                                                     </Badge>
                                                     <span className="text-sm font-medium">
                                                         {result.template?.name ?? '候选范式'} · v
@@ -1006,19 +948,497 @@ function DistillStudio({
     )
 }
 
-function BindingBadge({ binding, isLoading }: { binding?: DocumentTemplateBinding; isLoading?: boolean }) {
-    if (isLoading) return <Skeleton className="h-6 w-32 rounded-full" />
-    if (!binding?.bound) return <Badge variant="outline">未绑定范式</Badge>
+type ParadigmDraft = {
+    guidance: string
+    structureSummary: string
+    progression: string
+    sectionRoles: string
+    formatSummary: string
+    tone: string
+    headingStyle: string
+    paragraphStyle: string
+    listsTables: string
+    formatMust: string
+    formatAvoid: string
+    reasoningSummary: string
+    claimFlow: string
+    evidencePolicy: string
+    tradeoffStyle: string
+    counterargumentHandling: string
+    outlineEnabled: boolean
+    outlineSections: string
+    agentSummary: string
+    useWhen: string
+    avoidWhen: string
+    priority: string
+    constraintMust: string
+    constraintShould: string
+    constraintAvoid: string
+    styleTone: string
+    styleFormat: string
+    styleEvidence: string
+    reviewChecklist: string
+}
+
+function ParadigmEditorDialog({
+    mode,
+    onOpenChange,
+    template,
+    baseParadigm,
+    onSaved,
+}: {
+    mode: 'create' | 'version' | null
+    onOpenChange: (open: boolean) => void
+    template: ParadigmTemplate | ParadigmListItem | null
+    baseParadigm?: ParadigmDoc
+    onSaved: (detail: ParadigmDetail) => Promise<void>
+}) {
+    const open = mode !== null
+    const isCreate = mode === 'create'
+    const [name, setName] = useState('')
+    const [slug, setSlug] = useState('')
+    const [description, setDescription] = useState('')
+    const [setDefault, setSetDefault] = useState(true)
+    const [draft, setDraft] = useState<ParadigmDraft>(() => draftFromParadigm())
+
+    useEffect(() => {
+        if (!open) return
+        setName(isCreate ? '' : template?.name ?? '')
+        setSlug('')
+        setDescription(isCreate ? '' : template?.description ?? '')
+        setSetDefault(true)
+        setDraft(draftFromParadigm(isCreate ? undefined : baseParadigm))
+    }, [baseParadigm, isCreate, open, template?.description, template?.name])
+
+    const saveMutation = useMutation({
+        mutationFn: async () => {
+            const paradigm = paradigmFromDraft(draft)
+            if (isCreate) {
+                return api.docCreation.paradigms.create({
+                    name: name.trim(),
+                    slug: slug.trim() || undefined,
+                    description: description.trim() || undefined,
+                    paradigm,
+                })
+            }
+            if (!template?.id) throw new Error('请选择一份范式')
+            return api.docCreation.paradigms.createVersion(template.id, {
+                paradigm,
+                set_default: setDefault,
+            })
+        },
+        onSuccess: async (detail) => {
+            await onSaved(detail)
+            toast.success(isCreate ? '范式已创建' : '新版本已创建')
+            onOpenChange(false)
+        },
+        onError: (err) => toast.error(errorMessage(err, isCreate ? '创建范式失败' : '创建版本失败')),
+    })
+
+    const updateDraft = (key: keyof ParadigmDraft, value: string | boolean) => {
+        setDraft((prev) => ({ ...prev, [key]: value }))
+    }
+
     return (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Badge variant={binding.is_outdated ? 'warning' : 'success'} className="max-w-[220px] truncate">
-                {binding.template?.name ?? '已绑定'} · v{binding.version_no ?? '?'}
-            </Badge>
-            {binding.is_outdated ? (
-                <Badge variant="outline">最新 v{binding.latest_version_no ?? '?'}</Badge>
-            ) : null}
-        </div>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-h-[90vh] max-w-5xl overflow-hidden p-0">
+                <DialogHeader className="border-b border-border p-5">
+                    <DialogTitle>{isCreate ? '手工新建范式' : '手工精修范式'}</DialogTitle>
+                    <DialogDescription>
+                        逐字段填写 schema_version=1 的写作范式；保存时会由后端 Validate 归一化。
+                    </DialogDescription>
+                </DialogHeader>
+
+                <ScrollArea className="max-h-[calc(90vh-150px)]">
+                    <div className="space-y-5 p-5">
+                        <div className="grid gap-3 md:grid-cols-3">
+                            <FieldInput
+                                label="名称"
+                                value={name}
+                                onChange={setName}
+                                disabled={!isCreate}
+                                placeholder="例如：决策备忘录范式"
+                            />
+                            <FieldInput
+                                label="slug"
+                                value={slug}
+                                onChange={setSlug}
+                                disabled={!isCreate}
+                                placeholder="可选"
+                            />
+                            {!isCreate ? (
+                                <label className="flex items-center gap-2 self-end rounded-md border border-border px-3 py-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={setDefault}
+                                        onChange={(event) => setSetDefault(event.target.checked)}
+                                        className="h-4 w-4 rounded border-border"
+                                    />
+                                    保存后设为默认版本
+                                </label>
+                            ) : null}
+                        </div>
+                        <FieldTextarea
+                            label="description"
+                            value={description}
+                            onChange={setDescription}
+                            disabled={!isCreate}
+                            placeholder="可选；说明范式适用场景"
+                            rows={2}
+                        />
+
+                        <Tabs defaultValue="core" className="space-y-4">
+                            <TabsList className="flex w-full flex-wrap justify-start bg-muted/60">
+                                <TabsTrigger value="core">总纲</TabsTrigger>
+                                <TabsTrigger value="structure">结构</TabsTrigger>
+                                <TabsTrigger value="format">格式</TabsTrigger>
+                                <TabsTrigger value="reasoning">推理</TabsTrigger>
+                                <TabsTrigger value="agent">agent_meta</TabsTrigger>
+                            </TabsList>
+
+                            <TabsContent value="core" className="space-y-4">
+                                <FieldTextarea
+                                    label="guidance"
+                                    value={draft.guidance}
+                                    onChange={(value) => updateDraft('guidance', value)}
+                                    placeholder="总纲，自由文；说明这套写作范式的核心方法论"
+                                    rows={5}
+                                />
+                            </TabsContent>
+
+                            <TabsContent value="structure" className="space-y-4">
+                                <FieldTextarea
+                                    label="structure_paradigm.summary"
+                                    value={draft.structureSummary}
+                                    onChange={(value) => updateDraft('structureSummary', value)}
+                                    rows={3}
+                                />
+                                <FieldTextarea
+                                    label="structure_paradigm.progression"
+                                    value={draft.progression}
+                                    onChange={(value) => updateDraft('progression', value)}
+                                    placeholder="每行一个推进步骤"
+                                />
+                                <FieldTextarea
+                                    label="structure_paradigm.section_roles"
+                                    value={draft.sectionRoles}
+                                    onChange={(value) => updateDraft('sectionRoles', value)}
+                                    placeholder="每行：标题 | purpose | must1, must2 | avoid1, avoid2"
+                                    rows={5}
+                                />
+                                <label className="flex items-center gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={draft.outlineEnabled}
+                                        onChange={(event) => updateDraft('outlineEnabled', event.target.checked)}
+                                        className="h-4 w-4 rounded border-border"
+                                    />
+                                    启用 outline
+                                </label>
+                                <FieldTextarea
+                                    label="outline.sections"
+                                    value={draft.outlineSections}
+                                    onChange={(value) => updateDraft('outlineSections', value)}
+                                    placeholder="每行：2 | 章节标题 | purpose | required"
+                                    rows={5}
+                                />
+                            </TabsContent>
+
+                            <TabsContent value="format" className="space-y-4">
+                                <FieldTextarea
+                                    label="format_rules.summary"
+                                    value={draft.formatSummary}
+                                    onChange={(value) => updateDraft('formatSummary', value)}
+                                    rows={3}
+                                />
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <FieldTextarea label="tone" value={draft.tone} onChange={(value) => updateDraft('tone', value)} placeholder="每行一个语气标签" />
+                                    <FieldTextarea label="must" value={draft.formatMust} onChange={(value) => updateDraft('formatMust', value)} placeholder="每行一条必须遵守的规则" />
+                                    <FieldTextarea label="avoid" value={draft.formatAvoid} onChange={(value) => updateDraft('formatAvoid', value)} placeholder="每行一条避免事项" />
+                                    <FieldTextarea label="lists_tables" value={draft.listsTables} onChange={(value) => updateDraft('listsTables', value)} rows={3} />
+                                </div>
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <FieldInput label="heading_style" value={draft.headingStyle} onChange={(value) => updateDraft('headingStyle', value)} />
+                                    <FieldInput label="paragraph_style" value={draft.paragraphStyle} onChange={(value) => updateDraft('paragraphStyle', value)} />
+                                </div>
+                            </TabsContent>
+
+                            <TabsContent value="reasoning" className="space-y-4">
+                                <FieldTextarea
+                                    label="reasoning_pattern.summary"
+                                    value={draft.reasoningSummary}
+                                    onChange={(value) => updateDraft('reasoningSummary', value)}
+                                    rows={3}
+                                />
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <FieldTextarea label="claim_flow" value={draft.claimFlow} onChange={(value) => updateDraft('claimFlow', value)} placeholder="每行一个论证步骤" />
+                                    <FieldTextarea label="evidence_policy" value={draft.evidencePolicy} onChange={(value) => updateDraft('evidencePolicy', value)} placeholder="每行一条证据策略" />
+                                </div>
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <FieldInput label="tradeoff_style" value={draft.tradeoffStyle} onChange={(value) => updateDraft('tradeoffStyle', value)} />
+                                    <FieldInput label="counterargument_handling" value={draft.counterargumentHandling} onChange={(value) => updateDraft('counterargumentHandling', value)} />
+                                </div>
+                            </TabsContent>
+
+                            <TabsContent value="agent" className="space-y-4">
+                                <FieldTextarea
+                                    label="agent_meta.summary"
+                                    value={draft.agentSummary}
+                                    onChange={(value) => updateDraft('agentSummary', value)}
+                                    rows={3}
+                                />
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <FieldTextarea label="applicability.use_when" value={draft.useWhen} onChange={(value) => updateDraft('useWhen', value)} />
+                                    <FieldTextarea label="applicability.avoid_when" value={draft.avoidWhen} onChange={(value) => updateDraft('avoidWhen', value)} />
+                                    <FieldTextarea label="priority" value={draft.priority} onChange={(value) => updateDraft('priority', value)} />
+                                    <FieldTextarea label="review_checklist" value={draft.reviewChecklist} onChange={(value) => updateDraft('reviewChecklist', value)} />
+                                </div>
+                                <div className="grid gap-3 md:grid-cols-3">
+                                    <FieldTextarea label="constraints.must" value={draft.constraintMust} onChange={(value) => updateDraft('constraintMust', value)} />
+                                    <FieldTextarea label="constraints.should" value={draft.constraintShould} onChange={(value) => updateDraft('constraintShould', value)} />
+                                    <FieldTextarea label="constraints.avoid" value={draft.constraintAvoid} onChange={(value) => updateDraft('constraintAvoid', value)} />
+                                    <FieldTextarea label="style_profile.tone" value={draft.styleTone} onChange={(value) => updateDraft('styleTone', value)} />
+                                    <FieldTextarea label="style_profile.format" value={draft.styleFormat} onChange={(value) => updateDraft('styleFormat', value)} />
+                                    <FieldTextarea label="style_profile.evidence" value={draft.styleEvidence} onChange={(value) => updateDraft('styleEvidence', value)} />
+                                </div>
+                            </TabsContent>
+                        </Tabs>
+                    </div>
+                </ScrollArea>
+
+                <DialogFooter className="border-t border-border p-4">
+                    <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saveMutation.isPending}>
+                        取消
+                    </Button>
+                    <Button
+                        type="button"
+                        isLoading={saveMutation.isPending}
+                        disabled={(isCreate && !name.trim()) || (!isCreate && !template?.id)}
+                        onClick={() => saveMutation.mutate()}
+                    >
+                        {isCreate ? '创建范式' : '保存新版本'}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     )
+}
+
+function FieldInput({
+    label,
+    value,
+    onChange,
+    disabled,
+    placeholder,
+}: {
+    label: string
+    value: string
+    onChange: (value: string) => void
+    disabled?: boolean
+    placeholder?: string
+}) {
+    return (
+        <label className="block space-y-1">
+            <span className="text-xs font-medium text-muted-foreground">{label}</span>
+            <Input
+                value={value}
+                disabled={disabled}
+                placeholder={placeholder}
+                onChange={(event) => onChange(event.target.value)}
+            />
+        </label>
+    )
+}
+
+function FieldTextarea({
+    label,
+    value,
+    onChange,
+    disabled,
+    placeholder,
+    rows = 4,
+}: {
+    label: string
+    value: string
+    onChange: (value: string) => void
+    disabled?: boolean
+    placeholder?: string
+    rows?: number
+}) {
+    return (
+        <label className="block space-y-1">
+            <span className="text-xs font-medium text-muted-foreground">{label}</span>
+            <Textarea
+                value={value}
+                disabled={disabled}
+                placeholder={placeholder}
+                rows={rows}
+                onChange={(event) => onChange(event.target.value)}
+            />
+        </label>
+    )
+}
+
+function draftFromParadigm(paradigm?: ParadigmDoc): ParadigmDraft {
+    const priority = paradigm?.agent_meta?.priority?.length
+        ? paradigm.agent_meta.priority
+        : ['reasoning_pattern', 'structure_paradigm', 'format_rules', 'outline']
+    return {
+        guidance: paradigm?.guidance ?? '',
+        structureSummary: paradigm?.structure_paradigm?.summary ?? '',
+        progression: linesToText(paradigm?.structure_paradigm?.progression),
+        sectionRoles: sectionRolesToText(paradigm?.structure_paradigm?.section_roles),
+        formatSummary: paradigm?.format_rules?.summary ?? '',
+        tone: linesToText(paradigm?.format_rules?.tone),
+        headingStyle: paradigm?.format_rules?.heading_style ?? '',
+        paragraphStyle: paradigm?.format_rules?.paragraph_style ?? '',
+        listsTables: paradigm?.format_rules?.lists_tables ?? '',
+        formatMust: linesToText(paradigm?.format_rules?.must),
+        formatAvoid: linesToText(paradigm?.format_rules?.avoid),
+        reasoningSummary: paradigm?.reasoning_pattern?.summary ?? '',
+        claimFlow: linesToText(paradigm?.reasoning_pattern?.claim_flow),
+        evidencePolicy: linesToText(paradigm?.reasoning_pattern?.evidence_policy),
+        tradeoffStyle: paradigm?.reasoning_pattern?.tradeoff_style ?? '',
+        counterargumentHandling: paradigm?.reasoning_pattern?.counterargument_handling ?? '',
+        outlineEnabled: paradigm?.outline?.enabled ?? false,
+        outlineSections: outlineSectionsToText(paradigm?.outline?.sections),
+        agentSummary: paradigm?.agent_meta?.summary ?? '',
+        useWhen: linesToText(paradigm?.agent_meta?.applicability?.use_when),
+        avoidWhen: linesToText(paradigm?.agent_meta?.applicability?.avoid_when),
+        priority: linesToText(priority),
+        constraintMust: linesToText(paradigm?.agent_meta?.constraints?.must),
+        constraintShould: linesToText(paradigm?.agent_meta?.constraints?.should),
+        constraintAvoid: linesToText(paradigm?.agent_meta?.constraints?.avoid),
+        styleTone: linesToText(paradigm?.agent_meta?.style_profile?.tone),
+        styleFormat: linesToText(paradigm?.agent_meta?.style_profile?.format),
+        styleEvidence: linesToText(paradigm?.agent_meta?.style_profile?.evidence),
+        reviewChecklist: linesToText(paradigm?.agent_meta?.review_checklist),
+    }
+}
+
+function paradigmFromDraft(draft: ParadigmDraft): ParadigmDoc {
+    const outlineSections = parseOutlineSections(draft.outlineSections)
+    if (draft.outlineEnabled && outlineSections.length === 0) {
+        throw new Error('outline 启用时至少需要一个章节')
+    }
+    return {
+        guidance: draft.guidance.trim(),
+        structure_paradigm: {
+            summary: draft.structureSummary.trim(),
+            progression: parseLines(draft.progression),
+            section_roles: parseSectionRoles(draft.sectionRoles),
+        },
+        format_rules: {
+            summary: draft.formatSummary.trim(),
+            tone: parseLines(draft.tone),
+            heading_style: draft.headingStyle.trim(),
+            paragraph_style: draft.paragraphStyle.trim(),
+            lists_tables: draft.listsTables.trim(),
+            must: parseLines(draft.formatMust),
+            avoid: parseLines(draft.formatAvoid),
+        },
+        reasoning_pattern: {
+            summary: draft.reasoningSummary.trim(),
+            claim_flow: parseLines(draft.claimFlow),
+            evidence_policy: parseLines(draft.evidencePolicy),
+            tradeoff_style: draft.tradeoffStyle.trim(),
+            counterargument_handling: draft.counterargumentHandling.trim(),
+        },
+        outline: {
+            enabled: draft.outlineEnabled,
+            sections: outlineSections,
+        },
+        agent_meta: {
+            meta_version: 1,
+            summary: draft.agentSummary.trim(),
+            applicability: {
+                use_when: parseLines(draft.useWhen),
+                avoid_when: parseLines(draft.avoidWhen),
+            },
+            priority: parseLines(draft.priority).length
+                ? parseLines(draft.priority)
+                : ['reasoning_pattern', 'structure_paradigm', 'format_rules', 'outline'],
+            constraints: {
+                must: parseLines(draft.constraintMust),
+                should: parseLines(draft.constraintShould),
+                avoid: parseLines(draft.constraintAvoid),
+            },
+            style_profile: {
+                tone: parseLines(draft.styleTone),
+                format: parseLines(draft.styleFormat),
+                evidence: parseLines(draft.styleEvidence),
+            },
+            review_checklist: parseLines(draft.reviewChecklist),
+        },
+    }
+}
+
+function parseLines(value?: string) {
+    return (value ?? '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+}
+
+function parseCommaList(value?: string) {
+    return (value ?? '')
+        .split(/[,\n，]/)
+        .map((item) => item.trim())
+        .filter(Boolean)
+}
+
+function parseSectionRoles(value: string): ParadigmDoc['structure_paradigm']['section_roles'] {
+    return parseLines(value).map((line) => {
+        const [title = '', purpose = '', must = '', avoid = ''] = line.split('|').map((part) => part.trim())
+        return {
+            title,
+            purpose,
+            must_include: parseCommaList(must),
+            avoid: parseCommaList(avoid),
+        }
+    })
+}
+
+function parseOutlineSections(value: string): NonNullable<ParadigmDoc['outline']>['sections'] {
+    return parseLines(value).map((line) => {
+        const [levelRaw = '2', title = '', purpose = '', requiredRaw = 'required'] = line
+            .split('|')
+            .map((part) => part.trim())
+        const level = Number.parseInt(levelRaw, 10)
+        const marker = requiredRaw.toLowerCase()
+        return {
+            level: Number.isFinite(level) ? level : 2,
+            title,
+            purpose,
+            required: !['optional', 'false', 'no', '否', '可选'].includes(marker),
+        }
+    })
+}
+
+function linesToText(items?: string[]) {
+    return (items ?? []).join('\n')
+}
+
+function sectionRolesToText(roles?: ParadigmDoc['structure_paradigm']['section_roles']) {
+    return (roles ?? [])
+        .map((role) => [
+            role.title,
+            role.purpose,
+            (role.must_include ?? []).join(', '),
+            (role.avoid ?? []).join(', '),
+        ].join(' | '))
+        .join('\n')
+}
+
+function outlineSectionsToText(sections?: NonNullable<ParadigmDoc['outline']>['sections']) {
+    return (sections ?? [])
+        .map((section) => [
+            section.level || 2,
+            section.title,
+            section.purpose,
+            section.required ? 'required' : 'optional',
+        ].join(' | '))
+        .join('\n')
 }
 
 function ParadigmCard({
@@ -1164,7 +1584,7 @@ function EmptyState({ icon, text }: { icon: ReactNode; text: string }) {
     )
 }
 
-function sortVersions(versions: DocumentTemplateVersionAdmin[]) {
+function sortVersions(versions: ParadigmVersion[]) {
     return [...versions].sort((a, b) => b.version_no - a.version_no)
 }
 

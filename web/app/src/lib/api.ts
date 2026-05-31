@@ -1070,48 +1070,53 @@ export interface DiscoverProjectsResponse {
     candidates: ProjectDiscoveryCandidate[];
 }
 
-export interface DocumentTemplateVersionAdmin {
+export interface ParadigmVersion {
     id: string;
     template_id: string;
     version_no: number;
-    body_markdown: string;
     paradigm?: ParadigmDoc;
     schema_version: number;
-    variables_schema: unknown;
-    diagram_slots: unknown;
-    sample_context: unknown;
     status: string;
     created_by?: string;
     created_at: string;
     updated_at: string;
 }
 
-export interface DocumentTemplateAdmin {
+export interface ParadigmTemplate {
     id: string;
     slug: string;
     name: string;
     description?: string;
     category?: string;
-    tags: unknown;
     visibility: string;
     owner_id?: string;
     default_version_id?: string;
     status: string;
-    versions?: DocumentTemplateVersionAdmin[];
     created_at: string;
     updated_at: string;
 }
 
-export interface BoundTemplateSummary {
+export interface ParadigmListItem extends ParadigmTemplate {
+    default_version?: ParadigmVersion;
+    versions_count: number;
+    bound_documents_count: number;
+}
+
+export interface ParadigmDetail {
+    template: ParadigmTemplate;
+    versions: ParadigmVersion[];
+}
+
+export interface BoundParadigmSummary {
     id: string;
     name: string;
     slug: string;
 }
 
-export interface DocumentTemplateBinding {
+export interface DocumentParadigmBinding {
     bound: boolean;
     bound_template_version_id?: string;
-    template?: BoundTemplateSummary;
+    template?: BoundParadigmSummary;
     version_no?: number;
     paradigm?: ParadigmDoc;
     schema_version?: number;
@@ -1120,7 +1125,7 @@ export interface DocumentTemplateBinding {
     latest_version_no?: number;
 }
 
-export interface DocumentTemplateBoundDocument {
+export interface BoundParadigmDocument {
     id: string;
     title: string;
     bound_template_version_id: string;
@@ -1128,8 +1133,19 @@ export interface DocumentTemplateBoundDocument {
     is_outdated: boolean;
 }
 
-export interface DistillParadigmVersionAdmin extends DocumentTemplateVersionAdmin {
+export interface DistillParadigmVersion {
+    id: string;
+    template_id: string;
+    version_no: number;
+    body_markdown: string;
+    schema_version: number;
     paradigm_json?: ParadigmDoc;
+    variables_schema: unknown;
+    diagram_slots: unknown;
+    sample_context: unknown;
+    status: string;
+    created_at: string;
+    updated_at: string;
 }
 
 export interface DistillParadigmResponse {
@@ -1137,9 +1153,9 @@ export interface DistillParadigmResponse {
     version_id?: string;
     version_no?: number;
     created_template: boolean;
-    template: DocumentTemplateAdmin;
-    version?: DistillParadigmVersionAdmin;
-    template_version?: DistillParadigmVersionAdmin;
+    template: ParadigmTemplate;
+    version?: DistillParadigmVersion;
+    template_version?: DistillParadigmVersion;
     paradigm: ParadigmDoc;
     notice: string;
 }
@@ -2425,16 +2441,16 @@ export const api = {
             }),
 
         getTemplateBinding: (id: string) =>
-            fetchApi<DocumentTemplateBinding>(`/documents/${id}/template`),
+            fetchApi<DocumentParadigmBinding>(`/documents/${id}/template`),
 
         setTemplateBinding: (id: string, versionId: string | null) =>
-            fetchApi<DocumentTemplateBinding>(`/documents/${id}/template`, {
+            fetchApi<DocumentParadigmBinding>(`/documents/${id}/template`, {
                 method: 'PUT',
                 body: JSON.stringify({ template_version_id: versionId }),
             }),
 
         upgradeTemplateBinding: (id: string) =>
-            fetchApi<DocumentTemplateBinding>(`/documents/${id}/template/upgrade`, {
+            fetchApi<DocumentParadigmBinding>(`/documents/${id}/template/upgrade`, {
                 method: 'POST',
             }),
     },
@@ -2692,6 +2708,34 @@ export const api = {
                 body: JSON.stringify(data),
             }),
 
+        paradigms: {
+            list: () =>
+                fetchApi<{ paradigms: ParadigmListItem[]; total: number }>(`/doc-creation/paradigms`),
+            get: (id: string) =>
+                fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}`),
+            listDocuments: (id: string) =>
+                fetchApi<{ documents: BoundParadigmDocument[]; total: number }>(
+                    `/doc-creation/paradigms/${id}/documents`
+                ),
+            create: (data: { name: string; slug?: string; description?: string; paradigm: ParadigmDoc }) =>
+                fetchApi<ParadigmDetail>(`/doc-creation/paradigms`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
+            createVersion: (id: string, data: { paradigm: ParadigmDoc; set_default?: boolean }) =>
+                fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/versions`, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                }),
+            setDefaultVersion: (id: string, versionId: string) =>
+                fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/default-version`, {
+                    method: 'POST',
+                    body: JSON.stringify({ version_id: versionId }),
+                }),
+            archive: (id: string) =>
+                fetchApi<void>(`/doc-creation/paradigms/${id}/archive`, { method: 'POST' }),
+        },
+
         distill: async (data: {
             source_document_ids: string[];
             target_template_id?: string;
@@ -2699,7 +2743,7 @@ export const api = {
             tuning?: string;
             name?: string;
         }) => {
-            const response = await fetchApi<DistillParadigmResponse>(`/document-templates/distill`, {
+            const response = await fetchApi<DistillParadigmResponse>(`/doc-creation/distill`, {
                 method: 'POST',
                 body: JSON.stringify(data),
             });
@@ -2708,54 +2752,6 @@ export const api = {
             }
             return response;
         },
-    },
-
-    documentTemplates: {
-        list: () => fetchApi<{ templates: DocumentTemplateAdmin[]; total: number }>(`/document-templates`),
-        create: (data: {
-            slug?: string;
-            name: string;
-            description?: string;
-            category?: string;
-            tags?: string[];
-            body_markdown?: string;
-            paradigm?: ParadigmDoc;
-            schema_version?: number;
-            variables_schema?: unknown;
-            diagram_slots?: unknown;
-            sample_context?: unknown;
-        }) =>
-            fetchApi<DocumentTemplateAdmin>(`/document-templates`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-        update: (id: string, data: { name?: string; description?: string; category?: string; tags?: string[] }) =>
-            fetchApi<DocumentTemplateAdmin>(`/document-templates/${id}`, {
-                method: 'PATCH',
-                body: JSON.stringify(data),
-            }),
-        createVersion: (id: string, data: {
-            body_markdown?: string;
-            paradigm?: ParadigmDoc;
-            schema_version?: number;
-            variables_schema?: unknown;
-            diagram_slots?: unknown;
-            sample_context?: unknown;
-            set_default?: boolean;
-        }) =>
-            fetchApi<DocumentTemplateAdmin>(`/document-templates/${id}/versions`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-        setDefaultVersion: (id: string, versionId: string) =>
-            fetchApi<DocumentTemplateAdmin>(`/document-templates/${id}/default-version`, {
-                method: 'POST',
-                body: JSON.stringify({ version_id: versionId }),
-            }),
-        archive: (id: string) =>
-            fetchApi<void>(`/document-templates/${id}/archive`, { method: 'POST' }),
-        listBoundDocuments: (id: string) =>
-            fetchApi<{ documents: DocumentTemplateBoundDocument[]; total: number }>(`/document-templates/${id}/documents`),
     },
 
     generation: {

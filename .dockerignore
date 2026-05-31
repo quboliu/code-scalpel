@@ -33,3 +33,6 @@ agentic/tasks/**/logs
 deployments/.data
 # Draw V3 smoke 独立数据卷（postgres 容器以 root 写入，本地 user 删不掉）
 deployments/.data-drawv3
+
+# 写作范式验证独立数据卷（postgres 容器 root 写入）
+deployments/.data-doctmpl
