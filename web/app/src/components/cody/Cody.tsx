@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { CodyParrot, type CodyState } from './CodyParrot'
 import { ChatInput } from '@/components/advisor/chat-input'
 import { ChatMessage } from '@/components/advisor/chat-message'
@@ -42,6 +43,7 @@ export function Cody() {
     const expand = useAdvisorStore((s) => s.expand)
     const toggleFullscreen = useAdvisorStore((s) => s.toggleFullscreen)
     const setPosition = useAdvisorStore((s) => s.setPosition)
+    const authed = useAuthStore((s) => s.isAuthenticated)
 
     const [flying, setFlying] = useState(false)
     const [barDraft, setBarDraft] = useState('')
@@ -77,11 +79,11 @@ export function Cody() {
         return () => window.removeEventListener('resize', u)
     }, [])
 
-    // 恢复持久会话
+    // 恢复持久会话（仅登录态——公共客服不持久化历史）
     useEffect(() => {
-        if (conversationId && messages.length === 0) loadConversation(conversationId)
+        if (authed && conversationId && messages.length === 0) loadConversation(conversationId)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, [authed])
 
     // 目标几何（含 position 记忆 + 视口 clamp）
     const W = isFull ? vp.w : isInline ? INLINE_SIZE : W_OPEN
@@ -187,7 +189,7 @@ export function Cody() {
                                 sendFromBar()
                             }
                         }}
-                        placeholder="问 Cody 点什么…（Enter 展开会话）"
+                        placeholder={authed ? '问 Cody 点什么…（Enter 展开会话）' : '问我 Code Scalpel 能做什么…（登录后分析你的项目）'}
                         className="flex-1 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                     />
                     <kbd className="rounded bg-foreground/10 px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl+`</kbd>
@@ -216,7 +218,11 @@ export function Cody() {
                         <div className={`mx-auto space-y-4 ${isFull ? 'max-w-3xl' : ''}`}>
                             {messages.length === 0 && stream.status === 'idle' && (
                                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                                    <p className="text-sm text-muted-foreground">有什么我可以帮你的？</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        {authed
+                                            ? '有什么我可以帮你的？'
+                                            : '我是 Code Scalpel 产品助手，可以介绍平台能力。登录后我化身你的专属管家，帮你分析项目。'}
+                                    </p>
                                 </div>
                             )}
                             {messages.map((m) => (

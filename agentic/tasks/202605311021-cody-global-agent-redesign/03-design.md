@@ -45,6 +45,24 @@
 - 后端零改，`/advisor/*` 与 store SSE 逻辑原样；回滚=恢复 `<AdvisorWidget/>`+`<AdvisorIcon/>` 挂载、还原 store 字段。
 - persist key `advisor-storage` 复用；form 字段为新增，旧持久值 `mode` 失效自然忽略（默认 inline）。
 
+## 公共客服匿名端点（新增需求，P 级）
+
+未登录 Cody = 公共客服（只答产品能力、无项目工具）；登录 = 专属管家。后端仅 `/advisor/*` 全鉴权，故新增匿名链路：
+
+- **后端**（codex 实现，Claude review + go build 验证）：
+  - `POST /advisor/public/chat` + `GET /advisor/public/stream/:session_id`（**无 authMiddleware**，`advisor_public` IP 限流 0.2rps/burst3）。
+  - `AdvisorEngine.PublicChat(ctx, message)`：幂等 ensure 固定匿名用户（满足 FK），options `advisor_mode + public_advisor_mode + skill_allowed_tools=""`，**不持久化 conversation/message**。
+  - `loop.go` 三条 tool-use 路径 + planner：`public_advisor_mode` 时强制空工具集 + `NewPublicAdvisorPromptBuilder`（公共优先于 advisor）。
+  - 登录链路零改动。
+- **前端**：`api.advisor.publicChat/publicStream`；store `sendMessage` 按 `useAuthStore.isAuthenticated` 分支；Cody 落地页重新挂载，未登录走公共 + 公共问候/placeholder + 不加载历史。
+
+### P 级附加要求
+
+- **风险评估**：① 匿名 LLM 滥用/成本 → IP 限流 0.2rps/burst3 兜底；② 公共会话用固定匿名 user 落 agent_session（不落 advisor 会话历史），脏数据有限、可清；③ 新增路由仅 additive，登录链路与既有鉴权零改动，回归面小。
+- **回滚方案**：移除 `RegisterPublicRoutes` 调用 + 前端 `authed` 分支回退即恢复；后端公共代码不影响登录链路。
+- **灰度/分批**：先隔离 stack（cody-verify）验证，再随主部署上线；可先只放公共端点给内部 IP。
+- **监控观察点**：`advisor_public` 限流指标、公共 session 数、匿名 user 的 agent_session 增长、LLM 调用量/错误率。
+
 ## 验证方案
 
 - 逐切片 `next dev` + puppeteer 抓帧（形态切换、回收无残影）+ 真机真后端发消息（症状级流式）。

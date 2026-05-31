@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TopNavbar } from '@/components/layout/top-navbar'
+import { Cody } from '@/components/cody/Cody'
 import { CodeTickerBackground } from '@/components/decor/code-ticker-background'
 import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -285,6 +286,7 @@ export default function HomePage() {
                     ))}
                 </div>
             </section>
+            <Cody />
         </main>
     )
 }

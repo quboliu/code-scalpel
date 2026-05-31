@@ -2,10 +2,12 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
@@ -20,8 +22,21 @@ type AdvisorEngine struct {
 	globalMem   *GlobalMemoryStore
 }
 
+const (
+	publicAdvisorUserIDString    = "00000000-0000-0000-0000-0000000000a1"
+	publicAdvisorUserEmail       = "anonymous@public.local"
+	publicAdvisorUserDisplayName = "访客"
+	publicAdvisorUserPassword    = "anonymous-public-password-2026"
+)
+
+var publicAdvisorUserID = uuid.MustParse(publicAdvisorUserIDString)
+
 // NewAdvisorEngine creates an advisor engine.
 func NewAdvisorEngine(engine *Engine, db *gorm.DB, globalMem *GlobalMemoryStore) *AdvisorEngine {
+	if _, err := ensurePublicAdvisorUser(db); err != nil {
+		slog.Warn("advisor: failed to ensure public advisor user", "error", err)
+	}
+
 	return &AdvisorEngine{
 		engine:    engine,
 		db:        db,
@@ -97,6 +112,26 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 	go a.saveResultOnCompletion(convID, assistantMsg.ID, sessionID)
 
 	return sessionID, convID, nil
+}
+
+// PublicChat starts a public advisor session without persisting conversation history.
+// It uses an internal anonymous user and a restricted public advisor option profile.
+func (a *AdvisorEngine) PublicChat(ctx context.Context, message string) (uuid.UUID, error) {
+	publicUserID, err := ensurePublicAdvisorUser(a.db)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("ensure public advisor user: %w", err)
+	}
+
+	sessionID, err := a.engine.RunAdvisorChat(ctx, publicUserID, message, map[string]string{
+		"advisor_mode":        "true",
+		"public_advisor_mode": "true",
+		"skill_allowed_tools": "",
+	})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("start public advisor session: %w", err)
+	}
+
+	return sessionID, nil
 }
 
 // saveResultOnCompletion polls for session completion and saves the result as a message.
@@ -190,4 +225,39 @@ func advisorTruncate(s string, maxLen int) string {
 		return s
 	}
 	return string(runes[:maxLen]) + "..."
+}
+
+func ensurePublicAdvisorUser(db *gorm.DB) (uuid.UUID, error) {
+	if db == nil {
+		return uuid.Nil, errors.New("database is nil")
+	}
+
+	var user models.User
+	if err := db.First(&user, "id = ?", publicAdvisorUserID).Error; err == nil {
+		return publicAdvisorUserID, nil
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return uuid.Nil, err
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(publicAdvisorUserPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	newUser := models.User{
+		ID:           publicAdvisorUserID,
+		Email:        publicAdvisorUserEmail,
+		PasswordHash: string(hash),
+		DisplayName:  publicAdvisorUserDisplayName,
+	}
+
+	if err := db.Create(&newUser).Error; err != nil {
+		if err := db.First(&user, "id = ?", publicAdvisorUserID).Error; err == nil {
+			return publicAdvisorUserID, nil
+		}
+		return uuid.Nil, err
+	}
+
+	slog.Info("advisor: public advisor user ensured", "user_id", publicAdvisorUserIDString, "email", publicAdvisorUserEmail)
+	return publicAdvisorUserID, nil
 }

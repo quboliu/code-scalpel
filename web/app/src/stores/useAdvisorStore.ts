@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { api, ApiError, type AdvisorConversation, type AdvisorMessage } from '@/lib/api'
+import { useAuthStore } from './useAuthStore'
 
 export type CodyForm = 'inline' | 'bar' | 'panel' | 'fullscreen'
 
@@ -89,21 +90,36 @@ export const useAdvisorStore = create<AdvisorState>()(
                 })
 
                 try {
-                    // Send to API
-                    const resp = await api.advisor.chat({
-                        message: content,
-                        conversation_id: conversationId || undefined,
-                    })
-
-                    set({
-                        conversationId: resp.conversation_id,
-                        currentSessionId: resp.session_id,
-                        stream: { ...get().stream, status: 'streaming' },
-                    })
+                    // 认证态分支：登录走 /advisor/chat（专属管家），未登录走
+                    // /advisor/public/chat（公共客服，无项目工具、不持久化会话）
+                    const authed = useAuthStore.getState().isAuthenticated
+                    let sessionId: string
+                    let streamGen: AsyncGenerator<{ event: string; data: any }>
+                    if (authed) {
+                        const resp = await api.advisor.chat({
+                            message: content,
+                            conversation_id: conversationId || undefined,
+                        })
+                        set({
+                            conversationId: resp.conversation_id,
+                            currentSessionId: resp.session_id,
+                            stream: { ...get().stream, status: 'streaming' },
+                        })
+                        sessionId = resp.session_id
+                        streamGen = api.advisor.stream(resp.session_id)
+                    } else {
+                        const resp = await api.advisor.publicChat({ message: content })
+                        set({
+                            currentSessionId: resp.session_id,
+                            stream: { ...get().stream, status: 'streaming' },
+                        })
+                        sessionId = resp.session_id
+                        streamGen = api.advisor.publicStream(resp.session_id)
+                    }
 
                     // Stream SSE events
                     let fullText = ''
-                    for await (const { event, data } of api.advisor.stream(resp.session_id)) {
+                    for await (const { event, data } of streamGen) {
                         const current = get().stream
                         if (current.status !== 'streaming') break
 
@@ -140,7 +156,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                                     conversation_id: get().conversationId || '',
                                     role: 'assistant',
                                     content: result,
-                                    metadata: JSON.stringify({ session_id: resp.session_id }),
+                                    metadata: JSON.stringify({ session_id: sessionId }),
                                     created_at: new Date().toISOString(),
                                 }
                                 set((s) => ({

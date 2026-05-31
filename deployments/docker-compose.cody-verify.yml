@@ -1,0 +1,128 @@
+# Cody 验证隔离 stack（task 202605311021）。
+#
+# 用途：验证未登录"公共客服"匿名端点 /advisor/public/* 与登录"专属管家"，
+# 需自建后端（含新公共端点，主栈跑的是旧代码）。
+#
+# 与主 docker-compose.yml 完全隔离：
+#   - container_name 前缀 cody-*
+#   - host 端口 5633 / 9200 / 9201 / 8380 / 3300（错开主栈 5433/9000/8080/3000）
+#   - 数据卷 ./.data-cody/*（绝不碰主栈 .data）
+#   - image tag :cody（不覆盖 :latest）
+#   - network cody-verify
+#   - restart: "no"
+#
+# LLM 凭证：只读挂载主仓 .api_key（server 读 /app/.api_key，DEEPSEEK_API_KEY_FILE）。
+#
+# 用法：
+#   docker compose -p cody-verify -f deployments/docker-compose.cody-verify.yml up -d
+#   # 浏览器 http://192.168.67.3:3300
+#   docker compose -p cody-verify -f deployments/docker-compose.cody-verify.yml down
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: cody-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: codescalpel
+    ports:
+      - "5633:5432"
+    volumes:
+      - ./.data-cody/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: "no"
+    networks: [cody-verify]
+
+  minio:
+    image: minio/minio:RELEASE.2024-11-07T00-52-20Z
+    container_name: cody-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: Admin123456!
+    ports:
+      - "9200:9000"
+      - "9201:9001"
+    volumes:
+      - ./.data-cody/minio:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: "no"
+    networks: [cody-verify]
+
+  server:
+    image: code-scalpel-server:cody
+    container_name: cody-server
+    ports:
+      - "8380:8080"
+    environment:
+      - SERVER_PORT=8080
+      - ENVIRONMENT=development
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=codescalpel
+      - DB_SSLMODE=disable
+      - NEO4J_URI=
+      - NEO4J_USERNAME=
+      - NEO4J_PASSWORD=
+      - NEO4J_DATABASE=
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_PUBLIC_ENDPOINT=http://192.168.67.3:9200
+      - MINIO_ACCESS_KEY=admin
+      - MINIO_SECRET_KEY=Admin123456!
+      - MINIO_BUCKET=codescalpel
+      - MINIO_USE_SSL=false
+      - JWT_SECRET=cody-verify-jwt-not-for-prod
+      - JWT_EXPIRATION=24h
+      - DEMO_USER_ENABLED=true
+      - DEMO_USER_EMAIL=admin@codescalpel.local
+      - DEMO_USER_PASSWORD=Admin123456!
+      - DEMO_USER_DISPLAY_NAME=Platform Admin
+      - GENERATION_DEFAULT_PROVIDER=auto
+      - GENERATION_DEFAULT_MODEL=deepseek-chat
+      - DEEPSEEK_BASE_URL=https://api.deepseek.com
+      # DEEPSEEK_API_KEY 由 /app/.api_key 文件提供（只读挂载主仓 .api_key）
+      - EMBEDDING_PROVIDER=openai
+      - EMBEDDING_MODEL=text-embedding-3-small
+      - EMBEDDING_DIMENSIONS=1024
+    volumes:
+      - /home/quboliu/WorkSpace/ResumeProj/00-代码手术刀/code-scalpel/.api_key:/app/.api_key:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    restart: "no"
+    networks: [cody-verify]
+
+  frontend:
+    image: code-scalpel:cody
+    container_name: cody-frontend
+    ports:
+      - "3300:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://192.168.67.3:8380
+      - NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL=admin@codescalpel.local
+      - NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD=Admin123456!
+      - DRAW_AI_BASE_URL=
+      - DRAW_AI_MODEL=
+      - DRAW_AI_API_KEY=
+    depends_on:
+      - server
+    restart: "no"
+    networks: [cody-verify]
+
+networks:
+  cody-verify:
+    name: cody-verify
+    driver: bridge
