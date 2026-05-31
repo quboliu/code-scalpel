@@ -148,3 +148,22 @@ Task ID: 202605311117-doc-template-relation
 - 隔离栈 rebuild server(S-10R)+frontend(S-11R) 并 recreate。
 - **paradigm-turn auto-select 真 DeepSeek 验证**：`{message:"帮我蒸馏技术设计文档写作范式，你自己挑文章", mode:"auto"}` → agent 自选 4 篇真实技术对比文档（Raft/VR、PG/MySQL 日志/锁/索引，选材精准带理由）→ 产候选范式(guidance+agent_meta)；assistant_text 含"未写库/未改绑定"。**v1 agent 自选文档能力端到端通过**。
 - 新交互 UI（画廊+工作台）浏览器验收：待与用户联合测（http://192.168.67.3:3400/doc-collections 模板视图）。
+
+## S-12R 范式 Markdown 工作台 — 部署 + headless 端到端验证
+
+### 诊断前置（白验证纠偏）
+先用 `diagnose` 修掉「模板视图浏览文档只看到 1 个未命名文档」：根因是隔离前端栈 `NEXT_PUBLIC_API_URL` 未作 build arg 烤进镜像 → 浏览器实际打 main 栈 :8080（详 commands.md diagnose 段 + ADR 0009 补遗 + memory）。修复后建立了可用的 headless 验证回路（puppeteer-core + /usr/bin/chromium + 注入 token + 抓 network/截图），后续 UI 验证不再只 curl 后端。
+
+### 后端 markdown 契约（真 DeepSeek）
+- `paradigm-turn mode=auto`：`{message:"我想要一套用于写技术对比类文章的范式，请你自行从我的文档里挑选合适的样本来蒸馏"}` → agent 自选 **6 篇**真实技术对比文档（Raft/VR、PG/MySQL 日志/锁/索引、io_uring/epoll、HTTP）→ `candidate_markdown` 2612 字，**固定 schema 标题齐全**（## 总纲/## 谋篇布局/## 格式规范/## 论证范式 全部命中）；assistant_text="已自动选择 6 篇文档并蒸馏出候选范式，未写库或修改源文档绑定"。三铁律（只读源/不写库/不改绑定）保持。
+- 自检：codex 跑 `go build/vet/test ./pkg/api/doccreation` + `corepack pnpm build` 全过；组长 review 了 distill.go 契约、paradigm.go 落库 BodyMarkdown、agent_runner.go:223 范式 markdown 注入 goal。
+
+### 前端 headless 端到端（puppeteer，截图存 /tmp/diag-tray/e2e-*.png）
+- 注入 token 后落 `/doc-collections`（不再跳 login，build-arg 修复在 headless 复现确认）。
+- 模板视图 → 卡片画廊（4 份范式，卡片含 name/visibility/摘要(取自 body_markdown)/版本数/绑定数）。
+- 点卡片进**工作台**：`hasRailTitle/hasBrowseDocs/hasSaveBadge/hasBackToGallery` 全 true，`editableCount=2`（DocCanvas markdown 编辑器）；左画布渲染固定 schema markdown（# 范式名 / 总纲 / 谋篇布局 / 格式规范 / 论证范式 / 提纲 / Agent 元信息）；顶栏 = 名称切换 + 已保存 + v1 默认 + 设默认 + 绑定文档 1 + 保存后设默认 + 保存 + AI 开关 + 返回画廊；右栏 = 范式蒸馏对话（空态"用对话蒸馏或精修写作范式"）。**无表单**。
+- 点「浏览文档」@托盘：**11 篇真实文章**（绑定测试文档、Transformer、Raft/VR、PG/MySQL×3、io_uring、HTTP、分布式、云原生、BERT/GPT），带搜索/勾选/预览。浏览文档 bug 彻底修复并 UI 可见。
+- 「新草稿」徽章歧义已消除：现为状态徽章 已保存/未保存/保存中。
+
+### 待用户浏览器复验
+http://192.168.67.3:3400/doc-collections 模板视图：画廊→进范式→Markdown 工作台（Live/Source/Reading）→蒸馏对话（@源文章 / 自动选材）→候选 markdown 行内 diff 采纳。

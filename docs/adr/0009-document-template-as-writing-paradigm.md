@@ -38,3 +38,18 @@ status: accepted
 - **生成链路迁移风险**：现有 `doc-creation` 仍把 `body_markdown` 当输出骨架，切换前必须确保不把"方法论说明"渲染进文章正文（codex 标的最大落地风险）。
 - **IA 重构**：`/doc-collections` + `/document-templates` 合并为「Document 知识库」单页双视图（文章视图 / 模板视图）；蒸馏工作室落模板视图，不进 `/workbench/doc`。属后续切片，本 ADR 只定数据/概念模型。
 - 词表 `CONTEXT.md` 已同步更新（模板=写作范式、Skill≠模板、蒸馏、文章视图/模板视图）。
+
+---
+
+## 补遗（2026-05-31，R4）：markdown 优先，不是 JSON 表单优先
+
+实现 S-11R 后用户定调：**范式本质是一篇带固定 schema 的 markdown**，编辑界面照搬 `/workbench/doc`（左 markdown 编辑/预览 + 右 AI 对话），不要四轴表单。
+
+据此修正本 ADR 的取向：
+
+- **源真相从 `paradigm_json` 改为 markdown（`body_markdown`）**。固定 schema 由 markdown 章节结构承载（总纲 / 谋篇布局 / 格式规范 / 论证范式 / 提纲 / Agent 元信息），不再由 typed JSON 四轴承载。
+- `paradigm_json` / `schema_version` 列**保留**：作向后兼容与"未来若需结构化抽取"的逃生窗口，但不再是编辑/消费的主路径。蒸馏 LLM 直接产 markdown；agent 消费 markdown。
+- 上文"versioned JSON 而非 typed 列""范式四轴"等论述仍解释了为何不拆 typed 列，但**四轴作为强制编辑表单的设计被推翻**——它正是用户反对的"乱七八糟的表单"。四轴退化为 markdown 章节的语义建议，而非 UI 强约束。
+- 之所以仍不退回"纯 markdown 大纲模板"（本 ADR 原否决项）：范式 markdown 有**固定方法论 schema**（谋篇布局/思考角度/思维方式），且是共享一等实体 + 蒸馏产物，与旧的"每篇文章一份自由骨架"本质不同。
+
+诊断教训：隔离前端验证栈必须把 `NEXT_PUBLIC_API_URL` 作为 build arg 烤进镜像，否则前端打到 main 栈，curl 后端全绿仍是白验证（见 memory `deploy_isolated_frontend_next_public_buildarg`）。

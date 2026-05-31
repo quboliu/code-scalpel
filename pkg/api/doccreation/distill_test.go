@@ -2,7 +2,6 @@ package doccreation
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -49,6 +48,28 @@ const validDistilledParadigmJSON = `{
   }
 }`
 
+const validDistilledParadigmMarkdown = `# 工程解释范式
+
+## 总纲
+面向工程读者，用问题驱动方式拆出背景、取舍与可执行结论。
+
+## 谋篇布局
+先界定问题，再拆关键路径，最后给出约束下的行动方案。
+
+## 格式规范
+表达克制，标题直指主题，列表服务于比较和执行。
+
+## 论证范式
+从约束出发做因果和取舍推理，明确收益和代价。
+
+## 提纲（可选）
+无固定提纲。
+
+## Agent 元信息（可选）
+- 适用：需要解释复杂工程决策
+- 避免：纯情绪化随笔
+- 必须：先说问题，保留取舍，避免复制源事实`
+
 type fakeDistillCompletionProvider struct {
 	content   string
 	contents  []string
@@ -88,7 +109,7 @@ func TestDistillParadigmCreatesPrivateTemplateWithoutChangingSourceBinding(t *te
 	userID := uuid.New()
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 A", sourceBoundID)
-	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmJSON, available: true}
+	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmMarkdown, available: true}
 	svc := NewService(db).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
@@ -111,6 +132,9 @@ func TestDistillParadigmCreatesPrivateTemplateWithoutChangingSourceBinding(t *te
 	if result.Version.VersionNo != 1 || result.Version.SchemaVersion != paradigm.SchemaVersionParadigmDoc {
 		t.Fatalf("version no/schema = %d/%d", result.Version.VersionNo, result.Version.SchemaVersion)
 	}
+	if result.Version.BodyMarkdown != validDistilledParadigmMarkdown || result.CandidateMarkdown != validDistilledParadigmMarkdown {
+		t.Fatalf("markdown not stored/returned: body=%q candidate=%q", result.Version.BodyMarkdown, result.CandidateMarkdown)
+	}
 	assertDocumentBindingUnchanged(t, db, source.ID, sourceBoundID)
 	assertDocumentRevisionCount(t, db, 0)
 	if len(provider.requests) != 1 {
@@ -130,7 +154,7 @@ func TestDistillParadigmCreatesNextVersionWithoutChangingDefaultOrSourceBinding(
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 B", sourceBoundID)
 	template, defaultVersion := seedDistillTargetTemplate(t, db, userID)
-	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmJSON, available: true}
+	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmMarkdown, available: true}
 	svc := NewService(db).WithLLM(provider, "deepseek-test")
 	targetID := template.ID.String()
 
@@ -169,17 +193,17 @@ func TestDistillParadigmCreatesNextVersionWithoutChangingDefaultOrSourceBinding(
 	assertDocumentRevisionCount(t, db, 0)
 }
 
-func TestDistillParadigmRejectsInvalidLLMJSONWithoutCreatingVersion(t *testing.T) {
+func TestDistillParadigmRejectsEmptyMarkdownWithoutCreatingVersion(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	userID := uuid.New()
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 C", sourceBoundID)
-	provider := &fakeDistillCompletionProvider{content: "这不是 JSON", available: true}
+	provider := &fakeDistillCompletionProvider{content: "```markdown\n   \n```", available: true}
 	svc := NewService(db).WithLLM(provider, "deepseek-test")
 
 	_, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
 		SourceDocumentIDs: []string{source.ID.String()},
-		Goal:              "非法输出不应落库",
+		Goal:              "空输出不应落库",
 	})
 	if !errors.Is(err, ErrParadigmDistillInvalidOutput) {
 		t.Fatalf("err = %v, want ErrParadigmDistillInvalidOutput", err)
@@ -207,7 +231,7 @@ func TestParadigmTurnDistillsFromSelectedSourcesWithoutWriting(t *testing.T) {
 	userID := uuid.New()
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 Turn A", sourceBoundID)
-	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmJSON, available: true}
+	provider := &fakeDistillCompletionProvider{content: validDistilledParadigmMarkdown, available: true}
 	svc := NewService(db).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.ParadigmTurn(context.Background(), userID, ParadigmTurnRequest{
@@ -217,8 +241,8 @@ func TestParadigmTurnDistillsFromSelectedSourcesWithoutWriting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParadigmTurn: %v", err)
 	}
-	if result.CandidateParadigm == nil || result.CandidateParadigm.AgentMeta.Summary != "问题驱动的工程解释范式" {
-		t.Fatalf("unexpected candidate: %+v", result.CandidateParadigm)
+	if !strings.Contains(result.CandidateMarkdown, "工程解释范式") {
+		t.Fatalf("unexpected candidate markdown: %q", result.CandidateMarkdown)
 	}
 	if len(provider.requests) != 1 {
 		t.Fatalf("provider calls = %d, want 1", len(provider.requests))
@@ -237,19 +261,19 @@ func TestParadigmTurnDistillsFromSelectedSourcesWithoutWriting(t *testing.T) {
 func TestParadigmTurnRefinesCurrentParadigm(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	userID := uuid.New()
-	refinedJSON := strings.Replace(validDistilledParadigmJSON, "面向工程读者，用问题驱动方式拆出背景、取舍与可执行结论。", "面向工程读者，用更克制的语气拆出背景、取舍与可执行结论。", 1)
-	provider := &fakeDistillCompletionProvider{content: refinedJSON, available: true}
+	refinedMarkdown := strings.Replace(validDistilledParadigmMarkdown, "面向工程读者，用问题驱动方式拆出背景、取舍与可执行结论。", "面向工程读者，用更克制的语气拆出背景、取舍与可执行结论。", 1)
+	provider := &fakeDistillCompletionProvider{content: refinedMarkdown, available: true}
 	svc := NewService(db).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.ParadigmTurn(context.Background(), userID, ParadigmTurnRequest{
-		CurrentParadigm: json.RawMessage(validDistilledParadigmJSON),
+		CurrentMarkdown: validDistilledParadigmMarkdown,
 		Message:         "把语气调整得更克制",
 	})
 	if err != nil {
 		t.Fatalf("ParadigmTurn refine: %v", err)
 	}
-	if result.CandidateParadigm == nil || !strings.Contains(result.CandidateParadigm.Guidance, "更克制") {
-		t.Fatalf("candidate guidance = %q, want refined wording", result.CandidateParadigm.Guidance)
+	if !strings.Contains(result.CandidateMarkdown, "更克制") {
+		t.Fatalf("candidate markdown = %q, want refined wording", result.CandidateMarkdown)
 	}
 	if len(provider.requests) != 1 {
 		t.Fatalf("provider calls = %d, want 1", len(provider.requests))
@@ -257,7 +281,7 @@ func TestParadigmTurnRefinesCurrentParadigm(t *testing.T) {
 	if provider.requests[0].SystemPrompt != docParadigmRefinerPrompt {
 		t.Fatalf("system prompt = %q, want refiner prompt", provider.requests[0].SystemPrompt)
 	}
-	if !strings.Contains(provider.requests[0].UserPrompt, "现有范式：") || !strings.Contains(provider.requests[0].UserPrompt, "精修指令：") {
+	if !strings.Contains(provider.requests[0].UserPrompt, "当前范式 Markdown：") || !strings.Contains(provider.requests[0].UserPrompt, "精修指令：") {
 		t.Fatalf("user prompt missing refinement framing:\n%s", provider.requests[0].UserPrompt)
 	}
 	assertTemplateAndVersionCount(t, db, 0, 0)
@@ -270,7 +294,7 @@ func TestParadigmTurnAutoSelectsSourcesThenDistills(t *testing.T) {
 	sourceA := seedDistillSourceDocument(t, db, userID, "源文章 Auto A", uuid.New())
 	sourceB := seedDistillSourceDocument(t, db, userID, "源文章 Auto B", uuid.New())
 	selectedJSON := `{"selected":[{"id":"` + sourceA.ID.String() + `","reason":"结构和主题相近"},{"id":"` + sourceB.ID.String() + `","reason":"论证方式相近"},{"id":"` + uuid.NewString() + `","reason":"非法 ID 应过滤"}]}`
-	provider := &fakeDistillCompletionProvider{contents: []string{selectedJSON, validDistilledParadigmJSON}, available: true}
+	provider := &fakeDistillCompletionProvider{contents: []string{selectedJSON, validDistilledParadigmMarkdown}, available: true}
 	svc := NewService(db).WithLLM(provider, "deepseek-test")
 
 	result, err := svc.ParadigmTurn(context.Background(), userID, ParadigmTurnRequest{
@@ -280,8 +304,8 @@ func TestParadigmTurnAutoSelectsSourcesThenDistills(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParadigmTurn auto: %v", err)
 	}
-	if result.CandidateParadigm == nil || result.CandidateParadigm.AgentMeta.Summary != "问题驱动的工程解释范式" {
-		t.Fatalf("unexpected candidate: %+v", result.CandidateParadigm)
+	if !strings.Contains(result.CandidateMarkdown, "工程解释范式") {
+		t.Fatalf("unexpected candidate markdown: %q", result.CandidateMarkdown)
 	}
 	if len(result.SelectedSources) != 2 {
 		t.Fatalf("selected sources = %+v, want 2 valid sources", result.SelectedSources)
@@ -307,17 +331,17 @@ func TestParadigmTurnAutoSelectsSourcesThenDistills(t *testing.T) {
 	assertDocumentRevisionCount(t, db, 0)
 }
 
-func TestParadigmTurnRejectsInvalidLLMJSON(t *testing.T) {
+func TestParadigmTurnRejectsEmptyMarkdown(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	userID := uuid.New()
 	sourceBoundID := uuid.New()
 	source := seedDistillSourceDocument(t, db, userID, "源文章 Turn Bad JSON", sourceBoundID)
-	provider := &fakeDistillCompletionProvider{content: "这不是 JSON", available: true}
+	provider := &fakeDistillCompletionProvider{content: "```markdown\n\n```", available: true}
 	svc := NewService(db).WithLLM(provider, "deepseek-test")
 
 	_, err := svc.ParadigmTurn(context.Background(), userID, ParadigmTurnRequest{
 		SourceDocumentIDs: []string{source.ID.String()},
-		Message:           "非法输出不应返回半成品",
+		Message:           "空输出不应返回半成品",
 	})
 	if !errors.Is(err, ErrParadigmDistillInvalidOutput) {
 		t.Fatalf("err = %v, want ErrParadigmDistillInvalidOutput", err)

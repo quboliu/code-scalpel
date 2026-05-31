@@ -75,22 +75,26 @@ type DistillParadigmRequest struct {
 }
 
 type ParadigmTurnRequest struct {
-	CurrentParadigm   json.RawMessage `json:"current_paradigm"`
-	Message           string          `json:"message" binding:"required"`
-	SourceDocumentIDs []string        `json:"source_document_ids"`
-	Mode              string          `json:"mode"`
+	CurrentMarkdown   string   `json:"current_markdown"`
+	Message           string   `json:"message" binding:"required"`
+	SourceDocumentIDs []string `json:"source_document_ids"`
+	Mode              string   `json:"mode"`
 }
 
 type CreateParadigmRequest struct {
-	Name        string          `json:"name" binding:"required"`
-	Slug        string          `json:"slug"`
-	Description string          `json:"description"`
-	Paradigm    json.RawMessage `json:"paradigm" binding:"required"`
+	Name          string          `json:"name" binding:"required"`
+	Slug          string          `json:"slug"`
+	Description   string          `json:"description"`
+	BodyMarkdown  string          `json:"body_markdown"`
+	SchemaVersion int             `json:"schema_version"`
+	Paradigm      json.RawMessage `json:"paradigm"`
 }
 
 type CreateParadigmVersionRequest struct {
-	Paradigm   json.RawMessage `json:"paradigm" binding:"required"`
-	SetDefault bool            `json:"set_default"`
+	BodyMarkdown  string          `json:"body_markdown"`
+	SchemaVersion int             `json:"schema_version"`
+	Paradigm      json.RawMessage `json:"paradigm"`
+	SetDefault    bool            `json:"set_default"`
 }
 
 type SetParadigmDefaultVersionRequest struct {
@@ -498,14 +502,15 @@ type DistillParadigmVersionResponse struct {
 }
 
 type DistillParadigmResponse struct {
-	TemplateID      string                         `json:"template_id"`
-	VersionID       string                         `json:"version_id"`
-	VersionNo       int                            `json:"version_no"`
-	CreatedTemplate bool                           `json:"created_template"`
-	Template        DocumentTemplateResponse       `json:"template"`
-	TemplateVersion DistillParadigmVersionResponse `json:"template_version"`
-	Paradigm        paradigm.ParadigmDoc           `json:"paradigm"`
-	Notice          string                         `json:"notice"`
+	TemplateID        string                         `json:"template_id"`
+	VersionID         string                         `json:"version_id"`
+	VersionNo         int                            `json:"version_no"`
+	CreatedTemplate   bool                           `json:"created_template"`
+	Template          DocumentTemplateResponse       `json:"template"`
+	TemplateVersion   DistillParadigmVersionResponse `json:"template_version"`
+	Paradigm          paradigm.ParadigmDoc           `json:"paradigm"`
+	CandidateMarkdown string                         `json:"candidate_markdown"`
+	Notice            string                         `json:"notice"`
 }
 
 type ParadigmTurnSelectedSourceResponse struct {
@@ -516,7 +521,8 @@ type ParadigmTurnSelectedSourceResponse struct {
 
 type ParadigmTurnResponse struct {
 	AssistantText     string                               `json:"assistant_text"`
-	CandidateParadigm *paradigm.ParadigmDoc                `json:"candidate_paradigm"`
+	CandidateMarkdown string                               `json:"candidate_markdown"`
+	CandidateParadigm *paradigm.ParadigmDoc                `json:"candidate_paradigm,omitempty"`
 	SelectedSources   []ParadigmTurnSelectedSourceResponse `json:"selected_sources,omitempty"`
 }
 
@@ -524,6 +530,7 @@ type ParadigmVersionResponse struct {
 	ID            string               `json:"id"`
 	TemplateID    string               `json:"template_id"`
 	VersionNo     int                  `json:"version_no"`
+	BodyMarkdown  string               `json:"body_markdown"`
 	SchemaVersion int                  `json:"schema_version"`
 	Paradigm      paradigm.ParadigmDoc `json:"paradigm"`
 	Status        string               `json:"status"`
@@ -1097,8 +1104,9 @@ func toDistillParadigmResponse(result *DistillParadigmResult) DistillParadigmRes
 			CreatedAt:       formatTime(result.Version.CreatedAt),
 			UpdatedAt:       formatTime(result.Version.UpdatedAt),
 		},
-		Paradigm: result.Paradigm,
-		Notice:   result.Notice,
+		Paradigm:          result.Paradigm,
+		CandidateMarkdown: result.CandidateMarkdown,
+		Notice:            result.Notice,
 	}
 }
 

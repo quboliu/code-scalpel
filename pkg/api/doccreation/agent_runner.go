@@ -220,11 +220,15 @@ func docAgentInput(req DocAgentRequest) map[string]any {
 			"body_markdown":  req.Template.BodyMarkdown,
 			"schema_version": req.Template.SchemaVersion,
 		}
+		markdownGuidance := strings.TrimSpace(req.Template.BodyMarkdown)
+		if req.Template.SchemaVersion == paradigm.SchemaVersionParadigmDoc && markdownGuidance != "" && operationIntent != "replace_range" {
+			input["goal"] = buildParadigmMarkdownGoal(markdownGuidance, goal)
+		}
 		if normalized, err := paradigm.Normalize(req.Template.SchemaVersion, req.Template.ParadigmJSON, req.Template.BodyMarkdown); err == nil {
 			if raw, marshalErr := json.Marshal(normalized); marshalErr == nil {
 				templateInput["paradigm"] = rawJSONForAgentInput(string(raw))
 			}
-			if operationIntent != "replace_range" {
+			if (req.Template.SchemaVersion != paradigm.SchemaVersionParadigmDoc || markdownGuidance == "") && operationIntent != "replace_range" {
 				if guidance := buildParadigmGuidance(normalized); guidance != "" {
 					input["goal"] = "【写作范式指导】请严格按以下写作方法论来谋篇、思考与表达；这是“怎么写”的指导，禁止把本指导文字本身写进文档正文。\n" +
 						guidance +
@@ -235,6 +239,12 @@ func docAgentInput(req DocAgentRequest) map[string]any {
 		input["document_template"] = templateInput
 	}
 	return input
+}
+
+func buildParadigmMarkdownGoal(markdownGuidance, goal string) string {
+	return "【写作范式指导】请严格按以下 Markdown 写作范式来谋篇、思考与表达；这是“怎么写”的指导，禁止把本指导文字本身写进文档正文。\n" +
+		strings.TrimSpace(markdownGuidance) +
+		"\n——————\n【创作目标】" + goal
 }
 
 func buildParadigmGuidance(doc paradigm.ParadigmDoc) string {

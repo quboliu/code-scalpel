@@ -1082,6 +1082,7 @@ export interface ParadigmVersion {
     id: string;
     template_id: string;
     version_no: number;
+    body_markdown: string;
     paradigm?: ParadigmDoc;
     schema_version: number;
     status: string;
@@ -1165,6 +1166,7 @@ export interface DistillParadigmResponse {
     version?: DistillParadigmVersion;
     template_version?: DistillParadigmVersion;
     paradigm: ParadigmDoc;
+    candidate_markdown: string;
     notice: string;
 }
 
@@ -1175,7 +1177,7 @@ export interface ParadigmTurnSelectedSource {
 }
 
 export interface ParadigmTurnRequest {
-    current_paradigm?: ParadigmDoc | null;
+    current_markdown?: string;
     message: string;
     source_document_ids?: string[];
     mode?: 'auto';
@@ -1183,7 +1185,8 @@ export interface ParadigmTurnRequest {
 
 export interface ParadigmTurnResponse {
     assistant_text: string;
-    candidate_paradigm: ParadigmDoc;
+    candidate_markdown: string;
+    candidate_paradigm?: ParadigmDoc;
     selected_sources?: ParadigmTurnSelectedSource[];
 }
 
@@ -2752,12 +2755,12 @@ export const api = {
                 fetchApi<{ documents: BoundParadigmDocument[]; total: number }>(
                     `/doc-creation/paradigms/${id}/documents`
                 ),
-            create: (data: { name: string; slug?: string; description?: string; paradigm: ParadigmDoc }) =>
+            create: (data: { name: string; slug?: string; description?: string; body_markdown: string; schema_version?: number; paradigm?: ParadigmDoc }) =>
                 fetchApi<ParadigmDetail>(`/doc-creation/paradigms`, {
                     method: 'POST',
                     body: JSON.stringify(data),
                 }),
-            createVersion: (id: string, data: { paradigm: ParadigmDoc; set_default?: boolean }) =>
+            createVersion: (id: string, data: { body_markdown: string; schema_version?: number; set_default?: boolean; paradigm?: ParadigmDoc }) =>
                 fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/versions`, {
                     method: 'POST',
                     body: JSON.stringify(data),

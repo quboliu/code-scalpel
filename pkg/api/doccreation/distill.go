@@ -23,7 +23,27 @@ const (
 	docParadigmDistillNotice          = "未改任何源文章绑定，需后续显式绑定。"
 )
 
-const docParadigmDistillerPrompt = `你是「写作范式蒸馏师」。你的任务：阅读用户提供的若干篇文章的元信息（结构提取 / 格式规则 / 推理流，可能还有正文摘要），把它们共有的「写作方法论」蒸馏成一份高度凝练、可复用、可被其他写作 agent 参考的「写作范式」。
+const paradigmMarkdownSchema = `# <范式名>
+
+## 总纲
+<这套范式的核心指导思想，一段话>
+
+## 谋篇布局
+<整体结构范式：递进逻辑、每个部分的角色与目的>
+
+## 格式规范
+<语气、标题风格、段落/列表/表格规范、必须/避免>
+
+## 论证范式
+<主张如何展开、证据策略、权衡呈现、反驳处理>
+
+## 提纲（可选）
+<若该范式带具体章节提纲，列在这里>
+
+## Agent 元信息（可选）
+<供创作 agent 参考的适用场景/优先级/约束/风格画像>`
+
+const docParadigmDistillerPrompt = `你是「写作范式蒸馏师」。你的任务：阅读用户提供的若干篇文章的元信息（结构提取 / 格式规则 / 推理流，可能还有正文摘要），把它们共有的「写作方法论」蒸馏成一份高度凝练、可复用、可被其他写作 agent 参考的「写作范式 Markdown」。
 
 牢记：范式不是大纲，不是这些文章的内容摘要，不是套话模板。它是更高一层的东西——这一类文章「该怎么谋篇、从什么角度思考、用什么思维方式展开论证、以什么风格表达」的方法论。就像总结一位资深作家的写作 skill，而不是复述他写过什么。
 
@@ -31,41 +51,32 @@ const docParadigmDistillerPrompt = `你是「写作范式蒸馏师」。你的�
 1. 只蒸馏方法论与范式，不复制源文章的具体内容、事实、数据。
 2. 抓多篇之间「共有的、可迁移的」套路；个别文章的偶然特征不要写进去。
 3. 若用户给了目标(goal)或微调(tuning)，据此调整范式的侧重，但不得编造源文章不支持的方法论。
-4. outline 仅在多篇源文章确实共享一套清晰章节骨架时才给出（enabled=true）；否则 enabled=false、sections 留空——范式可以不含大纲。
-5. agent_meta 要让其他 agent 能可靠据此写作：applicability 说清适用/不适用场景，priority 给出四轴侧重顺序，constraints 给硬性 must/should/avoid，style_profile 给语气/格式/证据偏好。
+4. 「提纲」仅在多篇源文章确实共享一套清晰章节骨架时填写；否则保留标题并写“无固定提纲”或留空。
+5. 「Agent 元信息」要让其他 agent 能可靠据此写作：适用/不适用场景、优先级、硬性约束、风格画像都写成可执行条目。
 6. 语言用中文（除非源文章明显是英文写作范式）。文字要凝练、可操作，避免空泛。
 
-输出：严格输出一个 JSON 对象，不要任何额外文字、解释或 markdown 代码围栏。JSON 必须符合以下形状（缺省的数组给 []，字符串给 ""）：
-{
-  "guidance": "一段总纲：这类文章的灵魂、写给谁、要达成什么",
-  "structure_paradigm": {"summary":"谋篇布局方法论概述","progression":["展开脉络步骤..."],"section_roles":[{"title":"章节角色名","purpose":"该角色承担什么","must_include":[],"avoid":[]}]},
-  "format_rules": {"summary":"表达/风格范式概述","tone":["语气特征"],"heading_style":"","paragraph_style":"","lists_tables":"","must":[],"avoid":[]},
-  "reasoning_pattern": {"summary":"思维方式/论证范式概述","claim_flow":["论证主线步骤"],"evidence_policy":["证据使用原则"],"tradeoff_style":"","counterargument_handling":""},
-  "outline": {"enabled": false, "sections": [{"level":2,"title":"","purpose":"","required":true}]},
-  "agent_meta": {
-    "meta_version":1,
-    "summary":"一句话概括这套范式",
-    "applicability":{"use_when":[],"avoid_when":[]},
-    "priority":["reasoning_pattern","structure_paradigm","format_rules","outline"],
-    "constraints":{"must":[],"should":[],"avoid":[]},
-    "style_profile":{"tone":[],"format":[],"evidence":[]}
-  }
-}`
+输出：严格输出完整 Markdown，不要任何额外解释，不要 JSON，不要 markdown 代码围栏。必须保留以下一级/二级标题结构，缺省章节允许为空但标题必须保留：
+` + paradigmMarkdownSchema
 
-const docParadigmRefinerPrompt = `你是「写作范式精修师」。用户给你一份现有的写作范式（JSON）和一条精修指令，请按指令调整该范式，产出修订后的完整范式 JSON。只在指令涉及的维度上改动，其余维度保持原样；不得无中生有地编造与原范式精神冲突的内容。严格输出一个 JSON 对象（形状同蒸馏 prompt 的输出契约），不要任何额外文字或代码围栏。`
+const docParadigmRefinerPrompt = `你是「写作范式精修师」。用户给你一份现有的写作范式 Markdown 和一条精修指令，请按指令调整该范式，产出修订后的完整范式 Markdown。只在指令涉及的维度上改动，其余维度保持原样；不得无中生有地编造与原范式精神冲突的内容。
+
+输出要求：严格输出完整 Markdown，不要任何额外解释，不要 JSON，不要 markdown 代码围栏。必须保留以下一级/二级标题结构，缺省章节允许为空但标题必须保留：
+` + paradigmMarkdownSchema
 
 const docParadigmAutoSelectPrompt = `你是「写作范式蒸馏的选材助手」。用户想蒸馏一套写作范式，给了你一段需求描述和一份文档目录（每篇含 id、标题、标签、摘要）。请从目录中挑出最适合作为蒸馏源的文档（宁缺毋滥，挑风格/主题/方法论相近的，通常 2-6 篇）。严格输出 JSON：{"selected":[{"id":"<doc id>","reason":"为什么选它"}]}，不要任何额外文字或代码围栏。若目录里没有合适的，selected 返回空数组。`
 
 type DistillParadigmResult struct {
-	Template        models.DocumentTemplate
-	Version         models.DocumentTemplateVersion
-	Paradigm        paradigm.ParadigmDoc
-	CreatedTemplate bool
-	Notice          string
+	Template          models.DocumentTemplate
+	Version           models.DocumentTemplateVersion
+	Paradigm          paradigm.ParadigmDoc
+	CandidateMarkdown string
+	CreatedTemplate   bool
+	Notice            string
 }
 
 type paradigmCandidateResult struct {
-	Paradigm paradigm.ParadigmDoc
+	Markdown string
+	Paradigm *paradigm.ParadigmDoc
 	Raw      string
 	Model    string
 }
@@ -105,9 +116,15 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 	if err != nil {
 		return nil, err
 	}
-	normalizedJSON, err := json.Marshal(candidate.Paradigm)
-	if err != nil {
-		return nil, err
+	paradigmJSON := "{}"
+	resultParadigm := emptyParadigmDoc()
+	if candidate.Paradigm != nil {
+		normalizedJSON, err := json.Marshal(candidate.Paradigm)
+		if err != nil {
+			return nil, err
+		}
+		paradigmJSON = string(normalizedJSON)
+		resultParadigm = *candidate.Paradigm
 	}
 
 	sourceIDStrings := uuidStrings(sourceIDs)
@@ -136,7 +153,7 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 				Scan(&maxVersion).Error; err != nil {
 				return err
 			}
-			version = distillTemplateVersion(template.ID, maxVersion+1, string(normalizedJSON), sampleContext, userID)
+			version = distillTemplateVersion(template.ID, maxVersion+1, candidate.Markdown, paradigmJSON, paradigm.SchemaVersionParadigmDoc, sampleContext, userID)
 			return tx.Create(&version).Error
 		}
 
@@ -161,7 +178,7 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 		if err := tx.Create(&template).Error; err != nil {
 			return err
 		}
-		version = distillTemplateVersion(templateID, 1, string(normalizedJSON), sampleContext, userID)
+		version = distillTemplateVersion(templateID, 1, candidate.Markdown, paradigmJSON, paradigm.SchemaVersionParadigmDoc, sampleContext, userID)
 		version.ID = versionID
 		if err := tx.Create(&version).Error; err != nil {
 			return err
@@ -177,11 +194,12 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 	}
 
 	return &DistillParadigmResult{
-		Template:        template,
-		Version:         version,
-		Paradigm:        candidate.Paradigm,
-		CreatedTemplate: createdTemplate,
-		Notice:          docParadigmDistillNotice,
+		Template:          template,
+		Version:           version,
+		Paradigm:          resultParadigm,
+		CandidateMarkdown: candidate.Markdown,
+		CreatedTemplate:   createdTemplate,
+		Notice:            docParadigmDistillNotice,
 	}, nil
 }
 
@@ -211,42 +229,36 @@ func (s *Service) ParadigmTurn(ctx context.Context, userID uuid.UUID, req Paradi
 		if err != nil {
 			return nil, err
 		}
-		paradigmDoc := candidate.Paradigm
 		return &ParadigmTurnResponse{
 			AssistantText:     fmt.Sprintf("已基于 %d 篇源文档蒸馏出候选范式，未写库或修改源文档绑定。", len(docs)),
-			CandidateParadigm: &paradigmDoc,
+			CandidateMarkdown: candidate.Markdown,
+			CandidateParadigm: candidate.Paradigm,
 		}, nil
 	}
 
-	current, hasCurrent, err := normalizeOptionalParadigm(req.CurrentParadigm)
-	if err != nil {
-		return nil, err
-	}
+	currentMarkdown := strings.TrimSpace(req.CurrentMarkdown)
+	hasCurrent := currentMarkdown != ""
 
 	if mode == "auto" || !hasCurrent {
-		return s.autoSelectParadigmTurn(ctx, userID, message, current)
+		return s.autoSelectParadigmTurn(ctx, userID, message, currentMarkdown)
 	}
 
-	return s.refineParadigmTurn(ctx, message, *current)
+	return s.refineParadigmTurn(ctx, message, currentMarkdown)
 }
 
-func (s *Service) refineParadigmTurn(ctx context.Context, message string, current paradigm.ParadigmDoc) (*ParadigmTurnResponse, error) {
-	currentJSON, err := json.Marshal(current)
+func (s *Service) refineParadigmTurn(ctx context.Context, message string, currentMarkdown string) (*ParadigmTurnResponse, error) {
+	candidate, err := s.completeParadigmCandidate(ctx, docParadigmRefinerPrompt, buildParadigmRefineUserPrompt(currentMarkdown, message))
 	if err != nil {
 		return nil, err
 	}
-	candidate, err := s.completeParadigmCandidate(ctx, docParadigmRefinerPrompt, buildParadigmRefineUserPrompt(string(currentJSON), message))
-	if err != nil {
-		return nil, err
-	}
-	paradigmDoc := candidate.Paradigm
 	return &ParadigmTurnResponse{
 		AssistantText:     "已按精修指令生成候选范式，未写库或修改源文档绑定。",
-		CandidateParadigm: &paradigmDoc,
+		CandidateMarkdown: candidate.Markdown,
+		CandidateParadigm: candidate.Paradigm,
 	}, nil
 }
 
-func (s *Service) autoSelectParadigmTurn(ctx context.Context, userID uuid.UUID, message string, current *paradigm.ParadigmDoc) (*ParadigmTurnResponse, error) {
+func (s *Service) autoSelectParadigmTurn(ctx context.Context, userID uuid.UUID, message string, currentMarkdown string) (*ParadigmTurnResponse, error) {
 	docs, truncated, err := s.listParadigmAutoSelectDocuments(userID, docParadigmAutoSelectMaxDocuments)
 	if err != nil {
 		return nil, err
@@ -255,7 +267,7 @@ func (s *Service) autoSelectParadigmTurn(ctx context.Context, userID uuid.UUID, 
 		log.Printf("doccreation paradigm auto-select catalogue truncated: user_id=%s limit=%d", userID, docParadigmAutoSelectMaxDocuments)
 	}
 	if len(docs) == 0 {
-		return noParadigmSourceResponse(current, "没有可用于蒸馏的文档。请先创建或选择源文档后再试。"), nil
+		return noParadigmSourceResponse(currentMarkdown, "没有可用于蒸馏的文档。请先创建或选择源文档后再试。"), nil
 	}
 
 	raw, err := s.completeRawLLM(ctx, docParadigmAutoSelectPrompt, buildParadigmAutoSelectUserPrompt(message, docs, truncated))
@@ -271,7 +283,7 @@ func (s *Service) autoSelectParadigmTurn(ctx context.Context, userID uuid.UUID, 
 		return nil, err
 	}
 	if len(selectedDocs) == 0 {
-		return noParadigmSourceResponse(current, "没有找到适合作为蒸馏源的文档，因此未生成新的候选范式。"), nil
+		return noParadigmSourceResponse(currentMarkdown, "没有找到适合作为蒸馏源的文档，因此未生成新的候选范式。"), nil
 	}
 
 	candidate, err := s.distillParadigmCandidateFromDocuments(ctx, DistillParadigmRequest{
@@ -281,23 +293,18 @@ func (s *Service) autoSelectParadigmTurn(ctx context.Context, userID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	paradigmDoc := candidate.Paradigm
 	return &ParadigmTurnResponse{
 		AssistantText:     fmt.Sprintf("已自动选择 %d 篇文档并蒸馏出候选范式，未写库或修改源文档绑定。", len(selectedDocs)),
-		CandidateParadigm: &paradigmDoc,
+		CandidateMarkdown: candidate.Markdown,
+		CandidateParadigm: candidate.Paradigm,
 		SelectedSources:   selectedSources,
 	}, nil
 }
 
-func noParadigmSourceResponse(current *paradigm.ParadigmDoc, assistantText string) *ParadigmTurnResponse {
-	var candidate *paradigm.ParadigmDoc
-	if current != nil {
-		kept := *current
-		candidate = &kept
-	}
+func noParadigmSourceResponse(currentMarkdown string, assistantText string) *ParadigmTurnResponse {
 	return &ParadigmTurnResponse{
 		AssistantText:     assistantText,
-		CandidateParadigm: candidate,
+		CandidateMarkdown: strings.TrimSpace(currentMarkdown),
 	}
 }
 
@@ -326,12 +333,13 @@ func (s *Service) completeParadigmCandidate(ctx context.Context, systemPrompt, u
 	if err != nil {
 		return nil, err
 	}
-	normalized, err := normalizeLLMParadigm(raw)
-	if err != nil {
-		return nil, err
+	markdown := stripMarkdownFence(raw)
+	if strings.TrimSpace(markdown) == "" {
+		return nil, invalidParadigmOutputError(errors.New("empty markdown output"), raw)
 	}
 	return &paradigmCandidateResult{
-		Paradigm: normalized,
+		Markdown: markdown,
+		Paradigm: tryNormalizeLLMParadigm(raw),
 		Raw:      raw,
 		Model:    resultModel,
 	}, nil
@@ -379,25 +387,62 @@ func normalizeLLMParadigm(raw string) (paradigm.ParadigmDoc, error) {
 	return normalized, nil
 }
 
-func normalizeOptionalParadigm(raw json.RawMessage) (*paradigm.ParadigmDoc, bool, error) {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return nil, false, nil
+func tryNormalizeLLMParadigm(raw string) *paradigm.ParadigmDoc {
+	trimmed := strings.TrimSpace(raw)
+	if !strings.HasPrefix(trimmed, "{") {
+		return nil
 	}
-	normalized, err := paradigm.Normalize(paradigm.SchemaVersionParadigmDoc, trimmed, "")
+	normalized, err := normalizeLLMParadigm(trimmed)
 	if err != nil {
-		return nil, false, fmt.Errorf("%w: invalid current_paradigm: %v", ErrInvalidRequest, err)
+		return nil
 	}
-	if err := paradigm.Validate(normalized); err != nil {
-		return nil, false, fmt.Errorf("%w: invalid current_paradigm: %v", ErrInvalidRequest, err)
-	}
-	return &normalized, true, nil
+	return &normalized
 }
 
-func buildParadigmRefineUserPrompt(currentJSON, message string) string {
+func stripMarkdownFence(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	lines := strings.Split(trimmed, "\n")
+	if len(lines) < 2 {
+		return trimmed
+	}
+	first := strings.TrimSpace(lines[0])
+	last := strings.TrimSpace(lines[len(lines)-1])
+	if isMarkdownFenceStart(first, "```") && isFenceClose(last, "```") {
+		return strings.TrimSpace(strings.Join(lines[1:len(lines)-1], "\n"))
+	}
+	if isMarkdownFenceStart(first, "~~~") && isFenceClose(last, "~~~") {
+		return strings.TrimSpace(strings.Join(lines[1:len(lines)-1], "\n"))
+	}
+	return trimmed
+}
+
+func isMarkdownFenceStart(line, marker string) bool {
+	if !strings.HasPrefix(line, marker) {
+		return false
+	}
+	rest := strings.TrimSpace(strings.TrimPrefix(line, marker))
+	return rest == "" || strings.EqualFold(rest, "markdown") || strings.EqualFold(rest, "md")
+}
+
+func isFenceClose(line, marker string) bool {
+	return line == marker
+}
+
+func emptyParadigmDoc() paradigm.ParadigmDoc {
+	normalized, err := paradigm.Normalize(paradigm.SchemaVersionParadigmDoc, "{}", "")
+	if err != nil {
+		return paradigm.ParadigmDoc{}
+	}
+	return normalized
+}
+
+func buildParadigmRefineUserPrompt(currentMarkdown, message string) string {
 	var b strings.Builder
-	b.WriteString("现有范式：\n")
-	b.WriteString(currentJSON)
+	b.WriteString("当前范式 Markdown：\n")
+	b.WriteString(strings.TrimSpace(currentMarkdown))
 	b.WriteString("\n\n精修指令：\n")
 	b.WriteString(strings.TrimSpace(message))
 	return b.String()
@@ -515,19 +560,27 @@ func (s *Service) resolveParadigmDistillerPrompt() string {
 	if err := s.db.Where("slug = ? AND target_type = ?",
 		"doc_paradigm_distiller", models.SkillTargetDocument).First(&skill).Error; err == nil {
 		if p := strings.TrimSpace(skill.Prompt); p != "" {
-			return skill.Prompt
+			return forceParadigmMarkdownContract(skill.Prompt)
 		}
 	}
 	return docParadigmDistillerPrompt
 }
 
-func distillTemplateVersion(templateID uuid.UUID, versionNo int, paradigmJSON, sampleContext string, userID uuid.UUID) models.DocumentTemplateVersion {
+func forceParadigmMarkdownContract(prompt string) string {
+	return strings.TrimSpace(prompt) + `
+
+【强制输出契约】
+以上若仍提到 JSON 或结构化对象，全部以本段为准：只输出完整 Markdown，不要 JSON，不要代码围栏，不要解释。必须保留以下标题结构，缺省章节允许为空但标题必须保留：
+` + paradigmMarkdownSchema
+}
+
+func distillTemplateVersion(templateID uuid.UUID, versionNo int, bodyMarkdown, paradigmJSON string, schemaVersion int, sampleContext string, userID uuid.UUID) models.DocumentTemplateVersion {
 	return models.DocumentTemplateVersion{
 		ID:              uuid.New(),
 		TemplateID:      templateID,
 		VersionNo:       versionNo,
-		BodyMarkdown:    "",
-		SchemaVersion:   paradigm.SchemaVersionParadigmDoc,
+		BodyMarkdown:    bodyMarkdown,
+		SchemaVersion:   schemaVersion,
 		ParadigmJSON:    paradigmJSON,
 		VariablesSchema: "{}",
 		DiagramSlots:    "[]",
@@ -585,7 +638,7 @@ func buildParadigmDistillUserPrompt(req DistillParadigmRequest, docs []*models.D
 		}
 		b.WriteString("\n\n")
 	}
-	b.WriteString("请只输出符合 system prompt 指定形状的 JSON 对象。")
+	b.WriteString("请只输出符合 system prompt 固定章节 schema 的完整 Markdown。")
 	return b.String()
 }
 

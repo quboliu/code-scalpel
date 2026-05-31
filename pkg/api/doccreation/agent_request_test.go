@@ -51,7 +51,7 @@ func TestDocAgentInputInjectsParadigmGuidanceIntoGoal(t *testing.T) {
 		TemplateSlug:  "engineering-explainer",
 		TemplateName:  "工程解释范式",
 		VersionNo:     2,
-		BodyMarkdown:  "# {{ title }}\n\n## 旧骨架\n\n{{ goal }}",
+		BodyMarkdown:  "# 工程解释范式\n\n## 总纲\n用问题驱动方式拆出背景、取舍与可执行结论。\n\n## Agent 元信息（可选）\n- 适用：需要解释复杂工程决策\n- 必须：先说问题",
 		SchemaVersion: paradigm.SchemaVersionParadigmDoc,
 		ParadigmJSON:  testAgentParadigmJSON,
 	}
@@ -77,18 +77,15 @@ func TestDocAgentInputInjectsParadigmGuidanceIntoGoal(t *testing.T) {
 	}
 	for _, fragment := range []string{
 		"【写作范式指导】",
+		"# 工程解释范式",
 		"需要解释复杂工程决策",
 		"先说问题",
-		"问题界定：让读者理解为什么现在要读",
 		"【创作目标】生成一份模块边界说明",
 		"禁止把本指导文字本身写进文档正文",
 	} {
 		if !strings.Contains(goal, fragment) {
 			t.Fatalf("goal missing %q:\n%s", fragment, goal)
 		}
-	}
-	if strings.Contains(goal, "旧骨架") {
-		t.Fatalf("goal should not copy legacy body_markdown as a body skeleton:\n%s", goal)
 	}
 	documentTemplate, ok := input["document_template"].(map[string]any)
 	if !ok {

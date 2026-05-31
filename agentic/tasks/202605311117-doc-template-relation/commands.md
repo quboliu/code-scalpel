@@ -29,3 +29,13 @@ Task ID: 202605311117-doc-template-relation
 | D9 | puppeteer 复验（/tmp/diag-tray/prove.mjs） | 症状层确认修复 | 浏览器 :3400→:8480 source-documents 200 total 11，全部真实文章；页面落 doc-collections 显示 All 10，不再跳 login |
 
 **根因**：隔离栈 frontend 镜像未把 `NEXT_PUBLIC_API_URL` 作为 build arg 传入 → baked localhost:8080 → `resolveApiBase()` 只改写 host 不改端口 → 浏览器实际打 main 栈 :8080。**之前只 curl :8480 验证 = 白验证**（违反"代码能跑替代症状级验证"纪律）。修复：compose 加 `build.args` + 重建镜像。已记入 memory `deploy_isolated_frontend_next_public_buildarg`。
+
+## S-12R 范式 Markdown 工作台实施 + 验证
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| S12-1 | `codex exec -c approval_policy=never -c sandbox_mode=workspace-write "$(cat .codex-s12-brief.md)" < /dev/null`（后台） | 派 codex（fast+gpt-5.5 xhigh）实施范式 markdown 工作台（删表单、复用 DocCanvas、distill 产 markdown） | 成功；go build/vet/test + pnpm build 全过；8 文件改动，ParadigmWorkspace 1466→精简 |
+| S12-2 | 组长 review distill.go/paradigm.go/agent_runner.go/ParadigmWorkspace.tsx | 把关 codex 产出 | 契约/落库/注入/前端复用均正确 |
+| S12-3 | `docker build server:doctmpl` + `docker build frontend:doctmpl --build-arg NEXT_PUBLIC_API_URL=...:8480/api/v1` + compose recreate | 重建隔离栈 | 成功 |
+| S12-4 | `curl :8480/doc-creation/paradigm-turn -d '{...,"mode":"auto"}'` | 真 DeepSeek 验后端 markdown 契约 | agent 自选 6 篇，candidate_markdown 2612 字固定 schema 齐全，三铁律保持 |
+| S12-5 | `node /tmp/diag-tray/e2e.mjs`（puppeteer headless） | 前端端到端 UI 验证 + 截图 | 画廊→工作台(DocCanvas markdown)→@托盘 11 真实文章；已保存徽章；无表单。全过 |

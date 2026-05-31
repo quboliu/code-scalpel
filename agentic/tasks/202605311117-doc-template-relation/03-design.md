@@ -242,3 +242,26 @@ S-9R 的模板视图做成了"主从列表 + 一堆表单"，被用户驳回。�
 ### 切片
 - **S-10R**：后端——`paradigm-turn` 端点（蒸馏/精修/auto-select 三态统一），重构 distill.go；单测覆盖三态 + auto-select 文档选择。
 - **S-11R**：前端——范式画廊 + 范式工作台（左画布 + 右对话 + @文档托盘），替换 S-9R 的 ParadigmWorkspace 表单实现。
+
+---
+
+## R4 修订（2026-05-31）：范式 = markdown 工作台，删表单（用户定调）
+
+用户审完 S-11R 的实现后明确两点：
+
+1. **范式本质 = 一篇带固定 schema 的 markdown**，不是结构化四轴 JSON 表单。
+2. 编辑界面**照搬 `/workbench/doc`**：左 = markdown 编辑/预览（直接复用 `DocCanvas`），右 = AI 蒸馏对话。删掉所有表单。
+
+并先用 `diagnose` 修掉「浏览文档只看到 1 个未命名文档」——根因是隔离前端栈 `NEXT_PUBLIC_API_URL` 未作 build arg 烤进镜像，浏览器实际打 main 栈 :8080（详见 commands.md diagnose 段 + memory `deploy_isolated_frontend_next_public_buildarg`），已修复并 puppeteer 症状层复验。
+
+### R4 设计调整（推翻 S-10R/S-11R 的结构化 JSON 优先取向）
+
+- **markdown 优先**：范式以 markdown 为编辑/消费源真相，固定 schema = 章节结构（总纲 / 谋篇布局 / 格式规范 / 论证范式 / 提纲(可选) / Agent 元信息(可选)）。`paradigm_json` 列保留作向后兼容/未来可选结构化，但 UI 与 agent 消费都走 markdown。
+- **蒸馏/精修 prompt 改产 markdown**（不再产严格 JSON）；auto-select 仍产 JSON 选文档 id。
+- **`paradigm-turn` 契约**：请求 `current_markdown` 替代 `current_paradigm`；响应 `candidate_markdown` 替代 `candidate_paradigm`。
+- **落库**：create/createVersion 接受 `body_markdown` + `schema_version`，写 `DocumentTemplateVersion.BodyMarkdown`；`ParadigmJSON` 无结构化对象时存 `'{}'`。返回新增 `body_markdown`。
+- **前端**：删 `ParadigmCanvas` / `ParadigmEditor` / `ParadigmPreview`（四轴表单）；工作台改为顶栏（切换器+保存徽标+版本/设默认+返回画廊）+ 中央 `DocCanvas`（复用）+ 右 `ParadigmAiRail`（蒸馏对话）；候选 markdown 走 DocCanvas 的 `review` 行内 diff → 采纳/丢弃，照搬 workbench proposal 交互。`ParadigmDocumentTray` 接 `listSourceDocuments`（已修）作 @源文章上下文，保留。
+
+### 切片
+- **S-12R**：后端 distill/paradigm markdown 契约改造 + 前端工作台 markdown 化（删表单、复用 DocCanvas）。codex 实施，组长 review + 隔离栈 headless 验证。
+- **S-13R（待）**：文章详情页右侧四卡清理（去"框架"卡）+ 文章内蒸馏入口；agent 消费范式 markdown 注入点的端到端验证。

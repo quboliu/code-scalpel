@@ -132,6 +132,10 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 	if err != nil {
 		return nil, err
 	}
+	schemaVersion, err := normalizeParadigmSchemaVersion(req.SchemaVersion)
+	if err != nil {
+		return nil, err
+	}
 
 	var templateID uuid.UUID
 	err = s.db.Transaction(func(tx *gorm.DB) error {
@@ -157,8 +161,8 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 			ID:              uuid.New(),
 			TemplateID:      template.ID,
 			VersionNo:       1,
-			BodyMarkdown:    "",
-			SchemaVersion:   paradigm.SchemaVersionParadigmDoc,
+			BodyMarkdown:    req.BodyMarkdown,
+			SchemaVersion:   schemaVersion,
 			ParadigmJSON:    paradigmJSON,
 			VariablesSchema: "{}",
 			DiagramSlots:    "[]",
@@ -190,6 +194,10 @@ func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req Create
 	if err != nil {
 		return nil, err
 	}
+	schemaVersion, err := normalizeParadigmSchemaVersion(req.SchemaVersion)
+	if err != nil {
+		return nil, err
+	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		var maxVersion int
@@ -203,8 +211,8 @@ func (s *Service) CreateParadigmVersion(userID, templateID uuid.UUID, req Create
 			ID:              uuid.New(),
 			TemplateID:      template.ID,
 			VersionNo:       maxVersion + 1,
-			BodyMarkdown:    "",
-			SchemaVersion:   paradigm.SchemaVersionParadigmDoc,
+			BodyMarkdown:    req.BodyMarkdown,
+			SchemaVersion:   schemaVersion,
 			ParadigmJSON:    paradigmJSON,
 			VariablesSchema: "{}",
 			DiagramSlots:    "[]",
@@ -362,6 +370,7 @@ func toParadigmVersionResponse(version *models.DocumentTemplateVersion) (Paradig
 		ID:            version.ID.String(),
 		TemplateID:    version.TemplateID.String(),
 		VersionNo:     version.VersionNo,
+		BodyMarkdown:  version.BodyMarkdown,
 		SchemaVersion: version.SchemaVersion,
 		Paradigm:      normalized,
 		Status:        version.Status,
@@ -373,7 +382,7 @@ func toParadigmVersionResponse(version *models.DocumentTemplateVersion) (Paradig
 
 func prepareParadigmForWrite(raw json.RawMessage) (string, error) {
 	if !hasParadigm(raw) {
-		return "", ErrInvalidRequest
+		return "{}", nil
 	}
 	doc, err := paradigm.Normalize(paradigm.SchemaVersionParadigmDoc, string(raw), "")
 	if err != nil {
@@ -387,6 +396,16 @@ func prepareParadigmForWrite(raw json.RawMessage) (string, error) {
 		return "", err
 	}
 	return string(normalized), nil
+}
+
+func normalizeParadigmSchemaVersion(schemaVersion int) (int, error) {
+	if schemaVersion == 0 {
+		return paradigm.SchemaVersionParadigmDoc, nil
+	}
+	if schemaVersion != paradigm.SchemaVersionParadigmDoc {
+		return 0, ErrInvalidRequest
+	}
+	return schemaVersion, nil
 }
 
 func hasParadigm(raw json.RawMessage) bool {
