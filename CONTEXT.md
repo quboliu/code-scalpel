@@ -40,8 +40,26 @@ _Avoid_: 附件、引用、source（单指字段时除外）
 
 ---
 
+### 全局智能体（Cody）
+
+**Cody**：
+全局 AI 智能体的 canonical 名与吉祥物——一只虎皮鹦鹉。它是贯穿全站、随时可唤出的对话式 agent（能取证、调工具），不是普通聊天框。名字由 `/grill-with-docs`「assistant 重设计」讨论敲定，取代散落的 Advisor / Assistant / AI 助手 / 全局 Agent 等漂移叫法。
+_Avoid_: Advisor（仅旧代码标识符 `advisor-*` / `useAdvisorStore` / `/advisor/*` 的历史别名）、Assistant、AI 助手、全局 Agent
+
+**Perch（栖木 / 仓）**：
+Cody 的家——锚定在左上角 navbar 位置的悬浮停机点。Cody 平时栖在此处（带待机动画），点击「出仓」起飞，对话框关闭后「归仓」飞回。是飞出/飞回动画的原点。
+_Avoid_: FAB、按钮、icon、停靠点
+
+**Companion panel（伴随对话框）**：
+Cody 出仓后呈现的非模态悬浮对话框——半透明、可随意拖动、相对页面常驻置顶但不锁页面（页面其余部分照常操作）。Cody 本体栖在对话框上当伴随角色兼拖动把手，承载 idle / thinking / has-response 状态动画。
+_Avoid_: widget、drawer、modal、弹窗
+
+---
+
 ## Relationships
 
+- **Cody** 有三种**形态（Form）**，由常驻全局组件的状态机驱动、`motion` 动画切换：`inline`（栖在 **Perch** 栖木上待机）/ `floating`（**Companion panel** 悬浮对话框）/ `fullscreen`（全屏深度态）。形态切换不走真路由（见 `docs/adr/0009`）；窄屏（<768px）`floating` 退化为底部 sheet。
+- 回收 Cody（叉掉 / `Ctrl+`` `）= **最小化**语义：飞回 **Perch**，会话与消息保留，下次唤出接着聊；「新会话」是显式动作。
 - 一个 **Plan** 的创作上下文来自 composer 上的若干 **Context attachment**（@项目 / @图集 / @模板）
 - 一个 **Plan** 驱动 AI 产出一个或多个 **Proposal**
 - 一个 **Proposal** 应用到一个 **Document**，产生一个新 **Revision**
