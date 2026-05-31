@@ -54,6 +54,7 @@ export function Cody() {
     const conversations = useAdvisorStore((s) => s.conversations)
     const sendMessage = useAdvisorStore((s) => s.sendMessage)
     const cancelSession = useAdvisorStore((s) => s.cancelSession)
+    const retryLastMessage = useAdvisorStore((s) => s.retryLastMessage)
     const loadConversation = useAdvisorStore((s) => s.loadConversation)
     const loadConversations = useAdvisorStore((s) => s.loadConversations)
     const newConversation = useAdvisorStore((s) => s.newConversation)
@@ -518,7 +519,7 @@ export function Cody() {
                                 {messages.map((m) => (
                                     <ChatMessage key={m.id} message={m} />
                                 ))}
-                                <StreamingMessage stream={stream} />
+                                <StreamingMessage stream={stream} onRetry={retryLastMessage} />
                                 <div ref={endRef} />
                             </div>
                         </div>

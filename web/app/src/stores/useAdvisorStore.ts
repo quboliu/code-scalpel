@@ -30,17 +30,17 @@ interface AdvisorState {
     conversations: AdvisorConversation[]
     messages: AdvisorMessage[]
     currentSessionId: string | null
+    lastUserMessage: string | null
+    form: CodyForm
+    position: { x: number; y: number } | null
+    size: CodySize | null
 
     // Streaming
     stream: AdvisorStreamState
 
     // UI —— Cody 形态机 + 悬浮位置
-    form: CodyForm
-    position: { x: number; y: number } | null
-    size: CodySize | null
-
-    // Actions
     sendMessage: (content: string) => Promise<void>
+    retryLastMessage: () => Promise<void>
     loadConversations: () => Promise<void>
     loadConversation: (id: string) => Promise<void>
     setForm: (form: CodyForm) => void
@@ -72,31 +72,39 @@ const DEFAULT_ADVISOR_SIZE: CodySize = {
     panelHeight: 560,
 }
 
+const STREAM_IDLE_TIMEOUT_MS = 45_000
+
+type StreamWaitResult = {
+    timedOut: boolean
+    result?: IteratorResult<{ event: string; data: any }>
+}
+
 export const useAdvisorStore = create<AdvisorState>()(
     persist(
-        (set, get) => ({
-            conversationId: null,
-            conversations: [],
-            messages: [],
-            currentSessionId: null,
-            stream: { ...initialStream },
-            form: 'inline',
-            position: null,
-            size: null,
-
-            sendMessage: async (content: string) => {
+        (set, get) => {
+            const sendMessageInternal = async (
+                content: string,
+                options?: { appendUserMessage?: boolean },
+            ) => {
+                const normalizedContent = content.trim() || content
                 const { conversationId } = get()
 
-                // Add optimistic user message
-                const userMsg: AdvisorMessage = {
-                    id: `temp-${Date.now()}`,
-                    conversation_id: conversationId || '',
-                    role: 'user',
-                    content,
-                    metadata: '{}',
-                    created_at: new Date().toISOString(),
+                if (options?.appendUserMessage !== false) {
+                    const userMsg: AdvisorMessage = {
+                        id: `temp-${Date.now()}`,
+                        conversation_id: conversationId || '',
+                        role: 'user',
+                        content: normalizedContent,
+                        metadata: '{}',
+                        created_at: new Date().toISOString(),
+                    }
+                    set((s) => ({
+                        messages: [...s.messages, userMsg],
+                        lastUserMessage: normalizedContent,
+                    }))
+                } else {
+                    set({ lastUserMessage: normalizedContent })
                 }
-                set((s) => ({ messages: [...s.messages, userMsg] }))
 
                 // Reset stream state
                 set({
@@ -124,7 +132,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                     let streamGen: AsyncGenerator<{ event: string; data: any }>
                     if (authed) {
                         const resp = await api.advisor.chat({
-                            message: content,
+                            message: normalizedContent,
                             conversation_id: conversationId || undefined,
                             page_context: pageContextJSON,
                         })
@@ -137,7 +145,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                         streamGen = api.advisor.stream(resp.session_id)
                     } else {
                         const resp = await api.advisor.publicChat({
-                            message: content,
+                            message: normalizedContent,
                             page_context: pageContextJSON,
                         })
                         set({
@@ -150,10 +158,46 @@ export const useAdvisorStore = create<AdvisorState>()(
 
                     // Stream SSE events
                     let fullText = ''
-                    for await (const { event, data } of streamGen) {
+                    let lastEventAt = Date.now()
+                    while (true) {
+                        const timeoutLeft = Math.max(
+                            1,
+                            STREAM_IDLE_TIMEOUT_MS - (Date.now() - lastEventAt),
+                        )
+                        let timeoutTimer: ReturnType<typeof setTimeout> | null = null
+                        const next = await Promise.race([
+                            streamGen.next().then((result) => ({ timedOut: false, result })),
+                            new Promise<StreamWaitResult>((resolve) => {
+                                timeoutTimer = setTimeout(() => resolve({ timedOut: true }), timeoutLeft)
+                            }),
+                        ])
+                        if (timeoutTimer) clearTimeout(timeoutTimer)
+
+                        if (next.timedOut) {
+                            try {
+                                await streamGen.return?.(undefined)
+                            } catch {
+                                // Ignore generator cleanup errors
+                            }
+                            await get().cancelSession()
+                            set({
+                                stream: {
+                                    ...get().stream,
+                                    status: 'failed',
+                                    error: '响应超时，请重试',
+                                },
+                                currentSessionId: null,
+                            })
+                            break
+                        }
+
+                        if (!next.result || next.result.done) break
+                        lastEventAt = Date.now()
+
                         const current = get().stream
                         if (current.status !== 'streaming') break
 
+                        const { event, data } = next.result.value
                         switch (event) {
                             case 'text_delta': {
                                 const delta = typeof data === 'object' ? (data.text ?? data.delta ?? '') : String(data)
@@ -264,101 +308,133 @@ export const useAdvisorStore = create<AdvisorState>()(
                         currentSessionId: null,
                     })
                 }
-            },
+            }
 
-            loadConversations: async () => {
-                try {
-                    const resp = await api.advisor.listConversations()
-                    set({ conversations: resp.conversations || [] })
-                } catch {
-                    // Silently fail
-                }
-            },
+            return {
+                conversationId: null,
+                conversations: [],
+                messages: [],
+                currentSessionId: null,
+                lastUserMessage: null,
+                stream: { ...initialStream },
+                form: 'inline',
+                position: null,
+                size: null,
 
-            loadConversation: async (id: string) => {
-                try {
-                    const resp = await api.advisor.getConversation(id)
-                    set({
-                        conversationId: id,
-                        messages: resp.messages || [],
-                    })
-                } catch (err) {
-                    // 对话已不存在（数据库重建 / 清理导致）：清掉持久化的失效
-                    // conversationId，退回「新对话」状态，避免用户被一个死对话
-                    // ID 永久卡住。其他错误（网络等）保持静默、不动当前状态。
-                    if (err instanceof ApiError && err.status === 404) {
-                        set({ conversationId: null, messages: [] })
-                    }
-                }
-            },
-
-            setForm: (form: CodyForm) => set({ form }),
-
-            summon: () => set({ form: 'bar' }),
-
-            // 回收 = 最小化：飞回栖木，会话与消息保留
-            recall: () => set({ form: 'inline' }),
-
-            expand: () => set((s) => (s.form === 'bar' ? { form: 'panel' } : {})),
-
-            collapse: () => set({ form: 'bar' }),
-
-            toggleFullscreen: () =>
-                set((s) => ({
-                    form: s.form === 'fullscreen' ? (s.messages.length ? 'panel' : 'bar') : 'fullscreen',
-                })),
-
-            setSize: (size: Partial<CodySize>) =>
-                set((s) => {
-                    const base = s.size ?? DEFAULT_ADVISOR_SIZE
-                    return {
-                        size: {
-                            barWidth: size.barWidth ?? base.barWidth ?? DEFAULT_ADVISOR_SIZE.barWidth,
-                            panelWidth: size.panelWidth ?? base.panelWidth ?? DEFAULT_ADVISOR_SIZE.panelWidth,
-                            panelHeight: size.panelHeight ?? base.panelHeight ?? DEFAULT_ADVISOR_SIZE.panelHeight,
-                        },
-                    }
-                }),
-
-            setPosition: (pos: { x: number; y: number }) => set({ position: pos }),
-
-            deleteConversation: async (id: string) => {
-                try {
-                    await api.advisor.deleteConversation(id)
-                    set((s) => ({
-                        conversations: s.conversations.filter((c) => c.id !== id),
-                        ...(s.conversationId === id
-                            ? { conversationId: null, messages: [] }
-                            : {}),
-                    }))
-                } catch {
-                    // Silently fail
-                }
-            },
-
-            newConversation: () =>
-                set({
-                    conversationId: null,
-                    messages: [],
-                    stream: { ...initialStream },
-                    currentSessionId: null,
-                }),
-
-            cancelSession: async () => {
-                const { conversationId, currentSessionId } = get()
-                if (conversationId && currentSessionId) {
+                sendMessage: async (content: string) => sendMessageInternal(content),
+                loadConversations: async () => {
                     try {
-                        await api.advisor.cancel(conversationId, currentSessionId)
+                        const resp = await api.advisor.listConversations()
+                        set({ conversations: resp.conversations || [] })
                     } catch {
                         // Silently fail
                     }
-                }
-                set({
-                    stream: { ...initialStream, status: 'idle' },
-                    currentSessionId: null,
-                })
-            },
-        }),
+                },
+
+                loadConversation: async (id: string) => {
+                    try {
+                        const resp = await api.advisor.getConversation(id)
+                        const lastUserMessage =
+                            resp.messages
+                                ?.slice()
+                                .reverse()
+                                .find((message) => message.role === 'user')?.content || null
+                        set({
+                            conversationId: id,
+                            messages: resp.messages || [],
+                            lastUserMessage,
+                        })
+                    } catch (err) {
+                        // 对话已不存在（数据库重建 / 清理导致）：清掉持久化的失效
+                        // conversationId，退回「新对话」状态，避免用户被一个死对话
+                        // ID 永久卡住。其他错误（网络等）保持静默、不动当前状态。
+                        if (err instanceof ApiError && err.status === 404) {
+                            set({ conversationId: null, messages: [] })
+                        }
+                    }
+                },
+
+                setForm: (form: CodyForm) => set({ form }),
+
+                summon: () => set({ form: 'bar' }),
+
+                // 回收 = 最小化：飞回栖木，会话与消息保留
+                recall: () => set({ form: 'inline' }),
+
+                expand: () => set((s) => (s.form === 'bar' ? { form: 'panel' } : {})),
+
+                collapse: () => set({ form: 'bar' }),
+
+                toggleFullscreen: () =>
+                    set((s) => ({
+                        form: s.form === 'fullscreen' ? (s.messages.length ? 'panel' : 'bar') : 'fullscreen',
+                    })),
+
+                setSize: (size: Partial<CodySize>) =>
+                    set((s) => {
+                        const base = s.size ?? DEFAULT_ADVISOR_SIZE
+                        return {
+                            size: {
+                                barWidth: size.barWidth ?? base.barWidth ?? DEFAULT_ADVISOR_SIZE.barWidth,
+                                panelWidth: size.panelWidth ?? base.panelWidth ?? DEFAULT_ADVISOR_SIZE.panelWidth,
+                                panelHeight: size.panelHeight ?? base.panelHeight ?? DEFAULT_ADVISOR_SIZE.panelHeight,
+                            },
+                        }
+                    }),
+
+                setPosition: (pos: { x: number; y: number }) => set({ position: pos }),
+
+                deleteConversation: async (id: string) => {
+                    try {
+                        await api.advisor.deleteConversation(id)
+                        set((s) => ({
+                            conversations: s.conversations.filter((c) => c.id !== id),
+                            ...(s.conversationId === id
+                                ? { conversationId: null, messages: [] }
+                                : {}),
+                        }))
+                    } catch {
+                        // Silently fail
+                    }
+                },
+
+                newConversation: () =>
+                    set({
+                        conversationId: null,
+                        messages: [],
+                        lastUserMessage: null,
+                        stream: { ...initialStream },
+                        currentSessionId: null,
+                    }),
+
+                retryLastMessage: async () => {
+                    const { lastUserMessage, messages } = get()
+                    const fallback =
+                        lastUserMessage?.trim() ||
+                        messages
+                            .slice()
+                            .reverse()
+                            .find((message) => message.role === 'user' && message.content.trim().length > 0)?.content
+                    if (!fallback) return
+                    await sendMessageInternal(fallback, { appendUserMessage: false })
+                },
+
+                cancelSession: async () => {
+                    const { conversationId, currentSessionId } = get()
+                    if (conversationId && currentSessionId) {
+                        try {
+                            await api.advisor.cancel(conversationId, currentSessionId)
+                        } catch {
+                            // Silently fail
+                        }
+                    }
+                    set({
+                        stream: { ...initialStream, status: 'idle' },
+                        currentSessionId: null,
+                    })
+                },
+            }
+        },
         {
             name: 'advisor-storage',
             partialize: (state) => ({

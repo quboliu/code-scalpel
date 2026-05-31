@@ -4,6 +4,7 @@ import { memo } from 'react'
 import { Bot, User } from 'lucide-react'
 import type { AdvisorMessage } from '@/lib/api'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { useI18n } from '@/lib/i18n'
 
 interface ChatMessageProps {
     message: AdvisorMessage
@@ -11,6 +12,7 @@ interface ChatMessageProps {
 
 export const ChatMessage = memo(function ChatMessage({ message }: ChatMessageProps) {
     const isUser = message.role === 'user'
+    const { t } = useI18n()
 
     return (
         <div className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
@@ -29,7 +31,11 @@ export const ChatMessage = memo(function ChatMessage({ message }: ChatMessagePro
                 {isUser ? (
                     <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                 ) : (
-                    <MarkdownView markdown={message.content || '_Thinking..._'} compact />
+                    message.content ? (
+                        <MarkdownView markdown={message.content} compact />
+                    ) : (
+                        <p className="text-sm text-muted-foreground">{t('cody.noReply')}</p>
+                    )
                 )}
             </div>
         </div>

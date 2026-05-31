@@ -974,6 +974,8 @@ const messages: Record<Locale, Messages> = {
         'cody.exitFullscreen': 'Exit fullscreen',
         'cody.recall': 'Recall Cody',
         'cody.chatInputPlaceholder': 'Type a message…',
+        'cody.noReply': '(No reply)',
+        'cody.responseTimeout': 'Response timeout, please retry.',
     },
     zh: {
         'common.language': '语言',
@@ -1940,6 +1942,8 @@ const messages: Record<Locale, Messages> = {
         'cody.exitFullscreen': '退出全屏',
         'cody.recall': '回收 Cody',
         'cody.chatInputPlaceholder': '输入消息…',
+        'cody.noReply': '（无回复）',
+        'cody.responseTimeout': '响应超时，请重试',
     },
 }
 
