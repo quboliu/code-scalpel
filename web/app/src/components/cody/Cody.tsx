@@ -36,6 +36,7 @@ const MIN_BAR_WIDTH = 360
 const MIN_PANEL_WIDTH = 360
 const MIN_PANEL_HEIGHT = 320
 const VIEWPORT_PADDING = 8
+const SHEET_PADDING = 12
 const SHELL = { type: 'spring', stiffness: 360, damping: 32, mass: 0.85 } as const
 
 const clamp = (v: number, min: number, max: number) => {
@@ -94,8 +95,9 @@ export function Cody() {
     const isBar = form === 'bar'
     const isPanel = form === 'panel'
     const isFull = form === 'fullscreen'
+    const isNarrow = vp.w < 768
     const open = !isInline
-    const draggable = isBar || isPanel
+    const draggable = (isBar || isPanel) && !isNarrow
     const isStreaming = stream.status === 'connecting' || stream.status === 'streaming'
     const isResizing = isResizingBar || isResizingPanel
     const shouldRenderHistory = isFull && authed
@@ -171,12 +173,22 @@ export function Cody() {
     }, [isFull, authed])
 
     // 目标几何（含 position 记忆 + 视口 clamp）
-    const targetWidth = isFull ? vp.w : isInline ? INLINE_SIZE : isBar ? barTargetWidth : panelTargetWidth
-    const targetHeight = isFull ? vp.h : isInline ? INLINE_SIZE : isBar ? BAR_HEIGHT : panelTargetHeight
+    const targetWidth =
+        isFull ? vp.w : isInline ? INLINE_SIZE : isNarrow && isBar ? vp.w - SHEET_PADDING * 2 : isNarrow && isPanel ? vp.w - SHEET_PADDING * 2 : isBar ? barTargetWidth : panelTargetWidth
+    const targetHeight =
+        isFull ? vp.h : isInline ? INLINE_SIZE : isNarrow && isBar ? BAR_HEIGHT : isNarrow && isPanel ? Math.min(panelTargetHeight, vp.h * 0.72) : isBar
+            ? BAR_HEIGHT
+            : panelTargetHeight
     const centerX = Math.round((vp.w - targetWidth) / 2)
     const centerY = Math.round(vp.h * 0.16)
-    const fx = isFull ? 0 : isInline ? PERCH.left : clamp(position?.x ?? centerX, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.w - targetWidth - VIEWPORT_PADDING))
-    const fy = isFull ? 0 : isInline ? PERCH.top : clamp(position?.y ?? centerY, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.h - targetHeight - VIEWPORT_PADDING))
+    const fx =
+        isFull ? 0 : isInline ? PERCH.left : isNarrow && (isBar || isPanel) ? SHEET_PADDING : clamp(position?.x ?? centerX, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.w - targetWidth - VIEWPORT_PADDING))
+    const fy =
+        isFull ? 0 : isInline
+            ? PERCH.top
+            : isNarrow && (isBar || isPanel)
+              ? vp.h - targetHeight - SHEET_PADDING
+              : clamp(position?.y ?? centerY, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.h - targetHeight - VIEWPORT_PADDING))
 
     // form / 视口变化 → 命令式 animate x/y 到锚点（drag 写同一对 x/y）
     useEffect(() => {
@@ -376,15 +388,17 @@ export function Cody() {
                         <ChevronUp className="h-3.5 w-3.5" />
                     </button>
                     <kbd className="rounded bg-foreground/10 px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl+`</kbd>
-                    <div
-                        role="presentation"
-                        onPointerDown={onBarResizePointerDown}
-                        className="flex h-full cursor-ew-resize items-center justify-end px-1 text-muted-foreground/60"
-                        title="拖拽调整宽度"
-                    >
-                        <span className="h-4 w-px bg-border/70" />
-                        <span className="h-4 w-px -ml-px bg-border/50" />
-                    </div>
+                    {!isNarrow && (
+                        <div
+                            role="presentation"
+                            onPointerDown={onBarResizePointerDown}
+                            className="flex h-full cursor-ew-resize items-center justify-end px-1 text-muted-foreground/60"
+                            title="拖拽调整宽度"
+                        >
+                            <span className="h-4 w-px bg-border/70" />
+                            <span className="h-4 w-px -ml-px bg-border/50" />
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -500,7 +514,7 @@ export function Cody() {
                             </div>
                         </div>
 
-                        {isPanel && (
+                        {isPanel && !isNarrow && (
                             <div
                                 role="presentation"
                                 onPointerDown={onPanelResizePointerDown}
