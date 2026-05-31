@@ -16,7 +16,7 @@
 import { type FormEvent, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, MessageSquare, Minimize2, Plus, Send, Square, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, MessageSquare, Minimize2, Plus, Send, Square, Trash2 } from 'lucide-react'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
@@ -291,9 +291,38 @@ export function Cody() {
         }
     }
 
-    const copyMessage = (text: string) => {
+    const [copiedId, setCopiedId] = useState<string | null>(null)
+    const copyMessage = async (text: string, id?: string) => {
         if (!text) return
-        void navigator.clipboard?.writeText(text)
+        let ok = false
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text)
+                ok = true
+            }
+        } catch {
+            ok = false
+        }
+        if (!ok) {
+            // 不安全上下文（http 非 localhost）下 navigator.clipboard 为 undefined，用 execCommand 兜底
+            try {
+                const ta = document.createElement('textarea')
+                ta.value = text
+                ta.style.position = 'fixed'
+                ta.style.top = '-9999px'
+                ta.setAttribute('readonly', '')
+                document.body.appendChild(ta)
+                ta.select()
+                ok = document.execCommand('copy')
+                document.body.removeChild(ta)
+            } catch {
+                ok = false
+            }
+        }
+        if (ok && id) {
+            setCopiedId(id)
+            setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500)
+        }
     }
 
     const sendFromBar = () => {
@@ -662,11 +691,20 @@ export function Cody() {
                                                     <div className="flex justify-start">
                                                         <button
                                                             type="button"
-                                                            onClick={() => copyMessage(m.content)}
+                                                            onClick={() => copyMessage(m.content, m.id)}
                                                             className="inline-flex items-center gap-1 rounded-md border border-border/40 bg-background/80 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-background"
                                                         >
-                                                            <Copy className="h-3.5 w-3.5" />
-                                                            {t('cody.copy')}
+                                                            {copiedId === m.id ? (
+                                                                <>
+                                                                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                                                    {t('cody.copied')}
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Copy className="h-3.5 w-3.5" />
+                                                                    {t('cody.copy')}
+                                                                </>
+                                                            )}
                                                         </button>
                                                     </div>
                                                 </div>

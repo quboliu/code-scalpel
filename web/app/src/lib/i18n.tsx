@@ -984,6 +984,7 @@ const messages: Record<Locale, Messages> = {
         'cody.thinking': 'Thinking…',
         'cody.responseTimeout': 'Response timeout, please retry.',
         'cody.copy': 'Copy',
+        'cody.copied': 'Copied',
         'cody.askAnything': 'Ask anything...',
     },
     zh: {
@@ -1961,6 +1962,7 @@ const messages: Record<Locale, Messages> = {
         'cody.thinking': '正在思考…',
         'cody.responseTimeout': '响应超时，请重试',
         'cody.copy': '复制',
+        'cody.copied': '已复制',
         'cody.askAnything': '问点什么…',
     },
 }
