@@ -28,6 +28,11 @@ export default function WorkbenchDocPage() {
 
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const mounted = useRef(true)
+    // 最新正文走 ref：供发送前 flush 取当前内容（避免闭包拿到旧值）
+    const valueRef = useRef(value)
+    useEffect(() => {
+        valueRef.current = value
+    }, [value])
     useEffect(() => {
         mounted.current = true
         return () => {
@@ -90,6 +95,20 @@ export default function WorkbenchDocPage() {
         [docId, scheduleSave],
     )
 
+    // 发送 AI 指令前 flush 待保存：否则 agent 会基于服务端旧文档生成（防抖窗口内的编辑丢失）
+    const flushPendingSave = useCallback(async () => {
+        if (!docId || !saveTimer.current) return
+        clearTimeout(saveTimer.current)
+        saveTimer.current = null
+        setSaveStatus('saving')
+        try {
+            await api.docCreation.updateDraft(docId, { markdown: valueRef.current })
+            if (mounted.current) setSaveStatus('saved')
+        } catch {
+            if (mounted.current) setSaveStatus('error')
+        }
+    }, [docId])
+
     // AI proposal 采纳后：服务端已落 revision，仅反映、取消待保存
     const onDocumentUpdated = useCallback((markdown: string) => {
         if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -149,6 +168,7 @@ export default function WorkbenchDocPage() {
                 onSelectDocument={(id) => void loadDoc(id)}
                 onNewDocument={() => void onNewDocument()}
                 onPublish={() => setPublishOpen(true)}
+                onFlushBeforeSend={flushPendingSave}
                 saveBadge={<SaveBadge status={saveStatus} />}
             />
             <DocPublishDialog

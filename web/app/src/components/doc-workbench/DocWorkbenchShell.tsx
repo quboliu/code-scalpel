@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Clock, FileText, Plus, Sparkles, UploadCloud } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
@@ -37,6 +37,8 @@ export interface DocWorkbenchShellProps {
     onNewDocument?: () => void
     /** 发布回调（占位，S-7 后续接 publishDraft）。 */
     onPublish?: () => void
+    /** 发送 AI 指令前 flush 待保存（防 agent 基于旧文档生成）。 */
+    onFlushBeforeSend?: () => Promise<void>
 }
 
 export function DocWorkbenchShell({
@@ -50,6 +52,7 @@ export function DocWorkbenchShell({
     onSelectDocument,
     onNewDocument,
     onPublish,
+    onFlushBeforeSend,
 }: DocWorkbenchShellProps) {
     const { t } = useI18n()
     const [mode, setMode] = useState<CanvasViewMode>('live')
@@ -82,6 +85,22 @@ export function DocWorkbenchShell({
         templateVersionId: context.template?.id,
         diagramSetIds: context.diagramSets.map((d) => d.id),
     })
+
+    // 发送前先 flush 待保存，再走 chat.send：保证 agent 读到的是用户最新文档而非防抖窗口内的旧版
+    const chatSend = chat.send
+    const handleSend = useCallback(
+        async (goal: string, selection?: SelectionAnchor) => {
+            if (onFlushBeforeSend) {
+                try {
+                    await onFlushBeforeSend()
+                } catch {
+                    // flush 失败不阻断发送（保存错误已由 saveBadge 反映）；agent 仍按服务端现状生成
+                }
+            }
+            await chatSend(goal, selection)
+        },
+        [onFlushBeforeSend, chatSend],
+    )
 
     // S-5：最近一个待评审 proposal 驱动主区行内 diff（当前 ↔ 提案）
     // 多轮细修会先 reject 旧 proposal 再生成新版；这里继续校验 document_id 防跨文档 diff
@@ -203,7 +222,7 @@ export function DocWorkbenchShell({
                             busy={chat.busy}
                             hasPendingReview={chat.hasPendingReview}
                             hasRefinablePendingReview={chat.hasRefinablePendingReview}
-                            onSend={chat.send}
+                            onSend={handleSend}
                             onAccept={chat.accept}
                             onReject={chat.reject}
                             context={context}
