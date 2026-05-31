@@ -248,3 +248,44 @@ codex 确认：纯展示重构无 proposal 粒度回归；`@codemirror/merge` un
 ### S-5 总结
 
 行内 diff 评审落地：`@codemirror/merge` 渲染文档内红绿 diff（隔离 spike 铁证）+ 整体采纳/拒绝走 applyProposal（保溯源与状态机），评审态与对话流联动（ready→主区 diff，采纳→清除+更新）。codex 决策讨论定方案 B、复审 3 项必修当场修复（单 active proposal / 跨文档校验 / busy）。逐块采纳 + 冻结快照等记录延后（依赖后端 partial-apply / 显式 proposed 字段）。
+
+---
+
+## S-6 · agent tool 内联活动（去面板化）
+
+### 目标
+
+DLP / 网页搜索 / 项目发现 / trace 等不做面板，作为 agent 内置 tool 在对话内联露出（Claude Code 式）。
+
+### 实现
+
+doc-creation proposal 自带完整 ReAct trace（`getProposalTrace` → steps：reason/act、tool_name、status、duration）。S-6 在助手卡内加可折叠「查看过程」，**lazy** 拉 trace 并以 `DocTraceTimeline` 内联渲染：reason 步=思考行（🧠 + reasoning），act 步=工具 chip（🔧 tool_name + 成功/失败 + 耗时）。DLP/搜索/分析等 tool 都在此以 act 步自然露出，**无独立面板**。
+
+### 产物
+
+- `DocTraceTimeline.tsx`：reason/act 步内联时间线。
+- `DocAiRail` MessageRow：lazy 拉 `getProposalTrace` + 折叠「查看过程」。
+
+### 验证（真后端 + chromium）
+
+| 验证项 | 结果 |
+| --- | --- |
+| tsc | exit 0 |
+| 「查看过程」内联 | ✅ 展开渲染 41 步 trace：思考行 + 工具 chip（`list_packages`/`search_tools` + 状态 + ms），截图 s6-trace |
+| 无面板 | ✅ tool 活动只在对话卡内，主区/侧栏无 DLP/搜索面板 |
+
+### codex 复审（已完成，triage）
+
+codex 确认无正确性问题：hooks 顺序对（3 个 useState 在任何 return 前固定调用）、list state 复用安全（key=m.id + 按 id patch）、replace_document 展示 trace 合理、`status !== 'generating'` 显示 toggle 语义成立。
+
+**当场修复（tsc 0 + e2e 复验）：**
+1. **P1：trace 拉取失败被永久缓存空**——加 `traceError`，失败不缓存空 steps（保 null 可重试）+「重试」按钮。
+2. **P1：缺 mounted/stale guard**——MessageRow 加 `mountedRow` ref，guard setSteps/setTraceError/setLoadingTrace。
+3. **P2：状态非 failed 一律绿**——`StatusIcon` 显式映射 success/failed/running/pending/未知。
+4. **P2：长 reasoning 撑爆卡**——reasoning `line-clamp-3`。
+
+**记录延后到生产**：tool input/output 脱敏摘要（query/package/result count/error，不全量 dump）、大 trace（几百步）截断/虚拟列表、AbortSignal。
+
+### S-6 总结
+
+agent tool 内联活动落地：proposal trace 以 Claude Code 式可折叠时间线内联呈现（思考 + 工具 chip + 状态/耗时），DLP/搜索/分析等 tool 在此自然露出、无面板。codex 复审 2 P1 + 2 P2 当场修复，tool 摘要/虚拟列表记录延后。

@@ -1,10 +1,22 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, Loader2, MessageSquarePlus, Send, Sparkles, X } from 'lucide-react'
-import type { DocCreationProposal } from '@/lib/api'
+import {
+    AlertTriangle,
+    Check,
+    ChevronDown,
+    ChevronRight,
+    Loader2,
+    ListTree,
+    MessageSquarePlus,
+    Send,
+    Sparkles,
+    X,
+} from 'lucide-react'
+import { api, type DocCreationProposal, type DocCreationTraceStep } from '@/lib/api'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { DocContextTray, type DocContextValue } from './DocContextTray'
+import { DocTraceTimeline } from './DocTraceTimeline'
 import type { DocChatMessage } from './useDocCreationChat'
 
 /**
@@ -119,6 +131,41 @@ function MessageRow({
     onAccept: (msgId: string, proposal: DocCreationProposal) => void
     onReject: (msgId: string, proposal: DocCreationProposal) => void
 }) {
+    // S-6：内联 agent 过程（lazy 拉 trace）
+    const [traceOpen, setTraceOpen] = useState(false)
+    const [steps, setSteps] = useState<DocCreationTraceStep[] | null>(null)
+    const [loadingTrace, setLoadingTrace] = useState(false)
+    const [traceError, setTraceError] = useState<string | null>(null)
+    const mountedRow = useRef(true)
+    useEffect(() => {
+        mountedRow.current = true
+        return () => {
+            mountedRow.current = false
+        }
+    }, [])
+    const proposalId = message.proposal?.id
+
+    // 失败不缓存空 steps（保持 null 可重试）+ mounted guard（codex S-6 复审 #1/#2）
+    const loadTrace = async () => {
+        if (!proposalId || loadingTrace) return
+        setLoadingTrace(true)
+        setTraceError(null)
+        try {
+            const t = await api.docCreation.getProposalTrace(proposalId)
+            if (mountedRow.current) setSteps(t.steps)
+        } catch (e) {
+            if (mountedRow.current) setTraceError(e instanceof Error ? e.message : String(e))
+        } finally {
+            if (mountedRow.current) setLoadingTrace(false)
+        }
+    }
+
+    const toggleTrace = () => {
+        const next = !traceOpen
+        setTraceOpen(next)
+        if (next && steps === null && !loadingTrace) void loadTrace()
+    }
+
     if (message.role === 'user') {
         return (
             <div className="flex justify-end">
@@ -181,6 +228,43 @@ function MessageRow({
             )}
             {message.status === 'error' && (
                 <p className="text-sm text-rose-600">生成失败：{message.error}</p>
+            )}
+
+            {/* S-6：内联 agent 过程（DLP/搜索/分析等 tool 在此以活动露出，无面板）*/}
+            {proposalId && message.status !== 'generating' && (
+                <div className="mt-2 border-t border-black/[0.04] pt-2">
+                    <button
+                        type="button"
+                        onClick={toggleTrace}
+                        className="inline-flex items-center gap-1 text-xs text-neutral-400 hover:text-neutral-600"
+                    >
+                        {traceOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                        <ListTree className="h-3 w-3" />
+                        查看过程
+                    </button>
+                    {traceOpen && (
+                        <div className="mt-2 max-h-60 overflow-auto rounded-lg bg-neutral-50 p-2">
+                            {loadingTrace ? (
+                                <div className="flex items-center gap-2 px-1 py-2 text-xs text-neutral-400">
+                                    <Loader2 className="h-3 w-3 animate-spin" /> 加载过程…
+                                </div>
+                            ) : traceError ? (
+                                <div className="px-1 py-2 text-xs text-rose-600">
+                                    过程加载失败
+                                    <button
+                                        type="button"
+                                        onClick={() => void loadTrace()}
+                                        className="ml-2 rounded border border-rose-200 px-2 py-0.5 hover:bg-rose-50"
+                                    >
+                                        重试
+                                    </button>
+                                </div>
+                            ) : (
+                                <DocTraceTimeline steps={steps ?? []} />
+                            )}
+                        </div>
+                    )}
+                </div>
             )}
         </div>
     )
