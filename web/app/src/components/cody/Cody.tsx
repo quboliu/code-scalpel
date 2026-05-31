@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
-import { ChevronUp, Minimize2 } from 'lucide-react'
+import { ChevronUp, MessageSquare, Minimize2, Plus, Trash2 } from 'lucide-react'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
@@ -49,9 +49,13 @@ export function Cody() {
     const messages = useAdvisorStore((s) => s.messages)
     const stream = useAdvisorStore((s) => s.stream)
     const conversationId = useAdvisorStore((s) => s.conversationId)
+    const conversations = useAdvisorStore((s) => s.conversations)
     const sendMessage = useAdvisorStore((s) => s.sendMessage)
     const cancelSession = useAdvisorStore((s) => s.cancelSession)
     const loadConversation = useAdvisorStore((s) => s.loadConversation)
+    const loadConversations = useAdvisorStore((s) => s.loadConversations)
+    const newConversation = useAdvisorStore((s) => s.newConversation)
+    const deleteConversation = useAdvisorStore((s) => s.deleteConversation)
     const summon = useAdvisorStore((s) => s.summon)
     const recall = useAdvisorStore((s) => s.recall)
     const expand = useAdvisorStore((s) => s.expand)
@@ -94,6 +98,7 @@ export function Cody() {
     const draggable = isBar || isPanel
     const isStreaming = stream.status === 'connecting' || stream.status === 'streaming'
     const isResizing = isResizingBar || isResizingPanel
+    const shouldRenderHistory = isFull && authed
     const barMaxWidth = Math.max(VIEWPORT_PADDING * 2, vp.w - VIEWPORT_PADDING * 2)
     const panelMaxWidth = Math.max(VIEWPORT_PADDING * 2, vp.w - VIEWPORT_PADDING * 2)
     const panelMaxHeight = Math.max(VIEWPORT_PADDING * 2, vp.h - VIEWPORT_PADDING * 2)
@@ -156,6 +161,14 @@ export function Cody() {
         if (authed && conversationId && messages.length === 0) loadConversation(conversationId)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [authed])
+
+    // 全屏进入时加载历史列表（仅登录态且只在 fullscreen 触发）
+    useEffect(() => {
+        if (isFull && authed) {
+            loadConversations()
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isFull, authed])
 
     // 目标几何（含 position 记忆 + 视口 clamp）
     const targetWidth = isFull ? vp.w : isInline ? INLINE_SIZE : isBar ? barTargetWidth : panelTargetWidth
@@ -377,66 +390,128 @@ export function Cody() {
 
             {/* panel / fullscreen：完整会话 */}
             {(isPanel || isFull) && (
-                <>
-                    <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
-                        <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
-                            <CodyParrot size={26} state={codyState} />
-                        </motion.div>
-                        <span className="text-sm font-medium">Cody</span>
-                        <div className="ml-auto flex items-center gap-1">
-                            <button
-                                onClick={collapse}
-                                title="收起"
-                                aria-label="收起 Cody"
-                                className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            >
-                                <Minimize2 className="h-3.5 w-3.5" />
-                            </button>
-                            <button onClick={toggleFullscreen} className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                                {isFull ? '退出全屏' : '全屏'}
-                            </button>
-                            <button onClick={doRecall} aria-label="回收 Cody" className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                                ✕
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
-                        <div className={`mx-auto space-y-4 ${isFull ? 'max-w-3xl' : ''}`}>
-                            {messages.length === 0 && stream.status === 'idle' && (
-                                <div className="flex flex-col items-center justify-center py-12 text-center">
-                                    <p className="text-sm text-muted-foreground">
-                                        {authed
-                                            ? '有什么我可以帮你的？'
-                                            : '我是 Code Scalpel 产品助手，可以介绍平台能力。登录后我化身你的专属管家，帮你分析项目。'}
-                                    </p>
-                                </div>
-                            )}
-                            {messages.map((m) => (
-                                <ChatMessage key={m.id} message={m} />
-                            ))}
-                            <StreamingMessage stream={stream} />
-                            <div ref={endRef} />
-                        </div>
-                    </div>
-
-                    <div className="border-t border-border/40 p-3">
-                        <div className={`mx-auto ${isFull ? 'max-w-3xl' : ''}`}>
-                            <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder="输入消息…" autoFocus />
-                        </div>
-                    </div>
-
-                    {isPanel && (
-                        <div
-                            role="presentation"
-                            onPointerDown={onPanelResizePointerDown}
-                            title="拖拽调整宽高"
-                            className="absolute right-2 bottom-2 z-10 h-4 w-4 cursor-nwse-resize touch-none"
-                        >
-                            <span className="absolute inset-0 border-r-2 border-b-2 border-muted-foreground/50" />
-                        </div>
+                <div className="flex h-full min-h-0">
+                    {shouldRenderHistory && (
+                        <aside className="hidden w-64 flex-col border-r border-border/60 bg-muted/45 lg:flex">
+                            <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
+                                <span className="text-sm font-medium">历史对话</span>
+                                <button
+                                    type="button"
+                                    onClick={newConversation}
+                                    title="新建对话"
+                                    aria-label="新建对话"
+                                    className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                </button>
+                            </div>
+                            <div className="flex-1 overflow-y-auto">
+                                {conversations.length === 0 ? (
+                                    <div className="px-3 py-8 text-center text-xs text-muted-foreground">暂无历史对话</div>
+                                ) : (
+                                    <ul className="p-1">
+                                        {conversations.map((conv) => {
+                                            const active = conversationId === conv.id
+                                            const title = conv.title || '新对话'
+                                            return (
+                                                <li
+                                                    key={conv.id}
+                                                    className={`group flex items-center gap-2 rounded-md px-2 py-2 ${
+                                                        active ? 'bg-background text-foreground' : 'text-muted-foreground'
+                                                    } hover:bg-background/70`}
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => loadConversation(conv.id)}
+                                                        className="min-w-0 flex-1 text-left"
+                                                    >
+                                                        <div className="flex items-center gap-2">
+                                                            <MessageSquare className={`h-4 w-4 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
+                                                            <span className="truncate text-sm">{title}</span>
+                                                        </div>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation()
+                                                            deleteConversation(conv.id)
+                                                        }}
+                                                        title="删除会话"
+                                                        aria-label="删除会话"
+                                                        className="invisible rounded p-1 text-muted-foreground transition-all group-hover:visible hover:bg-red-500/10 hover:text-red-500"
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </button>
+                                                </li>
+                                            )
+                                        })}
+                                    </ul>
+                                )}
+                            </div>
+                        </aside>
                     )}
-                </>
+
+                    <section className="min-h-0 flex-1">
+                        <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
+                            <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
+                                <CodyParrot size={26} state={codyState} />
+                            </motion.div>
+                            <span className="text-sm font-medium">Cody</span>
+                            <div className="ml-auto flex items-center gap-1">
+                                <button
+                                    onClick={collapse}
+                                    title="收起"
+                                    aria-label="收起 Cody"
+                                    className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    <Minimize2 className="h-3.5 w-3.5" />
+                                </button>
+                                <button onClick={toggleFullscreen} className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                                    {isFull ? '退出全屏' : '全屏'}
+                                </button>
+                                <button onClick={doRecall} aria-label="回收 Cody" className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                                    ✕
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
+                            <div className={`space-y-4 ${isFull ? 'w-full' : 'mx-auto max-w-3xl'}`}>
+                                {messages.length === 0 && stream.status === 'idle' && (
+                                    <div className="flex flex-col items-center justify-center py-12 text-center">
+                                        <p className="text-sm text-muted-foreground">
+                                            {authed
+                                                ? '有什么我可以帮你的？'
+                                                : '我是 Code Scalpel 产品助手，可以介绍平台能力。登录后我化身你的专属管家，帮你分析项目。'}
+                                        </p>
+                                    </div>
+                                )}
+                                {messages.map((m) => (
+                                    <ChatMessage key={m.id} message={m} />
+                                ))}
+                                <StreamingMessage stream={stream} />
+                                <div ref={endRef} />
+                            </div>
+                        </div>
+
+                        <div className="border-t border-border/40 p-3">
+                            <div className={isFull ? '' : 'mx-auto max-w-3xl'}>
+                                <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder="输入消息…" autoFocus />
+                            </div>
+                        </div>
+
+                        {isPanel && (
+                            <div
+                                role="presentation"
+                                onPointerDown={onPanelResizePointerDown}
+                                title="拖拽调整宽高"
+                                className="absolute right-2 bottom-2 z-10 h-4 w-4 cursor-nwse-resize touch-none"
+                            >
+                                <span className="absolute inset-0 border-r-2 border-b-2 border-muted-foreground/50" />
+                            </div>
+                        )}
+                    </section>
+                </div>
             )}
         </motion.div>
     )
