@@ -107,12 +107,20 @@ services:
     networks: [doctmpl-verify]
 
   frontend:
+    # NEXT_PUBLIC_* 在 Next.js 是 build-time inline，运行期 environment 改不了客户端 bundle。
+    # 隔离栈后端在 8480，必须把 API base 作为 build arg 烤进镜像，否则 resolveApiBase()
+    # 只会把 localhost 默认值改写为当前主机名、端口仍停在 8080，前端会打到 main 栈。
+    build:
+      context: ../web/app
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://192.168.67.3:8480/api/v1
     image: code-scalpel:doctmpl
     container_name: doctmpl-frontend
     ports:
       - "3400:3000"
     environment:
-      - NEXT_PUBLIC_API_URL=http://192.168.67.3:8480
+      - NEXT_PUBLIC_API_URL=http://192.168.67.3:8480/api/v1
       - NEXT_PUBLIC_DEFAULT_LOGIN_EMAIL=admin@codescalpel.local
       - NEXT_PUBLIC_DEFAULT_LOGIN_PASSWORD=Admin123456!
     depends_on:

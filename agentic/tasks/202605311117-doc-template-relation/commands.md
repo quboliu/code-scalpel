@@ -13,3 +13,19 @@ Task ID: 202605311117-doc-template-relation
 | 7 | 写 CONTEXT.md / ADR 0009 / 01 / 02 / 03 / 本文件 | 落盘设计交付 | 完成 |
 
 > 实施阶段（S-1..S-9）的构建/测试/部署命令在 04-verification.md 与后续 commit 中续记。
+
+## diagnose：模板视图「浏览文档」只看到 1 个未命名文档（task 202605311117）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| D1 | `grep listSourceDocuments ParadigmWorkspace.tsx / api.ts` | 确认前端源码托盘已用 source-documents | 已用，源码无误 |
+| D2 | `docker exec doctmpl-frontend grep -rl source-documents /app/.next` | 确认部署 bundle 含新端点 | doc-collections 页 chunk 含，部署是新的 |
+| D3 | `curl :8480/api/v1/doc-creation/source-documents` | 直连隔离后端验证端点 | 200，total 11，全部真实文章（误导：浏览器不走 :8480） |
+| D4 | puppeteer-core 注入 token + 抓 network（/tmp/diag-tray/probe.mjs） | 症状层验证：浏览器真实路径 | **关键发现**：app 的 me() 打到 `:8080/api/v1/auth/me`（main 栈），非 :8480 |
+| D5 | `grep ARG NEXT_PUBLIC_API_URL web/app/Dockerfile` + 看 doctmpl compose 无 build 段 | 定位根因 | Dockerfile ARG 默认 localhost:8080；compose 只在 runtime environment 设 8480（对 build-time inline 无效） |
+| D6 | `curl :8080 /doc-creation/{source-documents,documents}` | 确认 main 栈数据 | source-documents 404；documents 返 1 条 `未命名文档`——正是用户看到的症状 |
+| D7 | `docker build --build-arg NEXT_PUBLIC_API_URL=http://192.168.67.3:8480/api/v1 -t code-scalpel:doctmpl ... web/app` | 修复：把正确 API base 烤进镜像 | 成功；`docker exec grep 192.168.67.3:8480 /app/.next/static` 确认 baked |
+| D8 | `docker compose -p doctmpl-verify up -d --no-deps --force-recreate frontend` | 重建容器 | 成功 |
+| D9 | puppeteer 复验（/tmp/diag-tray/prove.mjs） | 症状层确认修复 | 浏览器 :3400→:8480 source-documents 200 total 11，全部真实文章；页面落 doc-collections 显示 All 10，不再跳 login |
+
+**根因**：隔离栈 frontend 镜像未把 `NEXT_PUBLIC_API_URL` 作为 build arg 传入 → baked localhost:8080 → `resolveApiBase()` 只改写 host 不改端口 → 浏览器实际打 main 栈 :8080。**之前只 curl :8480 验证 = 白验证**（违反"代码能跑替代症状级验证"纪律）。修复：compose 加 `build.args` + 重建镜像。已记入 memory `deploy_isolated_frontend_next_public_buildarg`。
