@@ -79,7 +79,7 @@ export function DocWorkbenchShell({
     })
 
     // S-5：最近一个待评审 proposal 驱动主区行内 diff（当前 ↔ 提案）
-    // 单 active proposal（hasPendingReview 已禁发新指令）；并校验 document_id 防跨文档 diff
+    // 多轮细修会先 reject 旧 proposal 再生成新版；这里继续校验 document_id 防跨文档 diff
     const reviewMsg = [...chat.messages].reverse().find((m) => m.status === 'ready' && m.proposal)
     const review =
         reviewMsg?.proposal && reviewMsg.proposal.document_id === documentId
@@ -202,6 +202,7 @@ export function DocWorkbenchShell({
                             messages={chat.messages}
                             busy={chat.busy}
                             hasPendingReview={chat.hasPendingReview}
+                            hasRefinablePendingReview={chat.hasRefinablePendingReview}
                             onSend={chat.send}
                             onAccept={chat.accept}
                             onReject={chat.reject}

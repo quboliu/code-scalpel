@@ -32,8 +32,10 @@ export interface DocAiRailProps {
     documentId: string | null
     messages: DocChatMessage[]
     busy: boolean
-    /** 有未处理的 ready proposal——禁发新指令（单 active proposal）。 */
+    /** 有未处理的 ready proposal——composer 仍可发送，发送即基于上一版细修。 */
     hasPendingReview?: boolean
+    /** 当前 pending proposal 可按整文细修语义继续发送。 */
+    hasRefinablePendingReview?: boolean
     onSend: (goal: string, selection?: SelectionAnchor) => void
     onAccept: (msgId: string, proposal: DocCreationProposal) => void
     onReject: (msgId: string, proposal: DocCreationProposal) => void
@@ -49,6 +51,7 @@ export function DocAiRail({
     messages,
     busy,
     hasPendingReview = false,
+    hasRefinablePendingReview = false,
     onSend,
     onAccept,
     onReject,
@@ -57,10 +60,16 @@ export function DocAiRail({
     quotedContext,
     onClearQuote,
 }: DocAiRailProps) {
-    const { t } = useI18n()
+    const { locale, t } = useI18n()
     const [draft, setDraft] = useState('')
     const listRef = useRef<HTMLDivElement | null>(null)
-    const composerDisabled = !documentId || busy || hasPendingReview
+    const composerDisabled = !documentId || busy || (hasPendingReview && (!hasRefinablePendingReview || !!quotedContext))
+    const pendingReviewHint =
+        hasRefinablePendingReview && !quotedContext
+            ? locale === 'zh'
+                ? '发送将基于上一版继续调整'
+                : 'Send to continue refining the previous version'
+            : t('workbench.doc.rail.pendingReview')
 
     useEffect(() => {
         listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
@@ -100,7 +109,7 @@ export function DocAiRail({
                     <p className="mb-2 text-center text-xs text-amber-600">{t('workbench.doc.rail.noDocSelected')}</p>
                 )}
                 {documentId && hasPendingReview && (
-                    <p className="mb-2 text-center text-xs text-amber-600">{t('workbench.doc.rail.pendingReview')}</p>
+                    <p className="mb-2 text-center text-xs text-amber-600">{pendingReviewHint}</p>
                 )}
                 <DocContextTray value={context} onChange={onContextChange} />
                 {quotedContext && (
