@@ -143,3 +143,8 @@ Task ID: 202605311117-doc-template-relation
 - **构建**：组长独立复验 `tsc --noEmit` exit 0；`next build` ✓（/doc-collections 27.1kB）。
 - **契约缺口（follow-up）**：无"改已有范式名"端点，已有范式名工作台内只读；新建可 inline 编辑。
 - **未决**：新交互的浏览器验收——待 rebuild server(S-10R paradigm-turn)+frontend 镜像部署后与用户联合测。
+
+## S-10R/S-11R 部署 + agent 自选文档真实冒烟
+- 隔离栈 rebuild server(S-10R)+frontend(S-11R) 并 recreate。
+- **paradigm-turn auto-select 真 DeepSeek 验证**：`{message:"帮我蒸馏技术设计文档写作范式，你自己挑文章", mode:"auto"}` → agent 自选 4 篇真实技术对比文档（Raft/VR、PG/MySQL 日志/锁/索引，选材精准带理由）→ 产候选范式(guidance+agent_meta)；assistant_text 含"未写库/未改绑定"。**v1 agent 自选文档能力端到端通过**。
+- 新交互 UI（画廊+工作台）浏览器验收：待与用户联合测（http://192.168.67.3:3400/doc-collections 模板视图）。
