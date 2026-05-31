@@ -36,3 +36,15 @@ Task ID: 202605311117-doc-template-relation
   - markdown 标题解析正确跳过代码围栏、处理 ATX 边界。
   - **PASS**。未接 API/前端（属 S-3+），符合切片边界；codex 本次未乱建 task 目录。
 - **遗留**：归一化器尚未被 API 调用（S-3 接入）。
+
+## S-3 模板 API 接入写作范式
+
+- **实施**: codex（fast + gpt-5.5 + xhigh）；**review**: Claude。
+- **改动**：`pkg/api/documenttemplate/{dto,service,handler,service_test}.go`（+228/-22）。
+  - DTO：Create/CreateVersion 请求加 `paradigm`(可选)+`schema_version`(可选)，去掉 `body_markdown` 的 required；VersionResponse 加 `paradigm`(归一化)+`schema_version`，`diagram_slots` 标 deprecated。
+  - service：`prepareParadigmForWrite` —— 有 paradigm 走 v1（Normalize+Validate，存归一化 JSON），无则 legacy v0（body_markdown 非空、paradigm_json={}）；`hasParadigm` 处理 `null`。响应 `toVersionResponse` 对 legacy/v1 统一 Normalize 返回。
+  - handler：6 个 handler 传播 `toTemplateResponse` 新增的 error 返回（机械）。
+  - 新增测试：`TestCreateWithParadigmReturnsNormalizedParadigm`、`TestCreateLegacyBodyMarkdownReturnsV0Paradigm`；service_test 内联建表 SQL 加 schema_version/paradigm_json 列。
+- **构建/测试**：组长独立复验 `go build` exit 0；`go test ./pkg/api/documenttemplate/...` ok（含两新测试 PASS）。
+- **组长 review 结论**：入库存归一化 JSON（canonical）选择合理；schema_version 一致性校验到位。**PASS**。
+- **遗留（follow-up，非阻塞）**：`toTemplateResponse` 若某 version 行 Normalize 失败（如 DB 里出现未支持 schema_version）会使 List/Get 整个 500——当前可接受（fail-closed，写入侧受控）；后续可考虑降级跳过。

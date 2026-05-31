@@ -13,7 +13,9 @@ type CreateTemplateRequest struct {
 	Description     string          `json:"description"`
 	Category        string          `json:"category"`
 	Tags            []string        `json:"tags"`
-	BodyMarkdown    string          `json:"body_markdown" binding:"required"`
+	BodyMarkdown    string          `json:"body_markdown"`
+	Paradigm        json.RawMessage `json:"paradigm"`
+	SchemaVersion   *int            `json:"schema_version"`
 	VariablesSchema json.RawMessage `json:"variables_schema"`
 	DiagramSlots    json.RawMessage `json:"diagram_slots"`
 	SampleContext   json.RawMessage `json:"sample_context"`
@@ -27,7 +29,9 @@ type UpdateTemplateRequest struct {
 }
 
 type CreateVersionRequest struct {
-	BodyMarkdown    string          `json:"body_markdown" binding:"required"`
+	BodyMarkdown    string          `json:"body_markdown"`
+	Paradigm        json.RawMessage `json:"paradigm"`
+	SchemaVersion   *int            `json:"schema_version"`
 	VariablesSchema json.RawMessage `json:"variables_schema"`
 	DiagramSlots    json.RawMessage `json:"diagram_slots"`
 	SampleContext   json.RawMessage `json:"sample_context"`
@@ -59,13 +63,16 @@ type VersionResponse struct {
 	TemplateID      string          `json:"template_id"`
 	VersionNo       int             `json:"version_no"`
 	BodyMarkdown    string          `json:"body_markdown"`
+	Paradigm        json.RawMessage `json:"paradigm"`
+	SchemaVersion   int             `json:"schema_version"`
 	VariablesSchema json.RawMessage `json:"variables_schema"`
-	DiagramSlots    json.RawMessage `json:"diagram_slots"`
-	SampleContext   json.RawMessage `json:"sample_context"`
-	Status          string          `json:"status"`
-	CreatedBy       *string         `json:"created_by,omitempty"`
-	CreatedAt       string          `json:"created_at"`
-	UpdatedAt       string          `json:"updated_at"`
+	// Deprecated: diagram_slots is kept only for backward compatibility.
+	DiagramSlots  json.RawMessage `json:"diagram_slots"`
+	SampleContext json.RawMessage `json:"sample_context"`
+	Status        string          `json:"status"`
+	CreatedBy     *string         `json:"created_by,omitempty"`
+	CreatedAt     string          `json:"created_at"`
+	UpdatedAt     string          `json:"updated_at"`
 }
 
 type ListResponse struct {

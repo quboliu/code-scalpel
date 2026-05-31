@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
 var (
@@ -55,12 +56,16 @@ func (s *Service) Get(userID, templateID uuid.UUID) (*models.DocumentTemplate, [
 func (s *Service) Create(userID uuid.UUID, req CreateTemplateRequest) (*models.DocumentTemplate, []models.DocumentTemplateVersion, error) {
 	name := strings.TrimSpace(req.Name)
 	body := strings.TrimSpace(req.BodyMarkdown)
-	if name == "" || body == "" {
+	schemaVersion, paradigmJSON, err := prepareParadigmForWrite(req.Paradigm, req.SchemaVersion, body)
+	if err != nil {
+		return nil, nil, err
+	}
+	if name == "" {
 		return nil, nil, ErrInvalid
 	}
 	var template models.DocumentTemplate
 	var version models.DocumentTemplateVersion
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.Transaction(func(tx *gorm.DB) error {
 		slug := slugify(firstNonEmpty(req.Slug, name))
 		uniqueSlug, err := uniqueSlugWithDB(tx, slug)
 		if err != nil {
@@ -85,6 +90,8 @@ func (s *Service) Create(userID uuid.UUID, req CreateTemplateRequest) (*models.D
 			TemplateID:      template.ID,
 			VersionNo:       1,
 			BodyMarkdown:    body,
+			SchemaVersion:   schemaVersion,
+			ParadigmJSON:    paradigmJSON,
 			VariablesSchema: rawOrDefaultString(req.VariablesSchema, "{}"),
 			DiagramSlots:    rawOrDefaultString(req.DiagramSlots, "[]"),
 			SampleContext:   rawOrDefaultString(req.SampleContext, "{}"),
@@ -139,8 +146,9 @@ func (s *Service) CreateVersion(userID, templateID uuid.UUID, req CreateVersionR
 		return nil, nil, err
 	}
 	body := strings.TrimSpace(req.BodyMarkdown)
-	if body == "" {
-		return nil, nil, ErrInvalid
+	schemaVersion, paradigmJSON, err := prepareParadigmForWrite(req.Paradigm, req.SchemaVersion, body)
+	if err != nil {
+		return nil, nil, err
 	}
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		var maxVersion int
@@ -152,6 +160,8 @@ func (s *Service) CreateVersion(userID, templateID uuid.UUID, req CreateVersionR
 			TemplateID:      template.ID,
 			VersionNo:       maxVersion + 1,
 			BodyMarkdown:    body,
+			SchemaVersion:   schemaVersion,
+			ParadigmJSON:    paradigmJSON,
 			VariablesSchema: rawOrDefaultString(req.VariablesSchema, "{}"),
 			DiagramSlots:    rawOrDefaultString(req.DiagramSlots, "[]"),
 			SampleContext:   rawOrDefaultString(req.SampleContext, "{}"),
@@ -264,10 +274,14 @@ func uniqueSlugWithDB(db *gorm.DB, base string) (string, error) {
 	return "", ErrInvalid
 }
 
-func toTemplateResponse(template *models.DocumentTemplate, versions []models.DocumentTemplateVersion) TemplateResponse {
+func toTemplateResponse(template *models.DocumentTemplate, versions []models.DocumentTemplateVersion) (TemplateResponse, error) {
 	versionResponses := make([]VersionResponse, len(versions))
 	for i := range versions {
-		versionResponses[i] = toVersionResponse(&versions[i])
+		versionResponse, err := toVersionResponse(&versions[i])
+		if err != nil {
+			return TemplateResponse{}, err
+		}
+		versionResponses[i] = versionResponse
 	}
 	return TemplateResponse{
 		ID:               template.ID.String(),
@@ -283,15 +297,25 @@ func toTemplateResponse(template *models.DocumentTemplate, versions []models.Doc
 		Versions:         versionResponses,
 		CreatedAt:        formatTime(template.CreatedAt),
 		UpdatedAt:        formatTime(template.UpdatedAt),
-	}
+	}, nil
 }
 
-func toVersionResponse(version *models.DocumentTemplateVersion) VersionResponse {
+func toVersionResponse(version *models.DocumentTemplateVersion) (VersionResponse, error) {
+	normalized, err := paradigm.Normalize(version.SchemaVersion, version.ParadigmJSON, version.BodyMarkdown)
+	if err != nil {
+		return VersionResponse{}, err
+	}
+	paradigmRaw, err := json.Marshal(normalized)
+	if err != nil {
+		return VersionResponse{}, err
+	}
 	return VersionResponse{
 		ID:              version.ID.String(),
 		TemplateID:      version.TemplateID.String(),
 		VersionNo:       version.VersionNo,
 		BodyMarkdown:    version.BodyMarkdown,
+		Paradigm:        json.RawMessage(paradigmRaw),
+		SchemaVersion:   version.SchemaVersion,
 		VariablesSchema: json.RawMessage(firstNonEmpty(version.VariablesSchema, "{}")),
 		DiagramSlots:    json.RawMessage(firstNonEmpty(version.DiagramSlots, "[]")),
 		SampleContext:   json.RawMessage(firstNonEmpty(version.SampleContext, "{}")),
@@ -299,7 +323,40 @@ func toVersionResponse(version *models.DocumentTemplateVersion) VersionResponse 
 		CreatedBy:       uuidString(version.CreatedBy),
 		CreatedAt:       formatTime(version.CreatedAt),
 		UpdatedAt:       formatTime(version.UpdatedAt),
+	}, nil
+}
+
+func prepareParadigmForWrite(raw json.RawMessage, requestedSchemaVersion *int, bodyMarkdown string) (int, string, error) {
+	if hasParadigm(raw) {
+		if requestedSchemaVersion != nil && *requestedSchemaVersion != paradigm.SchemaVersionParadigmDoc {
+			return 0, "", fmt.Errorf("%w: schema_version must be %d when paradigm is provided", ErrInvalid, paradigm.SchemaVersionParadigmDoc)
+		}
+		doc, err := paradigm.Normalize(paradigm.SchemaVersionParadigmDoc, string(raw), "")
+		if err != nil {
+			return 0, "", fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		if err := paradigm.Validate(doc); err != nil {
+			return 0, "", fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		normalized, err := json.Marshal(doc)
+		if err != nil {
+			return 0, "", err
+		}
+		return paradigm.SchemaVersionParadigmDoc, string(normalized), nil
 	}
+
+	if requestedSchemaVersion != nil && *requestedSchemaVersion != paradigm.SchemaVersionLegacyMarkdown {
+		return 0, "", fmt.Errorf("%w: schema_version must be %d when paradigm is omitted", ErrInvalid, paradigm.SchemaVersionLegacyMarkdown)
+	}
+	if strings.TrimSpace(bodyMarkdown) == "" {
+		return 0, "", ErrInvalid
+	}
+	return paradigm.SchemaVersionLegacyMarkdown, "{}", nil
+}
+
+func hasParadigm(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return trimmed != "" && trimmed != "null"
 }
 
 func rawOrDefaultString(raw json.RawMessage, fallback string) string {

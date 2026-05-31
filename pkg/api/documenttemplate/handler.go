@@ -49,7 +49,12 @@ func (h *Handler) List(c *gin.Context) {
 			writeError(c, err)
 			return
 		}
-		responses[i] = toTemplateResponse(&templates[i], versions)
+		response, err := toTemplateResponse(&templates[i], versions)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		responses[i] = response
 	}
 	c.JSON(http.StatusOK, ListResponse{Templates: responses, Total: total})
 }
@@ -68,7 +73,12 @@ func (h *Handler) Get(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toTemplateResponse(template, versions))
+	response, err := toTemplateResponse(template, versions)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *Handler) Create(c *gin.Context) {
@@ -86,7 +96,12 @@ func (h *Handler) Create(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, toTemplateResponse(template, versions))
+	response, err := toTemplateResponse(template, versions)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, response)
 }
 
 func (h *Handler) Update(c *gin.Context) {
@@ -108,7 +123,12 @@ func (h *Handler) Update(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toTemplateResponse(template, versions))
+	response, err := toTemplateResponse(template, versions)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *Handler) CreateVersion(c *gin.Context) {
@@ -130,7 +150,12 @@ func (h *Handler) CreateVersion(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, toTemplateResponse(template, versions))
+	response, err := toTemplateResponse(template, versions)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, response)
 }
 
 func (h *Handler) SetDefaultVersion(c *gin.Context) {
@@ -157,7 +182,12 @@ func (h *Handler) SetDefaultVersion(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toTemplateResponse(template, versions))
+	response, err := toTemplateResponse(template, versions)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *Handler) Archive(c *gin.Context) {
