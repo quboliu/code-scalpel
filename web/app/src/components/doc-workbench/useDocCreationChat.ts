@@ -43,6 +43,10 @@ export interface UseDocCreationChatOptions {
     onDocumentUpdated?: (markdown: string) => void
     operationIntent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section'
     outputLanguage?: string
+    /** @项目：作为取证素材的源项目 id（S-4 @ 上下文）。 */
+    sourceProjectIds?: string[]
+    /** @模板：文档骨架模板版本 id（S-4 @ 上下文）。 */
+    templateVersionId?: string
 }
 
 function errText(e: unknown): string {
@@ -59,6 +63,8 @@ export function useDocCreationChat({
     onDocumentUpdated,
     operationIntent = 'rewrite_document',
     outputLanguage = 'zh',
+    sourceProjectIds,
+    templateVersionId,
 }: UseDocCreationChatOptions) {
     const [messages, setMessages] = useState<DocChatMessage[]>([])
     const [busy, setBusy] = useState(false)
@@ -68,10 +74,18 @@ export function useDocCreationChat({
     const mounted = useRef(true)
     const inflight = useRef(false) // 网络级互斥：send/accept/reject 共用
     const docIdRef = useRef(documentId)
+    // @ 上下文走 ref，避免数组身份变化导致 useCallback churn / stale
+    const attachRef = useRef<{ sourceProjectIds?: string[]; templateVersionId?: string }>({
+        sourceProjectIds,
+        templateVersionId,
+    })
 
     useEffect(() => {
         docIdRef.current = documentId
     }, [documentId])
+    useEffect(() => {
+        attachRef.current = { sourceProjectIds, templateVersionId }
+    }, [sourceProjectIds, templateVersionId])
     useEffect(() => {
         mounted.current = true
         return () => {
@@ -99,12 +113,15 @@ export function useDocCreationChat({
             ])
             setBusy(true)
             try {
+                const { sourceProjectIds: spIds, templateVersionId: tvId } = attachRef.current
                 const plan = await api.docCreation.createPlan({
                     goal: text,
                     target_document_id: reqDocId,
                     operation_intent: operationIntent,
                     output_language: outputLanguage,
                     apply_mode: 'confirm',
+                    ...(spIds && spIds.length ? { source_project_ids: spIds } : {}),
+                    ...(tvId ? { document_template_version_id: tvId } : {}),
                 })
                 const gen = await api.docCreation.generatePlan(plan.id)
                 // stale 守卫：请求途中文档被切换则丢弃（不串到别的文档）

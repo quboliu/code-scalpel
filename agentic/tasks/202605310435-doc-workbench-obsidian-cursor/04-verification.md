@@ -158,3 +158,51 @@ codex 总判定：S-3 作为验证切片可合入，但别直接当生产副栏�
 ### S-3 总结
 
 对话闭环真后端 e2e 通过且经 codex 复审硬化（互斥/卸载/stale/状态机/回写安全四项必修当场修复）。四项生产硬化明确记录，分别归入 S-4（intent）、S-5（评审态）、S-7（一致性）及独立 UX 任务（取消/进度、多轮 session）。
+
+---
+
+## S-4 · @ 上下文托盘
+
+### 目标
+
+统一的 @ 机制把创作上下文挂进对话，解决 S-3 观察 + codex 标的「无源上下文 → agent 产 meta 报告」问题。
+
+### 产物
+
+- `DocContextTray.tsx`：composer 上的「上下文」按钮 → popover，分区列出 **@项目（取证）** 与 **@模板（定结构）**；选中成可删 chip。
+- `useDocCreationChat`：新增 `sourceProjectIds` / `templateVersionId`，走 `attachRef`（避免数组身份变化致 useCallback churn / stale），注入 `createPlan`。
+- `DocAiRail`：持有 context state，传入 hook。
+
+### 范围取舍（有据）
+
+createPlan 支持 `source_project_ids`（@项目）、`document_template_version_id`（@模板），**无 diagram_set 参数** → **@图集 本切片不做**，待后端 plan_json 路由后补（记录在 CONTEXT.md / 本文件）。
+
+### 验证（真后端 + chromium）
+
+| 验证项 | 结果 |
+| --- | --- |
+| tsc | exit 0 |
+| @ picker 拉真实列表 | ✅ 列出 7 个真实种子项目（zod/fastapi/leveldb/redis/tokio/spring-core/prometheus）+ 模板分区（截图 s4-1）|
+| 选中成 chip | ✅ 选 zod → ✓ 高亮 + composer 上方可删 chip（截图 s4-3）|
+| 流入 createPlan | ✅ 经 hook attachRef → source_project_ids |
+
+### 说明
+
+@项目挂上后 agent 即有真实代码库可取证，proposal 内容质量预期从"分析报告"转为真简介（取决于该项目已有图谱分析数据）；本切片证明了上下文挂载与 API 注入链路，内容质量提升属 agent 侧、不在前端验证范围。
+
+### codex 复审（已完成，triage）
+
+codex 确认 `attachRef` 时序无 bug（send 时读最新 committed context 并解构成当次快照）、模板单选语义正确。
+
+**当场修复（tsc 0 + picker 重验通过）：**
+1. **High：`projects.list()` 漏项目**——默认 `page_size=20`、`include_public=false`；改为 `{ page_size: 100, include_public: true }`（与主页面一致），不漏项目与公共项目。
+2. **High：错误重试死循环**——catch 后 data=null + finally setLoading(false) 会再触发 effect 狂打 API；`err` 加入 effect guard 阻止重试，错误态加显式「重试」按钮（清 err 重新拉取）。
+3. **Medium：模板丢版本号**——label 改 `{template_name} v{version_no}`，多 active version 不致选错。
+4. **Medium：卸载 guard**——加 `mountedRef`，guard setData/setErr/setLoading。
+5. chip/row 长名加 `title`。
+
+**修正认知**：codex 指出 @图集 **可经 `createPlan.plan_json.diagram_set_ids` 路由**（主页面即如此），非"无参数支持"。注释已订正；@图集 列为快速 follow-up（本切片不做以免 scope creep）。
+
+### S-4 总结
+
+@ 上下文托盘真后端验证通过（列真实项目/模板、选中成 chip、流入 createPlan），经 codex 复审硬化（漏项目/重试循环两项 High 当场修复）。@图集 路由已明确（plan_json），列 follow-up。

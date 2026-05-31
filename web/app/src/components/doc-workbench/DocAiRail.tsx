@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, Loader2, MessageSquarePlus, Send, Sparkles, X } from 'lucide-react'
 import type { DocCreationProposal } from '@/lib/api'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { DocContextTray, type DocContextValue } from './DocContextTray'
 import { useDocCreationChat, type DocChatMessage } from './useDocCreationChat'
 
 /**
@@ -20,7 +21,13 @@ export interface DocAiRailProps {
 }
 
 export function DocAiRail({ documentId, onDocumentUpdated }: DocAiRailProps) {
-    const { messages, busy, send, accept, reject } = useDocCreationChat({ documentId, onDocumentUpdated })
+    const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
+    const { messages, busy, send, accept, reject } = useDocCreationChat({
+        documentId,
+        onDocumentUpdated,
+        sourceProjectIds: context.projects.map((p) => p.id),
+        templateVersionId: context.template?.id,
+    })
     const [draft, setDraft] = useState('')
     const listRef = useRef<HTMLDivElement | null>(null)
 
@@ -59,7 +66,8 @@ export function DocAiRail({ documentId, onDocumentUpdated }: DocAiRailProps) {
                 {!documentId && (
                     <p className="mb-2 text-center text-xs text-amber-600">尚未选择文档，无法创作</p>
                 )}
-                <div className="flex items-end gap-2 rounded-xl border border-black/10 bg-white p-2 focus-within:border-blue-300">
+                <DocContextTray value={context} onChange={setContext} />
+                <div className="mt-2 flex items-end gap-2 rounded-xl border border-black/10 bg-white p-2 focus-within:border-blue-300">
                     <textarea
                         rows={2}
                         value={draft}
