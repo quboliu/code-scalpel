@@ -313,7 +313,9 @@ export function Cody() {
             className={`fixed left-0 top-0 z-[60] flex flex-col text-foreground ${
                 isInline
                     ? 'overflow-visible' // 栖木态：裸鹦鹉，无外壳框
-                    : 'relative overflow-hidden rounded-2xl border border-border/50 bg-background/80 shadow-2xl shadow-black/20 backdrop-blur-xl'
+                    : // 注意：不要加 `relative` —— 会覆盖基础的 `fixed`，使 bar/panel 在长页面
+                      // 脱离视口定位、随滚动跑到文档底部（fixed 本身已是 absolute 子元素的定位上下文）。
+                      'overflow-hidden rounded-2xl border border-border/50 bg-background/80 shadow-2xl shadow-black/20 backdrop-blur-xl'
             }`}
         >
             {/* inline：栖木——只露鹦鹉（无框），点击唤出 */}
