@@ -59,14 +59,11 @@ export function DocWorkbenchShell({
     const [quotedContext, setQuotedContext] = useState<SelectionAnchor | null>(null)
     const QUOTE_MAX = 4000
     const handleAddToChat = (selection: SelectionAnchor) => {
-        const trimmed = selection.text.trim()
-        if (!trimmed) return
-        // 长度上限：避免 Ctrl+A 把整篇当选区
-        setQuotedContext({
-            text: trimmed.length > QUOTE_MAX ? trimmed.slice(0, QUOTE_MAX) : trimmed,
-            prefix: selection.prefix,
-            suffix: selection.suffix,
-        })
+        if (!selection.text.trim()) return
+        // 超长选区拒绝（不截断——截断会让后端 selected_text 锚点失配）（codex 复审 P2）
+        if (selection.text.length > QUOTE_MAX) return
+        // 存原始 text/prefix/suffix 供后端精确锚定；chip 显示用 CSS 截断
+        setQuotedContext(selection)
         setRailOpen(true)
     }
     // 切换文档时清空引用，避免跨文档串上下文（codex 复审 P1）

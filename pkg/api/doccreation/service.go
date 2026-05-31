@@ -1476,9 +1476,13 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 				preview = agentPreview
 			}
 		}
-		preview = ensureDiagramBlocksInMarkdown(preview, diagramRefs)
 		evidenceRefs := generationEvidenceRefs(sourceProjectIDs, template, diagramSetIDs)
-		preview = ensureCitationFootnotesInMarkdown(preview, evidenceRefs)
+		// replace_range：preview 是"选区替换片段"，跳过整文后处理（否则会把图表块/
+		// 引用脚注塞进一句话的替换里，splice 后污染选区）（codex 复审 P1）。
+		if operation != models.DocumentProposalOpReplaceRange {
+			preview = ensureDiagramBlocksInMarkdown(preview, diagramRefs)
+			preview = ensureCitationFootnotesInMarkdown(preview, evidenceRefs)
+		}
 		patch := map[string]any{
 			"operation_type":     operation,
 			"goal":               plan.Goal,
@@ -2978,6 +2982,19 @@ func markdownPatchFromPatchJSON(raw string) (*markdownPatchDocument, bool, error
 }
 
 func applyMarkdownPatchDocument(baseMarkdown string, patch markdownPatchDocument) (string, error) {
+	// replace_range（byte-preserving，codex 复审 P0）：在原始 base 上 splice，
+	// 不做全局 TrimSpace（否则会改动选区外字节/首尾空白），只 trim 替换片段。
+	if len(patch.Operations) == 1 && patch.Operations[0].Op == models.DocumentProposalOpReplaceRange {
+		op := patch.Operations[0]
+		if op.Anchor == nil {
+			return "", ErrProposalConflict
+		}
+		start, end, err := resolveTextAnchor(baseMarkdown, *op.Anchor)
+		if err != nil {
+			return "", err
+		}
+		return spliceText(baseMarkdown, start, end, strings.TrimSpace(op.Markdown)), nil
+	}
 	next := strings.TrimSpace(baseMarkdown)
 	for _, op := range patch.Operations {
 		markdown := strings.TrimSpace(op.Markdown)

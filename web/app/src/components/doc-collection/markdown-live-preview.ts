@@ -267,9 +267,12 @@ function buildLivePreviewDecorations(view: EditorView): DecorationSet {
                 const level = headingLevel(ref.name)
                 if (level) {
                     const line = state.doc.lineAt(ref.from)
-                    if (lineTouchesSelection(state, line.from, line.to)) return false
+                    // 标题字号恒应用：揭开源码时也按标题大小显示（含 #），不塌缩成正文。
                     ranges.push(headingLines[level]!.range(line.from))
-                    hideAtxHeadingMarkup(ranges, state, line.from, line.to)
+                    // 仅在光标不在标题行时隐藏 # 标记；在行内则显示源码（仍是标题字号）。
+                    if (!lineTouchesSelection(state, line.from, line.to)) {
+                        hideAtxHeadingMarkup(ranges, state, line.from, line.to)
+                    }
                     return false
                 }
                 // 嵌套支持（codex 复审 #1）：装饰成功（隐藏标记）时返回 undefined
@@ -391,41 +394,54 @@ export const editorBaseTheme = EditorView.theme({
     },
 })
 
+// 对齐 Obsidian Things 主题 token（与 Reading 模式 MarkdownView theme="things" 统一）
+const THINGS_TEXT_FONT =
+    '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Ubuntu, "PingFang SC", sans-serif'
+const THINGS_MONO_FONT =
+    '"JetBrains Mono", "Fira Code", Menlo, SFMono-Regular, Consolas, "Roboto Mono", monospace'
+const THINGS_TEXT_NORMAL = '#222222'
+const THINGS_BLUE = '#2e80f2'
+const THINGS_YELLOW = '#c98a1a'
+const THINGS_RED = '#e83e3e'
+const THINGS_PINK = '#d6336c'
+const THINGS_CODE_BG = '#eceef1'
+
+// Source 模式：同样用 Things 文本字体（与 Live 统一），裸 markdown 可读
 const sourceTheme = EditorView.theme({
     '.cm-content': {
-        fontFamily: '"Maple Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-        fontSize: '14px',
+        fontFamily: THINGS_TEXT_FONT,
+        fontSize: '16px',
         lineHeight: '1.7',
+        color: THINGS_TEXT_NORMAL,
     },
 })
 
 const liveTheme = EditorView.theme({
-    // C1 书感正文 token（S-7b）：舒适字号/行高/字色，配 DocCanvas 的 max-w-3xl 限定行宽
+    // 排版对齐 Things：字体 / 16px / 行高 1.7 / 标题字号与配色 / 粉色强调 / 代码底色
     '.cm-content': {
-        fontFamily:
-            '"Inter", ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Segoe UI", sans-serif',
+        fontFamily: THINGS_TEXT_FONT,
         fontSize: '16px',
-        lineHeight: '1.8',
-        color: '#1f2328',
-        letterSpacing: '0.005em',
+        lineHeight: '1.7',
+        color: THINGS_TEXT_NORMAL,
     },
-    // 段落留白：行与行（块）之间更舒展
     '.cm-line': { paddingTop: '1px', paddingBottom: '1px' },
-    '.cm-md-h1': { fontSize: '1.9em', fontWeight: '750', lineHeight: '1.3', padding: '0.5em 0 0.1em' },
-    '.cm-md-h2': { fontSize: '1.5em', fontWeight: '720', lineHeight: '1.35', padding: '0.5em 0 0.1em' },
-    '.cm-md-h3': { fontSize: '1.27em', fontWeight: '700', padding: '0.4em 0 0.05em' },
-    '.cm-md-h4, .cm-md-h5, .cm-md-h6': { fontSize: '1.08em', fontWeight: '700', padding: '0.3em 0 0' },
-    '.cm-md-strong': { fontWeight: '750' },
-    '.cm-md-em': { fontStyle: 'italic' },
+    '.cm-md-h1': { fontSize: '1.7em', fontWeight: '700', lineHeight: '1.3', padding: '0.5em 0 0.1em' },
+    '.cm-md-h2': { fontSize: '1.5em', fontWeight: '700', lineHeight: '1.35', padding: '0.5em 0 0.1em' },
+    '.cm-md-h3': { fontSize: '1.2em', fontWeight: '700', color: THINGS_BLUE, padding: '0.4em 0 0.05em' },
+    '.cm-md-h4': { fontSize: '1.05em', fontWeight: '700', color: THINGS_YELLOW, padding: '0.3em 0 0' },
+    '.cm-md-h5': { fontSize: '1em', fontWeight: '700', color: THINGS_RED, padding: '0.3em 0 0' },
+    '.cm-md-h6': { fontSize: '0.95em', fontWeight: '700', color: '#888', padding: '0.3em 0 0' },
+    '.cm-md-strong': { fontWeight: '700', color: THINGS_PINK },
+    '.cm-md-em': { fontStyle: 'italic', color: THINGS_PINK },
     '.cm-md-code': {
         borderRadius: '4px',
-        backgroundColor: '#f1f5f9',
-        color: '#be123c',
-        fontFamily: '"Maple Mono", ui-monospace, SFMono-Regular, monospace',
-        fontSize: '0.92em',
-        padding: '0.05em 0.32em',
+        backgroundColor: THINGS_CODE_BG,
+        color: THINGS_TEXT_NORMAL,
+        fontFamily: THINGS_MONO_FONT,
+        fontSize: '0.9em',
+        padding: '0.08em 0.34em',
     },
-    // F1 表格渲染
+    // F1 表格（沿用 Things 风格的中性边框/表头）
     '.cm-md-table-wrap': { margin: '0.6em 0', overflowX: 'auto', cursor: 'text' },
     '.cm-md-table': { borderCollapse: 'collapse', width: '100%', fontSize: '0.95em' },
     '.cm-md-table th, .cm-md-table td': {
