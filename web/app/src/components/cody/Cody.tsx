@@ -20,6 +20,7 @@ import { ChevronUp, MessageSquare, Minimize2, Plus, Trash2 } from 'lucide-react'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
+import { useI18n } from '@/lib/i18n'
 import { resolveActionTarget } from '@/lib/cody/page-context'
 import { CodyParrot, type CodyState } from './CodyParrot'
 import { ChatInput } from '@/components/advisor/chat-input'
@@ -72,6 +73,7 @@ export function Cody() {
     const syncPath = useCodyPageContextStore((s) => s.syncPath)
     const pendingAction = useCodyPageContextStore((s) => s.pendingAction)
     const clearPendingAction = useCodyPageContextStore((s) => s.clearPendingAction)
+    const { t } = useI18n()
 
     const [flying, setFlying] = useState(false)
     const [barDraft, setBarDraft] = useState('')
@@ -338,7 +340,7 @@ export function Cody() {
             {isInline && (
                 <motion.button
                     onClick={doSummon}
-                    aria-label="唤出 Cody"
+                    aria-label={t('cody.summon')}
                     className="flex h-full w-full items-center justify-center"
                     whileHover={{ scale: 1.12 }}
                     whileTap={{ scale: 0.92 }}
@@ -363,15 +365,15 @@ export function Cody() {
                                 sendFromBar()
                             }
                         }}
-                        placeholder={authed ? '问 Cody 点什么…（Enter 展开会话）' : '问我 Code Scalpel 能做什么…（登录后分析你的项目）'}
+                        placeholder={authed ? t('cody.barPlaceholderAuthed') : t('cody.barPlaceholderGuest')}
                         className="flex-1 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                     />
                     <button
                         type="button"
                         onClick={expand}
-                        title="展开"
+                        title={t('cody.expandCody')}
                         className="rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        aria-label="展开 Cody"
+                        aria-label={t('cody.expandCody')}
                     >
                         <ChevronUp className="h-3.5 w-3.5" />
                     </button>
@@ -380,7 +382,7 @@ export function Cody() {
                         role="presentation"
                         onPointerDown={onBarResizePointerDown}
                         className="flex h-full cursor-ew-resize items-center justify-end px-1 text-muted-foreground/60"
-                        title="拖拽调整宽度"
+                        title={t('cody.resizeWidth')}
                     >
                         <span className="h-4 w-px bg-border/70" />
                         <span className="h-4 w-px -ml-px bg-border/50" />
@@ -394,12 +396,12 @@ export function Cody() {
                     {shouldRenderHistory && (
                         <aside className="hidden w-64 flex-col border-r border-border/60 bg-muted/45 lg:flex">
                             <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
-                                <span className="text-sm font-medium">历史对话</span>
+                                <span className="text-sm font-medium">{t('cody.history')}</span>
                                 <button
                                     type="button"
                                     onClick={newConversation}
-                                    title="新建对话"
-                                    aria-label="新建对话"
+                                    title={t('cody.newConversation')}
+                                    aria-label={t('cody.newConversation')}
                                     className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
                                 >
                                     <Plus className="h-4 w-4" />
@@ -407,12 +409,12 @@ export function Cody() {
                             </div>
                             <div className="flex-1 overflow-y-auto">
                                 {conversations.length === 0 ? (
-                                    <div className="px-3 py-8 text-center text-xs text-muted-foreground">暂无历史对话</div>
+                                    <div className="px-3 py-8 text-center text-xs text-muted-foreground">{t('cody.noConversations')}</div>
                                 ) : (
                                     <ul className="p-1">
                                         {conversations.map((conv) => {
                                             const active = conversationId === conv.id
-                                            const title = conv.title || '新对话'
+                                            const title = conv.title || t('cody.newConversation')
                                             return (
                                                 <li
                                                     key={conv.id}
@@ -436,8 +438,8 @@ export function Cody() {
                                                             e.stopPropagation()
                                                             deleteConversation(conv.id)
                                                         }}
-                                                        title="删除会话"
-                                                        aria-label="删除会话"
+                                                        title={t('cody.deleteConversation')}
+                                                        aria-label={t('cody.deleteConversation')}
                                                         className="invisible rounded p-1 text-muted-foreground transition-all group-hover:visible hover:bg-red-500/10 hover:text-red-500"
                                                     >
                                                         <Trash2 className="h-4 w-4" />
@@ -456,20 +458,30 @@ export function Cody() {
                             <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
                                 <CodyParrot size={26} state={codyState} />
                             </motion.div>
-                            <span className="text-sm font-medium">Cody</span>
+                            <span className="text-sm font-medium">{t('cody.title')}</span>
                             <div className="ml-auto flex items-center gap-1">
                                 <button
                                     onClick={collapse}
-                                    title="收起"
-                                    aria-label="收起 Cody"
+                                    title={t('cody.collapse')}
+                                    aria-label={t('cody.collapse')}
                                     className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     <Minimize2 className="h-3.5 w-3.5" />
                                 </button>
-                                <button onClick={toggleFullscreen} className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                                    {isFull ? '退出全屏' : '全屏'}
+                                <button
+                                    onClick={toggleFullscreen}
+                                    title={isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
+                                    aria-label={isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
+                                    className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    {isFull ? t('cody.exitFullscreen') : t('cody.fullscreen')}
                                 </button>
-                                <button onClick={doRecall} aria-label="回收 Cody" className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                                <button
+                                    onClick={doRecall}
+                                    title={t('cody.recall')}
+                                    aria-label={t('cody.recall')}
+                                    className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
                                     ✕
                                 </button>
                             </div>
@@ -481,8 +493,9 @@ export function Cody() {
                                     <div className="flex flex-col items-center justify-center py-12 text-center">
                                         <p className="text-sm text-muted-foreground">
                                             {authed
-                                                ? '有什么我可以帮你的？'
-                                                : '我是 Code Scalpel 产品助手，可以介绍平台能力。登录后我化身你的专属管家，帮你分析项目。'}
+                                                ? t('cody.emptyAuthed')
+                                                : t('cody.emptyGuest')
+                                            }
                                         </p>
                                     </div>
                                 )}
@@ -496,7 +509,7 @@ export function Cody() {
 
                         <div className="border-t border-border/40 p-3">
                             <div className={isFull ? '' : 'mx-auto max-w-3xl'}>
-                                <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder="输入消息…" autoFocus />
+                                <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder={t('cody.chatInputPlaceholder')} autoFocus />
                             </div>
                         </div>
 
