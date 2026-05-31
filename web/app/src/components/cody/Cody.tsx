@@ -467,7 +467,9 @@ export function Cody() {
                         </aside>
                     )}
 
-                    <section className="min-h-0 flex-1">
+                    {/* flex flex-col 必须有：header(auto)/消息区(flex-1 可滚)/输入框(auto) 纵向堆叠；
+                        S2 重构插入此 section 时漏了 flex-col，导致消息区 flex-1 失效、滚不动、内容溢出（已修 bug）。 */}
+                    <section className="flex min-h-0 flex-1 flex-col">
                         <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
                             <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
                                 <CodyParrot size={26} state={codyState} />
