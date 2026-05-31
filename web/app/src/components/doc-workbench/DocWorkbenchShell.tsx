@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, Clock, FileText, Plus, Share2, Sparkles, UploadCloud } from 'lucide-react'
+import { Check, ChevronDown, Clock, FileText, Plus, Sparkles, UploadCloud } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
+import { DocRevisionsDrawer } from './DocRevisionsDrawer'
 import type { DocContextValue } from './DocContextTray'
 import { useDocCreationChat, type SelectionAnchor } from './useDocCreationChat'
 
@@ -54,6 +55,8 @@ export function DocWorkbenchShell({
     const [mode, setMode] = useState<CanvasViewMode>('live')
     const [railOpen, setRailOpen] = useState(true)
     const [switcherOpen, setSwitcherOpen] = useState(false)
+    // S-6：版本历史抽屉（Clock 触发）；仅在有 documentId 时可开
+    const [revisionsOpen, setRevisionsOpen] = useState(false)
     const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
     // F2：选区加入对话——quotedContext 显示在 composer 上方；replace_range 时作选区锚点
     const [quotedContext, setQuotedContext] = useState<SelectionAnchor | null>(null)
@@ -69,6 +72,7 @@ export function DocWorkbenchShell({
     // 切换文档时清空引用，避免跨文档串上下文（codex 复审 P1）
     useEffect(() => {
         setQuotedContext(null)
+        setRevisionsOpen(false)
     }, [documentId])
 
     const chat = useDocCreationChat({
@@ -146,16 +150,11 @@ export function DocWorkbenchShell({
                     <button
                         type="button"
                         title={t('workbench.doc.shell.versionHistory')}
-                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100"
+                        onClick={() => documentId && setRevisionsOpen(true)}
+                        disabled={!documentId}
+                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                         <Clock className="h-4 w-4" />
-                    </button>
-                    <button
-                        type="button"
-                        title={t('workbench.doc.shell.collaborate')}
-                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100"
-                    >
-                        <Share2 className="h-4 w-4" />
                     </button>
                     {onPublish && (
                         <button
@@ -214,6 +213,15 @@ export function DocWorkbenchShell({
                     </aside>
                 )}
             </div>
+
+            {documentId && (
+                <DocRevisionsDrawer
+                    documentId={documentId}
+                    open={revisionsOpen}
+                    onClose={() => setRevisionsOpen(false)}
+                    onRecovered={(markdown) => onDocumentUpdated?.(markdown)}
+                />
+            )}
         </div>
     )
 }
