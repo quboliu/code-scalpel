@@ -1351,13 +1351,6 @@ func (s *Service) prepareDocAgentRequest(userID, planID uuid.UUID) (*DocAgentReq
 	if err != nil {
 		return nil, err
 	}
-	var template *templateVersionRecord
-	if plan.DocumentTemplateVersionID != nil {
-		template, err = s.findTemplateVersionWithDB(s.db, userID, *plan.DocumentTemplateVersionID)
-		if err != nil {
-			return nil, err
-		}
-	}
 	diagramSetIDs, err := s.validateDiagramSetIDsWithDB(s.db, userID, diagramSetIDsFromPlanJSON(plan.PlanJSON))
 	if err != nil {
 		return nil, err
@@ -1379,6 +1372,19 @@ func (s *Service) prepareDocAgentRequest(userID, planID uuid.UUID) (*DocAgentReq
 			Title:    titleFromGoal(plan.Goal),
 			Markdown: "",
 			Content:  "{}",
+		}
+	}
+
+	var template *templateVersionRecord
+	if plan.DocumentTemplateVersionID != nil {
+		template, err = s.findTemplateVersionWithDB(s.db, userID, *plan.DocumentTemplateVersionID)
+		if err != nil {
+			return nil, err
+		}
+	} else if doc != nil && doc.BoundTemplateVersionID != nil {
+		template, err = s.findTemplateVersionWithDB(s.db, userID, *doc.BoundTemplateVersionID)
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -1743,7 +1749,8 @@ func (s *Service) ListTemplates(userID uuid.UUID) ([]templateVersionRecord, int6
 	var records []templateVersionRecord
 	err := s.db.Table("document_template_versions v").
 		Select(`v.id, v.template_id, t.slug AS template_slug, t.name AS template_name,
-			v.version_no, v.body_markdown, v.variables_schema, v.diagram_slots,
+			v.version_no, v.body_markdown, v.schema_version, v.paradigm_json,
+			v.variables_schema, v.diagram_slots,
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.status = ? AND t.status = ?", models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
@@ -1872,6 +1879,8 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 		TemplateName:    template.Name,
 		VersionNo:       version.VersionNo,
 		BodyMarkdown:    version.BodyMarkdown,
+		SchemaVersion:   version.SchemaVersion,
+		ParadigmJSON:    version.ParadigmJSON,
 		VariablesSchema: version.VariablesSchema,
 		DiagramSlots:    version.DiagramSlots,
 		SampleContext:   version.SampleContext,
@@ -2530,7 +2539,8 @@ func (s *Service) findTemplateVersionWithDB(db *gorm.DB, userID, templateVersion
 	var record templateVersionRecord
 	err := db.Table("document_template_versions v").
 		Select(`v.id, v.template_id, t.slug AS template_slug, t.name AS template_name,
-			v.version_no, v.body_markdown, v.variables_schema, v.diagram_slots,
+			v.version_no, v.body_markdown, v.schema_version, v.paradigm_json,
+			v.variables_schema, v.diagram_slots,
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ? AND t.status = ?", templateVersionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).

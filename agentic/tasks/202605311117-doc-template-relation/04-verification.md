@@ -72,3 +72,15 @@ Task ID: 202605311117-doc-template-relation
 - **组长 review 修正**：codex 把蒸馏 prompt 硬编码进 distill.go 且不读 DB skill（与 RunExtraction 读 skill.Prompt 不一致、双源漂移）。已改为 `resolveParadigmDistillerPrompt`：优先 DB `doc_paradigm_distiller`.Prompt（单一真源、可后台编辑），const 作 fallback。
 - **构建/测试**：组长独立复验 `go build` exit 0；`go test ./pkg/api/doccreation/...` ok；三条铁律测试 force `-count=1` 全 PASS。
 - **里程碑**：蒸馏闭环（后端）完成。S-6（doc_creation_agent 消费 agent_meta）为最后一片后端。
+
+## S-6 doc_creation_agent 消费写作范式 agent_meta
+
+- **实施**: codex（fast + gpt-5.5 + xhigh）；**review**: Claude。
+- **改动**：`agent_runner.go`（+131）、`service.go`（binding fallback + finder/record 补 paradigm 字段）、`dto.go`、新增 `agent_request_test.go`。
+  - **核心**：`buildParadigmGuidance` 把范式渲染成人话指导，**前置拼进 `input["goal"]`**（避开"freeform 引擎只读 goal"的坑——塞结构字段无效）。仅 create/rewrite/append/replace_section 注入，replace_range 不注入（守住"只输出选区"约束）。
+  - **审计点落实**：指导块开头即"不要把指导/方法论写进正文；旧 body_markdown 只作弱结构参考"。
+  - **绑定驱动创作**：`prepareDocAgentRequest` plan 无模板时回落到 `doc.BoundTemplateVersionID`。
+  - 结构字段 `document_template` 也带上 schema_version+paradigm（未来/调试用）。
+- **构建/测试**：组长独立复验 `go build ./...` exit 0；`go test ./pkg/api/doccreation/... ./pkg/paradigm/...` 全 ok；新测试 `TestDocAgentInputInjectsParadigmGuidanceIntoGoal`（断言 goal 字符串含指导片段）+ `TestPrepareDocAgentRequestUsesBoundTemplateWhenPlanHasNoTemplate` force PASS。
+- **组长 review 结论**：goal 注入正确（非结构字段坑）、审计点到位、binding fallback 正确。**PASS**。
+- **里程碑：后端 S-1..S-6 全部完成。** 剩 S-7/S-8/S-9 前端（双视图 IA + 蒸馏工作室 UI），属 UX 重头，待与用户对齐方向后实施。

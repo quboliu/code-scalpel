@@ -582,6 +582,8 @@ type templateVersionRecord struct {
 	TemplateName    string
 	VersionNo       int
 	BodyMarkdown    string
+	SchemaVersion   int
+	ParadigmJSON    string
 	VariablesSchema string
 	DiagramSlots    string
 	SampleContext   string
