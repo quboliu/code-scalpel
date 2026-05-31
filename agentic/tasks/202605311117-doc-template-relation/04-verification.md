@@ -104,3 +104,13 @@ Task ID: 202605311117-doc-template-relation
 - **改动**：`lib/api.ts`（ParadigmDoc 类型、版本带 paradigm/schema_version、create/createVersion 支持 paradigm、listBoundDocuments、getTemplateBinding/setTemplateBinding/upgradeTemplateBinding、docCreation.distill）；`document-templates/page.tsx`（1174 行，重构为顶部 Tabs 双视图：模板视图=范式四轴+agent_meta+版本+绑定反查+蒸馏工作室；文章视图=文档列表+绑定徽章+跳详情）。codex 发现蒸馏响应版本字段实为 `template_version`，前端已归一化。
 - **构建/部署**：组长独立复验 `tsc --noEmit` exit 0；`next build` 通过；镜像 `code-scalpel:doctmpl` 部署进隔离栈 HTTP 200，登录页 headless 截图正常。
 - **未决**：认证后双视图 UI 渲染/交互验证——本环境持久 chromium CDP 被沙盒信号杀，留待与用户联合浏览器测试（http://192.168.67.3:3400）。
+
+## S-8R 丢弃 documenttemplate 模块 + paradigm 端点迁入 doc-creation（后端）
+
+- **实施**: codex（fast + gpt-5.5 + xhigh）；**review**: Claude。背景见 03-design 修订 R2 + 决策 4。
+- **删除**：`pkg/api/documenttemplate/` 整包（4 文件）+ router.go 注册（import/service/handler/register）；空目录已清。
+- **新增** `pkg/api/doccreation/paradigm.go`(+dto/handler/test)：`GET/POST /doc-creation/paradigms`、`GET /paradigms/:id`、`GET /paradigms/:id/documents`(反查迁移)、`POST /paradigms/:id/versions`、`POST /paradigms/:id/default-version`、`POST /paradigms/:id/archive`。手工建范式/精修走 `prepareParadigmForWrite`(迁移自 S-3)→Normalize+Validate；读取统一归一化返回。
+- **distill 迁路径**：`/document-templates/distill` → `/doc-creation/distill`。
+- **保留不动**：models、doccollection 绑定端点、distill/agent_meta 核心逻辑。
+- **构建/测试**：组长独立复验 `go build ./...` exit 0、全仓无 documenttemplate 残留引用；`go test doccreation/doccollection/paradigm` 全 ok；新测试 `TestManualParadigmLifecycleAndBoundDocuments` force PASS。
+- **组长 review 结论**：方案2 手工建范式经 Validate；端点齐全；删除干净。**PASS**。

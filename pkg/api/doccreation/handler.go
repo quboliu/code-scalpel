@@ -75,16 +75,16 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		group.GET("/web-snapshots/:id", h.GetWebSnapshot)
 
 		group.GET("/templates", h.ListTemplates)
+		group.GET("/paradigms", h.ListParadigms)
+		group.POST("/paradigms", h.CreateParadigm)
+		group.GET("/paradigms/:id", h.GetParadigm)
+		group.GET("/paradigms/:id/documents", h.ListParadigmDocuments)
+		group.POST("/paradigms/:id/versions", h.CreateParadigmVersion)
+		group.POST("/paradigms/:id/default-version", h.SetParadigmDefaultVersion)
+		group.POST("/paradigms/:id/archive", h.ArchiveParadigm)
+		group.POST("/distill", h.DistillParadigm)
 		group.POST("/comments/:id/replies", h.ReplyCommentThread)
 		group.POST("/comments/:id/resolve", h.ResolveCommentThread)
-	}
-
-	templates := rg.Group("/document-templates")
-	templates.Use(authMiddleware)
-	{
-		// Keep the public URL as /document-templates/distill without
-		// conflicting with existing POST /document-templates/:id/* routes.
-		templates.POST("/:id", h.DistillParadigm)
 	}
 }
 
@@ -796,12 +796,8 @@ func (h *Handler) CreateTemplateFromDraft(c *gin.Context) {
 	})
 }
 
-// DistillParadigm handles POST /document-templates/distill.
+// DistillParadigm handles POST /doc-creation/distill.
 func (h *Handler) DistillParadigm(c *gin.Context) {
-	if c.Param("id") != "distill" {
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Not found"})
-		return
-	}
 	userID, ok := currentUserID(c)
 	if !ok {
 		return
@@ -817,6 +813,143 @@ func (h *Handler) DistillParadigm(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, toDistillParadigmResponse(result))
+}
+
+// ListParadigms handles GET /doc-creation/paradigms.
+func (h *Handler) ListParadigms(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	paradigms, total, err := h.service.ListParadigms(userID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to list writing paradigms")
+		return
+	}
+	c.JSON(http.StatusOK, ListParadigmsResponse{Paradigms: paradigms, Total: total})
+}
+
+// GetParadigm handles GET /doc-creation/paradigms/:id.
+func (h *Handler) GetParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	response, err := h.service.GetParadigm(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to get writing paradigm")
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// ListParadigmDocuments handles GET /doc-creation/paradigms/:id/documents.
+func (h *Handler) ListParadigmDocuments(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	documents, total, err := h.service.ListBoundParadigmDocuments(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to list writing paradigm documents")
+		return
+	}
+	c.JSON(http.StatusOK, BoundParadigmDocumentsResponse{Documents: documents, Total: total})
+}
+
+// CreateParadigm handles POST /doc-creation/paradigms.
+func (h *Handler) CreateParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	var req CreateParadigmRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	response, err := h.service.CreateParadigm(userID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to create writing paradigm")
+		return
+	}
+	c.JSON(http.StatusCreated, response)
+}
+
+// CreateParadigmVersion handles POST /doc-creation/paradigms/:id/versions.
+func (h *Handler) CreateParadigmVersion(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	var req CreateParadigmVersionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	response, err := h.service.CreateParadigmVersion(userID, templateID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to create writing paradigm version")
+		return
+	}
+	c.JSON(http.StatusCreated, response)
+}
+
+// SetParadigmDefaultVersion handles POST /doc-creation/paradigms/:id/default-version.
+func (h *Handler) SetParadigmDefaultVersion(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	var req SetParadigmDefaultVersionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	versionID, err := uuid.Parse(req.VersionID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid version ID", Details: err.Error()})
+		return
+	}
+	response, err := h.service.SetParadigmDefaultVersion(userID, templateID, versionID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to set writing paradigm default version")
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// ArchiveParadigm handles POST /doc-creation/paradigms/:id/archive.
+func (h *Handler) ArchiveParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	if err := h.service.ArchiveParadigm(userID, templateID); err != nil {
+		writeServiceError(c, err, "Failed to archive writing paradigm")
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // ScanDraftDLP handles POST /doc-creation/drafts/:id/dlp-scan.

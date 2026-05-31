@@ -74,6 +74,22 @@ type DistillParadigmRequest struct {
 	Name              string   `json:"name"`
 }
 
+type CreateParadigmRequest struct {
+	Name        string          `json:"name" binding:"required"`
+	Slug        string          `json:"slug"`
+	Description string          `json:"description"`
+	Paradigm    json.RawMessage `json:"paradigm" binding:"required"`
+}
+
+type CreateParadigmVersionRequest struct {
+	Paradigm   json.RawMessage `json:"paradigm" binding:"required"`
+	SetDefault bool            `json:"set_default"`
+}
+
+type SetParadigmDefaultVersionRequest struct {
+	VersionID string `json:"version_id" binding:"required,uuid"`
+}
+
 type DLPScanDraftRequest struct {
 	RevisionID *string `json:"revision_id" binding:"omitempty,uuid"`
 	Mode       string  `json:"mode"`
@@ -470,6 +486,58 @@ type DistillParadigmResponse struct {
 	TemplateVersion DistillParadigmVersionResponse `json:"template_version"`
 	Paradigm        paradigm.ParadigmDoc           `json:"paradigm"`
 	Notice          string                         `json:"notice"`
+}
+
+type ParadigmVersionResponse struct {
+	ID            string               `json:"id"`
+	TemplateID    string               `json:"template_id"`
+	VersionNo     int                  `json:"version_no"`
+	SchemaVersion int                  `json:"schema_version"`
+	Paradigm      paradigm.ParadigmDoc `json:"paradigm"`
+	Status        string               `json:"status"`
+	CreatedBy     *string              `json:"created_by,omitempty"`
+	CreatedAt     string               `json:"created_at"`
+	UpdatedAt     string               `json:"updated_at"`
+}
+
+type ParadigmListItemResponse struct {
+	ID                  string                   `json:"id"`
+	Slug                string                   `json:"slug"`
+	Name                string                   `json:"name"`
+	Description         string                   `json:"description,omitempty"`
+	Category            string                   `json:"category,omitempty"`
+	Visibility          string                   `json:"visibility"`
+	OwnerID             *string                  `json:"owner_id,omitempty"`
+	DefaultVersionID    *string                  `json:"default_version_id,omitempty"`
+	Status              string                   `json:"status"`
+	DefaultVersion      *ParadigmVersionResponse `json:"default_version,omitempty"`
+	VersionsCount       int64                    `json:"versions_count"`
+	BoundDocumentsCount int64                    `json:"bound_documents_count"`
+	CreatedAt           string                   `json:"created_at"`
+	UpdatedAt           string                   `json:"updated_at"`
+}
+
+type ListParadigmsResponse struct {
+	Paradigms []ParadigmListItemResponse `json:"paradigms"`
+	Total     int64                      `json:"total"`
+}
+
+type ParadigmDetailResponse struct {
+	Template DocumentTemplateResponse  `json:"template"`
+	Versions []ParadigmVersionResponse `json:"versions"`
+}
+
+type BoundParadigmDocumentResponse struct {
+	ID                     string `json:"id"`
+	Title                  string `json:"title"`
+	BoundTemplateVersionID string `json:"bound_template_version_id"`
+	VersionNo              int    `json:"version_no"`
+	IsOutdated             bool   `json:"is_outdated"`
+}
+
+type BoundParadigmDocumentsResponse struct {
+	Documents []BoundParadigmDocumentResponse `json:"documents"`
+	Total     int64                           `json:"total"`
 }
 
 type DLPScanRunResponse struct {

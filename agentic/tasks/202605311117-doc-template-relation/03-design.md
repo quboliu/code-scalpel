@@ -166,3 +166,42 @@
 - 实施边界: 不动产品 Skill 模型；不进 /workbench；不启用 Plate。
 - 需补充事项: S-5 蒸馏 prompt 与 S-6 agent_meta 消费契约为 HITL，需 Claude 设计/评审后再交 codex 实施。
 - 实施分工: codex 写代码（fast+gpt-5.5+xhigh），Claude 逐切片 review + 把质量关。
+
+---
+
+## 修订 R2（2026-05-31，用户方向纠正）：IA 重定向到 /doc-collections + 丢弃 /document-templates 模块
+
+用户决策：双视图改造**落在 `/doc-collections`**（文章库），**`/document-templates` 整个模块（UI 到 API）全部丢弃重设计**。本轮 Claude 亲自设计、codex 实现。
+
+### 决策 1：前端 IA
+- **`/doc-collections` = 统一「Document 知识库」双视图**（顶部 Tabs）：
+  - **文章视图**（默认）：复用现有 859 行卡片画廊；每卡加「绑定范式」徽章；卡片/详情可设/换/解绑范式。
+  - **模板视图**（新）：写作范式浏览器——范式列表 → 选中显示 四轴 + agent_meta + 版本 + 绑定文档反查 + 蒸馏工作室。S-7 已写的模板视图/蒸馏工作室组件**迁移**到这里复用，不浪费。
+- **删除** `web/app/src/app/(dashboard)/document-templates/` 路由与页面，以及导航入口。
+
+### 决策 2：后端模块
+- **删除** `pkg/api/documenttemplate/` 整包 + router.go 注册。旧的「手工用 markdown body 建模板/建版本/改元数据」CRUD **一并废弃**——新模型里**写作范式只由蒸馏而生/精炼**，不再手工套版（这是「模板=写作范式 ≠ markdown 模板」的必然结果）。
+- **迁移**到 doc-creation 包（已有 ListTemplates + distill 基建）：
+  - `GET /doc-creation/paradigms`：列写作范式（按 template 聚合，带默认版本 paradigm 摘要 + 版本数 + 绑定文档计数）。
+  - `GET /doc-creation/paradigms/:id`：详情（versions[] + 各版归一化 paradigm）。
+  - `GET /doc-creation/paradigms/:id/documents`：反查绑定文档（从 S-4 documenttemplate 迁来）。
+  - `POST /doc-creation/paradigms/:id/default-version`：设默认版本（绑定升级的前提）。
+  - `POST /doc-creation/paradigms/:id/archive`：归档（可选保留）。
+  - distill 路径从 `/document-templates/distill` **迁到 `/doc-creation/distill`**。
+- **保留不动**：models（document_templates/versions + paradigm 列）；doccollection 的 `/documents/:id/template`（绑定/解绑/升级/查漂移，本就在 /documents 下）；doccreation distill/agent_meta 消费逻辑。
+
+### 决策 3：受影响的已完成切片
+- S-1/S-2/S-5/S-6（model/paradigm 包/蒸馏/agent 消费）**完全保留**——是核心地基，与本次 IA 无关。
+- S-3（documenttemplate API 加 paradigm）：随包删除；其 paradigm 读写校验逻辑**迁入** doc-creation 新端点（复用 pkg/paradigm）。
+- S-4：反查端点迁入 doc-creation；binding 端点（doccollection）保留。
+- S-7：模板视图/蒸馏工作室**组件迁到 /doc-collections**；`/document-templates` 页删除。
+
+### 切片重排（R2 之后）
+- **S-8R**：后端——删 documenttemplate 包；doc-creation 新增 paradigms 端点 + distill 迁路径；lib/api.ts 改 `api.docCreation.*`（去 documentTemplates 命名空间）。
+- **S-9R**：前端——/doc-collections 加 Tabs 双视图；模板视图组件迁入；文章视图加范式徽章+绑定；删 /document-templates 页。
+- **S-10R**：联合浏览器验证（隔离栈 rebuild 双镜像）。
+
+### 决策 4（用户确认）：范式来源 = 蒸馏 + 手工（方案 2）
+范式可由两种途径产生/精炼：① 从文章**蒸馏**出候选版本；② **手工新建空白范式**逐字段填（给想完全手写范式的用户）。二者都经 `pkg/paradigm` Validate。故 doc-creation 需保留 paradigm 的手工 create/version 写端点（把 S-3 在 documenttemplate 的 paradigm 写校验逻辑 `prepareParadigmForWrite` 迁过来，而非删除）：
+- `POST /doc-creation/paradigms`（body: name/slug?/description?/paradigm）→ 校验后建 template + v1（schema_version=1）。
+- `POST /doc-creation/paradigms/:id/versions`（body: paradigm, set_default?）→ version_no+1（手工精修）。
