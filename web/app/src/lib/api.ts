@@ -1160,6 +1160,25 @@ export interface DistillParadigmResponse {
     notice: string;
 }
 
+export interface ParadigmTurnSelectedSource {
+    id: string;
+    title: string;
+    reason?: string;
+}
+
+export interface ParadigmTurnRequest {
+    current_paradigm?: ParadigmDoc | null;
+    message: string;
+    source_document_ids?: string[];
+    mode?: 'auto';
+}
+
+export interface ParadigmTurnResponse {
+    assistant_text: string;
+    candidate_paradigm: ParadigmDoc;
+    selected_sources?: ParadigmTurnSelectedSource[];
+}
+
 export interface DocCreationGenerateResponse {
     plan: DocCreationPlan;
     document: DocCreationDocumentResponse;
@@ -2628,6 +2647,12 @@ export const api = {
 
         rejectProposal: (id: string) =>
             fetchApi<DocCreationProposal>(`/doc-creation/proposals/${id}/reject`, { method: 'POST' }),
+
+        paradigmTurn: (data: ParadigmTurnRequest) =>
+            fetchApi<ParadigmTurnResponse>(`/doc-creation/paradigm-turn`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
 
         publishDraft: (documentId: string, data: {
             project_id: string;

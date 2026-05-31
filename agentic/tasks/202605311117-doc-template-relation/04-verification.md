@@ -134,3 +134,12 @@ Task ID: 202605311117-doc-template-relation
 - **auto-select 安全**（组长重点核）：选中 id 必须**目录内 + findReadableDocument 可读**双重校验，防 LLM 幻觉/越权；去重；selected_sources 回填 reason/title。
 - **构建/测试**：组长独立复验 `go build` exit 0；4 新测试（源蒸馏/精修/auto-select 两段式/非法JSON）+ 既有 distill 测试 force PASS。
 - **组长 review 结论**：三态路由清晰、auto-select 过滤安全、候选-only 铁律保持。**PASS**。
+
+## S-11R 前端范式画廊 + 工作台（对标 /workbench/doc，替换被驳回的表单）
+
+- **实施**: codex；**UI 设计**: Claude(R3)；**review**: Claude。
+- **改动**：重写 `ParadigmWorkspace.tsx`——范式画廊(卡片) + 工作台(顶栏:范式名/版本切换设默认/绑定文档抽屉 + 左画布:分节预览/轻量就地编辑/AI候选采纳丢弃 + 右对话:消息流+composer+@文档托盘搜索勾选Markdown预览)；删旧 DistillStudio/ParadigmEditorDialog。`lib/api.ts` 加 `paradigmTurn`。
+- **三态发送**：勾文档→source_document_ids；没勾→mode:auto(agent 自选)；左画布非空→带 current_paradigm 精修。候选落左画布候选条→采纳→create/createVersion 落库。
+- **构建**：组长独立复验 `tsc --noEmit` exit 0；`next build` ✓（/doc-collections 27.1kB）。
+- **契约缺口（follow-up）**：无"改已有范式名"端点，已有范式名工作台内只读；新建可 inline 编辑。
+- **未决**：新交互的浏览器验收——待 rebuild server(S-10R paradigm-turn)+frontend 镜像部署后与用户联合测。
