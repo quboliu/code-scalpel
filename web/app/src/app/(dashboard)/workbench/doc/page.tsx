@@ -5,6 +5,7 @@ import { Check, CloudOff, Loader2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { DocWorkbenchShell } from '@/components/doc-workbench/DocWorkbenchShell'
+import { DocPublishDialog } from '@/components/doc-workbench/DocPublishDialog'
 
 /**
  * /workbench/doc —— Obsidian × Cursor 文档创作台（S-7 真集成）。
@@ -107,8 +108,7 @@ export default function WorkbenchDocPage() {
         }
     }, [refreshList, loadDoc, t])
 
-    // 发布需选目标 project/space（旧页 PublishToSpacePanel），发布对话框列为
-    // S-7 follow-up；当前不接 onPublish，shell 据此隐藏发布按钮。
+    const [publishOpen, setPublishOpen] = useState(false)
 
     const currentTitle = documents.find((d) => d.id === docId)?.title ?? t('workbench.doc.save.untitled')
 
@@ -138,17 +138,26 @@ export default function WorkbenchDocPage() {
     }
 
     return (
-        <DocWorkbenchShell
-            title={currentTitle}
-            value={value}
-            onChange={onChange}
-            documentId={docId}
-            onDocumentUpdated={onDocumentUpdated}
-            documents={documents}
-            onSelectDocument={(id) => void loadDoc(id)}
-            onNewDocument={() => void onNewDocument()}
-            saveBadge={<SaveBadge status={saveStatus} />}
-        />
+        <>
+            <DocWorkbenchShell
+                title={currentTitle}
+                value={value}
+                onChange={onChange}
+                documentId={docId}
+                onDocumentUpdated={onDocumentUpdated}
+                documents={documents}
+                onSelectDocument={(id) => void loadDoc(id)}
+                onNewDocument={() => void onNewDocument()}
+                onPublish={() => setPublishOpen(true)}
+                saveBadge={<SaveBadge status={saveStatus} />}
+            />
+            <DocPublishDialog
+                documentId={docId}
+                documentTitle={currentTitle}
+                open={publishOpen}
+                onClose={() => setPublishOpen(false)}
+            />
+        </>
     )
 }
 
