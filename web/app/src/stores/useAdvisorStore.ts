@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { api, ApiError, type AdvisorConversation, type AdvisorMessage } from '@/lib/api'
 
-export type AdvisorMode = 'fullscreen' | 'widget' | 'hidden'
+export type CodyForm = 'inline' | 'bar' | 'panel' | 'fullscreen'
 
 export interface AdvisorStreamState {
     textDelta: string
@@ -26,17 +26,20 @@ interface AdvisorState {
     // Streaming
     stream: AdvisorStreamState
 
-    // UI
-    mode: AdvisorMode
-    widgetOpen: boolean
+    // UI —— Cody 形态机 + 悬浮位置
+    form: CodyForm
+    position: { x: number; y: number } | null
 
     // Actions
     sendMessage: (content: string) => Promise<void>
     loadConversations: () => Promise<void>
     loadConversation: (id: string) => Promise<void>
-    setMode: (mode: AdvisorMode) => void
-    toggleWidget: () => void
-    setWidgetOpen: (open: boolean) => void
+    setForm: (form: CodyForm) => void
+    summon: () => void
+    recall: () => void
+    expand: () => void
+    toggleFullscreen: () => void
+    setPosition: (pos: { x: number; y: number }) => void
     deleteConversation: (id: string) => Promise<void>
     newConversation: () => void
     cancelSession: () => Promise<void>
@@ -60,8 +63,8 @@ export const useAdvisorStore = create<AdvisorState>()(
             messages: [],
             currentSessionId: null,
             stream: { ...initialStream },
-            mode: 'hidden',
-            widgetOpen: false,
+            form: 'inline',
+            position: null,
 
             sendMessage: async (content: string) => {
                 const { conversationId } = get()
@@ -219,11 +222,21 @@ export const useAdvisorStore = create<AdvisorState>()(
                 }
             },
 
-            setMode: (mode: AdvisorMode) => set({ mode }),
+            setForm: (form: CodyForm) => set({ form }),
 
-            toggleWidget: () => set((s) => ({ widgetOpen: !s.widgetOpen })),
+            summon: () => set({ form: 'bar' }),
 
-            setWidgetOpen: (open: boolean) => set({ widgetOpen: open }),
+            // 回收 = 最小化：飞回栖木，会话与消息保留
+            recall: () => set({ form: 'inline' }),
+
+            expand: () => set((s) => (s.form === 'bar' ? { form: 'panel' } : {})),
+
+            toggleFullscreen: () =>
+                set((s) => ({
+                    form: s.form === 'fullscreen' ? (s.messages.length ? 'panel' : 'bar') : 'fullscreen',
+                })),
+
+            setPosition: (pos: { x: number; y: number }) => set({ position: pos }),
 
             deleteConversation: async (id: string) => {
                 try {
@@ -266,7 +279,7 @@ export const useAdvisorStore = create<AdvisorState>()(
             name: 'advisor-storage',
             partialize: (state) => ({
                 conversationId: state.conversationId,
-                mode: state.mode,
+                position: state.position,
             }),
         },
     ),

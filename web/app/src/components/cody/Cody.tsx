@@ -1,0 +1,239 @@
+'use client'
+
+/**
+ * Cody —— 全局 AI 智能体（虎皮鹦鹉吉祥物）。
+ *
+ * 单一持久 overlay（永不卸载、无 layoutId、无 AnimatePresence），四形态状态机
+ * inline / bar / panel / fullscreen 由 store.form 驱动：position(x/y motionValue)
+ * + size(width/height) 在同一元素上 animate(spring)。此架构是防回收残影的核心
+ * （见 docs/adr/0009 已修复项；spike v3 验证）。
+ *
+ * 交互：栖木点击 / Ctrl+` 出仓飞到屏幕正中横条 → Enter 向下展开会话 → 可全屏；
+ * Esc/✕ 回收飞回栖木（最小化，会话保留）。非模态半透明、可拖（记位置）。
+ * 后端走 store 复用的 /advisor/* SSE，本组件不碰后端。
+ */
+
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
+import { useAdvisorStore } from '@/stores/useAdvisorStore'
+import { CodyParrot, type CodyState } from './CodyParrot'
+import { ChatInput } from '@/components/advisor/chat-input'
+import { ChatMessage } from '@/components/advisor/chat-message'
+import { StreamingMessage } from '@/components/advisor/streaming-message'
+
+const PERCH = { left: 180, top: 12 } // navbar 左区（桌面；S5 微调对齐）
+const INLINE_SIZE = 40
+const W_OPEN = 640
+const SHELL = { type: 'spring', stiffness: 360, damping: 32, mass: 0.85 } as const
+
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
+
+export function Cody() {
+    const form = useAdvisorStore((s) => s.form)
+    const position = useAdvisorStore((s) => s.position)
+    const messages = useAdvisorStore((s) => s.messages)
+    const stream = useAdvisorStore((s) => s.stream)
+    const conversationId = useAdvisorStore((s) => s.conversationId)
+    const sendMessage = useAdvisorStore((s) => s.sendMessage)
+    const cancelSession = useAdvisorStore((s) => s.cancelSession)
+    const loadConversation = useAdvisorStore((s) => s.loadConversation)
+    const summon = useAdvisorStore((s) => s.summon)
+    const recall = useAdvisorStore((s) => s.recall)
+    const expand = useAdvisorStore((s) => s.expand)
+    const toggleFullscreen = useAdvisorStore((s) => s.toggleFullscreen)
+    const setPosition = useAdvisorStore((s) => s.setPosition)
+
+    const [flying, setFlying] = useState(false)
+    const [barDraft, setBarDraft] = useState('')
+    const [vp, setVp] = useState({ w: 1280, h: 800 })
+
+    const x = useMotionValue(PERCH.left)
+    const y = useMotionValue(PERCH.top)
+    const dragControls = useDragControls()
+    const barInputRef = useRef<HTMLInputElement>(null)
+    const endRef = useRef<HTMLDivElement>(null)
+
+    const isInline = form === 'inline'
+    const isBar = form === 'bar'
+    const isPanel = form === 'panel'
+    const isFull = form === 'fullscreen'
+    const open = !isInline
+    const draggable = isBar || isPanel
+    const isStreaming = stream.status === 'connecting' || stream.status === 'streaming'
+
+    const codyState: CodyState = flying
+        ? 'flying'
+        : isStreaming
+          ? 'thinking'
+          : stream.status === 'done' && stream.result
+            ? 'has-response'
+            : 'idle'
+
+    // 视口尺寸
+    useEffect(() => {
+        const u = () => setVp({ w: window.innerWidth, h: window.innerHeight })
+        u()
+        window.addEventListener('resize', u)
+        return () => window.removeEventListener('resize', u)
+    }, [])
+
+    // 恢复持久会话
+    useEffect(() => {
+        if (conversationId && messages.length === 0) loadConversation(conversationId)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    // 目标几何（含 position 记忆 + 视口 clamp）
+    const W = isFull ? vp.w : isInline ? INLINE_SIZE : W_OPEN
+    const H = isFull ? vp.h : isInline ? INLINE_SIZE : isBar ? 64 : 560
+    const centerX = Math.round((vp.w - W_OPEN) / 2)
+    const centerY = Math.round(vp.h * 0.16)
+    const fx = isFull ? 0 : isInline ? PERCH.left : clamp(position?.x ?? centerX, 8, Math.max(8, vp.w - W_OPEN - 8))
+    const fy = isFull ? 0 : isInline ? PERCH.top : clamp(position?.y ?? centerY, 8, Math.max(8, vp.h - H - 8))
+
+    // form / 视口变化 → 命令式 animate x/y 到锚点（drag 写同一对 x/y）
+    useEffect(() => {
+        const cx = animate(x, fx, SHELL)
+        const cy = animate(y, fy, SHELL)
+        return () => {
+            cx.stop()
+            cy.stop()
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [form, vp.w, vp.h])
+
+    // 自动滚到底
+    useEffect(() => {
+        endRef.current?.scrollIntoView({ behavior: 'smooth' })
+    }, [messages, stream.textDelta])
+
+    const flightBeat = () => {
+        setFlying(true)
+        setTimeout(() => setFlying(false), 650)
+    }
+    const doSummon = () => {
+        flightBeat()
+        summon()
+        setTimeout(() => barInputRef.current?.focus(), 80)
+    }
+    const doRecall = () => {
+        flightBeat()
+        recall()
+    }
+    const sendFromBar = () => {
+        const t = barDraft.trim()
+        if (!t) return
+        expand()
+        sendMessage(t)
+        setBarDraft('')
+    }
+
+    const startDrag = (e: ReactPointerEvent) => {
+        if (!draggable) return
+        const t = e.target as HTMLElement
+        if (t.closest('input, button, kbd, textarea')) return
+        dragControls.start(e)
+    }
+
+    // 快捷键
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.ctrlKey && e.key === '`') {
+                e.preventDefault()
+                open ? doRecall() : doSummon()
+            } else if (e.key === 'Escape' && open) {
+                e.preventDefault()
+                doRecall()
+            }
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open])
+
+    return (
+        <motion.div
+            style={{ x, y, width: W, height: H }}
+            animate={{ width: W, height: H, borderRadius: isFull ? 0 : 16 }}
+            transition={SHELL}
+            drag={draggable}
+            dragListener={false}
+            dragControls={dragControls}
+            dragMomentum={false}
+            dragElastic={0.06}
+            onDragEnd={() => setPosition({ x: x.get(), y: y.get() })}
+            className="fixed left-0 top-0 z-[60] flex flex-col overflow-hidden border border-border/50 bg-background/80 text-foreground shadow-2xl shadow-black/20 backdrop-blur-xl"
+        >
+            {/* inline：栖木——只露鹦鹉，点击唤出 */}
+            {isInline && (
+                <button onClick={doSummon} aria-label="唤出 Cody" className="flex h-full w-full items-center justify-center">
+                    <CodyParrot size={28} state={flying ? 'flying' : 'idle'} />
+                </button>
+            )}
+
+            {/* bar：居中横条输入条 */}
+            {isBar && (
+                <div className="flex h-full cursor-grab items-center gap-3 px-4 active:cursor-grabbing" onPointerDown={startDrag}>
+                    <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
+                        <CodyParrot size={28} state={codyState} />
+                    </motion.div>
+                    <input
+                        ref={barInputRef}
+                        value={barDraft}
+                        onChange={(e) => setBarDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault()
+                                sendFromBar()
+                            }
+                        }}
+                        placeholder="问 Cody 点什么…（Enter 展开会话）"
+                        className="flex-1 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
+                    />
+                    <kbd className="rounded bg-foreground/10 px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl+`</kbd>
+                </div>
+            )}
+
+            {/* panel / fullscreen：完整会话 */}
+            {(isPanel || isFull) && (
+                <>
+                    <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
+                        <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
+                            <CodyParrot size={26} state={codyState} />
+                        </motion.div>
+                        <span className="text-sm font-medium">Cody</span>
+                        <div className="ml-auto flex items-center gap-1">
+                            <button onClick={toggleFullscreen} className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                                {isFull ? '退出全屏' : '全屏'}
+                            </button>
+                            <button onClick={doRecall} aria-label="回收 Cody" className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                                ✕
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto px-4 py-4 min-h-0">
+                        <div className={`mx-auto space-y-4 ${isFull ? 'max-w-3xl' : ''}`}>
+                            {messages.length === 0 && stream.status === 'idle' && (
+                                <div className="flex flex-col items-center justify-center py-12 text-center">
+                                    <p className="text-sm text-muted-foreground">有什么我可以帮你的？</p>
+                                </div>
+                            )}
+                            {messages.map((m) => (
+                                <ChatMessage key={m.id} message={m} />
+                            ))}
+                            <StreamingMessage stream={stream} />
+                            <div ref={endRef} />
+                        </div>
+                    </div>
+
+                    <div className="border-t border-border/40 p-3">
+                        <div className={`mx-auto ${isFull ? 'max-w-3xl' : ''}`}>
+                            <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder="输入消息…" autoFocus />
+                        </div>
+                    </div>
+                </>
+            )}
+        </motion.div>
+    )
+}
