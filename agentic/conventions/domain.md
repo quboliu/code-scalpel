@@ -16,15 +16,16 @@
 ```text
 /
 ├── CONTEXT.md
+├── agentic/
+│   └── tasks/<task-id>/        ← CLAUDE.md 规定的任务交付档案（五件套），独立于 ADR
 ├── docs/
-│   ├── adr/
-│   │   ├── 0001-xxx.md
-│   │   └── 0002-yyy.md
-│   └── change/                ← CLAUDE.md 规定的任务交付档案，独立于 ADR
+│   └── adr/
+│       ├── 0001-xxx.md
+│       └── 0002-yyy.md
 └── ...
 ```
 
-> 备注：本仓库 `tasks/<task-id>/` 是任务级交付档案（需求/现状/设计/验证/闭环五件套），与 `docs/adr/` 的"长期架构决策"职责不同：ADR 只记跨任务、长期生效的决策；任务里的设计细节留在 `tasks/`。
+> 备注：本仓库 `agentic/tasks/<task-id>/` 是任务级交付档案（需求/现状/设计/验证/闭环五件套），与 `docs/adr/` 的"长期架构决策"职责不同：ADR 只记跨任务、长期生效的决策；任务里的设计细节留在 `agentic/tasks/`。
 
 未来如果需要拆成 monorepo 多上下文（例如 `draw-v2` / `knowledge-graph` / `code-scalpel` 各自独立的领域），可在根目录补一份 `CONTEXT-MAP.md` 指向各子模块的 `CONTEXT.md`，本文件需同步更新为多上下文版本。
 
