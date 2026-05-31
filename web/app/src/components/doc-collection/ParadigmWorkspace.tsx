@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
     ArrowLeft,
-    AtSign,
     BookOpen,
     Check,
     ChevronDown,
@@ -38,7 +37,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DocCanvas, type CanvasViewMode } from '@/components/doc-workbench/DocCanvas'
-import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { SourceDocumentPickerDialog } from '@/components/doc-collection/SourceDocumentPickerDialog'
 import { coverGradient } from '@/lib/tag-color'
 
 type WorkspaceState =
@@ -680,7 +679,7 @@ function ParadigmAiRail({
             </div>
 
             <div className="border-t border-black/[0.06] p-3">
-                <ParadigmDocumentTray value={selectedDocs} onChange={setSelectedDocs} />
+                <SourceDocumentPickerDialog value={selectedDocs} onChange={setSelectedDocs} />
                 <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-neutral-400">
                     <span>
                         {selectedDocs.length > 0
@@ -781,191 +780,6 @@ function ParadigmMessageRow({ message }: { message: ParadigmChatMessage }) {
             ) : null}
             {message.status === 'error' ? (
                 <p className="text-sm text-rose-600">{message.error || '蒸馏失败'}</p>
-            ) : null}
-        </div>
-    )
-}
-
-function ParadigmDocumentTray({
-    value,
-    onChange,
-}: {
-    value: SourceDocumentItem[]
-    onChange: (documents: SourceDocumentItem[]) => void
-}) {
-    const [open, setOpen] = useState(false)
-    const [search, setSearch] = useState('')
-    const [previewId, setPreviewId] = useState<string | null>(null)
-    const boxRef = useRef<HTMLDivElement | null>(null)
-    const documentsQuery = useQuery({
-        queryKey: ['doc-creation-source-documents'],
-        queryFn: () => api.docCreation.listSourceDocuments(),
-    })
-    const documents = documentsQuery.data?.documents ?? []
-
-    useEffect(() => {
-        if (!open) return
-        const onMouseDown = (event: MouseEvent) => {
-            if (boxRef.current && !boxRef.current.contains(event.target as Node)) setOpen(false)
-        }
-        document.addEventListener('mousedown', onMouseDown)
-        return () => document.removeEventListener('mousedown', onMouseDown)
-    }, [open])
-
-    const selectedIds = useMemo(() => new Set(value.map((doc) => doc.id)), [value])
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase()
-        if (!q) return documents
-        return documents.filter(
-            (document) =>
-                document.title.toLowerCase().includes(q) ||
-                document.summary.toLowerCase().includes(q) ||
-                (document.tags ?? []).some((tag) => tag.toLowerCase().includes(q)),
-        )
-    }, [documents, search])
-    const previewDoc = documents.find((document) => document.id === previewId) ?? filtered[0] ?? null
-
-    const toggle = (document: SourceDocumentItem) => {
-        if (selectedIds.has(document.id)) {
-            onChange(value.filter((item) => item.id !== document.id))
-            return
-        }
-        onChange([...value, document])
-    }
-
-    return (
-        <div ref={boxRef} className="relative">
-            {value.length > 0 ? (
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                    {value.map((document) => (
-                        <span
-                            key={document.id}
-                            className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs text-blue-700"
-                        >
-                            <FileText className="h-3 w-3 shrink-0" />
-                            <span className="truncate" title={document.title}>{document.title}</span>
-                            <button
-                                type="button"
-                                onClick={() => onChange(value.filter((item) => item.id !== document.id))}
-                                className="shrink-0 opacity-60 hover:opacity-100"
-                            >
-                                <X className="h-3 w-3" />
-                            </button>
-                        </span>
-                    ))}
-                </div>
-            ) : null}
-
-            <button
-                type="button"
-                onClick={() => setOpen((current) => !current)}
-                className="inline-flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-50"
-            >
-                <AtSign className="h-3.5 w-3.5" />
-                浏览文档
-            </button>
-
-            {open ? (
-                <div className="absolute bottom-full right-0 z-30 mb-2 w-[min(720px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-black/10 bg-white shadow-xl">
-                    <div className="border-b border-black/[0.06] p-3">
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-300" />
-                            <Input
-                                value={search}
-                                onChange={(event) => setSearch(event.target.value)}
-                                placeholder="搜索文档标题、标签或摘要"
-                                className="h-8 pl-9"
-                            />
-                        </div>
-                    </div>
-                    <div className="grid max-h-[520px] min-h-[360px] grid-cols-[280px_minmax(0,1fr)]">
-                        <div className="min-h-0 border-r border-black/[0.06]">
-                            <ScrollArea className="h-full">
-                                <div className="space-y-1 p-2">
-                                    {documentsQuery.isLoading ? (
-                                        <>
-                                            <Skeleton className="h-14 rounded-lg" />
-                                            <Skeleton className="h-14 rounded-lg" />
-                                            <Skeleton className="h-14 rounded-lg" />
-                                        </>
-                                    ) : filtered.length === 0 ? (
-                                        <p className="p-4 text-center text-sm text-neutral-400">没有匹配的文档</p>
-                                    ) : (
-                                        filtered.map((document) => (
-                                            <button
-                                                key={document.id}
-                                                type="button"
-                                                onClick={() => setPreviewId(document.id)}
-                                                className={[
-                                                    'flex w-full items-start gap-2 rounded-lg border p-2 text-left transition',
-                                                    previewDoc?.id === document.id
-                                                        ? 'border-neutral-900 bg-neutral-50'
-                                                        : 'border-transparent hover:bg-neutral-50',
-                                                ].join(' ')}
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selectedIds.has(document.id)}
-                                                    onChange={() => toggle(document)}
-                                                    onClick={(event) => event.stopPropagation()}
-                                                    className="mt-1 h-4 w-4 rounded border-border"
-                                                />
-                                                <span className="min-w-0 flex-1">
-                                                    <span className="line-clamp-1 text-sm font-medium text-neutral-800">
-                                                        {document.title}
-                                                    </span>
-                                                    <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-neutral-400">
-                                                        {document.summary.replace(/\s+/g, ' ').slice(0, 120) || '无摘要'}
-                                                    </span>
-                                                </span>
-                                            </button>
-                                        ))
-                                    )}
-                                </div>
-                            </ScrollArea>
-                        </div>
-                        <ScrollArea className="min-h-0">
-                            <div className="p-4">
-                                {previewDoc ? (
-                                    <div>
-                                        <div className="mb-3 flex items-start justify-between gap-3">
-                                            <div className="min-w-0">
-                                                <h4 className="line-clamp-2 text-sm font-semibold text-neutral-800">
-                                                    {previewDoc.title}
-                                                </h4>
-                                                {previewDoc.tags?.length ? (
-                                                    <div className="mt-2 flex flex-wrap gap-1">
-                                                        {previewDoc.tags.slice(0, 6).map((tag) => (
-                                                            <Badge key={tag} variant="outline">#{tag}</Badge>
-                                                        ))}
-                                                    </div>
-                                                ) : null}
-                                            </div>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant={selectedIds.has(previewDoc.id) ? 'outline' : 'primary'}
-                                                onClick={() => toggle(previewDoc)}
-                                            >
-                                                {selectedIds.has(previewDoc.id) ? '移除' : '勾选'}
-                                            </Button>
-                                        </div>
-                                        <div className="max-h-[400px] overflow-hidden rounded-lg border border-black/[0.06] bg-neutral-50 p-3">
-                                            <MarkdownView
-                                                markdown={(previewDoc.summary || '无摘要').slice(0, 3000)}
-                                                theme="things"
-                                                compact
-                                                preview
-                                            />
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <p className="p-6 text-center text-sm text-neutral-400">选择文档查看预览</p>
-                                )}
-                            </div>
-                        </ScrollArea>
-                    </div>
-                </div>
             ) : null}
         </div>
     )

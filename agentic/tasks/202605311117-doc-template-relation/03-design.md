@@ -265,3 +265,50 @@ S-9R 的模板视图做成了"主从列表 + 一堆表单"，被用户驳回。�
 ### 切片
 - **S-12R**：后端 distill/paradigm markdown 契约改造 + 前端工作台 markdown 化（删表单、复用 DocCanvas）。codex 实施，组长 review + 隔离栈 headless 验证。
 - **S-13R（待）**：文章详情页右侧四卡清理（去"框架"卡）+ 文章内蒸馏入口；agent 消费范式 markdown 注入点的端到端验证。
+
+---
+
+## R5 修订（2026-05-31，grill-with-docs 新 session）：选源模态重设计 + 文档 AI 摘要
+
+用户验收 S-12R 后定调：**工作台骨架与 Obsidian+Cursor 方向是对的，但「选哪些文档蒸馏」的选源体验做得很差**——弹出的悬浮窗质感差（"像学生作业"）、左侧文档列表无法下拉滚动、右侧没有全文预览和基本属性。截图 `~/WorkSpace/DataVolume/pics/PixPin_2026-06-01_04-49-40.png` 佐证。
+
+**根因（读码核实）**：`ParadigmDocumentTray`（`ParadigmWorkspace.tsx:789`）是钉在 360px 右栏里的绝对定位下拉（`absolute bottom-full right-0`），被祖先 `overflow` 夹住 → 拥挤 + 左列表 `ScrollArea h-full` 无界高度不能滚；右侧只渲染 `SourceDocumentItem.summary`（首段截断，正文空时返回"未提供"），无全文、无属性。
+
+### 决策表（经 grill 逐条敲定）
+
+| # | 决策 | 结论 |
+| --- | --- | --- |
+| 1 | 容器形态 | **居中模态大弹窗**（`fixed inset-0` 遮罩 + 居中卡片，~1040×720），脱离右栏 overflow，根治质感差+不能滚 |
+| 2 | 预览属性 | 标签 + 字数 + 更新时间 + **已绑定范式名** + **AI 摘要**；全文走懒取 `markdown` |
+| 3 | AI 产物 | AI 生成 2-3 句**文章摘要**（取代现首段截断） |
+| 4 | 摘要存储 | `documents.attachments["summary"]`（+ `summary_source_hash`），免 migration，见 ADR 0010 |
+| 5 | 生成方式 | **后台异步** + 仅 markdown 哈希变化才重生成；生成前 UI 降级首段，好了替换 |
+| 6 | 存量回填 | **预览时懒触发**后台生成（叠加保存触发）；双触发均异步+缓存+降级 |
+| 7 | 选择提交 | 模态**底部"已选 N 篇 [取消][确认]"显式提交** |
+| 8 | 检索筛选 | 搜索框 + **标签 chip 筛选 + 排序**（更新时间/字数），对齐主文章视图力度 |
+
+ADR：决策 4+5+6 落 `docs/adr/0010-document-ai-summary.md`（accepted）。容器改模态属易回退 UI，不立 ADR。CONTEXT.md 新增「文档摘要 / AI 摘要」「源文章选择器」两词。
+
+### 后端契约变更（R5）
+
+- `GET /doc-creation/source-documents`：`SourceDocumentItem` 增 `updated_at`（支持排序）；`summary` 优先取 `attachments["summary"]`（AI），缺失降级首段 `documentCatalogueSummary`。
+- 新增**文档摘要生成器**（复用 doc-creation 既有 LLM 接线，prompt 走 DB skill 优先 + const fallback，对齐 distill 的 `resolveParadigmDistillerPrompt` 模式）：
+  - 写路径钩子（create/update document）：markdown 哈希 ≠ `attachments["summary_source_hash"]` → 起后台 goroutine 生成 → 写 `attachments["summary"]` + 新哈希。**保存不阻塞、不因 LLM 失败而失败**。
+  - 预览懒触发端点（或复用 getDocument 时旁路入队）：预览无摘要文档 → 后台入队生成。
+- 预览的"已绑定范式名"：复用 `GET /documents/:id/template`（已返回 bound paradigm + drift）；全文复用 `GET /doc-creation/documents/:id`（`markdown`）。
+
+### 前端变更（R5）
+
+- 重写 `ParadigmDocumentTray` → 独立组件 `SourceDocumentPickerDialog.tsx`（建议抽文件，便于日后给 workbench `@` 机制复用，本轮**不**接 workbench）：
+  - 居中模态：顶部搜索 + 标签 chip 筛选 + 排序下拉；左主从列表（有界高度 ScrollArea，row = icon/title/tags/AI摘要降级首段/已绑定徽标）；右全文预览（懒 `getDocument` 取 markdown + 属性栏 tags/字数/更新时间/已绑定范式/AI摘要）；底部"已选 N 篇 chip + [取消][确认添加]"。
+  - 确认后才把选中集回写 composer 的 `selectedDocs`。
+  - 确认模态内 `ScrollArea` 拿到有界高度（修复"不能滚"）。
+
+### 切片（R5）
+- **S-14R**：后端——`source-documents` 补 `updated_at` + summary 优先 attachments；文档摘要生成器（写路径哈希门控后台生成 + 预览懒触发）；单测覆盖哈希门控/失败不连累保存/降级。
+- **S-15R**：前端——`SourceDocumentPickerDialog` 居中模态（搜索+标签筛选+排序+全文预览+属性栏+底部确认栏），替换 `ParadigmDocumentTray` 下拉。
+- **S-16R**：隔离栈 rebuild 双镜像 + 联合浏览器验收（真实数据，遵守"真实数据非模拟"纪律）。
+
+### 实施分工与审核纪律（用户强调）
+- codex 实施（fast + gpt-5.5 + xhigh），**Claude 组长逐切片独立复验**：`go build`/`go test` 独立跑、读码核对契约、隔离栈 headless 症状层验证。用户警示"codex 极可能跑偏"——审核加强，偏离即组长接手改。
+- 重点核验红线：① 保存路径**绝不**被 LLM 阻塞/连累（后台 goroutine，失败静默重试，不写脏）；② 哈希门控只在 markdown 变化时触发；③ 读取方全部容忍 `attachments["summary"]` 缺失并降级；④ 模态脱离 overflow 祖先、列表真能滚；⑤ 确认栏语义（取消不回写）。

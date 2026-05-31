@@ -704,6 +704,7 @@ export interface SourceDocumentItem {
     tags: string[];
     word_count: number;
     summary: string;
+    updated_at: string;
 }
 
 export interface DocumentTagCount {

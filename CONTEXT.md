@@ -40,6 +40,14 @@ _Avoid_: 大纲、骨架、framework、markdown 模板、套版
 从 1..N 篇已有 Document 的抽取（structure / format / reasoning）出发，由人与 AI 共同提炼出一份模板（写作范式）的过程。蒸馏只**读**源文章，**产出一个候选模板版本**（新模板 v1 或目标模板 `version_no+1`），**绝不自动改动源文章的模板绑定**。绑定是独立的显式动作。
 _Avoid_: 提取/抽取（那是 structure/format/reasoning 三个分析 skill 的动作，是蒸馏的原材料，不是蒸馏本身）、生成
 
+**文档摘要（Document summary / AI 摘要）**：
+一份 Document 的 **AI 生成 2-3 句概要**，存于 `documents.attachments["summary"]`，是继 structure / format / reasoning 之后的**第四项 AI 衍生物**。后台异步生成（保存时 markdown 哈希变化触发 / 预览未命中时懒触发），生成前 UI **优雅降级**为正文首段截断（`documentCatalogueSummary`），生成后替换。用于选源模态、卡片、列表里快速判断一篇文章"讲什么、值不值得作蒸馏样本"。
+_Avoid_: 首段（那是降级兜底，不是 AI 摘要本身）、简介、description、abstract
+
+**源文章选择器（选源模态 / Source picker）**：
+模板视图蒸馏对话的 composer 上「浏览文档」唤出的**居中模态**，用于挑选蒸馏源 Document。左主从列表（搜索 + 标签筛选 + 排序）/ 右全文预览（懒取 `markdown` + 标签 + 字数 + 更新时间 + 已绑定范式 + AI 摘要）/ 底部「已选 N 篇 + 确认」显式提交。取代旧的钉在右栏里、被 overflow 夹住的下拉 popover。
+_Avoid_: 浮窗、下拉、tray（旧实现标识符 `ParadigmDocumentTray` 除外）、文档托盘
+
 **文章视图 / 模板视图**：
 合并后的「Document 知识库」单页的两种视图。**文章视图**：浏览/筛选 Document、手工编辑、跑抽取、发起蒸馏（轻量入口，深链进模板视图）。**模板视图**：查看一份模板的范式四轴 + `agent_meta` + 版本列表 + **绑定文档反向列表**，并承载完整的对话式蒸馏/精修工作室。蒸馏工作室**不放进 `/workbench/doc`**（创作台保持纯消费端，只读 @模板），避免形成第三套模板入口。
 _Avoid_: 文档库页（旧称）、模板管理页（旧称）

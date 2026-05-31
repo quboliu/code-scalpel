@@ -2,6 +2,7 @@ package doccreation
 
 import (
 	"log"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -66,6 +67,7 @@ func toSourceDocumentResponse(doc models.Document) SourceDocumentResponse {
 		Title:     emptyAsUnset(doc.Title),
 		Tags:      storedStringArray(doc.Tags),
 		WordCount: doc.WordCount,
-		Summary:   documentCatalogueSummary(doc),
+		Summary:   documentDisplaySummary(doc),
+		UpdatedAt: doc.UpdatedAt.Format(time.RFC3339),
 	}
 }

@@ -195,6 +195,7 @@ type SourceDocumentResponse struct {
 	Tags      []string `json:"tags"`
 	WordCount int      `json:"word_count"`
 	Summary   string   `json:"summary"`
+	UpdatedAt string   `json:"updated_at"`
 }
 
 type ListSourceDocumentsResponse struct {

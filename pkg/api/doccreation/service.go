@@ -238,6 +238,8 @@ func (s *Service) CreateDocument(userID uuid.UUID, req CreateDocumentRequest) (*
 	}
 
 	doc.CurrentRevisionID = &revision.ID
+	// 后台异步生成 AI 摘要（保存不被阻塞，见 ADR 0010）。
+	s.maybeRefreshDocumentSummary(&doc)
 	return &doc, &revision, nil
 }
 
@@ -272,6 +274,8 @@ func (s *Service) GetDocument(userID, documentID uuid.UUID) (*models.Document, *
 	if err != nil {
 		return nil, nil, err
 	}
+	// 预览懒触发：存量文档无摘要时后台补齐（gate 内做哈希/缺失判定，见 ADR 0010）。
+	s.maybeRefreshDocumentSummary(doc)
 	return doc, revision, nil
 }
 
@@ -358,6 +362,8 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 			return nil, nil, err
 		}
 	}
+	// markdown 变化时后台重生成 AI 摘要（gate 内哈希门控，改标题不触发）。
+	s.maybeRefreshDocumentSummary(doc)
 	return doc, revision, nil
 }
 

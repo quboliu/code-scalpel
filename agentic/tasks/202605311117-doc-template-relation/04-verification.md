@@ -167,3 +167,40 @@ Task ID: 202605311117-doc-template-relation
 
 ### 待用户浏览器复验
 http://192.168.67.3:3400/doc-collections 模板视图：画廊→进范式→Markdown 工作台（Live/Source/Reading）→蒸馏对话（@源文章 / 自动选材）→候选 markdown 行内 diff 采纳。
+
+## S-14R 文档 AI 摘要后端（组长亲自实施，红线密集不经 codex）
+
+- **背景**：R5 修订；ADR 0010。摘要作 attachments 第四项 AI 衍生物，后台异步双触发，降级兜底。
+- **为何组长亲写**：动到文档**保存路径**，codex 一旦把后台 goroutine 用错请求 ctx / clobber attachments / 让 LLM 失败连累保存事务，爆炸半径是全平台文档存不下（P 级后果）。红线代码不经 codex 之手。
+- **改动**：
+  - 新建 `pkg/api/doccreation/summary.go`：`refreshDocumentSummaryAsync`（`context.Background()`+60s 超时 / `recover` / in-flight `sync.Map` 去重 / LLM nil 不起 goroutine）；`documentSummaryHash`（复用 `sha256Hex`）；`documentSummaryFresh`（缺失或哈希不符=需重生成）；`documentDisplaySummary`（AI 优先、降级 `documentCatalogueSummary`）；`mergeSummaryAttachments`（纯函数，只覆写 summary 两键保其余键）；`writeDocumentSummary`；`resolveDocSummarizerPrompt`（DB skill `doc_summarizer` 优先 + const fallback，对齐 distill 范式）。
+  - `service.go`：CreateDocument / UpdateDocument / GetDocument 三处 post-commit 调 `maybeRefreshDocumentSummary`（同步快检 fresh 才不 spawn）。
+  - `dto.go` + `source_documents.go`：`SourceDocumentResponse` 增 `updated_at`；`Summary` 改 `documentDisplaySummary`（AI 优先降级首段）。
+  - `web/app/src/lib/api.ts`：`SourceDocumentItem` 增 `updated_at`（配合 S-15R）。
+- **红线核验**（组长自检）：① 后台 goroutine 用 `context.Background()`+超时，绝不复用请求 ctx；② 保存先返回、LLM 失败仅 log 不写脏不连累事务；③ `mergeSummaryAttachments` 保留 structure/format/reasoning（有单测）；④ 哈希门控只在 markdown 变化/缺失时打 LLM（有单测）；⑤ in-flight 去重防并发重复生成。
+- **构建/测试**：`go build ./...` exit 0；`go vet ./pkg/api/doccreation/...` exit 0；`go test ./pkg/api/doccreation/ -count=1` ok（含 `summary_test.go`：`TestDocumentSummaryFreshGate` / `TestMergeSummaryAttachmentsPreservesOtherKeys` / `TestMergeSummaryAttachmentsHandlesCorruptInput` / `TestDocumentDisplaySummaryFallback` 全 PASS）。
+- **遗留**：真实 DeepSeek 端到端（保存触发→后台生成→预览见 AI 摘要）+ 隔离栈冒烟，待 S-16R 与 S-15R 前端一并验证（遵守"真实数据非模拟"纪律）。可选 follow-up：seed `doc_summarizer` skill 进 DB（当前走 const fallback 已可用）。
+
+## S-15R 前端选源居中模态（codex 实施中，组长加强 review）
+
+- 派 codex（workspace-write 沙盒，后台 job b4s5gd94c）按 `.codex-s15-brief.md` 重写 `ParadigmDocumentTray` → `SourceDocumentPickerDialog`（居中 Dialog + 搜索/标签筛选/排序 + 左列表有界滚动 + 右全文懒取预览 + 属性栏含已绑定范式 + 底部显式确认栏）。
+- 组长 review 计划：读码核对 8 决策 + 独立跑 tsc/next build + 隔离栈 headless 对截图复验（重点：列表真能滚 / 确认栏非即时生效 / 全文懒取接上 / 模态脱离 overflow）。
+- 状态：进行中。
+
+## S-16R 隔离栈双镜像 rebuild + headless 症状级验证（真实数据）
+
+- **环境**：隔离栈 `doctmpl-verify`（server:doctmpl 带 S-14R / frontend:doctmpl 带 S-15R），只 rebuild+recreate server+frontend，postgres/minio 数据不动（5h up healthy）。server /health 200、frontend 200。
+- **组长独立复核（不盲信 codex）**：自跑 `tsc --noEmit` exit 0、`next build` exit 0（/doc-collections 编译正常）；读全 `SourceDocumentPickerDialog.tsx` 逐条核 8 决策；确认无孤儿 import、`ui/select` 原生包装、`motion` 在 package.json。清掉 codex 又乱建的 `202605311723-` task 目录（task-id 一致性）。
+- **S-15R 选源模态 headless 症状验证**（puppeteer，截图 `/tmp/diag-tray/verify-picker-modal.png`）：
+  - 模态居中、**1040×760**、`centeredX=true`（脱离右栏 overflow，对比旧拥挤 popover 质变）。
+  - 11 行文档列表，**可滚动**：`hasScrollable=true`、`scrollDelta=563`、`scrollTop 0→120` 生效——**「不能滚」根 bug 修复**。
+  - 右侧全文预览：`getDocument` 返回真实 markdown（Transformer 文档 `markdown_len=2719`，正文渲染）；0 字文档（绑定测试文档）正确显示「无正文」（属性栏标 0 字，非 bug）。
+  - 属性栏：标签 / 字数 / 更新时间 / **已绑定范式**（测试写作范式A）badge 全present。
+  - 顶部搜索 + 更新时间排序 + **标签 chip 筛选行**（#并发控制…#WAL）。
+  - 底部**显式确认栏**：已选 N 篇 + 取消 + 确认添加；勾选→确认→模态关闭 + composer 出现 chip（round-trip 通）。取消/关遮罩不回写（draft 语义）。
+- **S-14R 文档 AI 摘要 真实 DeepSeek 验证**：
+  - `getDocument`(Transformer) 懒触发 → 后台 goroutine 生成真实 AI 摘要（"本文为希望深入理解Transformer架构…系统化的论文阅读路径…"），写入 `attachments.summary` + `summary_source_hash`。
+  - server log 确认代码路径：`summary.go:47 record not found`（`doc_summarizer` skill 未 seed → **const fallback 生效**）→ reload → `UPDATE documents SET attachments=...` 仅动 attachments、保存不阻塞（curl 即时返回旧值，摘要 2s 后异步出现）。
+  - `source-documents` 返回 `updated_at`（11 文档全带），summary 走 AI 优先降级。
+- **结论**：S-14R + S-15R 在真实隔离环境端到端症状级验证通过。截图质感较原"学生作业"弹窗质变。
+- **待用户最终浏览器复验**：http://192.168.67.3:3400/doc-collections 模板视图 → 进范式工作台 → 右侧蒸馏对话「浏览文档」→ 新居中模态（搜索/标签/排序 + 左列表滚动 + 右全文预览+属性 + 底部确认）。
