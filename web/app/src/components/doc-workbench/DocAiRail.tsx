@@ -5,39 +5,50 @@ import { AlertTriangle, Check, Loader2, MessageSquarePlus, Send, Sparkles, X } f
 import type { DocCreationProposal } from '@/lib/api'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { DocContextTray, type DocContextValue } from './DocContextTray'
-import { useDocCreationChat, type DocChatMessage } from './useDocCreationChat'
+import type { DocChatMessage } from './useDocCreationChat'
 
 /**
- * AI 创作助手副栏（S-3）。
- *
- * 对话流接入 doc-creation 闭环：下达创作指令 → 助手返回 proposal →
- * 卡内 preview + Accept/Reject。接受即 applyProposal 回写文档。
- * 说明：S-3 的 proposal 评审在副栏内预览整段套用；S-5 升级为文档内行内 diff。
+ * AI 创作助手副栏（S-3 + S-5）。纯展示组件——对话状态与 doc-creation 闭环由
+ * DocWorkbenchShell 持有的 useDocCreationChat 统一编排（shell 据 ready proposal
+ * 驱动主区行内 diff），rail 只负责消息流 + composer + @ 上下文托盘。
+ * S-3 助手卡内仍保留 preview/采纳/拒绝；S-5 起主区同时显示行内 diff（整体采纳）。
  */
 
 export interface DocAiRailProps {
     documentId: string | null
-    onDocumentUpdated?: (markdown: string) => void
+    messages: DocChatMessage[]
+    busy: boolean
+    /** 有未处理的 ready proposal——禁发新指令（单 active proposal）。 */
+    hasPendingReview?: boolean
+    onSend: (goal: string) => void
+    onAccept: (msgId: string, proposal: DocCreationProposal) => void
+    onReject: (msgId: string, proposal: DocCreationProposal) => void
+    context: DocContextValue
+    onContextChange: (c: DocContextValue) => void
 }
 
-export function DocAiRail({ documentId, onDocumentUpdated }: DocAiRailProps) {
-    const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
-    const { messages, busy, send, accept, reject } = useDocCreationChat({
-        documentId,
-        onDocumentUpdated,
-        sourceProjectIds: context.projects.map((p) => p.id),
-        templateVersionId: context.template?.id,
-    })
+export function DocAiRail({
+    documentId,
+    messages,
+    busy,
+    hasPendingReview = false,
+    onSend,
+    onAccept,
+    onReject,
+    context,
+    onContextChange,
+}: DocAiRailProps) {
     const [draft, setDraft] = useState('')
     const listRef = useRef<HTMLDivElement | null>(null)
+    const composerDisabled = !documentId || busy || hasPendingReview
 
     useEffect(() => {
         listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
     }, [messages])
 
     const submit = () => {
-        if (!draft.trim() || busy || !documentId) return
-        void send(draft)
+        if (!draft.trim() || composerDisabled) return
+        onSend(draft)
         setDraft('')
     }
 
@@ -57,7 +68,7 @@ export function DocAiRail({ documentId, onDocumentUpdated }: DocAiRailProps) {
                     </div>
                 ) : (
                     messages.map((m) => (
-                        <MessageRow key={m.id} message={m} onAccept={accept} onReject={reject} />
+                        <MessageRow key={m.id} message={m} onAccept={onAccept} onReject={onReject} />
                     ))
                 )}
             </div>
@@ -66,12 +77,15 @@ export function DocAiRail({ documentId, onDocumentUpdated }: DocAiRailProps) {
                 {!documentId && (
                     <p className="mb-2 text-center text-xs text-amber-600">尚未选择文档，无法创作</p>
                 )}
-                <DocContextTray value={context} onChange={setContext} />
+                {documentId && hasPendingReview && (
+                    <p className="mb-2 text-center text-xs text-amber-600">请先在文档中采纳或拒绝当前提案</p>
+                )}
+                <DocContextTray value={context} onChange={onContextChange} />
                 <div className="mt-2 flex items-end gap-2 rounded-xl border border-black/10 bg-white p-2 focus-within:border-blue-300">
                     <textarea
                         rows={2}
                         value={draft}
-                        disabled={!documentId || busy}
+                        disabled={composerDisabled}
                         onChange={(e) => setDraft(e.target.value)}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && !e.shiftKey) {
@@ -85,7 +99,7 @@ export function DocAiRail({ documentId, onDocumentUpdated }: DocAiRailProps) {
                     <button
                         type="button"
                         onClick={submit}
-                        disabled={!draft.trim() || busy || !documentId}
+                        disabled={!draft.trim() || composerDisabled}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-white transition hover:bg-neutral-800 disabled:bg-neutral-200 disabled:text-neutral-400"
                     >
                         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

@@ -2,13 +2,17 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Eye, FileCode2, Pen } from 'lucide-react'
+import { Eye, FileCode2, GitCompare, Pen } from 'lucide-react'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
 // CM6 触碰 DOM，必须 ssr:false
 const MarkdownLiveEditor = dynamic(
     () => import('@/components/doc-collection/MarkdownLiveEditor').then((m) => m.MarkdownLiveEditor),
     { ssr: false, loading: () => <div className="p-6 text-sm text-neutral-400">加载编辑器…</div> },
+)
+const MarkdownDiffView = dynamic(
+    () => import('@/components/doc-collection/MarkdownDiffView').then((m) => m.MarkdownDiffView),
+    { ssr: false, loading: () => <div className="p-6 text-sm text-neutral-400">加载 diff…</div> },
 )
 
 /**
@@ -30,6 +34,8 @@ export interface DocCanvasProps {
     /** 受控视图模式；不传则内部自管。 */
     mode?: CanvasViewMode
     onModeChange?: (mode: CanvasViewMode) => void
+    /** S-5：有 proposal 待评审时传入，主区切到行内 diff（当前 vs 提案）。 */
+    review?: { original: string; proposed: string } | null
 }
 
 const VIEW_TABS: Array<{ key: CanvasViewMode; label: string; icon: typeof Pen }> = [
@@ -38,41 +44,51 @@ const VIEW_TABS: Array<{ key: CanvasViewMode; label: string; icon: typeof Pen }>
     { key: 'reading', label: 'Reading', icon: Eye },
 ]
 
-export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChange }: DocCanvasProps) {
+export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChange, review }: DocCanvasProps) {
     const [internalMode, setInternalMode] = useState<CanvasViewMode>('live')
     const activeMode = mode ?? internalMode
     const setMode = (m: CanvasViewMode) => {
         setInternalMode(m)
         onModeChange?.(m)
     }
+    const reviewing = !!review
 
     return (
         <div className="flex h-full flex-col">
-            {/* 视图模式切换条 */}
+            {/* 视图模式切换条（评审中替换为 Diff 指示）*/}
             <div className="flex items-center justify-end gap-1 border-b border-black/[0.06] px-3 py-2">
-                <div className="inline-flex overflow-hidden rounded-lg border border-black/10 text-xs">
-                    {VIEW_TABS.map(({ key, label, icon: Icon }) => (
-                        <button
-                            key={key}
-                            type="button"
-                            onClick={() => setMode(key)}
-                            className={
-                                key === activeMode
-                                    ? 'inline-flex items-center gap-1.5 bg-neutral-900 px-3 py-1.5 font-medium text-white'
-                                    : 'inline-flex items-center gap-1.5 bg-white px-3 py-1.5 text-neutral-500 hover:bg-neutral-50'
-                            }
-                        >
-                            <Icon className="h-3.5 w-3.5" />
-                            {label}
-                        </button>
-                    ))}
-                </div>
+                {reviewing ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700">
+                        <GitCompare className="h-3.5 w-3.5" />
+                        评审改动中（当前 ↔ 提案）
+                    </span>
+                ) : (
+                    <div className="inline-flex overflow-hidden rounded-lg border border-black/10 text-xs">
+                        {VIEW_TABS.map(({ key, label, icon: Icon }) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setMode(key)}
+                                className={
+                                    key === activeMode
+                                        ? 'inline-flex items-center gap-1.5 bg-neutral-900 px-3 py-1.5 font-medium text-white'
+                                        : 'inline-flex items-center gap-1.5 bg-white px-3 py-1.5 text-neutral-500 hover:bg-neutral-50'
+                                }
+                            >
+                                <Icon className="h-3.5 w-3.5" />
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {/* 画布主体：限定行宽、居中、书感留白 */}
             <div className="min-h-0 flex-1 overflow-auto">
                 <div className="mx-auto h-full max-w-3xl px-2">
-                    {activeMode === 'reading' ? (
+                    {reviewing ? (
+                        <MarkdownDiffView original={review!.original} proposed={review!.proposed} className="h-full w-full py-2" />
+                    ) : activeMode === 'reading' ? (
                         <div className="py-6">
                             <MarkdownView markdown={value} theme="things" />
                         </div>

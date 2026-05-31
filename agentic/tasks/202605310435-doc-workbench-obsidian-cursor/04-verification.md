@@ -206,3 +206,45 @@ codex 确认 `attachRef` 时序无 bug（send 时读最新 committed context 并
 ### S-4 总结
 
 @ 上下文托盘真后端验证通过（列真实项目/模板、选中成 chip、流入 createPlan），经 codex 复审硬化（漏项目/重试循环两项 High 当场修复）。@图集 路由已明确（plan_json），列 follow-up。
+
+---
+
+## S-5 · Cursor 行内 diff 评审
+
+### 架构决策（经 codex 决策讨论，收窄 ADR）
+
+后端 `applyProposal` 整体原子应用、无 partial-apply 端点。codex 讨论结论：**方案 B**——文档内行内 diff 可视化（只读）+ 整体「采纳(applyProposal)/拒绝」，保住 agent_suggestion 溯源与 proposal 状态机；纯前端 per-hunk + updateDraft（方案 A）切断审计语义，否决。**「逐块/逐 operation 采纳」登记为依赖后端 operation-level partial-apply 的 follow-up**。ADR-0008 已加「修订」记录。
+
+### 产物
+
+- `MarkdownDiffView.tsx`：用 **`@codemirror/merge` `unifiedMergeView`**（只读、`mergeControls:false`）渲染当前 vs 提案的文档内行内红绿 diff。
+- `DocCanvas` 加 `review` prop → 有待评审 proposal 时主区切「评审改动中」渲染 diff。
+- `DocWorkbenchShell` 提升 `useDocCreationChat` 统一编排：据"最近 ready proposal"算 `review={original:当前 value, proposed:proposal.preview_markdown}` 驱动 canvas diff。
+- `DocAiRail` 重构为**纯展示组件**（props 驱动），消息流/采纳/拒绝/@托盘 由 shell 注入。
+- `cm6-diff-spike`：**临时** diff 隔离验证页（真集成后删除）。
+
+### 验证
+
+| 验证项 | 结果 |
+| --- | --- |
+| tsc | exit 0 |
+| diff 渲染 | ✅ 隔离 spike：`@codemirror/merge` 真渲染行内红绿（cm-deletedLine/cm-insertedLine/cm-changedText 等类齐全），删除行红底、新增行绿底、左侧变更条（截图 diff-spike）|
+| 评审态联动 | ✅ e2e：proposal ready → 主区自动进「评审改动中（当前↔提案）」；采纳后 diff 清除、文档更新（diffViewShown/diffCleared=true）|
+
+### codex 复审（已完成，triage）
+
+codex 确认：纯展示重构无 proposal 粒度回归；`@codemirror/merge` unified diff + 整体采纳 + `preview_markdown` 作 proposed 方向正确（后端 GeneratePlan 把 preview 写成应用 patch 后的全文，append/replace 亦然——当前 proposal 无"仅片段 preview"问题）。
+
+**当场修复（tsc 0 + e2e 流程复验）：**
+1. **High：多 ready proposal 错位**（主区显 B 的 diff、却点 A 的采纳）——hook 暴露 `hasPendingReview`，有未处理 ready proposal 时 `send` 被 ref 守卫拦截 + 副栏禁 composer 并提示"请先采纳或拒绝当前提案"。**单 active proposal** 成立。
+2. **High（便宜部分）：跨文档 diff**——review 派生加 `proposal.document_id === documentId` 校验。
+3. **#5：accept/reject 期间无 busy**——accept/reject 现 setBusy(true/false)，评审操作期 composer/按钮禁用。
+
+**记录延后到生产：**
+- **冻结 review 快照**：`original` 用活 `value`，评审期若 autosave/refetch 改 value 则 diff 失真；生产应在 proposal ready 时冻结 `{originalSnapshot, proposedSnapshot, baseRevisionId}`，value 变化标 stale/清空 review。
+- **后端显式 `proposed_markdown`/`result_markdown` 字段**（替代依赖 preview_markdown 语义约定）；或前端按 patch 对 frozen original 复算 proposed 并与后端校验。
+- 评审中动态更新用 transaction 而非整体重建（当前重建 spike 可接受）。
+
+### S-5 总结
+
+行内 diff 评审落地：`@codemirror/merge` 渲染文档内红绿 diff（隔离 spike 铁证）+ 整体采纳/拒绝走 applyProposal（保溯源与状态机），评审态与对话流联动（ready→主区 diff，采纳→清除+更新）。codex 决策讨论定方案 B、复审 3 项必修当场修复（单 active proposal / 跨文档校验 / busy）。逐块采纳 + 冻结快照等记录延后（依赖后端 partial-apply / 显式 proposed 字段）。

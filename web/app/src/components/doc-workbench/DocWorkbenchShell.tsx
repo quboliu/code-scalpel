@@ -4,6 +4,8 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, Clock, Share2, Sparkles, UploadCloud } from 'lucide-react'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
+import type { DocContextValue } from './DocContextTray'
+import { useDocCreationChat } from './useDocCreationChat'
 
 /**
  * Doc Workbench 外壳（IA-1，S-2）。
@@ -39,6 +41,22 @@ export function DocWorkbenchShell({
 }: DocWorkbenchShellProps) {
     const [mode, setMode] = useState<CanvasViewMode>('live')
     const [railOpen, setRailOpen] = useState(true)
+    const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
+
+    const chat = useDocCreationChat({
+        documentId,
+        onDocumentUpdated,
+        sourceProjectIds: context.projects.map((p) => p.id),
+        templateVersionId: context.template?.id,
+    })
+
+    // S-5：最近一个待评审 proposal 驱动主区行内 diff（当前 ↔ 提案）
+    // 单 active proposal（hasPendingReview 已禁发新指令）；并校验 document_id 防跨文档 diff
+    const reviewMsg = [...chat.messages].reverse().find((m) => m.status === 'ready' && m.proposal)
+    const review =
+        reviewMsg?.proposal && reviewMsg.proposal.document_id === documentId
+            ? { original: value, proposed: reviewMsg.proposal.preview_markdown }
+            : null
 
     return (
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-white">
@@ -94,12 +112,28 @@ export function DocWorkbenchShell({
             {/* 主体：文档主角 + AI 副栏 */}
             <div className="flex min-h-0 flex-1">
                 <main className="min-w-0 flex-1">
-                    <DocCanvas value={value} onChange={onChange} mode={mode} onModeChange={setMode} />
+                    <DocCanvas
+                        value={value}
+                        onChange={onChange}
+                        mode={mode}
+                        onModeChange={setMode}
+                        review={review}
+                    />
                 </main>
 
                 {railOpen && (
                     <aside className="flex w-[360px] shrink-0 flex-col border-l border-black/[0.08] bg-[#fcfcfb]">
-                        <DocAiRail documentId={documentId} onDocumentUpdated={onDocumentUpdated} />
+                        <DocAiRail
+                            documentId={documentId}
+                            messages={chat.messages}
+                            busy={chat.busy}
+                            hasPendingReview={chat.hasPendingReview}
+                            onSend={chat.send}
+                            onAccept={chat.accept}
+                            onReject={chat.reject}
+                            context={context}
+                            onContextChange={setContext}
+                        />
                     </aside>
                 )}
             </div>

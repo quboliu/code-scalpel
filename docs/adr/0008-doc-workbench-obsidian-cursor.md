@@ -25,10 +25,19 @@ status: accepted
 - **仅把 Monaco 换成更柔的 markdown 编辑器**（曾的 D2）：被否。治标不治本，仍是源码写作手感，达不到 Obsidian Live Preview 的"边打边渲染"。
 - **侧栏整段 markdown diff 套用**（现状评审方式）：被否。与"像 Cursor"的要求不符，改为文档内行内逐块评审。
 
+## 修订（S-5，2026-05-31，经 codex 决策讨论）
+
+原文写的 proposal 评审是「Cursor 行内 diff **逐块** Accept/Reject」。S-5 实施前查清后端事实并与 codex 讨论后**收窄**该决策：
+
+- 后端 `applyProposal` 对 `patch_json.markdown_patch.operations` **整体原子应用**（写 `change_kind='agent_suggestion'` 的 revision），**无 per-operation / per-hunk / 部分应用端点**。
+- 纯前端 per-hunk（diff→勾选→合并→`updateDraft`）会**绕过 applyProposal、丢 agent_suggestion 溯源、与 proposal 状态机/冲突保护分叉**——codex 明确反对作为正式路径。
+- **S-5 采用方案 B**：DocCanvas 第四档「Diff 评审」用 `@codemirror/merge` 做**文档内行内 diff 可视化（只读）**（当前 vs 提案），配**单个整体「采纳」(applyProposal) / 「拒绝」(rejectProposal)**。拿到"改动在文档里看"的核心体验，且守住后端契约与溯源。
+- **「逐块 / 逐 operation 采纳」登记为 follow-up**：需后端先支持 operation-level partial apply（给 operation 加稳定 id + `applyProposal(operation_ids)`，仍写 agent_suggestion revision、保 base_revision 冲突保护）——属 P 级后端契约变更，独立立项。
+
 ## 后果
 
-- **需在 prototype 阶段先打 CM6 Live Preview spike**：核实 CM6 + markdown 装饰能否复刻 Obsidian 的"语法随光标揭开"，以及"Diff 评审"视图的行内红绿渲染；这是全案最大技术不确定点，不能盲信。
-- **行内 diff 评审比侧栏套用重**：Proposal 的 patch 需能映射到源码行级 hunk 以支持逐块 Accept/Reject。
+- **需在 prototype 阶段先打 CM6 Live Preview spike**：核实 CM6 + markdown 装饰能否复刻 Obsidian 的"语法随光标揭开"。（已于 S-1 验证通过。）
+- **行内 diff 评审**：S-5 用 `@codemirror/merge` 统一视图渲染当前 vs 提案的行内红绿；整体采纳走 applyProposal，逐块采纳待后端 partial-apply（见上「修订」）。
 - `documents.content` JSONB 列与 Plate 依赖成为**已知死代码**，可在后续清理任务中评估删除（本次不删，避免扩大范围）。
 - `/workbench/doc` 与 `/doc-collections` 仍共用 `documents` 表；本次只改创作台，文档库界面的对齐留作后续。
 - AI 副栏对话外壳**优先复用 `/workbench/draw` 的 chat 组件**（prototype 阶段确认可复用性）。

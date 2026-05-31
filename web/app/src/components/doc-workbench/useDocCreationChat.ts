@@ -86,6 +86,14 @@ export function useDocCreationChat({
     useEffect(() => {
         attachRef.current = { sourceProjectIds, templateVersionId }
     }, [sourceProjectIds, templateVersionId])
+
+    // 单 active proposal（codex S-5 复审 #1）：有未处理的 ready proposal 时禁发新指令，
+    // 避免"主区显示 B 的 diff、用户却采纳 A"的错位
+    const hasPendingReview = messages.some((m) => m.status === 'ready')
+    const pendingReviewRef = useRef(hasPendingReview)
+    useEffect(() => {
+        pendingReviewRef.current = hasPendingReview
+    }, [hasPendingReview])
     useEffect(() => {
         mounted.current = true
         return () => {
@@ -102,7 +110,7 @@ export function useDocCreationChat({
         async (goal: string) => {
             const text = goal.trim()
             const reqDocId = documentId
-            if (!text || inflight.current || !reqDocId) return
+            if (!text || inflight.current || !reqDocId || pendingReviewRef.current) return
             inflight.current = true
             const userId = nextId()
             const asstId = nextId()
@@ -158,6 +166,7 @@ export function useDocCreationChat({
                 return
             }
             inflight.current = true
+            setBusy(true)
             patch(msgId, { status: 'applying' })
             try {
                 const res = await api.docCreation.applyProposal(proposal.id)
@@ -173,6 +182,7 @@ export function useDocCreationChat({
                 }
             } finally {
                 inflight.current = false
+                if (mounted.current) setBusy(false)
             }
         },
         [onDocumentUpdated],
@@ -181,6 +191,7 @@ export function useDocCreationChat({
     const reject = useCallback(async (msgId: string, proposal: DocCreationProposal) => {
         if (inflight.current) return
         inflight.current = true
+        setBusy(true)
         patch(msgId, { status: 'applying' })
         try {
             await api.docCreation.rejectProposal(proposal.id)
@@ -189,8 +200,9 @@ export function useDocCreationChat({
             patch(msgId, { status: 'ready', error: errText(e) })
         } finally {
             inflight.current = false
+            if (mounted.current) setBusy(false)
         }
     }, [])
 
-    return { messages, busy, send, accept, reject }
+    return { messages, busy, send, accept, reject, hasPendingReview }
 }
