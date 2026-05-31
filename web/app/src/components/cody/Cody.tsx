@@ -100,6 +100,7 @@ export function Cody() {
     const barInputRef = useRef<HTMLInputElement>(null)
     const endRef = useRef<HTMLDivElement>(null)
     const fullScreenInputRef = useRef<HTMLTextAreaElement>(null)
+    const shellRef = useRef<HTMLDivElement>(null)
 
     const isInline = form === 'inline'
     const isBar = form === 'bar'
@@ -139,6 +140,33 @@ export function Cody() {
         u()
         window.addEventListener('resize', u)
         return () => window.removeEventListener('resize', u)
+    }, [])
+
+    // 滚动隔离：鼠标在 Cody 外壳上滚轮时，不让后面页面跟着滚（无论悬浮/全屏）。
+    // 指针下若有能消化此方向滚动的内部可滚区则放行；否则（无可滚区/已到边界）preventDefault
+    // 阻止页面滚。非 passive 监听才能 preventDefault；只在 Cody 上拦截，非模态不受影响。
+    useEffect(() => {
+        const shell = shellRef.current
+        if (!shell) return
+        const onWheel = (e: WheelEvent) => {
+            let el = e.target as HTMLElement | null
+            while (el && el !== shell) {
+                const style = window.getComputedStyle(el)
+                const scrollableY =
+                    (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+                    el.scrollHeight > el.clientHeight
+                if (scrollableY) {
+                    const atTop = el.scrollTop <= 0
+                    const atBottom = Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight
+                    if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBottom)) return // 内部可滚区消化
+                    break // 该可滚区已到此方向边界 → 阻止页面滚
+                }
+                el = el.parentElement
+            }
+            e.preventDefault()
+        }
+        shell.addEventListener('wheel', onWheel, { passive: false })
+        return () => shell.removeEventListener('wheel', onWheel)
     }, [])
 
     // 路由变化 → 同步当前页面上下文快照（供 sendMessage 携带给 advisor）
@@ -364,6 +392,7 @@ export function Cody() {
 
     return (
         <motion.div
+            ref={shellRef}
             style={
                 isInline
                     ? { x, y, width: shellWidth, height: shellHeight }
