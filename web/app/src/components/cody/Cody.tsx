@@ -569,11 +569,8 @@ export function Cody() {
                             )}
 
                             <section className="relative flex min-h-0 min-w-0 flex-1 flex-col" style={{ backgroundColor: sectionBackground }}>
+                                {/* 全屏主区 header 不再重复 Cody 品牌（侧栏已有），只留右侧控件 */}
                                 <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
-                                    <motion.div animate={flying ? { rotate: -14, scale: 1.08 } : { rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
-                                        <CodyParrot size={26} state={codyState} />
-                                    </motion.div>
-                                    <span className="text-sm font-medium">{t('cody.title')}</span>
                                     <div className="ml-auto flex items-center gap-1">
                                         <button
                                             onClick={collapse}
