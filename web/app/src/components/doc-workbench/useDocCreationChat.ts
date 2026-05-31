@@ -62,6 +62,8 @@ export interface UseDocCreationChatOptions {
     sourceProjectIds?: string[]
     /** @模板：文档骨架模板版本 id（S-4 @ 上下文）。 */
     templateVersionId?: string
+    /** @图集：图表集合 id，经 plan_json.diagram_set_ids 透传给 doc-creation。 */
+    diagramSetIds?: string[]
 }
 
 function errText(e: unknown): string {
@@ -96,6 +98,7 @@ export function useDocCreationChat({
     outputLanguage = 'zh',
     sourceProjectIds,
     templateVersionId,
+    diagramSetIds,
 }: UseDocCreationChatOptions) {
     const { t } = useI18n()
     const [messages, setMessages] = useState<DocChatMessage[]>([])
@@ -108,17 +111,18 @@ export function useDocCreationChat({
     const docIdRef = useRef(documentId)
     const messagesRef = useRef<DocChatMessage[]>([])
     // @ 上下文走 ref，避免数组身份变化导致 useCallback churn / stale
-    const attachRef = useRef<{ sourceProjectIds?: string[]; templateVersionId?: string }>({
+    const attachRef = useRef<{ sourceProjectIds?: string[]; templateVersionId?: string; diagramSetIds?: string[] }>({
         sourceProjectIds,
         templateVersionId,
+        diagramSetIds,
     })
 
     useEffect(() => {
         docIdRef.current = documentId
     }, [documentId])
     useEffect(() => {
-        attachRef.current = { sourceProjectIds, templateVersionId }
-    }, [sourceProjectIds, templateVersionId])
+        attachRef.current = { sourceProjectIds, templateVersionId, diagramSetIds }
+    }, [sourceProjectIds, templateVersionId, diagramSetIds])
     useEffect(() => {
         messagesRef.current = messages
     }, [messages])
@@ -181,7 +185,7 @@ export function useDocCreationChat({
             ])
             setBusy(true)
             try {
-                const { sourceProjectIds: spIds, templateVersionId: tvId } = attachRef.current
+                const { sourceProjectIds: spIds, templateVersionId: tvId, diagramSetIds: dsIds } = attachRef.current
                 let planGoal = text
                 let planOperationIntent: DocCreationOperationIntent = rangeEdit ? 'replace_range' : operationIntent
                 if (pendingReview?.proposal) {
@@ -219,6 +223,8 @@ export function useDocCreationChat({
                                   },
                               },
                           }
+                        : dsIds && dsIds.length
+                          ? { plan_json: { diagram_set_ids: dsIds } }
                         : {}),
                 })
                 const gen = await api.docCreation.generatePlan(plan.id)

@@ -57,7 +57,7 @@ export function DocWorkbenchShell({
     const [switcherOpen, setSwitcherOpen] = useState(false)
     // S-6：版本历史抽屉（Clock 触发）；仅在有 documentId 时可开
     const [revisionsOpen, setRevisionsOpen] = useState(false)
-    const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
+    const [context, setContext] = useState<DocContextValue>({ projects: [], diagramSets: [], template: null })
     // F2：选区加入对话——quotedContext 显示在 composer 上方；replace_range 时作选区锚点
     const [quotedContext, setQuotedContext] = useState<SelectionAnchor | null>(null)
     const QUOTE_MAX = 4000
@@ -80,6 +80,7 @@ export function DocWorkbenchShell({
         onDocumentUpdated,
         sourceProjectIds: context.projects.map((p) => p.id),
         templateVersionId: context.template?.id,
+        diagramSetIds: context.diagramSets.map((d) => d.id),
     })
 
     // S-5：最近一个待评审 proposal 驱动主区行内 diff（当前 ↔ 提案）
