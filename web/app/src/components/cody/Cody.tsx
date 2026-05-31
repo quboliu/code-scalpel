@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
+import { ChevronUp, Minimize2 } from 'lucide-react'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
@@ -27,10 +28,20 @@ import { StreamingMessage } from '@/components/advisor/streaming-message'
 
 const PERCH = { left: 210, top: 12 } // navbar 左区，让开「Code Scalpel」品牌字（实测 brand right≈183，留 ~27px gap）
 const INLINE_SIZE = 40
-const W_OPEN = 640
+const BAR_WIDTH = 640
+const PANEL_WIDTH = 640
+const PANEL_HEIGHT = 560
+const BAR_HEIGHT = 64
+const MIN_BAR_WIDTH = 360
+const MIN_PANEL_WIDTH = 360
+const MIN_PANEL_HEIGHT = 320
+const VIEWPORT_PADDING = 8
 const SHELL = { type: 'spring', stiffness: 360, damping: 32, mass: 0.85 } as const
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
+const clamp = (v: number, min: number, max: number) => {
+    if (max <= min) return max
+    return Math.max(min, Math.min(max, v))
+}
 
 export function Cody() {
     const form = useAdvisorStore((s) => s.form)
@@ -44,7 +55,10 @@ export function Cody() {
     const summon = useAdvisorStore((s) => s.summon)
     const recall = useAdvisorStore((s) => s.recall)
     const expand = useAdvisorStore((s) => s.expand)
+    const collapse = useAdvisorStore((s) => s.collapse)
     const toggleFullscreen = useAdvisorStore((s) => s.toggleFullscreen)
+    const setSize = useAdvisorStore((s) => s.setSize)
+    const size = useAdvisorStore((s) => s.size)
     const setPosition = useAdvisorStore((s) => s.setPosition)
     const authed = useAuthStore((s) => s.isAuthenticated)
 
@@ -58,9 +72,13 @@ export function Cody() {
     const [flying, setFlying] = useState(false)
     const [barDraft, setBarDraft] = useState('')
     const [vp, setVp] = useState({ w: 1280, h: 800 })
+    const [isResizingBar, setIsResizingBar] = useState(false)
+    const [isResizingPanel, setIsResizingPanel] = useState(false)
 
     const x = useMotionValue(PERCH.left)
     const y = useMotionValue(PERCH.top)
+    const shellWidth = useMotionValue(BAR_WIDTH)
+    const shellHeight = useMotionValue(BAR_HEIGHT)
     const dragControls = useDragControls()
     const barInputRef = useRef<HTMLInputElement>(null)
     const endRef = useRef<HTMLDivElement>(null)
@@ -72,6 +90,18 @@ export function Cody() {
     const open = !isInline
     const draggable = isBar || isPanel
     const isStreaming = stream.status === 'connecting' || stream.status === 'streaming'
+    const isResizing = isResizingBar || isResizingPanel
+    const barMaxWidth = Math.max(VIEWPORT_PADDING * 2, vp.w - VIEWPORT_PADDING * 2)
+    const panelMaxWidth = Math.max(VIEWPORT_PADDING * 2, vp.w - VIEWPORT_PADDING * 2)
+    const panelMaxHeight = Math.max(VIEWPORT_PADDING * 2, vp.h - VIEWPORT_PADDING * 2)
+
+    const clampBarWidth = (width: number) => clamp(width, MIN_BAR_WIDTH, barMaxWidth)
+    const clampPanelWidth = (width: number) => clamp(width, MIN_PANEL_WIDTH, panelMaxWidth)
+    const clampPanelHeight = (height: number) => clamp(height, MIN_PANEL_HEIGHT, panelMaxHeight)
+
+    const barTargetWidth = clampBarWidth(size?.barWidth ?? BAR_WIDTH)
+    const panelTargetWidth = clampPanelWidth(size?.panelWidth ?? PANEL_WIDTH)
+    const panelTargetHeight = clampPanelHeight(size?.panelHeight ?? PANEL_HEIGHT)
 
     const codyState: CodyState = flying
         ? 'flying'
@@ -125,23 +155,27 @@ export function Cody() {
     }, [authed])
 
     // 目标几何（含 position 记忆 + 视口 clamp）
-    const W = isFull ? vp.w : isInline ? INLINE_SIZE : W_OPEN
-    const H = isFull ? vp.h : isInline ? INLINE_SIZE : isBar ? 64 : 560
-    const centerX = Math.round((vp.w - W_OPEN) / 2)
+    const targetWidth = isFull ? vp.w : isInline ? INLINE_SIZE : isBar ? barTargetWidth : panelTargetWidth
+    const targetHeight = isFull ? vp.h : isInline ? INLINE_SIZE : isBar ? BAR_HEIGHT : panelTargetHeight
+    const centerX = Math.round((vp.w - targetWidth) / 2)
     const centerY = Math.round(vp.h * 0.16)
-    const fx = isFull ? 0 : isInline ? PERCH.left : clamp(position?.x ?? centerX, 8, Math.max(8, vp.w - W_OPEN - 8))
-    const fy = isFull ? 0 : isInline ? PERCH.top : clamp(position?.y ?? centerY, 8, Math.max(8, vp.h - H - 8))
+    const fx = isFull ? 0 : isInline ? PERCH.left : clamp(position?.x ?? centerX, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.w - targetWidth - VIEWPORT_PADDING))
+    const fy = isFull ? 0 : isInline ? PERCH.top : clamp(position?.y ?? centerY, VIEWPORT_PADDING, Math.max(VIEWPORT_PADDING, vp.h - targetHeight - VIEWPORT_PADDING))
 
     // form / 视口变化 → 命令式 animate x/y 到锚点（drag 写同一对 x/y）
     useEffect(() => {
         const cx = animate(x, fx, SHELL)
         const cy = animate(y, fy, SHELL)
+        const cw = isResizing ? null : animate(shellWidth, targetWidth, SHELL)
+        const ch = isResizing ? null : animate(shellHeight, targetHeight, SHELL)
         return () => {
             cx.stop()
             cy.stop()
+            cw?.stop()
+            ch?.stop()
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [form, vp.w, vp.h])
+    }, [form, vp.w, vp.h, targetWidth, targetHeight, isResizing])
 
     // 自动滚到底
     useEffect(() => {
@@ -163,8 +197,8 @@ export function Cody() {
     }
     const sendFromBar = () => {
         const t = barDraft.trim()
-        if (!t) return
         expand()
+        if (!t) return
         sendMessage(t)
         setBarDraft('')
     }
@@ -174,6 +208,79 @@ export function Cody() {
         const t = e.target as HTMLElement
         if (t.closest('input, button, kbd, textarea')) return
         dragControls.start(e)
+    }
+
+    const onBarResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!isBar) return
+        e.preventDefault()
+        e.stopPropagation()
+
+        const startW = shellWidth.get()
+        const startX = e.clientX
+        const target = e.currentTarget
+
+        if ('setPointerCapture' in target) target.setPointerCapture(e.pointerId)
+        setIsResizingBar(true)
+
+        const onPointerMove = (ev: PointerEvent) => {
+            shellWidth.set(clampBarWidth(startW + (ev.clientX - startX)))
+        }
+
+        const onPointerEnd = () => {
+            window.removeEventListener('pointermove', onPointerMove)
+            window.removeEventListener('pointerup', onPointerEnd)
+            window.removeEventListener('pointercancel', onPointerEnd)
+            if ('releasePointerCapture' in target && target.hasPointerCapture?.(e.pointerId)) {
+                target.releasePointerCapture(e.pointerId)
+            }
+            const finalWidth = clampBarWidth(shellWidth.get())
+            shellWidth.set(finalWidth)
+            setSize({ barWidth: finalWidth })
+            setIsResizingBar(false)
+        }
+
+        window.addEventListener('pointermove', onPointerMove)
+        window.addEventListener('pointerup', onPointerEnd, { once: true })
+        window.addEventListener('pointercancel', onPointerEnd, { once: true })
+    }
+
+    const onPanelResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!isPanel) return
+        e.preventDefault()
+        e.stopPropagation()
+
+        const startW = shellWidth.get()
+        const startH = shellHeight.get()
+        const startX = e.clientX
+        const startY = e.clientY
+        const target = e.currentTarget
+
+        if ('setPointerCapture' in target) target.setPointerCapture(e.pointerId)
+        setIsResizingPanel(true)
+
+        const onPointerMove = (ev: PointerEvent) => {
+            shellWidth.set(clampPanelWidth(startW + (ev.clientX - startX)))
+            shellHeight.set(clampPanelHeight(startH + (ev.clientY - startY)))
+        }
+
+        const onPointerEnd = () => {
+            window.removeEventListener('pointermove', onPointerMove)
+            window.removeEventListener('pointerup', onPointerEnd)
+            window.removeEventListener('pointercancel', onPointerEnd)
+            if ('releasePointerCapture' in target && target.hasPointerCapture?.(e.pointerId)) {
+                target.releasePointerCapture(e.pointerId)
+            }
+            const nextWidth = clampPanelWidth(shellWidth.get())
+            const nextHeight = clampPanelHeight(shellHeight.get())
+            shellWidth.set(nextWidth)
+            shellHeight.set(nextHeight)
+            setSize({ panelWidth: nextWidth, panelHeight: nextHeight })
+            setIsResizingPanel(false)
+        }
+
+        window.addEventListener('pointermove', onPointerMove)
+        window.addEventListener('pointerup', onPointerEnd, { once: true })
+        window.addEventListener('pointercancel', onPointerEnd, { once: true })
     }
 
     // 快捷键
@@ -194,8 +301,8 @@ export function Cody() {
 
     return (
         <motion.div
-            style={{ x, y, width: W, height: H }}
-            animate={{ width: W, height: H, borderRadius: isFull ? 0 : 16 }}
+            style={{ x, y, width: shellWidth, height: shellHeight }}
+            animate={{ borderRadius: isFull ? 0 : 16 }}
             transition={SHELL}
             drag={draggable}
             dragListener={false}
@@ -206,7 +313,7 @@ export function Cody() {
             className={`fixed left-0 top-0 z-[60] flex flex-col text-foreground ${
                 isInline
                     ? 'overflow-visible' // 栖木态：裸鹦鹉，无外壳框
-                    : 'overflow-hidden rounded-2xl border border-border/50 bg-background/80 shadow-2xl shadow-black/20 backdrop-blur-xl'
+                    : 'relative overflow-hidden rounded-2xl border border-border/50 bg-background/80 shadow-2xl shadow-black/20 backdrop-blur-xl'
             }`}
         >
             {/* inline：栖木——只露鹦鹉（无框），点击唤出 */}
@@ -241,7 +348,25 @@ export function Cody() {
                         placeholder={authed ? '问 Cody 点什么…（Enter 展开会话）' : '问我 Code Scalpel 能做什么…（登录后分析你的项目）'}
                         className="flex-1 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                     />
+                    <button
+                        type="button"
+                        onClick={expand}
+                        title="展开"
+                        className="rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        aria-label="展开 Cody"
+                    >
+                        <ChevronUp className="h-3.5 w-3.5" />
+                    </button>
                     <kbd className="rounded bg-foreground/10 px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl+`</kbd>
+                    <div
+                        role="presentation"
+                        onPointerDown={onBarResizePointerDown}
+                        className="flex h-full cursor-ew-resize items-center justify-end px-1 text-muted-foreground/60"
+                        title="拖拽调整宽度"
+                    >
+                        <span className="h-4 w-px bg-border/70" />
+                        <span className="h-4 w-px -ml-px bg-border/50" />
+                    </div>
                 </div>
             )}
 
@@ -254,6 +379,14 @@ export function Cody() {
                         </motion.div>
                         <span className="text-sm font-medium">Cody</span>
                         <div className="ml-auto flex items-center gap-1">
+                            <button
+                                onClick={collapse}
+                                title="收起"
+                                aria-label="收起 Cody"
+                                className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                                <Minimize2 className="h-3.5 w-3.5" />
+                            </button>
                             <button onClick={toggleFullscreen} className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
                                 {isFull ? '退出全屏' : '全屏'}
                             </button>
@@ -287,6 +420,17 @@ export function Cody() {
                             <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder="输入消息…" autoFocus />
                         </div>
                     </div>
+
+                    {isPanel && (
+                        <div
+                            role="presentation"
+                            onPointerDown={onPanelResizePointerDown}
+                            title="拖拽调整宽高"
+                            className="absolute right-2 bottom-2 z-10 h-4 w-4 cursor-nwse-resize touch-none"
+                        >
+                            <span className="absolute inset-0 border-r-2 border-b-2 border-muted-foreground/50" />
+                        </div>
+                    )}
                 </>
             )}
         </motion.div>

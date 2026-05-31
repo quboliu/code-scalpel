@@ -8,6 +8,12 @@ import { useCodyPageContextStore } from './useCodyPageContextStore'
 
 export type CodyForm = 'inline' | 'bar' | 'panel' | 'fullscreen'
 
+interface CodySize {
+    barWidth: number
+    panelWidth: number
+    panelHeight: number
+}
+
 export interface AdvisorStreamState {
     textDelta: string
     toolUses: Map<string, any>
@@ -31,6 +37,7 @@ interface AdvisorState {
     // UI —— Cody 形态机 + 悬浮位置
     form: CodyForm
     position: { x: number; y: number } | null
+    size: CodySize | null
 
     // Actions
     sendMessage: (content: string) => Promise<void>
@@ -40,7 +47,9 @@ interface AdvisorState {
     summon: () => void
     recall: () => void
     expand: () => void
+    collapse: () => void
     toggleFullscreen: () => void
+    setSize: (size: Partial<CodySize>) => void
     setPosition: (pos: { x: number; y: number }) => void
     deleteConversation: (id: string) => Promise<void>
     newConversation: () => void
@@ -57,6 +66,12 @@ const initialStream: AdvisorStreamState = {
     error: null,
 }
 
+const DEFAULT_ADVISOR_SIZE: CodySize = {
+    barWidth: 640,
+    panelWidth: 640,
+    panelHeight: 560,
+}
+
 export const useAdvisorStore = create<AdvisorState>()(
     persist(
         (set, get) => ({
@@ -67,6 +82,7 @@ export const useAdvisorStore = create<AdvisorState>()(
             stream: { ...initialStream },
             form: 'inline',
             position: null,
+            size: null,
 
             sendMessage: async (content: string) => {
                 const { conversationId } = get()
@@ -285,10 +301,24 @@ export const useAdvisorStore = create<AdvisorState>()(
 
             expand: () => set((s) => (s.form === 'bar' ? { form: 'panel' } : {})),
 
+            collapse: () => set({ form: 'bar' }),
+
             toggleFullscreen: () =>
                 set((s) => ({
                     form: s.form === 'fullscreen' ? (s.messages.length ? 'panel' : 'bar') : 'fullscreen',
                 })),
+
+            setSize: (size: Partial<CodySize>) =>
+                set((s) => {
+                    const base = s.size ?? DEFAULT_ADVISOR_SIZE
+                    return {
+                        size: {
+                            barWidth: size.barWidth ?? base.barWidth ?? DEFAULT_ADVISOR_SIZE.barWidth,
+                            panelWidth: size.panelWidth ?? base.panelWidth ?? DEFAULT_ADVISOR_SIZE.panelWidth,
+                            panelHeight: size.panelHeight ?? base.panelHeight ?? DEFAULT_ADVISOR_SIZE.panelHeight,
+                        },
+                    }
+                }),
 
             setPosition: (pos: { x: number; y: number }) => set({ position: pos }),
 
@@ -334,6 +364,7 @@ export const useAdvisorStore = create<AdvisorState>()(
             partialize: (state) => ({
                 conversationId: state.conversationId,
                 position: state.position,
+                size: state.size,
             }),
         },
     ),
