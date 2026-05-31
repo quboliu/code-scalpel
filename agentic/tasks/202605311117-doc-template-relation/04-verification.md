@@ -48,3 +48,16 @@ Task ID: 202605311117-doc-template-relation
 - **构建/测试**：组长独立复验 `go build` exit 0；`go test ./pkg/api/documenttemplate/...` ok（含两新测试 PASS）。
 - **组长 review 结论**：入库存归一化 JSON（canonical）选择合理；schema_version 一致性校验到位。**PASS**。
 - **遗留（follow-up，非阻塞）**：`toTemplateResponse` 若某 version 行 Normalize 失败（如 DB 里出现未支持 schema_version）会使 List/Get 整个 500——当前可接受（fail-closed，写入侧受控）；后续可考虑降级跳过。
+
+## S-4 文章↔模板绑定 API + 漂移 + 反查
+
+- **实施**: codex（fast + gpt-5.5 + xhigh）；**review**: Claude。
+- **改动**：`doccollection/{dto,handler,service,service_test}.go` + `documenttemplate/{dto,handler,service,service_test}.go`（+702/-12）。
+  - `PUT /documents/:id/template`：绑定/解绑（null 清空），绑定前校验 version 可见。
+  - `GET /documents/:id/template`：返回归一化 paradigm + 漂移（`is_outdated = bound != default`）+ latest_version。
+  - `POST /documents/:id/template/upgrade`：置 bound = template.default_version_id；**不动 revision、不改正文**。
+  - `GET /document-templates/:id/documents`：反查绑定文档（join version 集合，限 `created_by=owner_id=userID` 自己文档，带 is_outdated + total）。
+  - 单测覆盖：绑定/查回 is_outdated=false、default 前移后 is_outdated=true、解绑、升级、反查列表。
+- **构建/测试**：组长独立复验 `go build` exit 0；`go test ./pkg/api/doccollection/... ./pkg/api/documenttemplate/...` 双 ok。
+- **组长 review 结论**（读 service 核对）：绑定/历史严格分离（升级不碰 revision）；漂移判定正确；反查"仅自己文档"是合理隐私默认。**PASS**。
+- **里程碑**：AFK 后端批次 S-1..S-4 完成。下一片 S-5（蒸馏）为 HITL，需组长设计蒸馏 prompt + 用户确认后再交 codex。

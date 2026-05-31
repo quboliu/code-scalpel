@@ -51,9 +51,9 @@ type ListCollectionsResponse struct {
 
 // CreateDocumentRequest represents a request to create a document.
 type CreateDocumentRequest struct {
-	Title    string          `json:"title" binding:"required,min=1,max=512"`
-	Icon     string          `json:"icon" binding:"omitempty,max=32"`
-	Tags     []string        `json:"tags"`
+	Title     string          `json:"title" binding:"required,min=1,max=512"`
+	Icon      string          `json:"icon" binding:"omitempty,max=32"`
+	Tags      []string        `json:"tags"`
 	Content   json.RawMessage `json:"content"`
 	Markdown  string          `json:"markdown"`
 	Framework *string         `json:"framework"`
@@ -62,10 +62,10 @@ type CreateDocumentRequest struct {
 
 // UpdateDocumentRequest represents a partial update of a document.
 type UpdateDocumentRequest struct {
-	Title      *string          `json:"title" binding:"omitempty,min=1,max=512"`
-	Icon       *string          `json:"icon" binding:"omitempty,max=32"`
-	Tags       *[]string        `json:"tags"`
-	Content    *json.RawMessage `json:"content"`
+	Title       *string          `json:"title" binding:"omitempty,min=1,max=512"`
+	Icon        *string          `json:"icon" binding:"omitempty,max=32"`
+	Tags        *[]string        `json:"tags"`
+	Content     *json.RawMessage `json:"content"`
 	Markdown    *string          `json:"markdown"`
 	Framework   *string          `json:"framework"`
 	Attachments json.RawMessage  `json:"attachments"`
@@ -116,6 +116,30 @@ type RunExtractionRequest struct {
 	Type string `json:"type" binding:"required"`
 }
 
+// DocumentTemplateBindingRequest represents PUT /documents/:id/template.
+// nil / omitted / empty template_version_id clears the binding.
+type DocumentTemplateBindingRequest struct {
+	TemplateVersionID *string `json:"template_version_id"`
+}
+
+type BoundTemplateSummary struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+type DocumentTemplateBindingResponse struct {
+	Bound                  bool                  `json:"bound"`
+	BoundTemplateVersionID *string               `json:"bound_template_version_id,omitempty"`
+	Template               *BoundTemplateSummary `json:"template,omitempty"`
+	VersionNo              *int                  `json:"version_no,omitempty"`
+	Paradigm               json.RawMessage       `json:"paradigm,omitempty"`
+	SchemaVersion          *int                  `json:"schema_version,omitempty"`
+	IsOutdated             bool                  `json:"is_outdated"`
+	LatestVersionID        *string               `json:"latest_version_id,omitempty"`
+	LatestVersionNo        *int                  `json:"latest_version_no,omitempty"`
+}
+
 // ExtractionWorkflowInfo describes one of the predefined doc-analysis
 // agents for the agent workbench inventory.
 type ExtractionWorkflowInfo struct {
@@ -125,7 +149,7 @@ type ExtractionWorkflowInfo struct {
 	Icon         string   `json:"icon"`         // emoji
 	OutputShape  []string `json:"output_shape"` // bullet list of expected sections
 	SystemPrompt string   `json:"system_prompt"`
-	BoundTo      string   `json:"bound_to"`  // "document"
+	BoundTo      string   `json:"bound_to"` // "document"
 	LLMProvider  string   `json:"llm_provider"`
 	LLMModel     string   `json:"llm_model"`
 }
@@ -151,10 +175,10 @@ type DocumentResponse struct {
 	WordCount    int             `json:"word_count"`
 	IsArchived   bool            `json:"is_archived"`
 	// Task 202605240500：置顶 doc 排在前
-	IsPinned   bool   `json:"is_pinned"`
-	CreatedBy  string `json:"created_by"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	IsPinned  bool   `json:"is_pinned"`
+	CreatedBy string `json:"created_by"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // ListDocumentsResponse represents a document list response.

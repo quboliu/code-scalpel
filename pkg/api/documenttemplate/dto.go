@@ -79,3 +79,16 @@ type ListResponse struct {
 	Templates []TemplateResponse `json:"templates"`
 	Total     int64              `json:"total"`
 }
+
+type BoundDocumentResponse struct {
+	ID                     string `json:"id"`
+	Title                  string `json:"title"`
+	BoundTemplateVersionID string `json:"bound_template_version_id"`
+	VersionNo              int    `json:"version_no"`
+	IsOutdated             bool   `json:"is_outdated"`
+}
+
+type BoundDocumentsResponse struct {
+	Documents []BoundDocumentResponse `json:"documents"`
+	Total     int64                   `json:"total"`
+}

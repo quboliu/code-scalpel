@@ -25,6 +25,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		group.GET("", h.List)
 		group.POST("", h.Create)
 		group.GET("/:id", h.Get)
+		group.GET("/:id/documents", h.ListBoundDocuments)
 		group.PATCH("/:id", h.Update)
 		group.POST("/:id/versions", h.CreateVersion)
 		group.POST("/:id/default-version", h.SetDefaultVersion)
@@ -79,6 +80,23 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response)
+}
+
+func (h *Handler) ListBoundDocuments(c *gin.Context) {
+	userID, ok := userID(c)
+	if !ok {
+		return
+	}
+	id, ok := idParam(c, "id")
+	if !ok {
+		return
+	}
+	documents, total, err := h.service.ListBoundDocuments(userID, id)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, BoundDocumentsResponse{Documents: documents, Total: total})
 }
 
 func (h *Handler) Create(c *gin.Context) {

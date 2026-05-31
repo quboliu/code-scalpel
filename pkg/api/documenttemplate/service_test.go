@@ -168,6 +168,86 @@ func TestCreateLegacyBodyMarkdownReturnsV0Paradigm(t *testing.T) {
 	}
 }
 
+func TestListBoundDocumentsReturnsCurrentUsersTemplateBindings(t *testing.T) {
+	db := newTemplateTestDB(t)
+	userID := uuid.New()
+	otherUserID := uuid.New()
+	svc := NewService(db)
+
+	template, versions, err := svc.Create(userID, CreateTemplateRequest{
+		Name:         "Binding Template",
+		BodyMarkdown: "# V1",
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	version1ID := versions[0].ID
+
+	template, versions, err = svc.CreateVersion(userID, template.ID, CreateVersionRequest{
+		BodyMarkdown: "# V2",
+		SetDefault:   true,
+	})
+	if err != nil {
+		t.Fatalf("CreateVersion: %v", err)
+	}
+	version2ID := versions[0].ID
+
+	otherTemplate, otherVersions, err := svc.Create(userID, CreateTemplateRequest{
+		Name:         "Other Template",
+		BodyMarkdown: "# Other",
+	})
+	if err != nil {
+		t.Fatalf("Create other template: %v", err)
+	}
+
+	userCollectionID := insertTemplateTestCollection(t, db, userID)
+	otherCollectionID := insertTemplateTestCollection(t, db, otherUserID)
+	docOldID := uuid.New()
+	docLatestID := uuid.New()
+	otherUserDocID := uuid.New()
+	otherTemplateDocID := uuid.New()
+	insertTemplateTestDocument(t, db, docOldID, userCollectionID, userID, "A outdated", version1ID)
+	insertTemplateTestDocument(t, db, docLatestID, userCollectionID, userID, "B latest", version2ID)
+	insertTemplateTestDocument(t, db, otherUserDocID, otherCollectionID, otherUserID, "C hidden", version1ID)
+	insertTemplateTestDocument(t, db, otherTemplateDocID, userCollectionID, userID, "D other template", otherVersions[0].ID)
+
+	docs, total, err := svc.ListBoundDocuments(userID, template.ID)
+	if err != nil {
+		t.Fatalf("ListBoundDocuments: %v", err)
+	}
+	if total != 2 || len(docs) != 2 {
+		t.Fatalf("bound docs total=%d len=%d docs=%+v, want 2", total, len(docs), docs)
+	}
+
+	byID := map[string]BoundDocumentResponse{}
+	for _, doc := range docs {
+		byID[doc.ID] = doc
+	}
+	oldDoc, ok := byID[docOldID.String()]
+	if !ok {
+		t.Fatalf("missing outdated doc in %+v", docs)
+	}
+	if oldDoc.BoundTemplateVersionID != version1ID.String() || oldDoc.VersionNo != 1 || !oldDoc.IsOutdated {
+		t.Fatalf("old doc = %+v, want version 1 outdated", oldDoc)
+	}
+	latestDoc, ok := byID[docLatestID.String()]
+	if !ok {
+		t.Fatalf("missing latest doc in %+v", docs)
+	}
+	if latestDoc.BoundTemplateVersionID != version2ID.String() || latestDoc.VersionNo != 2 || latestDoc.IsOutdated {
+		t.Fatalf("latest doc = %+v, want version 2 not outdated", latestDoc)
+	}
+	if _, ok := byID[otherUserDocID.String()]; ok {
+		t.Fatalf("other user's doc leaked into result: %+v", docs)
+	}
+	if _, ok := byID[otherTemplateDocID.String()]; ok {
+		t.Fatalf("other template doc leaked into result: %+v", docs)
+	}
+	if otherTemplate.ID == uuid.Nil {
+		t.Fatal("other template should have been created")
+	}
+}
+
 func newTemplateTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
@@ -205,12 +285,88 @@ func newTemplateTestDB(t *testing.T) *gorm.DB {
 			created_at datetime,
 			updated_at datetime
 		)`,
+		`CREATE TABLE document_collections (
+			id text primary key,
+			owner_id text not null,
+			name text not null,
+			slug text not null,
+			icon text,
+			description text,
+			visibility text,
+			sort_order integer,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE documents (
+			id text primary key,
+			collection_id text not null,
+			parent_id text,
+			created_by text not null,
+			title text not null,
+			icon text,
+			tags text,
+			content text,
+			markdown text,
+			framework text,
+			attachments text,
+			bound_template_version_id text,
+			current_revision_id text,
+			forked_from_document_id text,
+			forked_from_revision_id text,
+			sort_order integer,
+			word_count integer,
+			is_archived boolean,
+			is_pinned boolean,
+			created_at datetime,
+			updated_at datetime
+		)`,
 	} {
 		if err := db.Exec(stmt).Error; err != nil {
 			t.Fatalf("create schema: %v", err)
 		}
 	}
 	return db
+}
+
+func insertTemplateTestCollection(t *testing.T, db *gorm.DB, ownerID uuid.UUID) uuid.UUID {
+	t.Helper()
+
+	id := uuid.New()
+	if err := db.Exec(
+		`INSERT INTO document_collections (id, owner_id, name, slug, visibility, sort_order) VALUES (?, ?, ?, ?, ?, ?)`,
+		id.String(),
+		ownerID.String(),
+		"test collection",
+		"collection-"+id.String(),
+		"private",
+		0,
+	).Error; err != nil {
+		t.Fatalf("insert collection: %v", err)
+	}
+	return id
+}
+
+func insertTemplateTestDocument(t *testing.T, db *gorm.DB, id, collectionID, userID uuid.UUID, title string, boundVersionID uuid.UUID) {
+	t.Helper()
+
+	if err := db.Exec(
+		`INSERT INTO documents (id, collection_id, created_by, title, tags, content, markdown, attachments, bound_template_version_id, sort_order, word_count, is_archived, is_pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id.String(),
+		collectionID.String(),
+		userID.String(),
+		title,
+		"[]",
+		"{}",
+		"",
+		"{}",
+		boundVersionID.String(),
+		0,
+		0,
+		false,
+		false,
+	).Error; err != nil {
+		t.Fatalf("insert document: %v", err)
+	}
 }
 
 func decodeParadigmResponse(t *testing.T, raw json.RawMessage) paradigmpkg.ParadigmDoc {

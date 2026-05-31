@@ -2,6 +2,7 @@ package doccollection
 
 import (
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -325,6 +326,78 @@ func (h *Handler) UpdateDocument(c *gin.Context) {
 	c.JSON(http.StatusOK, ToDocumentResponse(doc))
 }
 
+// SetDocumentTemplateBinding handles PUT /documents/:id/template.
+func (h *Handler) SetDocumentTemplateBinding(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+
+	var req DocumentTemplateBindingRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+
+	response, err := h.service.SetDocumentTemplateBinding(documentID, userID, req)
+	if err != nil {
+		h.writeTemplateBindingError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// GetDocumentTemplateBinding handles GET /documents/:id/template.
+func (h *Handler) GetDocumentTemplateBinding(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+
+	response, err := h.service.GetDocumentTemplateBinding(documentID, userID)
+	if err != nil {
+		h.writeTemplateBindingError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// UpgradeDocumentTemplateBinding handles POST /documents/:id/template/upgrade.
+func (h *Handler) UpgradeDocumentTemplateBinding(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+
+	response, err := h.service.UpgradeDocumentTemplateBinding(documentID, userID)
+	if err != nil {
+		h.writeTemplateBindingError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
 // DeleteDocument handles DELETE /documents/:id.
 func (h *Handler) DeleteDocument(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
@@ -434,6 +507,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		documents.GET("/:id", h.GetDocument)
 		documents.PATCH("/:id", h.UpdateDocument)
 		documents.DELETE("/:id", h.DeleteDocument)
+		documents.GET("/:id/template", h.GetDocumentTemplateBinding)
+		documents.PUT("/:id/template", h.SetDocumentTemplateBinding)
+		documents.POST("/:id/template/upgrade", h.UpgradeDocumentTemplateBinding)
 		documents.POST("/:id/extract", h.RunExtraction)
 		// Task 202605240500-doc-collections-pr2: pin toggle
 		documents.POST("/:id/pin", h.PinDocument)
@@ -443,6 +519,21 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 
 	// Inventory of doc-analysis agents shown on the agent workbench.
 	rg.GET("/document-extraction-workflows", authMiddleware, h.ListExtractionWorkflows)
+}
+
+func (h *Handler) writeTemplateBindingError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrInvalidArgument):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request", Details: err.Error()})
+	case errors.Is(err, ErrDocumentNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document not found"})
+	case errors.Is(err, ErrTemplateVersionNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document template version not found"})
+	case errors.Is(err, ErrDocumentTemplateNotBound), errors.Is(err, ErrTemplateDefaultVersionMissing):
+		c.JSON(http.StatusConflict, ErrorResponse{Error: "Document template binding conflict", Details: err.Error()})
+	default:
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to update document template binding", Details: err.Error()})
+	}
 }
 
 // ─── Task 202605240500-doc-collections-pr2 tag/pin handlers ──────────────────

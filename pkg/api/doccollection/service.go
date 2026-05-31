@@ -15,6 +15,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
 // DefaultCollectionSlug is the reserved slug for each user's built-in collection.
@@ -36,6 +37,12 @@ var (
 	ErrInvalidArgument = errors.New("invalid argument")
 	// ErrProtectedCollection is returned when a reserved system collection cannot be deleted.
 	ErrProtectedCollection = errors.New("document collection is protected")
+	// ErrTemplateVersionNotFound is returned when a requested template version is missing or not visible.
+	ErrTemplateVersionNotFound = errors.New("document template version not found")
+	// ErrDocumentTemplateNotBound is returned when a document has no current template binding.
+	ErrDocumentTemplateNotBound = errors.New("document template not bound")
+	// ErrTemplateDefaultVersionMissing is returned when an upgrade target cannot be resolved.
+	ErrTemplateDefaultVersionMissing = errors.New("document template default version missing")
 )
 
 // ExtractionType is one of the predefined agent workflows that produces an
@@ -645,6 +652,84 @@ func (s *Service) GetDocument(documentID, userID uuid.UUID) (*models.Document, e
 	return s.findOwnedDocument(documentID, userID)
 }
 
+// SetDocumentTemplateBinding binds a document to a visible template version,
+// or clears the forward-looking binding when template_version_id is omitted.
+func (s *Service) SetDocumentTemplateBinding(documentID, userID uuid.UUID, req DocumentTemplateBindingRequest) (*DocumentTemplateBindingResponse, error) {
+	doc, err := s.findOwnedDocument(documentID, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.TemplateVersionID == nil || strings.TrimSpace(*req.TemplateVersionID) == "" {
+		if err := s.db.Model(doc).Update("bound_template_version_id", nil).Error; err != nil {
+			return nil, err
+		}
+		return unboundTemplateBindingResponse(), nil
+	}
+
+	versionID, err := uuid.Parse(strings.TrimSpace(*req.TemplateVersionID))
+	if err != nil {
+		return nil, ErrInvalidArgument
+	}
+	if _, _, err := s.findVisibleTemplateVersion(userID, versionID); err != nil {
+		return nil, err
+	}
+
+	if err := s.db.Model(doc).Update("bound_template_version_id", versionID).Error; err != nil {
+		return nil, err
+	}
+	return s.GetDocumentTemplateBinding(documentID, userID)
+}
+
+// GetDocumentTemplateBinding returns the bound writing paradigm and drift state.
+func (s *Service) GetDocumentTemplateBinding(documentID, userID uuid.UUID) (*DocumentTemplateBindingResponse, error) {
+	doc, err := s.findOwnedDocument(documentID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if doc.BoundTemplateVersionID == nil {
+		return unboundTemplateBindingResponse(), nil
+	}
+
+	template, version, err := s.findVisibleTemplateVersion(userID, *doc.BoundTemplateVersionID)
+	if err != nil {
+		return nil, err
+	}
+	return s.templateBindingResponse(template, version)
+}
+
+// UpgradeDocumentTemplateBinding moves the binding to the template's latest
+// default version. It intentionally does not create or mutate revisions.
+func (s *Service) UpgradeDocumentTemplateBinding(documentID, userID uuid.UUID) (*DocumentTemplateBindingResponse, error) {
+	doc, err := s.findOwnedDocument(documentID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if doc.BoundTemplateVersionID == nil {
+		return nil, ErrDocumentTemplateNotBound
+	}
+
+	template, _, err := s.findVisibleTemplateVersion(userID, *doc.BoundTemplateVersionID)
+	if err != nil {
+		return nil, err
+	}
+	if template.DefaultVersionID == nil {
+		return nil, ErrTemplateDefaultVersionMissing
+	}
+	latest, err := s.findTemplateVersion(template.ID, *template.DefaultVersionID)
+	if err != nil {
+		if errors.Is(err, ErrTemplateVersionNotFound) {
+			return nil, ErrTemplateDefaultVersionMissing
+		}
+		return nil, err
+	}
+
+	if err := s.db.Model(doc).Update("bound_template_version_id", latest.ID).Error; err != nil {
+		return nil, err
+	}
+	return s.templateBindingResponse(template, latest)
+}
+
 // RunExtraction triggers the named agent workflow against the document.
 //
 // The three workflows (structure / format / reasoning) call the configured
@@ -921,6 +1006,84 @@ func (s *Service) findOwnedDocument(documentID, userID uuid.UUID) (*models.Docum
 		return nil, ErrDocumentNotFound
 	}
 	return &doc, nil
+}
+
+func (s *Service) findVisibleTemplateVersion(userID, versionID uuid.UUID) (*models.DocumentTemplate, *models.DocumentTemplateVersion, error) {
+	var version models.DocumentTemplateVersion
+	if err := s.db.First(&version, "id = ? AND status = ?", versionID, models.DocumentTemplateStatusActive).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil, ErrTemplateVersionNotFound
+		}
+		return nil, nil, err
+	}
+
+	var template models.DocumentTemplate
+	err := s.db.Where("id = ? AND status <> ?", version.TemplateID, models.DocumentTemplateStatusArchived).
+		Where("visibility = ? OR owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
+		First(&template).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil, ErrTemplateVersionNotFound
+		}
+		return nil, nil, err
+	}
+	return &template, &version, nil
+}
+
+func (s *Service) findTemplateVersion(templateID, versionID uuid.UUID) (*models.DocumentTemplateVersion, error) {
+	var version models.DocumentTemplateVersion
+	err := s.db.First(&version, "id = ? AND template_id = ? AND status = ?", versionID, templateID, models.DocumentTemplateStatusActive).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrTemplateVersionNotFound
+		}
+		return nil, err
+	}
+	return &version, nil
+}
+
+func (s *Service) templateBindingResponse(template *models.DocumentTemplate, version *models.DocumentTemplateVersion) (*DocumentTemplateBindingResponse, error) {
+	normalized, err := paradigm.Normalize(version.SchemaVersion, version.ParadigmJSON, version.BodyMarkdown)
+	if err != nil {
+		return nil, err
+	}
+	paradigmRaw, err := json.Marshal(normalized)
+	if err != nil {
+		return nil, err
+	}
+
+	boundVersionID := version.ID.String()
+	versionNo := version.VersionNo
+	schemaVersion := version.SchemaVersion
+	response := &DocumentTemplateBindingResponse{
+		Bound:                  true,
+		BoundTemplateVersionID: &boundVersionID,
+		Template: &BoundTemplateSummary{
+			ID:   template.ID.String(),
+			Name: template.Name,
+			Slug: template.Slug,
+		},
+		VersionNo:     &versionNo,
+		Paradigm:      json.RawMessage(paradigmRaw),
+		SchemaVersion: &schemaVersion,
+		IsOutdated:    true,
+	}
+	if template.DefaultVersionID != nil {
+		latestVersionID := template.DefaultVersionID.String()
+		response.LatestVersionID = &latestVersionID
+		response.IsOutdated = version.ID != *template.DefaultVersionID
+		if latestVersion, err := s.findTemplateVersion(template.ID, *template.DefaultVersionID); err == nil {
+			latestVersionNo := latestVersion.VersionNo
+			response.LatestVersionNo = &latestVersionNo
+		} else if !errors.Is(err, ErrTemplateVersionNotFound) {
+			return nil, err
+		}
+	}
+	return response, nil
+}
+
+func unboundTemplateBindingResponse() *DocumentTemplateBindingResponse {
+	return &DocumentTemplateBindingResponse{Bound: false}
 }
 
 // resolveUniqueSlug returns a slug that does not collide with existing rows,

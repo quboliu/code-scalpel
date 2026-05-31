@@ -208,6 +208,68 @@ func (s *Service) Archive(userID, templateID uuid.UUID) error {
 	return s.db.Model(template).Update("status", models.DocumentTemplateStatusArchived).Error
 }
 
+func (s *Service) ListBoundDocuments(userID, templateID uuid.UUID) ([]BoundDocumentResponse, int64, error) {
+	template, err := s.findVisibleTemplate(userID, templateID)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	var versions []models.DocumentTemplateVersion
+	if err := s.db.Where("template_id = ?", template.ID).Find(&versions).Error; err != nil {
+		return nil, 0, err
+	}
+	if len(versions) == 0 {
+		return []BoundDocumentResponse{}, 0, nil
+	}
+	versionIDs := make([]uuid.UUID, 0, len(versions))
+	for _, version := range versions {
+		versionIDs = append(versionIDs, version.ID)
+	}
+
+	baseQuery := func() *gorm.DB {
+		return s.db.Table("documents AS d").
+			Joins("JOIN document_template_versions AS v ON v.id = d.bound_template_version_id").
+			Joins("JOIN document_collections AS c ON c.id = d.collection_id").
+			Where("d.bound_template_version_id IN ?", versionIDs).
+			Where("d.created_by = ? AND c.owner_id = ?", userID, userID)
+	}
+
+	var total int64
+	if err := baseQuery().Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	type row struct {
+		ID                     uuid.UUID
+		Title                  string
+		BoundTemplateVersionID uuid.UUID
+		VersionNo              int
+	}
+	var rows []row
+	if err := baseQuery().
+		Select("d.id, d.title, d.bound_template_version_id, v.version_no").
+		Order("d.title ASC, d.id ASC").
+		Scan(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+
+	responses := make([]BoundDocumentResponse, 0, len(rows))
+	for _, row := range rows {
+		isOutdated := true
+		if template.DefaultVersionID != nil {
+			isOutdated = row.BoundTemplateVersionID != *template.DefaultVersionID
+		}
+		responses = append(responses, BoundDocumentResponse{
+			ID:                     row.ID.String(),
+			Title:                  row.Title,
+			BoundTemplateVersionID: row.BoundTemplateVersionID.String(),
+			VersionNo:              row.VersionNo,
+			IsOutdated:             isOutdated,
+		})
+	}
+	return responses, total, nil
+}
+
 func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
 	var template models.DocumentTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DocumentTemplateStatusArchived).
