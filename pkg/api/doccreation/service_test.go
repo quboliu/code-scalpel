@@ -57,6 +57,41 @@ type fakeDiagramAssetPublisher struct {
 	err        error
 }
 
+type fakeWebSearchAdapter struct {
+	query string
+	items []WebSearchResult
+	err   error
+}
+
+func (f *fakeWebSearchAdapter) ProviderName() string { return "fake_search" }
+
+func (f *fakeWebSearchAdapter) Search(_ context.Context, req WebSearchRequest) ([]WebSearchResult, error) {
+	f.query = req.Query
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.items, nil
+}
+
+type fakeWebSnapshotFetcher struct {
+	items map[string]FetchedWebSnapshot
+}
+
+func (f *fakeWebSnapshotFetcher) Fetch(_ context.Context, rawURL string) (FetchedWebSnapshot, error) {
+	if item, ok := f.items[rawURL]; ok {
+		return item, nil
+	}
+	return FetchedWebSnapshot{
+		FinalURL:      rawURL,
+		Title:         "Fetched",
+		HTTPStatus:    200,
+		ContentType:   "text/html",
+		ContentSHA256: "hash",
+		Text:          "snapshot text",
+		Excerpt:       "snapshot text",
+	}, nil
+}
+
 func (f *fakeDiagramAssetPublisher) CreateAIGenerated(req diagramsetapi.CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error) {
 	f.createReq = req
 	f.userID = userID
@@ -402,6 +437,7 @@ func TestCreateTemplateFromDraftSanitizesWorkbenchProvenance(t *testing.T) {
 	diagramID := uuid.NewString()
 	markdown := "# 项目专用标题\n\n" +
 		"正文引用项目 " + projectID + " [^wd-1]\n\n" +
+		"api_key = sk-live-template-secret\n\n" +
 		"<!-- workbench-doc-diagram: " + diagramID + " -->\n" +
 		"```mermaid\nflowchart TD\nA-->B\n```\n\n" +
 		"## 引用与证据\n\n" +
@@ -410,7 +446,7 @@ func TestCreateTemplateFromDraftSanitizesWorkbenchProvenance(t *testing.T) {
 	fixture := seedDocCreationProposalFixture(t, db, markdown, "{}", "# Preview")
 	svc := NewService(db)
 
-	template, version, sanitized, removed, err := svc.CreateTemplateFromDraft(fixture.UserID, fixture.DocumentID, CreateTemplateFromDraftRequest{
+	template, version, sanitized, removed, dlpRun, dlpFindings, err := svc.CreateTemplateFromDraft(context.Background(), fixture.UserID, fixture.DocumentID, CreateTemplateFromDraftRequest{
 		Name:        "泛化模板",
 		Slug:        "generalized-template",
 		Description: "从成功文档生成",
@@ -429,10 +465,16 @@ func TestCreateTemplateFromDraftSanitizesWorkbenchProvenance(t *testing.T) {
 	if !sanitized || len(removed) == 0 {
 		t.Fatalf("expected sanitizer markers, sanitized=%v removed=%v", sanitized, removed)
 	}
+	if dlpRun == nil {
+		t.Fatalf("expected DLP scan run")
+	}
+	if len(dlpFindings) == 0 {
+		t.Fatalf("expected DLP findings for project UUID and provenance")
+	}
 	if !strings.Contains(version.BodyMarkdown, "# {{ title }}") {
 		t.Fatalf("template title was not generalized:\n%s", version.BodyMarkdown)
 	}
-	for _, forbidden := range []string{projectID, diagramID, "workbench-doc-diagram", "[^wd-1]:"} {
+	for _, forbidden := range []string{projectID, diagramID, "sk-live-template-secret", "workbench-doc-diagram", "[^wd-1]:"} {
 		if strings.Contains(version.BodyMarkdown, forbidden) {
 			t.Fatalf("template body still contains %q:\n%s", forbidden, version.BodyMarkdown)
 		}
@@ -494,6 +536,288 @@ func TestCreatePlanAddsTemplateRecommendation(t *testing.T) {
 	}
 	if recommendation["template_version_id"] != version.ID.String() || recommendation["selected"] != false {
 		t.Fatalf("unexpected recommendation: %v", recommendation)
+	}
+}
+
+func TestScanDraftDLPReturnsRedactedPreviewWithoutMutatingDraft(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	markdown := "# Draft\n\napi_key = sk-live-secret\n客户名：Acme Private Bank\n"
+	fixture := seedDocCreationProposalFixture(t, db, markdown, "{}", "# Preview")
+
+	run, findings, redacted, err := svc.ScanDraftDLP(context.Background(), fixture.UserID, fixture.DocumentID, DLPScanDraftRequest{})
+	if err != nil {
+		t.Fatalf("ScanDraftDLP: %v", err)
+	}
+	if run.Scope != models.DLPScanScopeDraft || run.Mode != models.DLPScanModeScan {
+		t.Fatalf("run scope/mode = %s/%s", run.Scope, run.Mode)
+	}
+	if !strings.Contains(run.MetadataJSON, "semantic_reviewer_status") {
+		t.Fatalf("run metadata missing semantic reviewer status: %s", run.MetadataJSON)
+	}
+	if len(findings) < 2 {
+		t.Fatalf("findings len = %d, want at least 2", len(findings))
+	}
+	for _, raw := range []string{"sk-live-secret", "Acme Private Bank"} {
+		if strings.Contains(redacted, raw) {
+			t.Fatalf("redacted markdown still contains %q:\n%s", raw, redacted)
+		}
+		for _, finding := range findings {
+			if strings.Contains(finding.RedactedPreview, raw) || strings.Contains(finding.Replacement, raw) {
+				t.Fatalf("finding leaks %q: %+v", raw, finding)
+			}
+		}
+	}
+	var doc models.Document
+	if err := db.First(&doc, "id = ?", fixture.DocumentID).Error; err != nil {
+		t.Fatalf("load document: %v", err)
+	}
+	if doc.Markdown != markdown {
+		t.Fatalf("scan mutated markdown:\n%s", doc.Markdown)
+	}
+}
+
+func TestRedactDraftDLPApplyCreatesRevision(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	markdown := "# Draft\n\npassword: topsecret123\n"
+	fixture := seedDocCreationProposalFixture(t, db, markdown, "{}", "# Preview")
+
+	run, findings, redacted, revision, err := svc.RedactDraftDLP(context.Background(), fixture.UserID, fixture.DocumentID, DLPRedactDraftRequest{Apply: true})
+	if err != nil {
+		t.Fatalf("RedactDraftDLP: %v", err)
+	}
+	if run.Mode != models.DLPScanModeRedact || len(findings) == 0 {
+		t.Fatalf("unexpected DLP result: run=%+v findings=%+v", run, findings)
+	}
+	if revision == nil {
+		t.Fatalf("expected applied revision")
+	}
+	if strings.Contains(redacted, "topsecret123") || strings.Contains(revision.MarkdownSnapshot, "topsecret123") {
+		t.Fatalf("redaction did not remove secret: %q", revision.MarkdownSnapshot)
+	}
+	var doc models.Document
+	if err := db.First(&doc, "id = ?", fixture.DocumentID).Error; err != nil {
+		t.Fatalf("load document: %v", err)
+	}
+	if doc.CurrentRevisionID == nil || *doc.CurrentRevisionID != revision.ID {
+		t.Fatalf("current_revision_id = %v, want %s", doc.CurrentRevisionID, revision.ID)
+	}
+}
+
+func TestRunPlanWebSearchRedactsQueryAndPersistsSnapshots(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	userID := uuid.New()
+	planID := uuid.New()
+	adapter := &fakeWebSearchAdapter{
+		items: []WebSearchResult{{
+			Title:   "External reference",
+			URL:     "https://example.com/reference",
+			Snippet: "Reference snippet",
+		}},
+	}
+	fetcher := &fakeWebSnapshotFetcher{items: map[string]FetchedWebSnapshot{
+		"https://example.com/reference": {
+			FinalURL:      "https://example.com/reference",
+			Title:         "Reference Title",
+			HTTPStatus:    200,
+			ContentType:   "text/html",
+			ContentSHA256: "abc123",
+			Text:          "Reference Title Body",
+			Excerpt:       "Reference Title Body",
+		},
+	}}
+	svc := NewService(db).WithWebSearchAdapter(adapter).WithWebSnapshotFetcher(fetcher)
+	plan := models.DocCreationPlan{
+		ID:               planID,
+		UserID:           userID,
+		Status:           models.DocCreationPlanStatusDraft,
+		Goal:             "查询 api_key = sk-live-secret 的公开资料",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyAsk,
+		OperationIntent:  "create",
+		PlanJSON:         "{}",
+	}
+	if err := db.Create(&plan).Error; err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+
+	run, snapshots, err := svc.RunPlanWebSearch(context.Background(), userID, planID, WebSearchPlanRequest{MaxResults: 3})
+	if err != nil {
+		t.Fatalf("RunPlanWebSearch: %v", err)
+	}
+	if strings.Contains(adapter.query, "sk-live-secret") || strings.Contains(run.Query, "sk-live-secret") {
+		t.Fatalf("web search query leaked raw secret: adapter=%q run=%q", adapter.query, run.Query)
+	}
+	if run.Status != models.DocWebSearchStatusCompleted || run.DLPScanRunID == nil {
+		t.Fatalf("unexpected run: %+v", run)
+	}
+	if len(snapshots) != 1 || snapshots[0].ContentSHA256 != "abc123" || snapshots[0].Status != models.DocWebSnapshotStatusFetched {
+		t.Fatalf("snapshots = %+v", snapshots)
+	}
+	var storedPlan models.DocCreationPlan
+	if err := db.First(&storedPlan, "id = ?", planID).Error; err != nil {
+		t.Fatalf("load plan: %v", err)
+	}
+	if !strings.Contains(storedPlan.PlanJSON, run.ID.String()) || !strings.Contains(storedPlan.PlanJSON, snapshots[0].ID.String()) {
+		t.Fatalf("plan_json missing web evidence: %s", storedPlan.PlanJSON)
+	}
+}
+
+func TestRunPlanWebSearchRejectsOffPolicy(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	userID := uuid.New()
+	plan := models.DocCreationPlan{
+		ID:               uuid.New(),
+		UserID:           userID,
+		Status:           models.DocCreationPlanStatusDraft,
+		Goal:             "查询资料",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "create",
+		PlanJSON:         "{}",
+	}
+	if err := db.Create(&plan).Error; err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+	_, _, err := NewService(db).RunPlanWebSearch(context.Background(), userID, plan.ID, WebSearchPlanRequest{})
+	if !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("RunPlanWebSearch err = %v, want ErrInvalidRequest", err)
+	}
+}
+
+func TestDiscoverPlanProjectsReturnsExplainableCandidates(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	userID := uuid.New()
+	planID := uuid.New()
+	authProject := models.Project{
+		ID:          uuid.New(),
+		OwnerID:     userID,
+		Name:        "auth-service",
+		Description: "OAuth login token service",
+		Visibility:  models.VisibilityPrivate,
+		SourceType:  models.SourceTypeGitURL,
+		SourceURL:   "https://example.com/auth-service",
+		Language:    "go",
+	}
+	billingProject := models.Project{
+		ID:          uuid.New(),
+		OwnerID:     uuid.New(),
+		Name:        "billing-public",
+		Description: "Invoice and payment module",
+		Visibility:  models.VisibilityPublic,
+		SourceType:  models.SourceTypeGitURL,
+		SourceURL:   "https://example.com/billing",
+		Language:    "typescript",
+	}
+	privateOther := models.Project{
+		ID:          uuid.New(),
+		OwnerID:     uuid.New(),
+		Name:        "private-auth-shadow",
+		Description: "auth private project owned by someone else",
+		Visibility:  models.VisibilityPrivate,
+		SourceType:  models.SourceTypeGitURL,
+		SourceURL:   "https://example.com/private-auth",
+		Language:    "go",
+	}
+	plan := models.DocCreationPlan{
+		ID:               planID,
+		UserID:           userID,
+		Status:           models.DocCreationPlanStatusDraft,
+		Goal:             "生成 auth token login 设计",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "create",
+		PlanJSON:         "{}",
+	}
+	for _, record := range []any{&authProject, &billingProject, &privateOther, &plan} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	updatedPlan, candidates, err := svc.DiscoverPlanProjects(userID, planID, DiscoverProjectsRequest{Limit: 5, IncludePublic: true})
+	if err != nil {
+		t.Fatalf("DiscoverPlanProjects: %v", err)
+	}
+	if len(candidates) == 0 || candidates[0].Project.ID != authProject.ID {
+		t.Fatalf("candidates = %+v, want auth project first", candidates)
+	}
+	for _, candidate := range candidates {
+		if candidate.Project.ID == privateOther.ID {
+			t.Fatalf("discovery leaked another user's private project: %+v", candidates)
+		}
+		if candidate.Reason == "" || len(candidate.Evidence) == 0 {
+			t.Fatalf("candidate missing explanation: %+v", candidate)
+		}
+	}
+	if !strings.Contains(updatedPlan.PlanJSON, "auto_project_discovery") || !strings.Contains(updatedPlan.PlanJSON, authProject.ID.String()) {
+		t.Fatalf("plan_json missing discovery payload: %s", updatedPlan.PlanJSON)
+	}
+}
+
+func TestValidatePublicHTTPURLRejectsPrivateTargets(t *testing.T) {
+	for _, rawURL := range []string{
+		"http://127.0.0.1/admin",
+		"http://localhost/admin",
+		"http://10.0.0.1/metadata",
+		"file:///etc/passwd",
+	} {
+		if err := validatePublicHTTPURL(context.Background(), rawURL); !errors.Is(err, ErrInvalidRequest) {
+			t.Fatalf("validatePublicHTTPURL(%q) err = %v, want ErrInvalidRequest", rawURL, err)
+		}
+	}
+}
+
+func TestCommentThreadsRespectCommenterPermissions(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	fixture := seedDocCreationProposalFixture(t, db, "# Draft", "{}", "# Preview")
+	commenterID := uuid.New()
+	viewerID := uuid.New()
+	for _, collaborator := range []models.DocumentCollaborator{
+		{ID: uuid.New(), DocumentID: fixture.DocumentID, UserID: commenterID, Role: models.DocumentCollaboratorCommenter},
+		{ID: uuid.New(), DocumentID: fixture.DocumentID, UserID: viewerID, Role: models.DocumentCollaboratorViewer},
+	} {
+		if err := db.Create(&collaborator).Error; err != nil {
+			t.Fatalf("create collaborator: %v", err)
+		}
+	}
+
+	thread, comments, err := svc.CreateCommentThread(commenterID, fixture.DocumentID, CreateCommentThreadRequest{
+		AnchorType: models.DocumentCommentAnchorDocument,
+		AnchorJSON: json.RawMessage(`{"type":"document"}`),
+		Body:       "这里需要补证据",
+	})
+	if err != nil {
+		t.Fatalf("CreateCommentThread: %v", err)
+	}
+	if thread.CreatedBy != commenterID || len(comments) != 1 {
+		t.Fatalf("unexpected thread/comments: %+v %+v", thread, comments)
+	}
+	if _, _, err := svc.CreateCommentThread(viewerID, fixture.DocumentID, CreateCommentThreadRequest{Body: "viewer comment"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("viewer CreateCommentThread err = %v, want ErrForbidden", err)
+	}
+	thread, comments, err = svc.ReplyCommentThread(commenterID, thread.ID, ReplyCommentRequest{Body: "补充说明"})
+	if err != nil {
+		t.Fatalf("ReplyCommentThread: %v", err)
+	}
+	if len(comments) != 2 {
+		t.Fatalf("comments len = %d, want 2", len(comments))
+	}
+	thread, _, err = svc.ResolveCommentThread(fixture.UserID, thread.ID)
+	if err != nil {
+		t.Fatalf("ResolveCommentThread: %v", err)
+	}
+	if thread.Status != models.DocumentCommentThreadStatusResolved || thread.ResolvedBy == nil || *thread.ResolvedBy != fixture.UserID {
+		t.Fatalf("thread resolve = %+v", thread)
 	}
 }
 
@@ -617,6 +941,13 @@ func TestGeneratePlanUsesDocAgentRunnerResult(t *testing.T) {
 	}
 	if patch.AgentSkillSlug != docCreationAgentSkillSlug {
 		t.Fatalf("agent_skill_slug = %q, want %s", patch.AgentSkillSlug, docCreationAgentSkillSlug)
+	}
+	var traceEventCount int64
+	if err := db.Model(&models.AgentTraceEvent{}).Where("proposal_id = ?", proposal.ID).Count(&traceEventCount).Error; err != nil {
+		t.Fatalf("count trace events: %v", err)
+	}
+	if traceEventCount == 0 {
+		t.Fatalf("expected persisted trace events for generated proposal")
 	}
 }
 
@@ -751,7 +1082,7 @@ func TestGetProposalTraceReturnsOwnedSessionSteps(t *testing.T) {
 		t.Fatalf("attach session_id: %v", err)
 	}
 
-	proposal, gotSession, steps, err := svc.GetProposalTrace(fixture.UserID, fixture.ProposalID)
+	proposal, gotSession, steps, events, edges, err := svc.GetProposalTrace(fixture.UserID, fixture.ProposalID)
 	if err != nil {
 		t.Fatalf("GetProposalTrace: %v", err)
 	}
@@ -767,6 +1098,21 @@ func TestGetProposalTraceReturnsOwnedSessionSteps(t *testing.T) {
 	if steps[0].StepNumber != 1 || steps[1].StepNumber != 2 {
 		t.Fatalf("steps order = [%d %d], want [1 2]", steps[0].StepNumber, steps[1].StepNumber)
 	}
+	if len(events) != 3 {
+		t.Fatalf("events len = %d, want 3", len(events))
+	}
+	if events[0].EventType != "proposal_created" || events[0].Namespace != "doc" {
+		t.Fatalf("root event = %+v, want proposal_created/doc", events[0])
+	}
+	if events[1].EventType != "agent_reason" || events[2].EventType != "tool_called" {
+		t.Fatalf("step event types = [%s %s], want [agent_reason tool_called]", events[1].EventType, events[2].EventType)
+	}
+	if len(edges) != 2 {
+		t.Fatalf("edges len = %d, want 2", len(edges))
+	}
+	if edges[0].SourceEventID != events[0].ID || edges[0].TargetEventID != events[1].ID {
+		t.Fatalf("first edge = %+v, want root -> first step", edges[0])
+	}
 }
 
 func TestGetProposalTraceWithoutSessionReturnsEmptySteps(t *testing.T) {
@@ -774,7 +1120,7 @@ func TestGetProposalTraceWithoutSessionReturnsEmptySteps(t *testing.T) {
 	svc := NewService(db)
 	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
 
-	_, session, steps, err := svc.GetProposalTrace(fixture.UserID, fixture.ProposalID)
+	_, session, steps, events, edges, err := svc.GetProposalTrace(fixture.UserID, fixture.ProposalID)
 	if err != nil {
 		t.Fatalf("GetProposalTrace: %v", err)
 	}
@@ -783,6 +1129,48 @@ func TestGetProposalTraceWithoutSessionReturnsEmptySteps(t *testing.T) {
 	}
 	if len(steps) != 0 {
 		t.Fatalf("steps len = %d, want 0", len(steps))
+	}
+	if len(events) != 1 || events[0].EventType != "proposal_created" {
+		t.Fatalf("events = %+v, want one proposal_created event", events)
+	}
+	if len(edges) != 0 {
+		t.Fatalf("edges len = %d, want 0", len(edges))
+	}
+}
+
+func TestGetProposalTraceReturnsPersistedGraphEvents(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	svc := NewService(db)
+	fixture := seedDocCreationProposalFixture(t, db, "# 原文档", "{}", "# Preview")
+	eventID := uuid.New()
+	event := models.AgentTraceEvent{
+		ID:           eventID,
+		UserID:       fixture.UserID,
+		ProposalID:   &fixture.ProposalID,
+		DocumentID:   &fixture.DocumentID,
+		SequenceNo:   7,
+		EventType:    "proposal_created",
+		Namespace:    "doc",
+		Name:         "persisted_event",
+		Status:       "success",
+		InputJSON:    "{}",
+		OutputJSON:   "{}",
+		EvidenceRefs: "[]",
+		MetadataJSON: `{"synthetic":false}`,
+	}
+	if err := db.Create(&event).Error; err != nil {
+		t.Fatalf("create trace event: %v", err)
+	}
+
+	_, _, _, events, edges, err := svc.GetProposalTrace(fixture.UserID, fixture.ProposalID)
+	if err != nil {
+		t.Fatalf("GetProposalTrace: %v", err)
+	}
+	if len(events) != 1 || events[0].ID != eventID || events[0].Name != "persisted_event" {
+		t.Fatalf("events = %+v, want persisted event %s", events, eventID)
+	}
+	if len(edges) != 0 {
+		t.Fatalf("edges len = %d, want 0", len(edges))
 	}
 }
 
@@ -1424,11 +1812,71 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			created_at datetime,
 			updated_at datetime
 		)`,
+		`CREATE TABLE doc_web_search_runs (
+			id text primary key,
+			user_id text not null,
+			plan_id text not null,
+			dlp_scan_run_id text,
+			provider text not null,
+			query text not null,
+			redacted_query text not null,
+			status text not null,
+			results_count integer not null,
+			snapshots_count integer not null,
+			error_message text,
+			metadata_json text not null,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE doc_web_snapshots (
+			id text primary key,
+			user_id text not null,
+			plan_id text not null,
+			search_run_id text,
+			url text not null,
+			final_url text,
+			title text,
+			snippet text,
+			status text not null,
+			http_status integer not null,
+			content_type text,
+			content_sha256 text,
+			excerpt text,
+			snapshot_text text,
+			error_message text,
+			fetched_at datetime,
+			metadata_json text not null,
+			created_at datetime,
+			updated_at datetime
+		)`,
 		`CREATE TABLE document_collaborators (
 			id text primary key,
 			document_id text not null,
 			user_id text not null,
 			role text not null,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE document_comment_threads (
+			id text primary key,
+			document_id text not null,
+			revision_id text,
+			anchor_type text not null,
+			anchor_json text not null,
+			status text not null,
+			created_by text not null,
+			resolved_by text,
+			resolved_at datetime,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE document_comments (
+			id text primary key,
+			thread_id text not null,
+			document_id text not null,
+			parent_comment_id text,
+			body text not null,
+			created_by text not null,
 			created_at datetime,
 			updated_at datetime
 		)`,
@@ -1474,6 +1922,79 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			prompt_tokens integer,
 			completion_tokens integer,
 			status text,
+			created_at datetime
+		)`,
+		`CREATE TABLE agent_trace_events (
+			id text primary key,
+			session_id text,
+			user_id text not null,
+			proposal_id text,
+			document_id text,
+			plan_id text,
+			sequence_no integer not null,
+			event_type text not null,
+			namespace text not null,
+			name text not null,
+			status text not null,
+			tool_name text,
+			input_json text not null,
+			output_json text not null,
+			evidence_refs text not null,
+			metadata_json text not null,
+			started_at datetime,
+			completed_at datetime,
+			duration_ms integer,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE agent_trace_edges (
+			id text primary key,
+			session_id text,
+			user_id text not null,
+			proposal_id text,
+			source_event_id text not null,
+			target_event_id text not null,
+			edge_type text not null,
+			metadata_json text not null,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE dlp_scan_runs (
+			id text primary key,
+			user_id text not null,
+			document_id text,
+			revision_id text,
+			proposal_id text,
+			plan_id text,
+			scope text not null,
+			mode text not null,
+			status text not null,
+			input_hash text not null,
+			redacted_hash text,
+			findings_count integer not null,
+			high_count integer not null,
+			medium_count integer not null,
+			low_count integer not null,
+			policy_json text not null,
+			metadata_json text not null,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE dlp_findings (
+			id text primary key,
+			scan_run_id text not null,
+			user_id text not null,
+			finding_type text not null,
+			detector text not null,
+			severity text not null,
+			label text not null,
+			start_offset integer not null,
+			end_offset integer not null,
+			line_number integer not null,
+			replacement text not null,
+			redacted_preview text,
+			evidence_hash text not null,
+			metadata_json text not null,
 			created_at datetime
 		)`,
 		`CREATE TABLE document_change_proposals (

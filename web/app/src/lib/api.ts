@@ -815,6 +815,32 @@ export interface DocCreationCollaborator {
     updated_at: string;
 }
 
+export interface DocumentComment {
+    id: string;
+    thread_id: string;
+    document_id: string;
+    parent_comment_id?: string;
+    body: string;
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DocumentCommentThread {
+    id: string;
+    document_id: string;
+    revision_id?: string;
+    anchor_type: string;
+    anchor_json: unknown;
+    status: 'open' | 'resolved' | string;
+    created_by: string;
+    resolved_by?: string;
+    resolved_at?: string;
+    created_at: string;
+    updated_at: string;
+    comments: DocumentComment[];
+}
+
 export interface DocCreationTemplateVersion {
     id: string;
     template_id: string;
@@ -849,6 +875,141 @@ export interface CreateTemplateFromDraftResponse {
     template_version: DocCreationTemplateVersion;
     sanitized: boolean;
     removed_markers: string[];
+    dlp_scan_run?: DLPScanRun;
+    dlp_findings?: DLPFinding[];
+}
+
+export interface DLPScanRun {
+    id: string;
+    document_id?: string;
+    revision_id?: string;
+    proposal_id?: string;
+    plan_id?: string;
+    scope: string;
+    mode: string;
+    status: string;
+    input_hash: string;
+    redacted_hash?: string;
+    findings_count: number;
+    high_count: number;
+    medium_count: number;
+    low_count: number;
+    policy_json: unknown;
+    metadata_json: unknown;
+    created_at: string;
+}
+
+export interface DLPFinding {
+    id: string;
+    scan_run_id: string;
+    finding_type: string;
+    detector: string;
+    severity: 'high' | 'medium' | 'low' | string;
+    label: string;
+    start_offset: number;
+    end_offset: number;
+    line_number: number;
+    replacement: string;
+    redacted_preview: string;
+    evidence_hash: string;
+    metadata_json: unknown;
+    created_at: string;
+}
+
+export interface DLPDraftResponse {
+    scan_run: DLPScanRun;
+    findings: DLPFinding[];
+    redacted_markdown: string;
+    revision?: DocCreationRevision;
+}
+
+export interface DocWebSearchRun {
+    id: string;
+    plan_id: string;
+    dlp_scan_run_id?: string;
+    provider: string;
+    query: string;
+    redacted_query: string;
+    status: string;
+    results_count: number;
+    snapshots_count: number;
+    error_message?: string;
+    metadata_json: unknown;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DocWebSnapshot {
+    id: string;
+    plan_id: string;
+    search_run_id?: string;
+    url: string;
+    final_url?: string;
+    title?: string;
+    snippet?: string;
+    status: string;
+    http_status: number;
+    content_type?: string;
+    content_sha256?: string;
+    excerpt?: string;
+    snapshot_text?: string;
+    error_message?: string;
+    fetched_at?: string;
+    metadata_json: unknown;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface WebSearchPlanResponse {
+    run: DocWebSearchRun;
+    snapshots: DocWebSnapshot[];
+}
+
+export interface ProjectDiscoveryCandidate {
+    project_id: string;
+    name: string;
+    description?: string;
+    language?: string;
+    visibility: string;
+    confidence: number;
+    score: number;
+    reason: string;
+    evidence: string[];
+}
+
+export interface DiscoverProjectsResponse {
+    plan: DocCreationPlan;
+    candidates: ProjectDiscoveryCandidate[];
+}
+
+export interface DocumentTemplateVersionAdmin {
+    id: string;
+    template_id: string;
+    version_no: number;
+    body_markdown: string;
+    variables_schema: unknown;
+    diagram_slots: unknown;
+    sample_context: unknown;
+    status: string;
+    created_by?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DocumentTemplateAdmin {
+    id: string;
+    slug: string;
+    name: string;
+    description?: string;
+    category?: string;
+    tags: unknown;
+    visibility: string;
+    owner_id?: string;
+    default_version_id?: string;
+    status: string;
+    versions?: DocumentTemplateVersionAdmin[];
+    created_at: string;
+    updated_at: string;
 }
 
 export interface DocCreationGenerateResponse {
@@ -912,10 +1073,45 @@ export interface DocCreationTraceStep {
     created_at: string;
 }
 
+export interface DocCreationTraceEvent {
+    id: string;
+    session_id?: string;
+    proposal_id?: string;
+    document_id?: string;
+    plan_id?: string;
+    sequence_no: number;
+    event_type: string;
+    namespace: string;
+    name: string;
+    status: string;
+    tool_name?: string;
+    input_json: unknown;
+    output_json: unknown;
+    evidence_refs: unknown;
+    metadata_json: unknown;
+    started_at?: string;
+    completed_at?: string;
+    duration_ms: number;
+    created_at: string;
+}
+
+export interface DocCreationTraceEdge {
+    id: string;
+    session_id?: string;
+    proposal_id?: string;
+    source_event_id: string;
+    target_event_id: string;
+    edge_type: string;
+    metadata_json: unknown;
+    created_at: string;
+}
+
 export interface DocCreationProposalTrace {
     proposal: DocCreationProposal;
     session?: DocCreationTraceSession;
     steps: DocCreationTraceStep[];
+    events: DocCreationTraceEvent[];
+    edges: DocCreationTraceEdge[];
     evidence_refs: unknown;
 }
 
@@ -2097,7 +2293,7 @@ export const api = {
             }),
     },
 
-        docCreation: {
+    docCreation: {
             listDrafts: () =>
                 fetchApi<DocCreationDraftsResponse>(`/doc-creation/drafts`),
             createDraft: (data: { title?: string; markdown?: string; content?: unknown; tags?: string[] }) =>
@@ -2231,6 +2427,26 @@ export const api = {
         generatePlan: (id: string) =>
             fetchApi<DocCreationGenerateResponse>(`/doc-creation/plans/${id}/generate`, { method: 'POST' }),
 
+        runPlanWebSearch: (planId: string, data?: {
+            query?: string;
+            urls?: string[];
+            max_results?: number;
+            snapshot?: boolean;
+        }) =>
+            fetchApi<WebSearchPlanResponse>(`/doc-creation/plans/${planId}/web-search`, {
+                method: 'POST',
+                body: JSON.stringify(data ?? {}),
+            }),
+
+        getWebSnapshot: (snapshotId: string) =>
+            fetchApi<DocWebSnapshot>(`/doc-creation/web-snapshots/${snapshotId}`),
+
+        discoverProjects: (planId: string, data?: { limit?: number; include_public?: boolean }) =>
+            fetchApi<DiscoverProjectsResponse>(`/doc-creation/plans/${planId}/discover-projects`, {
+                method: 'POST',
+                body: JSON.stringify(data ?? {}),
+            }),
+
         applyProposal: (id: string) =>
             fetchApi<DocCreationApplyProposalResponse>(`/doc-creation/proposals/${id}/apply`, { method: 'POST' }),
 
@@ -2264,6 +2480,18 @@ export const api = {
                 body: JSON.stringify(data),
             }),
 
+        scanDraftDlp: (documentId: string, data?: { revision_id?: string; mode?: string }) =>
+            fetchApi<DLPDraftResponse>(`/doc-creation/drafts/${documentId}/dlp-scan`, {
+                method: 'POST',
+                body: JSON.stringify(data ?? {}),
+            }),
+
+        redactDraftDlp: (documentId: string, data?: { revision_id?: string; mode?: string; apply?: boolean; summary?: string }) =>
+            fetchApi<DLPDraftResponse>(`/doc-creation/drafts/${documentId}/dlp-redact`, {
+                method: 'POST',
+                body: JSON.stringify(data ?? {}),
+            }),
+
         listCollaborators: (documentId: string) =>
             fetchApi<{ collaborators: DocCreationCollaborator[]; total: number }>(
                 `/doc-creation/drafts/${documentId}/collaborators`
@@ -2280,6 +2508,29 @@ export const api = {
                 method: 'DELETE',
             }),
 
+        listComments: (documentId: string) =>
+            fetchApi<{ threads: DocumentCommentThread[]; total: number }>(`/doc-creation/drafts/${documentId}/comments`),
+
+        createCommentThread: (documentId: string, data: {
+            revision_id?: string;
+            anchor_type?: 'document' | 'line' | 'range';
+            anchor_json?: unknown;
+            body: string;
+        }) =>
+            fetchApi<DocumentCommentThread>(`/doc-creation/drafts/${documentId}/comments`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        replyCommentThread: (threadId: string, data: { body: string }) =>
+            fetchApi<DocumentCommentThread>(`/doc-creation/comments/${threadId}/replies`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        resolveCommentThread: (threadId: string) =>
+            fetchApi<DocumentCommentThread>(`/doc-creation/comments/${threadId}/resolve`, { method: 'POST' }),
+
         listTemplates: () =>
             fetchApi<{ templates: DocCreationTemplateVersion[]; total: number }>(`/doc-creation/templates`),
         createTemplateFromDraft: (documentId: string, data: {
@@ -2294,6 +2545,48 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
+    },
+
+    documentTemplates: {
+        list: () => fetchApi<{ templates: DocumentTemplateAdmin[]; total: number }>(`/document-templates`),
+        create: (data: {
+            slug?: string;
+            name: string;
+            description?: string;
+            category?: string;
+            tags?: string[];
+            body_markdown: string;
+            variables_schema?: unknown;
+            diagram_slots?: unknown;
+            sample_context?: unknown;
+        }) =>
+            fetchApi<DocumentTemplateAdmin>(`/document-templates`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+        update: (id: string, data: { name?: string; description?: string; category?: string; tags?: string[] }) =>
+            fetchApi<DocumentTemplateAdmin>(`/document-templates/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify(data),
+            }),
+        createVersion: (id: string, data: {
+            body_markdown: string;
+            variables_schema?: unknown;
+            diagram_slots?: unknown;
+            sample_context?: unknown;
+            set_default?: boolean;
+        }) =>
+            fetchApi<DocumentTemplateAdmin>(`/document-templates/${id}/versions`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+        setDefaultVersion: (id: string, versionId: string) =>
+            fetchApi<DocumentTemplateAdmin>(`/document-templates/${id}/default-version`, {
+                method: 'POST',
+                body: JSON.stringify({ version_id: versionId }),
+            }),
+        archive: (id: string) =>
+            fetchApi<void>(`/document-templates/${id}/archive`, { method: 'POST' }),
     },
 
     generation: {

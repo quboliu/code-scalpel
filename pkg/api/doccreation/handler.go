@@ -37,10 +37,14 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		group.POST("/drafts/:id/recover", h.RecoverDraft)
 		group.POST("/drafts/:id/fork", h.ForkDraft)
 		group.POST("/drafts/:id/publish", h.PublishDraft)
+		group.POST("/drafts/:id/dlp-scan", h.ScanDraftDLP)
+		group.POST("/drafts/:id/dlp-redact", h.RedactDraftDLP)
 		group.POST("/drafts/:id/templates", h.CreateTemplateFromDraft)
 		group.GET("/drafts/:id/collaborators", h.ListCollaborators)
 		group.POST("/drafts/:id/collaborators", h.AddCollaborator)
 		group.DELETE("/drafts/:id/collaborators/:userId", h.RemoveCollaborator)
+		group.GET("/drafts/:id/comments", h.ListCommentThreads)
+		group.POST("/drafts/:id/comments", h.CreateCommentThread)
 
 		// Compatibility aliases kept for callers created before the draft API
 		// naming was separated from document-collections documents.
@@ -56,6 +60,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		group.PATCH("/plans/:id", h.UpdatePlan)
 		group.POST("/plans/:id/confirm", h.ConfirmPlan)
 		group.POST("/plans/:id/generate", h.GeneratePlan)
+		group.POST("/plans/:id/web-search", h.RunPlanWebSearch)
+		group.POST("/plans/:id/discover-projects", h.DiscoverPlanProjects)
 
 		group.GET("/presets", h.ListPresets)
 		group.POST("/presets", h.CreatePreset)
@@ -66,8 +72,11 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		group.POST("/proposals/:id/diagrams", h.SaveProposalDiagramAsset)
 		group.POST("/proposals/:id/apply", h.ApplyProposal)
 		group.POST("/proposals/:id/reject", h.RejectProposal)
+		group.GET("/web-snapshots/:id", h.GetWebSnapshot)
 
 		group.GET("/templates", h.ListTemplates)
+		group.POST("/comments/:id/replies", h.ReplyCommentThread)
+		group.POST("/comments/:id/resolve", h.ResolveCommentThread)
 	}
 }
 
@@ -556,6 +565,162 @@ func (h *Handler) DeletePreset(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ListCommentThreads handles GET /doc-creation/drafts/:id/comments.
+func (h *Handler) ListCommentThreads(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	documentID, ok := parseIDParam(c, "id", "Invalid document ID")
+	if !ok {
+		return
+	}
+	threads, commentsByThread, err := h.service.ListCommentThreads(userID, documentID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to list comments")
+		return
+	}
+	responses := make([]DocumentCommentThreadResponse, len(threads))
+	for i := range threads {
+		responses[i] = toCommentThreadResponse(&threads[i], commentsByThread[threads[i].ID])
+	}
+	c.JSON(http.StatusOK, ListCommentThreadsResponse{Threads: responses, Total: len(responses)})
+}
+
+// CreateCommentThread handles POST /doc-creation/drafts/:id/comments.
+func (h *Handler) CreateCommentThread(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	documentID, ok := parseIDParam(c, "id", "Invalid document ID")
+	if !ok {
+		return
+	}
+	var req CreateCommentThreadRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	thread, comments, err := h.service.CreateCommentThread(userID, documentID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to create comment")
+		return
+	}
+	c.JSON(http.StatusCreated, toCommentThreadResponse(thread, comments))
+}
+
+// ReplyCommentThread handles POST /doc-creation/comments/:id/replies.
+func (h *Handler) ReplyCommentThread(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	threadID, ok := parseIDParam(c, "id", "Invalid comment thread ID")
+	if !ok {
+		return
+	}
+	var req ReplyCommentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	thread, comments, err := h.service.ReplyCommentThread(userID, threadID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to reply comment")
+		return
+	}
+	c.JSON(http.StatusOK, toCommentThreadResponse(thread, comments))
+}
+
+// ResolveCommentThread handles POST /doc-creation/comments/:id/resolve.
+func (h *Handler) ResolveCommentThread(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	threadID, ok := parseIDParam(c, "id", "Invalid comment thread ID")
+	if !ok {
+		return
+	}
+	thread, comments, err := h.service.ResolveCommentThread(userID, threadID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to resolve comment")
+		return
+	}
+	c.JSON(http.StatusOK, toCommentThreadResponse(thread, comments))
+}
+
+// RunPlanWebSearch handles POST /doc-creation/plans/:id/web-search.
+func (h *Handler) RunPlanWebSearch(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	planID, ok := parseIDParam(c, "id", "Invalid plan ID")
+	if !ok {
+		return
+	}
+	var req WebSearchPlanRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	run, snapshots, err := h.service.RunPlanWebSearch(c.Request.Context(), userID, planID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to run plan web search")
+		return
+	}
+	c.JSON(http.StatusOK, WebSearchPlanResponse{
+		Run:       toDocWebSearchRunResponse(run),
+		Snapshots: toDocWebSnapshotResponses(snapshots),
+	})
+}
+
+// DiscoverPlanProjects handles POST /doc-creation/plans/:id/discover-projects.
+func (h *Handler) DiscoverPlanProjects(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	planID, ok := parseIDParam(c, "id", "Invalid plan ID")
+	if !ok {
+		return
+	}
+	var req DiscoverProjectsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	plan, candidates, err := h.service.DiscoverPlanProjects(userID, planID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to discover projects")
+		return
+	}
+	c.JSON(http.StatusOK, DiscoverProjectsResponse{
+		Plan:       toPlanResponse(plan),
+		Candidates: toProjectDiscoveryCandidateResponses(candidates),
+	})
+}
+
+// GetWebSnapshot handles GET /doc-creation/web-snapshots/:id.
+func (h *Handler) GetWebSnapshot(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	snapshotID, ok := parseIDParam(c, "id", "Invalid snapshot ID")
+	if !ok {
+		return
+	}
+	snapshot, err := h.service.GetWebSnapshot(userID, snapshotID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to get web snapshot")
+		return
+	}
+	c.JSON(http.StatusOK, toDocWebSnapshotResponse(snapshot))
+}
+
 // GetProposalTrace handles GET /doc-creation/proposals/:id/trace.
 func (h *Handler) GetProposalTrace(c *gin.Context) {
 	userID, ok := currentUserID(c)
@@ -566,7 +731,7 @@ func (h *Handler) GetProposalTrace(c *gin.Context) {
 	if !ok {
 		return
 	}
-	proposal, session, steps, err := h.service.GetProposalTrace(userID, proposalID)
+	proposal, session, steps, events, edges, err := h.service.GetProposalTrace(userID, proposalID)
 	if err != nil {
 		writeServiceError(c, err, "Failed to get document proposal trace")
 		return
@@ -575,10 +740,20 @@ func (h *Handler) GetProposalTrace(c *gin.Context) {
 	for i := range steps {
 		stepResponses[i] = toTraceStepResponse(&steps[i])
 	}
+	eventResponses := make([]DocCreationTraceEventResponse, len(events))
+	for i := range events {
+		eventResponses[i] = toTraceEventResponse(&events[i])
+	}
+	edgeResponses := make([]DocCreationTraceEdgeResponse, len(edges))
+	for i := range edges {
+		edgeResponses[i] = toTraceEdgeResponse(&edges[i])
+	}
 	c.JSON(http.StatusOK, ProposalTraceResponse{
 		Proposal:     toProposalResponse(proposal),
 		Session:      toTraceSessionResponse(session),
 		Steps:        stepResponses,
+		Events:       eventResponses,
+		Edges:        edgeResponses,
 		EvidenceRefs: rawOrDefault(proposal.EvidenceRefs, "[]"),
 	})
 }
@@ -598,7 +773,7 @@ func (h *Handler) CreateTemplateFromDraft(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
 		return
 	}
-	template, version, sanitized, removedMarkers, err := h.service.CreateTemplateFromDraft(userID, documentID, req)
+	template, version, sanitized, removedMarkers, dlpRun, dlpFindings, err := h.service.CreateTemplateFromDraft(c.Request.Context(), userID, documentID, req)
 	if err != nil {
 		writeServiceError(c, err, "Failed to create template from draft")
 		return
@@ -608,6 +783,68 @@ func (h *Handler) CreateTemplateFromDraft(c *gin.Context) {
 		TemplateVersion: toTemplateVersionResponse(version),
 		Sanitized:       sanitized,
 		RemovedMarkers:  removedMarkers,
+		DLPScanRun:      toDLPScanRunResponse(dlpRun),
+		DLPFindings:     toDLPFindingResponses(dlpFindings),
+	})
+}
+
+// ScanDraftDLP handles POST /doc-creation/drafts/:id/dlp-scan.
+func (h *Handler) ScanDraftDLP(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	documentID, ok := parseIDParam(c, "id", "Invalid document ID")
+	if !ok {
+		return
+	}
+	var req DLPScanDraftRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	run, findings, redactedMarkdown, err := h.service.ScanDraftDLP(c.Request.Context(), userID, documentID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to scan draft DLP")
+		return
+	}
+	c.JSON(http.StatusOK, DLPDraftResponse{
+		ScanRun:          *toDLPScanRunResponse(run),
+		Findings:         toDLPFindingResponses(findings),
+		RedactedMarkdown: redactedMarkdown,
+	})
+}
+
+// RedactDraftDLP handles POST /doc-creation/drafts/:id/dlp-redact.
+func (h *Handler) RedactDraftDLP(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	documentID, ok := parseIDParam(c, "id", "Invalid document ID")
+	if !ok {
+		return
+	}
+	var req DLPRedactDraftRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	run, findings, redactedMarkdown, revision, err := h.service.RedactDraftDLP(c.Request.Context(), userID, documentID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to redact draft DLP")
+		return
+	}
+	var revisionResponse *DocumentRevisionResponse
+	if revision != nil {
+		res := toRevisionResponse(revision)
+		revisionResponse = &res
+	}
+	c.JSON(http.StatusOK, DLPDraftResponse{
+		ScanRun:          *toDLPScanRunResponse(run),
+		Findings:         toDLPFindingResponses(findings),
+		RedactedMarkdown: redactedMarkdown,
+		Revision:         revisionResponse,
 	})
 }
 
@@ -755,6 +992,8 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Diagram asset publisher is unavailable"})
 	case errors.Is(err, ErrDiagramBlockNotFound):
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Diagram block not found"})
+	case errors.Is(err, ErrWebSnapshotNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Web snapshot not found"})
 	default:
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: fallback, Details: err.Error()})
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
+	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 )
 
 const (
@@ -40,6 +41,7 @@ var (
 	ErrSpacePublishConflict    = errors.New("space publish target conflict")
 	ErrDiagramAssetUnavailable = errors.New("diagram asset publisher unavailable")
 	ErrDiagramBlockNotFound    = errors.New("diagram block not found")
+	ErrWebSnapshotNotFound     = errors.New("web snapshot not found")
 )
 
 var (
@@ -79,11 +81,19 @@ type Service struct {
 	docAgentRunner        DocAgentRunner
 	spacePublisher        SpacePublisher
 	diagramAssetPublisher DiagramAssetPublisher
+	dlpService            *dlp.Service
+	webSearchAdapter      WebSearchAdapter
+	webSnapshotFetcher    WebSnapshotFetcher
 }
 
 // NewService creates a Doc Creation service.
 func NewService(db *gorm.DB) *Service {
-	return &Service{db: db}
+	return &Service{
+		db:                 db,
+		dlpService:         dlp.NewService(),
+		webSearchAdapter:   NewDuckDuckGoWebSearchAdapter(nil),
+		webSnapshotFetcher: NewGuardedWebSnapshotFetcher(nil),
+	}
 }
 
 // WithDocAgentRunner wires the real Workbench Doc agent runtime. When it is
@@ -101,6 +111,27 @@ func (s *Service) WithSpacePublisher(publisher SpacePublisher) *Service {
 
 func (s *Service) WithDiagramAssetPublisher(publisher DiagramAssetPublisher) *Service {
 	s.diagramAssetPublisher = publisher
+	return s
+}
+
+func (s *Service) WithDLPService(service *dlp.Service) *Service {
+	if service != nil {
+		s.dlpService = service
+	}
+	return s
+}
+
+func (s *Service) WithWebSearchAdapter(adapter WebSearchAdapter) *Service {
+	if adapter != nil {
+		s.webSearchAdapter = adapter
+	}
+	return s
+}
+
+func (s *Service) WithWebSnapshotFetcher(fetcher WebSnapshotFetcher) *Service {
+	if fetcher != nil {
+		s.webSnapshotFetcher = fetcher
+	}
 	return s
 }
 
@@ -632,31 +663,297 @@ func (s *Service) ListProposals(userID, documentID uuid.UUID) ([]models.Document
 	return proposals, int64(len(proposals)), nil
 }
 
-// GetProposalTrace returns an owned proposal plus the linked agent session and
-// ordered steps when the session also belongs to the same user.
-func (s *Service) GetProposalTrace(userID, proposalID uuid.UUID) (*models.DocumentChangeProposal, *models.AgentSession, []models.AgentStep, error) {
+// GetProposalTrace returns an owned proposal plus the linked agent session,
+// legacy ordered steps, and the normalized execution graph. Old sessions that
+// only have agent_steps are exposed as synthetic trace events/edges so callers
+// can render one graph shape for both historical and new runs.
+func (s *Service) GetProposalTrace(userID, proposalID uuid.UUID) (*models.DocumentChangeProposal, *models.AgentSession, []models.AgentStep, []models.AgentTraceEvent, []models.AgentTraceEdge, error) {
 	proposal, err := s.findOwnedProposal(userID, proposalID)
 	if err != nil {
-		return nil, nil, nil, err
-	}
-	if proposal.SessionID == nil {
-		return proposal, nil, []models.AgentStep{}, nil
+		return nil, nil, nil, nil, nil, err
 	}
 
-	var session models.AgentSession
-	err = s.db.Where("id = ? AND user_id = ?", *proposal.SessionID, userID).First(&session).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return proposal, nil, []models.AgentStep{}, nil
+	var session *models.AgentSession
+	if proposal.SessionID != nil {
+		var found models.AgentSession
+		err = s.db.Where("id = ? AND user_id = ?", *proposal.SessionID, userID).First(&found).Error
+		if err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, nil, nil, nil, nil, err
+			}
+		} else {
+			session = &found
 		}
-		return nil, nil, nil, err
 	}
 
 	var steps []models.AgentStep
-	if err := s.db.Where("session_id = ?", session.ID).Order("step_number ASC").Find(&steps).Error; err != nil {
-		return nil, nil, nil, err
+	if session != nil {
+		if err := s.db.Where("session_id = ?", session.ID).Order("step_number ASC").Find(&steps).Error; err != nil {
+			return nil, nil, nil, nil, nil, err
+		}
 	}
-	return proposal, &session, steps, nil
+
+	events, edges, err := s.traceGraphForProposal(userID, proposal, session, steps)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
+	return proposal, session, steps, events, edges, nil
+}
+
+func (s *Service) traceGraphForProposal(userID uuid.UUID, proposal *models.DocumentChangeProposal, session *models.AgentSession, steps []models.AgentStep) ([]models.AgentTraceEvent, []models.AgentTraceEdge, error) {
+	var events []models.AgentTraceEvent
+	eventQuery := s.db.Where("user_id = ? AND proposal_id = ?", userID, proposal.ID)
+	if session != nil {
+		eventQuery = s.db.Where("user_id = ? AND (proposal_id = ? OR session_id = ?)", userID, proposal.ID, session.ID)
+	}
+	if err := eventQuery.Order("sequence_no ASC, created_at ASC").Find(&events).Error; err != nil {
+		return nil, nil, err
+	}
+	if len(events) > 0 {
+		var edges []models.AgentTraceEdge
+		edgeQuery := s.db.Where("user_id = ? AND proposal_id = ?", userID, proposal.ID)
+		if session != nil {
+			edgeQuery = s.db.Where("user_id = ? AND (proposal_id = ? OR session_id = ?)", userID, proposal.ID, session.ID)
+		}
+		if err := edgeQuery.Order("created_at ASC").Find(&edges).Error; err != nil {
+			return nil, nil, err
+		}
+		return events, edges, nil
+	}
+	syntheticEvents := synthesizeTraceGraph(userID, proposal, session, steps)
+	return syntheticEvents, synthesizeTraceEdges(userID, proposal, session, syntheticEvents), nil
+}
+
+func (s *Service) persistTraceGraphForProposalWithDB(tx *gorm.DB, userID uuid.UUID, proposal *models.DocumentChangeProposal) error {
+	if proposal == nil {
+		return nil
+	}
+	var count int64
+	if err := tx.Model(&models.AgentTraceEvent{}).Where("proposal_id = ?", proposal.ID).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	var session *models.AgentSession
+	var steps []models.AgentStep
+	if proposal.SessionID != nil {
+		var found models.AgentSession
+		err := tx.Where("id = ? AND user_id = ?", *proposal.SessionID, userID).First(&found).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err == nil {
+			session = &found
+			if err := tx.Where("session_id = ?", found.ID).Order("step_number ASC").Find(&steps).Error; err != nil {
+				return err
+			}
+		}
+	}
+	events := synthesizeTraceGraph(userID, proposal, session, steps)
+	edges := synthesizeTraceEdges(userID, proposal, session, events)
+	for i := range events {
+		if err := tx.Create(&events[i]).Error; err != nil {
+			return err
+		}
+	}
+	for i := range edges {
+		if err := tx.Create(&edges[i]).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func synthesizeTraceGraph(userID uuid.UUID, proposal *models.DocumentChangeProposal, session *models.AgentSession, steps []models.AgentStep) []models.AgentTraceEvent {
+	sessionID := proposal.SessionID
+	if session != nil {
+		sessionID = &session.ID
+	}
+	createdAt := proposal.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	events := []models.AgentTraceEvent{{
+		ID:           uuid.New(),
+		SessionID:    sessionID,
+		UserID:       userID,
+		ProposalID:   &proposal.ID,
+		DocumentID:   &proposal.DocumentID,
+		PlanID:       proposal.PlanID,
+		SequenceNo:   1,
+		EventType:    "proposal_created",
+		Namespace:    "doc",
+		Name:         "document_change_proposal",
+		Status:       normalizeTraceStatus(proposal.Status, "success"),
+		InputJSON:    "{}",
+		OutputJSON:   marshalTraceJSON(map[string]any{"operation_type": proposal.OperationType, "summary": proposal.Summary}),
+		EvidenceRefs: traceJSONOrDefault(proposal.EvidenceRefs, "[]"),
+		MetadataJSON: marshalTraceJSON(map[string]any{"synthetic": true, "source": "document_change_proposals"}),
+		CreatedAt:    createdAt,
+	}}
+
+	for i, step := range steps {
+		stepCreatedAt := step.CreatedAt
+		if stepCreatedAt.IsZero() {
+			stepCreatedAt = createdAt
+		}
+		event := models.AgentTraceEvent{
+			ID:           uuid.New(),
+			SessionID:    sessionID,
+			UserID:       userID,
+			ProposalID:   &proposal.ID,
+			DocumentID:   &proposal.DocumentID,
+			PlanID:       proposal.PlanID,
+			SequenceNo:   i + 2,
+			EventType:    eventTypeForTraceStep(step),
+			Namespace:    namespaceForTraceStep(step),
+			Name:         traceStepName(step),
+			Status:       normalizeTraceStatus(step.Status, "success"),
+			ToolName:     step.ToolName,
+			InputJSON:    traceJSONOrWrapped(step.ToolInput, "tool_input"),
+			OutputJSON:   traceStepOutputJSON(step),
+			EvidenceRefs: "[]",
+			MetadataJSON: marshalTraceJSON(map[string]any{
+				"synthetic":     true,
+				"source":        "agent_steps",
+				"step_number":   step.StepNumber,
+				"step_type":     step.StepType,
+				"prompt_tokens": step.PromptTokens,
+				"output_tokens": step.CompletionTokens,
+			}),
+			DurationMs: step.DurationMs,
+			CreatedAt:  stepCreatedAt,
+		}
+		if !stepCreatedAt.IsZero() {
+			startedAt := stepCreatedAt
+			completedAt := stepCreatedAt.Add(time.Duration(step.DurationMs) * time.Millisecond)
+			event.StartedAt = &startedAt
+			if step.DurationMs > 0 {
+				event.CompletedAt = &completedAt
+			}
+		}
+		events = append(events, event)
+	}
+	return events
+}
+
+func synthesizeTraceEdges(userID uuid.UUID, proposal *models.DocumentChangeProposal, session *models.AgentSession, events []models.AgentTraceEvent) []models.AgentTraceEdge {
+	if len(events) < 2 {
+		return []models.AgentTraceEdge{}
+	}
+	sessionID := proposal.SessionID
+	if session != nil {
+		sessionID = &session.ID
+	}
+	edges := make([]models.AgentTraceEdge, 0, len(events)-1)
+	for i := 1; i < len(events); i++ {
+		edges = append(edges, models.AgentTraceEdge{
+			ID:            uuid.New(),
+			SessionID:     sessionID,
+			UserID:        userID,
+			ProposalID:    &proposal.ID,
+			SourceEventID: events[i-1].ID,
+			TargetEventID: events[i].ID,
+			EdgeType:      "control_flow",
+			MetadataJSON:  marshalTraceJSON(map[string]any{"synthetic": true}),
+			CreatedAt:     events[i].CreatedAt,
+		})
+	}
+	return edges
+}
+
+func eventTypeForTraceStep(step models.AgentStep) string {
+	if strings.TrimSpace(step.ToolName) != "" {
+		return "tool_called"
+	}
+	stepType := strings.TrimSpace(step.StepType)
+	if stepType == "" {
+		return "agent_step"
+	}
+	return "agent_" + stepType
+}
+
+func namespaceForTraceStep(step models.AgentStep) string {
+	value := strings.ToLower(step.ToolName + " " + step.StepType)
+	for _, marker := range []string{"draw", "diagram", "mermaid", "plantuml", "graphviz", "d2"} {
+		if strings.Contains(value, marker) {
+			return "draw"
+		}
+	}
+	for _, marker := range []string{"web", "search", "snapshot", "http", "url"} {
+		if strings.Contains(value, marker) {
+			return "web"
+		}
+	}
+	for _, marker := range []string{"dlp", "redact", "sanitize", "privacy"} {
+		if strings.Contains(value, marker) {
+			return "dlp"
+		}
+	}
+	return "doc"
+}
+
+func traceStepName(step models.AgentStep) string {
+	if strings.TrimSpace(step.ToolName) != "" {
+		return strings.TrimSpace(step.ToolName)
+	}
+	if strings.TrimSpace(step.StepType) != "" {
+		return strings.TrimSpace(step.StepType)
+	}
+	return "agent_step"
+}
+
+func traceStepOutputJSON(step models.AgentStep) string {
+	payload := map[string]any{}
+	if strings.TrimSpace(step.ToolOutput) != "" {
+		payload["tool_output"] = step.ToolOutput
+	}
+	if strings.TrimSpace(step.Reasoning) != "" {
+		payload["reasoning"] = step.Reasoning
+	}
+	if len(payload) == 0 {
+		return "{}"
+	}
+	return marshalTraceJSON(payload)
+}
+
+func normalizeTraceStatus(status, fallback string) string {
+	status = strings.TrimSpace(status)
+	if status == "" {
+		return fallback
+	}
+	return status
+}
+
+func traceJSONOrDefault(value, fallback string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback
+	}
+	if json.Valid([]byte(value)) {
+		return value
+	}
+	return fallback
+}
+
+func traceJSONOrWrapped(value, key string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "{}"
+	}
+	if json.Valid([]byte(value)) {
+		return value
+	}
+	return marshalTraceJSON(map[string]any{key: value})
+}
+
+func marshalTraceJSON(value any) string {
+	out, err := json.Marshal(value)
+	if err != nil {
+		return "{}"
+	}
+	return string(out)
 }
 
 // CreatePlan stores an editable generation plan. It does not run the agent yet.
@@ -1240,6 +1537,9 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 		if err := tx.Create(&proposal).Error; err != nil {
 			return err
 		}
+		if err := s.persistTraceGraphForProposalWithDB(tx, userID, &proposal); err != nil {
+			return err
+		}
 
 		if plan.ApplyMode == models.DocumentApplyModeAuto {
 			appliedProposal, applied, appliedDoc, err := s.applyPendingProposalWithTx(
@@ -1439,20 +1739,23 @@ func (s *Service) ListTemplates(userID uuid.UUID) ([]templateVersionRecord, int6
 	return records, int64(len(records)), nil
 }
 
-func (s *Service) CreateTemplateFromDraft(userID, documentID uuid.UUID, req CreateTemplateFromDraftRequest) (*models.DocumentTemplate, templateVersionRecord, bool, []string, error) {
+func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentID uuid.UUID, req CreateTemplateFromDraftRequest) (*models.DocumentTemplate, templateVersionRecord, bool, []string, *models.DLPScanRun, []models.DLPFinding, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		return nil, templateVersionRecord{}, false, nil, ErrInvalidRequest
+		return nil, templateVersionRecord{}, false, nil, nil, nil, ErrInvalidRequest
 	}
 	var template models.DocumentTemplate
 	var version models.DocumentTemplateVersion
 	var removedMarkers []string
+	var dlpRun *models.DLPScanRun
+	var dlpFindings []models.DLPFinding
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		doc, err := s.findOwnedDocumentWithDB(tx, userID, documentID)
 		if err != nil {
 			return err
 		}
 		markdown := strings.TrimSpace(doc.Markdown)
+		var sourceRevisionID *uuid.UUID
 		if req.RevisionID != nil && strings.TrimSpace(*req.RevisionID) != "" {
 			revisionID, err := uuid.Parse(strings.TrimSpace(*req.RevisionID))
 			if err != nil {
@@ -1466,6 +1769,7 @@ func (s *Service) CreateTemplateFromDraft(userID, documentID uuid.UUID, req Crea
 				return ErrRevisionNotFound
 			}
 			markdown = strings.TrimSpace(revision.MarkdownSnapshot)
+			sourceRevisionID = &revision.ID
 		} else if doc.CurrentRevisionID != nil {
 			revision, err := s.findCurrentRevisionWithDB(tx, doc)
 			if err != nil {
@@ -1473,6 +1777,7 @@ func (s *Service) CreateTemplateFromDraft(userID, documentID uuid.UUID, req Crea
 			}
 			if revision != nil {
 				markdown = strings.TrimSpace(revision.MarkdownSnapshot)
+				sourceRevisionID = &revision.ID
 			}
 		}
 		body, markers := generalizeTemplateMarkdown(doc.Title, markdown, req.Sanitize)
@@ -1480,6 +1785,21 @@ func (s *Service) CreateTemplateFromDraft(userID, documentID uuid.UUID, req Crea
 			return ErrInvalidRequest
 		}
 		removedMarkers = markers
+		if req.Sanitize {
+			run, findings, redacted, err := s.runAndPersistDLP(ctx, tx, userID, &doc.ID, sourceRevisionID, nil, nil, models.DLPScanScopeTemplateCreate, models.DLPScanModeRedact, body, map[string]any{
+				"template_name": name,
+				"template_slug": strings.TrimSpace(req.Slug),
+			})
+			if err != nil {
+				return err
+			}
+			body = redacted
+			dlpRun = run
+			dlpFindings = findings
+			for _, finding := range findings {
+				removedMarkers = appendUniqueString(removedMarkers, "dlp_"+finding.FindingType)
+			}
+		}
 		baseSlug := slugifyTemplateSlug(firstNonEmpty(req.Slug, name))
 		slug, err := s.uniqueTemplateSlugWithDB(tx, baseSlug)
 		if err != nil {
@@ -1526,7 +1846,7 @@ func (s *Service) CreateTemplateFromDraft(userID, documentID uuid.UUID, req Crea
 		return nil
 	})
 	if err != nil {
-		return nil, templateVersionRecord{}, false, nil, err
+		return nil, templateVersionRecord{}, false, nil, nil, nil, err
 	}
 	record := templateVersionRecord{
 		ID:              version.ID,
@@ -1542,7 +1862,219 @@ func (s *Service) CreateTemplateFromDraft(userID, documentID uuid.UUID, req Crea
 		CreatedAt:       version.CreatedAt,
 		UpdatedAt:       version.UpdatedAt,
 	}
-	return &template, record, req.Sanitize, removedMarkers, nil
+	return &template, record, req.Sanitize, removedMarkers, dlpRun, dlpFindings, nil
+}
+
+func (s *Service) ScanDraftDLP(ctx context.Context, userID, documentID uuid.UUID, req DLPScanDraftRequest) (*models.DLPScanRun, []models.DLPFinding, string, error) {
+	var run *models.DLPScanRun
+	var findings []models.DLPFinding
+	var redactedMarkdown string
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		doc, revision, markdown, err := s.draftMarkdownForDLPWithDB(tx, userID, documentID, req.RevisionID, false)
+		if err != nil {
+			return err
+		}
+		var revisionID *uuid.UUID
+		if revision != nil {
+			revisionID = &revision.ID
+		}
+		run, findings, redactedMarkdown, err = s.runAndPersistDLP(ctx, tx, userID, &doc.ID, revisionID, nil, nil, models.DLPScanScopeDraft, models.DLPScanModeScan, markdown, map[string]any{
+			"request_mode": strings.TrimSpace(req.Mode),
+		})
+		return err
+	})
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return run, findings, redactedMarkdown, nil
+}
+
+func (s *Service) RedactDraftDLP(ctx context.Context, userID, documentID uuid.UUID, req DLPRedactDraftRequest) (*models.DLPScanRun, []models.DLPFinding, string, *models.DocumentRevision, error) {
+	var run *models.DLPScanRun
+	var findings []models.DLPFinding
+	var redactedMarkdown string
+	var appliedRevision *models.DocumentRevision
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		doc, revision, markdown, err := s.draftMarkdownForDLPWithDB(tx, userID, documentID, req.RevisionID, true)
+		if err != nil {
+			return err
+		}
+		var revisionID *uuid.UUID
+		if revision != nil {
+			revisionID = &revision.ID
+		}
+		run, findings, redactedMarkdown, err = s.runAndPersistDLP(ctx, tx, userID, &doc.ID, revisionID, nil, nil, models.DLPScanScopeDraft, models.DLPScanModeRedact, markdown, map[string]any{
+			"request_mode": strings.TrimSpace(req.Mode),
+			"apply":        req.Apply,
+		})
+		if err != nil {
+			return err
+		}
+		if !req.Apply {
+			return nil
+		}
+		summary := strings.TrimSpace(req.Summary)
+		if summary == "" {
+			summary = "DLP 脱敏"
+		}
+		nextRevision := models.DocumentRevision{
+			DocumentID:       doc.ID,
+			ParentRevisionID: doc.CurrentRevisionID,
+			MarkdownSnapshot: redactedMarkdown,
+			ContentSnapshot:  doc.Content,
+			PatchJSON: marshalTraceJSON(map[string]any{
+				"source":      "dlp_redaction",
+				"scan_run_id": run.ID.String(),
+			}),
+			SourceProjectIDs: "[]",
+			DiagramUsages:    "[]",
+			ChangeKind:       models.DocumentRevisionChangeManual,
+			ApplyMode:        models.DocumentApplyModeConfirm,
+			Summary:          summary,
+			CreatedBy:        userID,
+		}
+		if err := tx.Create(&nextRevision).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(doc).Updates(map[string]any{
+			"markdown":            redactedMarkdown,
+			"word_count":          computeWordCount(redactedMarkdown),
+			"current_revision_id": nextRevision.ID,
+		}).Error; err != nil {
+			return err
+		}
+		appliedRevision = &nextRevision
+		return nil
+	})
+	if err != nil {
+		return nil, nil, "", nil, err
+	}
+	return run, findings, redactedMarkdown, appliedRevision, nil
+}
+
+func (s *Service) draftMarkdownForDLPWithDB(tx *gorm.DB, userID, documentID uuid.UUID, revisionID *string, requireEditable bool) (*models.Document, *models.DocumentRevision, string, error) {
+	var doc *models.Document
+	var err error
+	if requireEditable {
+		doc, err = s.findEditableDocumentWithDB(tx, userID, documentID)
+	} else {
+		doc, err = s.findReadableDocumentWithDB(tx, userID, documentID)
+	}
+	if err != nil {
+		return nil, nil, "", err
+	}
+
+	if revisionID != nil && strings.TrimSpace(*revisionID) != "" {
+		parsedRevisionID, err := uuid.Parse(strings.TrimSpace(*revisionID))
+		if err != nil {
+			return nil, nil, "", ErrInvalidRequest
+		}
+		var revision models.DocumentRevision
+		err = tx.Where("id = ? AND document_id = ?", parsedRevisionID, doc.ID).First(&revision).Error
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, nil, "", ErrRevisionNotFound
+			}
+			return nil, nil, "", err
+		}
+		return doc, &revision, strings.TrimSpace(revision.MarkdownSnapshot), nil
+	}
+
+	revision, err := s.findCurrentRevisionWithDB(tx, doc)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if revision != nil {
+		return doc, revision, strings.TrimSpace(revision.MarkdownSnapshot), nil
+	}
+	return doc, nil, strings.TrimSpace(doc.Markdown), nil
+}
+
+func (s *Service) runAndPersistDLP(
+	ctx context.Context,
+	tx *gorm.DB,
+	userID uuid.UUID,
+	documentID, revisionID, proposalID, planID *uuid.UUID,
+	scope, mode, markdown string,
+	metadata map[string]any,
+) (*models.DLPScanRun, []models.DLPFinding, string, error) {
+	if s.dlpService == nil {
+		s.dlpService = dlp.NewService()
+	}
+	if metadata == nil {
+		metadata = map[string]any{}
+	}
+	metadata["semantic_reviewer_status"] = s.dlpService.ReviewerStatus()
+	result, err := s.dlpService.Redact(ctx, dlp.ScanRequest{
+		Text:  markdown,
+		Scope: scope,
+		Mode:  mode,
+	})
+	if err != nil {
+		return nil, nil, "", err
+	}
+	high, medium, low := dlpSeverityCounts(result.Scan.Findings)
+	run := models.DLPScanRun{
+		ID:            uuid.New(),
+		UserID:        userID,
+		DocumentID:    documentID,
+		RevisionID:    revisionID,
+		ProposalID:    proposalID,
+		PlanID:        planID,
+		Scope:         scope,
+		Mode:          mode,
+		Status:        models.DLPScanStatusCompleted,
+		InputHash:     result.Scan.InputHash,
+		RedactedHash:  result.RedactedHash,
+		FindingsCount: len(result.Scan.Findings),
+		HighCount:     high,
+		MediumCount:   medium,
+		LowCount:      low,
+		PolicyJSON:    marshalTraceJSON(result.Scan.Policy),
+		MetadataJSON:  marshalTraceJSON(metadata),
+	}
+	if err := tx.Create(&run).Error; err != nil {
+		return nil, nil, "", err
+	}
+	findings := make([]models.DLPFinding, 0, len(result.Scan.Findings))
+	for _, finding := range result.Scan.Findings {
+		record := models.DLPFinding{
+			ID:              uuid.New(),
+			ScanRunID:       run.ID,
+			UserID:          userID,
+			FindingType:     finding.Type,
+			Detector:        finding.Detector,
+			Severity:        finding.Severity,
+			Label:           finding.Label,
+			StartOffset:     finding.StartOffset,
+			EndOffset:       finding.EndOffset,
+			LineNumber:      finding.LineNumber,
+			Replacement:     finding.Replacement,
+			RedactedPreview: finding.RedactedPreview,
+			EvidenceHash:    finding.EvidenceHash,
+			MetadataJSON:    marshalTraceJSON(finding.Metadata),
+		}
+		if err := tx.Create(&record).Error; err != nil {
+			return nil, nil, "", err
+		}
+		findings = append(findings, record)
+	}
+	return &run, findings, result.RedactedText, nil
+}
+
+func dlpSeverityCounts(findings []dlp.Finding) (int, int, int) {
+	high, medium, low := 0, 0, 0
+	for _, finding := range findings {
+		switch finding.Severity {
+		case dlp.SeverityHigh:
+			high++
+		case dlp.SeverityMedium:
+			medium++
+		case dlp.SeverityLow:
+			low++
+		}
+	}
+	return high, medium, low
 }
 
 func (s *Service) createDocumentInTx(tx *gorm.DB, userID uuid.UUID, req CreateDocumentRequest) (*models.Document, *models.DocumentRevision, error) {

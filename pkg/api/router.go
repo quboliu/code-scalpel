@@ -28,6 +28,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	doccreationapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccreation"
+	documenttemplateapi "github.com/quboliu/code-scalpel/backend/pkg/api/documenttemplate"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/drawchat"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
@@ -43,6 +44,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
 	"github.com/quboliu/code-scalpel/backend/pkg/cache"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
+	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
@@ -579,6 +581,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 
 	docCollectionService := doccollectionapi.NewService(r.db)
 	docCreationService := doccreationapi.NewService(r.db)
+	documentTemplateService := documenttemplateapi.NewService(r.db)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
 	// produce real LLM output instead of placeholder stubs.
@@ -590,6 +593,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				docExtractionModel = "deepseek-chat"
 			}
 			docCollectionService.WithLLM(dsClient, docExtractionModel)
+			docCreationService.WithDLPService(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: dsClient}, docExtractionModel))))
 		}
 	}
 	generationService := generation.NewService(r.db, r.cfg.Generation)
@@ -619,6 +623,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	diagramSetHandler := diagramset.NewHandler(diagramSetService)
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
 	docCreationHandler := doccreationapi.NewHandler(docCreationService)
+	documentTemplateHandler := documenttemplateapi.NewHandler(documentTemplateService)
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
 	artifactHandler := artifactapi.NewHandler(artifactService)
@@ -652,6 +657,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	drawChatHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)
 	docCreationHandler.RegisterRoutes(rg, authMiddleware)
+	documentTemplateHandler.RegisterRoutes(rg, authMiddleware)
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)

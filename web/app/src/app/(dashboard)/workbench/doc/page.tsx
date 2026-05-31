@@ -19,6 +19,9 @@ import {
 import { toast } from 'sonner'
 import {
     api,
+    type DLPDraftResponse,
+    type DiscoverProjectsResponse,
+    type DocumentCommentThread,
     type DiagramSetDetail,
     type DocCreationCollaborator,
     type DocCreationDocumentResponse,
@@ -28,6 +31,7 @@ import {
     type DocCreationProposalTrace,
     type DocumentItem,
     type Project,
+    type WebSearchPlanResponse,
 } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -130,6 +134,9 @@ export default function WorkbenchDocPage() {
     const [planJsonError, setPlanJsonError] = useState('')
     const [previewProposalId, setPreviewProposalId] = useState<string | null>(null)
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+    const [dlpResult, setDlpResult] = useState<DLPDraftResponse | null>(null)
+    const [webSearchResult, setWebSearchResult] = useState<WebSearchPlanResponse | null>(null)
+    const [projectDiscoveryResult, setProjectDiscoveryResult] = useState<DiscoverProjectsResponse | null>(null)
 
     const documentsQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'documents'],
@@ -177,6 +184,12 @@ export default function WorkbenchDocPage() {
     const collaboratorsQuery = useQuery({
         queryKey: [...PLAN_QUERY_KEY, 'collaborators', selectedDocumentId],
         queryFn: () => api.docCreation.listCollaborators(selectedDocumentId as string),
+        enabled: Boolean(selectedDocumentId),
+    })
+
+    const commentsQuery = useQuery({
+        queryKey: [...PLAN_QUERY_KEY, 'comments', selectedDocumentId],
+        queryFn: () => api.docCreation.listComments(selectedDocumentId as string),
         enabled: Boolean(selectedDocumentId),
     })
 
@@ -428,9 +441,118 @@ export default function WorkbenchDocPage() {
         onSuccess: async (res) => {
             await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'templates'] })
             setSelectedTemplateVersionId(res.template_version.id)
+            if (res.dlp_scan_run) {
+                setDlpResult({
+                    scan_run: res.dlp_scan_run,
+                    findings: res.dlp_findings ?? [],
+                    redacted_markdown: '',
+                })
+            }
             toast.success(`已保存为模板：${res.template.name}`)
         },
         onError: (err) => toast.error(errorMessage(err, '保存模板失败')),
+    })
+
+    const scanDlpMutation = useMutation({
+        mutationFn: () => {
+            if (!selectedDocumentId) throw new Error('请先选择草稿')
+            return api.docCreation.scanDraftDlp(selectedDocumentId, { mode: 'semantic' })
+        },
+        onSuccess: (res) => {
+            setDlpResult(res)
+            toast.success(`DLP 扫描完成：${res.findings.length} 个发现`)
+        },
+        onError: (err) => toast.error(errorMessage(err, 'DLP 扫描失败')),
+    })
+
+    const redactDlpMutation = useMutation({
+        mutationFn: (apply: boolean) => {
+            if (!selectedDocumentId) throw new Error('请先选择草稿')
+            return api.docCreation.redactDraftDlp(selectedDocumentId, {
+                mode: 'semantic',
+                apply,
+                summary: 'DLP 脱敏',
+            })
+        },
+        onSuccess: async (res) => {
+            setDlpResult(res)
+            if (res.revision) {
+                await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'document', selectedDocumentId] }),
+                    queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'revisions', selectedDocumentId] }),
+                ])
+                setLiveMarkdown(res.redacted_markdown)
+                toast.success('DLP 脱敏已应用为新版本')
+            } else {
+                toast.success(`DLP 脱敏预览完成：${res.findings.length} 个替换`)
+            }
+        },
+        onError: (err) => toast.error(errorMessage(err, 'DLP 脱敏失败')),
+    })
+
+    const webSearchMutation = useMutation({
+        mutationFn: () => {
+            if (!activePlan) throw new Error('请先生成或选择计划')
+            return api.docCreation.runPlanWebSearch(activePlan.id, {
+                query: goal.trim() || activePlan.goal,
+                max_results: 5,
+                snapshot: true,
+            })
+        },
+        onSuccess: async (res) => {
+            setWebSearchResult(res)
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'plan', activePlan?.id] })
+            toast.success(`联网搜索完成：${res.snapshots.length} 个快照`)
+        },
+        onError: (err) => toast.error(errorMessage(err, '联网搜索失败')),
+    })
+
+    const discoverProjectsMutation = useMutation({
+        mutationFn: () => {
+            if (!activePlan) throw new Error('请先生成或选择计划')
+            return api.docCreation.discoverProjects(activePlan.id, { limit: 6, include_public: true })
+        },
+        onSuccess: (res) => {
+            setProjectDiscoveryResult(res)
+            setActivePlan(res.plan)
+            toast.success(`自动发现完成：${res.candidates.length} 个候选项目`)
+        },
+        onError: (err) => toast.error(errorMessage(err, '自动发现项目失败')),
+    })
+
+    const createCommentMutation = useMutation({
+        mutationFn: (body: string) => {
+            if (!selectedDocumentId) throw new Error('请先选择草稿')
+            return api.docCreation.createCommentThread(selectedDocumentId, {
+                anchor_type: 'document',
+                anchor_json: { type: 'document' },
+                body,
+            })
+        },
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'comments', selectedDocumentId] })
+            toast.success('评论已创建')
+        },
+        onError: (err) => toast.error(errorMessage(err, '创建评论失败')),
+    })
+
+    const replyCommentMutation = useMutation({
+        mutationFn: ({ threadId, body }: { threadId: string; body: string }) =>
+            api.docCreation.replyCommentThread(threadId, { body }),
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'comments', selectedDocumentId] })
+            toast.success('回复已添加')
+        },
+        onError: (err) => toast.error(errorMessage(err, '回复失败')),
+    })
+
+    const resolveCommentMutation = useMutation({
+        mutationFn: (threadId: string) => api.docCreation.resolveCommentThread(threadId),
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: [...PLAN_QUERY_KEY, 'comments', selectedDocumentId] })
+            toast.success('评论线程已解决')
+        },
+        onError: (err) => toast.error(errorMessage(err, '解决评论失败')),
     })
 
     const generateProposalMutation = useMutation({
@@ -722,6 +844,10 @@ export default function WorkbenchDocPage() {
                         selectedSourceProjectIds={selectedSourceProjectIds}
                         setSelectedSourceProjectIds={setSelectedSourceProjectIds}
                         sourceProjectsLoading={projectsQuery.isLoading}
+                        projectDiscoveryResult={projectDiscoveryResult}
+                        onDiscoverProjects={() => discoverProjectsMutation.mutate()}
+                        onUseDiscoveredProjects={(ids) => setSelectedSourceProjectIds(ids)}
+                        discoverProjectsPending={discoverProjectsMutation.isPending}
                         diagramSets={diagramSets}
                         selectedDiagramSetIds={selectedDiagramSetIds}
                         setSelectedDiagramSetIds={setSelectedDiagramSetIds}
@@ -736,6 +862,21 @@ export default function WorkbenchDocPage() {
                         selectedDocumentId={selectedDocumentId}
                         onCreateTemplate={(input) => createTemplateFromDraftMutation.mutate(input)}
                         createTemplatePending={createTemplateFromDraftMutation.isPending}
+                        dlpResult={dlpResult}
+                        onScanDlp={() => scanDlpMutation.mutate()}
+                        onPreviewDlpRedaction={() => redactDlpMutation.mutate(false)}
+                        onApplyDlpRedaction={() => redactDlpMutation.mutate(true)}
+                        dlpScanPending={scanDlpMutation.isPending}
+                        dlpRedactPending={redactDlpMutation.isPending}
+                        webSearchResult={webSearchResult}
+                        onRunWebSearch={() => webSearchMutation.mutate()}
+                        webSearchPending={webSearchMutation.isPending}
+                        commentThreads={commentsQuery.data?.threads ?? []}
+                        commentsLoading={commentsQuery.isLoading}
+                        onCreateComment={(body) => createCommentMutation.mutate(body)}
+                        onReplyComment={(threadId, body) => replyCommentMutation.mutate({ threadId, body })}
+                        onResolveComment={(threadId) => resolveCommentMutation.mutate(threadId)}
+                        commentPending={createCommentMutation.isPending || replyCommentMutation.isPending || resolveCommentMutation.isPending}
                         onCreatePlan={() => createPlanMutation.mutate()}
                         onGenerateProposal={() => generateProposalMutation.mutate()}
                         applyMode={applyMode}
@@ -768,6 +909,10 @@ function CreationControlPanel({
     selectedSourceProjectIds,
     setSelectedSourceProjectIds,
     sourceProjectsLoading,
+    projectDiscoveryResult,
+    onDiscoverProjects,
+    onUseDiscoveredProjects,
+    discoverProjectsPending,
     diagramSets,
     selectedDiagramSetIds,
     setSelectedDiagramSetIds,
@@ -782,6 +927,21 @@ function CreationControlPanel({
     selectedDocumentId,
     onCreateTemplate,
     createTemplatePending,
+    dlpResult,
+    onScanDlp,
+    onPreviewDlpRedaction,
+    onApplyDlpRedaction,
+    dlpScanPending,
+    dlpRedactPending,
+    webSearchResult,
+    onRunWebSearch,
+    webSearchPending,
+    commentThreads,
+    commentsLoading,
+    onCreateComment,
+    onReplyComment,
+    onResolveComment,
+    commentPending,
     onCreatePlan,
     onGenerateProposal,
     applyMode,
@@ -807,6 +967,10 @@ function CreationControlPanel({
     selectedSourceProjectIds: string[]
     setSelectedSourceProjectIds: (value: string[]) => void
     sourceProjectsLoading: boolean
+    projectDiscoveryResult: DiscoverProjectsResponse | null
+    onDiscoverProjects: () => void
+    onUseDiscoveredProjects: (ids: string[]) => void
+    discoverProjectsPending: boolean
     diagramSets: DiagramSetDetail[]
     selectedDiagramSetIds: string[]
     setSelectedDiagramSetIds: (value: string[]) => void
@@ -821,6 +985,21 @@ function CreationControlPanel({
     selectedDocumentId: string | null
     onCreateTemplate: (input: { name: string; slug?: string; description?: string; sanitize: boolean }) => void
     createTemplatePending: boolean
+    dlpResult: DLPDraftResponse | null
+    onScanDlp: () => void
+    onPreviewDlpRedaction: () => void
+    onApplyDlpRedaction: () => void
+    dlpScanPending: boolean
+    dlpRedactPending: boolean
+    webSearchResult: WebSearchPlanResponse | null
+    onRunWebSearch: () => void
+    webSearchPending: boolean
+    commentThreads: DocumentCommentThread[]
+    commentsLoading: boolean
+    onCreateComment: (body: string) => void
+    onReplyComment: (threadId: string, body: string) => void
+    onResolveComment: (threadId: string) => void
+    commentPending: boolean
     onCreatePlan: () => void
     onGenerateProposal: () => void
     applyMode: ApplyMode
@@ -870,6 +1049,11 @@ function CreationControlPanel({
                 selectedIds={selectedSourceProjectIds}
                 onChange={setSelectedSourceProjectIds}
                 loading={sourceProjectsLoading}
+                discoveryResult={projectDiscoveryResult}
+                onDiscover={onDiscoverProjects}
+                onUseDiscovered={onUseDiscoveredProjects}
+                discoverPending={discoverProjectsPending}
+                disabled={!activePlan}
             />
 
             <div className="space-y-2">
@@ -990,6 +1174,29 @@ function CreationControlPanel({
                 selectedDocumentId={selectedDocumentId}
                 onCreateTemplate={onCreateTemplate}
                 pending={createTemplatePending}
+                dlpResult={dlpResult}
+                onScanDlp={onScanDlp}
+                onPreviewDlpRedaction={onPreviewDlpRedaction}
+                onApplyDlpRedaction={onApplyDlpRedaction}
+                dlpScanPending={dlpScanPending}
+                dlpRedactPending={dlpRedactPending}
+            />
+
+            <WebSearchPanel
+                activePlan={activePlan}
+                result={webSearchResult}
+                onRun={onRunWebSearch}
+                pending={webSearchPending}
+            />
+
+            <CommentThreadsPanel
+                selectedDocumentId={selectedDocumentId}
+                threads={commentThreads}
+                loading={commentsLoading}
+                onCreate={onCreateComment}
+                onReply={onReplyComment}
+                onResolve={onResolveComment}
+                pending={commentPending}
             />
 
             <div className="rounded-md border border-border bg-background p-3">
@@ -1162,10 +1369,22 @@ function TemplateFromDraftPanel({
     selectedDocumentId,
     onCreateTemplate,
     pending,
+    dlpResult,
+    onScanDlp,
+    onPreviewDlpRedaction,
+    onApplyDlpRedaction,
+    dlpScanPending,
+    dlpRedactPending,
 }: {
     selectedDocumentId: string | null
     onCreateTemplate: (input: { name: string; slug?: string; description?: string; sanitize: boolean }) => void
     pending: boolean
+    dlpResult: DLPDraftResponse | null
+    onScanDlp: () => void
+    onPreviewDlpRedaction: () => void
+    onApplyDlpRedaction: () => void
+    dlpScanPending: boolean
+    dlpRedactPending: boolean
 }) {
     const [name, setName] = useState('')
     const [slug, setSlug] = useState('')
@@ -1208,8 +1427,65 @@ function TemplateFromDraftPanel({
                         onChange={(event) => setSanitize(event.target.checked)}
                         className="h-3.5 w-3.5 accent-foreground"
                     />
-                    清理项目 ID、citation 和图表 marker
+                    保存模板前执行 Workbench provenance 清理 + DLP 脱敏
                 </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-1.5 text-[10px]"
+                        disabled={!selectedDocumentId || dlpScanPending}
+                        isLoading={dlpScanPending}
+                        onClick={onScanDlp}
+                    >
+                        DLP 扫描
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-1.5 text-[10px]"
+                        disabled={!selectedDocumentId || dlpRedactPending}
+                        isLoading={dlpRedactPending}
+                        onClick={onPreviewDlpRedaction}
+                    >
+                        预览脱敏
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-7 px-1.5 text-[10px]"
+                        disabled={!selectedDocumentId || dlpRedactPending}
+                        isLoading={dlpRedactPending}
+                        onClick={onApplyDlpRedaction}
+                    >
+                        应用脱敏
+                    </Button>
+                </div>
+                {dlpResult ? (
+                    <div className="space-y-1 rounded-md border border-border bg-muted/30 p-2 text-[11px] text-muted-foreground">
+                        <div className="flex flex-wrap gap-1">
+                            <Badge variant="secondary" className="text-[10px]">{dlpResult.scan_run.findings_count} findings</Badge>
+                            <Badge variant="outline" className="text-[10px]">high {dlpResult.scan_run.high_count}</Badge>
+                            <Badge variant="outline" className="text-[10px]">medium {dlpResult.scan_run.medium_count}</Badge>
+                            <Badge variant="outline" className="text-[10px]">low {dlpResult.scan_run.low_count}</Badge>
+                        </div>
+                        {dlpResult.findings.length ? (
+                            <div className="space-y-1">
+                                {dlpResult.findings.slice(0, 4).map((finding) => (
+                                    <div key={finding.id} className="flex items-center justify-between gap-2 rounded bg-background px-2 py-1">
+                                        <span className="truncate">{finding.finding_type} · line {finding.line_number}</span>
+                                        <Badge variant="outline" className="h-5 text-[10px]">{finding.severity}</Badge>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p>未发现需要脱敏的内容。</p>
+                        )}
+                    </div>
+                ) : null}
                 <Button
                     size="sm"
                     className="h-8 w-full text-xs"
@@ -1234,18 +1510,211 @@ function TemplateFromDraftPanel({
     )
 }
 
+function WebSearchPanel({
+    activePlan,
+    result,
+    onRun,
+    pending,
+}: {
+    activePlan: DocCreationPlan | null
+    result: WebSearchPlanResponse | null
+    onRun: () => void
+    pending: boolean
+}) {
+    const webEnabled = activePlan && activePlan.web_policy !== 'off'
+
+    return (
+        <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-medium">联网搜索与快照</span>
+                <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">
+                    {activePlan?.web_policy ?? 'off'}
+                </Badge>
+            </div>
+            <div className="space-y-2">
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 w-full text-xs"
+                    disabled={!webEnabled || pending}
+                    isLoading={pending}
+                    onClick={onRun}
+                >
+                    执行 DLP 后联网搜索
+                </Button>
+                {result ? (
+                    <div className="space-y-1 rounded-md border border-border bg-muted/30 p-2 text-[11px] text-muted-foreground">
+                        <div className="flex flex-wrap gap-1">
+                            <Badge variant="secondary" className="text-[10px]">{result.run.provider}</Badge>
+                            <Badge variant="outline" className="text-[10px]">{result.run.status}</Badge>
+                            <Badge variant="outline" className="text-[10px]">{result.snapshots.length} snapshots</Badge>
+                        </div>
+                        {result.snapshots.length ? (
+                            <div className="space-y-1">
+                                {result.snapshots.slice(0, 4).map((snapshot) => (
+                                    <div key={snapshot.id} className="rounded bg-background px-2 py-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="truncate font-medium text-foreground">{snapshot.title || snapshot.url}</span>
+                                            <Badge variant="outline" className="h-5 text-[10px]">{snapshot.status}</Badge>
+                                        </div>
+                                        <p className="mt-0.5 truncate" title={snapshot.url}>
+                                            {snapshot.content_sha256 ? `sha256:${snapshot.content_sha256.slice(0, 12)}` : snapshot.error_message || snapshot.url}
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p>暂无快照结果。</p>
+                        )}
+                    </div>
+                ) : (
+                    <p className="text-[11px] text-muted-foreground">
+                        仅当当前计划的 web_policy 不是 off 时可执行；query 会先经过 DLP redaction。
+                    </p>
+                )}
+            </div>
+        </div>
+    )
+}
+
+function CommentThreadsPanel({
+    selectedDocumentId,
+    threads,
+    loading,
+    onCreate,
+    onReply,
+    onResolve,
+    pending,
+}: {
+    selectedDocumentId: string | null
+    threads: DocumentCommentThread[]
+    loading: boolean
+    onCreate: (body: string) => void
+    onReply: (threadId: string, body: string) => void
+    onResolve: (threadId: string) => void
+    pending: boolean
+}) {
+    const [body, setBody] = useState('')
+    const [replyByThread, setReplyByThread] = useState<Record<string, string>>({})
+    const cleanBody = body.trim()
+
+    return (
+        <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-medium">评论线程</span>
+                <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">
+                    {loading ? 'loading' : `${threads.length} threads`}
+                </Badge>
+            </div>
+            <div className="space-y-2">
+                <Textarea
+                    value={body}
+                    onChange={(event) => setBody(event.target.value)}
+                    placeholder="添加文档级评论"
+                    className="min-h-16 resize-none text-xs"
+                    aria-label="添加评论"
+                />
+                <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    disabled={!selectedDocumentId || !cleanBody || pending}
+                    isLoading={pending}
+                    onClick={() => {
+                        onCreate(cleanBody)
+                        setBody('')
+                    }}
+                >
+                    新建评论线程
+                </Button>
+                {threads.length ? (
+                    <div className="max-h-72 space-y-2 overflow-y-auto">
+                        {threads.slice(0, 6).map((thread) => {
+                            const reply = replyByThread[thread.id] ?? ''
+                            return (
+                                <div key={thread.id} className="space-y-1 rounded-md border border-border bg-muted/30 p-2 text-[11px]">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Badge variant={thread.status === 'resolved' ? 'secondary' : 'outline'} className="h-5 text-[10px]">
+                                            {thread.status}
+                                        </Badge>
+                                        <span className="text-[10px] text-muted-foreground">{thread.comments.length} comments</span>
+                                    </div>
+                                    {thread.comments.slice(0, 3).map((comment) => (
+                                        <p key={comment.id} className="rounded bg-background px-2 py-1 text-muted-foreground">
+                                            {comment.body}
+                                        </p>
+                                    ))}
+                                    {thread.status !== 'resolved' ? (
+                                        <div className="space-y-1">
+                                            <Input
+                                                value={reply}
+                                                onChange={(event) => setReplyByThread({ ...replyByThread, [thread.id]: event.target.value })}
+                                                placeholder="回复"
+                                                className="h-7 text-[11px]"
+                                            />
+                                            <div className="flex gap-1">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 flex-1 px-2 text-[10px]"
+                                                    disabled={!reply.trim() || pending}
+                                                    onClick={() => {
+                                                        onReply(thread.id, reply.trim())
+                                                        setReplyByThread({ ...replyByThread, [thread.id]: '' })
+                                                    }}
+                                                >
+                                                    回复
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    className="h-7 flex-1 px-2 text-[10px]"
+                                                    disabled={pending}
+                                                    onClick={() => onResolve(thread.id)}
+                                                >
+                                                    Resolve
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    ) : null}
+                                </div>
+                            )
+                        })}
+                    </div>
+                ) : (
+                    <p className="text-[11px] text-muted-foreground">暂无评论线程。</p>
+                )}
+            </div>
+        </div>
+    )
+}
+
 function SourceProjectPicker({
     projects,
     selectedIds,
     onChange,
     loading,
+    discoveryResult,
+    onDiscover,
+    onUseDiscovered,
+    discoverPending,
+    disabled,
 }: {
     projects: Project[]
     selectedIds: string[]
     onChange: (value: string[]) => void
     loading: boolean
+    discoveryResult: DiscoverProjectsResponse | null
+    onDiscover: () => void
+    onUseDiscovered: (ids: string[]) => void
+    discoverPending: boolean
+    disabled: boolean
 }) {
     const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+    const discoveredIds = discoveryResult?.candidates.map((candidate) => candidate.project_id) ?? []
     const toggleProject = (projectId: string) => {
         if (selectedSet.has(projectId)) {
             onChange(selectedIds.filter((id) => id !== projectId))
@@ -1258,8 +1727,48 @@ function SourceProjectPicker({
         <div className="space-y-2">
             <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-muted-foreground">项目来源</label>
-                <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">{selectedIds.length} 已选</Badge>
+                <div className="flex items-center gap-1">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-6 px-2 text-[10px]"
+                        disabled={disabled || discoverPending}
+                        isLoading={discoverPending}
+                        onClick={onDiscover}
+                    >
+                        自动发现
+                    </Button>
+                    <Badge variant="outline" className="h-5 whitespace-nowrap text-[10px]">{selectedIds.length} 已选</Badge>
+                </div>
             </div>
+
+            {discoveryResult ? (
+                <div className="space-y-1 rounded-md border border-border bg-muted/30 p-2 text-[11px] text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2">
+                        <span>{discoveryResult.candidates.length} 个候选项目</span>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="h-6 px-2 text-[10px]"
+                            disabled={!discoveredIds.length}
+                            onClick={() => onUseDiscovered(discoveredIds)}
+                        >
+                            采用推荐
+                        </Button>
+                    </div>
+                    {discoveryResult.candidates.slice(0, 3).map((candidate) => (
+                        <div key={candidate.project_id} className="rounded bg-background px-2 py-1">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="truncate font-medium text-foreground">{candidate.name}</span>
+                                <Badge variant="outline" className="h-5 text-[10px]">{Math.round(candidate.confidence * 100)}%</Badge>
+                            </div>
+                            <p className="mt-0.5 line-clamp-2">{candidate.reason}</p>
+                        </div>
+                    ))}
+                </div>
+            ) : null}
 
             {loading ? (
                 <div className="space-y-2">
@@ -1989,6 +2498,8 @@ function ProposalEvidencePanel({
     const selectedEvidence = evidenceRefs.find((ref) => ref.id === selectedEvidenceId) ?? null
     const session = trace?.session
     const traceSteps = trace?.steps ?? []
+    const traceEvents = trace?.events ?? []
+    const traceEdges = trace?.edges ?? []
     const diagramBlocks = proposalDiagramBlocks(proposal.preview_markdown)
     const planId = patch.planId || proposal.plan_id || activePlan?.id || ''
     const goal = patch.goal || activePlan?.goal || proposal.summary || '未记录'
@@ -2038,6 +2549,35 @@ function ProposalEvidencePanel({
                     {patch.diagramUsages.length ? (
                         <Badge variant="outline" className="text-[10px]">{patch.diagramUsages.length} 图表用法</Badge>
                     ) : null}
+                </div>
+
+                <div className="space-y-1 pt-2">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-medium text-muted-foreground">Execution graph</p>
+                        <div className="flex items-center gap-1">
+                            <Badge variant="secondary" className="h-5 text-[10px]">{traceEvents.length} events</Badge>
+                            <Badge variant="outline" className="h-5 text-[10px]">{traceEdges.length} edges</Badge>
+                        </div>
+                    </div>
+                    {traceEvents.length ? (
+                        <ol className="space-y-1">
+                            {traceEvents.slice(0, 6).map((event) => (
+                                <li key={event.id} className="rounded border border-border bg-muted/30 p-2 text-[11px]">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="truncate font-medium">
+                                            #{event.sequence_no} [{event.namespace}] {event.name || event.event_type}
+                                        </span>
+                                        <Badge variant="outline" className="h-5 text-[10px]">{event.status}</Badge>
+                                    </div>
+                                    <p className="mt-1 truncate text-muted-foreground" title={event.id}>
+                                        {event.event_type}{event.tool_name ? ` · ${event.tool_name}` : ''}{event.duration_ms ? ` · ${event.duration_ms}ms` : ''}
+                                    </p>
+                                </li>
+                            ))}
+                        </ol>
+                    ) : (
+                        <p className="text-[11px] text-muted-foreground">未记录 execution graph</p>
+                    )}
                 </div>
 
                 <div className="space-y-1 pt-2">
