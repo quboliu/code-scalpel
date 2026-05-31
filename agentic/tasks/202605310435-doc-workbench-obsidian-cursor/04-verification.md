@@ -75,3 +75,31 @@ dev server `next dev -p 4123`，脚本 `/tmp/cm6-spike-test.js` 真实点击/打
 ### S-1 总结
 
 路线成立、三处必修已修复复验，CM6 live-preview 组件作为后续切片的可靠地基。两项生产硬化（IME、受控同步）已明确记录，纳入真集成时的 S-1 收尾与 S-5 范围。
+
+---
+
+## S-2 · IA-1 外壳骨架
+
+### 目标
+
+把旧「3 栏 10 面板」坍缩为 IA-1：文档主区（主角）+ 单条 AI 副栏 + 顶栏次要动作 + 抽屉宿主。本切片只立骨架与布局，业务逻辑（doc-creation API / 对话 / proposal）后续接入。
+
+### 产物
+
+- `components/doc-workbench/DocCanvas.tsx`：文档主区，三档视图切换（live/source 走 S-1 编辑器、reading 复用 MarkdownView），限宽居中书感留白；diff 评审档留 S-5。
+- `components/doc-workbench/DocWorkbenchShell.tsx`：IA-1 布局——顶栏（标题切换 + 保存徽标 + 历史/分享图标 + 发布 + AI 开关）、中央 DocCanvas、右侧 AI 助手副栏（对话流占位 + composer 占位，S-3 接入）。
+- `app/doc-shell-spike/page.tsx`：**临时**布局验证页（真集成落地后删除）。
+
+### 验证（dev server + chromium 截图）
+
+| 验证项 | 结果 |
+| --- | --- |
+| tsc | exit 0 |
+| 布局渲染 | ✅ 截图 shell-1：顶栏 + 文档主角 + 单 AI 副栏，无面板墙 |
+| 文档为主角 | ✅ 中央限宽居中，Live Preview 渲染正常 |
+| 视图切换条 | ✅ Live/Source/Reading 三档 |
+| AI 副栏 | ✅ 可一键收起让文档独占全宽（顶栏 Sparkles 开关）|
+
+### 结论
+
+IA-1 骨架成立、可视验证通过。后续：S-3 接对话流到 AI 副栏、S-4 @ 上下文、S-5 行内 diff（含 DocCanvas 第四档 diff 视图）、S-6 tool 内联、S-7 视觉 token + i18n + 真集成（替换旧 page.tsx、删除 spike 页）。
