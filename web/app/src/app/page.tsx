@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import Link from 'next/link'
 import {
+    AlertTriangle,
     ArrowRight,
     Bot,
     Braces,
@@ -205,6 +206,47 @@ export default function HomePage() {
                                     </div>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* 设计宣言：The Problem → The Fix（Agent 加速软件熵增，解法是认真对待代码设计） */}
+            <section className="border-b border-black/[0.06] bg-gradient-to-b from-white to-[#f7faf9]">
+                <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+                    <div className="mb-10 text-center">
+                        <div className="text-xs font-semibold uppercase tracking-[0.22em] text-neutral-400">
+                            {t('home.manifesto.eyebrow')}
+                        </div>
+                    </div>
+                    <div className="grid items-stretch gap-5 lg:grid-cols-[1fr_auto_1fr] lg:gap-4">
+                        {/* The Problem */}
+                        <div className="relative overflow-hidden rounded-3xl border border-rose-100 bg-rose-50/40 p-7 sm:p-8">
+                            <div className="inline-flex items-center gap-2 rounded-full bg-rose-100/70 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-rose-700">
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                {t('home.manifesto.problemLabel')}
+                            </div>
+                            <p className="mt-5 text-base leading-7 text-neutral-700 sm:text-[17px] sm:leading-8">
+                                {t('home.manifesto.problemBody')}
+                            </p>
+                        </div>
+
+                        {/* 连接箭头 */}
+                        <div className="flex items-center justify-center">
+                            <span className="flex h-10 w-10 rotate-90 items-center justify-center rounded-full border border-black/[0.08] bg-white text-neutral-400 shadow-sm lg:rotate-0">
+                                <ArrowRight className="h-4 w-4" />
+                            </span>
+                        </div>
+
+                        {/* The Fix */}
+                        <div className="relative overflow-hidden rounded-3xl border border-teal-100 bg-teal-50/50 p-7 sm:p-8">
+                            <div className="inline-flex items-center gap-2 rounded-full bg-teal-100/70 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-teal-700">
+                                <Sparkles className="h-3.5 w-3.5" />
+                                {t('home.manifesto.fixLabel')}
+                            </div>
+                            <p className="mt-5 text-base font-medium leading-7 text-neutral-800 sm:text-[17px] sm:leading-8">
+                                {t('home.manifesto.fixBody')}
+                            </p>
                         </div>
                     </div>
                 </div>

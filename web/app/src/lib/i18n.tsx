@@ -305,6 +305,13 @@ const messages: Record<Locale, Messages> = {
         'home.feature.graph': 'Call graph',
         'home.feature.impact': 'Impact map',
         'home.feature.docs': 'Architecture docs',
+        'home.manifesto.eyebrow': 'Our thesis',
+        'home.manifesto.problemLabel': 'The Problem',
+        'home.manifesto.problemBody':
+            'Most apps built with agents are complex and hard to change. Because agents can radically speed up coding, they also accelerate software entropy — codebases get more complex at an unprecedented rate.',
+        'home.manifesto.fixLabel': 'The Fix',
+        'home.manifesto.fixBody':
+            'A radical new approach to AI-powered development: caring about the design of the code.',
         'home.primaryCta': 'Sign in to workspace',
         'home.secondaryCta': 'Browse codesets',
         'home.openWorkspace': 'Open workspace',
@@ -1199,6 +1206,13 @@ const messages: Record<Locale, Messages> = {
         'home.feature.graph': '调用图谱',
         'home.feature.impact': '影响地图',
         'home.feature.docs': '架构文档',
+        'home.manifesto.eyebrow': '我们的主张',
+        'home.manifesto.problemLabel': '问题所在',
+        'home.manifesto.problemBody':
+            '大多数由 Agent 构建的应用都复杂、难以更改。Agent 能极大加速编码，却也在加速软件的"熵增"——代码库以前所未有的速度变得愈发复杂。',
+        'home.manifesto.fixLabel': '解法',
+        'home.manifesto.fixBody':
+            '答案是一种全新的 AI 开发范式：认真对待代码本身的设计。',
         'home.primaryCta': '登录工作区',
         'home.secondaryCta': '浏览代码集',
         'home.openWorkspace': '打开工作区',
