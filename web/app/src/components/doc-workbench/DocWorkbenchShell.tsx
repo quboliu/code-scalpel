@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, Clock, Share2, Sparkles, UploadCloud } from 'lucide-react'
+import { Check, ChevronDown, Clock, FileText, Plus, Share2, Sparkles, UploadCloud } from 'lucide-react'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
 import type { DocContextValue } from './DocContextTray'
@@ -27,8 +27,14 @@ export interface DocWorkbenchShellProps {
     documentId?: string | null
     /** AI proposal 被采纳、文档更新后回调（带新 markdown）。 */
     onDocumentUpdated?: (markdown: string) => void
-    /** 顶栏保存状态徽标（占位，S-3 接 saveStatus）。 */
+    /** 顶栏保存状态徽标。 */
     saveBadge?: ReactNode
+    /** 文档切换器：可选文档列表 + 选择/新建回调。 */
+    documents?: Array<{ id: string; title: string }>
+    onSelectDocument?: (id: string) => void
+    onNewDocument?: () => void
+    /** 发布回调（占位，S-7 后续接 publishDraft）。 */
+    onPublish?: () => void
 }
 
 export function DocWorkbenchShell({
@@ -38,9 +44,14 @@ export function DocWorkbenchShell({
     documentId = null,
     onDocumentUpdated,
     saveBadge,
+    documents,
+    onSelectDocument,
+    onNewDocument,
+    onPublish,
 }: DocWorkbenchShellProps) {
     const [mode, setMode] = useState<CanvasViewMode>('live')
     const [railOpen, setRailOpen] = useState(true)
+    const [switcherOpen, setSwitcherOpen] = useState(false)
     const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
 
     const chat = useDocCreationChat({
@@ -63,13 +74,55 @@ export function DocWorkbenchShell({
             {/* 顶栏 */}
             <header className="flex h-12 shrink-0 items-center justify-between border-b border-black/[0.08] px-4">
                 <div className="flex items-center gap-2">
-                    <button
-                        type="button"
-                        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
-                    >
-                        {title || '未命名文档'}
-                        <ChevronDown className="h-4 w-4 text-neutral-400" />
-                    </button>
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={() => setSwitcherOpen((v) => !v)}
+                            onBlur={() => setTimeout(() => setSwitcherOpen(false), 150)}
+                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
+                        >
+                            {title || '未命名文档'}
+                            <ChevronDown className="h-4 w-4 text-neutral-400" />
+                        </button>
+                        {switcherOpen && (
+                            <div className="absolute left-0 top-full z-30 mt-1 w-64 overflow-hidden rounded-xl border border-black/10 bg-white py-1 shadow-lg">
+                                <button
+                                    type="button"
+                                    onMouseDown={(e) => {
+                                        e.preventDefault()
+                                        onNewDocument?.()
+                                        setSwitcherOpen(false)
+                                    }}
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-blue-700 hover:bg-blue-50"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    新建文档
+                                </button>
+                                <div className="my-1 border-t border-black/[0.06]" />
+                                <div className="max-h-72 overflow-auto">
+                                    {(documents ?? []).map((d) => (
+                                        <button
+                                            key={d.id}
+                                            type="button"
+                                            onMouseDown={(e) => {
+                                                e.preventDefault()
+                                                onSelectDocument?.(d.id)
+                                                setSwitcherOpen(false)
+                                            }}
+                                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-neutral-50 ${d.id === documentId ? 'text-blue-700' : 'text-neutral-700'}`}
+                                        >
+                                            <FileText className="h-3.5 w-3.5 shrink-0" />
+                                            <span className="flex-1 truncate" title={d.title}>{d.title || '未命名文档'}</span>
+                                            {d.id === documentId && <Check className="h-3.5 w-3.5 text-blue-600" />}
+                                        </button>
+                                    ))}
+                                    {(documents ?? []).length === 0 && (
+                                        <p className="px-3 py-2 text-xs text-neutral-400">暂无文档</p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
                     {saveBadge}
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -87,13 +140,16 @@ export function DocWorkbenchShell({
                     >
                         <Share2 className="h-4 w-4" />
                     </button>
-                    <button
-                        type="button"
-                        className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
-                    >
-                        <UploadCloud className="h-4 w-4" />
-                        发布
-                    </button>
+                    {onPublish && (
+                        <button
+                            type="button"
+                            onClick={onPublish}
+                            className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
+                        >
+                            <UploadCloud className="h-4 w-4" />
+                            发布
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={() => setRailOpen((v) => !v)}

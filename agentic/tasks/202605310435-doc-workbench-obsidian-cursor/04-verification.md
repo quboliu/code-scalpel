@@ -289,3 +289,25 @@ codex 确认无正确性问题：hooks 顺序对（3 个 useState 在任何 retu
 ### S-6 总结
 
 agent tool 内联活动落地：proposal trace 以 Claude Code 式可折叠时间线内联呈现（思考 + 工具 chip + 状态/耗时），DLP/搜索/分析等 tool 在此自然露出、无面板。codex 复审 2 P1 + 2 P2 当场修复，tool 摘要/虚拟列表记录延后。
+
+---
+
+## S-7 · 视觉 C1 + i18n + 真集成
+
+### S-7c 真集成（核心，已完成）
+
+把新 shell 接进真实 `/workbench/doc`，替换旧 3119 行单文件。
+
+- 旧页 `git mv` 为 `page.legacy.tsx`（保留一个 release 周期供回滚，符合 03 §9）。
+- 新 `page.tsx`：只管文档生命周期——`listDrafts` 列表 + 切换器、`createDraft` 新建、`getDraft` 加载、防抖 `updateDraft` 保存（saveStatus 徽标）、`onDocumentUpdated`（AI 采纳后服务端已落 revision，仅反映、取消待保存）。其余（编辑器/AI/diff/trace）全在 DocWorkbenchShell。
+- DocWorkbenchShell 加文档切换器下拉（列表 + 新建 + 当前高亮）+ saveBadge + 条件发布按钮。
+- 发布需选 project/space（旧页 PublishToSpacePanel），**发布对话框列为 S-7 follow-up**，当前不接 onPublish、隐藏发布按钮。
+- 删除 3 个临时 spike 页（cm6-spike / doc-shell-spike / cm6-diff-spike）。
+
+**验证（真后端 + chromium，含 dashboard auth）：** 注入真 token → `/workbench/doc` 无重定向、shell 渲染、真实 draft（137 字）加载进 Live Preview、文档切换器列出 15 个真实 draft + 新建；tsc 干净。截图 s7-1-page：全站 TopNavbar + 新 shell（切换器/已保存/视图切换/Live Preview/AI 副栏）。
+
+> 注：验证期 e2e 在真 DB 造了多个测试 draft（"S-3 验证文档"/"未命名文档"等，共约 15），切换器可见。无 delete API，**清理（is_archived）列为收尾项**，给用户归档 SQL。
+
+### S-7a i18n / S-7b C1 排版
+
+（下一步：抽全部 UI 文案到 `workbench.doc.*`（en/zh）；文档画布加书感正文 typography token。）
