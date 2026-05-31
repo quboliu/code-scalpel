@@ -125,3 +125,12 @@ Task ID: 202605311117-doc-template-relation
   - 旧 `GET /document-templates` → 404；旧前端页 `/document-templates` → 404 ✅（模块彻底移除）。
   - `/doc-collections` → 200。
 - **未决**：认证后双视图 UI 渲染/交互——沙盒持久 chromium CDP 被杀无法自动截图，**留待与用户联合浏览器测试**（http://192.168.67.3:3400/doc-collections）。
+
+## S-10R 范式对话回合端点（蒸馏/精修/agent自选文档 三态）
+
+- **实施**: codex；**review**: Claude。prompt（精修/选材）由 Claude 定稿。背景见 03-design R3。
+- **改动**：重构 `distill.go`（抽出源读取/LLM 调用/候选 Normalize+Validate）；新增 `ParadigmTurn` + `refineParadigmTurn` + `autoSelectParadigmTurn` + `filterAutoSelectedDocuments` + `listParadigmAutoSelectDocuments`；新增 `docParadigmRefinerPrompt`/`docParadigmAutoSelectPrompt` 常量；dto/handler 加 `POST /doc-creation/paradigm-turn`。
+- **三态**：有源→蒸馏；无源+有 current_paradigm→精修；无源+auto/无范式→两段式 agent 自选文档（选材 LLM→蒸馏）。回合**只返候选、不写库、不改绑定**；落库由前端采纳后调 paradigms.create/createVersion。
+- **auto-select 安全**（组长重点核）：选中 id 必须**目录内 + findReadableDocument 可读**双重校验，防 LLM 幻觉/越权；去重；selected_sources 回填 reason/title。
+- **构建/测试**：组长独立复验 `go build` exit 0；4 新测试（源蒸馏/精修/auto-select 两段式/非法JSON）+ 既有 distill 测试 force PASS。
+- **组长 review 结论**：三态路由清晰、auto-select 过滤安全、候选-only 铁律保持。**PASS**。

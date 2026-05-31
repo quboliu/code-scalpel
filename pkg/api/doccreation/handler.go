@@ -82,6 +82,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		group.POST("/paradigms/:id/versions", h.CreateParadigmVersion)
 		group.POST("/paradigms/:id/default-version", h.SetParadigmDefaultVersion)
 		group.POST("/paradigms/:id/archive", h.ArchiveParadigm)
+		group.POST("/paradigm-turn", h.ParadigmTurn)
 		group.POST("/distill", h.DistillParadigm)
 		group.POST("/comments/:id/replies", h.ReplyCommentThread)
 		group.POST("/comments/:id/resolve", h.ResolveCommentThread)
@@ -813,6 +814,25 @@ func (h *Handler) DistillParadigm(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, toDistillParadigmResponse(result))
+}
+
+// ParadigmTurn handles POST /doc-creation/paradigm-turn.
+func (h *Handler) ParadigmTurn(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	var req ParadigmTurnRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	result, err := h.service.ParadigmTurn(c.Request.Context(), userID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to run paradigm turn")
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 // ListParadigms handles GET /doc-creation/paradigms.

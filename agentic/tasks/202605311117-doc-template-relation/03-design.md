@@ -205,3 +205,40 @@
 范式可由两种途径产生/精炼：① 从文章**蒸馏**出候选版本；② **手工新建空白范式**逐字段填（给想完全手写范式的用户）。二者都经 `pkg/paradigm` Validate。故 doc-creation 需保留 paradigm 的手工 create/version 写端点（把 S-3 在 documenttemplate 的 paradigm 写校验逻辑 `prepareParadigmForWrite` 迁过来，而非删除）：
 - `POST /doc-creation/paradigms`（body: name/slug?/description?/paradigm）→ 校验后建 template + v1（schema_version=1）。
 - `POST /doc-creation/paradigms/:id/versions`（body: paradigm, set_default?）→ version_no+1（手工精修）。
+
+---
+
+## 修订 R3（2026-05-31，用户驳回 S-9R 模板视图，重新推导）
+
+S-9R 的模板视图做成了"主从列表 + 一堆表单"，被用户驳回。重新设计：模板视图对标 `/workbench/doc` 的交互骨架（主区产物 + 右侧 AI 对话），不要表单堆。用户确认方向 + v1 即含「agent 自行选文档蒸馏」。原则：Claude 设计 UI，codex 写码。
+
+### UI 设计（Claude 定稿）
+
+**第一层 · 范式画廊**（模板视图根，复用文章视图卡片视觉语言）
+- 卡片网格/列表：每个范式一张卡——名称、guidance 摘要(2 行)、version 徽章、绑定文档数、visibility 徽章。空态有「新建范式」大按钮。
+- 顶部「+ 新建范式」→ 建空白范式并直接进工作台。
+- 点卡片 → 进入范式工作台（整页路由或全屏覆盖；建议 `/doc-collections` 内部状态切换，URL 带 `?paradigm=<id>`）。
+
+**第二层 · 范式工作台**（交互骨架 = DocWorkbenchShell）
+- 布局：`flex h-[calc(100vh-3.5rem)] flex-col`；顶栏 + 主体(左画布 flex-1 + 右栏 360px)。
+- **顶栏**：← 返回画廊；范式名（inline 可编辑）；版本下拉(切版本/设默认)；绑定文档数(点开抽屉看反查列表)；保存状态徽标；右上 AI 副栏开关(Sparkles)。
+- **左主区 · 范式画布**：四轴 + outline + agent_meta 以**分节卡**呈现，每节标题 + 内容；预览(只读渲染)/编辑(就地编辑该节的字段，轻量，非大表单——summary 用 textarea，列表项用可增删的 chip/行)两档切换。候选范式到达时，画布顶部出现「AI 候选范式」条：采纳(存为新版本/覆盖草稿) / 丢弃。
+- **右副栏 · 蒸馏对话**（= DocAiRail 模式）：
+  - 消息流（user/assistant 气泡 + agent 过程可展开）。
+  - composer：textarea + 发送；composer 上方 **@文档集托盘**——「浏览文档」打开弹层(全局文档列表+搜索+标签过滤+勾选+单篇预览)，已选文章以 chip 列出可移除。
+  - 交互三态：① 勾了源文章 + 发指令 → 从这些蒸馏；② 没勾源、直接描述需求 → **agent 自选文档**蒸馏（回复里展示「我选了这几篇：…(理由)」可点开核对）；③ 已有范式 + 精修指令(不选源) → 在当前范式上精修。
+  - 每轮 agent 回复 = 一段话 + 一个候选范式 → 候选落左侧画布待采纳。
+
+### 后端契约（R3）
+- **统一对话回合端点** `POST /doc-creation/paradigm-turn`（重构现有 distill）：
+  body `{ current_paradigm?: <对象|null>, message: string, source_document_ids?: []，mode?: "auto" }`。
+  - 有 source_document_ids → 按这些源蒸馏（+message 调侧重）。
+  - 无源 + 有 current_paradigm + message → 精修当前范式。
+  - 无源 + mode=auto（或无源无范式）→ **agent 自选文档**：先用一次 LLM 调用，喂"用户文档目录(id/title/tags/首段)"+ message，让 LLM 返回选中的 doc ids + 理由；再据选中文档蒸馏。
+  - 返回 `{ assistant_text, candidate_paradigm（归一化）, selected_sources?: [{id,title,reason}] }`。**仍不写库、不改绑定**——候选由前端「采纳」后才调 `paradigms.create`(新建) 或 `paradigms.createVersion`(精修/已存在范式的新版)。
+- `paradigms.*`（S-8R）+ 绑定端点 + paradigm 校验/归一化 复用不变。
+- 文档目录供给：复用 doc-creation ListDocuments（id/title/tags + 摘要）。auto-select 的 LLM 选择是确定性两段式（选→蒸），非完整 tool-calling agent loop（v1 够用、可控）。
+
+### 切片
+- **S-10R**：后端——`paradigm-turn` 端点（蒸馏/精修/auto-select 三态统一），重构 distill.go；单测覆盖三态 + auto-select 文档选择。
+- **S-11R**：前端——范式画廊 + 范式工作台（左画布 + 右对话 + @文档托盘），替换 S-9R 的 ParadigmWorkspace 表单实现。

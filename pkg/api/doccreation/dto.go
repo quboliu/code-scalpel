@@ -74,6 +74,13 @@ type DistillParadigmRequest struct {
 	Name              string   `json:"name"`
 }
 
+type ParadigmTurnRequest struct {
+	CurrentParadigm   json.RawMessage `json:"current_paradigm"`
+	Message           string          `json:"message" binding:"required"`
+	SourceDocumentIDs []string        `json:"source_document_ids"`
+	Mode              string          `json:"mode"`
+}
+
 type CreateParadigmRequest struct {
 	Name        string          `json:"name" binding:"required"`
 	Slug        string          `json:"slug"`
@@ -486,6 +493,18 @@ type DistillParadigmResponse struct {
 	TemplateVersion DistillParadigmVersionResponse `json:"template_version"`
 	Paradigm        paradigm.ParadigmDoc           `json:"paradigm"`
 	Notice          string                         `json:"notice"`
+}
+
+type ParadigmTurnSelectedSourceResponse struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Reason string `json:"reason"`
+}
+
+type ParadigmTurnResponse struct {
+	AssistantText     string                               `json:"assistant_text"`
+	CandidateParadigm *paradigm.ParadigmDoc                `json:"candidate_paradigm"`
+	SelectedSources   []ParadigmTurnSelectedSourceResponse `json:"selected_sources,omitempty"`
 }
 
 type ParadigmVersionResponse struct {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -17,8 +18,9 @@ import (
 )
 
 const (
-	docParadigmDistillMaxSourceChars = 32000
-	docParadigmDistillNotice         = "未改任何源文章绑定，需后续显式绑定。"
+	docParadigmDistillMaxSourceChars  = 32000
+	docParadigmAutoSelectMaxDocuments = 100
+	docParadigmDistillNotice          = "未改任何源文章绑定，需后续显式绑定。"
 )
 
 const docParadigmDistillerPrompt = `你是「写作范式蒸馏师」。你的任务：阅读用户提供的若干篇文章的元信息（结构提取 / 格式规则 / 推理流，可能还有正文摘要），把它们共有的「写作方法论」蒸馏成一份高度凝练、可复用、可被其他写作 agent 参考的「写作范式」。
@@ -50,6 +52,10 @@ const docParadigmDistillerPrompt = `你是「写作范式蒸馏师」。你的�
   }
 }`
 
+const docParadigmRefinerPrompt = `你是「写作范式精修师」。用户给你一份现有的写作范式（JSON）和一条精修指令，请按指令调整该范式，产出修订后的完整范式 JSON。只在指令涉及的维度上改动，其余维度保持原样；不得无中生有地编造与原范式精神冲突的内容。严格输出一个 JSON 对象（形状同蒸馏 prompt 的输出契约），不要任何额外文字或代码围栏。`
+
+const docParadigmAutoSelectPrompt = `你是「写作范式蒸馏的选材助手」。用户想蒸馏一套写作范式，给了你一段需求描述和一份文档目录（每篇含 id、标题、标签、摘要）。请从目录中挑出最适合作为蒸馏源的文档（宁缺毋滥，挑风格/主题/方法论相近的，通常 2-6 篇）。严格输出 JSON：{"selected":[{"id":"<doc id>","reason":"为什么选它"}]}，不要任何额外文字或代码围栏。若目录里没有合适的，selected 返回空数组。`
+
 type DistillParadigmResult struct {
 	Template        models.DocumentTemplate
 	Version         models.DocumentTemplateVersion
@@ -58,20 +64,34 @@ type DistillParadigmResult struct {
 	Notice          string
 }
 
-func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req DistillParadigmRequest) (*DistillParadigmResult, error) {
-	sourceIDs, err := parseRequiredUUIDs(req.SourceDocumentIDs)
-	if err != nil {
-		return nil, ErrInvalidRequest
-	}
-	docs := make([]*models.Document, 0, len(sourceIDs))
-	for _, sourceID := range sourceIDs {
-		doc, err := s.findReadableDocument(userID, sourceID)
-		if err != nil {
-			return nil, err
-		}
-		docs = append(docs, doc)
-	}
+type paradigmCandidateResult struct {
+	Paradigm paradigm.ParadigmDoc
+	Raw      string
+	Model    string
+}
 
+type paradigmAutoSelectChoice struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+type paradigmAutoSelectOutput struct {
+	Selected []paradigmAutoSelectChoice `json:"selected"`
+}
+
+type paradigmDocumentCatalogueEntry struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Tags      []string `json:"tags"`
+	Summary   string   `json:"summary"`
+	WordCount int      `json:"word_count"`
+}
+
+func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req DistillParadigmRequest) (*DistillParadigmResult, error) {
+	sourceIDs, docs, err := s.distillSourceDocuments(userID, req.SourceDocumentIDs)
+	if err != nil {
+		return nil, err
+	}
 	targetTemplateID, err := parseOptionalUUID(req.TargetTemplateID)
 	if err != nil {
 		return nil, ErrInvalidRequest
@@ -81,49 +101,21 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 			return nil, err
 		}
 	}
-	if s.llm == nil || !s.llm.Available() {
-		return nil, ErrParadigmDistillLLMUnavailable
-	}
-
-	model := s.llmModel
-	if model == "" {
-		model = "deepseek-chat"
-	}
-	result, err := s.llm.Complete(ctx, generationruntime.CompletionRequest{
-		Model:        model,
-		SystemPrompt: s.resolveParadigmDistillerPrompt(),
-		UserPrompt:   buildParadigmDistillUserPrompt(req, docs),
-	})
+	candidate, err := s.distillParadigmCandidateFromDocuments(ctx, req, docs)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrParadigmDistillLLMFailed, err)
+		return nil, err
 	}
-	if result == nil || strings.TrimSpace(result.Content) == "" {
-		return nil, fmt.Errorf("%w: empty response", ErrParadigmDistillLLMFailed)
-	}
-
-	raw := strings.TrimSpace(result.Content)
-	normalized, err := paradigm.Normalize(paradigm.SchemaVersionParadigmDoc, raw, "")
-	if err != nil {
-		return nil, invalidParadigmOutputError(err, raw)
-	}
-	if err := paradigm.Validate(normalized); err != nil {
-		return nil, invalidParadigmOutputError(err, raw)
-	}
-	normalizedJSON, err := json.Marshal(normalized)
+	normalizedJSON, err := json.Marshal(candidate.Paradigm)
 	if err != nil {
 		return nil, err
 	}
 
-	resultModel := result.Model
-	if resultModel == "" {
-		resultModel = model
-	}
 	sourceIDStrings := uuidStrings(sourceIDs)
 	sampleContext := mustMarshalMap(map[string]any{
 		"source":              "distill",
 		"source_document_ids": sourceIDStrings,
 		"goal":                strings.TrimSpace(req.Goal),
-		"model":               resultModel,
+		"model":               candidate.Model,
 		"distilled_at_marker": time.Now().UTC().Format(time.RFC3339),
 	})
 
@@ -187,10 +179,350 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 	return &DistillParadigmResult{
 		Template:        template,
 		Version:         version,
-		Paradigm:        normalized,
+		Paradigm:        candidate.Paradigm,
 		CreatedTemplate: createdTemplate,
 		Notice:          docParadigmDistillNotice,
 	}, nil
+}
+
+func (s *Service) ParadigmTurn(ctx context.Context, userID uuid.UUID, req ParadigmTurnRequest) (*ParadigmTurnResponse, error) {
+	message := strings.TrimSpace(req.Message)
+	if message == "" {
+		return nil, ErrInvalidRequest
+	}
+	mode := strings.TrimSpace(req.Mode)
+	if mode != "" && mode != "auto" {
+		return nil, ErrInvalidRequest
+	}
+	if s.llm == nil || !s.llm.Available() {
+		return nil, ErrParadigmDistillLLMUnavailable
+	}
+
+	if len(req.SourceDocumentIDs) > 0 {
+		_, docs, err := s.distillSourceDocuments(userID, req.SourceDocumentIDs)
+		if err != nil {
+			return nil, err
+		}
+		candidate, err := s.distillParadigmCandidateFromDocuments(ctx, DistillParadigmRequest{
+			SourceDocumentIDs: req.SourceDocumentIDs,
+			Goal:              message,
+			Tuning:            message,
+		}, docs)
+		if err != nil {
+			return nil, err
+		}
+		paradigmDoc := candidate.Paradigm
+		return &ParadigmTurnResponse{
+			AssistantText:     fmt.Sprintf("已基于 %d 篇源文档蒸馏出候选范式，未写库或修改源文档绑定。", len(docs)),
+			CandidateParadigm: &paradigmDoc,
+		}, nil
+	}
+
+	current, hasCurrent, err := normalizeOptionalParadigm(req.CurrentParadigm)
+	if err != nil {
+		return nil, err
+	}
+
+	if mode == "auto" || !hasCurrent {
+		return s.autoSelectParadigmTurn(ctx, userID, message, current)
+	}
+
+	return s.refineParadigmTurn(ctx, message, *current)
+}
+
+func (s *Service) refineParadigmTurn(ctx context.Context, message string, current paradigm.ParadigmDoc) (*ParadigmTurnResponse, error) {
+	currentJSON, err := json.Marshal(current)
+	if err != nil {
+		return nil, err
+	}
+	candidate, err := s.completeParadigmCandidate(ctx, docParadigmRefinerPrompt, buildParadigmRefineUserPrompt(string(currentJSON), message))
+	if err != nil {
+		return nil, err
+	}
+	paradigmDoc := candidate.Paradigm
+	return &ParadigmTurnResponse{
+		AssistantText:     "已按精修指令生成候选范式，未写库或修改源文档绑定。",
+		CandidateParadigm: &paradigmDoc,
+	}, nil
+}
+
+func (s *Service) autoSelectParadigmTurn(ctx context.Context, userID uuid.UUID, message string, current *paradigm.ParadigmDoc) (*ParadigmTurnResponse, error) {
+	docs, truncated, err := s.listParadigmAutoSelectDocuments(userID, docParadigmAutoSelectMaxDocuments)
+	if err != nil {
+		return nil, err
+	}
+	if truncated {
+		log.Printf("doccreation paradigm auto-select catalogue truncated: user_id=%s limit=%d", userID, docParadigmAutoSelectMaxDocuments)
+	}
+	if len(docs) == 0 {
+		return noParadigmSourceResponse(current, "没有可用于蒸馏的文档。请先创建或选择源文档后再试。"), nil
+	}
+
+	raw, err := s.completeRawLLM(ctx, docParadigmAutoSelectPrompt, buildParadigmAutoSelectUserPrompt(message, docs, truncated))
+	if err != nil {
+		return nil, err
+	}
+	choices, err := parseParadigmAutoSelectOutput(raw)
+	if err != nil {
+		return nil, err
+	}
+	selectedDocs, selectedSources, err := s.filterAutoSelectedDocuments(userID, docs, choices)
+	if err != nil {
+		return nil, err
+	}
+	if len(selectedDocs) == 0 {
+		return noParadigmSourceResponse(current, "没有找到适合作为蒸馏源的文档，因此未生成新的候选范式。"), nil
+	}
+
+	candidate, err := s.distillParadigmCandidateFromDocuments(ctx, DistillParadigmRequest{
+		Goal:   message,
+		Tuning: message,
+	}, selectedDocs)
+	if err != nil {
+		return nil, err
+	}
+	paradigmDoc := candidate.Paradigm
+	return &ParadigmTurnResponse{
+		AssistantText:     fmt.Sprintf("已自动选择 %d 篇文档并蒸馏出候选范式，未写库或修改源文档绑定。", len(selectedDocs)),
+		CandidateParadigm: &paradigmDoc,
+		SelectedSources:   selectedSources,
+	}, nil
+}
+
+func noParadigmSourceResponse(current *paradigm.ParadigmDoc, assistantText string) *ParadigmTurnResponse {
+	var candidate *paradigm.ParadigmDoc
+	if current != nil {
+		kept := *current
+		candidate = &kept
+	}
+	return &ParadigmTurnResponse{
+		AssistantText:     assistantText,
+		CandidateParadigm: candidate,
+	}
+}
+
+func (s *Service) distillSourceDocuments(userID uuid.UUID, rawIDs []string) ([]uuid.UUID, []*models.Document, error) {
+	sourceIDs, err := parseRequiredUUIDs(rawIDs)
+	if err != nil {
+		return nil, nil, ErrInvalidRequest
+	}
+	docs := make([]*models.Document, 0, len(sourceIDs))
+	for _, sourceID := range sourceIDs {
+		doc, err := s.findReadableDocument(userID, sourceID)
+		if err != nil {
+			return nil, nil, err
+		}
+		docs = append(docs, doc)
+	}
+	return sourceIDs, docs, nil
+}
+
+func (s *Service) distillParadigmCandidateFromDocuments(ctx context.Context, req DistillParadigmRequest, docs []*models.Document) (*paradigmCandidateResult, error) {
+	return s.completeParadigmCandidate(ctx, s.resolveParadigmDistillerPrompt(), buildParadigmDistillUserPrompt(req, docs))
+}
+
+func (s *Service) completeParadigmCandidate(ctx context.Context, systemPrompt, userPrompt string) (*paradigmCandidateResult, error) {
+	raw, resultModel, err := s.completeRawLLMWithModel(ctx, systemPrompt, userPrompt)
+	if err != nil {
+		return nil, err
+	}
+	normalized, err := normalizeLLMParadigm(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &paradigmCandidateResult{
+		Paradigm: normalized,
+		Raw:      raw,
+		Model:    resultModel,
+	}, nil
+}
+
+func (s *Service) completeRawLLM(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+	raw, _, err := s.completeRawLLMWithModel(ctx, systemPrompt, userPrompt)
+	return raw, err
+}
+
+func (s *Service) completeRawLLMWithModel(ctx context.Context, systemPrompt, userPrompt string) (string, string, error) {
+	if s.llm == nil || !s.llm.Available() {
+		return "", "", ErrParadigmDistillLLMUnavailable
+	}
+	model := s.llmModel
+	if model == "" {
+		model = "deepseek-chat"
+	}
+	result, err := s.llm.Complete(ctx, generationruntime.CompletionRequest{
+		Model:        model,
+		SystemPrompt: systemPrompt,
+		UserPrompt:   userPrompt,
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("%w: %v", ErrParadigmDistillLLMFailed, err)
+	}
+	if result == nil || strings.TrimSpace(result.Content) == "" {
+		return "", "", fmt.Errorf("%w: empty response", ErrParadigmDistillLLMFailed)
+	}
+	resultModel := result.Model
+	if resultModel == "" {
+		resultModel = model
+	}
+	return strings.TrimSpace(result.Content), resultModel, nil
+}
+
+func normalizeLLMParadigm(raw string) (paradigm.ParadigmDoc, error) {
+	normalized, err := paradigm.Normalize(paradigm.SchemaVersionParadigmDoc, raw, "")
+	if err != nil {
+		return paradigm.ParadigmDoc{}, invalidParadigmOutputError(err, raw)
+	}
+	if err := paradigm.Validate(normalized); err != nil {
+		return paradigm.ParadigmDoc{}, invalidParadigmOutputError(err, raw)
+	}
+	return normalized, nil
+}
+
+func normalizeOptionalParadigm(raw json.RawMessage) (*paradigm.ParadigmDoc, bool, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return nil, false, nil
+	}
+	normalized, err := paradigm.Normalize(paradigm.SchemaVersionParadigmDoc, trimmed, "")
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: invalid current_paradigm: %v", ErrInvalidRequest, err)
+	}
+	if err := paradigm.Validate(normalized); err != nil {
+		return nil, false, fmt.Errorf("%w: invalid current_paradigm: %v", ErrInvalidRequest, err)
+	}
+	return &normalized, true, nil
+}
+
+func buildParadigmRefineUserPrompt(currentJSON, message string) string {
+	var b strings.Builder
+	b.WriteString("现有范式：\n")
+	b.WriteString(currentJSON)
+	b.WriteString("\n\n精修指令：\n")
+	b.WriteString(strings.TrimSpace(message))
+	return b.String()
+}
+
+func buildParadigmAutoSelectUserPrompt(message string, docs []models.Document, truncated bool) string {
+	entries := make([]paradigmDocumentCatalogueEntry, 0, len(docs))
+	for _, doc := range docs {
+		entries = append(entries, paradigmDocumentCatalogueEntry{
+			ID:        doc.ID.String(),
+			Title:     emptyAsUnset(doc.Title),
+			Tags:      storedStringArray(doc.Tags),
+			Summary:   documentCatalogueSummary(doc),
+			WordCount: doc.WordCount,
+		})
+	}
+	catalogueJSON, err := json.MarshalIndent(entries, "", "  ")
+	if err != nil {
+		catalogueJSON = []byte("[]")
+	}
+
+	var b strings.Builder
+	b.WriteString("需求：\n")
+	b.WriteString(strings.TrimSpace(message))
+	b.WriteString("\n\n文档目录：\n")
+	if truncated {
+		b.WriteString(fmt.Sprintf("目录超过 %d 篇，仅提供最近更新的前 %d 篇。\n", docParadigmAutoSelectMaxDocuments, docParadigmAutoSelectMaxDocuments))
+	}
+	b.Write(catalogueJSON)
+	return b.String()
+}
+
+func documentCatalogueSummary(doc models.Document) string {
+	text := strings.TrimSpace(doc.Markdown)
+	if text == "" {
+		return "未提供"
+	}
+	for _, part := range strings.Split(text, "\n\n") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			return truncateWithMarker(part, 500)
+		}
+	}
+	return truncateWithMarker(text, 500)
+}
+
+func parseParadigmAutoSelectOutput(raw string) ([]paradigmAutoSelectChoice, error) {
+	var output paradigmAutoSelectOutput
+	if err := json.Unmarshal([]byte(raw), &output); err != nil {
+		return nil, invalidParadigmOutputError(err, raw)
+	}
+	if output.Selected == nil {
+		return nil, invalidParadigmOutputError(errors.New("missing selected array"), raw)
+	}
+	return output.Selected, nil
+}
+
+func (s *Service) filterAutoSelectedDocuments(userID uuid.UUID, catalogue []models.Document, choices []paradigmAutoSelectChoice) ([]*models.Document, []ParadigmTurnSelectedSourceResponse, error) {
+	catalogueByID := make(map[uuid.UUID]models.Document, len(catalogue))
+	for _, doc := range catalogue {
+		catalogueByID[doc.ID] = doc
+	}
+
+	docs := make([]*models.Document, 0, len(choices))
+	sources := make([]ParadigmTurnSelectedSourceResponse, 0, len(choices))
+	seen := make(map[uuid.UUID]struct{}, len(choices))
+	for _, choice := range choices {
+		id, err := uuid.Parse(strings.TrimSpace(choice.ID))
+		if err != nil {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		catalogueDoc, ok := catalogueByID[id]
+		if !ok {
+			continue
+		}
+		doc, err := s.findReadableDocument(userID, id)
+		if err != nil {
+			if errors.Is(err, ErrDocumentNotFound) {
+				continue
+			}
+			return nil, nil, err
+		}
+		seen[id] = struct{}{}
+		reason := strings.TrimSpace(choice.Reason)
+		if reason == "" {
+			reason = "与需求匹配。"
+		}
+		title := strings.TrimSpace(doc.Title)
+		if title == "" {
+			title = catalogueDoc.Title
+		}
+		docs = append(docs, doc)
+		sources = append(sources, ParadigmTurnSelectedSourceResponse{
+			ID:     id.String(),
+			Title:  title,
+			Reason: reason,
+		})
+	}
+	return docs, sources, nil
+}
+
+func (s *Service) listParadigmAutoSelectDocuments(userID uuid.UUID, limit int) ([]models.Document, bool, error) {
+	if limit <= 0 {
+		return []models.Document{}, false, nil
+	}
+	var docs []models.Document
+	err := s.db.Table("documents").
+		Select("DISTINCT documents.*").
+		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
+		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
+		Where("documents.is_archived = false AND (dc.owner_id = ? OR dco.user_id IS NOT NULL)", userID).
+		Order("documents.is_pinned DESC, documents.updated_at DESC, documents.created_at DESC").
+		Limit(limit + 1).
+		Find(&docs).Error
+	if err != nil {
+		return nil, false, err
+	}
+	truncated := len(docs) > limit
+	if truncated {
+		docs = docs[:limit]
+	}
+	return docs, truncated, nil
 }
 
 // resolveParadigmDistillerPrompt 优先用 DB 里 doc_paradigm_distiller skill 的 Prompt
