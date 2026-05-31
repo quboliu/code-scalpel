@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type DocCreationProposal } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * doc-creation 创作闭环的对话 hook（S-3）。
@@ -66,6 +67,7 @@ export function useDocCreationChat({
     sourceProjectIds,
     templateVersionId,
 }: UseDocCreationChatOptions) {
+    const { t } = useI18n()
     const [messages, setMessages] = useState<DocChatMessage[]>([])
     const [busy, setBusy] = useState(false)
 
@@ -117,7 +119,7 @@ export function useDocCreationChat({
             setMessages((prev) => [
                 ...prev,
                 { id: userId, role: 'user', content: text },
-                { id: asstId, role: 'assistant', content: '正在生成提案…', status: 'generating' },
+                { id: asstId, role: 'assistant', content: t('workbench.doc.chat.generating'), status: 'generating' },
             ])
             setBusy(true)
             try {
@@ -140,8 +142,8 @@ export function useDocCreationChat({
                     status: pending ? 'ready' : 'conflicted',
                     proposal: p,
                     content: pending
-                        ? p.summary || '已生成提案'
-                        : '提案已失效（文档可能已变化），请重新生成',
+                        ? p.summary || t('workbench.doc.chat.generated')
+                        : t('workbench.doc.chat.staleAfterGen'),
                 })
             } catch (e) {
                 patch(asstId, { status: 'error', error: errText(e) })
@@ -150,7 +152,7 @@ export function useDocCreationChat({
                 if (mounted.current) setBusy(false)
             }
         },
-        [documentId, operationIntent, outputLanguage],
+        [documentId, operationIntent, outputLanguage, t],
     )
 
     const accept = useCallback(
@@ -158,11 +160,11 @@ export function useDocCreationChat({
             // 按 proposal 粒度互斥 + 仅 pending 可采纳 + 文档一致性校验
             if (inflight.current) return
             if (proposal.status !== 'pending') {
-                patch(msgId, { status: 'conflicted', content: '提案已失效，请重新生成' })
+                patch(msgId, { status: 'conflicted', content: t('workbench.doc.chat.staleProposal') })
                 return
             }
             if (proposal.document_id !== docIdRef.current) {
-                patch(msgId, { status: 'error', error: '提案属于其它文档，已忽略' })
+                patch(msgId, { status: 'error', error: t('workbench.doc.chat.wrongDoc') })
                 return
             }
             inflight.current = true
@@ -176,7 +178,7 @@ export function useDocCreationChat({
                 patch(msgId, { status: 'applied' })
             } catch (e) {
                 if (isConflict(e)) {
-                    patch(msgId, { status: 'conflicted', content: '文档已变化，请重新生成提案' })
+                    patch(msgId, { status: 'conflicted', content: t('workbench.doc.chat.docChanged') })
                 } else {
                     patch(msgId, { status: 'ready', error: errText(e) })
                 }
@@ -185,7 +187,7 @@ export function useDocCreationChat({
                 if (mounted.current) setBusy(false)
             }
         },
-        [onDocumentUpdated],
+        [onDocumentUpdated, t],
     )
 
     const reject = useCallback(async (msgId: string, proposal: DocCreationProposal) => {

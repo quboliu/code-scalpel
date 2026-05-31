@@ -2,6 +2,7 @@
 
 import { Brain, Check, Clock, Loader2, Wrench, X } from 'lucide-react'
 import type { DocCreationTraceStep } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /** act 步状态图标：显式映射，避免非 failed 一律当成功（codex S-6 复审 #4）。 */
 function StatusIcon({ status }: { status: string }) {
@@ -34,8 +35,9 @@ export interface DocTraceTimelineProps {
 }
 
 export function DocTraceTimeline({ steps }: DocTraceTimelineProps) {
+    const { t } = useI18n()
     if (!steps.length) {
-        return <p className="px-1 py-2 text-xs text-neutral-400">（无过程记录）</p>
+        return <p className="px-1 py-2 text-xs text-neutral-400">{t('workbench.doc.trace.empty')}</p>
     }
     return (
         <ol className="space-y-1.5">

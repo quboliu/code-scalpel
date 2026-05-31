@@ -14,6 +14,7 @@ import {
     X,
 } from 'lucide-react'
 import { api, type DocCreationProposal, type DocCreationTraceStep } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { DocContextTray, type DocContextValue } from './DocContextTray'
 import { DocTraceTimeline } from './DocTraceTimeline'
@@ -50,6 +51,7 @@ export function DocAiRail({
     context,
     onContextChange,
 }: DocAiRailProps) {
+    const { t } = useI18n()
     const [draft, setDraft] = useState('')
     const listRef = useRef<HTMLDivElement | null>(null)
     const composerDisabled = !documentId || busy || hasPendingReview
@@ -68,15 +70,15 @@ export function DocAiRail({
         <div className="flex h-full flex-col">
             <div className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3">
                 <Sparkles className="h-4 w-4 text-blue-600" />
-                <span className="text-sm font-semibold text-neutral-800">AI 创作助手</span>
+                <span className="text-sm font-semibold text-neutral-800">{t('workbench.doc.rail.title')}</span>
             </div>
 
             <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-auto px-3 py-4">
                 {messages.length === 0 ? (
                     <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
                         <MessageSquarePlus className="h-8 w-8 text-neutral-300" />
-                        <p className="text-sm text-neutral-400">描述你想创作或修改的内容</p>
-                        <p className="text-xs text-neutral-300">例如「为这个文档写一段项目简介」</p>
+                        <p className="text-sm text-neutral-400">{t('workbench.doc.rail.emptyTitle')}</p>
+                        <p className="text-xs text-neutral-300">{t('workbench.doc.rail.emptyHint')}</p>
                     </div>
                 ) : (
                     messages.map((m) => (
@@ -87,10 +89,10 @@ export function DocAiRail({
 
             <div className="border-t border-black/[0.06] p-3">
                 {!documentId && (
-                    <p className="mb-2 text-center text-xs text-amber-600">尚未选择文档，无法创作</p>
+                    <p className="mb-2 text-center text-xs text-amber-600">{t('workbench.doc.rail.noDocSelected')}</p>
                 )}
                 {documentId && hasPendingReview && (
-                    <p className="mb-2 text-center text-xs text-amber-600">请先在文档中采纳或拒绝当前提案</p>
+                    <p className="mb-2 text-center text-xs text-amber-600">{t('workbench.doc.rail.pendingReview')}</p>
                 )}
                 <DocContextTray value={context} onChange={onContextChange} />
                 <div className="mt-2 flex items-end gap-2 rounded-xl border border-black/10 bg-white p-2 focus-within:border-blue-300">
@@ -105,7 +107,7 @@ export function DocAiRail({
                                 submit()
                             }
                         }}
-                        placeholder="描述你想创作或修改的内容…（Enter 发送，Shift+Enter 换行）"
+                        placeholder={t('workbench.doc.rail.composerPlaceholder')}
                         className="min-h-0 flex-1 resize-none bg-transparent px-1 text-sm text-neutral-700 placeholder:text-neutral-300 focus:outline-none disabled:opacity-50"
                     />
                     <button
@@ -131,6 +133,7 @@ function MessageRow({
     onAccept: (msgId: string, proposal: DocCreationProposal) => void
     onReject: (msgId: string, proposal: DocCreationProposal) => void
 }) {
+    const { t } = useI18n()
     // S-6：内联 agent 过程（lazy 拉 trace）
     const [traceOpen, setTraceOpen] = useState(false)
     const [steps, setSteps] = useState<DocCreationTraceStep[] | null>(null)
@@ -151,8 +154,8 @@ function MessageRow({
         setLoadingTrace(true)
         setTraceError(null)
         try {
-            const t = await api.docCreation.getProposalTrace(proposalId)
-            if (mountedRow.current) setSteps(t.steps)
+            const trace = await api.docCreation.getProposalTrace(proposalId)
+            if (mountedRow.current) setSteps(trace.steps)
         } catch (e) {
             if (mountedRow.current) setTraceError(e instanceof Error ? e.message : String(e))
         } finally {
@@ -181,7 +184,7 @@ function MessageRow({
             {(message.status === 'generating' || message.status === 'applying') && (
                 <div className="flex items-center gap-2 text-sm text-neutral-500">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    {message.status === 'applying' ? '处理中…' : message.content}
+                    {message.status === 'applying' ? t('workbench.doc.rail.processing') : message.content}
                 </div>
             )}
 
@@ -198,7 +201,7 @@ function MessageRow({
                             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
                         >
                             <Check className="h-3.5 w-3.5" />
-                            采纳
+                            {t('workbench.doc.rail.accept')}
                         </button>
                         <button
                             type="button"
@@ -206,7 +209,7 @@ function MessageRow({
                             className="inline-flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
                         >
                             <X className="h-3.5 w-3.5" />
-                            拒绝
+                            {t('workbench.doc.rail.reject')}
                         </button>
                     </div>
                     {message.error && <p className="text-xs text-rose-600">{message.error}</p>}
@@ -216,18 +219,18 @@ function MessageRow({
             {message.status === 'applied' && (
                 <p className="inline-flex items-center gap-1.5 text-sm text-emerald-600">
                     <Check className="h-4 w-4" />
-                    已采纳，文档已更新
+                    {t('workbench.doc.rail.applied')}
                 </p>
             )}
-            {message.status === 'rejected' && <p className="text-sm text-neutral-400">已拒绝该提案</p>}
+            {message.status === 'rejected' && <p className="text-sm text-neutral-400">{t('workbench.doc.rail.rejected')}</p>}
             {message.status === 'conflicted' && (
                 <p className="inline-flex items-center gap-1.5 text-sm text-amber-600">
                     <AlertTriangle className="h-4 w-4" />
-                    {message.content || '提案已失效，请重新生成'}
+                    {message.content || t('workbench.doc.rail.conflictedFallback')}
                 </p>
             )}
             {message.status === 'error' && (
-                <p className="text-sm text-rose-600">生成失败：{message.error}</p>
+                <p className="text-sm text-rose-600">{t('workbench.doc.rail.genFailed')}{message.error}</p>
             )}
 
             {/* S-6：内联 agent 过程（DLP/搜索/分析等 tool 在此以活动露出，无面板）*/}
@@ -240,23 +243,23 @@ function MessageRow({
                     >
                         {traceOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                         <ListTree className="h-3 w-3" />
-                        查看过程
+                        {t('workbench.doc.rail.viewProcess')}
                     </button>
                     {traceOpen && (
                         <div className="mt-2 max-h-60 overflow-auto rounded-lg bg-neutral-50 p-2">
                             {loadingTrace ? (
                                 <div className="flex items-center gap-2 px-1 py-2 text-xs text-neutral-400">
-                                    <Loader2 className="h-3 w-3 animate-spin" /> 加载过程…
+                                    <Loader2 className="h-3 w-3 animate-spin" /> {t('workbench.doc.rail.loadingProcess')}
                                 </div>
                             ) : traceError ? (
                                 <div className="px-1 py-2 text-xs text-rose-600">
-                                    过程加载失败
+                                    {t('workbench.doc.rail.processLoadFailed')}
                                     <button
                                         type="button"
                                         onClick={() => void loadTrace()}
                                         className="ml-2 rounded border border-rose-200 px-2 py-0.5 hover:bg-rose-50"
                                     >
-                                        重试
+                                        {t('common.retry')}
                                     </button>
                                 </div>
                             ) : (

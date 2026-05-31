@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Clock, FileText, Plus, Share2, Sparkles, UploadCloud } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
 import type { DocContextValue } from './DocContextTray'
@@ -49,6 +50,7 @@ export function DocWorkbenchShell({
     onNewDocument,
     onPublish,
 }: DocWorkbenchShellProps) {
+    const { t } = useI18n()
     const [mode, setMode] = useState<CanvasViewMode>('live')
     const [railOpen, setRailOpen] = useState(true)
     const [switcherOpen, setSwitcherOpen] = useState(false)
@@ -81,7 +83,7 @@ export function DocWorkbenchShell({
                             onBlur={() => setTimeout(() => setSwitcherOpen(false), 150)}
                             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
                         >
-                            {title || '未命名文档'}
+                            {title || t('workbench.doc.shell.untitled')}
                             <ChevronDown className="h-4 w-4 text-neutral-400" />
                         </button>
                         {switcherOpen && (
@@ -96,7 +98,7 @@ export function DocWorkbenchShell({
                                     className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-blue-700 hover:bg-blue-50"
                                 >
                                     <Plus className="h-4 w-4" />
-                                    新建文档
+                                    {t('workbench.doc.shell.newDoc')}
                                 </button>
                                 <div className="my-1 border-t border-black/[0.06]" />
                                 <div className="max-h-72 overflow-auto">
@@ -112,12 +114,12 @@ export function DocWorkbenchShell({
                                             className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-neutral-50 ${d.id === documentId ? 'text-blue-700' : 'text-neutral-700'}`}
                                         >
                                             <FileText className="h-3.5 w-3.5 shrink-0" />
-                                            <span className="flex-1 truncate" title={d.title}>{d.title || '未命名文档'}</span>
+                                            <span className="flex-1 truncate" title={d.title}>{d.title || t('workbench.doc.shell.untitled')}</span>
                                             {d.id === documentId && <Check className="h-3.5 w-3.5 text-blue-600" />}
                                         </button>
                                     ))}
                                     {(documents ?? []).length === 0 && (
-                                        <p className="px-3 py-2 text-xs text-neutral-400">暂无文档</p>
+                                        <p className="px-3 py-2 text-xs text-neutral-400">{t('workbench.doc.shell.noDocs')}</p>
                                     )}
                                 </div>
                             </div>
@@ -128,14 +130,14 @@ export function DocWorkbenchShell({
                 <div className="flex items-center gap-1.5">
                     <button
                         type="button"
-                        title="版本历史"
+                        title={t('workbench.doc.shell.versionHistory')}
                         className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100"
                     >
                         <Clock className="h-4 w-4" />
                     </button>
                     <button
                         type="button"
-                        title="协作 / 分享"
+                        title={t('workbench.doc.shell.collaborate')}
                         className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100"
                     >
                         <Share2 className="h-4 w-4" />
@@ -147,13 +149,13 @@ export function DocWorkbenchShell({
                             className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
                         >
                             <UploadCloud className="h-4 w-4" />
-                            发布
+                            {t('workbench.doc.shell.publish')}
                         </button>
                     )}
                     <button
                         type="button"
                         onClick={() => setRailOpen((v) => !v)}
-                        title="AI 助手"
+                        title={t('workbench.doc.shell.aiAssistant')}
                         className={
                             railOpen
                                 ? 'inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-sm text-blue-700'

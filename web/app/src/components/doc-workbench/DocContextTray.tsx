@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AtSign, FileText, FolderGit2, Loader2, X } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * @ 上下文托盘（S-4）。
@@ -32,6 +33,7 @@ interface PickerData {
 }
 
 export function DocContextTray({ value, onChange }: DocContextTrayProps) {
+    const { t } = useI18n()
     const [open, setOpen] = useState(false)
     const [data, setData] = useState<PickerData | null>(null)
     const [loading, setLoading] = useState(false)
@@ -119,31 +121,31 @@ export function DocContextTray({ value, onChange }: DocContextTrayProps) {
                 className="inline-flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-50"
             >
                 <AtSign className="h-3.5 w-3.5" />
-                上下文
+                {t('workbench.doc.context.title')}
             </button>
 
             {open && (
                 <div className="absolute bottom-full left-0 z-20 mb-2 w-72 overflow-hidden rounded-xl border border-black/10 bg-white shadow-lg">
                     {loading && (
                         <div className="flex items-center gap-2 px-3 py-4 text-sm text-neutral-400">
-                            <Loader2 className="h-4 w-4 animate-spin" /> 加载上下文…
+                            <Loader2 className="h-4 w-4 animate-spin" /> {t('workbench.doc.context.loading')}
                         </div>
                     )}
                     {err && (
                         <div className="px-3 py-4 text-sm text-rose-600">
-                            加载失败：{err}
+                            {t('workbench.doc.context.loadFailed')}{err}
                             <button
                                 type="button"
                                 onClick={() => setErr(null)}
                                 className="ml-2 rounded border border-rose-200 px-2 py-0.5 text-xs hover:bg-rose-50"
                             >
-                                重试
+                                {t('common.retry')}
                             </button>
                         </div>
                     )}
                     {data && (
                         <div className="max-h-72 overflow-auto py-1">
-                            <Section title="项目（取证）" />
+                            <Section title={t('workbench.doc.context.projects')} />
                             {data.projects.length === 0 && <Empty />}
                             {data.projects.map((p) => (
                                 <Row
@@ -154,7 +156,7 @@ export function DocContextTray({ value, onChange }: DocContextTrayProps) {
                                     onClick={() => toggleProject(p)}
                                 />
                             ))}
-                            <Section title="模板（定结构）" />
+                            <Section title={t('workbench.doc.context.templates')} />
                             {data.templates.length === 0 && <Empty />}
                             {data.templates.map((t) => (
                                 <Row
@@ -200,7 +202,8 @@ function Section({ title }: { title: string }) {
     return <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-neutral-400">{title}</div>
 }
 function Empty() {
-    return <div className="px-3 py-1 text-xs text-neutral-300">（无）</div>
+    const { t } = useI18n()
+    return <div className="px-3 py-1 text-xs text-neutral-300">{t('workbench.doc.context.empty')}</div>
 }
 function Row({
     icon: Icon,

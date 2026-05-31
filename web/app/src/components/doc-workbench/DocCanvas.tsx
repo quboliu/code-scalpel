@@ -4,15 +4,27 @@ import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Eye, FileCode2, GitCompare, Pen } from 'lucide-react'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { useI18n } from '@/lib/i18n'
+
+// dynamic 的 loading 渲染在 React 组件上下文之外，无法直接用 useI18n，
+// 故用一个内联子组件包一层拿 t。
+function EditorLoading() {
+    const { t } = useI18n()
+    return <div className="p-6 text-sm text-neutral-400">{t('workbench.doc.canvas.loadingEditor')}</div>
+}
+function DiffLoading() {
+    const { t } = useI18n()
+    return <div className="p-6 text-sm text-neutral-400">{t('workbench.doc.canvas.loadingDiff')}</div>
+}
 
 // CM6 触碰 DOM，必须 ssr:false
 const MarkdownLiveEditor = dynamic(
     () => import('@/components/doc-collection/MarkdownLiveEditor').then((m) => m.MarkdownLiveEditor),
-    { ssr: false, loading: () => <div className="p-6 text-sm text-neutral-400">加载编辑器…</div> },
+    { ssr: false, loading: () => <EditorLoading /> },
 )
 const MarkdownDiffView = dynamic(
     () => import('@/components/doc-collection/MarkdownDiffView').then((m) => m.MarkdownDiffView),
-    { ssr: false, loading: () => <div className="p-6 text-sm text-neutral-400">加载 diff…</div> },
+    { ssr: false, loading: () => <DiffLoading /> },
 )
 
 /**
@@ -45,6 +57,7 @@ const VIEW_TABS: Array<{ key: CanvasViewMode; label: string; icon: typeof Pen }>
 ]
 
 export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChange, review }: DocCanvasProps) {
+    const { t } = useI18n()
     const [internalMode, setInternalMode] = useState<CanvasViewMode>('live')
     const activeMode = mode ?? internalMode
     const setMode = (m: CanvasViewMode) => {
@@ -60,7 +73,7 @@ export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChang
                 {reviewing ? (
                     <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700">
                         <GitCompare className="h-3.5 w-3.5" />
-                        评审改动中（当前 ↔ 提案）
+                        {t('workbench.doc.canvas.reviewing')}
                     </span>
                 ) : (
                     <div className="inline-flex overflow-hidden rounded-lg border border-black/10 text-xs">

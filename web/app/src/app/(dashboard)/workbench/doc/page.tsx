@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, CloudOff, Loader2 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { DocWorkbenchShell } from '@/components/doc-workbench/DocWorkbenchShell'
 
 /**
@@ -16,6 +17,7 @@ import { DocWorkbenchShell } from '@/components/doc-workbench/DocWorkbenchShell'
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 export default function WorkbenchDocPage() {
+    const { t } = useI18n()
     const [documents, setDocuments] = useState<Array<{ id: string; title: string }>>([])
     const [docId, setDocId] = useState<string | null>(null)
     const [value, setValue] = useState('')
@@ -96,39 +98,40 @@ export default function WorkbenchDocPage() {
 
     const onNewDocument = useCallback(async () => {
         try {
-            const res = await api.docCreation.createDraft({ title: '未命名文档', markdown: '# 未命名文档\n\n' })
+            const untitled = t('workbench.doc.save.untitled')
+            const res = await api.docCreation.createDraft({ title: untitled, markdown: `# ${untitled}\n\n` })
             await refreshList()
             await loadDoc(res.document.id)
         } catch (e) {
             setErr(e instanceof Error ? e.message : String(e))
         }
-    }, [refreshList, loadDoc])
+    }, [refreshList, loadDoc, t])
 
     // 发布需选目标 project/space（旧页 PublishToSpacePanel），发布对话框列为
     // S-7 follow-up；当前不接 onPublish，shell 据此隐藏发布按钮。
 
-    const currentTitle = documents.find((d) => d.id === docId)?.title ?? '未命名文档'
+    const currentTitle = documents.find((d) => d.id === docId)?.title ?? t('workbench.doc.save.untitled')
 
     if (booting) {
         return (
             <div className="flex h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-neutral-400">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 加载文档…
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('workbench.doc.save.loadingDoc')}
             </div>
         )
     }
     if (err && !docId) {
-        return <div className="p-8 text-sm text-rose-600">加载失败：{err}</div>
+        return <div className="p-8 text-sm text-rose-600">{t('workbench.doc.save.loadFailed')}{err}</div>
     }
     if (!docId) {
         return (
             <div className="flex h-[calc(100vh-3.5rem)] flex-col items-center justify-center gap-3 text-neutral-400">
-                <p className="text-sm">还没有文档</p>
+                <p className="text-sm">{t('workbench.doc.save.noDocs')}</p>
                 <button
                     type="button"
                     onClick={onNewDocument}
                     className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
                 >
-                    新建文档
+                    {t('workbench.doc.save.newDoc')}
                 </button>
             </div>
         )
@@ -150,24 +153,25 @@ export default function WorkbenchDocPage() {
 }
 
 function SaveBadge({ status }: { status: SaveStatus }) {
+    const { t } = useI18n()
     if (status === 'saving') {
         return (
             <span className="inline-flex items-center gap-1 text-xs text-neutral-400">
-                <Loader2 className="h-3 w-3 animate-spin" /> 保存中
+                <Loader2 className="h-3 w-3 animate-spin" /> {t('workbench.doc.save.saving')}
             </span>
         )
     }
     if (status === 'error') {
         return (
             <span className="inline-flex items-center gap-1 text-xs text-rose-500">
-                <CloudOff className="h-3 w-3" /> 保存失败
+                <CloudOff className="h-3 w-3" /> {t('workbench.doc.save.saveFailed')}
             </span>
         )
     }
     if (status === 'saved') {
         return (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-600">
-                <Check className="h-3 w-3" /> 已保存
+                <Check className="h-3 w-3" /> {t('workbench.doc.save.saved')}
             </span>
         )
     }

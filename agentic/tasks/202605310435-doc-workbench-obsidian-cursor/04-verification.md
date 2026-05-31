@@ -308,6 +308,29 @@ agent tool 内联活动落地：proposal trace 以 Claude Code 式可折叠时�
 
 > 注：验证期 e2e 在真 DB 造了多个测试 draft（"S-3 验证文档"/"未命名文档"等，共约 15），切换器可见。无 delete API，**清理（is_archived）列为收尾项**，给用户归档 SQL。
 
-### S-7a i18n / S-7b C1 排版
+### S-7b C1 文档画布排版（已完成）
 
-（下一步：抽全部 UI 文案到 `workbench.doc.*`（en/zh）；文档画布加书感正文 typography token。）
+Live Preview 正文 token：16px / 1.8 行高、字色 #1f2328、字间距、标题分级留白，配 DocCanvas `max-w-3xl` 限定行宽——文档从"网页段落"转为"文稿"观感。真页面截图 s7b-typo 确认。
+
+### S-7a i18n（已完成）
+
+派 general-purpose subagent 全量抽取（机械活），独立验证：
+
+- **48 个 `workbench.doc.*` key × en/zh**（96 行）加进 `i18n.tsx`，分 shell/canvas/rail/context/trace/chat/save 七簇；复用 `common.retry`。
+- 8 文件改用 `t()`：6 个 doc-workbench 组件 + `useDocCreationChat`（hook 调 useI18n）+ 真 page.tsx；`useCallback` 依赖补 `t`（memoized 稳定）。
+- 文档**正文内容**（用户/agent 写的）不译；视图 tab "Live Preview/Source/Reading" 保英文一致。
+- 修掉 subagent 在 `loadTrace` 里 `const t = getProposalTrace()` 遮蔽 i18n `t` 的 code smell（rename trace）。
+
+**验证（真页面 + chromium 中英切换 + chat 流程）：**
+
+| 验证项 | 结果 |
+| --- | --- |
+| tsc | exit 0 |
+| 英文渲染 | ✅ 切 EN 后 "AI writing assistant"/"Saved"/"Describe what you want…"/"Context" 全英文、无残留中文（截图 s7a-en）|
+| 中文渲染 | ✅ 切回中文 chat 流程匹配"正在生成/采纳"|
+| i18n 后 chat 流程 | ✅ 发指令→proposal 生成正常（hook i18n 未破）|
+| 正文不译 | ✅ 文档 markdown 内容保持原样 |
+
+### S-7 总结
+
+真集成（新 shell 替换旧 3119 行 page.tsx）+ C1 书感排版 + 全量 i18n（en/zh）全部落地并真页面验证。发布对话框（需选 project/space）列 follow-up。整个 doc workbench 重构（S-1..S-7）完成。
