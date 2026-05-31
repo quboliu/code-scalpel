@@ -48,6 +48,8 @@ export interface DocCanvasProps {
     onModeChange?: (mode: CanvasViewMode) => void
     /** S-5：有 proposal 待评审时传入，主区切到行内 diff（当前 vs 提案）。 */
     review?: { original: string; proposed: string } | null
+    /** F2：选中文本加入 AI 对话（live/source 模式）。 */
+    onAddToChat?: (text: string) => void
 }
 
 const VIEW_TABS: Array<{ key: CanvasViewMode; label: string; icon: typeof Pen }> = [
@@ -56,7 +58,7 @@ const VIEW_TABS: Array<{ key: CanvasViewMode; label: string; icon: typeof Pen }>
     { key: 'reading', label: 'Reading', icon: Eye },
 ]
 
-export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChange, review }: DocCanvasProps) {
+export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChange, review, onAddToChat }: DocCanvasProps) {
     const { t } = useI18n()
     const [internalMode, setInternalMode] = useState<CanvasViewMode>('live')
     const activeMode = mode ?? internalMode
@@ -112,6 +114,8 @@ export function DocCanvas({ value, onChange, readOnly = false, mode, onModeChang
                             mode={activeMode === 'source' ? 'source' : 'live'}
                             readOnly={readOnly}
                             className="h-full w-full"
+                            onAddToChat={onAddToChat}
+                            addToChatLabel={t('workbench.doc.canvas.addToChat')}
                         />
                     )}
                 </div>

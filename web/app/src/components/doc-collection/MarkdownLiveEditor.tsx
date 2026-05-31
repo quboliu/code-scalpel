@@ -3,8 +3,8 @@
 import { useEffect, useRef } from 'react'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
-import { EditorView, keymap } from '@codemirror/view'
+import { Annotation, Compartment, EditorState, StateField, Transaction } from '@codemirror/state'
+import { EditorView, keymap, showTooltip, type Tooltip } from '@codemirror/view'
 import {
     type DocViewMode,
     modeExtension,
@@ -17,6 +17,10 @@ export interface MarkdownLiveEditorProps {
     mode: DocViewMode
     readOnly?: boolean
     className?: string
+    /** F2：选中文本 + Cmd/Ctrl+L 或浮动按钮 → 把选区加入 AI 对话。 */
+    onAddToChat?: (text: string) => void
+    /** F2 浮动按钮文案（i18n，由上层传入）。 */
+    addToChatLabel?: string
 }
 
 const externalUpdate = Annotation.define<boolean>()
@@ -33,20 +37,62 @@ export function MarkdownLiveEditor({
     mode,
     readOnly = false,
     className,
+    onAddToChat,
+    addToChatLabel,
 }: MarkdownLiveEditorProps) {
     const hostRef = useRef<HTMLDivElement | null>(null)
     const viewRef = useRef<EditorView | null>(null)
     const modeCompartment = useRef(new Compartment())
     const editableCompartment = useRef(new Compartment())
     const onChangeRef = useRef(onChange)
+    const onAddToChatRef = useRef(onAddToChat)
+    const addToChatLabelRef = useRef(addToChatLabel)
 
     useEffect(() => {
         onChangeRef.current = onChange
     }, [onChange])
+    useEffect(() => {
+        onAddToChatRef.current = onAddToChat
+    }, [onAddToChat])
+    useEffect(() => {
+        addToChatLabelRef.current = addToChatLabel
+    }, [addToChatLabel])
 
     // 只创建一次
     useEffect(() => {
         if (!hostRef.current || viewRef.current) return
+
+        // F2：选中文本 → 加入 AI 对话（Cmd/Ctrl+L 或选区浮动按钮）
+        const addSelectionToChat = (view: EditorView): boolean => {
+            const sel = view.state.selection.main
+            if (sel.empty) return false
+            onAddToChatRef.current?.(view.state.sliceDoc(sel.from, sel.to))
+            return true
+        }
+        const addToChatTooltip = StateField.define<Tooltip | null>({
+            create: () => null,
+            update(_value, tr) {
+                const sel = tr.state.selection.main
+                if (sel.empty) return null
+                return {
+                    pos: sel.to,
+                    above: false,
+                    strictSide: false,
+                    arrow: false,
+                    create: (view) => {
+                        const dom = document.createElement('button')
+                        dom.className = 'cm-add-to-chat-btn'
+                        dom.textContent = addToChatLabelRef.current || '＋ Add to chat ⌘L'
+                        dom.addEventListener('mousedown', (e) => {
+                            e.preventDefault()
+                            addSelectionToChat(view)
+                        })
+                        return { dom }
+                    },
+                }
+            },
+            provide: (f) => showTooltip.from(f),
+        })
 
         const state = EditorState.create({
             doc: value,
@@ -54,7 +100,12 @@ export function MarkdownLiveEditor({
                 history(),
                 markdown({ base: markdownLanguage }),
                 sharedEditorExtensions,
-                keymap.of([...defaultKeymap, ...historyKeymap]),
+                keymap.of([
+                    { key: 'Mod-l', run: addSelectionToChat, preventDefault: true },
+                    ...defaultKeymap,
+                    ...historyKeymap,
+                ]),
+                addToChatTooltip,
                 EditorView.updateListener.of((update) => {
                     if (!update.docChanged) return
                     const isExternal = update.transactions.some((t) => t.annotation(externalUpdate))

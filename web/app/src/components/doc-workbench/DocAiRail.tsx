@@ -9,6 +9,7 @@ import {
     Loader2,
     ListTree,
     MessageSquarePlus,
+    Quote,
     Send,
     Sparkles,
     X,
@@ -38,6 +39,9 @@ export interface DocAiRailProps {
     onReject: (msgId: string, proposal: DocCreationProposal) => void
     context: DocContextValue
     onContextChange: (c: DocContextValue) => void
+    /** F2：选区加入对话的引用文本，显示在 composer 上方、发送时并入 goal。 */
+    quotedContext?: string | null
+    onClearQuote?: () => void
 }
 
 export function DocAiRail({
@@ -50,6 +54,8 @@ export function DocAiRail({
     onReject,
     context,
     onContextChange,
+    quotedContext,
+    onClearQuote,
 }: DocAiRailProps) {
     const { t } = useI18n()
     const [draft, setDraft] = useState('')
@@ -62,8 +68,13 @@ export function DocAiRail({
 
     const submit = () => {
         if (!draft.trim() || composerDisabled) return
-        onSend(draft)
+        // F2：有引用上下文时并入 goal，让 agent 针对选区改写/解释
+        const goal = quotedContext
+            ? `${t('workbench.doc.rail.quotePrefix')}\n> ${quotedContext.replace(/\n/g, '\n> ')}\n\n${draft}`
+            : draft
+        onSend(goal)
         setDraft('')
+        onClearQuote?.()
     }
 
     return (
@@ -95,6 +106,20 @@ export function DocAiRail({
                     <p className="mb-2 text-center text-xs text-amber-600">{t('workbench.doc.rail.pendingReview')}</p>
                 )}
                 <DocContextTray value={context} onChange={onContextChange} />
+                {quotedContext && (
+                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/60 px-2.5 py-1.5">
+                        <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
+                        <span className="line-clamp-2 flex-1 text-xs leading-5 text-neutral-600">{quotedContext}</span>
+                        <button
+                            type="button"
+                            onClick={onClearQuote}
+                            className="shrink-0 text-neutral-400 hover:text-neutral-600"
+                            title={t('workbench.doc.rail.clearQuote')}
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+                )}
                 <div className="mt-2 flex items-end gap-2 rounded-xl border border-black/10 bg-white p-2 focus-within:border-blue-300">
                     <textarea
                         rows={2}

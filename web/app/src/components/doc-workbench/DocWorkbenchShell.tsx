@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Clock, FileText, Plus, Share2, Sparkles, UploadCloud } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
@@ -55,6 +55,20 @@ export function DocWorkbenchShell({
     const [railOpen, setRailOpen] = useState(true)
     const [switcherOpen, setSwitcherOpen] = useState(false)
     const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
+    // F2：选区加入对话——quotedContext 显示在 composer 上方，发送时并入 goal
+    const [quotedContext, setQuotedContext] = useState<string | null>(null)
+    const QUOTE_MAX = 4000
+    const handleAddToChat = (text: string) => {
+        const trimmed = text.trim()
+        if (!trimmed) return
+        // 长度上限（codex 复审 P1）：避免 Ctrl+A 把整篇塞进 goal
+        setQuotedContext(trimmed.length > QUOTE_MAX ? trimmed.slice(0, QUOTE_MAX) + ' …' : trimmed)
+        setRailOpen(true)
+    }
+    // 切换文档时清空引用，避免跨文档串上下文（codex 复审 P1）
+    useEffect(() => {
+        setQuotedContext(null)
+    }, [documentId])
 
     const chat = useDocCreationChat({
         documentId,
@@ -176,6 +190,7 @@ export function DocWorkbenchShell({
                         mode={mode}
                         onModeChange={setMode}
                         review={review}
+                        onAddToChat={handleAddToChat}
                     />
                 </main>
 
@@ -191,6 +206,8 @@ export function DocWorkbenchShell({
                             onReject={chat.reject}
                             context={context}
                             onContextChange={setContext}
+                            quotedContext={quotedContext}
+                            onClearQuote={() => setQuotedContext(null)}
                         />
                     </aside>
                 )}

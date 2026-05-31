@@ -4,13 +4,14 @@ import {
     syntaxHighlighting,
     syntaxTree,
 } from '@codemirror/language'
-import type { Extension, Range } from '@codemirror/state'
+import { StateField, type Extension, type Range } from '@codemirror/state'
 import {
     Decoration,
     type DecorationSet,
     EditorView,
     ViewPlugin,
     type ViewUpdate,
+    WidgetType,
     drawSelection,
     dropCursor,
     highlightActiveLine,
@@ -142,6 +143,115 @@ function hideAtxHeadingMarkup(
     if (end?.index != null) ranges.push(hiddenSyntax.range(lineFrom + end.index, lineTo))
 }
 
+// ---- 表格 block widget（F1）----
+
+/** 把 cell 文本里的 **粗** / *斜* / `码` 渲染成 DOM（textContent 安全，无 innerHTML）。 */
+function renderInlineToFragment(text: string): DocumentFragment {
+    const frag = document.createDocumentFragment()
+    const re = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`/g
+    let last = 0
+    let m: RegExpExecArray | null
+    while ((m = re.exec(text))) {
+        if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)))
+        if (m[1] != null) {
+            const e = document.createElement('strong')
+            e.textContent = m[1]
+            frag.appendChild(e)
+        } else if (m[2] != null) {
+            const e = document.createElement('em')
+            e.textContent = m[2]
+            frag.appendChild(e)
+        } else if (m[3] != null) {
+            const e = document.createElement('code')
+            e.className = 'cm-md-code'
+            e.textContent = m[3]
+            frag.appendChild(e)
+        }
+        last = m.index + m[0].length
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)))
+    return frag
+}
+
+function splitTableRow(line: string): string[] {
+    let s = line.trim()
+    if (s.startsWith('|')) s = s.slice(1)
+    // 末尾未转义的 | 才剥掉（codex 复审 P2：转义管道 \| 是 cell 内字面量）
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1)
+    // 按"未被反斜杠转义的 |"切分，再还原 \| → |
+    return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'))
+}
+
+function parseAlign(cell: string): 'left' | 'center' | 'right' {
+    const c = cell.trim()
+    const l = c.startsWith(':')
+    const r = c.endsWith(':')
+    if (l && r) return 'center'
+    if (r) return 'right'
+    return 'left'
+}
+
+/** 光标在表格外时把整块 markdown 表格替换为渲染后的 HTML 表；点击进入编辑（还原 markdown）。 */
+class TableWidget extends WidgetType {
+    constructor(
+        readonly md: string,
+        readonly from: number,
+    ) {
+        super()
+    }
+    eq(o: TableWidget) {
+        return o.md === this.md && o.from === this.from
+    }
+    ignoreEvent() {
+        return false
+    }
+    toDOM(view: EditorView): HTMLElement {
+        const wrap = document.createElement('div')
+        wrap.className = 'cm-md-table-wrap'
+        const lines = this.md
+            .split('\n')
+            .map((l) => l.trim())
+            .filter((l) => l.includes('|'))
+        const table = document.createElement('table')
+        table.className = 'cm-md-table'
+        if (lines.length >= 1) {
+            const headers = splitTableRow(lines[0])
+            const aligns = lines.length >= 2 ? splitTableRow(lines[1]).map(parseAlign) : []
+            const thead = document.createElement('thead')
+            const htr = document.createElement('tr')
+            headers.forEach((h, i) => {
+                const th = document.createElement('th')
+                if (aligns[i]) th.style.textAlign = aligns[i]
+                th.appendChild(renderInlineToFragment(h))
+                htr.appendChild(th)
+            })
+            thead.appendChild(htr)
+            table.appendChild(thead)
+            const tbody = document.createElement('tbody')
+            for (let r = 2; r < lines.length; r++) {
+                const cells = splitTableRow(lines[r])
+                const tr = document.createElement('tr')
+                cells.forEach((c, i) => {
+                    const td = document.createElement('td')
+                    if (aligns[i]) td.style.textAlign = aligns[i]
+                    td.appendChild(renderInlineToFragment(c))
+                    tr.appendChild(td)
+                })
+                tbody.appendChild(tr)
+            }
+            table.appendChild(tbody)
+        }
+        wrap.appendChild(table)
+        // 点击 → 把光标放到表格首，触发"光标在内即还原 markdown"，进入编辑
+        wrap.addEventListener('mousedown', (e) => {
+            e.preventDefault()
+            view.dispatch({ selection: { anchor: this.from } })
+            view.focus()
+        })
+        return wrap
+    }
+}
+
 function buildLivePreviewDecorations(view: EditorView): DecorationSet {
     const { state } = view
     const ranges: Array<Range<Decoration>> = []
@@ -151,6 +261,9 @@ function buildLivePreviewDecorations(view: EditorView): DecorationSet {
             from: viewport.from,
             to: viewport.to,
             enter(ref) {
+                // 表格由 tableField（StateField）负责；inline 不进表格子树，
+                // 保证光标进表格时 cell 内 **/` 等也完整还原 markdown（codex 复审 P1）
+                if (ref.name === 'Table') return false
                 const level = headingLevel(ref.name)
                 if (level) {
                     const line = state.doc.lineAt(ref.from)
@@ -185,6 +298,55 @@ function buildLivePreviewDecorations(view: EditorView): DecorationSet {
     return Decoration.set(ranges, true)
 }
 
+// 表格 block widget 必须走 StateField（CM6 不允许 ViewPlugin 提供 block 装饰）。
+// 光标在表格内 → 还原 markdown 可编辑；否则整块替换为渲染后的 HTML 表。
+function buildTableDecorations(state: EditorState): DecorationSet {
+    const ranges: Array<Range<Decoration>> = []
+    syntaxTree(state).iterate({
+        enter(ref) {
+            if (ref.name === 'Table') {
+                const startLine = state.doc.lineAt(ref.from)
+                // 实际表格行 = 从首行起"连续含 |"的行（codex 复审 P1）：避免 lezer
+                // 把表格后无空行的普通文本并入 Table 节点，被 widget 隐藏却不渲染。
+                const maxLine = state.doc.lineAt(ref.to).number
+                let lastLineNo = startLine.number
+                for (let n = startLine.number; n <= maxLine; n++) {
+                    if (state.doc.line(n).text.includes('|')) lastLineNo = n
+                    else break
+                }
+                const endLine = state.doc.line(lastLineNo)
+                if (!selectionTouches(state, startLine.from, endLine.to)) {
+                    const md = state.doc.sliceString(startLine.from, endLine.to)
+                    ranges.push(
+                        Decoration.replace({
+                            widget: new TableWidget(md, startLine.from),
+                            block: true,
+                        }).range(startLine.from, endLine.to),
+                    )
+                }
+                return false
+            }
+            return undefined
+        },
+    })
+    return Decoration.set(ranges, true)
+}
+
+const tableField = StateField.define<DecorationSet>({
+    create: (state) => buildTableDecorations(state),
+    update(value, tr) {
+        if (
+            tr.docChanged ||
+            !tr.startState.selection.eq(tr.state.selection) ||
+            syntaxTree(tr.startState) !== syntaxTree(tr.state)
+        ) {
+            return buildTableDecorations(tr.state)
+        }
+        return value.map(tr.changes)
+    },
+    provide: (f) => EditorView.decorations.from(f),
+})
+
 const livePreviewPlugin = ViewPlugin.fromClass(
     class {
         decorations: DecorationSet
@@ -213,6 +375,20 @@ export const editorBaseTheme = EditorView.theme({
     '.cm-scroller': { overflow: 'auto' },
     '.cm-content': { minHeight: '320px', padding: '16px 20px', caretColor: '#0f172a' },
     '&.cm-focused': { outline: 'none' },
+    // F2 选区"加入对话"浮动按钮（tooltip 内）
+    '.cm-tooltip:has(.cm-add-to-chat-btn)': { border: 'none', background: 'transparent', boxShadow: 'none' },
+    '.cm-add-to-chat-btn': {
+        cursor: 'pointer',
+        border: 'none',
+        borderRadius: '8px',
+        backgroundColor: '#0f172a',
+        color: '#fff',
+        fontSize: '12px',
+        fontWeight: '500',
+        padding: '4px 10px',
+        boxShadow: '0 4px 14px rgba(15,23,42,0.25)',
+        whiteSpace: 'nowrap',
+    },
 })
 
 const sourceTheme = EditorView.theme({
@@ -249,6 +425,17 @@ const liveTheme = EditorView.theme({
         fontSize: '0.92em',
         padding: '0.05em 0.32em',
     },
+    // F1 表格渲染
+    '.cm-md-table-wrap': { margin: '0.6em 0', overflowX: 'auto', cursor: 'text' },
+    '.cm-md-table': { borderCollapse: 'collapse', width: '100%', fontSize: '0.95em' },
+    '.cm-md-table th, .cm-md-table td': {
+        border: '1px solid rgba(15,23,42,0.14)',
+        padding: '6px 11px',
+        textAlign: 'left',
+        lineHeight: '1.5',
+    },
+    '.cm-md-table th': { backgroundColor: 'rgba(15,23,42,0.035)', fontWeight: '600' },
+    '.cm-md-table tbody tr:nth-child(even)': { backgroundColor: 'rgba(15,23,42,0.015)' },
 })
 
 /** 共享基础扩展（两模式都用）。 */
@@ -266,5 +453,5 @@ export type DocViewMode = 'live' | 'source'
 
 /** 按模式产出装饰扩展（放进 Compartment 切换）。 */
 export function modeExtension(mode: DocViewMode): Extension {
-    return mode === 'live' ? [liveTheme, livePreviewPlugin] : sourceTheme
+    return mode === 'live' ? [liveTheme, livePreviewPlugin, tableField] : sourceTheme
 }
