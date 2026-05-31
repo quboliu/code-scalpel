@@ -39,6 +39,13 @@ export interface DocChatMessage {
     error?: string
 }
 
+/** 选区锚点（text-context）：用于 replace_range 精准编辑。 */
+export interface SelectionAnchor {
+    text: string
+    prefix: string
+    suffix: string
+}
+
 export interface UseDocCreationChatOptions {
     documentId: string | null
     onDocumentUpdated?: (markdown: string) => void
@@ -109,7 +116,7 @@ export function useDocCreationChat({
     }
 
     const send = useCallback(
-        async (goal: string) => {
+        async (goal: string, selection?: SelectionAnchor) => {
             const text = goal.trim()
             const reqDocId = documentId
             if (!text || inflight.current || !reqDocId || pendingReviewRef.current) return
@@ -124,14 +131,28 @@ export function useDocCreationChat({
             setBusy(true)
             try {
                 const { sourceProjectIds: spIds, templateVersionId: tvId } = attachRef.current
+                // 有选区 → replace_range 精准编辑（选区经 plan_json.selection_anchor，后端锚定）
+                const rangeEdit = selection && selection.text.trim()
                 const plan = await api.docCreation.createPlan({
                     goal: text,
                     target_document_id: reqDocId,
-                    operation_intent: operationIntent,
+                    operation_intent: rangeEdit ? 'replace_range' : operationIntent,
                     output_language: outputLanguage,
                     apply_mode: 'confirm',
                     ...(spIds && spIds.length ? { source_project_ids: spIds } : {}),
                     ...(tvId ? { document_template_version_id: tvId } : {}),
+                    ...(rangeEdit
+                        ? {
+                              plan_json: {
+                                  selection_anchor: {
+                                      type: 'text_context_v1',
+                                      selected_text: selection!.text,
+                                      prefix: selection!.prefix,
+                                      suffix: selection!.suffix,
+                                  },
+                              },
+                          }
+                        : {}),
                 })
                 const gen = await api.docCreation.generatePlan(plan.id)
                 // stale 守卫：请求途中文档被切换则丢弃（不串到别的文档）

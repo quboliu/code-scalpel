@@ -6,7 +6,7 @@ import { useI18n } from '@/lib/i18n'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
 import type { DocContextValue } from './DocContextTray'
-import { useDocCreationChat } from './useDocCreationChat'
+import { useDocCreationChat, type SelectionAnchor } from './useDocCreationChat'
 
 /**
  * Doc Workbench 外壳（IA-1，S-2）。
@@ -55,14 +55,18 @@ export function DocWorkbenchShell({
     const [railOpen, setRailOpen] = useState(true)
     const [switcherOpen, setSwitcherOpen] = useState(false)
     const [context, setContext] = useState<DocContextValue>({ projects: [], template: null })
-    // F2：选区加入对话——quotedContext 显示在 composer 上方，发送时并入 goal
-    const [quotedContext, setQuotedContext] = useState<string | null>(null)
+    // F2：选区加入对话——quotedContext 显示在 composer 上方；replace_range 时作选区锚点
+    const [quotedContext, setQuotedContext] = useState<SelectionAnchor | null>(null)
     const QUOTE_MAX = 4000
-    const handleAddToChat = (text: string) => {
-        const trimmed = text.trim()
+    const handleAddToChat = (selection: SelectionAnchor) => {
+        const trimmed = selection.text.trim()
         if (!trimmed) return
-        // 长度上限（codex 复审 P1）：避免 Ctrl+A 把整篇塞进 goal
-        setQuotedContext(trimmed.length > QUOTE_MAX ? trimmed.slice(0, QUOTE_MAX) + ' …' : trimmed)
+        // 长度上限：避免 Ctrl+A 把整篇当选区
+        setQuotedContext({
+            text: trimmed.length > QUOTE_MAX ? trimmed.slice(0, QUOTE_MAX) : trimmed,
+            prefix: selection.prefix,
+            suffix: selection.suffix,
+        })
         setRailOpen(true)
     }
     // 切换文档时清空引用，避免跨文档串上下文（codex 复审 P1）

@@ -19,7 +19,7 @@ import { useI18n } from '@/lib/i18n'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { DocContextTray, type DocContextValue } from './DocContextTray'
 import { DocTraceTimeline } from './DocTraceTimeline'
-import type { DocChatMessage } from './useDocCreationChat'
+import type { DocChatMessage, SelectionAnchor } from './useDocCreationChat'
 
 /**
  * AI 创作助手副栏（S-3 + S-5）。纯展示组件——对话状态与 doc-creation 闭环由
@@ -34,13 +34,13 @@ export interface DocAiRailProps {
     busy: boolean
     /** 有未处理的 ready proposal——禁发新指令（单 active proposal）。 */
     hasPendingReview?: boolean
-    onSend: (goal: string) => void
+    onSend: (goal: string, selection?: SelectionAnchor) => void
     onAccept: (msgId: string, proposal: DocCreationProposal) => void
     onReject: (msgId: string, proposal: DocCreationProposal) => void
     context: DocContextValue
     onContextChange: (c: DocContextValue) => void
-    /** F2：选区加入对话的引用文本，显示在 composer 上方、发送时并入 goal。 */
-    quotedContext?: string | null
+    /** F2：选区引用（含上下文锚点），显示在 composer 上方；发送时走 replace_range。 */
+    quotedContext?: SelectionAnchor | null
     onClearQuote?: () => void
 }
 
@@ -68,11 +68,8 @@ export function DocAiRail({
 
     const submit = () => {
         if (!draft.trim() || composerDisabled) return
-        // F2：有引用上下文时并入 goal，让 agent 针对选区改写/解释
-        const goal = quotedContext
-            ? `${t('workbench.doc.rail.quotePrefix')}\n> ${quotedContext.replace(/\n/g, '\n> ')}\n\n${draft}`
-            : draft
-        onSend(goal)
+        // F2：有选区 → 作为锚点走 replace_range 精准编辑（不再把引用拼进 goal 文本）
+        onSend(draft, quotedContext ?? undefined)
         setDraft('')
         onClearQuote?.()
     }
@@ -109,7 +106,7 @@ export function DocAiRail({
                 {quotedContext && (
                     <div className="mt-2 flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/60 px-2.5 py-1.5">
                         <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
-                        <span className="line-clamp-2 flex-1 text-xs leading-5 text-neutral-600">{quotedContext}</span>
+                        <span className="line-clamp-2 flex-1 text-xs leading-5 text-neutral-600">{quotedContext.text}</span>
                         <button
                             type="button"
                             onClick={onClearQuote}

@@ -2363,7 +2363,7 @@ export const api = {
             document_template_version_id?: string;
             apply_mode?: 'confirm' | 'auto';
             web_policy?: 'off' | 'ask' | 'auto';
-            operation_intent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section';
+            operation_intent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section' | 'replace_range';
             plan_json?: unknown;
         }) =>
             fetchApi<DocCreationPlan>(`/doc-creation/plans`, {
@@ -2403,7 +2403,7 @@ export const api = {
             document_template_version_id?: string;
             apply_mode?: 'confirm' | 'auto';
             web_policy?: 'off' | 'ask' | 'auto';
-            operation_intent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section';
+            operation_intent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section' | 'replace_range';
             plan_json?: unknown;
             tags?: string[];
         }) =>

@@ -48,8 +48,8 @@ export interface DocCanvasProps {
     onModeChange?: (mode: CanvasViewMode) => void
     /** S-5：有 proposal 待评审时传入，主区切到行内 diff（当前 vs 提案）。 */
     review?: { original: string; proposed: string } | null
-    /** F2：选中文本加入 AI 对话（live/source 模式）。 */
-    onAddToChat?: (text: string) => void
+    /** F2：选中文本（含前后文锚点）加入 AI 对话（live/source 模式）。 */
+    onAddToChat?: (selection: { text: string; prefix: string; suffix: string }) => void
 }
 
 const VIEW_TABS: Array<{ key: CanvasViewMode; label: string; icon: typeof Pen }> = [

@@ -32,6 +32,7 @@ const (
 	DocumentProposalOpReplaceDocument = "replace_document"
 	DocumentProposalOpAppendSection   = "append_section"
 	DocumentProposalOpReplaceSection  = "replace_section"
+	DocumentProposalOpReplaceRange    = "replace_range"
 
 	DocCreationPlanStatusDraft     = "draft"
 	DocCreationPlanStatusConfirmed = "confirmed"

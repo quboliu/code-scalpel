@@ -17,8 +17,8 @@ export interface MarkdownLiveEditorProps {
     mode: DocViewMode
     readOnly?: boolean
     className?: string
-    /** F2：选中文本 + Cmd/Ctrl+L 或浮动按钮 → 把选区加入 AI 对话。 */
-    onAddToChat?: (text: string) => void
+    /** F2：选中文本 + Cmd/Ctrl+L 或浮动按钮 → 把选区（含前后文锚点）加入 AI 对话。 */
+    onAddToChat?: (selection: { text: string; prefix: string; suffix: string }) => void
     /** F2 浮动按钮文案（i18n，由上层传入）。 */
     addToChatLabel?: string
 }
@@ -66,7 +66,13 @@ export function MarkdownLiveEditor({
         const addSelectionToChat = (view: EditorView): boolean => {
             const sel = view.state.selection.main
             if (sel.empty) return false
-            onAddToChatRef.current?.(view.state.sliceDoc(sel.from, sel.to))
+            // 连同前后各 48 字上下文一起带出，供后端 text-context 唯一锚定
+            const docLen = view.state.doc.length
+            onAddToChatRef.current?.({
+                text: view.state.sliceDoc(sel.from, sel.to),
+                prefix: view.state.sliceDoc(Math.max(0, sel.from - 48), sel.from),
+                suffix: view.state.sliceDoc(sel.to, Math.min(docLen, sel.to + 48)),
+            })
             return true
         }
         const addToChatTooltip = StateField.define<Tooltip | null>({
