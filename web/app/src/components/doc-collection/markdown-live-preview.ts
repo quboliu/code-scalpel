@@ -224,15 +224,21 @@ const sourceTheme = EditorView.theme({
 })
 
 const liveTheme = EditorView.theme({
+    // C1 书感正文 token（S-7b）：舒适字号/行高/字色，配 DocCanvas 的 max-w-3xl 限定行宽
     '.cm-content': {
-        fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
-        fontSize: '15px',
-        lineHeight: '1.75',
+        fontFamily:
+            '"Inter", ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Segoe UI", sans-serif',
+        fontSize: '16px',
+        lineHeight: '1.8',
+        color: '#1f2328',
+        letterSpacing: '0.005em',
     },
-    '.cm-md-h1': { fontSize: '1.9em', fontWeight: '750', lineHeight: '1.35' },
-    '.cm-md-h2': { fontSize: '1.55em', fontWeight: '720', lineHeight: '1.4' },
-    '.cm-md-h3': { fontSize: '1.3em', fontWeight: '700' },
-    '.cm-md-h4, .cm-md-h5, .cm-md-h6': { fontSize: '1.08em', fontWeight: '700' },
+    // 段落留白：行与行（块）之间更舒展
+    '.cm-line': { paddingTop: '1px', paddingBottom: '1px' },
+    '.cm-md-h1': { fontSize: '1.9em', fontWeight: '750', lineHeight: '1.3', padding: '0.5em 0 0.1em' },
+    '.cm-md-h2': { fontSize: '1.5em', fontWeight: '720', lineHeight: '1.35', padding: '0.5em 0 0.1em' },
+    '.cm-md-h3': { fontSize: '1.27em', fontWeight: '700', padding: '0.4em 0 0.05em' },
+    '.cm-md-h4, .cm-md-h5, .cm-md-h6': { fontSize: '1.08em', fontWeight: '700', padding: '0.3em 0 0' },
     '.cm-md-strong': { fontWeight: '750' },
     '.cm-md-em': { fontStyle: 'italic' },
     '.cm-md-code': {
