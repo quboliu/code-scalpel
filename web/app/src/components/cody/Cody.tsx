@@ -164,13 +164,23 @@ export function Cody() {
             dragMomentum={false}
             dragElastic={0.06}
             onDragEnd={() => setPosition({ x: x.get(), y: y.get() })}
-            className="fixed left-0 top-0 z-[60] flex flex-col overflow-hidden border border-border/50 bg-background/80 text-foreground shadow-2xl shadow-black/20 backdrop-blur-xl"
+            className={`fixed left-0 top-0 z-[60] flex flex-col text-foreground ${
+                isInline
+                    ? 'overflow-visible' // 栖木态：裸鹦鹉，无外壳框
+                    : 'overflow-hidden rounded-2xl border border-border/50 bg-background/80 shadow-2xl shadow-black/20 backdrop-blur-xl'
+            }`}
         >
-            {/* inline：栖木——只露鹦鹉，点击唤出 */}
+            {/* inline：栖木——只露鹦鹉（无框），点击唤出 */}
             {isInline && (
-                <button onClick={doSummon} aria-label="唤出 Cody" className="flex h-full w-full items-center justify-center">
-                    <CodyParrot size={28} state={flying ? 'flying' : 'idle'} />
-                </button>
+                <motion.button
+                    onClick={doSummon}
+                    aria-label="唤出 Cody"
+                    className="flex h-full w-full items-center justify-center"
+                    whileHover={{ scale: 1.12 }}
+                    whileTap={{ scale: 0.92 }}
+                >
+                    <CodyParrot size={30} state={flying ? 'flying' : 'idle'} />
+                </motion.button>
             )}
 
             {/* bar：居中横条输入条 */}
