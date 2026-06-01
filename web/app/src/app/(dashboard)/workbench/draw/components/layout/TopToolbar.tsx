@@ -24,6 +24,7 @@ type Props = {
     onMenuClick?: () => void
     onExportClick?: () => void
     exportControl?: React.ReactNode
+    saveBadge?: React.ReactNode
     onSourceClick?: () => void
     onSaveClick?: () => void
     canSave?: boolean
@@ -58,6 +59,7 @@ export function TopToolbar({
     onMenuClick,
     onExportClick,
     exportControl,
+    saveBadge,
     onSourceClick,
     onSaveClick,
     canSave = false,
@@ -126,6 +128,7 @@ export function TopToolbar({
             ) : null}
 
             <div className="ml-auto flex items-center gap-1.5">
+                {saveBadge}
                 {exportControl ?? (
                     onExportClick ? <ToolbarButton icon={<Download size={15} />} label="Export" onClick={onExportClick} /> : null
                 )}

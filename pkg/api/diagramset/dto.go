@@ -38,6 +38,7 @@ type CreateDiagramSetRequest struct {
 // Tags, if non-nil, fully replaces the user-namespace tag set (auto tags untouched).
 type UpdateDiagramSetRequest struct {
 	Name        *string            `json:"name" binding:"omitempty,min=1,max=255"`
+	Engine      *string            `json:"engine" binding:"omitempty,oneof=mermaid plantuml graphviz d2 markmap excalidraw drawio"`
 	Source      *string            `json:"source"`
 	Description *string            `json:"description"`
 	Thumbnail   *string            `json:"thumbnail"`

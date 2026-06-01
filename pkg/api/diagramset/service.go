@@ -304,6 +304,7 @@ func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.
 		ThumbnailStatus: models.ThumbnailPending,
 		Author:          userID.String(),
 		SourceKind:      sourceKind,
+		Status:          "draft",
 		OwnerID:         &userID,
 	}
 	if err := s.db.Create(&row).Error; err != nil {
@@ -328,6 +329,10 @@ func (s *Service) Update(userID, id uuid.UUID, req UpdateDiagramSetRequest) (*mo
 	updates := map[string]any{}
 	if req.Name != nil {
 		updates["name"] = *req.Name
+	}
+	if req.Engine != nil {
+		updates["engine"] = *req.Engine
+		updates["thumbnail_status"] = models.ThumbnailPending
 	}
 	if req.Source != nil {
 		updates["source"] = *req.Source
@@ -354,7 +359,7 @@ func (s *Service) Update(userID, id uuid.UUID, req UpdateDiagramSetRequest) (*mo
 
 	// Only re-embed when something the indexer actually consumes changed.
 	// Thumbnail-only edits skip the queue.
-	if req.Name != nil || req.Source != nil || req.Description != nil || req.Tags != nil {
+	if req.Name != nil || req.Engine != nil || req.Source != nil || req.Description != nil || req.Tags != nil {
 		s.enqueueReindexBestEffort(id)
 	}
 	return s.Get(userID, id)

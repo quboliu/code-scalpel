@@ -124,6 +124,7 @@ export async function reindexDiagramSet(id: string): Promise<{ job_id: string; s
 
 export type UpdateDiagramPayload = {
     name?: string
+    engine?: string
     description?: string
     source?: string
     thumbnail?: string

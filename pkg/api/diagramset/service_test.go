@@ -32,6 +32,9 @@ func TestCreateSetsOwnerID(t *testing.T) {
 	if diagram.OwnerID == nil || *diagram.OwnerID != userID {
 		t.Fatalf("owner_id = %v, want %s", diagram.OwnerID, userID)
 	}
+	if diagram.Status != "draft" {
+		t.Fatalf("status = %q, want draft", diagram.Status)
+	}
 }
 
 func TestCreateAIGeneratedSetsSourceKindAndOwnerID(t *testing.T) {
@@ -177,6 +180,33 @@ func TestAccessPolicyAllowsOwnerReadUpdateDelete(t *testing.T) {
 	}
 	if _, err := svc.Get(ownerID, diagram.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("owner Get after Delete err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestOwnerCanPatchEngine(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	svc := NewService(db)
+
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Engine editable",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	nextEngine := "d2"
+	updated, err := svc.Update(ownerID, diagram.ID, UpdateDiagramSetRequest{Engine: &nextEngine})
+	if err != nil {
+		t.Fatalf("Update engine: %v", err)
+	}
+	if updated.Engine != nextEngine {
+		t.Fatalf("engine = %q, want %q", updated.Engine, nextEngine)
+	}
+	if updated.Source != diagram.Source {
+		t.Fatalf("source = %q, want unchanged %q", updated.Source, diagram.Source)
 	}
 }
 
