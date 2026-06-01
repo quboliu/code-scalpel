@@ -89,6 +89,8 @@ export default function DocCollectionsPage() {
     // 头部压薄：标签筛选收进「标签 ▾」下拉（吸顶工具条只剩一行）
     const [tagMenuOpen, setTagMenuOpen] = useState(false)
     const tagMenuRef = useRef<HTMLDivElement | null>(null)
+    // 进入范式工作台时隐藏页面级头部（沉浸全屏）
+    const [paradigmWorkbenchActive, setParadigmWorkbenchActive] = useState(false)
     const [activeView, setActiveView] = useState<'articles' | 'templates'>('articles')
     // PR2d: Grid/List 视图切换，localStorage 持久（SSR 安全延迟读）
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
@@ -225,6 +227,9 @@ export default function DocCollectionsPage() {
                 onValueChange={(value) => setActiveView(value as 'articles' | 'templates')}
                 className="flex flex-col"
             >
+                {/* 进入范式工作台时隐藏页面级头部，让工作台沉浸全屏 */}
+                {!(activeView === 'templates' && paradigmWorkbenchActive) ? (
+                <>
                 {/* 标题区随页滚走（不吸顶）—— 头部压薄设计 */}
                 <div className="-mx-6 px-6 pb-3 pt-5">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -378,6 +383,8 @@ export default function DocCollectionsPage() {
                         </>
                     ) : null}
                 </div>
+                </>
+                ) : null}
 
                 {/* PR2b: Tag manager dialog */}
                 {activeView === 'articles' && defaultCollectionId && (
@@ -478,8 +485,8 @@ export default function DocCollectionsPage() {
                         </div>
                     )}
                 </TabsContent>
-                <TabsContent value="templates" className="mt-0 py-6">
-                    <ParadigmWorkspace />
+                <TabsContent value="templates" className={paradigmWorkbenchActive ? 'mt-0' : 'mt-0 py-6'}>
+                    <ParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
                 </TabsContent>
             </Tabs>
         </TooltipProvider>

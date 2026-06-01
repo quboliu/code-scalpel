@@ -55,8 +55,17 @@ type ParadigmChatMessage = {
 
 const PARADIGM_SCHEMA_VERSION = 1
 
-export function ParadigmWorkspace() {
+export function ParadigmWorkspace({
+    onWorkbenchActiveChange,
+}: {
+    onWorkbenchActiveChange?: (active: boolean) => void
+} = {}) {
     const [workspace, setWorkspace] = useState<WorkspaceState>({ view: 'gallery' })
+
+    // 通知父页：进入范式工作台时隐藏页面级头部，让工作台沉浸全屏（返回按钮回到真正的顶部）
+    useEffect(() => {
+        onWorkbenchActiveChange?.(workspace.view === 'workbench')
+    }, [workspace.view, onWorkbenchActiveChange])
 
     if (workspace.view === 'workbench') {
         return (
@@ -107,30 +116,22 @@ function ParadigmGallery({
 
     return (
         <div className="space-y-5">
-            <header className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h2 className="text-lg font-semibold tracking-tight text-foreground">写作范式</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        以卡片浏览范式，进入工作台后用 Markdown 画布蒸馏或精修。
-                    </p>
+            {/* 紧凑工具条：搜索 + 计数 + 新建（去掉与「Document 知识库」重复的二级标题，压薄头部） */}
+            <div className="flex flex-wrap items-center gap-3">
+                <div className="relative min-w-[180px] max-w-md flex-1">
+                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
+                    <Input
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder="搜索范式名称、slug 或正文摘要"
+                        className="h-9 rounded-full bg-muted/40 pl-9"
+                    />
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline">{paradigms.length} 份范式</Badge>
-                    <Button type="button" size="sm" onClick={onCreate} className="gap-1.5">
-                        <Plus className="h-3.5 w-3.5" />
-                        新建范式
-                    </Button>
-                </div>
-            </header>
-
-            <div className="relative max-w-md">
-                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-                <Input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="搜索范式名称、slug 或正文摘要"
-                    className="h-9 rounded-full bg-muted/40 pl-9"
-                />
+                <Badge variant="outline" className="shrink-0">{paradigms.length} 份范式</Badge>
+                <Button type="button" size="sm" onClick={onCreate} className="shrink-0 gap-1.5">
+                    <Plus className="h-3.5 w-3.5" />
+                    新建范式
+                </Button>
             </div>
 
             {paradigmsQuery.isLoading ? (
@@ -384,6 +385,16 @@ function ParadigmWorkbench({
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-white">
             <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-black/[0.08] px-4">
                 <div className="flex min-w-0 items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={goBack}
+                        title="返回画廊"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                    >
+                        <ArrowLeft className="h-4 w-4" />
+                        返回
+                    </button>
+                    <div className="h-5 w-px shrink-0 bg-black/10" />
                     <div className="relative">
                         <button
                             type="button"
@@ -515,14 +526,6 @@ function ParadigmWorkbench({
                         }
                     >
                         <Sparkles className="h-4 w-4" />
-                    </button>
-                    <button
-                        type="button"
-                        onClick={goBack}
-                        title="返回画廊"
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
-                    >
-                        <ArrowLeft className="h-4 w-4" />
                     </button>
                 </div>
             </header>
