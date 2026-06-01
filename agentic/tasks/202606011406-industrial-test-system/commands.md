@@ -16,5 +16,14 @@
 | 12 | `eval "$(scripts/test-stack.sh env)"; go test -tags=integration -run Canary -v ./tests/integration/...` | canary 正向验证 | 四子测试全 PASS（0.747s） |
 | 13 | `scripts/test-stack.sh down` | 焚毁隔离栈 | 容器+卷+network 全删，零残留 |
 | 14 | `docker ps --filter name=codescalpel-postgres` | 确认主栈无恙 | Up 7 hours healthy，未被动 |
+| 15 | `go vet ./tests/testutil/... ./tests/e2e/...` | 切片1 testutil fail-closed 编译验证 | 通过 |
+| 16 | `go test -count=1 ./tests/graphtest/...` | graphtest 库自测 | 11 测试全 PASS |
+| 17 | Explore subagent ×1 | 深挖 pkg/ir + proto IR 数据模型 | 类型/字段事实已得 |
+| 18 | codex exec（后台）写 pkg/ir converter 测试 | 切片2 脏活外包 | 产出 converter_test.go，PASS |
+| 19 | `go test -count=1 -v ./pkg/ir/...` | 独立验证 codex 产出(不盲信) | TestGoConverter_ToIR PASS |
+| 20 | `go test -coverprofile ... ./pkg/... ./internal/...` | 覆盖率基线实测 | total 28.9% |
+| 21 | test-stack up + `go test -tags=integration -run 'Canary\|GraphLayer'` + down | 切片2 图谱层 integration 验证 | canary+graphtest 全 PASS，起停干净 |
+| 22 | `awk "BEGIN{exit !(\$cov < 28)}"` ×3 | 覆盖率棘轮逻辑验证 | 28.9放行/27挡住/28放行 |
+| 23 | codex exec（后台）写迁移测试 | 切片5 脏活外包 | 见正文进度 |
 
 > 凭证处理：codex/opencode 走各自 config，未 echo/落盘任何明文凭证。
