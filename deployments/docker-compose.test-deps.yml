@@ -1,0 +1,66 @@
+# 一次性集成测试依赖栈（隔离，绝不复用主栈 .data 卷与固定 container_name）。
+#
+# 设计纪律（03-design.md D6 + 全局原则）：
+#   - 用 tmpfs（内存盘）存数据 → 物理上不可能碰主栈磁盘 .data，用完即焚最彻底；
+#   - 端口偏移避开主栈（主栈 PG 5433 / Neo4j 7687 / Redis 6379 / MinIO 9000）；
+#   - 不写 container_name，由 compose project 名前缀命名，避免与主栈容器冲突；
+#   - 只含集成测试所需 4 依赖，不含 server / worker / 重引擎 / observability。
+#
+# 起停：scripts/test-stack.sh up | down | env
+name: cs-test-deps
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: codescalpel
+    ports:
+      - "15432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  neo4j:
+    image: neo4j:5-community
+    environment:
+      NEO4J_AUTH: neo4j/Admin123456!
+    ports:
+      - "17474:7474"
+      - "17687:7687"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --spider http://localhost:7474 || exit 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  # MinIO 不设容器内 healthcheck（image 不保证含 curl/mc）；
+  # 由 scripts/test-stack.sh 在宿主轮询 /minio/health/live。
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: Admin123456!
+    ports:
+      - "19000:9000"
+      - "19001:9001"
+    tmpfs:
+      - /data

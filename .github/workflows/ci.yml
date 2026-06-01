@@ -106,3 +106,29 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  integration-canary:
+    name: Integration Canary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # 起一次性隔离依赖栈（PG/Neo4j/Redis/MinIO，tmpfs，端口偏移）。
+      # 用与本地同一份 compose（单一依赖描述源，不维护 GHA services: 双轨）。
+      - name: Start isolated test-deps stack
+        run: |
+          chmod +x scripts/test-stack.sh
+          scripts/test-stack.sh up
+
+      # canary 在依赖缺失时 fail-closed 见红（不 t.Skip），证明高层测试真正持续运行。
+      - name: Run integration canary
+        run: |
+          eval "$(scripts/test-stack.sh env)"
+          go test -tags=integration -count=1 -run Canary -v ./tests/integration/...
+
+      - name: Tear down test-deps stack
+        if: always()
+        run: scripts/test-stack.sh down
