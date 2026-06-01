@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 )
@@ -68,7 +70,7 @@ func (t *RetrieveTemplateTool) Execute(ctx context.Context, args map[string]any)
 		Tags:       stringSliceArg(args, "tags"),
 		TopK:       topK,
 	}
-	matches, err := t.Service.Search(req)
+	matches, err := t.Service.Search(uuid.Nil, req)
 	if err != nil {
 		return nil, err
 	}

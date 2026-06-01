@@ -22,7 +22,8 @@ func (h *Handler) RegisterVersionRoutes(g *gin.RouterGroup) {
 
 // ListVersions GET /diagrams/:id/versions
 func (h *Handler) ListVersions(c *gin.Context) {
-	if _, ok := middleware.GetUserID(c); !ok {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
 		return
 	}
@@ -33,9 +34,9 @@ func (h *Handler) ListVersions(c *gin.Context) {
 		return
 	}
 
-	versions, err := h.service.ListVersions(id)
+	versions, err := h.service.ListVersions(userID, id)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
 			return
 		}
@@ -73,7 +74,7 @@ func (h *Handler) CreateVersion(c *gin.Context) {
 		return
 	}
 
-	v, err := h.service.CreateVersion(id, &userID, req)
+	v, err := h.service.CreateVersion(userID, id, req)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
@@ -95,7 +96,8 @@ func (h *Handler) CreateVersion(c *gin.Context) {
 
 // GetVersion GET /diagrams/:id/versions/:versionId
 func (h *Handler) GetVersion(c *gin.Context) {
-	if _, ok := middleware.GetUserID(c); !ok {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
 		return
 	}
@@ -111,9 +113,9 @@ func (h *Handler) GetVersion(c *gin.Context) {
 		return
 	}
 
-	v, err := h.service.GetVersion(id, vid)
+	v, err := h.service.GetVersion(userID, id, vid)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Version not found"})
 			return
 		}

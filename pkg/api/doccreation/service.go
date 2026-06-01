@@ -55,7 +55,7 @@ type SpacePublisher interface {
 
 type DiagramAssetPublisher interface {
 	CreateAIGenerated(req diagramsetapi.CreateDiagramSetRequest, userID uuid.UUID) (*models.DiagramSet, error)
-	CreateVersion(diagramSetID uuid.UUID, userID *uuid.UUID, req diagramsetapi.CreateDiagramSetVersionRequest) (*models.DiagramSetVersion, error)
+	CreateVersion(userID, diagramSetID uuid.UUID, req diagramsetapi.CreateDiagramSetVersionRequest) (*models.DiagramSetVersion, error)
 }
 
 type diagramReference struct {
@@ -623,7 +623,7 @@ func (s *Service) SaveProposalDiagramAsset(userID, proposalID uuid.UUID, req Sav
 		"source_diagram_set":  block.DiagramSetID,
 		"proposal_created_at": proposal.CreatedAt.UTC().Format(time.RFC3339),
 	})
-	version, err := s.diagramAssetPublisher.CreateVersion(diagram.ID, &userID, diagramsetapi.CreateDiagramSetVersionRequest{
+	version, err := s.diagramAssetPublisher.CreateVersion(userID, diagram.ID, diagramsetapi.CreateDiagramSetVersionRequest{
 		Title:        truncateString(name, 255),
 		TemplateBody: block.Source,
 		ContentJSON:  json.RawMessage(contentJSON),

@@ -56,7 +56,7 @@ func (t *BorrowStyleTool) Validate(args map[string]any) error {
 
 func (t *BorrowStyleTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	id, _ := uuid.Parse(args["template_id"].(string))
-	d, err := t.Service.Get(id)
+	d, err := t.Service.Get(uuid.Nil, id)
 	if err != nil {
 		return nil, err
 	}

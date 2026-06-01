@@ -1,6 +1,7 @@
 package diagramset
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -51,6 +52,131 @@ func TestCreateAIGeneratedSetsSourceKindAndOwnerID(t *testing.T) {
 	}
 	if diagram.OwnerID == nil || *diagram.OwnerID != userID {
 		t.Fatalf("owner_id = %v, want %s", diagram.OwnerID, userID)
+	}
+}
+
+func TestAccessPolicyPreventsCrossUserIDOR(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	svc := NewService(db)
+
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Owner only",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if _, err := svc.Get(otherID, diagram.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user Get err = %v, want ErrNotFound", err)
+	}
+
+	nextName := "Hacked"
+	if _, err := svc.Update(otherID, diagram.ID, UpdateDiagramSetRequest{Name: &nextName}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user Update err = %v, want ErrNotFound", err)
+	}
+
+	if err := svc.Delete(otherID, diagram.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user Delete err = %v, want ErrNotFound", err)
+	}
+
+	got, err := svc.Get(ownerID, diagram.ID)
+	if err != nil {
+		t.Fatalf("owner Get after denied operations: %v", err)
+	}
+	if got.Name != "Owner only" {
+		t.Fatalf("name after denied update = %q, want original", got.Name)
+	}
+}
+
+func TestAccessPolicyAllowsBuiltinReadForAnyUser(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	userA := uuid.New()
+	userB := uuid.New()
+	svc := NewService(db)
+	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Builtin template",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		Status:          "active",
+	})
+
+	if _, err := svc.Get(userA, builtin.ID); err != nil {
+		t.Fatalf("userA Get builtin: %v", err)
+	}
+	if _, err := svc.Get(userB, builtin.ID); err != nil {
+		t.Fatalf("userB Get builtin: %v", err)
+	}
+}
+
+func TestAccessPolicyKeepsBuiltinReadOnlyForWrites(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	userID := uuid.New()
+	svc := NewService(db)
+	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Builtin template",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		Status:          "active",
+	})
+
+	nextName := "Should not update"
+	if _, err := svc.Update(userID, builtin.ID, UpdateDiagramSetRequest{Name: &nextName}); !errors.Is(err, ErrBuiltinReadOnly) {
+		t.Fatalf("builtin Update err = %v, want ErrBuiltinReadOnly", err)
+	}
+	if err := svc.Delete(userID, builtin.ID); !errors.Is(err, ErrBuiltinReadOnly) {
+		t.Fatalf("builtin Delete err = %v, want ErrBuiltinReadOnly", err)
+	}
+	if _, err := svc.EnqueueReindex(userID, builtin.ID); !errors.Is(err, ErrBuiltinReadOnly) {
+		t.Fatalf("builtin EnqueueReindex err = %v, want ErrBuiltinReadOnly", err)
+	}
+	if _, err := svc.CreateVersion(userID, builtin.ID, CreateDiagramSetVersionRequest{
+		Title:        "v1",
+		TemplateBody: "flowchart TD\nA-->B",
+	}); !errors.Is(err, ErrBuiltinReadOnly) {
+		t.Fatalf("builtin CreateVersion err = %v, want ErrBuiltinReadOnly", err)
+	}
+}
+
+func TestAccessPolicyAllowsOwnerReadUpdateDelete(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	svc := NewService(db)
+
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Owner editable",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if _, err := svc.Get(ownerID, diagram.ID); err != nil {
+		t.Fatalf("owner Get: %v", err)
+	}
+
+	nextName := "Owner updated"
+	updated, err := svc.Update(ownerID, diagram.ID, UpdateDiagramSetRequest{Name: &nextName})
+	if err != nil {
+		t.Fatalf("owner Update: %v", err)
+	}
+	if updated.Name != nextName {
+		t.Fatalf("updated name = %q, want %q", updated.Name, nextName)
+	}
+
+	if err := svc.Delete(ownerID, diagram.ID); err != nil {
+		t.Fatalf("owner Delete: %v", err)
+	}
+	if _, err := svc.Get(ownerID, diagram.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("owner Get after Delete err = %v, want ErrNotFound", err)
 	}
 }
 
@@ -106,4 +232,12 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 		}
 	}
 	return db
+}
+
+func createDiagramSetForTest(t *testing.T, db *gorm.DB, row models.DiagramSet) models.DiagramSet {
+	t.Helper()
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatalf("create diagram set fixture: %v", err)
+	}
+	return row
 }

@@ -112,7 +112,7 @@ func (f *fakeDiagramAssetPublisher) CreateAIGenerated(req diagramsetapi.CreateDi
 	}, nil
 }
 
-func (f *fakeDiagramAssetPublisher) CreateVersion(diagramSetID uuid.UUID, userID *uuid.UUID, req diagramsetapi.CreateDiagramSetVersionRequest) (*models.DiagramSetVersion, error) {
+func (f *fakeDiagramAssetPublisher) CreateVersion(userID, diagramSetID uuid.UUID, req diagramsetapi.CreateDiagramSetVersionRequest) (*models.DiagramSetVersion, error) {
 	f.versionReq = req
 	if f.err != nil {
 		return nil, f.err
@@ -126,7 +126,7 @@ func (f *fakeDiagramAssetPublisher) CreateVersion(diagramSetID uuid.UUID, userID
 		VersionNo:    1,
 		Title:        req.Title,
 		TemplateBody: req.TemplateBody,
-		CreatedBy:    userID,
+		CreatedBy:    &userID,
 	}, nil
 }
 

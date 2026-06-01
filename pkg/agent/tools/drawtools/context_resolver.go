@@ -125,11 +125,12 @@ func resolveOne(ctx context.Context, m Mention, r Resolvers) (string, error) {
 }
 
 // NewDiagramResolver is a convenience: returns a Diagram resolver bound to the
-// given diagramset service. Used by the agent invocation site to build a
-// Resolvers struct without re-implementing the lookup in each call site.
-func NewDiagramResolver(svc *diagramset.Service) func(context.Context, uuid.UUID) (string, error) {
+// given diagramset service and current user. Used by the agent invocation site
+// to build a Resolvers struct without re-implementing the lookup in each call
+// site.
+func NewDiagramResolver(svc *diagramset.Service, userID uuid.UUID) func(context.Context, uuid.UUID) (string, error) {
 	return func(_ context.Context, id uuid.UUID) (string, error) {
-		d, err := svc.Get(id)
+		d, err := svc.Get(userID, id)
 		if err != nil {
 			return "", err
 		}

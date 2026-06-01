@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
@@ -61,7 +63,7 @@ type ChatEvent struct {
 
 // Run executes one turn, pushing events into out. The channel is closed by
 // the caller when Run returns; in-flight provider calls are bound to ctx.
-func (s *Service) Run(ctx context.Context, req Request, out chan<- ChatEvent) {
+func (s *Service) Run(ctx context.Context, userID uuid.UUID, req Request, out chan<- ChatEvent) {
 	if s.provider == nil || !s.provider.Available() {
 		out <- ChatEvent{Type: "chat.delta", Data: map[string]string{
 			"text": "DrawAgent 后端没有配置 LLM provider —— 检查 EMBEDDING_* / DEEPSEEK_* / DRAW_AI_* 环境变量。",
@@ -71,7 +73,7 @@ func (s *Service) Run(ctx context.Context, req Request, out chan<- ChatEvent) {
 	}
 
 	// 1. Resolve @ mentions inline (synthetic tool_result events for visibility).
-	resolved := s.resolveMentions(ctx, req.Message, out)
+	resolved := s.resolveMentions(ctx, userID, req.Message, out)
 
 	// 2. Build prompts.
 	systemPrompt := drawtools.PromptCommon + drawtools.EngineCheatsheet(req.Engine)
@@ -154,10 +156,10 @@ func (s *Service) Run(ctx context.Context, req Request, out chan<- ChatEvent) {
 // real diagram resolver (other kinds remain stubbed; P6.5 wires symbol / file).
 // Each successful resolution becomes a tool_result event so the inspector can
 // surface what context the agent actually saw.
-func (s *Service) resolveMentions(ctx context.Context, msg string, out chan<- ChatEvent) string {
+func (s *Service) resolveMentions(ctx context.Context, userID uuid.UUID, msg string, out chan<- ChatEvent) string {
 	r := drawtools.Resolvers{}
 	if s.diagramService != nil {
-		r.Diagram = drawtools.NewDiagramResolver(s.diagramService)
+		r.Diagram = drawtools.NewDiagramResolver(s.diagramService, userID)
 	}
 	resolved := drawtools.ResolveAndAppend(ctx, msg, r)
 

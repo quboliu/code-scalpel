@@ -42,8 +42,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	h.RegisterVersionRoutes(g)
 
 	// Thumbnail proxy is registered outside the auth group: a browser <img>
-	// tag cannot carry a Bearer header. It serves only pre-rendered preview
-	// images (low sensitivity, diagram library is builtin/shared content).
+	// tag cannot carry a Bearer header. In S1a it therefore passes uuid.Nil to
+	// the service, which restricts the proxy to public (builtin) diagrams only.
 	// (task 202605210841)
 	rg.GET("/diagrams/:id/thumbnail", h.Thumbnail)
 }
@@ -61,7 +61,7 @@ func (h *Handler) Thumbnail(c *gin.Context) {
 		return
 	}
 
-	key, err := h.service.ThumbnailRef(id)
+	key, err := h.service.ThumbnailRef(uuid.Nil, id)
 	if err != nil {
 		// Not rendered yet / render failed / no such diagram — 404 lets the
 		// frontend fall back to client-side rendering.
@@ -110,7 +110,8 @@ func (h *Handler) Thumbnail(c *gin.Context) {
 //
 // Query params: q, engine, source_kind, tags (comma-separated), page, page_size.
 func (h *Handler) List(c *gin.Context) {
-	if _, ok := middleware.GetUserID(c); !ok {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
 		return
 	}
@@ -134,7 +135,7 @@ func (h *Handler) List(c *gin.Context) {
 		}
 	}
 
-	rows, total, err := h.service.List(filter)
+	rows, total, err := h.service.List(userID, filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list diagrams"})
 		return
@@ -176,7 +177,8 @@ func (h *Handler) Create(c *gin.Context) {
 
 // Get implements GET /diagrams/:id.
 func (h *Handler) Get(c *gin.Context) {
-	if _, ok := middleware.GetUserID(c); !ok {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
 		return
 	}
@@ -187,7 +189,7 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 
-	row, err := h.service.Get(id)
+	row, err := h.service.Get(userID, id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
@@ -201,7 +203,8 @@ func (h *Handler) Get(c *gin.Context) {
 
 // Update implements PATCH /diagrams/:id.
 func (h *Handler) Update(c *gin.Context) {
-	if _, ok := middleware.GetUserID(c); !ok {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
 		return
 	}
@@ -218,7 +221,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	row, err := h.service.Update(id, req)
+	row, err := h.service.Update(userID, id, req)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
@@ -236,7 +239,8 @@ func (h *Handler) Update(c *gin.Context) {
 
 // Delete implements DELETE /diagrams/:id.
 func (h *Handler) Delete(c *gin.Context) {
-	if _, ok := middleware.GetUserID(c); !ok {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
 		return
 	}
@@ -247,7 +251,7 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.Delete(id); err != nil {
+	if err := h.service.Delete(userID, id); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
 			return
@@ -267,7 +271,8 @@ func (h *Handler) Delete(c *gin.Context) {
 // P1-β returns a placeholder JobID. P1-γ will queue a real diagramset-index
 // job consumed by the background indexer.
 func (h *Handler) Reindex(c *gin.Context) {
-	if _, ok := middleware.GetUserID(c); !ok {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
 		return
 	}
@@ -278,10 +283,14 @@ func (h *Handler) Reindex(c *gin.Context) {
 		return
 	}
 
-	jobID, err := h.service.EnqueueReindex(id)
+	jobID, err := h.service.EnqueueReindex(userID, id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
+			return
+		}
+		if errors.Is(err, ErrBuiltinReadOnly) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to enqueue reindex"})
@@ -292,7 +301,8 @@ func (h *Handler) Reindex(c *gin.Context) {
 
 // Search implements POST /diagrams/search.
 func (h *Handler) Search(c *gin.Context) {
-	if _, ok := middleware.GetUserID(c); !ok {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
 		return
 	}
@@ -303,7 +313,7 @@ func (h *Handler) Search(c *gin.Context) {
 		return
 	}
 
-	matches, err := h.service.Search(req)
+	matches, err := h.service.Search(userID, req)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to search diagrams"})
 		return

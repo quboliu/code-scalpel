@@ -90,8 +90,56 @@ func (s *Service) WithLogger(l *slog.Logger) *Service {
 	return s
 }
 
+func publicScopeWhere(tableAlias string) (string, []any) {
+	prefix := scopeColumnPrefix(tableAlias)
+	// S1a public scope is builtin-only. S1b should extend this one seam to:
+	// builtin OR published_version_no IS NOT NULL.
+	return prefix + "source_kind = ?", []any{models.DiagramSourceBuiltin}
+}
+
+func visibleScopeWhere(userID uuid.UUID, tableAlias string) (string, []any) {
+	prefix := scopeColumnPrefix(tableAlias)
+	publicSQL, publicArgs := publicScopeWhere(tableAlias)
+	args := append([]any{}, publicArgs...)
+	args = append(args, userID)
+	return "(" + publicSQL + " OR " + prefix + "owner_id = ?)", args
+}
+
+func applyVisibleScope(query *gorm.DB, userID uuid.UUID, tableAlias string) *gorm.DB {
+	where, args := visibleScopeWhere(userID, tableAlias)
+	return query.Where(where, args...)
+}
+
+func scopeColumnPrefix(tableAlias string) string {
+	if tableAlias == "" {
+		return ""
+	}
+	if strings.HasSuffix(tableAlias, ".") {
+		return tableAlias
+	}
+	return tableAlias + "."
+}
+
+func (s *Service) getMutableDiagramSet(userID, id uuid.UUID, op string) (*models.DiagramSet, error) {
+	var row models.DiagramSet
+	if err := s.db.First(&row, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	if row.SourceKind == models.DiagramSourceBuiltin {
+		s.logger.Warn("attempted to mutate builtin diagram", "op", op, "id", id)
+		return nil, ErrBuiltinReadOnly
+	}
+	if row.OwnerID == nil || *row.OwnerID != userID {
+		return nil, ErrNotFound
+	}
+	return &row, nil
+}
+
 // List returns a page of diagram sets matching the filter.
-func (s *Service) List(filter ListFilter) ([]models.DiagramSet, int64, error) {
+func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet, int64, error) {
 	if filter.Page < 1 {
 		filter.Page = 1
 	}
@@ -104,7 +152,7 @@ func (s *Service) List(filter ListFilter) ([]models.DiagramSet, int64, error) {
 		filter.PageSize = 500
 	}
 
-	query := s.db.Model(&models.DiagramSet{}).Preload("Tags")
+	query := applyVisibleScope(s.db.Model(&models.DiagramSet{}).Preload("Tags"), userID, "")
 	if filter.Engine != "" {
 		query = query.Where("engine = ?", filter.Engine)
 	}
@@ -113,7 +161,7 @@ func (s *Service) List(filter ListFilter) ([]models.DiagramSet, int64, error) {
 	}
 	if filter.Query != "" {
 		pattern := "%" + filter.Query + "%"
-		query = query.Where("name ILIKE ? OR description ILIKE ?", pattern, pattern)
+		query = query.Where("(name ILIKE ? OR description ILIKE ?)", pattern, pattern)
 	}
 	if len(filter.Tags) > 0 {
 		sub := s.db.Model(&models.DiagramTag{}).
@@ -140,9 +188,9 @@ func (s *Service) List(filter ListFilter) ([]models.DiagramSet, int64, error) {
 }
 
 // Get returns one diagram by id with its tags preloaded.
-func (s *Service) Get(id uuid.UUID) (*models.DiagramSet, error) {
+func (s *Service) Get(userID, id uuid.UUID) (*models.DiagramSet, error) {
 	var row models.DiagramSet
-	err := s.db.Preload("Tags").Where("id = ?", id).First(&row).Error
+	err := applyVisibleScope(s.db.Preload("Tags").Where("id = ?", id), userID, "").First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
@@ -157,9 +205,10 @@ func (s *Service) Get(id uuid.UUID) (*models.DiagramSet, error) {
 // unrendered one, or one whose render failed all return ErrNotFound — the
 // thumbnail proxy then answers 404 and the card falls back to client render.
 // (task 202605210841)
-func (s *Service) ThumbnailRef(id uuid.UUID) (string, error) {
+func (s *Service) ThumbnailRef(userID, id uuid.UUID) (string, error) {
 	var row models.DiagramSet
-	err := s.db.Select("thumbnail", "thumbnail_status").Where("id = ?", id).First(&row).Error
+	query := s.db.Select("thumbnail", "thumbnail_status").Where("id = ?", id)
+	err := applyVisibleScope(query, userID, "").First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", ErrNotFound
 	}
@@ -204,20 +253,16 @@ func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.
 		return nil, err
 	}
 	s.enqueueReindexBestEffort(row.ID)
-	return s.Get(row.ID)
+	return s.Get(userID, row.ID)
 }
 
 // Update patches mutable fields. If req.Tags is non-nil the user-namespace
 // tag set is replaced (auto tags are not touched). Re-indexing is queued
 // only when content-relevant fields actually changed.
-func (s *Service) Update(id uuid.UUID, req UpdateDiagramSetRequest) (*models.DiagramSet, error) {
-	row, err := s.Get(id)
+func (s *Service) Update(userID, id uuid.UUID, req UpdateDiagramSetRequest) (*models.DiagramSet, error) {
+	row, err := s.getMutableDiagramSet(userID, id, "update")
 	if err != nil {
 		return nil, err
-	}
-	if row.SourceKind == models.DiagramSourceBuiltin {
-		s.logger.Warn("attempted to mutate builtin diagram", "op", "update", "id", id)
-		return nil, ErrBuiltinReadOnly
 	}
 
 	updates := map[string]any{}
@@ -252,24 +297,17 @@ func (s *Service) Update(id uuid.UUID, req UpdateDiagramSetRequest) (*models.Dia
 	if req.Name != nil || req.Source != nil || req.Description != nil || req.Tags != nil {
 		s.enqueueReindexBestEffort(id)
 	}
-	return s.Get(id)
+	return s.Get(userID, id)
 }
 
 // Delete removes a diagram and cascades to its tags / embeddings / index jobs.
 // Builtin rows are read-only (task 202605190202).
-func (s *Service) Delete(id uuid.UUID) error {
-	var row models.DiagramSet
-	if err := s.db.First(&row, "id = ?", id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrNotFound
-		}
+func (s *Service) Delete(userID, id uuid.UUID) error {
+	row, err := s.getMutableDiagramSet(userID, id, "delete")
+	if err != nil {
 		return err
 	}
-	if row.SourceKind == models.DiagramSourceBuiltin {
-		s.logger.Warn("attempted to mutate builtin diagram", "op", "delete", "id", id)
-		return ErrBuiltinReadOnly
-	}
-	res := s.db.Where("id = ?", id).Delete(&models.DiagramSet{})
+	res := s.db.Where("id = ? AND owner_id = ?", id, userID).Delete(&models.DiagramSet{})
 	if res.Error != nil {
 		return res.Error
 	}
@@ -290,8 +328,8 @@ func (s *Service) Delete(id uuid.UUID) error {
 // EnqueueReindex queues a single explicit re-index job. Returns the job id,
 // or a placeholder string when no indexer is wired (development without
 // embedder credentials, etc.).
-func (s *Service) EnqueueReindex(id uuid.UUID) (string, error) {
-	if _, err := s.Get(id); err != nil {
+func (s *Service) EnqueueReindex(userID, id uuid.UUID) (string, error) {
+	if _, err := s.getMutableDiagramSet(userID, id, "reindex"); err != nil {
 		return "", err
 	}
 	if s.queue == nil {
@@ -310,7 +348,7 @@ func (s *Service) EnqueueReindex(id uuid.UUID) (string, error) {
 // reading the referenced diagram's style vector and ordering by cosine
 // distance against it; results from both paths are merged with weighted
 // scoring (content 0.6, style 0.3, sql baseline 0.1).
-func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
+func (s *Service) Search(userID uuid.UUID, req SearchDiagramSetRequest) ([]SearchMatch, error) {
 	topK := req.TopK
 	if topK <= 0 || topK > 50 {
 		topK = 6
@@ -320,7 +358,7 @@ func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 		(strings.TrimSpace(req.Intent) != "" || req.StyleRefID != "")
 
 	if !useVector {
-		return s.heuristicSearch(req, topK)
+		return s.heuristicSearch(userID, req, topK)
 	}
 
 	ctx := context.Background()
@@ -328,10 +366,10 @@ func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 	styleScores := map[uuid.UUID]float32{}
 
 	if strings.TrimSpace(req.Intent) != "" {
-		hits, err := s.vectorSearch(ctx, models.DiagramEmbeddingContent, req.Intent, req.Engine, topK*3)
+		hits, err := s.vectorSearch(ctx, userID, models.DiagramEmbeddingContent, req.Intent, req.Engine, topK*3)
 		if err != nil {
 			s.logger.Warn("content vector search failed; falling back to heuristic", "error", err)
-			return s.heuristicSearch(req, topK)
+			return s.heuristicSearch(userID, req, topK)
 		}
 		for _, h := range hits {
 			contentScores[h.DiagramID] = cosineScore(h.Distance)
@@ -340,7 +378,7 @@ func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 	if req.StyleRefID != "" {
 		refID, err := uuid.Parse(req.StyleRefID)
 		if err == nil {
-			hits, err := s.styleSearchByRef(ctx, refID, req.Engine, topK*3)
+			hits, err := s.styleSearchByRef(ctx, userID, refID, req.Engine, topK*3)
 			if err == nil {
 				for _, h := range hits {
 					if h.DiagramID == refID {
@@ -363,7 +401,7 @@ func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 		ids[id] = struct{}{}
 	}
 	if len(ids) == 0 {
-		return s.heuristicSearch(req, topK)
+		return s.heuristicSearch(userID, req, topK)
 	}
 
 	idList := make([]uuid.UUID, 0, len(ids))
@@ -371,7 +409,8 @@ func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 		idList = append(idList, id)
 	}
 	var rows []models.DiagramSet
-	if err := s.db.Preload("Tags").Where("id IN ?", idList).Find(&rows).Error; err != nil {
+	query := applyVisibleScope(s.db.Preload("Tags").Where("id IN ?", idList), userID, "")
+	if err := query.Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	rowByID := make(map[uuid.UUID]*models.DiagramSet, len(rows))
@@ -403,8 +442,8 @@ func (s *Service) Search(req SearchDiagramSetRequest) ([]SearchMatch, error) {
 }
 
 // heuristicSearch is the no-embedder fallback originally written in P1-β.
-func (s *Service) heuristicSearch(req SearchDiagramSetRequest, topK int) ([]SearchMatch, error) {
-	rows, _, err := s.List(ListFilter{
+func (s *Service) heuristicSearch(userID uuid.UUID, req SearchDiagramSetRequest, topK int) ([]SearchMatch, error) {
+	rows, _, err := s.List(userID, ListFilter{
 		Engine:   req.Engine,
 		Tags:     req.Tags,
 		Query:    req.Intent,
@@ -460,7 +499,7 @@ type vectorHit struct {
 
 // vectorSearch embeds the query string and runs a pgvector cosine search
 // against the (kind, embModel) embedding column, optionally filtered by engine.
-func (s *Service) vectorSearch(ctx context.Context, kind models.DiagramEmbeddingKind, query, engine string, limit int) ([]vectorHit, error) {
+func (s *Service) vectorSearch(ctx context.Context, userID uuid.UUID, kind models.DiagramEmbeddingKind, query, engine string, limit int) ([]vectorHit, error) {
 	vecs, err := s.embedder.Embed(ctx, []string{query})
 	if err != nil {
 		return nil, err
@@ -469,31 +508,38 @@ func (s *Service) vectorSearch(ctx context.Context, kind models.DiagramEmbedding
 		return nil, errors.New("embedder returned empty vector")
 	}
 	qv := pgvector.NewVector(vecs[0])
-	return s.vectorSearchByVec(kind, qv, engine, limit)
+	return s.vectorSearchByVec(userID, kind, qv, engine, limit)
 }
 
 // styleSearchByRef loads the reference diagram's style vector and ranks
 // candidates by cosine distance against it.
-func (s *Service) styleSearchByRef(ctx context.Context, refID uuid.UUID, engine string, limit int) ([]vectorHit, error) {
+func (s *Service) styleSearchByRef(ctx context.Context, userID, refID uuid.UUID, engine string, limit int) ([]vectorHit, error) {
 	_ = ctx
 	var ref models.DiagramEmbedding
-	err := s.db.Where("diagram_id = ? AND kind = ? AND model = ?",
-		refID, models.DiagramEmbeddingStyle, s.embModel).First(&ref).Error
+	scopeSQL, scopeArgs := visibleScopeWhere(userID, "ds")
+	err := s.db.Model(&models.DiagramEmbedding{}).
+		Joins("JOIN diagram_sets ds ON ds.id = diagram_embeddings.diagram_id").
+		Where("diagram_embeddings.diagram_id = ? AND diagram_embeddings.kind = ? AND diagram_embeddings.model = ?",
+			refID, models.DiagramEmbeddingStyle, s.embModel).
+		Where(scopeSQL, scopeArgs...).
+		First(&ref).Error
 	if err != nil {
 		return nil, err
 	}
-	return s.vectorSearchByVec(models.DiagramEmbeddingStyle, ref.Vector, engine, limit)
+	return s.vectorSearchByVec(userID, models.DiagramEmbeddingStyle, ref.Vector, engine, limit)
 }
 
-func (s *Service) vectorSearchByVec(kind models.DiagramEmbeddingKind, qv pgvector.Vector, engine string, limit int) ([]vectorHit, error) {
+func (s *Service) vectorSearchByVec(userID uuid.UUID, kind models.DiagramEmbeddingKind, qv pgvector.Vector, engine string, limit int) ([]vectorHit, error) {
 	var hits []vectorHit
+	scopeSQL, scopeArgs := visibleScopeWhere(userID, "ds")
 	sql := `
 SELECT de.diagram_id AS diagram_id,
        (de.vector <=> ?) AS distance
 FROM diagram_embeddings de
 JOIN diagram_sets ds ON ds.id = de.diagram_id
-WHERE de.kind = ? AND de.model = ?`
+WHERE de.kind = ? AND de.model = ? AND ` + scopeSQL
 	args := []any{qv, kind, s.embModel}
+	args = append(args, scopeArgs...)
 	if engine != "" {
 		sql += ` AND ds.engine = ?`
 		args = append(args, engine)

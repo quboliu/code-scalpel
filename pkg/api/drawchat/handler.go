@@ -6,6 +6,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
 
 // Handler exposes one POST endpoint: /api/v1/draw-agent/chat.
@@ -40,6 +42,12 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 // per the standard text/event-stream format. The client side parses with a
 // reader-based loop (not EventSource, which can't POST).
 func (h *Handler) Chat(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+
 	var req Request
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -59,7 +67,7 @@ func (h *Handler) Chat(c *gin.Context) {
 
 	go func() {
 		defer close(out)
-		h.service.Run(ctx, req, out)
+		h.service.Run(ctx, userID, req, out)
 	}()
 
 	for {

@@ -18,8 +18,8 @@ var ErrInvalidJSONPayload = errors.New("invalid JSON payload")
 // ListVersions returns every version of a DiagramSet, descending by version_no.
 // Builtin diagrams have at minimum a v1 row backfilled by
 // EnsureBuiltinDiagramSetVersions.
-func (s *Service) ListVersions(diagramSetID uuid.UUID) ([]models.DiagramSetVersion, error) {
-	if _, err := s.Get(diagramSetID); err != nil {
+func (s *Service) ListVersions(userID, diagramSetID uuid.UUID) ([]models.DiagramSetVersion, error) {
+	if _, err := s.Get(userID, diagramSetID); err != nil {
 		return nil, err
 	}
 	var versions []models.DiagramSetVersion
@@ -32,8 +32,8 @@ func (s *Service) ListVersions(diagramSetID uuid.UUID) ([]models.DiagramSetVersi
 }
 
 // GetVersion returns one version by id.
-func (s *Service) GetVersion(diagramSetID, versionID uuid.UUID) (*models.DiagramSetVersion, error) {
-	if _, err := s.Get(diagramSetID); err != nil {
+func (s *Service) GetVersion(userID, diagramSetID, versionID uuid.UUID) (*models.DiagramSetVersion, error) {
+	if _, err := s.Get(userID, diagramSetID); err != nil {
 		return nil, err
 	}
 	var v models.DiagramSetVersion
@@ -53,19 +53,14 @@ func (s *Service) GetVersion(diagramSetID, versionID uuid.UUID) (*models.Diagram
 //   - concurrency: SELECT FOR UPDATE on the parent row so two concurrent
 //     saves can't race on MAX(version_no) or overwrite each other's source
 func (s *Service) CreateVersion(
+	userID uuid.UUID,
 	diagramSetID uuid.UUID,
-	userID *uuid.UUID,
 	req CreateDiagramSetVersionRequest,
 ) (*models.DiagramSetVersion, error) {
 	// Outside-tx existence + builtin guard. Cheap fast-path; the tx will
 	// re-read with a row lock anyway.
-	parent, err := s.Get(diagramSetID)
-	if err != nil {
+	if _, err := s.getMutableDiagramSet(userID, diagramSetID, "create_version"); err != nil {
 		return nil, err
-	}
-	if parent.SourceKind == models.DiagramSourceBuiltin {
-		s.logger.Warn("attempted to mutate builtin diagram", "op", "create_version", "id", diagramSetID)
-		return nil, ErrBuiltinReadOnly
 	}
 
 	contentSchema, err := normalizeJSON(req.ContentSchema, "{}")
@@ -106,6 +101,9 @@ func (s *Service) CreateVersion(
 		if locked.SourceKind == models.DiagramSourceBuiltin {
 			return ErrBuiltinReadOnly
 		}
+		if locked.OwnerID == nil || *locked.OwnerID != userID {
+			return ErrNotFound
+		}
 
 		var maxVersionNo int
 		if err := tx.Model(&models.DiagramSetVersion{}).
@@ -137,7 +135,7 @@ func (s *Service) CreateVersion(
 			ThemeConfig:       themeConfig,
 			ValidationRules:   validationRules,
 			IsDefault:         isDefault,
-			CreatedBy:         userID,
+			CreatedBy:         &userID,
 		}
 		if err := tx.Create(&v).Error; err != nil {
 			return err
@@ -146,7 +144,7 @@ func (s *Service) CreateVersion(
 		// 同步刷主表 source 为最新版本的 body（"latest 快照"语义），
 		// 同时更新 latest_version_no。行锁已持有，无竞态。
 		if err := tx.Model(&models.DiagramSet{}).
-			Where("id = ?", diagramSetID).
+			Where("id = ? AND owner_id = ?", diagramSetID, userID).
 			Updates(map[string]any{
 				"source":            req.TemplateBody,
 				"latest_version_no": nextVersionNo,
