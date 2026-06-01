@@ -72,3 +72,26 @@
 
 - 是否满足上线前最小验证要求: 是，前端构建与类型检查通过；真实服务冒烟受沙箱限制未执行。
 - 是否存在阻塞: 无代码阻塞；仅有本地端口监听环境限制。
+
+---
+
+## 症状级验证（真实端点 + 真实浏览器，primary agent 执行）
+
+隔离栈 server :8580（含 ②a /studio/assets）+ worktree `npm run dev` 前端 :3210 指向该后端 + puppeteer-core/chromium。验完即拆。
+
+### ②a GET /studio/assets（curl，两真实用户）
+- A 建 1 图(已发布)+1 文档，B 建 1 图 → A `/studio/assets` 见 12 条（自己的图+文档+admin seed 样例文档），**不含 builtin、不含 B 的**；B 只见自己的「B的图」。owner 隔离坐实。
+- `type=diagram` 只回 diagram；`status=published` 只回 published；`q=文档` 命中「A的文档」。筛选/搜索全对。
+
+### ②b /studio 前端页（puppeteer 注入 token → 渲染）
+- `/studio` 未被重定向回登录（auth 生效），h1=「Studio」。
+- 12 张卡片跨类型混排（图+文档），与后端数据一致。
+- 筛选条 All/Diagrams/Documents + All/Draft/Published、搜索框、「+ New」按钮齐全。
+- 卡片：kind 图标(文档/mermaid) + 类型徽标 + 状态徽标（"A的图" 绿色 Published 无未发布 pill；文档 Draft + amber「Unpublished changes」pill）+ 相对时间。
+- **has_unpublished_changes 在 UI 正确体现**（刚发布的图无 pill；有草稿编辑的文档有 pill）。
+- 截图 /tmp/studio-page.png 视觉干净、跟随设计系统。
+
+结论：Studio 跨类型聚合（owner 隔离）+ 前端页渲染 **端到端通过**。隔离栈/dev/镜像已清，live 未受影响。
+
+### 已知 / 留 S5
+- 文档卡片点击暂跳 /workbench/doc（按 id 深链 TODO 留 S5）。
