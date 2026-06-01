@@ -1,13 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
     Archive,
     Calendar,
     ChevronDown,
-    ChevronUp,
     FileText,
     Layers,
     LayoutGrid,
@@ -75,7 +74,6 @@ import {
  * 数据不动：documents.tags 仍是 jsonb string[]，配色由前端 hash 计算。
  */
 
-const TAG_BAR_INITIAL_LIMIT = 12
 
 export default function DocCollectionsPage() {
     const { locale } = useI18n()
@@ -86,9 +84,11 @@ export default function DocCollectionsPage() {
     // Task 202605240439：activeTag (string|null) → activeTags (Set<string>)，多选 OR
     const [activeTags, setActiveTags] = useState<Set<string>>(new Set())
     const [search, setSearch] = useState('')
-    const [tagBarExpanded, setTagBarExpanded] = useState(false)
     // PR2b: 标签管理 Dialog 开关
     const [tagManagerOpen, setTagManagerOpen] = useState(false)
+    // 头部压薄：标签筛选收进「标签 ▾」下拉（吸顶工具条只剩一行）
+    const [tagMenuOpen, setTagMenuOpen] = useState(false)
+    const tagMenuRef = useRef<HTMLDivElement | null>(null)
     const [activeView, setActiveView] = useState<'articles' | 'templates'>('articles')
     // PR2d: Grid/List 视图切换，localStorage 持久（SSR 安全延迟读）
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
@@ -103,6 +103,15 @@ export default function DocCollectionsPage() {
             window.localStorage.setItem('doc-collections.view', v)
         }
     }
+    // 「标签 ▾」下拉点外关闭
+    useEffect(() => {
+        if (!tagMenuOpen) return
+        const onMouseDown = (e: MouseEvent) => {
+            if (tagMenuRef.current && !tagMenuRef.current.contains(e.target as Node)) setTagMenuOpen(false)
+        }
+        document.addEventListener('mousedown', onMouseDown)
+        return () => document.removeEventListener('mousedown', onMouseDown)
+    }, [tagMenuOpen])
 
     const collectionsQuery = useQuery({
         queryKey: ['doc-collections-resolve-default'],
@@ -209,10 +218,6 @@ export default function DocCollectionsPage() {
 
     const clearTags = () => setActiveTags(new Set())
 
-    // 显式控制：默认仅展示前 12 个；用户展开后全部显示
-    const visibleTags = tagBarExpanded ? tags : tags.slice(0, TAG_BAR_INITIAL_LIMIT)
-    const hiddenTagCount = Math.max(0, tags.length - TAG_BAR_INITIAL_LIMIT)
-
     return (
         <TooltipProvider delayDuration={500}>
             <Tabs
@@ -220,28 +225,133 @@ export default function DocCollectionsPage() {
                 onValueChange={(value) => setActiveView(value as 'articles' | 'templates')}
                 className="flex flex-col"
             >
-                {/* Sticky header：标题 / 描述 / 新建按钮 + 搜索 + tag bar 三段都吸顶 */}
-                <div className="sticky top-0 z-20 -mx-6 border-b border-border/40 bg-background/85 px-6 backdrop-blur-md">
-                    <div className="space-y-4 py-5">
-                        {/* Row 1：标题 + 描述 + 新建按钮（整合一行） */}
-                        <div className="flex flex-wrap items-end justify-between gap-3">
-                            <div>
-                                <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                                    {locale === 'zh' ? 'Document 知识库' : 'Document Library'}
-                                </h1>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                    {locale === 'zh'
-                                        ? '统一浏览文章与写作范式'
-                                        : 'Browse articles and writing paradigms in one place'}
-                                </p>
+                {/* 标题区随页滚走（不吸顶）—— 头部压薄设计 */}
+                <div className="-mx-6 px-6 pb-3 pt-5">
+                    <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                        {locale === 'zh' ? 'Document 知识库' : 'Document Library'}
+                    </h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        {locale === 'zh' ? '统一浏览文章与写作范式' : 'Browse articles and writing paradigms in one place'}
+                    </p>
+                </div>
+
+                {/* 吸顶紧凑工具条：Tabs + 搜索 + 标签▾ + 视图切换 + 新建（单行） */}
+                <div className="sticky top-0 z-20 -mx-6 flex flex-wrap items-center gap-3 border-b border-border/40 bg-background/85 px-6 py-2.5 backdrop-blur-md">
+                    <TabsList className="bg-muted/60">
+                        <TabsTrigger value="articles" className="gap-1.5">
+                            <FileText className="h-3.5 w-3.5" />
+                            {locale === 'zh' ? '文章视图' : 'Articles'}
+                        </TabsTrigger>
+                        <TabsTrigger value="templates" className="gap-1.5">
+                            <Layers className="h-3.5 w-3.5" />
+                            {locale === 'zh' ? '模板视图' : 'Templates'}
+                        </TabsTrigger>
+                    </TabsList>
+
+                    {activeView === 'articles' ? (
+                        <>
+                            <div className="relative min-w-[160px] max-w-md flex-1">
+                                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
+                                <input
+                                    type="text"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder={locale === 'zh' ? '搜索文档标题或正文…' : 'Search documents…'}
+                                    className="h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:bg-background focus:ring-2 focus:ring-ring/30"
+                                />
                             </div>
-                            {activeView === 'articles' && !creating ? (
-                                <Button size="sm" onClick={() => setCreating(true)} disabled={!defaultCollectionId}>
+
+                            {/* 标签筛选收进下拉，避免吸顶条被标签撑高（多选 OR） */}
+                            {tags.length > 0 ? (
+                                <div className="relative shrink-0" ref={tagMenuRef}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setTagMenuOpen((v) => !v)}
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/60 px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+                                    >
+                                        <Tag className="h-3.5 w-3.5" />
+                                        {locale === 'zh' ? '标签' : 'Tags'}
+                                        {activeTags.size > 0 ? (
+                                            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-semibold text-background">
+                                                {activeTags.size}
+                                            </span>
+                                        ) : null}
+                                        <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                                    </button>
+                                    {tagMenuOpen ? (
+                                        <div className="absolute left-0 top-full z-30 mt-1 w-72 overflow-hidden rounded-xl border border-border bg-background shadow-xl">
+                                            <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
+                                                <button
+                                                    onClick={clearTags}
+                                                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                                                        activeTags.size === 0 ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground hover:text-foreground'
+                                                    }`}
+                                                >
+                                                    {locale === 'zh' ? '全部' : 'All'} <span className="opacity-60">{allDocuments.length}</span>
+                                                </button>
+                                                <div className="flex items-center gap-1.5">
+                                                    {activeTags.size > 0 ? (
+                                                        <button
+                                                            onClick={clearTags}
+                                                            className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                                                        >
+                                                            <X className="h-3 w-3" />
+                                                            {locale === 'zh' ? '清空' : 'Clear'}
+                                                        </button>
+                                                    ) : null}
+                                                    <button
+                                                        onClick={() => { setTagManagerOpen(true); setTagMenuOpen(false) }}
+                                                        className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                                                    >
+                                                        <Settings2 className="h-3 w-3" />
+                                                        {locale === 'zh' ? '管理' : 'Manage'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div className="flex max-h-72 flex-wrap gap-1.5 overflow-auto p-3">
+                                                {tags.map((t) => (
+                                                    <TagPill
+                                                        key={t.name}
+                                                        name={t.name}
+                                                        count={t.count}
+                                                        color={t.color}
+                                                        namespace={t.namespace}
+                                                        active={activeTags.has(t.name)}
+                                                        onClick={() => toggleTag(t.name)}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ) : null}
+                                </div>
+                            ) : null}
+
+                            <div className="inline-flex shrink-0 items-center rounded-md border border-border/60 p-0.5 text-muted-foreground">
+                                <button
+                                    onClick={() => changeView('grid')}
+                                    aria-label="Grid view"
+                                    className={`rounded-sm p-1.5 transition-colors ${viewMode === 'grid' ? 'bg-foreground text-background' : 'hover:text-foreground'}`}
+                                    title={locale === 'zh' ? '网格视图' : 'Grid view'}
+                                >
+                                    <LayoutGrid className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                    onClick={() => changeView('list')}
+                                    aria-label="List view"
+                                    className={`rounded-sm p-1.5 transition-colors ${viewMode === 'list' ? 'bg-foreground text-background' : 'hover:text-foreground'}`}
+                                    title={locale === 'zh' ? '列表视图' : 'List view'}
+                                >
+                                    <List className="h-3.5 w-3.5" />
+                                </button>
+                            </div>
+
+                            {!creating ? (
+                                <Button size="sm" className="shrink-0" onClick={() => setCreating(true)} disabled={!defaultCollectionId}>
                                     <Plus className="mr-1.5 h-3.5 w-3.5" />
                                     {locale === 'zh' ? '新建文档' : 'New Document'}
                                 </Button>
-                            ) : activeView === 'articles' ? (
-                                <div className="flex items-center gap-2">
+                            ) : (
+                                <div className="flex shrink-0 items-center gap-2">
                                     <input
                                         autoFocus
                                         value={newTitle}
@@ -251,7 +361,7 @@ export default function DocCollectionsPage() {
                                             if (e.key === 'Escape') { setCreating(false); setNewTitle('') }
                                         }}
                                         placeholder={locale === 'zh' ? '标题' : 'Title'}
-                                        className="h-9 w-64 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-1 focus:ring-ring/40"
+                                        className="h-9 w-48 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-1 focus:ring-ring/40"
                                     />
                                     <Button
                                         size="sm"
@@ -264,131 +374,9 @@ export default function DocCollectionsPage() {
                                         {locale === 'zh' ? '取消' : 'Cancel'}
                                     </Button>
                                 </div>
-                            ) : null}
-                        </div>
-
-                        <TabsList className="bg-muted/60">
-                            <TabsTrigger value="articles" className="gap-1.5">
-                                <FileText className="h-3.5 w-3.5" />
-                                {locale === 'zh' ? '文章视图' : 'Articles'}
-                            </TabsTrigger>
-                            <TabsTrigger value="templates" className="gap-1.5">
-                                <Layers className="h-3.5 w-3.5" />
-                                {locale === 'zh' ? '模板视图' : 'Templates'}
-                            </TabsTrigger>
-                        </TabsList>
-
-                        {activeView === 'articles' ? (
-                            <>
-                        {/* Row 2：搜索 + PR2d 视图切换 */}
-                        <div className="flex items-center gap-3">
-                            <div className="relative max-w-md flex-1">
-                                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-                                <input
-                                    type="text"
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder={locale === 'zh' ? '搜索文档标题或正文…' : 'Search documents…'}
-                                    className="h-9 w-full rounded-full border border-input bg-muted/40 pl-9 pr-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:bg-background focus:ring-2 focus:ring-ring/30"
-                                />
-                            </div>
-                            <div className="ml-auto inline-flex items-center rounded-md border border-border/60 p-0.5 text-muted-foreground">
-                                <button
-                                    onClick={() => changeView('grid')}
-                                    aria-label="Grid view"
-                                    className={`rounded-sm p-1.5 transition-colors ${
-                                        viewMode === 'grid' ? 'bg-foreground text-background' : 'hover:text-foreground'
-                                    }`}
-                                    title={locale === 'zh' ? '网格视图' : 'Grid view'}
-                                >
-                                    <LayoutGrid className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                    onClick={() => changeView('list')}
-                                    aria-label="List view"
-                                    className={`rounded-sm p-1.5 transition-colors ${
-                                        viewMode === 'list' ? 'bg-foreground text-background' : 'hover:text-foreground'
-                                    }`}
-                                    title={locale === 'zh' ? '列表视图' : 'List view'}
-                                >
-                                    <List className="h-3.5 w-3.5" />
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Row 3：tag bar — 多选 OR + 折叠 */}
-                        {tags.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                    <Tag className="h-3 w-3" />
-                                    {locale === 'zh' ? '标签' : 'Tags'}
-                                </span>
-                                <button
-                                    onClick={clearTags}
-                                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                                        activeTags.size === 0
-                                            ? 'bg-foreground text-background'
-                                            : 'bg-muted text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    {locale === 'zh' ? '全部' : 'All'}{' '}
-                                    <span className="opacity-60">{allDocuments.length}</span>
-                                </button>
-                                {visibleTags.map((t) => (
-                                    <TagPill
-                                        key={t.name}
-                                        name={t.name}
-                                        count={t.count}
-                                        color={t.color}
-                                        namespace={t.namespace}
-                                        active={activeTags.has(t.name)}
-                                        onClick={() => toggleTag(t.name)}
-                                    />
-                                ))}
-                                {/* PR2b: 齿轮 icon → 标签管理 Dialog */}
-                                <button
-                                    onClick={() => setTagManagerOpen(true)}
-                                    className="ml-1 inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-                                    aria-label={locale === 'zh' ? '标签管理' : 'Tag manager'}
-                                    title={locale === 'zh' ? '标签管理' : 'Tag manager'}
-                                >
-                                    <Settings2 className="h-3 w-3" />
-                                    {locale === 'zh' ? '管理' : 'Manage'}
-                                </button>
-                                {hiddenTagCount > 0 && (
-                                    <button
-                                        onClick={() => setTagBarExpanded((v) => !v)}
-                                        className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-                                    >
-                                        {tagBarExpanded ? (
-                                            <>
-                                                <ChevronUp className="mr-0.5 inline h-3 w-3 align-[-1px]" />
-                                                {locale === 'zh' ? '收起' : 'Collapse'}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <ChevronDown className="mr-0.5 inline h-3 w-3 align-[-1px]" />+
-                                                {hiddenTagCount}
-                                            </>
-                                        )}
-                                    </button>
-                                )}
-                                {activeTags.size > 0 && (
-                                    <button
-                                        onClick={clearTags}
-                                        className="ml-1 inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-                                    >
-                                        <X className="h-3 w-3" />
-                                        {locale === 'zh'
-                                            ? `已选 ${activeTags.size} 个 · 清空`
-                                            : `${activeTags.size} selected · clear`}
-                                    </button>
-                                )}
-                            </div>
-                        )}
-                            </>
-                        ) : null}
-                    </div>
+                            )}
+                        </>
+                    ) : null}
                 </div>
 
                 {/* PR2b: Tag manager dialog */}

@@ -31,6 +31,10 @@
     --card: 0 0% 100%;
     --card-foreground: 0 0% 11%;
 
+    /* 浮层：light 主题此前漏定义 --popover，导致 bg-popover 透明（见 UI 修复记录）。镜像 card。 */
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 11%;
+
     --primary: 47 100% 55%;
     --primary-foreground: 0 0% 11%;
 
