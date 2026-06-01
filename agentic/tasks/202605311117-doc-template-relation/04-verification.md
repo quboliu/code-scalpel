@@ -204,3 +204,17 @@ http://192.168.67.3:3400/doc-collections 模板视图：画廊→进范式→Mar
   - `source-documents` 返回 `updated_at`（11 文档全带），summary 走 AI 优先降级。
 - **结论**：S-14R + S-15R 在真实隔离环境端到端症状级验证通过。截图质感较原"学生作业"弹窗质变。
 - **待用户最终浏览器复验**：http://192.168.67.3:3400/doc-collections 模板视图 → 进范式工作台 → 右侧蒸馏对话「浏览文档」→ 新居中模态（搜索/标签/排序 + 左列表滚动 + 右全文预览+属性 + 底部确认）。
+
+## 评审修复（codex 对抗式 review → 组长判定 → 修复）+ 标签抗爆炸
+
+- **codex 对抗式评审**（后台 job，组长定 brief）：诚实确认红线无误，挑出 P0×1/P1×4/P2×3。组长逐条判定（不盲信），处置：
+  - **[P0] attachments 并发覆盖**（summary 的 RMW 与 doccollection RunExtraction 的 RMW 互相 clobber 丢键）→ **采纳，组长亲修**：两处都改用 Postgres jsonb `||` 原子 key-level 合并（`gorm.Expr("COALESCE(attachments,'{}'::jsonb) || ?::jsonb")`），行锁内串行、各 patch 不同键互不丢。
+  - **[P1] 陈旧摘要**（生成期正文变仍写旧摘要 + 展示不校验哈希）→ **采纳，组长亲修**：`writeDocumentSummary` 写回前重校验 title+markdown 哈希仍等于 genHash，不符则丢弃；`documentDisplaySummary` 改 hash-aware，stale→降级首段，靠 GetDocument 懒触发自愈。
+  - **[P1] doccollection.UpdateDocument 未挂 hook** → **降级，不改**：picker 预览走 `api.docCreation.getDocument`→GetDocument→maybeRefresh，任何文档首次预览即自愈；懒生成比每次保存烧 LLM 更省，记为有意设计。
+  - **[P1] 绑定查询对协作文档 404 静默"未绑定"** → **采纳，codex 修**：失败态显示「绑定状态未知」。
+  - **[P1] 预览缺 AI 摘要** → **采纳，codex 修**：预览属性栏下加 AI 摘要块（`previewDocument.summary`）+ 打开模态 refetch source-documents。
+  - **[P2] ADR 并发约束 / title 进 hash / 已选 chip 截断** → 全采纳：ADR 0010 加并发+新鲜度硬约束；`documentSummaryHash(title,markdown)`；已选 chip `max-h-16 overflow-auto`+`max-w-[140px] truncate`。
+- **标签抗爆炸（组长本轮实现）**：选源模态标签从平铺改「频次 top-8 快捷 chip + 可搜索『更多标签』popover（计数）+ 已选 chip」混合方案。
+- **分工**：红线密集后端（原子合并+hash 新鲜度）组长亲改；隔离前端三处拍 codex 改，组长读码核对 + 独立 tsc/build。codex 又乱建 task 目录 `202606010028-`，已删（task-id 一致性）。
+- **构建/测试**：组长独立复核 `go build ./...` exit 0、`go vet` 干净、`go test doccreation+doccollection -count=1` 全 PASS（红线单测更新：哈希含 title、stale 降级）；前端 `tsc --noEmit` exit 0、`next build` ✓。
+- **真实 Postgres 症状验证（P0 修复证）**：同一文档先 `POST /documents/:id/extract {type:structure}`（写 structure）→ `getDocument` 触发摘要原子合并 → 复查 attachments = `['structure','summary','summary_source_hash']` **三键共存、无 clobber**。原子 `||` 对真实 PG 执行正确、并发安全由行锁保证。

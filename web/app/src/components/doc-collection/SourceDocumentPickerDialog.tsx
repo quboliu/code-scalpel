@@ -1,8 +1,8 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AtSign, Check, FileText, Search, X } from 'lucide-react'
+import { AtSign, Check, ChevronDown, FileText, Search, Tag, X } from 'lucide-react'
 import { api, type SourceDocumentItem } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -23,6 +23,8 @@ import { MarkdownView } from './MarkdownView'
 
 type SortMode = 'updated_at' | 'word_count'
 
+const FREQUENT_TAG_LIMIT = 8
+
 export function SourceDocumentPickerDialog({
     value,
     onChange,
@@ -36,6 +38,9 @@ export function SourceDocumentPickerDialog({
     const [sortMode, setSortMode] = useState<SortMode>('updated_at')
     const [previewId, setPreviewId] = useState<string | null>(null)
     const [draftDocuments, setDraftDocuments] = useState<SourceDocumentItem[]>(value)
+    const [tagPopoverOpen, setTagPopoverOpen] = useState(false)
+    const [tagSearch, setTagSearch] = useState('')
+    const tagPopoverRef = useRef<HTMLDivElement | null>(null)
 
     const documentsQuery = useQuery({
         queryKey: ['doc-creation-source-documents'],
@@ -44,11 +49,35 @@ export function SourceDocumentPickerDialog({
     const documents = documentsQuery.data?.documents ?? []
 
     const draftIds = useMemo(() => new Set(draftDocuments.map((document) => document.id)), [draftDocuments])
-    const availableTags = useMemo(() => {
-        const tags = new Set<string>()
-        documents.forEach((document) => document.tags?.forEach((tag) => tag && tags.add(tag)))
-        return Array.from(tags).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+    // 标签按出现频次降序排（同频次按名称稳定）。抗爆炸：top-N 作快捷 chip，长尾进可搜索 popover。
+    const rankedTags = useMemo(() => {
+        const counts = new Map<string, number>()
+        documents.forEach((document) =>
+            document.tags?.forEach((tag) => {
+                if (tag) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+            }),
+        )
+        return Array.from(counts.entries())
+            .map(([name, count]) => ({ name, count }))
+            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'))
     }, [documents])
+    const frequentTags = useMemo(() => rankedTags.slice(0, FREQUENT_TAG_LIMIT), [rankedTags])
+    const popoverTags = useMemo(() => {
+        const q = tagSearch.trim().toLowerCase()
+        if (!q) return rankedTags
+        return rankedTags.filter((tag) => tag.name.toLowerCase().includes(q))
+    }, [rankedTags, tagSearch])
+
+    useEffect(() => {
+        if (!tagPopoverOpen) return
+        const onMouseDown = (event: MouseEvent) => {
+            if (tagPopoverRef.current && !tagPopoverRef.current.contains(event.target as Node)) {
+                setTagPopoverOpen(false)
+            }
+        }
+        document.addEventListener('mousedown', onMouseDown)
+        return () => document.removeEventListener('mousedown', onMouseDown)
+    }, [tagPopoverOpen])
 
     const filteredDocuments = useMemo(() => {
         const q = search.trim().toLowerCase()
@@ -96,8 +125,13 @@ export function SourceDocumentPickerDialog({
     const previewWordCount = fullDocument?.word_count ?? previewDocument?.word_count
     const previewUpdatedAt = fullDocument?.updated_at ?? previewDocument?.updated_at
     const previewMarkdown = fullDocument?.markdown ?? ''
+    const previewSummary = previewDocument?.summary?.trim() ?? ''
     const binding = bindingQuery.data
-    const bindingLabel = binding?.bound ? binding.template?.name ?? '已绑定范式' : '未绑定'
+    const bindingLabel = bindingQuery.isError
+        ? '绑定状态未知'
+        : binding?.bound
+            ? binding.template?.name ?? '已绑定范式'
+            : '未绑定'
 
     const openDialog = () => {
         setDraftDocuments(value)
@@ -105,6 +139,9 @@ export function SourceDocumentPickerDialog({
         setSelectedTags([])
         setSortMode('updated_at')
         setPreviewId(value[0]?.id ?? null)
+        setTagPopoverOpen(false)
+        setTagSearch('')
+        void documentsQuery.refetch()
         setOpen(true)
     }
 
@@ -187,28 +224,102 @@ export function SourceDocumentPickerDialog({
                                 <option value="word_count">字数</option>
                             </Select>
                         </div>
-                        <div className="mt-3 flex max-h-20 flex-wrap gap-1.5 overflow-auto pr-8">
-                            {availableTags.length === 0 ? (
-                                <span className="text-xs text-muted-foreground">暂无标签可筛选</span>
-                            ) : (
-                                availableTags.map((tag) => {
-                                    const active = selectedTags.includes(tag)
-                                    return (
-                                        <button key={tag} type="button" onClick={() => toggleTag(tag)}>
-                                            <Badge
-                                                variant={active ? 'default' : 'outline'}
-                                                className={cn(
-                                                    'cursor-pointer',
-                                                    active ? 'border-foreground/80' : 'hover:bg-muted',
-                                                )}
+                        {rankedTags.length === 0 ? (
+                            <div className="mt-3 pr-8 text-xs text-muted-foreground">暂无标签可筛选</div>
+                        ) : (
+                            <div className="mt-3 space-y-1.5 pr-8">
+                                {/* 频用标签（按频次 top-N）+ 更多标签可搜索 popover —— 抗标签爆炸 */}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                                        <Tag className="h-3 w-3" />频用
+                                    </span>
+                                    {frequentTags.map((tag) => {
+                                        const active = selectedTags.includes(tag.name)
+                                        return (
+                                            <button key={tag.name} type="button" onClick={() => toggleTag(tag.name)}>
+                                                <Badge
+                                                    variant={active ? 'default' : 'outline'}
+                                                    className={cn('cursor-pointer', active ? 'border-foreground/80' : 'hover:bg-muted')}
+                                                >
+                                                    #{tag.name}
+                                                </Badge>
+                                            </button>
+                                        )
+                                    })}
+                                    {rankedTags.length > FREQUENT_TAG_LIMIT ? (
+                                        <div className="relative" ref={tagPopoverRef}>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTagPopoverOpen((current) => !current)}
+                                                className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted"
                                             >
-                                                #{tag}
-                                            </Badge>
-                                        </button>
-                                    )
-                                })
-                            )}
-                        </div>
+                                                更多标签
+                                                <ChevronDown className="h-3 w-3" />
+                                            </button>
+                                            {tagPopoverOpen ? (
+                                                <div className="absolute left-0 top-full z-50 mt-1 w-64 overflow-hidden rounded-lg border border-border bg-popover shadow-xl">
+                                                    <div className="border-b border-border p-2">
+                                                        <div className="relative">
+                                                            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
+                                                            <Input
+                                                                value={tagSearch}
+                                                                onChange={(event) => setTagSearch(event.target.value)}
+                                                                placeholder="筛选标签"
+                                                                className="h-8 pl-8 text-xs"
+                                                                autoFocus
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <ScrollArea className="max-h-64">
+                                                        <div className="p-1">
+                                                            {popoverTags.length === 0 ? (
+                                                                <p className="p-3 text-center text-xs text-muted-foreground">无匹配标签</p>
+                                                            ) : (
+                                                                popoverTags.map((tag) => {
+                                                                    const active = selectedTags.includes(tag.name)
+                                                                    return (
+                                                                        <button
+                                                                            key={tag.name}
+                                                                            type="button"
+                                                                            onClick={() => toggleTag(tag.name)}
+                                                                            className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
+                                                                        >
+                                                                            <span className="flex min-w-0 items-center gap-1.5">
+                                                                                <span className={cn('flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border', active ? 'border-foreground bg-foreground text-background' : 'border-border')}>
+                                                                                    {active ? <Check className="h-2.5 w-2.5" /> : null}
+                                                                                </span>
+                                                                                <span className="truncate">#{tag.name}</span>
+                                                                            </span>
+                                                                            <span className="shrink-0 text-[10px] text-muted-foreground">{tag.count}</span>
+                                                                        </button>
+                                                                    )
+                                                                })
+                                                            )}
+                                                        </div>
+                                                    </ScrollArea>
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                    ) : null}
+                                </div>
+                                {/* 已选标签（含长尾），可移除 */}
+                                {selectedTags.length > 0 ? (
+                                    <div className="flex max-h-16 flex-wrap items-center gap-1.5 overflow-auto">
+                                        <span className="text-[11px] text-muted-foreground">已选</span>
+                                        {selectedTags.map((tag) => (
+                                            <button key={tag} type="button" onClick={() => toggleTag(tag)}>
+                                                <Badge variant="default" className="cursor-pointer gap-1 pr-1">
+                                                    <span className="max-w-[140px] truncate" title={tag}>
+                                                        #{tag}
+                                                    </span>
+                                                    <X className="h-3 w-3 shrink-0" />
+                                                </Badge>
+                                            </button>
+                                        ))}
+                                    </div>
+                                ) : null}
+                            </div>
+                        )}
                     </DialogHeader>
 
                     <div className="grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)]">
@@ -299,7 +410,7 @@ export function SourceDocumentPickerDialog({
                                                         <Badge variant="secondary">
                                                             更新 {formatRelativeTime(previewUpdatedAt)}
                                                         </Badge>
-                                                        <Badge variant={binding?.bound ? 'secondary' : 'outline'}>
+                                                        <Badge variant={binding?.bound && !bindingQuery.isError ? 'secondary' : 'outline'}>
                                                             {bindingLabel}
                                                         </Badge>
                                                         {binding?.is_outdated ? (
@@ -327,6 +438,12 @@ export function SourceDocumentPickerDialog({
                                                     )}
                                                 </Button>
                                             </div>
+
+                                            {previewSummary ? (
+                                                <div className="rounded-md bg-muted/40 px-3 py-2 text-sm leading-relaxed text-muted-foreground">
+                                                    {previewSummary}
+                                                </div>
+                                            ) : null}
 
                                             {fullDocumentQuery.isLoading ? (
                                                 <div className="space-y-3">

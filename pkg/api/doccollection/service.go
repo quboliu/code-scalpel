@@ -803,25 +803,21 @@ func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType str
 		content = generateExtractionStub(extractionType, doc)
 	}
 
-	// Decode existing attachments dict and merge the new key.
-	dict := map[string]interface{}{}
-	if doc.Attachments != "" && doc.Attachments != "{}" {
-		_ = json.Unmarshal([]byte(doc.Attachments), &dict)
-	}
-	dict[extractionType] = content
-
-	encoded, err := json.Marshal(dict)
+	// 原子 key-level 合并：用 Postgres jsonb `||` 只覆写本 extractionType 键，避免与并发写
+	// attachments 的路径（如文档 AI 摘要 writeDocumentSummary）read-modify-write 互相覆盖
+	// （见 ADR 0010 并发约束）。
+	patch, err := json.Marshal(map[string]string{extractionType: content})
 	if err != nil {
 		return nil, err
 	}
-
 	if err := s.db.Model(&models.Document{}).
 		Where("id = ?", doc.ID).
-		Update("attachments", string(encoded)).Error; err != nil {
+		Update("attachments", gorm.Expr("COALESCE(attachments, '{}'::jsonb) || ?::jsonb", string(patch))).Error; err != nil {
 		return nil, err
 	}
 
-	doc.Attachments = string(encoded)
+	// 回读合并后的 attachments 供返回值展示（避免本地拼接与 DB 真值漂移）；回读失败不影响已落库的抽取。
+	_ = s.db.Select("attachments").First(doc, "id = ?", doc.ID).Error
 	return doc, nil
 }
 

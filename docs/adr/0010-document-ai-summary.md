@@ -8,7 +8,9 @@ status: accepted
 
 为每篇 Document 引入一份 **AI 生成的 2-3 句文章摘要**（canonical 词「文档摘要 / AI 摘要」见 `CONTEXT.md`），用于选源模态、卡片、列表里快速判断"这篇讲什么、值不值得作蒸馏样本"。具体策略：
 
-1. **存储 = `documents.attachments["summary"]`**——作为继 `structure` / `format` / `reasoning` 之后的**第四项 AI 衍生物**，住进已有的 `attachments` JSONB blob。**不新增列、不做 migration**。同时在 attachments 里记录该摘要对应的**源 markdown 哈希**（如 `summary_source_hash`），用于门控重生成。
+1. **存储 = `documents.attachments["summary"]`**——作为继 `structure` / `format` / `reasoning` 之后的**第四项 AI 衍生物**，住进已有的 `attachments` JSONB blob。**不新增列、不做 migration**。同时在 attachments 里记录该摘要对应的**源 标题+markdown 哈希**（`summary_source_hash`），用于门控重生成（标题进 prompt，故也进哈希）。
+   - **并发写约束（硬性）**：`attachments` 已有多个写者（`structure`/`format`/`reasoning` 抽取 + `summary`）。所有派生物写入**必须用 key-level 原子合并**（Postgres `attachments || $patch::jsonb` 单语句，行锁内串行），**禁止 Go 端 read-modify-write 整 blob 回写**——否则并发写会互相覆盖、丢失已有键（评审 P0）。`writeDocumentSummary` 与 `RunExtraction` 均遵此约束。
+   - **写回新鲜度（硬性）**：异步生成期间源内容可能已变，写回前必须重确认当前 标题+markdown 哈希仍等于生成时哈希，不符则丢弃本次陈旧摘要；展示侧（`documentDisplaySummary`）也只在哈希 fresh 时用 AI 摘要，否则降级首段（评审 P1）。
 2. **生成 = 后台异步，两个触发点**：
    - **保存触发**：文档创建/更新写路径上，若 markdown 内容哈希相对上次摘要的 `summary_source_hash` **发生变化**，则起后台 goroutine 生成。**仅 markdown 变化才触发**——改标题、改标签不烧 LLM。
    - **预览懒触发**：选源模态预览一篇**尚无摘要**的文档时，后台入队生成（覆盖存量老文档，随被看逐步补齐）。

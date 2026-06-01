@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -52,9 +53,9 @@ func (s *Service) resolveDocSummarizerPrompt() string {
 	return docSummarizerPrompt
 }
 
-// documentSummaryHash 是正文 markdown 的内容指纹，用于门控重生成。
-func documentSummaryHash(markdown string) string {
-	return sha256Hex([]byte(strings.TrimSpace(markdown)))
+// documentSummaryHash 指纹覆盖标题+正文：摘要 prompt 含标题，故标题变化也应触发重算（评审 P2）。
+func documentSummaryHash(title, markdown string) string {
+	return sha256Hex([]byte(strings.TrimSpace(title) + "\n\n" + strings.TrimSpace(markdown)))
 }
 
 // parseAttachments 解析 attachments JSONB 为按键保留的 raw map（保留未知键的原始字节）。
@@ -95,13 +96,14 @@ func documentSummaryFresh(doc models.Document) bool {
 	if documentStoredSummary(doc) == "" {
 		return false
 	}
-	return attachmentStringValue(doc.Attachments, attachmentKeySummaryHash) == documentSummaryHash(doc.Markdown)
+	return attachmentStringValue(doc.Attachments, attachmentKeySummaryHash) == documentSummaryHash(doc.Title, doc.Markdown)
 }
 
-// documentDisplaySummary 选源/卡片/列表的副标题：优先 AI 摘要，缺失降级正文首段。
+// documentDisplaySummary 选源/卡片/列表的副标题：仅当 AI 摘要与当前正文/标题哈希一致（fresh）才用，
+// 否则降级正文首段（评审 P1：避免展示生成期间正文已变的陈旧摘要；后续 GetDocument 懒触发会重生成自愈）。
 func documentDisplaySummary(doc models.Document) string {
-	if ai := documentStoredSummary(doc); ai != "" {
-		return ai
+	if documentSummaryFresh(doc) {
+		return documentStoredSummary(doc)
 	}
 	return documentCatalogueSummary(doc)
 }
@@ -167,42 +169,33 @@ func (s *Service) refreshDocumentSummaryAsync(documentID uuid.UUID) {
 			return
 		}
 
-		hash := documentSummaryHash(doc.Markdown)
-		if err := s.writeDocumentSummary(documentID, summary, hash); err != nil {
+		genHash := documentSummaryHash(doc.Title, doc.Markdown)
+		if err := s.writeDocumentSummary(documentID, summary, genHash); err != nil {
 			log.Printf("doccreation summary write failed: doc=%s err=%v", documentID, err)
 		}
 	}()
 }
 
-// writeDocumentSummary 读改写 attachments，仅覆写 summary 两键，保留其余键。
-func (s *Service) writeDocumentSummary(documentID uuid.UUID, summary, hash string) error {
-	var doc models.Document
-	if err := s.db.Select("id", "attachments").First(&doc, "id = ?", documentID).Error; err != nil {
+// writeDocumentSummary 把摘要原子合并进 attachments。
+//   - 评审 P1：写回前重确认当前 title+正文哈希仍等于生成时 genHash，正文/标题已变则丢弃本次陈旧摘要
+//     （后续触发会重生成），绝不落库滞后内容。
+//   - 评审 P0：用 Postgres jsonb `||` 做 key-level 原子合并，避免与 RunExtraction 等并发写 attachments
+//     的 read-modify-write 互相覆盖（见 ADR 0010）。只覆写 summary 两键，其余键由 DB 端保留。
+func (s *Service) writeDocumentSummary(documentID uuid.UUID, summary, genHash string) error {
+	var current models.Document
+	if err := s.db.Select("id", "title", "markdown").First(&current, "id = ?", documentID).Error; err != nil {
 		return err
 	}
-	encoded, err := mergeSummaryAttachments(doc.Attachments, summary, hash)
+	if documentSummaryHash(current.Title, current.Markdown) != genHash {
+		return nil // 正文/标题已变，丢弃陈旧摘要；下次 GetDocument/保存触发会重生成
+	}
+	patch, err := json.Marshal(map[string]string{
+		attachmentKeySummary:     summary,
+		attachmentKeySummaryHash: genHash,
+	})
 	if err != nil {
 		return err
 	}
-	return s.db.Model(&models.Document{}).Where("id = ?", documentID).Update("attachments", encoded).Error
-}
-
-// mergeSummaryAttachments 在原 attachments 上仅覆写 summary 两键，保留其余键原值。纯函数，便于测试红线。
-func mergeSummaryAttachments(raw, summary, hash string) (string, error) {
-	m := parseAttachments(raw)
-	summaryJSON, err := json.Marshal(summary)
-	if err != nil {
-		return "", err
-	}
-	hashJSON, err := json.Marshal(hash)
-	if err != nil {
-		return "", err
-	}
-	m[attachmentKeySummary] = summaryJSON
-	m[attachmentKeySummaryHash] = hashJSON
-	encoded, err := json.Marshal(m)
-	if err != nil {
-		return "", err
-	}
-	return string(encoded), nil
+	return s.db.Model(&models.Document{}).Where("id = ?", documentID).
+		Update("attachments", gorm.Expr("COALESCE(attachments, '{}'::jsonb) || ?::jsonb", string(patch))).Error
 }
