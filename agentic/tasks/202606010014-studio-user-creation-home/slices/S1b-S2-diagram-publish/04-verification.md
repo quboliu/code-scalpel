@@ -85,3 +85,14 @@
 
 ### 测试脚本教训
 首轮误用 PUT（实际 PATCH）+ unpublish 漏 `-X POST`（默认 GET），得到 gin `404 page not found`，一度疑似代码 bug；按调试纪律取一手证据（curl 返回体 = gin no-route 而非 service JSON）后定位为测试方法错误，非代码缺陷。
+
+---
+
+## 缺陷修复（has_unpublished_changes 内容比对，retrofit）
+
+前述 `has_unpublished_changes` 编辑后失灵缺陷**已修复**（与文档侧同款内容比对范式）：
+- `DiagramSet` 加非持久化 `HasUnpublishedChanges`（`gorm:"-"`）。
+- `applyPublishedSnapshotsForViewer` 扩为对 owner 也加载 published 版本，按 `version.TemplateBody != row.Source` 内容比对算 flag（不依赖 latest_version_no）；builtin/非 owner 恒 false（owner-only 不泄漏）。
+- DTO 改读该字段，不再用 `latest != published` 判定。
+- 新增 `TestDiagramHasUnpublishedChangesContentBased`：走 `Update`（PATCH 改 source 不 bump 版本，即端点暴露 bug 的场景）→ owner flag=true、非 owner flag=false。旧逻辑此场景错误返 false。
+- 端点复验留待下次起栈（Studio 前端验证）顺验。

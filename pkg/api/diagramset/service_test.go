@@ -251,6 +251,54 @@ func TestPublishServesPublishedSnapshotToNonOwner(t *testing.T) {
 	}
 }
 
+// TestDiagramHasUnpublishedChangesContentBased 锁住 flag 的内容比对修复：
+// 经 Update（PATCH，改主表 source 但不 bump latest_version_no）编辑后，owner 的
+// has_unpublished_changes 必须为 true——旧的「latest != published」判定在此场景下会
+// 错误地返回 false（因 Update 不 bump 版本号）。非 owner 必须恒 false（不泄漏）。
+func TestDiagramHasUnpublishedChangesContentBased(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	svc := NewService(db)
+
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Edit-after-publish",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := svc.Publish(ownerID, diagram.ID, diagram.LatestVersionNo); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	// Update 改主表 source（不 bump latest_version_no），模拟编辑器自动存。
+	edited := "flowchart TD\nA-->B\nB-->C"
+	if _, err := svc.Update(ownerID, diagram.ID, UpdateDiagramSetRequest{Source: &edited}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	ownerView, err := svc.Get(ownerID, diagram.ID)
+	if err != nil {
+		t.Fatalf("owner Get: %v", err)
+	}
+	if !ToDiagramResponse(ownerView).HasUnpublishedChanges {
+		t.Fatalf("owner has_unpublished_changes = false after edit, want true (content-based)")
+	}
+
+	nonOwnerView, err := svc.Get(otherID, diagram.ID)
+	if err != nil {
+		t.Fatalf("non-owner Get: %v", err)
+	}
+	if ToDiagramResponse(nonOwnerView).HasUnpublishedChanges {
+		t.Fatalf("non-owner has_unpublished_changes = true, want false (owner-only signal must not leak)")
+	}
+	if nonOwnerView.Source != "flowchart TD\nA-->B" {
+		t.Fatalf("non-owner source = %q, want old published snapshot", nonOwnerView.Source)
+	}
+}
+
 func TestUnpublishHidesDiagramFromNonOwner(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()

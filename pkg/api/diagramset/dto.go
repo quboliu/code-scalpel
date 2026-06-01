@@ -141,7 +141,9 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 	if d.ThumbnailStatus == models.ThumbnailReady && d.Thumbnail != "" {
 		thumbnailURL = fmt.Sprintf("/diagrams/%s/thumbnail?v=%d", d.ID.String(), d.UpdatedAt.Unix())
 	}
-	hasUnpublishedChanges := d.PublishedVersionNo == nil || d.LatestVersionNo != *d.PublishedVersionNo
+	// has_unpublished_changes 由 service 的 applyPublishedSnapshotsForViewer 按内容比对算好
+	// （owner-only；公共/非 owner 恒 false）。不再用 latest_version_no 判定（Update 不 bump 版本号会失灵）。
+	hasUnpublishedChanges := d.HasUnpublishedChanges
 	return DiagramSetResponse{
 		ID:                    d.ID.String(),
 		Name:                  d.Name,

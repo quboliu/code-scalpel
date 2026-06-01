@@ -94,6 +94,11 @@ type DiagramSet struct {
 	// Builtin diagrams remain public via source_kind and do not need this pointer.
 	PublishedVersionNo *int `gorm:"index:idx_diagram_sets_published_version" json:"published_version_no,omitempty"`
 
+	// 非持久化：owner-only 信号，由 service 按「已发布版本内容 vs 当前 source」算出
+	// （不依赖 latest_version_no，因 Update 改主表 source 不 bump 版本号）。
+	// 公共/非 owner 视图恒 false，不泄漏「作者有未发布草稿」。
+	HasUnpublishedChanges bool `gorm:"-" json:"-"`
+
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 

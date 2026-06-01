@@ -610,12 +610,14 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 		return nil
 	}
 
+	// 收集所有「已发布」行的版本（owner + 非 owner 都要）：非 owner 用于把 source 覆盖为
+	// 发布快照；owner 用于按内容算 has_unpublished_changes（发布版 body vs 当前 source）。
 	ids := make([]uuid.UUID, 0)
 	versionNos := make([]int, 0)
 	seen := map[diagramVersionKey]struct{}{}
 	for i := range rows {
 		row := &rows[i]
-		if row.SourceKind == models.DiagramSourceBuiltin || isDiagramOwner(row, userID) || row.PublishedVersionNo == nil {
+		if row.SourceKind == models.DiagramSourceBuiltin || row.PublishedVersionNo == nil {
 			continue
 		}
 		key := diagramVersionKey{diagramSetID: row.ID, versionNo: *row.PublishedVersionNo}
@@ -626,23 +628,30 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 		ids = append(ids, row.ID)
 		versionNos = append(versionNos, *row.PublishedVersionNo)
 	}
-	if len(ids) == 0 {
-		return nil
-	}
 
-	var versions []models.DiagramSetVersion
-	if err := s.db.Where("diagram_set_id IN ? AND version_no IN ?", ids, versionNos).
-		Find(&versions).Error; err != nil {
-		return err
-	}
-	byKey := make(map[diagramVersionKey]models.DiagramSetVersion, len(versions))
-	for _, v := range versions {
-		byKey[diagramVersionKey{diagramSetID: v.DiagramSetID, versionNo: v.VersionNo}] = v
+	byKey := make(map[diagramVersionKey]models.DiagramSetVersion)
+	if len(ids) > 0 {
+		var versions []models.DiagramSetVersion
+		if err := s.db.Where("diagram_set_id IN ? AND version_no IN ?", ids, versionNos).
+			Find(&versions).Error; err != nil {
+			return err
+		}
+		for _, v := range versions {
+			byKey[diagramVersionKey{diagramSetID: v.DiagramSetID, versionNo: v.VersionNo}] = v
+		}
 	}
 
 	for i := range rows {
 		row := &rows[i]
-		if row.SourceKind == models.DiagramSourceBuiltin || isDiagramOwner(row, userID) || row.PublishedVersionNo == nil {
+		// has_unpublished_changes 是 owner-only 信号；builtin / 非 owner 恒 false（不泄漏）。
+		row.HasUnpublishedChanges = false
+		if row.SourceKind == models.DiagramSourceBuiltin {
+			continue
+		}
+		owner := isDiagramOwner(row, userID)
+		if row.PublishedVersionNo == nil {
+			// 未发布：owner 视角即「有未发布内容」；非 owner 本就看不到该行。
+			row.HasUnpublishedChanges = owner
 			continue
 		}
 		key := diagramVersionKey{diagramSetID: row.ID, versionNo: *row.PublishedVersionNo}
@@ -650,6 +659,13 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 		if !ok {
 			return errors.New("published diagram version not found")
 		}
+		if owner {
+			// owner 看最新草稿（不覆盖 source）；按内容比对发布版算 flag——
+			// 不依赖 latest_version_no（Update 改 source 不 bump 版本号会让旧式判定失灵）。
+			row.HasUnpublishedChanges = version.TemplateBody != row.Source
+			continue
+		}
+		// 非 owner：公共读返回发布快照，flag 保持 false。
 		row.Source = version.TemplateBody
 		row.Thumbnail = ""
 		row.ThumbnailStatus = models.ThumbnailPending
