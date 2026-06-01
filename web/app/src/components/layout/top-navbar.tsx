@@ -10,6 +10,7 @@ import {
     ClipboardList,
     FileText,
     FolderGit2,
+    LayoutGrid,
     ListTodo,
     LogOut,
     Menu,
@@ -49,6 +50,7 @@ export function TopNavbar() {
         { href: '/skills', label: t('layout.skills'), icon: ClipboardList },
         { href: '/tack', label: t('layout.tack'), icon: Bot },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
+        { href: '/studio', label: t('layout.studio'), icon: LayoutGrid },
         { href: '/workbench', label: t('layout.workbench'), icon: Sparkles },
     ]
 

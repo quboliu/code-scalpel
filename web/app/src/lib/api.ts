@@ -1046,6 +1046,37 @@ export interface DocCreationSaveDiagramAssetResponse {
     diagram_block: DocCreationDiagramBlock;
 }
 
+export type StudioAssetKind = 'diagram' | 'doc';
+export type StudioAssetStatus = 'draft' | 'published';
+export type StudioAssetTypeFilter = 'all' | StudioAssetKind;
+export type StudioAssetStatusFilter = 'all' | StudioAssetStatus;
+
+export interface StudioAsset {
+    kind: StudioAssetKind;
+    id: string;
+    title: string;
+    engine?: string;
+    status: StudioAssetStatus;
+    has_unpublished_changes: boolean;
+    updated_at: string;
+    created_at: string;
+}
+
+export interface StudioListAssetsParams {
+    type?: StudioAssetTypeFilter;
+    status?: StudioAssetStatusFilter;
+    q?: string;
+    page?: number;
+    page_size?: number;
+}
+
+export interface StudioListAssetsResponse {
+    items: StudioAsset[];
+    total: number;
+    page: number;
+    page_size: number;
+}
+
 export interface DocCreationTraceSession {
     id: string;
     status: string;
@@ -2142,6 +2173,19 @@ export const api = {
             if (params?.stale) search.set('stale', 'true')
             const query = search.toString()
             return fetchApi<ProfileCardObservabilityResponse>(`/observability/profile-cards${query ? `?${query}` : ''}`)
+        },
+    },
+
+    studio: {
+        listAssets: (params?: StudioListAssetsParams) => {
+            const qs = new URLSearchParams()
+            if (params?.type) qs.set('type', params.type)
+            if (params?.status) qs.set('status', params.status)
+            if (params?.q) qs.set('q', params.q)
+            if (params?.page) qs.set('page', String(params.page))
+            if (params?.page_size) qs.set('page_size', String(params.page_size))
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<StudioListAssetsResponse>(`/studio/assets${query}`)
         },
     },
 
