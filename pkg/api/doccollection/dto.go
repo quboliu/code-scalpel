@@ -51,9 +51,9 @@ type ListCollectionsResponse struct {
 
 // CreateDocumentRequest represents a request to create a document.
 type CreateDocumentRequest struct {
-	Title    string          `json:"title" binding:"required,min=1,max=512"`
-	Icon     string          `json:"icon" binding:"omitempty,max=32"`
-	Tags     []string        `json:"tags"`
+	Title     string          `json:"title" binding:"required,min=1,max=512"`
+	Icon      string          `json:"icon" binding:"omitempty,max=32"`
+	Tags      []string        `json:"tags"`
 	Content   json.RawMessage `json:"content"`
 	Markdown  string          `json:"markdown"`
 	Framework *string         `json:"framework"`
@@ -62,10 +62,10 @@ type CreateDocumentRequest struct {
 
 // UpdateDocumentRequest represents a partial update of a document.
 type UpdateDocumentRequest struct {
-	Title      *string          `json:"title" binding:"omitempty,min=1,max=512"`
-	Icon       *string          `json:"icon" binding:"omitempty,max=32"`
-	Tags       *[]string        `json:"tags"`
-	Content    *json.RawMessage `json:"content"`
+	Title       *string          `json:"title" binding:"omitempty,min=1,max=512"`
+	Icon        *string          `json:"icon" binding:"omitempty,max=32"`
+	Tags        *[]string        `json:"tags"`
+	Content     *json.RawMessage `json:"content"`
 	Markdown    *string          `json:"markdown"`
 	Framework   *string          `json:"framework"`
 	Attachments json.RawMessage  `json:"attachments"`
@@ -75,7 +75,7 @@ type UpdateDocumentRequest struct {
 // TagCount represents a tag with its document count.
 //
 // Task 202605240500：扩展 namespace / color，由 ListTags LEFT JOIN tag_metadata
-// 填充；无 metadata 行时 namespace='user' / color=''，前端 fallback hash 配色。
+// 填充；无 metadata 行时 namespace='user' / color=”，前端 fallback hash 配色。
 type TagCount struct {
 	Name      string `json:"name"`
 	Count     int64  `json:"count"`
@@ -108,6 +108,13 @@ type PinDocumentRequest struct {
 	IsPinned bool `json:"is_pinned"`
 }
 
+// PublishDocumentRequest publishes the current live document body. The
+// expected revision is optional because legacy documents may not have a
+// revision yet.
+type PublishDocumentRequest struct {
+	ExpectedRevisionID *string `json:"expected_revision_id" binding:"omitempty,uuid"`
+}
+
 // RunExtractionRequest is the body for POST /documents/:id/extract.
 // type ∈ {"structure", "format", "reasoning"} — one of the predefined
 // agent workflows that analyse the document body and write the result
@@ -125,7 +132,7 @@ type ExtractionWorkflowInfo struct {
 	Icon         string   `json:"icon"`         // emoji
 	OutputShape  []string `json:"output_shape"` // bullet list of expected sections
 	SystemPrompt string   `json:"system_prompt"`
-	BoundTo      string   `json:"bound_to"`  // "document"
+	BoundTo      string   `json:"bound_to"` // "document"
 	LLMProvider  string   `json:"llm_provider"`
 	LLMModel     string   `json:"llm_model"`
 }
@@ -151,16 +158,26 @@ type DocumentResponse struct {
 	WordCount    int             `json:"word_count"`
 	IsArchived   bool            `json:"is_archived"`
 	// Task 202605240500：置顶 doc 排在前
-	IsPinned   bool   `json:"is_pinned"`
-	CreatedBy  string `json:"created_by"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	IsPinned              bool    `json:"is_pinned"`
+	PublishedRevisionID   *string `json:"published_revision_id"`
+	HasUnpublishedChanges bool    `json:"has_unpublished_changes"`
+	CreatedBy             string  `json:"created_by"`
+	CreatedAt             string  `json:"created_at"`
+	UpdatedAt             string  `json:"updated_at"`
 }
 
 // ListDocumentsResponse represents a document list response.
 type ListDocumentsResponse struct {
 	Documents []DocumentResponse `json:"documents"`
 	Total     int64              `json:"total"`
+}
+
+// ListPublicDocumentsResponse represents the public Articles library page.
+type ListPublicDocumentsResponse struct {
+	Documents []DocumentResponse `json:"documents"`
+	Total     int64              `json:"total"`
+	Page      int                `json:"page"`
+	PageSize  int                `json:"page_size"`
 }
 
 // ToCollectionResponse converts a collection model to an API response.
@@ -186,6 +203,11 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 		id := d.ParentID.String()
 		parentID = &id
 	}
+	var publishedRevisionID *string
+	if d.PublishedRevisionID != nil {
+		id := d.PublishedRevisionID.String()
+		publishedRevisionID = &id
+	}
 
 	content := json.RawMessage(d.Content)
 	if len(content) == 0 {
@@ -202,23 +224,30 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 		attachments = json.RawMessage("{}")
 	}
 
+	hasUnpublishedChanges := d.HasUnpublishedChanges
+	if d.PublishedRevisionID == nil {
+		hasUnpublishedChanges = true
+	}
+
 	return DocumentResponse{
-		ID:           d.ID.String(),
-		CollectionID: d.CollectionID.String(),
-		ParentID:     parentID,
-		Title:        d.Title,
-		Icon:         d.Icon,
-		Tags:         tags,
-		Content:      content,
-		Markdown:     d.Markdown,
-		Framework:    d.Framework,
-		Attachments:  attachments,
-		SortOrder:    d.SortOrder,
-		WordCount:    d.WordCount,
-		IsArchived:   d.IsArchived,
-		IsPinned:     d.IsPinned,
-		CreatedBy:    d.CreatedBy.String(),
-		CreatedAt:    d.CreatedAt.Format("2006-01-02T15:04:05Z"),
-		UpdatedAt:    d.UpdatedAt.Format("2006-01-02T15:04:05Z"),
+		ID:                    d.ID.String(),
+		CollectionID:          d.CollectionID.String(),
+		ParentID:              parentID,
+		Title:                 d.Title,
+		Icon:                  d.Icon,
+		Tags:                  tags,
+		Content:               content,
+		Markdown:              d.Markdown,
+		Framework:             d.Framework,
+		Attachments:           attachments,
+		SortOrder:             d.SortOrder,
+		WordCount:             d.WordCount,
+		IsArchived:            d.IsArchived,
+		IsPinned:              d.IsPinned,
+		PublishedRevisionID:   publishedRevisionID,
+		HasUnpublishedChanges: hasUnpublishedChanges,
+		CreatedBy:             d.CreatedBy.String(),
+		CreatedAt:             d.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:             d.UpdatedAt.Format("2006-01-02T15:04:05Z"),
 	}
 }

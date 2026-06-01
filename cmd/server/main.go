@@ -181,6 +181,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := bootstrap.MigrateDocumentPublishedRevision(db); err != nil {
+		slog.Error("Failed to migrate document published revision", "error", err)
+		os.Exit(1)
+	}
+
 	if err := bootstrap.MigrateProfileCardJobs(db); err != nil {
 		slog.Error("Failed to migrate profile card job indexes", "error", err)
 		os.Exit(1)

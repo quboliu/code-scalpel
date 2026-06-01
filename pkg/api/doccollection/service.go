@@ -36,6 +36,8 @@ var (
 	ErrInvalidArgument = errors.New("invalid argument")
 	// ErrProtectedCollection is returned when a reserved system collection cannot be deleted.
 	ErrProtectedCollection = errors.New("document collection is protected")
+	// ErrVersionConflict is returned when publish sees a stale expected revision.
+	ErrVersionConflict = errors.New("document revision conflict")
 )
 
 // ExtractionType is one of the predefined agent workflows that produces an
@@ -45,6 +47,13 @@ const (
 	ExtractionFormat    = "format"
 	ExtractionReasoning = "reasoning"
 )
+
+// PublicDocumentListFilter controls GET /public/documents.
+type PublicDocumentListFilter struct {
+	Page     int
+	PageSize int
+	Query    string
+}
 
 // Service handles document collection business logic.
 type Service struct {
@@ -227,7 +236,47 @@ func (s *Service) ListDocuments(collectionID, userID uuid.UUID, tag string) ([]m
 	if err := query.Order("is_pinned DESC, sort_order ASC, created_at ASC").Find(&docs).Error; err != nil {
 		return nil, err
 	}
+	if err := s.applyDocumentPublishState(docs); err != nil {
+		return nil, err
+	}
 	return docs, nil
+}
+
+// ListPublicDocuments lists documents that have an explicit published
+// revision. Returned body fields are overwritten with the published snapshot.
+func (s *Service) ListPublicDocuments(filter PublicDocumentListFilter) ([]models.Document, int64, error) {
+	if filter.Page < 1 {
+		filter.Page = 1
+	}
+	if filter.PageSize < 1 {
+		filter.PageSize = 30
+	}
+	if filter.PageSize > 100 {
+		filter.PageSize = 100
+	}
+
+	query := s.db.Model(&models.Document{}).Where("published_revision_id IS NOT NULL")
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		query = query.Where("LOWER(title) LIKE ?", "%"+strings.ToLower(q)+"%")
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var docs []models.Document
+	if err := query.
+		Order("updated_at DESC, created_at DESC").
+		Limit(filter.PageSize).
+		Offset((filter.Page - 1) * filter.PageSize).
+		Find(&docs).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := s.applyPublishedSnapshotsForPublic(docs); err != nil {
+		return nil, 0, err
+	}
+	return docs, total, nil
 }
 
 // ListTags aggregates tag occurrences across non-archived documents in a
@@ -591,6 +640,9 @@ func (s *Service) PinDocument(documentID, userID uuid.UUID, isPinned bool) (*mod
 	if err := s.db.First(doc, "id = ?", doc.ID).Error; err != nil {
 		return nil, err
 	}
+	if err := s.applyDocumentPublishStateToDocument(doc); err != nil {
+		return nil, err
+	}
 	return doc, nil
 }
 
@@ -637,12 +689,24 @@ func (s *Service) CreateDocument(collectionID, userID uuid.UUID, req CreateDocum
 	if err := s.db.Create(&doc).Error; err != nil {
 		return nil, err
 	}
+	doc.HasUnpublishedChanges = true
 	return &doc, nil
 }
 
-// GetDocument fetches a document owned (via its collection) by the user.
+// GetDocument fetches a live document for owners/collaborators. Other callers
+// can read only the published revision snapshot, if one exists.
 func (s *Service) GetDocument(documentID, userID uuid.UUID) (*models.Document, error) {
-	return s.findOwnedDocument(documentID, userID)
+	doc, err := s.findReadableDocument(documentID, userID)
+	if err == nil {
+		if err := s.applyDocumentPublishStateToDocument(doc); err != nil {
+			return nil, err
+		}
+		return doc, nil
+	}
+	if !errors.Is(err, ErrDocumentNotFound) {
+		return nil, err
+	}
+	return s.findPublishedDocumentForPublic(documentID)
 }
 
 // RunExtraction triggers the named agent workflow against the document.
@@ -737,6 +801,9 @@ func (s *Service) RunExtraction(documentID, userID uuid.UUID, extractionType str
 	}
 
 	doc.Attachments = string(encoded)
+	if err := s.applyDocumentPublishStateToDocument(doc); err != nil {
+		return nil, err
+	}
 	return doc, nil
 }
 
@@ -878,6 +945,9 @@ func (s *Service) UpdateDocument(documentID, userID uuid.UUID, req UpdateDocumen
 	if err := s.db.First(doc, "id = ?", doc.ID).Error; err != nil {
 		return nil, err
 	}
+	if err := s.applyDocumentPublishStateToDocument(doc); err != nil {
+		return nil, err
+	}
 	return doc, nil
 }
 
@@ -902,8 +972,12 @@ func (s *Service) findOwnedCollection(collectionID, userID uuid.UUID) (*models.D
 }
 
 func (s *Service) findOwnedDocument(documentID, userID uuid.UUID) (*models.Document, error) {
+	return s.findOwnedDocumentWithDB(s.db, documentID, userID)
+}
+
+func (s *Service) findOwnedDocumentWithDB(db *gorm.DB, documentID, userID uuid.UUID) (*models.Document, error) {
 	var doc models.Document
-	if err := s.db.First(&doc, "id = ? AND created_by = ?", documentID, userID).Error; err != nil {
+	if err := db.First(&doc, "id = ? AND created_by = ?", documentID, userID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
 		}
@@ -912,7 +986,7 @@ func (s *Service) findOwnedDocument(documentID, userID uuid.UUID) (*models.Docum
 
 	// Defence in depth: confirm the parent collection is still owned by the user.
 	var count int64
-	if err := s.db.Model(&models.DocumentCollection{}).
+	if err := db.Model(&models.DocumentCollection{}).
 		Where("id = ? AND owner_id = ?", doc.CollectionID, userID).
 		Count(&count).Error; err != nil {
 		return nil, err
@@ -921,6 +995,123 @@ func (s *Service) findOwnedDocument(documentID, userID uuid.UUID) (*models.Docum
 		return nil, ErrDocumentNotFound
 	}
 	return &doc, nil
+}
+
+func (s *Service) findReadableDocument(documentID, userID uuid.UUID) (*models.Document, error) {
+	var doc models.Document
+	err := s.db.Table("documents").
+		Select("documents.*").
+		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
+		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
+		Where("documents.id = ? AND ((documents.created_by = ? AND dc.owner_id = ?) OR dco.user_id IS NOT NULL)", documentID, userID, userID).
+		First(&doc).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrDocumentNotFound
+		}
+		return nil, err
+	}
+	return &doc, nil
+}
+
+func (s *Service) findPublishedDocumentForPublic(documentID uuid.UUID) (*models.Document, error) {
+	var doc models.Document
+	if err := s.db.First(&doc, "id = ? AND published_revision_id IS NOT NULL", documentID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrDocumentNotFound
+		}
+		return nil, err
+	}
+	rows := []models.Document{doc}
+	if err := s.applyPublishedSnapshotsForPublic(rows); err != nil {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+func (s *Service) applyDocumentPublishStateToDocument(doc *models.Document) error {
+	if doc == nil {
+		return nil
+	}
+	rows := []models.Document{*doc}
+	if err := s.applyDocumentPublishState(rows); err != nil {
+		return err
+	}
+	*doc = rows[0]
+	return nil
+}
+
+func (s *Service) applyDocumentPublishState(rows []models.Document) error {
+	revisions, err := s.loadPublishedRevisions(rows)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		row := &rows[i]
+		if row.PublishedRevisionID == nil {
+			row.HasUnpublishedChanges = true
+			continue
+		}
+		revision, ok := revisions[*row.PublishedRevisionID]
+		if !ok {
+			return errors.New("published document revision not found")
+		}
+		row.HasUnpublishedChanges = revision.MarkdownSnapshot != row.Markdown
+	}
+	return nil
+}
+
+func (s *Service) applyPublishedSnapshotsForPublic(rows []models.Document) error {
+	revisions, err := s.loadPublishedRevisions(rows)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		row := &rows[i]
+		if row.PublishedRevisionID == nil {
+			return errors.New("published document revision missing")
+		}
+		revision, ok := revisions[*row.PublishedRevisionID]
+		if !ok {
+			return errors.New("published document revision not found")
+		}
+		// has_unpublished_changes 是 owner-only 信号——公共读者不应得知作者有未发布草稿，
+		// 故公共快照视图恒为 false（owner/collaborator 视图见 applyDocumentPublishState）。
+		row.HasUnpublishedChanges = false
+		row.Markdown = revision.MarkdownSnapshot
+		row.Content = normalizeContent([]byte(revision.ContentSnapshot))
+		row.WordCount = computeWordCount(revision.MarkdownSnapshot)
+	}
+	return nil
+}
+
+func (s *Service) loadPublishedRevisions(rows []models.Document) (map[uuid.UUID]models.DocumentRevision, error) {
+	ids := make([]uuid.UUID, 0)
+	seen := map[uuid.UUID]struct{}{}
+	for i := range rows {
+		if rows[i].PublishedRevisionID == nil {
+			continue
+		}
+		id := *rows[i].PublishedRevisionID
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return map[uuid.UUID]models.DocumentRevision{}, nil
+	}
+
+	var revisions []models.DocumentRevision
+	if err := s.db.Where("id IN ?", ids).Find(&revisions).Error; err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]models.DocumentRevision, len(revisions))
+	for _, revision := range revisions {
+		byID[revision.ID] = revision
+	}
+	return byID, nil
 }
 
 // resolveUniqueSlug returns a slug that does not collide with existing rows,

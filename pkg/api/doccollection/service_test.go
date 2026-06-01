@@ -7,6 +7,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -56,10 +57,175 @@ func TestDeleteCollectionDeletesOrdinaryCollection(t *testing.T) {
 	}
 }
 
+func TestDocumentPublishServesPublishedSnapshotToNonOwner(t *testing.T) {
+	db := newDocCollectionTestDB(t)
+	svc := NewService(db)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	collectionID := uuid.New()
+	documentID := uuid.New()
+	publishedMarkdown := "# Published\n\nBody v1"
+
+	insertDocCollectionTestCollection(t, db, collectionID, ownerID, "ordinary")
+	insertDocCollectionTestDocumentWithMarkdown(t, db, documentID, collectionID, ownerID, publishedMarkdown)
+
+	published, err := svc.Publish(ownerID, documentID, nil)
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	if published.PublishedRevisionID == nil {
+		t.Fatalf("published_revision_id is nil, want revision pointer")
+	}
+	if ToDocumentResponse(published).HasUnpublishedChanges {
+		t.Fatalf("freshly published document should not have unpublished changes")
+	}
+
+	nonOwner, err := svc.GetDocument(documentID, otherID)
+	if err != nil {
+		t.Fatalf("non-owner GetDocument after publish: %v", err)
+	}
+	if nonOwner.Markdown != publishedMarkdown {
+		t.Fatalf("non-owner markdown = %q, want published snapshot", nonOwner.Markdown)
+	}
+
+	updatedMarkdown := "# Draft\n\nBody v2"
+	ownerDraft, err := svc.UpdateDocument(documentID, ownerID, UpdateDocumentRequest{Markdown: &updatedMarkdown})
+	if err != nil {
+		t.Fatalf("owner UpdateDocument: %v", err)
+	}
+	if ownerDraft.Markdown != updatedMarkdown {
+		t.Fatalf("owner markdown = %q, want live draft", ownerDraft.Markdown)
+	}
+	if !ToDocumentResponse(ownerDraft).HasUnpublishedChanges {
+		t.Fatalf("owner response has_unpublished_changes = false, want true after live markdown edit")
+	}
+
+	nonOwnerAfterEdit, err := svc.GetDocument(documentID, otherID)
+	if err != nil {
+		t.Fatalf("non-owner GetDocument after owner edit: %v", err)
+	}
+	if nonOwnerAfterEdit.Markdown != publishedMarkdown {
+		t.Fatalf("non-owner markdown after edit = %q, want old published snapshot", nonOwnerAfterEdit.Markdown)
+	}
+	// has_unpublished_changes 是 owner-only 信号：公共/非 owner 视图必须恒为 false，
+	// 不能泄漏「作者有未发布草稿」给公共读者（primary 决策，见 applyPublishedSnapshotsForPublic）。
+	if ToDocumentResponse(nonOwnerAfterEdit).HasUnpublishedChanges {
+		t.Fatalf("non-owner response has_unpublished_changes = true, want false (owner-only signal must not leak)")
+	}
+}
+
+func TestDocumentUnpublishHidesPublicDocument(t *testing.T) {
+	db := newDocCollectionTestDB(t)
+	svc := NewService(db)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	collectionID := uuid.New()
+	documentID := uuid.New()
+
+	insertDocCollectionTestCollection(t, db, collectionID, ownerID, "ordinary")
+	insertDocCollectionTestDocumentWithMarkdown(t, db, documentID, collectionID, ownerID, "# Temporary public article")
+
+	if _, err := svc.Publish(ownerID, documentID, nil); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	rows, total, err := svc.ListPublicDocuments(PublicDocumentListFilter{Page: 1, PageSize: 30})
+	if err != nil {
+		t.Fatalf("ListPublicDocuments after publish: %v", err)
+	}
+	if total != 1 || !containsDocumentID(rows, documentID) {
+		t.Fatalf("public list after publish total=%d rows=%+v, want published document", total, rows)
+	}
+	if rows[0].Markdown != "# Temporary public article" {
+		t.Fatalf("public list markdown = %q, want published snapshot", rows[0].Markdown)
+	}
+
+	unpublished, err := svc.Unpublish(ownerID, documentID)
+	if err != nil {
+		t.Fatalf("Unpublish: %v", err)
+	}
+	if unpublished.PublishedRevisionID != nil {
+		t.Fatalf("published_revision_id = %v, want nil after unpublish", unpublished.PublishedRevisionID)
+	}
+	if _, err := svc.GetDocument(documentID, otherID); !errors.Is(err, ErrDocumentNotFound) {
+		t.Fatalf("non-owner GetDocument after unpublish err = %v, want ErrDocumentNotFound", err)
+	}
+	rows, total, err = svc.ListPublicDocuments(PublicDocumentListFilter{Page: 1, PageSize: 30})
+	if err != nil {
+		t.Fatalf("ListPublicDocuments after unpublish: %v", err)
+	}
+	if total != 0 || containsDocumentID(rows, documentID) {
+		t.Fatalf("public list after unpublish total=%d rows=%+v, want document hidden", total, rows)
+	}
+}
+
+func TestDocumentPublishRejectsStaleExpectedRevision(t *testing.T) {
+	db := newDocCollectionTestDB(t)
+	svc := NewService(db)
+	ownerID := uuid.New()
+	collectionID := uuid.New()
+	documentID := uuid.New()
+
+	insertDocCollectionTestCollection(t, db, collectionID, ownerID, "ordinary")
+	insertDocCollectionTestDocumentWithMarkdown(t, db, documentID, collectionID, ownerID, "# V1")
+
+	published, err := svc.Publish(ownerID, documentID, nil)
+	if err != nil {
+		t.Fatalf("initial Publish: %v", err)
+	}
+	if published.CurrentRevisionID == nil {
+		t.Fatalf("current_revision_id is nil after publish")
+	}
+	staleExpected := *published.CurrentRevisionID
+	newRevisionID := uuid.New()
+	insertDocCollectionTestRevision(t, db, newRevisionID, documentID, ownerID, &staleExpected, "# V2")
+	if err := db.Model(&models.Document{}).
+		Where("id = ?", documentID).
+		Update("current_revision_id", newRevisionID).Error; err != nil {
+		t.Fatalf("advance current revision: %v", err)
+	}
+
+	if _, err := svc.Publish(ownerID, documentID, &staleExpected); !errors.Is(err, ErrVersionConflict) {
+		t.Fatalf("Publish stale expected err = %v, want ErrVersionConflict", err)
+	}
+}
+
+func TestDocumentPublishUnpublishRequireOwner(t *testing.T) {
+	db := newDocCollectionTestDB(t)
+	svc := NewService(db)
+	ownerID := uuid.New()
+	collaboratorID := uuid.New()
+	collectionID := uuid.New()
+	documentID := uuid.New()
+
+	insertDocCollectionTestCollection(t, db, collectionID, ownerID, "ordinary")
+	insertDocCollectionTestDocumentWithMarkdown(t, db, documentID, collectionID, ownerID, "# Shared live")
+	insertDocCollectionTestCollaborator(t, db, documentID, collaboratorID, models.DocumentCollaboratorEditor)
+
+	readable, err := svc.GetDocument(documentID, collaboratorID)
+	if err != nil {
+		t.Fatalf("collaborator GetDocument: %v", err)
+	}
+	if readable.Markdown != "# Shared live" {
+		t.Fatalf("collaborator markdown = %q, want live document", readable.Markdown)
+	}
+
+	if _, err := svc.Publish(collaboratorID, documentID, nil); !errors.Is(err, ErrDocumentNotFound) {
+		t.Fatalf("collaborator Publish err = %v, want ErrDocumentNotFound", err)
+	}
+	if _, err := svc.Publish(ownerID, documentID, nil); err != nil {
+		t.Fatalf("owner Publish: %v", err)
+	}
+	if _, err := svc.Unpublish(collaboratorID, documentID); !errors.Is(err, ErrDocumentNotFound) {
+		t.Fatalf("collaborator Unpublish err = %v, want ErrDocumentNotFound", err)
+	}
+}
+
 func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -86,10 +252,38 @@ func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 			content text,
 			markdown text,
 			attachments text,
+			current_revision_id text,
+			published_revision_id text,
 			sort_order integer,
 			word_count integer,
 			is_archived boolean,
 			is_pinned boolean,
+			created_at datetime,
+			updated_at datetime
+		)`,
+		`CREATE TABLE document_revisions (
+			id text primary key,
+			document_id text not null,
+			parent_revision_id text,
+			markdown_snapshot text,
+			content_snapshot text,
+			patch_json text,
+			session_id text,
+			proposal_id text,
+			document_template_version_id text,
+			source_project_ids text,
+			diagram_usages text,
+			change_kind text,
+			apply_mode text,
+			summary text,
+			created_by text not null,
+			created_at datetime
+		)`,
+		`CREATE TABLE document_collaborators (
+			id text primary key,
+			document_id text not null,
+			user_id text not null,
+			role text not null,
 			created_at datetime,
 			updated_at datetime
 		)`,
@@ -120,6 +314,11 @@ func insertDocCollectionTestCollection(t *testing.T, db *gorm.DB, id, ownerID uu
 
 func insertDocCollectionTestDocument(t *testing.T, db *gorm.DB, id, collectionID, userID uuid.UUID) {
 	t.Helper()
+	insertDocCollectionTestDocumentWithMarkdown(t, db, id, collectionID, userID, "")
+}
+
+func insertDocCollectionTestDocumentWithMarkdown(t *testing.T, db *gorm.DB, id, collectionID, userID uuid.UUID, markdown string) {
+	t.Helper()
 
 	if err := db.Exec(
 		`INSERT INTO documents (id, collection_id, created_by, title, tags, content, markdown, attachments, sort_order, word_count, is_archived, is_pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -129,15 +328,67 @@ func insertDocCollectionTestDocument(t *testing.T, db *gorm.DB, id, collectionID
 		"test document",
 		"[]",
 		"{}",
-		"",
+		markdown,
 		"{}",
 		0,
-		0,
+		computeWordCount(markdown),
 		false,
 		false,
 	).Error; err != nil {
 		t.Fatalf("insert document: %v", err)
 	}
+}
+
+func insertDocCollectionTestRevision(t *testing.T, db *gorm.DB, id, documentID, userID uuid.UUID, parentID *uuid.UUID, markdown string) {
+	t.Helper()
+
+	var parent any
+	if parentID != nil {
+		parent = parentID.String()
+	}
+	if err := db.Exec(
+		`INSERT INTO document_revisions (
+			id, document_id, parent_revision_id, markdown_snapshot, content_snapshot, patch_json,
+			source_project_ids, diagram_usages, change_kind, apply_mode, summary, created_by
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id.String(),
+		documentID.String(),
+		parent,
+		markdown,
+		"{}",
+		"{}",
+		"[]",
+		"[]",
+		models.DocumentRevisionChangeManual,
+		models.DocumentApplyModeConfirm,
+		"test revision",
+		userID.String(),
+	).Error; err != nil {
+		t.Fatalf("insert revision: %v", err)
+	}
+}
+
+func insertDocCollectionTestCollaborator(t *testing.T, db *gorm.DB, documentID, userID uuid.UUID, role string) {
+	t.Helper()
+
+	if err := db.Exec(
+		`INSERT INTO document_collaborators (id, document_id, user_id, role) VALUES (?, ?, ?, ?)`,
+		uuid.New().String(),
+		documentID.String(),
+		userID.String(),
+		role,
+	).Error; err != nil {
+		t.Fatalf("insert collaborator: %v", err)
+	}
+}
+
+func containsDocumentID(rows []models.Document, id uuid.UUID) bool {
+	for i := range rows {
+		if rows[i].ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func countDocCollectionTestRows(t *testing.T, db *gorm.DB, table string) int64 {

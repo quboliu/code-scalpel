@@ -23,6 +23,9 @@ type Document struct {
 	// Workbench Doc / Doc Creation flows. Legacy documents may have this nil
 	// until they are first edited through /doc-creation.
 	CurrentRevisionID *uuid.UUID `gorm:"type:uuid;index" json:"current_revision_id,omitempty"`
+	// PublishedRevisionID points at the immutable revision exposed to public
+	// readers. NULL means the document is private/unpublished.
+	PublishedRevisionID *uuid.UUID `gorm:"type:uuid;index:idx_documents_published_revision" json:"published_revision_id,omitempty"`
 	// Fork source fields support "save old revision as new document" without
 	// introducing same-document branching.
 	ForkedFromDocumentID *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_document_id,omitempty"`
@@ -35,6 +38,11 @@ type Document struct {
 	CreatedBy uuid.UUID `gorm:"type:uuid;not null;index" json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// HasUnpublishedChanges is populated by API services after loading the
+	// published revision snapshot. It is not persisted because it depends on
+	// comparing live markdown with the published snapshot.
+	HasUnpublishedChanges bool `gorm:"-" json:"-"`
 }
 
 // TableName returns the table name for Document.

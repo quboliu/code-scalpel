@@ -1735,6 +1735,7 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			category_id text,
 			latest_version_no integer not null,
+			published_version_no integer,
 			created_at datetime,
 			updated_at datetime
 		)`,
@@ -1750,6 +1751,7 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			framework text,
 			attachments text not null,
 			current_revision_id text,
+			published_revision_id text,
 			forked_from_document_id text,
 			forked_from_revision_id text,
 			sort_order integer,

@@ -2,7 +2,10 @@ package doccollection
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -291,6 +294,110 @@ func (h *Handler) GetDocument(c *gin.Context) {
 	c.JSON(http.StatusOK, ToDocumentResponse(doc))
 }
 
+// PublishDocument handles POST /documents/:id/publish.
+func (h *Handler) PublishDocument(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+
+	var req PublishDocumentRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+
+	var expectedRevisionID *uuid.UUID
+	if req.ExpectedRevisionID != nil && strings.TrimSpace(*req.ExpectedRevisionID) != "" {
+		parsed, err := uuid.Parse(strings.TrimSpace(*req.ExpectedRevisionID))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid expected revision ID"})
+			return
+		}
+		expectedRevisionID = &parsed
+	}
+
+	doc, err := h.service.Publish(userID, documentID, expectedRevisionID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrDocumentNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document not found"})
+		case errors.Is(err, ErrVersionConflict):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to publish document"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, ToDocumentResponse(doc))
+}
+
+// UnpublishDocument handles POST /documents/:id/unpublish.
+func (h *Handler) UnpublishDocument(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+
+	doc, err := h.service.Unpublish(userID, documentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrDocumentNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to unpublish document"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, ToDocumentResponse(doc))
+}
+
+// ListPublicDocuments handles GET /public/documents.
+func (h *Handler) ListPublicDocuments(c *gin.Context) {
+	page := parsePositiveQueryInt(c.Query("page"), 1)
+	pageSize := parsePositiveQueryInt(c.Query("page_size"), 30)
+	if pageSize > 100 {
+		pageSize = 100
+	}
+
+	docs, total, err := h.service.ListPublicDocuments(PublicDocumentListFilter{
+		Page:     page,
+		PageSize: pageSize,
+		Query:    c.Query("q"),
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list public documents"})
+		return
+	}
+
+	responses := make([]DocumentResponse, len(docs))
+	for i := range docs {
+		responses[i] = ToDocumentResponse(&docs[i])
+	}
+	c.JSON(http.StatusOK, ListPublicDocumentsResponse{
+		Documents: responses,
+		Total:     total,
+		Page:      page,
+		PageSize:  pageSize,
+	})
+}
+
 // UpdateDocument handles PATCH /documents/:id.
 func (h *Handler) UpdateDocument(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
@@ -434,6 +541,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		documents.GET("/:id", h.GetDocument)
 		documents.PATCH("/:id", h.UpdateDocument)
 		documents.DELETE("/:id", h.DeleteDocument)
+		documents.POST("/:id/publish", h.PublishDocument)
+		documents.POST("/:id/unpublish", h.UnpublishDocument)
 		documents.POST("/:id/extract", h.RunExtraction)
 		// Task 202605240500-doc-collections-pr2: pin toggle
 		documents.POST("/:id/pin", h.PinDocument)
@@ -443,6 +552,15 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 
 	// Inventory of doc-analysis agents shown on the agent workbench.
 	rg.GET("/document-extraction-workflows", authMiddleware, h.ListExtractionWorkflows)
+	rg.GET("/public/documents", h.ListPublicDocuments)
+}
+
+func parsePositiveQueryInt(raw string, fallback int) int {
+	value, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || value < 1 {
+		return fallback
+	}
+	return value
 }
 
 // ─── Task 202605240500-doc-collections-pr2 tag/pin handlers ──────────────────
