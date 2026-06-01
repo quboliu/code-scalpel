@@ -133,3 +133,21 @@
 | D16 | AMEND(收窄) | AMEND(重排) | AMEND(切片0) | 重排+切片0 ✓ |
 
 > confirm 轮：仅就「主持人裁决点」（D8 floor 全仓粒度、D12 确定性留门、D7 哨兵进 PR、D16 切片 0 收窄）征询三方有无 blocking 反对，无则定稿。
+
+## 实施状态（本 session）
+
+| 切片 | 状态 | commit |
+| --- | --- | --- |
+| 0 CI 隔离依赖 + fail-closed canary | ✅ 验证 | b791412 |
+| 1 testutil fail-closed | ✅ 验证 | 5737561 |
+| 2 graphtest 契约库 + pkg/ir Go converter | ✅ 验证 | 5737561/c7550db |
+| 6 覆盖率棘轮 | ✅ 验证 | c7550db |
+| 5 迁移测试（真实 schema 链） | ✅ 验证 | d2a26ca |
+| 2 延伸 pkg/ir Java converter | ✅ 验证 | 待 commit |
+| 3 MVP gate 改调 graphtest | ⬜ backlog（需全栈） | — |
+| 4 多语言 worker 哨兵 | ⬜ backlog（需重引擎） | — |
+| 7 pipeline 失败模式/增量正确性/降级 | ⬜ backlog | — |
+| 8 前端 Playwright smoke | ⬜ backlog（需全栈） | — |
+| 9 agent-eval 扩展 | ⬜ backlog | — |
+| 全栈 nightly | ⬜ backlog（需 CI image build） | — |
+| testify + fixture loader（1.5） | ⬜ backlog | — |

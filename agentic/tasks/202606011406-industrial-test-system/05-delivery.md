@@ -40,6 +40,7 @@
 | 3 | MVP gate 改调 graphtest（DRY） | graphtest 图谱层已覆盖其 query 模式；改造需全栈预加载 gin 项目验证，P 级谨慎 |
 | 4 | **多语言 worker contract-facts 哨兵**（Rust/Py/TS/C/Cpp/Java）| 真北直接落地，但需起真重引擎（Joern/SootUp/rust-analyzer）+ 设计「Go 测试触发跨语言 worker」基建，属 analyzer-integration nightly 层，重 |
 | 5b | 迁移链抽成 `database.MigratePostgres(db)` 供生产/测试共用 | 当前迁移测试复刻 main.go 逻辑有漂移风险；抽函数消除（P 级动启动路径，谨慎） |
+| **实证** | **graphtest 已抓到首个真实线索**：Java converter 对 call graph 产 `cgnode:<id>` 悬空 CALLS 边（无对应节点），被 `AssertValidIR` 判 dangling | 待查是 converter bug 还是写图时补偿——这正是 graphtest 不变量的价值实证 |
 | 7 | **pipeline 失败模式**（超时/worker崩溃/重复job/部分写图/重试幂等）+ **增量分析正确性** + **依赖 down 降级** | 三方 MISSING 共识高价值；需起 worker + 故障注入 |
 | 8 | 前端 Playwright smoke（纯前端断裂点） | 需全栈隔离环境；前端 e2e 易 flaky |
 | 9 | agent-eval 扩展（pass@k nightly 趋势 + 可选 LLM-judge） | 现有确定性 grader 保留 PR 门；扩 case 需定目标数+owner |
