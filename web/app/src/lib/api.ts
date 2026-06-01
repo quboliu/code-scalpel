@@ -1190,6 +1190,9 @@ export interface DiagramSetDetail {
     latest_version_no?: number;
     published_version_no?: number | null;
     has_unpublished_changes?: boolean;
+    // owner & non-builtin → may save/edit. Set by GET /diagrams/:id; the public
+    // read-only detail page hides write affordances when false.
+    can_edit?: boolean;
     created_at: string;
     updated_at: string;
 }

@@ -202,7 +202,11 @@ func (h *Handler) Get(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to fetch diagram"})
 		return
 	}
-	c.JSON(http.StatusOK, ToDiagramResponse(row))
+	// can_edit lets the read-only public /diagram-sets/[id] page hide save/edit
+	// affordances for non-owners (the version timeline is already owner-gated).
+	resp := ToDiagramResponse(row)
+	resp.CanEdit = CanEditDiagram(row, userID)
+	c.JSON(http.StatusOK, resp)
 }
 
 // Update implements PATCH /diagrams/:id.

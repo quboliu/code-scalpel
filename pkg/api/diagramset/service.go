@@ -134,6 +134,14 @@ func canReadAllDiagramVersions(row *models.DiagramSet, userID uuid.UUID) bool {
 	return row.SourceKind == models.DiagramSourceBuiltin || isDiagramOwner(row, userID)
 }
 
+// CanEditDiagram reports whether userID may mutate the diagram (owner of a
+// non-builtin set). Builtins are read-only for everyone. Used by the Get
+// handler to set DiagramSetResponse.CanEdit so the read-only public detail
+// page can hide save/edit affordances for non-owners.
+func CanEditDiagram(row *models.DiagramSet, userID uuid.UUID) bool {
+	return row.SourceKind != models.DiagramSourceBuiltin && isDiagramOwner(row, userID)
+}
+
 func scopeColumnPrefix(tableAlias string) string {
 	if tableAlias == "" {
 		return ""

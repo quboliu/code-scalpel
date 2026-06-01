@@ -72,16 +72,20 @@ type DiagramSetResponse struct {
 	// (e.g. "/diagrams/<id>/thumbnail?v=<ts>"), populated only when the
 	// thumbnail has been rendered (ThumbnailStatus == ready). Empty otherwise,
 	// so the frontend falls back to client-side rendering. (task 202605210841)
-	Thumbnail             string               `json:"thumbnail,omitempty"`
-	ThumbnailStatus       string               `json:"thumbnail_status,omitempty"`
-	Author                string               `json:"author,omitempty"`
-	SourceKind            string               `json:"source_kind"`
-	LatestVersionNo       int                  `json:"latest_version_no"`
-	PublishedVersionNo    *int                 `json:"published_version_no"`
-	HasUnpublishedChanges bool                 `json:"has_unpublished_changes"`
-	Tags                  []DiagramTagResponse `json:"tags"`
-	CreatedAt             string               `json:"created_at"`
-	UpdatedAt             string               `json:"updated_at"`
+	Thumbnail             string `json:"thumbnail,omitempty"`
+	ThumbnailStatus       string `json:"thumbnail_status,omitempty"`
+	Author                string `json:"author,omitempty"`
+	SourceKind            string `json:"source_kind"`
+	LatestVersionNo       int    `json:"latest_version_no"`
+	PublishedVersionNo    *int   `json:"published_version_no"`
+	HasUnpublishedChanges bool   `json:"has_unpublished_changes"`
+	// CanEdit reports whether the requesting user may mutate this diagram
+	// (owner & non-builtin). Set by the Get handler; the read-only public
+	// /diagram-sets/[id] page hides save/edit affordances when false.
+	CanEdit   bool                 `json:"can_edit"`
+	Tags      []DiagramTagResponse `json:"tags"`
+	CreatedAt string               `json:"created_at"`
+	UpdatedAt string               `json:"updated_at"`
 }
 
 // DiagramTagResponse mirrors models.DiagramTag, separating namespace so the

@@ -77,6 +77,10 @@ export default function DiagramSetDetailPage() {
 
     const diagram = diagramQuery.data
     const isBuiltin = diagram?.source_kind === 'builtin'
+    // Studio task 202606010014：公共图库点进来的非 owner 不应看到会 403 的编辑/保存。
+    // can_edit 由 GET /diagrams/:id 按「owner 且非 builtin」算好；缺省（旧响应）按
+    // 非 builtin 兜底，避免 owner 自己的图被误锁。
+    const canEdit = diagram?.can_edit ?? !isBuiltin
 
     const engineKey = (diagram?.engine || 'mermaid') as GraphEngine
     const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
@@ -204,8 +208,8 @@ export default function DiagramSetDetailPage() {
                             size="sm"
                             variant="outline"
                             onClick={() => setShowSaveDialog(true)}
-                            disabled={isBuiltin}
-                            title={isBuiltin ? (locale === 'zh' ? '内置图集不可编辑；请在 /draw 中"另存为图集"产出自己的副本' : 'Builtin is read-only; use /draw → Save As to fork your own copy') : ''}
+                            disabled={!canEdit}
+                            title={!canEdit ? (locale === 'zh' ? '只读：内置或非本人图集；在 Studio 创作并发布你自己的图' : 'Read-only: builtin or not yours. Create and publish your own in Studio') : ''}
                         >
                             <Save className="mr-1.5 h-3.5 w-3.5" />
                             {locale === 'zh' ? '保存存档' : 'Save checkpoint'}
@@ -219,7 +223,7 @@ export default function DiagramSetDetailPage() {
                 <div className="flex flex-col rounded-xl border border-border/70 bg-card overflow-hidden">
                     <div className="flex items-center justify-between border-b border-border/40 bg-muted/30 px-4 py-2">
                         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Source</span>
-                        <span className="text-[11px] text-muted-foreground">{meta.label}{isBuiltin && ' · readonly'}</span>
+                        <span className="text-[11px] text-muted-foreground">{meta.label}{!canEdit && ' · readonly'}</span>
                     </div>
                     <textarea
                         className="flex-1 resize-none bg-[#1e1e2e] p-4 font-mono text-[13px] leading-6 text-[#cdd6f4] outline-none placeholder:text-[#6c7086]"
@@ -227,7 +231,7 @@ export default function DiagramSetDetailPage() {
                         onChange={(e) => setUserSource(e.target.value)}
                         placeholder={`Enter ${meta.label} source code...`}
                         spellCheck={false}
-                        readOnly={isBuiltin}
+                        readOnly={!canEdit}
                     />
                 </div>
 
