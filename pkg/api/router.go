@@ -41,6 +41,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	labelapi "github.com/quboliu/code-scalpel/backend/pkg/api/label"
+	marketapi "github.com/quboliu/code-scalpel/backend/pkg/api/market"
 	studioapi "github.com/quboliu/code-scalpel/backend/pkg/api/studio"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
@@ -647,6 +648,11 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	filesHandler.RegisterRoutes(rg, authMiddleware)
 	diagramSetHandler.RegisterRoutes(rg, authMiddleware)
 	studioHandler.RegisterRoutes(rg, authMiddleware)
+	// Market（社区）：聚合全体用户已发布的 public 资产（codeset/diagram/doc/skill）。
+	// TODO(market): fork/reference + paradigm 类型 待 Phase A 合并后补
+	marketService := marketapi.NewService(r.db)
+	marketHandler := marketapi.NewHandler(marketService)
+	marketHandler.RegisterRoutes(rg, authMiddleware)
 	labelHandler.RegisterRoutes(rg, authMiddleware)
 
 	// Draw V3 chat endpoint (P6). Single-POST SSE; uses the first available

@@ -1091,6 +1091,37 @@ export interface StudioListAssetsResponse {
     page_size: number;
 }
 
+// ── Market (community browser) types ─────────────────────────────────────────
+
+export type MarketAssetKind = 'codeset' | 'diagram' | 'doc' | 'skill'
+export type MarketAssetTypeFilter = 'all' | MarketAssetKind
+
+export interface MarketAsset {
+    kind: MarketAssetKind
+    id: string
+    title: string
+    engine?: string
+    owner_id: string
+    updated_at: string
+    created_at: string
+}
+
+export interface MarketListAssetsParams {
+    type?: MarketAssetTypeFilter
+    q?: string
+    page?: number
+    page_size?: number
+}
+
+export interface MarketListAssetsResponse {
+    items: MarketAsset[]
+    total: number
+    page: number
+    page_size: number
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 export interface DocumentPublishState {
     id: string;
     published_revision_id?: string | null;
@@ -2251,6 +2282,18 @@ export const api = {
                     method: 'POST',
                     body: JSON.stringify(data),
                 }),
+        },
+    },
+
+    market: {
+        listAssets: (params?: MarketListAssetsParams) => {
+            const qs = new URLSearchParams()
+            if (params?.type) qs.set('type', params.type)
+            if (params?.q) qs.set('q', params.q)
+            if (params?.page) qs.set('page', String(params.page))
+            if (params?.page_size) qs.set('page_size', String(params.page_size))
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<MarketListAssetsResponse>(`/market/assets${query}`)
         },
     },
 
