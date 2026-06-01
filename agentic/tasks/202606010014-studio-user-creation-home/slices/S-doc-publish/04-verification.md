@@ -79,3 +79,28 @@
 
 - 是否满足上线前最小验证要求: 满足本片后端最小验证要求。
 - 是否存在阻塞: 无。
+
+---
+
+## 症状级验证（真实端点 + 两真实用户，primary agent 执行）
+
+隔离栈（server :8580，studio-* 独立卷/project，验完即拆）从分支构建镜像；迁移
+`MigrateDocumentPublishedRevision: published revision FK ready` 已确认。A=admin，
+B=注册用户。**注意 unpublish 是 POST**（首轮漏 -X POST → GET 404，系测试手误非代码 bug，补正后通过）。
+
+| 断言 | 期望 | 实测 |
+| --- | --- | --- |
+| 发布前 B GET / 公共列表 | 404 / 不含 | 404 / False ✓ |
+| A 发布 | 200 | 200 ✓ |
+| 发布后 B 读 md / 在公共列表 | 已发布快照 / 含 | `published-v1` / True ✓ |
+| A 编辑成 v2(草稿) 后 A 读 | 最新 `UNPUBLISHED-v2` | v2 ✓ |
+| **同上 A.has_unpublished_changes** | **true** | **true ✓（diagram 侧没做对，文档侧做对）** |
+| **同上 B 读 md** | **仍旧发布版 v1** | `published-v1` ✓（半成品不外泄） |
+| **同上 B.has_unpublished_changes** | **false（不泄漏）** | **false ✓（primary 修的泄漏点生效）** |
+| A republish 后 B 读 | v2 | v2 ✓ |
+| 并发 stale expected_revision_id | 409 | 409 ✓ |
+| A unpublish 后 B GET / 公共列表 | 404 / 不含 | 404 / False ✓ |
+| 跨用户 B publish A 文档 | 404 | 404 ✓ |
+
+Document 发布闭环 + 公共读快照隔离 + 并发 + 公共列表 + `has_unpublished_changes`
+（owner=true / 公共=false 不泄漏）**全部端到端通过**。隔离栈已拆，live 未受影响。
