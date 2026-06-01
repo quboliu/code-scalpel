@@ -573,9 +573,9 @@ function SaveBadge({
     dirty: boolean
     saving: boolean
 }) {
-    if (saving) return <Badge variant="warning">保存中</Badge>
-    if (isNew) return <Badge variant="outline">未保存</Badge>
-    return <Badge variant={dirty ? 'warning' : 'success'}>{dirty ? '未保存' : '已保存'}</Badge>
+    if (saving) return <Badge variant="warning" className="shrink-0">保存中</Badge>
+    if (isNew) return <Badge variant="outline" className="shrink-0">未保存</Badge>
+    return <Badge variant={dirty ? 'warning' : 'success'} className="shrink-0">{dirty ? '未保存' : '已保存'}</Badge>
 }
 
 function ParadigmAiRail({

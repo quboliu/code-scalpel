@@ -257,7 +257,7 @@ export function SourceDocumentPickerDialog({
                                                 <ChevronDown className="h-3 w-3" />
                                             </button>
                                             {tagPopoverOpen ? (
-                                                <div className="absolute left-0 top-full z-50 mt-1 w-64 overflow-hidden rounded-lg border border-border bg-popover shadow-xl">
+                                                <div className="absolute left-0 top-full z-50 mt-1 w-64 overflow-hidden rounded-lg border border-border bg-background shadow-xl">
                                                     <div className="border-b border-border p-2">
                                                         <div className="relative">
                                                             <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
