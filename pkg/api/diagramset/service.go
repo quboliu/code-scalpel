@@ -429,6 +429,73 @@ func (s *Service) Delete(userID, id uuid.UUID) error {
 	return nil
 }
 
+// Fork 在 userID 名下创建一个 srcID 的 fork 副本。
+// 安全判定：srcID 必须是 public 资产（builtin 或 published_version_no IS NOT NULL），
+// 否则返回 ErrNotFound（既对外屏蔽存在性，也防止 fork 私有资产）。
+// fork 者可以 fork 自己的已发布资产；fork 后断开上游联动（forked_from 仅记血缘）。
+//
+// TODO(market): codeset/skill/范式 fork 留 TODO，当前仅支持 diagram。
+func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
+	// 1. 取源行，必须满足 publicScopeWhere（builtin OR published）。
+	var src models.DiagramSet
+	where, args := publicScopeWhere("")
+	err := s.db.Preload("Tags").Where("id = ?", srcID).Where(where, args...).First(&src).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// 2. 取发布快照内容（非 owner 读已发布快照，对 builtin 直接读 source）。
+	//    fork 时保存公开呈现的内容，而非 owner 草稿。
+	forkSource := src.Source
+	if src.SourceKind != models.DiagramSourceBuiltin && src.PublishedVersionNo != nil {
+		var ver models.DiagramSetVersion
+		if e := s.db.Where("diagram_set_id = ? AND version_no = ?", src.ID, *src.PublishedVersionNo).
+			First(&ver).Error; e == nil {
+			forkSource = ver.TemplateBody
+		}
+	}
+
+	// 3. 新建 fork 行：私有草稿，owner=userID，血缘=srcID。
+	forkName := src.Name + " (fork)"
+	newRow := models.DiagramSet{
+		Name:                   forkName,
+		Engine:                 src.Engine,
+		Source:                 forkSource,
+		Description:            src.Description,
+		ThumbnailStatus:        models.ThumbnailPending,
+		Author:                 userID.String(),
+		SourceKind:             models.DiagramSourceUser,
+		Status:                 "draft",
+		OwnerID:                &userID,
+		ForkedFromDiagramSetID: &srcID,
+	}
+	if err := s.db.Create(&newRow).Error; err != nil {
+		return nil, err
+	}
+
+	// 4. 复制 user 命名空间 tags（auto tags 由索引器重建，不复制）。
+	for _, tag := range src.Tags {
+		if tag.Namespace != models.DiagramTagUser {
+			continue
+		}
+		t := models.DiagramTag{
+			DiagramID: newRow.ID,
+			Namespace: models.DiagramTagUser,
+			Tag:       tag.Tag,
+			Weight:    tag.Weight,
+		}
+		if err := s.db.Create(&t).Error; err != nil {
+			s.logger.Warn("fork: copy tag failed", "diagram_id", newRow.ID, "tag", tag.Tag, "error", err)
+		}
+	}
+
+	s.enqueueReindexBestEffort(newRow.ID)
+	return s.Get(userID, newRow.ID)
+}
+
 // EnqueueReindex queues a single explicit re-index job. Returns the job id,
 // or a placeholder string when no indexer is wired (development without
 // embedder credentials, etc.).

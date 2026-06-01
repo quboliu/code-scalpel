@@ -534,6 +534,105 @@ func TestPublishUnpublishRequireOwnerAndRejectBuiltin(t *testing.T) {
 	}
 }
 
+// TestForkPublishedDiagramCreatesPrivateCopy 验证 fork 一个已发布 diagram 成功：
+// 新副本 owner=forkUser，forked_from=源 ID，source_kind=user，未发布（私有）。
+func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	forkUserID := uuid.New()
+	svc := NewService(db)
+
+	// A 创建并发布一个 diagram
+	src, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "公开流程图",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := svc.Publish(ownerID, src.ID, src.LatestVersionNo); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	// B fork A 的已发布 diagram
+	forked, err := svc.Fork(forkUserID, src.ID)
+	if err != nil {
+		t.Fatalf("Fork: %v", err)
+	}
+	if forked.OwnerID == nil || *forked.OwnerID != forkUserID {
+		t.Fatalf("fork owner_id = %v, want %s", forked.OwnerID, forkUserID)
+	}
+	if forked.ForkedFromDiagramSetID == nil || *forked.ForkedFromDiagramSetID != src.ID {
+		t.Fatalf("fork forked_from = %v, want %s", forked.ForkedFromDiagramSetID, src.ID)
+	}
+	if forked.SourceKind != models.DiagramSourceUser {
+		t.Fatalf("fork source_kind = %s, want user", forked.SourceKind)
+	}
+	if forked.PublishedVersionNo != nil {
+		t.Fatalf("fork published_version_no = %v, want nil (private)", forked.PublishedVersionNo)
+	}
+	if forked.ID == src.ID {
+		t.Fatalf("fork id must differ from source id")
+	}
+	if forked.Source != "flowchart TD\nA-->B" {
+		t.Fatalf("fork source = %q, want published snapshot", forked.Source)
+	}
+}
+
+// TestForkBuiltinDiagramCreatesPrivateCopy 验证 fork 一个 builtin diagram 成功。
+func TestForkBuiltinDiagramCreatesPrivateCopy(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	forkUserID := uuid.New()
+	svc := NewService(db)
+
+	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Builtin template",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nX-->Y",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		Status:          "active",
+	})
+
+	forked, err := svc.Fork(forkUserID, builtin.ID)
+	if err != nil {
+		t.Fatalf("Fork builtin: %v", err)
+	}
+	if forked.SourceKind != models.DiagramSourceUser {
+		t.Fatalf("fork source_kind = %s, want user", forked.SourceKind)
+	}
+	if forked.ForkedFromDiagramSetID == nil || *forked.ForkedFromDiagramSetID != builtin.ID {
+		t.Fatalf("fork forked_from = %v, want %s", forked.ForkedFromDiagramSetID, builtin.ID)
+	}
+	if forked.PublishedVersionNo != nil {
+		t.Fatalf("fork published_version_no = %v, want nil (private)", forked.PublishedVersionNo)
+	}
+}
+
+// TestForkPrivateDiagramReturnsNotFound 验证 fork 他人未发布的 diagram 返回 ErrNotFound。
+func TestForkPrivateDiagramReturnsNotFound(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	forkUserID := uuid.New()
+	svc := NewService(db)
+
+	// 创建一个私有草稿（未发布）
+	draft, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "私有草稿",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	// forkUser 尝试 fork 该私有草稿，应得 ErrNotFound
+	if _, err := svc.Fork(forkUserID, draft.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Fork private diagram err = %v, want ErrNotFound", err)
+	}
+}
+
 func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
@@ -570,6 +669,7 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 			category_id text,
 			latest_version_no integer,
 			published_version_no integer,
+			forked_from_diagram_set_id text,
 			created_at datetime,
 			updated_at datetime
 		)`,

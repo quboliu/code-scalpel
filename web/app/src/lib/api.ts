@@ -2538,6 +2538,14 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
+
+        // Market fork：对 public diagram 生成私有 fork 副本。
+        // 返回新副本完整信息（DiagramSetDetail）。非 public 资产 → 404。
+        // TODO(market): reference 借用留 TODO。
+        fork: (id: string) =>
+            fetchApi<DiagramSetDetail>(`/diagrams/${id}/fork`, {
+                method: 'POST',
+            }),
     },
 
     docCollections: {
@@ -2660,6 +2668,14 @@ export const api = {
                 `/public/documents${query}`,
             )
         },
+
+        // Market fork：对 public document 生成私有 fork 副本，存入 default collection。
+        // 返回新副本完整信息（DocumentItem）。非 public 资产 → 404。
+        // TODO(market): reference 借用留 TODO。
+        fork: (id: string) =>
+            fetchApi<DocumentItem>(`/documents/${id}/fork`, {
+                method: 'POST',
+            }),
 
         getTemplateBinding: (id: string) =>
             fetchApi<DocumentParadigmBinding>(`/documents/${id}/template`),

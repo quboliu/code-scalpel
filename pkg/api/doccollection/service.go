@@ -561,6 +561,64 @@ func (s *Service) MergeTags(collectionID, userID uuid.UUID, req MergeTagsRequest
 	})
 }
 
+// ForkDocument 在 userID 的 default collection 里创建 srcID 的 fork 副本。
+// 安全判定：srcID 必须有 published_revision_id（公开已发布文档），否则返回 ErrDocumentNotFound。
+// fork 者可以 fork 自己的已发布文档。fork 后断开上游联动（forked_from 仅记血缘）。
+//
+// TODO(market): reference 借用（指针模式）不做，留 TODO。
+func (s *Service) ForkDocument(userID, srcID uuid.UUID) (*models.Document, error) {
+	// 1. 取源文档，必须有 published_revision_id（公开已发布）。
+	var src models.Document
+	if err := s.db.First(&src, "id = ? AND published_revision_id IS NOT NULL", srcID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrDocumentNotFound
+		}
+		return nil, err
+	}
+
+	// 2. 取发布快照（markdown/content）供 fork 副本初始化。
+	var publishedMarkdown string
+	var publishedContent string
+	if src.PublishedRevisionID != nil {
+		var rev models.DocumentRevision
+		if err := s.db.First(&rev, "id = ?", *src.PublishedRevisionID).Error; err == nil {
+			publishedMarkdown = rev.MarkdownSnapshot
+			publishedContent = normalizeContent([]byte(rev.ContentSnapshot))
+		}
+	}
+	if publishedMarkdown == "" {
+		publishedMarkdown = src.Markdown
+	}
+	if publishedContent == "" {
+		publishedContent = normalizeContent([]byte(src.Content))
+	}
+
+	// 3. 确保调用者有 default collection。
+	defaultCol, err := s.EnsureDefaultCollection(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	// 4. 建 fork 副本：私有（published_revision_id=NULL），血缘=srcID。
+	forkTitle := src.Title + " (fork)"
+	newDoc := models.Document{
+		CollectionID:         defaultCol.ID,
+		Title:                forkTitle,
+		Icon:                 src.Icon,
+		Tags:                 src.Tags,
+		Content:              publishedContent,
+		Markdown:             publishedMarkdown,
+		WordCount:            computeWordCount(publishedMarkdown),
+		CreatedBy:            userID,
+		ForkedFromDocumentID: &srcID,
+	}
+	if err := s.db.Create(&newDoc).Error; err != nil {
+		return nil, err
+	}
+	newDoc.HasUnpublishedChanges = true
+	return &newDoc, nil
+}
+
 // RunAutoTag 让 LLM 阅读 doc.markdown，抽 3-5 个核心标签。
 //
 // Task 202605240500-doc-collections-pr2 PR2c：

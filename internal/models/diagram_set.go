@@ -94,6 +94,11 @@ type DiagramSet struct {
 	// Builtin diagrams remain public via source_kind and do not need this pointer.
 	PublishedVersionNo *int `gorm:"index:idx_diagram_sets_published_version" json:"published_version_no,omitempty"`
 
+	// ForkedFromDiagramSetID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
+	// NULL 表示非 fork（原创或直接创建）。只在 fork 时写入，写后不可更改。
+	// task 202606012000-phase-b-asset-modules（market fork 功能）。
+	ForkedFromDiagramSetID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_forked_from" json:"forked_from_diagram_set_id,omitempty"`
+
 	// 非持久化：owner-only 信号，由 service 按「已发布版本内容 vs 当前 source」算出
 	// （不依赖 latest_version_no，因 Update 改主表 source 不 bump 版本号）。
 	// 公共/非 owner 视图恒 false，不泄漏「作者有未发布草稿」。

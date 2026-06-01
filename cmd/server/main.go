@@ -195,6 +195,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202606012000-phase-b-asset-modules: market fork —— diagram fork 血缘列。
+	if err := bootstrap.MigrateDiagramFork(db); err != nil {
+		slog.Error("Failed to migrate diagram fork column", "error", err)
+		os.Exit(1)
+	}
+
 	if err := bootstrap.MigrateProfileCardJobs(db); err != nil {
 		slog.Error("Failed to migrate profile card job indexes", "error", err)
 		os.Exit(1)

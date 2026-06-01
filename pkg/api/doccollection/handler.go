@@ -623,6 +623,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		documents.POST("/:id/pin", h.PinDocument)
 		// Task 202605240500-doc-collections-pr2 PR2c: AI auto-tag
 		documents.POST("/:id/auto-tag", h.RunAutoTag)
+		// Market fork：对公开文档生成私有 fork 副本。
+		// TODO(market): reference 借用留 TODO。
+		documents.POST("/:id/fork", h.ForkDocument)
 	}
 
 	// Inventory of doc-analysis agents shown on the agent workbench.
@@ -772,6 +775,39 @@ func (h *Handler) RunAutoTag(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"tags": tags})
+}
+
+// ForkDocument handles POST /documents/:id/fork.
+//
+// 对一个公开已发布文档（published_revision_id IS NOT NULL），在调用者的
+// default collection 里生成私有 fork 副本。非公开或不存在的文档返回 404。
+//
+// TODO(market): reference 借用（指针模式）不做，留 TODO。
+func (h *Handler) ForkDocument(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	documentID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid document ID"})
+		return
+	}
+
+	doc, err := h.service.ForkDocument(userID, documentID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrDocumentNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document not found or not public"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to fork document"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, ToDocumentResponse(doc))
 }
 
 // PinDocument handles POST /documents/:id/pin.

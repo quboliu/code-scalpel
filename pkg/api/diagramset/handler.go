@@ -37,6 +37,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		g.POST("/:id/publish", h.Publish)
 		g.POST("/:id/unpublish", h.Unpublish)
 		g.POST("/:id/reindex", h.Reindex)
+		g.POST("/:id/fork", h.Fork)
 		g.POST("/search", h.Search)
 	}
 	// templates → diagram-sets fusion M2 (task 202605182307):
@@ -379,6 +380,37 @@ func (h *Handler) Reindex(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusAccepted, ReindexResponse{JobID: jobID, Status: "queued"})
+}
+
+// Fork implements POST /diagrams/:id/fork.
+//
+// 对一个公开（builtin 或 published）diagram，在调用者名下生成私有 fork 副本。
+// 非公开或不存在的 diagram 返回 404；fork 成功返回 200 和新副本的完整响应。
+//
+// TODO(market): codeset/skill/范式 fork 留 TODO，当前仅支持 diagram。
+func (h *Handler) Fork(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	srcID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid diagram id"})
+		return
+	}
+
+	newDiagram, err := h.service.Fork(userID, srcID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found or not public"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to fork diagram"})
+		return
+	}
+	c.JSON(http.StatusOK, ToDiagramResponse(newDiagram))
 }
 
 // Search implements POST /diagrams/search.

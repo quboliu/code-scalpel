@@ -302,6 +302,65 @@ func TestDocumentTemplateBindingLifecycle(t *testing.T) {
 	}
 }
 
+// TestForkPublishedDocumentCreatesPrivateCopy 验证 fork 一个已发布文档成功：
+// 新副本 owner=forkUser，forked_from=源 ID，未发布（私有），位于 forkUser 的 default collection。
+func TestForkPublishedDocumentCreatesPrivateCopy(t *testing.T) {
+	db := newDocCollectionTestDB(t)
+	svc := NewService(db)
+	ownerID := uuid.New()
+	forkUserID := uuid.New()
+	collectionID := uuid.New()
+	documentID := uuid.New()
+	publishedMarkdown := "# 公开文档\n\n正文内容。"
+
+	insertDocCollectionTestCollection(t, db, collectionID, ownerID, "ordinary")
+	insertDocCollectionTestDocumentWithMarkdown(t, db, documentID, collectionID, ownerID, publishedMarkdown)
+
+	// 发布文档
+	if _, err := svc.Publish(ownerID, documentID, nil); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	// forkUser fork 已发布文档
+	forked, err := svc.ForkDocument(forkUserID, documentID)
+	if err != nil {
+		t.Fatalf("ForkDocument: %v", err)
+	}
+	if forked.CreatedBy != forkUserID {
+		t.Fatalf("fork created_by = %v, want %s", forked.CreatedBy, forkUserID)
+	}
+	if forked.ForkedFromDocumentID == nil || *forked.ForkedFromDocumentID != documentID {
+		t.Fatalf("fork forked_from_document_id = %v, want %s", forked.ForkedFromDocumentID, documentID)
+	}
+	if forked.PublishedRevisionID != nil {
+		t.Fatalf("fork published_revision_id = %v, want nil (private)", forked.PublishedRevisionID)
+	}
+	if forked.ID == documentID {
+		t.Fatalf("fork id must differ from source id")
+	}
+	if forked.Markdown != publishedMarkdown {
+		t.Fatalf("fork markdown = %q, want published snapshot", forked.Markdown)
+	}
+}
+
+// TestForkPrivateDocumentReturnsNotFound 验证 fork 未发布文档返回 ErrDocumentNotFound。
+func TestForkPrivateDocumentReturnsNotFound(t *testing.T) {
+	db := newDocCollectionTestDB(t)
+	svc := NewService(db)
+	ownerID := uuid.New()
+	forkUserID := uuid.New()
+	collectionID := uuid.New()
+	documentID := uuid.New()
+
+	insertDocCollectionTestCollection(t, db, collectionID, ownerID, "ordinary")
+	insertDocCollectionTestDocumentWithMarkdown(t, db, documentID, collectionID, ownerID, "# 私有草稿")
+
+	// 未发布文档，forkUser 尝试 fork 应得 ErrDocumentNotFound
+	if _, err := svc.ForkDocument(forkUserID, documentID); !errors.Is(err, ErrDocumentNotFound) {
+		t.Fatalf("ForkDocument private doc err = %v, want ErrDocumentNotFound", err)
+	}
+}
+
 func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 

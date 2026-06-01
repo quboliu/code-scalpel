@@ -7,10 +7,12 @@ import {
     BookOpen,
     ClipboardList,
     FolderGit2,
+    GitFork,
     LayoutGrid,
     Network,
     Search,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import {
     api,
     type MarketAsset,
@@ -33,7 +35,7 @@ const TYPE_OPTIONS: Array<{ value: MarketAssetTypeFilter; labelKey: string }> = 
     { value: 'skill', labelKey: 'market.assets.type.skill' },
 ]
 
-// TODO(market): fork/reference + paradigm 类型 待 Phase A 合并后补
+// TODO(market): reference 借用（指针模式）不做，留 TODO。codeset/skill/范式 fork 留 TODO。
 
 export default function MarketPage() {
     const router = useRouter()
@@ -48,6 +50,7 @@ export default function MarketPage() {
     const [loadingMore, setLoadingMore] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [revision, setRevision] = useState(0)
+    const [forkingId, setForkingId] = useState<string | null>(null)
 
     // Debounce search input
     useEffect(() => {
@@ -143,6 +146,36 @@ export default function MarketPage() {
 
     const retry = useCallback(() => setRevision((v) => v + 1), [])
 
+    // Fork handler：仅对 diagram / doc 类型生效；其他类型按按钮不可见。
+    const handleFork = useCallback(
+        async (asset: MarketAsset, e: React.MouseEvent) => {
+            e.stopPropagation() // 阻止冒泡到 openAsset
+            if (forkingId) return
+            setForkingId(asset.id)
+            try {
+                if (asset.kind === 'diagram') {
+                    await api.diagramSets.fork(asset.id)
+                } else if (asset.kind === 'doc') {
+                    await api.documents.fork(asset.id)
+                } else {
+                    return
+                }
+                toast.success(t('market.forkSuccess'))
+                // 可选：跳转到对应资产列表
+                if (asset.kind === 'diagram') {
+                    router.push('/diagram-sets')
+                } else {
+                    router.push('/doc-collections')
+                }
+            } catch {
+                toast.error(t('market.forkError'))
+            } finally {
+                setForkingId(null)
+            }
+        },
+        [forkingId, router, t],
+    )
+
     return (
         <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-background text-foreground">
             <header className="border-b border-border bg-background px-4 py-4 sm:px-6 lg:px-8">
@@ -212,6 +245,8 @@ export default function MarketPage() {
                                     key={`${asset.kind}-${asset.id}`}
                                     asset={asset}
                                     onOpen={() => openAsset(asset)}
+                                    onFork={(e) => handleFork(asset, e)}
+                                    isForking={forkingId === asset.id}
                                     t={t}
                                 />
                             ))}
@@ -264,13 +299,19 @@ function kindColorClass(kind: MarketAssetKind) {
 function MarketAssetCard({
     asset,
     onOpen,
+    onFork,
+    isForking,
     t,
 }: {
     asset: MarketAsset
     onOpen: () => void
+    onFork: (e: React.MouseEvent) => void
+    isForking: boolean
     t: (key: string, vars?: Record<string, string>) => string
 }) {
     const title = asset.title.trim() || t('market.assets.untitled')
+    // 仅 diagram / doc 支持 fork；codeset / skill 留 TODO。
+    const canFork = asset.kind === 'diagram' || asset.kind === 'doc'
 
     return (
         <div
@@ -295,9 +336,26 @@ function MarketAssetCard({
                 >
                     {kindIcon(asset.kind)}
                 </div>
-                <Badge variant="outline" className="shrink-0 text-xs">
-                    {t(`market.assets.kind.${asset.kind}`)}
-                </Badge>
+                <div className="flex shrink-0 items-center gap-2">
+                    {canFork ? (
+                        <button
+                            type="button"
+                            aria-label={t('market.fork')}
+                            disabled={isForking}
+                            onClick={onFork}
+                            className={cn(
+                                'flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring/40',
+                                isForking && 'cursor-not-allowed opacity-60',
+                            )}
+                        >
+                            <GitFork className="h-3 w-3" />
+                            {isForking ? t('market.forking') : t('market.fork')}
+                        </button>
+                    ) : null}
+                    <Badge variant="outline" className="shrink-0 text-xs">
+                        {t(`market.assets.kind.${asset.kind}`)}
+                    </Badge>
+                </div>
             </div>
 
             <div className="mt-4 min-w-0 flex-1">
