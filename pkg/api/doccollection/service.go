@@ -55,6 +55,12 @@ type PublicDocumentListFilter struct {
 	Query    string
 }
 
+// StudioDocumentListFilter holds the owner-scoped filters needed by Studio.
+type StudioDocumentListFilter struct {
+	Query  string
+	Status string // "draft" / "published" / "all"; invalid values are ignored by this layer
+}
+
 // Service handles document collection business logic.
 type Service struct {
 	db       *gorm.DB
@@ -277,6 +283,38 @@ func (s *Service) ListPublicDocuments(filter PublicDocumentListFilter) ([]models
 		return nil, 0, err
 	}
 	return docs, total, nil
+}
+
+// ListOwnedDocumentsForStudio returns the caller's own non-archived documents
+// across all owned collections. The owner predicate mirrors findOwnedDocument:
+// a document must be created_by the user and live in a collection owned by the
+// same user.
+func (s *Service) ListOwnedDocumentsForStudio(userID uuid.UUID, filter StudioDocumentListFilter) ([]models.Document, error) {
+	query := s.db.Table("documents").
+		Select("documents.*").
+		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
+		Where("documents.created_by = ? AND dc.owner_id = ?", userID, userID).
+		Where("documents.is_archived = ?", false)
+
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		query = query.Where("LOWER(documents.title) LIKE ?", "%"+strings.ToLower(q)+"%")
+	}
+
+	switch filter.Status {
+	case "draft":
+		query = query.Where("documents.published_revision_id IS NULL")
+	case "published":
+		query = query.Where("documents.published_revision_id IS NOT NULL")
+	}
+
+	var docs []models.Document
+	if err := query.Order("documents.updated_at DESC").Find(&docs).Error; err != nil {
+		return nil, err
+	}
+	if err := s.applyDocumentPublishState(docs); err != nil {
+		return nil, err
+	}
+	return docs, nil
 }
 
 // ListTags aggregates tag occurrences across non-archived documents in a

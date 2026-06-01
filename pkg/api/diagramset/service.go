@@ -36,6 +36,14 @@ type ListFilter struct {
 	PageSize   int
 }
 
+// StudioListFilter holds the owner-scoped filters needed by Studio.
+// Unlike ListFilter, this is not a public-library visible scope: callers get
+// only their own non-builtin diagrams.
+type StudioListFilter struct {
+	Query  string
+	Status string // "draft" / "published" / "all"; invalid values are ignored by this layer
+}
+
 // Service holds DB-coupled CRUD + search logic for Diagram Sets.
 //
 // Optional wires (set via WithIndexer / WithEmbedder) light up:
@@ -195,6 +203,36 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 		return nil, 0, err
 	}
 	return rows, total, nil
+}
+
+// ListOwnedForStudio returns the caller's own non-builtin diagrams for the
+// Studio aggregate view. It deliberately does not use visibleScopeWhere:
+// Studio is "my creations", not the public library, so builtin templates and
+// other users' published diagrams must stay out.
+func (s *Service) ListOwnedForStudio(userID uuid.UUID, filter StudioListFilter) ([]models.DiagramSet, error) {
+	query := s.db.Model(&models.DiagramSet{}).
+		Where("owner_id = ?", userID).
+		Where("source_kind <> ?", models.DiagramSourceBuiltin)
+
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		query = query.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(q)+"%")
+	}
+
+	switch filter.Status {
+	case "draft":
+		query = query.Where("published_version_no IS NULL")
+	case "published":
+		query = query.Where("published_version_no IS NOT NULL")
+	}
+
+	var rows []models.DiagramSet
+	if err := query.Order("updated_at DESC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 // Get returns one diagram by id with its tags preloaded.
