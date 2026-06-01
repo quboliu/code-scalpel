@@ -32,3 +32,23 @@
 
 - 未执行 Docker / compose / live stack，符合本任务硬约束。
 - 未做真实 HTTP 冒烟；本片验收以 service 回归测试和全仓 build 为准。
+
+---
+
+## 症状级验证（真实部署端点 + 两个真实用户，primary agent 执行）
+
+不靠单测替代。隔离栈 `deployments/docker-compose.studio-verify.yml`（`studio-*` 容器名 / `.data-studio` 独立卷 / project `studio-verify` / server :8580），从 S1a worktree 构建 `code-scalpel-server:studio-s1a` 镜像，**与 live 栈完全隔离，验完即拆**。
+
+用户 A=demo admin（登录），用户 B=经真实 `POST /auth/register` 注册。A 建一张私有 mermaid 图，B 走真实 HTTP 攻击路径：
+
+| 断言 | 期望 | 实测 |
+| --- | --- | --- |
+| T1 B `GET /diagrams/{A图}` | 404 | **404** ✓（修复前为 200） |
+| T2 B `PUT /diagrams/{A图}` | 404 | **404** ✓ |
+| T3 B `DELETE /diagrams/{A图}` | 404 | **404** ✓ |
+| T4 A `GET /diagrams/{自己}` | 200 | **200** ✓ |
+| T5 B `GET /diagrams`（列表）含 A 私有图 | 否 | **False**（B 见 141 全 builtin）✓ |
+| T6 A `GET /diagrams`（列表）含自己图 | 是 | **True**（A 见 142=141+1）✓ |
+| T7 B `POST /diagrams/search` 命中 A 图次数 | 0 | **0** ✓（确认 Search 路径亦堵） |
+
+结论：跨用户 读/改/删/列表/向量搜索 全部隔离；builtin 仍全员可见；owner 可见己有。**S1a 症状级闭环。** 隔离栈已拆、`.data-studio` 已清、live 栈未受影响。
