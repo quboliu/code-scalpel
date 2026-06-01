@@ -11,6 +11,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
 const docCreationAgentSkillSlug = "doc_creation_agent"
@@ -210,16 +211,142 @@ func docAgentInput(req DocAgentRequest) map[string]any {
 	}
 
 	if req.Template != nil {
-		input["document_template"] = map[string]any{
-			"id":            req.Template.ID.String(),
-			"template_id":   req.Template.TemplateID.String(),
-			"slug":          req.Template.TemplateSlug,
-			"name":          req.Template.TemplateName,
-			"version_no":    req.Template.VersionNo,
-			"body_markdown": req.Template.BodyMarkdown,
+		templateInput := map[string]any{
+			"id":             req.Template.ID.String(),
+			"template_id":    req.Template.TemplateID.String(),
+			"slug":           req.Template.TemplateSlug,
+			"name":           req.Template.TemplateName,
+			"version_no":     req.Template.VersionNo,
+			"body_markdown":  req.Template.BodyMarkdown,
+			"schema_version": req.Template.SchemaVersion,
 		}
+		markdownGuidance := strings.TrimSpace(req.Template.BodyMarkdown)
+		if req.Template.SchemaVersion == paradigm.SchemaVersionParadigmDoc && markdownGuidance != "" && operationIntent != "replace_range" {
+			input["goal"] = buildParadigmMarkdownGoal(markdownGuidance, goal)
+		}
+		if normalized, err := paradigm.Normalize(req.Template.SchemaVersion, req.Template.ParadigmJSON, req.Template.BodyMarkdown); err == nil {
+			if raw, marshalErr := json.Marshal(normalized); marshalErr == nil {
+				templateInput["paradigm"] = rawJSONForAgentInput(string(raw))
+			}
+			if (req.Template.SchemaVersion != paradigm.SchemaVersionParadigmDoc || markdownGuidance == "") && operationIntent != "replace_range" {
+				if guidance := buildParadigmGuidance(normalized); guidance != "" {
+					input["goal"] = "【写作范式指导】请严格按以下写作方法论来谋篇、思考与表达；这是“怎么写”的指导，禁止把本指导文字本身写进文档正文。\n" +
+						guidance +
+						"\n——————\n【创作目标】" + goal
+				}
+			}
+		}
+		input["document_template"] = templateInput
 	}
 	return input
+}
+
+func buildParadigmMarkdownGoal(markdownGuidance, goal string) string {
+	return "【写作范式指导】请严格按以下 Markdown 写作范式来谋篇、思考与表达；这是“怎么写”的指导，禁止把本指导文字本身写进文档正文。\n" +
+		strings.TrimSpace(markdownGuidance) +
+		"\n——————\n【创作目标】" + goal
+}
+
+func buildParadigmGuidance(doc paradigm.ParadigmDoc) string {
+	var b strings.Builder
+	wrote := false
+	writeLine := func(line string) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			return
+		}
+		b.WriteString(line)
+		b.WriteByte('\n')
+		wrote = true
+	}
+	writeValue := func(label, value string) {
+		if value = strings.TrimSpace(value); value != "" {
+			writeLine(label + value)
+		}
+	}
+	writeList := func(label string, values []string) {
+		if text := joinGuidanceItems(values); text != "" {
+			writeLine(label + text)
+		}
+	}
+
+	writeLine("边界：不要把本指导、字段名或方法论文字写进正文；不要照抄旧模板正文，旧 body_markdown 只可作为弱结构参考。")
+	writeValue("总纲：", doc.Guidance)
+	writeValue("范式摘要：", doc.AgentMeta.Summary)
+	writeList("适用场景：", doc.AgentMeta.Applicability.UseWhen)
+	writeList("避免用于：", doc.AgentMeta.Applicability.AvoidWhen)
+	writeList("优先级顺序：", doc.AgentMeta.Priority)
+	writeList("必须遵守：", doc.AgentMeta.Constraints.Must)
+	writeList("建议做到：", doc.AgentMeta.Constraints.Should)
+	writeList("避免：", doc.AgentMeta.Constraints.Avoid)
+	if style := styleProfileGuidance(doc.AgentMeta.StyleProfile); style != "" {
+		writeLine("风格画像：" + style)
+	}
+	if len(doc.StructureParadigm.SectionRoles) > 0 {
+		writeLine("章节角色：")
+		for _, role := range doc.StructureParadigm.SectionRoles {
+			title := strings.TrimSpace(role.Title)
+			purpose := strings.TrimSpace(role.Purpose)
+			if title == "" && purpose == "" {
+				continue
+			}
+			if title == "" {
+				title = "未命名章节"
+			}
+			if purpose == "" {
+				writeLine("- " + title)
+			} else {
+				writeLine("- " + title + "：" + purpose)
+			}
+		}
+	}
+	if doc.Outline != nil && doc.Outline.Enabled && len(doc.Outline.Sections) > 0 {
+		writeLine("大纲参考（只取章节意图，不当正文骨架照抄）：")
+		for _, section := range doc.Outline.Sections {
+			title := strings.TrimSpace(section.Title)
+			if title == "" {
+				continue
+			}
+			level := section.Level
+			if level <= 0 {
+				level = 1
+			}
+			line := fmt.Sprintf("- H%d %s", level, title)
+			if purpose := strings.TrimSpace(section.Purpose); purpose != "" {
+				line += "：" + purpose
+			}
+			writeLine(line)
+		}
+	}
+	if !wrote {
+		return ""
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func joinGuidanceItems(values []string) string {
+	items := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value != "" {
+			items = append(items, value)
+		}
+	}
+	return strings.Join(items, "；")
+}
+
+func styleProfileGuidance(profile paradigm.StyleProfile) string {
+	parts := make([]string, 0, 3)
+	if tone := joinGuidanceItems(profile.Tone); tone != "" {
+		parts = append(parts, "语气="+tone)
+	}
+	if format := joinGuidanceItems(profile.Format); format != "" {
+		parts = append(parts, "格式="+format)
+	}
+	if evidence := joinGuidanceItems(profile.Evidence); evidence != "" {
+		parts = append(parts, "证据="+evidence)
+	}
+	return strings.Join(parts, "；")
 }
 
 func rawJSONForAgentInput(raw string) any {

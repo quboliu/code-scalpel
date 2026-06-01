@@ -35,3 +35,6 @@ deployments/.data
 deployments/.data-drawv3
 # Cody 验证栈独立数据卷（postgres 容器以 root 写入，本地 user 无读权）
 deployments/.data-cody
+
+# 写作范式验证独立数据卷（postgres 容器 root 写入）
+deployments/.data-doctmpl

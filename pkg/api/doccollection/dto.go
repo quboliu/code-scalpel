@@ -123,6 +123,30 @@ type RunExtractionRequest struct {
 	Type string `json:"type" binding:"required"`
 }
 
+// DocumentTemplateBindingRequest represents PUT /documents/:id/template.
+// nil / omitted / empty template_version_id clears the binding.
+type DocumentTemplateBindingRequest struct {
+	TemplateVersionID *string `json:"template_version_id"`
+}
+
+type BoundTemplateSummary struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+type DocumentTemplateBindingResponse struct {
+	Bound                  bool                  `json:"bound"`
+	BoundTemplateVersionID *string               `json:"bound_template_version_id,omitempty"`
+	Template               *BoundTemplateSummary `json:"template,omitempty"`
+	VersionNo              *int                  `json:"version_no,omitempty"`
+	Paradigm               json.RawMessage       `json:"paradigm,omitempty"`
+	SchemaVersion          *int                  `json:"schema_version,omitempty"`
+	IsOutdated             bool                  `json:"is_outdated"`
+	LatestVersionID        *string               `json:"latest_version_id,omitempty"`
+	LatestVersionNo        *int                  `json:"latest_version_no,omitempty"`
+}
+
 // ExtractionWorkflowInfo describes one of the predefined doc-analysis
 // agents for the agent workbench inventory.
 type ExtractionWorkflowInfo struct {

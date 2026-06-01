@@ -19,6 +19,9 @@ type Document struct {
 	Markdown     string     `gorm:"type:text" json:"markdown,omitempty"`
 	Framework    string     `gorm:"type:text" json:"framework,omitempty"`
 	Attachments  string     `gorm:"type:jsonb;not null;default:'{}'" json:"attachments"`
+	// BoundTemplateVersionID 是 Document 当前应遵循的写作范式版本（前瞻声明）；
+	// 不等于 DocumentRevision.DocumentTemplateVersionID，后者记录每一帧历史。
+	BoundTemplateVersionID *uuid.UUID `gorm:"type:uuid;index" json:"bound_template_version_id,omitempty"`
 	// CurrentRevisionID points at the latest document_revisions row for
 	// Workbench Doc / Doc Creation flows. Legacy documents may have this nil
 	// until they are first edited through /doc-creation.

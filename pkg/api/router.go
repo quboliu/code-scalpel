@@ -28,7 +28,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	doccreationapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccreation"
-	documenttemplateapi "github.com/quboliu/code-scalpel/backend/pkg/api/documenttemplate"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/drawchat"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
@@ -584,7 +583,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 
 	docCollectionService := doccollectionapi.NewService(r.db)
 	docCreationService := doccreationapi.NewService(r.db)
-	documentTemplateService := documenttemplateapi.NewService(r.db)
 	labelService := labelapi.NewService(r.db)
 	studioService := studioapi.NewService(diagramSetService, docCollectionService, labelService)
 	// Wire DeepSeek (or whichever default provider is configured) into the
@@ -598,6 +596,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				docExtractionModel = "deepseek-chat"
 			}
 			docCollectionService.WithLLM(dsClient, docExtractionModel)
+			docCreationService.WithLLM(dsClient, docExtractionModel)
 			docCreationService.WithDLPService(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: dsClient}, docExtractionModel))))
 		}
 	}
@@ -628,7 +627,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	diagramSetHandler := diagramset.NewHandler(diagramSetService)
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
 	docCreationHandler := doccreationapi.NewHandler(docCreationService)
-	documentTemplateHandler := documenttemplateapi.NewHandler(documentTemplateService)
 	studioHandler := studioapi.NewHandler(studioService)
 	labelHandler := labelapi.NewHandler(labelService)
 	generationHandler := generation.NewHandler(generationService)
@@ -666,7 +664,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	drawChatHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)
 	docCreationHandler.RegisterRoutes(rg, authMiddleware)
-	documentTemplateHandler.RegisterRoutes(rg, authMiddleware)
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)

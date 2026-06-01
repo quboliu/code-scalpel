@@ -16,6 +16,7 @@ import (
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
+	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
 const (
@@ -25,23 +26,27 @@ const (
 )
 
 var (
-	ErrDocumentNotFound        = errors.New("doc creation document not found")
-	ErrForbidden               = errors.New("doc creation forbidden")
-	ErrPlanNotFound            = errors.New("doc creation plan not found")
-	ErrPresetNotFound          = errors.New("doc creation preset not found")
-	ErrProposalNotFound        = errors.New("doc creation proposal not found")
-	ErrRevisionNotFound        = errors.New("doc creation revision not found")
-	ErrTemplateNotFound        = errors.New("document template version not found")
-	ErrProjectNotFound         = errors.New("source project not found")
-	ErrDiagramSetNotFound      = errors.New("diagram set not found")
-	ErrInvalidRequest          = errors.New("invalid doc creation request")
-	ErrProposalConflict        = errors.New("document proposal base revision conflict")
-	ErrProposalFinalized       = errors.New("document proposal already finalized")
-	ErrSpacePublishUnavailable = errors.New("space publisher unavailable")
-	ErrSpacePublishConflict    = errors.New("space publish target conflict")
-	ErrDiagramAssetUnavailable = errors.New("diagram asset publisher unavailable")
-	ErrDiagramBlockNotFound    = errors.New("diagram block not found")
-	ErrWebSnapshotNotFound     = errors.New("web snapshot not found")
+	ErrDocumentNotFound              = errors.New("doc creation document not found")
+	ErrForbidden                     = errors.New("doc creation forbidden")
+	ErrPlanNotFound                  = errors.New("doc creation plan not found")
+	ErrPresetNotFound                = errors.New("doc creation preset not found")
+	ErrProposalNotFound              = errors.New("doc creation proposal not found")
+	ErrRevisionNotFound              = errors.New("doc creation revision not found")
+	ErrTemplateNotFound              = errors.New("document template version not found")
+	ErrDocumentTemplateNotFound      = errors.New("document template not found")
+	ErrProjectNotFound               = errors.New("source project not found")
+	ErrDiagramSetNotFound            = errors.New("diagram set not found")
+	ErrInvalidRequest                = errors.New("invalid doc creation request")
+	ErrProposalConflict              = errors.New("document proposal base revision conflict")
+	ErrProposalFinalized             = errors.New("document proposal already finalized")
+	ErrSpacePublishUnavailable       = errors.New("space publisher unavailable")
+	ErrSpacePublishConflict          = errors.New("space publish target conflict")
+	ErrDiagramAssetUnavailable       = errors.New("diagram asset publisher unavailable")
+	ErrDiagramBlockNotFound          = errors.New("diagram block not found")
+	ErrWebSnapshotNotFound           = errors.New("web snapshot not found")
+	ErrParadigmDistillLLMUnavailable = errors.New("paradigm distiller llm unavailable")
+	ErrParadigmDistillLLMFailed      = errors.New("paradigm distiller llm failed")
+	ErrParadigmDistillInvalidOutput  = errors.New("paradigm distiller returned invalid output")
 )
 
 var (
@@ -84,6 +89,8 @@ type Service struct {
 	dlpService            *dlp.Service
 	webSearchAdapter      WebSearchAdapter
 	webSnapshotFetcher    WebSnapshotFetcher
+	llm                   generationruntime.CompletionProvider
+	llmModel              string
 }
 
 // NewService creates a Doc Creation service.
@@ -118,6 +125,12 @@ func (s *Service) WithDLPService(service *dlp.Service) *Service {
 	if service != nil {
 		s.dlpService = service
 	}
+	return s
+}
+
+func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model string) *Service {
+	s.llm = provider
+	s.llmModel = model
 	return s
 }
 
@@ -225,6 +238,8 @@ func (s *Service) CreateDocument(userID uuid.UUID, req CreateDocumentRequest) (*
 	}
 
 	doc.CurrentRevisionID = &revision.ID
+	// 后台异步生成 AI 摘要（保存不被阻塞，见 ADR 0010）。
+	s.maybeRefreshDocumentSummary(&doc)
 	return &doc, &revision, nil
 }
 
@@ -259,6 +274,8 @@ func (s *Service) GetDocument(userID, documentID uuid.UUID) (*models.Document, *
 	if err != nil {
 		return nil, nil, err
 	}
+	// 预览懒触发：存量文档无摘要时后台补齐（gate 内做哈希/缺失判定，见 ADR 0010）。
+	s.maybeRefreshDocumentSummary(doc)
 	return doc, revision, nil
 }
 
@@ -345,6 +362,8 @@ func (s *Service) UpdateDocument(userID, documentID uuid.UUID, req UpdateDocumen
 			return nil, nil, err
 		}
 	}
+	// markdown 变化时后台重生成 AI 摘要（gate 内哈希门控，改标题不触发）。
+	s.maybeRefreshDocumentSummary(doc)
 	return doc, revision, nil
 }
 
@@ -1338,13 +1357,6 @@ func (s *Service) prepareDocAgentRequest(userID, planID uuid.UUID) (*DocAgentReq
 	if err != nil {
 		return nil, err
 	}
-	var template *templateVersionRecord
-	if plan.DocumentTemplateVersionID != nil {
-		template, err = s.findTemplateVersionWithDB(s.db, userID, *plan.DocumentTemplateVersionID)
-		if err != nil {
-			return nil, err
-		}
-	}
 	diagramSetIDs, err := s.validateDiagramSetIDsWithDB(s.db, userID, diagramSetIDsFromPlanJSON(plan.PlanJSON))
 	if err != nil {
 		return nil, err
@@ -1366,6 +1378,19 @@ func (s *Service) prepareDocAgentRequest(userID, planID uuid.UUID) (*DocAgentReq
 			Title:    titleFromGoal(plan.Goal),
 			Markdown: "",
 			Content:  "{}",
+		}
+	}
+
+	var template *templateVersionRecord
+	if plan.DocumentTemplateVersionID != nil {
+		template, err = s.findTemplateVersionWithDB(s.db, userID, *plan.DocumentTemplateVersionID)
+		if err != nil {
+			return nil, err
+		}
+	} else if doc != nil && doc.BoundTemplateVersionID != nil {
+		template, err = s.findTemplateVersionWithDB(s.db, userID, *doc.BoundTemplateVersionID)
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -1730,7 +1755,8 @@ func (s *Service) ListTemplates(userID uuid.UUID) ([]templateVersionRecord, int6
 	var records []templateVersionRecord
 	err := s.db.Table("document_template_versions v").
 		Select(`v.id, v.template_id, t.slug AS template_slug, t.name AS template_name,
-			v.version_no, v.body_markdown, v.variables_schema, v.diagram_slots,
+			v.version_no, v.body_markdown, v.schema_version, v.paradigm_json,
+			v.variables_schema, v.diagram_slots,
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.status = ? AND t.status = ?", models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
@@ -1859,6 +1885,8 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 		TemplateName:    template.Name,
 		VersionNo:       version.VersionNo,
 		BodyMarkdown:    version.BodyMarkdown,
+		SchemaVersion:   version.SchemaVersion,
+		ParadigmJSON:    version.ParadigmJSON,
 		VariablesSchema: version.VariablesSchema,
 		DiagramSlots:    version.DiagramSlots,
 		SampleContext:   version.SampleContext,
@@ -2517,7 +2545,8 @@ func (s *Service) findTemplateVersionWithDB(db *gorm.DB, userID, templateVersion
 	var record templateVersionRecord
 	err := db.Table("document_template_versions v").
 		Select(`v.id, v.template_id, t.slug AS template_slug, t.name AS template_name,
-			v.version_no, v.body_markdown, v.variables_schema, v.diagram_slots,
+			v.version_no, v.body_markdown, v.schema_version, v.paradigm_json,
+			v.variables_schema, v.diagram_slots,
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ? AND t.status = ?", templateVersionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
