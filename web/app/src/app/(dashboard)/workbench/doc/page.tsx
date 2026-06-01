@@ -1,8 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Check, CloudOff, Loader2 } from 'lucide-react'
-import { api } from '@/lib/api'
+import { toast } from 'sonner'
+import { api, ApiError, type DocumentPublishState } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { DocWorkbenchShell } from '@/components/doc-workbench/DocWorkbenchShell'
 import { DocPublishDialog } from '@/components/doc-workbench/DocPublishDialog'
@@ -17,17 +19,43 @@ import { DocPublishDialog } from '@/components/doc-workbench/DocPublishDialog'
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
+type CurrentDocumentPublishState = {
+    publishedRevisionId: string | null
+    hasUnpublishedChanges: boolean
+    loading: boolean
+    busy: boolean
+}
+
+function normalizeDocumentPublishState(data: {
+    published_revision_id?: string | null
+    has_unpublished_changes?: boolean
+}): Pick<CurrentDocumentPublishState, 'publishedRevisionId' | 'hasUnpublishedChanges'> {
+    return {
+        publishedRevisionId: data.published_revision_id ?? null,
+        hasUnpublishedChanges: Boolean(data.has_unpublished_changes),
+    }
+}
+
 export default function WorkbenchDocPage() {
     const { t } = useI18n()
+    const searchParams = useSearchParams()
+    const requestedDocId = searchParams.get('doc')?.trim() || null
     const [documents, setDocuments] = useState<Array<{ id: string; title: string }>>([])
     const [docId, setDocId] = useState<string | null>(null)
     const [value, setValue] = useState('')
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
     const [booting, setBooting] = useState(true)
     const [err, setErr] = useState<string | null>(null)
+    const [publicPublishState, setPublicPublishState] = useState<CurrentDocumentPublishState>({
+        publishedRevisionId: null,
+        hasUnpublishedChanges: false,
+        loading: false,
+        busy: false,
+    })
 
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const mounted = useRef(true)
+    const publishStateSeq = useRef(0)
     // 最新正文走 ref：供发送前 flush 取当前内容（避免闭包拿到旧值）
     const valueRef = useRef(value)
     useEffect(() => {
@@ -48,27 +76,73 @@ export default function WorkbenchDocPage() {
         return docs
     }, [])
 
+    const applyDocumentPublishState = useCallback((data: DocumentPublishState) => {
+        const normalized = normalizeDocumentPublishState(data)
+        setPublicPublishState({
+            ...normalized,
+            loading: false,
+            busy: false,
+        })
+    }, [])
+
+    const refreshDocumentPublishState = useCallback(
+        async (id: string) => {
+            const seq = publishStateSeq.current + 1
+            publishStateSeq.current = seq
+            setPublicPublishState({
+                publishedRevisionId: null,
+                hasUnpublishedChanges: false,
+                loading: true,
+                busy: false,
+            })
+
+            try {
+                const res = await api.documents.get(id)
+                if (!mounted.current || publishStateSeq.current !== seq) return
+                const normalized = normalizeDocumentPublishState(res)
+                setPublicPublishState({
+                    ...normalized,
+                    loading: false,
+                    busy: false,
+                })
+            } catch (e) {
+                if (!mounted.current || publishStateSeq.current !== seq) return
+                setPublicPublishState((prev) => ({ ...prev, loading: false }))
+                toast.error(t('workbench.publish.loadFailed'))
+            }
+        },
+        [t],
+    )
+
     const loadDoc = useCallback(async (id: string) => {
         const res = await api.docCreation.getDraft(id)
         if (!mounted.current) return
         setDocId(id)
         setValue(res.document.markdown ?? '')
         setSaveStatus('saved')
-    }, [])
+        void refreshDocumentPublishState(id)
+    }, [refreshDocumentPublishState])
 
-    // 启动：拉列表，选第一篇（无则空，等用户新建）
+    // 启动：query doc 优先；无深链时维持原先选第一篇。
     useEffect(() => {
+        let cancelled = false
         ;(async () => {
             try {
+                setBooting(true)
                 const docs = await refreshList()
-                if (docs.length > 0) await loadDoc(docs[0].id)
+                if (cancelled) return
+                const targetId = requestedDocId ?? docs[0]?.id
+                if (targetId) await loadDoc(targetId)
             } catch (e) {
                 if (mounted.current) setErr(e instanceof Error ? e.message : String(e))
             } finally {
-                if (mounted.current) setBooting(false)
+                if (mounted.current && !cancelled) setBooting(false)
             }
         })()
-    }, [refreshList, loadDoc])
+        return () => {
+            cancelled = true
+        }
+    }, [refreshList, loadDoc, requestedDocId])
 
     // 防抖保存（用户编辑）
     const scheduleSave = useCallback(
@@ -129,6 +203,47 @@ export default function WorkbenchDocPage() {
 
     const [publishOpen, setPublishOpen] = useState(false)
 
+    const handlePublicPublish = useCallback(async () => {
+        if (!docId) return
+        setPublicPublishState((prev) => ({ ...prev, busy: true }))
+        try {
+            await flushPendingSave()
+            const res = await api.documents.publish(docId)
+            if (!mounted.current) return
+            applyDocumentPublishState(res)
+            toast.success(t('workbench.publish.publishSuccess'))
+        } catch (e) {
+            if (mounted.current) {
+                setPublicPublishState((prev) => ({ ...prev, busy: false }))
+                toast.error(
+                    e instanceof ApiError && e.status === 409
+                        ? t('workbench.publish.conflict')
+                        : t('workbench.publish.publishFailed'),
+                )
+            }
+        }
+    }, [applyDocumentPublishState, docId, flushPendingSave, t])
+
+    const handlePublicUnpublish = useCallback(async () => {
+        if (!docId) return
+        setPublicPublishState((prev) => ({ ...prev, busy: true }))
+        try {
+            const res = await api.documents.unpublish(docId)
+            if (!mounted.current) return
+            applyDocumentPublishState(res)
+            toast.success(t('workbench.publish.unpublishSuccess'))
+        } catch (e) {
+            if (mounted.current) {
+                setPublicPublishState((prev) => ({ ...prev, busy: false }))
+                toast.error(
+                    e instanceof ApiError && e.status === 409
+                        ? t('workbench.publish.conflict')
+                        : t('workbench.publish.unpublishFailed'),
+                )
+            }
+        }
+    }, [applyDocumentPublishState, docId, t])
+
     const currentTitle = documents.find((d) => d.id === docId)?.title ?? t('workbench.doc.save.untitled')
 
     if (booting) {
@@ -167,7 +282,15 @@ export default function WorkbenchDocPage() {
                 documents={documents}
                 onSelectDocument={(id) => void loadDoc(id)}
                 onNewDocument={() => void onNewDocument()}
-                onPublish={() => setPublishOpen(true)}
+                onExportToSpace={() => setPublishOpen(true)}
+                publicPublishState={{
+                    isPublished: Boolean(publicPublishState.publishedRevisionId),
+                    hasUnpublishedChanges: publicPublishState.hasUnpublishedChanges,
+                    loading: publicPublishState.loading,
+                    busy: publicPublishState.busy,
+                }}
+                onPublicPublish={() => void handlePublicPublish()}
+                onPublicUnpublish={() => void handlePublicUnpublish()}
                 onFlushBeforeSend={flushPendingSave}
                 saveBadge={<SaveBadge status={saveStatus} />}
             />

@@ -692,6 +692,8 @@ export interface DocumentItem {
     is_archived: boolean;
     // Task 202605240500-doc-collections-pr2：置顶 doc 排在列表前
     is_pinned?: boolean;
+    published_revision_id?: string | null;
+    has_unpublished_changes?: boolean;
     created_by: string;
     created_at: string;
     updated_at: string;
@@ -1077,6 +1079,19 @@ export interface StudioListAssetsResponse {
     page_size: number;
 }
 
+export interface DocumentPublishState {
+    id: string;
+    published_revision_id?: string | null;
+    has_unpublished_changes: boolean;
+}
+
+export interface DiagramSetPublishState {
+    id: string;
+    latest_version_no?: number;
+    published_version_no?: number | null;
+    has_unpublished_changes: boolean;
+}
+
 export interface DocCreationTraceSession {
     id: string;
     status: string;
@@ -1161,6 +1176,8 @@ export interface DiagramSetDetail {
     slug?: string;
     status?: string;
     latest_version_no?: number;
+    published_version_no?: number | null;
+    has_unpublished_changes?: boolean;
     created_at: string;
     updated_at: string;
 }
@@ -2215,6 +2232,17 @@ export const api = {
         get: (id: string) =>
             fetchApi<DiagramSetDetail>(`/diagrams/${id}`),
 
+        publish: (id: string, data: { expected_version_no: number }) =>
+            fetchApi<DiagramSetPublishState>(`/diagrams/${id}/publish`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        unpublish: (id: string) =>
+            fetchApi<DiagramSetPublishState>(`/diagrams/${id}/unpublish`, {
+                method: 'POST',
+            }),
+
         versions: (id: string) =>
             fetchApi<{ versions: DiagramSetVersion[]; total: number }>(`/diagrams/${id}/versions`),
 
@@ -2303,6 +2331,17 @@ export const api = {
 
     documents: {
         get: (id: string) => fetchApi<DocumentItem>(`/documents/${id}`),
+
+        publish: (id: string, data?: { expected_revision_id?: string }) =>
+            fetchApi<DocumentPublishState>(`/documents/${id}/publish`, {
+                method: 'POST',
+                body: JSON.stringify(data ?? {}),
+            }),
+
+        unpublish: (id: string) =>
+            fetchApi<DocumentPublishState>(`/documents/${id}/unpublish`, {
+                method: 'POST',
+            }),
 
         update: (id: string, data: { title?: string; content?: unknown; markdown?: string; icon?: string; is_archived?: boolean; tags?: string[]; framework?: string; attachments?: Record<string, unknown> }) =>
             fetchApi<DocumentItem>(`/documents/${id}`, {

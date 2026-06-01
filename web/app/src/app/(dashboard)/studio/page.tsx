@@ -114,8 +114,7 @@ export default function StudioPage() {
                 return
             }
 
-            // TODO: 待 S5 接 ?doc=<id> 深链；Doc workbench 当前先跳编辑器入口。
-            router.push('/workbench/doc')
+            router.push(`/workbench/doc?doc=${encodeURIComponent(asset.id)}`)
         },
         [router],
     )

@@ -1,8 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { Check, CloudOff, Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, CloudOff, Globe2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { api, ApiError, type DiagramSetPublishState } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { useEngine } from '@/app/(dashboard)/workbench/draw/hooks/useEngine'
 import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 import { useServerDiagramDraft, type DrawSaveStatus } from '@/app/(dashboard)/workbench/draw/hooks/useServerDiagramDraft'
@@ -25,7 +27,25 @@ import { useLayoutPersistence } from './hooks/useLayoutPersistence'
  * 三 Tab（模板库 / 我的图集 / 项目）将下放到左侧细 dock + slide-over drawer
  * （后续 commit 5 落地）。当前先保证「两栏 + Source 浮窗」主视觉成立。
  */
+type CurrentDiagramPublishState = {
+    publishedVersionNo: number | null
+    hasUnpublishedChanges: boolean
+    loading: boolean
+    busy: boolean
+}
+
+function normalizeDiagramPublishState(data: {
+    published_version_no?: number | null
+    has_unpublished_changes?: boolean
+}): Pick<CurrentDiagramPublishState, 'publishedVersionNo' | 'hasUnpublishedChanges'> {
+    return {
+        publishedVersionNo: data.published_version_no ?? null,
+        hasUnpublishedChanges: Boolean(data.has_unpublished_changes),
+    }
+}
+
 export default function DrawShell() {
+    const { t } = useI18n()
     const {
         engineId,
         adapter,
@@ -46,6 +66,132 @@ export default function DrawShell() {
     const { state, toggleCollapsed, setTheme } = useLayoutPersistence()
     const [sourceOpen, setSourceOpen] = useState(false)
     const [sourceWarm, setSourceWarm] = useState(false)
+    const [publicPublishState, setPublicPublishState] = useState<CurrentDiagramPublishState>({
+        publishedVersionNo: null,
+        hasUnpublishedChanges: false,
+        loading: false,
+        busy: false,
+    })
+    const activeDiagramIdRef = useRef<string | null>(null)
+
+    useEffect(() => {
+        activeDiagramIdRef.current = draft.activeId
+    }, [draft.activeId])
+
+    const applyDiagramPublishState = useCallback((data: DiagramSetPublishState) => {
+        const normalized = normalizeDiagramPublishState(data)
+        setPublicPublishState({
+            ...normalized,
+            loading: false,
+            busy: false,
+        })
+    }, [])
+
+    useEffect(() => {
+        const id = draft.activeId
+        if (!id) {
+            setPublicPublishState({
+                publishedVersionNo: null,
+                hasUnpublishedChanges: false,
+                loading: false,
+                busy: false,
+            })
+            return
+        }
+
+        let cancelled = false
+        setPublicPublishState({
+            publishedVersionNo: null,
+            hasUnpublishedChanges: false,
+            loading: true,
+            busy: false,
+        })
+
+        api.diagramSets
+            .get(id)
+            .then((res) => {
+                if (cancelled || activeDiagramIdRef.current !== id) return
+                const normalized = normalizeDiagramPublishState(res)
+                setPublicPublishState({
+                    ...normalized,
+                    loading: false,
+                    busy: false,
+                })
+            })
+            .catch(() => {
+                if (cancelled || activeDiagramIdRef.current !== id) return
+                setPublicPublishState((prev) => ({ ...prev, loading: false }))
+                toast.error(t('workbench.publish.loadFailed'))
+            })
+
+        return () => {
+            cancelled = true
+        }
+    }, [draft.activeId, t])
+
+    const publishDiagramOnce = useCallback(
+        async (id: string) => {
+            const detail = await api.diagramSets.get(id)
+            if (typeof detail.latest_version_no !== 'number') {
+                throw new Error(t('workbench.publish.missingVersion'))
+            }
+            return api.diagramSets.publish(id, { expected_version_no: detail.latest_version_no })
+        },
+        [t],
+    )
+
+    const handlePublicPublish = useCallback(async () => {
+        const id = draft.activeId
+        if (!id) return
+        setPublicPublishState((prev) => ({ ...prev, busy: true }))
+
+        try {
+            await draft.saveNow()
+            let res: DiagramSetPublishState
+            try {
+                res = await publishDiagramOnce(id)
+            } catch (e) {
+                if (!(e instanceof ApiError && e.status === 409)) throw e
+                res = await publishDiagramOnce(id)
+            }
+            if (activeDiagramIdRef.current !== id) return
+            applyDiagramPublishState(res)
+            toast.success(t('workbench.publish.publishSuccess'))
+        } catch (e) {
+            if (activeDiagramIdRef.current === id) {
+                setPublicPublishState((prev) => ({ ...prev, busy: false }))
+                toast.error(
+                    e instanceof ApiError && e.status === 409
+                        ? t('workbench.publish.conflict')
+                        : e instanceof Error
+                          ? e.message
+                          : t('workbench.publish.publishFailed'),
+                )
+            }
+        }
+    }, [applyDiagramPublishState, draft, publishDiagramOnce, t])
+
+    const handlePublicUnpublish = useCallback(async () => {
+        const id = draft.activeId
+        if (!id) return
+        setPublicPublishState((prev) => ({ ...prev, busy: true }))
+
+        try {
+            const res = await api.diagramSets.unpublish(id)
+            if (activeDiagramIdRef.current !== id) return
+            applyDiagramPublishState(res)
+            toast.success(t('workbench.publish.unpublishSuccess'))
+        } catch (e) {
+            if (activeDiagramIdRef.current === id) {
+                setPublicPublishState((prev) => ({ ...prev, busy: false }))
+                toast.error(
+                    e instanceof ApiError && e.status === 409
+                        ? t('workbench.publish.conflict')
+                        : t('workbench.publish.unpublishFailed'),
+                )
+            }
+        }
+    }, [applyDiagramPublishState, draft.activeId, t])
 
     const handleInsertTemplate = useCallback(
         (target: RegisteredEngineId, code: string) => {
@@ -98,6 +244,15 @@ export default function DrawShell() {
                         : undefined
                 }
                 saveBadge={<DrawSaveBadge status={draft.saveStatus} errorMessage={draft.errorMessage} />}
+                publishControl={
+                    draft.activeId ? (
+                        <DrawPublishControl
+                            state={publicPublishState}
+                            onPublish={() => void handlePublicPublish()}
+                            onUnpublish={() => void handlePublicUnpublish()}
+                        />
+                    ) : null
+                }
                 exportControl={
                     <ExportMenu
                         adapter={adapter}
@@ -166,6 +321,44 @@ export default function DrawShell() {
                 </div>
             ) : null}
         </div>
+    )
+}
+
+function DrawPublishControl({
+    state,
+    onPublish,
+    onUnpublish,
+}: {
+    state: CurrentDiagramPublishState
+    onPublish: () => void
+    onUnpublish: () => void
+}) {
+    const { t } = useI18n()
+    const isPublished = state.publishedVersionNo !== null
+    const label = isPublished ? t('workbench.publish.publishedAction') : t('workbench.publish.publish')
+
+    return (
+        <button
+            type="button"
+            onClick={isPublished ? onUnpublish : onPublish}
+            disabled={state.loading || state.busy}
+            title={state.hasUnpublishedChanges ? t('workbench.publish.unpublishedChanges') : label}
+            className={
+                isPublished
+                    ? 'relative inline-flex h-[34px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : 'relative inline-flex h-[34px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300'
+            }
+        >
+            {state.loading || state.busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+                <Globe2 className="h-4 w-4" />
+            )}
+            <span>{label}</span>
+            {state.hasUnpublishedChanges ? (
+                <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-background bg-amber-500" />
+            ) : null}
+        </button>
     )
 }
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, Clock, FileText, Plus, Sparkles, UploadCloud } from 'lucide-react'
+import { Check, ChevronDown, Clock, FileText, Globe2, Loader2, Plus, Sparkles, UploadCloud } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
@@ -35,8 +35,17 @@ export interface DocWorkbenchShellProps {
     documents?: Array<{ id: string; title: string }>
     onSelectDocument?: (id: string) => void
     onNewDocument?: () => void
-    /** 发布回调（占位，S-7 后续接 publishDraft）。 */
-    onPublish?: () => void
+    /** 导出到 Space 文件树。 */
+    onExportToSpace?: () => void
+    /** 公共库发布态与操作。 */
+    publicPublishState?: {
+        isPublished: boolean
+        hasUnpublishedChanges: boolean
+        loading?: boolean
+        busy?: boolean
+    }
+    onPublicPublish?: () => void
+    onPublicUnpublish?: () => void
     /** 发送 AI 指令前 flush 待保存（防 agent 基于旧文档生成）。 */
     onFlushBeforeSend?: () => Promise<void>
 }
@@ -51,7 +60,10 @@ export function DocWorkbenchShell({
     documents,
     onSelectDocument,
     onNewDocument,
-    onPublish,
+    onExportToSpace,
+    publicPublishState,
+    onPublicPublish,
+    onPublicUnpublish,
     onFlushBeforeSend,
 }: DocWorkbenchShellProps) {
     const { t } = useI18n()
@@ -176,14 +188,46 @@ export function DocWorkbenchShell({
                     >
                         <Clock className="h-4 w-4" />
                     </button>
-                    {onPublish && (
+                    {publicPublishState && (onPublicPublish || onPublicUnpublish) && (
+                        <div className="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                onClick={publicPublishState.isPublished ? onPublicUnpublish : onPublicPublish}
+                                disabled={!documentId || publicPublishState.loading || publicPublishState.busy}
+                                title={publicPublishState.hasUnpublishedChanges ? t('workbench.publish.unpublishedChanges') : undefined}
+                                className={
+                                    publicPublishState.isPublished
+                                        ? 'relative inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50'
+                                        : 'relative inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50'
+                                }
+                            >
+                                {publicPublishState.busy || publicPublishState.loading ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                    <Globe2 className="h-4 w-4" />
+                                )}
+                                {publicPublishState.isPublished
+                                    ? t('workbench.publish.publishedAction')
+                                    : t('workbench.publish.publish')}
+                                {publicPublishState.hasUnpublishedChanges ? (
+                                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-white bg-amber-500" />
+                                ) : null}
+                            </button>
+                            {publicPublishState.hasUnpublishedChanges ? (
+                                <span className="hidden text-xs font-medium text-amber-600 xl:inline">
+                                    {t('workbench.publish.unpublishedChanges')}
+                                </span>
+                            ) : null}
+                        </div>
+                    )}
+                    {onExportToSpace && (
                         <button
                             type="button"
-                            onClick={onPublish}
+                            onClick={onExportToSpace}
                             className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
                         >
                             <UploadCloud className="h-4 w-4" />
-                            {t('workbench.doc.shell.publish')}
+                            {t('workbench.doc.shell.exportToSpace')}
                         </button>
                     )}
                     <button
