@@ -50,8 +50,17 @@
 | 10% warning → floor 硬门 | ci.yml `Coverage ratchet (only goes up)`，跌破 floor 即 `exit 1` ✅ |
 | ci.yml 语法 | `yaml.safe_load` OK ✅ |
 
-## 切片 5：迁移测试（codex 进行中 / 待起栈验证）
-（验证生产真实 schema 链 AutoMigrate+bootstrap，审计孤儿 sql）
+## 切片 5：迁移测试（已验证）
+
+| 验证项 | 结果 |
+| --- | --- |
+| 测真实 schema 链（非孤儿 sql） | 复刻 cmd/server/main.go 的 Connect+bootstrap pre+AutoMigrate+bootstrap post+vector align，逐条与生产对照吻合 ✅ |
+| 起栈真跑 | `TestMigration_RealSchemaChain` PASS（隔离栈，0.70s）✅ |
+| 幂等 | 迁移链跑两次不报错 ✅ |
+| schema 断言 | 50 个生产表存在 + vector/ltree 扩展可用 + 关键 ltree/blob 索引存在 ✅ |
+| 孤儿 sql 审计 | `migrations/*.sql` 确认无 runner，结论：不暗中执行、不删、应接线或迁入 Go 链 ✅ |
+| Claude review 抓错 | codex 硬编码 `productionEmbeddingDimensions=1536` 误导（生产由 cfg.Embedding.Dimensions 决定，可为 1024）→ 改名 `testEmbeddingDimensions` + 注释 ✅ |
+| 已知 caveat | 测试**复刻**而非复用生产迁移链 → 漂移风险；后续应把 main.go Postgres 段抽成 `database.MigratePostgres(db)` 供生产/测试共用（backlog） |
 
 ## 远端 CI 说明
 ci.yml 仅在 push/PR 到 main 时触发；当前 feat 分支已 push 但未开 PR，故 integration-deps job 暂未在远端跑——本地已起隔离栈症状级验证全部通过。开 PR 即触发远端验证。

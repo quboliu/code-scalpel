@@ -133,7 +133,7 @@ jobs:
       - name: Run dependency-backed integration tests
         run: |
           eval "$(scripts/test-stack.sh env)"
-          go test -tags=integration -count=1 -run 'Canary|GraphLayer' -v ./tests/integration/... ./tests/graphtest/...
+          go test -tags=integration -count=1 -run 'Canary|GraphLayer|Migration' -v ./tests/integration/... ./tests/graphtest/...
 
       - name: Tear down test-deps stack
         if: always()

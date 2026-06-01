@@ -24,7 +24,7 @@
 | 1 | testutil NewClient fail-closed 改造，废除默认连 localhost 主栈隐患 | ✅ 验证+commit 5737561 |
 | 2 | graphtest 契约库（IR 不变量+contract facts+canonical 动态派生+图谱层）+ pkg/ir GoConverter 首个 contract 测试 | ✅ 验证+commit 5737561/c7550db |
 | 6 | 覆盖率从 10% warning 升级为 floor 棘轮（只升不降，floor=28） | ✅ 验证+commit c7550db |
-| 5 | 迁移测试（验证真实 schema 链，审计孤儿 sql） | 🔄 codex 产出待起栈验证 |
+| 5 | 迁移测试（验证真实 schema 链 AutoMigrate+bootstrap，审计孤儿 sql） | ✅ 起栈真跑+幂等+commit |
 
 ### 核心交付物
 - **隔离测试栈机制**：`deployments/docker-compose.test-deps.yml` + `scripts/test-stack.sh`，tmpfs 用完即焚、物理隔离主栈，经实测对主栈零影响。
@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | 3 | MVP gate 改调 graphtest（DRY） | graphtest 图谱层已覆盖其 query 模式；改造需全栈预加载 gin 项目验证，P 级谨慎 |
 | 4 | **多语言 worker contract-facts 哨兵**（Rust/Py/TS/C/Cpp/Java）| 真北直接落地，但需起真重引擎（Joern/SootUp/rust-analyzer）+ 设计「Go 测试触发跨语言 worker」基建，属 analyzer-integration nightly 层，重 |
-| 5 | 迁移测试 | codex 产出中，待起隔离栈验证后并入 |
+| 5b | 迁移链抽成 `database.MigratePostgres(db)` 供生产/测试共用 | 当前迁移测试复刻 main.go 逻辑有漂移风险；抽函数消除（P 级动启动路径，谨慎） |
 | 7 | **pipeline 失败模式**（超时/worker崩溃/重复job/部分写图/重试幂等）+ **增量分析正确性** + **依赖 down 降级** | 三方 MISSING 共识高价值；需起 worker + 故障注入 |
 | 8 | 前端 Playwright smoke（纯前端断裂点） | 需全栈隔离环境；前端 e2e 易 flaky |
 | 9 | agent-eval 扩展（pass@k nightly 趋势 + 可选 LLM-judge） | 现有确定性 grader 保留 PR 门；扩 case 需定目标数+owner |
