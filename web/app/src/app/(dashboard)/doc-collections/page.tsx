@@ -11,10 +11,12 @@ import {
     Layers,
     LayoutGrid,
     List,
+    Lock,
     MoreVertical,
     Pin,
     PinOff,
     Plus,
+    UploadCloud,
     Search,
     Settings2,
     Tag,
@@ -179,6 +181,21 @@ export default function DocCollectionsPage() {
             queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
             queryClient.invalidateQueries({ queryKey: ['doc-flat-tags'] })
             toast.success(locale === 'zh' ? '已归档' : 'Archived')
+        },
+        onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
+    })
+
+    // Phase B 资产模型：per-doc 发布到 Market(public) / 撤回(private)。
+    const publishMutation = useMutation({
+        mutationFn: ({ id, publish }: { id: string; publish: boolean }) =>
+            publish ? api.documents.publish(id) : api.documents.unpublish(id),
+        onSuccess: (_, { publish }) => {
+            queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
+            toast.success(
+                publish
+                    ? locale === 'zh' ? '已发布到 Market' : 'Published to Market'
+                    : locale === 'zh' ? '已撤回为私有' : 'Unpublished',
+            )
         },
         onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
     })
@@ -453,6 +470,9 @@ export default function DocCollectionsPage() {
                                         deleteMutation.mutate(doc.id)
                                     }
                                 }
+                                const isPublished = !!doc.published_revision_id
+                                const onTogglePublish = () =>
+                                    publishMutation.mutate({ id: doc.id, publish: !isPublished })
                                 if (viewMode === 'list') {
                                     return (
                                         <DocListItem
@@ -465,6 +485,8 @@ export default function DocCollectionsPage() {
                                             onPin={onPin}
                                             onArchive={onArchive}
                                             onDelete={onDelete}
+                                            isPublished={isPublished}
+                                            onTogglePublish={onTogglePublish}
                                         />
                                     )
                                 }
@@ -479,6 +501,8 @@ export default function DocCollectionsPage() {
                                         onPin={onPin}
                                         onArchive={onArchive}
                                         onDelete={onDelete}
+                                        isPublished={isPublished}
+                                        onTogglePublish={onTogglePublish}
                                     />
                                 )
                             })}
@@ -548,6 +572,8 @@ function DocCard({
     onPin,
     onArchive,
     onDelete,
+    isPublished,
+    onTogglePublish,
 }: {
     doc: DocumentItem
     tagsMeta: DocumentTagCount[]
@@ -557,6 +583,8 @@ function DocCard({
     onPin: () => void
     onArchive: () => void
     onDelete: () => void
+    isPublished: boolean
+    onTogglePublish: () => void
 }) {
     // PR2b: 把全局 tagsMeta 转 Map 给每个 doc tag 找 metadata.color/namespace
     const metaByName = useMemo(() => {
@@ -709,6 +737,19 @@ function DocCard({
                 >
                     <DropdownMenuItem onClick={onOpen}>
                         {locale === 'zh' ? '打开' : 'Open'}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={onTogglePublish}>
+                        {isPublished ? (
+                            <>
+                                <Lock className="mr-2 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '撤回（私有）' : 'Unpublish'}
+                            </>
+                        ) : (
+                            <>
+                                <UploadCloud className="mr-2 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '发布到 Market' : 'Publish to Market'}
+                            </>
+                        )}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={onPin}>
                         {doc.is_pinned ? (
@@ -959,6 +1000,8 @@ function DocListItem({
     onPin,
     onArchive,
     onDelete,
+    isPublished,
+    onTogglePublish,
 }: {
     doc: DocumentItem
     tagsMeta: DocumentTagCount[]
@@ -968,6 +1011,8 @@ function DocListItem({
     onPin: () => void
     onArchive: () => void
     onDelete: () => void
+    isPublished: boolean
+    onTogglePublish: () => void
 }) {
     const metaByName = useMemo(() => {
         const m = new Map<string, DocumentTagCount>()
@@ -1039,6 +1084,19 @@ function DocListItem({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem onClick={onOpen}>{locale === 'zh' ? '打开' : 'Open'}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={onTogglePublish}>
+                        {isPublished ? (
+                            <>
+                                <Lock className="mr-2 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '撤回（私有）' : 'Unpublish'}
+                            </>
+                        ) : (
+                            <>
+                                <UploadCloud className="mr-2 h-3.5 w-3.5" />
+                                {locale === 'zh' ? '发布到 Market' : 'Publish to Market'}
+                            </>
+                        )}
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={onPin}>
                         {doc.is_pinned ? (
                             <>
