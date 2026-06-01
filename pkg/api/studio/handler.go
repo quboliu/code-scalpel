@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
@@ -48,10 +49,21 @@ func (h *Handler) ListAssets(c *gin.Context) {
 		return
 	}
 
+	var labelID uuid.UUID
+	if raw := strings.TrimSpace(c.Query("label")); raw != "" {
+		parsed, perr := uuid.Parse(raw)
+		if perr != nil {
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid label"})
+			return
+		}
+		labelID = parsed
+	}
+
 	result, err := h.service.ListAssets(userID, ListAssetsFilter{
 		Type:     assetType,
 		Status:   status,
 		Query:    c.Query("q"),
+		LabelID:  labelID,
 		Page:     parsePositiveQueryInt(c.Query("page"), 1),
 		PageSize: parsePositiveQueryInt(c.Query("page_size"), 30),
 	})

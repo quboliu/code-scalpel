@@ -9,17 +9,19 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/label"
 )
 
 // Service aggregates type-specific creative assets into Studio's owner view.
 type Service struct {
 	diagrams  *diagramset.Service
 	documents *doccollection.Service
+	labels    *label.Service
 }
 
 // NewService creates a Studio aggregation service.
-func NewService(diagrams *diagramset.Service, documents *doccollection.Service) *Service {
-	return &Service{diagrams: diagrams, documents: documents}
+func NewService(diagrams *diagramset.Service, documents *doccollection.Service, labels *label.Service) *Service {
+	return &Service{diagrams: diagrams, documents: documents, labels: labels}
 }
 
 // ListAssets returns the caller's Studio assets.
@@ -32,6 +34,24 @@ func (s *Service) ListAssets(userID uuid.UUID, filter ListAssetsFilter) (ListAss
 		status = ""
 	}
 
+	// Label filter: resolve the (owner, label) membership into per-type id sets.
+	// nil = no filter; a non-nil (possibly empty) slice restricts that type.
+	var diagramIDs, docIDs []uuid.UUID
+	labelActive := filter.LabelID != uuid.Nil
+	if labelActive {
+		dIDs, docIDsResolved, err := s.labels.AssetIDsForLabel(userID, filter.LabelID)
+		if err != nil {
+			// Unknown / non-owned label → empty result, no leak.
+			if err == label.ErrLabelNotFound {
+				return ListAssetsResult{Items: []Asset{}, Total: 0, Page: filter.Page, PageSize: filter.PageSize}, nil
+			}
+			return ListAssetsResult{}, err
+		}
+		// Force non-nil so the downstream filter restricts (empty → empty result).
+		diagramIDs = nonNilIDs(dIDs)
+		docIDs = nonNilIDs(docIDsResolved)
+	}
+
 	// MVP 取舍：本片先分别走 DiagramSet / Document 的 owner-scoped 查询，
 	// 在内存中跨类型合并、按 updated_at 统一排序并分页。大数据量下可后续
 	// 升级为 Studio catalog 读模型，避免每次扫描两侧 owner 全量资产。
@@ -39,6 +59,7 @@ func (s *Service) ListAssets(userID uuid.UUID, filter ListAssetsFilter) (ListAss
 		rows, err := s.diagrams.ListOwnedForStudio(userID, diagramset.StudioListFilter{
 			Query:  filter.Query,
 			Status: status,
+			IDs:    diagramIDs,
 		})
 		if err != nil {
 			return ListAssetsResult{}, err
@@ -52,6 +73,7 @@ func (s *Service) ListAssets(userID uuid.UUID, filter ListAssetsFilter) (ListAss
 		rows, err := s.documents.ListOwnedDocumentsForStudio(userID, doccollection.StudioDocumentListFilter{
 			Query:  filter.Query,
 			Status: status,
+			IDs:    docIDs,
 		})
 		if err != nil {
 			return ListAssetsResult{}, err
@@ -83,12 +105,73 @@ func (s *Service) ListAssets(userID uuid.UUID, filter ListAssetsFilter) (ListAss
 		assets = assets[start:end]
 	}
 
+	// Decorate the page's assets with the labels they carry (owner-scoped), so
+	// cards can show / toggle membership. Only the paged ids are queried.
+	if err := s.decorateLabels(userID, assets); err != nil {
+		return ListAssetsResult{}, err
+	}
+
 	return ListAssetsResult{
 		Items:    assets,
 		Total:    total,
 		Page:     filter.Page,
 		PageSize: filter.PageSize,
 	}, nil
+}
+
+// decorateLabels fills Asset.LabelIDs for the given page of assets.
+func (s *Service) decorateLabels(userID uuid.UUID, assets []Asset) error {
+	if len(assets) == 0 {
+		return nil
+	}
+	var diagramIDs, docIDs []uuid.UUID
+	for i := range assets {
+		id, err := uuid.Parse(assets[i].ID)
+		if err != nil {
+			continue
+		}
+		switch assets[i].Kind {
+		case AssetTypeDiagram:
+			diagramIDs = append(diagramIDs, id)
+		case AssetTypeDoc:
+			docIDs = append(docIDs, id)
+		}
+	}
+	diagMap, err := s.labels.LabelsForAssets(userID, label.AssetTypeDiagram, diagramIDs)
+	if err != nil {
+		return err
+	}
+	docMap, err := s.labels.LabelsForAssets(userID, label.AssetTypeDoc, docIDs)
+	if err != nil {
+		return err
+	}
+	for i := range assets {
+		id, err := uuid.Parse(assets[i].ID)
+		if err != nil {
+			continue
+		}
+		var ids []uuid.UUID
+		if assets[i].Kind == AssetTypeDiagram {
+			ids = diagMap[id]
+		} else if assets[i].Kind == AssetTypeDoc {
+			ids = docMap[id]
+		}
+		labelIDs := make([]string, 0, len(ids))
+		for _, lid := range ids {
+			labelIDs = append(labelIDs, lid.String())
+		}
+		assets[i].LabelIDs = labelIDs
+	}
+	return nil
+}
+
+// nonNilIDs returns a non-nil slice (so callers can distinguish "no filter"
+// from "filter with zero candidates").
+func nonNilIDs(ids []uuid.UUID) []uuid.UUID {
+	if ids == nil {
+		return []uuid.UUID{}
+	}
+	return ids
 }
 
 func normalizeListAssetsFilter(filter ListAssetsFilter) ListAssetsFilter {

@@ -170,6 +170,10 @@ func main() {
 		&models.DiagramSetVersion{},
 		&models.DiagramSetExtraction{},
 		&models.CodesetDiagramSet{},
+		// Studio task 202606010014 / S7：用户级标签 + 每类型成员 join 表。
+		&models.StudioLabel{},
+		&models.LabelDiagramSet{},
+		&models.LabelDocument{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
@@ -183,6 +187,11 @@ func main() {
 
 	if err := bootstrap.MigrateDocumentPublishedRevision(db); err != nil {
 		slog.Error("Failed to migrate document published revision", "error", err)
+		os.Exit(1)
+	}
+
+	if err := bootstrap.MigrateStudioLabels(db); err != nil {
+		slog.Error("Failed to migrate studio labels", "error", err)
 		os.Exit(1)
 	}
 

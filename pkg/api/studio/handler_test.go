@@ -16,6 +16,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/label"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
 
@@ -27,7 +28,7 @@ func TestListAssetsHandlerOwnerScopeFiltersSearchAndPagination(t *testing.T) {
 	userB := uuid.New()
 	fixtures := seedStudioAssets(t, db, userA, userB)
 
-	handler := NewHandler(NewService(diagramset.NewService(db), doccollection.NewService(db)))
+	handler := NewHandler(NewService(diagramset.NewService(db), doccollection.NewService(db), label.NewService(db)))
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"), studioTestAuth(userA))
 
@@ -207,6 +208,28 @@ func newStudioTestDB(t *testing.T) *gorm.DB {
 			summary text,
 			created_by text not null,
 			created_at datetime
+		)`,
+		// Studio S7 label tables (so decorateLabels queries resolve).
+		`CREATE TABLE studio_labels (
+			id text primary key,
+			owner_id text not null,
+			name text not null,
+			color text,
+			created_at datetime,
+			updated_at datetime,
+			unique (owner_id, name)
+		)`,
+		`CREATE TABLE label_diagram_sets (
+			label_id text not null,
+			diagram_set_id text not null,
+			created_at datetime,
+			primary key (label_id, diagram_set_id)
+		)`,
+		`CREATE TABLE label_documents (
+			label_id text not null,
+			document_id text not null,
+			created_at datetime,
+			primary key (label_id, document_id)
 		)`,
 	}
 	for _, stmt := range stmts {

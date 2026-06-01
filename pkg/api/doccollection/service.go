@@ -59,6 +59,9 @@ type PublicDocumentListFilter struct {
 type StudioDocumentListFilter struct {
 	Query  string
 	Status string // "draft" / "published" / "all"; invalid values are ignored by this layer
+	// IDs, when non-nil, restricts results to this id set (Studio label filter).
+	// A non-nil empty slice means "no candidates" → empty result.
+	IDs []uuid.UUID
 }
 
 // Service handles document collection business logic.
@@ -295,6 +298,14 @@ func (s *Service) ListOwnedDocumentsForStudio(userID uuid.UUID, filter StudioDoc
 		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
 		Where("documents.created_by = ? AND dc.owner_id = ?", userID, userID).
 		Where("documents.is_archived = ?", false)
+
+	// Label filter: nil = no restriction; empty = no candidates → empty result.
+	if filter.IDs != nil {
+		if len(filter.IDs) == 0 {
+			return []models.Document{}, nil
+		}
+		query = query.Where("documents.id IN ?", filter.IDs)
+	}
 
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		query = query.Where("LOWER(documents.title) LIKE ?", "%"+strings.ToLower(q)+"%")

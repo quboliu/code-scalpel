@@ -1,7 +1,11 @@
 // Package studio exposes the owner-scoped cross-type creative asset list.
 package studio
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 const (
 	AssetTypeAll     AssetType = "all"
@@ -29,6 +33,9 @@ type ListAssetsFilter struct {
 	Type     AssetType
 	Status   AssetStatus
 	Query    string
+	// LabelID, when non-nil, restricts results to assets carrying that label
+	// (owner-scoped). uuid.Nil means "no label filter".
+	LabelID  uuid.UUID
 	Page     int
 	PageSize int
 }
@@ -41,6 +48,7 @@ type Asset struct {
 	Engine                string
 	Status                AssetStatus
 	HasUnpublishedChanges bool
+	LabelIDs              []string
 	UpdatedAt             time.Time
 	CreatedAt             time.Time
 }
@@ -59,10 +67,11 @@ type AssetResponse struct {
 	ID                    string `json:"id"`
 	Title                 string `json:"title"`
 	Engine                string `json:"engine,omitempty"`
-	Status                string `json:"status"`
-	HasUnpublishedChanges bool   `json:"has_unpublished_changes"`
-	UpdatedAt             string `json:"updated_at"`
-	CreatedAt             string `json:"created_at"`
+	Status                string   `json:"status"`
+	HasUnpublishedChanges bool     `json:"has_unpublished_changes"`
+	LabelIDs              []string `json:"label_ids"`
+	UpdatedAt             string   `json:"updated_at"`
+	CreatedAt             string   `json:"created_at"`
 }
 
 // ListAssetsResponse paginates Studio assets.
@@ -74,6 +83,10 @@ type ListAssetsResponse struct {
 }
 
 func toAssetResponse(item Asset) AssetResponse {
+	labelIDs := item.LabelIDs
+	if labelIDs == nil {
+		labelIDs = []string{}
+	}
 	return AssetResponse{
 		Kind:                  string(item.Kind),
 		ID:                    item.ID,
@@ -81,6 +94,7 @@ func toAssetResponse(item Asset) AssetResponse {
 		Engine:                item.Engine,
 		Status:                string(item.Status),
 		HasUnpublishedChanges: item.HasUnpublishedChanges,
+		LabelIDs:              labelIDs,
 		UpdatedAt:             item.UpdatedAt.UTC().Format(time.RFC3339),
 		CreatedAt:             item.CreatedAt.UTC().Format(time.RFC3339),
 	}

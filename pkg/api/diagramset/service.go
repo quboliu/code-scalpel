@@ -48,6 +48,9 @@ type ListFilter struct {
 type StudioListFilter struct {
 	Query  string
 	Status string // "draft" / "published" / "all"; invalid values are ignored by this layer
+	// IDs, when non-nil, restricts results to this id set (Studio label filter).
+	// A non-nil empty slice means "no candidates" → empty result.
+	IDs []uuid.UUID
 }
 
 // Service holds DB-coupled CRUD + search logic for Diagram Sets.
@@ -227,6 +230,14 @@ func (s *Service) ListOwnedForStudio(userID uuid.UUID, filter StudioListFilter) 
 	query := s.db.Model(&models.DiagramSet{}).
 		Where("owner_id = ?", userID).
 		Where("source_kind <> ?", models.DiagramSourceBuiltin)
+
+	// Label filter: nil = no restriction; empty = no candidates → empty result.
+	if filter.IDs != nil {
+		if len(filter.IDs) == 0 {
+			return []models.DiagramSet{}, nil
+		}
+		query = query.Where("id IN ?", filter.IDs)
+	}
 
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		query = query.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(q)+"%")

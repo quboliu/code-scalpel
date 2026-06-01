@@ -40,6 +40,7 @@ import (
 	profilecardapi "github.com/quboliu/code-scalpel/backend/pkg/api/profilecard"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
+	labelapi "github.com/quboliu/code-scalpel/backend/pkg/api/label"
 	studioapi "github.com/quboliu/code-scalpel/backend/pkg/api/studio"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
@@ -584,7 +585,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	docCollectionService := doccollectionapi.NewService(r.db)
 	docCreationService := doccreationapi.NewService(r.db)
 	documentTemplateService := documenttemplateapi.NewService(r.db)
-	studioService := studioapi.NewService(diagramSetService, docCollectionService)
+	labelService := labelapi.NewService(r.db)
+	studioService := studioapi.NewService(diagramSetService, docCollectionService, labelService)
 	// Wire DeepSeek (or whichever default provider is configured) into the
 	// document extraction agents so structure / format / reasoning workflows
 	// produce real LLM output instead of placeholder stubs.
@@ -628,6 +630,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	docCreationHandler := doccreationapi.NewHandler(docCreationService)
 	documentTemplateHandler := documenttemplateapi.NewHandler(documentTemplateService)
 	studioHandler := studioapi.NewHandler(studioService)
+	labelHandler := labelapi.NewHandler(labelService)
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
 	artifactHandler := artifactapi.NewHandler(artifactService)
@@ -644,6 +647,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	filesHandler.RegisterRoutes(rg, authMiddleware)
 	diagramSetHandler.RegisterRoutes(rg, authMiddleware)
 	studioHandler.RegisterRoutes(rg, authMiddleware)
+	labelHandler.RegisterRoutes(rg, authMiddleware)
 
 	// Draw V3 chat endpoint (P6). Single-POST SSE; uses the first available
 	// generation LLM provider + per-engine prompt cheatsheet from drawtools.
