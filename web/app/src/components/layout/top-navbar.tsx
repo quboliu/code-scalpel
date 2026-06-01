@@ -9,7 +9,6 @@ import {
     ChevronDown,
     ClipboardList,
     FolderGit2,
-    LayoutGrid,
     ListTodo,
     LogOut,
     Menu,
@@ -49,7 +48,9 @@ export function TopNavbar() {
         { href: '/skills', label: t('layout.skills'), icon: ClipboardList },
         { href: '/tack', label: t('layout.tack'), icon: Bot },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
-        { href: '/studio', label: t('layout.studio'), icon: LayoutGrid },
+        // Phase B（资产模型）：移除 /studio 顶导航——「我的资产」已由 per-type 资产模块
+        // (codesets/doc-collections/diagram-sets/skills) 承载，社区浏览在 Market；
+        // Bucket（草稿盘）作为 Workbench 背后的存储，后续 Phase 接入，不占顶导航。
         { href: '/market', label: t('layout.market'), icon: ShoppingBag },
         { href: '/workbench', label: t('layout.workbench'), icon: Sparkles },
     ]

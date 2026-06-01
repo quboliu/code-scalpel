@@ -2485,9 +2485,9 @@ export const api = {
             engine?: string;
             source_kind?: 'builtin' | 'user' | 'ai_generated';
             tags?: string[];
-            // 'public' restricts to the read-only library (published + builtin),
-            // excluding the caller's own private drafts.
-            scope?: 'public';
+            // 'public' = Market (published + builtin); 'mine' = my-asset
+            // (my own non-builtin diagrams: private drafts + published).
+            scope?: 'public' | 'mine';
             page?: number;
             page_size?: number;
         }) => {

@@ -185,12 +185,18 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 	}
 
 	var query *gorm.DB
-	if filter.Scope == "public" {
-		// Public library: builtin OR published only — never the caller's own
-		// private drafts. Backs the read-only /diagram-sets page.
+	switch filter.Scope {
+	case "public":
+		// Public library (Market): builtin OR published only — never the caller's
+		// own private drafts.
 		where, args := publicScopeWhere("")
 		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").Where(where, args...)
-	} else {
+	case "mine":
+		// My assets (/diagram-sets module): the caller's own non-builtin diagrams
+		// — private drafts + published. Excludes builtin templates and others'.
+		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").
+			Where("owner_id = ? AND source_kind <> ?", userID, models.DiagramSourceBuiltin)
+	default:
 		query = applyVisibleScope(s.db.Model(&models.DiagramSet{}).Preload("Tags"), userID, "")
 	}
 	if filter.Engine != "" {

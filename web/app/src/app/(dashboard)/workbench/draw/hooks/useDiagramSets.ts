@@ -22,6 +22,10 @@ export type DiagramSetRow = {
     author?: string
     source_kind: 'builtin' | 'user' | 'ai_generated'
     tags: { namespace: 'auto' | 'user'; tag: string; weight: number; locked: boolean }[]
+    // 可见性（Phase B 资产模型）：published_version_no 非空 = 已发布到 Market（public）。
+    latest_version_no?: number
+    published_version_no?: number | null
+    has_unpublished_changes?: boolean
     created_at: string
     updated_at: string
 }
@@ -31,8 +35,9 @@ export type DiagramListFilter = {
     engine?: string
     sourceKind?: 'builtin' | 'user' | 'ai_generated'
     tags?: string[]
-    // 'public' = read-only library scope (published + builtin only, no own drafts).
-    scope?: 'public'
+    // 'public' = Market scope (published + builtin only); 'mine' = my-asset scope
+    // (my own non-builtin diagrams: private drafts + published).
+    scope?: 'public' | 'mine'
     page?: number
     pageSize?: number
 }

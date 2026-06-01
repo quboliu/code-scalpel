@@ -50,12 +50,9 @@ export default function DiagramSetsPage() {
         engine: engine || undefined,
         sourceKind: (sourceKind as 'builtin' | 'user' | 'ai_generated' | undefined) || undefined,
         tags: selectedTags.length ? selectedTags : undefined,
-        // Studio task 202606010014：/diagram-sets 收敛为「纯只读公共图库」——
-        // 只显示已发布 + 内置（scope=public），不含任何人的私有草稿；
-        // 私有图与管理动作统一回 Studio + 编辑器。
-        scope: 'public',
-        // 一次拉全：现 builtin 库 ~150 条，预留 3× 增长。
-        // 真正的分页 / 虚拟滚动列入待办（见 03-design.md §9）。
+        // Phase B（资产模型）：/diagram-sets 是「我的图」资产模块——owner-scoped，
+        // 含我的私有草稿 + 已发布（非 builtin、非他人）。公共浏览在 Market。
+        scope: 'mine',
         pageSize: 200,
     })
 
@@ -77,19 +74,19 @@ export default function DiagramSetsPage() {
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
             <header className="flex items-center justify-between border-b border-border px-6 py-3">
                 <div>
-                    <h1 className="text-lg font-semibold">{locale === 'zh' ? '公共图库' : 'Public Diagrams'}</h1>
+                    <h1 className="text-lg font-semibold">{locale === 'zh' ? '我的图' : 'My Diagrams'}</h1>
                     <p className="text-xs text-muted-foreground">
                         {locale === 'zh'
-                            ? '浏览全部已发布与内置图表（只读）。创作与管理你自己的图请到 Studio。'
-                            : 'Browse all published & built-in diagrams (read-only). Create and manage your own in Studio.'}
+                            ? '管理你自己的图（私有 / 已发布）。发布后进入 Market 社区；浏览社区图请到 Market。'
+                            : 'Manage your own diagrams (private / published). Publishing pushes to the Market community.'}
                     </p>
                 </div>
-                {/* Studio task 202606010014：本页改为纯只读公共图库，创作入口回 Studio。 */}
+                {/* Phase B：「我的图」资产模块，新建走 Workbench 画图。 */}
                 <a
-                    href="/studio"
+                    href="/workbench/draw"
                     className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10"
                 >
-                    {locale === 'zh' ? '去 Studio 创作' : 'Create in Studio'}
+                    + {locale === 'zh' ? '新建图' : 'New diagram'}
                 </a>
             </header>
 
@@ -174,11 +171,18 @@ export default function DiagramSetsPage() {
                 ) : (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                         {items.map((d) => (
-                            // 公共图库只读：仅 onEdit 打开只读详情，不提供 reindex（管理回 Studio）。
+                            // 我的图：可编辑详情 + 重索引（管理在本模块）。
                             <DiagramCard
                                 key={d.id}
                                 diagram={d}
                                 onEdit={(id) => setDetailId(id)}
+                                onReindex={async (id) => {
+                                    const { reindexDiagramSet } = await import(
+                                        '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
+                                    )
+                                    await reindexDiagramSet(id).catch(() => {})
+                                    setTimeout(refetch, 1500)
+                                }}
                             />
                         ))}
                     </div>
@@ -191,7 +195,6 @@ export default function DiagramSetsPage() {
                 onClose={() => setDetailId(null)}
                 onChanged={refetch}
                 onDeleted={refetch}
-                readOnly
             />
         </div>
     )

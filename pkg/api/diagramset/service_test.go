@@ -440,6 +440,30 @@ func TestListPublicScopeExcludesOwnDrafts(t *testing.T) {
 	if !containsDiagramID(public, builtin.ID) {
 		t.Fatalf("public scope must include builtin diagrams")
 	}
+
+	// "mine" scope (Phase B /diagram-sets my-asset module): the caller's own
+	// non-builtin diagrams (draft + published), excluding builtin and others'.
+	mine, _, err := svc.List(ownerID, ListFilter{Scope: "mine", Page: 1, PageSize: 30})
+	if err != nil {
+		t.Fatalf("mine List: %v", err)
+	}
+	if !containsDiagramID(mine, draft.ID) {
+		t.Fatalf("mine scope must include the caller's own private draft")
+	}
+	if !containsDiagramID(mine, published.ID) {
+		t.Fatalf("mine scope must include the caller's own published diagram")
+	}
+	if containsDiagramID(mine, builtin.ID) {
+		t.Fatalf("mine scope must not include builtin diagrams")
+	}
+	// Another user's view of "mine" must not see the owner's diagrams.
+	otherMine, _, err := svc.List(uuid.New(), ListFilter{Scope: "mine", Page: 1, PageSize: 30})
+	if err != nil {
+		t.Fatalf("other mine List: %v", err)
+	}
+	if containsDiagramID(otherMine, draft.ID) || containsDiagramID(otherMine, published.ID) {
+		t.Fatalf("mine scope must be owner-isolated")
+	}
 }
 
 func TestPublishRejectsStaleExpectedVersion(t *testing.T) {

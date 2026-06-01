@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ExternalLink, Loader2, Maximize2, RefreshCcw, Trash2 } from 'lucide-react'
+import { ExternalLink, Globe, Loader2, Lock, Maximize2, RefreshCcw, Trash2, UploadCloud } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
 const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
@@ -95,6 +96,33 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
         }
     }
 
+    // Phase B 资产模型：per-diagram 发布到 Market(public) / 撤回(private)。
+    const isPublished = diagram.published_version_no != null
+    const doPublish = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+            await api.diagramSets.publish(diagram.id, { expected_version_no: diagram.latest_version_no ?? 0 })
+            onChanged()
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err))
+        } finally {
+            setBusy(false)
+        }
+    }
+    const doUnpublish = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+            await api.diagramSets.unpublish(diagram.id)
+            onChanged()
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err))
+        } finally {
+            setBusy(false)
+        }
+    }
+
     return (
         <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
             <DialogContent className="max-w-3xl">
@@ -108,7 +136,18 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                             <span className="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-600 dark:text-amber-300">
                                 builtin
                             </span>
-                        ) : null}
+                        ) : (
+                            <span
+                                className={`ml-1 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                    isPublished
+                                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                        : 'bg-muted text-muted-foreground'
+                                }`}
+                            >
+                                {isPublished ? <Globe size={10} /> : <Lock size={10} />}
+                                {isPublished ? (t('common.public') || 'Public') : (t('common.private') || 'Private')}
+                            </span>
+                        )}
                     </DialogTitle>
                 </DialogHeader>
 
@@ -204,6 +243,28 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                         >
                             <Maximize2 size={12} /> {readOnly ? '查看详情' : '打开完整编辑器'}
                         </Link>
+                        {/* Phase B：发布到 Market(public) / 撤回(private) —— 仅本人非 builtin 图。 */}
+                        {!readOnly && diagram.source_kind !== 'builtin' ? (
+                            isPublished ? (
+                                <button
+                                    type="button"
+                                    onClick={doUnpublish}
+                                    disabled={busy}
+                                    className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
+                                >
+                                    <Lock size={12} /> 撤回（私有）
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={doPublish}
+                                    disabled={busy}
+                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/5 px-2 py-1 text-xs text-emerald-600 hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-300"
+                                >
+                                    <UploadCloud size={12} /> 发布到 Market
+                                </button>
+                            )
+                        ) : null}
                         {/* 公共图库只读：重索引/删除等管理动作回 Studio，这里隐藏。 */}
                         {!readOnly && (
                             <button
