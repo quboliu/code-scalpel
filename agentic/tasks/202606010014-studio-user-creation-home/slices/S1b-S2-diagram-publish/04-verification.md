@@ -53,3 +53,35 @@
 ## 7. 验证结论
 
 本片必要构建与目标包测试已通过。Diagram 后端发布闭环在 service 层形成最小闭环；HTTP handler 已接好错误映射，但未做真实运行环境冒烟。
+
+---
+
+## 症状级验证（真实端点 + 两真实用户，primary agent 执行）
+
+隔离栈（同 S1a，server :8580，`studio-*`/独立卷/独立 project，验完即拆）从 S1b worktree 构建镜像。迁移 `MigrateDiagramSetPublishedVersion: published version FK ready` 已确认执行。
+
+发布闭环（A=admin owner，B=注册用户；**注意 update 是 PATCH，unpublish 是 POST**）：
+
+| 断言 | 期望 | 实测 |
+| --- | --- | --- |
+| 发布前 B GET / 列表 | 404 / 不含 | 404 / False ✓ |
+| A 发布(expected=latest) | 200 | 200 ✓ |
+| 发布后 B 读 source | 已发布版 `A-->B` | `A-->B` ✓ |
+| A PATCH 改为 `X-->Y` 后 A 读 | 最新草稿 `X-->Y` | `X-->Y` ✓ |
+| **同上 B 读** | **仍旧发布版 `A-->B`** | **`A-->B` ✓（半成品不外泄）** |
+| A republish 后 B 读 | `X-->Y` | `X-->Y` ✓ |
+| 并发 expected 过期 | 409 | 409 ✓ |
+| A unpublish 后 B GET | 404 | 404 ✓ |
+| 跨用户 B PATCH / publish | 404 | 404 ✓（S1a 回归未破） |
+
+核心可见性/快照隔离/并发/访问控制 **全部端到端通过**。
+
+### ⚠️ 确认缺陷（S2 待修，非可见性问题）
+
+`has_unpublished_changes` 在 owner PATCH 编辑后仍为 **False（应 True）**。
+- 根因：`Update`（PATCH，编辑器自动存路径）改主表 `source` 但不 bump `latest_version_no`；而该 flag = `published_version_no IS NULL OR latest_version_no != published_version_no`，编辑后两者仍相等。
+- 影响：仅「有未发布改动」UI 信号失灵；**不影响可见性/快照隔离正确性**（实测 B 编辑后仍读旧发布版）。消费该 flag 的编辑器 UI 属 S5，当前无 live 危害。
+- 修法（留 S2 编辑器脏标记设计一并定）：按 published 版本 `TemplateBody` 比对 current `source` 计算该 flag，或 Update 时记 dirty 标记 / `source_updated_at` vs `published_at`。
+
+### 测试脚本教训
+首轮误用 PUT（实际 PATCH）+ unpublish 漏 `-X POST`（默认 GET），得到 gin `404 page not found`，一度疑似代码 bug；按调试纪律取一手证据（curl 返回体 = gin no-route 而非 service JSON）后定位为测试方法错误，非代码缺陷。
