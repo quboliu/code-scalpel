@@ -38,3 +38,4 @@ deployments/.data-cody
 
 # 写作范式验证独立数据卷（postgres 容器 root 写入）
 deployments/.data-doctmpl
+deployments/.data-studio
