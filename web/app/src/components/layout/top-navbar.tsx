@@ -14,6 +14,7 @@ import {
     LogOut,
     Menu,
     Network,
+    ShoppingBag,
     X,
     Sparkles,
 } from 'lucide-react'
@@ -49,6 +50,7 @@ export function TopNavbar() {
         { href: '/tack', label: t('layout.tack'), icon: Bot },
         { href: '/tasks', label: t('layout.tasks'), icon: ListTodo },
         { href: '/studio', label: t('layout.studio'), icon: LayoutGrid },
+        { href: '/market', label: t('layout.market'), icon: ShoppingBag },
         { href: '/workbench', label: t('layout.workbench'), icon: Sparkles },
     ]
 
