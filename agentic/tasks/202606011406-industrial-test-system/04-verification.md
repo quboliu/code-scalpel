@@ -62,5 +62,15 @@
 | Claude review 抓错 | codex 硬编码 `productionEmbeddingDimensions=1536` 误导（生产由 cfg.Embedding.Dimensions 决定，可为 1024）→ 改名 `testEmbeddingDimensions` + 注释 ✅ |
 | 已知 caveat | 测试**复刻**而非复用生产迁移链 → 漂移风险；后续应把 main.go Postgres 段抽成 `database.MigratePostgres(db)` 供生产/测试共用（backlog） |
 
+## 最终 CI 模拟全量验证（整体闭环）
+
+一次性模拟 PR 门会跑的核心，全绿：
+
+| 阶段 | 命令 | 结果 |
+| --- | --- | --- |
+| build 未破坏 | `go build ./cmd/server ./cmd/worker ./cmd/cli` | BUILD OK ✅ |
+| unit | `go test ./pkg/ir/... ./tests/graphtest/...` | 全 ok（Go+Java converter + graphtest 自测）✅ |
+| integration 全量 dep-only | 起隔离栈 + `-run 'Canary\|GraphLayer\|Migration'` ./tests/integration/... ./tests/graphtest/... | 全 ok，起停干净 ✅ |
+
 ## 远端 CI 说明
 ci.yml 仅在 push/PR 到 main 时触发；当前 feat 分支已 push 但未开 PR，故 integration-deps job 暂未在远端跑——本地已起隔离栈症状级验证全部通过。开 PR 即触发远端验证。
