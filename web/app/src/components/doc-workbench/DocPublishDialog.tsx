@@ -6,7 +6,10 @@ import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
 /**
- * 发布对话框（补全"创作→评审→发布到 Space"闭环）。
+ * Export to Space 对话框（把文档导出到某个 Codeset 的 Space 文件树）。
+ * 注意：这是 Export to Space，**不是**「发布到公共库」(Publish)——后者见
+ * DocWorkbenchShell 的公共 Publish 按钮 / api.documents.publish。两者语义不同，
+ * 详见 CONTEXT.md。历史代码标识符（publishDraft / PublishDraftToSpace）保留。
  * publishDraft(documentId, { project_id(必填), path, visibility, overwrite }) → space_item。
  * 用项目下拉替代旧版手敲 Project ID。
  */
