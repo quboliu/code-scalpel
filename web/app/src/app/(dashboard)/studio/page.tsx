@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import {
     AlertCircle,
+    Check,
     ChevronDown,
     Clock,
     FileText,
@@ -11,12 +12,19 @@ import {
     Network,
     Plus,
     Search,
+    Settings2,
+    Tag,
+    Trash2,
+    X,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import {
     api,
     type StudioAsset,
+    type StudioAssetKind,
     type StudioAssetStatusFilter,
     type StudioAssetTypeFilter,
+    type StudioLabel,
 } from '@/lib/api'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
@@ -59,6 +67,31 @@ export default function StudioPage() {
     const [loadingMore, setLoadingMore] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [revision, setRevision] = useState(0)
+    // S7 labels
+    const [labels, setLabels] = useState<StudioLabel[]>([])
+    const [labelFilter, setLabelFilter] = useState<string | null>(null)
+    const [labelsRev, setLabelsRev] = useState(0)
+
+    const refreshLabels = useCallback(() => setLabelsRev((v) => v + 1), [])
+
+    useEffect(() => {
+        let cancelled = false
+        api.studio.labels
+            .list()
+            .then((res) => {
+                if (cancelled) return
+                const next = Array.isArray(res.labels) ? res.labels : []
+                setLabels(next)
+                // 若当前筛选的标签已被删除，复位筛选。
+                setLabelFilter((cur) => (cur && !next.some((l) => l.id === cur) ? null : cur))
+            })
+            .catch(() => {
+                if (!cancelled) setLabels([])
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [labelsRev])
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -81,6 +114,7 @@ export default function StudioPage() {
                 type: typeFilter,
                 status: statusFilter,
                 q: debouncedSearch || undefined,
+                label: labelFilter || undefined,
                 page: 1,
                 page_size: PAGE_SIZE,
             })
@@ -102,9 +136,10 @@ export default function StudioPage() {
         return () => {
             cancelled = true
         }
-    }, [typeFilter, statusFilter, debouncedSearch, revision])
+    }, [typeFilter, statusFilter, debouncedSearch, labelFilter, revision])
 
-    const hasFilters = typeFilter !== 'all' || statusFilter !== 'all' || search.trim().length > 0
+    const hasFilters =
+        typeFilter !== 'all' || statusFilter !== 'all' || search.trim().length > 0 || labelFilter !== null
     const hasMore = items.length < total
 
     const openAsset = useCallback(
@@ -131,6 +166,7 @@ export default function StudioPage() {
                 type: typeFilter,
                 status: statusFilter,
                 q: debouncedSearch || undefined,
+                label: labelFilter || undefined,
                 page: nextPage,
                 page_size: PAGE_SIZE,
             })
@@ -143,9 +179,69 @@ export default function StudioPage() {
         } finally {
             setLoadingMore(false)
         }
-    }, [debouncedSearch, hasMore, loadingMore, page, statusFilter, total, typeFilter])
+    }, [debouncedSearch, hasMore, labelFilter, loadingMore, page, statusFilter, total, typeFilter])
 
     const retry = useCallback(() => setRevision((value) => value + 1), [])
+
+    // S7 label CRUD + per-asset membership.
+    const createLabel = useCallback(
+        async (name: string) => {
+            try {
+                await api.studio.labels.create({ name })
+                refreshLabels()
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err)
+                toast.error(/409|exist/i.test(msg) ? t('studio.labels.conflict') : msg)
+            }
+        },
+        [refreshLabels, t],
+    )
+
+    const deleteLabel = useCallback(
+        async (label: StudioLabel) => {
+            if (!window.confirm(t('studio.labels.deleteConfirm', { name: label.name }))) return
+            try {
+                await api.studio.labels.delete(label.id)
+                if (labelFilter === label.id) setLabelFilter(null)
+                // 卡片上的该标签随之失效。
+                setItems((prev) =>
+                    prev.map((a) => ({ ...a, label_ids: a.label_ids.filter((id) => id !== label.id) })),
+                )
+                refreshLabels()
+            } catch (err) {
+                toast.error(err instanceof Error ? err.message : String(err))
+            }
+        },
+        [labelFilter, refreshLabels, t],
+    )
+
+    const toggleAssetLabel = useCallback(
+        async (asset: StudioAsset, labelId: string, attached: boolean) => {
+            try {
+                const payload = { asset_type: asset.kind as StudioAssetKind, asset_id: asset.id }
+                if (attached) {
+                    await api.studio.labels.detach(labelId, payload)
+                } else {
+                    await api.studio.labels.attach(labelId, payload)
+                }
+                // 本地更新该卡片的 label_ids；若正按该标签筛选且卸载，则从列表移除。
+                setItems((prev) =>
+                    prev.flatMap((a) => {
+                        if (a.id !== asset.id || a.kind !== asset.kind) return [a]
+                        const nextIDs = attached
+                            ? a.label_ids.filter((id) => id !== labelId)
+                            : [...a.label_ids, labelId]
+                        if (attached && labelFilter === labelId) return []
+                        return [{ ...a, label_ids: nextIDs }]
+                    }),
+                )
+                refreshLabels()
+            } catch (err) {
+                toast.error(err instanceof Error ? err.message : String(err))
+            }
+        },
+        [labelFilter, refreshLabels],
+    )
 
     return (
         <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-background text-foreground">
@@ -192,6 +288,15 @@ export default function StudioPage() {
                         />
                     </div>
                 </div>
+
+                <LabelBar
+                    labels={labels}
+                    active={labelFilter}
+                    onSelect={setLabelFilter}
+                    onCreate={createLabel}
+                    onDelete={deleteLabel}
+                    t={t}
+                />
             </header>
 
             <main className="min-h-0 flex-1 px-4 py-5 sm:px-6 lg:px-8">
@@ -229,7 +334,9 @@ export default function StudioPage() {
                                     key={`${asset.kind}-${asset.id}`}
                                     asset={asset}
                                     locale={locale}
+                                    labels={labels}
                                     onOpen={() => openAsset(asset)}
+                                    onToggleLabel={(labelId, attached) => toggleAssetLabel(asset, labelId, attached)}
                                 />
                             ))}
                         </div>
@@ -316,24 +423,37 @@ function SegmentedFilter<T extends string>({
 function StudioAssetCard({
     asset,
     locale,
+    labels,
     onOpen,
+    onToggleLabel,
 }: {
     asset: StudioAsset
     locale: Locale
+    labels: StudioLabel[]
     onOpen: () => void
+    onToggleLabel: (labelId: string, attached: boolean) => void
 }) {
     const { t } = useI18n()
     const title = asset.title.trim() || t('studio.assets.untitled')
     const isDiagram = asset.kind === 'diagram'
     const relative = formatRelativeTime(asset.updated_at, locale)
     const statusVariant = asset.status === 'published' ? 'success' : 'secondary'
+    const attached = new Set(asset.label_ids)
+    const cardLabels = labels.filter((l) => attached.has(l.id))
 
     return (
-        <button
-            type="button"
+        <div
+            role="button"
+            tabIndex={0}
             onClick={onOpen}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onOpen()
+                }
+            }}
             aria-label={t('studio.assets.openAsset', { title })}
-            className="group flex min-h-[176px] flex-col rounded-xl border border-border/60 bg-card p-4 text-left shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus:outline-none focus:ring-2 focus:ring-ring/40"
+            className="group relative flex min-h-[176px] cursor-pointer flex-col rounded-xl border border-border/60 bg-card p-4 text-left shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus:outline-none focus:ring-2 focus:ring-ring/40"
         >
             <div className="flex items-start justify-between gap-3">
                 <div
@@ -366,13 +486,224 @@ function StudioAssetCard({
                         {t('studio.assets.hasUnpublishedChanges')}
                     </div>
                 ) : null}
+                {cardLabels.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                        {cardLabels.map((l) => (
+                            <span
+                                key={l.id}
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                style={labelChipStyle(l.color)}
+                            >
+                                <Tag className="h-2.5 w-2.5" />
+                                {l.name}
+                            </span>
+                        ))}
+                    </div>
+                ) : null}
             </div>
 
             <div className="mt-4 flex items-center gap-1.5 border-t border-border/40 pt-3 text-xs text-muted-foreground">
                 <Clock className="h-3.5 w-3.5" />
                 <span>{relative ? t('studio.assets.updatedRelative', { time: relative }) : t('studio.assets.updatedUnknown')}</span>
+                <div className="ml-auto" onClick={(e) => e.stopPropagation()}>
+                    <LabelAssignMenu
+                        labels={labels}
+                        attached={attached}
+                        onToggle={onToggleLabel}
+                        t={t}
+                    />
+                </div>
             </div>
-        </button>
+        </div>
+    )
+}
+
+function labelChipStyle(color?: string): React.CSSProperties {
+    if (color) return { backgroundColor: color, color: '#fff' }
+    return { backgroundColor: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }
+}
+
+function LabelAssignMenu({
+    labels,
+    attached,
+    onToggle,
+    t,
+}: {
+    labels: StudioLabel[]
+    attached: Set<string>
+    onToggle: (labelId: string, attached: boolean) => void
+    t: (key: string, vars?: Record<string, string | number>) => string
+}) {
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={t('studio.labels.assign')}
+                    className="inline-flex items-center gap-1 rounded-md border border-border/60 px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                >
+                    <Tag className="h-3 w-3" />
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel>{t('studio.labels.assignTitle')}</DropdownMenuLabel>
+                {labels.length === 0 ? (
+                    <div className="px-2 py-2 text-xs text-muted-foreground">{t('studio.labels.noneToAssign')}</div>
+                ) : (
+                    labels.map((l) => {
+                        const isOn = attached.has(l.id)
+                        return (
+                            <DropdownMenuItem
+                                key={l.id}
+                                onSelect={(e) => {
+                                    e.preventDefault()
+                                    onToggle(l.id, isOn)
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <span
+                                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm border"
+                                    style={isOn ? labelChipStyle(l.color) : undefined}
+                                >
+                                    {isOn ? <Check className="h-3 w-3" /> : null}
+                                </span>
+                                <span className="truncate">{l.name}</span>
+                            </DropdownMenuItem>
+                        )
+                    })
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    )
+}
+
+function LabelBar({
+    labels,
+    active,
+    onSelect,
+    onCreate,
+    onDelete,
+    t,
+}: {
+    labels: StudioLabel[]
+    active: string | null
+    onSelect: (id: string | null) => void
+    onCreate: (name: string) => void
+    onDelete: (label: StudioLabel) => void
+    t: (key: string, vars?: Record<string, string | number>) => string
+}) {
+    const [draft, setDraft] = useState('')
+
+    const submit = () => {
+        const name = draft.trim()
+        if (!name) return
+        onCreate(name)
+        setDraft('')
+    }
+
+    return (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Tag className="h-3 w-3" />
+                {t('studio.labels.filterLabel')}
+            </span>
+            <button
+                type="button"
+                onClick={() => onSelect(null)}
+                className={cn(
+                    'rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+                    active === null ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground hover:text-foreground',
+                )}
+            >
+                {t('studio.labels.all')}
+            </button>
+            {labels.map((l) => (
+                <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => onSelect(active === l.id ? null : l.id)}
+                    className={cn(
+                        'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+                        active === l.id ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground hover:text-foreground',
+                    )}
+                >
+                    {l.name}
+                    <span className="opacity-60">{l.count}</span>
+                </button>
+            ))}
+
+            {/* 管理标签：新建 + 删除 */}
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button
+                        type="button"
+                        className="ml-1 inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                    >
+                        <Settings2 className="h-3 w-3" />
+                        {t('studio.labels.manage')}
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-60">
+                    <DropdownMenuLabel>{t('studio.labels.manageTitle')}</DropdownMenuLabel>
+                    <div className="flex items-center gap-1.5 px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
+                        <input
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault()
+                                    submit()
+                                }
+                            }}
+                            placeholder={t('studio.labels.namePlaceholder')}
+                            className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-1 focus:ring-ring/40"
+                        />
+                        <button
+                            type="button"
+                            onClick={submit}
+                            className="inline-flex h-8 items-center gap-1 rounded-md bg-foreground px-2 text-xs font-medium text-background"
+                        >
+                            <Plus className="h-3 w-3" />
+                            {t('studio.labels.add')}
+                        </button>
+                    </div>
+                    {labels.length === 0 ? (
+                        <div className="px-2 py-2 text-xs text-muted-foreground">{t('studio.labels.empty')}</div>
+                    ) : (
+                        <div className="max-h-56 overflow-y-auto py-1">
+                            {labels.map((l) => (
+                                <div
+                                    key={l.id}
+                                    className="flex items-center gap-2 px-2 py-1 text-xs"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <span className="flex-1 truncate">{l.name}</span>
+                                    <span className="text-muted-foreground">{t('studio.labels.count', { count: l.count })}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => onDelete(l)}
+                                        aria-label="delete"
+                                        className="rounded p-1 text-muted-foreground hover:text-destructive"
+                                    >
+                                        <Trash2 className="h-3 w-3" />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </DropdownMenuContent>
+            </DropdownMenu>
+
+            {active !== null ? (
+                <button
+                    type="button"
+                    onClick={() => onSelect(null)}
+                    className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                    <X className="h-3 w-3" />
+                </button>
+            ) : null}
+        </div>
     )
 }
 
