@@ -110,7 +110,8 @@ func (h *Handler) Thumbnail(c *gin.Context) {
 
 // List implements GET /diagrams.
 //
-// Query params: q, engine, source_kind, tags (comma-separated), page, page_size.
+// Query params: q, engine, source_kind, tags (comma-separated), page, page_size,
+// scope ("public" = published+builtin only, for the read-only library page).
 func (h *Handler) List(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
 	if !ok {
@@ -125,6 +126,7 @@ func (h *Handler) List(c *gin.Context) {
 		Engine:     c.Query("engine"),
 		Query:      c.Query("q"),
 		SourceKind: c.Query("source_kind"),
+		Scope:      c.Query("scope"),
 		Page:       page,
 		PageSize:   pageSize,
 	}

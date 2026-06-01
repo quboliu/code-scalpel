@@ -2215,6 +2215,9 @@ export const api = {
             engine?: string;
             source_kind?: 'builtin' | 'user' | 'ai_generated';
             tags?: string[];
+            // 'public' restricts to the read-only library (published + builtin),
+            // excluding the caller's own private drafts.
+            scope?: 'public';
             page?: number;
             page_size?: number;
         }) => {
@@ -2223,6 +2226,7 @@ export const api = {
             if (params?.engine) qs.set('engine', params.engine)
             if (params?.source_kind) qs.set('source_kind', params.source_kind)
             if (params?.tags && params.tags.length) qs.set('tags', params.tags.join(','))
+            if (params?.scope) qs.set('scope', params.scope)
             if (params?.page) qs.set('page', String(params.page))
             if (params?.page_size) qs.set('page_size', String(params.page_size))
             const query = qs.toString() ? `?${qs.toString()}` : ''
@@ -2374,6 +2378,18 @@ export const api = {
             fetchApi<{ tags: string[] }>(`/documents/${id}/auto-tag`, {
                 method: 'POST',
             }),
+
+        // 公共文章库（仅已发布）：backs the read-only /doc-collections page.
+        listPublic: (params?: { q?: string; page?: number; page_size?: number }) => {
+            const qs = new URLSearchParams()
+            if (params?.q) qs.set('q', params.q)
+            if (params?.page) qs.set('page', String(params.page))
+            if (params?.page_size) qs.set('page_size', String(params.page_size))
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<{ documents: DocumentItem[]; total: number; page: number; page_size: number }>(
+                `/public/documents${query}`,
+            )
+        },
     },
 
     docCreation: {

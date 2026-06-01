@@ -23,6 +23,9 @@ type Props = {
     onClose: () => void
     onChanged: () => void
     onDeleted: () => void
+    // 公共图库（/diagram-sets）为纯只读浏览：隐藏改名/描述/标签编辑与重索引/删除，
+    // 管理动作统一回 Studio + 编辑器。默认 false（保留旧管理语义给其它调用方）。
+    readOnly?: boolean
 }
 
 /**
@@ -35,7 +38,7 @@ type Props = {
  *   - 标签编辑（TagEditor）
  *   - 操作：重新索引 / 删除 / 在 /draw 中打开
  */
-export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDeleted }: Props) {
+export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDeleted, readOnly = false }: Props) {
     const { t } = useI18n()
     const [name, setName] = useState('')
     const [description, setDescription] = useState('')
@@ -118,9 +121,9 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                                 onBlur={() => {
-                                    if (name.trim() && name !== diagram.name) patch({ name: name.trim() })
+                                    if (!readOnly && name.trim() && name !== diagram.name) patch({ name: name.trim() })
                                 }}
-                                disabled={busy || diagram.source_kind === 'builtin'}
+                                disabled={readOnly || busy || diagram.source_kind === 'builtin'}
                                 className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
                             />
                         </div>
@@ -130,10 +133,10 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 onBlur={() => {
-                                    if (description !== (diagram.description ?? ''))
+                                    if (!readOnly && description !== (diagram.description ?? ''))
                                         patch({ description })
                                 }}
-                                disabled={busy || diagram.source_kind === 'builtin'}
+                                disabled={readOnly || busy || diagram.source_kind === 'builtin'}
                                 rows={3}
                                 className="w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
                             />
@@ -141,7 +144,7 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                         <TagEditor
                             tags={diagram.tags}
                             onChange={(tags) => patch({ tags })}
-                            busy={busy || diagram.source_kind === 'builtin'}
+                            busy={readOnly || busy || diagram.source_kind === 'builtin'}
                         />
                     </div>
                     <div className="flex flex-col gap-2">
@@ -199,17 +202,20 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                             href={`/diagram-sets/${diagram.id}`}
                             className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-2 py-1 text-xs text-primary hover:bg-primary/10"
                         >
-                            <Maximize2 size={12} /> 打开完整编辑器
+                            <Maximize2 size={12} /> {readOnly ? '查看详情' : '打开完整编辑器'}
                         </Link>
-                        <button
-                            type="button"
-                            onClick={doReindex}
-                            disabled={busy}
-                            className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
-                        >
-                            <RefreshCcw size={12} /> 重新索引
-                        </button>
-                        {diagram.source_kind !== 'builtin' ? (
+                        {/* 公共图库只读：重索引/删除等管理动作回 Studio，这里隐藏。 */}
+                        {!readOnly && (
+                            <button
+                                type="button"
+                                onClick={doReindex}
+                                disabled={busy}
+                                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
+                            >
+                                <RefreshCcw size={12} /> 重新索引
+                            </button>
+                        )}
+                        {!readOnly && diagram.source_kind !== 'builtin' ? (
                             <button
                                 type="button"
                                 onClick={doDelete}

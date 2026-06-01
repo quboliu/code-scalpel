@@ -31,6 +31,8 @@ export type DiagramListFilter = {
     engine?: string
     sourceKind?: 'builtin' | 'user' | 'ai_generated'
     tags?: string[]
+    // 'public' = read-only library scope (published + builtin only, no own drafts).
+    scope?: 'public'
     page?: number
     pageSize?: number
 }
@@ -61,6 +63,7 @@ export function useDiagramSets(filter: DiagramListFilter) {
                 if (filter.engine) params.set('engine', filter.engine)
                 if (filter.sourceKind) params.set('source_kind', filter.sourceKind)
                 if (filter.tags && filter.tags.length) params.set('tags', filter.tags.join(','))
+                if (filter.scope) params.set('scope', filter.scope)
                 if (filter.page) params.set('page', String(filter.page))
                 if (filter.pageSize) params.set('page_size', String(filter.pageSize))
                 // 与 lib/api.ts::fetchRaw 一致：仅用 Bearer token，不使用 cookie credentials。
@@ -91,6 +94,7 @@ export function useDiagramSets(filter: DiagramListFilter) {
         filter.engine,
         filter.sourceKind,
         filter.tags?.join(','),
+        filter.scope,
         filter.page,
         filter.pageSize,
         revision,

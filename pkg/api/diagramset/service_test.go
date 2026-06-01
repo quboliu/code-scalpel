@@ -375,6 +375,73 @@ func TestUnpublishHidesDiagramFromNonOwner(t *testing.T) {
 	}
 }
 
+// TestListPublicScopeExcludesOwnDrafts pins the read-only public library
+// behavior backing /diagram-sets: scope=public returns published + builtin
+// only, never the caller's own private draft — even though the default
+// (visible) scope would include the caller's own draft.
+func TestListPublicScopeExcludesOwnDrafts(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	svc := NewService(db)
+
+	// Caller's own private draft (unpublished).
+	draft, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "My private draft",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create draft: %v", err)
+	}
+
+	// Caller's own published diagram.
+	published, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "My published flow",
+		Engine: "mermaid",
+		Source: "flowchart TD\nX-->Y",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create published: %v", err)
+	}
+	if _, err := svc.Publish(ownerID, published.ID, published.LatestVersionNo); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	// A builtin template.
+	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Builtin template",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		Status:          "active",
+	})
+
+	// Default (visible) scope: the caller sees their own draft.
+	visible, _, err := svc.List(ownerID, ListFilter{Page: 1, PageSize: 30})
+	if err != nil {
+		t.Fatalf("visible List: %v", err)
+	}
+	if !containsDiagramID(visible, draft.ID) {
+		t.Fatalf("default scope should include the caller's own draft")
+	}
+
+	// Public scope: own draft excluded; published + builtin included.
+	public, _, err := svc.List(ownerID, ListFilter{Scope: "public", Page: 1, PageSize: 30})
+	if err != nil {
+		t.Fatalf("public List: %v", err)
+	}
+	if containsDiagramID(public, draft.ID) {
+		t.Fatalf("public scope must not include the caller's own private draft")
+	}
+	if !containsDiagramID(public, published.ID) {
+		t.Fatalf("public scope must include published diagrams")
+	}
+	if !containsDiagramID(public, builtin.ID) {
+		t.Fatalf("public scope must include builtin diagrams")
+	}
+}
+
 func TestPublishRejectsStaleExpectedVersion(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	ownerID := uuid.New()

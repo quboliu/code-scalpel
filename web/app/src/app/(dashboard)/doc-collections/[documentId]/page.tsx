@@ -14,6 +14,8 @@ import { formatDate } from '@/lib/utils'
 import { TagInput } from '@/components/doc-collection/TagInput'
 import { DocSideModules } from '@/components/doc-collection/DocSideModules'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { tagColor } from '@/lib/tag-color'
 
 // Monaco-based markdown source editor; SSR-incompatible.
 const MarkdownSourceEditor = dynamic(
@@ -29,6 +31,7 @@ export default function DocumentDetailPage() {
     const params = useParams()
     const documentId = params.documentId as string
     const queryClient = useQueryClient()
+    const currentUserId = useAuthStore((s) => s.user?.id)
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
     const [titleDraft, setTitleDraft] = useState<string | null>(null)
     const [viewMode, setViewMode] = useState<ViewMode>('read')
@@ -113,6 +116,67 @@ export default function DocumentDetailPage() {
 
     const doc = documentQuery.data
     const readMarkdown = liveMarkdown ?? doc.markdown ?? ''
+
+    // Studio task 202606010014：公共库点开会命中此页。非 owner（含匿名命中的
+    // 已发布快照）渲染纯只读视图——隐藏编辑切换/标题输入/标签编辑/AI 建议/Agent
+    // 模块（这些写操作后端本就 403，前端不再呈现入口）。owner 走下方完整编辑器。
+    const isOwner = !!currentUserId && doc.created_by === currentUserId
+    if (!isOwner) {
+        return (
+            <div className="mx-auto max-w-[1280px] space-y-4 p-6">
+                <div className="flex items-center justify-between">
+                    <Link
+                        href="/doc-collections"
+                        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                    >
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                        {locale === 'zh' ? '公共文章库' : 'Public Articles'}
+                    </Link>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-0.5 text-[11px] text-muted-foreground">
+                        <BookOpen className="h-3 w-3" />
+                        {locale === 'zh' ? '只读' : 'Read-only'}
+                    </span>
+                </div>
+
+                <h1 className="text-3xl font-bold text-foreground">{doc.title}</h1>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span>{locale === 'zh' ? '更新于 ' : 'Updated '}{formatDate(doc.updated_at, locale)}</span>
+                    <span>·</span>
+                    <span>{doc.word_count} {locale === 'zh' ? '字' : 'words'}</span>
+                </div>
+
+                {(doc.tags || []).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {(doc.tags || []).map((tg) => {
+                            const c = tagColor(tg)
+                            return (
+                                <span
+                                    key={tg}
+                                    className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                    style={{ backgroundColor: c.bg, color: c.fg, border: `1px solid ${c.border}` }}
+                                >
+                                    #{tg}
+                                </span>
+                            )
+                        })}
+                    </div>
+                )}
+
+                {readMarkdown ? (
+                    <MarkdownView
+                        markdown={readMarkdown}
+                        theme="things"
+                        className="rounded-xl border border-border bg-background px-8 py-8 shadow-sm"
+                    />
+                ) : (
+                    <div className="rounded-xl border border-border bg-background py-16 text-center text-sm text-muted-foreground/60">
+                        {locale === 'zh' ? '文档暂无内容' : 'This document is empty'}
+                    </div>
+                )}
+            </div>
+        )
+    }
 
     return (
         <div className="mx-auto max-w-[1280px] space-y-4 p-6">

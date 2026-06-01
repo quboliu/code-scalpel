@@ -32,8 +32,14 @@ type ListFilter struct {
 	Tags       []string // AND semantics: diagram must carry every listed tag
 	Query      string   // matched against name / description with ILIKE
 	SourceKind string   // optional: "builtin" / "user" / "ai_generated"
-	Page       int
-	PageSize   int
+	// Scope selects the visibility window. "public" restricts to the public
+	// library (builtin OR published) and excludes the caller's own private
+	// drafts; any other value keeps the default visible scope (public OR the
+	// caller's own). The public scope backs the read-only /diagram-sets library
+	// page; the draw-library modal and other callers leave Scope empty.
+	Scope    string
+	Page     int
+	PageSize int
 }
 
 // StudioListFilter holds the owner-scoped filters needed by Studio.
@@ -167,7 +173,15 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 		filter.PageSize = 500
 	}
 
-	query := applyVisibleScope(s.db.Model(&models.DiagramSet{}).Preload("Tags"), userID, "")
+	var query *gorm.DB
+	if filter.Scope == "public" {
+		// Public library: builtin OR published only — never the caller's own
+		// private drafts. Backs the read-only /diagram-sets page.
+		where, args := publicScopeWhere("")
+		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").Where(where, args...)
+	} else {
+		query = applyVisibleScope(s.db.Model(&models.DiagramSet{}).Preload("Tags"), userID, "")
+	}
 	if filter.Engine != "" {
 		query = query.Where("engine = ?", filter.Engine)
 	}
