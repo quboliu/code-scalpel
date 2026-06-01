@@ -34,6 +34,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		g.GET("/:id", h.Get)
 		g.PATCH("/:id", h.Update)
 		g.DELETE("/:id", h.Delete)
+		g.POST("/:id/publish", h.Publish)
+		g.POST("/:id/unpublish", h.Unpublish)
 		g.POST("/:id/reindex", h.Reindex)
 		g.POST("/search", h.Search)
 	}
@@ -42,9 +44,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	h.RegisterVersionRoutes(g)
 
 	// Thumbnail proxy is registered outside the auth group: a browser <img>
-	// tag cannot carry a Bearer header. In S1a it therefore passes uuid.Nil to
-	// the service, which restricts the proxy to public (builtin) diagrams only.
-	// (task 202605210841)
+	// tag cannot carry a Bearer header. It therefore passes uuid.Nil to the
+	// service. Published user diagrams do not yet have versioned thumbnails, so
+	// the proxy remains builtin-only to avoid serving owner draft previews.
 	rg.GET("/diagrams/:id/thumbnail", h.Thumbnail)
 }
 
@@ -264,6 +266,80 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// Publish implements POST /diagrams/:id/publish.
+func (h *Handler) Publish(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid diagram id"})
+		return
+	}
+
+	var req PublishDiagramSetRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return
+	}
+	if req.ExpectedVersionNo == nil || *req.ExpectedVersionNo < 0 {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "expected_version_no is required"})
+		return
+	}
+
+	row, err := h.service.Publish(userID, id, *req.ExpectedVersionNo)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
+			return
+		}
+		if errors.Is(err, ErrBuiltinReadOnly) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+			return
+		}
+		if errors.Is(err, ErrVersionConflict) {
+			c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to publish diagram"})
+		return
+	}
+	c.JSON(http.StatusOK, ToDiagramResponse(row))
+}
+
+// Unpublish implements POST /diagrams/:id/unpublish.
+func (h *Handler) Unpublish(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid diagram id"})
+		return
+	}
+
+	row, err := h.service.Unpublish(userID, id)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found"})
+			return
+		}
+		if errors.Is(err, ErrBuiltinReadOnly) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to unpublish diagram"})
+		return
+	}
+	c.JSON(http.StatusOK, ToDiagramResponse(row))
 }
 
 // Reindex implements POST /diagrams/:id/reindex.

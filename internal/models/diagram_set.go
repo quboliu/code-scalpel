@@ -58,11 +58,11 @@ const (
 //     features (versioning, codeset binding, categories, doc-links) can hang
 //     on diagram_sets without losing semantics.
 type DiagramSet struct {
-	ID          uuid.UUID         `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	Name        string            `gorm:"size:255;not null" json:"name"`
-	Engine      string            `gorm:"size:32;not null;index:idx_diagram_sets_engine" json:"engine"`
-	Source      string            `gorm:"type:text;not null" json:"source"`
-	Description string            `gorm:"type:text" json:"description,omitempty"`
+	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	Name        string    `gorm:"size:255;not null" json:"name"`
+	Engine      string    `gorm:"size:32;not null;index:idx_diagram_sets_engine" json:"engine"`
+	Source      string    `gorm:"type:text;not null" json:"source"`
+	Description string    `gorm:"type:text" json:"description,omitempty"`
 	// Thumbnail holds the MinIO object key of the pre-rendered preview
 	// (e.g. "diagram-thumbnails/<id>.svg"), not a browser URL. The public
 	// DTO converts it to a proxy URL. Empty until the renderer succeeds.
@@ -72,7 +72,7 @@ type DiagramSet struct {
 	// flips them to 'ready' or 'failed'. Indexed for the reconciler scan.
 	ThumbnailStatus DiagramThumbnailStatus `gorm:"size:16;not null;default:'pending';index:idx_diagram_sets_thumb_status" json:"thumbnail_status,omitempty"`
 	Author          string                 `gorm:"size:255" json:"author,omitempty"`
-	SourceKind  DiagramSourceKind `gorm:"size:32;not null;default:'user';index:idx_diagram_sets_source_kind" json:"source_kind"`
+	SourceKind      DiagramSourceKind      `gorm:"size:32;not null;default:'user';index:idx_diagram_sets_source_kind" json:"source_kind"`
 
 	// merge: short list-card summary (≤200 chars; falls back to first line of Description)
 	Summary string `gorm:"type:text" json:"summary,omitempty"`
@@ -90,13 +90,16 @@ type DiagramSet struct {
 	Category   *DiagramSetCategory `gorm:"foreignKey:CategoryID" json:"-"`
 	// merge: pointer to latest version_no in diagram_set_versions
 	LatestVersionNo int `gorm:"not null;default:1" json:"latest_version_no"`
+	// Studio publish pointer: NULL means private/unpublished for user-owned diagrams.
+	// Builtin diagrams remain public via source_kind and do not need this pointer.
+	PublishedVersionNo *int `gorm:"index:idx_diagram_sets_published_version" json:"published_version_no,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 
-	Tags       []DiagramTag         `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"tags,omitempty"`
-	Embeddings []DiagramEmbedding   `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"-"`
-	Versions   []DiagramSetVersion  `gorm:"foreignKey:DiagramSetID;constraint:OnDelete:CASCADE" json:"-"`
+	Tags       []DiagramTag        `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"tags,omitempty"`
+	Embeddings []DiagramEmbedding  `gorm:"foreignKey:DiagramID;constraint:OnDelete:CASCADE" json:"-"`
+	Versions   []DiagramSetVersion `gorm:"foreignKey:DiagramSetID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
 func (DiagramSet) TableName() string { return "diagram_sets" }
@@ -125,8 +128,8 @@ type DiagramEmbedding struct {
 	// in cmd/server/main.go. Keeping the GORM tag dim-less lets us switch
 	// embedding providers (whose native dims differ — 1536/1024/2048/...) by
 	// changing only EMBEDDING_DIMENSIONS env, no schema migration file needed.
-	Vector pgvector.Vector `gorm:"type:vector" json:"-"`
-	IndexedAt time.Time            `gorm:"autoCreateTime" json:"indexed_at"`
+	Vector    pgvector.Vector `gorm:"type:vector" json:"-"`
+	IndexedAt time.Time       `gorm:"autoCreateTime" json:"indexed_at"`
 }
 
 func (DiagramEmbedding) TableName() string { return "diagram_embeddings" }

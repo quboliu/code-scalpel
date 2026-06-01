@@ -44,6 +44,11 @@ type UpdateDiagramSetRequest struct {
 	Tags        *[]DiagramTagInput `json:"tags"`
 }
 
+// PublishDiagramSetRequest publishes the caller's current latest version.
+type PublishDiagramSetRequest struct {
+	ExpectedVersionNo *int `json:"expected_version_no" binding:"required"`
+}
+
 // SearchDiagramSetRequest drives two-path retrieval. In P1-β, only Engine /
 // Tags / Intent (LIKE) filters apply; StyleRefID is parsed but ignored until
 // P1-γ wires in pgvector cosine.
@@ -66,13 +71,16 @@ type DiagramSetResponse struct {
 	// (e.g. "/diagrams/<id>/thumbnail?v=<ts>"), populated only when the
 	// thumbnail has been rendered (ThumbnailStatus == ready). Empty otherwise,
 	// so the frontend falls back to client-side rendering. (task 202605210841)
-	Thumbnail       string               `json:"thumbnail,omitempty"`
-	ThumbnailStatus string               `json:"thumbnail_status,omitempty"`
-	Author          string               `json:"author,omitempty"`
-	SourceKind      string               `json:"source_kind"`
-	Tags            []DiagramTagResponse `json:"tags"`
-	CreatedAt       string               `json:"created_at"`
-	UpdatedAt       string               `json:"updated_at"`
+	Thumbnail             string               `json:"thumbnail,omitempty"`
+	ThumbnailStatus       string               `json:"thumbnail_status,omitempty"`
+	Author                string               `json:"author,omitempty"`
+	SourceKind            string               `json:"source_kind"`
+	LatestVersionNo       int                  `json:"latest_version_no"`
+	PublishedVersionNo    *int                 `json:"published_version_no"`
+	HasUnpublishedChanges bool                 `json:"has_unpublished_changes"`
+	Tags                  []DiagramTagResponse `json:"tags"`
+	CreatedAt             string               `json:"created_at"`
+	UpdatedAt             string               `json:"updated_at"`
 }
 
 // DiagramTagResponse mirrors models.DiagramTag, separating namespace so the
@@ -133,18 +141,22 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 	if d.ThumbnailStatus == models.ThumbnailReady && d.Thumbnail != "" {
 		thumbnailURL = fmt.Sprintf("/diagrams/%s/thumbnail?v=%d", d.ID.String(), d.UpdatedAt.Unix())
 	}
+	hasUnpublishedChanges := d.PublishedVersionNo == nil || d.LatestVersionNo != *d.PublishedVersionNo
 	return DiagramSetResponse{
-		ID:              d.ID.String(),
-		Name:            d.Name,
-		Engine:          d.Engine,
-		Source:          d.Source,
-		Description:     d.Description,
-		Thumbnail:       thumbnailURL,
-		ThumbnailStatus: string(d.ThumbnailStatus),
-		Author:          d.Author,
-		SourceKind:      string(d.SourceKind),
-		Tags:            tags,
-		CreatedAt:       d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
-		UpdatedAt:       d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		ID:                    d.ID.String(),
+		Name:                  d.Name,
+		Engine:                d.Engine,
+		Source:                d.Source,
+		Description:           d.Description,
+		Thumbnail:             thumbnailURL,
+		ThumbnailStatus:       string(d.ThumbnailStatus),
+		Author:                d.Author,
+		SourceKind:            string(d.SourceKind),
+		LatestVersionNo:       d.LatestVersionNo,
+		PublishedVersionNo:    d.PublishedVersionNo,
+		HasUnpublishedChanges: hasUnpublishedChanges,
+		Tags:                  tags,
+		CreatedAt:             d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:             d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 	}
 }

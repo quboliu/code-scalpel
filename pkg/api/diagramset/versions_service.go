@@ -19,11 +19,19 @@ var ErrInvalidJSONPayload = errors.New("invalid JSON payload")
 // Builtin diagrams have at minimum a v1 row backfilled by
 // EnsureBuiltinDiagramSetVersions.
 func (s *Service) ListVersions(userID, diagramSetID uuid.UUID) ([]models.DiagramSetVersion, error) {
-	if _, err := s.Get(userID, diagramSetID); err != nil {
+	diagram, err := s.Get(userID, diagramSetID)
+	if err != nil {
 		return nil, err
 	}
+	query := s.db.Where("diagram_set_id = ?", diagramSetID)
+	if !canReadAllDiagramVersions(diagram, userID) {
+		if diagram.PublishedVersionNo == nil {
+			return nil, ErrNotFound
+		}
+		query = query.Where("version_no = ?", *diagram.PublishedVersionNo)
+	}
 	var versions []models.DiagramSetVersion
-	if err := s.db.Where("diagram_set_id = ?", diagramSetID).
+	if err := query.
 		Order("version_no DESC").
 		Find(&versions).Error; err != nil {
 		return nil, fmt.Errorf("list versions: %w", err)
@@ -33,13 +41,19 @@ func (s *Service) ListVersions(userID, diagramSetID uuid.UUID) ([]models.Diagram
 
 // GetVersion returns one version by id.
 func (s *Service) GetVersion(userID, diagramSetID, versionID uuid.UUID) (*models.DiagramSetVersion, error) {
-	if _, err := s.Get(userID, diagramSetID); err != nil {
+	diagram, err := s.Get(userID, diagramSetID)
+	if err != nil {
 		return nil, err
 	}
 	var v models.DiagramSetVersion
 	if err := s.db.Where("id = ? AND diagram_set_id = ?", versionID, diagramSetID).
 		First(&v).Error; err != nil {
 		return nil, err
+	}
+	if !canReadAllDiagramVersions(diagram, userID) {
+		if diagram.PublishedVersionNo == nil || v.VersionNo != *diagram.PublishedVersionNo {
+			return nil, ErrNotFound
+		}
 	}
 	return &v, nil
 }

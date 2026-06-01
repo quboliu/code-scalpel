@@ -176,6 +176,11 @@ func main() {
 	}
 	slog.Info("Database migration completed")
 
+	if err := bootstrap.MigrateDiagramSetPublishedVersion(db); err != nil {
+		slog.Error("Failed to migrate diagram set published version", "error", err)
+		os.Exit(1)
+	}
+
 	if err := bootstrap.MigrateProfileCardJobs(db); err != nil {
 		slog.Error("Failed to migrate profile card job indexes", "error", err)
 		os.Exit(1)

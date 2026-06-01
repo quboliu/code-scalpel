@@ -180,6 +180,191 @@ func TestAccessPolicyAllowsOwnerReadUpdateDelete(t *testing.T) {
 	}
 }
 
+func TestPublishServesPublishedSnapshotToNonOwner(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	svc := NewService(db)
+
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Published flow",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	published, err := svc.Publish(ownerID, diagram.ID, diagram.LatestVersionNo)
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	if published.PublishedVersionNo == nil {
+		t.Fatalf("published_version_no is nil, want version pointer")
+	}
+	if ToDiagramResponse(published).HasUnpublishedChanges {
+		t.Fatalf("published diagram should not have unpublished changes")
+	}
+
+	nonOwner, err := svc.Get(otherID, diagram.ID)
+	if err != nil {
+		t.Fatalf("non-owner Get published diagram: %v", err)
+	}
+	if nonOwner.Source != "flowchart TD\nA-->B" {
+		t.Fatalf("non-owner source = %q, want published v1", nonOwner.Source)
+	}
+
+	v2Source := "flowchart TD\nA-->B\nB-->C"
+	v2, err := svc.CreateVersion(ownerID, diagram.ID, CreateDiagramSetVersionRequest{
+		Title:        "v2",
+		TemplateBody: v2Source,
+	})
+	if err != nil {
+		t.Fatalf("CreateVersion v2: %v", err)
+	}
+
+	ownerView, err := svc.Get(ownerID, diagram.ID)
+	if err != nil {
+		t.Fatalf("owner Get after v2: %v", err)
+	}
+	if ownerView.Source != v2Source {
+		t.Fatalf("owner source = %q, want latest draft v2", ownerView.Source)
+	}
+
+	nonOwnerAfterEdit, err := svc.Get(otherID, diagram.ID)
+	if err != nil {
+		t.Fatalf("non-owner Get after owner edit: %v", err)
+	}
+	if nonOwnerAfterEdit.Source != "flowchart TD\nA-->B" {
+		t.Fatalf("non-owner source after owner edit = %q, want old published v1", nonOwnerAfterEdit.Source)
+	}
+
+	versions, err := svc.ListVersions(otherID, diagram.ID)
+	if err != nil {
+		t.Fatalf("non-owner ListVersions: %v", err)
+	}
+	if len(versions) != 1 || versions[0].TemplateBody != "flowchart TD\nA-->B" {
+		t.Fatalf("non-owner versions = %+v, want only published v1", versions)
+	}
+	if _, err := svc.GetVersion(otherID, diagram.ID, v2.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("non-owner GetVersion unpublished v2 err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUnpublishHidesDiagramFromNonOwner(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	svc := NewService(db)
+
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Temporary public flow",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := svc.Publish(ownerID, diagram.ID, diagram.LatestVersionNo); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	rows, _, err := svc.List(otherID, ListFilter{Page: 1, PageSize: 30})
+	if err != nil {
+		t.Fatalf("non-owner List after publish: %v", err)
+	}
+	if !containsDiagramID(rows, diagram.ID) {
+		t.Fatalf("published diagram missing from non-owner List")
+	}
+
+	unpublished, err := svc.Unpublish(ownerID, diagram.ID)
+	if err != nil {
+		t.Fatalf("Unpublish: %v", err)
+	}
+	if unpublished.PublishedVersionNo != nil {
+		t.Fatalf("published_version_no = %v, want nil after unpublish", unpublished.PublishedVersionNo)
+	}
+
+	if _, err := svc.Get(otherID, diagram.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("non-owner Get after unpublish err = %v, want ErrNotFound", err)
+	}
+	rows, _, err = svc.List(otherID, ListFilter{Page: 1, PageSize: 30})
+	if err != nil {
+		t.Fatalf("non-owner List after unpublish: %v", err)
+	}
+	if containsDiagramID(rows, diagram.ID) {
+		t.Fatalf("unpublished diagram still present in non-owner List")
+	}
+}
+
+func TestPublishRejectsStaleExpectedVersion(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	svc := NewService(db)
+
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Concurrent flow",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	published, err := svc.Publish(ownerID, diagram.ID, diagram.LatestVersionNo)
+	if err != nil {
+		t.Fatalf("initial Publish: %v", err)
+	}
+	staleExpected := published.LatestVersionNo
+
+	if _, err := svc.CreateVersion(ownerID, diagram.ID, CreateDiagramSetVersionRequest{
+		Title:        "v2",
+		TemplateBody: "flowchart TD\nA-->B\nB-->C",
+	}); err != nil {
+		t.Fatalf("CreateVersion v2: %v", err)
+	}
+	if _, err := svc.Publish(ownerID, diagram.ID, staleExpected); !errors.Is(err, ErrVersionConflict) {
+		t.Fatalf("Publish stale expected err = %v, want ErrVersionConflict", err)
+	}
+}
+
+func TestPublishUnpublishRequireOwnerAndRejectBuiltin(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	svc := NewService(db)
+
+	diagram, err := svc.Create(CreateDiagramSetRequest{
+		Name:   "Owner publish only",
+		Engine: "mermaid",
+		Source: "flowchart TD\nA-->B",
+	}, ownerID)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if _, err := svc.Publish(otherID, diagram.ID, diagram.LatestVersionNo); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user Publish err = %v, want ErrNotFound", err)
+	}
+	if _, err := svc.Unpublish(otherID, diagram.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user Unpublish err = %v, want ErrNotFound", err)
+	}
+
+	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Builtin template",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		ThumbnailStatus: models.ThumbnailPending,
+		SourceKind:      models.DiagramSourceBuiltin,
+		Status:          "active",
+	})
+	if _, err := svc.Publish(ownerID, builtin.ID, builtin.LatestVersionNo); !errors.Is(err, ErrBuiltinReadOnly) {
+		t.Fatalf("builtin Publish err = %v, want ErrBuiltinReadOnly", err)
+	}
+	if _, err := svc.Unpublish(ownerID, builtin.ID); !errors.Is(err, ErrBuiltinReadOnly) {
+		t.Fatalf("builtin Unpublish err = %v, want ErrBuiltinReadOnly", err)
+	}
+}
+
 func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
@@ -215,8 +400,26 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			category_id text,
 			latest_version_no integer,
+			published_version_no integer,
 			created_at datetime,
 			updated_at datetime
+		)`,
+		`CREATE TABLE diagram_set_versions (
+			id text primary key,
+			diagram_set_id text not null,
+			version_no integer not null,
+			title text,
+			system_prompt text not null default '',
+			instruction_prompt text not null default '',
+			content_schema text not null default '{}',
+			template_body text not null,
+			content_json text,
+			theme_config text not null default '{}',
+			validation_rules text not null default '{}',
+			is_default boolean,
+			created_by text,
+			created_at datetime,
+			unique (diagram_set_id, version_no)
 		)`,
 		`CREATE TABLE diagram_tags (
 			diagram_id text not null,
@@ -232,6 +435,15 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 		}
 	}
 	return db
+}
+
+func containsDiagramID(rows []models.DiagramSet, id uuid.UUID) bool {
+	for _, row := range rows {
+		if row.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func createDiagramSetForTest(t *testing.T, db *gorm.DB, row models.DiagramSet) models.DiagramSet {

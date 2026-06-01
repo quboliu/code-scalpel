@@ -23,6 +23,7 @@ var (
 	// 03-design.md §1 归一化规则 #5 "builtin 不可编辑"在 service 层的强制点。
 	// (task 202605190202)
 	ErrBuiltinReadOnly = errors.New("builtin diagram is read-only")
+	ErrVersionConflict = errors.New("diagram version conflict")
 )
 
 // ListFilter holds the supported list / search filters at the SQL layer.
@@ -92,9 +93,7 @@ func (s *Service) WithLogger(l *slog.Logger) *Service {
 
 func publicScopeWhere(tableAlias string) (string, []any) {
 	prefix := scopeColumnPrefix(tableAlias)
-	// S1a public scope is builtin-only. S1b should extend this one seam to:
-	// builtin OR published_version_no IS NOT NULL.
-	return prefix + "source_kind = ?", []any{models.DiagramSourceBuiltin}
+	return "(" + prefix + "source_kind = ? OR " + prefix + "published_version_no IS NOT NULL)", []any{models.DiagramSourceBuiltin}
 }
 
 func visibleScopeWhere(userID uuid.UUID, tableAlias string) (string, []any) {
@@ -108,6 +107,14 @@ func visibleScopeWhere(userID uuid.UUID, tableAlias string) (string, []any) {
 func applyVisibleScope(query *gorm.DB, userID uuid.UUID, tableAlias string) *gorm.DB {
 	where, args := visibleScopeWhere(userID, tableAlias)
 	return query.Where(where, args...)
+}
+
+func isDiagramOwner(row *models.DiagramSet, userID uuid.UUID) bool {
+	return row.OwnerID != nil && *row.OwnerID == userID
+}
+
+func canReadAllDiagramVersions(row *models.DiagramSet, userID uuid.UUID) bool {
+	return row.SourceKind == models.DiagramSourceBuiltin || isDiagramOwner(row, userID)
 }
 
 func scopeColumnPrefix(tableAlias string) string {
@@ -184,6 +191,9 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 		Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
+	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
+		return nil, 0, err
+	}
 	return rows, total, nil
 }
 
@@ -197,7 +207,11 @@ func (s *Service) Get(userID, id uuid.UUID) (*models.DiagramSet, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &row, nil
+	rows := []models.DiagramSet{row}
+	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
+		return nil, err
+	}
+	return &rows[0], nil
 }
 
 // ThumbnailRef returns the MinIO object key for a diagram's pre-rendered
@@ -208,7 +222,15 @@ func (s *Service) Get(userID, id uuid.UUID) (*models.DiagramSet, error) {
 func (s *Service) ThumbnailRef(userID, id uuid.UUID) (string, error) {
 	var row models.DiagramSet
 	query := s.db.Select("thumbnail", "thumbnail_status").Where("id = ?", id)
-	err := applyVisibleScope(query, userID, "").First(&row).Error
+	if userID == uuid.Nil {
+		// The unauthenticated <img> proxy has no way to distinguish an owner
+		// draft thumbnail from the last published source snapshot, so keep it
+		// builtin-only until thumbnails are versioned.
+		query = query.Where("source_kind = ?", models.DiagramSourceBuiltin)
+	} else {
+		query = applyVisibleScope(query, userID, "")
+	}
+	err := query.First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", ErrNotFound
 	}
@@ -413,6 +435,9 @@ func (s *Service) Search(userID uuid.UUID, req SearchDiagramSetRequest) ([]Searc
 	if err := query.Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
+		return nil, err
+	}
 	rowByID := make(map[uuid.UUID]*models.DiagramSet, len(rows))
 	for i := range rows {
 		rowByID[rows[i].ID] = &rows[i]
@@ -573,6 +598,63 @@ func sortMatchesDesc(m []SearchMatch) {
 			m[j], m[j-1] = m[j-1], m[j]
 		}
 	}
+}
+
+type diagramVersionKey struct {
+	diagramSetID uuid.UUID
+	versionNo    int
+}
+
+func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []models.DiagramSet) error {
+	if len(rows) == 0 {
+		return nil
+	}
+
+	ids := make([]uuid.UUID, 0)
+	versionNos := make([]int, 0)
+	seen := map[diagramVersionKey]struct{}{}
+	for i := range rows {
+		row := &rows[i]
+		if row.SourceKind == models.DiagramSourceBuiltin || isDiagramOwner(row, userID) || row.PublishedVersionNo == nil {
+			continue
+		}
+		key := diagramVersionKey{diagramSetID: row.ID, versionNo: *row.PublishedVersionNo}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		ids = append(ids, row.ID)
+		versionNos = append(versionNos, *row.PublishedVersionNo)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+
+	var versions []models.DiagramSetVersion
+	if err := s.db.Where("diagram_set_id IN ? AND version_no IN ?", ids, versionNos).
+		Find(&versions).Error; err != nil {
+		return err
+	}
+	byKey := make(map[diagramVersionKey]models.DiagramSetVersion, len(versions))
+	for _, v := range versions {
+		byKey[diagramVersionKey{diagramSetID: v.DiagramSetID, versionNo: v.VersionNo}] = v
+	}
+
+	for i := range rows {
+		row := &rows[i]
+		if row.SourceKind == models.DiagramSourceBuiltin || isDiagramOwner(row, userID) || row.PublishedVersionNo == nil {
+			continue
+		}
+		key := diagramVersionKey{diagramSetID: row.ID, versionNo: *row.PublishedVersionNo}
+		version, ok := byKey[key]
+		if !ok {
+			return errors.New("published diagram version not found")
+		}
+		row.Source = version.TemplateBody
+		row.Thumbnail = ""
+		row.ThumbnailStatus = models.ThumbnailPending
+	}
+	return nil
 }
 
 // enqueueReindexBestEffort fires an index job without bubbling errors up to
