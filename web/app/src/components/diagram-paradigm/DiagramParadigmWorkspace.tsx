@@ -77,11 +77,32 @@ export function DiagramParadigmWorkspace({
 }: {
     onWorkbenchActiveChange?: (active: boolean) => void
 } = {}) {
+    const queryClient = useQueryClient()
     const [workspace, setWorkspace] = useState<WorkspaceState>({ view: 'gallery' })
+    const [forkingId, setForkingId] = useState<string | null>(null)
 
     useEffect(() => {
         onWorkbenchActiveChange?.(workspace.view === 'workbench')
     }, [workspace.view, onWorkbenchActiveChange])
+
+    // fork 图范式（ADR 0014 §一 §3，Slice 4）
+    const handleFork = async (paradigm: DiagramParadigmListItem) => {
+        if (forkingId) return
+        setForkingId(paradigm.id)
+        try {
+            await api.diagramParadigms.fork(paradigm.id)
+            toast.success(`已 fork「${paradigm.name}」到我的图范式`)
+            queryClient.invalidateQueries({ queryKey: ['diagram-paradigms'] })
+        } catch (err: unknown) {
+            if (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 409) {
+                toast.info('你已经 fork 过这个图范式了')
+            } else {
+                toast.error('fork 失败，请稍后再试')
+            }
+        } finally {
+            setForkingId(null)
+        }
+    }
 
     if (workspace.view === 'workbench') {
         return (
@@ -98,6 +119,8 @@ export function DiagramParadigmWorkspace({
         <DiagramParadigmGallery
             onCreate={() => setWorkspace({ view: 'workbench', paradigmId: null })}
             onOpen={(paradigmId) => setWorkspace({ view: 'workbench', paradigmId })}
+            onFork={handleFork}
+            forkingId={forkingId}
         />
     )
 }
@@ -109,9 +132,13 @@ const ENGINE_OPTIONS = ['', 'mermaid', 'plantuml', 'graphviz', 'd2', 'excalidraw
 function DiagramParadigmGallery({
     onCreate,
     onOpen,
+    onFork,
+    forkingId,
 }: {
     onCreate: () => void
     onOpen: (paradigmId: string) => void
+    onFork: (paradigm: DiagramParadigmListItem) => void
+    forkingId: string | null
 }) {
     const [search, setSearch] = useState('')
     const [engineFilter, setEngineFilter] = useState('')
@@ -186,7 +213,13 @@ function DiagramParadigmGallery({
             ) : (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {filtered.map((p) => (
-                        <DiagramParadigmCard key={p.id} paradigm={p} onOpen={() => onOpen(p.id)} />
+                        <DiagramParadigmCard
+                            key={p.id}
+                            paradigm={p}
+                            onOpen={() => onOpen(p.id)}
+                            onFork={(p.visibility === 'public' || p.visibility === 'system') ? () => onFork(p) : undefined}
+                            isForking={forkingId === p.id}
+                        />
                     ))}
                 </div>
             )}
@@ -197,9 +230,13 @@ function DiagramParadigmGallery({
 function DiagramParadigmCard({
     paradigm,
     onOpen,
+    onFork,
+    isForking,
 }: {
     paradigm: DiagramParadigmListItem
     onOpen: () => void
+    onFork?: () => void
+    isForking?: boolean
 }) {
     const grad = useMemo(() => coverGradient(paradigm.id || paradigm.slug), [paradigm.id, paradigm.slug])
     const summary =
@@ -241,6 +278,22 @@ function DiagramParadigmCard({
                     </div>
                 </div>
             </button>
+            {/* Fork 按钮：public/system 图范式显示，ADR 0014 §一 §3 */}
+            {onFork && (
+                <button
+                    type="button"
+                    aria-label="Fork 图范式"
+                    disabled={isForking}
+                    onClick={(e) => {
+                        e.stopPropagation()
+                        onFork()
+                    }}
+                    className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-border/60 bg-background/90 px-2 py-1 text-[11px] font-medium text-muted-foreground opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    <GitFork className="h-3 w-3" />
+                    {isForking ? '...' : 'Fork'}
+                </button>
+            )}
         </article>
     )
 }

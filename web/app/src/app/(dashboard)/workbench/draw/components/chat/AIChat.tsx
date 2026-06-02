@@ -14,9 +14,12 @@ import {
     RotateCcw,
     SendHorizontal,
     User2,
+    X,
+    Zap,
 } from 'lucide-react'
 import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 import { getEngine } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
+import { api, type DiagramParadigmListItem } from '@/lib/api'
 import { useDrawAgentChat } from '../../hooks/useDrawAgentChat'
 import type { AgentEvent, ChatMessage } from '../../lib/types'
 import { MentionInput } from './MentionInput'
@@ -43,6 +46,46 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
     const [historyOpen, setHistoryOpen] = useState(false)
     const scrollerRef = useRef<HTMLDivElement | null>(null)
 
+    // ── @图范式 选择器状态（ADR 0014 §三，Slice 3b）──────────────────────────
+    const [paradigmPickerOpen, setParadigmPickerOpen] = useState(false)
+    const [selectedParadigm, setSelectedParadigm] = useState<{
+        id: string
+        name: string
+        defaultVersionId: string
+    } | null>(null)
+    const [paradigms, setParadigms] = useState<DiagramParadigmListItem[]>([])
+    const [paradigmsLoading, setParadigmsLoading] = useState(false)
+
+    // 引擎切换时清空已选图范式（引擎不一致会导致漂移，直接清除）
+    useEffect(() => {
+        setSelectedParadigm(null)
+    }, [engineId])
+
+    // 打开 picker 时按当前引擎拉范式列表
+    useEffect(() => {
+        if (!paradigmPickerOpen) return
+        let cancelled = false
+        setParadigmsLoading(true)
+        api.diagramParadigms
+            .list({ engine: engineId })
+            .then((res) => {
+                if (cancelled) return
+                // 只展示有默认版本的图范式（无默认版本无法传 paradigm_version_id）
+                setParadigms(
+                    (res.paradigms ?? []).filter((p) => !!p.default_version_id),
+                )
+            })
+            .catch(() => {
+                if (!cancelled) setParadigms([])
+            })
+            .finally(() => {
+                if (!cancelled) setParadigmsLoading(false)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [paradigmPickerOpen, engineId])
+
     const {
         messages,
         conversations,
@@ -63,8 +106,14 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
         const trimmed = text.trim()
         if (!trimmed || sending) return
         setText('')
-        send({ text: trimmed, engine: engineId, source: sourceForAgent(engineId, source) })
-    }, [text, sending, send, engineId, source])
+        send({
+            text: trimmed,
+            engine: engineId,
+            source: sourceForAgent(engineId, source),
+            // ADR 0014 §三：@图范式 选中时带入默认版本 ID（防漂移由后端判引擎一致性）
+            paradigmVersionId: selectedParadigm?.defaultVersionId,
+        })
+    }, [text, sending, send, engineId, source, selectedParadigm])
 
     // Task 202605240059：重新生成按钮的处理器
     // —— 找到该 assistant 消息之前的最后一条 user 消息，把 lastError.hint 拼到末尾重发，
@@ -215,6 +264,70 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                         activeProjectId={activeProjectId}
                         disabled={sending}
                     />
+                    {/* @图范式 选择器行 */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {selectedParadigm ? (
+                            /* 已选：显示 chip，可清除 */
+                            <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:border-indigo-700/40 dark:bg-indigo-950/30 dark:text-indigo-300">
+                                <Zap size={10} />
+                                {selectedParadigm.name}
+                                <button
+                                    type="button"
+                                    aria-label="取消选择图范式"
+                                    onClick={() => setSelectedParadigm(null)}
+                                    className="ml-0.5 rounded-full hover:bg-indigo-100 dark:hover:bg-indigo-900/40"
+                                >
+                                    <X size={10} />
+                                </button>
+                            </span>
+                        ) : (
+                            /* 未选：@图范式 触发按钮 */
+                            <button
+                                type="button"
+                                onClick={() => setParadigmPickerOpen((v) => !v)}
+                                className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                                <Zap size={10} />
+                                @图范式
+                            </button>
+                        )}
+                    </div>
+
+                    {/* 图范式 picker 下拉 */}
+                    {paradigmPickerOpen && !selectedParadigm && (
+                        <div className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-border/60 bg-background shadow-md">
+                            {paradigmsLoading ? (
+                                <div className="px-3 py-2 text-[11px] text-muted-foreground">加载中…</div>
+                            ) : paradigms.length === 0 ? (
+                                <div className="px-3 py-2 text-[11px] text-muted-foreground">
+                                    当前引擎（{engineId}）暂无可用图范式
+                                </div>
+                            ) : (
+                                <ul>
+                                    {paradigms.map((p) => (
+                                        <li key={p.id}>
+                                            <button
+                                                type="button"
+                                                className="w-full px-3 py-2 text-left text-[12px] hover:bg-muted"
+                                                onClick={() => {
+                                                    setSelectedParadigm({
+                                                        id: p.id,
+                                                        name: p.name,
+                                                        defaultVersionId: p.default_version_id!,
+                                                    })
+                                                    setParadigmPickerOpen(false)
+                                                }}
+                                            >
+                                                <span className="font-medium text-foreground">{p.name}</span>
+                                                <span className="ml-1.5 text-muted-foreground">{p.engine}</span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    )}
+
                     <div className="mt-2 flex items-center gap-1">
                         <AttachIcon icon={<ImageIcon size={15} />} label="附加图片" />
                         <AttachIcon icon={<FileText size={15} />} label="附加文件" />

@@ -10,6 +10,7 @@ import {
     GitFork,
     LayoutGrid,
     Network,
+    Palette,
     Search,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -33,6 +34,7 @@ const TYPE_OPTIONS: Array<{ value: MarketAssetTypeFilter; labelKey: string }> = 
     { value: 'diagram', labelKey: 'market.assets.type.diagram' },
     { value: 'doc', labelKey: 'market.assets.type.doc' },
     { value: 'skill', labelKey: 'market.assets.type.skill' },
+    { value: 'diagram_paradigm', labelKey: 'market.assets.type.diagram_paradigm' },
 ]
 
 // TODO(market): reference 借用（指针模式）不做，留 TODO。codeset/skill/范式 fork 留 TODO。
@@ -114,6 +116,10 @@ export default function MarketPage() {
                 case 'skill':
                     router.push(`/skills`)
                     break
+                case 'diagram_paradigm':
+                    // 图范式卡点击 → 跳图范式画廊（/diagram-sets?tab=paradigms）
+                    router.push(`/diagram-sets`)
+                    break
             }
         },
         [router],
@@ -146,7 +152,7 @@ export default function MarketPage() {
 
     const retry = useCallback(() => setRevision((v) => v + 1), [])
 
-    // Fork handler：仅对 diagram / doc 类型生效；其他类型按按钮不可见。
+    // Fork handler：对 diagram / doc / diagram_paradigm 类型生效；其他类型按钮不可见。
     const handleFork = useCallback(
         async (asset: MarketAsset, e: React.MouseEvent) => {
             e.stopPropagation() // 阻止冒泡到 openAsset
@@ -157,13 +163,18 @@ export default function MarketPage() {
                     await api.diagramSets.fork(asset.id)
                 } else if (asset.kind === 'doc') {
                     await api.documents.fork(asset.id)
+                } else if (asset.kind === 'diagram_paradigm') {
+                    // ADR 0014 §一 §3 Slice 4：fork 图范式（只 fork public/system）
+                    await api.diagramParadigms.fork(asset.id)
                 } else {
                     return
                 }
                 toast.success(t('market.forkSuccess'))
-                // 可选：跳转到对应资产列表
+                // 跳转到对应资产列表
                 if (asset.kind === 'diagram') {
                     router.push('/diagram-sets')
+                } else if (asset.kind === 'diagram_paradigm') {
+                    router.push('/diagram-sets') // 图范式在 /diagram-sets?tab=paradigms 画廊
                 } else {
                     router.push('/doc-collections')
                 }
@@ -280,6 +291,8 @@ function kindIcon(kind: MarketAssetKind) {
             return <BookOpen className="h-5 w-5" />
         case 'skill':
             return <ClipboardList className="h-5 w-5" />
+        case 'diagram_paradigm':
+            return <Palette className="h-5 w-5" />
     }
 }
 
@@ -293,6 +306,8 @@ function kindColorClass(kind: MarketAssetKind) {
             return 'border-violet-100 bg-violet-50 text-violet-700'
         case 'skill':
             return 'border-amber-100 bg-amber-50 text-amber-700'
+        case 'diagram_paradigm':
+            return 'border-indigo-100 bg-indigo-50 text-indigo-700'
     }
 }
 
@@ -310,8 +325,8 @@ function MarketAssetCard({
     t: (key: string, vars?: Record<string, string>) => string
 }) {
     const title = asset.title.trim() || t('market.assets.untitled')
-    // 仅 diagram / doc 支持 fork；codeset / skill 留 TODO。
-    const canFork = asset.kind === 'diagram' || asset.kind === 'doc'
+    // diagram / doc / diagram_paradigm 支持 fork；codeset / skill 留 TODO。
+    const canFork = asset.kind === 'diagram' || asset.kind === 'doc' || asset.kind === 'diagram_paradigm'
 
     return (
         <div

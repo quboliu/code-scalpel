@@ -1293,7 +1293,7 @@ export interface StudioListAssetsResponse {
 
 // ── Market (community browser) types ─────────────────────────────────────────
 
-export type MarketAssetKind = 'codeset' | 'diagram' | 'doc' | 'skill'
+export type MarketAssetKind = 'codeset' | 'diagram' | 'doc' | 'skill' | 'diagram_paradigm'
 export type MarketAssetTypeFilter = 'all' | MarketAssetKind
 
 export interface MarketAsset {
@@ -3498,6 +3498,16 @@ export const api = {
             fetchApi<DiagramParadigmDistillResponse>('/diagram-paradigms/distill', {
                 method: 'POST',
                 body: JSON.stringify(data),
+            }),
+
+        /**
+         * Fork 一个 public/system 图范式到当前用户（ADR 0014 §一 §3，Slice 4）。
+         * 只允许 fork public/system；非 public 返回 404；重复 fork 返回 409。
+         * 成功后返回新建的 owned private 图范式详情。
+         */
+        fork: (id: string) =>
+            fetchApi<DiagramParadigmDetail>(`/diagram-paradigms/${id}/fork`, {
+                method: 'POST',
             }),
     },
 
