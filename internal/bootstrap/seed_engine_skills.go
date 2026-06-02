@@ -90,6 +90,24 @@ func engineSkills() []models.Skill {
 			Color:         "violet",
 		},
 		{
+			Slug:          "draw-engine-markmap",
+			Name:          "Markmap 引擎 Skill",
+			Description:   "教 Draw Agent 如何用 Markmap 把普通 Markdown 渲染成可缩放思维导图：标题层级即主干、列表即分支、节点短文案与行内 Markdown。",
+			Namespace:     models.SkillNamespaceDraw,
+			Category:      models.SkillCategoryGeneration,
+			TargetType:    models.SkillTargetDraw,
+			ExecutionMode: models.SkillModeFreeform,
+			AllowedTools:  "[]",
+			Steps:         "[]",
+			Prompt:        enginePromptMarkmap,
+			Config:        `{"engine":"markmap"}`,
+			OutputFormat:  models.SkillOutputReport,
+			Visibility:    models.SkillVisibilitySystem,
+			Status:        models.SkillStatusActive,
+			Icon:          "Workflow",
+			Color:         "teal",
+		},
+		{
 			Slug:          "draw-engine-excalidraw",
 			Name:          "Excalidraw 引擎 Skill",
 			Description:   "教 Draw Agent 如何在 Excalidraw 骨架格式中机械地正确作图：元素类型、坐标/尺寸规划、箭头 id 绑定、配色最佳实践。",
@@ -914,4 +932,63 @@ id="0" 和 id="1" 是固定根节点，必须存在。所有内容 mxCell 的 pa
 - 文件通常较大（XML verbose），超过 80 个节点时生成质量下降
 - 坐标必须精确规划（无自动布局），建议先规划层级再填坐标
 - AWS/Azure 图标需引用 mxgraph.aws4.*/mxgraph.azure.* shape library
+`
+
+// enginePromptMarkmap 是 Markmap 引擎的机械 how-to prompt。
+//
+// Markmap 与其它引擎不同：输入是普通 Markdown（不是专用 DSL），
+// 由标题层级 + 列表缩进构成放射状思维导图，因此机械要点集中在
+// 「层级映射」「节点文案精简」「行内 Markdown 边界」。
+var enginePromptMarkmap = `# Markmap 引擎机械 How-to（引擎 Skill）
+
+## 一、输入即 Markdown（无专用 DSL）
+
+Markmap 把一段**普通 Markdown** 渲染成可缩放的放射状思维导图。
+不需要任何起始关键字或围栏声明，直接写 Markdown 标题与列表即可。
+
+## 二、层级映射（核心机械规则）
+
+| Markdown 元素 | 思维导图角色 |
+|---|---|
+| 一级标题 #        | 中心根节点（**有且仅有一个**） |
+| ## / ### / ####   | 主干分支，逐级向外展开 |
+| 列表项 - / * / 数字. | 叶子分支 |
+| 列表缩进（2 空格/层） | 父子层级嵌套 |
+
+规则要点：
+- **必须有且只有一个 #（中心主题）**；多个一级标题会产生多个互不相连的图。
+- 标题层级要连续，不要从 # 直接跳到 ###（中间断层会让层级错乱）。
+- 同层分支用同级标题或同缩进列表，保持结构对称、可读。
+
+## 三、节点文案
+
+- 每个节点文字**尽量短**（一个短语 / 几个词），思维导图靠精炼取胜。
+- 不要在节点里写整段解释、不要写代码 fence、不要写图本身之外的说明文字。
+- 支持行内 Markdown：**粗体**、` + "`行内代码`" + `、[链接](url)、*斜体*。
+- 不支持块级元素（表格、代码块、引用块）作为节点——它们不会形成分支。
+
+## 四、完整示例
+
+` + "```" + `markmap
+# 系统架构
+## 前端
+- 单页应用
+- 状态管理
+  - store
+  - selector
+## 后端
+- **REST API**
+- 鉴权
+  - JWT
+  - RBAC
+## 数据层
+- PostgreSQL
+- Redis 缓存
+` + "```" + `
+
+## 五、能力边界
+- Markmap 擅长：知识结构、大纲、脑图、目录树、分类体系。
+- 不适合：流程/时序/状态机（用 mermaid）、精确架构拓扑（用 d2/graphviz）、像素级布局（用 excalidraw/drawio）。
+- 不支持节点间的横向连线（只有树状父子关系，无任意连边）。
+- 不支持自定义节点形状/颜色样式（渲染风格由 markmap 主题统一控制）。
 `

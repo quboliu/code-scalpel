@@ -8,10 +8,10 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-// TestEngineSkills_Count 验证 seed 了预期数量（6 个）的引擎 skill。
+// TestEngineSkills_Count 验证 seed 了预期数量（7 个）的引擎 skill。
 func TestEngineSkills_Count(t *testing.T) {
 	skills := engineSkills()
-	const want = 6
+	const want = 7
 	if len(skills) != want {
 		t.Errorf("engineSkills() 应返回 %d 个 skill，实际 %d 个", want, len(skills))
 	}
@@ -29,7 +29,7 @@ func TestEngineSkills_TargetTypeDraw(t *testing.T) {
 // TestEngineSkills_SlugAndConfigEngine 每个 skill 的 slug 必须匹配 draw-engine-<engine>，
 // 且 Config.engine 字段值必须与 slug 后缀一致。
 func TestEngineSkills_SlugAndConfigEngine(t *testing.T) {
-	expected := []string{"mermaid", "plantuml", "graphviz", "d2", "excalidraw", "drawio"}
+	expected := []string{"mermaid", "plantuml", "graphviz", "d2", "markmap", "excalidraw", "drawio"}
 	skills := engineSkills()
 	for _, engine := range expected {
 		wantSlug := "draw-engine-" + engine

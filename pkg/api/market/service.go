@@ -79,9 +79,9 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	}
 
 	// ── Diagram Paradigms ─────────────────────────────────────────────────────
-	// visibility = 'public'（ADR 0014 §一 Slice 4）。
-	// system 图范式属于平台机械知识（引擎 skill 层），暂不混入社区 Market；
-	// TODO(market-paradigm): 如需展示 system 图范式，把 visibility 谓词扩展为 IN ('public', 'system')。
+	// visibility IN ('public','system')（ADR 0014 §一 Slice 4）。
+	// 平台 seed 的 system 图范式作为平台持有的 public 资产上架 Market，
+	// 与 builtin 图（diagramset.publicScopeWhere）、system skill（listPublicSkills）一致。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagramParadigm {
 		rows, err := s.listPublicDiagramParadigms(filter.Query)
 		if err != nil {
@@ -253,11 +253,16 @@ func skillToAsset(row *models.Skill) Asset {
 	}
 }
 
-// listPublicDiagramParadigms 返回 visibility='public' 且 status='active' 的图范式。
-// ADR 0014 §一 Slice 4：图范式进 Market；system 暂不混入（见 TODO 注释）。
+// listPublicDiagramParadigms 返回 visibility IN ('public','system') 且 status='active' 的图范式。
+// ADR 0014 §一 Slice 4：图范式进 Market。与 listPublicSkills（system skill 同样上架）
+// 及 ForkParadigm（允许 fork public/system）对齐——平台 seed 的 system 图范式作为
+// 平台持有的 public 资产可被社区浏览/fork，不应在 Market 静默缺席。
 func (s *Service) listPublicDiagramParadigms(query string) ([]models.DiagramTemplate, error) {
 	q := s.db.Model(&models.DiagramTemplate{}).
-		Where("visibility = ?", models.DiagramTemplateVisibilityPublic).
+		Where("visibility IN ?", []string{
+			models.DiagramTemplateVisibilityPublic,
+			models.DiagramTemplateVisibilitySystem,
+		}).
 		Where("status = ?", models.DiagramTemplateStatusActive)
 	if t := strings.TrimSpace(query); t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
