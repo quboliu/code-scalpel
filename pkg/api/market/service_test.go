@@ -42,6 +42,14 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 			created_at datetime,
 			updated_at datetime
 		)`,
+		`CREATE TABLE diagram_tags (
+			diagram_id text not null,
+			namespace text not null,
+			tag text not null,
+			weight real default 1.0,
+			locked boolean default 0,
+			primary key (diagram_id, namespace, tag)
+		)`,
 		`CREATE TABLE diagram_sets (
 			id text primary key,
 			name text not null,

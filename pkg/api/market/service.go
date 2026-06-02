@@ -1,6 +1,8 @@
 package market
 
 import (
+	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -33,7 +35,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	// ADR 0013 R2：builtin = public 且平台账户持有，公共浏览统一落在 Market（不单列
 	// 一档「公共只读库」）。谓词与 diagramset.publicScopeWhere 同构。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagram {
-		rows, err := s.listPublicDiagrams(filter.Query)
+		rows, err := s.listPublicDiagrams(filter)
 		if err != nil {
 			return ListAssetsResult{}, err
 		}
@@ -45,7 +47,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	// ── Documents ─────────────────────────────────────────────────────────────
 	// 使用 doccollection 的 published_revision_id IS NOT NULL 谓词。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDoc {
-		rows, err := s.listPublicDocuments(filter.Query)
+		rows, err := s.listPublicDocuments(filter)
 		if err != nil {
 			return ListAssetsResult{}, err
 		}
@@ -57,7 +59,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	// ── Codesets ──────────────────────────────────────────────────────────────
 	// visibility = 'public' 的 projects（projects 表，models.VisibilityPublic）。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeCodeset {
-		rows, err := s.listPublicCodesets(filter.Query)
+		rows, err := s.listPublicCodesets(filter)
 		if err != nil {
 			return ListAssetsResult{}, err
 		}
@@ -69,7 +71,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	// ── Skills ────────────────────────────────────────────────────────────────
 	// visibility IN ('public', 'system') AND status = 'active'。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeSkill {
-		rows, err := s.listPublicSkills(filter.Query)
+		rows, err := s.listPublicSkills(filter)
 		if err != nil {
 			return ListAssetsResult{}, err
 		}
@@ -83,7 +85,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	// 平台 seed 的 system 图范式作为平台持有的 public 资产上架 Market，
 	// 与 builtin 图（diagramset.publicScopeWhere）、system skill（listPublicSkills）一致。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagramParadigm {
-		rows, err := s.listPublicDiagramParadigms(filter.Query)
+		rows, err := s.listPublicDiagramParadigms(filter)
 		if err != nil {
 			return ListAssetsResult{}, err
 		}
@@ -92,16 +94,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 		}
 	}
 
-	// 统一按 updated_at 降序排序，同时用 created_at 和 id 做稳定打破平局。
-	sort.SliceStable(assets, func(i, j int) bool {
-		if assets[i].UpdatedAt.Equal(assets[j].UpdatedAt) {
-			if assets[i].CreatedAt.Equal(assets[j].CreatedAt) {
-				return assets[i].ID < assets[j].ID
-			}
-			return assets[i].CreatedAt.After(assets[j].CreatedAt)
-		}
-		return assets[i].UpdatedAt.After(assets[j].UpdatedAt)
-	})
+	sortAssets(assets, filter.Sort)
 
 	total := int64(len(assets))
 	start := (filter.Page - 1) * filter.PageSize
@@ -126,11 +119,19 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 // listPublicDiagrams 返回所有 public 图集：平台 seed 的 builtin 示例库 + 用户已发布图集。
 // 谓词与 diagramset.publicScopeWhere 同构（builtin OR published_version_no IS NOT NULL），
 // 使 Market 成为公共图集的统一浏览入口（ADR 0013 R2）。
-func (s *Service) listPublicDiagrams(query string) ([]models.DiagramSet, error) {
+// Preload Tags 以便富预览卡渲染 tag chips；engine / tag facet 过滤在此应用。
+func (s *Service) listPublicDiagrams(filter ListAssetsFilter) ([]models.DiagramSet, error) {
 	q := s.db.Model(&models.DiagramSet{}).
+		Preload("Tags").
 		Where("source_kind = ? OR published_version_no IS NOT NULL", models.DiagramSourceBuiltin)
-	if t := strings.TrimSpace(query); t != "" {
+	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
+	}
+	if e := filter.Engine; e != "" {
+		q = q.Where("engine = ?", e)
+	}
+	if tag := filter.Tag; tag != "" {
+		q = q.Where("id IN (SELECT diagram_id FROM diagram_tags WHERE tag = ?)", tag)
 	}
 	var rows []models.DiagramSet
 	if err := q.Order("updated_at DESC").Find(&rows).Error; err != nil {
@@ -140,12 +141,17 @@ func (s *Service) listPublicDiagrams(query string) ([]models.DiagramSet, error) 
 }
 
 // listPublicDocuments 返回所有已发布的文档（published_revision_id IS NOT NULL）。
-func (s *Service) listPublicDocuments(query string) ([]models.Document, error) {
+// tags 以 jsonb 数组存储，tag facet 过滤用 LIKE 模糊匹配（"%\"tag\"%"）兜底，
+// SQLite / PG 同构（不依赖各自的 JSON 函数）。
+func (s *Service) listPublicDocuments(filter ListAssetsFilter) ([]models.Document, error) {
 	q := s.db.Model(&models.Document{}).
 		Where("published_revision_id IS NOT NULL").
 		Where("is_archived = ?", false)
-	if t := strings.TrimSpace(query); t != "" {
+	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(title) LIKE ?", "%"+strings.ToLower(t)+"%")
+	}
+	if tag := filter.Tag; tag != "" {
+		q = q.Where("tags LIKE ?", "%\""+tag+"\"%")
 	}
 	var rows []models.Document
 	if err := q.Order("updated_at DESC").Find(&rows).Error; err != nil {
@@ -155,11 +161,15 @@ func (s *Service) listPublicDocuments(query string) ([]models.Document, error) {
 }
 
 // listPublicCodesets 返回 visibility=public 的代码集项目。
-func (s *Service) listPublicCodesets(query string) ([]models.Project, error) {
+// codeset 的「标签」语义即语言；tag facet 在此映射到 language 列过滤。
+func (s *Service) listPublicCodesets(filter ListAssetsFilter) ([]models.Project, error) {
 	q := s.db.Model(&models.Project{}).
 		Where("visibility = ?", models.VisibilityPublic)
-	if t := strings.TrimSpace(query); t != "" {
+	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
+	}
+	if tag := filter.Tag; tag != "" {
+		q = q.Where("language = ?", tag)
 	}
 	var rows []models.Project
 	if err := q.Order("updated_at DESC").Find(&rows).Error; err != nil {
@@ -169,12 +179,16 @@ func (s *Service) listPublicCodesets(query string) ([]models.Project, error) {
 }
 
 // listPublicSkills 返回 visibility IN (public, system) 且 status=active 的技能。
-func (s *Service) listPublicSkills(query string) ([]models.Skill, error) {
+// skill 的「标签」语义即 category；tag facet 在此映射到 category 列过滤。
+func (s *Service) listPublicSkills(filter ListAssetsFilter) ([]models.Skill, error) {
 	q := s.db.Model(&models.Skill{}).
 		Where("visibility IN ?", []string{models.SkillVisibilityPublic, models.SkillVisibilitySystem}).
 		Where("status = ?", models.SkillStatusActive)
-	if t := strings.TrimSpace(query); t != "" {
+	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
+	}
+	if tag := filter.Tag; tag != "" {
+		q = q.Where("category = ?", tag)
 	}
 	var rows []models.Skill
 	if err := q.Order("updated_at DESC").Find(&rows).Error; err != nil {
@@ -188,6 +202,14 @@ func normalizeListAssetsFilter(filter ListAssetsFilter) ListAssetsFilter {
 		filter.Type = AssetTypeAll
 	}
 	filter.Query = strings.TrimSpace(filter.Query)
+	filter.Engine = strings.TrimSpace(filter.Engine)
+	filter.Tag = strings.TrimSpace(filter.Tag)
+	switch filter.Sort {
+	case AssetSortCreated, AssetSortName:
+		// keep
+	default:
+		filter.Sort = AssetSortUpdated
+	}
 	if filter.Page < 1 {
 		filter.Page = 1
 	}
@@ -200,41 +222,97 @@ func normalizeListAssetsFilter(filter ListAssetsFilter) ListAssetsFilter {
 	return filter
 }
 
+// sortAssets 在内存合并后按所选维度排序，平局用 created_at + id 做稳定打破。
+func sortAssets(assets []Asset, mode AssetSort) {
+	sort.SliceStable(assets, func(i, j int) bool {
+		switch mode {
+		case AssetSortName:
+			ti, tj := strings.ToLower(assets[i].Title), strings.ToLower(assets[j].Title)
+			if ti != tj {
+				return ti < tj
+			}
+		case AssetSortCreated:
+			if !assets[i].CreatedAt.Equal(assets[j].CreatedAt) {
+				return assets[i].CreatedAt.Before(assets[j].CreatedAt)
+			}
+		default: // AssetSortUpdated
+			if !assets[i].UpdatedAt.Equal(assets[j].UpdatedAt) {
+				return assets[i].UpdatedAt.After(assets[j].UpdatedAt)
+			}
+		}
+		if !assets[i].CreatedAt.Equal(assets[j].CreatedAt) {
+			return assets[i].CreatedAt.After(assets[j].CreatedAt)
+		}
+		return assets[i].ID < assets[j].ID
+	})
+}
+
+// diagramThumbnailURL 返回浏览器可加载的相对缩略图路径，仅在缩略图已就绪时给出。
+// 与 diagramset 包的对外契约一致（/diagrams/<id>/thumbnail?v=<ts>）；前端拼 API base。
+func diagramThumbnailURL(row *models.DiagramSet) string {
+	if row.ThumbnailStatus != models.ThumbnailReady || row.Thumbnail == "" {
+		return ""
+	}
+	return fmt.Sprintf("/diagrams/%s/thumbnail?v=%d", row.ID.String(), row.UpdatedAt.Unix())
+}
+
+func diagramUserTags(row *models.DiagramSet) []string {
+	tags := make([]string, 0, len(row.Tags))
+	for _, t := range row.Tags {
+		if t.Namespace == models.DiagramTagUser {
+			tags = append(tags, t.Tag)
+		}
+	}
+	return tags
+}
+
 func diagramToAsset(row *models.DiagramSet) Asset {
 	ownerID := ""
 	if row.OwnerID != nil {
 		ownerID = row.OwnerID.String()
 	}
 	return Asset{
-		Kind:      AssetTypeDiagram,
-		ID:        row.ID.String(),
-		Title:     row.Name,
-		Engine:    row.Engine,
-		OwnerID:   ownerID,
-		UpdatedAt: row.UpdatedAt,
-		CreatedAt: row.CreatedAt,
+		Kind:        AssetTypeDiagram,
+		ID:          row.ID.String(),
+		Title:       row.Name,
+		Engine:      row.Engine,
+		OwnerID:     ownerID,
+		Description: row.Description,
+		Summary:     row.Summary,
+		Thumbnail:   diagramThumbnailURL(row),
+		Source:      row.Source,
+		SourceKind:  string(row.SourceKind),
+		Tags:        diagramUserTags(row),
+		UpdatedAt:   row.UpdatedAt,
+		CreatedAt:   row.CreatedAt,
 	}
 }
 
 func documentToAsset(row *models.Document) Asset {
 	return Asset{
-		Kind:      AssetTypeDoc,
-		ID:        row.ID.String(),
-		Title:     row.Title,
-		OwnerID:   row.CreatedBy.String(),
-		UpdatedAt: row.UpdatedAt,
-		CreatedAt: row.CreatedAt,
+		Kind:        AssetTypeDoc,
+		ID:          row.ID.String(),
+		Title:       row.Title,
+		OwnerID:     row.CreatedBy.String(),
+		Description: firstLine(row.Markdown),
+		Icon:        row.Icon,
+		Tags:        parseJSONStringArray(row.Tags),
+		UpdatedAt:   row.UpdatedAt,
+		CreatedAt:   row.CreatedAt,
 	}
 }
 
 func codesetToAsset(row *models.Project) Asset {
 	return Asset{
-		Kind:      AssetTypeCodeset,
-		ID:        row.ID.String(),
-		Title:     row.Name,
-		OwnerID:   row.OwnerID.String(),
-		UpdatedAt: row.UpdatedAt,
-		CreatedAt: row.CreatedAt,
+		Kind:        AssetTypeCodeset,
+		ID:          row.ID.String(),
+		Title:       row.Name,
+		OwnerID:     row.OwnerID.String(),
+		Description: row.Description,
+		Visibility:  string(row.Visibility),
+		Language:    row.Language,
+		UpdatedAt:   row.UpdatedAt,
+		CreatedAt:   row.CreatedAt,
 	}
 }
 
@@ -244,12 +322,18 @@ func skillToAsset(row *models.Skill) Asset {
 		ownerID = row.OwnerID.String()
 	}
 	return Asset{
-		Kind:      AssetTypeSkill,
-		ID:        row.ID.String(),
-		Title:     row.Name,
-		OwnerID:   ownerID,
-		UpdatedAt: row.UpdatedAt,
-		CreatedAt: row.CreatedAt,
+		Kind:        AssetTypeSkill,
+		ID:          row.ID.String(),
+		Title:       row.Name,
+		OwnerID:     ownerID,
+		Description: row.Description,
+		Visibility:  row.Visibility,
+		Icon:        row.Icon,
+		Color:       row.Color,
+		Category:    row.Category,
+		Namespace:   row.Namespace,
+		UpdatedAt:   row.UpdatedAt,
+		CreatedAt:   row.CreatedAt,
 	}
 }
 
@@ -257,15 +341,19 @@ func skillToAsset(row *models.Skill) Asset {
 // ADR 0014 §一 Slice 4：图范式进 Market。与 listPublicSkills（system skill 同样上架）
 // 及 ForkParadigm（允许 fork public/system）对齐——平台 seed 的 system 图范式作为
 // 平台持有的 public 资产可被社区浏览/fork，不应在 Market 静默缺席。
-func (s *Service) listPublicDiagramParadigms(query string) ([]models.DiagramTemplate, error) {
+// engine facet 在此应用（图范式 engine-bound 是硬维度）。
+func (s *Service) listPublicDiagramParadigms(filter ListAssetsFilter) ([]models.DiagramTemplate, error) {
 	q := s.db.Model(&models.DiagramTemplate{}).
 		Where("visibility IN ?", []string{
 			models.DiagramTemplateVisibilityPublic,
 			models.DiagramTemplateVisibilitySystem,
 		}).
 		Where("status = ?", models.DiagramTemplateStatusActive)
-	if t := strings.TrimSpace(query); t != "" {
+	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
+	}
+	if e := filter.Engine; e != "" {
+		q = q.Where("engine = ?", e)
 	}
 	var rows []models.DiagramTemplate
 	if err := q.Order("updated_at DESC").Find(&rows).Error; err != nil {
@@ -280,12 +368,42 @@ func diagramParadigmToAsset(row *models.DiagramTemplate) Asset {
 		ownerID = row.OwnerID.String()
 	}
 	return Asset{
-		Kind:      AssetTypeDiagramParadigm,
-		ID:        row.ID.String(),
-		Title:     row.Name,
-		Engine:    row.Engine,
-		OwnerID:   ownerID,
-		UpdatedAt: row.UpdatedAt,
-		CreatedAt: row.CreatedAt,
+		Kind:        AssetTypeDiagramParadigm,
+		ID:          row.ID.String(),
+		Title:       row.Name,
+		Engine:      row.Engine,
+		OwnerID:     ownerID,
+		Description: row.Description,
+		Visibility:  row.Visibility,
+		UpdatedAt:   row.UpdatedAt,
+		CreatedAt:   row.CreatedAt,
 	}
+}
+
+// firstLine 取 markdown 首个非空行（去掉前导 #），作为列表/卡片摘要。截断到 200 字符。
+func firstLine(md string) string {
+	for _, line := range strings.Split(md, "\n") {
+		s := strings.TrimSpace(strings.TrimLeft(line, "# "))
+		if s != "" {
+			if len(s) > 200 {
+				return s[:200]
+			}
+			return s
+		}
+	}
+	return ""
+}
+
+// parseJSONStringArray 解析形如 ["a","b"] 的 jsonb 文本为字符串切片。
+// 容错：非法 JSON 或空返回 nil（不影响主流程）。
+func parseJSONStringArray(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "[]" {
+		return nil
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil
+	}
+	return out
 }
