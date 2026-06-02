@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
     AlertCircle,
     BookOpen,
@@ -39,10 +39,27 @@ const TYPE_OPTIONS: Array<{ value: MarketAssetTypeFilter; labelKey: string }> = 
 
 // TODO(market): reference 借用（指针模式）不做，留 TODO。codeset/skill/范式 fork 留 TODO。
 
+const VALID_TYPE_FILTERS: MarketAssetTypeFilter[] = [
+    'all',
+    'codeset',
+    'diagram',
+    'doc',
+    'skill',
+    'diagram_paradigm',
+]
+
 export default function MarketPage() {
     const router = useRouter()
+    const searchParams = useSearchParams()
     const { t } = useI18n()
-    const [typeFilter, setTypeFilter] = useState<MarketAssetTypeFilter>('all')
+    // 支持从 /diagram-sets 等页面带 ?type=diagram 深链直达对应分类。
+    const initialType = ((): MarketAssetTypeFilter => {
+        const t = searchParams.get('type')
+        return t && (VALID_TYPE_FILTERS as string[]).includes(t)
+            ? (t as MarketAssetTypeFilter)
+            : 'all'
+    })()
+    const [typeFilter, setTypeFilter] = useState<MarketAssetTypeFilter>(initialType)
     const [search, setSearch] = useState('')
     const [debouncedSearch, setDebouncedSearch] = useState('')
     const [items, setItems] = useState<MarketAsset[]>([])

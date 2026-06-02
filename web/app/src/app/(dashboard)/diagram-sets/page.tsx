@@ -219,7 +219,7 @@ export default function DiagramSetsPage() {
                     ) : error ? (
                         <PageMessage text={`${locale === 'zh' ? '加载失败：' : 'Load failed: '}${error}`} />
                     ) : items.length === 0 ? (
-                        <PageMessage text={locale === 'zh' ? '没有匹配的图集' : 'No matching diagrams'} />
+                        <EmptyMine locale={locale} hasSpaceFiles={spaceDiagramFiles.length > 0} />
                     ) : (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                             {items.map((d) => (
@@ -324,6 +324,46 @@ function PageMessage({ text }: { text: string }) {
     return (
         <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
             {text}
+        </div>
+    )
+}
+
+// 「我的图」空态：本页是 owner-scoped 资产模块（不含平台示例库）。引导用户去 Market
+// 浏览/Fork 平台示例图，或直接新建。避免用户误以为「图丢了」。
+function EmptyMine({ locale, hasSpaceFiles }: { locale: string; hasSpaceFiles: boolean }) {
+    const zh = locale === 'zh'
+    return (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border/60 bg-muted/20 px-6 py-12 text-center">
+            <Layers className="h-8 w-8 text-muted-foreground/50" />
+            <div>
+                <p className="text-sm font-medium text-foreground">
+                    {zh ? '你还没有自己的图' : 'You have no diagrams yet'}
+                </p>
+                <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                    {zh
+                        ? '本页只显示「我的图」。平台预置的示例图库已移到 Market —— 去 Market 浏览并一键 Fork 到这里，或直接新建一张图。'
+                        : 'This page shows only your own diagrams. The platform sample library now lives in the Market — browse and fork from there, or create a new diagram.'}
+                </p>
+                {hasSpaceFiles && (
+                    <p className="mt-1 text-xs text-muted-foreground/80">
+                        {zh ? '（下方是来自你 codeset 的图文件）' : '(Diagram files from your codesets are listed below.)'}
+                    </p>
+                )}
+            </div>
+            <div className="mt-1 flex items-center gap-2">
+                <a
+                    href="/market?type=diagram"
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                    {zh ? '去 Market 浏览' : 'Browse Market'}
+                </a>
+                <a
+                    href="/workbench/draw"
+                    className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10"
+                >
+                    + {zh ? '新建图' : 'New diagram'}
+                </a>
+            </div>
         </div>
     )
 }

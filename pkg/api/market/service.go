@@ -29,8 +29,9 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	assets := make([]Asset, 0)
 
 	// ── Diagrams ──────────────────────────────────────────────────────────────
-	// Market 只展示用户发布的图集（source_kind=user AND published_version_no IS NOT NULL）。
-	// Builtin 图集是系统模板库，不属于社区创作，故排除。
+	// Market 展示所有 public 图集：平台 seed 的 builtin 示例库 + 用户已发布图集。
+	// ADR 0013 R2：builtin = public 且平台账户持有，公共浏览统一落在 Market（不单列
+	// 一档「公共只读库」）。谓词与 diagramset.publicScopeWhere 同构。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagram {
 		rows, err := s.listPublicDiagrams(filter.Query)
 		if err != nil {
@@ -122,11 +123,12 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	}, nil
 }
 
-// listPublicDiagrams 返回所有用户已发布的非 builtin 图集（published_version_no IS NOT NULL）。
+// listPublicDiagrams 返回所有 public 图集：平台 seed 的 builtin 示例库 + 用户已发布图集。
+// 谓词与 diagramset.publicScopeWhere 同构（builtin OR published_version_no IS NOT NULL），
+// 使 Market 成为公共图集的统一浏览入口（ADR 0013 R2）。
 func (s *Service) listPublicDiagrams(query string) ([]models.DiagramSet, error) {
 	q := s.db.Model(&models.DiagramSet{}).
-		Where("source_kind = ?", models.DiagramSourceUser).
-		Where("published_version_no IS NOT NULL")
+		Where("source_kind = ? OR published_version_no IS NOT NULL", models.DiagramSourceBuiltin)
 	if t := strings.TrimSpace(query); t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
 	}
