@@ -18,6 +18,9 @@ const (
 	AssetTypeDoc AssetType = "doc"
 	// AssetTypeSkill matches public / system skills.
 	AssetTypeSkill AssetType = "skill"
+	// AssetTypeDiagramParadigm matches public diagram paradigms.
+	// ADR 0014 §一 Slice 4 Market + fork。
+	AssetTypeDiagramParadigm AssetType = "diagram_paradigm"
 )
 
 // AssetType selects which creative asset type Market should list.

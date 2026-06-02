@@ -32,6 +32,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		g.POST("/:id/versions", h.CreateParadigmVersion)
 		g.POST("/:id/default-version", h.SetParadigmDefaultVersion)
 		g.POST("/:id/archive", h.ArchiveParadigm)
+		g.POST("/:id/fork", h.ForkParadigm)
 		g.POST("/distill", h.DistillParadigm)
 	}
 
@@ -47,12 +48,14 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 }
 
 // ListParadigms handles GET /diagram-paradigms.
+// ?engine= 可选：只返回指定引擎的图范式（@图范式 选择器用，ADR 0014 §三）。
 func (h *Handler) ListParadigms(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
 		return
 	}
-	paradigms, total, err := h.service.ListParadigms(userID)
+	engine := c.Query("engine")
+	paradigms, total, err := h.service.ListParadigms(userID, engine)
 	if err != nil {
 		writeServiceError(c, err, "Failed to list diagram paradigms")
 		return
@@ -183,6 +186,26 @@ func (h *Handler) ArchiveParadigm(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ForkParadigm handles POST /diagram-paradigms/:id/fork.
+// 只允许 fork public/system 图范式；非 public 返回 404（防信息泄漏）。
+// 幂等：同一用户对同一源已 fork 则返回 409。
+func (h *Handler) ForkParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	detail, err := h.service.ForkParadigm(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to fork diagram paradigm")
+		return
+	}
+	c.JSON(http.StatusCreated, detail)
+}
+
 // GetDiagramParadigmBinding handles GET /diagrams/:id/paradigm.
 // 返回该图当前绑定的图范式状态（bound + 版本信息 + 可升级标记）。
 func (h *Handler) GetDiagramParadigmBinding(c *gin.Context) {
@@ -303,6 +326,11 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Distiller LLM failed", Details: err.Error()})
 	case errors.Is(err, ErrDistillInvalidOutput):
 		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Distiller returned invalid output", Details: err.Error()})
+	// Fork 安全校验：非 public/system → 统一 404（防信息泄漏）
+	case errors.Is(err, ErrForkSourceNotPublic):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram paradigm not found"})
+	case errors.Is(err, ErrForkAlreadyExists):
+		c.JSON(http.StatusConflict, ErrorResponse{Error: "Already forked", Details: err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: fallback, Details: err.Error()})
 	}

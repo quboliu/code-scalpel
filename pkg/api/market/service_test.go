@@ -28,6 +28,20 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 	}
 
 	stmts := []string{
+		`CREATE TABLE diagram_templates (
+			id text primary key,
+			slug text not null unique,
+			name text not null,
+			description text,
+			engine text not null,
+			owner_id text,
+			visibility text not null default 'system',
+			default_version_id text,
+			forked_from_template_id text,
+			status text not null default 'active',
+			created_at datetime,
+			updated_at datetime
+		)`,
 		`CREATE TABLE diagram_sets (
 			id text primary key,
 			name text not null,
@@ -123,18 +137,23 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 type marketFixtures struct {
 	userAPublishedDiagram uuid.UUID
 	userBPublishedDiagram uuid.UUID
-	userADraftDiagram     uuid.UUID   // 非 public，不应出现
-	builtinDiagram        uuid.UUID   // builtin，不应出现
+	userADraftDiagram     uuid.UUID // 非 public，不应出现
+	builtinDiagram        uuid.UUID // builtin，不应出现
 	userAPublishedDoc     uuid.UUID
 	userBPublishedDoc     uuid.UUID
-	userADraftDoc         uuid.UUID   // 草稿，不应出现
+	userADraftDoc         uuid.UUID // 草稿，不应出现
 	userAPublicCodeset    uuid.UUID
 	userBPublicCodeset    uuid.UUID
-	userAPrivateCodeset   uuid.UUID   // private，不应出现
+	userAPrivateCodeset   uuid.UUID // private，不应出现
 	systemSkill           uuid.UUID
 	publicSkill           uuid.UUID
-	privateSkill          uuid.UUID   // private，不应出现
-	archivedSkill         uuid.UUID   // archived，不应出现
+	privateSkill          uuid.UUID // private，不应出现
+	archivedSkill         uuid.UUID // archived，不应出现
+	// 图范式（Slice 4）
+	userAPublicParadigm   uuid.UUID // public → 应出现
+	userBPublicParadigm   uuid.UUID // public → 应出现
+	userAPrivateParadigm  uuid.UUID // private → 不应出现
+	systemParadigm        uuid.UUID // system → 暂不混入 market，不应出现
 }
 
 func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketFixtures {
@@ -155,6 +174,11 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 		publicSkill:           uuid.New(),
 		privateSkill:          uuid.New(),
 		archivedSkill:         uuid.New(),
+		// 图范式（Slice 4）
+		userAPublicParadigm:  uuid.New(),
+		userBPublicParadigm:  uuid.New(),
+		userAPrivateParadigm: uuid.New(),
+		systemParadigm:       uuid.New(),
 	}
 
 	insertDiagram := func(id uuid.UUID, owner *uuid.UUID, sourceKind, name string, published bool) {
@@ -233,6 +257,23 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 	insertSkill(f.privateSkill, "priv-skill", "Private Skill", "private", "active")
 	insertSkill(f.archivedSkill, "arch-skill", "Archived Skill", "system", "archived")
 
+	// 图范式
+	insertParadigm := func(id, ownerID uuid.UUID, name, engine, visibility, status string) {
+		if err := db.Exec(
+			`INSERT INTO diagram_templates (id,slug,name,engine,owner_id,visibility,status,created_at,updated_at)
+			 VALUES (?,?,?,?,?,?,?,?,?)`,
+			id.String(), "slug-"+id.String()[:8], name, engine, ownerID.String(), visibility, status,
+			base, base.Add(time.Hour),
+		).Error; err != nil {
+			t.Fatalf("insert paradigm %s: %v", name, err)
+		}
+	}
+
+	insertParadigm(f.userAPublicParadigm, userA, "UserA Public Mermaid Paradigm", "mermaid", "public", "active")
+	insertParadigm(f.userBPublicParadigm, userB, "UserB Public Graphviz Paradigm", "graphviz", "public", "active")
+	insertParadigm(f.userAPrivateParadigm, userA, "UserA Private Paradigm", "d2", "private", "active")
+	insertParadigm(f.systemParadigm, userA, "System D2 Paradigm", "d2", "system", "active")
+
 	return f
 }
 
@@ -302,9 +343,9 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 
 	// ── 1. 全类型 all ─────────────────────────────────────────────────────────
 	all := requestMarketAssets(t, router, "/api/v1/market/assets")
-	// 期望：2 diagrams + 2 docs + 2 codesets + 2 skills (system + public) = 8
-	if all.Total != 8 {
-		t.Fatalf("total = %d, want 8 public assets", all.Total)
+	// 期望：2 diagrams + 2 docs + 2 codesets + 2 skills (system + public) + 2 paradigms (public only) = 10
+	if all.Total != 10 {
+		t.Fatalf("total = %d, want 10 public assets (incl. 2 diagram_paradigm)", all.Total)
 	}
 
 	// 公开资产应出现
@@ -333,6 +374,14 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 		t.Errorf("publicSkill missing")
 	}
 
+	// 公开图范式应出现
+	if !hasItemWithKind(all, f.userAPublicParadigm, "diagram_paradigm") {
+		t.Errorf("userAPublicParadigm missing from market")
+	}
+	if !hasItemWithKind(all, f.userBPublicParadigm, "diagram_paradigm") {
+		t.Errorf("userBPublicParadigm missing from market")
+	}
+
 	// 非公开资产不应出现
 	if hasItem(all, f.userADraftDiagram) {
 		t.Errorf("draft diagram leaked into market")
@@ -351,6 +400,13 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 	}
 	if hasItem(all, f.archivedSkill) {
 		t.Errorf("archived skill leaked into market")
+	}
+	if hasItem(all, f.userAPrivateParadigm) {
+		t.Errorf("private paradigm leaked into market")
+	}
+	// system 图范式暂不混入 market（见 TODO 注释）
+	if hasItem(all, f.systemParadigm) {
+		t.Errorf("system paradigm leaked into market (should not appear yet)")
 	}
 
 	// ── 2. type=diagram ──────────────────────────────────────────────────────
@@ -384,9 +440,9 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 
 	// ── 6. q 搜索（标题模糊）────────────────────────────────────────────────
 	search := requestMarketAssets(t, router, "/api/v1/market/assets?q=UserB")
-	// "UserB Published Flow" + "UserB Published Article" + "UserB Public Repo" = 3
-	if search.Total != 3 {
-		t.Fatalf("q=UserB total = %d, want 3", search.Total)
+	// "UserB Published Flow" + "UserB Published Article" + "UserB Public Repo" + "UserB Public Graphviz Paradigm" = 4
+	if search.Total != 4 {
+		t.Fatalf("q=UserB total = %d, want 4 (diagram+doc+codeset+paradigm)", search.Total)
 	}
 
 	// ── 7. 分页 ───────────────────────────────────────────────────────────────
@@ -395,13 +451,24 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 		t.Fatalf("page1 = %+v, want page=1 page_size=3 len=3", page1)
 	}
 	page2 := requestMarketAssets(t, router, "/api/v1/market/assets?page=2&page_size=3")
-	if page2.Page != 2 || page2.Total != 8 || len(page2.Items) != 3 {
-		t.Fatalf("page2 = %+v, want page=2 total=8 len=3", page2)
+	if page2.Page != 2 || page2.Total != 10 || len(page2.Items) != 3 {
+		t.Fatalf("page2 = %+v, want page=2 total=10 len=3", page2)
 	}
 
-	// ── 8. 无效 type 返回 400 ─────────────────────────────────────────────────
+	// ── 8. type=diagram_paradigm 过滤器 ───────────────────────────────────────
+	paradigms := requestMarketAssets(t, router, "/api/v1/market/assets?type=diagram_paradigm")
+	if paradigms.Total != 2 {
+		t.Fatalf("diagram_paradigm total = %d, want 2 (public only)", paradigms.Total)
+	}
+	for _, item := range paradigms.Items {
+		if item.Kind != "diagram_paradigm" {
+			t.Errorf("type=diagram_paradigm returned kind %q", item.Kind)
+		}
+	}
+
+	// ── 9. 无效 type 返回 400（'paradigm' 不是合法 type，'diagram_paradigm' 才是）────
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/market/assets?type=paradigm", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/market/assets?type=invalid_type", nil)
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid type status = %d, want 400", rec.Code)

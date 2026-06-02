@@ -47,6 +47,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			visibility text not null default 'system',
 			default_version_id text,
+			forked_from_template_id text,
 			status text not null default 'active',
 			created_at datetime,
 			updated_at datetime
@@ -469,6 +470,239 @@ func TestDistillRequiresEngine(t *testing.T) {
 	})
 	if !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("err = %v, want ErrInvalidRequest", err)
+	}
+}
+
+// ---------- 测试：ListParadigms engine 过滤 ----------
+
+// TestListParadigmsEngineFilter 验证 ?engine= 过滤只返回指定引擎的图范式。
+func TestListParadigmsEngineFilter(t *testing.T) {
+	db := newTestDB(t)
+	userID := uuid.New()
+	svc := NewService(db)
+
+	// seed: mermaid（私有）
+	_, err := svc.CreateParadigm(userID, CreateParadigmRequest{
+		Name:  "Mermaid 流程图范式",
+		Engine: "mermaid",
+	})
+	if err != nil {
+		t.Fatalf("create mermaid paradigm: %v", err)
+	}
+	// seed: graphviz（私有）
+	_, err = svc.CreateParadigm(userID, CreateParadigmRequest{
+		Name:  "Graphviz 依赖图范式",
+		Engine: "graphviz",
+	})
+	if err != nil {
+		t.Fatalf("create graphviz paradigm: %v", err)
+	}
+	// seed: system 可见的 d2
+	d2Template := models.DiagramTemplate{
+		ID:         uuid.New(),
+		Slug:       "system-d2-paradigm",
+		Name:       "D2 架构图范式（系统）",
+		Engine:     "d2",
+		Visibility: models.DiagramTemplateVisibilitySystem,
+		Status:     models.DiagramTemplateStatusActive,
+	}
+	if err := db.Create(&d2Template).Error; err != nil {
+		t.Fatalf("seed d2 system template: %v", err)
+	}
+
+	// 无过滤：应回 3 个（mermaid + graphviz + d2）
+	all, total, err := svc.ListParadigms(userID, "")
+	if err != nil {
+		t.Fatalf("ListParadigms (no filter): %v", err)
+	}
+	if total != 3 {
+		t.Fatalf("no filter total = %d, want 3", total)
+	}
+	_ = all
+
+	// ?engine=mermaid：只回 mermaid 的 1 个
+	mermaid, total2, err := svc.ListParadigms(userID, "mermaid")
+	if err != nil {
+		t.Fatalf("ListParadigms engine=mermaid: %v", err)
+	}
+	if total2 != 1 {
+		t.Fatalf("engine=mermaid total = %d, want 1", total2)
+	}
+	if mermaid[0].Engine != "mermaid" {
+		t.Fatalf("engine = %q, want mermaid", mermaid[0].Engine)
+	}
+
+	// ?engine=d2：system 可见，回 1
+	d2, total3, err := svc.ListParadigms(userID, "d2")
+	if err != nil {
+		t.Fatalf("ListParadigms engine=d2: %v", err)
+	}
+	if total3 != 1 {
+		t.Fatalf("engine=d2 total = %d, want 1", total3)
+	}
+	if d2[0].Engine != "d2" {
+		t.Fatalf("d2 engine = %q, want d2", d2[0].Engine)
+	}
+
+	// ?engine=drawio：无记录，回 0
+	none, total4, err := svc.ListParadigms(userID, "drawio")
+	if err != nil {
+		t.Fatalf("ListParadigms engine=drawio: %v", err)
+	}
+	if total4 != 0 {
+		t.Fatalf("engine=drawio total = %d, want 0", total4)
+	}
+	_ = none
+}
+
+// ---------- 测试：Fork 图范式 ----------
+
+// seedPublicTemplate 在 db 中创建一个 public 图范式（含 v1 版本）。
+func seedPublicTemplate(t *testing.T, db *gorm.DB, engine string) (models.DiagramTemplate, models.DiagramTemplateVersion) {
+	t.Helper()
+	ownerID := uuid.New()
+	tmpl := models.DiagramTemplate{
+		ID:         uuid.New(),
+		Slug:       "public-paradigm-" + engine + "-" + uuid.New().String()[:6],
+		Name:       "Public Paradigm " + engine,
+		Engine:     engine,
+		OwnerID:    &ownerID,
+		Visibility: models.DiagramTemplateVisibilityPublic,
+		Status:     models.DiagramTemplateStatusActive,
+	}
+	if err := db.Create(&tmpl).Error; err != nil {
+		t.Fatalf("seed public template: %v", err)
+	}
+	ver := models.DiagramTemplateVersion{
+		ID:            uuid.New(),
+		TemplateID:    tmpl.ID,
+		VersionNo:     1,
+		BodyMarkdown:  "# " + engine + " 公共范式正文",
+		SchemaVersion: 0,
+		ParadigmJSON:  "{}",
+		SampleContext: "{}",
+		Status:        models.DiagramTemplateStatusActive,
+		CreatedBy:     &ownerID,
+	}
+	if err := db.Create(&ver).Error; err != nil {
+		t.Fatalf("seed public version: %v", err)
+	}
+	if err := db.Model(&tmpl).Update("default_version_id", ver.ID).Error; err != nil {
+		t.Fatalf("set default version: %v", err)
+	}
+	tmpl.DefaultVersionID = &ver.ID
+	return tmpl, ver
+}
+
+// TestForkPublicParadigmSucceeds 验证 fork public 图范式：新建 owned+private+v1+血缘记录。
+func TestForkPublicParadigmSucceeds(t *testing.T) {
+	db := newTestDB(t)
+	userID := uuid.New()
+	svc := NewService(db)
+
+	src, srcVer := seedPublicTemplate(t, db, "mermaid")
+
+	detail, err := svc.ForkParadigm(userID, src.ID)
+	if err != nil {
+		t.Fatalf("ForkParadigm: %v", err)
+	}
+
+	// 新范式是 private + owned
+	if detail.Template.Visibility != models.DiagramTemplateVisibilityPrivate {
+		t.Fatalf("visibility = %q, want private", detail.Template.Visibility)
+	}
+	if detail.Template.OwnerID != userID.String() {
+		t.Fatalf("owner_id = %q, want %s", detail.Template.OwnerID, userID)
+	}
+
+	// engine 与源相同
+	if detail.Template.Engine != src.Engine {
+		t.Fatalf("engine = %q, want %q", detail.Template.Engine, src.Engine)
+	}
+
+	// 只有 v1
+	if len(detail.Versions) != 1 || detail.Versions[0].VersionNo != 1 {
+		t.Fatalf("versions = %+v, want [v1]", detail.Versions)
+	}
+
+	// v1 body 拷贝自源默认版本
+	if detail.Versions[0].BodyMarkdown != srcVer.BodyMarkdown {
+		t.Fatalf("body = %q, want %q", detail.Versions[0].BodyMarkdown, srcVer.BodyMarkdown)
+	}
+
+	// 验证 DB 中的 ForkedFromTemplateID
+	var stored models.DiagramTemplate
+	if err := db.First(&stored, "id = ?", uuid.MustParse(detail.Template.ID)).Error; err != nil {
+		t.Fatalf("reload template: %v", err)
+	}
+	if stored.ForkedFromTemplateID == nil || *stored.ForkedFromTemplateID != src.ID {
+		t.Fatalf("forked_from_template_id = %v, want %s", stored.ForkedFromTemplateID, src.ID)
+	}
+}
+
+// TestForkPrivateParadigmReturns404 验证 fork 私有图范式→404（防信息泄漏）。
+func TestForkPrivateParadigmReturns404(t *testing.T) {
+	db := newTestDB(t)
+	userID := uuid.New()
+	ownerID := uuid.New()
+	svc := NewService(db)
+
+	// 创建另一用户的私有图范式
+	privateTmpl, _ := seedDiagramTemplate(t, db, "mermaid", ownerID)
+
+	_, err := svc.ForkParadigm(userID, privateTmpl.ID)
+	if !errors.Is(err, ErrDiagramTemplateNotFound) {
+		t.Fatalf("err = %v, want ErrDiagramTemplateNotFound (404 to prevent info leak)", err)
+	}
+}
+
+// TestForkIdempotent 验证同一用户对同一源只能 fork 一次。
+func TestForkIdempotent(t *testing.T) {
+	db := newTestDB(t)
+	userID := uuid.New()
+	svc := NewService(db)
+
+	src, _ := seedPublicTemplate(t, db, "graphviz")
+
+	// 第一次 fork 成功
+	if _, err := svc.ForkParadigm(userID, src.ID); err != nil {
+		t.Fatalf("first fork: %v", err)
+	}
+
+	// 第二次应返回 ErrForkAlreadyExists
+	_, err := svc.ForkParadigm(userID, src.ID)
+	if !errors.Is(err, ErrForkAlreadyExists) {
+		t.Fatalf("second fork err = %v, want ErrForkAlreadyExists", err)
+	}
+}
+
+// TestForkSystemParadigm 验证 system 图范式也可 fork。
+func TestForkSystemParadigm(t *testing.T) {
+	db := newTestDB(t)
+	userID := uuid.New()
+	svc := NewService(db)
+
+	systemTmpl := models.DiagramTemplate{
+		ID:         uuid.New(),
+		Slug:       "system-d2-archi-" + uuid.New().String()[:6],
+		Name:       "D2 架构图范式（系统）",
+		Engine:     "d2",
+		Visibility: models.DiagramTemplateVisibilitySystem,
+		Status:     models.DiagramTemplateStatusActive,
+	}
+	if err := db.Create(&systemTmpl).Error; err != nil {
+		t.Fatalf("seed system template: %v", err)
+	}
+
+	detail, err := svc.ForkParadigm(userID, systemTmpl.ID)
+	if err != nil {
+		t.Fatalf("fork system paradigm: %v", err)
+	}
+	if detail.Template.Visibility != models.DiagramTemplateVisibilityPrivate {
+		t.Fatalf("visibility = %q, want private", detail.Template.Visibility)
+	}
+	if detail.Template.Engine != "d2" {
+		t.Fatalf("engine = %q, want d2", detail.Template.Engine)
 	}
 }
 

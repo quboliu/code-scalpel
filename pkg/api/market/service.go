@@ -13,8 +13,6 @@ import (
 //
 // MVP 取舍：跨类型内存合并 + 分页。每次查询走各类型 public 谓词，在内存中合并排序
 // 后再切页。大数据量下可后续升级为 Market 专属读模型（物化视图 / 搜索索引）。
-//
-// TODO(market): fork/reference + paradigm 类型 待 Phase A 合并后补
 type Service struct {
 	db *gorm.DB
 }
@@ -76,6 +74,20 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 		}
 		for i := range rows {
 			assets = append(assets, skillToAsset(&rows[i]))
+		}
+	}
+
+	// ── Diagram Paradigms ─────────────────────────────────────────────────────
+	// visibility = 'public'（ADR 0014 §一 Slice 4）。
+	// system 图范式属于平台机械知识（引擎 skill 层），暂不混入社区 Market；
+	// TODO(market-paradigm): 如需展示 system 图范式，把 visibility 谓词扩展为 IN ('public', 'system')。
+	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagramParadigm {
+		rows, err := s.listPublicDiagramParadigms(filter.Query)
+		if err != nil {
+			return ListAssetsResult{}, err
+		}
+		for i := range rows {
+			assets = append(assets, diagramParadigmToAsset(&rows[i]))
 		}
 	}
 
@@ -233,6 +245,38 @@ func skillToAsset(row *models.Skill) Asset {
 		Kind:      AssetTypeSkill,
 		ID:        row.ID.String(),
 		Title:     row.Name,
+		OwnerID:   ownerID,
+		UpdatedAt: row.UpdatedAt,
+		CreatedAt: row.CreatedAt,
+	}
+}
+
+// listPublicDiagramParadigms 返回 visibility='public' 且 status='active' 的图范式。
+// ADR 0014 §一 Slice 4：图范式进 Market；system 暂不混入（见 TODO 注释）。
+func (s *Service) listPublicDiagramParadigms(query string) ([]models.DiagramTemplate, error) {
+	q := s.db.Model(&models.DiagramTemplate{}).
+		Where("visibility = ?", models.DiagramTemplateVisibilityPublic).
+		Where("status = ?", models.DiagramTemplateStatusActive)
+	if t := strings.TrimSpace(query); t != "" {
+		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
+	}
+	var rows []models.DiagramTemplate
+	if err := q.Order("updated_at DESC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func diagramParadigmToAsset(row *models.DiagramTemplate) Asset {
+	ownerID := ""
+	if row.OwnerID != nil {
+		ownerID = row.OwnerID.String()
+	}
+	return Asset{
+		Kind:      AssetTypeDiagramParadigm,
+		ID:        row.ID.String(),
+		Title:     row.Name,
+		Engine:    row.Engine,
 		OwnerID:   ownerID,
 		UpdatedAt: row.UpdatedAt,
 		CreatedAt: row.CreatedAt,

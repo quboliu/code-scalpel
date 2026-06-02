@@ -21,6 +21,8 @@ var (
 	ErrDistillLLMUnavailable     = errors.New("diagram paradigm distiller llm unavailable")
 	ErrDistillLLMFailed          = errors.New("diagram paradigm distiller llm failed")
 	ErrDistillInvalidOutput      = errors.New("diagram paradigm distiller returned invalid output")
+	ErrForkSourceNotPublic       = errors.New("fork source must be a public or system diagram paradigm")
+	ErrForkAlreadyExists         = errors.New("you already have a fork of this diagram paradigm")
 )
 
 // Service 提供图范式 CRUD + 蒸馏能力。
@@ -129,11 +131,16 @@ func (s *Service) uniqueSlug(db *gorm.DB, base string) (string, error) {
 // ---------- CRUD ----------
 
 // ListParadigms 列出用户可见的图范式（system + 自己的）。
-func (s *Service) ListParadigms(userID uuid.UUID) ([]ParadigmListItemResponse, int64, error) {
+// engine 可选过滤：非空时只返回指定引擎的图范式（@图范式 选择器用）。
+func (s *Service) ListParadigms(userID uuid.UUID, engine string) ([]ParadigmListItemResponse, int64, error) {
 	var templates []models.DiagramTemplate
 	query := s.db.Model(&models.DiagramTemplate{}).
 		Where("status <> ?", models.DiagramTemplateStatusArchived).
 		Where("visibility = ? OR owner_id = ?", models.DiagramTemplateVisibilitySystem, userID)
+
+	if engine != "" {
+		query = query.Where("engine = ?", engine)
+	}
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -293,6 +300,101 @@ func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 		return err
 	}
 	return s.db.Model(t).Update("status", models.DiagramTemplateStatusArchived).Error
+}
+
+// ---------- Fork ----------
+
+// ForkParadigm fork 一个 public/system 图范式到当前用户（同引擎拷贝+溯源）。
+//
+// 安全约束（ADR 0014 §一 §3）：
+//  1. 只允许 fork public 或 system 图范式；非 public→ErrForkSourceNotPublic（对外呈现 404 防信息泄漏）。
+//  2. 幂等：同一用户对同一源图范式只能 fork 一次（重复请求返回 ErrForkAlreadyExists）。
+//  3. 新建 owned private 图范式，engine 与源相同；默认版本 body 拷贝源的默认版本（无版本时留空）。
+//  4. ForkedFromTemplateID 记录血缘，写后不可更改。
+func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetailResponse, error) {
+	// 1. 查源图范式（必须是 public 或 system，且 active）
+	var src models.DiagramTemplate
+	err := s.db.Where("id = ? AND status = ?", srcTemplateID, models.DiagramTemplateStatusActive).
+		First(&src).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrDiagramTemplateNotFound
+		}
+		return nil, err
+	}
+	if src.Visibility != models.DiagramTemplateVisibilityPublic && src.Visibility != models.DiagramTemplateVisibilitySystem {
+		// 对外不区分「无权限」和「不存在」，统一返回 NotFound（防信息泄漏）
+		return nil, ErrDiagramTemplateNotFound
+	}
+
+	// 2. 幂等检查：当前用户是否已 fork 过此源
+	var existingCount int64
+	if err := s.db.Model(&models.DiagramTemplate{}).
+		Where("forked_from_template_id = ? AND owner_id = ? AND status <> ?",
+			srcTemplateID, userID, models.DiagramTemplateStatusArchived).
+		Count(&existingCount).Error; err != nil {
+		return nil, err
+	}
+	if existingCount > 0 {
+		return nil, ErrForkAlreadyExists
+	}
+
+	// 3. 读取源图范式的默认版本 body（无默认版本则留空）
+	srcDefV, err := s.defaultTemplateVersion(&src)
+	if err != nil {
+		return nil, err
+	}
+	srcBody := ""
+	if srcDefV != nil {
+		srcBody = srcDefV.BodyMarkdown
+	}
+
+	// 4. 事务：创建新 DiagramTemplate + v1 版本 + 设置 default_version_id
+	var newTemplateID uuid.UUID
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		forkName := src.Name + "（fork）"
+		slug, err := s.uniqueSlug(tx, forkName)
+		if err != nil {
+			return err
+		}
+		newT := models.DiagramTemplate{
+			ID:                   uuid.New(),
+			Slug:                 slug,
+			Name:                 forkName,
+			Description:          src.Description,
+			Engine:               src.Engine, // engine 必须与源相同（ADR 0014 §一 §3 同引擎约束）
+			OwnerID:              &userID,
+			Visibility:           models.DiagramTemplateVisibilityPrivate,
+			Status:               models.DiagramTemplateStatusActive,
+			ForkedFromTemplateID: &srcTemplateID,
+		}
+		if err := tx.Create(&newT).Error; err != nil {
+			return err
+		}
+		v1 := models.DiagramTemplateVersion{
+			ID:            uuid.New(),
+			TemplateID:    newT.ID,
+			VersionNo:     1,
+			BodyMarkdown:  srcBody,
+			SchemaVersion: 0,
+			ParadigmJSON:  "{}",
+			SampleContext: "{}",
+			Status:        models.DiagramTemplateStatusActive,
+			CreatedBy:     &userID,
+		}
+		if err := tx.Create(&v1).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&newT).Update("default_version_id", v1.ID).Error; err != nil {
+			return err
+		}
+		newTemplateID = newT.ID
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.GetParadigm(userID, newTemplateID)
 }
 
 // ---------- 辅助 DTO 转换 ----------
