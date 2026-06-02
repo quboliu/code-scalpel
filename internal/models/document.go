@@ -33,6 +33,10 @@ type Document struct {
 	// introducing same-document branching.
 	ForkedFromDocumentID *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_document_id,omitempty"`
 	ForkedFromRevisionID *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_revision_id,omitempty"`
+	// SourceSpaceItemID 是按需提升（promote）语义：若本 Document 是从某个
+	// ProjectSpaceItem 提升而来，此字段记录溯源 SpaceItem 的 ID。
+	// task 202606012200-phase-c2-promote（Phase C2 按需提升）。
+	SourceSpaceItemID *uuid.UUID `gorm:"type:uuid;index" json:"source_space_item_id,omitempty"`
 	SortOrder            int        `gorm:"not null;default:0" json:"sort_order"`
 	WordCount            int        `gorm:"not null;default:0" json:"word_count"`
 	IsArchived           bool       `gorm:"not null;default:false;index" json:"is_archived"`

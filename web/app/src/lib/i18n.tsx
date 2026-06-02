@@ -92,6 +92,10 @@ const messages: Record<Locale, Messages> = {
         'assets.fromCodesets': 'From my codesets',
         'assets.fromCodesets.empty': 'No Space files found in your codesets.',
         'assets.fromCodesets.openCodeset': 'Open in codeset',
+        // Phase C2（按需提升）：提升动作文案。task 202606012200-phase-c2-promote
+        'assets.promote': 'Promote to Document',
+        'assets.promoteSuccess': 'Promoted to document successfully',
+        'assets.promoteError': 'Failed to promote file',
         'market.assets.title': 'Market',
         'market.assets.subtitle': 'Browse published assets from the community.',
         'market.assets.typeFilterLabel': 'Asset type',
@@ -1207,6 +1211,10 @@ const messages: Record<Locale, Messages> = {
         'assets.fromCodesets': '来自我的 codeset',
         'assets.fromCodesets.empty': '你的 codeset Space 里暂无文件。',
         'assets.fromCodesets.openCodeset': '在 codeset 中打开',
+        // Phase C2（按需提升）：提升动作文案。task 202606012200-phase-c2-promote
+        'assets.promote': '提升为文档',
+        'assets.promoteSuccess': '已成功提升为独立文档',
+        'assets.promoteError': '提升失败，请重试',
         'market.assets.title': '广场',
         'market.assets.subtitle': '浏览社区成员已发布的公开资产。',
         'market.assets.typeFilterLabel': '资产类型',

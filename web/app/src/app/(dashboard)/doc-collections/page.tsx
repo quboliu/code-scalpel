@@ -539,10 +539,10 @@ export default function DocCollectionsPage() {
 /* ─── 子组件 ──────────────────────────────────────────────────────────────── */
 
 /**
- * Phase C1（只读汇聚）：来自 codeset Space 的文件分组卡片列表。
+ * Phase C1/C2：来自 codeset Space 的文件分组卡片列表。
  * 只追加展示，不影响现有 Document 列表逻辑。
- * task 202606012100-phase-c-aggregation。
- * TODO(phase-c2): lazy promotion / codeset↔Document 绑定。
+ * C1 task 202606012100-phase-c-aggregation（只读汇聚）。
+ * C2 task 202606012200-phase-c2-promote（按需提升为独立 Document）。
  */
 function SpaceFilesSection({
     title,
@@ -556,6 +556,17 @@ function SpaceFilesSection({
     locale: string
 }) {
     const router = useRouter()
+    const promoteMutation = useMutation({
+        mutationFn: (itemId: string) => api.space.promoteFile(itemId),
+        onSuccess: (doc) => {
+            toast.success(locale === 'zh' ? '已成功提升为独立文档' : 'Promoted to document successfully')
+            router.push(`/doc-collections/${doc.id}`)
+        },
+        onError: () => {
+            toast.error(locale === 'zh' ? '提升失败，请重试' : 'Failed to promote file')
+        },
+    })
+
     if (loading) {
         return (
             <div className="mt-6">
@@ -580,18 +591,43 @@ function SpaceFilesSection({
             </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {files.map((file) => (
-                    <button
+                    <div
                         key={file.id}
-                        type="button"
-                        onClick={() => router.push(`/codesets/${file.project_id}/space`)}
-                        className="flex flex-col gap-1 rounded-lg border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-md"
-                        title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
+                        className="group flex flex-col gap-1 rounded-lg border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-md"
                     >
+                        {/* 文件名行 + 提升按钮（markdown only，只在 hover 时出现） */}
                         <div className="flex items-center gap-2 overflow-hidden">
                             <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
-                            <span className="truncate text-[13px] font-medium text-foreground">
+                            <button
+                                type="button"
+                                className="flex-1 truncate text-[13px] font-medium text-foreground text-left"
+                                onClick={() => router.push(`/codesets/${file.project_id}/space`)}
+                                title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
+                            >
                                 {file.name}
-                            </span>
+                            </button>
+                            {/* Phase C2：提升为文档 — 只对 markdown 卡片显示，不破坏其他 file_kind */}
+                            {file.file_kind === 'markdown' && (
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <button
+                                            type="button"
+                                            aria-label={locale === 'zh' ? '提升为文档' : 'Promote to Document'}
+                                            disabled={promoteMutation.isPending}
+                                            onClick={(e) => {
+                                                e.stopPropagation()
+                                                promoteMutation.mutate(file.id)
+                                            }}
+                                            className="ml-auto shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <UploadCloud className="h-3.5 w-3.5 text-muted-foreground" />
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top">
+                                        {locale === 'zh' ? '提升为文档' : 'Promote to Document'}
+                                    </TooltipContent>
+                                </Tooltip>
+                            )}
                         </div>
                         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                             <span className="inline-flex items-center gap-1 truncate rounded bg-muted/60 px-1.5 py-0.5">
@@ -600,7 +636,7 @@ function SpaceFilesSection({
                             <span className="shrink-0 opacity-50">·</span>
                             <span className="shrink-0">{file.file_kind}</span>
                         </div>
-                    </button>
+                    </div>
                 ))}
             </div>
         </div>

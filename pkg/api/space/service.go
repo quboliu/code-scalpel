@@ -56,6 +56,15 @@ var (
 	ErrUploadTooLarge     = errors.New("space upload too large")
 )
 
+// DocCollectionPromoter is the minimal interface space.Service needs to promote
+// a Space file into a Document. Using an interface instead of a concrete type
+// avoids an import cycle between space ↔ doccollection.
+//
+// task 202606012200-phase-c2-promote
+type DocCollectionPromoter interface {
+	CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string) (*models.Document, error)
+}
+
 type Service struct {
 	db    *gorm.DB
 	blobs *blobStoreContext
@@ -64,6 +73,10 @@ type Service struct {
 	// sqlmock-driven unit tests and dev environments without Redis stay
 	// functional.
 	cache *cache.Client
+	// docPromoter is optional. When non-nil, PromoteFile delegates Document
+	// creation to the doccollection service.
+	// task 202606012200-phase-c2-promote
+	docPromoter DocCollectionPromoter
 }
 
 type PublishGeneratedMarkdownRequest struct {
@@ -93,6 +106,68 @@ func NewService(db *gorm.DB, s3Client *s3client.Client, cacheClient *cache.Clien
 		blobs: &blobStoreContext{s3: s3Client},
 		cache: cacheClient,
 	}
+}
+
+// WithDocPromoter injects the doccollection promoter so PromoteFile works.
+// Returns s for chaining.
+// task 202606012200-phase-c2-promote
+func (s *Service) WithDocPromoter(p DocCollectionPromoter) *Service {
+	s.docPromoter = p
+	return s
+}
+
+// PromoteFile 将指定 SpaceItem（markdown 文件）的当前内容拷贝为一篇独立 Document。
+// 语义：提升 = 拷贝 + 溯源，Space 原文件不变、不双向同步。
+//
+// 校验规则：
+//   - itemId 必须属于 caller（owner_id == caller），否则返回 ErrItemNotFound（不泄露存在性）
+//   - item_type 必须为 file，否则 ErrItemNotFound
+//   - file_kind 必须为 markdown，否则 ErrUnsupportedContent
+//
+// task 202606012200-phase-c2-promote
+func (s *Service) PromoteFile(ctx context.Context, itemID, callerID uuid.UUID) (*models.Document, error) {
+	if s.docPromoter == nil {
+		return nil, errors.New("promote: doc collection service not configured")
+	}
+
+	// 1. 查 SpaceItem，要求 owner_id == callerID（防越权，不暴露他人文件存在性）。
+	var item models.ProjectSpaceItem
+	if err := s.db.WithContext(ctx).
+		Where("id = ? AND owner_id = ?", itemID, callerID).
+		First(&item).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrItemNotFound
+		}
+		return nil, err
+	}
+
+	// 2. 类型校验
+	if item.ItemType != models.SpaceItemTypeFile {
+		return nil, ErrItemNotFound
+	}
+	if item.FileKind != models.SpaceFileKindMarkdown {
+		return nil, ErrUnsupportedContent
+	}
+
+	// 3. 读当前内容（走内存 revision，不走 GetContent 以避免 project 鉴权重复）。
+	var markdown string
+	if item.CurrentRevisionID != nil {
+		var rev models.ProjectSpaceRevision
+		if err := s.db.WithContext(ctx).First(&rev, "id = ?", *item.CurrentRevisionID).Error; err == nil {
+			markdown = rev.ContentText
+			// 若 revision 指向对象存储，尝试加载
+			if markdown == "" && rev.BlobID != nil && s.blobs != nil {
+				var blob models.ProjectSpaceBlob
+				if bErr := s.db.WithContext(ctx).First(&blob, "id = ?", *rev.BlobID).Error; bErr == nil {
+					data, _ := s.blobs.loadBlobBytes(ctx, &blob)
+					markdown = string(data)
+				}
+			}
+		}
+	}
+
+	// 4. 委托 doccollection service 建 Document
+	return s.docPromoter.CreateFromSpaceFile(callerID, itemID, item.Name, markdown)
 }
 
 func (s *Service) ListTree(ctx context.Context, projectID, userID uuid.UUID) (*SpaceTreeResponse, error) {

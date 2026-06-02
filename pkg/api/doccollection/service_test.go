@@ -401,6 +401,7 @@ func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 			bound_template_version_id text,
 			forked_from_document_id text,
 			forked_from_revision_id text,
+			source_space_item_id text,
 			sort_order integer,
 			word_count integer,
 			is_archived boolean,

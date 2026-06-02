@@ -222,6 +222,65 @@ type SpaceProfileStatusResponse struct {
 	LastError         string  `json:"last_error,omitempty"`
 }
 
+// PromotedDocumentResponse 是 POST /space/my-files/:itemId/promote 的响应体，
+// 结构与 doccollection.DocumentResponse 保持一致，避免引入跨包依赖。
+// task 202606012200-phase-c2-promote
+type PromotedDocumentResponse struct {
+	ID                  string          `json:"id"`
+	CollectionID        string          `json:"collection_id"`
+	Title               string          `json:"title"`
+	Markdown            string          `json:"markdown,omitempty"`
+	WordCount           int             `json:"word_count"`
+	Tags                json.RawMessage `json:"tags"`
+	Content             json.RawMessage `json:"content"`
+	Attachments         json.RawMessage `json:"attachments"`
+	SourceSpaceItemID   *string         `json:"source_space_item_id,omitempty"`
+	IsArchived          bool            `json:"is_archived"`
+	IsPinned            bool            `json:"is_pinned"`
+	HasUnpublishedChanges bool          `json:"has_unpublished_changes"`
+	CreatedBy           string          `json:"created_by"`
+	CreatedAt           string          `json:"created_at"`
+	UpdatedAt           string          `json:"updated_at"`
+}
+
+// ToPromotedDocumentResponse 将 models.Document 转为 PromotedDocumentResponse。
+func ToPromotedDocumentResponse(d *models.Document) PromotedDocumentResponse {
+	tags := json.RawMessage(d.Tags)
+	if len(tags) == 0 {
+		tags = json.RawMessage("[]")
+	}
+	content := json.RawMessage(d.Content)
+	if len(content) == 0 {
+		content = json.RawMessage("{}")
+	}
+	attachments := json.RawMessage(d.Attachments)
+	if len(attachments) == 0 {
+		attachments = json.RawMessage("{}")
+	}
+	var sourceID *string
+	if d.SourceSpaceItemID != nil {
+		s := d.SourceSpaceItemID.String()
+		sourceID = &s
+	}
+	return PromotedDocumentResponse{
+		ID:                    d.ID.String(),
+		CollectionID:          d.CollectionID.String(),
+		Title:                 d.Title,
+		Markdown:              d.Markdown,
+		WordCount:             d.WordCount,
+		Tags:                  tags,
+		Content:               content,
+		Attachments:           attachments,
+		SourceSpaceItemID:     sourceID,
+		IsArchived:            d.IsArchived,
+		IsPinned:              d.IsPinned,
+		HasUnpublishedChanges: true, // 新建 doc 无 published revision
+		CreatedBy:             d.CreatedBy.String(),
+		CreatedAt:             d.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:             d.UpdatedAt.Format("2006-01-02T15:04:05Z"),
+	}
+}
+
 func ToItemResponse(item *models.ProjectSpaceItem) SpaceItemResponse {
 	var parentID *string
 	if item.ParentID != nil {

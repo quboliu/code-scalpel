@@ -2443,6 +2443,17 @@ export const api = {
             const qs = search.toString()
             return fetchApi<SpaceMyFilesResult>(`/space/my-files${qs ? `?${qs}` : ''}`)
         },
+
+        /**
+         * Phase C2（按需提升）：将自己的 markdown Space 文件提升为独立 Document。
+         * POST /space/my-files/:itemId/promote
+         * 成功返回新建的 DocumentItem（含 source_space_item_id 溯源字段）。
+         * task 202606012200-phase-c2-promote
+         */
+        promoteFile: (itemId: string) =>
+            fetchApi<DocumentItem>(`/space/my-files/${itemId}/promote`, {
+                method: 'POST',
+            }),
     },
 
     observability: {

@@ -561,6 +561,34 @@ func (s *Service) MergeTags(collectionID, userID uuid.UUID, req MergeTagsRequest
 	})
 }
 
+// CreateFromSpaceFile 在 userID 的 default collection 里建一篇独立 Document，
+// 内容来自 Space 文件的当前快照（title=文件名，markdown=当前内容）。
+// 新文档私有（published_revision_id=NULL），SourceSpaceItemID 记录溯源血缘。
+// Space 原文件不变、不双向同步。
+//
+// task 202606012200-phase-c2-promote（Phase C2 按需提升）
+func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string) (*models.Document, error) {
+	defaultCol, err := s.EnsureDefaultCollection(userID)
+	if err != nil {
+		return nil, err
+	}
+	doc := models.Document{
+		CollectionID:      defaultCol.ID,
+		Title:             strings.TrimSpace(title),
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          markdown,
+		WordCount:         computeWordCount(markdown),
+		CreatedBy:         userID,
+		SourceSpaceItemID: &spaceItemID,
+	}
+	if err := s.db.Create(&doc).Error; err != nil {
+		return nil, err
+	}
+	doc.HasUnpublishedChanges = true
+	return &doc, nil
+}
+
 // ForkDocument 在 userID 的 default collection 里创建 srcID 的 fork 副本。
 // 安全判定：srcID 必须有 published_revision_id（公开已发布文档），否则返回 ErrDocumentNotFound。
 // fork 者可以 fork 自己的已发布文档。fork 后断开上游联动（forked_from 仅记血缘）。

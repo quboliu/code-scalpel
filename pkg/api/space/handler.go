@@ -39,6 +39,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	myFilesGroup := rg.Group("/space")
 	myFilesGroup.Use(authMiddleware)
 	myFilesGroup.GET("/my-files", h.ListMyFiles)
+	// POST /space/my-files/:itemId/promote — 将 Space markdown 文件按需提升为独立 Document。
+	// Owner-scoped（只能提升自己的文件）。task 202606012200-phase-c2-promote。
+	myFilesGroup.POST("/my-files/:itemId/promote", h.PromoteFile)
 
 	routes := rg.Group("/projects/:id/space")
 	routes.Use(authMiddleware)
@@ -461,6 +464,40 @@ func (h *Handler) ListMyFiles(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, result)
+}
+
+// PromoteFile 处理 POST /space/my-files/:itemId/promote。
+// 将 caller 自己的 markdown Space 文件按需提升为独立 Document（owner-scoped）。
+//
+// 成功：201 Created + PromotedDocumentResponse
+// 非 owner / 不存在：404（不泄露他人文件存在性）
+// 非 markdown：400
+//
+// task 202606012200-phase-c2-promote
+func (h *Handler) PromoteFile(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	itemID, err := uuid.Parse(c.Param("itemId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid itemId"})
+		return
+	}
+	doc, err := h.service.PromoteFile(c.Request.Context(), itemID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrItemNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Space item not found"})
+		case errors.Is(err, ErrUnsupportedContent):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Only markdown files can be promoted"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to promote space file"})
+		}
+		return
+	}
+	c.JSON(http.StatusCreated, ToPromotedDocumentResponse(doc))
 }
 
 func parseProjectAndUser(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {

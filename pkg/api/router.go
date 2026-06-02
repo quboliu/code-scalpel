@@ -607,7 +607,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
 	// payloads to MinIO instead of cramming them into project_space_revisions.
 	// task 202605241104-FU1: pass cache for tree/content read-through.
-	spaceService := spaceapi.NewService(r.db, r.s3Client, r.cacheClient)
+	spaceService := spaceapi.NewService(r.db, r.s3Client, r.cacheClient).WithDocPromoter(docCollectionService)
 	docCreationService.WithSpacePublisher(spaceService)
 	docCreationService.WithDiagramAssetPublisher(diagramSetService)
 	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
