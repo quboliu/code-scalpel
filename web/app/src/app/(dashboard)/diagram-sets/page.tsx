@@ -66,9 +66,12 @@ export default function DiagramSetsPage() {
         engine: engine || undefined,
         sourceKind: (sourceKind as 'builtin' | 'user' | 'ai_generated' | undefined) || undefined,
         tags: selectedTags.length ? selectedTags : undefined,
-        // Phase B（资产模型）：/diagram-sets 是「我的图」资产模块——owner-scoped，
-        // 含我的私有草稿 + 已发布（非 builtin、非他人）。公共浏览在 Market。
-        scope: 'mine',
+        // 开发测试阶段（2026-06-02 用户决定）：/diagram-sets 同时展示平台示例库（builtin）
+        // + 我的图，让这套图在 /diagram-sets 与 Market 两边都可见，便于测试。
+        // 走 default scope（applyVisibleScope = builtin OR published OR 我的），
+        // 内置/我的 可经下方 sourceKind 筛选条区分。
+        // 生产若要恢复严格「我的图」owner-scoped 语义，改回 scope: 'mine' 即可。
+        scope: undefined,
         pageSize: 200,
     })
 
