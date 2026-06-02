@@ -3449,6 +3449,52 @@ export const api = {
             }
         },
     },
+
+    // ---------- 图范式（Diagram Paradigm）API ----------
+    // task 202606012100-phase-c-aggregation：Slice 2 后端，类型见文件末尾
+    // TODO(diagram-paradigm S2b/S3): 绑定/消费 UI 组件留 S2b/S3 补充
+    diagramParadigms: {
+        list: () =>
+            fetchApi<{ paradigms: DiagramParadigmListItem[]; total: number }>('/diagram-paradigms'),
+
+        get: (id: string) =>
+            fetchApi<DiagramParadigmDetail>(`/diagram-paradigms/${id}`),
+
+        create: (data: {
+            name: string;
+            slug?: string;
+            description?: string;
+            /** engine 必填（engine-bound 硬维度）*/
+            engine: string;
+            body_markdown?: string;
+        }) =>
+            fetchApi<DiagramParadigmDetail>('/diagram-paradigms', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        createVersion: (id: string, data: { body_markdown?: string; set_default?: boolean }) =>
+            fetchApi<DiagramParadigmDetail>(`/diagram-paradigms/${id}/versions`, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+
+        setDefaultVersion: (id: string, versionId: string) =>
+            fetchApi<DiagramParadigmDetail>(`/diagram-paradigms/${id}/default-version`, {
+                method: 'POST',
+                body: JSON.stringify({ version_id: versionId }),
+            }),
+
+        archive: (id: string) =>
+            fetchApi<void>(`/diagram-paradigms/${id}/archive`, { method: 'POST' }),
+
+        /** 蒸馏：source_diagram_ids 所有图必须与 engine 同引擎（硬校验）。*/
+        distill: (data: DiagramParadigmDistillRequest) =>
+            fetchApi<DiagramParadigmDistillResponse>('/diagram-paradigms/distill', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+    },
 };
 
 export interface AdvisorConversation {
@@ -3602,6 +3648,76 @@ export interface ProfileHotspotsResponse {
     profile_type: string;
     total_samples: number;
     hotspots: ProfileHotspotEntry[];
+}
+
+// ---------- 图范式（Diagram Paradigm）类型 ----------
+// task 202606012100-phase-c-aggregation：Slice 2 后端 API 对应类型
+// TODO(diagram-paradigm S2b/S3): 绑定/消费 UI 组件留 S2b/S3 补充
+
+export interface DiagramParadigmVersion {
+    id: string;
+    template_id: string;
+    version_no: number;
+    body_markdown: string;
+    schema_version: number;
+    sample_context?: string;
+    status: string;
+    created_by?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DiagramParadigmTemplate {
+    id: string;
+    slug: string;
+    name: string;
+    description?: string;
+    /** engine 必填（engine-bound 硬维度，ADR 0014 §一） */
+    engine: string;
+    visibility: 'system' | 'private' | 'public';
+    owner_id?: string;
+    default_version_id?: string;
+    status: 'active' | 'draft' | 'archived';
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DiagramParadigmListItem {
+    id: string;
+    slug: string;
+    name: string;
+    description?: string;
+    engine: string;
+    visibility: string;
+    owner_id?: string;
+    default_version_id?: string;
+    status: string;
+    default_version?: DiagramParadigmVersion;
+    versions_count: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DiagramParadigmDetail {
+    template: DiagramParadigmTemplate;
+    versions: DiagramParadigmVersion[];
+}
+
+export interface DiagramParadigmDistillRequest {
+    /** 目标引擎（必填，所有 source_diagram_ids 须同此引擎）*/
+    engine: string;
+    source_diagram_ids: string[];
+    target_template_id?: string;
+    goal?: string;
+    name?: string;
+}
+
+export interface DiagramParadigmDistillResponse {
+    template: DiagramParadigmTemplate;
+    version: DiagramParadigmVersion;
+    candidate_markdown: string;
+    created_template: boolean;
+    notice: string;
 }
 
 export default api;

@@ -26,6 +26,7 @@ import (
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
+	diagramparadigmapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	doccreationapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccreation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/drawchat"
@@ -584,6 +585,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 
 	docCollectionService := doccollectionapi.NewService(r.db)
 	docCreationService := doccreationapi.NewService(r.db)
+	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
+	diagramParadigmService := diagramparadigmapi.NewService(r.db)
 	labelService := labelapi.NewService(r.db)
 	studioService := studioapi.NewService(diagramSetService, docCollectionService, labelService)
 	// Wire DeepSeek (or whichever default provider is configured) into the
@@ -599,6 +602,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			docCollectionService.WithLLM(dsClient, docExtractionModel)
 			docCreationService.WithLLM(dsClient, docExtractionModel)
 			docCreationService.WithDLPService(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: dsClient}, docExtractionModel))))
+			diagramParadigmService.WithLLM(dsClient, docExtractionModel)
 		}
 	}
 	generationService := generation.NewService(r.db, r.cfg.Generation)
@@ -626,6 +630,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphHandler := graph.NewHandler(graphService)
 	filesHandler := files.NewHandler(filesService)
 	diagramSetHandler := diagramset.NewHandler(diagramSetService)
+	diagramParadigmHandler := diagramparadigmapi.NewHandler(diagramParadigmService)
 	docCollectionHandler := doccollectionapi.NewHandler(docCollectionService)
 	docCreationHandler := doccreationapi.NewHandler(docCreationService)
 	studioHandler := studioapi.NewHandler(studioService)
@@ -645,6 +650,9 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
 	diagramSetHandler.RegisterRoutes(rg, authMiddleware)
+	// task 202606012100-phase-c-aggregation: 图范式 Slice 2 路由
+	// TODO(diagram-paradigm S2b/S3): 绑定/消费端点在后续切片补充
+	diagramParadigmHandler.RegisterRoutes(rg, authMiddleware)
 	studioHandler.RegisterRoutes(rg, authMiddleware)
 	// Market（社区）：聚合全体用户已发布的 public 资产（codeset/diagram/doc/skill）。
 	// TODO(market): fork/reference + paradigm 类型 待 Phase A 合并后补

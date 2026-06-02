@@ -174,6 +174,9 @@ func main() {
 		&models.StudioLabel{},
 		&models.LabelDiagramSet{},
 		&models.LabelDocument{},
+		// task 202606012100-phase-c-aggregation: 图范式 Slice 2（DiagramTemplate + version）
+		&models.DiagramTemplate{},
+		&models.DiagramTemplateVersion{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)

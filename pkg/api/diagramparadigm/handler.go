@@ -1,0 +1,237 @@
+package diagramparadigm
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+)
+
+// Handler 绑定 Service 到 gin 路由。
+type Handler struct {
+	service *Service
+}
+
+// NewHandler 创建 Handler 实例。
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+// RegisterRoutes 注册 /diagram-paradigms/* 路由树。
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+	g := rg.Group("/diagram-paradigms")
+	g.Use(authMiddleware)
+	{
+		g.GET("", h.ListParadigms)
+		g.POST("", h.CreateParadigm)
+		g.GET("/:id", h.GetParadigm)
+		g.GET("/:id/versions", h.ListParadigmVersions)
+		g.POST("/:id/versions", h.CreateParadigmVersion)
+		g.POST("/:id/default-version", h.SetParadigmDefaultVersion)
+		g.POST("/:id/archive", h.ArchiveParadigm)
+		// TODO(diagram-paradigm S2b/S3): POST /:id/bind, GET /:id/bound-diagrams
+		g.POST("/distill", h.DistillParadigm)
+	}
+}
+
+// ListParadigms handles GET /diagram-paradigms.
+func (h *Handler) ListParadigms(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	paradigms, total, err := h.service.ListParadigms(userID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to list diagram paradigms")
+		return
+	}
+	c.JSON(http.StatusOK, ListParadigmsResponse{Paradigms: paradigms, Total: total})
+}
+
+// GetParadigm handles GET /diagram-paradigms/:id.
+func (h *Handler) GetParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	detail, err := h.service.GetParadigm(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to get diagram paradigm")
+		return
+	}
+	c.JSON(http.StatusOK, detail)
+}
+
+// ListParadigmVersions handles GET /diagram-paradigms/:id/versions.
+func (h *Handler) ListParadigmVersions(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	detail, err := h.service.GetParadigm(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to list diagram paradigm versions")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"versions": detail.Versions, "total": len(detail.Versions)})
+}
+
+// CreateParadigm handles POST /diagram-paradigms.
+func (h *Handler) CreateParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	var req CreateParadigmRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	detail, err := h.service.CreateParadigm(userID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to create diagram paradigm")
+		return
+	}
+	c.JSON(http.StatusCreated, detail)
+}
+
+// CreateParadigmVersion handles POST /diagram-paradigms/:id/versions.
+func (h *Handler) CreateParadigmVersion(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	var req CreateParadigmVersionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	detail, err := h.service.CreateParadigmVersion(userID, templateID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to create diagram paradigm version")
+		return
+	}
+	c.JSON(http.StatusCreated, detail)
+}
+
+// SetParadigmDefaultVersion handles POST /diagram-paradigms/:id/default-version.
+func (h *Handler) SetParadigmDefaultVersion(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	var req SetParadigmDefaultVersionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	versionID, err := uuid.Parse(req.VersionID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid version ID", Details: err.Error()})
+		return
+	}
+	detail, err := h.service.SetParadigmDefaultVersion(userID, templateID, versionID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to set diagram paradigm default version")
+		return
+	}
+	c.JSON(http.StatusOK, detail)
+}
+
+// ArchiveParadigm handles POST /diagram-paradigms/:id/archive.
+func (h *Handler) ArchiveParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	if err := h.service.ArchiveParadigm(userID, templateID); err != nil {
+		writeServiceError(c, err, "Failed to archive diagram paradigm")
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// DistillParadigm handles POST /diagram-paradigms/distill.
+func (h *Handler) DistillParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	var req DistillParadigmRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	result, err := h.service.DistillParadigm(c.Request.Context(), userID, req)
+	if err != nil {
+		writeServiceError(c, err, "Failed to distill diagram paradigm")
+		return
+	}
+	c.JSON(http.StatusCreated, toDistillResponse(result))
+}
+
+// ---------- 辅助 ----------
+
+func currentUserID(c *gin.Context) (uuid.UUID, bool) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return uuid.Nil, false
+	}
+	return userID, true
+}
+
+func parseIDParam(c *gin.Context, name, message string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(c.Param(name))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: message})
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+func writeServiceError(c *gin.Context, err error, fallback string) {
+	switch {
+	case errors.Is(err, ErrInvalidRequest):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request", Details: err.Error()})
+	case errors.Is(err, ErrForbidden):
+		c.JSON(http.StatusForbidden, ErrorResponse{Error: "Forbidden"})
+	case errors.Is(err, ErrDiagramTemplateNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram paradigm not found"})
+	case errors.Is(err, ErrDiagramSetNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
+	case errors.Is(err, ErrEngineMismatch):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Engine mismatch", Details: err.Error()})
+	case errors.Is(err, ErrDistillLLMUnavailable):
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Distiller LLM unavailable", Details: err.Error()})
+	case errors.Is(err, ErrDistillLLMFailed):
+		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Distiller LLM failed", Details: err.Error()})
+	case errors.Is(err, ErrDistillInvalidOutput):
+		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Distiller returned invalid output", Details: err.Error()})
+	default:
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: fallback, Details: err.Error()})
+	}
+}
