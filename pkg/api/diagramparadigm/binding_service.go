@@ -45,11 +45,29 @@ type DiagramParadigmBindingResponse struct {
 	Version *ParadigmVersionResponse `json:"version,omitempty"`
 	// CanUpgrade 是否有更新的默认版本可以升级（bound=false 时恒 false）。
 	CanUpgrade bool `json:"can_upgrade"`
+	// UpstreamWithdrawn 借用的上游 public 图范式已撤回（unpublish）或删除，
+	// 当前停留在 body 快照（Reference 兜底）。true 时 Template/Version 取自快照，
+	// CanUpgrade 恒 false（无 live 上游可比对）。
+	UpstreamWithdrawn bool `json:"upstream_withdrawn,omitempty"`
+	// SnapshotVersionNo 快照所停留的版本号（UpstreamWithdrawn=true 时有值）。
+	SnapshotVersionNo *int `json:"snapshot_version_no,omitempty"`
 }
 
 // unboundDiagramParadigmBindingResponse 返回未绑定状态响应。
 func unboundDiagramParadigmBindingResponse() *DiagramParadigmBindingResponse {
 	return &DiagramParadigmBindingResponse{Bound: false}
+}
+
+// withdrawnBindingResponse 返回「上游已撤回、停留快照」状态响应（借用兜底）。
+// 仍 Bound=true（消费走快照），但无 live 上游可比对，CanUpgrade 恒 false。
+func withdrawnBindingResponse(d *models.DiagramSet) *DiagramParadigmBindingResponse {
+	return &DiagramParadigmBindingResponse{
+		Bound:             true,
+		BoundVersionID:    d.BoundDiagramTemplateVersionID.String(),
+		CanUpgrade:        false,
+		UpstreamWithdrawn: true,
+		SnapshotVersionNo: d.BoundParadigmSnapshotVersionNo,
+	}
 }
 
 // ---------- 内部辅助 ----------
@@ -73,8 +91,9 @@ func (s *Service) findOwnedDiagramSet(diagramSetID, userID uuid.UUID) (*models.D
 	return &d, nil
 }
 
-// findVisibleTemplateVersion 查询可见的图范式版本（含 template 头表）。
-// 可见条件：template visibility=system 或 owner=userID，且 status 未归档。
+// findVisibleTemplateVersionByID 查询绑定可见的图范式版本（含 template 头表）。
+// 可见条件经 bindVisibleTemplate：visibility IN (system,public) 或 owner=userID，
+// 且 status 未归档——即允许借用他人的 public 图范式（Reference 双轨）。
 func (s *Service) findVisibleTemplateVersionByID(userID, versionID uuid.UUID) (*models.DiagramTemplate, *models.DiagramTemplateVersion, error) {
 	var v models.DiagramTemplateVersion
 	if err := s.db.First(&v, "id = ? AND status = ?", versionID, models.DiagramTemplateStatusActive).Error; err != nil {
@@ -83,7 +102,7 @@ func (s *Service) findVisibleTemplateVersionByID(userID, versionID uuid.UUID) (*
 		}
 		return nil, nil, err
 	}
-	t, err := s.findVisibleTemplate(userID, v.TemplateID)
+	t, err := s.bindVisibleTemplate(userID, v.TemplateID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,6 +128,27 @@ func (s *Service) buildBindingResponse(t *models.DiagramTemplate, v *models.Diag
 	}
 }
 
+// bindingSnapshotUpdates 构造「绑定版本 + body 快照」的字段更新。
+// 快照在每次 set/upgrade 时刷新，用于上游 public 范式撤回/删除后的兜底消费。
+func bindingSnapshotUpdates(t *models.DiagramTemplate, v *models.DiagramTemplateVersion) map[string]any {
+	return map[string]any{
+		"bound_diagram_template_version_id":  v.ID,
+		"bound_paradigm_body_snapshot":       strings.TrimSpace(v.BodyMarkdown),
+		"bound_paradigm_snapshot_engine":     strings.TrimSpace(t.Engine),
+		"bound_paradigm_snapshot_version_no": v.VersionNo,
+	}
+}
+
+// unbindClearUpdates 解绑时清空版本指针与快照。
+func unbindClearUpdates() map[string]any {
+	return map[string]any{
+		"bound_diagram_template_version_id":  nil,
+		"bound_paradigm_body_snapshot":       "",
+		"bound_paradigm_snapshot_engine":     "",
+		"bound_paradigm_snapshot_version_no": nil,
+	}
+}
+
 // ---------- 公开服务方法 ----------
 
 // GetDiagramParadigmBinding 查询 DiagramSet 的当前图范式绑定状态。
@@ -123,7 +163,11 @@ func (s *Service) GetDiagramParadigmBinding(diagramSetID, userID uuid.UUID) (*Di
 	}
 	t, v, err := s.findVisibleTemplateVersionByID(userID, *d.BoundDiagramTemplateVersionID)
 	if err != nil {
-		// 版本已失效（归档/删除）→ 返回未绑定状态而非 500
+		// live 上游不可见（撤回 unpublish / 删除 / 归档）。
+		// 借用且有快照 → 兜底「上游已撤回，停留快照」；否则视为未绑（不 500）。
+		if strings.TrimSpace(d.BoundParadigmBodySnapshot) != "" {
+			return withdrawnBindingResponse(d), nil
+		}
 		return unboundDiagramParadigmBindingResponse(), nil
 	}
 	return s.buildBindingResponse(t, v), nil
@@ -140,7 +184,7 @@ func (s *Service) SetDiagramParadigmBinding(diagramSetID, userID uuid.UUID, req 
 
 	// 解绑
 	if req.ParadigmVersionID == nil || strings.TrimSpace(*req.ParadigmVersionID) == "" {
-		if err := s.db.Model(d).Update("bound_diagram_template_version_id", nil).Error; err != nil {
+		if err := s.db.Model(d).Updates(unbindClearUpdates()).Error; err != nil {
 			return nil, err
 		}
 		return unboundDiagramParadigmBindingResponse(), nil
@@ -161,7 +205,8 @@ func (s *Service) SetDiagramParadigmBinding(diagramSetID, userID uuid.UUID, req 
 		return nil, ErrBindingEngineMismatch
 	}
 
-	if err := s.db.Model(d).Update("bound_diagram_template_version_id", v.ID).Error; err != nil {
+	// 写绑定版本 + body 快照（借用兜底）
+	if err := s.db.Model(d).Updates(bindingSnapshotUpdates(t, v)).Error; err != nil {
 		return nil, err
 	}
 	return s.GetDiagramParadigmBinding(diagramSetID, userID)
@@ -196,7 +241,7 @@ func (s *Service) UpgradeDiagramParadigmBinding(diagramSetID, userID uuid.UUID) 
 		return nil, err
 	}
 
-	if err := s.db.Model(d).Update("bound_diagram_template_version_id", latestV.ID).Error; err != nil {
+	if err := s.db.Model(d).Updates(bindingSnapshotUpdates(t, &latestV)).Error; err != nil {
 		return nil, err
 	}
 	return s.GetDiagramParadigmBinding(diagramSetID, userID)
@@ -213,7 +258,8 @@ func (s *Service) UpgradeDiagramParadigmBinding(diagramSetID, userID uuid.UUID) 
 //   - err      DB / 查询错误
 func (s *Service) LoadBoundParadigmBody(diagramSetID uuid.UUID, engine string) (body string, engineOK bool, err error) {
 	var d models.DiagramSet
-	if err := s.db.Select("id, engine, bound_diagram_template_version_id").
+	if err := s.db.Select("id, engine, bound_diagram_template_version_id, " +
+		"bound_paradigm_body_snapshot, bound_paradigm_snapshot_engine").
 		First(&d, "id = ?", diagramSetID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return "", false, nil // 图不存在，安静忽略
@@ -224,28 +270,35 @@ func (s *Service) LoadBoundParadigmBody(diagramSetID uuid.UUID, engine string) (
 		return "", false, nil // 未绑定
 	}
 
+	// live 路径：绑定版本 + 模板均可见时，引擎双校验后注入 live body。
 	var v models.DiagramTemplateVersion
-	if err := s.db.First(&v, "id = ? AND status = ?",
-		*d.BoundDiagramTemplateVersionID, models.DiagramTemplateStatusActive).Error; err != nil {
-		return "", false, nil // 版本失效，安静忽略
+	if vErr := s.db.First(&v, "id = ? AND status = ?",
+		*d.BoundDiagramTemplateVersionID, models.DiagramTemplateStatusActive).Error; vErr == nil {
+		var t models.DiagramTemplate
+		if tErr := s.db.First(&t, "id = ? AND status <> ?",
+			v.TemplateID, models.DiagramTemplateStatusArchived).Error; tErr == nil {
+			// 引擎一致性双重校验（DB 图引擎 + 请求引擎均须一致，防漂移）。
+			// 引擎漂移时既不注入也不走快照（快照引擎同源，仍会被拦）。
+			if !strings.EqualFold(strings.TrimSpace(d.Engine), strings.TrimSpace(t.Engine)) ||
+				!strings.EqualFold(strings.TrimSpace(engine), strings.TrimSpace(t.Engine)) {
+				return "", false, nil
+			}
+			return strings.TrimSpace(v.BodyMarkdown), true, nil
+		}
 	}
 
-	var t models.DiagramTemplate
-	if err := s.db.First(&t, "id = ? AND status <> ?",
-		v.TemplateID, models.DiagramTemplateStatusArchived).Error; err != nil {
+	// 兜底：live 上游不可见（借用的 public 范式被撤回 unpublish / 删除 / 归档）
+	// → 回落 body 快照（Reference 兜底，Q3），引擎仍须与请求 + 图一致。
+	snap := strings.TrimSpace(d.BoundParadigmBodySnapshot)
+	if snap == "" {
 		return "", false, nil
 	}
-
-	// 引擎一致性校验（防漂移）
-	if !strings.EqualFold(strings.TrimSpace(d.Engine), strings.TrimSpace(t.Engine)) {
+	snapEngine := strings.TrimSpace(d.BoundParadigmSnapshotEngine)
+	if !strings.EqualFold(strings.TrimSpace(d.Engine), snapEngine) ||
+		!strings.EqualFold(strings.TrimSpace(engine), snapEngine) {
 		return "", false, nil
 	}
-	// 再与请求引擎对比（双重防漂移：DB 图引擎 + 请求引擎均须一致）
-	if !strings.EqualFold(strings.TrimSpace(engine), strings.TrimSpace(t.Engine)) {
-		return "", false, nil
-	}
-
-	return strings.TrimSpace(v.BodyMarkdown), true, nil
+	return snap, true, nil
 }
 
 // LoadParadigmVersionBody 按版本 ID 加载图范式 BodyMarkdown，

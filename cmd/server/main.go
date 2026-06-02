@@ -210,6 +210,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202606021800-market-reference: 借用图范式 body 快照兜底列。
+	if err := bootstrap.MigrateDiagramParadigmReference(db); err != nil {
+		slog.Error("Failed to migrate diagram paradigm reference snapshot columns", "error", err)
+		os.Exit(1)
+	}
+
 	// task 202606012200-phase-c2-promote: Space 文件按需提升为独立 Document 的溯源列。
 	if err := bootstrap.MigrateDocumentSourceSpaceItem(db); err != nil {
 		slog.Error("Failed to migrate document source_space_item_id column", "error", err)

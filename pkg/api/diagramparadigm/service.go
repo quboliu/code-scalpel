@@ -59,6 +59,26 @@ func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.Dia
 	return &t, nil
 }
 
+// bindVisibleTemplate 查询「绑定/借用可见」的图范式：在 findVisibleTemplate 的
+// system/owner 之外，额外放开他人的 public 图范式（Reference 借用，ADR 0013 双轨）。
+// 仅用于 binding/load 读路径；不改 findVisibleTemplate（其它读路径语义不变），
+// 也不改 findMutableTemplate（借用只读跟随，不可编辑他人范式）。
+func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
+	var t models.DiagramTemplate
+	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
+		Where("visibility IN ? OR owner_id = ?",
+			[]string{models.DiagramTemplateVisibilitySystem, models.DiagramTemplateVisibilityPublic},
+			userID).
+		First(&t).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrDiagramTemplateNotFound
+		}
+		return nil, err
+	}
+	return &t, nil
+}
+
 // findMutableTemplate 查询用户可变更的图范式（owner_id 匹配，且 status=active）。
 func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate

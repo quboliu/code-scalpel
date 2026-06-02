@@ -54,6 +54,7 @@ func newParadigmTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			visibility text not null default 'system',
 			default_version_id text,
+			forked_from_template_id text,
 			status text not null default 'active',
 			created_at datetime,
 			updated_at datetime
@@ -91,6 +92,9 @@ func newParadigmTestDB(t *testing.T) *gorm.DB {
 			published_version_no integer,
 			forked_from_diagram_set_id text,
 			bound_diagram_template_version_id text,
+			bound_paradigm_body_snapshot text,
+			bound_paradigm_snapshot_engine text,
+			bound_paradigm_snapshot_version_no integer,
 			created_at datetime,
 			updated_at datetime
 		)`,

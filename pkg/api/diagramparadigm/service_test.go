@@ -85,6 +85,9 @@ func newTestDB(t *testing.T) *gorm.DB {
 			published_version_no integer,
 			forked_from_diagram_set_id text,
 			bound_diagram_template_version_id text,
+			bound_paradigm_body_snapshot text,
+			bound_paradigm_snapshot_engine text,
+			bound_paradigm_snapshot_version_no integer,
 			created_at datetime,
 			updated_at datetime
 		)`,

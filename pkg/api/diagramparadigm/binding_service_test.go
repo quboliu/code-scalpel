@@ -9,7 +9,29 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
+
+// makeParadigmPublic 将图范式置为 public（模拟作者发布到 Market）。
+func makeParadigmPublic(t *testing.T, svc *Service, templateID string) {
+	t.Helper()
+	if err := svc.db.Model(&models.DiagramTemplate{}).
+		Where("id = ?", templateID).
+		Update("visibility", models.DiagramTemplateVisibilityPublic).Error; err != nil {
+		t.Fatalf("makeParadigmPublic: %v", err)
+	}
+}
+
+// withdrawParadigm 将图范式撤回为 private（模拟作者 unpublish）。
+func withdrawParadigm(t *testing.T, svc *Service, templateID string) {
+	t.Helper()
+	if err := svc.db.Model(&models.DiagramTemplate{}).
+		Where("id = ?", templateID).
+		Update("visibility", models.DiagramTemplateVisibilityPrivate).Error; err != nil {
+		t.Fatalf("withdrawParadigm: %v", err)
+	}
+}
 
 // ---------- SetDiagramParadigmBinding ----------
 
@@ -137,6 +159,139 @@ func TestSetBinding_Unbind(t *testing.T) {
 	}
 	if resp.Bound {
 		t.Fatal("expected bound=false after unbind")
+	}
+}
+
+// ---------- Reference 借用（task 202606021800） ----------
+
+// TestSetBinding_BorrowOtherUserPublic_Success 借用他人 public 图范式应成功，并写 body 快照。
+func TestSetBinding_BorrowOtherUserPublic_Success(t *testing.T) {
+	db := newTestDB(t)
+	authorID := uuid.New()
+	borrowerID := uuid.New()
+	svc := NewService(db)
+
+	body := "# Mermaid 借用范式\n## ① 画到什么程度\n核心\n## ④ 能力边界\n无三维"
+	paradigm, err := svc.CreateParadigm(authorID, CreateParadigmRequest{
+		Name:         "作者的 Mermaid 范式",
+		Engine:       "mermaid",
+		BodyMarkdown: body,
+	})
+	if err != nil {
+		t.Fatalf("CreateParadigm: %v", err)
+	}
+	makeParadigmPublic(t, svc, paradigm.Template.ID)
+	versionID := paradigm.Versions[0].ID
+
+	// 借用者把作者的 public 范式绑到自己的同引擎图
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &borrowerID)
+	resp, err := svc.SetDiagramParadigmBinding(diagramSet.ID, borrowerID, DiagramParadigmBindingRequest{
+		ParadigmVersionID: &versionID,
+	})
+	if err != nil {
+		t.Fatalf("borrow public paradigm: %v", err)
+	}
+	if !resp.Bound || resp.BoundVersionID != versionID {
+		t.Fatalf("expected bound to %q, got bound=%v ver=%q", versionID, resp.Bound, resp.BoundVersionID)
+	}
+
+	// 快照应已写入
+	var d models.DiagramSet
+	if err := db.First(&d, "id = ?", diagramSet.ID).Error; err != nil {
+		t.Fatalf("reload diagram: %v", err)
+	}
+	if strings.TrimSpace(d.BoundParadigmBodySnapshot) != strings.TrimSpace(body) {
+		t.Fatalf("snapshot body mismatch:\ngot:  %q\nwant: %q", d.BoundParadigmBodySnapshot, body)
+	}
+	if !strings.EqualFold(d.BoundParadigmSnapshotEngine, "mermaid") {
+		t.Fatalf("snapshot engine = %q, want mermaid", d.BoundParadigmSnapshotEngine)
+	}
+}
+
+// TestSetBinding_BorrowOtherUserPrivate_NotFound 借用他人私有图范式应 404（不泄漏）。
+func TestSetBinding_BorrowOtherUserPrivate_NotFound(t *testing.T) {
+	db := newTestDB(t)
+	authorID := uuid.New()
+	borrowerID := uuid.New()
+	svc := NewService(db)
+
+	paradigm, err := svc.CreateParadigm(authorID, CreateParadigmRequest{
+		Name:         "作者私有范式",
+		Engine:       "mermaid",
+		BodyMarkdown: "# private",
+	})
+	if err != nil {
+		t.Fatalf("CreateParadigm: %v", err)
+	}
+	// 不发布，保持 private
+	versionID := paradigm.Versions[0].ID
+
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &borrowerID)
+	_, err = svc.SetDiagramParadigmBinding(diagramSet.ID, borrowerID, DiagramParadigmBindingRequest{
+		ParadigmVersionID: &versionID,
+	})
+	if !errors.Is(err, ErrDiagramTemplateNotFound) {
+		t.Fatalf("borrow private err = %v, want ErrDiagramTemplateNotFound", err)
+	}
+}
+
+// TestBinding_UpstreamWithdrawn_SnapshotFallback 借用后上游撤回，
+// GetBinding 应报 UpstreamWithdrawn，LoadBoundParadigmBody 应回落快照。
+func TestBinding_UpstreamWithdrawn_SnapshotFallback(t *testing.T) {
+	db := newTestDB(t)
+	authorID := uuid.New()
+	borrowerID := uuid.New()
+	svc := NewService(db)
+
+	body := "# 借用范式\n## ① 画到什么程度\n核心\n## ④ 能力边界\n无"
+	paradigm, err := svc.CreateParadigm(authorID, CreateParadigmRequest{
+		Name:         "可撤回范式",
+		Engine:       "mermaid",
+		BodyMarkdown: body,
+	})
+	if err != nil {
+		t.Fatalf("CreateParadigm: %v", err)
+	}
+	makeParadigmPublic(t, svc, paradigm.Template.ID)
+	versionID := paradigm.Versions[0].ID
+
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &borrowerID)
+	if _, err := svc.SetDiagramParadigmBinding(diagramSet.ID, borrowerID, DiagramParadigmBindingRequest{
+		ParadigmVersionID: &versionID,
+	}); err != nil {
+		t.Fatalf("borrow: %v", err)
+	}
+
+	// 撤回（作者 unpublish → private）
+	withdrawParadigm(t, svc, paradigm.Template.ID)
+
+	// GetBinding：借用者视角，live 不可见但有快照 → UpstreamWithdrawn
+	resp, err := svc.GetDiagramParadigmBinding(diagramSet.ID, borrowerID)
+	if err != nil {
+		t.Fatalf("GetBinding after withdraw: %v", err)
+	}
+	if !resp.Bound || !resp.UpstreamWithdrawn {
+		t.Fatalf("expected bound+withdrawn, got bound=%v withdrawn=%v", resp.Bound, resp.UpstreamWithdrawn)
+	}
+	if resp.CanUpgrade {
+		t.Fatal("withdrawn binding must not be upgradable")
+	}
+
+	// LoadBoundParadigmBody：回落快照
+	loaded, ok, err := svc.LoadBoundParadigmBody(diagramSet.ID, "mermaid")
+	if err != nil {
+		t.Fatalf("LoadBoundParadigmBody after withdraw: %v", err)
+	}
+	if !ok {
+		t.Fatal("expected snapshot fallback ok=true after withdraw")
+	}
+	if strings.TrimSpace(loaded) != strings.TrimSpace(body) {
+		t.Fatalf("snapshot fallback body mismatch:\ngot:  %q\nwant: %q", loaded, body)
+	}
+
+	// 跨引擎请求即使有快照也不注入（防漂移）
+	if _, ok, _ := svc.LoadBoundParadigmBody(diagramSet.ID, "graphviz"); ok {
+		t.Fatal("cross-engine request must not inject snapshot")
 	}
 }
 
