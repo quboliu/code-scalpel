@@ -99,6 +99,11 @@ type DiagramSet struct {
 	// task 202606012000-phase-b-asset-modules（market fork 功能）。
 	ForkedFromDiagramSetID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_forked_from" json:"forked_from_diagram_set_id,omitempty"`
 
+	// BoundDiagramTemplateVersionID 绑定的图范式版本 ID（ADR 0014 §一 §6）。
+	// NULL 表示未绑定；绑定时强校验引擎一致（DiagramSet.Engine == DiagramTemplate.Engine）。
+	// task 202606012100-phase-c-aggregation（Slice 3 绑定 + 消费 + 防漂移）。
+	BoundDiagramTemplateVersionID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_bound_paradigm_version" json:"bound_diagram_template_version_id,omitempty"`
+
 	// 非持久化：owner-only 信号，由 service 按「已发布版本内容 vs 当前 source」算出
 	// （不依赖 latest_version_no，因 Update 改主表 source 不 bump 版本号）。
 	// 公共/非 owner 视图恒 false，不泄漏「作者有未发布草稿」。

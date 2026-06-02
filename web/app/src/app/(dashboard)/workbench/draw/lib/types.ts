@@ -77,4 +77,14 @@ export type SubmitPayload = {
     engine: RegisteredEngineId
     source: string
     attachments?: Attachment[]
+    /**
+     * 可选：@图范式 选中后由 AIChat 传入的图范式版本 ID（ADR 0014 §三，Slice 3）。
+     * 后端 drawchat.Run() 按引擎一致性决定是否注入 BodyMarkdown（防漂移）。
+     */
+    paradigmVersionId?: string
+    /**
+     * 可选：当前编辑的 DiagramSet ID，供后端自动读取绑定的图范式。
+     * paradigmVersionId 非空时优先。
+     */
+    diagramSetId?: string
 }

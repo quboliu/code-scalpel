@@ -3451,11 +3451,16 @@ export const api = {
     },
 
     // ---------- 图范式（Diagram Paradigm）API ----------
-    // task 202606012100-phase-c-aggregation：Slice 2 后端，类型见文件末尾
-    // TODO(diagram-paradigm S2b/S3): 绑定/消费 UI 组件留 S2b/S3 补充
+    // task 202606012100-phase-c-aggregation：Slice 2 后端 + Slice 3 绑定/消费
     diagramParadigms: {
-        list: () =>
-            fetchApi<{ paradigms: DiagramParadigmListItem[]; total: number }>('/diagram-paradigms'),
+        /**
+         * 列出用户可见的图范式（system + 自己的）。
+         * engine 可选过滤：只返回指定引擎的图范式（@图范式 选择器用）。
+         */
+        list: (opts?: { engine?: string }) => {
+            const params = opts?.engine ? `?engine=${encodeURIComponent(opts.engine)}` : ''
+            return fetchApi<{ paradigms: DiagramParadigmListItem[]; total: number }>(`/diagram-paradigms${params}`)
+        },
 
         get: (id: string) =>
             fetchApi<DiagramParadigmDetail>(`/diagram-paradigms/${id}`),
@@ -3493,6 +3498,30 @@ export const api = {
             fetchApi<DiagramParadigmDistillResponse>('/diagram-paradigms/distill', {
                 method: 'POST',
                 body: JSON.stringify(data),
+            }),
+    },
+
+    // ---------- DiagramSet↔图范式 绑定 API（ADR 0014 §一 §6，Slice 3）----------
+    diagramParadigmBinding: {
+        /** GET /diagrams/:id/paradigm — 查询当前绑定状态 */
+        get: (diagramSetId: string) =>
+            fetchApi<DiagramParadigmBindingResponse>(`/diagrams/${diagramSetId}/paradigm`),
+
+        /**
+         * PUT /diagrams/:id/paradigm — 设置或解绑。
+         * paradigm_version_id 为 null / undefined 时解绑。
+         * 引擎不一致时后端返回 400。
+         */
+        set: (diagramSetId: string, paradigmVersionId: string | null) =>
+            fetchApi<DiagramParadigmBindingResponse>(`/diagrams/${diagramSetId}/paradigm`, {
+                method: 'PUT',
+                body: JSON.stringify({ paradigm_version_id: paradigmVersionId }),
+            }),
+
+        /** POST /diagrams/:id/paradigm/upgrade — 升级绑定到默认版本 */
+        upgrade: (diagramSetId: string) =>
+            fetchApi<DiagramParadigmBindingResponse>(`/diagrams/${diagramSetId}/paradigm/upgrade`, {
+                method: 'POST',
             }),
     },
 };
@@ -3718,6 +3747,20 @@ export interface DiagramParadigmDistillResponse {
     candidate_markdown: string;
     created_template: boolean;
     notice: string;
+}
+
+/** DiagramSet↔图范式 绑定状态（ADR 0014 §一 §6，Slice 3）。 */
+export interface DiagramParadigmBindingResponse {
+    /** 是否已绑定 */
+    bound: boolean;
+    /** 当前绑定版本 ID（bound=false 时为空）*/
+    bound_version_id?: string;
+    /** 绑定的图范式头表（bound=false 时为空）*/
+    template?: DiagramParadigmTemplate;
+    /** 绑定的版本详情（bound=false 时为空）*/
+    version?: DiagramParadigmVersion;
+    /** 是否有更新的默认版本可升级 */
+    can_upgrade: boolean;
 }
 
 export default api;

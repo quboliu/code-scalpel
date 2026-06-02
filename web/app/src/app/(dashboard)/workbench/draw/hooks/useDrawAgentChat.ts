@@ -143,6 +143,10 @@ export function useDrawAgentChat(opts: Options) {
                         engine: payload.engine,
                         message: payload.text,
                         source: payload.source,
+                        // ADR 0014 §三：图范式消费（Slice 3）
+                        // 两者均可选；后端按引擎一致性决定是否注入（防漂移）
+                        ...(payload.paradigmVersionId ? { paradigm_version_id: payload.paradigmVersionId } : {}),
+                        ...(payload.diagramSetId ? { diagram_set_id: payload.diagramSetId } : {}),
                     }),
                 })
                 if (!res.ok || !res.body) {

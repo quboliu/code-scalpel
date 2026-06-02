@@ -670,6 +670,7 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 			latest_version_no integer,
 			published_version_no integer,
 			forked_from_diagram_set_id text,
+			bound_diagram_template_version_id text,
 			created_at datetime,
 			updated_at datetime
 		)`,

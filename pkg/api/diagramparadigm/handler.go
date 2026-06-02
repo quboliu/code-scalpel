@@ -32,8 +32,17 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		g.POST("/:id/versions", h.CreateParadigmVersion)
 		g.POST("/:id/default-version", h.SetParadigmDefaultVersion)
 		g.POST("/:id/archive", h.ArchiveParadigm)
-		// TODO(diagram-paradigm S2b/S3): POST /:id/bind, GET /:id/bound-diagrams
 		g.POST("/distill", h.DistillParadigm)
+	}
+
+	// DiagramSet↔图范式绑定端点（ADR 0014 §一 §6，Slice 3）
+	// 挂在 /diagrams/:id/paradigm，与 /diagram-paradigms/* 同包便于复用 service。
+	d := rg.Group("/diagrams")
+	d.Use(authMiddleware)
+	{
+		d.GET("/:id/paradigm", h.GetDiagramParadigmBinding)
+		d.PUT("/:id/paradigm", h.SetDiagramParadigmBinding)
+		d.POST("/:id/paradigm/upgrade", h.UpgradeDiagramParadigmBinding)
 	}
 }
 
@@ -174,6 +183,69 @@ func (h *Handler) ArchiveParadigm(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// GetDiagramParadigmBinding handles GET /diagrams/:id/paradigm.
+// 返回该图当前绑定的图范式状态（bound + 版本信息 + 可升级标记）。
+func (h *Handler) GetDiagramParadigmBinding(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	diagramID, ok := parseIDParam(c, "id", "Invalid diagram ID")
+	if !ok {
+		return
+	}
+	resp, err := h.service.GetDiagramParadigmBinding(diagramID, userID)
+	if err != nil {
+		writeBindingServiceError(c, err, "Failed to get diagram paradigm binding")
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// SetDiagramParadigmBinding handles PUT /diagrams/:id/paradigm.
+// body: {"paradigm_version_id": "<uuid>" | null}
+// 引擎不一致时返回 400（防漂移第一闸）。
+func (h *Handler) SetDiagramParadigmBinding(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	diagramID, ok := parseIDParam(c, "id", "Invalid diagram ID")
+	if !ok {
+		return
+	}
+	var req DiagramParadigmBindingRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request body", Details: err.Error()})
+		return
+	}
+	resp, err := h.service.SetDiagramParadigmBinding(diagramID, userID, req)
+	if err != nil {
+		writeBindingServiceError(c, err, "Failed to set diagram paradigm binding")
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// UpgradeDiagramParadigmBinding handles POST /diagrams/:id/paradigm/upgrade.
+// 升级绑定到图范式当前默认版本。图须已绑定且图范式有默认版本。
+func (h *Handler) UpgradeDiagramParadigmBinding(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	diagramID, ok := parseIDParam(c, "id", "Invalid diagram ID")
+	if !ok {
+		return
+	}
+	resp, err := h.service.UpgradeDiagramParadigmBinding(diagramID, userID)
+	if err != nil {
+		writeBindingServiceError(c, err, "Failed to upgrade diagram paradigm binding")
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 // DistillParadigm handles POST /diagram-paradigms/distill.
 func (h *Handler) DistillParadigm(c *gin.Context) {
 	userID, ok := currentUserID(c)
@@ -231,6 +303,27 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Distiller LLM failed", Details: err.Error()})
 	case errors.Is(err, ErrDistillInvalidOutput):
 		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Distiller returned invalid output", Details: err.Error()})
+	default:
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: fallback, Details: err.Error()})
+	}
+}
+
+// writeBindingServiceError 针对绑定操作的错误映射（区分 owner/engine/not-found）。
+func writeBindingServiceError(c *gin.Context, err error, fallback string) {
+	switch {
+	case errors.Is(err, ErrDiagramSetNotFound), errors.Is(err, ErrDiagramSetNotOwned):
+		// 不泄漏 owner 信息，统一 404
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found or not owned"})
+	case errors.Is(err, ErrDiagramTemplateNotFound):
+		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram paradigm version not found"})
+	case errors.Is(err, ErrBindingEngineMismatch):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Engine mismatch", Details: err.Error()})
+	case errors.Is(err, ErrDiagramParadigmNotBound):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Diagram set has no bound paradigm"})
+	case errors.Is(err, ErrBindingDefaultVersionMissing):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Paradigm has no default version to upgrade to"})
+	case errors.Is(err, ErrInvalidRequest):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid request", Details: err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: fallback, Details: err.Error()})
 	}

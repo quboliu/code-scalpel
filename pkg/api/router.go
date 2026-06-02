@@ -674,7 +674,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		drawChatModel = "deepseek-chat"
 	}
 	drawChatService := drawchat.NewService(drawChatProvider, drawChatModel, diagramSetService).
-		WithDB(r.db) // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
+		WithDB(r.db). // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
+		WithParadigmService(diagramParadigmService) // ADR 0014 §三：图范式消费（Slice 3）
 	drawChatHandler := drawchat.NewHandler(drawChatService)
 	drawChatHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)

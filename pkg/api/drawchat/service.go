@@ -3,6 +3,7 @@ package drawchat
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
@@ -48,6 +50,9 @@ type Service struct {
 	provider       generation.CompletionProvider
 	model          string
 	diagramService *diagramset.Service
+	// paradigmService 用于加载绑定/选中的图范式 BodyMarkdown（ADR 0014 §三）。
+	// 可为 nil（nil 时不注入图范式，行为与 S2 相同）。
+	paradigmService *diagramparadigm.Service
 	// db 用于按引擎查询引擎 skill（target_type=draw）。
 	// 可为 nil（nil 时自动 fallback 到 drawtools.EngineCheatsheet 硬编码）。
 	db *gorm.DB
@@ -69,6 +74,60 @@ func NewService(provider generation.CompletionProvider, model string, diagramSer
 func (s *Service) WithDB(db *gorm.DB) *Service {
 	s.db = db
 	return s
+}
+
+// WithParadigmService 注入图范式服务，以便 Run() 可按引擎加载图范式 BodyMarkdown
+// 并注入 systemPrompt（ADR 0014 §三：图范式叠加在引擎 skill 之后）。
+// 若不注入，则 Run() 不会注入任何图范式（行为与 S2 相同，不回归）。
+func (s *Service) WithParadigmService(ps *diagramparadigm.Service) *Service {
+	s.paradigmService = ps
+	return s
+}
+
+// loadParadigmBody 尝试加载图范式 BodyMarkdown（优先 paradigm_version_id，次选 diagram_set_id 绑定）。
+// 引擎不一致时返回空串（防漂移：不注入）。不抛错（错误只记日志，不影响生成主流程）。
+func (s *Service) loadParadigmBody(engine, paradigmVersionID, diagramSetID string) string {
+	if s.paradigmService == nil {
+		return ""
+	}
+	engine = strings.TrimSpace(engine)
+	if engine == "" {
+		return ""
+	}
+
+	// 优先：显式传入的 paradigm_version_id
+	if paradigmVersionID = strings.TrimSpace(paradigmVersionID); paradigmVersionID != "" {
+		vid, err := uuid.Parse(paradigmVersionID)
+		if err == nil {
+			body, ok, err := s.paradigmService.LoadParadigmVersionBody(vid, engine)
+			if err != nil {
+				slog.Warn("drawchat: load paradigm version body error", "version_id", paradigmVersionID, "error", err)
+			}
+			if ok && body != "" {
+				return body
+			}
+			if !ok && err == nil {
+				// 引擎不一致，记日志警告
+				slog.Warn("drawchat: paradigm_version_id engine mismatch, ignoring", "version_id", paradigmVersionID, "engine", engine)
+			}
+		}
+		return "" // 显式传了但加载失败/不一致 → 不回退到绑定版本
+	}
+
+	// 次选：diagram_set_id 绑定的图范式
+	if diagramSetID = strings.TrimSpace(diagramSetID); diagramSetID != "" {
+		did, err := uuid.Parse(diagramSetID)
+		if err == nil {
+			body, ok, err := s.paradigmService.LoadBoundParadigmBody(did, engine)
+			if err != nil {
+				slog.Warn("drawchat: load bound paradigm body error", "diagram_set_id", diagramSetID, "error", err)
+			}
+			if ok && body != "" {
+				return body
+			}
+		}
+	}
+	return ""
 }
 
 // loadEngineSkillPrompt 优先从 skills 表按引擎名加载引擎 skill 的 prompt 字段。
@@ -132,6 +191,13 @@ func (s *Service) Run(ctx context.Context, userID uuid.UUID, req Request, out ch
 		if spec := drawtools.ExcalidrawChartSpec(req.ChartType); spec != "" {
 			systemPrompt += "\n" + spec + "\n"
 		}
+	}
+	// ADR 0014 §三：图范式叠加注入（引擎 skill 之后，用户意图之前）。
+	// 引擎一致才注入；不一致则静默忽略（防漂移）。无图范式时行为不变（不回归）。
+	if paradigmBody := s.loadParadigmBody(req.Engine, req.ParadigmVersionID, req.DiagramSetID); paradigmBody != "" {
+		systemPrompt += "\n\n---\n按以下图范式作画（画什么/风格/边界）：\n" + paradigmBody +
+			"\n\n**防漂移约束**：以上图范式的④「绑定引擎 + 能力边界/防漂移声明」节所列能力边界为硬约束——" +
+			"如请求超出本引擎能力，请在回复中说明限制而非强行生成错误语法。\n---\n"
 	}
 	var userPrompt strings.Builder
 	if req.ChartType != "" {

@@ -22,6 +22,15 @@ type Request struct {
 	Message    string   `json:"message" binding:"required"`
 	ProjectID  string   `json:"project_id,omitempty"`
 	History    []Turn   `json:"history,omitempty"`   // prior turns; ignored in P6
+
+	// ParadigmVersionID 可选：前端 @图范式 选中后传入的图范式版本 ID（ADR 0014 §三）。
+	// 若非空且引擎一致，则把该版本 BodyMarkdown 注入 systemPrompt（防漂移：引擎不一致则忽略）。
+	// 优先级：显式传入 > DiagramSetID 绑定版本。
+	ParadigmVersionID string `json:"paradigm_version_id,omitempty"`
+
+	// DiagramSetID 可选：当前编辑的图 ID，用于自动读取其绑定的图范式。
+	// 若 ParadigmVersionID 非空则本字段被覆盖（ParadigmVersionID 优先）。
+	DiagramSetID string `json:"diagram_set_id,omitempty"`
 }
 
 // Turn is one historical message; reserved for multi-turn in a future commit.
