@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -31,6 +33,13 @@ func (h *Handler) WithCollab(collab *CollabService) *Handler {
 }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+	// GET /space/my-files — 跨项目列当前用户的 Space 文件（owner-scoped，只读汇聚）。
+	// task 202606012100-phase-c-aggregation（Phase C1）。
+	// 不挂在 /projects/:id 下，因为这是跨项目端点。
+	myFilesGroup := rg.Group("/space")
+	myFilesGroup.Use(authMiddleware)
+	myFilesGroup.GET("/my-files", h.ListMyFiles)
+
 	routes := rg.Group("/projects/:id/space")
 	routes.Use(authMiddleware)
 	routes.GET("/tree", h.GetTree)
@@ -406,6 +415,52 @@ func (h *Handler) StoreCollabSnapshot(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, resp)
+}
+
+// ListMyFiles 处理 GET /space/my-files。
+// 列当前用户跨所有项目的 Space 文件，按 updated_at 倒序分页。
+// query: kinds（逗号分隔 file_kind）、q（name 模糊）、page、page_size。
+// task 202606012100-phase-c-aggregation（Phase C1，只读汇聚，不做 promotion）。
+func (h *Handler) ListMyFiles(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	kindsRaw := c.Query("kinds")
+	var kinds []string
+	for _, k := range strings.Split(kindsRaw, ",") {
+		k = strings.TrimSpace(k)
+		if k != "" {
+			kinds = append(kinds, k)
+		}
+	}
+
+	page := 1
+	pageSize := 20
+	if v := c.Query("page"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			page = n
+		}
+	}
+	if v := c.Query("page_size"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			pageSize = n
+		}
+	}
+
+	result, err := h.service.ListMyFiles(c.Request.Context(), userID, ListMyFilesParams{
+		Kinds:    kinds,
+		Q:        c.Query("q"),
+		Page:     page,
+		PageSize: pageSize,
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list space files"})
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 func parseProjectAndUser(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {

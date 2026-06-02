@@ -1,8 +1,9 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
-import { Search, X } from 'lucide-react'
+import { useSearchParams, useRouter } from 'next/navigation'
+import { Search, X, Layers } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { DiagramCard } from '@/app/(dashboard)/workbench/draw/components/library/DiagramCard'
 import { TagFilter } from '@/app/(dashboard)/workbench/draw/components/library/TagFilter'
 import {
@@ -11,6 +12,8 @@ import {
 } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
 import { DiagramDetailDrawer } from './_components/DiagramDetailDrawer'
 import { useI18n } from '@/lib/i18n'
+import { api, type SpaceFileItem } from '@/lib/api'
+import { Skeleton } from '@/components/ui/skeleton'
 
 const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'excalidraw', 'drawio'] as const
 const KIND_OPTIONS = [
@@ -69,6 +72,16 @@ export default function DiagramSetsPage() {
     const detail: DiagramSetRow | null = detailId
         ? items.find((d) => d.id === detailId) ?? null
         : null
+
+    // Phase C1（只读汇聚）：来自我的 codeset Space 的图文件
+    // task 202606012100-phase-c-aggregation。
+    // TODO(phase-c2): lazy promotion / codeset↔Document 绑定。
+    const router = useRouter()
+    const spaceDiagramQuery = useQuery({
+        queryKey: ['space-my-files-diagrams'],
+        queryFn: () => api.space.listMyFiles({ kinds: 'graphviz,drawio,excalidraw,d2,svg', page_size: 50 }),
+    })
+    const spaceDiagramFiles: SpaceFileItem[] = spaceDiagramQuery.data?.items || []
 
     return (
         <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-background text-foreground">
@@ -187,6 +200,60 @@ export default function DiagramSetsPage() {
                         ))}
                     </div>
                 )}
+
+                {/* Phase C1（只读汇聚）：来自我的 codeset Space 的图文件。
+                    追加分组，不破坏上方 scope=mine 的 DiagramSet 列表 + 发布抽屉。
+                    task 202606012100-phase-c-aggregation。 */}
+                {spaceDiagramQuery.isLoading ? (
+                    <div className="mt-6">
+                        <div className="mb-3 flex items-center gap-2">
+                            <span className="text-sm font-semibold text-muted-foreground">
+                                {locale === 'zh' ? '来自我的 codeset' : 'From my codesets'}
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                            {[...Array(4)].map((_, i) => (
+                                <Skeleton key={i} className="h-[72px] rounded-lg" />
+                            ))}
+                        </div>
+                    </div>
+                ) : spaceDiagramFiles.length > 0 ? (
+                    <div className="mt-6">
+                        <div className="mb-3 flex items-center gap-2">
+                            <span className="text-sm font-semibold text-muted-foreground">
+                                {locale === 'zh' ? '来自我的 codeset' : 'From my codesets'}
+                            </span>
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                                {spaceDiagramFiles.length}
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                            {spaceDiagramFiles.map((file) => (
+                                <button
+                                    key={file.id}
+                                    type="button"
+                                    onClick={() => router.push(`/codesets/${file.project_id}/space`)}
+                                    className="flex flex-col gap-1 rounded-lg border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-md"
+                                    title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
+                                >
+                                    <div className="flex items-center gap-2 overflow-hidden">
+                                        <Layers className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+                                        <span className="truncate text-[13px] font-medium text-foreground">
+                                            {file.name}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                        <span className="inline-flex items-center gap-1 truncate rounded bg-muted/60 px-1.5 py-0.5">
+                                            {file.project_name}
+                                        </span>
+                                        <span className="shrink-0 opacity-50">·</span>
+                                        <span className="shrink-0">{file.file_kind}</span>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                ) : null}
             </main>
 
             <DiagramDetailDrawer

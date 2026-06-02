@@ -567,6 +567,27 @@ export interface SpaceNode {
     children?: SpaceNode[];
 }
 
+/**
+ * Phase C1（只读汇聚）：跨项目 Space 文件条目，来自 GET /space/my-files。
+ * task 202606012100-phase-c-aggregation。
+ */
+export interface SpaceFileItem {
+    id: string;
+    project_id: string;
+    project_name: string;
+    path: string;
+    name: string;
+    file_kind: 'markdown' | 'csv' | 'graphviz' | 'drawio' | 'excalidraw' | 'd2' | 'image' | 'svg' | 'unknown';
+    updated_at: string;
+}
+
+export interface SpaceMyFilesResult {
+    items: SpaceFileItem[];
+    total: number;
+    page: number;
+    page_size: number;
+}
+
 export interface SpaceTreeResponse {
     root: SpaceNode;
     total_files: number;
@@ -2401,6 +2422,27 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify({ profile_job_id: profileJobId }),
             }),
+
+        /**
+         * Phase C1（只读汇聚）：列当前登录用户跨所有项目的 Space 文件。
+         * GET /space/my-files?kinds=markdown&q=...&page=1&page_size=20
+         * task 202606012100-phase-c-aggregation。
+         * TODO(phase-c2): lazy promotion / codeset↔Document 绑定。
+         */
+        listMyFiles: (params: {
+            kinds?: string;
+            q?: string;
+            page?: number;
+            page_size?: number;
+        }) => {
+            const search = new URLSearchParams()
+            if (params.kinds) search.set('kinds', params.kinds)
+            if (params.q) search.set('q', params.q)
+            if (params.page) search.set('page', String(params.page))
+            if (params.page_size) search.set('page_size', String(params.page_size))
+            const qs = search.toString()
+            return fetchApi<SpaceMyFilesResult>(`/space/my-files${qs ? `?${qs}` : ''}`)
+        },
     },
 
     observability: {

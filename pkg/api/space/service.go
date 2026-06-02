@@ -1384,3 +1384,124 @@ func countLines(content string) int {
 	}
 	return strings.Count(content, "\n") + 1
 }
+
+// ListMyFilesParams 是 ListMyFiles 的入参。
+type ListMyFilesParams struct {
+	// Kinds 过滤 file_kind（如 []string{"markdown"} 或 []string{"graphviz","drawio","excalidraw","d2","svg"}）。
+	// 空代表不过滤。
+	Kinds    []string
+	Q        string // name 模糊匹配（可选）
+	Page     int
+	PageSize int
+}
+
+// MyFileItem 是跨项目 Space 文件的只读视图（不含内容）。
+type MyFileItem struct {
+	ID          string `json:"id"`
+	ProjectID   string `json:"project_id"`
+	ProjectName string `json:"project_name"`
+	Path        string `json:"path"`
+	Name        string `json:"name"`
+	FileKind    string `json:"file_kind"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+// ListMyFilesResult 是分页结果。
+type ListMyFilesResult struct {
+	Items    []MyFileItem `json:"items"`
+	Total    int64        `json:"total"`
+	Page     int          `json:"page"`
+	PageSize int          `json:"page_size"`
+}
+
+// ListMyFiles 列当前用户（owner_id=userID）**跨所有项目**的 Space 文件，
+// 按 updated_at 倒序分页。owner-scoped，不会暴露他人文件。
+//
+// task 202606012100-phase-c-aggregation（Phase C1，只读汇聚）。
+// TODO(phase-c2): lazy promotion / codeset↔Document 绑定 待 C2 实装。
+func (s *Service) ListMyFiles(ctx context.Context, userID uuid.UUID, params ListMyFilesParams) (*ListMyFilesResult, error) {
+	page := params.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := params.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+	offset := (page - 1) * pageSize
+
+	// 基础查询：owner=我 + item_type=file + deleted_at IS NULL
+	baseQ := s.db.WithContext(ctx).
+		Model(&models.ProjectSpaceItem{}).
+		Where("owner_id = ? AND item_type = ?", userID, models.SpaceItemTypeFile)
+
+	// kind 过滤
+	if len(params.Kinds) > 0 {
+		baseQ = baseQ.Where("file_kind IN ?", params.Kinds)
+	}
+
+	// name 模糊搜索
+	if q := strings.TrimSpace(params.Q); q != "" {
+		baseQ = baseQ.Where("name ILIKE ?", "%"+q+"%")
+	}
+
+	// count
+	var total int64
+	if err := baseQ.Count(&total).Error; err != nil {
+		return nil, err
+	}
+
+	// 数据查询：JOIN projects 取 project name
+	type row struct {
+		ID          string    `gorm:"column:id"`
+		ProjectID   string    `gorm:"column:project_id"`
+		ProjectName string    `gorm:"column:project_name"`
+		Path        string    `gorm:"column:path"`
+		Name        string    `gorm:"column:name"`
+		FileKind    string    `gorm:"column:file_kind"`
+		UpdatedAt   time.Time `gorm:"column:updated_at"`
+	}
+	var rows []row
+	dataQ := s.db.WithContext(ctx).
+		Table("project_space_items psi").
+		Select("psi.id, psi.project_id, p.name AS project_name, psi.path, psi.name, psi.file_kind, psi.updated_at").
+		Joins("JOIN projects p ON p.id = psi.project_id AND p.deleted_at IS NULL").
+		Where("psi.owner_id = ? AND psi.item_type = ? AND psi.deleted_at IS NULL", userID, models.SpaceItemTypeFile)
+	if len(params.Kinds) > 0 {
+		dataQ = dataQ.Where("psi.file_kind IN ?", params.Kinds)
+	}
+	if q := strings.TrimSpace(params.Q); q != "" {
+		dataQ = dataQ.Where("psi.name ILIKE ?", "%"+q+"%")
+	}
+	err := dataQ.
+		Order("psi.updated_at DESC").
+		Limit(pageSize).
+		Offset(offset).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]MyFileItem, len(rows))
+	for i, r := range rows {
+		items[i] = MyFileItem{
+			ID:          r.ID,
+			ProjectID:   r.ProjectID,
+			ProjectName: r.ProjectName,
+			Path:        r.Path,
+			Name:        r.Name,
+			FileKind:    r.FileKind,
+			UpdatedAt:   r.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		}
+	}
+
+	return &ListMyFilesResult{
+		Items:    items,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
+	}, nil
+}

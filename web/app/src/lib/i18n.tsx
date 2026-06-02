@@ -88,6 +88,10 @@ const messages: Record<Locale, Messages> = {
         'layout.analysisTemplates': 'Analysis Templates',
         'layout.skills': 'Skills',
         'layout.market': 'Market',
+        // Phase C1（只读汇聚）：来自 codeset Space 的文件分组文案。
+        'assets.fromCodesets': 'From my codesets',
+        'assets.fromCodesets.empty': 'No Space files found in your codesets.',
+        'assets.fromCodesets.openCodeset': 'Open in codeset',
         'market.assets.title': 'Market',
         'market.assets.subtitle': 'Browse published assets from the community.',
         'market.assets.typeFilterLabel': 'Asset type',
@@ -1199,6 +1203,10 @@ const messages: Record<Locale, Messages> = {
         'layout.analysisTemplates': '分析模板',
         'layout.skills': 'SKILL集',
         'layout.market': '广场',
+        // Phase C1（只读汇聚）：来自 codeset Space 的文件分组文案。
+        'assets.fromCodesets': '来自我的 codeset',
+        'assets.fromCodesets.empty': '你的 codeset Space 里暂无文件。',
+        'assets.fromCodesets.openCodeset': '在 codeset 中打开',
         'market.assets.title': '广场',
         'market.assets.subtitle': '浏览社区成员已发布的公开资产。',
         'market.assets.typeFilterLabel': '资产类型',

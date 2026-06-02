@@ -24,7 +24,7 @@ import {
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type DocumentItem, type DocumentParadigmBinding, type DocumentTagCount, type ParadigmListItem } from '@/lib/api'
+import { api, type DocumentItem, type DocumentParadigmBinding, type DocumentTagCount, type ParadigmListItem, type SpaceFileItem } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -199,6 +199,15 @@ export default function DocCollectionsPage() {
         },
         onError: (e) => toast.error(e instanceof Error ? e.message : 'Failed'),
     })
+
+    // Phase C1（只读汇聚）：来自我的 codeset Space 的 markdown 文件。
+    // task 202606012100-phase-c-aggregation。
+    // TODO(phase-c2): lazy promotion / codeset↔Document 绑定。
+    const spaceMarkdownQuery = useQuery({
+        queryKey: ['space-my-files-markdown'],
+        queryFn: () => api.space.listMyFiles({ kinds: 'markdown', page_size: 50 }),
+    })
+    const spaceMarkdownFiles: SpaceFileItem[] = spaceMarkdownQuery.data?.items || []
 
     const allDocuments: DocumentItem[] = documentsQuery.data?.documents || []
     const tags = tagsQuery.data?.tags || []
@@ -508,6 +517,16 @@ export default function DocCollectionsPage() {
                             })}
                         </div>
                     )}
+
+                    {/* Phase C1（只读汇聚）：来自我的 codeset Space 的 markdown 文件。
+                        只追加分组，不影响上方现有 Document 列表 / 双视图 / 发布按钮。
+                        task 202606012100-phase-c-aggregation。 */}
+                    <SpaceFilesSection
+                        title={locale === 'zh' ? '来自我的 codeset' : 'From my codesets'}
+                        files={spaceMarkdownFiles}
+                        loading={spaceMarkdownQuery.isLoading}
+                        locale={locale}
+                    />
                 </TabsContent>
                 <TabsContent value="templates" className={paradigmWorkbenchActive ? 'mt-0' : 'mt-0 py-6'}>
                     <ParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
@@ -518,6 +537,75 @@ export default function DocCollectionsPage() {
 }
 
 /* ─── 子组件 ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Phase C1（只读汇聚）：来自 codeset Space 的文件分组卡片列表。
+ * 只追加展示，不影响现有 Document 列表逻辑。
+ * task 202606012100-phase-c-aggregation。
+ * TODO(phase-c2): lazy promotion / codeset↔Document 绑定。
+ */
+function SpaceFilesSection({
+    title,
+    files,
+    loading,
+    locale,
+}: {
+    title: string
+    files: SpaceFileItem[]
+    loading: boolean
+    locale: string
+}) {
+    const router = useRouter()
+    if (loading) {
+        return (
+            <div className="mt-6">
+                <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{title}</h2>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {[...Array(3)].map((_, i) => (
+                        <Skeleton key={i} className="h-[72px] rounded-lg" />
+                    ))}
+                </div>
+            </div>
+        )
+    }
+    if (files.length === 0) return null
+
+    return (
+        <div className="mt-6">
+            <div className="mb-3 flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                    {files.length}
+                </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {files.map((file) => (
+                    <button
+                        key={file.id}
+                        type="button"
+                        onClick={() => router.push(`/codesets/${file.project_id}/space`)}
+                        className="flex flex-col gap-1 rounded-lg border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-md"
+                        title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
+                    >
+                        <div className="flex items-center gap-2 overflow-hidden">
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+                            <span className="truncate text-[13px] font-medium text-foreground">
+                                {file.name}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <span className="inline-flex items-center gap-1 truncate rounded bg-muted/60 px-1.5 py-0.5">
+                                {file.project_name}
+                            </span>
+                            <span className="shrink-0 opacity-50">·</span>
+                            <span className="shrink-0">{file.file_kind}</span>
+                        </div>
+                    </button>
+                ))}
+            </div>
+        </div>
+    )
+}
 
 function TagPill({
     name,
