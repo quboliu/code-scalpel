@@ -3771,6 +3771,14 @@ export interface DiagramParadigmBindingResponse {
     version?: DiagramParadigmVersion;
     /** 是否有更新的默认版本可升级 */
     can_upgrade: boolean;
+    /**
+     * 借用（Reference）的上游 public 图范式已撤回（unpublish）或删除，
+     * 当前停留在 body 快照。true 时 template/version 取自快照、can_upgrade 恒 false。
+     * task 202606021800-market-reference。
+     */
+    upstream_withdrawn?: boolean;
+    /** 快照停留的版本号（upstream_withdrawn=true 时有值）*/
+    snapshot_version_no?: number;
 }
 
 export default api;

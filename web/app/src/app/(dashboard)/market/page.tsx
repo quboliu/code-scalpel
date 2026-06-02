@@ -9,6 +9,7 @@ import {
     FolderGit2,
     GitFork,
     LayoutGrid,
+    Link2,
     Network,
     Palette,
     Search,
@@ -25,6 +26,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { BorrowParadigmDialog } from '@/components/diagram-paradigm/BorrowParadigmDialog'
 
 const PAGE_SIZE = 24
 
@@ -37,7 +39,7 @@ const TYPE_OPTIONS: Array<{ value: MarketAssetTypeFilter; labelKey: string }> = 
     { value: 'diagram_paradigm', labelKey: 'market.assets.type.diagram_paradigm' },
 ]
 
-// TODO(market): reference 借用（指针模式）不做，留 TODO。codeset/skill/范式 fork 留 TODO。
+// 图范式支持 Reference 借用（task 202606021800）；codeset/skill fork 仍留 TODO。
 
 const VALID_TYPE_FILTERS: MarketAssetTypeFilter[] = [
     'all',
@@ -70,6 +72,8 @@ export default function MarketPage() {
     const [error, setError] = useState<string | null>(null)
     const [revision, setRevision] = useState(0)
     const [forkingId, setForkingId] = useState<string | null>(null)
+    // 借用（Reference）目标图范式（来自卡片「借用」按钮）；非空即打开借用对话框。
+    const [borrowTarget, setBorrowTarget] = useState<MarketAsset | null>(null)
 
     // Debounce search input
     useEffect(() => {
@@ -204,6 +208,12 @@ export default function MarketPage() {
         [forkingId, router, t],
     )
 
+    // Borrow（Reference）handler：仅 diagram_paradigm 生效，打开选图对话框。
+    const handleBorrow = useCallback((asset: MarketAsset, e: React.MouseEvent) => {
+        e.stopPropagation() // 阻止冒泡到 openAsset
+        setBorrowTarget(asset)
+    }, [])
+
     return (
         <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-background text-foreground">
             <header className="border-b border-border bg-background px-4 py-4 sm:px-6 lg:px-8">
@@ -274,6 +284,7 @@ export default function MarketPage() {
                                     asset={asset}
                                     onOpen={() => openAsset(asset)}
                                     onFork={(e) => handleFork(asset, e)}
+                                    onBorrow={(e) => handleBorrow(asset, e)}
                                     isForking={forkingId === asset.id}
                                     t={t}
                                 />
@@ -292,6 +303,22 @@ export default function MarketPage() {
                     </div>
                 )}
             </main>
+
+            <BorrowParadigmDialog
+                open={borrowTarget !== null}
+                onOpenChange={(v) => {
+                    if (!v) setBorrowTarget(null)
+                }}
+                paradigm={
+                    borrowTarget
+                        ? {
+                              id: borrowTarget.id,
+                              title: borrowTarget.title.trim() || t('market.assets.untitled'),
+                              engine: borrowTarget.engine ?? '',
+                          }
+                        : null
+                }
+            />
         </div>
     )
 }
@@ -332,18 +359,22 @@ function MarketAssetCard({
     asset,
     onOpen,
     onFork,
+    onBorrow,
     isForking,
     t,
 }: {
     asset: MarketAsset
     onOpen: () => void
     onFork: (e: React.MouseEvent) => void
+    onBorrow: (e: React.MouseEvent) => void
     isForking: boolean
     t: (key: string, vars?: Record<string, string>) => string
 }) {
     const title = asset.title.trim() || t('market.assets.untitled')
-    // diagram / doc / diagram_paradigm 支持 fork；codeset / skill 留 TODO。
+    // diagram / doc / diagram_paradigm 支持 fork（拷贝）；codeset / skill 留 TODO。
     const canFork = asset.kind === 'diagram' || asset.kind === 'doc' || asset.kind === 'diagram_paradigm'
+    // 图范式额外支持 Reference 借用（指针 + 跟随上游，task 202606021800）。
+    const canBorrow = asset.kind === 'diagram_paradigm'
 
     return (
         <div
@@ -369,10 +400,23 @@ function MarketAssetCard({
                     {kindIcon(asset.kind)}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
+                    {canBorrow ? (
+                        <button
+                            type="button"
+                            aria-label={t('reference.borrow')}
+                            title={t('reference.borrowTooltip')}
+                            onClick={onBorrow}
+                            className="flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring/40"
+                        >
+                            <Link2 className="h-3 w-3" />
+                            {t('reference.borrow')}
+                        </button>
+                    ) : null}
                     {canFork ? (
                         <button
                             type="button"
                             aria-label={t('market.fork')}
+                            title={canBorrow ? t('reference.forkTooltip') : undefined}
                             disabled={isForking}
                             onClick={onFork}
                             className={cn(

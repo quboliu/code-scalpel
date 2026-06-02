@@ -28,6 +28,7 @@ import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
 import { ParamPanel, serializeParams } from '@/components/graph-renderer/param-panel'
+import { ParadigmBindingStatus } from '@/components/diagram-paradigm/ParadigmBindingStatus'
 
 export default function DiagramSetDetailPage() {
     const { locale } = useI18n()
@@ -257,6 +258,8 @@ export default function DiagramSetDetailPage() {
                     <ParamPanel engine={engineKey} values={paramValues} onChange={handleParamChange} />
                 </div>
             </div>
+
+            {canEdit && <ParadigmBindingStatus diagramSetId={diagram.id} />}
 
             <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
                 <div className="border-b border-border/40 bg-muted/30 px-4 py-2.5">
