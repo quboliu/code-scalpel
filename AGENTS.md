@@ -188,6 +188,20 @@ P 级（数据库结构 / 公共接口 / 鉴权 / 支付订单 / 生产配置 / 
 
 ---
 
+## 测试体系
+
+所有测试相关（写测试 / 跑测试 / 改 CI）以 [docs/engineering/testing.md](docs/engineering/testing.md) 为**单一入口**；测试代码目录导航见 [tests/README.md](tests/README.md)。
+
+**三条铁律**：
+
+- 无 ground truth → 正确性 = 自洽 + 跨引擎对账 + 重构行为保持（不声称证明图谱绝对正确）
+- **fail-closed**：集成/e2e 被显式启用却连不上依赖时 `t.Fatal` 而非 `t.Skip`，杜绝「写了不跑」的假绿
+- **隔离栈用完即焚**：依赖走 `scripts/test-stack.sh` 一次性栈（tmpfs + 端口偏移），`CS_TEST_STACK=1` 护栏防误连主栈，绝不复用主栈 `container_name` / `.data` 卷
+
+项目专用工具 `tests/graphtest`（语义产物契约断言库）+ 覆盖率棘轮（`.github/coverage-floor` 只升不降）。完整分层、命令速查、backlog 见入口文档。
+
+---
+
 ## 调试纪律
 
 修 bug 必须靠证据说话，不能靠猜测。证据来自日志、指标、HTTP 响应、Console、数据库返回等一手观测，不来自代码推演。
