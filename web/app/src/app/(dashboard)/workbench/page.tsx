@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Code2, FileText, Sparkles } from 'lucide-react'
+import { Archive, Code2, FileText, Sparkles } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useI18n } from '@/lib/i18n'
 
@@ -41,6 +41,15 @@ export default function WorkbenchOverview() {
             cta: t('workbench.comingSoon'),
             icon: Code2,
             tone: 'text-sky-700 bg-sky-50 border-sky-100',
+        },
+        {
+            // Bucket（草稿盘）：仿网盘，藏在 Workbench 背后，不占顶导航。
+            href: '/studio',
+            title: t('workbench.cards.bucket.title'),
+            desc: t('workbench.cards.bucket.desc'),
+            cta: t('workbench.cards.bucket.cta'),
+            icon: Archive,
+            tone: 'text-amber-700 bg-amber-50 border-amber-100',
         },
     ]
 

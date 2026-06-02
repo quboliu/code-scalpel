@@ -57,7 +57,8 @@ export default function StudioPage() {
     const router = useRouter()
     const { locale, t } = useI18n()
     const [typeFilter, setTypeFilter] = useState<StudioAssetTypeFilter>('all')
-    const [statusFilter, setStatusFilter] = useState<StudioAssetStatusFilter>('all')
+    // Bucket（草稿盘）默认聚焦未发布草稿；用户可切到 published/all。
+    const [statusFilter, setStatusFilter] = useState<StudioAssetStatusFilter>('draft')
     const [search, setSearch] = useState('')
     const [debouncedSearch, setDebouncedSearch] = useState('')
     const [items, setItems] = useState<StudioAsset[]>([])

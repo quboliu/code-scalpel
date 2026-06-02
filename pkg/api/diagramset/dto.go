@@ -82,9 +82,11 @@ type DiagramSetResponse struct {
 	// CanEdit reports whether the requesting user may mutate this diagram
 	// (owner & non-builtin). Set by the Get handler; the read-only public
 	// /diagram-sets/[id] page hides save/edit affordances when false.
-	CanEdit   bool                 `json:"can_edit"`
-	Tags      []DiagramTagResponse `json:"tags"`
-	CreatedAt string               `json:"created_at"`
+	CanEdit bool `json:"can_edit"`
+	// ForkedFromDiagramSetID 记 fork 血缘（Market fork 产生的副本指向源图）。
+	ForkedFromDiagramSetID *string              `json:"forked_from_diagram_set_id,omitempty"`
+	Tags                   []DiagramTagResponse `json:"tags"`
+	CreatedAt              string               `json:"created_at"`
 	UpdatedAt string               `json:"updated_at"`
 }
 
@@ -149,7 +151,7 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 	// has_unpublished_changes 由 service 的 applyPublishedSnapshotsForViewer 按内容比对算好
 	// （owner-only；公共/非 owner 恒 false）。不再用 latest_version_no 判定（Update 不 bump 版本号会失灵）。
 	hasUnpublishedChanges := d.HasUnpublishedChanges
-	return DiagramSetResponse{
+	resp := DiagramSetResponse{
 		ID:                    d.ID.String(),
 		Name:                  d.Name,
 		Engine:                d.Engine,
@@ -166,4 +168,9 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 		CreatedAt:             d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:             d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 	}
+	if d.ForkedFromDiagramSetID != nil {
+		s := d.ForkedFromDiagramSetID.String()
+		resp.ForkedFromDiagramSetID = &s
+	}
+	return resp
 }
