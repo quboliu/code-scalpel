@@ -665,7 +665,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	if drawChatModel == "" {
 		drawChatModel = "deepseek-chat"
 	}
-	drawChatService := drawchat.NewService(drawChatProvider, drawChatModel, diagramSetService)
+	drawChatService := drawchat.NewService(drawChatProvider, drawChatModel, diagramSetService).
+		WithDB(r.db) // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
 	drawChatHandler := drawchat.NewHandler(drawChatService)
 	drawChatHandler.RegisterRoutes(rg, authMiddleware)
 	docCollectionHandler.RegisterRoutes(rg, authMiddleware)

@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
@@ -22,13 +24,16 @@ import (
 //	└──────────────────────┘
 //	            │ appended as "[已解析引用]" block to user message
 //	            ▼
-//	┌─ build prompts ──────┐
-//	│ system = common +    │   ← from pkg/agent/tools/drawtools/prompts.go
-//	│   engine cheatsheet  │
-//	│ user   = message +   │
-//	│   chart_type +       │
-//	│   current source     │
-//	└──────────────────────┘
+//	┌─ build prompts ──────────────────────┐
+//	│ system = common +                    │   ← PromptCommon from drawtools/prompts.go
+//	│   engine cheatsheet（表优先 + fallback）│
+//	│     1. 从 skills 表 target_type=draw  │   ← ADR 0014 §三：引擎 skill 自动注入
+//	│        + config->>'engine'=req.Engine │
+//	│        加载 prompt 字段               │
+//	│     2. 表缺失 → fallback EngineCheatsheet │   ← 保证不回归
+//	│ user   = message + chart_type +      │
+//	│   current source                     │
+//	└──────────────────────────────────────┘
 //	            │
 //	            ▼
 //	┌─ provider.Complete ──┐
@@ -43,6 +48,9 @@ type Service struct {
 	provider       generation.CompletionProvider
 	model          string
 	diagramService *diagramset.Service
+	// db 用于按引擎查询引擎 skill（target_type=draw）。
+	// 可为 nil（nil 时自动 fallback 到 drawtools.EngineCheatsheet 硬编码）。
+	db *gorm.DB
 }
 
 // NewService builds a Service. provider may be nil; in that case Run emits a
@@ -53,6 +61,45 @@ func NewService(provider generation.CompletionProvider, model string, diagramSer
 		model = "auto"
 	}
 	return &Service{provider: provider, model: model, diagramService: diagramService}
+}
+
+// WithDB attaches a database handle so the service can load engine skills from
+// the skills table (target_type=draw). Without a DB, it falls back to the
+// hardcoded EngineCheatsheet from drawtools/prompts.go.
+func (s *Service) WithDB(db *gorm.DB) *Service {
+	s.db = db
+	return s
+}
+
+// loadEngineSkillPrompt 优先从 skills 表按引擎名加载引擎 skill 的 prompt 字段。
+// 查询条件：target_type=draw AND config->>'engine'=engineName AND status=active AND visibility=system。
+// 若 db 为 nil、查无结果或 prompt 为空，返回空串（调用方应 fallback 到硬编码）。
+func (s *Service) loadEngineSkillPrompt(engineName string) string {
+	if s.db == nil || engineName == "" {
+		return ""
+	}
+	var sk models.Skill
+	err := s.db.
+		Where("target_type = ? AND config->>'engine' = ? AND status = ? AND visibility = ?",
+			models.SkillTargetDraw,
+			strings.ToLower(strings.TrimSpace(engineName)),
+			models.SkillStatusActive,
+			models.SkillVisibilitySystem).
+		First(&sk).Error
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(sk.Prompt)
+}
+
+// engineCheatsheetForRun 返回引擎机械 how-to 文本：优先从 DB skills 表取，
+// 不可用时 fallback 到 drawtools.EngineCheatsheet 硬编码（保证不回归）。
+func (s *Service) engineCheatsheetForRun(engine string) string {
+	if prompt := s.loadEngineSkillPrompt(engine); prompt != "" {
+		return prompt
+	}
+	// fallback：DB 不可用 / 引擎 skill 未 seed / prompt 为空
+	return drawtools.EngineCheatsheet(engine)
 }
 
 // ChatEvent is one item yielded over SSE.
@@ -76,7 +123,8 @@ func (s *Service) Run(ctx context.Context, userID uuid.UUID, req Request, out ch
 	resolved := s.resolveMentions(ctx, userID, req.Message, out)
 
 	// 2. Build prompts.
-	systemPrompt := drawtools.PromptCommon + drawtools.EngineCheatsheet(req.Engine)
+	// 引擎 cheatsheet 优先从 skills 表加载（ADR 0014 §三），不可用则 fallback 到硬编码。
+	systemPrompt := drawtools.PromptCommon + s.engineCheatsheetForRun(req.Engine)
 	// excalidraw 引擎且带 chart_type 时，追加该图表类型的视觉规范，引导布局/配色。
 	// 仅 excalidraw 分支生效；其它引擎完全不受影响。ExcalidrawChartSpec 对未知
 	// 类型返回空串，此时不追加。

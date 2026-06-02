@@ -74,6 +74,15 @@ const (
 const (
 	SkillTargetCodeset  = "codeset"
 	SkillTargetDocument = "document"
+	// SkillTargetDraw 是图引擎专属的 target_type，用于引擎 skill（Engine Skill）。
+	// 引擎 skill 存储「如何在某个绘图引擎里机械地正确作图」的机械 how-to，
+	// 由 Draw agent 按选定 engine 自动注入 system prompt（消费链路见 ADR 0014 §三）。
+	// 具体引擎通过 Config jsonb 字段的 "engine" 键标识，例如 {"engine":"mermaid"}。
+	// slug 约定：draw-engine-<engine-name>，如 draw-engine-mermaid。
+	//
+	// TODO(diagram-paradigm S2): DiagramTemplate 实体在此之上叠加「画什么/风格/边界」，
+	// 引擎 skill 只负责「怎么用引擎」机械层。
+	SkillTargetDraw = "draw"
 )
 
 // Skill execution modes.

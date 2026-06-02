@@ -46,6 +46,7 @@ func EnsureSystemSkills(db *gorm.DB) error {
 	all = append(all, skillMarkdownSkills()...)
 	all = append(all, documentSkills()...)
 	all = append(all, docCreationSkills()...)
+	all = append(all, engineSkills()...) // 引擎 skill（target_type=draw），ADR 0014 §二
 
 	for _, sk := range all {
 		upsertSystemSkill(db, sk)
