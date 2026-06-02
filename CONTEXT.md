@@ -56,6 +56,14 @@ _Avoid_: 文章视图/模板视图（旧称）、文档库页、模板管理页�
 产品 `Skill`（`skills` 表）是「agent 怎么跑」的**可执行配方**（`steps` / `allowed_tools` / `execution_mode` / `prompt`）；模板是「这类文章好在哪」的**写作方法论知识**。二者正交：生成类 doc-skill（如 `doc_creation_agent`）在写/改文章时**读**一份模板作为指导。模板不塞进 `skills` 表（见下方 Flagged）。
 _Avoid_: 把模板叫 doc skill；把模板和 Skill 混为一谈
 
+**图范式（Diagram Paradigm / `DiagramTemplate`）**（2026-06-02 grill 定，详见 ADR 0014，待实现）：
+教 Agent「**在某个引擎下，怎么画好某一类逻辑图**」的方法论——内容含「**画到什么程度**（本引擎能力下的抽象层级/取舍）+ 该引擎的**配色/结构风格**」。**engine-bound 硬维度**：没有引擎特化的图范式无意义、**跟随引擎走**；扁平结构（1 范式=1 引擎，跨引擎复用靠 fork）。自带**防漂移**声明（绑定引擎 + 不得逾越的能力边界，越界即失效）。新建并行实体 `DiagramTemplate`（**不复用 `DocumentTemplate` 表**），owner+visibility+版本化，body_markdown 五分节。蒸馏自**同引擎**的已有图（v1 源码输入，多模态看图后置）。
+_Avoid_: 引擎无关的图范式（必 engine-bound）；与「引擎 skill」混淆（那是机械层）；复用 DocumentTemplate 表
+
+**引擎 Skill（Engine Skill）**（2026-06-02 grill 定，详见 ADR 0014，待实现）：
+教 Agent「**怎么机械地使用某个绘图引擎**」——连线拐弯/线条粗细/字体/行间距/分组语法 + 该引擎**完整能力 profile**（few-shot）。**复用 `Skill` 系统**（`skills` 表加 `target_type=draw`/engine），**per 引擎一份、平台 seed**（system 可见性）。Draw agent 按选定引擎**自动注入**，对「裸画图」也生效。与**图范式正交**：引擎 skill=「怎么用引擎」（平台机械知识）；图范式=「这类图画什么/什么风格」（用户资产、engine-bound 方法论）。**写作侧无此层**（图独有）。
+_Avoid_: 把引擎 skill 当图范式；把引擎机械用法塞进图范式
+
 **View mode（视图模式）**：
 主栏对同一份 markdown 的四档呈现，仿 Obsidian——
 - **Live Preview**：边打边渲染，语法符号仅在光标所在元素上揭开（默认编辑态）
