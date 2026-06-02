@@ -31,23 +31,54 @@ type ErrorResponse struct {
 	Error string `json:"error"`
 }
 
+// AssetSort selects the ordering of Market assets.
+type AssetSort string
+
+const (
+	// AssetSortUpdated orders by updated_at descending (default, "newest").
+	AssetSortUpdated AssetSort = "updated_at"
+	// AssetSortCreated orders by created_at ascending ("earliest" by creation).
+	AssetSortCreated AssetSort = "created_at"
+	// AssetSortName orders by title ascending (alphabetical).
+	AssetSortName AssetSort = "name"
+)
+
 // ListAssetsFilter is the normalized query for GET /market/assets.
 type ListAssetsFilter struct {
 	Type     AssetType
 	Query    string
+	Engine   string    // optional engine filter (diagram / diagram_paradigm)
+	Tag      string    // optional tag / category / language facet filter
+	Sort     AssetSort // ordering; defaults to updated_at desc
 	Page     int
 	PageSize int
 }
 
 // Asset is the service-layer cross-type community row before JSON formatting.
+//
+// 富预览（task 202606022000）：在原 id/title/engine/owner/时间之上补 description /
+// thumbnail / tags / visibility / icon / category / language 等字段，让前端
+// Quick-look 弹窗与类型卡有足够素材渲染，无需逐条二次 fetch。
 type Asset struct {
-	Kind      AssetType
-	ID        string
-	Title     string
-	Engine    string // diagram only
-	OwnerID   string
-	UpdatedAt time.Time
-	CreatedAt time.Time
+	Kind        AssetType
+	ID          string
+	Title       string
+	Engine      string // diagram / diagram_paradigm
+	OwnerID     string
+	Description string   // 描述（diagram/doc/codeset/skill/paradigm 通用）
+	Summary     string   // 短摘要（diagram 专属，回落 description 首行）
+	Thumbnail   string   // diagram 相对 URL：/diagrams/<id>/thumbnail?v=<ts>
+	Source      string   // diagram DSL 源码（前端 GraphRenderer 兜底渲染用）
+	SourceKind  string   // diagram: builtin / user / ai_generated
+	Tags        []string // diagram / doc tag 列表
+	Visibility  string   // codeset / skill / paradigm 可见性
+	Icon        string   // skill lucide 图标名
+	Color       string   // skill tailwind 色键
+	Category    string   // skill 分类
+	Namespace   string   // skill 命名空间
+	Language    string   // codeset 语言
+	UpdatedAt   time.Time
+	CreatedAt   time.Time
 }
 
 // ListAssetsResult is the service-layer paginated result.
@@ -60,13 +91,25 @@ type ListAssetsResult struct {
 
 // AssetResponse is one Market list item returned by the API.
 type AssetResponse struct {
-	Kind      string `json:"kind"`
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Engine    string `json:"engine,omitempty"`
-	OwnerID   string `json:"owner_id"`
-	UpdatedAt string `json:"updated_at"`
-	CreatedAt string `json:"created_at"`
+	Kind        string   `json:"kind"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Engine      string   `json:"engine,omitempty"`
+	OwnerID     string   `json:"owner_id"`
+	Description string   `json:"description,omitempty"`
+	Summary     string   `json:"summary,omitempty"`
+	Thumbnail   string   `json:"thumbnail,omitempty"`
+	Source      string   `json:"source,omitempty"`
+	SourceKind  string   `json:"source_kind,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Visibility  string   `json:"visibility,omitempty"`
+	Icon        string   `json:"icon,omitempty"`
+	Color       string   `json:"color,omitempty"`
+	Category    string   `json:"category,omitempty"`
+	Namespace   string   `json:"namespace,omitempty"`
+	Language    string   `json:"language,omitempty"`
+	UpdatedAt   string   `json:"updated_at"`
+	CreatedAt   string   `json:"created_at"`
 }
 
 // ListAssetsResponse paginates Market assets.
@@ -79,12 +122,24 @@ type ListAssetsResponse struct {
 
 func toAssetResponse(item Asset) AssetResponse {
 	return AssetResponse{
-		Kind:      string(item.Kind),
-		ID:        item.ID,
-		Title:     item.Title,
-		Engine:    item.Engine,
-		OwnerID:   item.OwnerID,
-		UpdatedAt: item.UpdatedAt.UTC().Format(time.RFC3339),
-		CreatedAt: item.CreatedAt.UTC().Format(time.RFC3339),
+		Kind:        string(item.Kind),
+		ID:          item.ID,
+		Title:       item.Title,
+		Engine:      item.Engine,
+		OwnerID:     item.OwnerID,
+		Description: item.Description,
+		Summary:     item.Summary,
+		Thumbnail:   item.Thumbnail,
+		Source:      item.Source,
+		SourceKind:  item.SourceKind,
+		Tags:        item.Tags,
+		Visibility:  item.Visibility,
+		Icon:        item.Icon,
+		Color:       item.Color,
+		Category:    item.Category,
+		Namespace:   item.Namespace,
+		Language:    item.Language,
+		UpdatedAt:   item.UpdatedAt.UTC().Format(time.RFC3339),
+		CreatedAt:   item.CreatedAt.UTC().Format(time.RFC3339),
 	}
 }

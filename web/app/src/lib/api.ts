@@ -1296,12 +1296,27 @@ export interface StudioListAssetsResponse {
 export type MarketAssetKind = 'codeset' | 'diagram' | 'doc' | 'skill' | 'diagram_paradigm'
 export type MarketAssetTypeFilter = 'all' | MarketAssetKind
 
+export type MarketAssetSort = 'updated_at' | 'created_at' | 'name'
+
 export interface MarketAsset {
     kind: MarketAssetKind
     id: string
     title: string
     engine?: string
     owner_id: string
+    // 富预览字段（task 202606022000）：服务端在列表项内联，前端 Quick-look + 类型卡直接消费。
+    description?: string
+    summary?: string
+    thumbnail?: string
+    source?: string
+    source_kind?: string
+    tags?: string[]
+    visibility?: string
+    icon?: string
+    color?: string
+    category?: string
+    namespace?: string
+    language?: string
     updated_at: string
     created_at: string
 }
@@ -1309,6 +1324,9 @@ export interface MarketAsset {
 export interface MarketListAssetsParams {
     type?: MarketAssetTypeFilter
     q?: string
+    engine?: string
+    tag?: string
+    sort?: MarketAssetSort
     page?: number
     page_size?: number
 }
@@ -2522,6 +2540,9 @@ export const api = {
             const qs = new URLSearchParams()
             if (params?.type) qs.set('type', params.type)
             if (params?.q) qs.set('q', params.q)
+            if (params?.engine) qs.set('engine', params.engine)
+            if (params?.tag) qs.set('tag', params.tag)
+            if (params?.sort) qs.set('sort', params.sort)
             if (params?.page) qs.set('page', String(params.page))
             if (params?.page_size) qs.set('page_size', String(params.page_size))
             const query = qs.toString() ? `?${qs.toString()}` : ''

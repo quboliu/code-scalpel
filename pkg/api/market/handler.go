@@ -33,6 +33,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 //
 //	type       = all | codeset | diagram | doc | skill | diagram_paradigm  (default: all)
 //	q          = title substring search
+//	engine     = engine filter (diagram / diagram_paradigm)
+//	tag        = facet filter (diagram/doc tag, skill category, codeset language)
+//	sort       = updated_at | created_at | name (default: updated_at)
 //	page       = page number (default: 1)
 //	page_size  = items per page (default: 30, max: 100)
 func (h *Handler) ListAssets(c *gin.Context) {
@@ -45,6 +48,9 @@ func (h *Handler) ListAssets(c *gin.Context) {
 	result, err := h.service.ListAssets(ListAssetsFilter{
 		Type:     assetType,
 		Query:    c.Query("q"),
+		Engine:   c.Query("engine"),
+		Tag:      c.Query("tag"),
+		Sort:     parseAssetSort(c.Query("sort")),
 		Page:     parsePositiveQueryInt(c.Query("page"), 1),
 		PageSize: parsePositiveQueryInt(c.Query("page_size"), 30),
 	})
@@ -81,6 +87,17 @@ func parseAssetType(raw string) (AssetType, bool) {
 		return AssetTypeDiagramParadigm, true
 	default:
 		return "", false
+	}
+}
+
+func parseAssetSort(raw string) AssetSort {
+	switch AssetSort(strings.TrimSpace(raw)) {
+	case AssetSortCreated:
+		return AssetSortCreated
+	case AssetSortName:
+		return AssetSortName
+	default:
+		return AssetSortUpdated
 	}
 }
 

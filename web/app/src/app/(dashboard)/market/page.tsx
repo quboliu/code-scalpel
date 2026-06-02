@@ -1,32 +1,36 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
     AlertCircle,
-    BookOpen,
-    ClipboardList,
-    FolderGit2,
-    GitFork,
+    ChevronLeft,
+    ChevronRight,
     LayoutGrid,
-    Link2,
-    Network,
-    Palette,
     Search,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
     api,
     type MarketAsset,
-    type MarketAssetKind,
+    type MarketAssetSort,
     type MarketAssetTypeFilter,
 } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { BorrowParadigmDialog } from '@/components/diagram-paradigm/BorrowParadigmDialog'
+import { DiagramCard } from '@/app/(dashboard)/workbench/draw/components/library/DiagramCard'
+import {
+    MarketCodesetCard,
+    MarketDocCard,
+    MarketParadigmCard,
+    MarketSkillCard,
+    toDiagramSetRow,
+} from '@/components/market/MarketTypeCards'
+import { MarketQuickLook } from '@/components/market/MarketQuickLook'
 
 const PAGE_SIZE = 24
 
@@ -39,8 +43,6 @@ const TYPE_OPTIONS: Array<{ value: MarketAssetTypeFilter; labelKey: string }> = 
     { value: 'diagram_paradigm', labelKey: 'market.assets.type.diagram_paradigm' },
 ]
 
-// 图范式支持 Reference 借用（task 202606021800）；codeset/skill fork 仍留 TODO。
-
 const VALID_TYPE_FILTERS: MarketAssetTypeFilter[] = [
     'all',
     'codeset',
@@ -50,64 +52,93 @@ const VALID_TYPE_FILTERS: MarketAssetTypeFilter[] = [
     'diagram_paradigm',
 ]
 
+// engine 下拉复用 /diagram-sets 的引擎集合（diagram / diagram_paradigm 适用）。
+const ENGINE_OPTIONS = ['mermaid', 'plantuml', 'graphviz', 'd2', 'markmap', 'excalidraw', 'drawio']
+
+const SORT_OPTIONS: Array<{ value: MarketAssetSort; labelKey: string }> = [
+    { value: 'updated_at', labelKey: 'market.assets.sort.updated' },
+    { value: 'created_at', labelKey: 'market.assets.sort.created' },
+    { value: 'name', labelKey: 'market.assets.sort.name' },
+]
+
 export default function MarketPage() {
-    const router = useRouter()
     const searchParams = useSearchParams()
     const { t } = useI18n()
     // 支持从 /diagram-sets 等页面带 ?type=diagram 深链直达对应分类。
     const initialType = ((): MarketAssetTypeFilter => {
-        const t = searchParams.get('type')
-        return t && (VALID_TYPE_FILTERS as string[]).includes(t)
-            ? (t as MarketAssetTypeFilter)
+        const raw = searchParams.get('type')
+        return raw && (VALID_TYPE_FILTERS as string[]).includes(raw)
+            ? (raw as MarketAssetTypeFilter)
             : 'all'
     })()
     const [typeFilter, setTypeFilter] = useState<MarketAssetTypeFilter>(initialType)
+    const [engineFilter, setEngineFilter] = useState('')
+    const [tagFilter, setTagFilter] = useState('')
+    const [sort, setSort] = useState<MarketAssetSort>('updated_at')
     const [search, setSearch] = useState('')
     const [debouncedSearch, setDebouncedSearch] = useState('')
     const [items, setItems] = useState<MarketAsset[]>([])
     const [total, setTotal] = useState(0)
     const [page, setPage] = useState(1)
     const [loading, setLoading] = useState(true)
-    const [loadingMore, setLoadingMore] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [revision, setRevision] = useState(0)
     const [forkingId, setForkingId] = useState<string | null>(null)
-    // 借用（Reference）目标图范式（来自卡片「借用」按钮）；非空即打开借用对话框。
     const [borrowTarget, setBorrowTarget] = useState<MarketAsset | null>(null)
+    const [quickLook, setQuickLook] = useState<MarketAsset | null>(null)
+
+    // engine 下拉仅对 diagram / diagram_paradigm（或全部）有意义。
+    const showEngineFilter =
+        typeFilter === 'all' || typeFilter === 'diagram' || typeFilter === 'diagram_paradigm'
+
+    // tag/category 输入的语义标签随类型变化（diagram/doc=tag、skill=category、codeset=语言）。
+    const tagLabelKey = useMemo(() => {
+        switch (typeFilter) {
+            case 'skill':
+                return 'market.assets.facet.category'
+            case 'codeset':
+                return 'market.assets.facet.language'
+            default:
+                return 'market.assets.facet.tag'
+        }
+    }, [typeFilter])
 
     // Debounce search input
     useEffect(() => {
-        const timer = window.setTimeout(() => {
-            setDebouncedSearch(search.trim())
-        }, 300)
+        const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300)
         return () => window.clearTimeout(timer)
     }, [search])
 
-    // Fetch first page whenever filters change
+    // 切换类型时清掉不再适用的 engine 过滤，避免「doc + engine=mermaid」空结果误导。
+    useEffect(() => {
+        if (!showEngineFilter && engineFilter) setEngineFilter('')
+    }, [showEngineFilter, engineFilter])
+
+    // Fetch whenever filters / page change.
     useEffect(() => {
         let cancelled = false
-
         setLoading(true)
         setError(null)
-        setItems([])
-        setPage(1)
 
         api.market
             .listAssets({
                 type: typeFilter,
                 q: debouncedSearch || undefined,
-                page: 1,
+                engine: engineFilter || undefined,
+                tag: tagFilter.trim() || undefined,
+                sort,
+                page,
                 page_size: PAGE_SIZE,
             })
             .then((res) => {
                 if (cancelled) return
                 setItems(Array.isArray(res.items) ? res.items : [])
                 setTotal(typeof res.total === 'number' ? res.total : 0)
-                setPage(typeof res.page === 'number' ? res.page : 1)
             })
             .catch((err) => {
                 if (cancelled) return
                 setError(err instanceof Error ? err.message : String(err))
+                setItems([])
                 setTotal(0)
             })
             .finally(() => {
@@ -117,66 +148,25 @@ export default function MarketPage() {
         return () => {
             cancelled = true
         }
-    }, [typeFilter, debouncedSearch, revision])
+    }, [typeFilter, debouncedSearch, engineFilter, tagFilter, sort, page, revision])
 
-    const hasMore = items.length < total
-    const hasFilters = typeFilter !== 'all' || search.trim().length > 0
+    // 任一筛选条件变化都回到第 1 页（避免停留在越界页码空结果）。
+    useEffect(() => {
+        setPage(1)
+    }, [typeFilter, debouncedSearch, engineFilter, tagFilter, sort])
 
-    const openAsset = useCallback(
-        (asset: MarketAsset) => {
-            switch (asset.kind) {
-                case 'codeset':
-                    router.push(`/codesets/${asset.id}`)
-                    break
-                case 'diagram':
-                    router.push(`/diagram-sets/${asset.id}`)
-                    break
-                case 'doc':
-                    router.push(`/doc-collections/${asset.id}`)
-                    break
-                case 'skill':
-                    router.push(`/skills`)
-                    break
-                case 'diagram_paradigm':
-                    // 图范式卡点击 → 跳图范式画廊（/diagram-sets?tab=paradigms）
-                    router.push(`/diagram-sets`)
-                    break
-            }
-        },
-        [router],
-    )
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+    const hasFilters =
+        typeFilter !== 'all' ||
+        search.trim().length > 0 ||
+        engineFilter.length > 0 ||
+        tagFilter.trim().length > 0
 
-    const loadMore = useCallback(async () => {
-        if (loadingMore || !hasMore) return
-
-        const nextPage = page + 1
-        setLoadingMore(true)
-        setError(null)
-
-        try {
-            const res = await api.market.listAssets({
-                type: typeFilter,
-                q: debouncedSearch || undefined,
-                page: nextPage,
-                page_size: PAGE_SIZE,
-            })
-
-            setItems((prev) => [...prev, ...(Array.isArray(res.items) ? res.items : [])])
-            setTotal(typeof res.total === 'number' ? res.total : total)
-            setPage(typeof res.page === 'number' ? res.page : nextPage)
-        } catch (err) {
-            setError(err instanceof Error ? err.message : String(err))
-        } finally {
-            setLoadingMore(false)
-        }
-    }, [debouncedSearch, hasMore, loadingMore, page, total, typeFilter])
-
+    const openAsset = useCallback((asset: MarketAsset) => setQuickLook(asset), [])
     const retry = useCallback(() => setRevision((v) => v + 1), [])
 
-    // Fork handler：对 diagram / doc / diagram_paradigm 类型生效；其他类型按钮不可见。
     const handleFork = useCallback(
-        async (asset: MarketAsset, e: React.MouseEvent) => {
-            e.stopPropagation() // 阻止冒泡到 openAsset
+        async (asset: MarketAsset) => {
             if (forkingId) return
             setForkingId(asset.id)
             try {
@@ -185,32 +175,23 @@ export default function MarketPage() {
                 } else if (asset.kind === 'doc') {
                     await api.documents.fork(asset.id)
                 } else if (asset.kind === 'diagram_paradigm') {
-                    // ADR 0014 §一 §3 Slice 4：fork 图范式（只 fork public/system）
                     await api.diagramParadigms.fork(asset.id)
                 } else {
                     return
                 }
                 toast.success(t('market.forkSuccess'))
-                // 跳转到对应资产列表
-                if (asset.kind === 'diagram') {
-                    router.push('/diagram-sets')
-                } else if (asset.kind === 'diagram_paradigm') {
-                    router.push('/diagram-sets') // 图范式在 /diagram-sets?tab=paradigms 画廊
-                } else {
-                    router.push('/doc-collections')
-                }
+                setQuickLook(null)
             } catch {
                 toast.error(t('market.forkError'))
             } finally {
                 setForkingId(null)
             }
         },
-        [forkingId, router, t],
+        [forkingId, t],
     )
 
-    // Borrow（Reference）handler：仅 diagram_paradigm 生效，打开选图对话框。
-    const handleBorrow = useCallback((asset: MarketAsset, e: React.MouseEvent) => {
-        e.stopPropagation() // 阻止冒泡到 openAsset
+    const handleBorrow = useCallback((asset: MarketAsset) => {
+        setQuickLook(null)
         setBorrowTarget(asset)
     }, [])
 
@@ -221,12 +202,10 @@ export default function MarketPage() {
                     <h1 className="text-xl font-semibold tracking-normal text-foreground">
                         {t('market.assets.title')}
                     </h1>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        {t('market.assets.subtitle')}
-                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">{t('market.assets.subtitle')}</p>
                 </div>
 
-                <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center">
+                <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:flex-wrap">
                     <SegmentedFilter
                         label={t('market.assets.typeFilterLabel')}
                         options={TYPE_OPTIONS}
@@ -235,7 +214,7 @@ export default function MarketPage() {
                         t={t}
                     />
 
-                    <div className="relative min-w-[220px] flex-1 xl:max-w-sm">
+                    <div className="relative min-w-[200px] flex-1 xl:max-w-xs">
                         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
                         <input
                             type="search"
@@ -246,6 +225,44 @@ export default function MarketPage() {
                             className="h-10 w-full rounded-full border border-input bg-muted/35 pl-9 pr-4 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:bg-background focus:ring-2 focus:ring-ring/30"
                         />
                     </div>
+
+                    {showEngineFilter ? (
+                        <Select
+                            aria-label={t('market.assets.engineFilterLabel')}
+                            value={engineFilter}
+                            onChange={(e) => setEngineFilter(e.target.value)}
+                            className="h-10 w-auto min-w-[140px]"
+                        >
+                            <option value="">{t('market.assets.engineAll')}</option>
+                            {ENGINE_OPTIONS.map((e) => (
+                                <option key={e} value={e}>
+                                    {e}
+                                </option>
+                            ))}
+                        </Select>
+                    ) : null}
+
+                    <input
+                        type="text"
+                        value={tagFilter}
+                        onChange={(e) => setTagFilter(e.target.value)}
+                        aria-label={t(tagLabelKey)}
+                        placeholder={t(tagLabelKey)}
+                        className="h-10 min-w-[140px] rounded-md border border-input bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-ring/30"
+                    />
+
+                    <Select
+                        aria-label={t('market.assets.sortLabel')}
+                        value={sort}
+                        onChange={(e) => setSort(e.target.value as MarketAssetSort)}
+                        className="h-10 w-auto min-w-[120px]"
+                    >
+                        {SORT_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>
+                                {t(o.labelKey)}
+                            </option>
+                        ))}
+                    </Select>
                 </div>
             </header>
 
@@ -257,7 +274,7 @@ export default function MarketPage() {
                         icon={<AlertCircle className="h-6 w-6" />}
                         title={t('market.assets.errorTitle')}
                         description={t('market.assets.errorDescription', { message: error })}
-                        action={<Button onClick={retry}>重试</Button>}
+                        action={<Button onClick={retry}>{t('market.assets.retry')}</Button>}
                     />
                 ) : items.length === 0 ? (
                     <StateBlock
@@ -279,30 +296,28 @@ export default function MarketPage() {
 
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                             {items.map((asset) => (
-                                <MarketAssetCard
-                                    key={`${asset.kind}-${asset.id}`}
-                                    asset={asset}
-                                    onOpen={() => openAsset(asset)}
-                                    onFork={(e) => handleFork(asset, e)}
-                                    onBorrow={(e) => handleBorrow(asset, e)}
-                                    isForking={forkingId === asset.id}
-                                    t={t}
-                                />
+                                <AssetCard key={`${asset.kind}-${asset.id}`} asset={asset} onOpen={() => openAsset(asset)} t={t} />
                             ))}
                         </div>
 
-                        {hasMore ? (
-                            <div className="flex justify-center pt-2">
-                                <Button variant="outline" onClick={loadMore} isLoading={loadingMore}>
-                                    {loadingMore
-                                        ? t('market.assets.loadingMore')
-                                        : t('market.assets.loadMore')}
-                                </Button>
-                            </div>
+                        {totalPages > 1 ? (
+                            <Pagination page={page} totalPages={totalPages} onChange={setPage} t={t} />
                         ) : null}
                     </div>
                 )}
             </main>
+
+            <MarketQuickLook
+                asset={quickLook}
+                open={quickLook !== null}
+                onOpenChange={(v) => {
+                    if (!v) setQuickLook(null)
+                }}
+                onFork={handleFork}
+                onBorrow={handleBorrow}
+                isForking={quickLook ? forkingId === quickLook.id : false}
+                t={t}
+            />
 
             <BorrowParadigmDialog
                 open={borrowTarget !== null}
@@ -325,128 +340,71 @@ export default function MarketPage() {
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
-function kindIcon(kind: MarketAssetKind) {
-    switch (kind) {
-        case 'codeset':
-            return <FolderGit2 className="h-5 w-5" />
-        case 'diagram':
-            return <Network className="h-5 w-5" />
-        case 'doc':
-            return <BookOpen className="h-5 w-5" />
-        case 'skill':
-            return <ClipboardList className="h-5 w-5" />
-        case 'diagram_paradigm':
-            return <Palette className="h-5 w-5" />
-    }
-}
-
-function kindColorClass(kind: MarketAssetKind) {
-    switch (kind) {
-        case 'codeset':
-            return 'border-emerald-100 bg-emerald-50 text-emerald-700'
-        case 'diagram':
-            return 'border-sky-100 bg-sky-50 text-sky-700'
-        case 'doc':
-            return 'border-violet-100 bg-violet-50 text-violet-700'
-        case 'skill':
-            return 'border-amber-100 bg-amber-50 text-amber-700'
-        case 'diagram_paradigm':
-            return 'border-indigo-100 bg-indigo-50 text-indigo-700'
-    }
-}
-
-function MarketAssetCard({
+/** 按 kind 分发到对应类型卡。diagram 复用 DiagramCard（缩略图三级降级）。 */
+function AssetCard({
     asset,
     onOpen,
-    onFork,
-    onBorrow,
-    isForking,
     t,
 }: {
     asset: MarketAsset
     onOpen: () => void
-    onFork: (e: React.MouseEvent) => void
-    onBorrow: (e: React.MouseEvent) => void
-    isForking: boolean
     t: (key: string, vars?: Record<string, string>) => string
 }) {
-    const title = asset.title.trim() || t('market.assets.untitled')
-    // diagram / doc / diagram_paradigm 支持 fork（拷贝）；codeset / skill 留 TODO。
-    const canFork = asset.kind === 'diagram' || asset.kind === 'doc' || asset.kind === 'diagram_paradigm'
-    // 图范式额外支持 Reference 借用（指针 + 跟随上游，task 202606021800）。
-    const canBorrow = asset.kind === 'diagram_paradigm'
+    switch (asset.kind) {
+        case 'diagram':
+            return (
+                <div className="cursor-pointer" onClick={onOpen}>
+                    <DiagramCard diagram={toDiagramSetRow(asset)} onEdit={onOpen} />
+                </div>
+            )
+        case 'doc':
+            return <MarketDocCard asset={asset} onOpen={onOpen} t={t} />
+        case 'skill':
+            return <MarketSkillCard asset={asset} onOpen={onOpen} t={t} />
+        case 'codeset':
+            return <MarketCodesetCard asset={asset} onOpen={onOpen} t={t} />
+        case 'diagram_paradigm':
+            return <MarketParadigmCard asset={asset} onOpen={onOpen} t={t} />
+        default:
+            return null
+    }
+}
 
+function Pagination({
+    page,
+    totalPages,
+    onChange,
+    t,
+}: {
+    page: number
+    totalPages: number
+    onChange: (page: number) => void
+    t: (key: string, vars?: Record<string, string>) => string
+}) {
     return (
-        <div
-            role="button"
-            tabIndex={0}
-            onClick={onOpen}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    onOpen()
-                }
-            }}
-            aria-label={t('market.assets.openAsset', { title })}
-            className="group relative flex min-h-[140px] cursor-pointer flex-col rounded-xl border border-border/60 bg-card p-4 text-left shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus:outline-none focus:ring-2 focus:ring-ring/40"
-        >
-            <div className="flex items-start justify-between gap-3">
-                <div
-                    className={cn(
-                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border',
-                        kindColorClass(asset.kind),
-                    )}
-                >
-                    {kindIcon(asset.kind)}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                    {canBorrow ? (
-                        <button
-                            type="button"
-                            aria-label={t('reference.borrow')}
-                            title={t('reference.borrowTooltip')}
-                            onClick={onBorrow}
-                            className="flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring/40"
-                        >
-                            <Link2 className="h-3 w-3" />
-                            {t('reference.borrow')}
-                        </button>
-                    ) : null}
-                    {canFork ? (
-                        <button
-                            type="button"
-                            aria-label={t('market.fork')}
-                            title={canBorrow ? t('reference.forkTooltip') : undefined}
-                            disabled={isForking}
-                            onClick={onFork}
-                            className={cn(
-                                'flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs font-medium text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring/40',
-                                isForking && 'cursor-not-allowed opacity-60',
-                            )}
-                        >
-                            <GitFork className="h-3 w-3" />
-                            {isForking ? t('market.forking') : t('market.fork')}
-                        </button>
-                    ) : null}
-                    <Badge variant="outline" className="shrink-0 text-xs">
-                        {t(`market.assets.kind.${asset.kind}`)}
-                    </Badge>
-                </div>
-            </div>
-
-            <div className="mt-4 min-w-0 flex-1">
-                <h2 className="line-clamp-2 text-[15px] font-semibold leading-snug text-foreground">
-                    {title}
-                </h2>
-                {asset.engine ? (
-                    <p className="mt-1 text-xs text-muted-foreground">{asset.engine}</p>
-                ) : null}
-            </div>
-
-            <p className="mt-3 text-[11px] text-muted-foreground/70">
-                {formatRelativeTime(asset.updated_at)}
-            </p>
-        </div>
+        <nav className="flex items-center justify-center gap-2 pt-2" aria-label={t('market.assets.pagination')}>
+            <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => onChange(page - 1)}
+                aria-label={t('market.assets.prevPage')}
+            >
+                <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <span className="px-2 text-sm text-muted-foreground">
+                {t('market.assets.pageOf', { page: String(page), total: String(totalPages) })}
+            </span>
+            <Button
+                variant="outline"
+                size="sm"
+                disabled={page >= totalPages}
+                onClick={() => onChange(page + 1)}
+                aria-label={t('market.assets.nextPage')}
+            >
+                <ChevronRight className="h-4 w-4" />
+            </Button>
+        </nav>
     )
 }
 
@@ -514,22 +472,8 @@ function LoadingGrid() {
     return (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
-                <Skeleton key={i} className="h-[140px] rounded-xl" />
+                <Skeleton key={i} className="h-[148px] rounded-xl" />
             ))}
         </div>
     )
-}
-
-function formatRelativeTime(iso: string): string {
-    const date = new Date(iso)
-    if (isNaN(date.getTime())) return ''
-    const diff = Date.now() - date.getTime()
-    const mins = Math.floor(diff / 60_000)
-    if (mins < 1) return 'just now'
-    if (mins < 60) return `${mins}m ago`
-    const hrs = Math.floor(mins / 60)
-    if (hrs < 24) return `${hrs}h ago`
-    const days = Math.floor(hrs / 24)
-    if (days < 30) return `${days}d ago`
-    return date.toLocaleDateString()
 }
