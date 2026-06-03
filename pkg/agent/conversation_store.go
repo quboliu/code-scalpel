@@ -1,0 +1,170 @@
+package agent
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/datatypes"
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+// ConversationStore manages unified, all-surface conversation persistence for
+// the unified Agent Harness (ADR 0016 §一/二/五). It is the single session
+// source of truth — full-fidelity message trees keyed by {surface, entity, user}
+// scope. It follows the same shape as SessionStore: a *gorm.DB injected at
+// construction, returning the gorm error verbatim to callers.
+type ConversationStore struct {
+	db *gorm.DB
+}
+
+// NewConversationStore creates a new conversation store.
+func NewConversationStore(db *gorm.DB) *ConversationStore {
+	return &ConversationStore{db: db}
+}
+
+// DB exposes the underlying *gorm.DB. May be nil when constructed without one.
+func (s *ConversationStore) DB() *gorm.DB {
+	return s.db
+}
+
+// GetOrCreateConversation returns the conversation for the given scope
+// {surface, entityID, userID}, creating it if none exists. The scope axes mirror
+// ADR 0016 §五: surface ("global" for Cody, "draw", "ask", …) + optional entity
+// (e.g. a diagram) + user. When entityID is nil the conversation is scoped to
+// the surface+user pair only (Cody global surface has no entity).
+func (s *ConversationStore) GetOrCreateConversation(surface string, entityID *uuid.UUID, userID uuid.UUID) (*models.Conversation, error) {
+	query := s.db.Where("surface = ? AND user_id = ?", surface, userID)
+	if entityID != nil {
+		query = query.Where("entity_id = ?", *entityID)
+	} else {
+		query = query.Where("entity_id IS NULL")
+	}
+
+	var conv models.Conversation
+	err := query.First(&conv).Error
+	if err == nil {
+		return &conv, nil
+	}
+	if err != gorm.ErrRecordNotFound {
+		return nil, err
+	}
+
+	conv = models.Conversation{
+		UserID:   userID,
+		Surface:  surface,
+		EntityID: entityID,
+	}
+	if err := s.db.Create(&conv).Error; err != nil {
+		return nil, err
+	}
+	return &conv, nil
+}
+
+// AppendMessage appends a full-fidelity message to a conversation and advances
+// the tip. The new message's ParentID defaults to the conversation's current
+// LeafID (the tree tip); pass an explicit parentID to fork. After insert it
+// updates the conversation's LeafID to the new message and bumps LastMessageAt.
+//
+// content is the structured []ContentBlock (text / tool_use / tool_result) —
+// marshalled to JSON for storage, preserving tool_use↔tool_result pairing
+// (ADR 0016 §二).
+func (s *ConversationStore) AppendMessage(
+	conversationID uuid.UUID,
+	role Role,
+	content []ContentBlock,
+	parentID *uuid.UUID,
+	isSidechain bool,
+	agentID string,
+) (*models.Message, error) {
+	var conv models.Conversation
+	if err := s.db.First(&conv, "id = ?", conversationID).Error; err != nil {
+		return nil, err
+	}
+
+	// ParentID defaults to the current leaf (tip of the tree).
+	if parentID == nil {
+		parentID = conv.LeafID
+	}
+
+	raw, err := json.Marshal(content)
+	if err != nil {
+		return nil, err
+	}
+
+	msg := models.Message{
+		ConversationID: conversationID,
+		ParentID:       parentID,
+		Role:           string(role),
+		Content:        datatypes.JSON(raw),
+		IsSidechain:    isSidechain,
+		AgentID:        agentID,
+	}
+	if err := s.db.Create(&msg).Error; err != nil {
+		return nil, err
+	}
+
+	// Advance the tip + last-activity timestamp.
+	now := time.Now().UTC()
+	if err := s.db.Model(&models.Conversation{}).
+		Where("id = ?", conversationID).
+		Updates(map[string]any{
+			"leaf_id":         msg.ID,
+			"last_message_at": &now,
+		}).Error; err != nil {
+		return nil, err
+	}
+
+	return &msg, nil
+}
+
+// LoadHistory walks the message tree from the conversation's current leaf back
+// along ParentID to the root, returning the chain in chronological (oldest →
+// newest) order. Each stored message is unmarshalled back into a []ContentBlock,
+// keeping the full trajectory (text / tool_use / tool_result) intact.
+//
+// Returns an empty slice (not an error) for a conversation with no messages.
+func (s *ConversationStore) LoadHistory(conversationID uuid.UUID) ([]Message, error) {
+	var conv models.Conversation
+	if err := s.db.First(&conv, "id = ?", conversationID).Error; err != nil {
+		return nil, err
+	}
+	if conv.LeafID == nil {
+		return []Message{}, nil
+	}
+
+	// Walk from leaf to root following ParentID. Build the chain newest-first,
+	// then reverse to chronological order.
+	var reversed []Message
+	cursor := conv.LeafID
+	for cursor != nil {
+		var row models.Message
+		if err := s.db.First(&row, "id = ?", *cursor).Error; err != nil {
+			if err == gorm.ErrRecordNotFound {
+				break
+			}
+			return nil, err
+		}
+
+		var blocks []ContentBlock
+		if len(row.Content) > 0 {
+			if err := json.Unmarshal(row.Content, &blocks); err != nil {
+				return nil, err
+			}
+		}
+		reversed = append(reversed, Message{
+			Role:    Role(row.Role),
+			Content: blocks,
+		})
+		cursor = row.ParentID
+	}
+
+	// Reverse into chronological (oldest → newest) order.
+	history := make([]Message, len(reversed))
+	for i, m := range reversed {
+		history[len(reversed)-1-i] = m
+	}
+	return history, nil
+}
