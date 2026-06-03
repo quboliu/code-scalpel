@@ -590,11 +590,11 @@ func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.U
 		query = composeAskQuery(e.store.DB(), userID, query, refs, command)
 	}
 
-	// Conversation memory scope (ADR 0016 §五, task step 0c): Ask is the "ask"
-	// surface scoped to the queried project (entity = projectID). Setting a
-	// non-empty conversation_id arms the store-backed path; the actual session is
-	// resolved by {surface, entity, user} scope inside the loop. Skill-card runs
-	// go through executeFreeFormFiltered (not this path) and stay single-turn.
+	// Conversation memory (ADR 0016 §五): Ask has NO per-thread conversation id
+	// plumbed from the frontend yet, so it stays single-turn here (no conversation_id
+	// → loop gating no-ops). Surface/entity/user are recorded for when Ask grows its
+	// own thread id (follow-up); identity must be a real per-thread UUID, never a
+	// scope sentinel (that would collapse a project's every ask into one thread).
 	if options == nil {
 		options = make(map[string]string)
 	}
@@ -602,9 +602,6 @@ func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.U
 	options["user_id"] = userID.String()
 	if projectID != uuid.Nil {
 		options["entity_id"] = projectID.String()
-	}
-	if options["conversation_id"] == "" {
-		options["conversation_id"] = "ask"
 	}
 
 	pid := projectID // copy for pointer

@@ -193,7 +193,15 @@ func (l *AgentLoop) beginConversationMemory(options map[string]string) ([]Messag
 	if l.convStore == nil || l.windowFn == nil || l.toLLMFn == nil {
 		return nil, nil
 	}
-	if cid := options["conversation_id"]; cid == "" {
+	// Conversation identity must be a real per-thread id (e.g. AdvisorConversation.ID).
+	// A non-UUID conversation_id (e.g. a legacy sentinel) has no thread identity →
+	// stay single-turn rather than collapse threads by coarse scope.
+	cid := options["conversation_id"]
+	if cid == "" {
+		return nil, nil
+	}
+	convID, err := uuid.Parse(cid)
+	if err != nil {
 		return nil, nil
 	}
 	userIDStr := options["user_id"]
@@ -216,7 +224,7 @@ func (l *AgentLoop) beginConversationMemory(options map[string]string) ([]Messag
 		}
 	}
 
-	conv, err := l.convStore.GetOrCreateConversation(surface, entityID, userID)
+	conv, err := l.convStore.GetOrCreateConversationByID(convID, surface, entityID, userID)
 	if err != nil {
 		slog.Warn("agent: conversation memory get-or-create failed, falling back to single-turn",
 			"surface", surface, "error", err)

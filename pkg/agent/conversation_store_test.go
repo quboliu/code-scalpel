@@ -70,6 +70,40 @@ func newConversationTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func TestGetOrCreateConversationByID_IdentityKeyed(t *testing.T) {
+	db := newConversationTestDB(t)
+	store := NewConversationStore(db)
+	userID := uuid.New()
+
+	// Two DISTINCT thread ids under the SAME {surface,entity,user} scope must yield
+	// two DISTINCT rows — the bug we guard against is scope-collapsing them into one
+	// (e.g. all of a user's Cody threads merging). entity=nil mimics global Cody.
+	id1, id2 := uuid.New(), uuid.New()
+	a, err := store.GetOrCreateConversationByID(id1, "cody", nil, userID)
+	if err != nil {
+		t.Fatalf("create id1: %v", err)
+	}
+	if a.ID != id1 {
+		t.Fatalf("expected conversation id %s (1:1 with thread id), got %s", id1, a.ID)
+	}
+	b, err := store.GetOrCreateConversationByID(id2, "cody", nil, userID)
+	if err != nil {
+		t.Fatalf("create id2: %v", err)
+	}
+	if b.ID == a.ID {
+		t.Fatalf("distinct thread ids must NOT collapse into one conversation (scope-collapse bug)")
+	}
+
+	// Same id reused → same row (per-thread continuity across turns).
+	again, err := store.GetOrCreateConversationByID(id1, "cody", nil, userID)
+	if err != nil {
+		t.Fatalf("reuse id1: %v", err)
+	}
+	if again.ID != id1 {
+		t.Fatalf("expected reuse of %s, got %s", id1, again.ID)
+	}
+}
+
 func TestGetOrCreateConversation_ReuseAndCreate(t *testing.T) {
 	db := newConversationTestDB(t)
 	store := NewConversationStore(db)

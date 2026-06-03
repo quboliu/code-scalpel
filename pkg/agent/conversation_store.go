@@ -62,6 +62,29 @@ func (s *ConversationStore) GetOrCreateConversation(surface string, entityID *uu
 	return &conv, nil
 }
 
+// GetOrCreateConversationByID is the IDENTITY-keyed get-or-create: the unified
+// Conversation shares the supplied thread id 1:1 (e.g. AdvisorConversation.ID for
+// Cody). Find by id; if absent, create WITH that id (+ surface/entity/user). This
+// preserves per-thread isolation — distinct threads → distinct rows — whereas the
+// scope-keyed GetOrCreateConversation would collapse every same-{surface,entity}
+// thread of a user into one (wrong for Cody/Ask, which have many threads per scope).
+// This is the path the loop uses (ADR 0016 §五 / task 03 §C2).
+func (s *ConversationStore) GetOrCreateConversationByID(convID uuid.UUID, surface string, entityID *uuid.UUID, userID uuid.UUID) (*models.Conversation, error) {
+	var conv models.Conversation
+	err := s.db.First(&conv, "id = ?", convID).Error
+	if err == nil {
+		return &conv, nil
+	}
+	if err != gorm.ErrRecordNotFound {
+		return nil, err
+	}
+	conv = models.Conversation{ID: convID, UserID: userID, Surface: surface, EntityID: entityID}
+	if err := s.db.Create(&conv).Error; err != nil {
+		return nil, err
+	}
+	return &conv, nil
+}
+
 // AppendMessage appends a full-fidelity message to a conversation and advances
 // the tip. The new message's ParentID defaults to the conversation's current
 // LeafID (the tree tip); pass an explicit parentID to fork. After insert it
