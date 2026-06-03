@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/datatypes"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -98,7 +97,7 @@ func (s *ConversationStore) AppendMessage(
 		ConversationID: conversationID,
 		ParentID:       parentID,
 		Role:           string(role),
-		Content:        datatypes.JSON(raw),
+		Content:        string(raw),
 		IsSidechain:    isSidechain,
 		AgentID:        agentID,
 	}
@@ -150,7 +149,7 @@ func (s *ConversationStore) LoadHistory(conversationID uuid.UUID) ([]Message, er
 
 		var blocks []ContentBlock
 		if len(row.Content) > 0 {
-			if err := json.Unmarshal(row.Content, &blocks); err != nil {
+			if err := json.Unmarshal([]byte(row.Content), &blocks); err != nil {
 				return nil, err
 			}
 		}

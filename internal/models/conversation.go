@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/datatypes"
 )
 
 // Conversation is the unified, all-surface conversation root for the unified
@@ -52,7 +51,7 @@ func (Conversation) TableName() string {
 // ParentID (CC `parentUuid`); LoadHistory walks ParentID from the leaf back to
 // the root.
 //
-// Note: Content is stored as raw JSON (datatypes.JSON) rather than a typed
+// Note: Content is stored as a JSON string (jsonb column) rather than a typed
 // []agent.ContentBlock to avoid an import cycle — pkg/agent imports
 // internal/models, so the inverse is forbidden. The ConversationStore in
 // pkg/agent owns the []agent.ContentBlock ⇄ JSON marshalling.
@@ -70,7 +69,7 @@ type Message struct {
 
 	// Content is the JSON of a []agent.ContentBlock — the full structured
 	// content blocks (text / tool_use / tool_result), preserving tool pairing.
-	Content datatypes.JSON `gorm:"type:jsonb" json:"content"`
+	Content string `gorm:"type:jsonb;not null;default:'[]'" json:"content"`
 
 	// Sidechain / sub-agent attribution (CC `isSidechain` / `agentId`). A
 	// sidechain message belongs to a spawned sub-agent rather than the main
