@@ -42,17 +42,45 @@ type AgentLoop struct {
 	tokenTracker     *TokenTracker
 	contextWindowMgr *ContextWindowManager
 	resultMgr        *ToolResultManager
-	dispatcher   *ToolDispatcher // registry-based dispatch with middleware
-	featureFlags *FeatureFlags   // runtime feature switches (set by Engine)
+	dispatcher       *ToolDispatcher   // registry-based dispatch with middleware
+	featureFlags     *FeatureFlags     // runtime feature switches (set by Engine)
 	hookMgr          *HookManager      // runtime hooks (set by Engine)
 	memoryStore      MemoryStore       // optional file-based memory (set by Engine)
-	safetyClassifier *SafetyClassifier   // tool risk classification (set by Engine)
-	permissionStore  *PermissionStore    // user permission checks (set by Engine)
-	providerRegistry *ProviderRegistry   // multi-LLM provider registry (set by Engine)
+	safetyClassifier *SafetyClassifier // tool risk classification (set by Engine)
+	permissionStore  *PermissionStore  // user permission checks (set by Engine)
+	providerRegistry *ProviderRegistry // multi-LLM provider registry (set by Engine)
+
+	// Unified conversation memory (ADR 0016 §一/二/六, task step 0c). When
+	// convStore + windowFn + toLLMFn are all set AND the request carries a
+	// conversation_id, the loop loads prior history, windows it to budget, and
+	// prepends it before the current query; it also persists every produced
+	// message (user / assistant(+tool_use) / tool_result) back to the store as
+	// the full-fidelity replay source. All three are injected from the API
+	// wiring layer (router.go) to avoid an import cycle with the
+	// pkg/agent/contextmanager subpackage — windowFn/toLLMFn are thin closures
+	// over contextmanager.WindowToBudget / ToLLMMessages.
+	convStore *ConversationStore
+	windowFn  func(history []Message) []Message
+	toLLMFn   func(rows []models.Message) []Message
 
 	// Planner mode components (fallback when LLM doesn't support tool_use)
 	planner     *Planner
 	synthesizer *Synthesizer
+}
+
+// SetConversationMemory injects the unified conversation store plus the windowing
+// and conversion closures (ADR 0016 §六). windowFn windows a loaded history to the
+// token budget without splitting tool_use↔tool_result pairs; toLLMFn converts
+// stored rows back into loop messages. Wired from router.go over the
+// pkg/agent/contextmanager subpackage to keep the loop free of that import.
+func (l *AgentLoop) SetConversationMemory(
+	store *ConversationStore,
+	windowFn func(history []Message) []Message,
+	toLLMFn func(rows []models.Message) []Message,
+) {
+	l.convStore = store
+	l.windowFn = windowFn
+	l.toLLMFn = toLLMFn
 }
 
 // NewAgentLoop creates a new agent loop.
@@ -142,6 +170,100 @@ func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projec
 	}
 }
 
+// convMemoryContext carries the resolved conversation handle for a store-backed
+// run. parentID tracks the current tip so each AppendMessage parents the next.
+type convMemoryContext struct {
+	convID      uuid.UUID
+	parentID    *uuid.UUID
+	isSidechain bool
+	agentID     string
+}
+
+// beginConversationMemory resolves the conversation for this request (gated on a
+// non-empty conversation_id option) and returns the prior history windowed to
+// budget, ready to PREPEND before the current query, plus a context handle to
+// persist subsequent messages. It returns (nil, nil) when memory is disabled or
+// not requested — callers then fall back to the legacy single-turn behavior with
+// zero regression.
+//
+// Gating (ADR 0016 §九, task step 0c): memory is active only when (a) the store +
+// closures are injected, (b) options carry a non-empty conversation_id, and (c)
+// options carry a parseable user_id. Any miss → (nil, nil), legacy path.
+func (l *AgentLoop) beginConversationMemory(options map[string]string) ([]Message, *convMemoryContext) {
+	if l.convStore == nil || l.windowFn == nil || l.toLLMFn == nil {
+		return nil, nil
+	}
+	if cid := options["conversation_id"]; cid == "" {
+		return nil, nil
+	}
+	userIDStr := options["user_id"]
+	if userIDStr == "" {
+		return nil, nil
+	}
+	userID, err := uuid.Parse(userIDStr)
+	if err != nil {
+		return nil, nil
+	}
+
+	surface := options["surface"]
+	if surface == "" {
+		surface = "cody"
+	}
+	var entityID *uuid.UUID
+	if eid := options["entity_id"]; eid != "" {
+		if parsed, err := uuid.Parse(eid); err == nil {
+			entityID = &parsed
+		}
+	}
+
+	conv, err := l.convStore.GetOrCreateConversation(surface, entityID, userID)
+	if err != nil {
+		slog.Warn("agent: conversation memory get-or-create failed, falling back to single-turn",
+			"surface", surface, "error", err)
+		return nil, nil
+	}
+
+	// LoadHistory already returns loop-shaped []Message (oldest → newest),
+	// unmarshalling each stored row's content blocks via the 0a store. We then
+	// window it to budget; the standalone toLLMFn (contextmanager.ToLLMMessages)
+	// is retained for callers that need to convert raw models.Message rows.
+	loaded, err := l.convStore.LoadHistory(conv.ID)
+	if err != nil {
+		slog.Warn("agent: conversation memory load failed, falling back to single-turn",
+			"conversation_id", conv.ID.String(), "error", err)
+		// We can still persist this turn even if loading prior history failed.
+		return nil, &convMemoryContext{convID: conv.ID, parentID: conv.LeafID}
+	}
+
+	history := l.windowFn(loaded)
+	return history, &convMemoryContext{convID: conv.ID, parentID: conv.LeafID}
+}
+
+// persistMessage appends one full-fidelity message to the conversation store and
+// advances the tip (parentID) so the next message chains off it. The loop uses
+// RoleTool for tool_result carrier messages; on storage these are normalized to
+// the "user" role (the Anthropic shape: tool_result blocks ride a user message),
+// keeping LoadHistory → ToLLMMessages round-trippable. No-op when memory is off.
+func (l *AgentLoop) persistMessage(mc *convMemoryContext, role Role, content []ContentBlock) {
+	if mc == nil || l.convStore == nil {
+		return
+	}
+	if len(content) == 0 {
+		return
+	}
+	storeRole := role
+	if storeRole == RoleTool {
+		storeRole = RoleUser
+	}
+	msg, err := l.convStore.AppendMessage(mc.convID, storeRole, content, mc.parentID, mc.isSidechain, mc.agentID)
+	if err != nil {
+		slog.Warn("agent: conversation memory append failed",
+			"conversation_id", mc.convID.String(), "role", string(storeRole), "error", err)
+		return
+	}
+	mc.parentID = &msg.ID
+}
+
 // runStreamingNativeToolUse implements the streaming variant of the native loop.
 // Tools begin executing as soon as their parameters are fully streamed,
 // and text deltas are pushed to the frontend in real time.
@@ -154,7 +276,12 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 		_ = l.store.UpdateTokenMetrics(sessionID, promptTotal, completionTotal)
 	}()
 
-	messages := []Message{TextMessage(RoleUser, query)}
+	// Conversation memory (ADR 0016 §六): when enabled, prepend windowed prior
+	// history before the current query, then persist this turn's user message.
+	priorHistory, memCtx := l.beginConversationMemory(options)
+	userMsg := TextMessage(RoleUser, query)
+	messages := append(append([]Message{}, priorHistory...), userMsg)
+	l.persistMessage(memCtx, RoleUser, userMsg.Content)
 
 	// Skill mode: filter tools to allowed set
 	activeRegistry := l.registry
@@ -330,6 +457,7 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 
 		// Append assistant message
 		messages = append(messages, Message{Role: RoleAssistant, Content: result.Content})
+		l.persistMessage(memCtx, RoleAssistant, result.Content)
 
 		switch result.StopReason {
 		case StopReasonEndTurn:
@@ -343,6 +471,7 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 			// Tool results are already collected from the goroutines above
 			if len(toolResultBlocks) > 0 {
 				messages = append(messages, Message{Role: RoleTool, Content: toolResultBlocks})
+				l.persistMessage(memCtx, RoleTool, toolResultBlocks)
 			}
 
 		case StopReasonMaxTokens:
@@ -393,8 +522,12 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		_ = l.store.UpdateTokenMetrics(sessionID, promptTotal, completionTotal)
 	}()
 
-	// Initialize messages with user query
-	messages := []Message{TextMessage(RoleUser, query)}
+	// Conversation memory (ADR 0016 §六): prepend windowed prior history before
+	// the current query, then persist this turn's user message.
+	priorHistory, memCtx := l.beginConversationMemory(options)
+	userMsg := TextMessage(RoleUser, query)
+	messages := append(append([]Message{}, priorHistory...), userMsg)
+	l.persistMessage(memCtx, RoleUser, userMsg.Content)
 
 	// Skill mode: filter tools to allowed set
 	nativeActiveRegistry := l.registry
@@ -562,6 +695,7 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		// Append assistant message
 		assistantMsg := Message{Role: RoleAssistant, Content: result.Content}
 		messages = append(messages, assistantMsg)
+		l.persistMessage(memCtx, RoleAssistant, result.Content)
 
 		// Emit text for any text content blocks
 		if text := ExtractText(result.Content); text != "" {
@@ -648,6 +782,7 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 			}
 
 			messages = append(messages, Message{Role: RoleTool, Content: allResultBlocks})
+			l.persistMessage(memCtx, RoleTool, allResultBlocks)
 
 			// Emit tool use summary for frontend display
 			var summarySteps []StepCompleteData

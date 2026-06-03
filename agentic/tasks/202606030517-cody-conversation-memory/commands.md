@@ -13,3 +13,19 @@ task: 202606030517-cody-conversation-memory
 | 7 | `go vet ./pkg/agent/... ./internal/models/...` | 静态检查 | 干净 EXIT=0 |
 | 8 | `gofmt -l <新建/改动文件>` | 格式检查 | 干净（无输出） |
 | 9 | `go mod tidy` | 整理 datatypes 引入后的 go.mod/go.sum | 成功；build+test 复跑仍全绿 |
+
+## Step 0b + 0c（contextmanager + 循环 store-backed）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 10 | Read 03-design.md / ADR 0016 / 0a 产物 | 对齐冻结契约 C3/C4 + 复用 0a models/store/messages | 成功，确认 0a `LoadHistory` 已返回 `[]agent.Message`、`GetOrCreateConversation(surface,entityID,userID)` 签名 |
+| 11 | grep engine.go / session.go / router.go | 定位 loop/store 构造处与 Ask/Advisor 入口、userID 流向 | 成功，构造在 router.go:840-881；engine 是 package agent（不能 import contextmanager → 用注入闭包破环） |
+| 12 | Write pkg/agent/contextmanager/{contextmanager.go,_test.go} | 实现 EstimateTokens/WindowToBudget/ToLLMMessages + 单测 | 成功 |
+| 13 | `go test ./pkg/agent/contextmanager/...` | 跑 0b 单测（含不切散 tool 配对） | 成功 ok |
+| 14 | Edit loop.go/engine.go/router.go | 0c 接线：loop 注入 ConversationStore+闭包、起手 prepend、每轮 AppendMessage；advisor/ask 透传 surface/entity/user | 成功 |
+| 15 | `go build ./...`（第一次） | 全量构建 | 失败：toLLMFn 类型与 LoadHistory 返回不符（rows 已是 []Message） |
+| 16 | Edit beginConversationMemory | LoadHistory 已返回 []Message，直接 windowFn(loaded)，toLLMFn 保留供 raw-row 转换 | 成功 |
+| 17 | `go build ./...` | 全量构建 | 成功 EXIT=0 |
+| 18 | `gofmt -w` 触动文件 | 格式化 | 成功 |
+| 19 | `go vet ./pkg/agent/... ./pkg/api/...` | 静态检查 | 干净 EXIT=0 |
+| 20 | `go test ./pkg/agent/... ./pkg/api/advisor/... ./pkg/api/agent/...` | 全量回归 + 新测 | 全 ok（agent / contextmanager / tools / drawtools；advisor/agent 无测文件） |

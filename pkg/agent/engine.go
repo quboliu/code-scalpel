@@ -158,6 +158,19 @@ func (e *Engine) ProviderRegistry() *ProviderRegistry {
 	return e.registry
 }
 
+// SetConversationMemory wires the unified conversation store plus the windowing
+// and row-conversion closures into the underlying loop (ADR 0016 §六, task step
+// 0c). The closures are supplied by the API wiring layer over the
+// pkg/agent/contextmanager subpackage to avoid an import cycle. When unset, the
+// loop stays in legacy single-turn mode.
+func (e *Engine) SetConversationMemory(
+	store *ConversationStore,
+	windowFn func(history []Message) []Message,
+	toLLMFn func(rows []models.Message) []Message,
+) {
+	e.loop.SetConversationMemory(store, windowFn, toLLMFn)
+}
+
 // Loop returns the AgentLoop for direct access if needed.
 // TokenStats returns the current session's token usage breakdown.
 func (e *Engine) TokenStats() map[string]any {
@@ -577,6 +590,23 @@ func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.U
 		query = composeAskQuery(e.store.DB(), userID, query, refs, command)
 	}
 
+	// Conversation memory scope (ADR 0016 §五, task step 0c): Ask is the "ask"
+	// surface scoped to the queried project (entity = projectID). Setting a
+	// non-empty conversation_id arms the store-backed path; the actual session is
+	// resolved by {surface, entity, user} scope inside the loop. Skill-card runs
+	// go through executeFreeFormFiltered (not this path) and stay single-turn.
+	if options == nil {
+		options = make(map[string]string)
+	}
+	options["surface"] = "ask"
+	options["user_id"] = userID.String()
+	if projectID != uuid.Nil {
+		options["entity_id"] = projectID.String()
+	}
+	if options["conversation_id"] == "" {
+		options["conversation_id"] = "ask"
+	}
+
 	pid := projectID // copy for pointer
 	inputJSON := marshalJSON(map[string]any{
 		"query":   query,
@@ -609,6 +639,15 @@ func (e *Engine) RunAdvisorChatWithContext(ctx context.Context, userID uuid.UUID
 		options = make(map[string]string)
 	}
 	options["advisor_mode"] = "true"
+
+	// Conversation memory scope (ADR 0016 §五, task step 0c): Cody is the
+	// "cody" surface with no entity. user_id lets the loop resolve / persist the
+	// conversation. The public (anonymous) path passes public_advisor_mode and
+	// never sets conversation_id, so it stays single-turn (gated off).
+	if _, isPublic := options["public_advisor_mode"]; !isPublic {
+		options["surface"] = "cody"
+		options["user_id"] = userID.String()
+	}
 
 	// Fold structured @ references + / command skill prompt into the turn query
 	// (arm-the-turn). store.DB() is nil-safe (composeAskQuery returns query unchanged).
