@@ -5,6 +5,7 @@ import { persist } from 'zustand/middleware'
 import { api, ApiError, type AdvisorConversation, type AdvisorMessage } from '@/lib/api'
 import { useAuthStore } from './useAuthStore'
 import { useCodyPageContextStore } from './useCodyPageContextStore'
+import type { ComposerCommand, ComposerReference } from '@/components/composer'
 
 export type CodyForm = 'inline' | 'bar' | 'panel' | 'fullscreen'
 
@@ -43,7 +44,13 @@ interface AdvisorState {
     stream: AdvisorStreamState
 
     // UI —— Cody 形态机 + 悬浮位置
-    sendMessage: (content: string) => Promise<void>
+    // references/command 为切片 3（Cody）共享 Composer 的结构化 @ 引用 / 命令负载，
+    // 加法式可选——不传时退化为纯文本消息（向后兼容）。
+    sendMessage: (
+        content: string,
+        references?: ComposerReference[],
+        command?: ComposerCommand | null,
+    ) => Promise<void>
     retryLastMessage: () => Promise<void>
     loadConversations: () => Promise<void>
     loadConversation: (id: string) => Promise<void>
@@ -89,10 +96,27 @@ export const useAdvisorStore = create<AdvisorState>()(
         (set, get) => {
             const sendMessageInternal = async (
                 content: string,
-                options?: { appendUserMessage?: boolean },
+                options?: {
+                    appendUserMessage?: boolean
+                    references?: ComposerReference[]
+                    command?: ComposerCommand | null
+                },
             ) => {
                 const normalizedContent = content.trim() || content
                 const { conversationId } = get()
+
+                // 归一共享 Composer 负载到后端契约（snake_case；空数组/空命令视为不带）。
+                const refsPayload =
+                    options?.references && options.references.length > 0
+                        ? options.references.map((r) => ({ kind: r.kind, id: r.id, label: r.label }))
+                        : undefined
+                const cmdPayload =
+                    options?.command && (options.command.skillSlug || options.command.builtin)
+                        ? {
+                              skill_slug: options.command.skillSlug,
+                              builtin: options.command.builtin,
+                          }
+                        : undefined
 
                 if (options?.appendUserMessage !== false) {
                     const userMsg: AdvisorMessage = {
@@ -140,6 +164,8 @@ export const useAdvisorStore = create<AdvisorState>()(
                             message: normalizedContent,
                             conversation_id: conversationId || undefined,
                             page_context: pageContextJSON,
+                            references: refsPayload,
+                            command: cmdPayload,
                         })
                         set({
                             conversationId: resp.conversation_id,
@@ -152,6 +178,8 @@ export const useAdvisorStore = create<AdvisorState>()(
                         const resp = await api.advisor.publicChat({
                             message: normalizedContent,
                             page_context: pageContextJSON,
+                            references: refsPayload,
+                            command: cmdPayload,
                         })
                         set({
                             currentSessionId: resp.session_id,
@@ -327,7 +355,8 @@ export const useAdvisorStore = create<AdvisorState>()(
                 position: null,
                 size: null,
 
-                sendMessage: async (content: string) => sendMessageInternal(content),
+                sendMessage: async (content, references, command) =>
+                    sendMessageInternal(content, { references, command }),
                 loadConversations: async () => {
                     try {
                         const resp = await api.advisor.listConversations()

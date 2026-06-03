@@ -45,8 +45,10 @@ func NewAdvisorEngine(engine *Engine, db *gorm.DB, globalMem *GlobalMemoryStore)
 }
 
 // Chat sends a message in an advisor conversation and starts an agent session.
-// Returns the session ID for SSE streaming.
-func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversationID *uuid.UUID, message string, pageContext string) (uuid.UUID, uuid.UUID, error) {
+// Returns the session ID for SSE streaming. refs/command carry the shared
+// Composer's structured `@` 引用 / `/` 命令 (ADR 0015 §三-bis / 切片 3 Cody);
+// both may be nil for plain messages (向后兼容).
+func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversationID *uuid.UUID, message string, pageContext string, refs []Reference, command *CommandInvocation) (uuid.UUID, uuid.UUID, error) {
 	// Get or create conversation. A non-nil conversationID that no longer
 	// resolves — e.g. the client persisted an id whose row was since removed
 	// (database re-init, manual cleanup) — is NOT a hard error: we fall back
@@ -96,7 +98,7 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 		options["page_context"] = pageContext
 	}
 
-	sessionID, err := a.engine.RunAdvisorChat(ctx, userID, message, options)
+	sessionID, err := a.engine.RunAdvisorChatWithContext(ctx, userID, message, refs, command, options)
 	if err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("start advisor session: %w", err)
 	}
@@ -121,7 +123,10 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 
 // PublicChat starts a public advisor session without persisting conversation history.
 // It uses an internal anonymous user and a restricted public advisor option profile.
-func (a *AdvisorEngine) PublicChat(ctx context.Context, message string, pageContext string) (uuid.UUID, error) {
+// refs/command carry the shared Composer payload; hydration is owner-scoped to the
+// anonymous public user, so a guest can only `@` resources owned by that public user
+// (effectively none) — references from a guest resolve away safely.
+func (a *AdvisorEngine) PublicChat(ctx context.Context, message string, pageContext string, refs []Reference, command *CommandInvocation) (uuid.UUID, error) {
 	publicUserID, err := ensurePublicAdvisorUser(a.db)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("ensure public advisor user: %w", err)
@@ -136,7 +141,7 @@ func (a *AdvisorEngine) PublicChat(ctx context.Context, message string, pageCont
 		options["page_context"] = pageContext
 	}
 
-	sessionID, err := a.engine.RunAdvisorChat(ctx, publicUserID, message, options)
+	sessionID, err := a.engine.RunAdvisorChatWithContext(ctx, publicUserID, message, refs, command, options)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("start public advisor session: %w", err)
 	}

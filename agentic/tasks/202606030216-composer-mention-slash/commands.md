@@ -63,3 +63,14 @@ task: 202606030216-composer-mention-slash
 | C4 | `go test ./pkg/agent/... ./pkg/api/agent/...` | 触及包回归 | 全部通过 |
 | C5 | `go vet ./pkg/agent/ ./pkg/api/agent/` | 静态检查 | 无告警 |
 | C6 | `ln -s feat/ui-premium/.../node_modules web/app/node_modules && tsc --noEmit && rm` | 前端类型检查（本 worktree 无 node_modules，临时借 ui-premium 的只读 link，查完即删，不改 ui-premium） | EXIT=0，0 error |
+
+## 切片 3（Cody 全局总 agent，worktree-agent-a05d46cbf9ed17683）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| C1 | `go build ./pkg/agent/... ./pkg/api/advisor/...` | Cody 后端：RunAdvisorChatWithContext + AdvisorEngine + advisor handler 编译 | 通过 |
+| C2 | `go build ./...` | 全模块编译（确认 RunAdvisorChat 委托无破坏其它调用方） | 通过 |
+| C3 | `go test ./pkg/agent/... ./pkg/api/advisor/...` | 触及包回归（含 TestListSkillsFiltered，确认 §A.4 / slice-4 无回归） | 全部通过 |
+| C4 | `npm ci`（web/app；本 worktree 无 node_modules，按约束不 symlink 他 worktree） | 安装前端依赖 | 成功（345 包） |
+| C5 | `npx tsc --noEmit`（web/app） | 前端类型检查 | 0 error |
+| C6 | `npm run build`（web/app） | Next.js 生产构建 | ✓ Compiled successfully |
