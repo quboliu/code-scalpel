@@ -916,6 +916,23 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				qaRetriever = rag.NewHybridRetriever(r.neo4jClient, embProvider)
 				qaAssembler = rag.NewContextAssembler(filesService, r.neo4jClient, 12000)
 			}
+
+			// hybrid_retrieve tool (ADR 0016 §十 零功能损失; 降级审查 #1+#2): expose the
+			// legacy rag path's three-way hybrid retrieval (vector + keyword + graph, RRF-
+			// fused) to the unified QA loop. Built ALWAYS — even with no embedding creds —
+			// so the QA loop always has the capability; HybridRetriever.Retrieve gracefully
+			// skips the vector leg when the provider is unavailable (keyword + graph only),
+			// matching the legacy retriever's behaviour. Same neo4jClient + embProvider as
+			// the rag pipeline above: one retrieval implementation, reused, never rewritten.
+			hybridRetriever := qaRetriever
+			if hybridRetriever == nil {
+				if embProvider != nil {
+					hybridRetriever = rag.NewHybridRetriever(r.neo4jClient, embProvider)
+				} else {
+					hybridRetriever = rag.NewHybridRetriever(r.neo4jClient, nil)
+				}
+			}
+			agenttools.RegisterHybridRetrieveTool(registry, hybridRetriever)
 			qaModel := r.cfg.Generation.DefaultModel
 			if qaModel == "" {
 				qaModel = "deepseek-chat"

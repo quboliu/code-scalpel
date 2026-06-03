@@ -257,6 +257,109 @@ func TestPanelFailedStepEmitsNoSourcesButRecordsPipeline(t *testing.T) {
 	}
 }
 
+// TestPanelHybridRetrieveBackfillsSourcesAndRetrievalRows asserts the hybrid_retrieve
+// typed result (*rag.HybridRetrieveResult) restores the legacy rag.Pipeline behaviour
+// (零降级 #1+#2): its fused Results surface as retrieval sources, and its RetrievalMetadata
+// maps into the pipeline panel's 向量/关键词/图/RRF rows with the real hit counts + timings.
+func TestPanelHybridRetrieveBackfillsSourcesAndRetrievalRows(t *testing.T) {
+	hybrid := &rag.HybridRetrieveResult{
+		Results: []rag.RetrievalResult{
+			{EntityID: "e1", Name: "Authn", QualifiedName: "auth.Authn", EntityType: "Function", File: "auth.go", StartLine: 10, EndLine: 40, Score: 0.42, Source: "hybrid"},
+			{EntityID: "e2", Name: "Token", QualifiedName: "auth.Token", EntityType: "Struct", File: "token.go", Source: "vector"},
+		},
+		Meta: &rag.RetrievalMetadata{
+			VectorHits: 3, VectorMs: 18,
+			KeywordHits: 5, KeywordMs: 7,
+			GraphHits: 2, GraphMs: 4,
+			FusedTotal: 8, FusionMs: 1,
+		},
+	}
+
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "hybrid_retrieve", Status: "success", DurationMs: 30, Result: hybrid,
+		}},
+		{Type: "session_done", Data: agent.SessionDoneData{Status: "success"}},
+	})
+
+	// Sources: the fused results, mapped 1:1.
+	r := lastOfType(out, "retrieval")
+	if r == nil {
+		t.Fatalf("expected retrieval panel from hybrid_retrieve, got %+v", out)
+	}
+	sources := r.Data.(map[string]any)["sources"].([]QASource)
+	if len(sources) != 2 {
+		t.Fatalf("expected 2 hybrid sources, got %d: %+v", len(sources), sources)
+	}
+	if sources[0].QualifiedName != "auth.Authn" || sources[0].EntityType != "Function" || sources[0].StartLine != 10 || sources[0].Source != "hybrid" {
+		t.Fatalf("first hybrid source mapping wrong: %+v", sources[0])
+	}
+
+	// Pipeline retrieval rows: vector / keyword / graph / RRF, with real metrics, ordered
+	// ahead of the tool + synthesis steps (parity with legacy rag.Pipeline ordering).
+	pl := findType(out, "pipeline")
+	if pl == nil {
+		t.Fatalf("expected pipeline panel, got %+v", out)
+	}
+	steps := pl.Data.(map[string]any)["steps"].([]map[string]any)
+	// 4 retrieval rows + 1 tool step (hybrid_retrieve) + 1 synthesis row.
+	if len(steps) != 6 {
+		t.Fatalf("expected 6 pipeline steps (4 retrieval + tool + llm), got %d: %+v", len(steps), steps)
+	}
+	if steps[0]["channel"] != "vector" || steps[0]["hit_count"] != 3 || steps[0]["duration_ms"] != int64(18) {
+		t.Fatalf("vector row wrong: %+v", steps[0])
+	}
+	if steps[1]["channel"] != "keyword" || steps[1]["hit_count"] != 5 {
+		t.Fatalf("keyword row wrong: %+v", steps[1])
+	}
+	if steps[2]["channel"] != "graph" || steps[2]["hit_count"] != 2 {
+		t.Fatalf("graph row wrong: %+v", steps[2])
+	}
+	if steps[3]["channel"] != "rerank" || steps[3]["hit_count"] != 8 {
+		t.Fatalf("RRF fusion row wrong: %+v", steps[3])
+	}
+	if steps[4]["channel"] != "tool" || steps[4]["name"] != "工具: hybrid_retrieve" {
+		t.Fatalf("tool step expected after retrieval rows: %+v", steps[4])
+	}
+	if steps[5]["channel"] != "llm" {
+		t.Fatalf("synthesis row expected last: %+v", steps[5])
+	}
+}
+
+// TestPanelHybridRetrieveVectorUnavailableSkipsVectorRow asserts the embedding-unavailable
+// degradation (零降级 优雅退化): when the retriever skipped the vector leg (VectorHits == 0),
+// the pipeline omits the 向量语义检索 row but still shows keyword + graph + RRF — exactly the
+// legacy rag.Pipeline behaviour when no embedding creds are configured.
+func TestPanelHybridRetrieveVectorUnavailableSkipsVectorRow(t *testing.T) {
+	hybrid := &rag.HybridRetrieveResult{
+		Results: []rag.RetrievalResult{{EntityID: "k1", Name: "Foo", Source: "keyword"}},
+		Meta: &rag.RetrievalMetadata{
+			VectorHits: 0, VectorMs: 0, // vector leg skipped (no embedding provider)
+			KeywordHits: 4, KeywordMs: 6,
+			GraphHits: 1, GraphMs: 3,
+			FusedTotal: 4, FusionMs: 1,
+		},
+	}
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "hybrid_retrieve", Status: "success", Result: hybrid}},
+		{Type: "session_done", Data: agent.SessionDoneData{Status: "success"}},
+	})
+	pl := findType(out, "pipeline")
+	if pl == nil {
+		t.Fatalf("expected pipeline panel, got %+v", out)
+	}
+	steps := pl.Data.(map[string]any)["steps"].([]map[string]any)
+	for _, s := range steps {
+		if s["channel"] == "vector" {
+			t.Fatalf("vector row must be omitted when VectorHits==0, got %+v", steps)
+		}
+	}
+	// keyword + graph + RRF (3 retrieval rows) + tool + llm = 5.
+	if len(steps) != 5 {
+		t.Fatalf("expected 5 steps (keyword+graph+RRF+tool+llm), got %d: %+v", len(steps), steps)
+	}
+}
+
 // lastOfType returns the last event of a given type (retrieval is emitted incrementally;
 // the last one carries the cumulative source set).
 func lastOfType(evs []rag.QAEvent, typ string) *rag.QAEvent {

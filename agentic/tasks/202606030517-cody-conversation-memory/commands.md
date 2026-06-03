@@ -70,3 +70,20 @@ task: 202606030517-cody-conversation-memory
 | 46 | `go test ./pkg/agent/...`（全包，动了 broadcaster/StepCompleteData） | 回归 | 4 子包全 ok |
 | 47 | `go build ./...` + `go vet ./pkg/api/graph/... ./pkg/agent/...` + `gofmt -l` | 全量构建/vet/格式 | 全 EXIT=0 |
 | 48 | 临时 json.Marshal 测 Result(chan) | 验证 json:"-" 排除不可序列化值，wire 字节不变 | 输出无 Result 字段，PASS |
+
+## QA cutover 前补齐对等（零降级）补充
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 49 | grep/Read retriever.go/reranker.go/pipeline.go/router.go/engine.go/unified_qa*.go/service.go | 摸清 HybridRetriever/RRF/RetrievalMetadata/tool 注册/白名单/cypher-only 链 | 成功，确认复用点与导入无环（tools→rag→agent） |
+| 50 | Edit pkg/rag/retriever.go | 新增 HybridRetrieveResult typed 结果 | 成功 |
+| 51 | Write pkg/agent/tools/hybrid_retrieve.go | HybridRetrieveTool + RegisterHybridRetrieveTool（复用 Retrieve，未重写） | 成功 |
+| 52 | Edit pkg/agent/engine.go | QAGraphToolNames append hybrid_retrieve | 成功 |
+| 53 | Edit pkg/api/graph/unified_qa_panels.go | type-switch case + retrievalSteps + recordRetrievalMetrics + flushPipeline 合并检索行 | 成功 |
+| 54 | Edit pkg/api/graph/service.go | 新增 askQuestionCypherOnlyStream（复用 askQuestionCypherOnly） | 成功 |
+| 55 | Edit pkg/api/graph/unified_qa.go | AskQuestionStreamUnified RunQA 失败回落 cypher-only | 成功 |
+| 56 | Edit pkg/api/router.go | 始终注册 hybrid_retrieve（embProvider 不可用也注册，优雅退化） | 成功 |
+| 57 | Write hybrid_retrieve_test.go / unified_qa_panels_test.go(追加) / unified_qa_fallback_test.go | 真实形状单测 | 成功 |
+| 58 | `go build ./...` + `go vet ./...` | 全量构建/vet | 全 EXIT=0，vet 无输出 |
+| 59 | `go test ./pkg/api/graph/... ./pkg/agent/... ./pkg/rag/...` | 单测 | 全 ok（新用例全 PASS，含白名单守卫） |
+| 60 | `go test -run 'Hybrid\|FallsBack\|CypherOnlyStream' -v` | 验证新用例实跑非 skip | 全 PASS；日志实证 cypher-only 兜底分支 |
