@@ -164,6 +164,9 @@ services:
       - DEEPSEEK_TIMEOUT=${DEEPSEEK_TIMEOUT:-90s}
       - DEEPSEEK_MAX_TOKENS=${DEEPSEEK_MAX_TOKENS:-4000}
       - DEEPSEEK_TEMPERATURE=${DEEPSEEK_TEMPERATURE:-0.2}
+      # Unified Agent Harness (ADR 0016): route Graph QA through the unified loop.
+      # Default off (strangler) — flip to true to cut QA over to the new path.
+      - UNIFIED_QA_ENABLED=${UNIFIED_QA_ENABLED:-false}
       # Embedding (RAG)
       - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-openai}
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
