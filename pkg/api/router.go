@@ -932,6 +932,9 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			agenttools.RegisterPlatformTools(registry, &agenttools.PlatformDeps{
 				DB:        r.db,
 				GlobalMem: globalMemStore,
+				// Progressive-disclosure skill tools (ADR 0016 §九 Q7): same
+				// store-backed skills table the `/` command surface reads.
+				Skills: sessionStore,
 			})
 			advisorEngine := agent.NewAdvisorEngine(agentEngine, r.db, globalMemStore)
 			advisorHandler := advisorapi.NewHandler(advisorEngine)
