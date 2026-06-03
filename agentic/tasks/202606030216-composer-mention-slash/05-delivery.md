@@ -66,3 +66,29 @@ task: 202606030216-composer-mention-slash
 
 ### 状态
 **切片 4 代码完成，type-check + go build/test/vet 全绿。** 待主控集成 merge + live frontend-verify。
+
+---
+
+## 切片 5（Composer `/` 命令分组 + 页相关排序）补齐 §3.5 开口
+
+补齐 slice3-cody §3.5 标注的契约偏离：`/` 命令此前是扁平列表（内置 + 全 skill 平铺），ADR §三-bis 要求的「按类别分组 + 当前页相关排最前」未实现。本切片放开「改 composer/*」许可，把分组排序做成 Composer 的**共享能力**，draw/doc/code/Cody 四表面一并受益。
+
+### 变更内容
+- **新增 `web/app/src/components/composer/commandGroups.ts`**：共享分组排序逻辑。
+  - 组织：内置转控命令恒为一组（组头「内置」）排最前；skill 命令按 `category`（analysis/generation/exploration/custom）分组，各带组头。
+  - 页相关排序：skill 的 `target_type` 与当前表面 `skillCommandQuery.targetType` 匹配者优先（relevant 提前），二级按 `category` 固定序，三级按拉取原序稳定。Cody（targetType=''）无偏好则退化为纯 category/既有序——**排序不隐藏，所有命令仍可见**。
+  - `regroupByFirstAppearance`：页相关命中跨 category 提前时，按「组首次出现序」再聚合，保证每个 category 仍是连续一段、组头只出现一次，含相关命中的组整体提前。
+  - `CommandRow` 类型从 MentionPopover 迁到此处作为单一来源（MentionPopover 再导出保持兼容）。
+- **`types.ts`**：`SkillCommand` 增加 `category?: SkillCategory`、`targetType?: string`（由后端 `Skill` 透传），新增 `SkillCategory` 类型。
+- **`Composer.tsx`**：skillCommands 拉取时透传 `category` / `target_type`；`commandRows` useMemo 改用共享 `buildCommandRows`，传入 `surfaceTarget = registry.skillCommandQuery?.targetType` 与 `t`。
+- **`MentionPopover.tsx`**：command 模式按 `groupKey` 相邻变化插组头渲染。**组头不占 highlight 索引**——`onSelect(index)` 仍是扁平 commands 下标，↑↓/Enter 跨组导航与既有行为不变；arm-the-turn chip / 内置即时执行均不退化。
+- **`lib/i18n.tsx`**：新增组头文案 `composer.command.group.{builtin,analysis,generation,exploration,custom}`（en + zh）。
+
+### 验证
+- `npm ci`（本 worktree 无 node_modules，按约束未 symlink 他 worktree）→ 成功（345 包）。
+- `npx tsc --noEmit` → 0 error。
+- `npm run build` → ✓ Compiled successfully（exit 0）。
+- 未做 live 症状级验证（约束禁 docker/live）；留主控 merge 后统一 frontend-verify。
+
+### 合并重叠提示
+- `types.ts` / `MentionPopover.tsx` / `Composer.tsx` / `lib/i18n.tsx`：均加法式改动，与切片 1（origin/main 4ad7821e）同文件但只在 `/` 命令路径上扩展，未触 `@` 引用逻辑、未触后端。`commandGroups.ts` 为全新文件，无冲突。

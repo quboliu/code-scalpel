@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { api } from '@/lib/api'
 import { BrowseModal } from './BrowseModal'
+import { buildCommandRows, type CommandRow } from './commandGroups'
 import { CommandChip } from './CommandChip'
-import { MentionPopover, type CommandRow } from './MentionPopover'
+import { MentionPopover } from './MentionPopover'
 import { ReferenceTray } from './ReferenceTray'
 import { useCandidates } from './useCandidates'
 import type {
@@ -100,6 +101,8 @@ export function Composer({
                         slug: s.slug,
                         name: s.slug,
                         description: s.description || s.name,
+                        category: s.category,
+                        targetType: s.target_type,
                     })),
                 )
             })
@@ -114,29 +117,18 @@ export function Composer({
         }
     }, [skillQuery])
 
-    // Merge built-ins + skill commands, filtered by the `/` query.
+    // 内置 + skill 命令：按类别分组 + 页相关排序（共享 buildCommandRows，
+    // draw/doc/code/Cody 四表面同享，ADR 0015 §三-bis）。
     const commandRows: CommandRow[] = useMemo(() => {
         if (trigger?.type !== '/') return []
-        const q = trigger.query.toLowerCase()
-        const builtins: CommandRow[] = registry.commands
-            .filter((c) => c.name.toLowerCase().includes(q))
-            .map((c) => ({
-                key: `builtin:${c.builtin}`,
-                name: c.name,
-                description: c.description,
-                icon: c.icon,
-                source: 'builtin' as const,
-            }))
-        const skills: CommandRow[] = skillCommands
-            .filter((s) => s.name.toLowerCase().includes(q))
-            .map((s) => ({
-                key: `skill:${s.slug}`,
-                name: s.name,
-                description: s.description,
-                source: 'skill' as const,
-            }))
-        return [...builtins, ...skills]
-    }, [trigger, registry.commands, skillCommands])
+        return buildCommandRows({
+            builtins: registry.commands,
+            skills: skillCommands,
+            query: trigger.query,
+            surfaceTarget: registry.skillCommandQuery?.targetType,
+            translate: t,
+        })
+    }, [trigger, registry.commands, registry.skillCommandQuery, skillCommands, t])
 
     const activeCount = trigger?.type === '@' ? candidates.length : commandRows.length
 

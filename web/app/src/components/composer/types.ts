@@ -104,14 +104,24 @@ export interface CommandConfig {
     run?: () => void | boolean
 }
 
+/** Skill 分类（与后端 `Skill.category` 对齐，ADR 0015 §三-bis 分组依据）。 */
+export type SkillCategory = 'analysis' | 'generation' | 'exploration' | 'custom'
+
 /**
  * Skill-backed `/` command, fetched at runtime per §A.4 and merged with the
  * static built-ins in the popover.
+ *
+ * `category` / `targetType` 用于共享 Composer 的「分组 + 页相关排序」
+ * （ADR 0015 §三-bis）：分组按 category，排序把 targetType 与当前表面
+ * (`skillCommandQuery.targetType`) 匹配者提前。两者由后端 `Skill` 透传。
  */
 export interface SkillCommand {
     slug: string
     name: string
     description?: string
+    category?: SkillCategory
+    /** 后端 `Skill.target_type`；用于页相关排序。 */
+    targetType?: string
 }
 
 /** Per-surface query for the skill-command list endpoint (§A.4). */

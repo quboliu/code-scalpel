@@ -74,3 +74,11 @@ task: 202606030216-composer-mention-slash
 | C4 | `npm ci`（web/app；本 worktree 无 node_modules，按约束不 symlink 他 worktree） | 安装前端依赖 | 成功（345 包） |
 | C5 | `npx tsc --noEmit`（web/app） | 前端类型检查 | 0 error |
 | C6 | `npm run build`（web/app） | Next.js 生产构建 | ✓ Compiled successfully |
+
+### 切片 5（`/` 命令分组 + 页相关排序）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| D1 | `npm ci`（web/app；本 worktree 无 node_modules，按约束不 symlink 他 worktree） | 安装前端依赖 | 成功（345 包） |
+| D2 | `npx tsc --noEmit`（web/app） | 前端类型检查 | 0 error |
+| D3 | `npm run build`（web/app） | Next.js 生产构建 | ✓ Compiled successfully（exit 0） |
