@@ -123,7 +123,7 @@ export function DocWorkbenchShell({
             : null
 
     return (
-        <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-white">
+        <div className="flex h-full min-h-0 flex-1 flex-col bg-white">
             {/* 顶栏 */}
             <header className="flex h-12 shrink-0 items-center justify-between border-b border-black/[0.08] px-4">
                 <div className="flex items-center gap-2">

@@ -248,7 +248,7 @@ export default function WorkbenchDocPage() {
 
     if (booting) {
         return (
-            <div className="flex h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-neutral-400">
+            <div className="flex h-full min-h-0 flex-1 items-center justify-center text-sm text-neutral-400">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('workbench.doc.save.loadingDoc')}
             </div>
         )
@@ -258,7 +258,7 @@ export default function WorkbenchDocPage() {
     }
     if (!docId) {
         return (
-            <div className="flex h-[calc(100vh-3.5rem)] flex-col items-center justify-center gap-3 text-neutral-400">
+            <div className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-3 text-neutral-400">
                 <p className="text-sm">{t('workbench.doc.save.noDocs')}</p>
                 <button
                     type="button"
