@@ -3555,6 +3555,96 @@ export const api = {
                 method: 'POST',
             }),
     },
+
+    // ---------- 对话 Composer（@ 引用 / 命令）候选 + 命令 API ----------
+    // ADR 0015 + task 202606030216-composer-mention-slash 03-design.md §A.3 / §A.4。
+    //
+    // 候选端点统一约定：`?q=&page_size=&scope=mine`，归一返回 { items:[{id,name,meta}] }。
+    // scope=mine 坐实 Fork-first：只返回当前用户拥有的资产，绝不混入他人 public。
+    // Track B（后端）正为各端点补 `q` / scope 过滤；前端按契约直接编码，老后端忽略
+    // 未知 query 参数也不破坏（加法式兼容）。
+    composer: {
+        /**
+         * codeset 候选 → GET /projects?q=&page_size=&scope=mine。
+         * projects 列表返回 `{projects:[...]}`，这里归一到 {items}。
+         */
+        candidatesCodeset: (params: { q?: string; page_size?: number }) => {
+            const qs = new URLSearchParams()
+            if (params.q) qs.set('q', params.q)
+            if (params.page_size) qs.set('page_size', String(params.page_size))
+            qs.set('scope', 'mine')
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<{ projects: Project[]; total: number }>(`/projects${query}`)
+        },
+
+        /** diagram_set 候选 → GET /diagrams?q=&engine=&page_size=&scope=mine。已支持 q + scope。 */
+        candidatesDiagramSet: (params: { q?: string; engine?: string; page_size?: number }) => {
+            const qs = new URLSearchParams()
+            if (params.q) qs.set('q', params.q)
+            if (params.engine) qs.set('engine', params.engine)
+            if (params.page_size) qs.set('page_size', String(params.page_size))
+            qs.set('scope', 'mine')
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<{ items: DiagramSetDetail[]; total: number }>(`/diagrams${query}`)
+        },
+
+        /**
+         * document 候选 → GET /documents?q=&page_size=&scope=mine。
+         * Track B 在此端点补 `q`；返回 `{documents:[...]}`，归一到 {items}。
+         */
+        candidatesDocument: (params: { q?: string; page_size?: number }) => {
+            const qs = new URLSearchParams()
+            if (params.q) qs.set('q', params.q)
+            if (params.page_size) qs.set('page_size', String(params.page_size))
+            qs.set('scope', 'mine')
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<{ documents: DocumentItem[]; total: number }>(`/documents${query}`)
+        },
+
+        /**
+         * writing_paradigm 候选 → GET /doc-creation/templates?q=&page_size=&scope=mine。
+         * Track B 在此端点补 `q`；返回 `{templates:[...]}`，归一到 {items}。
+         */
+        candidatesWritingParadigm: (params: { q?: string; page_size?: number }) => {
+            const qs = new URLSearchParams()
+            if (params.q) qs.set('q', params.q)
+            if (params.page_size) qs.set('page_size', String(params.page_size))
+            qs.set('scope', 'mine')
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<{ templates: DocCreationTemplateVersion[]; total: number }>(
+                `/doc-creation/templates${query}`,
+            )
+        },
+
+        /**
+         * diagram_paradigm 候选 → GET /diagram-paradigms?engine=&q=&page_size=&scope=mine。
+         * Track B 在此端点补 `q`（已支持 engine）；返回 `{paradigms:[...]}`。
+         */
+        candidatesDiagramParadigm: (params: { q?: string; engine?: string; page_size?: number }) => {
+            const qs = new URLSearchParams()
+            if (params.q) qs.set('q', params.q)
+            if (params.engine) qs.set('engine', params.engine)
+            if (params.page_size) qs.set('page_size', String(params.page_size))
+            qs.set('scope', 'mine')
+            const query = qs.toString() ? `?${qs.toString()}` : ''
+            return fetchApi<{ paradigms: DiagramParadigmListItem[]; total: number }>(
+                `/diagram-paradigms${query}`,
+            )
+        },
+
+        /**
+         * `/` 领域命令来源 → GET /agent/skills?target_type=<draw|document|codeset>&engine=&scope=available。
+         * Track B 在 ListSkills 上补 target_type / engine / scope 过滤（按 §A.4）。
+         * 返回 `{skills:[...]}`，与既有 listSkills 同形。
+         */
+        skillCommands: (params: { target_type: string; engine?: string; scope?: string }) => {
+            const qs = new URLSearchParams()
+            qs.set('target_type', params.target_type)
+            if (params.engine) qs.set('engine', params.engine)
+            qs.set('scope', params.scope ?? 'available')
+            return fetchApi<{ skills: Skill[] }>(`/agent/skills?${qs.toString()}`)
+        },
+    },
 };
 
 export interface AdvisorConversation {
@@ -3605,7 +3695,7 @@ export interface Skill {
     description: string;
     category: 'analysis' | 'generation' | 'exploration' | 'custom';
     namespace?: 'doc' | 'common' | 'code' | 'draw' | 'system';
-    target_type: 'codeset' | 'document';
+    target_type: 'codeset' | 'document' | 'draw';
     execution_mode: 'strategy' | 'freeform';
     allowed_tools: string;
     steps: string;
