@@ -61,7 +61,17 @@ function isFullWidthPath(pathname: string): boolean {
     // 用户感知就是"侧边栏和编辑器滑动绑死"。详见
     // tasks/202605231236-space-scroll-isolation/。
     //   - '/workbench/draw'             → 段含 'draw'（DrawShell 全屏画布）
-    return segments.includes('files') || segments.includes('graph') || segments.includes('space') || segments.includes('draw')
+    //   - '/workbench/doc'              → 段含 'doc'（DocWorkbenchShell IDE 布局；与 draw 对齐，
+    //                                     避免被默认 main 的 max-w-[1440px] + py-6 截断/居中，
+    //                                     导致共享 MyBucket 侧栏在 doc 下高度矮 40px、x 右移 62px。
+    //                                     详见 tasks/202606021530-workbench-bucket-layout-consistency/）
+    return (
+        segments.includes('files') ||
+        segments.includes('graph') ||
+        segments.includes('space') ||
+        segments.includes('draw') ||
+        segments.includes('doc')
+    )
 }
 
 export function ImmersiveLayout({ children }: { children: React.ReactNode }) {
