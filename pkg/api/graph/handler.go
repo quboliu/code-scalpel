@@ -325,7 +325,7 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 	// Check if client wants SSE
 	accept := c.GetHeader("Accept")
 	if strings.Contains(accept, "text/event-stream") {
-		h.askQuestionSSE(c, projectID, userID, req.Question, history)
+		h.askQuestionSSE(c, projectID, userID, req.Question, req.ConversationID, history)
 		return
 	}
 
@@ -349,7 +349,7 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 }
 
 // askQuestionSSE handles the SSE streaming variant of QA with agentic tool-use events.
-func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, question string, history []generation.Message) {
+func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, question, conversationID string, history []generation.Message) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
@@ -372,6 +372,19 @@ func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, qu
 	// abort in-flight LLM API calls and cause "context canceled" errors.
 	streamCtx, streamCancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer streamCancel()
+
+	// Unified-loop QA path (ADR 0016 §三/§七, task step 2). Strangler: only when
+	// the runner is wired AND the feature flag is on. The relay emits the same QA
+	// SSE shape (conversation / tool_start / tool_result / delta / done / error)
+	// and also a leading `conversation` event carrying the thread id. We pass a nil
+	// tokenCb so deltas are not double-emitted (the relay already emits `delta`).
+	if h.service.unifiedQAActive() {
+		_, uerr := h.service.AskQuestionStreamUnified(streamCtx, projectID, userID, question, conversationID, nil, eventCb)
+		if uerr != nil {
+			writeSSEEvent(c, "error", map[string]string{"error": uerr.Error()})
+		}
+		return
+	}
 
 	resp, err := h.service.AskQuestionStream(streamCtx, projectID, userID, question, history, tokenCb, eventCb)
 	if err != nil {

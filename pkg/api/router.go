@@ -925,6 +925,14 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				qaRetriever, qaAssembler,
 			)
 			graphService.SetAgentQAPipeline(agentQAPipeline)
+
+			// Unified-loop QA path (ADR 0016 §三/§七, task step 2). Additive
+			// strangler: wire the unified runner + the same conversation store
+			// Cody/Ask use, gated by UNIFIED_QA_ENABLED (default off). Until the
+			// flag is on, QA keeps serving from agentQAPipeline above with zero
+			// behaviour change; flipping the flag routes QA into the store-backed
+			// loop (graph-query tool set, surface='qa', per-thread memory).
+			graphService.SetUnifiedQARunner(agentEngine, convStore, r.cfg.Agent.UnifiedQAEnabled)
 		}
 	}
 

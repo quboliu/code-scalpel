@@ -620,6 +620,88 @@ func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.U
 	return session.ID, nil
 }
 
+// QAGraphToolNames is the tool whitelist injected for the QA surface (ADR 0016
+// §四 按表面注入 tool 集). It scopes the unified registry down to the graph-query
+// + source-read primitives — the exact "查图谱" capability — so the QA surface's
+// ReAct loop sees the same tools the bespoke rag.AgentQAPipeline used, no more.
+// Generation / draw / platform tools are intentionally excluded.
+var QAGraphToolNames = []string{
+	"list_packages",
+	"list_package_contents",
+	"get_entity_detail",
+	"get_file_declarations",
+	"get_transitive_deps",
+	"detect_circular_deps",
+	"get_callers",
+	"get_callees",
+	"get_call_path",
+	"get_call_hotspots",
+	"analyze_impact",
+	"get_implementations",
+	"get_interfaces_of",
+	"get_field_access",
+	"detect_write_conflicts",
+	"get_complexity_report",
+	"detect_dead_code",
+	"get_coupling_report",
+	"get_goroutine_launches",
+	"search_entities",
+	"get_source_code",
+	"execute_cypher",
+	"graph_statistics",
+	"find_all_paths",
+	"get_file_metadata",
+	"search_in_files",
+	"list_files",
+}
+
+// RunQA routes a Graph QA turn through the unified store-backed loop (ADR 0016
+// §三/§四/§五/§七, task step 2). The "查图谱" capability is already a set of tools
+// in the unified registry (RegisterGraphTools); this method scopes the registry
+// to that subset, tags the session with the QA surface scope, and — when a real
+// per-thread conversation UUID is supplied — turns on cross-turn memory via the
+// loop's beginConversationMemory gating.
+//
+// conversationID must be a REAL per-thread id (a row in the unified conversations
+// table). uuid.Nil → single-turn (memory gated off), never a scope sentinel.
+func (e *Engine) RunQA(ctx context.Context, projectID, userID uuid.UUID, question string, conversationID uuid.UUID, options map[string]string) (uuid.UUID, error) {
+	if options == nil {
+		options = make(map[string]string)
+	}
+	// Surface scope (ADR 0016 §五): QA is the "qa" surface, pinned to the project
+	// entity, scoped to the user. conversation_id (when a real UUID) keys the
+	// per-thread memory; absent → loop stays single-turn (zero regression).
+	options["surface"] = "qa"
+	options["user_id"] = userID.String()
+	if projectID != uuid.Nil {
+		options["entity_id"] = projectID.String()
+	}
+	if conversationID != uuid.Nil {
+		options["conversation_id"] = conversationID.String()
+	}
+	// Tool-set injection (ADR 0016 §四): scope the unified registry to the
+	// graph-query subset via the loop's existing skill_allowed_tools filter path —
+	// no new mechanism. Skip if a caller already pinned a tighter whitelist.
+	if _, pinned := options["skill_allowed_tools"]; !pinned {
+		options["skill_allowed_tools"] = strings.Join(QAGraphToolNames, ",")
+	}
+
+	pid := projectID // copy for pointer
+	inputJSON := marshalJSON(map[string]any{
+		"query":   question,
+		"options": options,
+	})
+
+	session, err := e.store.CreateSession(&pid, userID, "qa", "free", inputJSON)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create qa session: %w", err)
+	}
+
+	go e.executeFreeForm(context.Background(), session.ID, projectID.String(), question, options)
+
+	return session.ID, nil
+}
+
 // RunAdvisorChat starts a global advisor chat session (no project binding).
 func (e *Engine) RunAdvisorChat(ctx context.Context, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
 	return e.RunAdvisorChatWithContext(ctx, userID, query, nil, nil, options)
