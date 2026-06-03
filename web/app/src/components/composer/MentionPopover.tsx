@@ -1,8 +1,11 @@
 'use client'
 
 import { AtSign, Slash } from 'lucide-react'
+import type { CommandRow } from './commandGroups'
 import type { ReferenceKindConfig } from './types'
 import type { GroupedCandidate } from './useCandidates'
+
+export type { CommandRow } from './commandGroups'
 
 /**
  * MentionPopover — the inline `@`/`/` candidate popover (ADR 0015 §九, fast path).
@@ -10,22 +13,15 @@ import type { GroupedCandidate } from './useCandidates'
  * Two modes share one chrome:
  *  - `@` (reference): rows grouped by kind, focused row carries a compact
  *    one-line preview (engine / tag / sub from item.meta).
- *  - `/` (command): a flat list of built-in + skill commands.
+ *  - `/` (command): built-in + skill commands, 按类别分组渲染（组头），
+ *    页相关 skill 排最前（排序在 commandGroups.buildCommandRows 里做好，
+ *    本组件只在 groupKey 相邻变化处插组头，不重排）。
  *
  * Selection / keyboard nav is owned by the parent <Composer/>; this component is
- * presentational + emits onSelect(index). A trailing "浏览全部…" escape-hatch row
- * opens BrowseModal (reference mode only).
+ * presentational + emits onSelect(index). 组头不占索引位 —— onSelect(index) 的
+ * index 始终是 commands 扁平数组下标，故 ↑↓/Enter 跨组导航行为不变。
+ * A trailing "浏览全部…" escape-hatch row opens BrowseModal (reference mode only).
  */
-
-export type CommandRow = {
-    /** Stable key + what Composer arms on select. */
-    key: string
-    name: string
-    description?: string
-    icon?: React.ReactNode
-    /** 'builtin' executes immediately; 'skill' arms the turn. */
-    source: 'builtin' | 'skill'
-}
 
 type Props =
     | {
@@ -136,32 +132,44 @@ function renderCommand(props: Extract<Props, { mode: 'command' }>) {
     }
     return (
         <>
-            {commands.map((cmd, idx) => (
-                <button
-                    key={cmd.key}
-                    type="button"
-                    onMouseDown={(e) => {
-                        e.preventDefault()
-                        onSelect(idx)
-                    }}
-                    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted ${
-                        idx === highlight ? 'bg-muted' : ''
-                    }`}
-                >
-                    <span className="shrink-0">
-                        {cmd.icon ?? <Slash className="h-3.5 w-3.5 text-muted-foreground" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate">/{cmd.name}</span>
-                        {cmd.description ? (
-                            <span className="block truncate text-[11px] text-muted-foreground">{cmd.description}</span>
+            {commands.map((cmd, idx) => {
+                // 在组切换处插组头（与上一行 groupKey 不同时）。组头不占 highlight 索引。
+                const showHeader = idx === 0 || commands[idx - 1].groupKey !== cmd.groupKey
+                return (
+                    <div key={cmd.key}>
+                        {showHeader ? (
+                            <div className="px-3 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                                {cmd.groupLabel}
+                            </div>
                         ) : null}
-                    </span>
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                        {cmd.source}
-                    </span>
-                </button>
-            ))}
+                        <button
+                            type="button"
+                            onMouseDown={(e) => {
+                                e.preventDefault()
+                                onSelect(idx)
+                            }}
+                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted ${
+                                idx === highlight ? 'bg-muted' : ''
+                            }`}
+                        >
+                            <span className="shrink-0">
+                                {cmd.icon ?? <Slash className="h-3.5 w-3.5 text-muted-foreground" />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate">/{cmd.name}</span>
+                                {cmd.description ? (
+                                    <span className="block truncate text-[11px] text-muted-foreground">
+                                        {cmd.description}
+                                    </span>
+                                ) : null}
+                            </span>
+                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                {cmd.source}
+                            </span>
+                        </button>
+                    </div>
+                )
+            })}
         </>
     )
 }
