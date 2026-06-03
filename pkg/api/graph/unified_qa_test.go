@@ -20,10 +20,11 @@ var (
 func collectEvents(t *testing.T, evs []agent.Event) (out []rag.QAEvent, terminalAt int) {
 	t.Helper()
 	svc := &Service{}
+	panels := newQAPanels()
 	terminalAt = -1
 	cb := func(e rag.QAEvent) { out = append(out, e) }
 	for i, ev := range evs {
-		if svc.translateUnifiedEvent(ev, nil, cb) {
+		if svc.translateUnifiedEvent(ev, panels, nil, cb) {
 			terminalAt = i
 			break
 		}
