@@ -29,3 +29,16 @@ task: 202606030517-cody-conversation-memory
 | 18 | `gofmt -w` 触动文件 | 格式化 | 成功 |
 | 19 | `go vet ./pkg/agent/... ./pkg/api/...` | 静态检查 | 干净 EXIT=0 |
 | 20 | `go test ./pkg/agent/... ./pkg/api/advisor/... ./pkg/api/agent/...` | 全量回归 + 新测 | 全 ok（agent / contextmanager / tools / drawtools；advisor/agent 无测文件） |
+| --- | --- | **Step 2：Graph QA 接入统一循环** | --- |
+| 21 | grep/Read loop.go engine.go router.go graph/{handler,service,dto}.go rag/agent_qa.go qa/page.tsx useTaskStore.ts | 现状分析：QA 走 bespoke rag 管线；图谱查询已是统一 registry 的 tool | 完成 |
+| 22 | Edit engine.go | + QAGraphToolNames、+ RunQA（surface=qa/entity/user/conv_id + skill_allowed_tools 注入 tool 集） | 成功 |
+| 23 | Write pkg/api/graph/unified_qa.go | runner/resolver 接口 + SetUnifiedQARunner + AskQuestionStreamUnified + relay/translate adapter | 成功 |
+| 24 | Edit service.go/dto.go/handler.go/router.go/config.go | Service 字段 + QARequest.conversation_id + askQuestionSSE 分支 + wiring + UNIFIED_QA_ENABLED flag | 成功 |
+| 25 | Edit useTaskStore.ts | TaskEntry.conversationId + body 带 conversation_id + 处理 conversation SSE 事件 | 成功 |
+| 26 | Write unified_qa_test.go | translate 6 用例 + 编译期接口守卫 | 成功 |
+| 27 | `go build ./...` | 全量构建 | 成功 EXIT=0 |
+| 28 | `go vet ./pkg/api/graph/... ./pkg/agent/... ./internal/config/...` | 静态检查 | 干净 EXIT=0 |
+| 29 | `go test ./pkg/api/graph/... ./pkg/agent/... ./pkg/rag/...` | 单测 | 全 ok（含新 6 用例 PASS） |
+| 30 | `go test ./pkg/api/...` | api 全量回归 | 仅 doccreation FAIL（既存 SQLite migration 漂移，与本改动无关；git diff 确认未碰 doccreation） |
+| 31 | `npm ci`（web/app，非 symlink） | 装前端依赖 | 成功 |
+| 32 | `npx tsc --noEmit` | 前端类型检查 | EXIT 0，零错误 |

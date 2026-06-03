@@ -31,24 +31,30 @@ var (
 
 // Service handles graph query business logic.
 type Service struct {
-	db                   *gorm.DB
-	neo4jClient          *neo4j.Client
-	llmProvider          generation.CompletionProvider
-	llmModel             string
-	ragPipeline          *rag.Pipeline
-	agentQAPipeline      *rag.AgentQAPipeline
-	mu                   sync.Mutex
-	graphCache           map[string]graphCacheEntry
-	insightsCache        map[string]insightsCacheEntry
-	drilldownCache       map[string]drilldownCacheEntry
-	catalogSummaryCache  map[string]catalogSummaryCacheEntry
-	entityRelCache       map[string]entityRelCacheEntry
-	lastCacheCleanup     time.Time
-	insightsTTL          time.Duration
-	prewarmEnabled       bool
-	prewarmInterval      time.Duration
-	prewarmProjects      int
-	snapshotGroup        singleflight.Group
+	db              *gorm.DB
+	neo4jClient     *neo4j.Client
+	llmProvider     generation.CompletionProvider
+	llmModel        string
+	ragPipeline     *rag.Pipeline
+	agentQAPipeline *rag.AgentQAPipeline
+	// Unified-loop QA path (ADR 0016 §三/§七, task step 2). Additive/strangler:
+	// when unifiedQAEnabled && both deps set, QA routes through the unified
+	// store-backed loop; otherwise the legacy agentQAPipeline serves every request.
+	unifiedQARunner     UnifiedQARunner
+	qaConvStore         QAConversationResolver
+	unifiedQAEnabled    bool
+	mu                  sync.Mutex
+	graphCache          map[string]graphCacheEntry
+	insightsCache       map[string]insightsCacheEntry
+	drilldownCache      map[string]drilldownCacheEntry
+	catalogSummaryCache map[string]catalogSummaryCacheEntry
+	entityRelCache      map[string]entityRelCacheEntry
+	lastCacheCleanup    time.Time
+	insightsTTL         time.Duration
+	prewarmEnabled      bool
+	prewarmInterval     time.Duration
+	prewarmProjects     int
+	snapshotGroup       singleflight.Group
 }
 
 // NewService creates a new graph service.
@@ -165,7 +171,7 @@ func (s *Service) GetPackageGraph(ctx context.Context, projectID, userID uuid.UU
 	for _, e := range data.Edges {
 		edges = append(edges, PackageEdge{
 			Source:    e.Source,
-			Target:   e.Target,
+			Target:    e.Target,
 			CallCount: e.CallCount,
 		})
 	}
@@ -822,13 +828,13 @@ func (s *Service) GetEntityRelations(ctx context.Context, projectID, userID uuid
 	apiRelations := make([]EntityRelation, 0, len(relations))
 	for _, r := range relations {
 		apiRelations = append(apiRelations, EntityRelation{
-			Direction:          r.Direction,
-			RelationType:       r.RelationType,
-			TargetElementID:    r.TargetElementID,
-			TargetName:         r.TargetName,
+			Direction:           r.Direction,
+			RelationType:        r.RelationType,
+			TargetElementID:     r.TargetElementID,
+			TargetName:          r.TargetName,
 			TargetQualifiedName: r.TargetQualifiedName,
-			TargetType:         r.TargetType,
-			TargetFile:         r.TargetFile,
+			TargetType:          r.TargetType,
+			TargetFile:          r.TargetFile,
 		})
 	}
 

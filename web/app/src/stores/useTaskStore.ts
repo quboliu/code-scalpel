@@ -46,6 +46,11 @@ export interface TaskEntry {
     label: string
     // QA-specific
     messages?: QAMessage[]
+    // Unified-loop QA per-thread conversation id (ADR 0016 §五, task step 2).
+    // Minted by the backend on the first turn (SSE `conversation` event) and
+    // round-tripped on the next turn so QA gets cross-turn memory. Undefined when
+    // QA is still served by the legacy pipeline (which never emits it).
+    conversationId?: string
     // Agent-specific
     sessionId?: string
     // Streaming indicators (non-critical, for UI)
@@ -139,6 +144,14 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
         }
         const messages: QAMessage[] = [...existingMessages, userMsg, assistantMsg]
 
+        // Carry the per-thread conversation id across task entries (each question is
+        // a fresh task entry but the same QA thread). The most recent QA task for
+        // this project holds the id minted on a prior turn; seed it here and send it
+        // back so the unified loop resumes the same thread (ADR 0016 §五).
+        const priorConversationId = Object.values(get().tasks)
+            .filter(t => t.type === 'qa' && t.projectId === projectId && t.conversationId)
+            .sort((a, b) => b.createdAt - a.createdAt)[0]?.conversationId
+
         const entry: TaskEntry = {
             id: taskId,
             type: 'qa',
@@ -147,6 +160,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
             createdAt: Date.now(),
             label: question.length > 40 ? question.slice(0, 40) + '...' : question,
             messages,
+            conversationId: priorConversationId,
         }
 
         set(state => ({ tasks: { ...state.tasks, [taskId]: entry } }))
@@ -174,7 +188,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
                 const response = await fetch(`${base}/projects/${projectId}/graph/qa`, {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify({ question, history }),
+                    body: JSON.stringify({ question, history, conversation_id: priorConversationId }),
                     signal: controller.signal,
                 })
 
@@ -189,6 +203,19 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
                     }
 
                     switch (event) {
+                        case 'conversation': {
+                            // Unified-loop QA minted / resumed the thread id; persist
+                            // it on this task entry so the next turn round-trips it.
+                            const cid = d?.conversation_id
+                            if (cid) {
+                                set(state => {
+                                    const task = state.tasks[taskId]
+                                    if (!task) return state
+                                    return { tasks: { ...state.tasks, [taskId]: { ...task, conversationId: cid } } }
+                                })
+                            }
+                            break
+                        }
                         case 'thinking': {
                             const reasoning = d?.reasoning || ''
                             const toolName = d?.tool || ''

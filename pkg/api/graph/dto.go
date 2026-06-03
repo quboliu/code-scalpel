@@ -21,9 +21,9 @@ type GraphInsightsResponse struct {
 	HotPackages       []GraphHotspotItem   `json:"hot_packages"`
 	HotFiles          []GraphHotspotItem   `json:"hot_files"`
 	HotFunctions      []GraphHotspotItem   `json:"hot_functions"`
-	CrossPackageCalls []GraphCallPairItem `json:"cross_package_calls"`
-	EntryFunctions    []GraphHotspotItem  `json:"entry_functions"`
-	CyclicPackages    []GraphCycleItem    `json:"cyclic_packages"`
+	CrossPackageCalls []GraphCallPairItem  `json:"cross_package_calls"`
+	EntryFunctions    []GraphHotspotItem   `json:"entry_functions"`
+	CyclicPackages    []GraphCycleItem     `json:"cyclic_packages"`
 }
 
 // GraphInsightsSummary stores coarse project-level counts.
@@ -70,11 +70,11 @@ type GraphCycleItem struct {
 
 // GraphInsightDrilldownResponse represents click-through insight detail.
 type GraphInsightDrilldownResponse struct {
-	Kind      string                `json:"kind"`
-	Title     string                `json:"title"`
-	Subtitle  string                `json:"subtitle,omitempty"`
-	Outgoing  []GraphDrilldownLink  `json:"outgoing"`
-	Incoming  []GraphDrilldownLink  `json:"incoming"`
+	Kind     string               `json:"kind"`
+	Title    string               `json:"title"`
+	Subtitle string               `json:"subtitle,omitempty"`
+	Outgoing []GraphDrilldownLink `json:"outgoing"`
+	Incoming []GraphDrilldownLink `json:"incoming"`
 }
 
 // GraphDrilldownLink represents an incoming or outgoing related item.
@@ -141,13 +141,13 @@ type CatalogEntityDetail struct {
 
 // EntityRelation is a single relationship row.
 type EntityRelation struct {
-	Direction          string `json:"direction"`
-	RelationType       string `json:"relation_type"`
-	TargetElementID    string `json:"target_element_id"`
-	TargetName         string `json:"target_name"`
+	Direction           string `json:"direction"`
+	RelationType        string `json:"relation_type"`
+	TargetElementID     string `json:"target_element_id"`
+	TargetName          string `json:"target_name"`
 	TargetQualifiedName string `json:"target_qualified_name"`
-	TargetType         string `json:"target_type"`
-	TargetFile         string `json:"target_file"`
+	TargetType          string `json:"target_type"`
+	TargetFile          string `json:"target_file"`
 }
 
 // --- Query & QA DTOs ---
@@ -167,7 +167,7 @@ type CypherQueryResponse struct {
 
 // QAMessage represents a single message in a conversation history.
 type QAMessage struct {
-	Role    string `json:"role"`    // "user" or "assistant"
+	Role    string `json:"role"` // "user" or "assistant"
 	Content string `json:"content"`
 }
 
@@ -175,19 +175,24 @@ type QAMessage struct {
 type QARequest struct {
 	Question string      `json:"question" binding:"required"`
 	History  []QAMessage `json:"history,omitempty"`
+	// ConversationID carries the per-thread conversation UUID for the unified-loop
+	// QA path (ADR 0016 §五, task step 2). Empty on the first turn — the backend
+	// then mints one and echoes it via the SSE `conversation` event for the client
+	// to round-trip. Ignored by the legacy rag.AgentQAPipeline path.
+	ConversationID string `json:"conversation_id,omitempty"`
 }
 
 // QAResponse is the response for LLM Q&A.
 type QAResponse struct {
-	Answer    string              `json:"answer"`
-	Cypher    string              `json:"cypher"`
-	Columns   []string            `json:"columns,omitempty"`
-	Rows      [][]any             `json:"rows,omitempty"`
-	TotalRows int                 `json:"total_rows"`
-	Error     string              `json:"error,omitempty"`
-	Sources   []QASource          `json:"sources,omitempty"`
+	Answer    string                `json:"answer"`
+	Cypher    string                `json:"cypher"`
+	Columns   []string              `json:"columns,omitempty"`
+	Rows      [][]any               `json:"rows,omitempty"`
+	TotalRows int                   `json:"total_rows"`
+	Error     string                `json:"error,omitempty"`
+	Sources   []QASource            `json:"sources,omitempty"`
 	Pipeline  *rag.PipelineMetadata `json:"pipeline,omitempty"`
-	Graph     *QAGraphData        `json:"graph,omitempty"`
+	Graph     *QAGraphData          `json:"graph,omitempty"`
 }
 
 // QAGraphData contains graph nodes and edges extracted from QA query results,
@@ -271,8 +276,8 @@ type PackageNode struct {
 // PackageEdge represents an aggregated call relationship between packages.
 type PackageEdge struct {
 	Source    string `json:"source"`
-	Target   string `json:"target"`
-	CallCount int   `json:"call_count"`
+	Target    string `json:"target"`
+	CallCount int    `json:"call_count"`
 }
 
 // PackageStructureResponse is the response for a package's internal structure.

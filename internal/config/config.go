@@ -47,6 +47,10 @@ type AgentConfig struct {
 	// Memory system
 	MemoryEnabled  bool   `env:"AGENT_MEMORY_ENABLED" envDefault:"true"`                // Enable file-based memory store
 	MemoryBasePath string `env:"AGENT_MEMORY_PATH" envDefault:".code-scalpel/memories"` // Memory storage directory
+	// Unified Agent Harness (ADR 0016) cutover toggles. Strangler-fig: each
+	// surface keeps its legacy path until this flag routes it onto the unified
+	// store-backed loop. Default off so live behaviour is unchanged until cutover.
+	UnifiedQAEnabled bool `env:"UNIFIED_QA_ENABLED" envDefault:"false"` // Route Graph QA through the unified loop (task step 2)
 }
 
 // EmbeddingConfig holds embedding provider settings for RAG.
