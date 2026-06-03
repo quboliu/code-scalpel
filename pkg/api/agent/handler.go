@@ -134,8 +134,13 @@ type askRequest struct {
 	// 03 §A.2 冻结契约）。加法、向后兼容：老客户端不传则行为与原 Ask 完全一致。
 	// 后端 owner-scoped 按 kind 水合（codeset 只注句柄；小资源限额 inline），
 	// command.skill_slug 的 prompt 拌进本轮（arm-the-turn）。
-	References []agent.Reference         `json:"references,omitempty"`
+	References []agent.Reference        `json:"references,omitempty"`
 	Command    *agent.CommandInvocation `json:"command,omitempty"`
+
+	// ConversationID 是前端客户端 mint 的真 UUID 会话身份（ADR 0016 §五，仿 Draw
+	// 的 crypto.randomUUID() 模式）。携带真 UUID → 统一循环按 conversation_id 加载/
+	// 持久化跨轮记忆；缺省或非 UUID → Ask 仍单轮（零回归，老前端不受影响）。
+	ConversationID string `json:"conversation_id,omitempty"`
 }
 
 // Ask handles a free-form question.
@@ -154,7 +159,16 @@ func (h *Handler) Ask(c *gin.Context) {
 
 	userID, _ := middleware.GetUserID(c)
 
-	sessionID, err := h.engine.RunAskWithContext(c.Request.Context(), projectID, userID, req.Query, req.References, req.Command, req.Options)
+	// 会话身份（ADR 0016 §五）：仅当前端送来可解析的真 UUID 才作为跨轮记忆的会话键；
+	// 缺省 / 非法（如老前端不传）→ uuid.Nil → Ask 仍单轮（零回归）。
+	var conversationID uuid.UUID
+	if cid := strings.TrimSpace(req.ConversationID); cid != "" {
+		if parsed, perr := uuid.Parse(cid); perr == nil {
+			conversationID = parsed
+		}
+	}
+
+	sessionID, err := h.engine.RunAskWithContext(c.Request.Context(), projectID, userID, req.Query, req.References, req.Command, conversationID, req.Options)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

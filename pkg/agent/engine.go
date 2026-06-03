@@ -593,8 +593,9 @@ func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, st
 }
 
 // RunAsk starts a free-form question session and runs it asynchronously.
+// Single-turn: no conversation id (uuid.Nil) → loop memory gated off.
 func (e *Engine) RunAsk(ctx context.Context, projectID, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
-	return e.RunAskWithContext(ctx, projectID, userID, query, nil, nil, options)
+	return e.RunAskWithContext(ctx, projectID, userID, query, nil, nil, uuid.Nil, options)
 }
 
 // RunAskWithContext is RunAsk plus the shared Composer's structured `@` references
@@ -603,18 +604,23 @@ func (e *Engine) RunAsk(ctx context.Context, projectID, userID uuid.UUID, query 
 // command's skill prompt is mixed into this turn (arm-the-turn). Both are folded
 // into the user query before the free-form loop runs, so the loop / prompt builder
 // stay untouched. refs/command may be nil (RunAsk delegates here with nil → no change).
-func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.UUID, query string, refs []Reference, command *CommandInvocation, options map[string]string) (uuid.UUID, error) {
+//
+// conversationID must be a REAL per-thread id (the frontend client-mints a
+// crypto.randomUUID() and reuses it across an Ask thread, mirroring Draw). A real
+// UUID → cross-turn memory turns on via the loop's beginConversationMemory gating;
+// uuid.Nil → single-turn (memory gated off), never a scope sentinel — that would
+// collapse a project's every ask into one thread.
+func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.UUID, query string, refs []Reference, command *CommandInvocation, conversationID uuid.UUID, options map[string]string) (uuid.UUID, error) {
 	// Fold structured @ references + / command skill prompt into the turn query.
 	// store.DB() is nil-safe (composeAskQuery returns query unchanged when nil).
 	if e.store != nil {
 		query = composeAskQuery(e.store.DB(), userID, query, refs, command)
 	}
 
-	// Conversation memory (ADR 0016 §五): Ask has NO per-thread conversation id
-	// plumbed from the frontend yet, so it stays single-turn here (no conversation_id
-	// → loop gating no-ops). Surface/entity/user are recorded for when Ask grows its
-	// own thread id (follow-up); identity must be a real per-thread UUID, never a
-	// scope sentinel (that would collapse a project's every ask into one thread).
+	// Conversation memory scope (ADR 0016 §五): Ask is the "ask" surface, pinned to
+	// the project entity, scoped to the user. conversation_id (when a real UUID,
+	// client-minted like Draw) keys the per-thread memory; absent → loop stays
+	// single-turn (zero regression, old callers / old frontend unaffected).
 	if options == nil {
 		options = make(map[string]string)
 	}
@@ -622,6 +628,9 @@ func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.U
 	options["user_id"] = userID.String()
 	if projectID != uuid.Nil {
 		options["entity_id"] = projectID.String()
+	}
+	if conversationID != uuid.Nil {
+		options["conversation_id"] = conversationID.String()
 	}
 
 	pid := projectID // copy for pointer

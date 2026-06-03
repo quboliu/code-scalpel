@@ -129,3 +129,10 @@ task: 202606030517-cody-conversation-memory
 | 81 | `go test ./pkg/agent/...` | 单测 | 全 ok（首版 import cycle 已修：内部测试不 import contextmanager） |
 | 82 | `go test ./pkg/agent/contextmanager/... -run 'Compact\|Boundary\|PrefixStable\|Window' -v` | 验证 Phase2/3 + Phase1 回归实跑 | 全 PASS |
 | 83 | `go test ./pkg/agent/ -run 'MaybeCompact\|CompactBoundaryPersists' -v` | 验证熔断 + store 往返实跑 | 4 PASS |
+| 84 | Edit engine.go / handler.go / api.ts / agent page.tsx | Step Ask：Ask 表面跨轮记忆（RunAskWithContext 增 conversationID 参数；DTO+handler 解析；前端客户端 mint/复用/新会话） | 成功 |
+| 85 | Write pkg/agent/ask_conversation_memory_test.go | 真 UUID 写 conversation_id / uuid.Nil 不写 单测 | 成功 |
+| 86 | `go build ./...` | 全量构建 | EXIT=0 |
+| 87 | `go vet ./pkg/agent/... ./pkg/api/agent/...` | vet Ask 链 | EXIT=0 |
+| 88 | `go test ./pkg/agent/... ./pkg/api/agent/...` | Ask 链单测 | 全 ok（新增 2 例 PASS） |
+| 89 | `npm ci`（web/app，非 symlink） | 前端依赖安装 | EXIT=0 |
+| 90 | `npx tsc --noEmit`（web/app） | 前端类型检查 | EXIT=0 |

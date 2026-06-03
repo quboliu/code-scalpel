@@ -3225,6 +3225,9 @@ export const api = {
                 options?: Record<string, string>
                 references?: ComposerReference[]
                 command?: ComposerCommand
+                // ADR 0016 §五：客户端 mint 的真 UUID 会话身份（仿 Draw）。带上则后端开启
+                // 跨轮记忆；缺省则单轮（零回归）。
+                conversationId?: string
             },
         ) => {
             const body: Record<string, unknown> = { query: data.query }
@@ -3238,6 +3241,7 @@ export const api = {
                 if (data.command.builtin) cmd.builtin = data.command.builtin
                 if (Object.keys(cmd).length) body.command = cmd
             }
+            if (data.conversationId) body.conversation_id = data.conversationId
             return fetchApi<AgentSessionStart>(`/projects/${projectId}/agent/ask`, {
                 method: 'POST',
                 body: JSON.stringify(body),
