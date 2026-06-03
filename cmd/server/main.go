@@ -137,6 +137,10 @@ func main() {
 		&models.DLPFinding{},
 		&models.AdvisorConversation{},
 		&models.AdvisorMessage{},
+		// task 202606030517-cody-conversation-memory（ADR 0016 §一/二/五）：
+		// 统一全轨迹会话存储——Conversation 树根 + Message 全轨迹消息。
+		&models.Conversation{},
+		&models.Message{},
 		&models.DocumentCollection{},
 		&models.Document{},
 		&models.DocumentTemplate{},
