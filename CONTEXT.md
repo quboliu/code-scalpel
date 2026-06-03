@@ -89,6 +89,24 @@ _Avoid_: widget、drawer、modal、弹窗
 
 ---
 
+### 对话 Composer（@ 引用 / 命令）—— 2026-06-03 grill 立项，SiYuan 启发，待实现
+
+**Composer（对话输入器）**：
+全站**所有聊天对话框**共用的一等输入组件——Cody / draw `AIChat` / doc `DocAiRail` / code-agent 等统一采用。拥有 `@`/`/` 触发探测、候选浮层、键盘导航、token/chip 渲染、防抖搜索等通用机制。**单一实现 + 注入式能力注册表**：组件本身不写死菜单，每个表面注入自己的「`@` 可引用源 + `/` 可用命令」注册表（Cody 按当前页面选注册表）。取代现状散落的 `advisor/chat-input`、draw `MentionInput`、`DocAiRail` 三四份重复输入实现。**仅聊天 composer 适用，不含 `/workbench/doc` 的 Plate 文档编辑器**（那是另一项编辑器工程）。
+_Avoid_: 输入框、textarea、MentionInput（旧实现标识符除外）、ChatInput（同）
+
+**`@` 引用（Reference / 扩展版 Context attachment）**：
+在 composer 上用 `@` **引用一个资源（名词）**，把已有一等实体挂进本轮对话上下文。是 [文档创作] 簇「Context attachment（@ 上下文）」机制的**跨 composer 泛化**——从只在 doc 创作台，推广到全站所有对话框。**负载契约 = 结构化附件**：composer 发出 `[{kind, id, label}]` 结构化列表，**与人读文本解耦**（用户看到的是漂亮 chip，agent 收到的是结构化引用），不再走 draw 现状的裸 `@diagram:UUID` 文本 token。后端**按 kind 分类水合**：小资源（图源/范式正文/单篇文档）限额 inline 进 prompt；大资源（codeset）暴露为**检索工具 / 句柄**供 agent 按需查询（绝不整库 inline）。
+**候选恒为 owner-scoped（原则规则，非 v1 妥协）**：`@` **只能引用「你自己拥有的资产」**（private+public ∪ Bucket 草稿）。别人的 public 资产**必须先 `Fork` 成自己的才能 `@`**——`@` 这条路**不走** Market「Reference（借指针）」。"浏览全部…"模态后续加的 Market 页，作用是「Fork 到我的资产」（fork 完进候选池才可 @），而非直接 @ 借来的指针。如此彻底斩断 composer 内的跨 owner 读权限 + reference 指针生命周期，引用语义稳定（上游改/删/转私有不影响你已 fork 的副本）。Fork/Reference 双轨仍存在于 Market 浏览层，只是**不延伸进 `@`**。
+_Avoid_: 裸 token（draw 旧实现，待迁移）、附件、提及、把 codeset 整库塞进 prompt、@ 别人 public 资产的借指针引用（必先 Fork）
+
+**`/` 命令（Command / 能力调用）**：
+在 composer 上用 `/` **调用一个能力（动词）**——配置/触发本轮 agent 行为（蒸馏、重写、画图、联网搜……），与 `@`（挂名词资源）**正交**。**混合来源**：领域动词复用 **Skill** 系统（`skills` 表，按 `target_type`/engine/可见性上下文过滤——写一个 skill 即自动上 `/`），外加少量**纯 UI/转控内置命令**（`/clear` 清空、`/web` 联网开关、`/fullscreen` 等，非 skill）。**不另立与 Skill 并行的命令注册表。**
+**执行语义 = arm-the-turn（同 Claude Code / Codex 的 slash command 家族）**：选中领域命令**不立即发送**，而是在 composer 落一个常驻**模式 chip** + 用户照常打正文 + 结构化 `@` 槽（命令可声明**必需的 `@` kind**，如 `/蒸馏` 必带 `@文档`），按 Enter 才发出一条**普通 agent 对话轮**——后台把该 skill 的 `prompt` 拌进这一轮，回复可继续追问。内置转控命令选中即执行。**不是**把 skill 当结构化 run 直接调起（走 `execution_mode`/`steps` 的 launch 式留作后续按需，非 v1）。
+_Avoid_: 斜杠菜单当区块插入（那是 SiYuan 文档编辑器范畴，本项目不做）、第二套能力注册表、把 v1 的 `/` 理解为直接 launch skill run
+
+---
+
 ### 资产模型（Bucket / 资产模块 / Market）—— 2026-06-01 大改，取代旧「Studio 创作之家」
 
 > ⚠️ **取代关系**：旧 **Studio（创作之家 / 跨类型聚合归属）** 概念**作废**。语义拆成三块：草稿暂存 → **Bucket**；我的资产管理 → **资产模块**；社区公共 → **Market**。旧词 `Studio` / `Creative Asset`（作 Studio 聚合呈现概念）**不再使用**；已上线的 `/studio` 页、`studio` 后端、Label(S7) 按本模型重构（见 ADR 0013 修订）。
