@@ -330,7 +330,8 @@ func hasItemWithKind(resp ListAssetsResponse, id uuid.UUID, kind string) bool {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 // TestMarketOnlyPublicAssets 验证：
-//  1. 只回 public 资产，draft / private / builtin / archived 均不出现
+//  1. 只回 public 资产；draft / private / archived 不出现；builtin 图与 system 图范式
+//     作为平台持有的 public 资产应出现（ADR 0013 R2 / task 202606021500 / 202606021730）
 //  2. 跨类型合并（diagram + doc + codeset + skill）
 //  3. 全体用户（userA 能看到 userB 的 public 资产）
 //  4. type 过滤
@@ -351,9 +352,11 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 
 	// ── 1. 全类型 all ─────────────────────────────────────────────────────────
 	all := requestMarketAssets(t, router, "/api/v1/market/assets")
-	// 期望：2 diagrams + 2 docs + 2 codesets + 2 skills (system + public) + 2 paradigms (public only) = 10
-	if all.Total != 10 {
-		t.Fatalf("total = %d, want 10 public assets (incl. 2 diagram_paradigm)", all.Total)
+	// 期望：3 diagrams（2 published + 1 builtin，ADR 0013 R2 builtin 上架 Market，task 202606021500）
+	// + 2 docs + 2 codesets + 2 skills (system + public)
+	// + 3 paradigms（2 public + 1 system，task 202606021730 system 范式上架 Market）= 12
+	if all.Total != 12 {
+		t.Fatalf("total = %d, want 12 public assets (3 diagram incl. builtin + 2 doc + 2 codeset + 2 skill + 3 paradigm incl. system)", all.Total)
 	}
 
 	// 公开资产应出现
@@ -390,12 +393,14 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 		t.Errorf("userBPublicParadigm missing from market")
 	}
 
+	// builtin 图作为平台持有的 public 资产应出现（ADR 0013 R2，task 202606021500）
+	if !hasItemWithKind(all, f.builtinDiagram, "diagram") {
+		t.Errorf("builtin diagram missing from market (should appear per ADR 0013 R2)")
+	}
+
 	// 非公开资产不应出现
 	if hasItem(all, f.userADraftDiagram) {
 		t.Errorf("draft diagram leaked into market")
-	}
-	if hasItem(all, f.builtinDiagram) {
-		t.Errorf("builtin diagram leaked into market")
 	}
 	if hasItem(all, f.userADraftDoc) {
 		t.Errorf("draft doc leaked into market")
@@ -412,15 +417,15 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 	if hasItem(all, f.userAPrivateParadigm) {
 		t.Errorf("private paradigm leaked into market")
 	}
-	// system 图范式暂不混入 market（见 TODO 注释）
-	if hasItem(all, f.systemParadigm) {
-		t.Errorf("system paradigm leaked into market (should not appear yet)")
+	// system 图范式作为平台持有 public 资产应出现（task 202606021730，与 system skill 对齐）
+	if !hasItemWithKind(all, f.systemParadigm, "diagram_paradigm") {
+		t.Errorf("system paradigm missing from market (should appear per task 202606021730)")
 	}
 
 	// ── 2. type=diagram ──────────────────────────────────────────────────────
 	diagrams := requestMarketAssets(t, router, "/api/v1/market/assets?type=diagram")
-	if diagrams.Total != 2 {
-		t.Fatalf("diagram total = %d, want 2", diagrams.Total)
+	if diagrams.Total != 3 {
+		t.Fatalf("diagram total = %d, want 3 (2 published + 1 builtin)", diagrams.Total)
 	}
 	for _, item := range diagrams.Items {
 		if item.Kind != "diagram" {
@@ -459,14 +464,14 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 		t.Fatalf("page1 = %+v, want page=1 page_size=3 len=3", page1)
 	}
 	page2 := requestMarketAssets(t, router, "/api/v1/market/assets?page=2&page_size=3")
-	if page2.Page != 2 || page2.Total != 10 || len(page2.Items) != 3 {
-		t.Fatalf("page2 = %+v, want page=2 total=10 len=3", page2)
+	if page2.Page != 2 || page2.Total != 12 || len(page2.Items) != 3 {
+		t.Fatalf("page2 = %+v, want page=2 total=12 len=3", page2)
 	}
 
 	// ── 8. type=diagram_paradigm 过滤器 ───────────────────────────────────────
 	paradigms := requestMarketAssets(t, router, "/api/v1/market/assets?type=diagram_paradigm")
-	if paradigms.Total != 2 {
-		t.Fatalf("diagram_paradigm total = %d, want 2 (public only)", paradigms.Total)
+	if paradigms.Total != 3 {
+		t.Fatalf("diagram_paradigm total = %d, want 3 (2 public + 1 system)", paradigms.Total)
 	}
 	for _, item := range paradigms.Items {
 		if item.Kind != "diagram_paradigm" {
