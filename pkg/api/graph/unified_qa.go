@@ -2,12 +2,14 @@ package graph
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
@@ -103,7 +105,7 @@ func (s *Service) AskQuestionStreamUnified(
 		return uuid.Nil, err
 	}
 
-	s.relayUnifiedQAEvents(ctx, sessionID, tokenCb, eventCb)
+	s.relayUnifiedQAEvents(ctx, projectID, sessionID, tokenCb, eventCb)
 	return convID, nil
 }
 
@@ -112,6 +114,7 @@ func (s *Service) AskQuestionStreamUnified(
 // event (session_done / error) or the context is done.
 func (s *Service) relayUnifiedQAEvents(
 	ctx context.Context,
+	projectID uuid.UUID,
 	sessionID uuid.UUID,
 	tokenCb generation.StreamCallback,
 	eventCb rag.QAEventCallback,
@@ -132,10 +135,19 @@ func (s *Service) relayUnifiedQAEvents(
 	ch := s.unifiedQARunner.SubscribeSession(sessionID)
 	defer s.unifiedQARunner.UnsubscribeSession(sessionID, ch)
 
-	// Accumulate the QA side-panel data (sources / graph / cypher) from graph-query
-	// tool results as they stream by, so the unified path reaches panel parity with the
-	// legacy rag path (which emitted them from the final QAResponse). See unified_qa_panels.go.
+	// Accumulate the QA side-panel data (sources / graph / cypher / pipeline) from the
+	// graph-query tool results as they stream by, so the unified path reaches full panel
+	// parity with the legacy rag path. The panel builder type-switches on the concrete
+	// typed tool result carried on StepCompleteData.Result (see unified_qa_panels.go).
 	panels := newQAPanels()
+	// Edge enrichment: parity with the legacy graph path which took a subgraph to obtain
+	// edges. We use the real entity element ids harvested from the typed results.
+	if s.neo4jClient != nil {
+		pid := projectID.String()
+		panels.subgraph = func(ids []string) (*neo4j.GraphData, error) {
+			return s.neo4jClient.GetSubgraphByEntityIDs(ctx, pid, ids)
+		}
+	}
 
 	for {
 		select {
@@ -145,7 +157,7 @@ func (s *Service) relayUnifiedQAEvents(
 			if !ok {
 				return
 			}
-			if s.translateUnifiedEvent(ev, panels, tokenCb, eventCb) {
+			if s.translateUnifiedEvent(ev, sessionID, panels, tokenCb, eventCb) {
 				return // terminal
 			}
 		}
@@ -159,7 +171,7 @@ func (s *Service) relayUnifiedQAEvents(
 // flushed into the terminal `done` event; `retrieval` / `graph` panel events are emitted
 // incrementally as their backing tool results arrive. Passing nil disables panel backfill
 // (the core tool/answer/memory contract is unaffected).
-func (s *Service) translateUnifiedEvent(ev agent.Event, panels *qaPanels, tokenCb generation.StreamCallback, eventCb rag.QAEventCallback) bool {
+func (s *Service) translateUnifiedEvent(ev agent.Event, sessionID uuid.UUID, panels *qaPanels, tokenCb generation.StreamCallback, eventCb rag.QAEventCallback) bool {
 	switch ev.Type {
 	case "tool_use":
 		name, _ := mapString(ev.Data, "tool_name")
@@ -170,7 +182,7 @@ func (s *Service) translateUnifiedEvent(ev agent.Event, panels *qaPanels, tokenC
 		// Capture the Cypher query string from the tool args for the cypher panel.
 		if m, ok := ev.Data.(map[string]any); ok {
 			if args, ok := m["args"]; ok {
-				panels.noteCypherQuery(name, rawToJSONString(args))
+				panels.noteCypherQuery(name, cypherFromArgs(args))
 			}
 		}
 
@@ -209,6 +221,19 @@ func (s *Service) translateUnifiedEvent(ev agent.Event, panels *qaPanels, tokenC
 		eventCb(rag.QAEvent{Type: "answering", Data: nil})
 
 	case "session_done":
+		// Emit the execution-chain `pipeline` panel synthesized from the real tool steps
+		// + token usage (parity with the legacy execution-chain panel). GetSession yields
+		// the aggregated metrics once the loop has set the session terminal.
+		var totalMs int64
+		var promptTokens, completionTokens int
+		if s.unifiedQARunner != nil {
+			if sess, err := s.unifiedQARunner.GetSession(sessionID); err == nil && sess != nil {
+				totalMs = int64(sess.TotalDurationMs)
+				promptTokens = sess.TotalPromptTokens
+				completionTokens = sess.TotalCompletionTokens
+			}
+		}
+		eventCb(rag.QAEvent{Type: "pipeline", Data: panels.flushPipeline(totalMs, promptTokens, completionTokens)})
 		// Fold the accumulated cypher table into the terminal `done` (legacy contract).
 		eventCb(rag.QAEvent{Type: "done", Data: panels.flushDone()})
 		if tokenCb != nil {
@@ -252,6 +277,39 @@ func (s *Service) emitTerminalQA(sess *agent.SessionResult, tokenCb generation.S
 		msg = "QA 执行失败"
 	}
 	eventCb(rag.QAEvent{Type: "error", Data: map[string]string{"error": msg}})
+}
+
+// cypherFromArgs pulls the `cypher` field out of a tool_use args payload, which the
+// loop carries as json.RawMessage / []byte / string / map. Returns "" when absent.
+func cypherFromArgs(v any) string {
+	var raw []byte
+	switch val := v.(type) {
+	case json.RawMessage:
+		raw = []byte(val)
+	case []byte:
+		raw = val
+	case string:
+		raw = []byte(val)
+	case map[string]any:
+		if c, ok := val["cypher"].(string); ok {
+			return c
+		}
+		return ""
+	default:
+		if b, err := json.Marshal(val); err == nil {
+			raw = b
+		}
+	}
+	if len(raw) == 0 {
+		return ""
+	}
+	var args struct {
+		Cypher string `json:"cypher"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return ""
+	}
+	return args.Cypher
 }
 
 // mapString extracts a string field from an event payload that may be a

@@ -30,6 +30,14 @@ type StepCompleteData struct {
 	Status     string `json:"status"`
 	DurationMs int    `json:"duration_ms"`
 	Output     string `json:"output,omitempty"`
+	// Result carries the concrete typed tool result (e.g. []neo4jclient.EntitySummary
+	// or *neo4jclient.CypherQueryResult) for in-process consumers such as the QA
+	// side-panel builder, which type-switch on it instead of re-parsing Output.
+	//
+	// It is `json:"-"` on purpose: the SSE wire contract is unchanged (the string
+	// Output still feeds draw/cody adapters and the frontend), and Result is only
+	// populated when the executor implements TypedToolExecutor (graph tools do).
+	Result any `json:"-"`
 }
 
 // SessionDoneData is sent when the session completes.

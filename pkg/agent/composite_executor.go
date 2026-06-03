@@ -48,6 +48,18 @@ func (c *CompositeToolExecutor) Execute(ctx context.Context, toolName string, ar
 	return c.neo4j.Execute(ctx, toolName, argsJSON)
 }
 
+// ExecuteTyped delegates to the appropriate executor, surfacing the typed result when
+// the underlying executor supports it (the graph executor does; generation tools fall
+// back to a nil typed result with the string output). Implements TypedToolExecutor.
+func (c *CompositeToolExecutor) ExecuteTyped(ctx context.Context, toolName string, argsJSON string) (any, string, error) {
+	if c.generation != nil && c.generation.HasTool(toolName) {
+		// Generation tools have no typed-panel consumer; return string only.
+		out, err := c.generation.Execute(ctx, toolName, argsJSON)
+		return nil, out, err
+	}
+	return c.neo4j.ExecuteTyped(ctx, toolName, argsJSON)
+}
+
 // FilteredToolExecutor wraps a ToolExecutor and restricts available tools to an allow list.
 type FilteredToolExecutor struct {
 	inner   ToolExecutor
@@ -101,4 +113,18 @@ func (f *FilteredToolExecutor) Execute(ctx context.Context, toolName string, arg
 		return "", fmt.Errorf("tool %q not allowed in this card deck", toolName)
 	}
 	return f.inner.Execute(ctx, toolName, argsJSON)
+}
+
+// ExecuteTyped enforces the allow list, then forwards to the inner executor's typed
+// path when supported, falling back to Execute (nil typed result) otherwise.
+// Implements TypedToolExecutor.
+func (f *FilteredToolExecutor) ExecuteTyped(ctx context.Context, toolName string, argsJSON string) (any, string, error) {
+	if !f.allowed[toolName] {
+		return nil, "", fmt.Errorf("tool %q not allowed in this card deck", toolName)
+	}
+	if typed, ok := f.inner.(TypedToolExecutor); ok {
+		return typed.ExecuteTyped(ctx, toolName, argsJSON)
+	}
+	out, err := f.inner.Execute(ctx, toolName, argsJSON)
+	return nil, out, err
 }

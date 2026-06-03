@@ -1,39 +1,44 @@
 package graph
 
 import (
-	"encoding/json"
 	"sort"
 	"strings"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
-// qaPanels accumulates the side-panel data (sources / graph / cypher) that the QA
-// frontend renders, reconstructed from the unified loop's graph-query tool results.
+// qaPanels reconstructs the QA side-panel data (sources / graph / cypher / pipeline)
+// the QA frontend renders, from the unified loop's graph-query tool results.
 //
-// Why an accumulator and not a pure per-event translate: the legacy rag path emits
-// `retrieval` / `graph` / `pipeline` once at the very end (from the final QAResponse),
-// and folds cypher rows into the terminal `done` event. The unified loop instead
-// exposes each graph query as a `step_complete` event mid-stream. We therefore harvest
-// panel data as the tool results arrive, hold it on this accumulator, and flush it at
-// the right moment: `retrieval` / `graph` may be emitted incrementally (the frontend's
-// handlers are last-write-wins / additive-guarded), while cypher columns/rows must ride
-// the single terminal `done` event the frontend reads them from.
+// Design (ADR 0016 §十, zero functional loss vs the legacy rag path): the loop carries
+// each tool's *concrete typed result* on StepCompleteData.Result (e.g.
+// []neo4jclient.EntitySummary, *neo4jclient.CypherQueryResult). This accumulator
+// type-switches on those concrete types — it never re-parses the (truncated) Output
+// string. That eliminates the old "guess the JSON shape per tool" fragility and makes
+// the panels exact rather than best-effort.
 //
-// Best-effort by construction: the loop truncates a tool result to 4000 chars (and may
-// replace an oversized result with a disk-pointer summary) before it reaches us. When
-// the JSON no longer parses we simply skip that panel for that step — the answer, memory
-// and tool timeline are unaffected. This is the documented "near-equal, not bit-equal"
-// gap versus the legacy path (which read the untruncated in-process structs).
+// Why an accumulator and not a pure per-event translate: the legacy rag path emitted
+// retrieval / graph / pipeline once at the very end (from the final QAResponse) and
+// folded cypher rows into the terminal `done`. The unified loop instead exposes each
+// graph query as a step_complete mid-stream. We harvest panel data as the typed results
+// arrive, emit retrieval / graph incrementally (the frontend's handlers are last-write-
+// wins / additive-guarded), and flush cypher + pipeline at the terminal moment.
 type qaPanels struct {
-	// sources is keyed by a stable identity (qualified_name||name||file) so repeated
-	// entity/package queries across steps de-duplicate instead of stacking.
+	// sources is keyed by a stable identity (id || qualified_name || name|file) so
+	// repeated entity/package queries across steps de-duplicate instead of stacking.
 	sources    []QASource
 	sourceSeen map[string]bool
 
-	// graph nodes/edges harvested from execute_cypher rows that returned node/relationship
-	// shapes. De-duplicated by node id / edge (source,target,type).
+	// entityIDs collects the real neo4j element ids surfaced by entity tools, used to
+	// fetch the subgraph edges (parity with the legacy graph-enrichment path).
+	entityIDs   []string
+	entityIDSet map[string]bool
+
+	// graph nodes/edges. Nodes come from typed entity results and from execute_cypher
+	// rows that returned node shapes; edges come from GetSubgraphByEntityIDs over the
+	// collected entity ids. De-duplicated by node id / edge (source,target,type).
 	graphNodes []map[string]any
 	graphEdges []map[string]any
 	nodeSeen   map[string]bool
@@ -41,47 +46,207 @@ type qaPanels struct {
 
 	// cypher holds the most-recent successful execute_cypher result, surfaced on the
 	// terminal `done` event (matching the legacy contract where one query backs the table).
-	cypher     string
-	columns    []string
-	rows       [][]any
-	totalRows  int
-	hasCypher  bool
+	cypher    string
+	columns   []string
+	rows      [][]any
+	totalRows int
+	hasCypher bool
+
+	// pipeline accumulates one step per executed tool, synthesized from the real loop
+	// steps (tool name + duration), flushed as a `pipeline` event on session_done with
+	// the session's token usage (parity with the legacy execution-chain panel).
+	pipelineSteps []map[string]any
+
+	// subgraph fetches edges/nodes for a set of entity element ids. Injected by the
+	// service (closing over neo4jClient + projectID + ctx). nil disables edge enrichment.
+	subgraph subgraphFetcher
 }
+
+// subgraphFetcher resolves a set of entity element ids into a graph subgraph (nodes +
+// edges). Backed by neo4jClient.GetSubgraphByEntityIDs; kept as a func so the panel
+// builder is unit-testable without a live neo4j client.
+type subgraphFetcher func(entityIDs []string) (*neo4jclient.GraphData, error)
 
 func newQAPanels() *qaPanels {
 	return &qaPanels{
-		sourceSeen: map[string]bool{},
-		nodeSeen:   map[string]bool{},
-		edgeSeen:   map[string]bool{},
+		sourceSeen:  map[string]bool{},
+		entityIDSet: map[string]bool{},
+		nodeSeen:    map[string]bool{},
+		edgeSeen:    map[string]bool{},
 	}
 }
 
-// observeStepComplete inspects one finished graph-query tool step and harvests any
-// panel data from its (JSON) output. It emits `retrieval` / `graph` incrementally via
-// eventCb; cypher rows are held for the terminal `done` (see flushDone).
-func (p *qaPanels) observeStepComplete(d agent.StepCompleteData, eventCb rag.QAEventCallback) {
-	if p == nil || d.Status != "success" || d.Output == "" {
+// observeStepStart records the Cypher query string for the cypher panel. Called for the
+// execute_cypher tool when its args arrive (the typed result has no query text).
+func (p *qaPanels) noteCypherQuery(toolName, cypher string) {
+	if p == nil || toolName != "execute_cypher" {
 		return
 	}
-	switch d.ToolName {
-	case "execute_cypher":
-		p.observeCypher(d.Output, eventCb)
-	case "search_entities", "list_packages", "list_package_contents",
-		"get_callers", "get_callees", "get_implementations", "get_interfaces_of":
-		p.observeEntities(d.Output, eventCb)
+	if c := strings.TrimSpace(cypher); c != "" {
+		p.cypher = c
 	}
 }
 
-// observeCypher parses an execute_cypher result ({columns, rows, total_rows}) and both
-// stores it for the cypher/table panel and mines its rows for graph nodes/edges.
-func (p *qaPanels) observeCypher(output string, eventCb rag.QAEventCallback) {
-	var res struct {
-		Columns   []string `json:"columns"`
-		Rows      [][]any  `json:"rows"`
-		TotalRows int      `json:"total_rows"`
+// observeStepComplete inspects one finished graph-query tool step and harvests panel
+// data from its concrete typed result. It emits retrieval / graph incrementally; cypher
+// rows are held for the terminal `done`. It also records a pipeline step for every tool.
+func (p *qaPanels) observeStepComplete(d agent.StepCompleteData, eventCb rag.QAEventCallback) {
+	if p == nil {
+		return
 	}
-	if err := json.Unmarshal([]byte(output), &res); err != nil {
-		return // truncated / non-JSON output — skip (best-effort)
+	// Record the execution-chain step for the pipeline panel (success or failure).
+	if d.StepType == "act" && d.ToolName != "" {
+		p.pipelineSteps = append(p.pipelineSteps, map[string]any{
+			"name":        "工具: " + d.ToolName,
+			"channel":     "tool",
+			"duration_ms": d.DurationMs,
+		})
+	}
+
+	if d.Status != "success" || d.Result == nil {
+		return
+	}
+
+	switch r := d.Result.(type) {
+	case []neo4jclient.EntitySummary:
+		// search_entities / list_package_contents
+		p.addEntitySummaries(r, eventCb)
+	case []neo4jclient.PackageSummary:
+		// list_packages
+		p.addPackageSummaries(r, eventCb)
+	case []neo4jclient.CallerInfo:
+		// get_callers / get_callees
+		p.addCallerInfos(r, eventCb)
+	case []neo4jclient.ImplementorInfo:
+		// get_implementations
+		p.addImplementorInfos(r, eventCb)
+	case []neo4jclient.InterfaceInfo:
+		// get_interfaces_of
+		p.addInterfaceInfos(r, eventCb)
+	case *neo4jclient.CypherQueryResult:
+		// execute_cypher
+		p.addCypherResult(r, eventCb)
+	}
+}
+
+// --- sources / nodes / entity-id collection per concrete type ---
+
+func (p *qaPanels) addEntitySummaries(items []neo4jclient.EntitySummary, eventCb rag.QAEventCallback) {
+	changed := false
+	for _, e := range items {
+		key := firstNonEmpty(e.ID, e.QualifiedName, e.Name+"|"+e.File)
+		if p.addSourceRow(key, QASource{
+			Name:          e.Name,
+			QualifiedName: e.QualifiedName,
+			EntityType:    e.Kind,
+			File:          e.File,
+			StartLine:     e.StartLine,
+			EndLine:       e.EndLine,
+			Source:        "graph",
+		}) {
+			changed = true
+		}
+		p.collectEntityID(e.ID)
+		p.addGraphNode(e.ID, e.Kind, e.Name, map[string]any{
+			"qualified_name": e.QualifiedName,
+			"file":           e.File,
+		})
+	}
+	if changed {
+		p.emitRetrieval(eventCb)
+	}
+	p.enrichEdgesAndEmitGraph(eventCb)
+}
+
+func (p *qaPanels) addPackageSummaries(items []neo4jclient.PackageSummary, eventCb rag.QAEventCallback) {
+	changed := false
+	for _, pkg := range items {
+		key := firstNonEmpty(pkg.Path, pkg.Name)
+		if p.addSourceRow(key, QASource{
+			Name:          pkg.Name,
+			QualifiedName: pkg.Path,
+			EntityType:    "Package",
+			Source:        "graph",
+		}) {
+			changed = true
+		}
+	}
+	if changed {
+		p.emitRetrieval(eventCb)
+	}
+}
+
+func (p *qaPanels) addCallerInfos(items []neo4jclient.CallerInfo, eventCb rag.QAEventCallback) {
+	changed := false
+	for _, c := range items {
+		key := firstNonEmpty(c.ID, c.Name+"|"+c.File)
+		if p.addSourceRow(key, QASource{
+			Name:       c.Name,
+			EntityType: c.Kind,
+			File:       c.File,
+			StartLine:  c.StartLine,
+			Source:     "graph",
+		}) {
+			changed = true
+		}
+		p.collectEntityID(c.ID)
+		p.addGraphNode(c.ID, c.Kind, c.Name, map[string]any{"file": c.File})
+	}
+	if changed {
+		p.emitRetrieval(eventCb)
+	}
+	p.enrichEdgesAndEmitGraph(eventCb)
+}
+
+func (p *qaPanels) addImplementorInfos(items []neo4jclient.ImplementorInfo, eventCb rag.QAEventCallback) {
+	changed := false
+	for _, im := range items {
+		key := firstNonEmpty(im.TypeID, im.TypeName+"|"+im.File)
+		if p.addSourceRow(key, QASource{
+			Name:       im.TypeName,
+			EntityType: im.Kind,
+			File:       im.File,
+			StartLine:  im.StartLine,
+			Source:     "graph",
+		}) {
+			changed = true
+		}
+		p.collectEntityID(im.TypeID)
+		p.addGraphNode(im.TypeID, im.Kind, im.TypeName, map[string]any{"file": im.File})
+	}
+	if changed {
+		p.emitRetrieval(eventCb)
+	}
+	p.enrichEdgesAndEmitGraph(eventCb)
+}
+
+func (p *qaPanels) addInterfaceInfos(items []neo4jclient.InterfaceInfo, eventCb rag.QAEventCallback) {
+	changed := false
+	for _, in := range items {
+		key := firstNonEmpty(in.InterfaceID, in.InterfaceName+"|"+in.File)
+		if p.addSourceRow(key, QASource{
+			Name:          in.InterfaceName,
+			QualifiedName: in.InterfaceName,
+			EntityType:    "Interface",
+			File:          in.File,
+			Source:        "graph",
+		}) {
+			changed = true
+		}
+		p.collectEntityID(in.InterfaceID)
+		p.addGraphNode(in.InterfaceID, "Interface", in.InterfaceName, map[string]any{"file": in.File})
+	}
+	if changed {
+		p.emitRetrieval(eventCb)
+	}
+	p.enrichEdgesAndEmitGraph(eventCb)
+}
+
+// addCypherResult stores the cypher table for the terminal `done` and mines node shapes
+// out of the rows for the graph panel.
+func (p *qaPanels) addCypherResult(res *neo4jclient.CypherQueryResult, eventCb rag.QAEventCallback) {
+	if res == nil {
+		return
 	}
 	if len(res.Columns) > 0 {
 		p.columns = res.Columns
@@ -92,12 +257,13 @@ func (p *qaPanels) observeCypher(output string, eventCb rag.QAEventCallback) {
 		}
 		p.hasCypher = true
 	}
-	// Mine node/relationship shapes out of the rows for the graph panel. The neo4j
-	// serializer tags nodes with `_labels` and relationships with `_type`/`_props`.
+	// Mine neo4j node maps (tagged with _labels) out of the serialized rows.
 	changed := false
 	for _, row := range res.Rows {
 		for _, cell := range row {
-			changed = p.harvestGraphValue(cell) || changed
+			if p.harvestGraphValue(cell) {
+				changed = true
+			}
 		}
 	}
 	if changed {
@@ -106,55 +272,93 @@ func (p *qaPanels) observeCypher(output string, eventCb rag.QAEventCallback) {
 }
 
 // harvestGraphValue recursively pulls neo4j node maps out of a serialized cypher cell.
-// Returns true if it added at least one node. Relationships lack endpoint ids in the
-// serialized form, so we only build nodes here (the legacy graph panel is likewise
-// node-centric; edges come from the source-enrichment path which we cannot replicate
-// without the in-process subgraph fetch — documented gap).
+// The neo4j serializer tags nodes with `_labels`. Returns true if it added a node.
 func (p *qaPanels) harvestGraphValue(v any) bool {
 	switch val := v.(type) {
 	case map[string]any:
 		if _, isNode := val["_labels"]; isNode {
-			return p.addNode(val)
+			return p.addNodeFromMap(val)
 		}
 		added := false
 		for _, inner := range val {
-			added = p.harvestGraphValue(inner) || added
+			if p.harvestGraphValue(inner) {
+				added = true
+			}
 		}
 		return added
 	case []any:
 		added := false
 		for _, inner := range val {
-			added = p.harvestGraphValue(inner) || added
+			if p.harvestGraphValue(inner) {
+				added = true
+			}
 		}
 		return added
 	}
 	return false
 }
 
-// addNode converts a serialized neo4j node map into the frontend's graph-node shape.
-func (p *qaPanels) addNode(m map[string]any) bool {
+// addNodeFromMap converts a serialized neo4j node map into a graph-node and collects its
+// element id for edge enrichment.
+func (p *qaPanels) addNodeFromMap(m map[string]any) bool {
 	id, _ := m["id"].(string)
 	if id == "" {
-		// Fall back to qualified_name as identity when the node has no id property.
 		id, _ = m["qualified_name"].(string)
 	}
-	if id == "" || p.nodeSeen[id] {
-		return false
-	}
 	typ := ""
-	if labels, ok := m["_labels"].([]any); ok && len(labels) > 0 {
-		typ, _ = labels[0].(string)
+	if labels, ok := m["_labels"].([]any); ok {
+		for _, l := range labels {
+			if s, ok := l.(string); ok && s != "" && s != "Entity" {
+				typ = s
+				break
+			}
+		}
+		if typ == "" && len(labels) > 0 {
+			typ, _ = labels[0].(string)
+		}
 	}
 	name, _ := m["name"].(string)
-	if name == "" {
-		name = id
-	}
 	props := map[string]any{}
 	for k, pv := range m {
 		if k == "_labels" {
 			continue
 		}
 		props[k] = pv
+	}
+	if eid, _ := m["id"].(string); eid != "" {
+		p.collectEntityID(eid)
+	}
+	return p.addGraphNode(id, typ, name, props)
+}
+
+// --- low-level accumulators ---
+
+func (p *qaPanels) addSourceRow(key string, src QASource) bool {
+	if key == "" || p.sourceSeen[key] {
+		return false
+	}
+	p.sourceSeen[key] = true
+	p.sources = append(p.sources, src)
+	return true
+}
+
+func (p *qaPanels) collectEntityID(id string) {
+	if id == "" || p.entityIDSet[id] {
+		return
+	}
+	p.entityIDSet[id] = true
+	p.entityIDs = append(p.entityIDs, id)
+}
+
+func (p *qaPanels) addGraphNode(id, typ, name string, props map[string]any) bool {
+	if id == "" || p.nodeSeen[id] {
+		return false
+	}
+	if name == "" {
+		name = id
+	}
+	if props == nil {
+		props = map[string]any{}
 	}
 	p.nodeSeen[id] = true
 	p.graphNodes = append(p.graphNodes, map[string]any{
@@ -166,48 +370,42 @@ func (p *qaPanels) addNode(m map[string]any) bool {
 	return true
 }
 
-// observeEntities parses an entity/package tool result into QASource rows for the
-// sources panel. Tool outputs are either a JSON array of entities/packages or an object
-// wrapping such an array — we probe both.
-func (p *qaPanels) observeEntities(output string, eventCb rag.QAEventCallback) {
-	entities := extractEntityList(output)
-	if len(entities) == 0 {
-		return
-	}
-	changed := false
-	for _, e := range entities {
-		changed = p.addSource(e) || changed
-	}
-	if changed {
-		eventCb(rag.QAEvent{Type: "retrieval", Data: map[string]any{"sources": p.sources}})
-	}
-}
-
-// addSource maps one entity/package map to a QASource, de-duplicating by identity.
-func (p *qaPanels) addSource(e map[string]any) bool {
-	name := firstString(e, "name", "path")
-	qn := firstString(e, "qualified_name", "path")
-	file := firstString(e, "file")
-	entityType := firstString(e, "kind", "type", "entity_type")
-	key := qn
-	if key == "" {
-		key = name + "|" + file
-	}
-	if key == "" || p.sourceSeen[key] {
+func (p *qaPanels) addGraphEdge(source, target, typ string, props map[string]any) bool {
+	key := source + "\x00" + target + "\x00" + typ
+	if source == "" || target == "" || p.edgeSeen[key] {
 		return false
 	}
-	p.sourceSeen[key] = true
-	p.sources = append(p.sources, QASource{
-		Name:          name,
-		QualifiedName: qn,
-		EntityType:    entityType,
-		File:          file,
-		StartLine:     firstInt(e, "start_line"),
-		EndLine:       firstInt(e, "end_line"),
-		Score:         0, // graph queries are exact lookups, not scored retrieval
-		Source:        "graph",
-	})
+	p.edgeSeen[key] = true
+	edge := map[string]any{"source": source, "target": target, "type": typ}
+	if len(props) > 0 {
+		edge["properties"] = props
+	}
+	p.graphEdges = append(p.graphEdges, edge)
 	return true
+}
+
+// --- emission ---
+
+func (p *qaPanels) emitRetrieval(eventCb rag.QAEventCallback) {
+	eventCb(rag.QAEvent{Type: "retrieval", Data: map[string]any{"sources": p.sources}})
+}
+
+// enrichEdgesAndEmitGraph fetches the subgraph over the collected entity ids (parity
+// with the legacy graph-enrichment path, which took a subgraph to obtain edges) and
+// emits the graph panel. Best-effort only for the edge fetch: on failure the nodes
+// (and the answer) are unaffected.
+func (p *qaPanels) enrichEdgesAndEmitGraph(eventCb rag.QAEventCallback) {
+	if p.subgraph != nil && len(p.entityIDs) >= 2 {
+		if gd, err := p.subgraph(p.entityIDs); err == nil && gd != nil {
+			for _, n := range gd.Nodes {
+				p.addGraphNode(n.ID, n.Type, n.Name, n.Properties)
+			}
+			for _, e := range gd.Edges {
+				p.addGraphEdge(e.Source, e.Target, e.Type, e.Properties)
+			}
+		}
+	}
+	p.emitGraph(eventCb)
 }
 
 func (p *qaPanels) emitGraph(eventCb rag.QAEventCallback) {
@@ -224,8 +422,34 @@ func (p *qaPanels) emitGraph(eventCb rag.QAEventCallback) {
 	}})
 }
 
-// flushDone builds the terminal `done` payload, folding in the cypher table the same
-// way the legacy handler does (cypher + columns + rows + total_rows).
+// flushPipeline builds the execution-chain `pipeline` event from the real tool steps,
+// appending the synthesis step and folding in the session's token usage. Mirrors the
+// legacy PipelineMetadata shape the frontend reads (steps / total_ms / usage).
+func (p *qaPanels) flushPipeline(totalMs int64, promptTokens, completionTokens int) map[string]any {
+	if p == nil {
+		return nil
+	}
+	steps := make([]map[string]any, 0, len(p.pipelineSteps)+1)
+	steps = append(steps, p.pipelineSteps...)
+	// The unified loop always ends with an LLM synthesis pass (parity with legacy).
+	steps = append(steps, map[string]any{"name": "LLM 综合推理", "channel": "llm"})
+
+	data := map[string]any{
+		"steps":    steps,
+		"total_ms": totalMs,
+	}
+	if promptTokens > 0 || completionTokens > 0 {
+		data["usage"] = map[string]any{
+			"prompt_tokens":     promptTokens,
+			"completion_tokens": completionTokens,
+			"total_tokens":      promptTokens + completionTokens,
+		}
+	}
+	return data
+}
+
+// flushDone builds the terminal `done` payload, folding in the cypher table the same way
+// the legacy handler does (cypher + columns + rows + total_rows).
 func (p *qaPanels) flushDone() map[string]any {
 	done := map[string]any{}
 	if p == nil || !p.hasCypher {
@@ -240,97 +464,12 @@ func (p *qaPanels) flushDone() map[string]any {
 	return done
 }
 
-// noteCypherQuery records the actual Cypher string from the tool's input args so the
-// cypher panel can show the query (not just its rows). Called from the step_start path.
-func (p *qaPanels) noteCypherQuery(toolName, argsJSON string) {
-	if p == nil || toolName != "execute_cypher" || argsJSON == "" {
-		return
-	}
-	var args struct {
-		Cypher string `json:"cypher"`
-	}
-	if err := json.Unmarshal([]byte(argsJSON), &args); err == nil && args.Cypher != "" {
-		p.cypher = strings.TrimSpace(args.Cypher)
-	}
-}
-
-// --- small JSON helpers ---
-
-// extractEntityList coerces a tool output into a list of entity maps, accepting either a
-// bare JSON array or an object whose first array-valued field holds the entities.
-func extractEntityList(output string) []map[string]any {
-	trimmed := strings.TrimSpace(output)
-	if trimmed == "" {
-		return nil
-	}
-	if strings.HasPrefix(trimmed, "[") {
-		var arr []map[string]any
-		if err := json.Unmarshal([]byte(trimmed), &arr); err == nil {
-			return arr
-		}
-		return nil
-	}
-	if strings.HasPrefix(trimmed, "{") {
-		var obj map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
-			return nil
-		}
-		// Prefer well-known keys, then fall back to the first array field.
-		for _, key := range []string{"entities", "packages", "results", "callers", "callees", "implementations", "interfaces", "items"} {
-			if raw, ok := obj[key]; ok {
-				var arr []map[string]any
-				if err := json.Unmarshal(raw, &arr); err == nil && len(arr) > 0 {
-					return arr
-				}
-			}
-		}
-		for _, raw := range obj {
-			var arr []map[string]any
-			if err := json.Unmarshal(raw, &arr); err == nil && len(arr) > 0 {
-				return arr
-			}
-		}
-	}
-	return nil
-}
-
-// rawToJSONString renders a tool-args value (typically a json.RawMessage carried on the
-// tool_use event) back to a JSON string for re-parsing. Returns "" on failure.
-func rawToJSONString(v any) string {
-	switch val := v.(type) {
-	case json.RawMessage:
-		return string(val)
-	case string:
-		return val
-	case []byte:
-		return string(val)
-	default:
-		if b, err := json.Marshal(val); err == nil {
-			return string(b)
-		}
-	}
-	return ""
-}
-
-func firstString(m map[string]any, keys ...string) string {
-	for _, k := range keys {
-		if v, ok := m[k].(string); ok && v != "" {
+// firstNonEmpty returns the first non-empty string from the arguments.
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
 			return v
 		}
 	}
 	return ""
-}
-
-func firstInt(m map[string]any, keys ...string) int {
-	for _, k := range keys {
-		switch v := m[k].(type) {
-		case float64:
-			return int(v)
-		case int:
-			return v
-		case int64:
-			return int(v)
-		}
-	}
-	return 0
 }

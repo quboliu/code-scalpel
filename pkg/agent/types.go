@@ -66,6 +66,20 @@ type ToolExecutor interface {
 	Execute(ctx context.Context, toolName string, argsJSON string) (string, error)
 }
 
+// TypedToolExecutor is an optional capability on a ToolExecutor: ExecuteTyped runs
+// a tool and returns both the concrete typed result (the tool's native return value,
+// e.g. []neo4jclient.EntitySummary) and its JSON-encoded string form. In-process
+// consumers (the QA side-panel builder) type-switch on the typed result instead of
+// re-parsing the string; the string is identical to what Execute returns, so the
+// wire contract and every existing string consumer are unaffected.
+//
+// Executors that do not implement this interface are still fully usable via Execute;
+// callers must feature-detect with a type assertion and fall back to Execute.
+type TypedToolExecutor interface {
+	ToolExecutor
+	ExecuteTyped(ctx context.Context, toolName string, argsJSON string) (result any, output string, err error)
+}
+
 // AnalyzeRequest is the input for a strategy-based analysis.
 type AnalyzeRequest struct {
 	ProjectID uuid.UUID         `json:"project_id"`
