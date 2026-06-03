@@ -39,7 +39,9 @@ function useActiveAssetId(): { kind: StudioAsset['kind']; id: string } | null {
     return useMemo(() => {
         if (typeof window === 'undefined') return null
         const hash = window.location.hash
-        const drawMatch = hash.match(/load-diagram=([^&]+)/)
+        // draw hash 有两种形态：刚跳转时 #load-diagram=<id>，加载后会被
+        // useServerDiagramDraft 规范化为 #diagram=<id>。两者都视为「正在打开该图」。
+        const drawMatch = hash.match(/(?:^|[#&])(?:load-)?diagram=([^&]+)/)
         if (drawMatch) return { kind: 'diagram', id: decodeURIComponent(drawMatch[1]) }
         const params = new URLSearchParams(window.location.search)
         const doc = params.get('doc')
@@ -50,8 +52,11 @@ function useActiveAssetId(): { kind: StudioAsset['kind']; id: string } | null {
     }, [marker])
 }
 
+const DRAW_PATH = '/workbench/draw'
+
 export function BucketExplorer({ onCollapse }: { onCollapse?: () => void } = {}) {
     const router = useRouter()
+    const pathname = usePathname()
     const { t } = useI18n()
     const active = useActiveAssetId()
 
@@ -95,12 +100,22 @@ export function BucketExplorer({ onCollapse }: { onCollapse?: () => void } = {})
     const openAsset = useCallback(
         (asset: StudioAsset) => {
             if (asset.kind === 'diagram') {
-                router.push(`/workbench/draw#load-diagram=${encodeURIComponent(asset.id)}`)
+                const nextHash = `load-diagram=${encodeURIComponent(asset.id)}`
+                // 已在 draw 页时，仅 hash 变化的 router.push 不会触发原生 hashchange，
+                // draw 的 useServerDiagramDraft 监听器收不到 → 切不过去。
+                // 此处直接写 window.location.hash 触发 hashchange，让 hook 加载新图。
+                if (pathname === DRAW_PATH && typeof window !== 'undefined') {
+                    // 点击同一张图（hash 已是 #diagram=<id> 或 #load-diagram=<id>）则不重复加载。
+                    if (active?.kind === 'diagram' && active.id === asset.id) return
+                    window.location.hash = nextHash
+                    return
+                }
+                router.push(`${DRAW_PATH}#${nextHash}`)
                 return
             }
             router.push(`/workbench/doc?doc=${encodeURIComponent(asset.id)}`)
         },
-        [router],
+        [router, pathname, active],
     )
 
     const retry = useCallback(() => setRevision((v) => v + 1), [])
