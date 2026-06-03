@@ -46,6 +46,20 @@ import { buildCodeRegistry } from './codeRegistry'
 import type { AgentStreamState, LiveStep as AgentLiveStep, ToolUseEventData, ToolResultEventData, ContextCompactEventData, MemoryRecallEventData, AgentNode as AgentNodeType } from '@/lib/types/agent'
 import { initialStreamState } from '@/lib/types/agent'
 
+// ADR 0016 §五：自由提问会话身份必须是真 UUID（仿 Draw 的 makeConversationId）。
+// 统一循环以 conversation_id 为记忆键，后端 uuid.Parse 失败则记忆永不开启。优先用
+// crypto.randomUUID()，老环境回落手写 v4。
+function makeConversationId(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID()
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0
+        const v = c === 'x' ? r : (r & 0x3) | 0x8
+        return v.toString(16)
+    })
+}
+
 interface PinnedCard {
     id: string
     question: string
@@ -201,6 +215,12 @@ export default function AgentPage() {
     // ── ADR 0015 切片 4：code-agent 共享 Composer 状态（结构化 @ 引用 + arm 的 / 命令） ──
     const [references, setReferences] = useState<ComposerReference[]>([])
     const [command, setCommand] = useState<ComposerCommand | null>(null)
+
+    // ── ADR 0016 §五：自由提问跨轮记忆 ──
+    // 客户端 mint 的真 UUID 作为「自由提问」会话身份（仿 Draw 的 makeConversationId）。
+    // 首次提问时懒 mint，同一会话多轮复用 → 后端据此加载/持久化跨轮记忆；用户点「新会话」
+    // 清空它，下次提问换新 UUID。缺省（从未 mint）则不携带 → 后端单轮（零回归）。
+    const [askConversationId, setAskConversationId] = useState<string | null>(null)
 
     // 当前 codeset 名称（用于自动包含的 @codeset 默认引用 label）。
     const { data: currentProject } = useQuery({
@@ -421,12 +441,14 @@ export default function AgentPage() {
     })
 
     // Ask mutation — ADR 0015 切片 4：携带结构化 @ 引用 + arm 的 / 命令。
+    // ADR 0016 §五：携带客户端 mint 的 conversationId（同一会话复用）开启跨轮记忆。
     const askMutation = useMutation({
-        mutationFn: (vars: { q: string; references?: ComposerReference[]; command?: ComposerCommand }) =>
+        mutationFn: (vars: { q: string; references?: ComposerReference[]; command?: ComposerCommand; conversationId: string }) =>
             api.agent.ask(projectId, {
                 query: vars.q,
                 references: vars.references,
                 command: vars.command,
+                conversationId: vars.conversationId,
             }),
         onSuccess: (data, vars) => {
             const label = vars.q.trim().slice(0, 30) || 'Free question'
@@ -464,19 +486,28 @@ export default function AgentPage() {
 
     // No single-session auto-scroll needed — each session card is independent
 
+    // 新会话：清空当前会话身份，下次提问换新 UUID（开启全新记忆线程）。
+    const startNewAskConversation = useCallback(() => {
+        setAskConversationId(null)
+    }, [])
+
     const handleAsk = useCallback(() => {
         const trimmed = query.trim()
         if (!trimmed || askMutation.isPending) return
+        // 懒 mint：首次提问生成真 UUID 并持有；同一会话后续多轮复用。
+        const convId = askConversationId ?? makeConversationId()
+        if (!askConversationId) setAskConversationId(convId)
         askMutation.mutate({
             q: trimmed,
             references: references.length ? references : undefined,
             command: command ?? undefined,
+            conversationId: convId,
         })
         setQuery('')
         // 引用 / 命令是「本轮一次性」语义：发完即清。随后 effect 会重新补回默认 @codeset。
         setReferences([])
         setCommand(null)
-    }, [query, references, command, askMutation])
+    }, [query, references, command, askMutation, askConversationId])
 
     // ADR 0015：code-agent 表面注册表（codeset / diagram_set + 内置 /clear + code skill）。
     const codeRegistry = useMemo(
@@ -679,9 +710,21 @@ export default function AgentPage() {
                 </div>
             )}
 
-            {/* Free question —— ADR 0015 共享 Composer（@ 引用 / 命令） */}
+            {/* Free question —— ADR 0015 共享 Composer（@ 引用 / 命令）+ ADR 0016 跨轮记忆 */}
             <div>
-                <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.freeQuestion')}</h3>
+                <div className="mb-3 flex items-center justify-between">
+                    <h3 className="text-sm font-medium text-foreground">{t('agent.freeQuestion')}</h3>
+                    {askConversationId && (
+                        <button
+                            type="button"
+                            onClick={startNewAskConversation}
+                            className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                            title={locale === 'zh' ? '开启全新会话（清空跨轮记忆上下文）' : 'Start a fresh conversation (clears cross-turn memory)'}
+                        >
+                            {locale === 'zh' ? '＋ 新会话' : '＋ New conversation'}
+                        </button>
+                    )}
+                </div>
                 <div className="flex items-end gap-2">
                     <div className="flex-1">
                         <Composer
