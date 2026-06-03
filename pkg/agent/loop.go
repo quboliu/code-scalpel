@@ -861,13 +861,13 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 	defer stepCancel()
 
 	start := time.Now()
-	output, execErr := l.dispatchTool(stepCtx, tu.ToolName, string(tu.Input))
+	typedResult, output, execErr := l.dispatchTool(stepCtx, tu.ToolName, string(tu.Input))
 
 	// Retry once on transient errors
 	if execErr != nil && isTransientError(execErr) {
 		slog.Warn("agent: transient tool error, retrying once", "tool", tu.ToolName, "error", execErr)
 		retryCtx, retryCancel := context.WithTimeout(ctx, l.cfg.StepTimeout)
-		output, execErr = l.dispatchTool(retryCtx, tu.ToolName, string(tu.Input))
+		typedResult, output, execErr = l.dispatchTool(retryCtx, tu.ToolName, string(tu.Input))
 		retryCancel()
 	}
 
@@ -902,6 +902,7 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 		StepNumber: sn, StepType: "act", ToolName: tu.ToolName,
 		Status: step.Status, DurationMs: int(duration.Milliseconds()),
 		Output: emitOutput,
+		Result: typedResult, // typed result for in-process consumers (json:"-"); nil on error
 	}})
 	l.events.emit(sessionID, Event{Type: "tool_result", Data: map[string]any{
 		"tool_use_id": tu.ToolUseID, "result": emitOutput,
@@ -969,7 +970,7 @@ func (l *AgentLoop) executeToolBatchConcurrent(ctx context.Context, sessionID uu
 
 // dispatchTool executes a tool, preferring the registry-based dispatcher
 // (which applies middleware + validation) and falling back to the legacy executor.
-func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string) (string, error) {
+func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string) (any, string, error) {
 	// Run pre-tool hooks (deny hook can block execution)
 	if l.hookMgr != nil && l.hookMgr.HasHooks() {
 		var args map[string]any
@@ -978,7 +979,7 @@ func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string)
 			ToolName: toolName,
 			Input:    args,
 		}); err != nil {
-			return "", err
+			return nil, "", err
 		}
 	}
 
@@ -992,7 +993,7 @@ func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string)
 		}
 		result := l.safetyClassifier.ClassifyWithReason(toolName, tool, args)
 		if result.Blocked {
-			return "", fmt.Errorf("safety: tool %s blocked — %s", toolName, result.Reason)
+			return nil, "", fmt.Errorf("safety: tool %s blocked — %s", toolName, result.Reason)
 		}
 	}
 
@@ -1009,18 +1010,23 @@ func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string)
 
 	var output string
 	var execErr error
+	// typed carries the concrete tool result (e.g. []neo4jclient.PackageSummary,
+	// *rag.HybridRetrieveResult) for in-process consumers like the QA panel builder.
+	// It rides StepCompleteData.Result (json:"-"), leaving the SSE wire unchanged.
+	var typed any
 
 	// Try dispatcher path (registry-based, with middleware)
 	if l.dispatcher != nil {
 		if _, ok := l.registry.Get(toolName); ok {
 			var args map[string]any
 			if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
-				return "", fmt.Errorf("invalid tool args JSON: %w", err)
+				return nil, "", fmt.Errorf("invalid tool args JSON: %w", err)
 			}
 			result, err := l.dispatcher.Dispatch(ctx, toolName, args)
 			if err != nil {
 				execErr = err
 			} else {
+				typed = result
 				switch v := result.(type) {
 				case string:
 					output = v
@@ -1037,8 +1043,13 @@ func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string)
 		}
 	}
 
-	// Fallback to legacy executor
-	output, execErr = l.executor.Execute(ctx, toolName, argsJSON)
+	// Fallback to legacy executor — prefer the typed variant so in-process
+	// consumers (QA panels) get the concrete result; wire output is identical.
+	if te, ok := l.executor.(TypedToolExecutor); ok {
+		typed, output, execErr = te.ExecuteTyped(ctx, toolName, argsJSON)
+	} else {
+		output, execErr = l.executor.Execute(ctx, toolName, argsJSON)
+	}
 
 postHooks:
 	// Run post-tool hooks
@@ -1051,7 +1062,7 @@ postHooks:
 		})
 	}
 
-	return output, execErr
+	return typed, output, execErr
 }
 
 // isPromptTooLongError checks if an LLM error indicates the context is too large.
