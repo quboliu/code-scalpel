@@ -54,3 +54,9 @@ task: 202606030517-cody-conversation-memory
 | 30 | `go test ./pkg/api/...` | api 全量回归 | 仅 doccreation FAIL（既存 SQLite migration 漂移，与本改动无关；git diff 确认未碰 doccreation） |
 | 31 | `npm ci`（web/app，非 symlink） | 装前端依赖 | 成功 |
 | 32 | `npx tsc --noEmit` | 前端类型检查 | EXIT 0，零错误 |
+| 33 | grep/Read 老 RAG 路 SSE 契约（handler.go / service.go / agent_qa.go / page.tsx / useTaskStore.ts） | 摸清前端消费端认哪些 event/字段渲染 sources/graph/cypher/pipeline 面板 | 成功，契约见 03-design-step2-panels.md |
+| 34 | Read loop.go / broadcaster.go / dispatchTool / 各 graph tool / neo4j 结构体 | 确认 step_complete.Output 是 json.Marshal 后 truncate(4000) 的 tool 结果，及各结果 JSON 字段名 | 成功 |
+| 35 | `go build ./pkg/api/graph/... ./pkg/agent/...` | 编译新增 unified_qa_panels.go + 改动 | 干净 EXIT=0 |
+| 36 | `go build ./...` | 全量编译 | 干净 EXIT=0 |
+| 37 | `go vet ./pkg/api/graph/... ./pkg/agent/...` | 静态检查 | 干净 EXIT=0 |
+| 38 | `go test ./pkg/api/graph/... ./pkg/agent/...` | 单测（含新增 6 个面板回填用例 + 原 6 用例） | 全 ok PASS |

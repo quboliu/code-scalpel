@@ -132,6 +132,11 @@ func (s *Service) relayUnifiedQAEvents(
 	ch := s.unifiedQARunner.SubscribeSession(sessionID)
 	defer s.unifiedQARunner.UnsubscribeSession(sessionID, ch)
 
+	// Accumulate the QA side-panel data (sources / graph / cypher) from graph-query
+	// tool results as they stream by, so the unified path reaches panel parity with the
+	// legacy rag path (which emitted them from the final QAResponse). See unified_qa_panels.go.
+	panels := newQAPanels()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -140,7 +145,7 @@ func (s *Service) relayUnifiedQAEvents(
 			if !ok {
 				return
 			}
-			if s.translateUnifiedEvent(ev, tokenCb, eventCb) {
+			if s.translateUnifiedEvent(ev, panels, tokenCb, eventCb) {
 				return // terminal
 			}
 		}
@@ -149,7 +154,12 @@ func (s *Service) relayUnifiedQAEvents(
 
 // translateUnifiedEvent maps one unified-loop event to the QA SSE contract.
 // Returns true when the event is terminal (caller should stop relaying).
-func (s *Service) translateUnifiedEvent(ev agent.Event, tokenCb generation.StreamCallback, eventCb rag.QAEventCallback) bool {
+//
+// panels (may be nil) accumulates side-panel data from graph-query tool results and is
+// flushed into the terminal `done` event; `retrieval` / `graph` panel events are emitted
+// incrementally as their backing tool results arrive. Passing nil disables panel backfill
+// (the core tool/answer/memory contract is unaffected).
+func (s *Service) translateUnifiedEvent(ev agent.Event, panels *qaPanels, tokenCb generation.StreamCallback, eventCb rag.QAEventCallback) bool {
 	switch ev.Type {
 	case "tool_use":
 		name, _ := mapString(ev.Data, "tool_name")
@@ -157,6 +167,12 @@ func (s *Service) translateUnifiedEvent(ev agent.Event, tokenCb generation.Strea
 			"tool_name": name,
 			"reasoning": "",
 		}})
+		// Capture the Cypher query string from the tool args for the cypher panel.
+		if m, ok := ev.Data.(map[string]any); ok {
+			if args, ok := m["args"]; ok {
+				panels.noteCypherQuery(name, rawToJSONString(args))
+			}
+		}
 
 	case "step_start":
 		if d, ok := ev.Data.(agent.StepStartData); ok && d.ToolName != "" {
@@ -174,6 +190,8 @@ func (s *Service) translateUnifiedEvent(ev agent.Event, tokenCb generation.Strea
 				"output":      d.Output,
 				"duration_ms": d.DurationMs,
 			}})
+			// Backfill QA panels from this graph-query result (sources / graph / cypher).
+			panels.observeStepComplete(d, eventCb)
 		}
 
 	case "text_delta":
@@ -191,14 +209,12 @@ func (s *Service) translateUnifiedEvent(ev agent.Event, tokenCb generation.Strea
 		eventCb(rag.QAEvent{Type: "answering", Data: nil})
 
 	case "session_done":
-		if d, ok := ev.Data.(agent.SessionDoneData); ok {
-			eventCb(rag.QAEvent{Type: "done", Data: map[string]any{}})
-			if tokenCb != nil {
+		// Fold the accumulated cypher table into the terminal `done` (legacy contract).
+		eventCb(rag.QAEvent{Type: "done", Data: panels.flushDone()})
+		if tokenCb != nil {
+			if _, ok := ev.Data.(agent.SessionDoneData); ok {
 				tokenCb("", true)
 			}
-			_ = d
-		} else {
-			eventCb(rag.QAEvent{Type: "done", Data: map[string]any{}})
 		}
 		return true
 
