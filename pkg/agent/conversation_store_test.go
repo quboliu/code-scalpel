@@ -270,7 +270,10 @@ func TestLoadHistory_FullTrajectoryChronological(t *testing.T) {
 	}
 
 	// Chronological order (oldest → newest).
-	wantRoles := []Role{RoleUser, RoleAssistant, RoleUser, RoleAssistant}
+	// message 2 is the tool_result carrier: persisted under role=user (Anthropic
+	// shape) but MUST reload as RoleTool so the OpenAI-compatible provider emits a
+	// "tool" message after the assistant's tool_calls (else DeepSeek 400 on replay).
+	wantRoles := []Role{RoleUser, RoleAssistant, RoleTool, RoleAssistant}
 	for i, want := range wantRoles {
 		if history[i].Role != want {
 			t.Fatalf("message %d: want role %q, got %q", i, want, history[i].Role)

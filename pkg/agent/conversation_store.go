@@ -148,6 +148,22 @@ func (s *ConversationStore) AppendMessage(
 // keeping the full trajectory (text / tool_use / tool_result) intact.
 //
 // Returns an empty slice (not an error) for a conversation with no messages.
+// isAllToolResult reports whether every block is a tool_result (and there is at
+// least one). Such a message is a tool_result carrier — persisted under role=user
+// but must replay as RoleTool to preserve tool_use↔tool_result pairing for the
+// OpenAI-compatible provider.
+func isAllToolResult(blocks []ContentBlock) bool {
+	if len(blocks) == 0 {
+		return false
+	}
+	for _, b := range blocks {
+		if b.Type != "tool_result" {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *ConversationStore) LoadHistory(conversationID uuid.UUID) ([]Message, error) {
 	var conv models.Conversation
 	if err := s.db.First(&conv, "id = ?", conversationID).Error; err != nil {
@@ -176,8 +192,19 @@ func (s *ConversationStore) LoadHistory(conversationID uuid.UUID) ([]Message, er
 				return nil, err
 			}
 		}
+		// Reverse the persist-side role mapping: tool_result carriers are stored
+		// under role="user" (Anthropic shape), but the live loop + provider expect
+		// RoleTool so the OpenAI-compatible converter emits a "tool" message after
+		// the assistant's tool_calls. Without this, replayed tool_results ride a
+		// user message → DeepSeek 400 "assistant message with tool_calls must be
+		// followed by tool messages". Restore RoleTool when every block is a
+		// tool_result (ADR 0016 §二 tool_use↔tool_result pairing integrity).
+		role := Role(row.Role)
+		if role == RoleUser && isAllToolResult(blocks) {
+			role = RoleTool
+		}
 		reversed = append(reversed, Message{
-			Role:    Role(row.Role),
+			Role:    role,
 			Content: blocks,
 		})
 		cursor = row.ParentID
