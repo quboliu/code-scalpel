@@ -888,6 +888,10 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				},
 				contextmanager.ToLLMMessages,
 			)
+			// ADR 0016 Step 1：把统一引擎注入 drawchat，使其 AI 对话路由进 store-backed
+			// 循环（drawtools 工具化 ReAct + 跨轮记忆）。仅当本轮带真 UUID conversation_id
+			// 才启用；否则 drawChatService 回落旧单发路径（strangler，不破坏现役 Draw）。
+			drawChatService.WithAgentEngine(agentEngine)
 			docCreationService.WithDocAgentRunner(doccreationapi.NewEngineDocAgentRunner(agentEngine, r.cfg.Agent.MaxTimeout))
 			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation)
 			agentHandler.RegisterRoutes(rg, authMiddleware)

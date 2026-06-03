@@ -667,6 +667,76 @@ func (e *Engine) RunAdvisorChatWithContext(ctx context.Context, userID uuid.UUID
 	return session.ID, nil
 }
 
+// DrawChatParams carries the per-turn inputs for the unified Draw surface
+// (ADR 0016 Step 1). It mirrors the legacy drawchat.Request fields the loop
+// needs, without coupling pkg/agent to the drawchat package.
+type DrawChatParams struct {
+	UserID         uuid.UUID
+	DiagramID      *uuid.UUID // entity scope; nil → no entity
+	ConversationID *uuid.UUID // per-thread identity; must be a real UUID or nil (single-turn)
+	Engine         string
+	Query          string   // user message, already @-resolved/composed by the caller
+	SystemPrompt   string   // draw domain system prompt (engine cheatsheet + paradigm + command)
+	AllowedTools   []string // drawtools whitelist (DrawAgent skill allowed_tools)
+}
+
+// RunDrawChat routes the Draw surface's AI chat into the unified store-backed
+// loop (ADR 0016 §三/四/五/七 Step 1). The diagram-drawing primitives are tools
+// (generate_diagram_source / modify_diagram_source / …); the loop runs ReAct
+// over the drawtools whitelist and, when ConversationID is a real UUID, gains
+// cross-turn memory via Step 0's conversation store (no separate plumbing).
+//
+// It is additive: the legacy single-shot drawchat path stays untouched. The
+// caller (drawchat.Service) subscribes to the session's events and translates
+// the unified event vocabulary into the Draw SSE vocabulary.
+func (e *Engine) RunDrawChat(ctx context.Context, p DrawChatParams, options map[string]string) (uuid.UUID, error) {
+	if options == nil {
+		options = map[string]string{}
+	}
+	// Surface identity + scope (ADR 0016 §五): draw surface, diagram entity,
+	// per-thread conversation id, owning user. The loop gates memory on a real
+	// UUID conversation_id + user_id; a missing/invalid id → single-turn (no
+	// regression).
+	options["surface"] = "draw"
+	options["user_id"] = p.UserID.String()
+	if p.DiagramID != nil {
+		options["entity_id"] = p.DiagramID.String()
+	}
+	if p.ConversationID != nil {
+		options["conversation_id"] = p.ConversationID.String()
+	}
+	// Adopt the draw domain prompt as the turn's system prompt and use the skill
+	// prompt builder (mirrors RunSkill freeform).
+	options["skill_mode"] = "true"
+	options["skill_slug"] = "draw_agent"
+	if p.SystemPrompt != "" {
+		options["skill_prompt"] = p.SystemPrompt
+	}
+	// skill_allowed_tools filters the loop's tool registry to the drawtools
+	// whitelist. We MUST route through executeFreeForm (→ loop.RunFreeForm, the
+	// store-backed streaming loop that carries conversation memory) rather than
+	// executeFreeFormFiltered (the legacy planner path, which has NO memory). The
+	// loop reads skill_allowed_tools to filter the registry it sends to the LLM.
+	if len(p.AllowedTools) > 0 {
+		options["skill_allowed_tools"] = strings.Join(p.AllowedTools, ",")
+	}
+
+	inputJSON := marshalJSON(map[string]any{
+		"query":   p.Query,
+		"engine":  p.Engine,
+		"options": options,
+	})
+
+	session, err := e.store.CreateSession(nil, p.UserID, "draw", "free", inputJSON)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create draw session: %w", err)
+	}
+
+	go e.executeFreeForm(context.Background(), session.ID, "", p.Query, options)
+
+	return session.ID, nil
+}
+
 // CancelSession cancels a running or pending session.
 func (e *Engine) CancelSession(sessionID uuid.UUID) error {
 	return e.store.SetCancelled(sessionID)
