@@ -207,6 +207,114 @@ func TestPanelExecuteCypherBackfillsCypherAndGraph(t *testing.T) {
 	}
 }
 
+// TestPanelExecuteCypherRelationshipRowFillsEdges asserts the zero-degradation fix: when a
+// cypher query returns relationship objects (MATCH (a)-[r:CALLS]->(b) RETURN a,r,b), the
+// serialized relationship cell (tagged _type / _startElementId / _endElementId, the real
+// neo4jclient.serializeCypherValue shape) is parsed into a graph edge with source/target/type
+// matching the frontend graph.edges contract. Nodes come from the a/b cells (tagged
+// _elementId), so node ids and edge source/target share the elementId space and connect.
+func TestPanelExecuteCypherRelationshipRowFillsEdges(t *testing.T) {
+	// Real serialized shapes from pkg/graph/neo4j/client.go:serializeCypherValue:
+	//   node:         {_labels, _elementId, ...domain props (incl. id)}
+	//   relationship: {_type, _elementId, _startElementId, _endElementId, _props}
+	nodeA := map[string]any{"_labels": []any{"Entity", "Function"}, "_elementId": "4:proj:1", "id": "fn-a", "name": "DoWork", "qualified_name": "pkg.DoWork"}
+	nodeB := map[string]any{"_labels": []any{"Entity", "Function"}, "_elementId": "4:proj:2", "id": "fn-b", "name": "Helper", "qualified_name": "pkg.Helper"}
+	rel := map[string]any{"_type": "CALLS", "_elementId": "5:proj:9", "_startElementId": "4:proj:1", "_endElementId": "4:proj:2", "_props": map[string]any{}}
+
+	cypherRes := &neo4jclient.CypherQueryResult{
+		Columns:   []string{"a", "r", "b"},
+		Rows:      [][]any{{nodeA, rel, nodeB}},
+		TotalRows: 1,
+	}
+
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "tool_use", Data: map[string]any{
+			"tool_name": "execute_cypher",
+			"args":      map[string]any{"cypher": "MATCH (a)-[r:CALLS]->(b) RETURN a,r,b LIMIT 5"},
+		}},
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "execute_cypher", Status: "success", Result: cypherRes, DurationMs: 9,
+		}},
+		{Type: "session_done", Data: agent.SessionDoneData{Status: "success", Result: "ans"}},
+	})
+
+	g := findType(out, "graph")
+	if g == nil {
+		t.Fatalf("expected graph panel event, got %+v", out)
+	}
+	gm := g.Data.(map[string]any)
+
+	// Nodes: two, ids in the elementId space (so edges can connect to them).
+	nodes := gm["nodes"].([]map[string]any)
+	if len(nodes) != 2 {
+		t.Fatalf("expected 2 graph nodes, got %d: %+v", len(nodes), nodes)
+	}
+	nodeIDs := map[string]bool{}
+	for _, n := range nodes {
+		nodeIDs[n["id"].(string)] = true
+	}
+	if !nodeIDs["4:proj:1"] || !nodeIDs["4:proj:2"] {
+		t.Fatalf("expected node ids in elementId space, got %+v", nodes)
+	}
+
+	// Edges: the relationship row must produce exactly one CALLS edge with source/target =
+	// start/end element ids (matching the node ids), NOT edges=null.
+	rawEdges, ok := gm["edges"]
+	if !ok || rawEdges == nil {
+		t.Fatalf("edges missing/null — the degradation is NOT fixed: %+v", gm)
+	}
+	edges := rawEdges.([]map[string]any)
+	if len(edges) != 1 {
+		t.Fatalf("expected exactly 1 edge from the relationship row, got %d: %+v", len(edges), edges)
+	}
+	e := edges[0]
+	if e["source"] != "4:proj:1" || e["target"] != "4:proj:2" || e["type"] != "CALLS" {
+		t.Fatalf("edge source/target/type wrong: %+v", e)
+	}
+}
+
+// TestPanelExecuteCypherNodesOnlyTriggersSubgraphEdges asserts the second edge path: a cypher
+// query returning only node objects (no relationship column) still gets edges, because the
+// nodes' element ids (>=2) feed the injected GetSubgraphByEntityIDs fetcher. This is the
+// parity with the legacy graph-enrichment path for pure node-returning queries.
+func TestPanelExecuteCypherNodesOnlyTriggersSubgraphEdges(t *testing.T) {
+	var gotIDs []string
+	fetcher := func(ids []string) (*neo4jclient.GraphData, error) {
+		gotIDs = ids
+		return &neo4jclient.GraphData{
+			Edges: []neo4jclient.Edge{{Source: "4:proj:1", Target: "4:proj:2", Type: "REFERENCES"}},
+		}, nil
+	}
+
+	cypherRes := &neo4jclient.CypherQueryResult{
+		Columns: []string{"n"},
+		Rows: [][]any{
+			{map[string]any{"_labels": []any{"Function"}, "_elementId": "4:proj:1", "id": "fn-a", "name": "DoWork"}},
+			{map[string]any{"_labels": []any{"Struct"}, "_elementId": "4:proj:2", "id": "st-b", "name": "Config"}},
+		},
+		TotalRows: 2,
+	}
+
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "execute_cypher", Status: "success", Result: cypherRes,
+		}},
+		{Type: "session_done", Data: agent.SessionDoneData{Status: "success"}},
+	}, func(p *qaPanels) { p.subgraph = fetcher })
+
+	if len(gotIDs) != 2 || gotIDs[0] != "4:proj:1" || gotIDs[1] != "4:proj:2" {
+		t.Fatalf("expected subgraph fetcher called with the 2 element ids, got %v", gotIDs)
+	}
+	g := findType(out, "graph")
+	if g == nil {
+		t.Fatalf("expected graph panel, got %+v", out)
+	}
+	edges := g.Data.(map[string]any)["edges"].([]map[string]any)
+	if len(edges) != 1 || edges[0]["source"] != "4:proj:1" || edges[0]["target"] != "4:proj:2" || edges[0]["type"] != "REFERENCES" {
+		t.Fatalf("expected one REFERENCES edge from subgraph over cypher nodes, got %+v", edges)
+	}
+}
+
 // TestPanelPipelineSynthesizedFromSteps asserts the execution-chain `pipeline` panel is
 // synthesized from the real tool steps plus a trailing synthesis step, with usage folded
 // in (parity with the legacy execution-chain panel).
