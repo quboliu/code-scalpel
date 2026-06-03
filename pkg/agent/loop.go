@@ -161,6 +161,16 @@ func (l *AgentLoop) SupportsStreaming() bool {
 // RunFreeForm executes a free-form analysis session.
 // Auto-selects the best mode: streaming > native tool_use > planner.
 func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
+	// Seed the per-call ctx with the authenticated acting user (trusted
+	// options["user_id"], set server-side from auth — never LLM-supplied) so
+	// owner-scoped write tools (e.g. save_diagram) can resolve the owner without
+	// trusting tool args. Additive: a missing/invalid user_id leaves ctx
+	// unchanged and those tools fail closed.
+	if uidStr := options["user_id"]; uidStr != "" {
+		if uid, err := uuid.Parse(uidStr); err == nil {
+			ctx = WithActorUserID(ctx, uid)
+		}
+	}
 	if l.SupportsStreaming() {
 		l.runStreamingNativeToolUse(ctx, sessionID, projectID, query, options)
 	} else if l.SupportsNativeToolUse() {

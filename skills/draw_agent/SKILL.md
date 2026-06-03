@@ -7,6 +7,7 @@ allowed_tools:
   - explain_diagram
   - generate_diagram_source
   - modify_diagram_source
+  - save_diagram
   - search_entities
   - get_entity_detail
   - get_callers
@@ -37,7 +38,7 @@ color: indigo
 - **工具节制**：单次回复最多 5 次工具调用。优先调 `retrieve_diagram_template` / `borrow_diagram_style` 看是否有可复用模板；避免每次从零生成。
 - **输出协议**：`generate_diagram_source` / `modify_diagram_source` 必须返回目标引擎的合法 DSL，不要包 markdown fence、不要附加解释注释。
 - **失败处理**：同一工具失败 2 次必须停手，转述局限性给用户，不要无限重试。
-- **不动用户已存图**：禁止调用任何会向 Diagram Sets 数据库写入的工具来覆盖用户图。
+- **不覆盖用户已存图**：禁止调用任何会**覆盖**用户已有图的写工具。但当用户明确要求「保存/存到 Bucket / 命名为 X」时，应调用 `save_diagram` 把当前 engine + source **新建**为一张用户 Bucket 草稿（不绑项目、未发布）——这是新建而非覆盖，直接用即可，不要反问「哪个项目」。
 
 # 6 个引擎速查（取舍依据）
 
