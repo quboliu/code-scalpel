@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -205,6 +206,22 @@ func (l *AgentLoop) SupportsStreaming() bool {
 
 // RunFreeForm executes a free-form analysis session.
 // Auto-selects the best mode: streaming > native tool_use > planner.
+// effectiveMaxSteps returns the per-request step ceiling. A caller may tighten the
+// budget via options["max_steps"] (e.g. QA pins a smaller budget to curb tool-call
+// fan-out); the override only ever LOWERS the ceiling — values <=0, unparseable, or
+// >= the global cfg.MaxSteps fall back to the global default, so a request can never
+// raise its own budget above the operator-configured AGENT_MAX_STEPS.
+func (l *AgentLoop) effectiveMaxSteps(options map[string]string) int {
+	if options != nil {
+		if raw, ok := options["max_steps"]; ok && raw != "" {
+			if n, err := strconv.Atoi(raw); err == nil && n > 0 && n < l.cfg.MaxSteps {
+				return n
+			}
+		}
+	}
+	return l.cfg.MaxSteps
+}
+
 func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
 	// Seed the per-call ctx with the authenticated acting user (trusted
 	// options["user_id"], set server-side from auth — never LLM-supplied) so
@@ -509,7 +526,8 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 	stepNum := 0
 	maxTokensRecoveryCount := 0
 
-	for round := 0; round < l.cfg.MaxSteps; round++ {
+	maxSteps := l.effectiveMaxSteps(options)
+	for round := 0; round < maxSteps; round++ {
 		if cancelled, _ := l.store.IsCancelled(sessionID); cancelled {
 			_ = l.store.SetFailed(sessionID, "cancelled by user", stepNum)
 			return
@@ -761,7 +779,8 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 	maxTokensRecoveryCount := 0
 	hasAttemptedReactiveCompact := false
 
-	for round := 0; round < l.cfg.MaxSteps; round++ {
+	maxSteps := l.effectiveMaxSteps(options)
+	for round := 0; round < maxSteps; round++ {
 		if cancelled, _ := l.store.IsCancelled(sessionID); cancelled {
 			_ = l.store.SetFailed(sessionID, "cancelled by user", stepNum)
 			return
@@ -1259,7 +1278,7 @@ func isPromptTooLongError(err error) bool {
 // It delegates to the existing executeFreeForm logic in engine.go.
 // This is a thin wrapper that keeps the same behavior as before.
 func (l *AgentLoop) runPlannerBased(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
-	maxSteps := l.cfg.MaxSteps
+	maxSteps := l.effectiveMaxSteps(options)
 	var history []stepRecord
 	availableTools := l.executor.ListToolInfos()
 	if _, isPublicAdvisor := options["public_advisor_mode"]; isPublicAdvisor {

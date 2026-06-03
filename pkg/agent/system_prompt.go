@@ -15,6 +15,7 @@ const (
 	SectionOutputFormat    = "output_format"
 	SectionSafety          = "safety"
 	SectionGraphFirst      = "graph_first"
+	SectionQAGuidance      = "qa_guidance"
 	SectionMemory          = "memory"
 	SectionEnvironment     = "environment"
 	SectionToolsHint       = "tools_hint"
@@ -67,6 +68,10 @@ func NewSystemPromptBuilder() *SystemPromptBuilder {
 		{Name: SectionSafety, Compute: buildSafetySection, Cacheable: true},
 
 		// Dynamic sections (may change each round)
+		// QA-surface efficient-retrieval guidance: NON-cacheable because the single
+		// shared promptBuilder serves every surface; caching would leak this block
+		// into non-QA sessions. Gated on Options["surface"]=="qa" → empty elsewhere.
+		{Name: SectionQAGuidance, Compute: buildQAGuidanceSection, Cacheable: false},
 		{Name: SectionMemory, Compute: buildMemorySection, Cacheable: false},
 		{Name: SectionEnvironment, Compute: buildEnvironmentSection, Cacheable: false},
 		{Name: SectionToolsHint, Compute: buildToolsHintSection, Cacheable: false},
@@ -228,6 +233,37 @@ func buildGraphFirstSection(ctx *PromptContext) string {
 		return ""
 	}
 	return strings.TrimSpace(graphFirstPrompt)
+}
+
+// buildQAGuidanceSection injects efficient-retrieval guidance for the QA surface
+// only (Options["surface"]=="qa"). It is additive: any other surface gets "".
+//
+// Why it exists: QA routes through the default SystemPromptBuilder (RunQA sets no
+// skill_prompt/advisor_mode), whose default workflow is report-oriented. Without QA
+// guidance the loop blindly fans out search_in_files / list_package_contents probes
+// (live: 44 tool calls, 33 search_in_files, 9 list_package_contents many null). This
+// block steers it toward the strong retriever first, forbids null-probe loops, and
+// tells it to stop and answer once evidence suffices — without removing any tool.
+func buildQAGuidanceSection(ctx *PromptContext) string {
+	if ctx == nil || ctx.Options == nil || ctx.Options["surface"] != "qa" {
+		return ""
+	}
+	return `# 问答检索策略（高效优先）
+
+你正在回答一个**代码问答**（不是生成长篇分析报告）。请用最少的工具调用拿到足够证据后直接作答：
+
+1. **先定位再下钻**：
+   - 语义/模糊定位优先用 hybrid_retrieve（向量语义 + 关键词 + 图谱 RRF 融合，一次拿到最相关实体与片段）。
+   - 已知精确结构关系时用针对性 execute_cypher，或对症工具（get_callers / get_callees / get_call_path / get_implementations 等）。
+   - 想看项目结构先 list_packages 拿全局，再精准下钻；**不要**一上来用 search_in_files 广撒网。
+
+2. **此路不通就换方向**：
+   - list_packages / list_package_contents / search_in_files 返回空或 null，说明方向不对——立即换工具（search_entities / hybrid_retrieve）或调整范围，**绝不**对同一目标用邻近参数反复探同一类工具。
+   - 同一目标连续两次空结果，必须换检索维度，不要继续空转。
+
+3. **够了就停，直接综合作答**：
+   - 证据足以回答时立即停止调用工具，直接给答案。
+   - 答案简洁直答 + 必要证据（具体实体名 / 文件路径 / 数值 / 关系），无需套用完整分析报告模板。`
 }
 
 func buildEnvironmentSection(ctx *PromptContext) string {

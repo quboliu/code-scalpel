@@ -142,3 +142,14 @@ task: 202606030517-cody-conversation-memory
 | 94 | `go test ./pkg/agent/...` | 回归确认 | 全 ok |
 | 95 | `go test ./pkg/api/...` | 回归确认 | 仅 doccreation FAIL（schema 漂移，非回归） |
 | 96 | `git stash -u; go test ./pkg/api/doccreation/...; git stash pop` | 验证 doccreation 失败为 base 既有 | clean base 同样 FAIL，确认非本切片回归 |
+
+## QA 效率优化（收敛引导 + step 预算）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 1 | grep RunQA/executeFreeForm/UNIFIED_QA_ENABLED | 定位 QA 路文件 | unified_qa.go / engine.go / loop.go / config.go |
+| 2 | grep MaxSteps / skill_prompt / surface | 诊断预算与 prompt 现状 | MaxSteps 全局默认 20；RunQA 不设 skill_prompt 走默认 builder |
+| 3 | `go build ./...` | 全量构建 | EXIT=0 |
+| 4 | `go vet ./...` | vet | EXIT=0 无告警 |
+| 5 | `go test ./pkg/api/graph/... ./pkg/agent/...` | 回归 + 新测 | 全 ok |
+| 6 | `go test ./pkg/agent/ -run 'TestEffectiveMaxSteps\|...QAGuidance...' -v` | 新测专项 | 全 PASS |

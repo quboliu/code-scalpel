@@ -12,6 +12,32 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
+func TestEffectiveMaxSteps(t *testing.T) {
+	l := &AgentLoop{cfg: config.AgentConfig{MaxSteps: 20}}
+
+	cases := []struct {
+		name string
+		opts map[string]string
+		want int
+	}{
+		{"nil options falls back to global", nil, 20},
+		{"absent max_steps falls back", map[string]string{"surface": "qa"}, 20},
+		{"QA budget 12 tightens", map[string]string{"max_steps": "12"}, 12},
+		{"value >= global cannot raise", map[string]string{"max_steps": "50"}, 20},
+		{"value == global falls back", map[string]string{"max_steps": "20"}, 20},
+		{"zero falls back", map[string]string{"max_steps": "0"}, 20},
+		{"negative falls back", map[string]string{"max_steps": "-3"}, 20},
+		{"unparseable falls back", map[string]string{"max_steps": "abc"}, 20},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := l.effectiveMaxSteps(c.opts); got != c.want {
+				t.Errorf("effectiveMaxSteps(%v) = %d, want %d", c.opts, got, c.want)
+			}
+		})
+	}
+}
+
 // newTestSessionStore creates an in-memory SessionStore for testing.
 func newTestSessionStore(t *testing.T) *SessionStore {
 	t.Helper()

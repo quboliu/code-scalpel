@@ -718,6 +718,14 @@ func (e *Engine) RunQA(ctx context.Context, projectID, userID uuid.UUID, questio
 	if _, pinned := options["skill_allowed_tools"]; !pinned {
 		options["skill_allowed_tools"] = strings.Join(QAGraphToolNames, ",")
 	}
+	// QA step budget (effort cap): QA is single-question answering, not long-form
+	// report generation. A tighter ceiling curbs the tool-call fan-out (live: 44
+	// calls) without truncating real answers (列包 1-2 步 / 查调用 2-4 步 / 解释模块
+	// 3-6 步 << 12). effectiveMaxSteps only ever LOWERS the global cap, so this never
+	// raises a budget above AGENT_MAX_STEPS. Skip if a caller pinned an explicit budget.
+	if _, pinned := options["max_steps"]; !pinned {
+		options["max_steps"] = "12"
+	}
 
 	pid := projectID // copy for pointer
 	inputJSON := marshalJSON(map[string]any{

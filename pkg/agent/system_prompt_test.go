@@ -248,3 +248,41 @@ func TestSystemPromptBuilder_GraphFirstDisabledByOption(t *testing.T) {
 		t.Error("graph-first section should be present when Options not set")
 	}
 }
+
+func TestSystemPromptBuilder_QAGuidanceOnlyForQASurface(t *testing.T) {
+	// QA 表面专属高效检索引导：surface=qa 时注入，含 hybrid_retrieve；其它表面段为空。
+	builder := NewSystemPromptBuilder()
+
+	qaCtx := &PromptContext{
+		ProjectID: "p-qa",
+		Model:     "m",
+		ToolCount: 5,
+		Options:   map[string]string{"surface": "qa"},
+	}
+	qaPrompt := builder.Build(qaCtx)
+	if !strings.Contains(qaPrompt, "问答检索策略") {
+		t.Error("QA surface should get the QA guidance section")
+	}
+	if !strings.Contains(qaPrompt, "hybrid_retrieve") {
+		t.Error("QA guidance should surface hybrid_retrieve as the preferred retriever")
+	}
+
+	// 非 QA 表面（含默认 builder 的 ask/code-agent）→ 段为空，零影响。
+	// 因 QA 段非缓存，同一 builder 连续 build 不会泄漏。
+	nonQACtx := &PromptContext{
+		ProjectID: "p-ask",
+		Model:     "m",
+		ToolCount: 5,
+		Options:   map[string]string{"surface": "ask"},
+	}
+	nonQAPrompt := builder.Build(nonQACtx)
+	if strings.Contains(nonQAPrompt, "问答检索策略") {
+		t.Error("non-QA surface must NOT get the QA guidance section (no leak)")
+	}
+
+	// 无 Options（旧调用路径）→ 也不注入。
+	noOptCtx := &PromptContext{ProjectID: "p-none", Model: "m", ToolCount: 5}
+	if strings.Contains(builder.Build(noOptCtx), "问答检索策略") {
+		t.Error("nil/absent surface must NOT get the QA guidance section")
+	}
+}
