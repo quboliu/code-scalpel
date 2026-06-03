@@ -1,15 +1,22 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Maximize, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Columns2, Eye, FileCode2, Maximize, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Group, Panel, Separator } from 'react-resizable-panels'
 import { DiagramLibrary } from '@/app/(dashboard)/workbench/draw/components/DiagramLibrary'
 import { EngineSelector } from '@/app/(dashboard)/workbench/draw/components/EngineSelector'
 import { PreviewPanel, type PreviewViewport } from '@/app/(dashboard)/workbench/draw/components/PreviewPanel'
+import { CodeEditorPanel } from '@/app/(dashboard)/workbench/draw/components/CodeEditorPanel'
+import { useI18n } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import type {
     CanvasImperativeApi,
     EngineAdapter,
 } from '@/app/(dashboard)/workbench/draw/lib/engines/types'
 import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
+
+/** 三态视图模式（仅 code 引擎）：渲染图 / DSL 源码 / 左源码右渲染分屏。 */
+export type DrawViewMode = 'preview' | 'source' | 'split'
 
 type Props = {
     engineId: RegisteredEngineId
@@ -20,28 +27,43 @@ type Props = {
     onInsertTemplate: (engine: RegisteredEngineId, code: string) => void
     onCanvasChange: (data: unknown) => void
     canvasApiRef: React.MutableRefObject<CanvasImperativeApi | null>
+    /** 三态视图模式（仅 code 引擎生效）。 */
+    viewMode: DrawViewMode
+    onViewModeChange: (mode: DrawViewMode) => void
 }
 
 /**
- * 右栏 Canvas 区 —— 视觉对齐 ai-draw-nexus 编辑器右栏。
+ * 左主区 Canvas 区。
  *
- * 顶 toolbar：EngineSelector + DiagramLibrary（左）+ 缩放控制 + Export（右）
- * 中央：Canvas / Preview
- * 底栏：操作提示 `Wheel scroll | Ctrl+Wheel zoom | Drag to pan`
+ * 顶 toolbar：EngineSelector + DiagramLibrary（左）+ 三态切换条 + 缩放控制（右）
+ * 中央：按引擎类型 / viewMode 分发
+ *   - canvas 引擎：交互式 Canvas（忽略 viewMode，无切换条）
+ *   - code 引擎：preview→PreviewPanel / source→CodeEditorPanel / split→左源码右渲染
+ * 底栏：操作提示
  *
- * 源码编辑挪到 TopToolbar 的 Source 按钮触发的 FloatingSourcePanel 浮窗，
- * 这里不再有 Monaco 常驻视图。
+ * 源码不再走右下角浮窗（code 引擎），收进本区的三态切换条。
  */
+
+const VIEW_TABS: Array<{ key: DrawViewMode; labelKey: string; icon: typeof Eye }> = [
+    { key: 'preview', labelKey: 'workbench.draw.view.preview', icon: Eye },
+    { key: 'source', labelKey: 'workbench.draw.view.source', icon: FileCode2 },
+    { key: 'split', labelKey: 'workbench.draw.view.split', icon: Columns2 },
+]
+
 export function CanvasArea(props: Props) {
     const {
         engineId,
         adapter,
         source,
+        onSourceChange,
         onEngineChange,
         onInsertTemplate,
         onCanvasChange,
         canvasApiRef,
+        viewMode,
+        onViewModeChange,
     } = props
+    const { t } = useI18n()
 
     const [viewport, setViewport] = useState<PreviewViewport>({ scale: 1, x: 0, y: 0 })
     const [fitRequest, setFitRequest] = useState(0)
@@ -59,6 +81,7 @@ export function CanvasArea(props: Props) {
     }, [engineId])
 
     const Canvas = adapter.CanvasComponent
+    const isCanvasEngine = adapter.kind === 'canvas'
     const zoom = Math.round(viewport.scale * 100)
     const setScale = (nextScale: number) => {
         setViewport((v) => ({
@@ -67,21 +90,73 @@ export function CanvasArea(props: Props) {
         }))
     }
 
+    // 缩放控件仅在有可缩放渲染对象（preview / split）时显示。
+    const showZoomControls = !isCanvasEngine && (viewMode === 'preview' || viewMode === 'split')
+
+    const preview = (
+        <PreviewPanel
+            adapter={adapter}
+            source={source}
+            viewport={viewport}
+            onViewportChange={setViewport}
+            fitRequest={fitRequest}
+            resetRequest={resetRequest}
+        />
+    )
+
+    const editor = (
+        <CodeEditorPanel
+            value={source}
+            language={adapter.monacoLanguage}
+            onChange={onSourceChange}
+            showHeader={false}
+        />
+    )
+
     return (
         <div className="flex h-full min-w-0 flex-col bg-background">
             <div className="flex h-14 items-center gap-3 border-b border-border/60 bg-background px-4">
-                <EngineSelector value={engineId} onChange={onEngineChange} />
-                <DiagramLibrary onInsert={onInsertTemplate} currentEngine={engineId} />
-                <div className="ml-auto flex items-center gap-1">
-                    {adapter.kind === 'canvas' ? (
+                <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto">
+                    <EngineSelector value={engineId} onChange={onEngineChange} />
+                    <DiagramLibrary onInsert={onInsertTemplate} currentEngine={engineId} />
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                    {!isCanvasEngine ? (
+                        <div
+                            role="tablist"
+                            aria-label={t('workbench.draw.view.label')}
+                            className="inline-flex overflow-hidden rounded-lg border border-border/70 text-xs"
+                        >
+                            {VIEW_TABS.map(({ key, labelKey, icon: Icon }) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={key === viewMode}
+                                    onClick={() => onViewModeChange(key)}
+                                    className={cn(
+                                        'inline-flex items-center gap-1.5 px-3 py-1.5 font-medium transition-colors',
+                                        key === viewMode
+                                            ? 'bg-foreground text-background'
+                                            : 'bg-background text-muted-foreground hover:bg-muted',
+                                    )}
+                                >
+                                    <Icon className="h-3.5 w-3.5" />
+                                    {t(labelKey)}
+                                </button>
+                            ))}
+                        </div>
+                    ) : null}
+                    {isCanvasEngine ? (
                         <span
-                            className="mr-2 text-[11px] text-muted-foreground/70"
+                            className="text-[11px] text-muted-foreground/70"
                             title="Canvas 类引擎使用画布内自带缩放（拖动 / 滚轮）"
                         >
                             画布内缩放
                         </span>
-                    ) : (
-                        <>
+                    ) : null}
+                    {showZoomControls ? (
+                        <div className="flex items-center gap-1">
                             <button
                                 type="button"
                                 aria-label="缩小"
@@ -120,33 +195,38 @@ export function CanvasArea(props: Props) {
                             >
                                 <RotateCcw size={14} />
                             </button>
-                        </>
-                    )}
+                        </div>
+                    ) : null}
                 </div>
             </div>
 
             <div className="min-h-0 flex-1 bg-muted/20">
-                {adapter.kind === 'canvas' && Canvas ? (
+                {isCanvasEngine && Canvas ? (
                     <Canvas
                         key={engineId}
                         initialData={initialCanvasData}
                         onChange={onCanvasChange}
                         apiRef={canvasApiRef}
                     />
+                ) : viewMode === 'source' ? (
+                    <div className="h-full bg-background">{editor}</div>
+                ) : viewMode === 'split' ? (
+                    <Group orientation="horizontal" defaultLayout={{ 'draw-split-source': 50, 'draw-split-preview': 50 }} className="h-full w-full">
+                        <Panel id="draw-split-source" className="min-w-0 overflow-hidden bg-background">
+                            {editor}
+                        </Panel>
+                        <Separator className="w-px bg-border/60 data-[separator-active]:bg-primary" />
+                        <Panel id="draw-split-preview" className="min-w-0 overflow-hidden">
+                            {preview}
+                        </Panel>
+                    </Group>
                 ) : (
-                    <PreviewPanel
-                        adapter={adapter}
-                        source={source}
-                        viewport={viewport}
-                        onViewportChange={setViewport}
-                        fitRequest={fitRequest}
-                        resetRequest={resetRequest}
-                    />
+                    preview
                 )}
             </div>
 
             <div className="flex h-7 items-center gap-3 border-t border-border/60 bg-background px-4 text-[11px] text-muted-foreground">
-                <span>{adapter.kind === 'canvas' ? 'Engine canvas controls' : 'Wheel pan'}</span>
+                <span>{isCanvasEngine ? 'Engine canvas controls' : 'Wheel pan'}</span>
                 <span className="opacity-40">|</span>
                 <span>Ctrl + Wheel zoom</span>
                 <span className="opacity-40">|</span>

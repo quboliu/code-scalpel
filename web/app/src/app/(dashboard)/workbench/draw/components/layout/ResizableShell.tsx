@@ -1,51 +1,51 @@
 'use client'
 
-import { PanelLeftOpen } from 'lucide-react'
+import { PanelRightOpen } from 'lucide-react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 
 type Props = {
-    left: React.ReactNode
-    right: React.ReactNode
-    leftCollapsed?: boolean
-    onLeftExpand?: () => void
+    main: React.ReactNode
+    chat: React.ReactNode
+    chatCollapsed?: boolean
+    onChatExpand?: () => void
 }
 
 // Panel ids fed to react-resizable-panels v4.
-const ID_LEFT = 'draw-chat'
-const ID_RIGHT = 'draw-canvas'
+const ID_MAIN = 'draw-canvas'
+const ID_CHAT = 'draw-chat'
 
 const DEFAULT_LAYOUT = {
-    [ID_LEFT]: 28,
-    [ID_RIGHT]: 72,
+    [ID_MAIN]: 72,
+    [ID_CHAT]: 28,
 }
 
 /**
- * Draw 两栏壳：左 AIChat (≈28%) + 右 Canvas (≈72%)。
- * 视觉对齐 ai-draw-nexus 的两栏布局；Monaco 源码改走 FloatingSourcePanel
- * 浮窗（点 TopToolbar 的 Source 按钮触发），不常驻屏幕。
+ * Draw 两栏壳：左 Canvas (≈72%) + 右 AIChat (≈28%)。
+ * 对齐 doc 的「画布主区 + 右侧 AI rail」。源码不再走浮窗常驻，code 引擎改用
+ * CanvasArea 内的三态切换条（Preview / Source / Split）。
  *
- * 折叠 / 全屏 / Tab 持久化等动作交回 DrawShell 用 CSS 类切换，
- * Shell 本体保持极简，只负责 panel 拖拽 + 分割线渲染。
+ * AIChat 折叠时塌成右边缘 w-12 窄轨（PanelRightOpen + 竖排标题）。
+ * 折叠 / 全屏 / 持久化等动作交回 DrawShell；Shell 只负责 panel 拖拽 + 分割线。
  */
-export function ResizableShell({ left, right, leftCollapsed = false, onLeftExpand }: Props) {
-    if (leftCollapsed) {
+export function ResizableShell({ main, chat, chatCollapsed = false, onChatExpand }: Props) {
+    if (chatCollapsed) {
         return (
             <div className="flex min-h-0 flex-1 bg-background text-foreground">
-                <div className="flex w-12 shrink-0 flex-col items-center border-r border-border/60 bg-background py-3">
+                <div className="min-w-0 flex-1 overflow-hidden">{main}</div>
+                <div className="flex w-12 shrink-0 flex-col items-center border-l border-border/60 bg-background py-3">
                     <button
                         type="button"
                         aria-label="展开 AI 助手"
                         title="展开 AI 助手"
-                        onClick={onLeftExpand}
+                        onClick={onChatExpand}
                         className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
-                        <PanelLeftOpen size={16} />
+                        <PanelRightOpen size={16} />
                     </button>
-                    <span className="mt-3 rotate-180 text-[11px] font-medium uppercase tracking-wider text-muted-foreground [writing-mode:vertical-rl]">
+                    <span className="mt-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground [writing-mode:vertical-rl]">
                         AI Assistant
                     </span>
                 </div>
-                <div className="min-w-0 flex-1 overflow-hidden">{right}</div>
             </div>
         )
     }
@@ -57,12 +57,12 @@ export function ResizableShell({ left, right, leftCollapsed = false, onLeftExpan
                 defaultLayout={DEFAULT_LAYOUT}
                 className="h-full w-full"
             >
-                <Panel id={ID_LEFT} className="min-w-0 overflow-hidden">
-                    {left}
+                <Panel id={ID_MAIN} className="min-w-0 overflow-hidden">
+                    {main}
                 </Panel>
                 <Separator className="w-px bg-border/60 data-[separator-active]:bg-primary" />
-                <Panel id={ID_RIGHT} className="min-w-0 overflow-hidden">
-                    {right}
+                <Panel id={ID_CHAT} className="min-w-0 overflow-hidden">
+                    {chat}
                 </Panel>
             </Group>
         </div>

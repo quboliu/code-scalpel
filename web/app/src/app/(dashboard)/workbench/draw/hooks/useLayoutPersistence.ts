@@ -83,6 +83,11 @@ export function useLayoutPersistence() {
         setState((s) => ({ ...s, collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } }))
     }, [])
 
+    // 幂等设值（区别于 toggle）；Split 模式自动收起 / 恢复 AIChat 用。
+    const setCollapsed = useCallback((key: PanelKey, value: boolean) => {
+        setState((s) => (s.collapsed[key] === value ? s : { ...s, collapsed: { ...s.collapsed, [key]: value } }))
+    }, [])
+
     const toggleFullscreen = useCallback(() => {
         setState((s) => ({ ...s, fullscreen: !s.fullscreen }))
     }, [])
@@ -91,5 +96,5 @@ export function useLayoutPersistence() {
         setState((s) => ({ ...s, theme }))
     }, [])
 
-    return { state, toggleCollapsed, toggleFullscreen, setTheme }
+    return { state, toggleCollapsed, setCollapsed, toggleFullscreen, setTheme }
 }

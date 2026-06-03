@@ -9,7 +9,7 @@ import { useEngine } from '@/app/(dashboard)/workbench/draw/hooks/useEngine'
 import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 import { useServerDiagramDraft, type DrawSaveStatus } from '@/app/(dashboard)/workbench/draw/hooks/useServerDiagramDraft'
 import { ExportMenu } from './components/ExportMenu'
-import { CanvasArea } from './components/layout/CanvasArea'
+import { CanvasArea, type DrawViewMode } from './components/layout/CanvasArea'
 import { FloatingSourcePanel } from './components/layout/FloatingSourcePanel'
 import { ResizableShell } from './components/layout/ResizableShell'
 import { RightPanel } from './components/layout/RightPanel'
@@ -32,6 +32,14 @@ type CurrentDiagramPublishState = {
     hasUnpublishedChanges: boolean
     loading: boolean
     busy: boolean
+}
+
+const VIEW_MODE_KEY = 'workbench.draw.viewMode'
+
+function loadViewMode(): DrawViewMode {
+    if (typeof window === 'undefined') return 'preview'
+    const raw = window.localStorage.getItem(VIEW_MODE_KEY)
+    return raw === 'source' || raw === 'split' ? raw : 'preview'
 }
 
 function normalizeDiagramPublishState(data: {
@@ -63,9 +71,40 @@ export default function DrawShell() {
         loadProject,
     })
 
-    const { state, toggleCollapsed, setTheme } = useLayoutPersistence()
+    const { state, toggleCollapsed, setCollapsed, setTheme } = useLayoutPersistence()
     const [sourceOpen, setSourceOpen] = useState(false)
     const [sourceWarm, setSourceWarm] = useState(false)
+    const isCanvasEngine = adapter.kind === 'canvas'
+
+    // 三态视图模式（仅 code 引擎生效）；localStorage 全局记忆。
+    const [viewMode, setViewMode] = useState<DrawViewMode>('preview')
+    useEffect(() => {
+        setViewMode(loadViewMode())
+    }, [])
+    const changeViewMode = useCallback((mode: DrawViewMode) => {
+        setViewMode(mode)
+        if (typeof window !== 'undefined') window.localStorage.setItem(VIEW_MODE_KEY, mode)
+    }, [])
+
+    // Split 模式自动收起右侧 AIChat；退出 Split 恢复进入前的折叠状态。
+    // 仅 code 引擎的 split 触发（canvas 引擎忽略 viewMode）。
+    const chatCollapsedBeforeSplit = useRef<boolean | null>(null)
+    const effectiveSplit = !isCanvasEngine && viewMode === 'split'
+    useEffect(() => {
+        if (effectiveSplit) {
+            if (chatCollapsedBeforeSplit.current === null) {
+                chatCollapsedBeforeSplit.current = state.collapsed.left
+                setCollapsed('left', true)
+            }
+        } else if (chatCollapsedBeforeSplit.current !== null) {
+            setCollapsed('left', chatCollapsedBeforeSplit.current)
+            chatCollapsedBeforeSplit.current = null
+        }
+        // state.collapsed.left 故意不入依赖：进入 split 只快照一次，
+        // 用户在 split 中手动展开/收起不应被本 effect 反复覆盖。
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [effectiveSplit, setCollapsed])
+
     const [publicPublishState, setPublicPublishState] = useState<CurrentDiagramPublishState>({
         publishedVersionNo: null,
         hasUnpublishedChanges: false,
@@ -261,10 +300,14 @@ export default function DrawShell() {
                         buttonClassName="h-[34px] px-3 py-1.5 text-sm"
                     />
                 }
-                onSourceClick={() => {
-                    preloadCodeEditor()
-                    setSourceOpen((v) => !v)
-                }}
+                onSourceClick={
+                    isCanvasEngine
+                        ? () => {
+                              preloadCodeEditor()
+                              setSourceOpen((v) => !v)
+                          }
+                        : undefined
+                }
                 onSaveClick={async () => {
                     try {
                         await draft.saveNow()
@@ -276,18 +319,9 @@ export default function DrawShell() {
                 canSave={draft.canSave}
             />
             <ResizableShell
-                leftCollapsed={state.collapsed.left}
-                onLeftExpand={() => toggleCollapsed('left')}
-                left={
-                    <RightPanel
-                        engineId={engineId}
-                        source={source}
-                        onSourceChange={setSource}
-                        activeProjectId={draft.activeId}
-                        onCollapse={() => toggleCollapsed('left')}
-                    />
-                }
-                right={
+                chatCollapsed={state.collapsed.left}
+                onChatExpand={() => toggleCollapsed('left')}
+                main={
                     <CanvasArea
                         engineId={engineId}
                         adapter={adapter}
@@ -297,14 +331,24 @@ export default function DrawShell() {
                         onInsertTemplate={handleInsertTemplate}
                         onCanvasChange={handleCanvasChange}
                         canvasApiRef={canvasApiRef}
+                        viewMode={viewMode}
+                        onViewModeChange={changeViewMode}
+                    />
+                }
+                chat={
+                    <RightPanel
+                        engineId={engineId}
+                        source={source}
+                        onSourceChange={setSource}
+                        activeProjectId={draft.activeId}
+                        onCollapse={() => toggleCollapsed('left')}
                     />
                 }
             />
-            {sourceOpen ? (
+            {sourceOpen && isCanvasEngine ? (
                 <FloatingSourcePanel
                     engineId={engineId}
                     source={source}
-                    onChange={setSource}
                     onClose={() => setSourceOpen(false)}
                 />
             ) : null}
