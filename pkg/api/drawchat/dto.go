@@ -16,12 +16,12 @@ package drawchat
 // that lands, the handler reads the same fields and routes through Engine
 // rather than calling Complete directly.
 type Request struct {
-	Engine     string   `json:"engine" binding:"required"`
-	ChartType  string   `json:"chart_type,omitempty"`
-	Source     string   `json:"source,omitempty"`    // current editor contents (for modify-style asks)
-	Message    string   `json:"message" binding:"required"`
-	ProjectID  string   `json:"project_id,omitempty"`
-	History    []Turn   `json:"history,omitempty"`   // prior turns; ignored in P6
+	Engine    string `json:"engine" binding:"required"`
+	ChartType string `json:"chart_type,omitempty"`
+	Source    string `json:"source,omitempty"` // current editor contents (for modify-style asks)
+	Message   string `json:"message" binding:"required"`
+	ProjectID string `json:"project_id,omitempty"`
+	History   []Turn `json:"history,omitempty"` // prior turns; ignored in P6
 
 	// ParadigmVersionID 可选：前端 @图范式 选中后传入的图范式版本 ID（ADR 0014 §三）。
 	// 若非空且引擎一致，则把该版本 BodyMarkdown 注入 systemPrompt（防漂移：引擎不一致则忽略）。
@@ -31,7 +31,46 @@ type Request struct {
 	// DiagramSetID 可选：当前编辑的图 ID，用于自动读取其绑定的图范式。
 	// 若 ParadigmVersionID 非空则本字段被覆盖（ParadigmVersionID 优先）。
 	DiagramSetID string `json:"diagram_set_id,omitempty"`
+
+	// References 是结构化 @ 引用负载（ADR 0015 §四 / 03 §A.2，冻结契约）。
+	// 共享 Composer 发出 [{kind,id,label}]，与人读正文解耦：用户看到 chip，
+	// agent 收到结构化引用。后端按 kind 分类水合（resolveReferences，03 §A.5）：
+	// 小资源（图集/范式正文/单篇文档）限额 inline，大资源（codeset）只注句柄。
+	// 加法、向后兼容：老客户端不传则行为不变，仍走 message 内嵌 token 正则兜底。
+	References []Reference `json:"references,omitempty"`
+
+	// Command 是本轮的 / 命令调用（arm-the-turn，ADR 0015 §八 / 03 §A.2）。
+	// skill_slug 非空时载入该 skill 的 prompt 拌进本轮 system prompt；
+	// builtin 一般前端自处理（/clear、/web 等），此处留扩展位。
+	Command *CommandInvocation `json:"command,omitempty"`
 }
+
+// Reference 是一条结构化 @ 引用（03 §A.2 冻结契约，JSON 键不得擅改）。
+// Kind 取值见 03 §A.1 枚举：codeset / diagram_set / document /
+// writing_paradigm / diagram_paradigm。ID 是对应实体的主键。Label 仅供
+// 日志与回显，后端不信任（owner 校验 + 真实查询以 ID 为准）。
+type Reference struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
+}
+
+// CommandInvocation 是 / 命令的结构化负载（03 §A.2 冻结契约）。
+// SkillSlug 指向 skills 表中的领域命令（arm-the-turn：把其 prompt 拌进本轮）；
+// Builtin 指向纯 UI/转控内置命令（一般前端自处理，后端留扩展）。
+type CommandInvocation struct {
+	SkillSlug string `json:"skill_slug,omitempty"`
+	Builtin   string `json:"builtin,omitempty"`
+}
+
+// Reference kind 枚举（03 §A.1，前后端必须一致）。
+const (
+	RefKindCodeset         = "codeset"          // Project（codeset），不 inline，只注 project id 句柄
+	RefKindDiagramSet      = "diagram_set"      // DiagramSet（图集），inline 图源码
+	RefKindDocument        = "document"         // Document（文档），inline markdown
+	RefKindWritingParadigm = "writing_paradigm" // DocumentTemplate（写作范式），inline 默认版本 body_markdown
+	RefKindDiagramParadigm = "diagram_paradigm" // DiagramTemplate（图范式），inline 默认版本 body_markdown
+)
 
 // Turn is one historical message; reserved for multi-turn in a future commit.
 type Turn struct {

@@ -179,11 +179,24 @@ func (s *Service) Run(ctx context.Context, userID uuid.UUID, req Request, out ch
 	}
 
 	// 1. Resolve @ mentions inline (synthetic tool_result events for visibility).
+	//
+	// 新结构化 references[] 为主路径（ADR 0015 §四 / 03 §A.5）；旧 message 内嵌
+	// @kind:value token 走 resolveMentions 正则兜底（向后兼容老客户端/历史消息）。
 	resolved := s.resolveMentions(ctx, userID, req.Message, out)
+	refContext := s.resolveReferences(ctx, userID, req.References, out)
 
 	// 2. Build prompts.
 	// 引擎 cheatsheet 优先从 skills 表加载（ADR 0014 §三），不可用则 fallback 到硬编码。
 	systemPrompt := drawtools.PromptCommon + s.engineCheatsheetForRun(req.Engine)
+
+	// arm-the-turn（ADR 0015 §八）：command.skill_slug 非空时，把该领域命令 skill 的
+	// prompt 拌进本轮 system prompt。复用 loadEngineSkillPrompt 的 skills 表载入模式，
+	// 但按 slug + owner 可见性查询（loadCommandSkillPrompt）。
+	if req.Command != nil {
+		if cmdPrompt := s.loadCommandSkillPrompt(userID, req.Command.SkillSlug); cmdPrompt != "" {
+			systemPrompt += "\n\n---\n本轮命令（/）指令：\n" + cmdPrompt + "\n---\n"
+		}
+	}
 	// excalidraw 引擎且带 chart_type 时，追加该图表类型的视觉规范，引导布局/配色。
 	// 仅 excalidraw 分支生效；其它引擎完全不受影响。ExcalidrawChartSpec 对未知
 	// 类型返回空串，此时不追加。
@@ -204,6 +217,11 @@ func (s *Service) Run(ctx context.Context, userID uuid.UUID, req Request, out ch
 		fmt.Fprintf(&userPrompt, "目标图表类型：%s\n", req.ChartType)
 	}
 	fmt.Fprintf(&userPrompt, "用户消息：\n%s\n", resolved)
+	// 结构化 @ 引用水合后的上下文（ADR 0015 §四）：小资源已限额 inline，
+	// codeset 以句柄注入。放在用户消息之后、当前源码之前。
+	if refContext != "" {
+		fmt.Fprintf(&userPrompt, "\n[已引用资源]\n%s\n", refContext)
+	}
 	if strings.TrimSpace(req.Source) != "" {
 		fmt.Fprintf(&userPrompt, "\n当前编辑器源码：\n```%s\n%s\n```\n", req.Engine, req.Source)
 	}

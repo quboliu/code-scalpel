@@ -334,6 +334,12 @@ func (e *Engine) ListSkills() ([]models.Skill, error) {
 	return e.store.ListSkills()
 }
 
+// ListSkillsFiltered returns active skills matching the given filter
+// (used by the / command context filtering — ADR 0015 §七 / 03 §A.4).
+func (e *Engine) ListSkillsFiltered(f SkillFilter) ([]models.Skill, error) {
+	return e.store.ListSkillsFiltered(f)
+}
+
 // GetSkill returns a card deck by slug.
 func (e *Engine) GetSkill(slug string) (*models.Skill, error) {
 	return e.store.GetSkillBySlug(slug)

@@ -480,7 +480,7 @@ func TestCreateTemplateFromDraftSanitizesWorkbenchProvenance(t *testing.T) {
 			t.Fatalf("template body still contains %q:\n%s", forbidden, version.BodyMarkdown)
 		}
 	}
-	templates, total, err := svc.ListTemplates(fixture.UserID)
+	templates, total, err := svc.ListTemplates(fixture.UserID, "")
 	if err != nil {
 		t.Fatalf("ListTemplates: %v", err)
 	}
