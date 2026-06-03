@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -63,6 +64,26 @@ type AgentLoop struct {
 	windowFn  func(history []Message) []Message
 	toLLMFn   func(rows []models.Message) []Message
 
+	// Phase 2 compaction (ADR 0016 §六). Optional — when nil the loop stays on pure
+	// Phase 1 windowing with zero behavior change. Injected from router.go over the
+	// contextmanager subpackage (loop stays import-cycle-free). All three are thin
+	// closures over contextmanager.{MessagesAfterCompactBoundary, Compactor, …}:
+	//   - afterBoundaryFn slices a loaded history to start at the last compact
+	//     boundary (CC getMessagesAfterCompactBoundary), so resume replays from the
+	//     summary rather than the whole already-summarized prefix.
+	//   - compactFn runs the over-budget check + cheap-model summarization; on
+	//     success it returns the boundary marker message + the kept-verbatim recent
+	//     turn groups; ok=false means "fall back to windowing".
+	//   - boundaryReplayFn rewrites compact_boundary blocks into a plain text user
+	//     message so the summary actually reaches the model (the provider's text
+	//     extractor ignores the compact_boundary block type otherwise).
+	afterBoundaryFn   func(history []Message) []Message
+	compactFn         func(ctx context.Context, history []Message) (boundary Message, recent []Message, ok bool, err error)
+	boundaryReplayFn  func(history []Message) []Message
+	maxCompactFailure int
+	compactFailures   map[uuid.UUID]int
+	compactFailuresMu sync.Mutex
+
 	// Planner mode components (fallback when LLM doesn't support tool_use)
 	planner     *Planner
 	synthesizer *Synthesizer
@@ -81,6 +102,30 @@ func (l *AgentLoop) SetConversationMemory(
 	l.convStore = store
 	l.windowFn = windowFn
 	l.toLLMFn = toLLMFn
+}
+
+// SetCompactor wires Phase 2 full compaction (ADR 0016 §六). It is optional and
+// independent of SetConversationMemory: when left unset the loop runs pure Phase 1
+// windowing with zero behavior change. The three closures are thin wrappers over
+// the contextmanager subpackage (afterBoundary = MessagesAfterCompactBoundary,
+// compact = Compactor.ShouldCompact+Compact with an injected summarizer, replay =
+// boundary→text rewrite), supplied from router.go to keep the loop import-cycle-
+// free. maxFailures is the consecutive-failure circuit breaker (CC
+// MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES); <=0 defaults to 3.
+func (l *AgentLoop) SetCompactor(
+	afterBoundaryFn func(history []Message) []Message,
+	compactFn func(ctx context.Context, history []Message) (boundary Message, recent []Message, ok bool, err error),
+	boundaryReplayFn func(history []Message) []Message,
+	maxFailures int,
+) {
+	if maxFailures <= 0 {
+		maxFailures = 3
+	}
+	l.afterBoundaryFn = afterBoundaryFn
+	l.compactFn = compactFn
+	l.boundaryReplayFn = boundaryReplayFn
+	l.maxCompactFailure = maxFailures
+	l.compactFailures = make(map[uuid.UUID]int)
 }
 
 // NewAgentLoop creates a new agent loop.
@@ -243,8 +288,96 @@ func (l *AgentLoop) beginConversationMemory(options map[string]string) ([]Messag
 		return nil, &convMemoryContext{convID: conv.ID, parentID: conv.LeafID}
 	}
 
+	mc := &convMemoryContext{convID: conv.ID, parentID: conv.LeafID}
+
+	// Phase 2 (ADR 0016 §六): resume from the last compact boundary, then — if still
+	// over budget — summarize the older turn groups via the cheap model and persist a
+	// new boundary marker. All compaction is group-granular (never splits a
+	// tool_use↔tool_result pair). Pure Phase 1 windowing remains the final fallback,
+	// so behavior is unchanged when no compactor is wired.
+	if l.afterBoundaryFn != nil {
+		loaded = l.afterBoundaryFn(loaded)
+	}
+	loaded = l.maybeCompact(mc, loaded)
+
 	history := l.windowFn(loaded)
-	return history, &convMemoryContext{convID: conv.ID, parentID: conv.LeafID}
+	// Rewrite the compact_boundary block (if any survived windowing at the head) into
+	// a plain text message so the summary actually reaches the model — the provider's
+	// text extractor ignores the compact_boundary block type.
+	if l.boundaryReplayFn != nil {
+		history = l.boundaryReplayFn(history)
+	}
+	return history, mc
+}
+
+// maybeCompact runs Phase 2 compaction on a loaded history when a compactor is
+// wired. On a successful compaction it persists the boundary marker to the store
+// (so it survives restart and future loads resume after it) and returns
+// [boundary] ++ recent. The consecutive-failure circuit breaker (CC
+// MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES) stops retrying a conversation whose
+// compaction keeps failing, so we never spin in a doomed compact loop. Any miss
+// (no compactor, breaker tripped, not over budget, summarizer error) returns the
+// input untouched — Phase 1 windowing then handles the over-budget case.
+func (l *AgentLoop) maybeCompact(mc *convMemoryContext, loaded []Message) []Message {
+	if l.compactFn == nil || mc == nil {
+		return loaded
+	}
+	if l.compactFailureCount(mc.convID) >= l.maxCompactFailure {
+		slog.Warn("agent: compaction circuit breaker tripped, skipping compact",
+			"conversation_id", mc.convID.String(), "max_failures", l.maxCompactFailure)
+		return loaded
+	}
+
+	boundary, recent, ok, err := l.compactFn(context.Background(), loaded)
+	if err != nil {
+		n := l.bumpCompactFailure(mc.convID)
+		slog.Warn("agent: compaction failed, falling back to windowing",
+			"conversation_id", mc.convID.String(), "consecutive_failures", n, "error", err)
+		return loaded
+	}
+	if !ok {
+		// Nothing to compact (under budget / nothing older than keep-recent). Not a
+		// failure — leave the breaker untouched.
+		return loaded
+	}
+
+	// Persist the boundary marker so resume/replay starts after it (落库, 跨重启存活).
+	l.persistMessage(mc, RoleSystem, boundary.Content)
+	l.resetCompactFailure(mc.convID)
+	slog.Info("agent: conversation compacted",
+		"conversation_id", mc.convID.String(), "kept_recent_msgs", len(recent))
+
+	out := make([]Message, 0, len(recent)+1)
+	out = append(out, boundary)
+	out = append(out, recent...)
+	return out
+}
+
+func (l *AgentLoop) compactFailureCount(convID uuid.UUID) int {
+	l.compactFailuresMu.Lock()
+	defer l.compactFailuresMu.Unlock()
+	if l.compactFailures == nil {
+		return 0
+	}
+	return l.compactFailures[convID]
+}
+
+func (l *AgentLoop) bumpCompactFailure(convID uuid.UUID) int {
+	l.compactFailuresMu.Lock()
+	defer l.compactFailuresMu.Unlock()
+	if l.compactFailures == nil {
+		l.compactFailures = make(map[uuid.UUID]int)
+	}
+	l.compactFailures[convID]++
+	return l.compactFailures[convID]
+}
+
+func (l *AgentLoop) resetCompactFailure(convID uuid.UUID) {
+	l.compactFailuresMu.Lock()
+	defer l.compactFailuresMu.Unlock()
+	if l.compactFailures != nil {
+		delete(l.compactFailures, convID)
+	}
 }
 
 // persistMessage appends one full-fidelity message to the conversation store and
@@ -270,6 +403,44 @@ func (l *AgentLoop) persistMessage(mc *convMemoryContext, role Role, content []C
 		return
 	}
 	mc.parentID = &msg.ID
+}
+
+// SummarizeHistory renders a slice of conversation messages to a flat text
+// transcript and asks the loop's LLM to compress it under the supplied system
+// prompt (the 9-section CompactSummaryInstructions). It is the default Summarizer
+// behind Phase 2 compaction — kept here because the loop already owns an LLM
+// provider + model, and the contextmanager subpackage stays LLM-free. The
+// transcript only renders block TEXT (text / tool name / tool_result content), it
+// never replays raw tool_use↔tool_result pairs, so the cheap model sees readable
+// prose and there is no pairing to break.
+func (l *AgentLoop) SummarizeHistory(ctx context.Context, history []Message, systemPrompt string) (string, error) {
+	var sb strings.Builder
+	for _, m := range history {
+		sb.WriteString("[")
+		sb.WriteString(string(m.Role))
+		sb.WriteString("] ")
+		for _, b := range m.Content {
+			switch b.Type {
+			case "text":
+				sb.WriteString(b.Text)
+			case "tool_use":
+				sb.WriteString(fmt.Sprintf("(调用工具 %s 参数 %s)", b.ToolName, truncate(string(b.Input), 500)))
+			case "tool_result":
+				sb.WriteString(fmt.Sprintf("(工具结果 %s)", truncate(b.Content, 800)))
+			}
+			sb.WriteString(" ")
+		}
+		sb.WriteString("\n")
+	}
+	resp, err := l.llm.Complete(ctx, CompletionRequest{
+		Model:        l.model,
+		SystemPrompt: systemPrompt,
+		UserPrompt:   sb.String(),
+	})
+	if err != nil {
+		return "", err
+	}
+	return resp.Content, nil
 }
 
 // runStreamingNativeToolUse implements the streaming variant of the native loop.
