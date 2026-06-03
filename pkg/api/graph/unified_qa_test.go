@@ -3,6 +3,8 @@ package graph
 import (
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
@@ -24,7 +26,7 @@ func collectEvents(t *testing.T, evs []agent.Event) (out []rag.QAEvent, terminal
 	terminalAt = -1
 	cb := func(e rag.QAEvent) { out = append(out, e) }
 	for i, ev := range evs {
-		if svc.translateUnifiedEvent(ev, panels, nil, cb) {
+		if svc.translateUnifiedEvent(ev, uuid.Nil, panels, nil, cb) {
 			terminalAt = i
 			break
 		}

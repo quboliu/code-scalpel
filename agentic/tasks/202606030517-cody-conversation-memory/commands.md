@@ -60,3 +60,13 @@ task: 202606030517-cody-conversation-memory
 | 36 | `go build ./...` | 全量编译 | 干净 EXIT=0 |
 | 37 | `go vet ./pkg/api/graph/... ./pkg/agent/...` | 静态检查 | 干净 EXIT=0 |
 | 38 | `go test ./pkg/api/graph/... ./pkg/agent/...` | 单测（含新增 6 个面板回填用例 + 原 6 用例） | 全 ok PASS |
+| 39 | grep/Read 溯源 typed 通道（tool.Execute→executor.Execute→loop/engine step_complete emit；doExecuteToolStep serial+parallel；旧 RAG enrichResponseWithGraph/RunStream pipeline） | 确认 typed any 在 executor.Execute 处 marshal 丢失；QA 走 executeFreeForm→doExecuteToolStep | 成功 |
+| 40 | 改 broadcaster.go(+Result any json:"-") / types.go(+TypedToolExecutor) / executor.go(+ExecuteTyped) / composite_executor.go(透传) / engine.go(doExecuteToolStep 挂 typed result) | 打通 typed 通道 | 成功 |
+| 41 | 重写 unified_qa_panels.go（type-switch 6 类 neo4jclient 具体类型 + GetSubgraphByEntityIDs 补边 + pipeline 合成） | 类型安全面板构造 | 成功 |
+| 42 | 改 unified_qa.go（relay 注入 subgraph fetcher + projectID/sessionID + session_done emit pipeline + cypherFromArgs） | 接线 | 成功 |
+| 43 | 重写 unified_qa_panels_test.go / 改 unified_qa_test.go（真实 neo4jclient typed 输入） | 单测 | 成功 |
+| 44 | `go build ./pkg/agent/...` / `go build ./pkg/api/graph/...` | 分包编译 | 干净 EXIT=0 |
+| 45 | `go test ./pkg/api/graph/...`（12 用例） | 面板 + translate 单测 | 全 PASS ok |
+| 46 | `go test ./pkg/agent/...`（全包，动了 broadcaster/StepCompleteData） | 回归 | 4 子包全 ok |
+| 47 | `go build ./...` + `go vet ./pkg/api/graph/... ./pkg/agent/...` + `gofmt -l` | 全量构建/vet/格式 | 全 EXIT=0 |
+| 48 | 临时 json.Marshal 测 Result(chan) | 验证 json:"-" 排除不可序列化值，wire 字节不变 | 输出无 Result 字段，PASS |

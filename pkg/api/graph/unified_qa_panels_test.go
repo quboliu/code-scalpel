@@ -1,61 +1,189 @@
 package graph
 
 import (
-	"encoding/json"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 )
 
 // driveWithPanels runs a sequence of loop events through translateUnifiedEvent with a
-// fresh panel accumulator, returning every emitted QA event in order.
-func driveWithPanels(t *testing.T, evs []agent.Event) []rag.QAEvent {
+// fresh panel accumulator, returning every emitted QA event in order. The panel inputs
+// are the *concrete typed* tool results (neo4jclient.*), exactly as the loop now carries
+// them on StepCompleteData.Result — never re-serialized JSON.
+func driveWithPanels(t *testing.T, evs []agent.Event, opts ...func(*qaPanels)) []rag.QAEvent {
 	t.Helper()
 	svc := &Service{}
 	panels := newQAPanels()
+	for _, o := range opts {
+		o(panels)
+	}
 	var out []rag.QAEvent
 	cb := func(e rag.QAEvent) { out = append(out, e) }
 	for _, ev := range evs {
-		if svc.translateUnifiedEvent(ev, panels, nil, cb) {
+		if svc.translateUnifiedEvent(ev, uuid.Nil, panels, nil, cb) {
 			break
 		}
 	}
 	return out
 }
 
-// TestPanelExecuteCypherBackfillsCypherAndGraph asserts that a successful execute_cypher
-// step yields a `graph` panel event (from node rows) and folds the table into `done`.
+// TestPanelSearchEntitiesBackfillsSources asserts that []neo4jclient.EntitySummary tool
+// results surface as a `retrieval` sources panel, de-duplicated across steps.
+func TestPanelSearchEntitiesBackfillsSources(t *testing.T) {
+	step1 := []neo4jclient.EntitySummary{
+		{ID: "e1", Name: "Foo", Kind: "Function", QualifiedName: "pkg.Foo", File: "a.go", StartLine: 10, EndLine: 20},
+		{ID: "e2", Name: "Bar", Kind: "Struct", QualifiedName: "pkg.Bar", File: "b.go"},
+	}
+	// Second step repeats Foo (same id/qualified_name) — must not duplicate.
+	step2 := []neo4jclient.EntitySummary{
+		{ID: "e1", Name: "Foo", Kind: "Function", QualifiedName: "pkg.Foo", File: "a.go"},
+		{ID: "e3", Name: "Baz", Kind: "Interface", QualifiedName: "pkg.Baz", File: "c.go"},
+	}
+
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "search_entities", Status: "success", Result: step1}},
+		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "search_entities", Status: "success", Result: step2}},
+		{Type: "session_done", Data: agent.SessionDoneData{Status: "success"}},
+	})
+
+	last := lastOfType(out, "retrieval")
+	if last == nil {
+		t.Fatalf("expected retrieval panel event, got %+v", out)
+	}
+	sources := last.Data.(map[string]any)["sources"].([]QASource)
+	if len(sources) != 3 {
+		t.Fatalf("expected 3 de-duplicated sources, got %d: %+v", len(sources), sources)
+	}
+	if sources[0].QualifiedName != "pkg.Foo" || sources[0].EntityType != "Function" || sources[0].StartLine != 10 {
+		t.Fatalf("first source mapping wrong: %+v", sources[0])
+	}
+	if sources[0].Source != "graph" {
+		t.Fatalf("expected source tagged graph, got %q", sources[0].Source)
+	}
+}
+
+// TestPanelListPackagesBackfillsSources asserts []neo4jclient.PackageSummary surfaces
+// as Package sources keyed by path.
+func TestPanelListPackagesBackfillsSources(t *testing.T) {
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "list_packages", Status: "success",
+			Result: []neo4jclient.PackageSummary{
+				{Path: "pkg/foo", Name: "foo", FileCount: 3},
+				{Path: "pkg/bar", Name: "bar"},
+			},
+		}},
+	})
+	r := findType(out, "retrieval")
+	if r == nil {
+		t.Fatalf("expected retrieval from list_packages, got %+v", out)
+	}
+	sources := r.Data.(map[string]any)["sources"].([]QASource)
+	if len(sources) != 2 || sources[0].QualifiedName != "pkg/foo" || sources[0].EntityType != "Package" {
+		t.Fatalf("package sources wrong: %+v", sources)
+	}
+}
+
+// TestPanelGetCallersBackfillsSourcesAndNodes asserts []neo4jclient.CallerInfo produces
+// both sources and graph nodes (with the caller element ids collected for edges).
+func TestPanelGetCallersBackfillsSourcesAndNodes(t *testing.T) {
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "get_callers", Status: "success",
+			Result: []neo4jclient.CallerInfo{
+				{ID: "c1", Name: "Caller1", Kind: "Function", File: "x.go", Depth: 1},
+				{ID: "c2", Name: "Caller2", Kind: "Method", File: "y.go", Depth: 2},
+			},
+		}},
+	})
+	r := findType(out, "retrieval")
+	if r == nil {
+		t.Fatalf("expected retrieval from get_callers, got %+v", out)
+	}
+	sources := r.Data.(map[string]any)["sources"].([]QASource)
+	if len(sources) != 2 || sources[0].Name != "Caller1" || sources[0].EntityType != "Function" {
+		t.Fatalf("caller sources wrong: %+v", sources)
+	}
+	// Two collected entity ids ≥ 2 ⇒ graph emitted (edges best-effort, no subgraph here).
+	g := findType(out, "graph")
+	if g == nil {
+		t.Fatalf("expected graph panel from caller nodes, got %+v", out)
+	}
+	nodes := g.Data.(map[string]any)["nodes"].([]map[string]any)
+	if len(nodes) != 2 {
+		t.Fatalf("expected 2 graph nodes, got %d: %+v", len(nodes), nodes)
+	}
+}
+
+// TestPanelEdgesViaSubgraphFetcher asserts edges are equivalently migrated: with ≥2
+// collected entity ids the panel calls the injected subgraph fetcher (parity with the
+// legacy GetSubgraphByEntityIDs path) and folds the returned edges into the graph panel.
+func TestPanelEdgesViaSubgraphFetcher(t *testing.T) {
+	var gotIDs []string
+	fetcher := func(ids []string) (*neo4jclient.GraphData, error) {
+		gotIDs = ids
+		return &neo4jclient.GraphData{
+			Nodes: []neo4jclient.Node{{ID: "c1", Type: "Function", Name: "Caller1"}, {ID: "c2", Type: "Function", Name: "Caller2"}},
+			Edges: []neo4jclient.Edge{{Source: "c1", Target: "c2", Type: "CALLS"}},
+		}, nil
+	}
+
+	out := driveWithPanels(t, []agent.Event{
+		{Type: "step_complete", Data: agent.StepCompleteData{
+			StepType: "act", ToolName: "search_entities", Status: "success",
+			Result: []neo4jclient.EntitySummary{
+				{ID: "c1", Name: "Caller1", Kind: "Function"},
+				{ID: "c2", Name: "Caller2", Kind: "Function"},
+			},
+		}},
+	}, func(p *qaPanels) { p.subgraph = fetcher })
+
+	if len(gotIDs) != 2 {
+		t.Fatalf("expected subgraph fetcher called with 2 entity ids, got %v", gotIDs)
+	}
+	g := findType(out, "graph")
+	if g == nil {
+		t.Fatalf("expected graph panel, got %+v", out)
+	}
+	edges := g.Data.(map[string]any)["edges"].([]map[string]any)
+	if len(edges) != 1 || edges[0]["source"] != "c1" || edges[0]["target"] != "c2" || edges[0]["type"] != "CALLS" {
+		t.Fatalf("expected one CALLS edge from subgraph, got %+v", edges)
+	}
+}
+
+// TestPanelExecuteCypherBackfillsCypherAndGraph asserts a *neo4jclient.CypherQueryResult
+// yields a `graph` panel (from node rows) and folds the table into the terminal `done`,
+// and that the cypher query string from tool_use args rides the done event.
 func TestPanelExecuteCypherBackfillsCypherAndGraph(t *testing.T) {
-	// execute_cypher tool output: {columns, rows, total_rows}; a row holds a serialized
-	// neo4j node (tagged with _labels), exactly as serializeCypherValue produces.
-	cypherOut := mustJSON(t, map[string]any{
-		"columns": []string{"n"},
-		"rows": [][]any{
+	cypherRes := &neo4jclient.CypherQueryResult{
+		Columns: []string{"n"},
+		Rows: [][]any{
 			{map[string]any{"_labels": []any{"Function"}, "id": "fn-1", "name": "DoWork", "qualified_name": "pkg.DoWork"}},
 			{map[string]any{"_labels": []any{"Function"}, "id": "fn-2", "name": "Helper", "qualified_name": "pkg.Helper"}},
 		},
-		"total_rows": 2,
-	})
+		TotalRows: 2,
+	}
 
 	out := driveWithPanels(t, []agent.Event{
 		{Type: "tool_use", Data: map[string]any{
 			"tool_name": "execute_cypher",
-			"args":      json.RawMessage(`{"cypher":"MATCH (n:Function) RETURN n"}`),
+			"args":      map[string]any{"cypher": "MATCH (n:Function) RETURN n"},
 		}},
 		{Type: "step_complete", Data: agent.StepCompleteData{
-			ToolName: "execute_cypher", Status: "success", Output: cypherOut, DurationMs: 12,
+			StepType: "act", ToolName: "execute_cypher", Status: "success", Result: cypherRes, DurationMs: 12,
 		}},
 		{Type: "session_done", Data: agent.SessionDoneData{Status: "success", Result: "ans"}},
 	})
 
-	// graph panel emitted from the node rows.
 	g := findType(out, "graph")
 	if g == nil {
 		t.Fatalf("expected graph panel event, got %+v", out)
 	}
-	gm := g.Data.(map[string]any)
-	nodes := gm["nodes"].([]map[string]any)
+	nodes := g.Data.(map[string]any)["nodes"].([]map[string]any)
 	if len(nodes) != 2 {
 		t.Fatalf("expected 2 graph nodes, got %d: %+v", len(nodes), nodes)
 	}
@@ -63,7 +191,6 @@ func TestPanelExecuteCypherBackfillsCypherAndGraph(t *testing.T) {
 		t.Fatalf("graph node shape wrong: %+v", nodes[0])
 	}
 
-	// cypher table folded into terminal done.
 	done := findType(out, "done")
 	if done == nil {
 		t.Fatalf("expected done event")
@@ -80,110 +207,64 @@ func TestPanelExecuteCypherBackfillsCypherAndGraph(t *testing.T) {
 	}
 }
 
-// TestPanelSearchEntitiesBackfillsSources asserts that search_entities / list_packages
-// results surface as a `retrieval` sources panel, de-duplicated across steps.
-func TestPanelSearchEntitiesBackfillsSources(t *testing.T) {
-	searchOut := mustJSON(t, []map[string]any{
-		{"id": "e1", "name": "Foo", "kind": "Function", "qualified_name": "pkg.Foo", "file": "a.go", "start_line": 10, "end_line": 20},
-		{"id": "e2", "name": "Bar", "kind": "Struct", "qualified_name": "pkg.Bar", "file": "b.go"},
-	})
-	// Second step repeats Foo (same qualified_name) — must not duplicate.
-	searchOut2 := mustJSON(t, []map[string]any{
-		{"id": "e1", "name": "Foo", "kind": "Function", "qualified_name": "pkg.Foo", "file": "a.go"},
-		{"id": "e3", "name": "Baz", "kind": "Interface", "qualified_name": "pkg.Baz", "file": "c.go"},
-	})
-
+// TestPanelPipelineSynthesizedFromSteps asserts the execution-chain `pipeline` panel is
+// synthesized from the real tool steps plus a trailing synthesis step, with usage folded
+// in (parity with the legacy execution-chain panel).
+func TestPanelPipelineSynthesizedFromSteps(t *testing.T) {
 	out := driveWithPanels(t, []agent.Event{
-		{Type: "step_complete", Data: agent.StepCompleteData{ToolName: "search_entities", Status: "success", Output: searchOut}},
-		{Type: "step_complete", Data: agent.StepCompleteData{ToolName: "search_entities", Status: "success", Output: searchOut2}},
+		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "search_entities", Status: "success", DurationMs: 30, Result: []neo4jclient.EntitySummary{{ID: "e1", Name: "Foo"}}}},
+		{Type: "step_complete", Data: agent.StepCompleteData{StepType: "act", ToolName: "get_callers", Status: "success", DurationMs: 40, Result: []neo4jclient.CallerInfo{{ID: "c1", Name: "C"}}}},
 		{Type: "session_done", Data: agent.SessionDoneData{Status: "success"}},
 	})
 
-	// The last retrieval event holds the cumulative, de-duplicated source set.
-	var last *rag.QAEvent
-	for i := range out {
-		if out[i].Type == "retrieval" {
-			last = &out[i]
-		}
+	pl := findType(out, "pipeline")
+	if pl == nil {
+		t.Fatalf("expected pipeline panel event, got %+v", out)
 	}
-	if last == nil {
-		t.Fatalf("expected retrieval panel event, got %+v", out)
+	steps := pl.Data.(map[string]any)["steps"].([]map[string]any)
+	// 2 tool steps + 1 synthesis step.
+	if len(steps) != 3 {
+		t.Fatalf("expected 3 pipeline steps, got %d: %+v", len(steps), steps)
 	}
-	sources := last.Data.(map[string]any)["sources"].([]QASource)
-	if len(sources) != 3 {
-		t.Fatalf("expected 3 de-duplicated sources, got %d: %+v", len(sources), sources)
+	if steps[0]["name"] != "工具: search_entities" || steps[0]["channel"] != "tool" || steps[0]["duration_ms"] != 30 {
+		t.Fatalf("first pipeline step wrong: %+v", steps[0])
 	}
-	if sources[0].QualifiedName != "pkg.Foo" || sources[0].EntityType != "Function" || sources[0].StartLine != 10 {
-		t.Fatalf("first source mapping wrong: %+v", sources[0])
-	}
-	if sources[0].Source != "graph" {
-		t.Fatalf("expected source tagged graph, got %q", sources[0].Source)
+	if steps[2]["channel"] != "llm" {
+		t.Fatalf("expected trailing llm synthesis step, got %+v", steps[2])
 	}
 }
 
-// TestPanelListPackagesAsObjectWrapper asserts the object-wrapped tool output shape
-// (e.g. {"packages":[...]}) is unwrapped for the sources panel.
-func TestPanelListPackagesAsObjectWrapper(t *testing.T) {
+// TestPanelFailedStepEmitsNoSourcesButRecordsPipeline guards that a failed tool step
+// contributes no panel sources/graph (nil typed result) but is still recorded in the
+// execution chain.
+func TestPanelFailedStepEmitsNoSourcesButRecordsPipeline(t *testing.T) {
 	out := driveWithPanels(t, []agent.Event{
 		{Type: "step_complete", Data: agent.StepCompleteData{
-			ToolName: "list_packages", Status: "success",
-			Output: mustJSON(t, map[string]any{
-				"packages": []map[string]any{
-					{"path": "pkg/foo", "name": "foo"},
-					{"path": "pkg/bar", "name": "bar"},
-				},
-			}),
-		}},
-	})
-	r := findType(out, "retrieval")
-	if r == nil {
-		t.Fatalf("expected retrieval from list_packages, got %+v", out)
-	}
-	sources := r.Data.(map[string]any)["sources"].([]QASource)
-	if len(sources) != 2 || sources[0].QualifiedName != "pkg/foo" {
-		t.Fatalf("package sources wrong: %+v", sources)
-	}
-}
-
-// TestPanelTruncatedOutputIsSkipped guards the best-effort contract: a non-JSON
-// (truncated) tool output must not panic or emit a malformed panel.
-func TestPanelTruncatedOutputIsSkipped(t *testing.T) {
-	out := driveWithPanels(t, []agent.Event{
-		{Type: "step_complete", Data: agent.StepCompleteData{
-			ToolName: "execute_cypher", Status: "success",
-			Output: `{"columns":["n"],"rows":[{"_labels":["Func`, // truncated mid-JSON
+			StepType: "act", ToolName: "search_entities", Status: "failed", Output: `{"error":"boom"}`, DurationMs: 5,
 		}},
 		{Type: "session_done", Data: agent.SessionDoneData{Status: "success"}},
-	})
-	if findType(out, "graph") != nil {
-		t.Fatalf("truncated output should not yield a graph panel: %+v", out)
-	}
-	done := findType(out, "done")
-	if done == nil {
-		t.Fatalf("expected done event")
-	}
-	if dm := done.Data.(map[string]any); len(dm) != 0 {
-		t.Fatalf("expected empty done on truncated cypher, got %+v", dm)
-	}
-}
-
-// TestPanelFailedStepEmitsNoPanel guards that a failed tool step contributes no panel data.
-func TestPanelFailedStepEmitsNoPanel(t *testing.T) {
-	out := driveWithPanels(t, []agent.Event{
-		{Type: "step_complete", Data: agent.StepCompleteData{
-			ToolName: "search_entities", Status: "failed", Output: `{"error":"boom"}`,
-		}},
 	})
 	if findType(out, "retrieval") != nil {
 		t.Fatalf("failed step should not emit retrieval: %+v", out)
 	}
+	pl := findType(out, "pipeline")
+	if pl == nil {
+		t.Fatalf("expected pipeline event, got %+v", out)
+	}
+	steps := pl.Data.(map[string]any)["steps"].([]map[string]any)
+	if len(steps) != 2 { // failed tool step + synthesis
+		t.Fatalf("expected failed step recorded in chain, got %+v", steps)
+	}
 }
 
-func mustJSON(t *testing.T, v any) string {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
+// lastOfType returns the last event of a given type (retrieval is emitted incrementally;
+// the last one carries the cumulative source set).
+func lastOfType(evs []rag.QAEvent, typ string) *rag.QAEvent {
+	var last *rag.QAEvent
+	for i := range evs {
+		if evs[i].Type == typ {
+			last = &evs[i]
+		}
 	}
-	return string(b)
+	return last
 }

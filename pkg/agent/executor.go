@@ -63,28 +63,36 @@ func (e *Neo4jToolExecutor) ListToolInfos() []ToolInfo {
 
 // Execute runs a tool by name with JSON args and returns JSON output.
 func (e *Neo4jToolExecutor) Execute(ctx context.Context, toolName string, argsJSON string) (string, error) {
+	_, out, err := e.ExecuteTyped(ctx, toolName, argsJSON)
+	return out, err
+}
+
+// ExecuteTyped runs a tool and returns both its concrete typed result (the tool's
+// native return value, e.g. []neo4jclient.EntitySummary) and the JSON-encoded string
+// form. The string is identical to what Execute returns. Implements TypedToolExecutor.
+func (e *Neo4jToolExecutor) ExecuteTyped(ctx context.Context, toolName string, argsJSON string) (any, string, error) {
 	tool, ok := e.registry.Get(toolName)
 	if !ok {
-		return "", fmt.Errorf("unknown tool: %s", toolName)
+		return nil, "", fmt.Errorf("unknown tool: %s", toolName)
 	}
 
 	var args map[string]any
 	if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
-		return "", fmt.Errorf("parse tool args: %w", err)
+		return nil, "", fmt.Errorf("parse tool args: %w", err)
 	}
 
 	if err := tool.Validate(args); err != nil {
-		return "", fmt.Errorf("validate args for %s: %w", toolName, err)
+		return nil, "", fmt.Errorf("validate args for %s: %w", toolName, err)
 	}
 
 	result, err := tool.Execute(ctx, args)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 
 	out, err := json.Marshal(result)
 	if err != nil {
-		return "", fmt.Errorf("marshal tool result: %w", err)
+		return nil, "", fmt.Errorf("marshal tool result: %w", err)
 	}
-	return string(out), nil
+	return result, string(out), nil
 }

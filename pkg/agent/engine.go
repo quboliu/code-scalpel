@@ -1349,12 +1349,27 @@ func (e *Engine) doExecuteToolStep(ctx context.Context, sessionID uuid.UUID, ste
 	defer stepCancel()
 
 	start := time.Now()
-	output, err := executor.Execute(stepCtx, toolName, argsJSON)
+	// Prefer the typed path so the QA side-panel builder receives the concrete tool
+	// result (e.g. []neo4jclient.EntitySummary) rather than re-parsing the string.
+	// typedResult stays nil for executors / tools without a typed consumer.
+	typed, typedOK := executor.(TypedToolExecutor)
+	var output string
+	var typedResult any
+	var err error
+	if typedOK {
+		typedResult, output, err = typed.ExecuteTyped(stepCtx, toolName, argsJSON)
+	} else {
+		output, err = executor.Execute(stepCtx, toolName, argsJSON)
+	}
 
 	if err != nil && isTransientError(err) {
 		slog.Warn("agent: transient tool error, retrying once", "tool", toolName, "error", err)
 		retryCtx, retryCancel := context.WithTimeout(ctx, e.cfg.StepTimeout)
-		output, err = executor.Execute(retryCtx, toolName, argsJSON)
+		if typedOK {
+			typedResult, output, err = typed.ExecuteTyped(retryCtx, toolName, argsJSON)
+		} else {
+			output, err = executor.Execute(retryCtx, toolName, argsJSON)
+		}
 		retryCancel()
 	}
 
@@ -1390,6 +1405,12 @@ func (e *Engine) doExecuteToolStep(ctx context.Context, sessionID uuid.UUID, ste
 		slog.Error("agent: failed to record step", "session_id", sessionID, "step", stepNum, "error", recordErr)
 	}
 
+	// Attach the typed result on success so in-process consumers (QA panels) can
+	// type-switch on the concrete value; nil on failure or for untyped executors.
+	var resultForEvent any
+	if err == nil {
+		resultForEvent = typedResult
+	}
 	e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
 		StepNumber: stepNum,
 		StepType:   "act",
@@ -1397,6 +1418,7 @@ func (e *Engine) doExecuteToolStep(ctx context.Context, sessionID uuid.UUID, ste
 		Status:     record.Status,
 		DurationMs: int(duration.Milliseconds()),
 		Output:     truncate(record.Output, 2000),
+		Result:     resultForEvent,
 	}})
 
 	return record
