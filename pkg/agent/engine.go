@@ -653,6 +653,10 @@ var QAGraphToolNames = []string{
 	"get_file_metadata",
 	"search_in_files",
 	"list_files",
+	// Hybrid retrieval (vector semantic + keyword + graph, RRF-fused): the legacy
+	// rag path's #1 向量/语义检索 + #2 RRF 融合, surfaced as a tool so the unified QA
+	// loop reaches parity-or-stronger (ADR 0016 §十 零功能损失; task QA cutover).
+	"hybrid_retrieve",
 }
 
 // RunQA routes a Graph QA turn through the unified store-backed loop (ADR 0016

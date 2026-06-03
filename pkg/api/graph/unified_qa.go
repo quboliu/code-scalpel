@@ -3,6 +3,8 @@ package graph
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 
 	"github.com/google/uuid"
 
@@ -102,7 +104,17 @@ func (s *Service) AskQuestionStreamUnified(
 
 	sessionID, err := s.unifiedQARunner.RunQA(ctx, projectID, userID, question, convID, nil)
 	if err != nil {
-		return uuid.Nil, err
+		// Cypher-only fallback (parity with the legacy AskQuestion priority chain, which
+		// degraded agentQA > ragPipeline > askQuestionCypherOnly; service.go:972-989). The
+		// unified loop failing to start must not dead-end QA — fall back to text-to-Cypher
+		// so the user still gets an answer. The conversation id was already emitted above,
+		// so a fallback turn stays attached to the same thread.
+		slog.Warn("unified QA loop failed to start, falling back to cypher-only QA",
+			"project_id", projectID, "error", err)
+		if fbErr := s.askQuestionCypherOnlyStream(ctx, projectID, question, tokenCb, eventCb); fbErr != nil {
+			return uuid.Nil, fmt.Errorf("unified QA failed (%w) and cypher-only fallback failed: %v", err, fbErr)
+		}
+		return convID, nil
 	}
 
 	s.relayUnifiedQAEvents(ctx, projectID, sessionID, tokenCb, eventCb)

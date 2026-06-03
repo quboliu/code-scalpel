@@ -1119,6 +1119,52 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 	return resp, nil
 }
 
+// askQuestionCypherOnlyStream is the streaming envelope around askQuestionCypherOnly. It
+// is the unified-loop path's last-resort fallback (parity with the legacy AskQuestion
+// priority chain agentQA > ragPipeline > askQuestionCypherOnly, service.go:972-989): when
+// the unified runner cannot start a turn, QA must still answer rather than dead-end. It
+// reuses the exact text-to-Cypher logic above (no re-implementation), then adapts the
+// resulting QAResponse onto the QA SSE contract (delta + done with cypher table).
+func (s *Service) askQuestionCypherOnlyStream(
+	ctx context.Context,
+	projectID uuid.UUID,
+	question string,
+	tokenCb generation.StreamCallback,
+	eventCb rag.QAEventCallback,
+) error {
+	resp, err := s.askQuestionCypherOnly(ctx, projectID, question, nil)
+	if err != nil {
+		return err
+	}
+	if resp.Answer != "" {
+		if eventCb != nil {
+			eventCb(rag.QAEvent{Type: "delta", Data: map[string]string{"content": resp.Answer}})
+		}
+		if tokenCb != nil {
+			tokenCb(resp.Answer, false)
+		}
+	}
+	done := map[string]any{}
+	if resp.Cypher != "" {
+		done["cypher"] = resp.Cypher
+	}
+	if len(resp.Columns) > 0 {
+		done["columns"] = resp.Columns
+		done["rows"] = resp.Rows
+		done["total_rows"] = resp.TotalRows
+	}
+	if resp.Error != "" {
+		done["error"] = resp.Error
+	}
+	if eventCb != nil {
+		eventCb(rag.QAEvent{Type: "done", Data: done})
+	}
+	if tokenCb != nil {
+		tokenCb("", true)
+	}
+	return nil
+}
+
 // enrichResponseWithGraph populates resp.Graph by building a subgraph
 // from the QA sources (entities referenced in the answer).
 func (s *Service) enrichResponseWithGraph(ctx context.Context, projectID string, resp *QAResponse) {

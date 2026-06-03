@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -56,6 +57,13 @@ type qaPanels struct {
 	// steps (tool name + duration), flushed as a `pipeline` event on session_done with
 	// the session's token usage (parity with the legacy execution-chain panel).
 	pipelineSteps []map[string]any
+
+	// retrievalSteps holds the per-channel retrieval metric rows (向量语义检索 / 全文关键词
+	// 检索 / 图谱邻居扩展 / 三路 RRF 融合) harvested from a hybrid_retrieve tool's
+	// *rag.HybridRetrieveResult.Meta. These restore the legacy rag.Pipeline pipeline rows
+	// (零降级 #1+#2). Flushed ahead of the tool/synthesis steps in flushPipeline so the
+	// execution chain reads retrieval-first exactly like the legacy panel.
+	retrievalSteps []map[string]any
 
 	// subgraph fetches edges/nodes for a set of entity element ids. Injected by the
 	// service (closing over neo4jClient + projectID + ctx). nil disables edge enrichment.
@@ -126,7 +134,81 @@ func (p *qaPanels) observeStepComplete(d agent.StepCompleteData, eventCb rag.QAE
 	case *neo4jclient.CypherQueryResult:
 		// execute_cypher
 		p.addCypherResult(r, eventCb)
+	case *rag.HybridRetrieveResult:
+		// hybrid_retrieve — vector + keyword + graph, RRF-fused (零降级 #1+#2)
+		p.addHybridRetrieveResult(r, eventCb)
 	}
+}
+
+// addHybridRetrieveResult maps a hybrid_retrieve tool result into both the sources panel
+// (the fused ranked entities) and the pipeline retrieval rows (the three-way metadata).
+// This is the equivalent migration of the legacy rag.Pipeline retrieval rows — same row
+// names / channels / hit counts / timings (pipeline.go:59-90) — so the QA pipeline panel
+// regains the 向量/关键词/图 检索 metrics the unified loop previously lost.
+func (p *qaPanels) addHybridRetrieveResult(res *rag.HybridRetrieveResult, eventCb rag.QAEventCallback) {
+	if res == nil {
+		return
+	}
+
+	// Sources: the fused ranked results, de-duplicated against any graph-tool sources.
+	changed := false
+	for _, r := range res.Results {
+		key := firstNonEmpty(r.EntityID, r.QualifiedName, r.Name+"|"+r.File)
+		if p.addSourceRow(key, QASource{
+			Name:          r.Name,
+			QualifiedName: r.QualifiedName,
+			EntityType:    r.EntityType,
+			File:          r.File,
+			StartLine:     r.StartLine,
+			EndLine:       r.EndLine,
+			Score:         r.Score,
+			Source:        firstNonEmpty(r.Source, "hybrid"),
+		}) {
+			changed = true
+		}
+	}
+	if changed {
+		p.emitRetrieval(eventCb)
+	}
+
+	// Pipeline retrieval rows: mirror the legacy rag.Pipeline channel rows exactly.
+	p.recordRetrievalMetrics(res.Meta)
+}
+
+// recordRetrievalMetrics appends the per-channel retrieval rows from RetrievalMetadata,
+// matching the legacy rag.Pipeline (pipeline.go:59-90): one row per non-empty channel
+// plus the RRF fusion summary. Idempotent-friendly: the most recent hybrid call's metrics
+// replace earlier ones so repeated retrievals don't stack contradictory rows.
+func (p *qaPanels) recordRetrievalMetrics(meta *rag.RetrievalMetadata) {
+	if p == nil || meta == nil {
+		return
+	}
+	steps := make([]map[string]any, 0, 4)
+	if meta.VectorHits > 0 {
+		steps = append(steps, map[string]any{
+			"name": "向量语义检索", "channel": "vector",
+			"hit_count": meta.VectorHits, "duration_ms": meta.VectorMs,
+		})
+	}
+	if meta.KeywordHits > 0 {
+		steps = append(steps, map[string]any{
+			"name": "全文关键词检索", "channel": "keyword",
+			"hit_count": meta.KeywordHits, "duration_ms": meta.KeywordMs,
+		})
+	}
+	if meta.GraphHits > 0 {
+		steps = append(steps, map[string]any{
+			"name": "图谱邻居扩展", "channel": "graph",
+			"hit_count": meta.GraphHits, "duration_ms": meta.GraphMs,
+		})
+	}
+	steps = append(steps, map[string]any{
+		"name": "三路 RRF 融合", "channel": "rerank",
+		"hit_count": meta.FusedTotal, "duration_ms": meta.FusionMs,
+		"detail": fmt.Sprintf("向量 %d + 关键词 %d + 图谱 %d → 融合 %d",
+			meta.VectorHits, meta.KeywordHits, meta.GraphHits, meta.FusedTotal),
+	})
+	p.retrievalSteps = steps
 }
 
 // --- sources / nodes / entity-id collection per concrete type ---
@@ -429,7 +511,10 @@ func (p *qaPanels) flushPipeline(totalMs int64, promptTokens, completionTokens i
 	if p == nil {
 		return nil
 	}
-	steps := make([]map[string]any, 0, len(p.pipelineSteps)+1)
+	steps := make([]map[string]any, 0, len(p.retrievalSteps)+len(p.pipelineSteps)+1)
+	// Retrieval rows first (向量/关键词/图/RRF), mirroring the legacy rag.Pipeline order
+	// where retrieval metrics precede the tool/LLM rows (零降级 #1+#2).
+	steps = append(steps, p.retrievalSteps...)
 	steps = append(steps, p.pipelineSteps...)
 	// The unified loop always ends with an LLM synthesis pass (parity with legacy).
 	steps = append(steps, map[string]any{"name": "LLM 综合推理", "channel": "llm"})

@@ -86,6 +86,17 @@ type RetrievalMetadata struct {
 	FusionMs    int64 `json:"fusion_ms"`
 }
 
+// HybridRetrieveResult is the concrete result a single hybrid-retrieve call returns:
+// the fused ranked entities plus the three-way retrieval metadata (vector / keyword /
+// graph hit counts + timings + RRF fusion stats). It is the typed value the
+// hybrid_retrieve agent tool surfaces on the loop's StepCompleteData.Result so the QA
+// side-panel builder can map Meta into the pipeline "vector / keyword / graph 检索"
+// rows and Results into the sources panel — exact parity with the legacy rag.Pipeline.
+type HybridRetrieveResult struct {
+	Results []RetrievalResult  `json:"results"`
+	Meta    *RetrievalMetadata `json:"meta"`
+}
+
 // HybridRetriever combines graph-based, vector-based, and keyword-based retrieval.
 type HybridRetriever struct {
 	neo4jClient       *neo4j.Client
