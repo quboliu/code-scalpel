@@ -36,3 +36,14 @@ task: 202606030216-composer-mention-slash
 | B2 | `go test`（drawchat / drawtools / project / diagramparadigm / doccollection / agent） | resolver/budget/owner/command-skill/skill-filter 单测 | 全部通过 |
 | B3 | `go test ./pkg/api/doccreation/...` | 候选端点改动包 | 26 FAIL；`git stash` 比对确认 base 同为 26，**0 新增失败**（既有 sqlite fixture 缺列） |
 | B4 | `go vet` / `gofmt -l` | 静态检查 + 格式 | 无告警，干净 |
+
+## 切片 4（code-agent surface，worktree-agent-ac04229d4b2d7e8b6）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| C1 | `go build ./pkg/agent/... ./pkg/api/agent/...` | 后端 resolver + 引擎 + handler 编译 | 通过 |
+| C2 | `go build ./...` | 全模块编译（确认 orchestrator 等其它 RunAsk 调用方不破） | 通过 |
+| C3 | `go test ./pkg/agent/...`（新增 references_test.go：clip/owner-drop/codeset-handle/diagram-inline/skill-prompt/composeAskQuery） | resolver + arm-the-turn 单测 | 全部通过 |
+| C4 | `go test ./pkg/agent/... ./pkg/api/agent/...` | 触及包回归 | 全部通过 |
+| C5 | `go vet ./pkg/agent/ ./pkg/api/agent/` | 静态检查 | 无告警 |
+| C6 | `ln -s feat/ui-premium/.../node_modules web/app/node_modules && tsc --noEmit && rm` | 前端类型检查（本 worktree 无 node_modules，临时借 ui-premium 的只读 link，查完即删，不改 ui-premium） | EXIT=0，0 error |

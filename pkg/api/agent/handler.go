@@ -129,6 +129,13 @@ func (h *Handler) Analyze(c *gin.Context) {
 type askRequest struct {
 	Query   string            `json:"query" binding:"required"`
 	Options map[string]string `json:"options,omitempty"`
+
+	// References / Command 是共享 Composer 的结构化负载（ADR 0015 §四 / §八，
+	// 03 §A.2 冻结契约）。加法、向后兼容：老客户端不传则行为与原 Ask 完全一致。
+	// 后端 owner-scoped 按 kind 水合（codeset 只注句柄；小资源限额 inline），
+	// command.skill_slug 的 prompt 拌进本轮（arm-the-turn）。
+	References []agent.Reference         `json:"references,omitempty"`
+	Command    *agent.CommandInvocation `json:"command,omitempty"`
 }
 
 // Ask handles a free-form question.
@@ -147,7 +154,7 @@ func (h *Handler) Ask(c *gin.Context) {
 
 	userID, _ := middleware.GetUserID(c)
 
-	sessionID, err := h.engine.RunAsk(c.Request.Context(), projectID, userID, req.Query, req.Options)
+	sessionID, err := h.engine.RunAskWithContext(c.Request.Context(), projectID, userID, req.Query, req.References, req.Command, req.Options)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
