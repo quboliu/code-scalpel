@@ -107,6 +107,26 @@ _Avoid_: 斜杠菜单当区块插入（那是 SiYuan 文档编辑器范畴，本
 
 ---
 
+### 统一 Agent Harness（对话执行内核）—— 2026-06-03 grill 立项，对标 Claude Code，详见 ADR 0016，待实现
+
+**统一 Agent Harness**：
+全站 agent 执行收敛成**一套流式原生 tool-use 循环 + 一切能力皆 tool**。Draw 画图、Graph QA 查图谱等不再是 bespoke 管线，而是循环里的 **tool**（`generate_diagram` / `query_graph` …）。各富 UI 表面**保留**，收敛的是其 AI 后端——都路由进同一循环，每表面按 **registry 注入「能用哪些 tool + 挂哪些上下文」**（ADR 0015 composer registry 的延伸）。`runPlannerBased` 仅作"模型不支持 tool_use"的 legacy 兜底，新能力不往其上建。
+_Avoid_: 一个循环=一个界面（错，UI 保留）、把 Draw/QA 当独立管线长期维护、planner 当主路径
+
+**Conversation（会话）**：
+统一会话身份，**全盘照搬 Claude Code**——`sessionId`(UUID) 标识；消息成**树**（`parentUuid`）、`leafUuid` 为当前 tip、`forkSession` 分叉、子 agent 走 **sidechain**（`isSidechain`/`agentId`）。**唯一对 CC 的扩展**：CC 单 surface（scope 只有项目/cwd 一轴），本产品多 surface，故 scope = `{surface, entity_id?, user}`（Cody=global surface 无实体；draw=surface 'draw'+diagram 实体…）。各表面保留自己的会话历史列表；**跨表面上下文靠 `@` 引用 / 页面感知默认引用流过去，不并线程**。取代散落的 per-surface 持久化（`AdvisorMessage`／Draw 前端／Ask 无）。
+_Avoid_: 跨表面单一线程（搅乱上下文）、per-surface 各存各的（真源分散）
+
+**Message（全轨迹）**：
+统一存储的消息，**全轨迹保真**——`content` 存结构化 blocks（`text` / `tool_use` / `tool_result`），**保留 tool_use↔tool_result 配对**（Anthropic 顺序约束）。可精确 resume agent 循环 + 审计完整工具轨迹。**硬约束：windowing/压缩绝不可把 tool_use 与其 tool_result 切散。**
+_Avoid_: 仅存 role+终态文本（非 CC 级，不可 resume）、把轮内工具过程当 ephemeral 丢弃
+
+**contextmanager（上下文管理层）**：
+`pkg/agent/contextmanager` 新包，移植 CC 上下文管理三阶段：① token 预算窗口（4:3 估算、阈值≈窗口−33k、保留最近/丢最旧）+ 历史回放（**修失忆**）；② 全量压缩（Haiku 9 段式摘要 + `compact boundary` marker 落库，resume 从 boundary 起）；③ prompt cache 断点（system/tools/历史前缀 `cache_control`，压缩后重置 lineage）。
+_Avoid_: 把"窗口截断"当"压缩"（截断丢史，压缩留摘要）、在 planner 路径上重做一套
+
+---
+
 ### 资产模型（Bucket / 资产模块 / Market）—— 2026-06-01 大改，取代旧「Studio 创作之家」
 
 > ⚠️ **取代关系**：旧 **Studio（创作之家 / 跨类型聚合归属）** 概念**作废**。语义拆成三块：草稿暂存 → **Bucket**；我的资产管理 → **资产模块**；社区公共 → **Market**。旧词 `Studio` / `Creative Asset`（作 Studio 聚合呈现概念）**不再使用**；已上线的 `/studio` 页、`studio` 后端、Label(S7) 按本模型重构（见 ADR 0013 修订）。
