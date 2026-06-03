@@ -24,6 +24,7 @@ var drawAllowedTools = []string{
 	"explain_diagram",
 	"generate_diagram_source",
 	"modify_diagram_source",
+	"save_diagram",
 	"search_entities",
 	"get_entity_detail",
 	"get_callers",

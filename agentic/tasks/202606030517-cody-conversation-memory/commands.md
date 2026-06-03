@@ -95,3 +95,13 @@ task: 202606030517-cody-conversation-memory
 | 66 | `go build ./...` + `go vet ./pkg/api/graph/... ./pkg/agent/...` | 全量构建/vet | 全 EXIT=0，无输出 |
 | 67 | `go test ./pkg/api/graph/... ./pkg/agent/... ./pkg/graph/neo4j/...` | 单测 | 全 ok |
 | 68 | `go test -run 'TestPanelExecuteCypher\|TestSerializeCypherValue' -v` | 验证新边用例实跑 | 5 PASS（关系行成边 / 纯节点子图补边 / 节点+关系序列化形状） |
+| 69 | grep/Read diagramset service.go + dto.go | 核 CreateDiagramSetRequest 字段 + Service.Create/CreateAIGenerated 真实签名（Bucket 草稿语义） | 成功；确认 Create 建 owner 草稿无 project |
+| 70 | grep userID/options/ctx 注入路径（engine.go/loop.go/advisor.go） | 定位 userID 怎么进 tool（options["user_id"] → ctx） | 成功；确认工具/loop 单例，须走 per-call ctx |
+| 71 | Write pkg/agent/actor_context.go | acting user 的 ctx 存取器（fail-closed） | 成功 |
+| 72 | Edit pkg/agent/loop.go RunFreeForm | 顶部从 options["user_id"] seed WithActorUserID（additive） | 成功 |
+| 73 | Write pkg/agent/tools/drawtools/save_diagram.go | SaveDiagramTool：调 CreateAIGenerated 建 Bucket 草稿，owner 取自 ctx | 成功 |
+| 74 | Edit register.go / service_unified.go / SKILL.md | 注册 tool + 进 Draw 白名单（代码 + skill）+ 纪律改新建允许 | 成功 |
+| 75 | Write save_diagram_test.go | 真实 Service+sqlite 单测：Bucket 草稿断言 + 缺 actor fail-closed + Validate | 成功 |
+| 76 | `go test ./pkg/agent/tools/drawtools/... ./pkg/api/diagramset/...` | 首跑 | 失败：diagram_sets 缺 bound_paradigm_* 列（commit ff0c835e 引入的 pre-existing 测试库漂移） |
+| 77 | Edit 两处 test sqlite schema | 补 bound_paradigm_body_snapshot / _snapshot_engine / _snapshot_version_no 三列 | 成功 |
+| 78 | `go build ./...` + `go vet` + `go test ./pkg/agent/... ./pkg/api/diagramset/... ./pkg/api/drawchat/...` | 全量构建/vet/单测 | 全绿 |

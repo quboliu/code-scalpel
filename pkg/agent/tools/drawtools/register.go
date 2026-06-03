@@ -28,4 +28,5 @@ func RegisterDrawTools(r *agent.ToolRegistry, deps Deps) {
 	r.MustRegister(&ExplainDiagramTool{})
 	r.MustRegister(&GenerateSourceTool{})
 	r.MustRegister(&ModifySourceTool{})
+	r.MustRegister(&SaveDiagramTool{Service: deps.DiagramService})
 }
