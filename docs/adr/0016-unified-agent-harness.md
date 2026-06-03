@@ -47,6 +47,18 @@ date: 2026-06-03
 
 派发纪律（沿用本仓既有做法）：worktree subagent 只 type-check/`go build`/`go test`，**绝不碰 docker/live**；主控冻结接口契约后再 fan-out,负责 review（重点:全轨迹 tool 配对完整性、scope 正确、不回归已 land 的 composer 四切片）+ merge + live `frontend-verify`。
 
+### 九、Tool vs Skill 边界（Q7，对标 CC，消除 §三"一切皆 tool"的歧义）
+两个**正交的层**,不是竞品:
+
+- **Tool（工具）= primitive、带 schema、代码执行**的原子能力,ReAct 循环里模型直接 call 的单位。`generate_diagram_source`/`modify_diagram_source`/`query_graph`/读文件/查复杂度…。**§三「(X) 一切皆 tool」指的是:所有表面的 primitive 能力统一收敛到这一层**,不是说 skill 消失。
+- **Skill（技能）= 打包的 playbook** = `prompt`(方法论) + `allowed_tools`(对 tool registry 的**白名单子集**,`["*"]`=全部) + `steps`/`execution_mode`。**自己不执行**;它**圈定一轮/一会话**——注入 prompt + 把 registry 过滤到其 allowed_tools,然后模型用 **tool** 完成。`/蒸馏`、`architecture_review`、引擎 skill、DrawAgent skill 都是 skill。
+
+**现状已半成**:`loop.go:163` 已按 `skill.allowed_tools` 过滤 tool registry;`drawtools` 是 tool、由 DrawAgent skill 的 allowed_tools 白名单管可见性。→ Skill 是 tool 之上的 playbook 层,分层已在。
+
+**口径自洽**:ADR 0015「`/` 来源 = Skill」+ 本 ADR「能力 = tool」一致——`/` 调 **skill(playbook)**,循环执行 **tool(primitive)**,skill 驱动模型 call tool。与 ADR 0014 吻合:引擎 skill / 图范式 = **skill 层**(怎么画好),`generate_diagram` = **tool 层**(画的动作)。
+
+**Skill 工具（progressive disclosure，Q7=采纳但后期）**:CC 有一个 `Skill` 工具,模型可在**循环中途自主**判断该用某 skill、按需把其 playbook 拉进上下文(不止前置选死)。**采纳为目标,但属 tool 层特性,落在 Step 1+(统一 tool registry 建好后)的后期阶段,Step 0 不做**。届时向 registry 加一个 `Skill`/`invoke_skill` tool,模型自调 skill。当前仍保留前置选 skill（`/` arm-the-turn / RunSkill）作基础路径。
+
 ## 影响
 - 后端：新增 `internal/models` 的 `Conversation`/`Message`（全轨迹 schema + surface/entity scope + parentUuid 树）；`pkg/agent/contextmanager` 新包；`loop.go` 流式路径 store-backed；各 surface 入口注入 tool 集 + scope。
 - 迁移：`AdvisorMessage`→统一 store；Draw 会话前端→服务端；Ask 补持久化。
