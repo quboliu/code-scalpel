@@ -514,7 +514,7 @@ func TestListParadigmsEngineFilter(t *testing.T) {
 	}
 
 	// 无过滤：应回 3 个（mermaid + graphviz + d2）
-	all, total, err := svc.ListParadigms(userID, "")
+	all, total, err := svc.ListParadigms(userID, "", "")
 	if err != nil {
 		t.Fatalf("ListParadigms (no filter): %v", err)
 	}
@@ -524,7 +524,7 @@ func TestListParadigmsEngineFilter(t *testing.T) {
 	_ = all
 
 	// ?engine=mermaid：只回 mermaid 的 1 个
-	mermaid, total2, err := svc.ListParadigms(userID, "mermaid")
+	mermaid, total2, err := svc.ListParadigms(userID, "mermaid", "")
 	if err != nil {
 		t.Fatalf("ListParadigms engine=mermaid: %v", err)
 	}
@@ -536,7 +536,7 @@ func TestListParadigmsEngineFilter(t *testing.T) {
 	}
 
 	// ?engine=d2：system 可见，回 1
-	d2, total3, err := svc.ListParadigms(userID, "d2")
+	d2, total3, err := svc.ListParadigms(userID, "d2", "")
 	if err != nil {
 		t.Fatalf("ListParadigms engine=d2: %v", err)
 	}
@@ -548,7 +548,7 @@ func TestListParadigmsEngineFilter(t *testing.T) {
 	}
 
 	// ?engine=drawio：无记录，回 0
-	none, total4, err := svc.ListParadigms(userID, "drawio")
+	none, total4, err := svc.ListParadigms(userID, "drawio", "")
 	if err != nil {
 		t.Fatalf("ListParadigms engine=drawio: %v", err)
 	}

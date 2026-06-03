@@ -4,6 +4,7 @@ package diagramparadigm
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -13,16 +14,16 @@ import (
 )
 
 var (
-	ErrInvalidRequest            = errors.New("invalid diagram paradigm request")
-	ErrForbidden                 = errors.New("diagram paradigm forbidden")
-	ErrDiagramTemplateNotFound   = errors.New("diagram template not found")
-	ErrDiagramSetNotFound        = errors.New("diagram set not found")
-	ErrEngineMismatch            = errors.New("source diagram engine mismatch: all source diagrams must use the same engine as the target paradigm")
-	ErrDistillLLMUnavailable     = errors.New("diagram paradigm distiller llm unavailable")
-	ErrDistillLLMFailed          = errors.New("diagram paradigm distiller llm failed")
-	ErrDistillInvalidOutput      = errors.New("diagram paradigm distiller returned invalid output")
-	ErrForkSourceNotPublic       = errors.New("fork source must be a public or system diagram paradigm")
-	ErrForkAlreadyExists         = errors.New("you already have a fork of this diagram paradigm")
+	ErrInvalidRequest          = errors.New("invalid diagram paradigm request")
+	ErrForbidden               = errors.New("diagram paradigm forbidden")
+	ErrDiagramTemplateNotFound = errors.New("diagram template not found")
+	ErrDiagramSetNotFound      = errors.New("diagram set not found")
+	ErrEngineMismatch          = errors.New("source diagram engine mismatch: all source diagrams must use the same engine as the target paradigm")
+	ErrDistillLLMUnavailable   = errors.New("diagram paradigm distiller llm unavailable")
+	ErrDistillLLMFailed        = errors.New("diagram paradigm distiller llm failed")
+	ErrDistillInvalidOutput    = errors.New("diagram paradigm distiller returned invalid output")
+	ErrForkSourceNotPublic     = errors.New("fork source must be a public or system diagram paradigm")
+	ErrForkAlreadyExists       = errors.New("you already have a fork of this diagram paradigm")
 )
 
 // Service 提供图范式 CRUD + 蒸馏能力。
@@ -152,7 +153,8 @@ func (s *Service) uniqueSlug(db *gorm.DB, base string) (string, error) {
 
 // ListParadigms 列出用户可见的图范式（system + 自己的）。
 // engine 可选过滤：非空时只返回指定引擎的图范式（@图范式 选择器用）。
-func (s *Service) ListParadigms(userID uuid.UUID, engine string) ([]ParadigmListItemResponse, int64, error) {
+// q 可选过滤：非空时按名称模糊搜索（@diagram_paradigm 候选浮层用，ADR 0015 §A.3）。
+func (s *Service) ListParadigms(userID uuid.UUID, engine, q string) ([]ParadigmListItemResponse, int64, error) {
 	var templates []models.DiagramTemplate
 	query := s.db.Model(&models.DiagramTemplate{}).
 		Where("status <> ?", models.DiagramTemplateStatusArchived).
@@ -160,6 +162,9 @@ func (s *Service) ListParadigms(userID uuid.UUID, engine string) ([]ParadigmList
 
 	if engine != "" {
 		query = query.Where("engine = ?", engine)
+	}
+	if q = strings.TrimSpace(q); q != "" {
+		query = query.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(q)+"%")
 	}
 
 	var total int64

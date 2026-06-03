@@ -355,9 +355,41 @@ func (h *Handler) RunSkill(c *gin.Context) {
 	})
 }
 
-// ListSkills returns all available skills.
+// ListSkills returns available skills.
+//
+// 可选过滤（ADR 0015 §七 / 03 §A.4，加法、向后兼容——无任何过滤参数时行为不变）：
+//   - ?target_type=<draw|document|codeset>：按 target_type 过滤。
+//   - ?engine=<opt>：按 config->>'engine' 过滤（draw 引擎命令用）。
+//   - ?scope=available：把可见性限定为 system + 调用者自有（用于 / 命令列举，
+//     避免列出他人私有 skill）。无 scope 参数则保持原全量行为。
 func (h *Handler) ListSkills(c *gin.Context) {
-	skills, err := h.engine.ListSkills()
+	targetType := c.Query("target_type")
+	engine := c.Query("engine")
+	scope := c.Query("scope")
+
+	// 无任何过滤参数 → 维持原全量行为（向后兼容）。
+	if targetType == "" && engine == "" && scope == "" {
+		skills, err := h.engine.ListSkills()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"skills": skills})
+		return
+	}
+
+	filter := agent.SkillFilter{
+		TargetType: targetType,
+		Engine:     engine,
+	}
+	// scope=available（或 mine / owner）→ 限定 system + 调用者自有。
+	if scope != "" && scope != "all" {
+		if userID, ok := middleware.GetUserID(c); ok {
+			filter.UserID = userID
+		}
+	}
+
+	skills, err := h.engine.ListSkillsFiltered(filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

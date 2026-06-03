@@ -1088,12 +1088,14 @@ func (h *Handler) RejectProposal(c *gin.Context) {
 }
 
 // ListTemplates handles GET /doc-creation/templates.
+// ListTemplates handles GET /doc-creation/templates.
+// ?q= 可选：按范式名称模糊搜索（@writing_paradigm 候选浮层用，ADR 0015 §A.3）。
 func (h *Handler) ListTemplates(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
 		return
 	}
-	templates, total, err := h.service.ListTemplates(userID)
+	templates, total, err := h.service.ListTemplates(userID, c.Query("q"))
 	if err != nil {
 		writeServiceError(c, err, "Failed to list document templates")
 		return

@@ -266,6 +266,39 @@ func (h *Handler) CreateDocument(c *gin.Context) {
 	c.JSON(http.StatusCreated, ToDocumentResponse(doc))
 }
 
+// ListOwnedDocuments handles GET /documents.
+//
+// 扁平的、owner-scoped 的文档列表，供 @document 候选浮层用（ADR 0015 §A.3）。
+// 此前没有跨 collection 的扁平 document 列表端点（只有按 collection 分组的
+// GET /document-collections/:id/documents 和单篇 GET /documents/:id）；这里
+// 复用 ListOwnedDocumentsForStudio 的 owner 严校 + q 搜索（created_by AND
+// collection.owner_id 双重判定），绝不混入他人 public（Fork-first 原则）。
+// ?q= 可选名称模糊搜索。
+func (h *Handler) ListOwnedDocuments(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	docs, err := h.service.ListOwnedDocumentsForStudio(userID, StudioDocumentListFilter{
+		Query: c.Query("q"),
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list documents"})
+		return
+	}
+
+	responses := make([]DocumentResponse, len(docs))
+	for i := range docs {
+		responses[i] = ToDocumentResponse(&docs[i])
+	}
+	c.JSON(http.StatusOK, ListDocumentsResponse{
+		Documents: responses,
+		Total:     int64(len(responses)),
+	})
+}
+
 // GetDocument handles GET /documents/:id.
 func (h *Handler) GetDocument(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
@@ -610,6 +643,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	documents := rg.Group("/documents")
 	documents.Use(authMiddleware)
 	{
+		// 扁平 owner-scoped 列表 + q 搜索，@document 候选浮层用（ADR 0015 §A.3）。
+		documents.GET("", h.ListOwnedDocuments)
 		documents.GET("/:id", h.GetDocument)
 		documents.PATCH("/:id", h.UpdateDocument)
 		documents.DELETE("/:id", h.DeleteDocument)

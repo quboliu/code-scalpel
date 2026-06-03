@@ -1283,7 +1283,7 @@ func (s *Service) templateRecommendation(userID uuid.UUID, goal string, template
 		}
 		return templateRecommendationPayload(*template, true, "用户已选择该模板；系统将按该模板约束文档结构。"), nil
 	}
-	templates, _, err := s.ListTemplates(userID)
+	templates, _, err := s.ListTemplates(userID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -1751,16 +1751,22 @@ func (s *Service) RejectProposal(userID, proposalID uuid.UUID) (*models.Document
 }
 
 // ListTemplates returns active template versions visible to the user.
-func (s *Service) ListTemplates(userID uuid.UUID) ([]templateVersionRecord, int64, error) {
+// ListTemplates 列出对 userID 可见的写作范式版本（system + 自有）。
+// q 可选：非空时按范式名称模糊搜索（@writing_paradigm 候选浮层用，ADR 0015 §A.3）。
+func (s *Service) ListTemplates(userID uuid.UUID, q string) ([]templateVersionRecord, int64, error) {
 	var records []templateVersionRecord
-	err := s.db.Table("document_template_versions v").
+	query := s.db.Table("document_template_versions v").
 		Select(`v.id, v.template_id, t.slug AS template_slug, t.name AS template_name,
 			v.version_no, v.body_markdown, v.schema_version, v.paradigm_json,
 			v.variables_schema, v.diagram_slots,
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.status = ? AND t.status = ?", models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Where("t.visibility = ? OR t.owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
+		Where("t.visibility = ? OR t.owner_id = ?", models.DocumentTemplateVisibilitySystem, userID)
+	if q = strings.TrimSpace(q); q != "" {
+		query = query.Where("LOWER(t.name) LIKE ?", "%"+strings.ToLower(q)+"%")
+	}
+	err := query.
 		Order("t.category ASC, t.name ASC, v.version_no DESC").
 		Scan(&records).Error
 	if err != nil {

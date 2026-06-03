@@ -82,6 +82,9 @@ func (h *Handler) List(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
 	includePublic := c.Query("include_public") == "true"
+	// q：按名称模糊搜索（@codeset 候选浮层用，ADR 0015 §A.3）。
+	// 之前前端早已传 q 但后端忽略；现按 owner-scope + q 过滤。
+	q := c.Query("q")
 
 	if page < 1 {
 		page = 1
@@ -90,7 +93,7 @@ func (h *Handler) List(c *gin.Context) {
 		pageSize = 20
 	}
 
-	projects, total, err := h.service.List(userID, page, pageSize, includePublic)
+	projects, total, err := h.service.ListWithQuery(userID, page, pageSize, includePublic, q)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{
 			Error: "Failed to list projects",

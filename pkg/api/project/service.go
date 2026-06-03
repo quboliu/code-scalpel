@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -61,8 +62,16 @@ func (s *Service) GetByID(projectID, userID uuid.UUID) (*models.Project, error) 
 	return &project, nil
 }
 
-// List retrieves projects for a user.
+// List retrieves projects for a user. Backward-compatible wrapper over
+// ListWithQuery with no text search.
 func (s *Service) List(userID uuid.UUID, page, pageSize int, includePublic bool) ([]models.Project, int64, error) {
+	return s.ListWithQuery(userID, page, pageSize, includePublic, "")
+}
+
+// ListWithQuery retrieves projects for a user with an optional name search.
+// q 非空时按名称模糊匹配（大小写不敏感），用于 @codeset 候选浮层（ADR 0015 §A.3）。
+// owner-scope 语义不变：includePublic=false 只返回 owner 自有（Fork-first 默认）。
+func (s *Service) ListWithQuery(userID uuid.UUID, page, pageSize int, includePublic bool, q string) ([]models.Project, int64, error) {
 	var projects []models.Project
 	var total int64
 
@@ -74,6 +83,10 @@ func (s *Service) List(userID uuid.UUID, page, pageSize int, includePublic bool)
 	} else {
 		// Show only user's projects
 		query = query.Where("owner_id = ?", userID)
+	}
+
+	if q = strings.TrimSpace(q); q != "" {
+		query = query.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(q)+"%")
 	}
 
 	// Get total count

@@ -49,13 +49,15 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 
 // ListParadigms handles GET /diagram-paradigms.
 // ?engine= 可选：只返回指定引擎的图范式（@图范式 选择器用，ADR 0014 §三）。
+// ?q= 可选：按名称模糊搜索（@diagram_paradigm 候选浮层用，ADR 0015 §A.3）。
 func (h *Handler) ListParadigms(c *gin.Context) {
 	userID, ok := currentUserID(c)
 	if !ok {
 		return
 	}
 	engine := c.Query("engine")
-	paradigms, total, err := h.service.ListParadigms(userID, engine)
+	q := c.Query("q")
+	paradigms, total, err := h.service.ListParadigms(userID, engine, q)
 	if err != nil {
 		writeServiceError(c, err, "Failed to list diagram paradigms")
 		return

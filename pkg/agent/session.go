@@ -208,6 +208,35 @@ func (s *SessionStore) ListSkills() ([]models.Skill, error) {
 	return decks, err
 }
 
+// SkillFilter holds optional filters for ListSkillsFiltered.
+// 零值（所有字段空 / Nil）等价于无过滤，返回与 ListSkills 一致。
+type SkillFilter struct {
+	TargetType string    // 非空：过滤 target_type（codeset / document / draw）
+	Engine     string    // 非空：过滤 config->>'engine'（draw 引擎 skill / 命令）
+	UserID     uuid.UUID // 非 Nil：scope 限定 visibility=system OR owner_id=UserID
+}
+
+// ListSkillsFiltered returns active skills matching the given filter.
+// 用于 / 命令的上下文过滤（ADR 0015 §七 / 03 §A.4）：按 target_type、可选 engine、
+// 可见性（system + 调用者自有）筛出本表面可用的领域命令。
+func (s *SessionStore) ListSkillsFiltered(f SkillFilter) ([]models.Skill, error) {
+	query := s.db.Where("status = ?", models.SkillStatusActive)
+
+	if tt := strings.TrimSpace(f.TargetType); tt != "" {
+		query = query.Where("target_type = ?", tt)
+	}
+	if eng := strings.TrimSpace(f.Engine); eng != "" {
+		query = query.Where("config->>'engine' = ?", strings.ToLower(eng))
+	}
+	if f.UserID != uuid.Nil {
+		query = query.Where("visibility = ? OR owner_id = ?", models.SkillVisibilitySystem, f.UserID)
+	}
+
+	var decks []models.Skill
+	err := query.Order("category ASC, slug ASC").Find(&decks).Error
+	return decks, err
+}
+
 // --- Card Deck CRUD ---
 
 // CreateSkill inserts a new card deck.
