@@ -57,7 +57,13 @@ date: 2026-06-03
 
 **口径自洽**:ADR 0015「`/` 来源 = Skill」+ 本 ADR「能力 = tool」一致——`/` 调 **skill(playbook)**,循环执行 **tool(primitive)**,skill 驱动模型 call tool。与 ADR 0014 吻合:引擎 skill / 图范式 = **skill 层**(怎么画好),`generate_diagram` = **tool 层**(画的动作)。
 
-**Skill 工具（progressive disclosure，Q7=采纳但后期）**:CC 有一个 `Skill` 工具,模型可在**循环中途自主**判断该用某 skill、按需把其 playbook 拉进上下文(不止前置选死)。**采纳为目标,但属 tool 层特性,落在 Step 1+(统一 tool registry 建好后)的后期阶段,Step 0 不做**。届时向 registry 加一个 `Skill`/`invoke_skill` tool,模型自调 skill。当前仍保留前置选 skill（`/` arm-the-turn / RunSkill）作基础路径。
+**Skill 工具（progressive disclosure，Q7=采纳；2026-06-03 已实现）**:模型可在**循环中途自主**判断该用某 skill、按需把其 playbook 拉进上下文。已落地 `list_skills`（复用 `ListSkillsFiltered` 返精简元数据 slug/name/description）+ `use_skill(slug)`（取 skill 渲染 playbook=prompt+steps+推荐工具作 tool_result）两个只读 tool，注册进统一 registry（Cody 全量可见），与前置选 skill（arm-the-turn / RunSkill）正交并存（一行没动 skill_allowed_tools）；owner 可见性 fail-closed（ActorUserIDFromContext）。advisor 系统提示加一句 ambient nudge（专项任务先 list_skills 再 use_skill）补发现性。
+
+**渐进式披露的形态(诚实记录) + 未来"捆绑文件"扩展路径**:
+- 我们的 Skill = **DB 配方**（`skills` 表的 `prompt` + `steps`(JSON) + `allowed_tools`，自包含文本/JSON），**没有捆绑文件层**。CC 的 Skill = **目录**（`SKILL.md` + 脚本/参考/模板/资产），SKILL.md 引用这些文件、用到才加载。
+- 故我们的披露是**两级**:level-1 `list_skills`（元数据，且是 **pull** 非 CC 的 ambient 注入）→ level-2 `use_skill`（完整 playbook 按需）。**无 CC 的 level-3**（捆绑资源懒加载），因 DB 配方无文件层。
+- **未来若 skill 扩充脚本/文件**（level-3 扩展路径，前向兼容,届时再建）:① 资产存储——复用既有 CAS/MinIO（同 codeset Space 文件 / 图缩略图）或建 `skill_files` 表,按 skill id 挂;② `use_skill` 的返回**追加一份文件清单(name+描述,不含正文)**——保持渐进式披露;③ 新增只读 tool `read_skill_file(slug, path)` 按需懒加载单个文件正文(真 level-3);④ 脚本执行走既有 shell/exec tool 或 skill 作用域 runner（带权限/审计）。当前 `use_skill` 返回 playbook 的形态**不阻塞**该扩展——届时加 manifest 字段 + read_skill_file tool 即可,无需重构。
+- **v1 边界**:`use_skill` 只拉 playbook 指令进上下文,**不动态放宽/收紧 live tool 集**（循环中途整组扩权绕过回合起始安全白名单,与安全模型冲突;留作带审计的独立 follow-up）。
 
 ### 十、零功能损失原则 + 标准重构(2026-06-03 用户硬性要求,贯穿全 arc)
 本次大改动**不允许丢任何功能**。旧路径(bespoke drawchat / rag.AgentQAPipeline / 散落持久化 …)有的能力,新统一路径**必须等价迁移/重构到位**,且实现要**优雅、标准重构**——不许"优雅降级"糊弄、不许七拼八凑勉强能跑。

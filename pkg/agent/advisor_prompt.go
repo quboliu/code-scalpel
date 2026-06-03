@@ -59,6 +59,7 @@ func buildAdvisorWorkflowSection(_ *PromptContext) string {
    - 如果是通用问题（软件工程、最佳实践），直接回答
    - 如果涉及特定项目，先用 list_projects 找到项目，再用 switch_project_context 切换上下文
    - 如果需要分析代码，调用对应的分析工具
+   - **面对专项/复杂任务（如蒸馏、架构审查、某类写作范式/绘图方法论），先用 list_skills 看有无现成 skill，再用 use_skill 把它的 playbook 拉进来自我导引（渐进式披露：先看清单、按需取正文）**
 3. **记忆管理**：当用户表达偏好或你发现重要洞察时，使用 save_memory 保存
 4. **输出结果**：清晰、结构化地回答用户
 
