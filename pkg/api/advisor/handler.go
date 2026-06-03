@@ -41,15 +41,22 @@ func (h *Handler) RegisterPublicRoutes(rg *gin.RouterGroup, rateLimit gin.Handle
 	pub.GET("/stream/:session_id", h.StreamSession)
 }
 
+// chatRequest carries a Cody message plus the shared Composer payload
+// (ADR 0015 §三-bis / 03-design §A.2，切片 3). references[]/command are additive,
+// optional, and向后兼容 —— 老客户端不带这两个字段时行为不变。
 type chatRequest struct {
-	Message        string  `json:"message" binding:"required"`
-	ConversationID *string `json:"conversation_id,omitempty"`
-	PageContext    string  `json:"page_context,omitempty"`
+	Message        string                   `json:"message" binding:"required"`
+	ConversationID *string                  `json:"conversation_id,omitempty"`
+	PageContext    string                   `json:"page_context,omitempty"`
+	References     []agent.Reference        `json:"references,omitempty"`
+	Command        *agent.CommandInvocation `json:"command,omitempty"`
 }
 
 type publicChatRequest struct {
-	Message     string `json:"message" binding:"required"`
-	PageContext string `json:"page_context,omitempty"`
+	Message     string                   `json:"message" binding:"required"`
+	PageContext string                   `json:"page_context,omitempty"`
+	References  []agent.Reference        `json:"references,omitempty"`
+	Command     *agent.CommandInvocation `json:"command,omitempty"`
 }
 
 // Chat sends a message to the advisor and starts an agent session.
@@ -72,7 +79,7 @@ func (h *Handler) Chat(c *gin.Context) {
 		convID = &id
 	}
 
-	sessionID, conversationID, err := h.advisor.Chat(c.Request.Context(), userID, convID, req.Message, req.PageContext)
+	sessionID, conversationID, err := h.advisor.Chat(c.Request.Context(), userID, convID, req.Message, req.PageContext, req.References, req.Command)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -93,7 +100,7 @@ func (h *Handler) PublicChat(c *gin.Context) {
 		return
 	}
 
-	sessionID, err := h.advisor.PublicChat(c.Request.Context(), req.Message, req.PageContext)
+	sessionID, err := h.advisor.PublicChat(c.Request.Context(), req.Message, req.PageContext, req.References, req.Command)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

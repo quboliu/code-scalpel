@@ -272,6 +272,57 @@ export function resolveActionTarget(to: string, params?: Record<string, unknown>
 }
 
 /**
+ * Cody 页面感知「默认引用」推导（ADR 0015 §三-bis，切片 3）。
+ *
+ * 与 PageContext / 路由限制注册表正交：这是**加法式**的「当前页主对象」，被
+ * Cody 自动预挂成可删的默认 `@` 引用（同 code-agent 自动挂 codeset 的 UX）。
+ * registry 本身保持稳定全集，绝不按路由增删。
+ *
+ * 主对象推导规则（其余路由返回 null，即只用稳定 registry，无默认引用）：
+ *   - /workbench/draw（hash #diagram=<id> / #load-diagram=<id> 打开了某图）→ @diagram_set:<id>
+ *   - /workbench/doc（query ?doc=<id> 打开了某文档）→ @document:<id>
+ *   - /codesets/<id>/*（path 段）→ @codeset:<id>
+ *
+ * 读 window.location 而非仅 pathname：draw 用 hash、doc 用 query 承载当前实体 id，
+ * 这两者不进 usePathname()。在 SSR / 无 window 时返回 null（安全降级）。
+ */
+export type PrimaryReferenceKind = 'codeset' | 'document' | 'diagram_set'
+
+export interface PrimaryReference {
+    kind: PrimaryReferenceKind
+    id: string
+}
+
+export function derivePrimaryReference(pathname: string): PrimaryReference | null {
+    if (typeof window === 'undefined') return null
+
+    // /codesets/<id>/* → @codeset:<id>（id 在 path，pathname 即够；排除 /codesets/new）
+    const codesetMatch = /^\/codesets\/([^/]+)/.exec(pathname)
+    if (codesetMatch && codesetMatch[1] && codesetMatch[1] !== 'new') {
+        return { kind: 'codeset', id: codesetMatch[1] }
+    }
+
+    // /workbench/draw#diagram=<id> | #load-diagram=<id> → @diagram_set:<id>
+    if (/^\/workbench\/draw/.test(pathname)) {
+        const raw = window.location.hash.replace(/^#/, '')
+        const hashParams = new URLSearchParams(raw)
+        const did = hashParams.get('diagram') || hashParams.get('load-diagram')
+        if (did) return { kind: 'diagram_set', id: did }
+        return null
+    }
+
+    // /workbench/doc?doc=<id> → @document:<id>
+    if (/^\/workbench\/doc/.test(pathname)) {
+        const sp = new URLSearchParams(window.location.search)
+        const docId = sp.get('doc')?.trim()
+        if (docId) return { kind: 'document', id: docId }
+        return null
+    }
+
+    return null
+}
+
+/**
  * 由 pathname 推导基础 PageContext。extraResources 由页面动态注入（可选）。
  */
 export function derivePageContext(

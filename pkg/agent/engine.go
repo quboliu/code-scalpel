@@ -595,11 +595,26 @@ func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.U
 
 // RunAdvisorChat starts a global advisor chat session (no project binding).
 func (e *Engine) RunAdvisorChat(ctx context.Context, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
+	return e.RunAdvisorChatWithContext(ctx, userID, query, nil, nil, options)
+}
+
+// RunAdvisorChatWithContext is RunAdvisorChat plus the shared Composer's structured
+// `@` references and `/` command (ADR 0015 §三-bis / §四 / §八，切片 3 Cody). It
+// reuses the exact same owner-scoped, per-kind hydration as RunAskWithContext
+// (composeAskQuery → references.go) so Cody's resolver does not duplicate code-agent's.
+// refs/command may be nil (RunAdvisorChat delegates here with nil → no change).
+func (e *Engine) RunAdvisorChatWithContext(ctx context.Context, userID uuid.UUID, query string, refs []Reference, command *CommandInvocation, options map[string]string) (uuid.UUID, error) {
 	// Inject advisor mode marker so the loop uses the advisor prompt
 	if options == nil {
 		options = make(map[string]string)
 	}
 	options["advisor_mode"] = "true"
+
+	// Fold structured @ references + / command skill prompt into the turn query
+	// (arm-the-turn). store.DB() is nil-safe (composeAskQuery returns query unchanged).
+	if e.store != nil {
+		query = composeAskQuery(e.store.DB(), userID, query, refs, command)
+	}
 
 	inputJSON := marshalJSON(map[string]any{
 		"query":   query,

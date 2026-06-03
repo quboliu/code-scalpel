@@ -13,20 +13,21 @@
  * 后端走 store 复用的 /advisor/* SSE，本组件不碰后端。
  */
 
-import { type FormEvent, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, MessageSquare, Minimize2, Plus, Send, Square, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, MessageSquare, Minimize2, Plus, Trash2 } from 'lucide-react'
 import { useAdvisorStore } from '@/stores/useAdvisorStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
 import { useI18n } from '@/lib/i18n'
-import { resolveActionTarget } from '@/lib/cody/page-context'
+import { resolveActionTarget, derivePrimaryReference } from '@/lib/cody/page-context'
 import { CodyParrot, type CodyState } from './CodyParrot'
-import { ChatInput } from '@/components/advisor/chat-input'
 import { ChatMessage } from '@/components/advisor/chat-message'
 import { StreamingMessage } from '@/components/advisor/streaming-message'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
+import { Composer, type ComposerCommand, type ComposerReference } from '@/components/composer'
+import { buildCodyRegistry, fetchReferenceLabel } from './codyRegistry'
 
 const PERCH = { left: 210, top: 12 } // navbar 左区，让开「Code Scalpel」品牌字（实测 brand right≈183，留 ~27px gap）
 const INLINE_SIZE = 40
@@ -82,7 +83,18 @@ export function Cody() {
 
     const [flying, setFlying] = useState(false)
     const [barDraft, setBarDraft] = useState('')
-    const [fullscreenDraft, setFullscreenDraft] = useState('')
+    // 共享 Composer（panel / fullscreen 会话）的受控状态：正文 + 结构化 @ 引用 + / 命令。
+    // bar 态是收起的快速启动单行输入，保留纯 input，发送即展开为 panel。
+    const [composerDraft, setComposerDraft] = useState('')
+    const [composerRefs, setComposerRefs] = useState<ComposerReference[]>([])
+    const [composerCommand, setComposerCommand] = useState<ComposerCommand | null>(null)
+    // 当前页主对象自动预挂的默认引用（可删）。记录其 kind:id 以便用户删除后不再回灌、
+    // 并在路由切换时替换上一页的默认引用。
+    const [defaultRefKey, setDefaultRefKey] = useState<string | null>(null)
+    // hash / query 不进 usePathname()，但 draw 用 #diagram=、doc 用 ?doc= 承载当前实体。
+    // 监听 hashchange / popstate 自增此 nonce，驱动默认引用重算（避免引入 useSearchParams
+    // 的 Suspense 约束）。
+    const [locationNonce, setLocationNonce] = useState(0)
     const [isFullSidebarOpen, setIsFullSidebarOpen] = useState(true)
     const [vp, setVp] = useState({ w: 1280, h: 800 })
     const [isResizingBar, setIsResizingBar] = useState(false)
@@ -98,7 +110,6 @@ export function Cody() {
     const dragControls = useDragControls()
     const barInputRef = useRef<HTMLInputElement>(null)
     const endRef = useRef<HTMLDivElement>(null)
-    const fullScreenInputRef = useRef<HTMLTextAreaElement>(null)
     const shellRef = useRef<HTMLDivElement>(null)
     const lastParrotClickRef = useRef(0)
 
@@ -274,23 +285,6 @@ export function Cody() {
         recall()
     }
 
-    const handleFullscreenInputResize = () => {
-        if (!fullScreenInputRef.current) return
-        fullScreenInputRef.current.style.height = 'auto'
-        fullScreenInputRef.current.style.height = `${Math.min(fullScreenInputRef.current.scrollHeight, 200)}px`
-    }
-
-    const sendFromFullscreen = (e?: FormEvent) => {
-        e?.preventDefault()
-        const trimmed = fullscreenDraft.trim()
-        if (!trimmed || isStreaming) return
-        sendMessage(trimmed)
-        setFullscreenDraft('')
-        if (fullScreenInputRef.current) {
-            fullScreenInputRef.current.style.height = 'auto'
-        }
-    }
-
     const [copiedId, setCopiedId] = useState<string | null>(null)
     const copyMessage = async (text: string, id?: string) => {
         if (!text) return
@@ -326,12 +320,101 @@ export function Cody() {
     }
 
     const sendFromBar = () => {
-        const t = barDraft.trim()
+        const text = barDraft.trim()
         expand()
-        if (!t) return
-        sendMessage(t)
+        if (!text) return
+        sendMessage(text)
         setBarDraft('')
     }
+
+    // —— 共享 Composer 接入（panel / fullscreen）——
+
+    // /clear 内置转控：清当前会话（返回 true = 已消费，不落模式 chip）。
+    const handleComposerClear = useCallback((): boolean => {
+        newConversation()
+        return true
+    }, [newConversation])
+
+    // 稳定全集 registry（ADR 0015 §三-bis）——不按路由切。labels 走 i18n。
+    const codyRegistry = useMemo(
+        () =>
+            buildCodyRegistry({
+                labels: {
+                    codeset: t('composer.kind.codeset'),
+                    diagramSet: t('composer.kind.diagram_set'),
+                    document: t('composer.kind.document'),
+                    writingParadigm: t('composer.kind.writing_paradigm'),
+                    diagramParadigm: t('composer.kind.diagram_paradigm'),
+                    cmdClear: t('cody.cmd.clear'),
+                },
+                onClear: handleComposerClear,
+            }),
+        [t, handleComposerClear],
+    )
+
+    // 页面感知默认引用：路由（或 hash/query）变化时，把当前页主对象预挂成可删的
+    // 默认 @ 引用（图页挂该图、doc 页挂该文、codeset 页挂该库）。用户删除后不回灌；
+    // 切到新页时替换上一页的默认引用。registry 本身始终是稳定全集，不受此影响。
+    useEffect(() => {
+        if (!pathname) return
+        let cancelled = false
+        const primary = derivePrimaryReference(pathname)
+        const nextKey = primary ? `${primary.kind}:${primary.id}` : null
+
+        setComposerRefs((prev) => {
+            // 先摘掉上一页的默认引用（仅当它仍是「默认」且未被用户手动保留为相同 key）。
+            const withoutOldDefault =
+                defaultRefKey && defaultRefKey !== nextKey
+                    ? prev.filter((r) => `${r.kind}:${r.id}` !== defaultRefKey)
+                    : prev
+            if (!primary) return withoutOldDefault
+            // 已存在同 kind:id（用户已手动 @ 过）则不重复插入。
+            if (withoutOldDefault.some((r) => r.kind === primary.kind && r.id === primary.id)) {
+                return withoutOldDefault
+            }
+            return [...withoutOldDefault, { kind: primary.kind, id: primary.id }]
+        })
+        setDefaultRefKey(nextKey)
+
+        // 异步回填友好 label（chip 不显示裸 UUID）。
+        if (primary) {
+            fetchReferenceLabel(primary.kind, primary.id).then((label) => {
+                if (cancelled || !label) return
+                setComposerRefs((prev) =>
+                    prev.map((r) =>
+                        r.kind === primary.kind && r.id === primary.id ? { ...r, label } : r,
+                    ),
+                )
+            })
+        }
+        return () => {
+            cancelled = true
+        }
+        // defaultRefKey 故意不入依赖：它由本 effect 自己维护，入依赖会自激发循环。
+        // locationNonce 入依赖：hash / query 变化（同路由内换图/换文档）时重算默认引用。
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pathname, locationNonce])
+
+    // hash / query 变化驱动默认引用重算（draw #diagram= / doc ?doc=）。
+    useEffect(() => {
+        const bump = () => setLocationNonce((n) => n + 1)
+        window.addEventListener('hashchange', bump)
+        window.addEventListener('popstate', bump)
+        return () => {
+            window.removeEventListener('hashchange', bump)
+            window.removeEventListener('popstate', bump)
+        }
+    }, [])
+
+    // Composer 发送：携带结构化 references[] / command，发后清正文 + 命令 chip，
+    // 但**保留**引用托盘（多轮追问常复用同一上下文；用户可手动删）。
+    const sendFromComposer = useCallback(() => {
+        const text = composerDraft.trim()
+        if ((!text && !composerCommand) || isStreaming) return
+        sendMessage(text, composerRefs, composerCommand)
+        setComposerDraft('')
+        setComposerCommand(null)
+    }, [composerDraft, composerCommand, composerRefs, isStreaming, sendMessage])
 
     const startDrag = (e: ReactPointerEvent) => {
         if (!draggable) return
@@ -717,42 +800,18 @@ export function Cody() {
 
                                 <div className="border-t border-border/40 p-4">
                                     <div className="mx-auto w-full max-w-3xl space-y-2">
-                                        <form onSubmit={sendFromFullscreen} className="relative">
-                                            <div
-                                                style={{ backgroundColor: shellBackground }}
-                                                className="relative flex items-end rounded-full border border-border/50 bg-background/75 px-4 py-2 shadow-sm backdrop-blur"
-                                            >
-                                                <textarea
-                                                    ref={fullScreenInputRef}
-                                                    value={fullscreenDraft}
-                                                    onChange={(event) => {
-                                                        setFullscreenDraft(event.target.value)
-                                                        handleFullscreenInputResize()
-                                                    }}
-                                                    onKeyDown={(event) => {
-                                                        if (event.key === 'Enter' && !event.shiftKey) {
-                                                            event.preventDefault()
-                                                            sendFromFullscreen()
-                                                        }
-                                                    }}
-                                                    placeholder={t('cody.askAnything')}
-                                                    rows={1}
-                                                    className="min-h-[32px] flex-1 resize-none bg-transparent py-2 pr-11 text-sm outline-none placeholder:text-muted-foreground/60 max-h-[200px]"
-                                                />
-                                                <button
-                                                    type={isStreaming ? 'button' : 'submit'}
-                                                    onClick={isStreaming ? () => cancelSession() : undefined}
-                                                    disabled={!isStreaming && !fullscreenDraft.trim()}
-                                                    className={`absolute right-2 bottom-1.5 flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-                                                        isStreaming
-                                                            ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-                                                            : 'bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30'
-                                                    }`}
-                                                >
-                                                    {isStreaming ? <Square className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
-                                                </button>
-                                            </div>
-                                        </form>
+                                        <Composer
+                                            registry={codyRegistry}
+                                            value={composerDraft}
+                                            references={composerRefs}
+                                            command={composerCommand}
+                                            onChange={setComposerDraft}
+                                            onReferencesChange={setComposerRefs}
+                                            onCommandChange={setComposerCommand}
+                                            onSubmit={sendFromComposer}
+                                            placeholder={t('cody.askAnything')}
+                                            disabled={isStreaming}
+                                        />
                                         <p className="px-2 text-center text-xs text-muted-foreground">{t('cody.disclaimer')}</p>
                                     </div>
                                 </div>
@@ -878,7 +937,18 @@ export function Cody() {
 
                                 <div className="border-t border-border/40 p-3">
                                     <div className={isFull ? '' : 'mx-auto max-w-3xl'}>
-                                        <ChatInput onSend={sendMessage} onCancel={cancelSession} isStreaming={isStreaming} placeholder={t('cody.chatInputPlaceholder')} autoFocus />
+                                        <Composer
+                                            registry={codyRegistry}
+                                            value={composerDraft}
+                                            references={composerRefs}
+                                            command={composerCommand}
+                                            onChange={setComposerDraft}
+                                            onReferencesChange={setComposerRefs}
+                                            onCommandChange={setComposerCommand}
+                                            onSubmit={sendFromComposer}
+                                            placeholder={t('cody.chatInputPlaceholder')}
+                                            disabled={isStreaming}
+                                        />
                                     </div>
                                 </div>
 

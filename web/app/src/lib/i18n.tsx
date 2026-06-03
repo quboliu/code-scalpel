@@ -1239,6 +1239,7 @@ const messages: Record<Locale, Messages> = {
         'cody.copy': 'Copy',
         'cody.copied': 'Copied',
         'cody.askAnything': 'Ask anything...',
+        'cody.cmd.clear': 'Clear the conversation',
     },
     zh: {
         'common.language': '语言',
@@ -2470,6 +2471,7 @@ const messages: Record<Locale, Messages> = {
         'cody.copy': '复制',
         'cody.copied': '已复制',
         'cody.askAnything': '问点什么…',
+        'cody.cmd.clear': '清空当前对话',
     },
 }
 
