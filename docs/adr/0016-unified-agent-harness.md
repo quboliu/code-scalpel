@@ -59,6 +59,15 @@ date: 2026-06-03
 
 **Skill 工具（progressive disclosure，Q7=采纳但后期）**:CC 有一个 `Skill` 工具,模型可在**循环中途自主**判断该用某 skill、按需把其 playbook 拉进上下文(不止前置选死)。**采纳为目标,但属 tool 层特性,落在 Step 1+(统一 tool registry 建好后)的后期阶段,Step 0 不做**。届时向 registry 加一个 `Skill`/`invoke_skill` tool,模型自调 skill。当前仍保留前置选 skill（`/` arm-the-turn / RunSkill）作基础路径。
 
+### 十、零功能损失原则 + 标准重构(2026-06-03 用户硬性要求,贯穿全 arc)
+本次大改动**不允许丢任何功能**。旧路径(bespoke drawchat / rag.AgentQAPipeline / 散落持久化 …)有的能力,新统一路径**必须等价迁移/重构到位**,且实现要**优雅、标准重构**——不许"优雅降级"糊弄、不许七拼八凑勉强能跑。
+
+**强制推论**:
+- **对等才许 cutover**:任何 surface 从旧路切到新路(Draw 的 unifiedEnabled、QA 的 UNIFIED_QA_ENABLED)**之前,新路必须与旧路功能完全对等**(逐项核对);达不到对等不许切。strangler 的旧路保留期 = 补齐对等的窗口。
+- **不接受"已知 gap / graceful degradation"当借口**:如 QA 的 graph edges(旧路从 `GetSubgraphByEntityIDs` 取)、pipeline 面板(旧路有执行链)——这些是**必须等价迁移的功能**,新路要正经实现(edges 同样去取子图、pipeline 从统一循环真实 step+计时正经合成),不能留缺。
+- **退役旧路径(Step 5)前**:逐项验证新路已覆盖旧路全部行为。
+- **实现质量**:类型安全、复用既有类型(如面板构造 type-switch 在 `neo4jclient` 的 `PackageSummary`/`CypherQueryResult` 等具体类型上,而非 re-parse 截断字符串),单测用真实类型形状而非合成形状。
+
 ## 影响
 - 后端：新增 `internal/models` 的 `Conversation`/`Message`（全轨迹 schema + surface/entity scope + parentUuid 树）；`pkg/agent/contextmanager` 新包；`loop.go` 流式路径 store-backed；各 surface 入口注入 tool 集 + scope。
 - 迁移：`AdvisorMessage`→统一 store；Draw 会话前端→服务端；Ask 补持久化。
