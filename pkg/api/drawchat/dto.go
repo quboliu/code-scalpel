@@ -21,7 +21,12 @@ type Request struct {
 	Source    string `json:"source,omitempty"` // current editor contents (for modify-style asks)
 	Message   string `json:"message" binding:"required"`
 	ProjectID string `json:"project_id,omitempty"`
-	History   []Turn `json:"history,omitempty"` // prior turns; ignored in P6
+	History   []Turn `json:"history,omitempty"` // prior turns; ignored (legacy path) — memory now lives server-side
+
+	// ConversationID 是前端 activeConversationId（ADR 0016 Step 1）。须为真 UUID：
+	// 统一循环以它为会话身份键，加载/回放/持久化全轨迹历史（跨轮记忆，修失忆）。
+	// 非 UUID / 空 → 不启用统一路径，回落旧单发 Complete（向后兼容老客户端）。
+	ConversationID string `json:"conversation_id,omitempty"`
 
 	// ParadigmVersionID 可选：前端 @图范式 选中后传入的图范式版本 ID（ADR 0014 §三）。
 	// 若非空且引擎一致，则把该版本 BodyMarkdown 注入 systemPrompt（防漂移：引擎不一致则忽略）。

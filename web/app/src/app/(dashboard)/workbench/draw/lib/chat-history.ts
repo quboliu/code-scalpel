@@ -17,7 +17,17 @@ const STORAGE_KEY = 'drawV3ChatConversationsV1'
 const MAX_CONVERSATIONS = 20
 
 export function makeConversationId(): string {
-    return `dc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+    // ADR 0016 Step 1：必须是真 UUID。统一循环以 conversation_id 为会话身份键，
+    // 后端 uuid.Parse 解析失败（如旧的 `dc_xxx` 前缀）则记忆永不开启——这是失忆
+    // 修复的硬前提。优先用 crypto.randomUUID()，老环境回落手写 v4。
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID()
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0
+        const v = c === 'x' ? r : (r & 0x3) | 0x8
+        return v.toString(16)
+    })
 }
 
 export function titleFromMessage(text: string): string {

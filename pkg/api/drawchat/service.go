@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
@@ -56,6 +57,10 @@ type Service struct {
 	// db 用于按引擎查询引擎 skill（target_type=draw）。
 	// 可为 nil（nil 时自动 fallback 到 drawtools.EngineCheatsheet 硬编码）。
 	db *gorm.DB
+	// engine 是统一 Agent Harness 引擎（ADR 0016 Step 1）。非 nil 且本轮带真 UUID
+	// conversation_id 时，Run 路由进 store-backed 循环（工具化 ReAct + 跨轮记忆）；
+	// 否则回落旧单发 Complete 路径（strangler：live 现役 Draw 不破坏）。
+	engine *agent.Engine
 }
 
 // NewService builds a Service. provider may be nil; in that case Run emits a
@@ -170,6 +175,12 @@ type ChatEvent struct {
 // Run executes one turn, pushing events into out. The channel is closed by
 // the caller when Run returns; in-flight provider calls are bound to ctx.
 func (s *Service) Run(ctx context.Context, userID uuid.UUID, req Request, out chan<- ChatEvent) {
+	// ADR 0016 Step 1：统一循环路径。仅当引擎已注入且本轮带真 UUID conversation_id
+	// 时启用（与失忆修复所需的会话身份一致）；否则回落旧单发路径，零回归。
+	if s.unifiedEnabled(req) {
+		s.runUnified(ctx, userID, req, out)
+		return
+	}
 	if s.provider == nil || !s.provider.Available() {
 		out <- ChatEvent{Type: "chat.delta", Data: map[string]string{
 			"text": "DrawAgent 后端没有配置 LLM provider —— 检查 EMBEDDING_* / DEEPSEEK_* / DRAW_AI_* 环境变量。",

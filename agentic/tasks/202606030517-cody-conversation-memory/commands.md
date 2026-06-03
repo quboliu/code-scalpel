@@ -29,3 +29,14 @@ task: 202606030517-cody-conversation-memory
 | 18 | `gofmt -w` 触动文件 | 格式化 | 成功 |
 | 19 | `go vet ./pkg/agent/... ./pkg/api/...` | 静态检查 | 干净 EXIT=0 |
 | 20 | `go test ./pkg/agent/... ./pkg/api/advisor/... ./pkg/api/agent/...` | 全量回归 + 新测 | 全 ok（agent / contextmanager / tools / drawtools；advisor/agent 无测文件） |
+| 21 | git checkout -b feat/draw-unified-loop | Step 1 分支（worktree agent-acf8fa66d535de5d5） | 成功 |
+| 22 | Edit engine.go | 新增 DrawChatParams + RunDrawChat（走 executeFreeForm 带记忆，skill_allowed_tools 过滤 drawtools） | 成功 |
+| 23 | Write service_unified.go | drawchat 统一路径：runUnified + translateLoopEvents + emitSourceFromToolResult | 成功 |
+| 24 | Edit service.go/dto.go/router.go | Service 加 engine 字段+WithAgentEngine；Run 分流；Request 加 conversation_id；router 注入引擎 | 成功 |
+| 25 | Edit chat-history.ts/useDrawAgentChat.ts | makeConversationId→crypto.randomUUID()；请求体带 conversation_id | 成功 |
+| 26 | `go build ./...` | 全量构建 | 成功（无输出） |
+| 27 | `go vet ./pkg/api/drawchat/... ./pkg/agent/` | 静态检查 | 干净 |
+| 28 | Write service_unified_test.go | 翻译层单测（事件映射/source 抽取/ValidateSource 关口/终止） | 成功 |
+| 29 | `go test ./pkg/api/drawchat/... ./pkg/agent/...` | 回归 + 新测 | 全 ok |
+| 30 | `npm ci`（web/app，本 worktree 独立） | 装前端依赖（未 symlink 他 worktree） | 成功 |
+| 31 | `npx tsc --noEmit` | 前端类型检查 | EXIT=0 |

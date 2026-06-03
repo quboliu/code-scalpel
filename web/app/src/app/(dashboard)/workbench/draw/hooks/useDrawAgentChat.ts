@@ -143,6 +143,10 @@ export function useDrawAgentChat(opts: Options) {
                         engine: payload.engine,
                         message: payload.text,
                         source: payload.source,
+                        // ADR 0016 Step 1：会话身份。conversationId 已是真 UUID
+                        // （makeConversationId），后端据此路由进统一循环并加载/持久化
+                        // 跨轮历史（修失忆）。旧路径忽略此字段，向后兼容。
+                        ...(conversationId ? { conversation_id: conversationId } : {}),
                         // ADR 0014 §三：图范式消费（Slice 3）
                         // 两者均可选；后端按引擎一致性决定是否注入（防漂移）
                         ...(payload.paradigmVersionId ? { paradigm_version_id: payload.paradigmVersionId } : {}),
