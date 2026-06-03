@@ -136,3 +136,9 @@ task: 202606030517-cody-conversation-memory
 | 88 | `go test ./pkg/agent/... ./pkg/api/agent/...` | Ask 链单测 | 全 ok（新增 2 例 PASS） |
 | 89 | `npm ci`（web/app，非 symlink） | 前端依赖安装 | EXIT=0 |
 | 90 | `npx tsc --noEmit`（web/app） | 前端类型检查 | EXIT=0 |
+| 91 | `go build ./...` | use_skill 切片全量构建 | EXIT=0 |
+| 92 | `go vet ./pkg/agent/... ./pkg/api/...` | use_skill 切片 vet | EXIT=0 无告警 |
+| 93 | `go test ./pkg/agent/tools -run Skill` | use_skill/list_skills 真实形状单测 | 全 PASS |
+| 94 | `go test ./pkg/agent/...` | 回归确认 | 全 ok |
+| 95 | `go test ./pkg/api/...` | 回归确认 | 仅 doccreation FAIL（schema 漂移，非回归） |
+| 96 | `git stash -u; go test ./pkg/api/doccreation/...; git stash pop` | 验证 doccreation 失败为 base 既有 | clean base 同样 FAIL，确认非本切片回归 |
