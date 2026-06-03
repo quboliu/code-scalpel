@@ -2847,7 +2847,7 @@ export const api = {
             // ADR 0015 切片 2：共享 Composer 的结构化 @ 引用 + / 命令（加法、向后兼容）。
             // 后端 mergeReferencesIntoPlanReq 把 references 折叠进既有字段；command.skill_slug
             // 把领域命令 skill 的 prompt 拌进 goal（arm-the-turn）。
-            references?: Array<{ kind: 'codeset' | 'diagram_set' | 'document' | 'writing_paradigm' | 'diagram_paradigm'; id: string; label?: string }>;
+            references?: ComposerReference[];
             command?: { skill_slug?: string; builtin?: string };
         }) =>
             fetchApi<DocCreationPlan>(`/doc-creation/plans`, {
@@ -3676,6 +3676,45 @@ export const api = {
             return fetchApi<{ paradigms: DiagramParadigmListItem[]; total: number }>(
                 `/diagram-paradigms${query}`,
             )
+        },
+
+        /**
+         * symbol 候选（codeset 内代码符号）→ 复用 graph catalog
+         * GET /projects/:id/graph/catalog?type=&search=&page_size=。
+         * 切片 5：无需后端新端点；catalog 已支持 `search` 模糊匹配，返回
+         * `{items:[{element_id,name,qualified_name,file,start_line}]}`。
+         * `type` 默认取 Function（最常被 @ 的符号类型）；caller 可覆盖。
+         */
+        candidatesSymbol: (params: { projectId: string; q?: string; type?: string; page_size?: number }) => {
+            const search = new URLSearchParams()
+            search.set('type', params.type || 'Function')
+            if (params.q) search.set('search', params.q)
+            if (params.page_size) search.set('page_size', String(params.page_size))
+            return fetchApi<CatalogEntitiesResponse>(
+                `/projects/${params.projectId}/graph/catalog?${search.toString()}`,
+            )
+        },
+
+        /**
+         * file 候选（codeset 内文件）→ 复用 GET /projects/:id/files/tree。
+         * 切片 5：无需后端新端点；前端把 FileNode 树拍平为文件列表，按 path
+         * 子串过滤 + 截取 page_size。
+         */
+        candidatesFile: (params: { projectId: string; q?: string; page_size?: number }) => {
+            return fetchApi<FileTreeResponse>(`/projects/${params.projectId}/files/tree`).then((res) => {
+                const files: { path: string; name: string }[] = []
+                const walk = (node: FileNode) => {
+                    if (node.type === 'file') {
+                        const name = node.path.split('/').pop() || node.path
+                        files.push({ path: node.path, name })
+                    }
+                    node.children?.forEach(walk)
+                }
+                if (res.root) walk(res.root)
+                const q = (params.q ?? '').toLowerCase()
+                const filtered = q ? files.filter((f) => f.path.toLowerCase().includes(q)) : files
+                return filtered.slice(0, params.page_size ?? 20)
+            })
         },
 
         /**

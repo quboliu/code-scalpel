@@ -59,3 +59,17 @@ task: 202606030216-composer-mention-slash
 ### 结论（切片 2/4）
 两表面整条纵切在 live 跑通：`@`（owner-scoped 分组候选）+ `/`（内置 + 各表面 live skill：doc=document / code=codeset）+ console 门禁 0；doc Plan 路径与既有上下文连续；code-agent 当前 codeset 自动入引用。draw 切片无回归（drawchat 代码未被两切片触碰）。
 > 验证注记：code-agent composer 在页面底部「Free Question」段，puppeteer 需先 `scrollIntoView` 再交互（首跑因 textarea 在 920 视口下方点空导致 `/` 未触发，scroll 后正常——测试方法问题，非缺陷）。
+
+## 切片 5（共享 Composer 遗留增强，纯前端，2026-06-03）
+
+约束遵守：只动 `web/`，未碰任何 Go 后端文件（`git status` 确认仅 `web/` + 03-design.md）；未改 Composer `@`/`/` 核心触发逻辑（`refreshTrigger` / IME composition guard / textarea 全部原样，Composer.tsx 仅新增 4 个 BrowseModal label prop）；保持 textarea + CJK IME 鲁棒。
+
+### 构建 / type-check（worktree 内，未碰 docker / live）
+- `npm ci`（未 symlink，worktree 独立装 345 包）→ 成功。
+- `npx tsc --noEmit` → 首跑 2 处错（扩 ReferenceKind 引发：ReferenceTray 的 `Record<ReferenceKind>` 缺 symbol/file tone；doc-creation plan api 手写窄 union 不收 ComposerReference）；补 tone + 把窄 union 换成 canonical `ComposerReference[]` 后 → **EXIT 0**。
+- `npm run build`（Next 生产 + ESLint）→ **EXIT 0**，全路由含 `/workbench/draw` `/workbench/doc` `/codesets/[id]/agent`；变更文件 0 warning/error。
+
+### 三小项落地确认（代码级，live 验证留主控合并后统一跑）
+1. **bare-`@` 最近/全部**：`useCandidates` 空 query 不再早返回空——trim 后空时 fan-out 各 kind fetcher 传 `q=''`（api 层 `if(params.q)` 跳过，等价 scope=mine 取前 N），debounce 0ms（无键入抖动）；非空照旧 200ms + query 过滤。后端零改动（`fetchReferenceLabel` 早已用空 q 调同端点，证端点支持）。
+2. **BrowseModal 深预览**：壳 → 左列表 + 右预览。预览全部消费候选 fetcher 已内联进 `item.meta` 的字段（diagram_set→thumbnail/source/engine、document→markdown 摘要+word_count、writing_paradigm→body_markdown、diagram_paradigm/codeset→description），**零额外 detail API**。各 *Registry fetcher 同步补 meta 富字段。
+3. **symbol/file kind**：调研结论 = **现成端点齐全，无需后端补端点**。symbol 复用 `graph/catalog?type=&search=`（`candidatesSymbol`，默认 type=Function），file 复用 `files/tree`（`candidatesFile`，前端拍平+子串过滤）。`ReferenceKind` 扩 `symbol|file`（加法）；仅在有 `projectId` 上下文的 code-agent 表面注册（draw/doc 无固定 project 不注册，与 §六 一致）。Cody 页面感知接入按同法复用，本轮不强塞。
