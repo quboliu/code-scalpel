@@ -171,6 +171,26 @@ func (e *Engine) SetConversationMemory(
 	e.loop.SetConversationMemory(store, windowFn, toLLMFn)
 }
 
+// SetCompactor wires Phase 2 full compaction into the underlying loop (ADR 0016
+// §六). Optional and independent of SetConversationMemory; when unset the loop runs
+// pure Phase 1 windowing with no behavior change. The closures are supplied by the
+// API wiring layer over the pkg/agent/contextmanager subpackage to avoid an import
+// cycle.
+func (e *Engine) SetCompactor(
+	afterBoundaryFn func(history []Message) []Message,
+	compactFn func(ctx context.Context, history []Message) (boundary Message, recent []Message, ok bool, err error),
+	boundaryReplayFn func(history []Message) []Message,
+	maxFailures int,
+) {
+	e.loop.SetCompactor(afterBoundaryFn, compactFn, boundaryReplayFn, maxFailures)
+}
+
+// SummarizeHistory delegates to the loop's LLM-backed summarizer (Phase 2). It is
+// the default Summarizer the router wires into the contextmanager.Compactor.
+func (e *Engine) SummarizeHistory(ctx context.Context, history []Message, systemPrompt string) (string, error) {
+	return e.loop.SummarizeHistory(ctx, history, systemPrompt)
+}
+
 // Loop returns the AgentLoop for direct access if needed.
 // TokenStats returns the current session's token usage breakdown.
 func (e *Engine) TokenStats() map[string]any {

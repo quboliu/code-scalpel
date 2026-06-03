@@ -95,6 +95,10 @@ task: 202606030517-cody-conversation-memory
 | 66 | `go build ./...` + `go vet ./pkg/api/graph/... ./pkg/agent/...` | 全量构建/vet | 全 EXIT=0，无输出 |
 | 67 | `go test ./pkg/api/graph/... ./pkg/agent/... ./pkg/graph/neo4j/...` | 单测 | 全 ok |
 | 68 | `go test -run 'TestPanelExecuteCypher\|TestSerializeCypherValue' -v` | 验证新边用例实跑 | 5 PASS（关系行成边 / 纯节点子图补边 / 节点+关系序列化形状） |
+## save_diagram tool（agent 存图到 Bucket）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
 | 69 | grep/Read diagramset service.go + dto.go | 核 CreateDiagramSetRequest 字段 + Service.Create/CreateAIGenerated 真实签名（Bucket 草稿语义） | 成功；确认 Create 建 owner 草稿无 project |
 | 70 | grep userID/options/ctx 注入路径（engine.go/loop.go/advisor.go） | 定位 userID 怎么进 tool（options["user_id"] → ctx） | 成功；确认工具/loop 单例，须走 per-call ctx |
 | 71 | Write pkg/agent/actor_context.go | acting user 的 ctx 存取器（fail-closed） | 成功 |
@@ -105,3 +109,23 @@ task: 202606030517-cody-conversation-memory
 | 76 | `go test ./pkg/agent/tools/drawtools/... ./pkg/api/diagramset/...` | 首跑 | 失败：diagram_sets 缺 bound_paradigm_* 列（commit ff0c835e 引入的 pre-existing 测试库漂移） |
 | 77 | Edit 两处 test sqlite schema | 补 bound_paradigm_body_snapshot / _snapshot_engine / _snapshot_version_no 三列 | 成功 |
 | 78 | `go build ./...` + `go vet` + `go test ./pkg/agent/... ./pkg/api/diagramset/... ./pkg/api/drawchat/...` | 全量构建/vet/单测 | 全绿 |
+
+## Step 3 — contextmanager Phase 2(压缩)+ Phase 3(cache)
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 69 | `git worktree add -b feat/contextmanager-phase2-3 ../feat/contextmanager-phase2-3 main` | 从 main 建隔离 worktree | 成功，base e0865fb0 |
+| 70 | Read contextmanager.go / loop.go / conversation_store.go / models/conversation.go | 摸 Phase 1 + store-backed 循环现状 | 成功 |
+| 71 | Read cc-context-port-spec.md §4/5/6 + Phase 2/3 port spec | 对标 CC 压缩/boundary/cache | 成功 |
+| 72 | grep router.go agentLLMAdapter.ChatComplete + generation provider | 确认 DeepSeek 无 cache_control 字段、自动前缀缓存 | 成功 |
+| 73 | Write contextmanager/compact.go | Compactor/CompactResult/boundary/MessagesAfterCompactBoundary/BoundaryToReplayMessages/9段模板 | 成功 |
+| 74 | Write contextmanager/cache.go | Phase 3 PrefixStable + provider 能力文档 | 成功 |
+| 75 | Edit loop.go | compaction 闭包字段+熔断 map+SetCompactor+maybeCompact+SummarizeHistory+beginConversationMemory 接入 | 成功 |
+| 76 | Edit engine.go | SetCompactor/SummarizeHistory 透传 | 成功 |
+| 77 | Edit router.go | 构造 Compactor(KeepRecentGroups=4)+SetCompactor 注入 | 成功 |
+| 78 | Write compact_test.go / cache_test.go / compact_loop_test.go / compact_boundary_store_test.go | 真实形状单测（配对/熔断/boundary 落库回放） | 成功 |
+| 79 | `go build ./...` | 全量构建 | EXIT=0 无输出 |
+| 80 | `go vet ./...` | 全量 vet | EXIT=0 无输出 |
+| 81 | `go test ./pkg/agent/...` | 单测 | 全 ok（首版 import cycle 已修：内部测试不 import contextmanager） |
+| 82 | `go test ./pkg/agent/contextmanager/... -run 'Compact\|Boundary\|PrefixStable\|Window' -v` | 验证 Phase2/3 + Phase1 回归实跑 | 全 PASS |
+| 83 | `go test ./pkg/agent/ -run 'MaybeCompact\|CompactBoundaryPersists' -v` | 验证熔断 + store 往返实跑 | 4 PASS |

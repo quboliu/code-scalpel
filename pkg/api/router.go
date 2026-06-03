@@ -888,6 +888,37 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				},
 				contextmanager.ToLLMMessages,
 			)
+
+			// Phase 2 compaction (ADR 0016 §六). When the loaded history (after the
+			// last compact boundary) is still over budget, summarize the older turn
+			// groups via the cheap model and record a new boundary, keeping the most
+			// recent groups verbatim — superseding Phase 1's "drop oldest" so long
+			// sessions keep their gist. The Compactor shares convBudget so its trigger
+			// threshold matches windowing. Summarizer runs on the engine's own LLM
+			// with the 9-section CC template; failures fall back to windowing and trip
+			// a 3-strike circuit breaker inside the loop.
+			compactor := &contextmanager.Compactor{
+				Budget:           convBudget,
+				KeepRecentGroups: 4,
+				Summarize: func(ctx context.Context, older []agent.Message) (string, error) {
+					return agentEngine.SummarizeHistory(ctx, older, contextmanager.CompactSummaryInstructions)
+				},
+			}
+			agentEngine.SetCompactor(
+				contextmanager.MessagesAfterCompactBoundary,
+				func(ctx context.Context, history []agent.Message) (agent.Message, []agent.Message, bool, error) {
+					if !compactor.ShouldCompact(history) {
+						return agent.Message{}, nil, false, nil
+					}
+					res, err := compactor.Compact(ctx, history)
+					if err != nil {
+						return agent.Message{}, nil, false, err
+					}
+					return res.Boundary, res.Recent, res.Compacted, nil
+				},
+				contextmanager.BoundaryToReplayMessages,
+				3,
+			)
 			// ADR 0016 Step 1：把统一引擎注入 drawchat，使其 AI 对话路由进 store-backed
 			// 循环（drawtools 工具化 ReAct + 跨轮记忆）。仅当本轮带真 UUID conversation_id
 			// 才启用；否则 drawChatService 回落旧单发路径（strangler，不破坏现役 Draw）。
