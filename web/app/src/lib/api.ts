@@ -1,3 +1,7 @@
+// type-only import：共享 Composer 的结构化 @ 引用 / / 命令负载（ADR 0015）。
+// 仅类型，编译期抹除，不引入运行时依赖（types.ts 无运行时副作用，无循环）。
+import type { ComposerReference, ComposerCommand } from '@/components/composer/types';
+
 const RAW_API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
 function normalizeApiBase(input: string) {
@@ -3211,11 +3215,34 @@ export const api = {
                 body: JSON.stringify(data),
             }),
 
-        ask: (projectId: string, data: { query: string; options?: Record<string, string> }) =>
-            fetchApi<AgentSessionStart>(`/projects/${projectId}/agent/ask`, {
+        // ADR 0015 切片 4：code-agent 接入共享 Composer。
+        // 结构化 @ 引用 + arm 的 / 命令为加法字段，老调用（仅 query）行为不变。
+        // 线上形状对齐冻结契约（03 §A.2）：references:[{kind,id,label}]、command:{skill_slug,builtin}。
+        ask: (
+            projectId: string,
+            data: {
+                query: string
+                options?: Record<string, string>
+                references?: ComposerReference[]
+                command?: ComposerCommand
+            },
+        ) => {
+            const body: Record<string, unknown> = { query: data.query }
+            if (data.options) body.options = data.options
+            if (data.references && data.references.length) {
+                body.references = data.references.map((r) => ({ kind: r.kind, id: r.id, label: r.label }))
+            }
+            if (data.command) {
+                const cmd: Record<string, string> = {}
+                if (data.command.skillSlug) cmd.skill_slug = data.command.skillSlug
+                if (data.command.builtin) cmd.builtin = data.command.builtin
+                if (Object.keys(cmd).length) body.command = cmd
+            }
+            return fetchApi<AgentSessionStart>(`/projects/${projectId}/agent/ask`, {
                 method: 'POST',
-                body: JSON.stringify(data),
-            }),
+                body: JSON.stringify(body),
+            })
+        },
 
         getSession: (sessionId: string) =>
             fetchApi<AgentSession>(`/agent/sessions/${sessionId}`),

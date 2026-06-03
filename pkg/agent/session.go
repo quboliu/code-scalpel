@@ -24,6 +24,13 @@ func NewSessionStore(db *gorm.DB) *SessionStore {
 	return &SessionStore{db: db}
 }
 
+// DB exposes the underlying *gorm.DB for owner-scoped lookups outside session
+// persistence (e.g. the composer `@` reference resolver, ADR 0015 §四 / §A.5).
+// May be nil when the store was constructed without a DB (tests).
+func (s *SessionStore) DB() *gorm.DB {
+	return s.db
+}
+
 // CreateSession inserts a new pending session.
 func (s *SessionStore) CreateSession(projectID *uuid.UUID, userID uuid.UUID, taskType, strategy, inputJSON string) (*models.AgentSession, error) {
 	session := models.AgentSession{

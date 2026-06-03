@@ -52,3 +52,14 @@ task: 202606030216-composer-mention-slash
 | C9 | `npm ci`（web/app，worktree 无 node_modules） | 装依赖以 type-check/build | 成功，345 包 |
 | C10 | `npx tsc --noEmit`（web/app） | 前端 type-check | EXIT=0（先报 references kind 收窄不兼容，把 api 类型放宽到全 kind 并集后通过） |
 | C11 | `npm run build`（web/app） | Next.js 生产构建 + ESLint + 类型校验 | Compiled successfully，含 /workbench/doc 全路由 |
+
+## 切片 4（code-agent surface，worktree-agent-ac04229d4b2d7e8b6）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| C1 | `go build ./pkg/agent/... ./pkg/api/agent/...` | 后端 resolver + 引擎 + handler 编译 | 通过 |
+| C2 | `go build ./...` | 全模块编译（确认 orchestrator 等其它 RunAsk 调用方不破） | 通过 |
+| C3 | `go test ./pkg/agent/...`（新增 references_test.go：clip/owner-drop/codeset-handle/diagram-inline/skill-prompt/composeAskQuery） | resolver + arm-the-turn 单测 | 全部通过 |
+| C4 | `go test ./pkg/agent/... ./pkg/api/agent/...` | 触及包回归 | 全部通过 |
+| C5 | `go vet ./pkg/agent/ ./pkg/api/agent/` | 静态检查 | 无告警 |
+| C6 | `ln -s feat/ui-premium/.../node_modules web/app/node_modules && tsc --noEmit && rm` | 前端类型检查（本 worktree 无 node_modules，临时借 ui-premium 的只读 link，查完即删，不改 ui-premium） | EXIT=0，0 error |

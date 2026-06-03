@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -38,10 +38,11 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { ExecutionTimeline, MemoryPanel } from '@/components/agent'
+import { Composer, type ComposerCommand, type ComposerReference } from '@/components/composer'
+import { buildCodeRegistry } from './codeRegistry'
 import type { AgentStreamState, LiveStep as AgentLiveStep, ToolUseEventData, ToolResultEventData, ContextCompactEventData, MemoryRecallEventData, AgentNode as AgentNodeType } from '@/lib/types/agent'
 import { initialStreamState } from '@/lib/types/agent'
 
@@ -196,6 +197,28 @@ export default function AgentPage() {
     }
     const [activeSessions, setActiveSessions] = useState<ActiveSessionState[]>([])
     const [query, setQuery] = useState('')
+
+    // ── ADR 0015 切片 4：code-agent 共享 Composer 状态（结构化 @ 引用 + arm 的 / 命令） ──
+    const [references, setReferences] = useState<ComposerReference[]>([])
+    const [command, setCommand] = useState<ComposerCommand | null>(null)
+
+    // 当前 codeset 名称（用于自动包含的 @codeset 默认引用 label）。
+    const { data: currentProject } = useQuery({
+        queryKey: ['project', projectId],
+        queryFn: () => api.projects.get(projectId),
+        enabled: !!projectId,
+    })
+
+    // 本页天然 scoped 到某个 codeset（[id]）——把它作为隐式默认的 @codeset 引用
+    // 自动塞进托盘（ADR 0015 §三 第 3 点）。用户可在托盘里删除，亦可再 @ 别的 codeset。
+    useEffect(() => {
+        if (!projectId) return
+        setReferences((prev) => {
+            if (prev.some((r) => r.kind === 'codeset' && r.id === projectId)) return prev
+            const label = currentProject?.name || projectId.slice(0, 8)
+            return [{ kind: 'codeset', id: projectId, label }, ...prev]
+        })
+    }, [projectId, currentProject?.name])
 
     // Global task store for cross-page persistence
     const registerAgentTask = useTaskStore(s => s.registerAgentTask)
@@ -397,13 +420,16 @@ export default function AgentPage() {
         onSuccess: (data, strategy) => startStream(data.session_id, strategy.replace(/_/g, ' ')),
     })
 
-    // Ask mutation
+    // Ask mutation — ADR 0015 切片 4：携带结构化 @ 引用 + arm 的 / 命令。
     const askMutation = useMutation({
-        mutationFn: (q: string) =>
-            api.agent.ask(projectId, { query: q }),
-        onSuccess: (data) => {
-            const label = query.trim().slice(0, 30) || 'Free question'
-            setQuery('')
+        mutationFn: (vars: { q: string; references?: ComposerReference[]; command?: ComposerCommand }) =>
+            api.agent.ask(projectId, {
+                query: vars.q,
+                references: vars.references,
+                command: vars.command,
+            }),
+        onSuccess: (data, vars) => {
+            const label = vars.q.trim().slice(0, 30) || 'Free question'
             startStream(data.session_id, label)
         },
     })
@@ -438,18 +464,37 @@ export default function AgentPage() {
 
     // No single-session auto-scroll needed — each session card is independent
 
-    const handleAsk = () => {
+    const handleAsk = useCallback(() => {
         const trimmed = query.trim()
-        if (!trimmed) return
-        askMutation.mutate(trimmed)
-    }
+        if (!trimmed || askMutation.isPending) return
+        askMutation.mutate({
+            q: trimmed,
+            references: references.length ? references : undefined,
+            command: command ?? undefined,
+        })
+        setQuery('')
+        // 引用 / 命令是「本轮一次性」语义：发完即清。随后 effect 会重新补回默认 @codeset。
+        setReferences([])
+        setCommand(null)
+    }, [query, references, command, askMutation])
 
-    const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault()
-            handleAsk()
-        }
-    }
+    // ADR 0015：code-agent 表面注册表（codeset / diagram_set + 内置 /clear + code skill）。
+    const codeRegistry = useMemo(
+        () =>
+            buildCodeRegistry({
+                labels: {
+                    codeset: t('composer.kind.codeset'),
+                    diagramSet: t('composer.kind.diagram_set'),
+                    cmdClear: t('agent.cmd.clear'),
+                },
+                // /clear 内置转控：选中即执行（清空当前活动会话），返回 true 表示已消费、不落 chip。
+                onClear: () => {
+                    setActiveSessions([])
+                    return true
+                },
+            }),
+        [t],
+    )
 
     const loadSession = (sid: string) => {
         // Load a historical session into active sessions if not already there
@@ -631,18 +676,23 @@ export default function AgentPage() {
                 </div>
             )}
 
-            {/* Free question */}
+            {/* Free question —— ADR 0015 共享 Composer（@ 引用 / 命令） */}
             <div>
                 <h3 className="mb-3 text-sm font-medium text-foreground">{t('agent.freeQuestion')}</h3>
-                <div className="flex gap-2">
-                    <Textarea
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        placeholder={t('agent.freeQuestionPlaceholder')}
-                        className="min-h-[44px] max-h-[120px] resize-none"
-                        disabled={false}
-                    />
+                <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                        <Composer
+                            registry={codeRegistry}
+                            value={query}
+                            references={references}
+                            command={command}
+                            onChange={setQuery}
+                            onReferencesChange={setReferences}
+                            onCommandChange={setCommand}
+                            onSubmit={handleAsk}
+                            placeholder={t('agent.freeQuestionPlaceholder')}
+                        />
+                    </div>
                     <Button
                         onClick={handleAsk}
                         disabled={!query.trim()}

@@ -561,6 +561,22 @@ func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, st
 
 // RunAsk starts a free-form question session and runs it asynchronously.
 func (e *Engine) RunAsk(ctx context.Context, projectID, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
+	return e.RunAskWithContext(ctx, projectID, userID, query, nil, nil, options)
+}
+
+// RunAskWithContext is RunAsk plus the shared Composer's structured `@` references
+// and `/` command (ADR 0015 §四 / §八). References are owner-scoped + hydrated by
+// kind (codeset → handle only; small resources → inline within budget) and the
+// command's skill prompt is mixed into this turn (arm-the-turn). Both are folded
+// into the user query before the free-form loop runs, so the loop / prompt builder
+// stay untouched. refs/command may be nil (RunAsk delegates here with nil → no change).
+func (e *Engine) RunAskWithContext(ctx context.Context, projectID, userID uuid.UUID, query string, refs []Reference, command *CommandInvocation, options map[string]string) (uuid.UUID, error) {
+	// Fold structured @ references + / command skill prompt into the turn query.
+	// store.DB() is nil-safe (composeAskQuery returns query unchanged when nil).
+	if e.store != nil {
+		query = composeAskQuery(e.store.DB(), userID, query, refs, command)
+	}
+
 	pid := projectID // copy for pointer
 	inputJSON := marshalJSON(map[string]any{
 		"query":   query,
