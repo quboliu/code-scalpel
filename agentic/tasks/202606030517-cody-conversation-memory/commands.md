@@ -87,3 +87,11 @@ task: 202606030517-cody-conversation-memory
 | 58 | `go build ./...` + `go vet ./...` | 全量构建/vet | 全 EXIT=0，vet 无输出 |
 | 59 | `go test ./pkg/api/graph/... ./pkg/agent/... ./pkg/rag/...` | 单测 | 全 ok（新用例全 PASS，含白名单守卫） |
 | 60 | `go test -run 'Hybrid\|FallsBack\|CypherOnlyStream' -v` | 验证新用例实跑非 skip | 全 PASS；日志实证 cypher-only 兜底分支 |
+| 61 | grep neo4jclient relationship 序列化形状 | 定位 serializeCypherValue（client.go:2317） | 成功；确认 relationship 只产 _type/_props 丢起止节点 |
+| 62 | Read neo4j-go-driver dbtype/graph.go | 查 Relationship 真实字段 | 成功；StartElementId/EndElementId/Type/Props 确实存在 |
+| 63 | Edit client.go serializeCypherValue | Node 补 _elementId；Relationship 补 _startElementId/_endElementId/_elementId | 成功 |
+| 64 | Edit unified_qa_panels.go | harvestGraphValue 识别关系；addNodeFromMap 用 _elementId；新增 addEdgeFromMap；addCypherResult 改走 enrichEdgesAndEmitGraph | 成功 |
+| 65 | Write serialize_cypher_test.go + 追加 panels_test 两用例 | 真实形状单测（驱动 Node/Relationship + cypher 关系行 + 子图补边） | 成功 |
+| 66 | `go build ./...` + `go vet ./pkg/api/graph/... ./pkg/agent/...` | 全量构建/vet | 全 EXIT=0，无输出 |
+| 67 | `go test ./pkg/api/graph/... ./pkg/agent/... ./pkg/graph/neo4j/...` | 单测 | 全 ok |
+| 68 | `go test -run 'TestPanelExecuteCypher\|TestSerializeCypherValue' -v` | 验证新边用例实跑 | 5 PASS（关系行成边 / 纯节点子图补边 / 节点+关系序列化形状） |

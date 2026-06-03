@@ -2320,17 +2320,28 @@ func serializeCypherValue(val any) any {
 	}
 	switch v := val.(type) {
 	case neo4j.Node:
+		// _labels + _elementId tag the node so QA panels can build a graph node whose id
+		// lives in the same elementId space as GetSubgraphByEntityIDs / cypher relationship
+		// start/end ids (enabling subgraph edge enrichment over cypher-returned nodes). The
+		// node's domain props (incl. its own `id`) are preserved alongside for the table.
 		m := map[string]any{
-			"_labels": v.Labels,
+			"_labels":    v.Labels,
+			"_elementId": v.ElementId,
 		}
 		for k, pv := range v.Props {
 			m[k] = pv
 		}
 		return m
 	case neo4j.Relationship:
+		// Carry the start/end node element ids so a cypher row that returns a relationship
+		// object reconstructs into a graph edge (source/target/type). Dropping these was the
+		// reason cypher queries returning relationships produced edges=null.
 		return map[string]any{
-			"_type":  v.Type,
-			"_props": v.Props,
+			"_type":           v.Type,
+			"_elementId":      v.ElementId,
+			"_startElementId": v.StartElementId,
+			"_endElementId":   v.EndElementId,
+			"_props":          v.Props,
 		}
 	case neo4j.Path:
 		return fmt.Sprintf("Path(%d nodes)", len(v.Nodes))

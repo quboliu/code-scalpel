@@ -339,7 +339,9 @@ func (p *qaPanels) addCypherResult(res *neo4jclient.CypherQueryResult, eventCb r
 		}
 		p.hasCypher = true
 	}
-	// Mine neo4j node maps (tagged with _labels) out of the serialized rows.
+	// Mine neo4j node maps (tagged with _labels) and relationship maps (tagged with
+	// _startElementId) out of the serialized rows. Nodes contribute graph nodes + their
+	// element ids; relationship cells contribute edges directly.
 	changed := false
 	for _, row := range res.Rows {
 		for _, cell := range row {
@@ -348,18 +350,26 @@ func (p *qaPanels) addCypherResult(res *neo4jclient.CypherQueryResult, eventCb r
 			}
 		}
 	}
+	// Subgraph edge enrichment over the collected element ids (parity with the entity-tool
+	// path): a query that returns nodes without explicit relationship objects still gets the
+	// edges between them. enrichEdgesAndEmitGraph emits the graph panel.
 	if changed {
-		p.emitGraph(eventCb)
+		p.enrichEdgesAndEmitGraph(eventCb)
 	}
 }
 
-// harvestGraphValue recursively pulls neo4j node maps out of a serialized cypher cell.
-// The neo4j serializer tags nodes with `_labels`. Returns true if it added a node.
+// harvestGraphValue recursively pulls neo4j node and relationship maps out of a serialized
+// cypher cell. The neo4j serializer tags nodes with `_labels` and relationships with
+// `_type` + `_startElementId`/`_endElementId`. Returns true if it added a node or edge.
 func (p *qaPanels) harvestGraphValue(v any) bool {
 	switch val := v.(type) {
 	case map[string]any:
 		if _, isNode := val["_labels"]; isNode {
 			return p.addNodeFromMap(val)
+		}
+		// A serialized relationship carries _type plus the start/end node element ids.
+		if _, isRel := val["_startElementId"]; isRel {
+			return p.addEdgeFromMap(val)
 		}
 		added := false
 		for _, inner := range val {
@@ -381,9 +391,15 @@ func (p *qaPanels) harvestGraphValue(v any) bool {
 }
 
 // addNodeFromMap converts a serialized neo4j node map into a graph-node and collects its
-// element id for edge enrichment.
+// neo4j element id for edge enrichment. The node id is the neo4j elementId (_elementId) so
+// it lives in the same id space as GetSubgraphByEntityIDs and cypher relationship start/end
+// ids; the domain `id` property is preserved in props. Falls back to the domain id /
+// qualified_name when no element id is present (e.g. legacy serializations).
 func (p *qaPanels) addNodeFromMap(m map[string]any) bool {
-	id, _ := m["id"].(string)
+	id, _ := m["_elementId"].(string)
+	if id == "" {
+		id, _ = m["id"].(string)
+	}
 	if id == "" {
 		id, _ = m["qualified_name"].(string)
 	}
@@ -402,15 +418,32 @@ func (p *qaPanels) addNodeFromMap(m map[string]any) bool {
 	name, _ := m["name"].(string)
 	props := map[string]any{}
 	for k, pv := range m {
-		if k == "_labels" {
+		if k == "_labels" || k == "_elementId" {
 			continue
 		}
 		props[k] = pv
 	}
-	if eid, _ := m["id"].(string); eid != "" {
+	// Collect the element id (not the domain id) so >=2 cypher-returned nodes trigger the
+	// subgraph edge fetch, which keys on elementId(n).
+	if eid, _ := m["_elementId"].(string); eid != "" {
 		p.collectEntityID(eid)
 	}
 	return p.addGraphNode(id, typ, name, props)
+}
+
+// addEdgeFromMap converts a serialized neo4j relationship map into a graph edge. source /
+// target are the relationship's start / end node element ids (same space as the cypher node
+// ids and GetSubgraphByEntityIDs), type is the relationship type — matching the frontend
+// graph.edges {source, target, type} contract.
+func (p *qaPanels) addEdgeFromMap(m map[string]any) bool {
+	source, _ := m["_startElementId"].(string)
+	target, _ := m["_endElementId"].(string)
+	typ, _ := m["_type"].(string)
+	var props map[string]any
+	if pm, ok := m["_props"].(map[string]any); ok && len(pm) > 0 {
+		props = pm
+	}
+	return p.addGraphEdge(source, target, typ, props)
 }
 
 // --- low-level accumulators ---
