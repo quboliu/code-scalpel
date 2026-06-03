@@ -977,9 +977,22 @@ func marshalTraceJSON(value any) string {
 
 // CreatePlan stores an editable generation plan. It does not run the agent yet.
 func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.DocCreationPlan, error) {
+	// ADR 0015 切片 2：把共享 Composer 的结构化 @ 引用折叠进既有 Plan 字段
+	// （codeset→source_project_ids、writing_paradigm→template_version_id、
+	// diagram_set→plan_json.diagram_set_ids），随后走原有 owner 校验链。
+	mergeReferencesIntoPlanReq(&req)
+
 	goal := strings.TrimSpace(req.Goal)
 	if goal == "" {
 		return nil, ErrInvalidRequest
+	}
+
+	// / 命令（arm-the-turn）：载入领域命令 skill 的 prompt 拌进 goal。
+	// freeform 引擎只把 goal 喂 LLM，故命令配方必须经 goal 注入。
+	if req.Command != nil {
+		if prompt := s.loadCommandSkillPrompt(userID, req.Command.SkillSlug); prompt != "" {
+			goal = buildGoalWithCommandPrompt(goal, prompt)
+		}
 	}
 
 	targetDocumentID, err := parseOptionalUUID(req.TargetDocumentID)

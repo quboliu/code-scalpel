@@ -36,3 +36,19 @@ task: 202606030216-composer-mention-slash
 | B2 | `go test`（drawchat / drawtools / project / diagramparadigm / doccollection / agent） | resolver/budget/owner/command-skill/skill-filter 单测 | 全部通过 |
 | B3 | `go test ./pkg/api/doccreation/...` | 候选端点改动包 | 26 FAIL；`git stash` 比对确认 base 同为 26，**0 新增失败**（既有 sqlite fixture 缺列） |
 | B4 | `go vet` / `gofmt -l` | 静态检查 + 格式 | 无告警，干净 |
+
+## 切片 2（doc 表面，worktree agent-a7db81cf74a4d7c35）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| C1 | Explore（只读） | 摸 DocAiRail / DocContextTray / useDocCreationChat / doccreation 后端 / drawchat resolver 现状 | 成功，确认三类上下文与三 kind 1:1、doc agent 是 freeform 只认 goal |
+| C2 | 写 references.go（doc-local resolver）+ dto.go References/Command 字段 + service.go CreatePlan 接线 | 后端水合 | 成功 |
+| C3 | `go build ./pkg/api/doccreation/...` + `go build ./...` | 后端编译 | BUILD_OK |
+| C4 | 写 references_test.go + `go test -run 'TestMergeReferencesIntoPlanReq\|TestBuildGoalWithCommandPrompt' -v` | 新 resolver 单测 | PASS（6 子用例全绿） |
+| C5 | `go test ./pkg/api/doccreation/...` | 全包 | 仍 26 FAIL（与 base 一致，0 新增）；新测 PASS |
+| C6 | 移文件 + `git stash` 比对 HEAD | 证实 26 失败为 base 既有（sqlite fixture 缺 source_space_item_id/forked_from_diagram_set_id 列） | 确认，非本切片引入 |
+| C7 | `go test ./pkg/api/drawchat/...` | 确认 slice-1 drawchat 未回归 | ok（未碰其代码） |
+| C8 | 写 docRegistry.tsx + 改 DocAiRail（接 Composer）/ useDocCreationChat（references[]+command）/ DocWorkbenchShell（透传 command）/ api.ts（createPlan 加字段）/ i18n（cmd.clear en+zh） | 前端接入 | 成功 |
+| C9 | `npm ci`（web/app，worktree 无 node_modules） | 装依赖以 type-check/build | 成功，345 包 |
+| C10 | `npx tsc --noEmit`（web/app） | 前端 type-check | EXIT=0（先报 references kind 收窄不兼容，把 api 类型放宽到全 kind 并集后通过） |
+| C11 | `npm run build`（web/app） | Next.js 生产构建 + ESLint + 类型校验 | Compiled successfully，含 /workbench/doc 全路由 |

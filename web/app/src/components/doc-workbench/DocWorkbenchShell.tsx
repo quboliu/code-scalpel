@@ -7,7 +7,7 @@ import { DocCanvas, type CanvasViewMode } from './DocCanvas'
 import { DocAiRail } from './DocAiRail'
 import { DocRevisionsDrawer } from './DocRevisionsDrawer'
 import type { DocContextValue } from './DocContextTray'
-import { useDocCreationChat, type SelectionAnchor } from './useDocCreationChat'
+import { useDocCreationChat, type DocChatCommand, type SelectionAnchor } from './useDocCreationChat'
 
 /**
  * Doc Workbench 外壳（IA-1，S-2）。
@@ -101,7 +101,7 @@ export function DocWorkbenchShell({
     // 发送前先 flush 待保存，再走 chat.send：保证 agent 读到的是用户最新文档而非防抖窗口内的旧版
     const chatSend = chat.send
     const handleSend = useCallback(
-        async (goal: string, selection?: SelectionAnchor) => {
+        async (goal: string, selection?: SelectionAnchor, command?: DocChatCommand) => {
             if (onFlushBeforeSend) {
                 try {
                     await onFlushBeforeSend()
@@ -109,7 +109,7 @@ export function DocWorkbenchShell({
                     // flush 失败不阻断发送（保存错误已由 saveBadge 反映）；agent 仍按服务端现状生成
                 }
             }
-            await chatSend(goal, selection)
+            await chatSend(goal, selection, command)
         },
         [onFlushBeforeSend, chatSend],
     )

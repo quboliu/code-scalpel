@@ -2840,6 +2840,11 @@ export const api = {
             web_policy?: 'off' | 'ask' | 'auto';
             operation_intent?: 'create' | 'rewrite_document' | 'append_section' | 'replace_section' | 'replace_range';
             plan_json?: unknown;
+            // ADR 0015 切片 2：共享 Composer 的结构化 @ 引用 + / 命令（加法、向后兼容）。
+            // 后端 mergeReferencesIntoPlanReq 把 references 折叠进既有字段；command.skill_slug
+            // 把领域命令 skill 的 prompt 拌进 goal（arm-the-turn）。
+            references?: Array<{ kind: 'codeset' | 'diagram_set' | 'document' | 'writing_paradigm' | 'diagram_paradigm'; id: string; label?: string }>;
+            command?: { skill_slug?: string; builtin?: string };
         }) =>
             fetchApi<DocCreationPlan>(`/doc-creation/plans`, {
                 method: 'POST',

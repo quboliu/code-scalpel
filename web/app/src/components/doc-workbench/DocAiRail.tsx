@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
     AlertTriangle,
     Check,
@@ -17,9 +17,11 @@ import {
 import { api, type DocCreationProposal, type DocCreationTraceStep } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
-import { DocContextTray, type DocContextValue } from './DocContextTray'
+import { Composer, type ComposerCommand, type ComposerReference } from '@/components/composer'
+import { type DocContextValue } from './DocContextTray'
+import { buildDocRegistry } from './docRegistry'
 import { DocTraceTimeline } from './DocTraceTimeline'
-import type { DocChatMessage, SelectionAnchor } from './useDocCreationChat'
+import type { DocChatCommand, DocChatMessage, SelectionAnchor } from './useDocCreationChat'
 
 /**
  * AI 创作助手副栏（S-3 + S-5）。纯展示组件——对话状态与 doc-creation 闭环由
@@ -36,7 +38,7 @@ export interface DocAiRailProps {
     hasPendingReview?: boolean
     /** 当前 pending proposal 可按整文细修语义继续发送。 */
     hasRefinablePendingReview?: boolean
-    onSend: (goal: string, selection?: SelectionAnchor) => void
+    onSend: (goal: string, selection?: SelectionAnchor, command?: DocChatCommand) => void
     onAccept: (msgId: string, proposal: DocCreationProposal) => void
     onReject: (msgId: string, proposal: DocCreationProposal) => void
     context: DocContextValue
@@ -62,6 +64,8 @@ export function DocAiRail({
 }: DocAiRailProps) {
     const { locale, t } = useI18n()
     const [draft, setDraft] = useState('')
+    // ADR 0015 切片 2：本轮 arm 的 / 命令（skill 命令落模式 chip）。
+    const [command, setCommand] = useState<ComposerCommand | null>(null)
     const listRef = useRef<HTMLDivElement | null>(null)
     const composerDisabled = !documentId || busy || (hasPendingReview && (!hasRefinablePendingReview || !!quotedContext))
     const pendingReviewHint =
@@ -75,11 +79,58 @@ export function DocAiRail({
         listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
     }, [messages])
 
+    // DocContextValue ↔ ComposerReference[] 映射（reconciliation：共享 Composer 的
+    // @ 引用接管旧 DocContextTray 的「挂源项目 / 模板 / 图集」，既有数据链不变）。
+    //   codeset ↔ context.projects、diagram_set ↔ context.diagramSets、
+    //   writing_paradigm ↔ context.template（单选）。
+    const references = useMemo<ComposerReference[]>(
+        () => [
+            ...context.projects.map((p) => ({ kind: 'codeset' as const, id: p.id, label: p.name })),
+            ...context.diagramSets.map((d) => ({ kind: 'diagram_set' as const, id: d.id, label: d.name })),
+            ...(context.template
+                ? [{ kind: 'writing_paradigm' as const, id: context.template.id, label: context.template.name }]
+                : []),
+        ],
+        [context],
+    )
+
+    const handleReferencesChange = (next: ComposerReference[]) => {
+        // 反向映射回 DocContextValue（writing_paradigm 单选：取最后一个）。
+        const projects = next
+            .filter((r) => r.kind === 'codeset')
+            .map((r) => ({ id: r.id, name: r.label ?? r.id }))
+        const diagramSets = next
+            .filter((r) => r.kind === 'diagram_set')
+            .map((r) => ({ id: r.id, name: r.label ?? r.id }))
+        const paradigms = next.filter((r) => r.kind === 'writing_paradigm')
+        const template = paradigms.length
+            ? { id: paradigms[paradigms.length - 1].id, name: paradigms[paradigms.length - 1].label ?? paradigms[paradigms.length - 1].id }
+            : null
+        onContextChange({ projects, diagramSets, template })
+    }
+
+    const docRegistry = useMemo(
+        () =>
+            buildDocRegistry({
+                labels: {
+                    codeset: t('composer.kind.codeset'),
+                    diagramSet: t('composer.kind.diagram_set'),
+                    writingParadigm: t('composer.kind.writing_paradigm'),
+                    cmdClear: t('workbench.doc.cmd.clear'),
+                },
+                // /clear 暂为占位（doc 暂无清空对话动作）：落 chip，不强行消费。
+            }),
+        [t],
+    )
+
     const submit = () => {
         if (!draft.trim() || composerDisabled) return
         // F2：有选区 → 作为锚点走 replace_range 精准编辑（不再把引用拼进 goal 文本）
-        onSend(draft, quotedContext ?? undefined)
+        // ADR 0015：本轮 @ 引用经 context 已进 createPlan；/ 命令经第三参传后端 arm-the-turn。
+        const cmd: DocChatCommand | undefined = command?.skillSlug ? { skillSlug: command.skillSlug } : undefined
+        onSend(draft, quotedContext ?? undefined, cmd)
         setDraft('')
+        setCommand(null)
         onClearQuote?.()
     }
 
@@ -111,7 +162,6 @@ export function DocAiRail({
                 {documentId && hasPendingReview && (
                     <p className="mb-2 text-center text-xs text-amber-600">{pendingReviewHint}</p>
                 )}
-                <DocContextTray value={context} onChange={onContextChange} />
                 {quotedContext && (
                     <div className="mt-2 flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/60 px-2.5 py-1.5">
                         <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
@@ -126,26 +176,27 @@ export function DocAiRail({
                         </button>
                     </div>
                 )}
+                {/* ADR 0015 切片 2：共享 Composer（@ 引用 / 命令）取代旧 textarea + DocContextTray */}
                 <div className="mt-2 flex items-end gap-2 rounded-xl border border-black/10 bg-white p-2 focus-within:border-blue-300">
-                    <textarea
-                        rows={2}
-                        value={draft}
-                        disabled={composerDisabled}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                                e.preventDefault()
-                                submit()
-                            }
-                        }}
-                        placeholder={t('workbench.doc.rail.composerPlaceholder')}
-                        className="min-h-0 flex-1 resize-none bg-transparent px-1 text-sm text-neutral-700 placeholder:text-neutral-300 focus:outline-none disabled:opacity-50"
-                    />
+                    <div className="min-w-0 flex-1">
+                        <Composer
+                            registry={docRegistry}
+                            value={draft}
+                            references={references}
+                            command={command}
+                            onChange={setDraft}
+                            onReferencesChange={handleReferencesChange}
+                            onCommandChange={setCommand}
+                            onSubmit={submit}
+                            placeholder={t('workbench.doc.rail.composerPlaceholder')}
+                            disabled={composerDisabled}
+                        />
+                    </div>
                     <button
                         type="button"
                         onClick={submit}
                         disabled={!draft.trim() || composerDisabled}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-white transition hover:bg-neutral-800 disabled:bg-neutral-200 disabled:text-neutral-400"
+                        className="mb-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white transition hover:bg-neutral-800 disabled:bg-neutral-200 disabled:text-neutral-400"
                     >
                         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                     </button>
