@@ -92,7 +92,7 @@ _Avoid_: widget、drawer、modal、弹窗
 ### 对话 Composer（@ 引用 / 命令）—— 2026-06-03 grill 立项，SiYuan 启发，待实现
 
 **Composer（对话输入器）**：
-全站**所有聊天对话框**共用的一等输入组件——Cody / draw `AIChat` / doc `DocAiRail` / code-agent 等统一采用。拥有 `@`/`/` 触发探测、候选浮层、键盘导航、token/chip 渲染、防抖搜索等通用机制。**单一实现 + 注入式能力注册表**：组件本身不写死菜单，每个表面注入自己的「`@` 可引用源 + `/` 可用命令」注册表（Cody 按当前页面选注册表）。取代现状散落的 `advisor/chat-input`、draw `MentionInput`、`DocAiRail` 三四份重复输入实现。**仅聊天 composer 适用，不含 `/workbench/doc` 的 Plate 文档编辑器**（那是另一项编辑器工程）。
+全站**所有聊天对话框**共用的一等输入组件——Cody / draw `AIChat` / doc `DocAiRail` / code-agent 等统一采用。拥有 `@`/`/` 触发探测、候选浮层、键盘导航、token/chip 渲染、防抖搜索等通用机制。**单一实现 + 注入式能力注册表**：组件本身不写死菜单，每个表面注入自己的「`@` 可引用源 + `/` 可用命令」注册表。**Cody 例外**：作为全局总 agent 用**一套稳定全集 registry**（全部 owner @ kind + 通用 `/` 命令，不按路由增删），页面感知改由「自动预挂当前页主对象为默认 `@` 引用」体现（复用 `useCodyPageContextStore`）；详见 ADR 0015 §三-bis。取代现状散落的 `advisor/chat-input`、draw `MentionInput`、`DocAiRail` 三四份重复输入实现。**仅聊天 composer 适用，不含 `/workbench/doc` 的 Plate 文档编辑器**（那是另一项编辑器工程）。
 _Avoid_: 输入框、textarea、MentionInput（旧实现标识符除外）、ChatInput（同）
 
 **`@` 引用（Reference / 扩展版 Context attachment）**：
