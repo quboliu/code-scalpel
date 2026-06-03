@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type DocCreationProposal } from '@/lib/api'
+import type { ComposerReference } from '@/components/composer'
 import { useI18n } from '@/lib/i18n'
 
 /**
@@ -44,6 +45,15 @@ export interface SelectionAnchor {
     text: string
     prefix: string
     suffix: string
+}
+
+/**
+ * 本轮 / 命令调用（arm-the-turn，ADR 0015 §八）。skill_slug 非空时后端把该 skill
+ * 的 prompt 拌进本轮 goal（doc 是 freeform 引擎，命令配方经 goal 注入）。
+ */
+export interface DocChatCommand {
+    skillSlug?: string
+    builtin?: string
 }
 
 type DocCreationOperationIntent =
@@ -165,7 +175,7 @@ export function useDocCreationChat({
     }
 
     const send = useCallback(
-        async (goal: string, selection?: SelectionAnchor) => {
+        async (goal: string, selection?: SelectionAnchor, command?: DocChatCommand) => {
             const text = goal.trim()
             const reqDocId = documentId
             if (!text || inflight.current || !reqDocId) return
@@ -203,6 +213,15 @@ export function useDocCreationChat({
                     planGoal = buildRefinementGoal(refinementBase.proposal.preview_markdown, text)
                     planOperationIntent = 'rewrite_document'
                 }
+                // ADR 0015 切片 2：把本轮 @ 上下文表达成结构化 references[]（kind:
+                // codeset / writing_paradigm / diagram_set），与既有显式字段并存发出
+                // （后端 mergeReferencesIntoPlanReq 取并集、幂等）。这样 Plan 请求在线
+                // 上携带结构化引用契约，同时不破坏既有 source_project_ids 等字段链。
+                const references: ComposerReference[] = [
+                    ...(spIds ?? []).map((id) => ({ kind: 'codeset' as const, id })),
+                    ...(tvId ? [{ kind: 'writing_paradigm' as const, id: tvId }] : []),
+                    ...(dsIds ?? []).map((id) => ({ kind: 'diagram_set' as const, id })),
+                ]
                 // 有选区 → replace_range 精准编辑（选区经 plan_json.selection_anchor，后端锚定），不参与上一版细修。
                 const plan = await api.docCreation.createPlan({
                     goal: planGoal,
@@ -212,6 +231,8 @@ export function useDocCreationChat({
                     apply_mode: 'confirm',
                     ...(spIds && spIds.length ? { source_project_ids: spIds } : {}),
                     ...(tvId ? { document_template_version_id: tvId } : {}),
+                    ...(references.length ? { references } : {}),
+                    ...(command?.skillSlug ? { command: { skill_slug: command.skillSlug } } : {}),
                     ...(rangeEdit
                         ? {
                               plan_json: {
