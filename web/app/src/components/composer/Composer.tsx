@@ -360,6 +360,10 @@ export function Composer({
                 searchPlaceholder={t('composer.browse.search')}
                 emptyLabel={t('composer.reference.empty')}
                 loadingLabel={t('composer.loading')}
+                previewEmptyLabel={t('composer.browse.previewEmpty')}
+                noPreviewLabel={t('composer.browse.noPreview')}
+                insertLabel={t('composer.browse.insert')}
+                wordsLabel={t('composer.browse.words')}
             />
         </div>
     )

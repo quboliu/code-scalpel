@@ -12,6 +12,10 @@ import type { CandidateItem, CandidateQuery, ReferenceKindConfig } from './types
  * Mirrors draw's old useMentionCandidates debounce + cancel discipline, but is
  * registry-driven (no hard-coded kinds) and returns grouped results so the
  * popover can render kind sections.
+ *
+ * bare-`@`（trim 后空 query）也拉候选：传空 `q` + pageSize 给各 kind 的现有
+ * fetcher，即开即见各 kind 前 N 个 owner 资产（scope=mine 已在 api 层钉死）；
+ * 键入后照旧按 query 过滤。后端零改动——`q` 本就可选（切片 5）。
  */
 
 export interface GroupedCandidate {
@@ -43,21 +47,22 @@ export function useCandidates(
 
     useEffect(() => {
         const trimmed = query.trim()
-        // Empty query → show nothing (popover still opens on bare `@`; the row
-        // hint covers the "type to search" state).
-        if (trimmed.length === 0) {
-            setCandidates([])
-            setLoading(false)
-            return
-        }
+        // bare-`@`（trim 后空 query）也拉候选：传空 `q` 给各 fetcher，即开即见
+        // 各 kind 前 N 个 owner 资产。空 query 时不必 debounce（无键入抖动），
+        // 直接发；有 query 时照旧 ~200ms debounce 防抖。
         let cancelled = false
-        const timer = setTimeout(async () => {
+        const run = async () => {
             setLoading(true)
             try {
                 const perKind = await Promise.all(
                     referenceKinds.map(async (cfg) => {
                         try {
-                            const res = await cfg.fetch({ q: trimmed, engine, pageSize })
+                            // 空 query 传 undefined（api 层 `if (params.q)` 会跳过 q 参数）。
+                            const res = await cfg.fetch({
+                                q: trimmed.length === 0 ? '' : trimmed,
+                                engine,
+                                pageSize,
+                            })
                             return res.items.map((item) => ({ kind: cfg.kind, item }))
                         } catch {
                             return [] as GroupedCandidate[]
@@ -69,7 +74,8 @@ export function useCandidates(
             } finally {
                 if (!cancelled) setLoading(false)
             }
-        }, DEBOUNCE_MS)
+        }
+        const timer = setTimeout(run, trimmed.length === 0 ? 0 : DEBOUNCE_MS)
         return () => {
             cancelled = true
             clearTimeout(timer)

@@ -482,9 +482,12 @@ export default function AgentPage() {
     const codeRegistry = useMemo(
         () =>
             buildCodeRegistry({
+                projectId,
                 labels: {
                     codeset: t('composer.kind.codeset'),
                     diagramSet: t('composer.kind.diagram_set'),
+                    symbol: t('composer.kind.symbol'),
+                    file: t('composer.kind.file'),
                     cmdClear: t('agent.cmd.clear'),
                 },
                 // /clear 内置转控：选中即执行（清空当前活动会话），返回 true 表示已消费、不落 chip。
@@ -493,7 +496,7 @@ export default function AgentPage() {
                     return true
                 },
             }),
-        [t],
+        [t, projectId],
     )
 
     const loadSession = (sid: string) => {

@@ -53,7 +53,7 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                         items: (res.projects ?? []).map((p) => ({
                             id: p.id,
                             name: p.name,
-                            meta: { sub: p.language ?? undefined },
+                            meta: { sub: p.language ?? undefined, description: p.description || undefined },
                         })),
                     }
                 },
@@ -69,7 +69,12 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                         items: (res.items ?? []).map((d) => ({
                             id: d.id,
                             name: d.name,
-                            meta: { engine: d.engine },
+                            meta: {
+                                engine: d.engine,
+                                thumbnail: d.thumbnail,
+                                source: d.source,
+                                description: d.summary || d.description,
+                            },
                         })),
                     }
                 },
@@ -84,6 +89,7 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                         items: (res.documents ?? []).map((d) => ({
                             id: d.id,
                             name: d.title,
+                            meta: { preview: d.markdown, count: d.word_count },
                         })),
                     }
                 },
@@ -99,6 +105,7 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                             // id = template version id（与 §A.1 一致）
                             id: tpl.id,
                             name: `${tpl.template_name} v${tpl.version_no}`,
+                            meta: { preview: tpl.body_markdown },
                         })),
                     }
                 },
@@ -114,7 +121,7 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                         items: (res.paradigms ?? []).map((p) => ({
                             id: p.id,
                             name: p.name,
-                            meta: { engine: p.engine, sub: p.description },
+                            meta: { engine: p.engine, sub: p.description, description: p.description },
                         })),
                     }
                 },

@@ -117,6 +117,22 @@ draw 接入：`AIChat` 用 `<Composer registry={drawRegistry} .../>` 取代 `Men
 **切片 3（Cody）**：攻页面感知注册表（按 route 选 registry）。
 **切片 4（code-agent）**：composer 补齐接入。
 
+**切片 5（共享 Composer 遗留增强，纯前端，本轮）**：只动 `web/`，不碰 Go 后端，不改 `@`/`/` 核心触发逻辑（在其上加），保持 textarea + CJK IME 鲁棒。三小项：
+
+1. **bare-`@` 即开即见「最近 / 全部」**：现状 `useCandidates` 对空 query 直接返回空（纯 type-to-search）。改为 bare `@`（trim 后空 query）时也 fan-out 各 kind 的现有 fetcher（传空 `q` + pageSize），展示各 kind 前 N 个 owner 资产（scope=mine 已在 api 层钉死）。键入后照旧按 query 过滤，逻辑不变。后端零改动——`api.composer.candidates*` 的 `q` 本就可选（`codyRegistry.fetchReferenceLabel` 早已用空 q 调用，证明端点支持）。
+2. **BrowseModal 深预览（左列表 + 右全预览）**：BrowseModal 由「单 kind 切换 + 平列表」升级为左列表 + 右预览栏。预览**全部复用候选 fetcher 已内联的字段**，零新增 detail API：
+   - `diagram_set` → 缩略图（`DiagramSetDetail.thumbnail`，base64/url）+ engine + summary/description + source 源码片段。
+   - `document` → markdown 摘要（`DocumentItem.markdown` 截断）+ word_count。
+   - `writing_paradigm` → body 一段（`DocCreationTemplateVersion.body_markdown` 截断）。
+   - `diagram_paradigm` → 描述 + engine。
+   - `codeset` → language + description（meta）。
+   各 registry 的 fetcher 把这些字段塞进 `CandidateItem.meta`（既有 `meta` 是开放 `[k:string]:unknown`，加法式）。BrowseModal 仅消费 meta，不再发额外请求。对齐 doc 既有「选源模态」左列右览观感。
+3. **symbol / file `@` kind（codeset 内符号 / 文件）**：调研结论——**现成端点齐全，可直接接真候选源，无需后端补端点**：
+   - symbol → `GET /projects/:id/graph/catalog?type=&search=&page_size=`（`api.graph.catalogEntities`，已支持 `search` 模糊匹配，返回 `{items:[{element_id,name,qualified_name,file,start_line}]}`）。type 取自 `catalogSummary` 的首个/常见类型（如 Function）。
+   - file → `GET /projects/:id/files/tree`（`api.graph.fileTree`，返回 `FileNode` 树，前端拍平 + 按 path 子串过滤）。
+   - 这两个 kind 依赖一个 **codeset/projectId 上下文**，故只在「有当前 project」的表面（code-agent / 页面感知的 Cody）注册；draw/doc 无固定 project，不注册 symbol/file（与 §六 按表面过滤一致）。`ReferenceKind` 类型扩 `'symbol' | 'file'`（加法式，后端 resolver 暂不强依赖；本轮前端先把候选源接通，符号/文件作为 `@` 引用可被选中落 tray，meta 带 file:line 供展示）。
+   - 注：本轮只在 **code-agent**（`codeRegistry`，已有 `projectId`）接通 symbol/file 真候选源；Cody 的页面感知接入留待其 page-context 改造时按同法复用，本轮不强塞。
+
 ## D. 兼容性 / 回滚
 
 - 所有契约变更**加法式**：`references`/`command`/`q`/skill 过滤参数全部可选，老请求不受影响；旧 message 内嵌 token 保留正则兜底。

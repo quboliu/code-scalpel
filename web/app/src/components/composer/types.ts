@@ -14,8 +14,13 @@ import type { ReactNode } from 'react'
  *  - document          → Document（文档 / 用户口语「文章」）
  *  - writing_paradigm  → DocumentTemplate（写作范式 / 「模板」）
  *  - diagram_paradigm  → DiagramTemplate（图范式）
+ *  - symbol            → 某 codeset 内的代码符号（函数/类型/…，来自 graph catalog）
+ *  - file              → 某 codeset 内的文件（来自 files/tree）
  *
- * symbol / file are deliberately NOT in v1 (depend on codeset analysis).
+ * symbol / file 依赖一个「当前 codeset / projectId」上下文，故只在有该上下文的
+ * 表面（code-agent / 页面感知 Cody）注册；draw / doc 无固定 project，不注册
+ * （与 §六 按表面过滤一致）。本轮前端先接通真候选源（graph catalog / files tree），
+ * 选中可落 tray、meta 带 file:line 供展示；后端 resolver 不强依赖（加法式）。
  */
 export type ReferenceKind =
     | 'codeset'
@@ -23,6 +28,8 @@ export type ReferenceKind =
     | 'document'
     | 'writing_paradigm'
     | 'diagram_paradigm'
+    | 'symbol'
+    | 'file'
 
 /**
  * A confirmed `@` reference, sent to the backend as a structured attachment
@@ -58,6 +65,18 @@ export interface CandidateItem {
         tags?: string[]
         /** Optional one-line subtitle / preview hint surfaced in the popover. */
         sub?: string
+        // ── BrowseModal 深预览字段（切片 5，全部由 fetcher 从候选端点已内联的
+        //    字段塞入，零额外 detail API；预览栏按 kind 选择性渲染）。 ──
+        /** 缩略图 base64 / url（diagram_set）。 */
+        thumbnail?: string
+        /** markdown / body 摘要正文（document / writing_paradigm）。 */
+        preview?: string
+        /** 源码片段（diagram_set 的 source）。 */
+        source?: string
+        /** 简短描述（codeset / diagram_paradigm / diagram_set）。 */
+        description?: string
+        /** 数值型副信息，如 word_count。 */
+        count?: number
         [k: string]: unknown
     }
 }

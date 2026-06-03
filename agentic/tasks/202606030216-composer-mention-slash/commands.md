@@ -82,3 +82,14 @@ task: 202606030216-composer-mention-slash
 | D1 | `npm ci`（web/app；本 worktree 无 node_modules，按约束不 symlink 他 worktree） | 安装前端依赖 | 成功（345 包） |
 | D2 | `npx tsc --noEmit`（web/app） | 前端类型检查 | 0 error |
 | D3 | `npm run build`（web/app） | Next.js 生产构建 | ✓ Compiled successfully（exit 0） |
+
+## 切片 5（共享 Composer 遗留增强，纯前端）
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 5.1 | `grep ReferenceKindConfig\|ComposerRegistry` | 定位四表面 registry | 命中 codeRegistry/docRegistry/codyRegistry/drawRegistry |
+| 5.2 | `grep -niE "catalogEntities\|files/tree\|search_entit"` src/lib/api.ts | 调研 symbol/file 候选源 | 命中 `graph/catalog?type=&search=` + `files/tree`，端点齐全 |
+| 5.3 | `npm ci`（web/app，worktree 独立） | 装依赖（未 symlink） | 成功，345 包 |
+| 5.4 | `npx tsc --noEmit` | type-check | 首跑 2 错（ReferenceKind 扩展引发）→ 修后 EXIT 0 |
+| 5.5 | `npm run build` | Next 生产构建 + ESLint | EXIT 0，变更文件 0 warning |
+| 5.6 | `git status --short` | 确认改动范围 | 仅 web/ + 03-design.md，无 Go 后端 |
