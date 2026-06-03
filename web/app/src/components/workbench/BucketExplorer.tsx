@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { AlertCircle, FileText, Network, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, FileText, Network, PanelLeftClose, RefreshCw, Search } from 'lucide-react'
 import { api, type StudioAsset } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -50,7 +50,7 @@ function useActiveAssetId(): { kind: StudioAsset['kind']; id: string } | null {
     }, [marker])
 }
 
-export function BucketExplorer() {
+export function BucketExplorer({ onCollapse }: { onCollapse?: () => void } = {}) {
     const router = useRouter()
     const { t } = useI18n()
     const active = useActiveAssetId()
@@ -114,14 +114,27 @@ export function BucketExplorer() {
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     {t('workbench.explorer.title')}
                 </span>
-                <button
-                    type="button"
-                    onClick={retry}
-                    aria-label={t('workbench.explorer.retry')}
-                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
-                >
-                    <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-                </button>
+                <div className="flex items-center gap-0.5">
+                    <button
+                        type="button"
+                        onClick={retry}
+                        aria-label={t('workbench.explorer.retry')}
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+                    >
+                        <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+                    </button>
+                    {onCollapse ? (
+                        <button
+                            type="button"
+                            onClick={onCollapse}
+                            aria-label={t('workbench.explorer.collapse')}
+                            title={t('workbench.explorer.collapse')}
+                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+                        >
+                            <PanelLeftClose className="h-3.5 w-3.5" />
+                        </button>
+                    ) : null}
+                </div>
             </div>
 
             {/* 搜索框 */}
