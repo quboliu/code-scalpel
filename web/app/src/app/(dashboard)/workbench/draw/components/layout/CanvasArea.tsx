@@ -116,7 +116,7 @@ export function CanvasArea(props: Props) {
     return (
         <div className="flex h-full min-w-0 flex-col bg-background">
             <div className="flex h-14 items-center gap-3 border-b border-border/60 bg-background px-4">
-                <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                     <EngineSelector value={engineId} onChange={onEngineChange} />
                     <DiagramLibrary onInsert={onInsertTemplate} currentEngine={engineId} />
                 </div>
