@@ -15,8 +15,9 @@ task: 202606030216-composer-mention-slash
 | 5 | Agent×2（worktree 后台并行） | Track A 前端 / Track B 后端 | 均完成 |
 | 6 | seam review（dto.go / references.go / 路由碰撞 / owner 校验） | 把关契约一致性与安全 | 通过：JSON key/kind 枚举一致，`GET /documents` 无路由碰撞，owner 严校成立 |
 | 7 | `git merge --no-ff` A、B → main | 集成 | A 净合（4b51283）；B 仅 commands.md add/add 冲突，已解决 |
-| 8 | （待）`docker compose build frontend && up -d --no-deps frontend` | 仅前端部署到 live（不动后端/DB） | 待执行 |
-| 9 | （待）`frontend-verify` skill 在 live 验 draw @// | 症状级验证 | 待执行 |
+| 8 | `docker compose build server frontend && up -d --no-deps server frontend`（主仓库 deployments/） | 前后端部署到 live（postgres 等不动） | exit 0；server Up(healthy)，无 AutoMigrate lock |
+| 9 | curl 5 端点（带 token） | 后端 smoke | 全 200，JSON key 匹配前端 fetcher |
+| 10 | `frontend-verify` skill（verify_composer/at/chip2.cjs） | live 验 draw @// + 选中落 chip | @图分组候选→选中清文本+托盘 chip；/ 出内置+live skill；console error 0 |
 
 ## Track A（前端 worktree）
 
