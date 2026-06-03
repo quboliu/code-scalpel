@@ -1,0 +1,167 @@
+'use client'
+
+import { AtSign, Slash } from 'lucide-react'
+import type { ReferenceKindConfig } from './types'
+import type { GroupedCandidate } from './useCandidates'
+
+/**
+ * MentionPopover — the inline `@`/`/` candidate popover (ADR 0015 §九, fast path).
+ *
+ * Two modes share one chrome:
+ *  - `@` (reference): rows grouped by kind, focused row carries a compact
+ *    one-line preview (engine / tag / sub from item.meta).
+ *  - `/` (command): a flat list of built-in + skill commands.
+ *
+ * Selection / keyboard nav is owned by the parent <Composer/>; this component is
+ * presentational + emits onSelect(index). A trailing "浏览全部…" escape-hatch row
+ * opens BrowseModal (reference mode only).
+ */
+
+export type CommandRow = {
+    /** Stable key + what Composer arms on select. */
+    key: string
+    name: string
+    description?: string
+    icon?: React.ReactNode
+    /** 'builtin' executes immediately; 'skill' arms the turn. */
+    source: 'builtin' | 'skill'
+}
+
+type Props =
+    | {
+          mode: 'reference'
+          referenceKinds: ReferenceKindConfig[]
+          candidates: GroupedCandidate[]
+          loading: boolean
+          highlight: number
+          onSelect: (index: number) => void
+          onBrowseAll: () => void
+          browseAllLabel: string
+          emptyLabel: string
+          loadingLabel: string
+      }
+    | {
+          mode: 'command'
+          commands: CommandRow[]
+          loading: boolean
+          highlight: number
+          onSelect: (index: number) => void
+          emptyLabel: string
+          loadingLabel: string
+      }
+
+export function MentionPopover(props: Props) {
+    return (
+        <div className="absolute bottom-full left-0 right-0 mb-1 max-h-72 overflow-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md">
+            {props.mode === 'reference'
+                ? renderReference(props)
+                : renderCommand(props)}
+        </div>
+    )
+}
+
+function renderReference(props: Extract<Props, { mode: 'reference' }>) {
+    const { candidates, loading, highlight, onSelect, referenceKinds } = props
+    const kindLabel = (k: ReferenceKindConfig['kind']) =>
+        referenceKinds.find((c) => c.kind === k)?.label ?? k
+    const kindIcon = (k: ReferenceKindConfig['kind']) =>
+        referenceKinds.find((c) => c.kind === k)?.icon ?? <AtSign className="h-3.5 w-3.5 text-muted-foreground" />
+
+    return (
+        <>
+            {loading && candidates.length === 0 ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground">{props.loadingLabel}</div>
+            ) : candidates.length === 0 ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground">{props.emptyLabel}</div>
+            ) : (
+                candidates.map((c, idx) => {
+                    const active = idx === highlight
+                    const sub =
+                        c.item.meta?.sub ??
+                        c.item.meta?.engine ??
+                        (c.item.meta?.tags && c.item.meta.tags.length
+                            ? c.item.meta.tags.slice(0, 3).join(' · ')
+                            : undefined)
+                    return (
+                        <button
+                            key={`${c.kind}:${c.item.id}:${idx}`}
+                            type="button"
+                            onMouseDown={(e) => {
+                                // mousedown 而非 click，避免 textarea 失焦先于 select
+                                e.preventDefault()
+                                onSelect(idx)
+                            }}
+                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted ${
+                                active ? 'bg-muted' : ''
+                            }`}
+                        >
+                            <span className="shrink-0">{kindIcon(c.kind)}</span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate">{c.item.name}</span>
+                                {/* 焦点行紧凑预览：只在高亮行展开 sub，避免列表噪声 */}
+                                {active && sub ? (
+                                    <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>
+                                ) : null}
+                            </span>
+                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                {kindLabel(c.kind)}
+                            </span>
+                        </button>
+                    )
+                })
+            )}
+            {/* 「浏览全部…」逃生口（ADR 0015 §九，第二级） */}
+            <button
+                type="button"
+                onMouseDown={(e) => {
+                    e.preventDefault()
+                    props.onBrowseAll()
+                }}
+                className="flex w-full items-center gap-2 border-t border-border px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
+            >
+                <AtSign className="h-3.5 w-3.5" />
+                {props.browseAllLabel}
+            </button>
+        </>
+    )
+}
+
+function renderCommand(props: Extract<Props, { mode: 'command' }>) {
+    const { commands, loading, highlight, onSelect } = props
+    if (loading && commands.length === 0) {
+        return <div className="px-3 py-2 text-xs text-muted-foreground">{props.loadingLabel}</div>
+    }
+    if (commands.length === 0) {
+        return <div className="px-3 py-2 text-xs text-muted-foreground">{props.emptyLabel}</div>
+    }
+    return (
+        <>
+            {commands.map((cmd, idx) => (
+                <button
+                    key={cmd.key}
+                    type="button"
+                    onMouseDown={(e) => {
+                        e.preventDefault()
+                        onSelect(idx)
+                    }}
+                    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted ${
+                        idx === highlight ? 'bg-muted' : ''
+                    }`}
+                >
+                    <span className="shrink-0">
+                        {cmd.icon ?? <Slash className="h-3.5 w-3.5 text-muted-foreground" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                        <span className="block truncate">/{cmd.name}</span>
+                        {cmd.description ? (
+                            <span className="block truncate text-[11px] text-muted-foreground">{cmd.description}</span>
+                        ) : null}
+                    </span>
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {cmd.source}
+                    </span>
+                </button>
+            ))}
+        </>
+    )
+}

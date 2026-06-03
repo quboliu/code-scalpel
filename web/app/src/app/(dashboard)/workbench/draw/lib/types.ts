@@ -4,6 +4,7 @@
 // events).
 
 import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
+import type { ComposerCommand, ComposerReference } from '@/components/composer'
 
 /** A single mention recognised in the input text, after parser pass. */
 export type Mention = {
@@ -87,4 +88,13 @@ export type SubmitPayload = {
      * paradigmVersionId 非空时优先。
      */
     diagramSetId?: string
+    /**
+     * ADR 0015：结构化 `@` 引用列表（取代裸 token `@kind:value`）。
+     * 后端按 kind 分类水合（codeset 句柄、图集/范式 inline）。
+     */
+    references?: ComposerReference[]
+    /**
+     * ADR 0015：本轮 arm 的 `/` 命令（skill-backed 领域命令或内置转控）。
+     */
+    command?: ComposerCommand
 }

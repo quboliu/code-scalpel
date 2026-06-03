@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     Bot,
     ChevronRight,
@@ -14,15 +14,15 @@ import {
     RotateCcw,
     SendHorizontal,
     User2,
-    X,
-    Zap,
 } from 'lucide-react'
 import type { RegisteredEngineId } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
 import { getEngine } from '@/app/(dashboard)/workbench/draw/lib/engines/registry'
-import { api, type DiagramParadigmListItem } from '@/lib/api'
+import { Composer, type ComposerCommand, type ComposerReference } from '@/components/composer'
+import { useI18n } from '@/lib/i18n'
 import { useDrawAgentChat } from '../../hooks/useDrawAgentChat'
 import type { AgentEvent, ChatMessage } from '../../lib/types'
-import { MentionInput } from './MentionInput'
+import { buildDrawRegistry } from './drawRegistry'
+// MentionInput 暂保留至 Composer 接入 live-verify 通过后再删（ADR 0015 §五）。
 
 type Props = {
     engineId: RegisteredEngineId
@@ -42,49 +42,14 @@ type Props = {
  *  • 底部 composer：textarea 浅底 + 3 attach icon + 圆形深 slate send btn
  */
 export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCollapse }: Props) {
+    const { t } = useI18n()
     const [text, setText] = useState('')
     const [historyOpen, setHistoryOpen] = useState(false)
     const scrollerRef = useRef<HTMLDivElement | null>(null)
 
-    // ── @图范式 选择器状态（ADR 0014 §三，Slice 3b）──────────────────────────
-    const [paradigmPickerOpen, setParadigmPickerOpen] = useState(false)
-    const [selectedParadigm, setSelectedParadigm] = useState<{
-        id: string
-        name: string
-        defaultVersionId: string
-    } | null>(null)
-    const [paradigms, setParadigms] = useState<DiagramParadigmListItem[]>([])
-    const [paradigmsLoading, setParadigmsLoading] = useState(false)
-
-    // 引擎切换时清空已选图范式（引擎不一致会导致漂移，直接清除）
-    useEffect(() => {
-        setSelectedParadigm(null)
-    }, [engineId])
-
-    // 打开 picker 时按当前引擎拉范式列表
-    useEffect(() => {
-        if (!paradigmPickerOpen) return
-        let cancelled = false
-        setParadigmsLoading(true)
-        api.diagramParadigms
-            .list({ engine: engineId })
-            .then((res) => {
-                if (cancelled) return
-                // 只展示有默认版本的图范式（无默认版本无法传 paradigm_version_id）
-                setParadigms(
-                    (res.paradigms ?? []).filter((p) => !!p.default_version_id),
-                )
-            })
-            .catch(() => {
-                if (!cancelled) setParadigms([])
-            })
-            .finally(() => {
-                if (!cancelled) setParadigmsLoading(false)
-            })
-        return () => {
-            cancelled = true
-        }
-    }, [paradigmPickerOpen, engineId])
+    // ── ADR 0015 共享 Composer 状态：结构化 @ 引用 + arm 的 / 命令 ──────────
+    const [references, setReferences] = useState<ComposerReference[]>([])
+    const [command, setCommand] = useState<ComposerCommand | null>(null)
 
     const {
         messages,
@@ -102,6 +67,12 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
         },
     })
 
+    // 引擎切换时清空已选 @ 引用 / 命令（diagram_set / diagram_paradigm 与引擎绑定，避免漂移）
+    useEffect(() => {
+        setReferences([])
+        setCommand(null)
+    }, [engineId])
+
     const doSubmit = useCallback(() => {
         const trimmed = text.trim()
         if (!trimmed || sending) return
@@ -110,10 +81,37 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
             text: trimmed,
             engine: engineId,
             source: sourceForAgent(engineId, source),
-            // ADR 0014 §三：@图范式 选中时带入默认版本 ID（防漂移由后端判引擎一致性）
-            paradigmVersionId: selectedParadigm?.defaultVersionId,
+            // ADR 0015：结构化 @ 引用 + arm 的 / 命令（停止往 text 内嵌 @kind:value token）
+            references: references.length ? references : undefined,
+            command: command ?? undefined,
         })
-    }, [text, sending, send, engineId, source, selectedParadigm])
+        // 引用 / 命令是「本轮一次性」语义：发完即清，下一轮重新 arm。
+        setReferences([])
+        setCommand(null)
+    }, [text, sending, send, engineId, source, references, command])
+
+    // ADR 0015：draw 表面注册表（codeset / diagram_set / diagram_paradigm + 内置命令 + draw skill）
+    const drawRegistry = useMemo(
+        () =>
+            buildDrawRegistry({
+                engine: engineId,
+                labels: {
+                    codeset: t('composer.kind.codeset'),
+                    diagramSet: t('composer.kind.diagram_set'),
+                    diagramParadigm: t('composer.kind.diagram_paradigm'),
+                    cmdClear: t('workbench.draw.cmd.clear'),
+                    cmdWeb: t('workbench.draw.cmd.web'),
+                    cmdFullscreen: t('workbench.draw.cmd.fullscreen'),
+                },
+                // /clear 内置转控：选中即执行（清空对话），返回 true 表示已消费、不落 chip。
+                onClear: () => {
+                    startNewConversation()
+                    return true
+                },
+                // /web、/fullscreen 暂为占位：尚无对应状态，落 chip 留待后端/后续接线。
+            }),
+        [engineId, t, startNewConversation],
+    )
 
     // Task 202605240059：重新生成按钮的处理器
     // —— 找到该 assistant 消息之前的最后一条 user 消息，把 lastError.hint 拼到末尾重发，
@@ -253,80 +251,21 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                 )}
             </div>
 
-            {/* Composer */}
+            {/* Composer —— ADR 0015 共享 Composer（@ 引用 / 命令） */}
             <div className="border-t border-border/60 bg-background p-3">
                 <div className="rounded-2xl border border-border/60 bg-muted/20 px-3 pb-2 pt-3 transition-colors focus-within:border-foreground/30">
-                    <MentionInput
+                    <Composer
+                        registry={drawRegistry}
                         value={text}
+                        references={references}
+                        command={command}
                         onChange={setText}
+                        onReferencesChange={setReferences}
+                        onCommandChange={setCommand}
                         onSubmit={doSubmit}
-                        placeholder="Type your message... (image paste supported)"
-                        activeProjectId={activeProjectId}
+                        placeholder="Type your message... (@ 引资源 / 调命令)"
                         disabled={sending}
                     />
-                    {/* @图范式 选择器行 */}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                        {selectedParadigm ? (
-                            /* 已选：显示 chip，可清除 */
-                            <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:border-indigo-700/40 dark:bg-indigo-950/30 dark:text-indigo-300">
-                                <Zap size={10} />
-                                {selectedParadigm.name}
-                                <button
-                                    type="button"
-                                    aria-label="取消选择图范式"
-                                    onClick={() => setSelectedParadigm(null)}
-                                    className="ml-0.5 rounded-full hover:bg-indigo-100 dark:hover:bg-indigo-900/40"
-                                >
-                                    <X size={10} />
-                                </button>
-                            </span>
-                        ) : (
-                            /* 未选：@图范式 触发按钮 */
-                            <button
-                                type="button"
-                                onClick={() => setParadigmPickerOpen((v) => !v)}
-                                className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-                            >
-                                <Zap size={10} />
-                                @图范式
-                            </button>
-                        )}
-                    </div>
-
-                    {/* 图范式 picker 下拉 */}
-                    {paradigmPickerOpen && !selectedParadigm && (
-                        <div className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-border/60 bg-background shadow-md">
-                            {paradigmsLoading ? (
-                                <div className="px-3 py-2 text-[11px] text-muted-foreground">加载中…</div>
-                            ) : paradigms.length === 0 ? (
-                                <div className="px-3 py-2 text-[11px] text-muted-foreground">
-                                    当前引擎（{engineId}）暂无可用图范式
-                                </div>
-                            ) : (
-                                <ul>
-                                    {paradigms.map((p) => (
-                                        <li key={p.id}>
-                                            <button
-                                                type="button"
-                                                className="w-full px-3 py-2 text-left text-[12px] hover:bg-muted"
-                                                onClick={() => {
-                                                    setSelectedParadigm({
-                                                        id: p.id,
-                                                        name: p.name,
-                                                        defaultVersionId: p.default_version_id!,
-                                                    })
-                                                    setParadigmPickerOpen(false)
-                                                }}
-                                            >
-                                                <span className="font-medium text-foreground">{p.name}</span>
-                                                <span className="ml-1.5 text-muted-foreground">{p.engine}</span>
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-                    )}
 
                     <div className="mt-2 flex items-center gap-1">
                         <AttachIcon icon={<ImageIcon size={15} />} label="附加图片" />

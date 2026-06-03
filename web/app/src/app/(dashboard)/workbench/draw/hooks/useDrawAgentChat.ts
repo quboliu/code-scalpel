@@ -147,6 +147,20 @@ export function useDrawAgentChat(opts: Options) {
                         // 两者均可选；后端按引擎一致性决定是否注入（防漂移）
                         ...(payload.paradigmVersionId ? { paradigm_version_id: payload.paradigmVersionId } : {}),
                         ...(payload.diagramSetId ? { diagram_set_id: payload.diagramSetId } : {}),
+                        // ADR 0015：结构化 @ 引用 + arm 的 / 命令（JSON keys 见 03-design §A.2）。
+                        // references: [{kind, id, label?}]；command: {skill_slug?, builtin?}。
+                        // 后端按 kind 分类水合（Track B）；旧裸 token 路径保留正则兜底。
+                        ...(payload.references && payload.references.length
+                            ? { references: payload.references.map((r) => ({ kind: r.kind, id: r.id, label: r.label })) }
+                            : {}),
+                        ...(payload.command
+                            ? {
+                                  command: {
+                                      ...(payload.command.skillSlug ? { skill_slug: payload.command.skillSlug } : {}),
+                                      ...(payload.command.builtin ? { builtin: payload.command.builtin } : {}),
+                                  },
+                              }
+                            : {}),
                     }),
                 })
                 if (!res.ok || !res.body) {
