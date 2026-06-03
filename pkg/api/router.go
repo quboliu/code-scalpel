@@ -19,14 +19,15 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/agent/contextmanager"
 	agenttools "github.com/quboliu/code-scalpel/backend/pkg/agent/tools"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
 	advisorapi "github.com/quboliu/code-scalpel/backend/pkg/api/advisor"
 	agentapi "github.com/quboliu/code-scalpel/backend/pkg/api/agent"
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	diagramparadigmapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	doccreationapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccreation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/drawchat"
@@ -34,14 +35,14 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
+	labelapi "github.com/quboliu/code-scalpel/backend/pkg/api/label"
+	marketapi "github.com/quboliu/code-scalpel/backend/pkg/api/market"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
 	profilecardapi "github.com/quboliu/code-scalpel/backend/pkg/api/profilecard"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
-	labelapi "github.com/quboliu/code-scalpel/backend/pkg/api/label"
-	marketapi "github.com/quboliu/code-scalpel/backend/pkg/api/market"
 	studioapi "github.com/quboliu/code-scalpel/backend/pkg/api/studio"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
@@ -674,7 +675,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		drawChatModel = "deepseek-chat"
 	}
 	drawChatService := drawchat.NewService(drawChatProvider, drawChatModel, diagramSetService).
-		WithDB(r.db). // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
+		WithDB(r.db).                               // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
 		WithParadigmService(diagramParadigmService) // ADR 0014 §三：图范式消费（Slice 3）
 	drawChatHandler := drawchat.NewHandler(drawChatService)
 	drawChatHandler.RegisterRoutes(rg, authMiddleware)
@@ -868,6 +869,25 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				r.cfg.Agent,
 			)
 			r.agentEngine = agentEngine
+
+			// Unified conversation memory (ADR 0016 §六, task step 0c). Inject the
+			// store + windowing/conversion closures over the contextmanager
+			// subpackage; the loop stays free of that import (avoids a cycle). The
+			// budget mirrors the agent context-window config with a compact buffer
+			// of headroom so we window before hitting the wall.
+			convStore := agent.NewConversationStore(r.db)
+			convBudget := contextmanager.Budget{
+				ContextLimit:  r.cfg.Agent.ContextWindowSize,
+				OutputReserve: r.cfg.Agent.ReservedOutputTokens,
+				CompactBuffer: 25_000,
+			}
+			agentEngine.SetConversationMemory(
+				convStore,
+				func(history []agent.Message) []agent.Message {
+					return contextmanager.WindowToBudget(history, convBudget)
+				},
+				contextmanager.ToLLMMessages,
+			)
 			docCreationService.WithDocAgentRunner(doccreationapi.NewEngineDocAgentRunner(agentEngine, r.cfg.Agent.MaxTimeout))
 			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation)
 			agentHandler.RegisterRoutes(rg, authMiddleware)
