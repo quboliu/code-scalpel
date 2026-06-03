@@ -34,5 +34,28 @@ task: 202606030216-composer-mention-slash
 - **CONSOLE_ERRORS：0**（base/@/`/`/query/select 全程）。
 - 既有 mermaid 流程图预览不退化。
 
-## 结论
+## 结论（切片 1）
 切片 1（draw）整条纵切（前端 chip → 结构化负载 → 后端 owner-scoped 取候选 / per-kind resolver / skill 过滤）在 live 上跑通，console 门禁 0，无回归。共享 Composer + 冻结契约可供切片 2-4 复用。
+
+---
+
+## 切片 2（doc）+ 切片 4（code-agent）live 验证（2026-06-03，merge 后统一部署）
+
+部署：`docker compose build server frontend` exit 0（frontend next build = 集成 type-check 通过）→ `up -d --no-deps server frontend` → server Up(healthy)，无 AutoMigrate lock。集成 `go build ./...` 通过。
+
+### 切片 2 — doc（`/workbench/doc`）
+- Composer 接入：textarea 占位「Describe what you want to write or change…」。
+- `/` 浮层(h=288)：`/clear`(BUILTIN) + **live 后端 doc skills**（target_type=document）`/auto_tag` `/format` `/reasoning` `/structure` `/doc_change_proposer`。
+- `@图` 浮层(h=119)：diagram_set 候选「未命名图·DIAGRAM SET」「PostgreSQL执行select…架构图·DIAGRAM SET」+ Browse all。
+- console error 0。DocContextValue↔references 边界映射，Plan 路径数据连续。
+
+### 切片 4 — code-agent（`/codesets/:id/agent` Free Question）
+- Composer 接入：textarea 占位「Ask anything about this codebase...」（位于「Free Question」段，页面底部）。
+- **自动 `@codeset` 隐式 chip**：托盘出当前 codeset「zod (default sample)」（可删）。
+- `/` 浮层(h=288)：`/clear`(BUILTIN) + **live 后端 code skills**（target_type=codeset）`/architecture_analyst` `/architecture_review` `/change_impact` `/impact_assessor`。
+- `@图` 浮层(h=119)：diagram_set 候选 + Browse all。
+- console error 0。
+
+### 结论（切片 2/4）
+两表面整条纵切在 live 跑通：`@`（owner-scoped 分组候选）+ `/`（内置 + 各表面 live skill：doc=document / code=codeset）+ console 门禁 0；doc Plan 路径与既有上下文连续；code-agent 当前 codeset 自动入引用。draw 切片无回归（drawchat 代码未被两切片触碰）。
+> 验证注记：code-agent composer 在页面底部「Free Question」段，puppeteer 需先 `scrollIntoView` 再交互（首跑因 textarea 在 920 视口下方点空导致 `/` 未触发，scroll 后正常——测试方法问题，非缺陷）。
