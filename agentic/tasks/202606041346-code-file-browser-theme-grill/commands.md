@@ -90,3 +90,7 @@
 | 86 | `node agentic/tasks/.../verify-other-monaco-surfaces.cjs` | 最终其他 Monaco 主题隔离回归 | 成功，Draw/Skill/Doc/Space 未继承文件浏览器主题；记录 3 条既有非本任务 warning |
 | 87 | `apply_patch` | 补齐 `04-verification.md`，更新 `05-delivery.md` 和 `03-design.md` 状态 | 成功 |
 | 88 | `apply_patch` | 补记后半段命令记录 | 成功 |
+| 89 | `git status --short` + `git diff --stat` + `git diff --check` + `git diff --cached --stat` | 最终 diff、格式与暂存范围检查 | 成功，范围集中在 Code File Browser、CONTEXT 和任务产物 |
+| 90 | `git add ...` + `git commit -m "feat(file-browser): 品牌化代码文件浏览器主题" -m "task: 202606041346-code-file-browser-theme-grill"` | 提交本任务改动 | 成功，提交 `88ec9dc2` |
+| 91 | `git status --short` + `git log -1 --format=...` + `ss -ltnp | rg ':3000\\b'` | 提交后确认工作区、提交信息和 3000 服务 | 成功，工作区干净，3000 为当前 Next server |
+| 92 | `git push origin main` | 推送本任务提交 | 成功，`main` 从 `977f2895` 推到 `88ec9dc2`；远端提示仓库大小写新地址但推送成功 |
