@@ -155,7 +155,11 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     //   2. 客户端按需渲染：engine ∈ {mermaid,graphviz,d2,plantuml} → GraphRenderer
     //      static 模式 + scale-0.55，照搬 graph-templates TemplateList 的方案
     //   3. 引擎彩色 tint + icon 占位（excalidraw/drawio 或空 source）
-    const canRender = (!diagram.thumbnail || thumbFailed) && RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0
+    // 服务端缩略图代理只 serve builtin 图（owner/published 草稿因 <img> 无法带
+    // Bearer 而恒 404）。故仅对 builtin 走 <img> 快路，其余直接客户端渲染——避免
+    // 注定 404 的请求污染 console + 破图闪烁。thumbFailed 作 builtin 缺图的兜底。
+    const showThumb = !!diagram.thumbnail && diagram.source_kind === 'builtin' && !thumbFailed
+    const canRender = !showThumb && RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0
     const placeholder = (
         <div className={cn('flex h-full w-full items-center justify-center bg-gradient-to-br', tint)}>
             {Icon ? (
@@ -176,13 +180,13 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                 onClick={() => (onInsert ? onInsert(diagram.engine, diagram.source) : onEdit?.(diagram.id))}
                 className="block aspect-[16/9] w-full overflow-hidden border-b border-border/60"
             >
-                {diagram.thumbnail && !thumbFailed ? (
+                {showThumb ? (
                     /* 服务端预渲染缩略图（task 202605210841）：浏览器原生懒加载，
-                       HTTP 缓存接管，二次打开秒出，无「空白→渲染」过程。
-                       加载失败（如 user/ai_generated 图缩略图代理 404）时落到客户端渲染兜底。 */
+                       HTTP 缓存接管，二次打开秒出，无「空白→渲染」过程。仅 builtin 走此路；
+                       onError 作 builtin 对象缺失时的兜底（落客户端渲染）。 */
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                        src={resolveThumbnailUrl(diagram.thumbnail)}
+                        src={resolveThumbnailUrl(diagram.thumbnail ?? '')}
                         alt={diagram.name}
                         loading="lazy"
                         decoding="async"
