@@ -107,7 +107,7 @@ func TestResolveReferenceContext_OwnerDrop(t *testing.T) {
 	otherDiagram := uuid.New()
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "source", "owner_id"}))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "source", "owner_id", "source_kind"}))
 
 	got := resolveReferenceContext(db, userID,
 		[]Reference{{Kind: refKindDiagramSet, ID: otherDiagram.String()}})
@@ -126,8 +126,8 @@ func TestResolveReferenceContext_DiagramSetInline(t *testing.T) {
 	source := "graph TD; A-->B;"
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "source", "owner_id"}).
-			AddRow(diagramID.String(), "流程图", source, userID.String()))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "source", "owner_id", "source_kind"}).
+			AddRow(diagramID.String(), "流程图", source, userID.String(), string(models.DiagramSourceUser)))
 
 	got := resolveReferenceContext(db, userID,
 		[]Reference{{Kind: refKindDiagramSet, ID: diagramID.String()}})
@@ -136,6 +136,78 @@ func TestResolveReferenceContext_DiagramSetInline(t *testing.T) {
 	}
 	if !strings.Contains(got, "流程图") {
 		t.Errorf("应含图集名称，got %q", got)
+	}
+}
+
+// TestResolveReferenceContext_BuiltinDiagramSetInline 验证平台 builtin 图集可被 Cody @ 后
+// 水合；这与前端候选的 source_kind=builtin 放开保持一致。
+func TestResolveReferenceContext_BuiltinDiagramSetInline(t *testing.T) {
+	db, mock, sqlDB := newMockedRefDB(t)
+	defer sqlDB.Close()
+
+	userID := uuid.New()
+	diagramID := uuid.New()
+	source := "flowchart LR\nBuiltin-->Visible"
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "source", "owner_id", "source_kind"}).
+			AddRow(diagramID.String(), "平台内置图", source, nil, string(models.DiagramSourceBuiltin)))
+
+	got := resolveReferenceContext(db, userID,
+		[]Reference{{Kind: refKindDiagramSet, ID: diagramID.String()}})
+	if !strings.Contains(got, source) {
+		t.Errorf("builtin diagram_set 应 inline 图源码，got %q", got)
+	}
+	if !strings.Contains(got, "平台内置图") {
+		t.Errorf("应含 builtin 图集名称，got %q", got)
+	}
+}
+
+// TestResolveReferenceContext_WritingParadigmVersionInline 验证前端传入的
+// document_template_versions.id 可水合为写作范式正文。
+func TestResolveReferenceContext_WritingParadigmVersionInline(t *testing.T) {
+	db, mock, sqlDB := newMockedRefDB(t)
+	defer sqlDB.Close()
+
+	userID := uuid.New()
+	versionID := uuid.New()
+	body := "## 结构\n先列证据，再给结论。"
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
+		WillReturnRows(sqlmock.NewRows([]string{"name", "body_markdown", "version_no"}).
+			AddRow("实证写作范式", body, 3))
+
+	got := resolveReferenceContext(db, userID,
+		[]Reference{{Kind: refKindWritingParadigm, ID: versionID.String()}})
+	if !strings.Contains(got, body) {
+		t.Errorf("writing_paradigm version 应 inline body_markdown，got %q", got)
+	}
+	if !strings.Contains(got, "实证写作范式 v3") {
+		t.Errorf("应含范式版本标题，got %q", got)
+	}
+}
+
+// TestResolveReferenceContext_SpaceMarkdownFileInline 验证 Space markdown file
+// 可作为 Cody @file 引用水合当前版本正文。
+func TestResolveReferenceContext_SpaceMarkdownFileInline(t *testing.T) {
+	db, mock, sqlDB := newMockedRefDB(t)
+	defer sqlDB.Close()
+
+	userID := uuid.New()
+	fileID := uuid.New()
+	body := "# 发布验证\n- API: 200\n- DOM: 可见"
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
+		WillReturnRows(sqlmock.NewRows([]string{"name", "project_name", "path", "content_text", "inline_data"}).
+			AddRow("发布验证.md", "Demo Project", "docs/发布验证.md", body, nil))
+
+	got := resolveReferenceContext(db, userID,
+		[]Reference{{Kind: refKindFile, ID: fileID.String()}})
+	if !strings.Contains(got, body) {
+		t.Errorf("file 应 inline 当前 markdown 正文，got %q", got)
+	}
+	if !strings.Contains(got, "发布验证.md") || !strings.Contains(got, "Demo Project") {
+		t.Errorf("应含文件名和项目名，got %q", got)
 	}
 }
 

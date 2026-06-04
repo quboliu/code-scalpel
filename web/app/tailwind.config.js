@@ -40,6 +40,10 @@ module.exports = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
+        popover: {
+          DEFAULT: 'hsl(var(--popover))',
+          foreground: 'hsl(var(--popover-foreground))',
+        },
         // Draw UI 视觉对齐 ai-draw-nexus：在 shadcn 默认 token 之外补一组
         // brand-soft / brand-hover / brand-active + surface 三色阶。
         // 仅 draw 模块的子组件会用到这些类；其他模块继续走 shadcn 默认 token。

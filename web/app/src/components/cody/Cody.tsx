@@ -345,6 +345,7 @@ export function Cody() {
                     document: t('composer.kind.document'),
                     writingParadigm: t('composer.kind.writing_paradigm'),
                     diagramParadigm: t('composer.kind.diagram_paradigm'),
+                    file: t('composer.kind.file'),
                     cmdClear: t('cody.cmd.clear'),
                 },
                 onClear: handleComposerClear,

@@ -9,8 +9,10 @@ import type { CandidateList, ComposerRegistry, ReferenceKind } from '@/component
  *
  * 关键决策（推翻初稿「按路由切注册表」）：Cody 不属于任何工具，是悬浮于所有页之上
  * 的**那一个**助手，工具集必须**稳定一致**。因此：
- *   - `@` referenceKinds = **全部** 5 种 owner-scoped kind（codeset / diagram_set /
- *     document / writing_paradigm / diagram_paradigm），**不按路由增删**。
+ *   - `@` referenceKinds = 稳定全集（codeset / diagram_set / document /
+ *     writing_paradigm / diagram_paradigm / file），**不按路由增删**。
+ *     diagram_set 额外包含平台 builtin 图集；file 只包含当前用户拥有的
+ *     codeset Space markdown 文件。
  *   - `/` commands = 内置转控（/clear）+ 全集 skill（`skillCommandQuery.targetType=''`
  *     → 后端 ListSkillsFiltered 空 target_type + scope=available 返回该用户全部可见
  *     skill，跨 code / document / draw 类别）。
@@ -31,6 +33,7 @@ type BuildOpts = {
         document: string
         writingParadigm: string
         diagramParadigm: string
+        file: string
         cmdClear: string
     }
     /** /clear 内置转控处理器（返回 true = 已消费，不落 chip）。 */
@@ -63,10 +66,26 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                 label: labels.diagramSet,
                 icon: <ImageIcon className={iconCls} />,
                 fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    // Cody 不按 engine 过滤——可引用任意自有图集。
-                    const res = await api.composer.candidatesDiagramSet({ q, page_size: pageSize ?? 8 })
+                    // Cody 不按 engine 过滤。除自有图集外，平台 builtin 图集是系统资源，
+                    // 与写作范式 system 候选同属可安全 @ 的平台内置上下文；不包含他人
+                    // published 图集，避免绕过 ADR 0015 Fork-first。
+                    const [mine, builtin] = await Promise.all([
+                        api.composer.candidatesDiagramSet({ q, page_size: pageSize ?? 8, scope: 'mine' }),
+                        api.composer.candidatesDiagramSet({
+                            q,
+                            page_size: pageSize ?? 8,
+                            scope: 'public',
+                            source_kind: 'builtin',
+                        }),
+                    ])
+                    const seen = new Set<string>()
+                    const rows = [...(mine.items ?? []), ...(builtin.items ?? [])].filter((d) => {
+                        if (seen.has(d.id)) return false
+                        seen.add(d.id)
+                        return true
+                    })
                     return {
-                        items: (res.items ?? []).map((d) => ({
+                        items: rows.map((d) => ({
                             id: d.id,
                             name: d.name,
                             meta: {
@@ -74,6 +93,30 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                                 thumbnail: d.thumbnail,
                                 source: d.source,
                                 description: d.summary || d.description,
+                            },
+                        })),
+                    }
+                },
+            },
+            {
+                kind: 'file',
+                label: labels.file,
+                icon: <FileText className={iconCls} />,
+                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
+                    const res = await api.space.listMyFiles({
+                        kinds: 'markdown',
+                        q,
+                        page_size: pageSize ?? 8,
+                    })
+                    return {
+                        items: (res.items ?? []).map((f) => ({
+                            id: f.id,
+                            name: f.name,
+                            meta: {
+                                sub: `${f.project_name ?? f.project_id} · ${f.path}`,
+                                description: f.path,
+                                file_kind: f.file_kind,
+                                project_id: f.project_id,
                             },
                         })),
                     }
@@ -150,12 +193,23 @@ export async function fetchReferenceLabel(kind: ReferenceKind, id: string): Prom
                 return res.projects?.find((p) => p.id === id)?.name ?? null
             }
             case 'diagram_set': {
-                const res = await api.composer.candidatesDiagramSet({ page_size: 50 })
-                return res.items?.find((d) => d.id === id)?.name ?? null
+                const [mine, builtin] = await Promise.all([
+                    api.composer.candidatesDiagramSet({ page_size: 50, scope: 'mine' }),
+                    api.composer.candidatesDiagramSet({
+                        page_size: 50,
+                        scope: 'public',
+                        source_kind: 'builtin',
+                    }),
+                ])
+                return [...(mine.items ?? []), ...(builtin.items ?? [])].find((d) => d.id === id)?.name ?? null
             }
             case 'document': {
                 const res = await api.composer.candidatesDocument({ page_size: 50 })
                 return res.documents?.find((d) => d.id === id)?.title ?? null
+            }
+            case 'file': {
+                const res = await api.space.listMyFiles({ kinds: 'markdown', page_size: 50 })
+                return res.items?.find((f) => f.id === id)?.name ?? null
             }
             default:
                 return null

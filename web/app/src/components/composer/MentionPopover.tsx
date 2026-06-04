@@ -48,7 +48,7 @@ type Props =
 
 export function MentionPopover(props: Props) {
     return (
-        <div className="absolute bottom-full left-0 right-0 mb-1 max-h-72 overflow-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md">
+        <div className="absolute bottom-full left-0 right-0 z-50 mb-1 max-h-72 overflow-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md">
             {props.mode === 'reference'
                 ? renderReference(props)
                 : renderCommand(props)}

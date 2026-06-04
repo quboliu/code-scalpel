@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -24,6 +25,7 @@ import (
 //   - document          → Document，inline markdown（限额）
 //   - writing_paradigm  → DocumentTemplate，inline 默认版本 body_markdown（限额）
 //   - diagram_paradigm  → DiagramTemplate，inline 默认版本 body_markdown（限额）
+//   - file              → Project Space markdown file，inline 当前版本正文（限额）
 //
 // code-agent 注册表 v1 只暴露 codeset / diagram_set 两类（前端 codeRegistry），但
 // resolver 对全部 kind 做处理以保持与冻结契约一致、向后兼容（加法式）。
@@ -48,6 +50,7 @@ const (
 	refKindDocument        = "document"
 	refKindWritingParadigm = "writing_paradigm"
 	refKindDiagramParadigm = "diagram_paradigm"
+	refKindFile            = "file"
 )
 
 // 分类水合预算（与 drawchat 同：rune 计数作代理度量，保守且零依赖）。
@@ -133,6 +136,8 @@ func resolveOneReference(db *gorm.DB, userID uuid.UUID, kind, id string) (title,
 		return lookupWritingParadigmBody(db, userID, id)
 	case refKindDiagramParadigm:
 		return lookupDiagramParadigmBody(db, userID, id)
+	case refKindFile:
+		return lookupOwnedSpaceMarkdownFile(db, userID, id)
 	default:
 		return "", "", false, fmt.Errorf("未知引用类型: %s", kind)
 	}
@@ -153,17 +158,19 @@ func lookupOwnedProjectName(db *gorm.DB, userID uuid.UUID, id string) (string, e
 	return p.Name, nil
 }
 
-// lookupOwnedDiagramSet 校验图集属于 userID 并返回名称 + 图源码。
+// lookupOwnedDiagramSet 校验图集对 userID 可见并返回名称 + 图源码。
+// 可见集合与 Cody 候选保持一致：自有图集 + 平台 builtin 图集；不包含他人
+// published 图集，避免 @ 候选绕过 Fork-first。
 func lookupOwnedDiagramSet(db *gorm.DB, userID uuid.UUID, id string) (title, body string, isHandle bool, err error) {
 	did, e := uuid.Parse(id)
 	if e != nil {
 		return "", "", false, fmt.Errorf("diagram_set id 非法 UUID")
 	}
 	var d models.DiagramSet
-	if e := db.Select("id", "name", "source", "owner_id").
-		Where("id = ? AND owner_id = ?", did, userID).
+	if e := db.Select("id", "name", "source", "owner_id", "source_kind").
+		Where("id = ? AND (owner_id = ? OR source_kind = ?)", did, userID, models.DiagramSourceBuiltin).
 		First(&d).Error; e != nil {
-		return "", "", false, fmt.Errorf("diagram_set 不属于当前用户或不存在: %w", e)
+		return "", "", false, fmt.Errorf("diagram_set 不可见或不存在: %w", e)
 	}
 	return d.Name, d.Source, false, nil
 }
@@ -186,16 +193,39 @@ func lookupOwnedDocument(db *gorm.DB, userID uuid.UUID, id string) (title, body 
 	return doc.Title, doc.Markdown, false, nil
 }
 
-// lookupWritingParadigmBody 校验写作范式（document_templates）属于 userID 并返回
-// 名称 + 默认版本 body_markdown。
+// lookupWritingParadigmBody 校验写作范式版本对 userID 可见并返回名称 + body_markdown。
+// 前端候选 id 是 document_template_versions.id（见 Cody registry）；为兼容历史
+// 引用，若按版本 ID 查不到，再按 document_templates.id 取默认版本。
 func lookupWritingParadigmBody(db *gorm.DB, userID uuid.UUID, id string) (title, body string, isHandle bool, err error) {
-	tid, e := uuid.Parse(id)
+	vid, e := uuid.Parse(id)
 	if e != nil {
 		return "", "", false, fmt.Errorf("writing_paradigm id 非法 UUID")
 	}
+	type versionRow struct {
+		Name         string
+		BodyMarkdown string
+		VersionNo    int
+	}
+	var row versionRow
+	e = db.Table("document_template_versions v").
+		Select("t.name AS name, v.body_markdown AS body_markdown, v.version_no AS version_no").
+		Joins("JOIN document_templates t ON t.id = v.template_id").
+		Where("v.id = ? AND v.status = ?", vid, models.DocumentTemplateStatusActive).
+		Where("t.status <> ?", models.DocumentTemplateStatusArchived).
+		Where("t.visibility = ? OR t.owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
+		First(&row).Error
+	if e == nil {
+		return fmt.Sprintf("%s v%d", row.Name, row.VersionNo), row.BodyMarkdown, false, nil
+	}
+	if !errors.Is(e, gorm.ErrRecordNotFound) {
+		return "", "", false, fmt.Errorf("writing_paradigm 不可见或不存在: %w", e)
+	}
+
 	var t models.DocumentTemplate
-	if e := db.Where("id = ? AND owner_id = ?", tid, userID).First(&t).Error; e != nil {
-		return "", "", false, fmt.Errorf("writing_paradigm 不属于当前用户或不存在: %w", e)
+	if e := db.Where("id = ? AND status <> ?", vid, models.DocumentTemplateStatusArchived).
+		Where("visibility = ? OR owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
+		First(&t).Error; e != nil {
+		return "", "", false, fmt.Errorf("writing_paradigm 不可见或不存在: %w", e)
 	}
 	return t.Name, defaultDocTemplateBody(db, &t), false, nil
 }
@@ -219,16 +249,19 @@ func defaultDocTemplateBody(db *gorm.DB, t *models.DocumentTemplate) string {
 	return v.BodyMarkdown
 }
 
-// lookupDiagramParadigmBody 校验图范式（diagram_templates）属于 userID 并返回
-// 名称 + 默认版本 body_markdown。
+// lookupDiagramParadigmBody 校验图范式（diagram_templates）对 userID 可见并返回
+// 名称 + 默认版本 body_markdown。可见性与 diagramparadigm service 的
+// findVisibleTemplate 保持一致：system 或 owner_id 匹配，且未归档。
 func lookupDiagramParadigmBody(db *gorm.DB, userID uuid.UUID, id string) (title, body string, isHandle bool, err error) {
 	tid, e := uuid.Parse(id)
 	if e != nil {
 		return "", "", false, fmt.Errorf("diagram_paradigm id 非法 UUID")
 	}
 	var t models.DiagramTemplate
-	if e := db.Where("id = ? AND owner_id = ?", tid, userID).First(&t).Error; e != nil {
-		return "", "", false, fmt.Errorf("diagram_paradigm 不属于当前用户或不存在: %w", e)
+	if e := db.Where("id = ? AND status <> ?", tid, models.DiagramTemplateStatusArchived).
+		Where("visibility = ? OR owner_id = ?", models.DiagramTemplateVisibilitySystem, userID).
+		First(&t).Error; e != nil {
+		return "", "", false, fmt.Errorf("diagram_paradigm 不可见或不存在: %w", e)
 	}
 	return t.Name, defaultDiagramTemplateBody(db, &t), false, nil
 }
@@ -249,6 +282,41 @@ func defaultDiagramTemplateBody(db *gorm.DB, t *models.DiagramTemplate) string {
 		return ""
 	}
 	return v.BodyMarkdown
+}
+
+// lookupOwnedSpaceMarkdownFile 校验 Space markdown file 属于 userID 并返回当前版本正文。
+func lookupOwnedSpaceMarkdownFile(db *gorm.DB, userID uuid.UUID, id string) (title, body string, isHandle bool, err error) {
+	fid, e := uuid.Parse(id)
+	if e != nil {
+		return "", "", false, fmt.Errorf("file id 非法 UUID")
+	}
+	type fileRow struct {
+		Name        string
+		ProjectName string
+		Path        string
+		ContentText string
+		InlineData  []byte
+	}
+	var row fileRow
+	if e := db.Table("project_space_items psi").
+		Select("psi.name AS name, p.name AS project_name, psi.path AS path, psr.content_text AS content_text, psb.inline_data AS inline_data").
+		Joins("JOIN projects p ON p.id = psi.project_id AND p.deleted_at IS NULL").
+		Joins("LEFT JOIN project_space_revisions psr ON psr.id = psi.current_revision_id AND psr.deleted_at IS NULL").
+		Joins("LEFT JOIN project_space_blobs psb ON psb.id = psr.blob_id AND psb.deleted_at IS NULL").
+		Where("psi.id = ? AND psi.owner_id = ? AND psi.item_type = ? AND psi.file_kind = ? AND psi.deleted_at IS NULL",
+			fid, userID, models.SpaceItemTypeFile, models.SpaceFileKindMarkdown).
+		First(&row).Error; e != nil {
+		return "", "", false, fmt.Errorf("file 不属于当前用户或不存在: %w", e)
+	}
+	body = row.ContentText
+	if strings.TrimSpace(body) == "" && len(row.InlineData) > 0 {
+		body = string(row.InlineData)
+	}
+	title = row.Name
+	if row.ProjectName != "" || row.Path != "" {
+		title = fmt.Sprintf("%s（%s · %s）", row.Name, row.ProjectName, row.Path)
+	}
+	return title, body, false, nil
 }
 
 // loadCommandSkillPrompt 按 command.skill_slug 载入领域命令 skill 的 prompt

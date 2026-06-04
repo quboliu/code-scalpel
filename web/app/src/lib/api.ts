@@ -3609,8 +3609,9 @@ export const api = {
     // ---------- 对话 Composer（@ 引用 / 命令）候选 + 命令 API ----------
     // ADR 0015 + task 202606030216-composer-mention-slash 03-design.md §A.3 / §A.4。
     //
-    // 候选端点统一约定：`?q=&page_size=&scope=mine`，归一返回 { items:[{id,name,meta}] }。
-    // scope=mine 坐实 Fork-first：只返回当前用户拥有的资产，绝不混入他人 public。
+    // 候选端点统一约定：`?q=&page_size=`，各 kind 的 fetcher 明确传入可见范围。
+    // 默认仍以 scope=mine 坐实 Fork-first；Cody 的 diagram_set 额外拉
+    // source_kind=builtin 的平台内置资源，file 走当前用户拥有的 Space markdown。
     // Track B（后端）正为各端点补 `q` / scope 过滤；前端按契约直接编码，老后端忽略
     // 未知 query 参数也不破坏（加法式兼容）。
     composer: {
@@ -3627,13 +3628,20 @@ export const api = {
             return fetchApi<{ projects: Project[]; total: number }>(`/projects${query}`)
         },
 
-        /** diagram_set 候选 → GET /diagrams?q=&engine=&page_size=&scope=mine。已支持 q + scope。 */
-        candidatesDiagramSet: (params: { q?: string; engine?: string; page_size?: number }) => {
+        /** diagram_set 候选 → GET /diagrams?q=&engine=&page_size=&scope=&source_kind=。已支持 q + scope。 */
+        candidatesDiagramSet: (params: {
+            q?: string
+            engine?: string
+            page_size?: number
+            scope?: 'mine' | 'public'
+            source_kind?: 'builtin' | 'user' | 'ai_generated'
+        }) => {
             const qs = new URLSearchParams()
             if (params.q) qs.set('q', params.q)
             if (params.engine) qs.set('engine', params.engine)
             if (params.page_size) qs.set('page_size', String(params.page_size))
-            qs.set('scope', 'mine')
+            if (params.source_kind) qs.set('source_kind', params.source_kind)
+            qs.set('scope', params.scope ?? 'mine')
             const query = qs.toString() ? `?${qs.toString()}` : ''
             return fetchApi<{ items: DiagramSetDetail[]; total: number }>(`/diagrams${query}`)
         },
