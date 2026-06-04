@@ -153,3 +153,27 @@ task: 202606030517-cody-conversation-memory
 | 4 | `go vet ./...` | vet | EXIT=0 无告警 |
 | 5 | `go test ./pkg/api/graph/... ./pkg/agent/...` | 回归 + 新测 | 全 ok |
 | 6 | `go test ./pkg/agent/ -run 'TestEffectiveMaxSteps\|...QAGuidance...' -v` | 新测专项 | 全 PASS |
+
+## use_skill 动态收窄工具白名单 + 审计日志
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| 1 | `git status --short --branch` / `rg -n "skill_allowed_tools\|allowed_tools\|use_skill\|list_skills\|tool" pkg/agent/loop.go pkg/agent/tools/use_skill.go pkg/agent -g'*.go'` | 确认分支与定位工具白名单、use_skill、dispatch 路径 | 成功；当前分支 `feat/useskill-scope`，定位到 native / streaming active registry 与 dispatch 缺口 |
+| 2 | `sed -n ... pkg/agent/loop.go` / `sed -n ... pkg/agent/tools/use_skill.go` / `sed -n ... pkg/agent/*_test.go` | 阅读当前实现与测试辅助 | 成功 |
+| 3 | `apply_patch` | 新增本切片 01-03 文档 | 成功 |
+| 4 | `apply_patch` | 修改 `pkg/agent/loop.go`：新增 `liveToolScope`、接入 native / streaming、dispatch 校验 | 成功 |
+| 5 | `apply_patch` | 修改 `pkg/agent/tools/use_skill.go`：触发动态 scope 收窄，更新并发安全与 playbook 说明 | 成功 |
+| 6 | `apply_patch` | 新增 `pkg/agent/use_skill_scope_test.go` 单测 | 成功 |
+| 7 | `gofmt -w pkg/agent/loop.go pkg/agent/tools/use_skill.go pkg/agent/use_skill_scope_test.go` | 格式化 | 失败；当前 PATH 中无 `gofmt` |
+| 8 | `which go` / `find /usr/local/go /usr/lib/go /opt -name gofmt -type f` | 定位 Go 工具链 | 成功；`gofmt` 位于 `/usr/local/go/bin/gofmt` |
+| 9 | `/usr/local/go/bin/gofmt -w pkg/agent/loop.go pkg/agent/tools/use_skill.go pkg/agent/use_skill_scope_test.go` | 格式化 | 成功 |
+| 10 | `/usr/local/go/bin/go test ./pkg/agent/...` | agent 单测 | 失败；默认 Go build cache 写 `~/.cache/go-build`，沙箱只读 |
+| 11 | `mkdir -p /tmp/claude-1000/go-build && GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go test ./pkg/agent/...` | 使用可写 cache 重跑 agent 单测 | 成功 |
+| 12 | `GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go vet ./...` | 全量 vet | 成功 |
+| 13 | `GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go build ./...` | 全量构建 | 成功 |
+| 14 | `apply_patch` | 补充 native loop 级工具暴露收窄单测 | 成功 |
+| 15 | `/usr/local/go/bin/gofmt -w ... && GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go test ./pkg/agent/...` | 格式化并重跑 agent 单测 | 成功 |
+| 16 | `GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go vet ./...` / `GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go build ./...` | 最终 vet / build | 成功 |
+| 17 | `/usr/local/go/bin/gofmt -w pkg/agent/use_skill_scope_test.go && GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go test ./pkg/agent/... && GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go vet ./... && GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go build ./...` | 补控制工具保留单测后最终全套验证 | 成功 |
+| 18 | `git add pkg/agent/loop.go pkg/agent/tools/use_skill.go pkg/agent/use_skill_scope_test.go agentic/tasks/202606030517-cody-conversation-memory/...` | stage 本次变更准备 commit | 失败；实际 git index 位于父仓库 `.git/worktrees/code-scalpel-useskill/index.lock`，当前沙箱只读，无法创建 lock |
+| 19 | `GOCACHE=/tmp/claude-1000/go-build /usr/local/go/bin/go test ./pkg/agent/...` / `git diff --check` | commit 阻塞记录后复核 agent 单测与 diff 空白 | 成功；单测 cached PASS，diff check 无输出 |

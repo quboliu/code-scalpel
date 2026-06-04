@@ -23,6 +23,204 @@ import (
 // when the LLM hits its output token limit mid-generation.
 const maxOutputTokensRecoveryLimit = 3
 
+const (
+	listSkillsToolName = "list_skills"
+	useSkillToolName   = "use_skill"
+)
+
+type liveToolScopeContextKey struct{}
+
+// liveToolScope is the per-RunFreeForm, in-memory view of tools that remain
+// available after progressive-disclosure skills are pulled into context. It is
+// intentionally session-local and never persisted.
+type liveToolScope struct {
+	sessionID uuid.UUID
+	base      *ToolRegistry
+
+	mu      sync.RWMutex
+	names   []string
+	nameSet map[string]struct{}
+	version int
+	enforce bool
+}
+
+func newLiveToolScope(sessionID uuid.UUID, base *ToolRegistry) *liveToolScope {
+	names := []string{}
+	if base != nil {
+		names = base.Names()
+	}
+	return &liveToolScope{
+		sessionID: sessionID,
+		base:      base,
+		names:     append([]string(nil), names...),
+		nameSet:   toolNameSet(names),
+	}
+}
+
+func withLiveToolScope(ctx context.Context, scope *liveToolScope) context.Context {
+	if scope == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, liveToolScopeContextKey{}, scope)
+}
+
+func liveToolScopeFromContext(ctx context.Context) (*liveToolScope, bool) {
+	scope, ok := ctx.Value(liveToolScopeContextKey{}).(*liveToolScope)
+	return scope, ok && scope != nil
+}
+
+// ApplyUseSkillToolScope intersects the current live tool scope with a skill's
+// allowed_tools. It is a no-op outside AgentLoop-managed contexts, which keeps
+// direct use_skill tests and non-loop callers backward-compatible.
+func ApplyUseSkillToolScope(ctx context.Context, skillSlug string, allowedTools []string) {
+	scope, ok := liveToolScopeFromContext(ctx)
+	if !ok {
+		return
+	}
+	scope.applyUseSkill(skillSlug, allowedTools)
+}
+
+func (s *liveToolScope) activeRegistry() *ToolRegistry {
+	if s == nil || s.base == nil {
+		return NewToolRegistry()
+	}
+	s.mu.RLock()
+	names := append([]string(nil), s.names...)
+	s.mu.RUnlock()
+	return s.base.Filter(names)
+}
+
+func (s *liveToolScope) currentVersion() int {
+	if s == nil {
+		return 0
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.version
+}
+
+func (s *liveToolScope) allows(toolName string) bool {
+	if s == nil {
+		return true
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.enforce {
+		return true
+	}
+	_, ok := s.nameSet[toolName]
+	return ok
+}
+
+func (s *liveToolScope) applyUseSkill(skillSlug string, allowedTools []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.enforce = true
+	if hasToolWildcard(allowedTools) {
+		return
+	}
+
+	before := append([]string(nil), s.names...)
+	beforeSet := toolNameSet(before)
+	allowed := cleanToolNames(allowedTools)
+	allowedSet := toolNameSet(allowed)
+
+	after := make([]string, 0, len(before))
+	for _, name := range before {
+		if _, ok := allowedSet[name]; ok || isProgressiveDisclosureControlTool(name) {
+			after = append(after, name)
+		}
+	}
+	if equalToolNames(before, after) {
+		return
+	}
+
+	afterSet := toolNameSet(after)
+	removed := missingFromSet(before, afterSet)
+	ignored := missingFromSet(allowed, beforeSet)
+
+	s.names = after
+	s.nameSet = afterSet
+	s.version++
+
+	slog.Info("agent: use_skill narrowed live tools",
+		"session_id", s.sessionID.String(),
+		"skill_slug", skillSlug,
+		"before_count", len(before),
+		"after_count", len(after),
+		"before_tools", before,
+		"after_tools", after,
+		"removed_tools", removed,
+		"ignored_tools", ignored,
+	)
+}
+
+func hasToolWildcard(names []string) bool {
+	for _, name := range names {
+		if strings.TrimSpace(name) == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+func cleanToolNames(names []string) []string {
+	out := make([]string, 0, len(names))
+	seen := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" || name == "*" {
+			continue
+		}
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out
+}
+
+func toolNameSet(names []string) map[string]struct{} {
+	out := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		out[name] = struct{}{}
+	}
+	return out
+}
+
+func isProgressiveDisclosureControlTool(name string) bool {
+	return name == listSkillsToolName || name == useSkillToolName
+}
+
+func equalToolNames(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func missingFromSet(names []string, set map[string]struct{}) []string {
+	out := make([]string, 0)
+	seen := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		if _, duplicate := seen[name]; duplicate {
+			continue
+		}
+		seen[name] = struct{}{}
+		if _, ok := set[name]; !ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // AgentLoop is the core execution loop for the agent engine.
 // It supports two modes:
 //   - Native tool_use mode: uses the LLM's built-in tool calling
@@ -497,7 +695,8 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 		allowed := strings.Split(allowedCSV, ",")
 		activeRegistry = l.registry.Filter(allowed)
 	}
-	tools := activeRegistry.ToToolDefinitions()
+	toolScope := newLiveToolScope(sessionID, activeRegistry)
+	ctx = withLiveToolScope(ctx, toolScope)
 
 	// Memory recall for streaming path — search project + global memories
 	var relevantMemories []MemoryEntry
@@ -528,6 +727,9 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 
 	maxSteps := l.effectiveMaxSteps(options)
 	for round := 0; round < maxSteps; round++ {
+		activeRegistry = toolScope.activeRegistry()
+		tools := activeRegistry.ToToolDefinitions()
+
 		if cancelled, _ := l.store.IsCancelled(sessionID); cancelled {
 			_ = l.store.SetFailed(sessionID, "cancelled by user", stepNum)
 			return
@@ -636,7 +838,7 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 				stepNum++
 				sn := stepNum
 				pendingTools++
-				go func(tu *pendingToolUse, stepN int) {
+				runTool := func(tu *pendingToolUse, stepN int) {
 					block := l.executeNativeToolStepWithNum(ctx, sessionID, stepN, ContentBlock{
 						Type:      "tool_use",
 						ToolUseID: tu.ID,
@@ -644,7 +846,12 @@ func (l *AgentLoop) runStreamingNativeToolUse(ctx context.Context, sessionID uui
 						Input:     tu.InputBuf,
 					})
 					toolResultCh <- toolExecResult{tu: tu, block: block}
-				}(completedTU, sn)
+				}
+				if completedTU.Name == useSkillToolName {
+					runTool(completedTU, sn)
+				} else {
+					go runTool(completedTU, sn)
+				}
 			}
 		}
 
@@ -744,15 +951,24 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 		allowed := strings.Split(allowedCSV, ",")
 		nativeActiveRegistry = l.registry.Filter(allowed)
 	}
+	toolScope := newLiveToolScope(sessionID, nativeActiveRegistry)
+	ctx = withLiveToolScope(ctx, toolScope)
 
 	// Get tool definitions — use deferred loading if feature flag enabled
 	var tools []ToolDefinition
 	var deferredNames []string
-	if l.featureFlags != nil && l.featureFlags.GetBool(FlagDeferredToolsEnabled, false) {
-		tools, deferredNames = nativeActiveRegistry.ToToolDefinitionsWithDefer()
-	} else {
-		tools = nativeActiveRegistry.ToToolDefinitions()
+	toolScopeVersion := -1
+	rebuildToolDefinitions := func() {
+		nativeActiveRegistry = toolScope.activeRegistry()
+		if l.featureFlags != nil && l.featureFlags.GetBool(FlagDeferredToolsEnabled, false) {
+			tools, deferredNames = nativeActiveRegistry.ToToolDefinitionsWithDefer()
+		} else {
+			tools = nativeActiveRegistry.ToToolDefinitions()
+			deferredNames = nil
+		}
+		toolScopeVersion = toolScope.currentVersion()
 	}
+	rebuildToolDefinitions()
 
 	// Memory recall — search project + global memories once before the loop
 	var relevantMemories []MemoryEntry
@@ -781,6 +997,10 @@ func (l *AgentLoop) runNativeToolUse(ctx context.Context, sessionID uuid.UUID, p
 
 	maxSteps := l.effectiveMaxSteps(options)
 	for round := 0; round < maxSteps; round++ {
+		if toolScope.currentVersion() != toolScopeVersion {
+			rebuildToolDefinitions()
+		}
+
 		if cancelled, _ := l.store.IsCancelled(sessionID); cancelled {
 			_ = l.store.SetFailed(sessionID, "cancelled by user", stepNum)
 			return
@@ -1171,6 +1391,10 @@ func (l *AgentLoop) executeToolBatchConcurrent(ctx context.Context, sessionID uu
 // dispatchTool executes a tool, preferring the registry-based dispatcher
 // (which applies middleware + validation) and falling back to the legacy executor.
 func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string) (any, string, error) {
+	if scope, ok := liveToolScopeFromContext(ctx); ok && !scope.allows(toolName) {
+		return nil, "", fmt.Errorf("tool %q not allowed after use_skill scope narrowing", toolName)
+	}
+
 	// Run pre-tool hooks (deny hook can block execution)
 	if l.hookMgr != nil && l.hookMgr.HasHooks() {
 		var args map[string]any

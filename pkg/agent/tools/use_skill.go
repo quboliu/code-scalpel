@@ -112,9 +112,8 @@ func (t *ListSkillsTool) Execute(ctx context.Context, args map[string]any) (any,
 // self-directs the subsequent steps — this is "选用某 skill" turned into a tool
 // the model can call mid-loop, the natural extension of "能力即 tool".
 //
-// v1 边界（ADR 0016 §九 Q7）：本工具只把 playbook 指令拉进上下文，**不**动态放宽/
-// 收紧本回合的 live tool 集（不改 skill_allowed_tools 前置过滤）。循环中途整组扩权
-// 是独立风险面，留作 follow-up；当前以「拉 prompt + steps」达成核心价值，零降级。
+// 安全边界（ADR 0016 §九 Q7 follow-up）：本工具只允许把当前 live tool 集按
+// skill.allowed_tools 做交集收窄，绝不把回合起始白名单之外的工具加回来。
 type UseSkillTool struct {
 	Skills SkillProvider
 }
@@ -126,7 +125,7 @@ func (t *UseSkillTool) Description() string {
 		"建议使用的工具集，你据此自我规划后续步骤。不确定有哪些 skill 时，先调 list_skills 查看可用清单。"
 }
 func (t *UseSkillTool) IsReadOnly() bool             { return true }
-func (t *UseSkillTool) IsConcurrencySafe() bool      { return true }
+func (t *UseSkillTool) IsConcurrencySafe() bool      { return false }
 func (t *UseSkillTool) Category() agent.ToolCategory { return agent.ToolCategoryPlatform }
 
 func (t *UseSkillTool) Parameters() []agent.ToolParam {
@@ -163,12 +162,15 @@ func (t *UseSkillTool) Execute(ctx context.Context, args map[string]any) (any, e
 		}
 	}
 
+	allowed := agent.ParseAllowedTools(skill)
+	agent.ApplyUseSkillToolScope(ctx, skill.Slug, allowed)
+
 	return map[string]any{
-		"slug":          skill.Slug,
-		"name":          skill.Name,
-		"target_type":   skill.TargetType,
+		"slug":           skill.Slug,
+		"name":           skill.Name,
+		"target_type":    skill.TargetType,
 		"execution_mode": skill.ExecutionMode,
-		"playbook":      renderSkillPlaybook(skill),
+		"playbook":       renderSkillPlaybook(skill),
 	}, nil
 }
 
@@ -215,7 +217,7 @@ func renderSkillPlaybook(skill *models.Skill) string {
 		fmt.Fprintf(&b, "## 建议工具集\n\n围绕这套方法论，优先使用：%s。\n", strings.Join(allowed, ", "))
 	}
 
-	b.WriteString("\n（注：本回合可调用的实际工具集不因本次拉取而改变；以上为该 skill 推荐的工具与步骤，供你自主规划。）\n")
+	b.WriteString("\n（注：拉取本 skill 后，本会话后续实际可调用工具会按该 skill 的 allowed_tools 与当前可见工具取交集；`[\"*\"]` 不收窄，且不会扩出本回合起始工具白名单。）\n")
 
 	return b.String()
 }
