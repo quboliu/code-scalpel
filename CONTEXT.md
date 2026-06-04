@@ -9,6 +9,40 @@
 
 ## Language
 
+### 代码集（Codeset）
+
+**Code File Browser（代码文件浏览器）**：
+Codeset 内浏览源文件、查看代码图谱入口和实体跳转的 IDE 式阅读 surface；视觉语言采用 Code Scalpel 自有 IDE 风格，而不是 VS Code 复刻。
+_Avoid_: VS Code 界面、代码编辑器页、文件页
+
+**High-density workbench（高密度工作台）**：
+Code File Browser 的视觉原则，强调高信息密度、低噪音层级和长时间读代码的工作感。
+_Avoid_: 纸面文档感、营销页感、装饰型界面
+
+**Brand-accent discipline（品牌强调色纪律）**：
+Code File Browser 的色彩原则，以中性 surface 为主，Code Scalpel 金棕强调色只用于小面积状态信号、焦点和当前项提示。
+_Avoid_: VS Code 蓝状态栏、大面积品牌色铺底、整页黄色化
+
+**Unified workbench surface（统一工作台 surface）**：
+Code File Browser 的层级原则，编辑区、侧栏、标签栏、面包屑、gutter 和 minimap 属于同一张工作台，用相邻中性灰阶区分而非强断层。
+_Avoid_: iframe 式嵌入感、纯白硬块、重边框分割
+
+**Branded code themes（品牌化代码主题）**：
+Code File Browser 的 light/dark 两套代码主题都应是 Code Scalpel 自有视觉语言，而不是 Monaco 默认主题的轻微改色。
+_Avoid_: Monaco 默认 light、VS Code `vs-dark`、只品牌化浅色主题
+
+**Quiet minimap（安静 minimap）**：
+Code File Browser 的 minimap 是长文件导航辅助，默认应低对比并贴合 editor surface，短文件可弱化或隐藏。
+_Avoid_: 高对比 minimap、把 minimap 当视觉焦点、为去 VS Code 感而删除导航能力
+
+**Neutral status bar（中性状态栏）**：
+Code File Browser 的底部状态栏保留代码阅读所需元信息，但使用低高度中性 surface 和小面积品牌信号。
+_Avoid_: VS Code 蓝状态栏、删除状态信息、把状态栏做成主视觉
+
+**Muted syntax palette（低饱和语法色）**：
+Code File Browser 的语法高亮应清楚区分 token 类型，但整体低饱和，品牌金棕只参与状态提示而不主导 token 配色。
+_Avoid_: 鲜艳 IDE 彩虹色、用品牌色染所有 token、降低到不可区分
+
 ### 文档创作（Doc Workbench）
 
 **Document**：

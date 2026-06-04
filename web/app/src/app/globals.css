@@ -311,6 +311,24 @@
   background: hsl(220 9% 46% / 0.35);
 }
 
+.code-file-browser-monaco .monaco-editor,
+.code-file-browser-monaco .monaco-editor .overflow-guard {
+  background: var(--fb-bg);
+}
+
+.code-file-browser-monaco .monaco-editor textarea.ime-text-area {
+  background: transparent;
+}
+
+.code-file-browser-monaco .monaco-editor .highlighted-line {
+  background: color-mix(in srgb, var(--fb-indicator, #b8874d) 14%, transparent);
+}
+
+.code-file-browser-monaco .monaco-editor .highlighted-glyph {
+  background: var(--fb-indicator, #b8874d);
+  border-radius: 999px;
+}
+
 /* dark-luxury 主题下的滚动条 */
 [data-theme="dark-luxury"] ::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);

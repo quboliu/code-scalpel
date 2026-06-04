@@ -1,11 +1,12 @@
 'use client'
 
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import type { CodeTheme } from './types'
 import type { AnalysisEntity, CatalogEntitiesResponse } from '@/lib/api'
 import { resolveApiBase } from '@/lib/api'
 import { extToLanguage, filenameToLanguage } from './constants'
+import { getCodeFileBrowserThemeName, registerCodeFileBrowserThemes } from './monaco-theme'
 
 const Editor = dynamic(() => import('@monaco-editor/react').then(mod => mod.default), {
     ssr: false,
@@ -77,6 +78,7 @@ export const MonacoViewer = React.memo(function MonacoViewer({
     onFindReferences,
 }: MonacoViewerProps) {
     const editorRef = useRef<any>(null)
+    const targetDecorationsRef = useRef<string[]>([])
     const declarationsRef = useRef<AnalysisEntity[] | undefined>(declarations)
     declarationsRef.current = declarations
     const projectIdRef = useRef(projectId)
@@ -88,27 +90,47 @@ export const MonacoViewer = React.memo(function MonacoViewer({
     onFindReferencesRef.current = onFindReferences
 
     const language = filenameToLanguage(fileName) || extToLanguage(extension)
+    const lineCount = useMemo(() => content.split(/\r\n|\r|\n/).length, [content])
+    const showMinimap = minimapEnabled && lineCount > 30
+
+    const handleBeforeMount = useCallback((monaco: any) => {
+        registerCodeFileBrowserThemes(monaco)
+    }, [])
+
+    const applyTargetLineDecoration = useCallback((editor: any) => {
+        if (!editor) return
+        if (!targetLine || targetLine < 1) {
+            targetDecorationsRef.current = editor.deltaDecorations(targetDecorationsRef.current, [])
+            return
+        }
+
+        const column = targetColumn && targetColumn > 0 ? targetColumn : 1
+        const position = { lineNumber: targetLine, column }
+        editor.setPosition(position)
+        editor.revealLineInCenter(targetLine, 1)
+        const topForLine = editor.getTopForLineNumber?.(targetLine)
+        const layoutHeight = editor.getLayoutInfo?.()?.height ?? 0
+        if (typeof topForLine === 'number' && layoutHeight > 0) {
+            editor.setScrollTop(Math.max(0, topForLine - layoutHeight / 2))
+        }
+        onCursorChange?.(targetLine, column)
+        targetDecorationsRef.current = editor.deltaDecorations(targetDecorationsRef.current, [{
+            range: { startLineNumber: targetLine, startColumn: 1, endLineNumber: targetLine, endColumn: 1 },
+            options: {
+                isWholeLine: true,
+                className: 'highlighted-line',
+                glyphMarginClassName: 'highlighted-glyph',
+                linesDecorationsClassName: 'highlighted-glyph',
+            },
+        }])
+    }, [onCursorChange, targetColumn, targetLine])
 
     const handleMount = useCallback((editor: any, monaco: any) => {
         editorRef.current = editor
 
-        // Scroll to target line (and column) if specified
-        if (targetLine && targetLine > 0) {
-            if (targetColumn && targetColumn > 0) {
-                editor.revealPositionInCenter({ lineNumber: targetLine, column: targetColumn })
-                editor.setPosition({ lineNumber: targetLine, column: targetColumn })
-            } else {
-                editor.revealLineInCenter(targetLine)
-            }
-            editor.deltaDecorations([], [{
-                range: { startLineNumber: targetLine, startColumn: 1, endLineNumber: targetLine, endColumn: 1 },
-                options: {
-                    isWholeLine: true,
-                    className: 'highlighted-line',
-                    glyphMarginClassName: 'highlighted-glyph',
-                },
-            }])
-        }
+        applyTargetLineDecoration(editor)
+        requestAnimationFrame(() => applyTargetLineDecoration(editor))
+        window.setTimeout(() => applyTargetLineDecoration(editor), 150)
 
         // Listen for cursor position changes
         editor.onDidChangeCursorPosition((e: any) => {
@@ -201,24 +223,17 @@ export const MonacoViewer = React.memo(function MonacoViewer({
                 }
             },
         })
-    }, [targetLine, onCursorChange, locale])
+    }, [applyTargetLineDecoration, onCursorChange, locale])
 
     // Update decorations when targetLine changes
     useEffect(() => {
         const editor = editorRef.current
-        if (!editor || !targetLine || targetLine < 1) return
-        editor.revealLineInCenter(targetLine)
-        const decorations = editor.deltaDecorations([], [{
-            range: { startLineNumber: targetLine, startColumn: 1, endLineNumber: targetLine, endColumn: 1 },
-            options: {
-                isWholeLine: true,
-                className: 'highlighted-line',
-            },
-        }])
-        return () => {
-            try { editor.deltaDecorations(decorations, []) } catch (_) {}
-        }
-    }, [targetLine])
+        if (!editor) return
+        applyTargetLineDecoration(editor)
+        requestAnimationFrame(() => applyTargetLineDecoration(editor))
+        const id = window.setTimeout(() => applyTargetLineDecoration(editor), 150)
+        return () => window.clearTimeout(id)
+    }, [applyTargetLineDecoration, content])
 
     return (
         <div className="flex h-full flex-col">
@@ -229,15 +244,21 @@ export const MonacoViewer = React.memo(function MonacoViewer({
                         : 'This file was truncated on the server to keep the browser responsive.'}
                 </div>
             )}
-            <div className="min-h-0 flex-1">
+            <div className="code-file-browser-monaco min-h-0 flex-1">
                 <Editor
                     value={content}
                     language={language}
-                    theme={theme === 'dark' ? 'vs-dark' : 'light'}
+                    theme={getCodeFileBrowserThemeName(theme)}
+                    beforeMount={handleBeforeMount}
                     onMount={handleMount}
                     options={{
                         readOnly: true,
-                        minimap: { enabled: minimapEnabled },
+                        minimap: {
+                            enabled: showMinimap,
+                            renderCharacters: false,
+                            showSlider: 'mouseover',
+                            maxColumn: 80,
+                        },
                         fontSize: 13,
                         lineHeight: 20,
                         fontFamily: "'Maple Mono', 'Cascadia Code', 'Fira Code', Menlo, Monaco, 'Courier New', monospace",
@@ -262,6 +283,7 @@ export const MonacoViewer = React.memo(function MonacoViewer({
                         scrollbar: {
                             verticalScrollbarSize: 10,
                             horizontalScrollbarSize: 10,
+                            useShadows: false,
                         },
                         contextmenu: true,
                         links: true,
