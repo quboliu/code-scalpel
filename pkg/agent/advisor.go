@@ -74,19 +74,15 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 		convID = conv.ID
 	}
 
-	// Save user message
+	// Single-write (ADR 0016 §一/二, task step 6c): the unified conversation store
+	// (written by the loop via persistMessage) is the SOLE message writer now. We no
+	// longer dual-write the user/assistant messages into advisor_messages — the loop
+	// persists the user turn (RoleUser) and the final assistant turn (RoleAssistant,
+	// whose ExtractText == session.Result), and the read path (GetConversation) sources
+	// from the unified store. We keep only the AdvisorConversation head row + its
+	// last_message_at (the conversation list/title still lives in the legacy table this
+	// round; head-row migration is a follow-up).
 	now := time.Now().UTC()
-	userMsg := models.AdvisorMessage{
-		ConversationID: convID,
-		Role:           "user",
-		Content:        message,
-		CreatedAt:      now,
-	}
-	if err := a.db.Create(&userMsg).Error; err != nil {
-		return uuid.Nil, uuid.Nil, fmt.Errorf("save user message: %w", err)
-	}
-
-	// Update conversation last_message_at
 	a.db.Model(&models.AdvisorConversation{}).Where("id = ?", convID).
 		Update("last_message_at", &now)
 
@@ -102,21 +98,6 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 	if err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("start advisor session: %w", err)
 	}
-
-	// Save assistant message metadata (will be updated when session completes)
-	assistantMsg := models.AdvisorMessage{
-		ConversationID: convID,
-		Role:           "assistant",
-		Content:        "", // Will be filled when session completes
-		Metadata:       fmt.Sprintf(`{"session_id":"%s"}`, sessionID.String()),
-		CreatedAt:      now,
-	}
-	if err := a.db.Create(&assistantMsg).Error; err != nil {
-		slog.Warn("advisor: failed to save assistant message placeholder", "error", err)
-	}
-
-	// Background: listen for session completion and save result
-	go a.saveResultOnCompletion(convID, assistantMsg.ID, sessionID)
 
 	return sessionID, convID, nil
 }
@@ -147,38 +128,6 @@ func (a *AdvisorEngine) PublicChat(ctx context.Context, message string, pageCont
 	}
 
 	return sessionID, nil
-}
-
-// saveResultOnCompletion polls for session completion and saves the result as a message.
-func (a *AdvisorEngine) saveResultOnCompletion(convID, msgID, sessionID uuid.UUID) {
-	ticker := time.NewTicker(500 * time.Millisecond)
-	defer ticker.Stop()
-	timeout := time.After(10 * time.Minute)
-
-	for {
-		select {
-		case <-ticker.C:
-			session, err := a.engine.GetSession(sessionID)
-			if err != nil {
-				continue
-			}
-			if session.Status == "success" || session.Status == "failed" {
-				content := session.Result
-				if session.Status == "failed" {
-					content = "Error: " + session.ErrorMsg
-				}
-				a.db.Model(&models.AdvisorMessage{}).Where("id = ?", msgID).
-					Update("content", content)
-				now := time.Now().UTC()
-				a.db.Model(&models.AdvisorConversation{}).Where("id = ?", convID).
-					Update("last_message_at", &now)
-				return
-			}
-		case <-timeout:
-			slog.Warn("advisor: session completion timeout", "session_id", sessionID)
-			return
-		}
-	}
 }
 
 // ListConversations returns recent conversations for a user.
