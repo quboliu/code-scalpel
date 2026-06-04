@@ -60,6 +60,14 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
 
     const buttonRef = useRef<HTMLButtonElement>(null)
     const [hasBeenSeen, setHasBeenSeen] = useState(false)
+    // 缩略图代理对 user/ai_generated 图返回 404（只 serve builtin），<img> 会显示破图。
+    // 标记加载失败后落到既有客户端渲染 / 占位兜底分支。
+    const [thumbFailed, setThumbFailed] = useState(false)
+
+    // diagram.thumbnail 变化时重置失败标记，避免列表虚拟化复用卡片时残留旧状态。
+    useEffect(() => {
+        setThumbFailed(false)
+    }, [diagram.thumbnail])
 
     // Lazy render observer must sit before any early return so React's hook
     // call order stays identical across compact / grid paths (Rules of Hooks).
@@ -147,7 +155,7 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     //   2. 客户端按需渲染：engine ∈ {mermaid,graphviz,d2,plantuml} → GraphRenderer
     //      static 模式 + scale-0.55，照搬 graph-templates TemplateList 的方案
     //   3. 引擎彩色 tint + icon 占位（excalidraw/drawio 或空 source）
-    const canRender = !diagram.thumbnail && RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0
+    const canRender = (!diagram.thumbnail || thumbFailed) && RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0
     const placeholder = (
         <div className={cn('flex h-full w-full items-center justify-center bg-gradient-to-br', tint)}>
             {Icon ? (
@@ -168,15 +176,17 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                 onClick={() => (onInsert ? onInsert(diagram.engine, diagram.source) : onEdit?.(diagram.id))}
                 className="block aspect-[16/9] w-full overflow-hidden border-b border-border/60"
             >
-                {diagram.thumbnail ? (
+                {diagram.thumbnail && !thumbFailed ? (
                     /* 服务端预渲染缩略图（task 202605210841）：浏览器原生懒加载，
-                       HTTP 缓存接管，二次打开秒出，无「空白→渲染」过程。 */
+                       HTTP 缓存接管，二次打开秒出，无「空白→渲染」过程。
+                       加载失败（如 user/ai_generated 图缩略图代理 404）时落到客户端渲染兜底。 */
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                         src={resolveThumbnailUrl(diagram.thumbnail)}
                         alt={diagram.name}
                         loading="lazy"
                         decoding="async"
+                        onError={() => setThumbFailed(true)}
                         className="h-full w-full bg-gray-50/70 object-contain transition dark:bg-zinc-900/60"
                     />
                 ) : canRender ? (
