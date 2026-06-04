@@ -184,12 +184,11 @@ func (a *AdvisorEngine) ListConversations(userID uuid.UUID, limit int) ([]models
 
 // GetConversation returns a conversation with its messages.
 //
-// Read path (ADR 0016 §一/二; task step 6a): the unified conversation store is the
-// single source of truth. We source history from it (full-fidelity tree flattened to
-// display bubbles via LoadDisplayMessages) and fall back to the legacy
-// advisor_messages table only when the unified store has nothing for this
-// conversation — i.e. pre-double-write history not yet backfilled. The fallback keeps
-// this strictly no-downgrade even before the backfill migration has run.
+// Read path (ADR 0016 §一/二): the unified conversation store is the single source of
+// truth — history is the full-fidelity tree flattened to display bubbles via
+// LoadDisplayMessages. The legacy advisor_messages table was dropped (Step 5) after a
+// coverage check confirmed every conversation was backfilled into the unified store,
+// so there is no longer a legacy fallback here.
 func (a *AdvisorEngine) GetConversation(userID, convID uuid.UUID) (*models.AdvisorConversation, []models.AdvisorMessage, error) {
 	store := a.engine.ConversationStore()
 
@@ -210,21 +209,16 @@ func (a *AdvisorEngine) GetConversation(userID, convID uuid.UUID) (*models.Advis
 		conv = &legacy
 	}
 
-	// Messages (step 6a): unified store is the source; fall back to legacy
-	// advisor_messages only for pre-double-write history not yet backfilled.
-	if store != nil {
-		if msgs, err := store.LoadDisplayMessages(convID); err == nil && len(msgs) > 0 {
-			return conv, msgs, nil
-		} else if err != nil {
-			slog.Warn("advisor: unified history read failed, falling back to legacy table",
-				"conversation_id", convID.String(), "error", err)
-		}
+	// Messages: unified store is the sole source (advisor_messages table dropped, Step 5).
+	if store == nil {
+		// Conversation memory not wired (legacy single-turn mode) — no history source.
+		return conv, []models.AdvisorMessage{}, nil
 	}
-	var msgs []models.AdvisorMessage
-	err := a.db.Where("conversation_id = ?", convID).
-		Order("created_at ASC").
-		Find(&msgs).Error
-	return conv, msgs, err
+	msgs, err := store.LoadDisplayMessages(convID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load conversation history: %w", err)
+	}
+	return conv, msgs, nil
 }
 
 // DeleteConversation deletes a conversation and its messages.

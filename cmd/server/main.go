@@ -136,7 +136,8 @@ func main() {
 		&models.DLPScanRun{},
 		&models.DLPFinding{},
 		&models.AdvisorConversation{},
-		&models.AdvisorMessage{},
+		// AdvisorMessage 表已退役(ADR 0016 Step 5):消息全量迁移到统一 store 后 drop,
+		// 不再 AutoMigrate(模型结构体保留作 GetConversation 的展示 DTO)。
 		// task 202606030517-cody-conversation-memory（ADR 0016 §一/二/五）：
 		// 统一全轨迹会话存储——Conversation 树根 + Message 全轨迹消息。
 		&models.Conversation{},
@@ -198,6 +199,11 @@ func main() {
 	// （loop 建头行不带 title）。幂等、不 clobber 非空 title。
 	if err := bootstrap.BackfillCodyConversationTitles(db); err != nil {
 		slog.Warn("Failed to backfill cody conversation titles", "error", err)
+	}
+	// task step 5 退役旧路：消息全量迁移到统一 store 后,drop 旧 advisor_messages 表
+	// （幂等 IF EXISTS；coverage 已校验为 0 缺口）。必须在两个 backfill 之后跑。
+	if err := bootstrap.DropAdvisorMessagesTable(db); err != nil {
+		slog.Warn("Failed to drop legacy advisor_messages table", "error", err)
 	}
 
 	if err := bootstrap.MigrateDiagramSetPublishedVersion(db); err != nil {

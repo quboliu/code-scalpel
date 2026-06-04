@@ -81,6 +81,23 @@ func BackfillCodyConversationTitles(db *gorm.DB) error {
 	return nil
 }
 
+// DropAdvisorMessagesTable drops the legacy advisor_messages table (ADR 0016 Step 5,
+// 退役旧路). Cody message history fully migrated to the unified conversation store
+// (conversations + messages); a coverage check (every advisor_messages conversation
+// has unified messages) gated this drop. Idempotent (IF EXISTS): a no-op after the
+// first run. The AdvisorMessage Go struct is retained as the GetConversation display
+// DTO; only the GORM-managed table is removed. Runs AFTER the backfills.
+//
+// NOTE: advisor_conversations (the conversation HEAD) is intentionally NOT dropped here
+// — head-row dual-write is still in place; its retirement is a separate follow-up.
+func DropAdvisorMessagesTable(db *gorm.DB) error {
+	if err := db.Exec(`DROP TABLE IF EXISTS advisor_messages`).Error; err != nil {
+		return err
+	}
+	slog.Info("DropAdvisorMessagesTable: legacy advisor_messages table dropped (or already absent)")
+	return nil
+}
+
 func backfillOneAdvisorConversation(db *gorm.DB, lc models.AdvisorConversation) error {
 	var msgs []models.AdvisorMessage
 	if err := db.Where("conversation_id = ?", lc.ID).
