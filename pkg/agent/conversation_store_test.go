@@ -333,17 +333,22 @@ func TestLoadDisplayMessages_FlattensWithParity(t *testing.T) {
 		t.Fatalf("create conv: %v", err)
 	}
 
-	// A realistic Cody turn trajectory: user → assistant(tool_use only) →
-	// tool_result → assistant(final prose). Display parity with the legacy
-	// advisor_messages table = only the user text + the assistant final prose;
-	// tool_use-only and tool_result carriers must NOT surface as bubbles.
+	// A realistic Cody turn trajectory: user → assistant(intermediate prose +
+	// tool_use) → tool_result → assistant(final prose). Display parity with BOTH the
+	// legacy advisor_messages table AND the live stream = ONE user bubble + ONE
+	// assistant bubble (the FINAL prose). Intermediate narration, tool_use, and
+	// tool_result carriers must NOT surface as separate bubbles.
 	if _, err := store.AppendMessage(conv.ID, RoleUser,
 		[]ContentBlock{{Type: "text", Text: "ZodObject 是什么？"}}, nil, false, ""); err != nil {
 		t.Fatalf("append user: %v", err)
 	}
+	// Intermediate-narration assistant turn (prose + tool_use): must collapse away.
 	if _, err := store.AppendMessage(conv.ID, RoleAssistant,
-		[]ContentBlock{{Type: "tool_use", ToolUseID: "t1", ToolName: "search", Input: json.RawMessage(`{}`)}}, nil, false, ""); err != nil {
-		t.Fatalf("append tool_use: %v", err)
+		[]ContentBlock{
+			{Type: "text", Text: "让我先查一下。"},
+			{Type: "tool_use", ToolUseID: "t1", ToolName: "search", Input: json.RawMessage(`{}`)},
+		}, nil, false, ""); err != nil {
+		t.Fatalf("append intermediate assistant: %v", err)
 	}
 	// Tool result carriers persist under RoleTool (loop normalizes); must be skipped.
 	if _, err := store.AppendMessage(conv.ID, RoleTool,

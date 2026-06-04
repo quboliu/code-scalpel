@@ -170,11 +170,17 @@ func isAllToolResult(blocks []ContentBlock) bool {
 // role, content, metadata, created_at}). This is the unified-store read path for
 // Cody history (ADR 0016 §一/二; task step 6a).
 //
-// Flattening rules (display parity with the legacy advisor_messages table, which
-// only ever held user text + assistant final text):
+// Flattening rules — exact display parity with BOTH the legacy advisor_messages
+// table AND the live stream, each of which commits exactly ONE assistant bubble per
+// turn (the final answer = session.Result):
 //   - role=tool messages (tool_result carriers) are skipped — never shown as bubbles.
 //   - assistant messages whose text is empty (pure tool_use turns) are skipped.
-//   - content = ExtractText(blocks): the concatenated text blocks only.
+//   - content = ExtractText(blocks): the text blocks only.
+//   - CONSECUTIVE assistant bubbles (a turn's intermediate "let me check…" narration
+//     followed by the final answer) collapse to the LAST one — matching the live
+//     UI, which only commits data.result (the final assistant turn) per session_done.
+//     Without this, reloaded history would show extra intermediate bubbles the user
+//     never saw committed live (a parity regression, not a content loss).
 //
 // Returns an empty slice (not an error) for a conversation with no messages, so the
 // caller can fall back to the legacy table for not-yet-backfilled history.
@@ -220,6 +226,15 @@ func (s *ConversationStore) LoadDisplayMessages(conversationID uuid.UUID) ([]mod
 		text := ExtractText(blocks)
 		if text == "" {
 			// Pure tool_use assistant turn (no prose) — not a display bubble.
+			continue
+		}
+		// Collapse a turn's assistant bubbles to the final (newest) one. We walk
+		// newest→root, so the FIRST assistant of a consecutive run is the final
+		// answer; older intermediate-narration assistants in the same run (no user
+		// message between them) are dropped to match the live UI's one-bubble-per-turn
+		// commit. User bubbles are always kept (they break the run).
+		if Role(row.Role) == RoleAssistant && len(reversed) > 0 &&
+			Role(reversed[len(reversed)-1].Role) == RoleAssistant {
 			continue
 		}
 		reversed = append(reversed, models.AdvisorMessage{
