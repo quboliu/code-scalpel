@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { AtSign, Loader2, X } from 'lucide-react'
+import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 import { useCandidates, type GroupedCandidate } from './useCandidates'
 import type { ComposerReference, ReferenceKindConfig } from './types'
 
@@ -222,6 +223,12 @@ function truncate(s: string | undefined, n: number): string | undefined {
     return t.length > n ? `${t.slice(0, n)}…` : t
 }
 
+const RENDERABLE_DIAGRAM_ENGINES = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
+
+export function isRenderableDiagramEngine(engine: unknown): engine is GraphEngine {
+    return typeof engine === 'string' && RENDERABLE_DIAGRAM_ENGINES.has(engine)
+}
+
 function Preview({
     candidate,
     kindLabel,
@@ -243,9 +250,16 @@ function Preview({
     const thumb = meta.thumbnail
     // 预览正文：document.markdown / writing_paradigm.body_markdown / diagram_set.source。
     const body = meta.preview ?? meta.source
+    const bodyText = typeof body === 'string' ? body : ''
     const desc = meta.description
+    const renderableEngine = isRenderableDiagramEngine(meta.engine) ? meta.engine : null
+    const canRenderDiagram =
+        kind === 'diagram_set' &&
+        bodyText.trim().length > 0 &&
+        renderableEngine != null
+    const shouldRenderImage = Boolean(thumb) && !canRenderDiagram
 
-    const hasPreview = Boolean(thumb || body || desc || meta.engine || meta.sub || meta.count != null)
+    const hasPreview = Boolean(canRenderDiagram || shouldRenderImage || body || desc || meta.engine || meta.sub || meta.count != null)
 
     return (
         <div className="flex h-full flex-col">
@@ -264,11 +278,25 @@ function Preview({
                     <div className="mb-2 text-xs text-muted-foreground">{meta.sub}</div>
                 ) : null}
 
-                {/* 图集缩略图 */}
-                {thumb ? (
+                {/* 图集源码即时渲染：避免把缺失/过期 thumbnail URL 渲成破图。 */}
+                {canRenderDiagram ? (
+                    <div className="mb-3 h-44 w-full overflow-hidden rounded-md border border-border bg-muted/20">
+                        <GraphRenderer
+                            engine={renderableEngine}
+                            source={bodyText}
+                            interactionMode="static"
+                            errorMode="summary"
+                            fit
+                            className="h-full w-full rounded-none border-0 bg-transparent"
+                        />
+                    </div>
+                ) : null}
+
+                {/* 非图集或不可即时渲染资源才使用 thumbnail 图片。 */}
+                {shouldRenderImage ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                        src={thumb}
+                        src={String(thumb)}
                         alt={item.name}
                         className="mb-3 max-h-44 w-full rounded-md border border-border object-contain"
                     />
