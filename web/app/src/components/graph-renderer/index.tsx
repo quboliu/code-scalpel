@@ -11,6 +11,16 @@ interface GraphRendererProps {
     className?: string
     interactionMode?: 'interactive' | 'static'
     errorMode?: 'details' | 'summary'
+    /**
+     * Contain-fit mode: scale the whole diagram to fit the (definite-size) container
+     * — like a cover image's object-contain — regardless of the source engine's SVG
+     * sizing quirks (mermaid uses width="100%"+max-width; plantuml/d2 emit explicit
+     * width/height). Forces the inline SVG to width:100%/height:100% so its viewBox
+     * `preserveAspectRatio=xMidYMid meet` letterboxes it into the box. The caller must
+     * give the renderer a definite size (e.g. an `aspect-video` wrapper + h-full w-full).
+     * Default (false) keeps the legacy width-only fit (`max-w-full`, height auto).
+     */
+    fit?: boolean
 }
 
 /**
@@ -26,6 +36,7 @@ export function GraphRenderer({
     className = '',
     interactionMode = 'interactive',
     errorMode = 'details',
+    fit = false,
 }: GraphRendererProps) {
     const [svg, setSvg] = useState<string>('')
     const [error, setError] = useState<string>('')
@@ -49,7 +60,7 @@ export function GraphRenderer({
             let result = ''
             switch (eng) {
                 case 'mermaid':
-                    result = await renderMermaid(src, renderId)
+                    result = await renderMermaid(src)
                     break
                 case 'graphviz':
                     result = await renderGraphviz(src)
@@ -118,7 +129,14 @@ export function GraphRenderer({
             )}
             {svg && !error && (
                 <div
-                    className="flex items-center justify-center p-4 [&>svg]:max-w-full [&>svg]:h-auto"
+                    className={
+                        fit
+                            ? // Contain-fit: fill the definite-size container and force the SVG
+                              // to 100%×100% so its viewBox meet-scaling letterboxes it. `!`
+                              // overrides engine-specific inline width/max-width (mermaid).
+                              'flex h-full w-full items-center justify-center p-2 [&>svg]:!h-full [&>svg]:!w-full [&>svg]:!max-h-full [&>svg]:!max-w-full'
+                            : 'flex items-center justify-center p-4 [&>svg]:max-w-full [&>svg]:h-auto'
+                    }
                     dangerouslySetInnerHTML={{ __html: svg }}
                 />
             )}
@@ -150,10 +168,18 @@ function getMermaid() {
     return mermaidReady
 }
 
-async function renderMermaid(source: string, id: number): Promise<string> {
+// Module-global monotonic id: the mermaid DOM id MUST be unique across the whole
+// document. Two GraphRenderer instances rendering the same source (e.g. a card cover
+// + its detail-drawer preview) each used a per-instance renderId starting at 1 →
+// both got `mermaid-1` → duplicate svg id → mermaid's embedded `<style>#mermaid-1`
+// and `url(#mermaid-1-…)` marker refs collided → one svg rendered blank. A global
+// sequence guarantees每次渲染唯一 id，跨实例不碰撞。
+let mermaidIdSeq = 0
+
+async function renderMermaid(source: string): Promise<string> {
     const mermaid = await getMermaid()
     await mermaid.default.parse(source)
-    const { svg } = await mermaid.default.render(`mermaid-${id}`, source)
+    const { svg } = await mermaid.default.render(`mermaid-${++mermaidIdSeq}`, source)
     if (svg.includes('Syntax error in text') || svg.includes('mermaid version')) {
         throw new Error('Mermaid render failed')
     }

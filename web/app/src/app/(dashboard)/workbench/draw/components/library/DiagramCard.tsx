@@ -200,6 +200,7 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
                                 engine={diagram.engine as GraphEngine}
                                 source={diagram.source}
                                 interactionMode="static"
+                                fit
                                 className="h-full w-full border-0 rounded-none bg-transparent"
                             />
                         </div>

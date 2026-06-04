@@ -195,7 +195,8 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                                     engine={diagram.engine as GraphEngine}
                                     source={diagram.source}
                                     interactionMode="static"
-                                    className="h-full w-full border-0 rounded-none [&>div]:h-full [&_svg]:max-h-full [&_svg]:max-w-full [&_svg]:w-auto [&_svg]:h-auto"
+                                    fit
+                                    className="h-full w-full border-0 rounded-none"
                                 />
                             </div>
                         ) : (
