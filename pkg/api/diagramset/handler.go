@@ -23,9 +23,11 @@ func NewHandler(s *Service) *Handler {
 	return &Handler{service: s}
 }
 
-// RegisterRoutes installs the /diagrams/* tree under the given group. All
-// endpoints require authentication via authMiddleware (caller supplies).
-func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+// RegisterRoutes installs the /diagrams/* tree under the given group. Mutating
+// and JSON endpoints require authentication; thumbnail serving accepts optional
+// authentication so browser-loaded public builtin images keep working while
+// logged-in fetch callers can access their own pre-rendered previews.
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc, optionalAuthMiddleware gin.HandlerFunc) {
 	g := rg.Group("/diagrams")
 	g.Use(authMiddleware)
 	{
@@ -44,19 +46,22 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	// versions sub-tree mirrors /templates/:id/versions semantics.
 	h.RegisterVersionRoutes(g)
 
-	// Thumbnail proxy is registered outside the auth group: a browser <img>
-	// tag cannot carry a Bearer header. It therefore passes uuid.Nil to the
-	// service. Published user diagrams do not yet have versioned thumbnails, so
-	// the proxy remains builtin-only to avoid serving owner draft previews.
-	rg.GET("/diagrams/:id/thumbnail", h.Thumbnail)
+	// Thumbnail proxy is registered outside the required-auth group: public
+	// builtin <img> requests arrive without Bearer, while owner/ai_generated
+	// cards fetch the same URL with Authorization and receive owner-scoped SVGs.
+	if optionalAuthMiddleware != nil {
+		rg.GET("/diagrams/:id/thumbnail", optionalAuthMiddleware, h.Thumbnail)
+	} else {
+		rg.GET("/diagrams/:id/thumbnail", h.Thumbnail)
+	}
 }
 
 // Thumbnail implements GET /diagrams/:id/thumbnail.
 //
 // It streams the pre-rendered SVG from object storage with long-lived cache
 // headers, so the /diagram-sets cards load previews as plain cacheable <img>
-// instead of rendering each diagram client-side on every visit. Unauthenticated
-// by necessity (see RegisterRoutes).
+// instead of rendering each diagram client-side on every visit. Anonymous
+// requests remain builtin-only; authenticated requests are scoped to the user.
 func (h *Handler) Thumbnail(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -64,7 +69,12 @@ func (h *Handler) Thumbnail(c *gin.Context) {
 		return
 	}
 
-	key, err := h.service.ThumbnailRef(uuid.Nil, id)
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		userID = uuid.Nil
+	}
+
+	key, err := h.service.ThumbnailRef(userID, id)
 	if err != nil {
 		// Not rendered yet / render failed / no such diagram — 404 lets the
 		// frontend fall back to client-side rendering.
@@ -76,6 +86,10 @@ func (h *Handler) Thumbnail(c *gin.Context) {
 		c.Status(http.StatusNotFound)
 		return
 	}
+	cacheControl := "public, max-age=604800"
+	if userID != uuid.Nil {
+		cacheControl = "private, max-age=604800"
+	}
 
 	ctx := c.Request.Context()
 
@@ -84,7 +98,7 @@ func (h *Handler) Thumbnail(c *gin.Context) {
 		etag := `"` + info.ETag + `"`
 		c.Header("ETag", etag)
 		if c.GetHeader("If-None-Match") == etag {
-			c.Header("Cache-Control", "public, max-age=604800")
+			c.Header("Cache-Control", cacheControl)
 			c.Status(http.StatusNotModified)
 			return
 		}
@@ -98,7 +112,7 @@ func (h *Handler) Thumbnail(c *gin.Context) {
 	defer obj.Close()
 
 	c.Header("Content-Type", "image/svg+xml")
-	c.Header("Cache-Control", "public, max-age=604800")
+	c.Header("Cache-Control", cacheControl)
 	c.Header("X-Content-Type-Options", "nosniff")
 	// Defense in depth for the direct-navigation case: block scripts and
 	// external fetches, allow the inline styles diagram SVGs rely on.

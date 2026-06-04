@@ -117,6 +117,77 @@ func TestAccessPolicyAllowsBuiltinReadForAnyUser(t *testing.T) {
 	}
 }
 
+func TestThumbnailRefScopesReadyThumbnails(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	otherID := uuid.New()
+	svc := NewService(db)
+
+	builtin := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Builtin thumbnail",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		Thumbnail:       "diagram-thumbnails/builtin.svg",
+		ThumbnailStatus: models.ThumbnailReady,
+		SourceKind:      models.DiagramSourceBuiltin,
+		Status:          "active",
+	})
+	userDiagram := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "Owner thumbnail",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		Thumbnail:       "diagram-thumbnails/owner.svg",
+		ThumbnailStatus: models.ThumbnailReady,
+		SourceKind:      models.DiagramSourceUser,
+		OwnerID:         &ownerID,
+		Status:          "draft",
+	})
+	aiDiagram := createDiagramSetForTest(t, db, models.DiagramSet{
+		Name:            "AI thumbnail",
+		Engine:          "mermaid",
+		Source:          "flowchart TD\nA-->B",
+		Thumbnail:       "diagram-thumbnails/ai.svg",
+		ThumbnailStatus: models.ThumbnailReady,
+		SourceKind:      models.DiagramSourceAIGenerated,
+		OwnerID:         &ownerID,
+		Status:          "draft",
+	})
+
+	key, err := svc.ThumbnailRef(uuid.Nil, builtin.ID)
+	if err != nil {
+		t.Fatalf("anonymous builtin ThumbnailRef: %v", err)
+	}
+	if key != "diagram-thumbnails/builtin.svg" {
+		t.Fatalf("anonymous builtin key = %q, want builtin key", key)
+	}
+
+	if _, err := svc.ThumbnailRef(uuid.Nil, userDiagram.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("anonymous owner ThumbnailRef err = %v, want ErrNotFound", err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		id   uuid.UUID
+		want string
+	}{
+		{name: "user", id: userDiagram.ID, want: "diagram-thumbnails/owner.svg"},
+		{name: "ai_generated", id: aiDiagram.ID, want: "diagram-thumbnails/ai.svg"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key, err := svc.ThumbnailRef(ownerID, tc.id)
+			if err != nil {
+				t.Fatalf("owner ThumbnailRef: %v", err)
+			}
+			if key != tc.want {
+				t.Fatalf("owner key = %q, want %q", key, tc.want)
+			}
+			if _, err := svc.ThumbnailRef(otherID, tc.id); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("cross-user ThumbnailRef err = %v, want ErrNotFound", err)
+			}
+		})
+	}
+}
+
 func TestAccessPolicyKeepsBuiltinReadOnlyForWrites(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	userID := uuid.New()

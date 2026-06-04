@@ -512,6 +512,7 @@ func (r *Router) Setup() *gin.Engine {
 func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	// Auth middleware
 	authMiddleware := middleware.Auth(r.cfg.JWT)
+	optionalAuthMiddleware := middleware.OptionalAuth(r.cfg.JWT)
 	publicAuthRateLimit := middleware.NewRateLimiter("auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
 	overviewRateLimit := middleware.NewRateLimiter("observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()
 	publicAdvisorRateLimit := middleware.NewRateLimiter("advisor_public", 0.2, 3, middleware.RateLimitByIP).Middleware()
@@ -650,7 +651,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	uploadHandler.RegisterRoutes(rg, authMiddleware)
 	graphHandler.RegisterRoutes(rg, authMiddleware)
 	filesHandler.RegisterRoutes(rg, authMiddleware)
-	diagramSetHandler.RegisterRoutes(rg, authMiddleware)
+	diagramSetHandler.RegisterRoutes(rg, authMiddleware, optionalAuthMiddleware)
 	// task 202606012100-phase-c-aggregation: 图范式 Slice 2 路由
 	// TODO(diagram-paradigm S2b/S3): 绑定/消费端点在后续切片补充
 	diagramParadigmHandler.RegisterRoutes(rg, authMiddleware)

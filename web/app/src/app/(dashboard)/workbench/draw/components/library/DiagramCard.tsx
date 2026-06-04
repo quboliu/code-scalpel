@@ -5,7 +5,7 @@ import { Pencil, RefreshCcw } from 'lucide-react'
 import { ENGINE_REGISTRY, type RegisteredEngineId } from '../../lib/engines/registry'
 import type { DiagramSetRow } from '../../hooks/useDiagramSets'
 import { cn } from '@/lib/utils'
-import { resolveApiBase } from '@/lib/api'
+import { fetchApiBlob, resolveApiBase } from '@/lib/api'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 
 /**
@@ -16,6 +16,24 @@ import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 function resolveThumbnailUrl(thumbnail: string): string {
     if (/^https?:\/\//i.test(thumbnail)) return thumbnail
     return `${resolveApiBase()}${thumbnail}`
+}
+
+function resolveThumbnailApiEndpoint(thumbnail: string): string | null {
+    if (!/^https?:\/\//i.test(thumbnail)) return thumbnail
+
+    try {
+        const apiBase = new URL(resolveApiBase())
+        const url = new URL(thumbnail)
+        const basePath = apiBase.pathname.replace(/\/+$/, '')
+
+        if (url.origin !== apiBase.origin || !url.pathname.startsWith(`${basePath}/`)) {
+            return null
+        }
+
+        return `${url.pathname.slice(basePath.length)}${url.search}`
+    } catch {
+        return null
+    }
 }
 
 // GraphRenderer 当前只支持 4 个 DSL 引擎；excalidraw / drawio 是 JSON 文件，
@@ -60,14 +78,16 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
 
     const buttonRef = useRef<HTMLButtonElement>(null)
     const [hasBeenSeen, setHasBeenSeen] = useState(false)
-    // 缩略图代理对 user/ai_generated 图返回 404（只 serve builtin），<img> 会显示破图。
-    // 标记加载失败后落到既有客户端渲染 / 占位兜底分支。
+    const [authedThumbUrl, setAuthedThumbUrl] = useState<string | null>(null)
+    // 缩略图加载失败后落到既有客户端渲染 / 占位兜底分支。
     const [thumbFailed, setThumbFailed] = useState(false)
+    const shouldLoadAuthedThumb = !!diagram.thumbnail && diagram.source_kind !== 'builtin' && !thumbFailed && hasBeenSeen
 
     // diagram.thumbnail 变化时重置失败标记，避免列表虚拟化复用卡片时残留旧状态。
     useEffect(() => {
         setThumbFailed(false)
-    }, [diagram.thumbnail])
+        setAuthedThumbUrl(null)
+    }, [diagram.id, diagram.thumbnail, diagram.source_kind])
 
     // Lazy render observer must sit before any early return so React's hook
     // call order stays identical across compact / grid paths (Rules of Hooks).
@@ -91,6 +111,42 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
         observer.observe(el)
         return () => observer.disconnect()
     }, [])
+
+    useEffect(() => {
+        let cancelled = false
+        let objectUrl: string | null = null
+
+        setAuthedThumbUrl(null)
+
+        if (!shouldLoadAuthedThumb || !diagram.thumbnail) {
+            return () => undefined
+        }
+
+        const endpoint = resolveThumbnailApiEndpoint(diagram.thumbnail)
+        if (!endpoint) {
+            setThumbFailed(true)
+            return () => undefined
+        }
+
+        fetchApiBlob(endpoint)
+            .then(({ blob }) => {
+                if (cancelled) return
+                objectUrl = URL.createObjectURL(blob)
+                setAuthedThumbUrl(objectUrl)
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setThumbFailed(true)
+                }
+            })
+
+        return () => {
+            cancelled = true
+            if (objectUrl) {
+                URL.revokeObjectURL(objectUrl)
+            }
+        }
+    }, [diagram.id, diagram.thumbnail, diagram.source_kind, shouldLoadAuthedThumb])
 
     if (compact) {
         // 紧凑行模式（用于左栏 panel） —— 不带 thumbnail，单行更密集
@@ -155,11 +211,14 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
     //   2. 客户端按需渲染：engine ∈ {mermaid,graphviz,d2,plantuml} → GraphRenderer
     //      static 模式 + scale-0.55，照搬 graph-templates TemplateList 的方案
     //   3. 引擎彩色 tint + icon 占位（excalidraw/drawio 或空 source）
-    // 服务端缩略图代理只 serve builtin 图（owner/published 草稿因 <img> 无法带
-    // Bearer 而恒 404）。故仅对 builtin 走 <img> 快路，其余直接客户端渲染——避免
-    // 注定 404 的请求污染 console + 破图闪烁。thumbFailed 作 builtin 缺图的兜底。
-    const showThumb = !!diagram.thumbnail && diagram.source_kind === 'builtin' && !thumbFailed
-    const canRender = !showThumb && RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0
+    // builtin 继续用普通 <img> 走 public proxy；owner/ai_generated 图用 authed fetch
+    // 取 blob objectURL，再交给 <img>，失败时回到 GraphRenderer fit 兜底。
+    const showBuiltinThumb = !!diagram.thumbnail && diagram.source_kind === 'builtin' && !thumbFailed
+    const showAuthedThumb = !!authedThumbUrl && !thumbFailed
+    const showThumb = showBuiltinThumb || showAuthedThumb
+    const thumbSrc = showAuthedThumb && authedThumbUrl ? authedThumbUrl : resolveThumbnailUrl(diagram.thumbnail ?? '')
+    const isAuthedThumbPending = shouldLoadAuthedThumb && !authedThumbUrl && !thumbFailed
+    const canRender = !showThumb && !isAuthedThumbPending && RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0
     const placeholder = (
         <div className={cn('flex h-full w-full items-center justify-center bg-gradient-to-br', tint)}>
             {Icon ? (
@@ -182,15 +241,18 @@ export function DiagramCard({ diagram, onInsert, onReindex, onEdit, compact }: P
             >
                 {showThumb ? (
                     /* 服务端预渲染缩略图（task 202605210841）：浏览器原生懒加载，
-                       HTTP 缓存接管，二次打开秒出，无「空白→渲染」过程。仅 builtin 走此路；
-                       onError 作 builtin 对象缺失时的兜底（落客户端渲染）。 */
+                       HTTP 缓存接管，二次打开秒出，无「空白→渲染」过程。owner/ai
+                       图用 authed blob objectURL；onError 作对象缺失时的兜底。 */
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                        src={resolveThumbnailUrl(diagram.thumbnail ?? '')}
+                        src={thumbSrc}
                         alt={diagram.name}
                         loading="lazy"
                         decoding="async"
-                        onError={() => setThumbFailed(true)}
+                        onError={() => {
+                            setAuthedThumbUrl(null)
+                            setThumbFailed(true)
+                        }}
                         className="h-full w-full bg-gray-50/70 object-contain transition dark:bg-zinc-900/60"
                     />
                 ) : canRender ? (

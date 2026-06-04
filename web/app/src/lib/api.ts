@@ -2009,7 +2009,7 @@ async function fetchApi<T>(
 }
 
 // Helper function for binary API calls
-async function fetchApiBlob(
+export async function fetchApiBlob(
     endpoint: string,
     options: RequestInit = {}
 ): Promise<{ blob: Blob; filename?: string; contentType?: string }> {
