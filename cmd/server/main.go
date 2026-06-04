@@ -135,7 +135,8 @@ func main() {
 		&models.AgentTraceEdge{},
 		&models.DLPScanRun{},
 		&models.DLPFinding{},
-		&models.AdvisorConversation{},
+		// AdvisorConversation 表已退役(ADR 0016 Step 8):会话头收口到统一 store(surface=cody)
+		// 后 drop,不再 AutoMigrate(模型结构体保留作 advisor API 展示 DTO,见 codyHeadToAdvisor)。
 		// AdvisorMessage 表已退役(ADR 0016 Step 5):消息全量迁移到统一 store 后 drop,
 		// 不再 AutoMigrate(模型结构体保留作 GetConversation 的展示 DTO)。
 		// task 202606030517-cody-conversation-memory（ADR 0016 §一/二/五）：
@@ -204,6 +205,12 @@ func main() {
 	// （幂等 IF EXISTS；coverage 已校验为 0 缺口）。必须在两个 backfill 之后跑。
 	if err := bootstrap.DropAdvisorMessagesTable(db); err != nil {
 		slog.Warn("Failed to drop legacy advisor_messages table", "error", err)
+	}
+	// task step 8 退役旧路：会话头收口到统一 store 后,drop 旧 advisor_conversations 表
+	// （幂等 IF EXISTS；真实 DB coverage 已校验为 0 缺口）。必须在两个 backfill 之后跑；
+	// drop 后两 backfill 由 HasTable 守卫天然 no-op。
+	if err := bootstrap.DropAdvisorConversationsTable(db); err != nil {
+		slog.Warn("Failed to drop legacy advisor_conversations table", "error", err)
 	}
 
 	if err := bootstrap.MigrateDiagramSetPublishedVersion(db); err != nil {

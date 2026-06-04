@@ -28,6 +28,15 @@ import (
 // repeated startups are cheap and never duplicate. Does NOT touch advisor_messages
 // (kept as a dormant fallback per the "渐进收口,不删表" decision).
 func BackfillAdvisorToUnified(db *gorm.DB) error {
+	// The legacy advisor_conversations table was dropped (ADR 0016 Step 8). Once it is
+	// gone this backfill has nothing to source from; skip cleanly so startup never errors
+	// querying a missing table. (advisor_messages had no such guard because its only query
+	// is gated on candidates, which become empty after backfill; the candidate query here
+	// reads advisor_conversations unconditionally, so it needs an explicit guard.)
+	if !db.Migrator().HasTable("advisor_conversations") {
+		slog.Info("BackfillAdvisorToUnified: legacy advisor_conversations absent — skipping")
+		return nil
+	}
 	// Candidate legacy conversations: those without a populated unified conversation.
 	// A unified Conversation with a non-nil leaf_id already has messages (via
 	// double-write or a prior backfill) → skip.
@@ -66,6 +75,12 @@ func BackfillAdvisorToUnified(db *gorm.DB) error {
 // pass backfills them so the conversation list shows proper titles. Never clobbers a
 // non-empty title. Does NOT touch advisor_conversations. ADR 0016 头行迁移 step 7.
 func BackfillCodyConversationTitles(db *gorm.DB) error {
+	// Skip once advisor_conversations is dropped (ADR 0016 Step 8) — titles are already
+	// backfilled into the unified store and there is no source table to read from.
+	if !db.Migrator().HasTable("advisor_conversations") {
+		slog.Info("BackfillCodyConversationTitles: legacy advisor_conversations absent — skipping")
+		return nil
+	}
 	res := db.Exec(`
 		UPDATE conversations c
 		SET title = ac.title
@@ -88,13 +103,31 @@ func BackfillCodyConversationTitles(db *gorm.DB) error {
 // first run. The AdvisorMessage Go struct is retained as the GetConversation display
 // DTO; only the GORM-managed table is removed. Runs AFTER the backfills.
 //
-// NOTE: advisor_conversations (the conversation HEAD) is intentionally NOT dropped here
-// — head-row dual-write is still in place; its retirement is a separate follow-up.
+// NOTE: advisor_conversations (the conversation HEAD) is dropped separately by
+// DropAdvisorConversationsTable (ADR 0016 Step 8), after its own coverage check.
 func DropAdvisorMessagesTable(db *gorm.DB) error {
 	if err := db.Exec(`DROP TABLE IF EXISTS advisor_messages`).Error; err != nil {
 		return err
 	}
 	slog.Info("DropAdvisorMessagesTable: legacy advisor_messages table dropped (or already absent)")
+	return nil
+}
+
+// DropAdvisorConversationsTable drops the legacy advisor_conversations head table (ADR
+// 0016 Step 8, 退役旧路 — strangler 迁移最后收口). The conversation HEAD (title +
+// recency) now lives solely in the unified store (conversations, surface=cody),
+// maintained by advisor.go:Chat's UpsertConversationHead; ListConversations /
+// GetConversation / DeleteConversation read/write only the unified store. A real-DB
+// coverage check (every advisor_conversations head has a matching surface=cody
+// conversation, 0 gaps) gated this drop. Idempotent (IF EXISTS): a no-op after the first
+// run. The AdvisorConversation Go struct is retained as the advisor API display DTO
+// (codyHeadToAdvisor projects unified heads onto it); only the GORM-managed table is
+// removed. Runs AFTER the backfills (which are guarded by HasTable once the table is gone).
+func DropAdvisorConversationsTable(db *gorm.DB) error {
+	if err := db.Exec(`DROP TABLE IF EXISTS advisor_conversations`).Error; err != nil {
+		return err
+	}
+	slog.Info("DropAdvisorConversationsTable: legacy advisor_conversations table dropped (or already absent)")
 	return nil
 }
 
