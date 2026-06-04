@@ -46,3 +46,11 @@
 | 44 | `git add agentic/tasks/202606041254-codebase-architecture-review` | 暂存本任务交付文档 | 成功 |
 | 45 | `git commit -m "docs(agentic): 记录项目架构审查交付" ...` | 提交本任务交付文档 | 成功，创建本任务提交 |
 | 46 | `git push` | 推送当前分支 | 成功 |
+| 47 | `apply_patch` | 补充主产物 `architecture-map.md`，并更新交付摘要中的产物说明 | 成功 |
+| 48 | `grep -n '[[:blank:]]$' agentic/tasks/202606041254-codebase-architecture-review/*.md` | 检查本任务 Markdown 尾随空白 | 无匹配；命令返回 1 属于预期 |
+| 49 | `git status --short --branch` | 检查补充主产物后的工作区状态 | 成功 |
+| 50 | `git add agentic/tasks/202606041254-codebase-architecture-review && git commit ...` | 提交补充主产物 | 成功 |
+| 51 | `git push` | 推送补充主产物提交 | 成功 |
+| 52 | `rg -n "CORS|cors|AllowOrigins|Access-Control|OPTIONS|..." cmd internal pkg web deployments docker-compose*.yml .env*` | 查询项目跨域处理位置 | 部分 glob 不存在导致 `rg` 返回 2；仍定位到后端 CORS middleware、router 使用点、MinIO CORS 和前端历史 CORS 注释 |
+| 53 | `rg -n "NEXT_PUBLIC_API|API_BASE|resolveApiBase|proxy|rewrites|localhost:8080|8080" ...` | 查询前端 API base 与部署配置 | 部分 glob 不存在导致 `rg` 返回 2；仍定位到 `resolveApiBase`、`next.config.js` 和 docker compose 环境变量 |
+| 54 | `sed -n ... pkg/api/middleware/cors.go pkg/api/router.go web/app/src/lib/api.ts web/app/next.config.js deployments/docker-compose.yml ...` | 读取跨域相关实现细节 | 成功，确认后端允许跨域但不允许 credentials，前端用 Bearer token 和 `NEXT_PUBLIC_API_URL` |

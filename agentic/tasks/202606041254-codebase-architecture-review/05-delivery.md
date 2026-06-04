@@ -1,6 +1,8 @@
 # 交付总结：项目全局架构认知与重构候选
 
-本任务目标是帮助用户建立 Code Scalpel 前后端的完整项目认知，以便面对面试追问，并依据 `CONTEXT.md` 与既有 ADR 找出值得进一步 deepening 的架构机会。本任务属于纯代码阅读与架构分析，不改业务代码；按仓库流程仅落盘交付摘要与命令记录。
+本任务目标是帮助用户建立 Code Scalpel 前后端的完整项目认知，以便面对面试追问，并依据 `CONTEXT.md` 与既有 ADR 找出值得进一步 deepening 的架构机会。本任务属于纯代码阅读与架构分析，不改业务代码；按仓库流程落盘交付摘要、命令记录，并补充主产物 `architecture-map.md`。
+
+主产物：`agentic/tasks/202606041254-codebase-architecture-review/architecture-map.md`。这份文档是可直接用于面试复盘和下一轮重构选题的架构认知图，包含产品主线、后端主线、worker/知识图谱主线、统一 Agent Harness、前端主线、资产语义、面试拷打速答和 deepening backlog。
 
 结论：Code Scalpel 的核心不是普通代码浏览器，而是「代码集 + 知识图谱 + 空间资产 + 统一 Agent Harness + 文档/图范式工作台」的产品组合。后端主体是 Go/Gin + GORM + PostgreSQL/Neo4j/Redis/MinIO，前端主体是 Next.js + React Query/Zustand + Composer + 多工作台。当前已有几个较深的 Module：`pkg/agent` 的 Engine / ToolRegistry / ProviderRegistry / ConversationStore / contextmanager、`pkg/worker` 的 Analyzer/Worker seam、`pkg/api/space` 的 CAS 与 Document promoter seam。主要重构机会集中在更浅的跨域组合层：启动与运行时组装、资产可见性/发布/ fork 策略、文档真相源语义、前端 API transport/SSE、Composer 引用解析，以及图谱 UI legacy 依赖。
 
@@ -58,4 +60,4 @@
 
 ## 验证与闭环
 
-本轮未修改业务代码，未运行构建或单元测试。验证方式为：读取 `CONTEXT.md` 与 ADR 0013/0014/0015/0016，扫描后端入口、API 组装、Agent、Worker、资产 service、模型定义、前端路由、Composer registry 与 API facade，并记录关键命令。候选均已映射到具体文件与现有领域决策，可作为下一轮详细设计或 issue 拆分输入。
+本轮未修改业务代码，未运行构建或单元测试。验证方式为：读取 `CONTEXT.md` 与 ADR 0013/0014/0015/0016，扫描后端入口、API 组装、Agent、Worker、资产 service、模型定义、前端路由、Composer registry 与 API facade，并记录关键命令。候选均已映射到具体文件与现有领域决策，可作为下一轮详细设计或 issue 拆分输入。最终闭环产物是 `architecture-map.md` + 本交付摘要 + `commands.md`。
