@@ -187,6 +187,14 @@ func main() {
 	}
 	slog.Info("Database migration completed")
 
+	// task 202606030517-cody-conversation-memory step 6b: backfill legacy Cody
+	// (advisor_messages) history into the unified conversation store. Idempotent +
+	// non-fatal — a failure logs and continues (advisor read falls back to the
+	// legacy table). Must run AFTER AutoMigrate (depends on conversations/messages).
+	if err := bootstrap.BackfillAdvisorToUnified(db); err != nil {
+		slog.Warn("Failed to backfill advisor history to unified store", "error", err)
+	}
+
 	if err := bootstrap.MigrateDiagramSetPublishedVersion(db); err != nil {
 		slog.Error("Failed to migrate diagram set published version", "error", err)
 		os.Exit(1)

@@ -164,6 +164,80 @@ func isAllToolResult(blocks []ContentBlock) bool {
 	return true
 }
 
+// LoadDisplayMessages walks the same leaf→root tree as LoadHistory and flattens
+// each unified Message into a display-shaped models.AdvisorMessage, preserving the
+// exact JSON the advisor history API has always returned ({id, conversation_id,
+// role, content, metadata, created_at}). This is the unified-store read path for
+// Cody history (ADR 0016 §一/二; task step 6a).
+//
+// Flattening rules (display parity with the legacy advisor_messages table, which
+// only ever held user text + assistant final text):
+//   - role=tool messages (tool_result carriers) are skipped — never shown as bubbles.
+//   - assistant messages whose text is empty (pure tool_use turns) are skipped.
+//   - content = ExtractText(blocks): the concatenated text blocks only.
+//
+// Returns an empty slice (not an error) for a conversation with no messages, so the
+// caller can fall back to the legacy table for not-yet-backfilled history.
+func (s *ConversationStore) LoadDisplayMessages(conversationID uuid.UUID) ([]models.AdvisorMessage, error) {
+	var conv models.Conversation
+	if err := s.db.First(&conv, "id = ?", conversationID).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return []models.AdvisorMessage{}, nil
+		}
+		return nil, err
+	}
+	if conv.LeafID == nil {
+		return []models.AdvisorMessage{}, nil
+	}
+
+	// Walk leaf→root, collecting display rows newest-first, then reverse.
+	var reversed []models.AdvisorMessage
+	cursor := conv.LeafID
+	for cursor != nil {
+		var row models.Message
+		if err := s.db.First(&row, "id = ?", *cursor).Error; err != nil {
+			if err == gorm.ErrRecordNotFound {
+				break
+			}
+			return nil, err
+		}
+		cursor = row.ParentID
+
+		// Skip tool_result carriers (stored under role=user) and tool messages —
+		// they were never shown as bubbles in the legacy table.
+		if Role(row.Role) == RoleTool {
+			continue
+		}
+		var blocks []ContentBlock
+		if len(row.Content) > 0 {
+			if err := json.Unmarshal([]byte(row.Content), &blocks); err != nil {
+				return nil, err
+			}
+		}
+		if isAllToolResult(blocks) {
+			continue
+		}
+		text := ExtractText(blocks)
+		if text == "" {
+			// Pure tool_use assistant turn (no prose) — not a display bubble.
+			continue
+		}
+		reversed = append(reversed, models.AdvisorMessage{
+			ID:             row.ID,
+			ConversationID: row.ConversationID,
+			Role:           row.Role,
+			Content:        text,
+			CreatedAt:      row.CreatedAt,
+		})
+	}
+
+	out := make([]models.AdvisorMessage, len(reversed))
+	for i, m := range reversed {
+		out[len(reversed)-1-i] = m
+	}
+	return out, nil
+}
+
 func (s *ConversationStore) LoadHistory(conversationID uuid.UUID) ([]Message, error) {
 	var conv models.Conversation
 	if err := s.db.First(&conv, "id = ?", conversationID).Error; err != nil {

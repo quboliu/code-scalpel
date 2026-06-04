@@ -192,11 +192,31 @@ func (a *AdvisorEngine) ListConversations(userID uuid.UUID, limit int) ([]models
 }
 
 // GetConversation returns a conversation with its messages.
+//
+// Read path (ADR 0016 §一/二; task step 6a): the unified conversation store is the
+// single source of truth. We source history from it (full-fidelity tree flattened to
+// display bubbles via LoadDisplayMessages) and fall back to the legacy
+// advisor_messages table only when the unified store has nothing for this
+// conversation — i.e. pre-double-write history not yet backfilled. The fallback keeps
+// this strictly no-downgrade even before the backfill migration has run.
 func (a *AdvisorEngine) GetConversation(userID, convID uuid.UUID) (*models.AdvisorConversation, []models.AdvisorMessage, error) {
 	var conv models.AdvisorConversation
 	if err := a.db.First(&conv, "id = ? AND user_id = ?", convID, userID).Error; err != nil {
 		return nil, nil, fmt.Errorf("conversation not found")
 	}
+
+	// Unified-first: ownership already verified above via AdvisorConversation; the
+	// unified Conversation shares the same id (1:1 identity, advisor.go:Chat).
+	if store := a.engine.ConversationStore(); store != nil {
+		if msgs, err := store.LoadDisplayMessages(convID); err == nil && len(msgs) > 0 {
+			return &conv, msgs, nil
+		} else if err != nil {
+			slog.Warn("advisor: unified history read failed, falling back to legacy table",
+				"conversation_id", convID.String(), "error", err)
+		}
+	}
+
+	// Fallback: legacy advisor_messages (not-yet-backfilled history).
 	var msgs []models.AdvisorMessage
 	err := a.db.Where("conversation_id = ?", convID).
 		Order("created_at ASC").

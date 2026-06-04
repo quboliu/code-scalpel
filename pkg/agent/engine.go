@@ -171,6 +171,13 @@ func (e *Engine) SetConversationMemory(
 	e.loop.SetConversationMemory(store, windowFn, toLLMFn)
 }
 
+// ConversationStore returns the unified conversation store wired into the loop, or
+// nil if conversation memory was never wired (legacy single-turn mode). Used by the
+// advisor read path to source history from the unified store (ADR 0016, task step 6a).
+func (e *Engine) ConversationStore() *ConversationStore {
+	return e.loop.convStore
+}
+
 // SetCompactor wires Phase 2 full compaction into the underlying loop (ADR 0016
 // §六). Optional and independent of SetConversationMemory; when unset the loop runs
 // pure Phase 1 windowing with no behavior change. The closures are supplied by the

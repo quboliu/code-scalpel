@@ -322,3 +322,79 @@ func TestLoadHistory_EmptyConversation(t *testing.T) {
 		t.Fatalf("expected empty history, got %d", len(history))
 	}
 }
+
+func TestLoadDisplayMessages_FlattensWithParity(t *testing.T) {
+	db := newConversationTestDB(t)
+	store := NewConversationStore(db)
+	userID := uuid.New()
+
+	conv, err := store.GetOrCreateConversation("cody", nil, userID)
+	if err != nil {
+		t.Fatalf("create conv: %v", err)
+	}
+
+	// A realistic Cody turn trajectory: user → assistant(tool_use only) →
+	// tool_result → assistant(final prose). Display parity with the legacy
+	// advisor_messages table = only the user text + the assistant final prose;
+	// tool_use-only and tool_result carriers must NOT surface as bubbles.
+	if _, err := store.AppendMessage(conv.ID, RoleUser,
+		[]ContentBlock{{Type: "text", Text: "ZodObject 是什么？"}}, nil, false, ""); err != nil {
+		t.Fatalf("append user: %v", err)
+	}
+	if _, err := store.AppendMessage(conv.ID, RoleAssistant,
+		[]ContentBlock{{Type: "tool_use", ToolUseID: "t1", ToolName: "search", Input: json.RawMessage(`{}`)}}, nil, false, ""); err != nil {
+		t.Fatalf("append tool_use: %v", err)
+	}
+	// Tool result carriers persist under RoleTool (loop normalizes); must be skipped.
+	if _, err := store.AppendMessage(conv.ID, RoleTool,
+		[]ContentBlock{{Type: "tool_result", ToolUseIDRef: "t1", Content: "..."}}, nil, false, ""); err != nil {
+		t.Fatalf("append tool_result: %v", err)
+	}
+	if _, err := store.AppendMessage(conv.ID, RoleAssistant,
+		[]ContentBlock{{Type: "text", Text: "它是对象 schema 类。"}}, nil, false, ""); err != nil {
+		t.Fatalf("append final: %v", err)
+	}
+
+	msgs, err := store.LoadDisplayMessages(conv.ID)
+	if err != nil {
+		t.Fatalf("LoadDisplayMessages: %v", err)
+	}
+	if len(msgs) != 2 {
+		t.Fatalf("expected 2 display bubbles (user + assistant final), got %d: %+v", len(msgs), msgs)
+	}
+	if msgs[0].Role != "user" || msgs[0].Content != "ZodObject 是什么？" {
+		t.Fatalf("bubble[0] mismatch: %+v", msgs[0])
+	}
+	if msgs[1].Role != "assistant" || msgs[1].Content != "它是对象 schema 类。" {
+		t.Fatalf("bubble[1] mismatch: %+v", msgs[1])
+	}
+	// JSON-shape parity: id + conversation_id + created_at must be populated so the
+	// frontend AdvisorMessage shape is preserved verbatim.
+	if msgs[1].ID == uuid.Nil || msgs[1].ConversationID != conv.ID || msgs[1].CreatedAt.IsZero() {
+		t.Fatalf("display row must carry id/conversation_id/created_at: %+v", msgs[1])
+	}
+}
+
+func TestLoadDisplayMessages_EmptyForNoMessages(t *testing.T) {
+	db := newConversationTestDB(t)
+	store := NewConversationStore(db)
+	userID := uuid.New()
+
+	conv, err := store.GetOrCreateConversation("cody", nil, userID)
+	if err != nil {
+		t.Fatalf("create conv: %v", err)
+	}
+	// No messages → empty slice (not error), so the caller can fall back to legacy.
+	msgs, err := store.LoadDisplayMessages(conv.ID)
+	if err != nil {
+		t.Fatalf("LoadDisplayMessages: %v", err)
+	}
+	if len(msgs) != 0 {
+		t.Fatalf("expected 0 display bubbles for empty conversation, got %d", len(msgs))
+	}
+
+	// Unknown conversation id → empty slice, not error.
+	if msgs, err := store.LoadDisplayMessages(uuid.New()); err != nil || len(msgs) != 0 {
+		t.Fatalf("unknown conversation should yield empty, no error: msgs=%d err=%v", len(msgs), err)
+	}
+}
