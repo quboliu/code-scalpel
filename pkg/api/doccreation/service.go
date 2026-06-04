@@ -1511,6 +1511,9 @@ func (s *Service) GeneratePlan(ctx context.Context, userID, planID uuid.UUID) (*
 			sessionID = &sid
 			generatedBy = "doc_creation_agent"
 			if agentPreview := strings.TrimSpace(agentResult.PreviewMarkdown); agentPreview != "" {
+				if operation != models.DocumentProposalOpReplaceRange {
+					agentPreview = stripDocAgentConversationalPreamble(agentPreview)
+				}
 				preview = agentPreview
 			}
 		}
@@ -3018,6 +3021,44 @@ func applyProposalMarkdownPatch(baseMarkdown, patchJSON, previewMarkdown string)
 		return previewMarkdown, nil
 	}
 	return applyMarkdownPatchDocument(baseMarkdown, *patch)
+}
+
+func stripDocAgentConversationalPreamble(markdown string) string {
+	trimmed := strings.TrimSpace(markdown)
+	if trimmed == "" || !hasDocAgentConversationalPreamble(trimmed) {
+		return trimmed
+	}
+
+	lines := splitMarkdownLines(trimmed)
+	for i, line := range lines {
+		if _, _, ok := parseATXHeading(line); ok {
+			return strings.TrimSpace(strings.Join(lines[i:], "\n"))
+		}
+	}
+	return trimmed
+}
+
+func hasDocAgentConversationalPreamble(markdown string) bool {
+	trimmed := strings.TrimSpace(markdown)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		return false
+	}
+	first := trimmed
+	if idx := strings.Index(first, "\n\n"); idx >= 0 {
+		first = first[:idx]
+	}
+	first = truncateString(first, 600)
+	lower := strings.ToLower(first)
+	for _, prefix := range []string{
+		"好的", "好，", "好,", "当然", "没问题", "遵照您的指示", "以下是", "下面是",
+		"sure", "certainly", "here is", "here's", "i will", "i'll",
+	} {
+		if strings.HasPrefix(lower, strings.ToLower(prefix)) {
+			return true
+		}
+	}
+	return strings.Contains(first, "我将") &&
+		(strings.Contains(first, "遵照") || strings.Contains(first, "根据您") || strings.Contains(first, "作为"))
 }
 
 func markdownPatchFromPatchJSON(raw string) (*markdownPatchDocument, bool, error) {

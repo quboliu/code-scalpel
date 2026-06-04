@@ -952,6 +952,108 @@ func TestGeneratePlanUsesDocAgentRunnerResult(t *testing.T) {
 	}
 }
 
+func TestGeneratePlanStripsDocAgentConversationalPreamble(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	runner := &fakeDocAgentRunner{
+		result: &DocAgentResult{
+			SessionID: uuid.New(),
+			PreviewMarkdown: strings.Join([]string{
+				"好的，遵照您的指示。作为 Code Scalpel 智能分析引擎的报告生成器，我将根据您提供的分析目标“继续润色一下这篇文档”以及相关的分析数据，生成一份结构清晰、数据驱动且包含可操作建议的 Markdown 分析报告。",
+				"",
+				"---",
+				"",
+				"# 文档润色分析报告",
+				"",
+				"## 核心发现",
+				"",
+				"这是最终报告正文。",
+			}, "\n"),
+		},
+	}
+	svc := NewService(db).WithDocAgentRunner(runner)
+	userID := uuid.New()
+	collectionID := uuid.New()
+	docID := uuid.New()
+	baseRevisionID := uuid.New()
+	planID := uuid.New()
+
+	collection := models.DocumentCollection{
+		ID:         collectionID,
+		OwnerID:    userID,
+		Name:       "创作草稿",
+		Slug:       CreationDraftsCollectionSlug,
+		Visibility: "private",
+	}
+	doc := models.Document{
+		ID:                docID,
+		CollectionID:      collectionID,
+		Title:             "待润色文档",
+		Tags:              "[]",
+		Content:           "{}",
+		Markdown:          "# 待润色文档\n\n旧内容",
+		Attachments:       "{}",
+		CurrentRevisionID: &baseRevisionID,
+		CreatedBy:         userID,
+	}
+	baseRevision := models.DocumentRevision{
+		ID:               baseRevisionID,
+		DocumentID:       docID,
+		MarkdownSnapshot: doc.Markdown,
+		ContentSnapshot:  "{}",
+		PatchJSON:        "{}",
+		SourceProjectIDs: "[]",
+		DiagramUsages:    "[]",
+		ChangeKind:       models.DocumentRevisionChangeInitial,
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		CreatedBy:        userID,
+	}
+	plan := models.DocCreationPlan{
+		ID:               planID,
+		UserID:           userID,
+		TargetDocumentID: &docID,
+		Status:           models.DocCreationPlanStatusConfirmed,
+		Goal:             "继续润色一下这篇文档",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: "[]",
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "rewrite_document",
+		PlanJSON:         "{}",
+	}
+	for _, record := range []any{&collection, &doc, &baseRevision, &plan} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatalf("create fixture %T: %v", record, err)
+		}
+	}
+
+	_, _, _, proposal, err := svc.GeneratePlan(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("GeneratePlan: %v", err)
+	}
+
+	if strings.Contains(proposal.PreviewMarkdown, "好的") ||
+		strings.Contains(proposal.PreviewMarkdown, "遵照您的指示") ||
+		strings.Contains(proposal.PreviewMarkdown, "我将") {
+		t.Fatalf("proposal preview kept conversational preamble: %q", proposal.PreviewMarkdown)
+	}
+	if !strings.HasPrefix(proposal.PreviewMarkdown, "# 文档润色分析报告") {
+		t.Fatalf("proposal preview = %q, want final markdown heading first", proposal.PreviewMarkdown)
+	}
+
+	var patch struct {
+		MarkdownPatch markdownPatchDocument `json:"markdown_patch"`
+	}
+	if err := json.Unmarshal([]byte(proposal.PatchJSON), &patch); err != nil {
+		t.Fatalf("proposal patch invalid JSON: %v", err)
+	}
+	if len(patch.MarkdownPatch.Operations) != 1 {
+		t.Fatalf("patch operations = %d, want 1", len(patch.MarkdownPatch.Operations))
+	}
+	if strings.Contains(patch.MarkdownPatch.Operations[0].Markdown, "遵照您的指示") {
+		t.Fatalf("patch markdown kept conversational preamble: %q", patch.MarkdownPatch.Operations[0].Markdown)
+	}
+}
+
 func TestApplyProposalUsesStructuredAppendSectionPatch(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
@@ -1825,6 +1927,11 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			category_id text,
 			latest_version_no integer not null,
 			published_version_no integer,
+			forked_from_diagram_set_id text,
+			bound_diagram_template_version_id text,
+			bound_paradigm_body_snapshot text,
+			bound_paradigm_snapshot_engine text,
+			bound_paradigm_snapshot_version_no integer,
 			created_at datetime,
 			updated_at datetime
 		)`,
@@ -1844,6 +1951,7 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			published_revision_id text,
 			forked_from_document_id text,
 			forked_from_revision_id text,
+			source_space_item_id text,
 			sort_order integer,
 			word_count integer,
 			is_archived boolean,

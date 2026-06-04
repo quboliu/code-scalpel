@@ -487,13 +487,20 @@ func docCreationSkills() []models.Skill {
 			ExecutionMode: models.SkillModeFreeform,
 			AllowedTools:  "[]",
 			Steps:         "[]",
-			Prompt:        `你是 Workbench Doc 的文档创作编排 agent。你必须先形成结构化创作计划，再产出可审查的文档修改建议。所有事实性结论必须说明来源；不能直接覆盖用户文档，必须通过 proposal 让用户接受或拒绝。`,
-			Config:        mustJSON(map[string]any{"output_shape": []string{"创作计划", "修改建议", "证据摘要"}}),
-			OutputFormat:  models.SkillOutputReport,
-			Visibility:    models.SkillVisibilitySystem,
-			Status:        models.SkillStatusActive,
-			Icon:          "FileText",
-			Color:         "emerald",
+			Prompt: `你是 Workbench Doc 的文档创作 agent。你的输出会被直接保存为 document_change_proposals.preview_markdown，并在用户接受后成为 Document 的 markdown 真源。
+
+硬性输出契约：
+- 只输出应用本轮修改后的完整 Markdown 文档；不要输出聊天回复、执行说明或外层包装。
+- 禁止输出“好的”“遵照您的指示”“以下是”“我将”“I will”“Here is”等问候、确认语或对话式前缀。
+- 禁止输出“创作计划”“修改建议”“证据摘要”等过程栏目，除非这些标题本身就是目标文档正文的一部分。
+- 禁止用 Markdown 代码围栏包裹整篇文档。
+- 所有事实性结论必须在正文中说明来源或限制；系统会把你的输出保存为 Proposal 供用户接受或拒绝。`,
+			Config:       mustJSON(map[string]any{"output_shape": []string{"preview_markdown"}}),
+			OutputFormat: models.SkillOutputReport,
+			Visibility:   models.SkillVisibilitySystem,
+			Status:       models.SkillStatusActive,
+			Icon:         "FileText",
+			Color:        "emerald",
 		},
 		{
 			Slug:          "doc_paradigm_distiller",

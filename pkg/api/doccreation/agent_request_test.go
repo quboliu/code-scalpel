@@ -99,6 +99,47 @@ func TestDocAgentInputInjectsParadigmGuidanceIntoGoal(t *testing.T) {
 	}
 }
 
+func TestDocAgentInputBuildsFullDocumentGoalForRewrite(t *testing.T) {
+	req := DocAgentRequest{
+		Plan: &models.DocCreationPlan{
+			ID:              uuid.New(),
+			Goal:            "继续润色一下这篇文档",
+			OutputLanguage:  "zh",
+			ApplyMode:       models.DocumentApplyModeConfirm,
+			WebPolicy:       models.DocCreationWebPolicyOff,
+			OperationIntent: "rewrite_document",
+			PlanJSON:        "{}",
+		},
+		Document: &models.Document{
+			ID:       uuid.New(),
+			Title:    "接口设计说明",
+			Markdown: "# 接口设计说明\n\n这段文字需要更清晰。",
+		},
+		OperationType: models.DocumentProposalOpReplaceDocument,
+	}
+
+	input := docAgentInput(req)
+	goal, ok := input["goal"].(string)
+	if !ok {
+		t.Fatalf("goal type = %T, want string", input["goal"])
+	}
+	for _, fragment := range []string{
+		"【修改要求】",
+		"继续润色一下这篇文档",
+		"【当前文档开始】",
+		"# 接口设计说明",
+		"这段文字需要更清晰。",
+		"【当前文档结束】",
+		"只输出修改后的完整 Markdown 文档",
+		"不要输出分析报告",
+		"不要输出建议清单",
+	} {
+		if !strings.Contains(goal, fragment) {
+			t.Fatalf("goal missing %q:\n%s", fragment, goal)
+		}
+	}
+}
+
 func TestPrepareDocAgentRequestUsesBoundTemplateWhenPlanHasNoTemplate(t *testing.T) {
 	db := newDocCreationTestDB(t)
 	svc := NewService(db)
