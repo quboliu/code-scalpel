@@ -43,3 +43,20 @@ task: 202606040955-diagram-thumbnail-preview-fix
 
 ## 后续可选（非本次，未做）
 - 让 owner 预渲染缩略图真正可 serve(避免 My Diagrams 客户端渲染开销)：缩略图路由加 optional-auth + 前端 authed-blob，或签名 URL。本次用客户端渲染兜底已解决可见问题，留作性能 follow-up。
+
+---
+
+## 追加(同任务,Bug1 修复暴露的两个连带问题)
+
+用户复测发现:(问题1)新建图封面预览被**截断**;(问题2)mermaid 图详情抽屉预览**空白**(封面却有)。puppeteer 确认根因:
+
+- **问题1**:Bug1 让 owner 图封面改走客户端渲染,而封面 GraphRenderer 用 `[&>svg]:h-auto`(只约束宽)→ 高图顶部裁断(fuckyou/PostgreSQL/未命名图/MySQL 封面 svg 高 161~1028 全 clipped)。
+- **问题2**:封面 + 抽屉渲同一张 mermaid → `renderMermaid` 用**每实例 renderId(都从 1 起)**作 DOM id → 都得 `mermaid-1` → svg id 冲突,内嵌 `<style>#mermaid-1` 与 `url(#mermaid-1-…)` marker 碰撞 → 抽屉 svg 有尺寸但内容空白(measure 显示 300×150 默认空盒)。
+
+**标准重构修复**(替掉之前各调用点反复翻车的 tailwind 补丁):
+- GraphRenderer 新增 `fit` prop:容器定高 + 强制 svg `width/height:100%` 靠 viewBox `preserveAspectRatio=meet` 真 contain(引擎无关)。DiagramCard 封面 + DiagramDetailDrawer 预览都传 `fit`,删各自临时选择器。
+- mermaid DOM id 改模块级全局自增(`mermaid-N`),跨实例唯一。
+
+**live 验证**:封面全部 `clipped=false`(svg 301×161 in 317×178);高图 plantuml + mermaid 抽屉均完整 contain;mermaid 抽屉 svg 含 16 节点 14 边、id 唯一(mermaid-3)、完整可见(截图确认);CONSOLE_ERRORS=0。commit `1d494f8b`。
+
+**教训**:前两版在调用点用 tailwind 选择器逐个 patch,对不同引擎 svg 反复翻车——这是七拼八凑。最终在共享组件加 `fit` 模式才是标准解。每次都靠 live 症状级验证(截图 + measure node/edge 数)抓出"svg 有尺寸但内容空白"这类 build 测不出的问题。
