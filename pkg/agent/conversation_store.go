@@ -85,6 +85,60 @@ func (s *ConversationStore) GetOrCreateConversationByID(convID uuid.UUID, surfac
 	return &conv, nil
 }
 
+// UpsertConversationHead ensures the unified Conversation head for a thread exists
+// (creating it via GetOrCreateConversationByID) and maintains its display metadata:
+// it bumps last_message_at to now, and sets Title only when the row's title is still
+// empty (never clobbers an existing title). This lets a surface (e.g. Cody) own the
+// conversation HEAD in the unified store — title + recency for the conversation list —
+// rather than the legacy advisor_conversations table (ADR 0016 头行迁移, task step 7).
+//
+// The loop's GetOrCreateConversationByID creates head rows WITHOUT a title (it only
+// knows the thread id); calling this from the surface entry-point backfills the title
+// from the first user message before the list ever reads it.
+func (s *ConversationStore) UpsertConversationHead(convID uuid.UUID, surface string, entityID *uuid.UUID, userID uuid.UUID, title string) error {
+	conv, err := s.GetOrCreateConversationByID(convID, surface, entityID, userID)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	updates := map[string]any{"last_message_at": &now}
+	if conv.Title == "" && title != "" {
+		updates["title"] = title
+	}
+	return s.db.Model(&models.Conversation{}).Where("id = ?", convID).Updates(updates).Error
+}
+
+// GetOwnedConversation returns the conversation head only when it belongs to userID
+// (owner-scoped 404 semantics for the surface read path). ADR 0016 头行迁移 step 7.
+func (s *ConversationStore) GetOwnedConversation(convID, userID uuid.UUID) (*models.Conversation, error) {
+	var c models.Conversation
+	if err := s.db.First(&c, "id = ? AND user_id = ?", convID, userID).Error; err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// DeleteOwnedConversation deletes a user's conversation head; its Message rows cascade
+// via the FK OnDelete:CASCADE. Returns rows affected (0 = not found / not owned).
+func (s *ConversationStore) DeleteOwnedConversation(convID, userID uuid.UUID) (int64, error) {
+	res := s.db.Where("id = ? AND user_id = ?", convID, userID).Delete(&models.Conversation{})
+	return res.RowsAffected, res.Error
+}
+
+// ListConversationsBySurface returns a user's conversation heads for a surface,
+// most-recently-active first (COALESCE(last_message_at, created_at) DESC), capped at
+// limit. This is the unified-store source for surface conversation lists (e.g. Cody),
+// replacing the per-surface legacy head table (ADR 0016 头行迁移, task step 7).
+func (s *ConversationStore) ListConversationsBySurface(surface string, userID uuid.UUID, limit int) ([]models.Conversation, error) {
+	var convs []models.Conversation
+	err := s.db.
+		Where("surface = ? AND user_id = ?", surface, userID).
+		Order("COALESCE(last_message_at, created_at) DESC").
+		Limit(limit).
+		Find(&convs).Error
+	return convs, err
+}
+
 // AppendMessage appends a full-fidelity message to a conversation and advances
 // the tip. The new message's ParentID defaults to the conversation's current
 // LeafID (the tree tip); pass an explicit parentID to fork. After insert it

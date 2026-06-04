@@ -194,6 +194,11 @@ func main() {
 	if err := bootstrap.BackfillAdvisorToUnified(db); err != nil {
 		slog.Warn("Failed to backfill advisor history to unified store", "error", err)
 	}
+	// task step 7 头行迁移：给 step6 后、头行迁移前创建的 cody 统一会话回填标题
+	// （loop 建头行不带 title）。幂等、不 clobber 非空 title。
+	if err := bootstrap.BackfillCodyConversationTitles(db); err != nil {
+		slog.Warn("Failed to backfill cody conversation titles", "error", err)
+	}
 
 	if err := bootstrap.MigrateDiagramSetPublishedVersion(db); err != nil {
 		slog.Error("Failed to migrate diagram set published version", "error", err)

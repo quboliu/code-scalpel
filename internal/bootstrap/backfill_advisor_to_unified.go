@@ -58,6 +58,29 @@ func BackfillAdvisorToUnified(db *gorm.DB) error {
 	return nil
 }
 
+// BackfillCodyConversationTitles copies the conversation title from the legacy
+// advisor_conversations head onto unified Conversation rows (surface=cody) whose title
+// is still empty. The loop's GetOrCreateConversationByID creates head rows WITHOUT a
+// title, so conversations created between the message-store cutover (step 6) and the
+// head-row 收口 (step 7) have blank titles in the unified store; this one-time, idempotent
+// pass backfills them so the conversation list shows proper titles. Never clobbers a
+// non-empty title. Does NOT touch advisor_conversations. ADR 0016 头行迁移 step 7.
+func BackfillCodyConversationTitles(db *gorm.DB) error {
+	res := db.Exec(`
+		UPDATE conversations c
+		SET title = ac.title
+		FROM advisor_conversations ac
+		WHERE c.id = ac.id
+		  AND c.surface = 'cody'
+		  AND (c.title IS NULL OR c.title = '')
+		  AND ac.title IS NOT NULL AND ac.title <> ''`)
+	if res.Error != nil {
+		return res.Error
+	}
+	slog.Info("BackfillCodyConversationTitles: done", "updated", res.RowsAffected)
+	return nil
+}
+
 func backfillOneAdvisorConversation(db *gorm.DB, lc models.AdvisorConversation) error {
 	var msgs []models.AdvisorMessage
 	if err := db.Where("conversation_id = ?", lc.ID).

@@ -79,10 +79,21 @@ func (a *AdvisorEngine) Chat(ctx context.Context, userID uuid.UUID, conversation
 	// longer dual-write the user/assistant messages into advisor_messages — the loop
 	// persists the user turn (RoleUser) and the final assistant turn (RoleAssistant,
 	// whose ExtractText == session.Result), and the read path (GetConversation) sources
-	// from the unified store. We keep only the AdvisorConversation head row + its
-	// last_message_at (the conversation list/title still lives in the legacy table this
-	// round; head-row migration is a follow-up).
+	// from the unified store.
 	now := time.Now().UTC()
+
+	// Head-row 收口 (ADR 0016 头行迁移, task step 7): maintain the conversation HEAD
+	// (title + recency) in the unified store so List/Get/Delete read from there. We do
+	// this BEFORE starting the session so the head exists with a title before the loop's
+	// GetOrCreateConversationByID (which creates head rows WITHOUT a title) runs. We
+	// still dual-write the legacy advisor_conversations head this round (additive,
+	// rollback-safe; the unified head is the new read source).
+	if store := a.engine.ConversationStore(); store != nil {
+		if err := store.UpsertConversationHead(convID, "cody", nil, userID, advisorTruncate(message, 100)); err != nil {
+			slog.Warn("advisor: upsert unified conversation head failed",
+				"conversation_id", convID.String(), "error", err)
+		}
+	}
 	a.db.Model(&models.AdvisorConversation{}).Where("id = ?", convID).
 		Update("last_message_at", &now)
 
@@ -130,8 +141,39 @@ func (a *AdvisorEngine) PublicChat(ctx context.Context, message string, pageCont
 	return sessionID, nil
 }
 
+// codyHeadToAdvisor projects a unified Conversation head onto the legacy
+// AdvisorConversation shape the advisor API returns, so switching the read source to
+// the unified store keeps the response JSON byte-compatible (frontend uses
+// id/title/last_message_at/created_at; extra unified fields are simply not projected).
+func codyHeadToAdvisor(c models.Conversation) models.AdvisorConversation {
+	return models.AdvisorConversation{
+		ID:            c.ID,
+		UserID:        c.UserID,
+		Title:         c.Title,
+		LastMessageAt: c.LastMessageAt,
+		CreatedAt:     c.CreatedAt,
+		UpdatedAt:     c.UpdatedAt,
+	}
+}
+
 // ListConversations returns recent conversations for a user.
+//
+// Head-row 收口 (ADR 0016 头行迁移, task step 7): the conversation list is sourced
+// from the unified store (surface=cody, title + recency maintained by Chat's
+// UpsertConversationHead), falling back to the legacy advisor_conversations table only
+// when the unified store is unavailable.
 func (a *AdvisorEngine) ListConversations(userID uuid.UUID, limit int) ([]models.AdvisorConversation, error) {
+	if store := a.engine.ConversationStore(); store != nil {
+		if convs, err := store.ListConversationsBySurface("cody", userID, limit); err == nil {
+			out := make([]models.AdvisorConversation, len(convs))
+			for i, c := range convs {
+				out[i] = codyHeadToAdvisor(c)
+			}
+			return out, nil
+		} else {
+			slog.Warn("advisor: unified conversation list failed, falling back to legacy table", "error", err)
+		}
+	}
 	var convs []models.AdvisorConversation
 	err := a.db.Where("user_id = ?", userID).
 		Order("COALESCE(last_message_at, created_at) DESC").
@@ -149,37 +191,65 @@ func (a *AdvisorEngine) ListConversations(userID uuid.UUID, limit int) ([]models
 // conversation — i.e. pre-double-write history not yet backfilled. The fallback keeps
 // this strictly no-downgrade even before the backfill migration has run.
 func (a *AdvisorEngine) GetConversation(userID, convID uuid.UUID) (*models.AdvisorConversation, []models.AdvisorMessage, error) {
-	var conv models.AdvisorConversation
-	if err := a.db.First(&conv, "id = ? AND user_id = ?", convID, userID).Error; err != nil {
-		return nil, nil, fmt.Errorf("conversation not found")
+	store := a.engine.ConversationStore()
+
+	// Head (ADR 0016 头行迁移, step 7): owner-checked from the unified store, falling
+	// back to the legacy advisor_conversations head. 404 when neither has it.
+	var conv *models.AdvisorConversation
+	if store != nil {
+		if uc, err := store.GetOwnedConversation(convID, userID); err == nil {
+			head := codyHeadToAdvisor(*uc)
+			conv = &head
+		}
+	}
+	if conv == nil {
+		var legacy models.AdvisorConversation
+		if err := a.db.First(&legacy, "id = ? AND user_id = ?", convID, userID).Error; err != nil {
+			return nil, nil, fmt.Errorf("conversation not found")
+		}
+		conv = &legacy
 	}
 
-	// Unified-first: ownership already verified above via AdvisorConversation; the
-	// unified Conversation shares the same id (1:1 identity, advisor.go:Chat).
-	if store := a.engine.ConversationStore(); store != nil {
+	// Messages (step 6a): unified store is the source; fall back to legacy
+	// advisor_messages only for pre-double-write history not yet backfilled.
+	if store != nil {
 		if msgs, err := store.LoadDisplayMessages(convID); err == nil && len(msgs) > 0 {
-			return &conv, msgs, nil
+			return conv, msgs, nil
 		} else if err != nil {
 			slog.Warn("advisor: unified history read failed, falling back to legacy table",
 				"conversation_id", convID.String(), "error", err)
 		}
 	}
-
-	// Fallback: legacy advisor_messages (not-yet-backfilled history).
 	var msgs []models.AdvisorMessage
 	err := a.db.Where("conversation_id = ?", convID).
 		Order("created_at ASC").
 		Find(&msgs).Error
-	return &conv, msgs, err
+	return conv, msgs, err
 }
 
 // DeleteConversation deletes a conversation and its messages.
+//
+// Head-row 收口 (step 7): delete the unified head (Message rows cascade via FK) since
+// the list now reads from there; also delete the legacy advisor_conversations head so
+// the dual-written copy doesn't linger. "Found" = removed from either store.
 func (a *AdvisorEngine) DeleteConversation(userID, convID uuid.UUID) error {
+	var affected int64
+	if store := a.engine.ConversationStore(); store != nil {
+		n, err := store.DeleteOwnedConversation(convID, userID)
+		if err != nil {
+			return err
+		}
+		affected += n
+	}
 	result := a.db.Where("id = ? AND user_id = ?", convID, userID).Delete(&models.AdvisorConversation{})
-	if result.RowsAffected == 0 {
+	if result.Error != nil {
+		return result.Error
+	}
+	affected += result.RowsAffected
+	if affected == 0 {
 		return fmt.Errorf("conversation not found")
 	}
-	return result.Error
+	return nil
 }
 
 // SubscribeSession delegates to the engine's event broadcaster.
