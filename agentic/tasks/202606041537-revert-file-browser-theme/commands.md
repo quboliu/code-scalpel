@@ -26,4 +26,4 @@
 | 22 | `curl -sS -o /dev/null -w ...` | 量测主要路由 HTTP 响应时间，验证不再是 dev 编译模式 | 成功，`/workbench` 约 0.004s，`/tasks` 约 0.008s，`/files` 约 0.053s |
 | 23 | `node agentic/tasks/.../verify-reverted-file-browser.cjs` | 在 standalone 3000 上复跑回退截图验证 | 成功，`CONSOLE_ERRORS: 0` |
 | 24 | `apply_patch` | 更新验证和交付文档，记录 dev 部署导致延迟及 standalone 修复 | 成功 |
-| 25 | `git push origin main` | 推送回退提交 | 待执行 |
+| 25 | `git push origin main` | 推送回退提交 | 成功，`main` 从 `eef3d00e` 推到 `5bd54c80`；远端提示仓库大小写新地址但推送成功 |
