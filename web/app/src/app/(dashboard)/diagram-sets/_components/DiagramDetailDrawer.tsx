@@ -190,16 +190,16 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                         {/* C: 内嵌实时预览（task 202605190252）。引擎可渲染时显示真图，
                             否则 fallback 提示「该引擎不支持内嵌预览」。 */}
                         {RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0 ? (
-                            <div className="overflow-hidden rounded-md border border-border bg-white">
+                            <div className="aspect-video w-full overflow-hidden rounded-md border border-border bg-white">
                                 <GraphRenderer
                                     engine={diagram.engine as GraphEngine}
                                     source={diagram.source}
                                     interactionMode="static"
-                                    className="h-44 border-0 rounded-none"
+                                    className="h-full w-full border-0 rounded-none [&_svg]:max-h-full [&_svg]:max-w-full [&_svg]:w-auto [&_svg]:h-auto"
                                 />
                             </div>
                         ) : (
-                            <div className="flex h-44 items-center justify-center rounded-md border border-dashed border-border bg-muted/20 text-[11px] text-muted-foreground">
+                            <div className="flex aspect-video items-center justify-center rounded-md border border-dashed border-border bg-muted/20 text-[11px] text-muted-foreground">
                                 {t('diagramSets.noInlinePreview', { engine: diagram.engine })}
                             </div>
                         )}
