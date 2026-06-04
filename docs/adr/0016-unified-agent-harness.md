@@ -101,12 +101,14 @@ date: 2026-06-03
 | use_skill/list_skills 渐进式披露 tool + advisor ambient nudge（§九 Q7） | ✅ | Cody 自调 list_skills |
 | Step 6 AdvisorMessage 渐进收口（6a 读切统一 store + 6b 回填 + 6c 停双写改单写） | ✅ | advisor_messages 零新增、历史从统一 store 读回、跨轮记忆在 |
 
-**明确推迟的 follow-up（用户决策「渐进收口，不删表」+ §九 v1 边界；记录在此防静默丢失，非遗漏）**：
+**收尾 follow-up（2026-06-04 用户授权「都做掉」后逐项完成 + live 验证）**：
 
-1. **AdvisorConversation 头行迁移**：消息已收口到统一 store，但会话头（`ListConversations` / 标题 / `DeleteConversation`）仍读写旧 `advisor_conversations` 表。下一步可加法式切到统一 `Conversation`（surface=cody，同 id 已在），仍不删旧表。
-2. **drop 旧表**：`advisor_messages` 休眠保留作回退安全网，确认无回退需求后再 drop（留下一周期）。
-3. **退役旧 bespoke 路**：Draw 的 `provider.Complete()` 单发路 + `rag.AgentQAPipeline` 按用户决策**保留作 strangler 安全网**（休眠无害），不删。
-4. **use_skill 动态收窄 allowed_tools**：循环中途整组扩权绕回合起始安全白名单，与安全模型冲突，留作带审计的独立 follow-up（§九 v1 边界）。
-5. **owner 预渲染缩略图可 serve**（关联 task 202606040955，非本 arc）：My Diagrams 性能优化——缩略图代理加 optional-auth / 签名 URL，避免 owner 图全客户端渲染。当前客户端渲染兜底已可用。
+1. ✅ **AdvisorConversation 头行迁移**（step 7）：会话列表/标题/删除切到统一 `Conversation`（surface=cody，`UpsertConversationHead` 维护标题+recency，`BackfillCodyConversationTitles` 回填历史空标题），旧表头仍 dual-write（回滚安全）。live 验证列表 0 空标题、排序/get/delete 对等。
+2. ✅ **drop `advisor_messages` 表**（step 5/2）：coverage 校验 0 缺口后 `DROP TABLE IF EXISTS`（幂等 bootstrap），删 GetConversation 旧表 fallback，从 AutoMigrate 移除。AdvisorMessage struct 保留作展示 DTO。live 验证表已删、历史从统一 store 正常读。
+3. ✅ **退役旧 bespoke 路**（step 5）：Draw `provider.Complete()` 单发路删（Run 永远 runUnified，prompt 组装抽 `buildDrawSystemPrompt` 保 paradigm 测试覆盖）；QA `rag.AgentQAPipeline` 删净（统一循环为流式 QA 唯一路，非流式转 `askQuestionCypherOnly`），仅留 `QAEvent`/`QAEventCallback` 共享类型。live 验证 Draw/QA 均正常、零降级（非流式 QA 现真产 .cypher = 升级）。
+4. ✅ **use_skill 动态收窄 allowed_tools**（§九 follow-up）：`liveToolScope` 交集收窄（只收窄不扩权 + 控制工具恒留 + `*` no-op + 审计日志），dispatchTool `allows()` 兜底。live 验证 before47→after8、ignored=[]、安全边界单测锁定。
+5. ✅ **owner 预渲染缩略图可 serve**（关联 task 202606040955）：缩略图代理 `OptionalAuth`（有 token owner-scoped、无 token builtin-only、坏 token 401、authed 响应 private cache），前端 authed-blob `<img>`。live 验证 4 鉴权场景 + 4 owner 卡走 blob img + console 0。
 
-**结论**：ADR 0016 核心决策（§一–§十）全部落地、live 验证、零功能降级。strangler 旧路与旧表按用户决策保留休眠。上表与推迟清单即本 arc 的最终交付边界。
+**唯一剩余（按设计保留，非遗漏）**：`advisor_conversations` 头表仍 dual-write 保留作回滚安全网，其 drop 留下一周期（确认无回退需求后）。
+
+**结论**：ADR 0016 核心决策（§一–§十）+ 全部收尾 follow-up 落地、live 验证、零功能降级。本 arc 正式收口。
