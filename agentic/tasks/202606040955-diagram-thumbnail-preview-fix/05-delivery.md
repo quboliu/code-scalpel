@@ -25,5 +25,21 @@ task: 202606040955-diagram-thumbnail-preview-fix
 - **Bug 1**：`DiagramCard` 加 `thumbFailed` 状态 + `<img onError>`；失败时落到既有客户端渲染(GraphRenderer)/占位分支——与"无 thumbnail"路径完全一致。builtin 仍走快 `<img>` 不变。owner/ai 图从"破图"→"客户端渲染出真图"(严格升级，无回归)。
 - **Bug 2**：弹窗预览容器改为封面式 `aspect-video`，GraphRenderer 填满 + 传 `[&_svg]:max-h-full` 让 SVG 同时受宽高约束 → contain 完整显示，对齐封面。仅作用于该实例，不改共享组件其它调用。
 
+## 实际实施（含 live 验证暴露的两处修正）
+
+并行派两个 worktree subagent(各改一文件)+ 主控 review/合并/部署/live 验证：
+
+- **Bug 1**(`DiagramCard.tsx`)：subagent 先做 `onError`→客户端渲染兜底。live 验证发现虽破图=0，但 `<img>` 仍请求注定 404 的代理 URL → **4 个 console 404**(frontend-verify 门禁失败)。主控**收紧为按 `source_kind` gate**：仅 builtin 走 `<img>` 快路，owner/ai_generated 直接客户端渲染——零 404 噪声(`onError` 留作 builtin 对象缺失兜底)。
+- **Bug 2**(`DiagramDetailDrawer.tsx`)：subagent 先做 `aspect-video` + `[&_svg]:max-h-full`。live 验证(开高图 PostgreSQL plantuml)发现**高图仍溢出**(svgH=1028 >> 容器 197，fitsH=false)——根因:`max-h-full` 百分比相对 svg 父级(GraphRenderer 内 auto-height flex div)=内容高=无约束。主控加 **`[&>div]:h-full`** 让父取容器定高(197)，`max-h-full` 才生效 → 高图真 contain。
+
+## live 症状级验证（frontend-verify，真实 192.168.67.3:3000）
+
+- **Bug 1**：列表 broken `<img>`=0；fuckyou/未命名图/PostgreSQL/MySQL 等 owner/ai 图全部渲染出真图(截图确认)；**CONSOLE_ERRORS=0**。
+- **Bug 2**：详情抽屉开高图 PostgreSQL(plantuml)——预览 svg **1028→163px**，容器 351×197，`fitsW=true fitsH=true`、svg 完全在容器内不截断，整张架构图完整可见(截图确认)；**CONSOLE_ERRORS=0**。
+- 前端镜像重建部署(next build 自带 tsc 把关,EXIT 0)。builtin 图仍走快 `<img>` 无回归。
+
+## 闭环结论
+✅ 两 bug 均 live 验证修复，零 console error，无回归。纯前端、加法式、可秒回滚。
+
 ## 后续可选（非本次，未做）
 - 让 owner 预渲染缩略图真正可 serve(避免 My Diagrams 客户端渲染开销)：缩略图路由加 optional-auth + 前端 authed-blob，或签名 URL。本次用客户端渲染兜底已解决可见问题，留作性能 follow-up。
