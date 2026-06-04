@@ -720,8 +720,8 @@ export function Cody() {
                                                                         className="min-w-0 flex-1 text-left"
                                                                     >
                                                                         <div className="flex items-center gap-2">
-                                                                            <MessageSquare className={`h-4 w-4 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
-                                                                            <span className="truncate text-sm">{title}</span>
+                                                                            <MessageSquare className={`h-4 w-4 shrink-0 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
+                                                                            <span className="min-w-0 flex-1 truncate text-sm">{title}</span>
                                                                         </div>
                                                                     </button>
                                                                     <button
@@ -917,8 +917,8 @@ export function Cody() {
                                                                 className="min-w-0 flex-1 text-left"
                                                             >
                                                                 <div className="flex items-center gap-2">
-                                                                    <MessageSquare className={`h-4 w-4 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
-                                                                    <span className="truncate text-sm">{title}</span>
+                                                                    <MessageSquare className={`h-4 w-4 shrink-0 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
+                                                                    <span className="min-w-0 flex-1 truncate text-sm">{title}</span>
                                                                 </div>
                                                             </button>
                                                             <button
