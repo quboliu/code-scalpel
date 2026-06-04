@@ -54,34 +54,17 @@ func (s *Service) WithAgentEngine(engine *agent.Engine) *Service {
 	return s
 }
 
-// unifiedEnabled reports whether this turn should route through the unified
-// loop. Gated on (a) an engine being wired AND (b) a real-UUID conversation_id
-// from the frontend — the same identity the loop needs for cross-turn memory.
-// Any miss → legacy path (no regression). This is the cutover switch: once
-// validated live, the frontend always sends a UUID conversation_id and every
-// turn flows through the unified loop.
-func (s *Service) unifiedEnabled(req Request) bool {
-	if s.engine == nil {
-		return false
-	}
-	if _, err := uuid.Parse(strings.TrimSpace(req.ConversationID)); err != nil {
-		return false
-	}
-	return true
-}
-
 // runUnified executes one Draw turn through the unified store-backed loop and
 // translates the loop's event vocabulary into the Draw SSE vocabulary the
 // frontend already consumes (chat.delta / source.delta+final / agent.* /
 // error / done). The legacy Run path is untouched.
-func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request, out chan<- ChatEvent) {
-	// 1. Resolve @ mentions + structured references inline (same as legacy),
-	//    emitting synthetic tool_use events so the inspector shows resolution.
-	resolved := s.resolveMentions(ctx, userID, req.Message, out)
-	refContext := s.resolveReferences(ctx, userID, req.References, out)
-
-	// 2. Build the draw domain system prompt (reuse the exact legacy assembly:
-	//    common + engine cheatsheet + command skill + excalidraw spec + paradigm).
+// buildDrawSystemPrompt assembles the Draw domain system prompt: common preamble +
+// per-engine cheatsheet (skills-table-first, hardcoded fallback) + arm-the-turn
+// command skill (ADR 0015 §八) + excalidraw chart spec + bound/selected diagram
+// paradigm (ADR 0014 §三, engine-matched only, anti-drift). Extracted as a pure
+// method so it is unit-testable directly (the source of truth since the bespoke
+// provider.Complete path was retired in ADR 0016 Step 5).
+func (s *Service) buildDrawSystemPrompt(userID uuid.UUID, req Request) string {
 	systemPrompt := drawtools.PromptCommon + s.engineCheatsheetForRun(req.Engine)
 	if req.Command != nil {
 		if cmdPrompt := s.loadCommandSkillPrompt(userID, req.Command.SkillSlug); cmdPrompt != "" {
@@ -98,6 +81,17 @@ func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request,
 			"\n\n**防漂移约束**：以上图范式的④「绑定引擎 + 能力边界/防漂移声明」节所列能力边界为硬约束——" +
 			"如请求超出本引擎能力，请在回复中说明限制而非强行生成错误语法。\n---\n"
 	}
+	return systemPrompt
+}
+
+func (s *Service) runUnified(ctx context.Context, userID uuid.UUID, req Request, out chan<- ChatEvent) {
+	// 1. Resolve @ mentions + structured references inline (same as legacy),
+	//    emitting synthetic tool_use events so the inspector shows resolution.
+	resolved := s.resolveMentions(ctx, userID, req.Message, out)
+	refContext := s.resolveReferences(ctx, userID, req.References, out)
+
+	// 2. Build the draw domain system prompt.
+	systemPrompt := s.buildDrawSystemPrompt(userID, req)
 
 	// 3. Compose the user-visible query: message + chart_type + current source +
 	//    resolved references. The loop sees this as the turn's user message; prior

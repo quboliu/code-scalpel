@@ -663,19 +663,10 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	marketHandler.RegisterRoutes(rg, authMiddleware)
 	labelHandler.RegisterRoutes(rg, authMiddleware)
 
-	// Draw V3 chat endpoint (P6). Single-POST SSE; uses the first available
-	// generation LLM provider + per-engine prompt cheatsheet from drawtools.
-	// Tool-using ReAct loop is deferred (P6.5 will swap Service.Run to use
-	// pkg/agent.Engine once a public RunSkill method exists).
-	var drawChatProvider generationruntime.CompletionProvider
-	if r.cfg.Generation.HasDeepSeekCredentials() {
-		drawChatProvider = generationruntime.NewDeepSeekClient(r.cfg.Generation)
-	}
-	drawChatModel := r.cfg.Generation.DefaultModel
-	if drawChatModel == "" {
-		drawChatModel = "deepseek-chat"
-	}
-	drawChatService := drawchat.NewService(drawChatProvider, drawChatModel, diagramSetService).
+	// Draw V3 chat endpoint. Single-POST SSE; the unified Agent Harness loop is the
+	// sole execution path (ADR 0016 Step 5, bespoke provider.Complete path retired).
+	// The engine is wired below via WithAgentEngine.
+	drawChatService := drawchat.NewService(diagramSetService).
 		WithDB(r.db).                               // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
 		WithParadigmService(diagramParadigmService) // ADR 0014 §三：图范式消费（Slice 3）
 	drawChatHandler := drawchat.NewHandler(drawChatService)

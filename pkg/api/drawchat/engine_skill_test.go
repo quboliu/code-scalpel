@@ -121,7 +121,7 @@ func TestWithDB(t *testing.T) {
 	db, _, sqlDB := newMockedDB(t)
 	defer sqlDB.Close()
 
-	svc := NewService(nil, "auto", nil)
+	svc := NewService(nil)
 	if svc.db != nil {
 		t.Error("初始 db 应为 nil")
 	}

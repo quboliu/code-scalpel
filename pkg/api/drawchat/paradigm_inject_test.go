@@ -8,7 +8,6 @@ package drawchat
 // task 202606012100-phase-c-aggregation（Slice 3）
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -20,7 +19,6 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
-	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
 // ---------- 测试数据库（含图范式表） ----------
@@ -141,20 +139,11 @@ func seedParadigmWithVersion(t *testing.T, db *gorm.DB, engine, body string, own
 	return ver.ID
 }
 
-// ---------- fake provider ----------
-
-type fakeProvider struct {
-	requests []generation.CompletionRequest
-}
-
-func (f *fakeProvider) Name() string      { return "fake" }
-func (f *fakeProvider) Available() bool   { return true }
-func (f *fakeProvider) Complete(_ context.Context, req generation.CompletionRequest) (*generation.CompletionResult, error) {
-	f.requests = append(f.requests, req)
-	return &generation.CompletionResult{Content: "```mermaid\nflowchart LR\nA-->B\n```"}, nil
-}
-
 // ---------- 测试 ----------
+//
+// 旧 bespoke 单发路（provider.Complete）已退役（ADR 0016 Step 5），图范式注入逻辑
+// 现由 buildDrawSystemPrompt 组装、runUnified 消费。这些测试直接断言 buildDrawSystemPrompt
+// 的输出（纯函数，无需 fake provider / 跑整条 Run）。
 
 // TestDrawchat_ParadigmInjected_SameEngine 同引擎 paradigm_version_id → systemPrompt 含范式内容。
 func TestDrawchat_ParadigmInjected_SameEngine(t *testing.T) {
@@ -164,25 +153,13 @@ func TestDrawchat_ParadigmInjected_SameEngine(t *testing.T) {
 	versionID := seedParadigmWithVersion(t, db, "mermaid", body, userID)
 
 	ps := diagramparadigm.NewService(db)
-	fp := &fakeProvider{}
-	svc := NewService(fp, "fake-model", nil).WithParadigmService(ps)
+	svc := NewService(nil).WithParadigmService(ps)
 
-	out := make(chan ChatEvent, 32)
-	go func() {
-		svc.Run(context.Background(), userID, Request{
-			Engine:            "mermaid",
-			Message:           "画一个流程图",
-			ParadigmVersionID: versionID.String(),
-		}, out)
-		close(out)
-	}()
-	for range out {
-	}
-
-	if len(fp.requests) == 0 {
-		t.Fatal("no LLM requests made")
-	}
-	sp := fp.requests[0].SystemPrompt
+	sp := svc.buildDrawSystemPrompt(userID, Request{
+		Engine:            "mermaid",
+		Message:           "画一个流程图",
+		ParadigmVersionID: versionID.String(),
+	})
 	if !strings.Contains(sp, "按以下图范式作画") {
 		t.Errorf("systemPrompt should contain paradigm injection header, got:\n%s", sp)
 	}
@@ -202,25 +179,13 @@ func TestDrawchat_ParadigmNotInjected_CrossEngine(t *testing.T) {
 	versionID := seedParadigmWithVersion(t, db, "graphviz", "# Graphviz 范式内容", userID)
 
 	ps := diagramparadigm.NewService(db)
-	fp := &fakeProvider{}
-	svc := NewService(fp, "fake-model", nil).WithParadigmService(ps)
+	svc := NewService(nil).WithParadigmService(ps)
 
-	out := make(chan ChatEvent, 32)
-	go func() {
-		svc.Run(context.Background(), userID, Request{
-			Engine:            "mermaid",   // 引擎不一致
-			Message:           "画一个流程图",
-			ParadigmVersionID: versionID.String(),
-		}, out)
-		close(out)
-	}()
-	for range out {
-	}
-
-	if len(fp.requests) == 0 {
-		t.Fatal("no LLM requests made")
-	}
-	sp := fp.requests[0].SystemPrompt
+	sp := svc.buildDrawSystemPrompt(userID, Request{
+		Engine:            "mermaid", // 引擎不一致
+		Message:           "画一个流程图",
+		ParadigmVersionID: versionID.String(),
+	})
 	if strings.Contains(sp, "按以下图范式作画") {
 		t.Errorf("cross-engine: systemPrompt should NOT contain paradigm injection, got:\n%s", sp)
 	}
@@ -228,25 +193,13 @@ func TestDrawchat_ParadigmNotInjected_CrossEngine(t *testing.T) {
 
 // TestDrawchat_NoParadigm_NoChange 无图范式（nil paradigmService）时行为不变。
 func TestDrawchat_NoParadigm_NoChange(t *testing.T) {
-	fp := &fakeProvider{}
 	// 不注入 paradigmService
-	svc := NewService(fp, "fake-model", nil)
+	svc := NewService(nil)
 
-	out := make(chan ChatEvent, 32)
-	go func() {
-		svc.Run(context.Background(), uuid.New(), Request{
-			Engine:  "mermaid",
-			Message: "画一个流程图",
-		}, out)
-		close(out)
-	}()
-	for range out {
-	}
-
-	if len(fp.requests) == 0 {
-		t.Fatal("no LLM requests made")
-	}
-	sp := fp.requests[0].SystemPrompt
+	sp := svc.buildDrawSystemPrompt(uuid.New(), Request{
+		Engine:  "mermaid",
+		Message: "画一个流程图",
+	})
 	if strings.Contains(sp, "按以下图范式作画") {
 		t.Errorf("no paradigm service: systemPrompt should NOT contain paradigm injection, got:\n%s", sp)
 	}
