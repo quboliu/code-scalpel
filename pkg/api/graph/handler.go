@@ -378,6 +378,10 @@ func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, qu
 	// SSE shape (conversation / tool_start / tool_result / delta / done / error)
 	// and also a leading `conversation` event carrying the thread id. We pass a nil
 	// tokenCb so deltas are not double-emitted (the relay already emits `delta`).
+	// Unified loop is the streaming QA path (ADR 0016). The bespoke
+	// rag.AgentQAPipeline streaming path was retired (Step 5); when the unified
+	// runner isn't wired (or the flag is off), degrade to the dedicated
+	// text-to-Cypher stream rather than the deleted agentic pipeline.
 	if h.service.unifiedQAActive() {
 		_, uerr := h.service.AskQuestionStreamUnified(streamCtx, projectID, userID, question, conversationID, nil, eventCb)
 		if uerr != nil {
@@ -386,41 +390,11 @@ func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, qu
 		return
 	}
 
-	resp, err := h.service.AskQuestionStream(streamCtx, projectID, userID, question, history, tokenCb, eventCb)
-	if err != nil {
+	if err := h.service.askQuestionCypherOnlyStream(streamCtx, projectID, question, tokenCb, eventCb); err != nil {
 		writeSSEEvent(c, "error", map[string]string{"error": err.Error()})
 		return
 	}
-
-	// Send pipeline metadata
-	if resp.Pipeline != nil {
-		writeSSEEvent(c, "pipeline", resp.Pipeline)
-	}
-
-	// Send retrieval sources
-	if len(resp.Sources) > 0 {
-		writeSSEEvent(c, "retrieval", map[string]any{"sources": resp.Sources})
-	}
-
-	// Send graph data if available
-	if resp.Graph != nil && len(resp.Graph.Nodes) > 0 {
-		writeSSEEvent(c, "graph", resp.Graph)
-	}
-
-	// Send completion event
-	done := map[string]any{}
-	if resp.Cypher != "" {
-		done["cypher"] = resp.Cypher
-	}
-	if resp.Columns != nil {
-		done["columns"] = resp.Columns
-		done["rows"] = resp.Rows
-		done["total_rows"] = resp.TotalRows
-	}
-	if resp.Error != "" {
-		done["error"] = resp.Error
-	}
-	writeSSEEvent(c, "done", done)
+	writeSSEEvent(c, "done", map[string]any{})
 }
 
 func writeSSEEvent(c *gin.Context, event string, data any) {

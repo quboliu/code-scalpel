@@ -36,10 +36,9 @@ type Service struct {
 	llmProvider     generation.CompletionProvider
 	llmModel        string
 	ragPipeline     *rag.Pipeline
-	agentQAPipeline *rag.AgentQAPipeline
-	// Unified-loop QA path (ADR 0016 §三/§七, task step 2). Additive/strangler:
-	// when unifiedQAEnabled && both deps set, QA routes through the unified
-	// store-backed loop; otherwise the legacy agentQAPipeline serves every request.
+	// Unified-loop QA path (ADR 0016 §三/§七). The bespoke rag.AgentQAPipeline was
+	// retired (Step 5); the unified store-backed loop owns streaming QA, with a
+	// text-to-Cypher stream as the no-runner fallback.
 	unifiedQARunner     UnifiedQARunner
 	qaConvStore         QAConversationResolver
 	unifiedQAEnabled    bool
@@ -100,11 +99,6 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 // SetRAGPipeline injects the RAG pipeline after construction (avoids circular dependencies).
 func (s *Service) SetRAGPipeline(pipeline *rag.Pipeline) {
 	s.ragPipeline = pipeline
-}
-
-// SetAgentQAPipeline injects the agentic QA pipeline.
-func (s *Service) SetAgentQAPipeline(pipeline *rag.AgentQAPipeline) {
-	s.agentQAPipeline = pipeline
 }
 
 // GetProjectGraph retrieves graph data for a project.
@@ -974,54 +968,15 @@ func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, 
 		return nil, err
 	}
 
-	// Prefer agentic QA pipeline (tool-use loop)
-	if s.agentQAPipeline != nil {
-		return s.askQuestionAgent(ctx, projectID, question, history)
-	}
-
-	// Fallback: RAG pipeline
+	// The bespoke agentic QA pipeline was retired (ADR 0016 Step 5); the unified
+	// loop owns streaming QA. Non-streaming AskQuestion (used by the query page's
+	// text-to-Cypher) goes RAG pipeline (if wired) → dedicated text-to-Cypher.
 	if s.ragPipeline != nil {
 		return s.askQuestionRAG(ctx, projectID, question, history)
 	}
-
-	// Last resort: original text-to-Cypher approach
 	return s.askQuestionCypherOnly(ctx, projectID, question, history)
 }
 
-// askQuestionAgent uses the agentic tool-use loop for answering.
-func (s *Service) askQuestionAgent(ctx context.Context, projectID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
-	result, err := s.agentQAPipeline.Run(ctx, projectID.String(), question, history, nil)
-	if err != nil {
-		return nil, fmt.Errorf("agent QA pipeline failed: %w", err)
-	}
-
-	pipelineMeta := &result.Pipeline
-	resp := &QAResponse{
-		Answer:   result.Answer,
-		Pipeline: pipelineMeta,
-	}
-
-	// Convert sources
-	for _, src := range result.Sources {
-		resp.Sources = append(resp.Sources, QASource{
-			Name:          src.Name,
-			QualifiedName: src.QualifiedName,
-			EntityType:    src.EntityType,
-			File:          src.File,
-			StartLine:     src.StartLine,
-			EndLine:       src.EndLine,
-			Score:         src.Score,
-			Source:        src.Source,
-		})
-	}
-
-	// Convert agent steps to pipeline steps (already included in result.Pipeline)
-
-	// Enrich with graph data from sources
-	s.enrichResponseWithGraph(ctx, projectID.String(), resp)
-
-	return resp, nil
-}
 
 // askQuestionRAG uses the full RAG pipeline for answering (fallback when agent not available).
 func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
@@ -1304,45 +1259,6 @@ func extractAnswerFromResponse(content string) string {
 	return strings.TrimSpace(answer)
 }
 
-// AskQuestionStream handles streaming Q&A with the agentic tool-use loop.
-// It streams tool execution events and then streams the final synthesized answer.
-func (s *Service) AskQuestionStream(ctx context.Context, projectID, userID uuid.UUID, question string, history []generation.Message, tokenCb generation.StreamCallback, eventCb rag.QAEventCallback) (*QAResponse, error) {
-	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
-		return nil, err
-	}
-
-	// Use agentic pipeline if available
-	if s.agentQAPipeline != nil {
-		result, err := s.agentQAPipeline.RunStream(ctx, projectID.String(), question, history, eventCb, tokenCb)
-		if err != nil {
-			return nil, err
-		}
-
-		resp := &QAResponse{
-			Answer:   result.Answer,
-			Pipeline: &result.Pipeline,
-		}
-		for _, src := range result.Sources {
-			resp.Sources = append(resp.Sources, QASource{
-				Name: src.Name, QualifiedName: src.QualifiedName,
-				EntityType: src.EntityType, File: src.File,
-				StartLine: src.StartLine, EndLine: src.EndLine,
-				Score: src.Score, Source: src.Source,
-			})
-		}
-		return resp, nil
-	}
-
-	// Fallback to non-streaming
-	resp, err := s.AskQuestion(ctx, projectID, userID, question, history)
-	if err != nil {
-		return nil, err
-	}
-	if resp.Answer != "" {
-		tokenCb(resp.Answer, true)
-	}
-	return resp, nil
-}
 
 // sanitizeGeneratedCypher validates and normalizes LLM-generated Cypher before execution.
 // It enforces LIMIT to prevent runaway queries and formats Neo4j errors for users.

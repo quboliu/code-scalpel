@@ -937,10 +937,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			// Reuses the same Neo4j tool executor for QA tool-use loop
 			embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
 			var qaRetriever *rag.HybridRetriever
-			var qaAssembler *rag.ContextAssembler
 			if embProvider != nil && embProvider.Available() {
 				qaRetriever = rag.NewHybridRetriever(r.neo4jClient, embProvider)
-				qaAssembler = rag.NewContextAssembler(filesService, r.neo4jClient, 12000)
 			}
 
 			// hybrid_retrieve tool (ADR 0016 §十 零功能损失; 降级审查 #1+#2): expose the
@@ -959,22 +957,12 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				}
 			}
 			agenttools.RegisterHybridRetrieveTool(registry, hybridRetriever)
-			qaModel := r.cfg.Generation.DefaultModel
-			if qaModel == "" {
-				qaModel = "deepseek-chat"
-			}
-			agentQAPipeline := rag.NewAgentQAPipeline(
-				llmProvider, qaModel, neo4jExecutor,
-				qaRetriever, qaAssembler,
-			)
-			graphService.SetAgentQAPipeline(agentQAPipeline)
 
-			// Unified-loop QA path (ADR 0016 §三/§七, task step 2). Additive
-			// strangler: wire the unified runner + the same conversation store
-			// Cody/Ask use, gated by UNIFIED_QA_ENABLED (default off). Until the
-			// flag is on, QA keeps serving from agentQAPipeline above with zero
-			// behaviour change; flipping the flag routes QA into the store-backed
-			// loop (graph-query tool set, surface='qa', per-thread memory).
+			// Unified-loop QA path (ADR 0016 §三/§七). The bespoke rag.AgentQAPipeline
+			// was retired (Step 5); the unified store-backed loop owns streaming QA
+			// (graph-query tool set, surface='qa', per-thread memory), with a
+			// text-to-Cypher stream as the no-runner fallback. qaRetriever above still
+			// backs the hybrid_retrieve tool the unified loop uses.
 			graphService.SetUnifiedQARunner(agentEngine, convStore, r.cfg.Agent.UnifiedQAEnabled)
 		}
 	}
