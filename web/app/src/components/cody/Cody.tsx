@@ -28,6 +28,8 @@ import { StreamingMessage } from '@/components/advisor/streaming-message'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { Composer, type ComposerCommand, type ComposerReference } from '@/components/composer'
 import { buildCodyRegistry, fetchReferenceLabel } from './codyRegistry'
+import { formatReferenceList, MessageReferenceChips } from '@/components/advisor/message-metadata'
+import type { AdvisorMessage } from '@/lib/api'
 
 const PERCH = { left: 210, top: 12 } // navbar 左区，让开「Code Scalpel」品牌字（实测 brand right≈183，留 ~27px gap）
 const INLINE_SIZE = 40
@@ -45,6 +47,20 @@ const SHELL = { type: 'spring', stiffness: 360, damping: 32, mass: 0.85 } as con
 const clamp = (v: number, min: number, max: number) => {
     if (max <= min) return max
     return Math.max(min, Math.min(max, v))
+}
+
+function formatConversationTranscript(messages: AdvisorMessage[], streamingText?: string) {
+    const rows = messages
+        .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim())
+        .map((m) => {
+            const role = m.role === 'user' ? 'User' : 'Cody'
+            const refs = formatReferenceList(m.metadata)
+            const refLine = refs ? `\n@ ${refs}` : ''
+            return `${role}:${refLine}\n${m.content.trim()}`
+        })
+    const pending = streamingText?.trim()
+    if (pending) rows.push(`Cody:\n${pending}`)
+    return rows.join('\n\n')
 }
 
 export function Cody() {
@@ -82,9 +98,7 @@ export function Cody() {
     const { t } = useI18n()
 
     const [flying, setFlying] = useState(false)
-    const [barDraft, setBarDraft] = useState('')
-    // 共享 Composer（panel / fullscreen 会话）的受控状态：正文 + 结构化 @ 引用 + / 命令。
-    // bar 态是收起的快速启动单行输入，保留纯 input，发送即展开为 panel。
+    // 共享 Composer（bar / panel / fullscreen 会话）的受控状态：正文 + 结构化 @ 引用 + / 命令。
     const [composerDraft, setComposerDraft] = useState('')
     const [composerRefs, setComposerRefs] = useState<ComposerReference[]>([])
     const [composerCommand, setComposerCommand] = useState<ComposerCommand | null>(null)
@@ -108,7 +122,6 @@ export function Cody() {
     const shellWidth = useMotionValue(INLINE_SIZE)
     const shellHeight = useMotionValue(INLINE_SIZE)
     const dragControls = useDragControls()
-    const barInputRef = useRef<HTMLInputElement>(null)
     const endRef = useRef<HTMLDivElement>(null)
     const shellRef = useRef<HTMLDivElement>(null)
     const lastParrotClickRef = useRef(0)
@@ -136,6 +149,8 @@ export function Cody() {
     const barTargetWidth = clampBarWidth(size?.barWidth ?? BAR_WIDTH)
     const panelTargetWidth = clampPanelWidth(size?.panelWidth ?? PANEL_WIDTH)
     const panelTargetHeight = clampPanelHeight(size?.panelHeight ?? PANEL_HEIGHT)
+    const hasComposerContext = composerRefs.length > 0 || Boolean(composerCommand)
+    const barTargetHeight = hasComposerContext ? 104 : BAR_HEIGHT
 
     const codyState: CodyState = flying
         ? 'flying'
@@ -227,8 +242,8 @@ export function Cody() {
     const targetWidth =
         isFull ? vp.w : isInline ? INLINE_SIZE : isNarrow && isBar ? vp.w - SHEET_PADDING * 2 : isNarrow && isPanel ? vp.w - SHEET_PADDING * 2 : isBar ? barTargetWidth : panelTargetWidth
     const targetHeight =
-        isFull ? vp.h : isInline ? INLINE_SIZE : isNarrow && isBar ? BAR_HEIGHT : isNarrow && isPanel ? Math.min(panelTargetHeight, vp.h * 0.72) : isBar
-            ? BAR_HEIGHT
+        isFull ? vp.h : isInline ? INLINE_SIZE : isNarrow && isBar ? barTargetHeight : isNarrow && isPanel ? Math.min(panelTargetHeight, vp.h * 0.72) : isBar
+            ? barTargetHeight
             : panelTargetHeight
     const centerX = Math.round((vp.w - targetWidth) / 2)
     const centerY = Math.round(vp.h * 0.16)
@@ -268,7 +283,6 @@ export function Cody() {
     const doSummon = () => {
         flightBeat()
         summon()
-        setTimeout(() => barInputRef.current?.focus(), 80)
     }
     // bar 态双击鹦鹉 → 进全屏（两次点击在 350ms 内）
     const onParrotDoubleTap = () => {
@@ -286,7 +300,7 @@ export function Cody() {
     }
 
     const [copiedId, setCopiedId] = useState<string | null>(null)
-    const copyMessage = async (text: string, id?: string) => {
+    const copyText = async (text: string, id?: string) => {
         if (!text) return
         let ok = false
         try {
@@ -318,14 +332,10 @@ export function Cody() {
             setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500)
         }
     }
-
-    const sendFromBar = () => {
-        const text = barDraft.trim()
-        expand()
-        if (!text) return
-        sendMessage(text)
-        setBarDraft('')
-    }
+    const copyMessage = (text: string, id?: string) => copyText(text, id)
+    const conversationTranscript = formatConversationTranscript(messages, stream.textDelta)
+    const hasConversationToCopy = Boolean(conversationTranscript.trim())
+    const copyConversation = () => copyText(conversationTranscript, 'conversation')
 
     // —— 共享 Composer 接入（panel / fullscreen）——
 
@@ -333,6 +343,12 @@ export function Cody() {
     const handleComposerClear = useCallback((): boolean => {
         newConversation()
         return true
+    }, [newConversation])
+
+    const startNewConversation = useCallback(() => {
+        newConversation()
+        setComposerDraft('')
+        setComposerCommand(null)
     }, [newConversation])
 
     // 稳定全集 registry（ADR 0015 §三-bis）——不按路由切。labels 走 i18n。
@@ -411,11 +427,16 @@ export function Cody() {
     // 但**保留**引用托盘（多轮追问常复用同一上下文；用户可手动删）。
     const sendFromComposer = useCallback(() => {
         const text = composerDraft.trim()
-        if ((!text && !composerCommand) || isStreaming) return
+        if (isStreaming) return
+        if (!text && !composerCommand) {
+            if (isBar) expand()
+            return
+        }
+        if (isBar) expand()
         sendMessage(text, composerRefs, composerCommand)
         setComposerDraft('')
         setComposerCommand(null)
-    }, [composerDraft, composerCommand, composerRefs, isStreaming, sendMessage])
+    }, [composerDraft, composerCommand, composerRefs, isBar, isStreaming, expand, sendMessage])
 
     const startDrag = (e: ReactPointerEvent) => {
         if (!draggable) return
@@ -568,19 +589,40 @@ export function Cody() {
                             <CodyParrot size={28} state={codyState} />
                         </motion.div>
                     </button>
-                    <input
-                        ref={barInputRef}
-                        value={barDraft}
-                        onChange={(e) => setBarDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                                e.preventDefault()
-                                sendFromBar()
-                            }
-                        }}
+                    <button
+                        type="button"
+                        onClick={startNewConversation}
+                        title={t('cody.newConversation')}
+                        aria-label={t('cody.newConversation')}
+                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                        <Plus className="h-4 w-4" />
+                    </button>
+                    <Composer
+                        registry={codyRegistry}
+                        value={composerDraft}
+                        references={composerRefs}
+                        command={composerCommand}
+                        onChange={setComposerDraft}
+                        onReferencesChange={setComposerRefs}
+                        onCommandChange={setComposerCommand}
+                        onSubmit={sendFromComposer}
                         placeholder={authed ? t('cody.barPlaceholderAuthed') : t('cody.barPlaceholderGuest')}
-                        className="flex-1 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
+                        disabled={isStreaming}
+                        variant="compact"
+                        autoFocus
+                        className="flex-1"
                     />
+                    <button
+                        type="button"
+                        onClick={copyConversation}
+                        disabled={!hasConversationToCopy}
+                        title={copiedId === 'conversation' ? t('cody.conversationCopied') : t('cody.copyConversation')}
+                        aria-label={t('cody.copyConversation')}
+                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        {copiedId === 'conversation' ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                    </button>
                     <button
                         type="button"
                         onClick={expand}
@@ -637,7 +679,7 @@ export function Cody() {
                                         <>
                                             <button
                                                 type="button"
-                                                onClick={newConversation}
+                                                onClick={startNewConversation}
                                                 title={t('cody.newConversation')}
                                                 aria-label={t('cody.newConversation')}
                                                 className="m-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-border/40 bg-background/80 px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-background/90"
@@ -731,6 +773,23 @@ export function Cody() {
                                 <div className={`flex items-center gap-2 border-b border-border/40 px-3 py-2 ${isFull ? '' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={startDrag}>
                                     <div className="ml-auto flex items-center gap-1">
                                         <button
+                                            onClick={startNewConversation}
+                                            title={t('cody.newConversation')}
+                                            aria-label={t('cody.newConversation')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            <Plus className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                            onClick={copyConversation}
+                                            disabled={!hasConversationToCopy}
+                                            title={copiedId === 'conversation' ? t('cody.conversationCopied') : t('cody.copyConversation')}
+                                            aria-label={t('cody.copyConversation')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                        >
+                                            {copiedId === 'conversation' ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                                        </button>
+                                        <button
                                             onClick={collapse}
                                             title={t('cody.collapse')}
                                             aria-label={t('cody.collapse')}
@@ -767,7 +826,10 @@ export function Cody() {
                                         {messages.map((m) =>
                                             m.role === 'user' ? (
                                                 <div key={m.id} className="flex justify-end">
-                                                    <div className="max-w-[76%] rounded-2xl bg-muted/60 px-3 py-2 text-sm text-foreground">{m.content}</div>
+                                                    <div className="max-w-[76%]">
+                                                        <MessageReferenceChips metadata={m.metadata} />
+                                                        <div className="rounded-2xl bg-muted/60 px-3 py-2 text-sm text-foreground">{m.content}</div>
+                                                    </div>
                                                 </div>
                                             ) : (
                                                 <div key={m.id} className="w-full space-y-2">
@@ -826,7 +888,7 @@ export function Cody() {
                                         <span className="text-sm font-medium">{t('cody.history')}</span>
                                         <button
                                             type="button"
-                                            onClick={newConversation}
+                                            onClick={startNewConversation}
                                             title={t('cody.newConversation')}
                                             aria-label={t('cody.newConversation')}
                                             className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
@@ -890,6 +952,23 @@ export function Cody() {
                                     <span className="text-sm font-medium">{t('cody.title')}</span>
                                     <div className="ml-auto flex items-center gap-1">
                                         <button
+                                            onClick={startNewConversation}
+                                            title={t('cody.newConversation')}
+                                            aria-label={t('cody.newConversation')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        >
+                                            <Plus className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                            onClick={copyConversation}
+                                            disabled={!hasConversationToCopy}
+                                            title={copiedId === 'conversation' ? t('cody.conversationCopied') : t('cody.copyConversation')}
+                                            aria-label={t('cody.copyConversation')}
+                                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                        >
+                                            {copiedId === 'conversation' ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                                        </button>
+                                        <button
                                             onClick={collapse}
                                             title={t('cody.collapse')}
                                             aria-label={t('cody.collapse')}
@@ -929,7 +1008,12 @@ export function Cody() {
                                             </div>
                                         )}
                                         {messages.map((m) => (
-                                            <ChatMessage key={m.id} message={m} />
+                                            <ChatMessage
+                                                key={m.id}
+                                                message={m}
+                                                onCopy={copyMessage}
+                                                copied={copiedId === m.id}
+                                            />
                                         ))}
                                         <StreamingMessage stream={stream} onRetry={retryLastMessage} />
                                         <div ref={endRef} />

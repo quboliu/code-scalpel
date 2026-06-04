@@ -282,6 +282,10 @@ func (s *ConversationStore) LoadDisplayMessages(conversationID uuid.UUID) ([]mod
 			// Pure tool_use assistant turn (no prose) — not a display bubble.
 			continue
 		}
+		metadata := "{}"
+		if Role(row.Role) == RoleUser {
+			text, metadata = displayTextAndMetadataFromComposedQuery(text)
+		}
 		// Collapse a turn's assistant bubbles to the final (newest) one. We walk
 		// newest→root, so the FIRST assistant of a consecutive run is the final
 		// answer; older intermediate-narration assistants in the same run (no user
@@ -296,6 +300,7 @@ func (s *ConversationStore) LoadDisplayMessages(conversationID uuid.UUID) ([]mod
 			ConversationID: row.ConversationID,
 			Role:           row.Role,
 			Content:        text,
+			Metadata:       metadata,
 			CreatedAt:      row.CreatedAt,
 		})
 	}

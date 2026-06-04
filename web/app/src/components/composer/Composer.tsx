@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { api } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { BrowseModal } from './BrowseModal'
 import { buildCommandRows, type CommandRow } from './commandGroups'
 import { CommandChip } from './CommandChip'
@@ -43,6 +44,9 @@ type Props = {
     onSubmit: () => void
     placeholder?: string
     disabled?: boolean
+    variant?: 'default' | 'compact'
+    autoFocus?: boolean
+    className?: string
 }
 
 type Trigger =
@@ -61,6 +65,9 @@ export function Composer({
     onSubmit,
     placeholder,
     disabled,
+    variant = 'default',
+    autoFocus,
+    className,
 }: Props) {
     const { t } = useI18n()
     const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -292,12 +299,13 @@ export function Composer({
         }
         return null
     }, [command, registry.commands, skillCommands])
+    const isCompact = variant === 'compact'
 
     return (
-        <div className="relative">
+        <div className={cn('relative min-w-0', className)}>
             {/* arm-the-turn 模式 chip + @ 引用托盘 */}
             {(commandLabel || references.length > 0) && (
-                <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <div className={cn('flex flex-wrap items-center gap-1.5', isCompact ? 'mb-1' : 'mb-2')}>
                     {commandLabel ? (
                         <CommandChip name={commandLabel} onClear={() => onCommandChange(null)} />
                     ) : null}
@@ -316,8 +324,14 @@ export function Composer({
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
                 disabled={disabled}
-                rows={3}
-                className="w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none disabled:opacity-50"
+                rows={isCompact ? 1 : 3}
+                autoFocus={autoFocus}
+                className={cn(
+                    'w-full resize-none text-sm placeholder:text-muted-foreground focus:outline-none disabled:opacity-50',
+                    isCompact
+                        ? 'h-9 min-h-9 overflow-hidden rounded-md border-0 bg-transparent px-2 py-2 leading-5'
+                        : 'rounded-md border border-border bg-background px-3 py-2 focus:border-primary',
+                )}
             />
 
             {trigger ? (

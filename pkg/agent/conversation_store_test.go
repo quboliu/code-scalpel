@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -377,6 +378,47 @@ func TestLoadDisplayMessages_FlattensWithParity(t *testing.T) {
 	// frontend AdvisorMessage shape is preserved verbatim.
 	if msgs[1].ID == uuid.Nil || msgs[1].ConversationID != conv.ID || msgs[1].CreatedAt.IsZero() {
 		t.Fatalf("display row must carry id/conversation_id/created_at: %+v", msgs[1])
+	}
+}
+
+func TestLoadDisplayMessages_StripsComposerReferenceContext(t *testing.T) {
+	db := newConversationTestDB(t)
+	store := NewConversationStore(db)
+	userID := uuid.New()
+
+	conv, err := store.GetOrCreateConversation("cody", nil, userID)
+	if err != nil {
+		t.Fatalf("create conv: %v", err)
+	}
+
+	composed := strings.Join([]string{
+		"【本轮引用的资源（@）】\n\n## [document] PostgreSQL 和 MySQL 的锁分别介绍和对比\nPostgreSQL 和 MySQL 正文不应进入用户气泡",
+		"【用户问题】\n适合谁看",
+	}, "\n\n")
+	if _, err := store.AppendMessage(conv.ID, RoleUser,
+		[]ContentBlock{{Type: "text", Text: composed}}, nil, false, ""); err != nil {
+		t.Fatalf("append user: %v", err)
+	}
+
+	msgs, err := store.LoadDisplayMessages(conv.ID)
+	if err != nil {
+		t.Fatalf("LoadDisplayMessages: %v", err)
+	}
+	if len(msgs) != 1 {
+		t.Fatalf("expected 1 display bubble, got %d: %+v", len(msgs), msgs)
+	}
+	if msgs[0].Content != "适合谁看" {
+		t.Fatalf("user display content mismatch: %q", msgs[0].Content)
+	}
+	if strings.Contains(msgs[0].Content, "正文不应进入") || strings.Contains(msgs[0].Content, "本轮引用") {
+		t.Fatalf("hydrated reference leaked into display content: %q", msgs[0].Content)
+	}
+	var meta displayMessageMetadata
+	if err := json.Unmarshal([]byte(msgs[0].Metadata), &meta); err != nil {
+		t.Fatalf("metadata json: %v", err)
+	}
+	if len(meta.References) != 1 || meta.References[0].Kind != "document" {
+		t.Fatalf("reference metadata mismatch: %+v", meta.References)
 	}
 }
 

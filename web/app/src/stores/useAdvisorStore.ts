@@ -91,6 +91,23 @@ type StreamWaitResult = {
     result?: IteratorResult<{ event: string; data: any }>
 }
 
+function buildDisplayMetadata(
+    references?: ComposerReference[],
+    command?: ComposerCommand | null,
+) {
+    const meta: {
+        references?: Array<{ kind: string; label: string }>
+        command?: { skill_slug?: string; builtin?: string }
+    } = {}
+    if (references && references.length > 0) {
+        meta.references = references.map((r) => ({ kind: r.kind, label: r.label || r.id }))
+    }
+    if (command && (command.skillSlug || command.builtin)) {
+        meta.command = { skill_slug: command.skillSlug, builtin: command.builtin }
+    }
+    return Object.keys(meta).length > 0 ? JSON.stringify(meta) : '{}'
+}
+
 export const useAdvisorStore = create<AdvisorState>()(
     persist(
         (set, get) => {
@@ -124,7 +141,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                         conversation_id: conversationId || '',
                         role: 'user',
                         content: normalizedContent,
-                        metadata: '{}',
+                        metadata: buildDisplayMetadata(options?.references, options?.command),
                         created_at: new Date().toISOString(),
                     }
                     set((s) => ({

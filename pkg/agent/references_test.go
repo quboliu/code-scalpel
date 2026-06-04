@@ -2,6 +2,7 @@ package agent
 
 import (
 	"database/sql"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
@@ -287,5 +288,47 @@ func TestComposeAskQuery_FoldsRefAndCommand(t *testing.T) {
 	}
 	if !strings.Contains(got, "【用户问题】") || !strings.Contains(got, q) {
 		t.Errorf("应保留用户问题分隔块，got %q", got)
+	}
+}
+
+func TestDisplayTextAndMetadataFromComposedQuery(t *testing.T) {
+	in := strings.Join([]string{
+		"【本轮命令指引（/architecture_review）】\n请审查边界",
+		"【本轮引用的资源（@）】\n\n## [document] PostgreSQL 和 MySQL 的锁分别介绍和对比\n正文不应显示\n- [codeset] Demo（project_id=abc）—— 大资源，未 inline",
+		"【用户问题】\n适合谁看",
+	}, "\n\n")
+
+	display, metadata := displayTextAndMetadataFromComposedQuery(in)
+	if display != "适合谁看" {
+		t.Fatalf("display text mismatch: %q", display)
+	}
+	if strings.Contains(display, "正文不应显示") || strings.Contains(display, "本轮引用") {
+		t.Fatalf("display text should not include hydrated context: %q", display)
+	}
+
+	var meta displayMessageMetadata
+	if err := json.Unmarshal([]byte(metadata), &meta); err != nil {
+		t.Fatalf("metadata json: %v", err)
+	}
+	if meta.Command == nil || meta.Command.SkillSlug != "architecture_review" {
+		t.Fatalf("command metadata mismatch: %+v", meta.Command)
+	}
+	if len(meta.References) != 2 {
+		t.Fatalf("references count mismatch: %+v", meta.References)
+	}
+	if meta.References[0].Kind != "document" ||
+		meta.References[0].Label != "PostgreSQL 和 MySQL 的锁分别介绍和对比" {
+		t.Fatalf("document reference mismatch: %+v", meta.References[0])
+	}
+	if meta.References[1].Kind != "codeset" || meta.References[1].Label != "Demo" {
+		t.Fatalf("codeset reference mismatch: %+v", meta.References[1])
+	}
+}
+
+func TestDisplayTextAndMetadataFromComposedQuery_PlainTextUnchanged(t *testing.T) {
+	in := "用户自己写了【用户问题】这几个字"
+	display, metadata := displayTextAndMetadataFromComposedQuery(in)
+	if display != in || metadata != "{}" {
+		t.Fatalf("plain text should stay unchanged, got display=%q metadata=%q", display, metadata)
 	}
 }
