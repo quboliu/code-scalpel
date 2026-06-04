@@ -26,7 +26,12 @@ async function searchEntityGlobally(
     for (const type of types) {
         try {
             const params = new URLSearchParams({ type, search: name, page_size: '5' })
-            const res = await fetch(`${base}/projects/${projectId}/graph/catalog?${params}`, { credentials: 'include' })
+            // 用 Bearer token 而非 credentials:'include'——server CORS AllowCredentials=false，
+            // credentials 模式会被浏览器拦成 "Failed to fetch"（见 docs/engineering/iron-rules.md §6.2）。
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+            const res = await fetch(`${base}/projects/${projectId}/graph/catalog?${params}`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+            })
             if (!res.ok) continue
             const data: CatalogEntitiesResponse = await res.json()
             const exact = data.items?.find(i => i.name === name)
