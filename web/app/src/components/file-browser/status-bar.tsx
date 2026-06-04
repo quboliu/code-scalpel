@@ -29,12 +29,11 @@ export const StatusBar = React.memo(function StatusBar({
         : null
 
     return (
-        <div className="flex h-[22px] shrink-0 items-center justify-between border-t border-[var(--fb-border)] bg-[var(--fb-bg-status)] px-2 text-[12px] text-[var(--fb-text-status)]">
+        <div className="flex h-[22px] shrink-0 items-center justify-between bg-[var(--fb-bg-status)] px-2 text-[12px] text-[var(--fb-text-status)]">
             {/* Left section */}
             <div className="flex items-center gap-3">
                 {projectName && (
                     <span className="flex items-center gap-1">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--fb-indicator)]" aria-hidden />
                         <GitBranch className="h-3.5 w-3.5" />
                         <span className="max-w-[200px] truncate">{projectName}</span>
                     </span>

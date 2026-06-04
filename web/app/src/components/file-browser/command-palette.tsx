@@ -164,7 +164,7 @@ export const CommandPalette = React.memo(function CommandPalette({
                                 type="button"
                                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors ${
                                     index === selectedIndex
-                                        ? 'bg-[var(--fb-bg-selection)] text-[var(--fb-text-active)]'
+                                        ? 'bg-[var(--fb-bg-selection)] text-white'
                                         : 'text-[var(--fb-text)] hover:bg-[var(--fb-bg-hover)]'
                                 }`}
                                 onClick={() => { item.action(); onClose() }}
