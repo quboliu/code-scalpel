@@ -200,6 +200,8 @@ P 级（数据库结构 / 公共接口 / 鉴权 / 支付订单 / 生产配置 / 
 完整核心原则、调试模式切换检查清单、验证证据硬要求见 [docs/engineering/debugging.md](docs/engineering/debugging.md)。
 真实案例与反思见 `docs/lessons/debug-discipline-no-guessing.md`。
 
+跨开发/调试/重构/验证/并行编排/凭证/部署的**工程铁规矩总集**（用真实事故换来的硬纪律，每条带 Why + How to apply）见 [docs/engineering/iron-rules.md](docs/engineering/iron-rules.md)；本文件仍为规则源头，iron-rules 为经验提炼层，冲突以本文件为准。
+
 ---
 
 ## Docker 资源约束
