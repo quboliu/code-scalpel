@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { BrowseModal } from '@/components/composer/BrowseModal'
 import type { ReferenceKindConfig } from '@/components/composer'
@@ -58,5 +58,56 @@ describe('BrowseModal diagram preview', () => {
         await waitFor(() => {
             expect(document.querySelector('img[alt="未命名图"]')).toBeNull()
         })
+    })
+
+    it('switches resource kinds from the sidebar and inserts the focused reference', async () => {
+        const onPick = vi.fn()
+        const onClose = vi.fn()
+        const referenceKinds: ReferenceKindConfig[] = [
+            {
+                kind: 'codeset',
+                label: 'Codeset',
+                fetch: async () => ({
+                    items: [{ id: 'codeset-1', name: 'zod', meta: { sub: 'typescript' } }],
+                }),
+            },
+            {
+                kind: 'diagram_set',
+                label: 'Diagram set',
+                fetch: async () => ({
+                    items: [{ id: 'diagram-1', name: '架构图', meta: { engine: 'd2' } }],
+                }),
+            },
+        ]
+
+        render(
+            <BrowseModal
+                open
+                onClose={onClose}
+                referenceKinds={referenceKinds}
+                onPick={onPick}
+                title="Browse references"
+                searchPlaceholder="Search..."
+                emptyLabel="Empty"
+                loadingLabel="Loading"
+                previewEmptyLabel="Select an item"
+                noPreviewLabel="No preview"
+                insertLabel="Insert reference"
+                wordsLabel="words"
+            />,
+        )
+
+        expect(await screen.findAllByText('zod')).toHaveLength(2)
+        fireEvent.click(screen.getByRole('button', { name: /Diagram set/i }))
+
+        await screen.findByText('架构图')
+        fireEvent.click(screen.getByRole('button', { name: /Insert reference/i }))
+
+        expect(onPick).toHaveBeenCalledWith({
+            kind: 'diagram_set',
+            id: 'diagram-1',
+            label: '架构图',
+        })
+        expect(onClose).toHaveBeenCalled()
     })
 })
