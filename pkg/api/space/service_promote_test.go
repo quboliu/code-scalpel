@@ -26,21 +26,23 @@ import (
 // --- stubPromoter: DocCollectionPromoter 的测试桩 ---
 
 type stubPromoter struct {
-	called    bool
-	userID    uuid.UUID
-	itemID    uuid.UUID
-	title     string
-	markdown  string
-	returnErr error
-	returnDoc *models.Document
+	called       bool
+	userID       uuid.UUID
+	itemID       uuid.UUID
+	title        string
+	markdown     string
+	spaceUpdated time.Time
+	returnErr    error
+	returnDoc    *models.Document
 }
 
-func (s *stubPromoter) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string) (*models.Document, error) {
+func (s *stubPromoter) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string, spaceUpdatedAt time.Time) (*models.Document, error) {
 	s.called = true
 	s.userID = userID
 	s.itemID = spaceItemID
 	s.title = title
 	s.markdown = markdown
+	s.spaceUpdated = spaceUpdatedAt
 	if s.returnErr != nil {
 		return nil, s.returnErr
 	}

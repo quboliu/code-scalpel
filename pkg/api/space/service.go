@@ -62,7 +62,7 @@ var (
 //
 // task 202606012200-phase-c2-promote
 type DocCollectionPromoter interface {
-	CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string) (*models.Document, error)
+	CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string, spaceUpdatedAt time.Time) (*models.Document, error)
 }
 
 type Service struct {
@@ -170,8 +170,59 @@ func (s *Service) PromoteFile(ctx context.Context, itemID, callerID uuid.UUID) (
 		}
 	}
 
-	// 4. 委托 doccollection service 建 Document
-	return s.docPromoter.CreateFromSpaceFile(callerID, itemID, item.Name, markdown)
+	// 4. 委托 doccollection service 建 Document（幂等 get-or-create）；
+	//    传 space 文件更新时间，供「打开刷新」判断 space 是否比 doc 新。
+	return s.docPromoter.CreateFromSpaceFile(callerID, itemID, item.Name, markdown, item.UpdatedAt)
+}
+
+// WriteBackDocumentMarkdown 把接入文档（Document）的新 markdown 回写为来源 space 文件
+// 的新 revision（双向绑定 Document→space）。best-effort 语义：
+//   - 来源 SpaceItem 不存在 / 非本人 / 非 markdown → 返回 nil（链接失效，静默跳过）
+//   - 内容与当前 revision 校验和一致 → no-op（不建空 revision）
+//   - 否则复用 createRevision（CAS / 版本链 / parent）+ 失效 tree 缓存
+//
+// task 202606051346-codeset-document-two-way-binding。
+func (s *Service) WriteBackDocumentMarkdown(ctx context.Context, spaceItemID, userID uuid.UUID, markdown, summary string) error {
+	var projectID uuid.UUID
+	var changed bool
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row models.ProjectSpaceItem
+		if err := tx.Where("id = ? AND owner_id = ?", spaceItemID, userID).First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil // 链接失效 / 无权 → 跳过
+			}
+			return err
+		}
+		if row.ItemType != models.SpaceItemTypeFile || row.FileKind != models.SpaceFileKindMarkdown {
+			return nil
+		}
+		// 内容未变（按 sha256 校验和比对，不内联 blob）→ 不建空 revision
+		if row.CurrentRevisionID != nil {
+			var cur models.ProjectSpaceRevision
+			if err := tx.First(&cur, "id = ?", *row.CurrentRevisionID).Error; err == nil {
+				sum := sha256.Sum256([]byte(markdown))
+				if cur.ChecksumSHA256 == hex.EncodeToString(sum[:]) {
+					return nil
+				}
+			}
+		}
+		if summary == "" {
+			summary = "来自 Document 编辑回写"
+		}
+		if _, err := s.createRevision(ctx, tx, &row, userID, markdown, summary); err != nil {
+			return err
+		}
+		projectID = row.ProjectID
+		changed = true
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if changed {
+		s.invalidateProjectTreeCache(ctx, projectID)
+	}
+	return nil
 }
 
 func (s *Service) ListTree(ctx context.Context, projectID, userID uuid.UUID) (*SpaceTreeResponse, error) {

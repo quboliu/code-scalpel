@@ -72,10 +72,24 @@ type StudioDocumentListFilter struct {
 }
 
 // Service handles document collection business logic.
+// SpaceWriteBacker 把 Document 的 markdown 回写到来源 codeset space 文件
+// （双向绑定 Document→space 方向）。由 space service 实现，构造后注入。
+// task 202606051346-codeset-document-two-way-binding。
+type SpaceWriteBacker interface {
+	WriteBackDocumentMarkdown(ctx context.Context, spaceItemID, userID uuid.UUID, markdown, summary string) error
+}
+
 type Service struct {
-	db       *gorm.DB
-	llm      generationruntime.CompletionProvider
-	llmModel string
+	db               *gorm.DB
+	llm              generationruntime.CompletionProvider
+	llmModel         string
+	spaceWriteBacker SpaceWriteBacker
+}
+
+// WithSpaceWriteBacker 注入 space 回写器，启用「Document 保存 → 回写 codeset 原文件」。
+func (s *Service) WithSpaceWriteBacker(w SpaceWriteBacker) *Service {
+	s.spaceWriteBacker = w
+	return s
 }
 
 // NewService creates a new document collection service.
@@ -567,7 +581,7 @@ func (s *Service) MergeTags(collectionID, userID uuid.UUID, req MergeTagsRequest
 // Space 原文件不变、不双向同步。
 //
 // task 202606012200-phase-c2-promote（Phase C2 按需提升）
-func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string) (*models.Document, error) {
+func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string, spaceUpdatedAt time.Time) (*models.Document, error) {
 	// 幂等 get-or-create：若该用户已从同一 SpaceItem 接入过未归档文档，直接返回它，
 	// 不再重复建副本（懒接入语义，task 202606050400 续作）。
 	var existing models.Document
@@ -575,6 +589,18 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 		Order("created_at ASC").
 		First(&existing).Error
 	if err == nil {
+		// 双向绑定「打开刷新」：space 比 doc 新且内容不同 → 用 space 内容刷新 doc，
+		// 时间戳护栏避免回退「已编辑但回写滞后」的 doc（task 202606051346）。
+		if spaceUpdatedAt.After(existing.UpdatedAt) && existing.Markdown != markdown {
+			if err := s.db.Model(&existing).Updates(map[string]any{
+				"markdown":   markdown,
+				"word_count": computeWordCount(markdown),
+			}).Error; err != nil {
+				return nil, err
+			}
+			existing.Markdown = markdown
+			existing.WordCount = computeWordCount(markdown)
+		}
 		return &existing, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -1175,6 +1201,19 @@ func (s *Service) UpdateDocument(documentID, userID uuid.UUID, req UpdateDocumen
 	if err := s.db.First(doc, "id = ?", doc.ID).Error; err != nil {
 		return nil, err
 	}
+
+	// 双向绑定回写：本文档由 codeset space 文件接入（source_space_item_id 非空）
+	// 且本次改了 markdown → 把新内容回写成 space 文件的新 revision。
+	// best-effort：失败仅告警不阻断保存（最终靠打开刷新/下次保存收敛）。
+	if req.Markdown != nil && doc.SourceSpaceItemID != nil && s.spaceWriteBacker != nil {
+		if err := s.spaceWriteBacker.WriteBackDocumentMarkdown(
+			context.Background(), *doc.SourceSpaceItemID, userID, doc.Markdown, "来自 Document 编辑回写",
+		); err != nil {
+			slog.Warn("two-way binding: document→space writeback failed",
+				"document_id", doc.ID, "space_item_id", *doc.SourceSpaceItemID, "error", err)
+		}
+	}
+
 	if err := s.applyDocumentPublishStateToDocument(doc); err != nil {
 		return nil, err
 	}
