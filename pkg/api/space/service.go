@@ -148,6 +148,10 @@ func (s *Service) PromoteFile(ctx context.Context, itemID, callerID uuid.UUID) (
 	if item.FileKind != models.SpaceFileKindMarkdown {
 		return nil, ErrUnsupportedContent
 	}
+	// 画像卡（profile-card 中/英）不是文章，禁止接入为 Document。
+	if isProfileCardFileName(item.Name) {
+		return nil, ErrUnsupportedContent
+	}
 
 	// 3. 读当前内容（走内存 revision，不走 GetContent 以避免 project 鉴权重复）。
 	var markdown string
@@ -1460,6 +1464,20 @@ func countLines(content string) int {
 	return strings.Count(content, "\n") + 1
 }
 
+// profileCardFileNames 是 code-scalpel skill 为每个 codeset 自动生成的「画像卡」文件名
+// （中/英）。它们是分析画像、不是用户文章，一律不进跨项目聚合 / 不可接入为 Document。
+// task 202606050500（封面统一 + profile-card 不入库）的后端收口。
+var profileCardFileNames = []string{"profile-card.md", "profile-card.en.md"}
+
+func isProfileCardFileName(name string) bool {
+	for _, n := range profileCardFileNames {
+		if name == n {
+			return true
+		}
+	}
+	return false
+}
+
 // ListMyFilesParams 是 ListMyFiles 的入参。
 type ListMyFilesParams struct {
 	// Kinds 过滤 file_kind（如 []string{"markdown"} 或 []string{"graphviz","drawio","excalidraw","d2","svg"}）。
@@ -1511,7 +1529,8 @@ func (s *Service) ListMyFiles(ctx context.Context, userID uuid.UUID, params List
 	// 基础查询：owner=我 + item_type=file + deleted_at IS NULL
 	baseQ := s.db.WithContext(ctx).
 		Model(&models.ProjectSpaceItem{}).
-		Where("owner_id = ? AND item_type = ?", userID, models.SpaceItemTypeFile)
+		Where("owner_id = ? AND item_type = ?", userID, models.SpaceItemTypeFile).
+		Where("name NOT IN ?", profileCardFileNames) // 画像卡不进聚合
 
 	// kind 过滤
 	if len(params.Kinds) > 0 {
@@ -1544,7 +1563,8 @@ func (s *Service) ListMyFiles(ctx context.Context, userID uuid.UUID, params List
 		Table("project_space_items psi").
 		Select("psi.id, psi.project_id, p.name AS project_name, psi.path, psi.name, psi.file_kind, psi.updated_at").
 		Joins("JOIN projects p ON p.id = psi.project_id AND p.deleted_at IS NULL").
-		Where("psi.owner_id = ? AND psi.item_type = ? AND psi.deleted_at IS NULL", userID, models.SpaceItemTypeFile)
+		Where("psi.owner_id = ? AND psi.item_type = ? AND psi.deleted_at IS NULL", userID, models.SpaceItemTypeFile).
+		Where("psi.name NOT IN ?", profileCardFileNames) // 画像卡不进聚合
 	if len(params.Kinds) > 0 {
 		dataQ = dataQ.Where("psi.file_kind IN ?", params.Kinds)
 	}

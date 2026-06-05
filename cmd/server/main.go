@@ -252,6 +252,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202606050500: 清理早期被误接入的「画像卡」脏文档（profile-card 中/英）。
+	if err := bootstrap.PurgeProfileCardDocuments(db); err != nil {
+		slog.Error("Failed to purge promoted profile-card documents", "error", err)
+		os.Exit(1)
+	}
+
 	if err := bootstrap.MigrateProfileCardJobs(db); err != nil {
 		slog.Error("Failed to migrate profile card job indexes", "error", err)
 		os.Exit(1)
