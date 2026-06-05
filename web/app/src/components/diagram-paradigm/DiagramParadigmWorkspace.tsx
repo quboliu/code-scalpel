@@ -39,7 +39,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
-import { coverGradient } from '@/lib/tag-color'
 import { SourceDiagramPickerDialog } from './SourceDiagramPickerDialog'
 
 /* ─── Engine 徽标 ──────────────────────────────────────────────────────────── */
@@ -238,7 +237,6 @@ function DiagramParadigmCard({
     onFork?: () => void
     isForking?: boolean
 }) {
-    const grad = useMemo(() => coverGradient(paradigm.id || paradigm.slug), [paradigm.id, paradigm.slug])
     const summary =
         firstMarkdownParagraph(paradigm.default_version?.body_markdown) ||
         paradigm.description ||
@@ -249,27 +247,30 @@ function DiagramParadigmCard({
             <button
                 type="button"
                 onClick={onOpen}
-                className="flex h-full min-h-[196px] flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="flex h-full min-h-[168px] flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
-                <div
-                    className="relative flex h-[72px] items-center justify-center border-b border-border/30"
-                    style={{ background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)` }}
-                >
-                    <GitFork className="h-8 w-8 text-white drop-shadow-sm" />
-                </div>
+                {/* 去封面色条，图标内联（左上中性图标块 + 标题列同排） */}
                 <div className="flex flex-1 flex-col p-4">
-                    <div className="flex items-start justify-between gap-2">
-                        <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-foreground">
-                            {paradigm.name}
-                        </h3>
-                        <Badge variant={paradigm.visibility === 'system' ? 'secondary' : 'outline'} className="shrink-0">
-                            {paradigm.visibility}
-                        </Badge>
+                    <div className="flex items-start gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/40 text-muted-foreground">
+                            <GitFork className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            {/* pr-14 给 hover 态右上 Fork 按钮让位，避免压住 Badge */}
+                            <div className="flex items-start justify-between gap-2 pr-14">
+                                <h3 className="line-clamp-2 pt-0.5 text-[15px] font-semibold leading-snug text-foreground">
+                                    {paradigm.name}
+                                </h3>
+                                <Badge variant={paradigm.visibility === 'system' ? 'secondary' : 'outline'} className="shrink-0">
+                                    {paradigm.visibility}
+                                </Badge>
+                            </div>
+                            <div className="mt-1.5">
+                                <EngineBadge engine={paradigm.engine} />
+                            </div>
+                        </div>
                     </div>
-                    <div className="mt-1.5">
-                        <EngineBadge engine={paradigm.engine} />
-                    </div>
-                    <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
+                    <p className="mt-3 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
                         {summary || '未提供图范式摘要'}
                     </p>
                     <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/30 pt-3 text-[11px] text-muted-foreground">
