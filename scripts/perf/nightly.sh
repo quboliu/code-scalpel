@@ -14,7 +14,7 @@
 #
 # 设计参考：
 # - docs/engineering/perf/0002-api-loadtest.md §6 baseline 流程
-# - docs/engineering/v1.1-sprint-backlog.md §5.1 W7 nightly CI 接入
+# - docs/archive/snapshots-2026h1/v1.1-sprint-backlog.md §5.1 W7 nightly CI 接入（已归档）
 
 set -euo pipefail
 

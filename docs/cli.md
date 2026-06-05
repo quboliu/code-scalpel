@@ -92,6 +92,16 @@ code-scalpel projects create \
   --language go
 ```
 
+若用 git 源（`--source-type git_url`），需用 `--source-url` 指定仓库地址（`cmd/cli/platform.go:444-445`）：
+
+```bash
+code-scalpel projects create \
+  --name demo-git \
+  --source-type git_url \
+  --source-url https://github.com/example/repo.git \
+  --language go
+```
+
 查看项目：
 
 ```bash
@@ -136,6 +146,7 @@ code-scalpel projects analyze <project-id> --language go --force
 
 ```bash
 code-scalpel projects analyze <project-id> --language go --wait
+# 可选 --poll-interval 调整轮询间隔（默认 5s，platform.go:593）
 ```
 
 当项目源码与上次成功分析一致时，CLI 默认会提示源码未变化；如果你确实需要重新跑一次分析，可以显式追加 `--force`。
@@ -159,6 +170,7 @@ code-scalpel jobs get <job-id>
 ```bash
 code-scalpel projects graph <project-id> --json
 code-scalpel projects graph <project-id> --output ./graph.json
+code-scalpel projects graph <project-id> --max-nodes 1000   # 默认 500（platform.go:660）
 ```
 
 查看文件树：

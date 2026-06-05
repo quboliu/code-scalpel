@@ -15,7 +15,7 @@ Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分�
 | **Diagrams** | `/diagram-sets`、`/doc-collections` | 图集与文档集管理；后台支持 mermaid / d2 / graphviz / drawio / plantuml / excalidraw 六引擎统一渲染 |
 | **Workbench** | `/workbench`（`/code`、`/doc`、`/draw`） | 通用工作区，Draw V3 在 `/workbench/draw` 提供六引擎统一作图 + AI Chat |
 | **Skills & Tack** | `/skills`、`/tack`（`/tools`、`/workflows`、`/skills`、`/llm`、`/memory`） | Skill / Tool / Workflow 注册与编排 |
-| **Tasks** | `/tasks`（`/services`、`/jobs`、`/active`、`/generation`、`/agent`、`/profile-cards`） | 全局任务观测中心，聚合分析任务、生成任务、Agent 会话等 |
+| **Tasks** | `/tasks`（`/all`、`/agent`、`/services`） | 全局任务观测中心，聚合分析任务、生成任务、Agent 会话等 |
 
 完整页面、API、控制台地址清单：[docs/access-pages.md](docs/access-pages.md)。
 

@@ -90,6 +90,8 @@
 | 图集详情 | `/diagram-sets/[id]` | alive | 是 | 单图集的图条目 |
 | 文档集列表 | `/doc-collections` | alive | 是 | 文档集合 |
 | 文档详情 | `/doc-collections/[documentId]` | alive | 是 | 单文档浏览 |
+| 社区 Market | `/market` | alive | 是 | 社区已发布资产聚合浏览（codeset/图/文/范式/skill） |
+| Studio（Bucket 草稿盘） | `/studio` | alive | 是 | 我的草稿资产清单（type/status/label 筛选） |
 
 ### 1.4 Workbench
 
@@ -116,13 +118,10 @@
 
 | 页面 | 地址 | 状态 | 需登录 | 作用 |
 | --- | --- | --- | --- | --- |
-| 任务总览 | `/tasks` | alive | 是 | 全局任务概览 |
-| Active Tasks | `/tasks/active` | alive | 是 | 进行中任务 |
-| Agent 任务 | `/tasks/agent` | alive | 是 | Agent 会话 |
-| Generation 任务 | `/tasks/generation` | alive | 是 | 生成任务（Profile Card 等） |
-| Jobs | `/tasks/jobs` | alive | 是 | 代码分析任务 |
-| Profile Cards | `/tasks/profile-cards` | alive | 是 | Profile Card 任务 |
-| Services | `/tasks/services` | alive | 是 | 服务/Worker 健康 |
+| 任务总览 | `/tasks` | alive | 是 | 全局任务概览（KPI + Running + Stalled） |
+| 全部任务 | `/tasks/all` | alive | 是 | 全部任务列表（kind/status/language 筛选 + 搜索） |
+| Agent 任务 | `/tasks/agent` | alive | 是 | Agent 会话 / 执行统计 |
+| Services | `/tasks/services` | alive | 是 | 服务/Worker 健康（占位） |
 
 ### 1.7 Assistant / Templates / Graph-DB
 
