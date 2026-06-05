@@ -8,6 +8,7 @@ import {
     Calendar,
     ChevronDown,
     FileText,
+    FolderGit2,
     Layers,
     LayoutGrid,
     List,
@@ -75,6 +76,10 @@ import {
  * 数据不动：documents.tags 仍是 jsonb string[]，配色由前端 hash 计算。
  */
 
+// 合并网格条目：内置文档 与 来自 codeset 的 markdown 文件混排到同一 feed。
+type FeedEntry =
+    | { kind: 'doc'; key: string; doc: DocumentItem; updatedAt: string; pinned: boolean }
+    | { kind: 'codeset'; key: string; file: SpaceFileItem; updatedAt: string }
 
 export default function DocCollectionsPage() {
     const { locale } = useI18n()
@@ -93,6 +98,8 @@ export default function DocCollectionsPage() {
     // 进入范式工作台时隐藏页面级头部（沉浸全屏）
     const [paradigmWorkbenchActive, setParadigmWorkbenchActive] = useState(false)
     const [activeView, setActiveView] = useState<'articles' | 'templates'>('articles')
+    // 来源筛选：内置文档 vs 来自 codeset 的 markdown 文件（合并网格混排时用于区分/过滤）
+    const [sourceFilter, setSourceFilter] = useState<'all' | 'builtin' | 'codeset'>('all')
     // PR2d: Grid/List 视图切换，localStorage 持久（SSR 安全延迟读）
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
     useEffect(() => {
@@ -212,27 +219,63 @@ export default function DocCollectionsPage() {
     const tags = tagsQuery.data?.tags || []
     const isLoading = collectionsQuery.isLoading || documentsQuery.isLoading
 
-    const documents = useMemo(() => {
+    // 合并 feed：内置文档 + 来自 codeset 的 markdown 文件，混排到同一网格。
+    // 来源筛选 sourceFilter 控制纳入哪类；codeset 文件无 tags，标签筛选生效时不参与。
+    const feed = useMemo<FeedEntry[]>(() => {
         const q = search.trim().toLowerCase()
-        let list = allDocuments
-        // OR 多选：至少含一个选中 tag 才显示；activeTags 为空时不过滤
-        if (activeTags.size > 0) {
-            list = list.filter((d) => (d.tags || []).some((t) => activeTags.has(t)))
+        const entries: FeedEntry[] = []
+        if (sourceFilter !== 'codeset') {
+            let list = allDocuments
+            // OR 多选：至少含一个选中 tag 才显示；activeTags 为空时不过滤
+            if (activeTags.size > 0) {
+                list = list.filter((d) => (d.tags || []).some((t) => activeTags.has(t)))
+            }
+            if (q) {
+                list = list.filter(
+                    (d) =>
+                        d.title.toLowerCase().includes(q) ||
+                        (d.markdown || '').toLowerCase().includes(q),
+                )
+            }
+            for (const d of list) {
+                entries.push({
+                    kind: 'doc',
+                    key: `doc:${d.id}`,
+                    doc: d,
+                    updatedAt: d.updated_at,
+                    pinned: !!d.is_pinned,
+                })
+            }
         }
-        if (q) {
-            list = list.filter(
-                (d) =>
-                    d.title.toLowerCase().includes(q) ||
-                    (d.markdown || '').toLowerCase().includes(q),
-            )
+        if (sourceFilter !== 'builtin' && activeTags.size === 0) {
+            let list = spaceMarkdownFiles
+            if (q) list = list.filter((f) => f.name.toLowerCase().includes(q))
+            for (const f of list) {
+                entries.push({ kind: 'codeset', key: `cs:${f.id}`, file: f, updatedAt: f.updated_at })
+            }
         }
-        // PR2b：前端 OR filter 后稳定排序，pinned 在前；同组按后端 updated_at 顺序
-        return [...list].sort((a, b) => {
-            const ap = a.is_pinned ? 1 : 0
-            const bp = b.is_pinned ? 1 : 0
-            return bp - ap
+        // 置顶（仅内置文档）在前；其余按 updated_at 倒序（后端 RFC3339，字典序=时间序）
+        return entries.sort((a, b) => {
+            const ap = a.kind === 'doc' && a.pinned ? 1 : 0
+            const bp = b.kind === 'doc' && b.pinned ? 1 : 0
+            if (ap !== bp) return bp - ap
+            return (b.updatedAt || '').localeCompare(a.updatedAt || '')
         })
-    }, [allDocuments, search, activeTags])
+    }, [allDocuments, spaceMarkdownFiles, search, activeTags, sourceFilter])
+
+    const hasCodesetFiles = spaceMarkdownFiles.length > 0
+
+    // Phase C2：codeset markdown 文件提升为独立 Document（原 SpaceFilesSection 内逻辑上移）
+    const promoteMutation = useMutation({
+        mutationFn: (itemId: string) => api.space.promoteFile(itemId),
+        onSuccess: (doc) => {
+            queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
+            queryClient.invalidateQueries({ queryKey: ['space-my-files-markdown'] })
+            toast.success(locale === 'zh' ? '已提升为独立文档' : 'Promoted to document')
+            router.push(`/doc-collections/${doc.id}`)
+        },
+        onError: () => toast.error(locale === 'zh' ? '提升失败，请重试' : 'Failed to promote file'),
+    })
 
     const toggleTag = (name: string) => {
         setActiveTags((prev) => {
@@ -356,6 +399,43 @@ export default function DocCollectionsPage() {
                                 </div>
                             ) : null}
 
+                            {/* 来源筛选：仅当存在 codeset 文件时显示（内置文档 vs 来自 codeset） */}
+                            {hasCodesetFiles ? (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <button
+                                            type="button"
+                                            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors ${
+                                                sourceFilter !== 'all'
+                                                    ? 'border-foreground/80 text-foreground'
+                                                    : 'border-border/60 text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <FolderGit2 className="h-3.5 w-3.5" />
+                                            {sourceFilter === 'builtin'
+                                                ? locale === 'zh' ? '内置文档' : 'Built-in'
+                                                : sourceFilter === 'codeset'
+                                                  ? locale === 'zh' ? '来自 codeset' : 'From codeset'
+                                                  : locale === 'zh' ? '来源' : 'Source'}
+                                            <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                                        </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="start" className="w-40">
+                                        <DropdownMenuItem onClick={() => setSourceFilter('all')}>
+                                            {locale === 'zh' ? '全部' : 'All'}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => setSourceFilter('builtin')}>
+                                            <FileText className="mr-2 h-3.5 w-3.5" />
+                                            {locale === 'zh' ? '内置文档' : 'Built-in'}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => setSourceFilter('codeset')}>
+                                            <FolderGit2 className="mr-2 h-3.5 w-3.5" />
+                                            {locale === 'zh' ? '来自 codeset' : 'From codeset'}
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            ) : null}
+
                             <div className="inline-flex shrink-0 items-center rounded-md border border-border/60 p-0.5 text-muted-foreground">
                                 <button
                                     onClick={() => changeView('grid')}
@@ -429,7 +509,7 @@ export default function DocCollectionsPage() {
                                 <Skeleton key={i} className="h-[280px] rounded-xl" />
                             ))}
                         </div>
-                    ) : documents.length === 0 ? (
+                    ) : feed.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-border bg-muted/20 p-12 text-center">
                             <FileText className="mx-auto h-10 w-10 text-muted-foreground/40" />
                             <p className="mt-3 text-sm text-muted-foreground">
@@ -441,9 +521,13 @@ export default function DocCollectionsPage() {
                                       ? locale === 'zh'
                                           ? `没有含已选标签的文档`
                                           : `No documents with selected tags`
-                                      : locale === 'zh'
-                                        ? '还没有文档，点击右上角新建'
-                                        : 'No documents yet — click New above'}
+                                      : sourceFilter === 'codeset'
+                                        ? locale === 'zh'
+                                            ? '没有来自 codeset 的 markdown 文件'
+                                            : 'No markdown files from codesets'
+                                        : locale === 'zh'
+                                          ? '还没有文档，点击右上角新建'
+                                          : 'No documents yet — click New above'}
                             </p>
                         </div>
                     ) : (
@@ -454,7 +538,33 @@ export default function DocCollectionsPage() {
                                     : 'flex flex-col divide-y divide-border/40 rounded-xl border border-border/60 bg-card'
                             }
                         >
-                            {documents.map((doc) => {
+                            {feed.map((entry) => {
+                                if (entry.kind === 'codeset') {
+                                    const file = entry.file
+                                    if (viewMode === 'list') {
+                                        return (
+                                            <CodesetFileRow
+                                                key={entry.key}
+                                                file={file}
+                                                locale={locale}
+                                                onOpen={() => router.push(`/codesets/${file.project_id}/space`)}
+                                                onPromote={() => promoteMutation.mutate(file.id)}
+                                                promoting={promoteMutation.isPending}
+                                            />
+                                        )
+                                    }
+                                    return (
+                                        <CodesetFileCard
+                                            key={entry.key}
+                                            file={file}
+                                            locale={locale}
+                                            onOpen={() => router.push(`/codesets/${file.project_id}/space`)}
+                                            onPromote={() => promoteMutation.mutate(file.id)}
+                                            promoting={promoteMutation.isPending}
+                                        />
+                                    )
+                                }
+                                const doc = entry.doc
                                 const onTagClick = (t: string) => {
                                     setActiveTags((prev) => {
                                         if (prev.has(t)) return prev
@@ -484,7 +594,7 @@ export default function DocCollectionsPage() {
                                 if (viewMode === 'list') {
                                     return (
                                         <DocListItem
-                                            key={doc.id}
+                                            key={entry.key}
                                             doc={doc}
                                             tagsMeta={tags}
                                             locale={locale}
@@ -500,7 +610,7 @@ export default function DocCollectionsPage() {
                                 }
                                 return (
                                     <DocCard
-                                        key={doc.id}
+                                        key={entry.key}
                                         doc={doc}
                                         tagsMeta={tags}
                                         locale={locale}
@@ -516,16 +626,6 @@ export default function DocCollectionsPage() {
                             })}
                         </div>
                     )}
-
-                    {/* Phase C1（只读汇聚）：来自我的 codeset Space 的 markdown 文件。
-                        只追加分组，不影响上方现有 Document 列表 / 双视图 / 发布按钮。
-                        task 202606012100-phase-c-aggregation。 */}
-                    <SpaceFilesSection
-                        title={locale === 'zh' ? '来自我的 codeset' : 'From my codesets'}
-                        files={spaceMarkdownFiles}
-                        loading={spaceMarkdownQuery.isLoading}
-                        locale={locale}
-                    />
                 </TabsContent>
                 <TabsContent value="templates" className={paradigmWorkbenchActive ? 'mt-0' : 'mt-0 py-6'}>
                     <ParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
@@ -538,106 +638,151 @@ export default function DocCollectionsPage() {
 /* ─── 子组件 ──────────────────────────────────────────────────────────────── */
 
 /**
- * Phase C1/C2：来自 codeset Space 的文件分组卡片列表。
- * 只追加展示，不影响现有 Document 列表逻辑。
- * C1 task 202606012100-phase-c-aggregation（只读汇聚）。
- * C2 task 202606012200-phase-c2-promote（按需提升为独立 Document）。
+ * CodesetFileCard —— 来自 codeset Space 的只读 markdown 文件，统一为内置文档同款图标块卡片。
+ * 与 DocCard 共用 article 外壳；左上中性图标块放 FolderGit2 区分来源；
+ * 来源徽标行标注 codeset + 项目名；右上 promote 按钮（hover 出现）。
+ * task 202606050150（合并来源 + 来源筛选）。原 SpaceFilesSection（紧凑小卡）被取代。
  */
-function SpaceFilesSection({
-    title,
-    files,
-    loading,
+function CodesetFileCard({
+    file,
     locale,
+    onOpen,
+    onPromote,
+    promoting,
 }: {
-    title: string
-    files: SpaceFileItem[]
-    loading: boolean
-    locale: string
+    file: SpaceFileItem
+    locale: Locale
+    onOpen: () => void
+    onPromote: () => void
+    promoting: boolean
 }) {
-    const router = useRouter()
-    const promoteMutation = useMutation({
-        mutationFn: (itemId: string) => api.space.promoteFile(itemId),
-        onSuccess: (doc) => {
-            toast.success(locale === 'zh' ? '已成功提升为独立文档' : 'Promoted to document successfully')
-            router.push(`/doc-collections/${doc.id}`)
-        },
-        onError: () => {
-            toast.error(locale === 'zh' ? '提升失败，请重试' : 'Failed to promote file')
-        },
-    })
-
-    if (loading) {
-        return (
-            <div className="mt-6">
-                <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{title}</h2>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {[...Array(3)].map((_, i) => (
-                        <Skeleton key={i} className="h-[72px] rounded-lg" />
-                    ))}
-                </div>
-            </div>
-        )
-    }
-    if (files.length === 0) return null
-
     return (
-        <div className="mt-6">
-            <div className="mb-3 flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                    {files.length}
-                </span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {files.map((file) => (
-                    <div
-                        key={file.id}
-                        className="group flex flex-col gap-1 rounded-lg border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-md"
-                    >
-                        {/* 文件名行 + 提升按钮（markdown only，只在 hover 时出现） */}
-                        <div className="flex items-center gap-2 overflow-hidden">
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
-                            <button
-                                type="button"
-                                className="flex-1 truncate text-[13px] font-medium text-foreground text-left"
-                                onClick={() => router.push(`/codesets/${file.project_id}/space`)}
-                                title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
-                            >
-                                {file.name}
-                            </button>
-                            {/* Phase C2：提升为文档 — 只对 markdown 卡片显示，不破坏其他 file_kind */}
-                            {file.file_kind === 'markdown' && (
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <button
-                                            type="button"
-                                            aria-label={locale === 'zh' ? '提升为文档' : 'Promote to Document'}
-                                            disabled={promoteMutation.isPending}
-                                            onClick={(e) => {
-                                                e.stopPropagation()
-                                                promoteMutation.mutate(file.id)
-                                            }}
-                                            className="ml-auto shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-                                        >
-                                            <UploadCloud className="h-3.5 w-3.5 text-muted-foreground" />
-                                        </button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">
-                                        {locale === 'zh' ? '提升为文档' : 'Promote to Document'}
-                                    </TooltipContent>
-                                </Tooltip>
-                            )}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                            <span className="inline-flex items-center gap-1 truncate rounded bg-muted/60 px-1.5 py-0.5">
-                                {file.project_name}
-                            </span>
-                            <span className="shrink-0 opacity-50">·</span>
-                            <span className="shrink-0">{file.file_kind}</span>
-                        </div>
+        <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+            <button
+                type="button"
+                onClick={onOpen}
+                title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
+                className="flex flex-1 flex-col p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+                <div className="flex items-start gap-3 pr-7">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/40 text-muted-foreground">
+                        <FolderGit2 className="h-5 w-5" />
                     </div>
-                ))}
-            </div>
+                    <h3 className="line-clamp-2 pt-0.5 text-[15px] font-semibold leading-snug text-foreground">
+                        {file.name}
+                    </h3>
+                </div>
+                {/* 来源徽标：标注 codeset 与项目名，混排时区分来源 */}
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        <FolderGit2 className="h-3 w-3" />
+                        codeset
+                    </span>
+                    <span className="max-w-full truncate rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                        {file.project_name}
+                    </span>
+                </div>
+                <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/30 pt-2 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3 w-3" />
+                        {formatDate(file.updated_at, locale)}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                        <FileText className="h-3 w-3" />
+                        {file.file_kind}
+                    </span>
+                </div>
+            </button>
+            {/* 提升为文档（markdown only，hover 出现） */}
+            {file.file_kind === 'markdown' && (
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <button
+                            type="button"
+                            aria-label={locale === 'zh' ? '提升为文档' : 'Promote to Document'}
+                            disabled={promoting}
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                onPromote()
+                            }}
+                            className="absolute right-2 top-2 z-20 rounded-md bg-card/90 p-1.5 text-muted-foreground/70 opacity-0 shadow-sm backdrop-blur transition-opacity hover:text-foreground group-hover:opacity-100 focus:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <UploadCloud className="h-3.5 w-3.5" />
+                        </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                        {locale === 'zh' ? '提升为文档' : 'Promote to Document'}
+                    </TooltipContent>
+                </Tooltip>
+            )}
+        </article>
+    )
+}
+
+/**
+ * CodesetFileRow —— codeset 文件的列表视图行，仿 DocListItem 结构。
+ */
+function CodesetFileRow({
+    file,
+    locale,
+    onOpen,
+    onPromote,
+    promoting,
+}: {
+    file: SpaceFileItem
+    locale: Locale
+    onOpen: () => void
+    onPromote: () => void
+    promoting: boolean
+}) {
+    return (
+        <div className="group relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
+            <button
+                onClick={onOpen}
+                title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
+                className="flex flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted/60 text-muted-foreground">
+                    <FolderGit2 className="h-[18px] w-[18px]" />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-sm font-medium text-foreground">{file.name}</h3>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                        codeset · {file.project_name}
+                    </p>
+                </div>
+                <div className="hidden md:flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3 w-3" />
+                        {formatDate(file.updated_at, locale)}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                        <FileText className="h-3 w-3" />
+                        {file.file_kind}
+                    </span>
+                </div>
+            </button>
+            {file.file_kind === 'markdown' && (
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <button
+                            type="button"
+                            aria-label={locale === 'zh' ? '提升为文档' : 'Promote to Document'}
+                            disabled={promoting}
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                onPromote()
+                            }}
+                            className="shrink-0 rounded-md p-1.5 text-muted-foreground/60 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <UploadCloud className="h-3.5 w-3.5" />
+                        </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                        {locale === 'zh' ? '提升为文档' : 'Promote to Document'}
+                    </TooltipContent>
+                </Tooltip>
+            )}
         </div>
     )
 }
