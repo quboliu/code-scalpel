@@ -215,13 +215,26 @@ export default function DocCollectionsPage() {
     const tags = tagsQuery.data?.tags || []
     const isLoading = collectionsQuery.isLoading || documentsQuery.isLoading
 
+    // codeset 每库自动生成的「画像卡」profile-card（中/英）不是文章，一律不进 Document Library：
+    // ① 排除 codeset 来源文件本身；② 排除已被接入成 Document 的画像卡（source 溯源 + 文件名匹配）。
+    const isProfileCardName = (name: string) =>
+        name === 'profile-card.md' || name === 'profile-card.en.md'
+    const visibleDocuments = useMemo(
+        () => allDocuments.filter((d) => !(d.source_space_item_id && isProfileCardName(d.title))),
+        [allDocuments],
+    )
+    const visibleCodesetFiles = useMemo(
+        () => spaceMarkdownFiles.filter((f) => !isProfileCardName(f.name)),
+        [spaceMarkdownFiles],
+    )
+
     // 合并 feed：内置文档 + 来自 codeset 的 markdown 文件，混排到同一网格。
     // 来源筛选 sourceFilter 控制纳入哪类；codeset 文件无 tags，标签筛选生效时不参与。
     const feed = useMemo<FeedEntry[]>(() => {
         const q = search.trim().toLowerCase()
         const entries: FeedEntry[] = []
         if (sourceFilter !== 'codeset') {
-            let list = allDocuments
+            let list = visibleDocuments
             // OR 多选：至少含一个选中 tag 才显示；activeTags 为空时不过滤
             if (activeTags.size > 0) {
                 list = list.filter((d) => (d.tags || []).some((t) => activeTags.has(t)))
@@ -248,7 +261,7 @@ export default function DocCollectionsPage() {
             const promotedSourceIds = new Set(
                 allDocuments.map((d) => d.source_space_item_id).filter(Boolean) as string[],
             )
-            let list = spaceMarkdownFiles.filter((f) => !promotedSourceIds.has(f.id))
+            let list = visibleCodesetFiles.filter((f) => !promotedSourceIds.has(f.id))
             if (q) list = list.filter((f) => f.name.toLowerCase().includes(q))
             for (const f of list) {
                 entries.push({ kind: 'codeset', key: `cs:${f.id}`, file: f, updatedAt: f.updated_at })
@@ -274,9 +287,9 @@ export default function DocCollectionsPage() {
                     return (b.updatedAt || '').localeCompare(a.updatedAt || '')
             }
         })
-    }, [allDocuments, spaceMarkdownFiles, search, activeTags, sourceFilter, sort])
+    }, [allDocuments, visibleDocuments, visibleCodesetFiles, search, activeTags, sourceFilter, sort])
 
-    const hasCodesetFiles = spaceMarkdownFiles.length > 0
+    const hasCodesetFiles = visibleCodesetFiles.length > 0
 
     // 懒接入：点开 codeset 文件 = 幂等 get-or-create 成 Document，跳文档详情页（统一文档体验）。
     // 后端 promote 已幂等（按 source_space_item_id + owner 去重），双击安全。
@@ -321,14 +334,14 @@ export default function DocCollectionsPage() {
                     <FacetItem
                         checked={sourceFilter === 'builtin'}
                         onToggle={() => setSourceFilter((p) => (p === 'builtin' ? 'all' : 'builtin'))}
-                        count={allDocuments.length}
+                        count={visibleDocuments.length}
                         icon={<FileText className="h-3.5 w-3.5" />}
                         label={locale === 'zh' ? '内置文档' : 'Built-in'}
                     />
                     <FacetItem
                         checked={sourceFilter === 'codeset'}
                         onToggle={() => setSourceFilter((p) => (p === 'codeset' ? 'all' : 'codeset'))}
-                        count={spaceMarkdownFiles.length}
+                        count={visibleCodesetFiles.length}
                         icon={<FolderGit2 className="h-3.5 w-3.5" />}
                         label={locale === 'zh' ? '来自 codeset' : 'From codeset'}
                     />
@@ -758,8 +771,9 @@ function CodesetFileCard({
                 className="flex flex-1 flex-col p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-70"
             >
                 <div className="flex items-start gap-3 pr-7">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/40 text-muted-foreground">
-                        <FolderGit2 className="h-5 w-5" />
+                    {/* 统一文档封面 📄（与内置文章卡一模一样），不再用 codeset 专属图标 */}
+                    <div className="flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-lg border border-border/50 bg-muted/40 text-[20px] leading-none">
+                        📄
                     </div>
                     <h3 className="line-clamp-2 pt-0.5 text-[15px] font-semibold leading-snug text-foreground">
                         {file.name}
@@ -812,8 +826,8 @@ function CodesetFileRow({
                 title={locale === 'zh' ? '打开文档' : 'Open document'}
                 className="flex flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-70"
             >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted/60 text-muted-foreground">
-                    <FolderGit2 className="h-[18px] w-[18px]" />
+                <span className="grid h-9 w-9 shrink-0 select-none place-items-center rounded-lg bg-muted/60 text-[18px] leading-none">
+                    📄
                 </span>
                 <div className="min-w-0 flex-1">
                     <h3 className="truncate text-sm font-medium text-foreground">{file.name}</h3>
@@ -873,7 +887,8 @@ function DocCard({
         return m
     }, [tagsMeta])
     const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 80), [doc.markdown])
-    const emoji = doc.icon || firstEmoji(doc.title) || doc.title.charAt(0) || '📄'
+    // 无 emoji/icon 时一律回退到统一文档封面 📄（与内置文章卡一致），不再用标题首字母
+    const emoji = doc.icon || firstEmoji(doc.title) || '📄'
     const modules = countModules(doc)
     const allTags = doc.tags || []
     const VISIBLE = 3
@@ -1285,7 +1300,8 @@ function DocListItem({
         for (const t of tagsMeta) m.set(t.name, t)
         return m
     }, [tagsMeta])
-    const emoji = doc.icon || firstEmoji(doc.title) || doc.title.charAt(0) || '📄'
+    // 无 emoji/icon 时一律回退到统一文档封面 📄（与内置文章卡一致），不再用标题首字母
+    const emoji = doc.icon || firstEmoji(doc.title) || '📄'
     const allTags = doc.tags || []
     const VISIBLE_LIST = 6
     const visibleTags = allTags.slice(0, VISIBLE_LIST)
