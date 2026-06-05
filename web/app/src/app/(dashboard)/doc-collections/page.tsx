@@ -56,7 +56,6 @@ import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { ParadigmWorkspace } from '@/components/doc-collection/ParadigmWorkspace'
 import { TagManagerDialog } from '@/components/doc-collection/TagManagerDialog'
 import {
-    coverGradient,
     extractFirstParagraph,
     firstEmoji,
     tagColor,
@@ -717,7 +716,6 @@ function DocCard({
         return m
     }, [tagsMeta])
     const summary = useMemo(() => extractFirstParagraph(doc.markdown || '', 80), [doc.markdown])
-    const grad = useMemo(() => coverGradient(doc.id || doc.title), [doc.id, doc.title])
     const emoji = doc.icon || firstEmoji(doc.title) || doc.title.charAt(0) || '📄'
     const modules = countModules(doc)
     const allTags = doc.tags || []
@@ -741,24 +739,27 @@ function DocCard({
                         }}
                         className="flex flex-1 cursor-pointer flex-col outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                     >
-                        {/* Hero 区：HSL 渐变色块 + Emoji 锚点 */}
-                        <div
-                            className="relative flex h-[88px] items-center justify-center border-b border-border/30"
-                            style={{
-                                background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)`,
-                            }}
-                        >
-                            <span className="select-none text-[40px] leading-none drop-shadow-sm">
-                                {emoji}
-                            </span>
-                        </div>
-                        {/* Body */}
+                        {/* Body —— 去封面色条，图标内联（左上中性图标块 + 标题同排） */}
                         <div className="flex flex-1 flex-col p-4">
-                            <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-foreground">
-                                {doc.title}
-                            </h3>
+                            <div className="flex items-start gap-3 pr-7">
+                                <div className="relative flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-lg border border-border/50 bg-muted/40 text-[20px] leading-none">
+                                    {emoji}
+                                    {/* 置顶角标：原色条上的悬浮徽标移到图标块左上角 */}
+                                    {doc.is_pinned && (
+                                        <span
+                                            className="absolute -left-1 -top-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-white shadow-sm"
+                                            title={locale === 'zh' ? '已置顶' : 'Pinned'}
+                                        >
+                                            <Pin className="h-2.5 w-2.5 fill-current" />
+                                        </span>
+                                    )}
+                                </div>
+                                <h3 className="line-clamp-2 pt-0.5 text-[15px] font-semibold leading-snug text-foreground">
+                                    {doc.title}
+                                </h3>
+                            </div>
                             {(doc.framework || summary) && (
-                                <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
+                                <p className="mt-3 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
                                     {doc.framework && (
                                         <span className="font-medium text-foreground/70">
                                             {doc.framework}
@@ -834,15 +835,7 @@ function DocCard({
                     </TooltipContent>
                 )}
             </Tooltip>
-            {/* PR2b: 左上常驻 Pin 指示（仅置顶时显示），让用户一眼分辨置顶卡片 */}
-            {doc.is_pinned && (
-                <span
-                    className="absolute left-2 top-2 z-20 inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-400/95 text-white shadow-sm"
-                    title={locale === 'zh' ? '已置顶' : 'Pinned'}
-                >
-                    <Pin className="h-3 w-3 fill-current" />
-                </span>
-            )}
+            {/* 置顶指示已移至图标块左上角角标（见 Body 内 doc.is_pinned 渲染） */}
             {/* PR2b: 右上常驻 DropdownMenu —— 编辑/置顶/归档/删除 */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>

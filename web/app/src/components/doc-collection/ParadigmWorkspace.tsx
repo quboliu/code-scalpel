@@ -38,7 +38,6 @@ import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DocCanvas, type CanvasViewMode } from '@/components/doc-workbench/DocCanvas'
 import { SourceDocumentPickerDialog } from '@/components/doc-collection/SourceDocumentPickerDialog'
-import { coverGradient } from '@/lib/tag-color'
 
 type WorkspaceState =
     | { view: 'gallery' }
@@ -169,7 +168,6 @@ function ParadigmGalleryCard({
     paradigm: ParadigmListItem
     onOpen: () => void
 }) {
-    const grad = useMemo(() => coverGradient(paradigm.id || paradigm.slug), [paradigm.id, paradigm.slug])
     const summary =
         paradigmMarkdownSummary(paradigm.default_version?.body_markdown) ||
         paradigm.default_version?.paradigm?.guidance ||
@@ -181,24 +179,24 @@ function ParadigmGalleryCard({
             <button
                 type="button"
                 onClick={onOpen}
-                className="flex h-full min-h-[236px] flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="flex h-full min-h-[180px] flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
-                <div
-                    className="relative flex h-[88px] items-center justify-center border-b border-border/30"
-                    style={{ background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)` }}
-                >
-                    <Layers3 className="h-9 w-9 text-white drop-shadow-sm" />
-                </div>
+                {/* 去封面色条，图标内联（左上中性图标块 + 标题同排） */}
                 <div className="flex flex-1 flex-col p-4">
-                    <div className="flex items-start justify-between gap-3">
-                        <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-foreground">
-                            {paradigm.name}
-                        </h3>
-                        <Badge variant={paradigm.visibility === 'system' ? 'secondary' : 'outline'}>
-                            {paradigm.visibility}
-                        </Badge>
+                    <div className="flex items-start gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/40 text-muted-foreground">
+                            <Layers3 className="h-5 w-5" />
+                        </div>
+                        <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+                            <h3 className="line-clamp-2 pt-0.5 text-[15px] font-semibold leading-snug text-foreground">
+                                {paradigm.name}
+                            </h3>
+                            <Badge variant={paradigm.visibility === 'system' ? 'secondary' : 'outline'}>
+                                {paradigm.visibility}
+                            </Badge>
+                        </div>
                     </div>
-                    <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
+                    <p className="mt-3 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
                         {summary || '未提供范式摘要'}
                     </p>
                     <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/30 pt-3 text-[11px] text-muted-foreground">
