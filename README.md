@@ -73,7 +73,7 @@ open http://localhost:3000
 
 **容器内 Go 版本**：统一 `go1.25.5`（go.mod 声明 `go 1.25.0`）。
 
-完整 21 个 compose 服务清单见 `deployments/docker-compose.yml`。
+完整 compose 服务清单见 `deployments/docker-compose.yml`（当前定义 24 个 service）。
 
 ---
 
@@ -172,14 +172,30 @@ MINIO_USE_SSL=false
 
 **LLM / Embedding**（不配则关闭对应功能）
 
+真源以 `internal/config/config.go` 的 env tag 为准（下列为常用项；旧文档曾写 `DRAW_AI_*`，代码中并不存在，已废弃勿用）：
+
 ```env
-# Draw V3 / Agent / Skills 用到的 OpenAI 兼容服务
-DRAW_AI_BASE_URL=https://api.deepseek.com
-DRAW_AI_MODEL=deepseek-chat
-DRAW_AI_API_KEY=...
+# 生成默认 provider / model
+GENERATION_DEFAULT_PROVIDER=auto       # 默认 auto
+GENERATION_DEFAULT_MODEL=deepseek-chat # 默认 deepseek-chat
+
+# DeepSeek（OpenAI 兼容）
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_API_KEY=...                    # 或 DEEPSEEK_API_KEY_FILE 指向密钥文件
+
+# 其它 provider（按需）：PROVIDER_OPENAI_* / PROVIDER_CLAUDE_* / PROVIDER_QWEN_*
+#   / PROVIDER_GLM_* / PROVIDER_MINIMAX_* / CUSTOM_LLM_*（自建 OpenAI 兼容端点）
+# Agent 各组件可分别绑定 provider：AGENT_LOOP_PROVIDER / AGENT_PLANNER_PROVIDER 等
+
+# Embedding（RAG 向量；不配则关检索增强）
+EMBEDDING_PROVIDER=openai
+EMBEDDING_MODEL=...
+EMBEDDING_DIMENSIONS=1536               # 代码默认 1536，范围 1..16000
+EMBEDDING_BASE_URL=...
+EMBEDDING_API_KEY=...
 ```
 
-未配置时：Draw AI Chat / Skills 执行 / Agent 调用会降级为"模型未配置"提示，其他模块不受影响。
+未配置时：AI Chat / Skills 执行 / Agent 调用会降级为"模型未配置"提示，其他模块不受影响。
 
 ---
 
