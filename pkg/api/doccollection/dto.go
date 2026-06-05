@@ -188,6 +188,9 @@ type DocumentResponse struct {
 	CreatedBy             string  `json:"created_by"`
 	CreatedAt             string  `json:"created_at"`
 	UpdatedAt             string  `json:"updated_at"`
+	// SourceSpaceItemID 溯源：若本 Document 由某 codeset space 文件懒接入而来，
+	// 此字段记录来源 SpaceItem 的 ID，供前端列表对已接入文件去重。
+	SourceSpaceItemID *string `json:"source_space_item_id,omitempty"`
 }
 
 // ListDocumentsResponse represents a document list response.
@@ -253,6 +256,12 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 		hasUnpublishedChanges = true
 	}
 
+	var sourceSpaceItemID *string
+	if d.SourceSpaceItemID != nil {
+		id := d.SourceSpaceItemID.String()
+		sourceSpaceItemID = &id
+	}
+
 	return DocumentResponse{
 		ID:                    d.ID.String(),
 		CollectionID:          d.CollectionID.String(),
@@ -273,5 +282,6 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 		CreatedBy:             d.CreatedBy.String(),
 		CreatedAt:             d.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:             d.UpdatedAt.Format("2006-01-02T15:04:05Z"),
+		SourceSpaceItemID:     sourceSpaceItemID,
 	}
 }

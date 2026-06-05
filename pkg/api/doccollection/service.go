@@ -568,6 +568,19 @@ func (s *Service) MergeTags(collectionID, userID uuid.UUID, req MergeTagsRequest
 //
 // task 202606012200-phase-c2-promote（Phase C2 按需提升）
 func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, markdown string) (*models.Document, error) {
+	// 幂等 get-or-create：若该用户已从同一 SpaceItem 接入过未归档文档，直接返回它，
+	// 不再重复建副本（懒接入语义，task 202606050400 续作）。
+	var existing models.Document
+	err := s.db.Where("source_space_item_id = ? AND created_by = ? AND is_archived = ?", spaceItemID, userID, false).
+		Order("created_at ASC").
+		First(&existing).Error
+	if err == nil {
+		return &existing, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+
 	defaultCol, err := s.EnsureDefaultCollection(userID)
 	if err != nil {
 		return nil, err

@@ -720,6 +720,8 @@ export interface DocumentItem {
     is_pinned?: boolean;
     published_revision_id?: string | null;
     has_unpublished_changes?: boolean;
+    // 溯源：若本文档由 codeset space 文件懒接入而来，记录来源 SpaceItem ID（列表去重用）。
+    source_space_item_id?: string | null;
     created_by: string;
     created_at: string;
     updated_at: string;

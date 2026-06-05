@@ -244,7 +244,11 @@ export default function DocCollectionsPage() {
             }
         }
         if (sourceFilter !== 'builtin' && activeTags.size === 0) {
-            let list = spaceMarkdownFiles
+            // 去重：已懒接入为 Document 的 codeset 文件不再单独出 codeset 卡（避免重复）
+            const promotedSourceIds = new Set(
+                allDocuments.map((d) => d.source_space_item_id).filter(Boolean) as string[],
+            )
+            let list = spaceMarkdownFiles.filter((f) => !promotedSourceIds.has(f.id))
             if (q) list = list.filter((f) => f.name.toLowerCase().includes(q))
             for (const f of list) {
                 entries.push({ kind: 'codeset', key: `cs:${f.id}`, file: f, updatedAt: f.updated_at })
@@ -274,16 +278,16 @@ export default function DocCollectionsPage() {
 
     const hasCodesetFiles = spaceMarkdownFiles.length > 0
 
-    // Phase C2：codeset markdown 文件提升为独立 Document（原 SpaceFilesSection 内逻辑上移）
-    const promoteMutation = useMutation({
+    // 懒接入：点开 codeset 文件 = 幂等 get-or-create 成 Document，跳文档详情页（统一文档体验）。
+    // 后端 promote 已幂等（按 source_space_item_id + owner 去重），双击安全。
+    const openCodesetMutation = useMutation({
         mutationFn: (itemId: string) => api.space.promoteFile(itemId),
         onSuccess: (doc) => {
             queryClient.invalidateQueries({ queryKey: ['doc-flat'] })
             queryClient.invalidateQueries({ queryKey: ['space-my-files-markdown'] })
-            toast.success(locale === 'zh' ? '已提升为独立文档' : 'Promoted to document')
             router.push(`/doc-collections/${doc.id}`)
         },
-        onError: () => toast.error(locale === 'zh' ? '提升失败，请重试' : 'Failed to promote file'),
+        onError: () => toast.error(locale === 'zh' ? '打开失败，请重试' : 'Failed to open document'),
     })
 
     const toggleTag = (name: string) => {
@@ -295,7 +299,6 @@ export default function DocCollectionsPage() {
         })
     }
 
-    const clearTags = () => setActiveTags(new Set())
     const clearAllFilters = () => {
         setActiveTags(new Set())
         setSourceFilter('all')
@@ -563,15 +566,16 @@ export default function DocCollectionsPage() {
                             {feed.map((entry) => {
                                 if (entry.kind === 'codeset') {
                                     const file = entry.file
+                                    // 点开 = 懒接入为 Document 并跳文档详情页（统一文档体验）
+                                    const onOpenDoc = () => openCodesetMutation.mutate(file.id)
                                     if (viewMode === 'list') {
                                         return (
                                             <CodesetFileRow
                                                 key={entry.key}
                                                 file={file}
                                                 locale={locale}
-                                                onOpen={() => router.push(`/codesets/${file.project_id}/space`)}
-                                                onPromote={() => promoteMutation.mutate(file.id)}
-                                                promoting={promoteMutation.isPending}
+                                                onOpen={onOpenDoc}
+                                                opening={openCodesetMutation.isPending}
                                             />
                                         )
                                     }
@@ -580,9 +584,8 @@ export default function DocCollectionsPage() {
                                             key={entry.key}
                                             file={file}
                                             locale={locale}
-                                            onOpen={() => router.push(`/codesets/${file.project_id}/space`)}
-                                            onPromote={() => promoteMutation.mutate(file.id)}
-                                            promoting={promoteMutation.isPending}
+                                            onOpen={onOpenDoc}
+                                            opening={openCodesetMutation.isPending}
                                         />
                                     )
                                 }
@@ -738,22 +741,21 @@ function CodesetFileCard({
     file,
     locale,
     onOpen,
-    onPromote,
-    promoting,
+    opening,
 }: {
     file: SpaceFileItem
     locale: Locale
     onOpen: () => void
-    onPromote: () => void
-    promoting: boolean
+    opening: boolean
 }) {
     return (
         <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
             <button
                 type="button"
                 onClick={onOpen}
-                title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
-                className="flex flex-1 flex-col p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                disabled={opening}
+                title={locale === 'zh' ? '打开文档' : 'Open document'}
+                className="flex flex-1 flex-col p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-70"
             >
                 <div className="flex items-start gap-3 pr-7">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/40 text-muted-foreground">
@@ -784,28 +786,6 @@ function CodesetFileCard({
                     </span>
                 </div>
             </button>
-            {/* 提升为文档（markdown only，hover 出现） */}
-            {file.file_kind === 'markdown' && (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <button
-                            type="button"
-                            aria-label={locale === 'zh' ? '提升为文档' : 'Promote to Document'}
-                            disabled={promoting}
-                            onClick={(e) => {
-                                e.stopPropagation()
-                                onPromote()
-                            }}
-                            className="absolute right-2 top-2 z-20 rounded-md bg-card/90 p-1.5 text-muted-foreground/70 opacity-0 shadow-sm backdrop-blur transition-opacity hover:text-foreground group-hover:opacity-100 focus:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            <UploadCloud className="h-3.5 w-3.5" />
-                        </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="top">
-                        {locale === 'zh' ? '提升为文档' : 'Promote to Document'}
-                    </TooltipContent>
-                </Tooltip>
-            )}
         </article>
     )
 }
@@ -817,21 +797,20 @@ function CodesetFileRow({
     file,
     locale,
     onOpen,
-    onPromote,
-    promoting,
+    opening,
 }: {
     file: SpaceFileItem
     locale: Locale
     onOpen: () => void
-    onPromote: () => void
-    promoting: boolean
+    opening: boolean
 }) {
     return (
         <div className="group relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
             <button
                 onClick={onOpen}
-                title={locale === 'zh' ? '在 codeset 中打开' : 'Open in codeset'}
-                className="flex flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                disabled={opening}
+                title={locale === 'zh' ? '打开文档' : 'Open document'}
+                className="flex flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-70"
             >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted/60 text-muted-foreground">
                     <FolderGit2 className="h-[18px] w-[18px]" />
@@ -853,65 +832,7 @@ function CodesetFileRow({
                     </span>
                 </div>
             </button>
-            {file.file_kind === 'markdown' && (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <button
-                            type="button"
-                            aria-label={locale === 'zh' ? '提升为文档' : 'Promote to Document'}
-                            disabled={promoting}
-                            onClick={(e) => {
-                                e.stopPropagation()
-                                onPromote()
-                            }}
-                            className="shrink-0 rounded-md p-1.5 text-muted-foreground/60 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            <UploadCloud className="h-3.5 w-3.5" />
-                        </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="top">
-                        {locale === 'zh' ? '提升为文档' : 'Promote to Document'}
-                    </TooltipContent>
-                </Tooltip>
-            )}
         </div>
-    )
-}
-
-function TagPill({
-    name,
-    count,
-    color,
-    namespace,
-    active,
-    onClick,
-}: {
-    name: string
-    count?: number
-    color?: string
-    namespace?: 'user' | 'auto'
-    active: boolean
-    onClick: () => void
-}) {
-    // PR2b: tag_metadata.color 优先；空则 fallback hash
-    const c = color
-        ? { bg: color, fg: 'inherit', border: 'transparent' }
-        : tagColor(name)
-    return (
-        <button
-            onClick={onClick}
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-all hover:brightness-95 dark:hover:brightness-110"
-            style={{
-                backgroundColor: active ? (color || tagColor(name).fg) : c.bg,
-                color: active ? '#fff' : c.fg,
-                border: `1px solid ${active ? (color || tagColor(name).fg) : c.border}`,
-            }}
-            title={namespace === 'auto' ? `${name} (AI)` : name}
-        >
-            #{name}
-            {namespace === 'auto' && <span className="text-[9px] opacity-70">AI</span>}
-            {typeof count === 'number' && <span className="opacity-70">{count}</span>}
-        </button>
     )
 }
 
