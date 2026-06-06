@@ -65,36 +65,8 @@ export function tagColor(name: string): TagColor {
     }
 }
 
-/**
- * coverGradient(seed) —— 给卡片 Hero 区生成 HSL 双色 linear-gradient。
- *
- * 用 doc.id 或 doc.title 作 seed；同一 seed 永远相同渐变。
- * 取两档相邻 H（差 72°）让色调有跳但不撞，亮度都偏高（94-96%）做温和铺底。
- */
-export type CoverGradient = {
-    from: string
-    to: string
-    fromDark: string
-    toDark: string
-    /** angle in degrees for linear-gradient */
-    angle: number
-}
-
-export function coverGradient(seed: string): CoverGradient {
-    const idx = hashToHueIndex(seed)
-    const h1 = hueFromIndex(idx)
-    const h2 = hueFromIndex((idx + 2) % PALETTE_SIZE)
-    // 角度也从 hash 取一档（避开 0/90/180/270 这种太规整的角度让卡片有差异）
-    const angles = [120, 135, 150, 165, 195, 210, 225, 240]
-    const angle = angles[fnv1a(seed + ':angle') % angles.length]
-    return {
-        from: `hsl(${h1} 60% 94%)`,
-        to: `hsl(${h2} 60% 88%)`,
-        fromDark: `hsl(${h1} 40% 18%)`,
-        toDark: `hsl(${h2} 40% 22%)`,
-        angle,
-    }
-}
+/* coverGradient（卡片 Hero 渐变封面）已于 task 202606050108/0138/0215 全站去除，
+   函数与单测于 202606051346 follow-up 一并退役（全仓零引用）。 */
 
 /**
  * extractFirstParagraph(markdown, maxLen) —— 从 markdown 抽第一非空段落。

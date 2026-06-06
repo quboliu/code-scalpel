@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverGradient, extractFirstParagraph, firstEmoji, tagColor } from '@/lib/tag-color'
+import { extractFirstParagraph, firstEmoji, tagColor } from '@/lib/tag-color'
 
 describe('tagColor', () => {
     it('returns stable colors for the same input across calls', () => {
@@ -24,19 +24,6 @@ describe('tagColor', () => {
         for (const v of Object.values(c)) {
             expect(v).toMatch(/^hsl\(/)
         }
-    })
-})
-
-describe('coverGradient', () => {
-    it('returns stable gradient for same seed', () => {
-        const a = coverGradient('doc-1')
-        const b = coverGradient('doc-1')
-        expect(a).toEqual(b)
-    })
-
-    it('from and to are different hsl values', () => {
-        const g = coverGradient('seed')
-        expect(g.from).not.toEqual(g.to)
     })
 })
 
