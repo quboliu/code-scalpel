@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, Check, ChevronDown, FolderInput, LayoutGrid, List, Search, Sparkles } from 'lucide-react'
+import { Boxes, Check, ChevronDown, FolderInput, Grid2x2, LayoutGrid, List, Search, Sparkles } from 'lucide-react'
 import { api, type Skill } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { SkillDetailModal } from '@/components/skills/skill-detail-modal'
@@ -40,7 +40,6 @@ const SKILL_LAYOUT_STORAGE_KEY = 'skills.layoutPreference.v2'
 const LEGACY_SKILL_LAYOUT_STORAGE_KEY = 'skills.layoutMode.v1'
 const DEFAULT_LAYOUT_MODE: SkillLayoutMode = 'grid'
 const DEFAULT_GRID_COLUMNS: SkillGridColumns = 3
-const SKILL_GRID_COLUMN_OPTIONS: SkillGridColumns[] = [3, 4, 5]
 
 function chipClass(active: boolean, disabled: boolean): string {
     return cn(
@@ -95,6 +94,37 @@ function layoutButtonClass(active: boolean): string {
         active
             ? 'bg-foreground text-background shadow-sm'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+    )
+}
+
+// 卡片大小（密度）选项：用「大/中/小」语义代替原始的「N 列」数字下拉。
+const CARD_SIZE_OPTIONS: { columns: SkillGridColumns; label: string; hint: string }[] = [
+    { columns: 3, label: '大', hint: '每行 3 个' },
+    { columns: 4, label: '中', hint: '每行 4 个' },
+    { columns: 5, label: '小', hint: '每行 5 个' },
+]
+
+function cardSizeLabel(columns: SkillGridColumns): string {
+    return CARD_SIZE_OPTIONS.find((o) => o.columns === columns)?.label ?? '中'
+}
+
+// 密度缩略图：在小圆角框内画 N 条迷你卡片——列越多条越细，直观传达「卡片大小」。
+function DensityThumb({ columns, active }: { columns: SkillGridColumns; active: boolean }) {
+    return (
+        <span
+            className={cn(
+                'flex h-7 w-10 shrink-0 items-stretch gap-[2px] rounded-[5px] border p-[3px] transition-colors',
+                active ? 'border-foreground/30 bg-background' : 'border-border bg-muted/40',
+            )}
+            aria-hidden="true"
+        >
+            {Array.from({ length: columns }).map((_, i) => (
+                <span
+                    key={i}
+                    className={cn('flex-1 rounded-[1.5px]', active ? 'bg-foreground/70' : 'bg-muted-foreground/35')}
+                />
+            ))}
+        </span>
     )
 }
 
@@ -227,6 +257,7 @@ export default function SkillsPage() {
                     </div>
 
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:ml-auto">
+                        {/* 模式胶囊：网格 / 列表（密度已拆到独立「卡片大小」控件） */}
                         <div
                             className="inline-flex w-fit items-center rounded-full border border-border bg-background p-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                             aria-label="技能排列方式"
@@ -241,44 +272,6 @@ export default function SkillsPage() {
                                 <LayoutGrid className="h-3.5 w-3.5" />
                                 <span>网格</span>
                             </button>
-
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <button
-                                        type="button"
-                                        aria-label="选择网格列数"
-                                        className={cn(
-                                            'inline-flex h-8 items-center justify-center gap-1 rounded-full px-2.5 text-[12px] font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-ring/35',
-                                            !isListLayout
-                                                ? 'bg-muted text-foreground hover:bg-muted/80'
-                                                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                                        )}
-                                    >
-                                        <span>{gridColumns}列</span>
-                                        <ChevronDown className="h-3.5 w-3.5" />
-                                    </button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="min-w-[112px]">
-                                    {SKILL_GRID_COLUMN_OPTIONS.map((columns) => {
-                                        const active = gridColumns === columns
-                                        return (
-                                            <DropdownMenuItem
-                                                key={columns}
-                                                onSelect={() => setPreferredGridColumns(columns)}
-                                                aria-current={active ? 'true' : undefined}
-                                                data-selected={active ? 'true' : undefined}
-                                                className={cn(
-                                                    'flex cursor-pointer items-center justify-between gap-3 text-[13px] data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground',
-                                                )}
-                                            >
-                                                <span>{columns} 列</span>
-                                                <Check className={cn('h-3.5 w-3.5', active ? 'opacity-100' : 'opacity-0')} />
-                                            </DropdownMenuItem>
-                                        )
-                                    })}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-
                             <button
                                 type="button"
                                 title="列表：每行一张卡"
@@ -290,6 +283,56 @@ export default function SkillsPage() {
                                 <span>列表</span>
                             </button>
                         </div>
+
+                        {/* 卡片大小：独立 popover，去掉裸「N 列」数字下拉；列表视图不适用故禁用降透 */}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <button
+                                    type="button"
+                                    disabled={isListLayout}
+                                    aria-label="卡片大小"
+                                    title={isListLayout ? '列表视图不适用卡片大小' : `卡片大小：${cardSizeLabel(gridColumns)}`}
+                                    className={cn(
+                                        'inline-flex h-9 w-fit items-center gap-1.5 rounded-full border border-border bg-background px-3 text-[12px] font-medium shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all focus:outline-none focus:ring-2 focus:ring-ring/30',
+                                        isListLayout
+                                            ? 'cursor-not-allowed text-muted-foreground/50 opacity-60'
+                                            : 'text-foreground hover:border-foreground/20 hover:bg-muted/50',
+                                    )}
+                                >
+                                    <Grid2x2 className="h-3.5 w-3.5" />
+                                    <span>卡片大小</span>
+                                    <span className="text-muted-foreground/60">·</span>
+                                    <span className="font-semibold">{cardSizeLabel(gridColumns)}</span>
+                                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground/70" />
+                                </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52 p-1.5">
+                                <div className="px-2 pb-1 pt-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/70">
+                                    卡片大小
+                                </div>
+                                {CARD_SIZE_OPTIONS.map((opt) => {
+                                    const active = gridColumns === opt.columns
+                                    return (
+                                        <DropdownMenuItem
+                                            key={opt.columns}
+                                            onSelect={() => setPreferredGridColumns(opt.columns)}
+                                            aria-current={active ? 'true' : undefined}
+                                            data-selected={active ? 'true' : undefined}
+                                            className={cn(
+                                                'flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground',
+                                            )}
+                                        >
+                                            <DensityThumb columns={opt.columns} active={active} />
+                                            <span className="flex flex-1 flex-col">
+                                                <span className="text-[13px] font-medium leading-tight">{opt.label}</span>
+                                                <span className="text-[11px] text-muted-foreground">{opt.hint}</span>
+                                            </span>
+                                            <Check className={cn('h-3.5 w-3.5', active ? 'opacity-100' : 'opacity-0')} />
+                                        </DropdownMenuItem>
+                                    )
+                                })}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
 
                         <div className="relative flex-1 sm:w-72">
                             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
