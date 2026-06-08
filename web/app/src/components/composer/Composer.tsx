@@ -4,18 +4,17 @@ import { useCallback, useRef } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { BrowseModal } from './BrowseModal'
-import type { CommandRow } from './commandGroups'
 import { CommandChip } from './CommandChip'
 import { MentionPopover } from './MentionPopover'
 import { ReferenceTray } from './ReferenceTray'
 import { removeComposerTriggerFragment } from './composerTriggers'
+import { useCommandSelection } from './useCommandSelection'
 import { useComposerKeyboardNavigation } from './useComposerKeyboardNavigation'
 import { useComposerOverlayState } from './useComposerOverlayState'
 import { useCandidates } from './useCandidates'
 import { useCommands } from './useCommands'
 import { useReferenceSelection } from './useReferenceSelection'
 import type {
-    CommandConfig,
     ComposerCommand,
     ComposerReference,
     ComposerRegistry,
@@ -135,33 +134,17 @@ export function Composer({
         onAfterConfirm: afterReferenceConfirm,
     })
 
-    const armCommand = useCallback(
-        (row: CommandRow) => {
-            stripTriggerFragment()
-            closeTrigger()
-            if (row.source === 'builtin') {
-                const cfg: CommandConfig | undefined = registry.commands.find(
-                    (c) => c.builtin === row.key.slice('builtin:'.length),
-                )
-                // 内置命令选中即执行；run() 返回 true 视为已消费（不落 chip）。
-                const consumed = cfg?.run?.()
-                if (consumed) return
-                onCommandChange({ builtin: cfg?.builtin })
-            } else {
-                // skill 命令：arm-the-turn，落模式 chip。
-                onCommandChange({ skillSlug: row.key.slice('skill:'.length) })
-            }
-        },
-        [registry.commands, onCommandChange, stripTriggerFragment, closeTrigger],
-    )
+    const afterCommandSelect = useCallback(() => {
+        stripTriggerFragment()
+        closeTrigger()
+    }, [stripTriggerFragment, closeTrigger])
 
-    const selectCommandRow = useCallback(
-        (index: number) => {
-            const row = commandRows[index]
-            if (row) armCommand(row)
-        },
-        [commandRows, armCommand],
-    )
+    const { selectCommandRow } = useCommandSelection({
+        commandRows,
+        commands: registry.commands,
+        onCommandChange,
+        onAfterSelect: afterCommandSelect,
+    })
 
     const keyboardMode = trigger?.type ?? null
     const activeCount =

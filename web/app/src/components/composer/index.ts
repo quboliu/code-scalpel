@@ -21,6 +21,12 @@ export {
     removeComposerReference,
     useReferenceSelection,
 } from './useReferenceSelection'
+export {
+    builtinIdFromCommandRow,
+    findBuiltinCommandConfig,
+    skillSlugFromCommandRow,
+    useCommandSelection,
+} from './useCommandSelection'
 export { detectComposerTrigger, removeComposerTriggerFragment } from './composerTriggers'
 export {
     fetchCodesetCandidates,
