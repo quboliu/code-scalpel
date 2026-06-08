@@ -21,3 +21,14 @@
 | 17 | `date +%Y%m%d%H%M && git status --short --branch` | 确认 task-id 时间前缀和工作区状态 | 当前在 `main`，工作区干净；时间前缀为 `202606072257` |
 | 18 | `mkdir -p agentic/tasks/202606072257-composer-context-resolution-grill` | 创建本次 grilling 任务目录 | 成功 |
 | 19 | `apply_patch` | 写入本轮 grilling 初始交付记录和命令记录 | 成功 |
+| 20 | ``rg -n "对话 Composer\|Composer（对话输入器）\|`@` 引用\|`/` 命令\|统一 Agent Harness" CONTEXT.md`` | 定位 `CONTEXT.md` Composer 词条插入位置 | 命令写法错误：双引号内反引号触发 shell 命令替换，出现 `/bin/bash: @: command not found` 与 `/bin/bash: /: Is a directory`；虽输出了部分定位结果，但按失败命令记录 |
+| 21 | `sed -n '120,230p' CONTEXT.md` | 查看 `CONTEXT.md` 相关区域 | 成功，但范围偏后，只覆盖 Agent Harness 与资产模型开头 |
+| 22 | `sed -n '1,160p' agentic/tasks/202606072257-composer-context-resolution-grill/05-delivery.md && sed -n '1,120p' agentic/tasks/202606072257-composer-context-resolution-grill/commands.md` | 复读本任务交付文档和命令记录 | 成功 |
+| 23 | `git status --short --branch` | 确认工作区状态 | 当前在 `main`，工作区干净 |
+| 24 | `rg -n '对话 Composer|Composer（对话输入器）|@ 引用|/ 命令|统一 Agent Harness' CONTEXT.md` | 用安全单引号重新定位 Composer 词条 | 成功 |
+| 25 | `sed -n '88,116p' CONTEXT.md` | 查看 `CONTEXT.md` Composer 词条上下文 | 成功 |
+| 26 | `apply_patch` | 新增 `Composer 上下文解析` 词条，并补充本任务 `01-requirements.md` 与交付记录 | 成功 |
+| 27 | `git diff --check` | 检查 Markdown 空白格式问题 | 成功，无空白格式错误 |
+| 28 | `rg -n 'Composer 上下文解析|version id|system/builtin|版本 id|Fork-first' CONTEXT.md agentic/tasks/202606072257-composer-context-resolution-grill` | 验证新增词条与任务文档包含已确认约束 | 成功 |
+| 29 | `sed -n '94,112p' CONTEXT.md && sed -n '1,120p' agentic/tasks/202606072257-composer-context-resolution-grill/commands.md` | 复读新增词条和命令记录 | 成功 |
+| 30 | `git status --short --branch` | 查看工作区状态 | 当前在 `main`，`CONTEXT.md` 和本任务文档待提交 |

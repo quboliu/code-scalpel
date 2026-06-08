@@ -1,6 +1,6 @@
 # 05 交付总结与闭环
 
-本次任务目标是进入 `improve-codebase-architecture` 候选 1「Composer Context Resolution Module」的 grilling loop。当前阶段只读代码并整理第一轮需要用户确认的设计分歧，不修改业务代码，不提出具体 Interface 草案。
+本次任务目标是进入 `improve-codebase-architecture` 候选 1「Composer Context Resolution Module」的 grilling loop。当前阶段先只读代码并整理第一轮需要用户确认的设计分歧；用户确认后，已按 skill 纪律把新领域词补入 `CONTEXT.md`。未修改业务代码，未提出具体 Go Interface 草案。
 
 ## 当前发现
 
@@ -10,12 +10,16 @@
 4. 可见性规则也有差异：ADR 0015 强调 `@` owner-scoped + Fork-first，但现状 Cody 会列平台 builtin 图集，写作范式 / 图范式候选与 resolver 也允许 system 可见性；这应被明确为平台内置资源例外，不能混同他人 public 资产。
 5. 因为 surface 注入模式不同，深 Module 不应只是把现有 resolver 抽成公共函数。更合理的方向是集中解释 `@`/`/` 的身份、可见性、版本、预算和解析结果，再由各 surface Adapter 映射到 draw prompt、agent query 或 doc Plan。
 
-## 待确认问题
+## 已确认问题
 
-第一轮需要用户确认三条约束：
+第一轮已确认三条约束：
 
 1. `@writing_paradigm` 等版本化范式的引用 id 是否统一为版本 id，旧 template id 只作为兼容输入处理。
 2. `@` 的 Fork-first 是否允许平台 system/builtin 资源作为例外；第三方 public 资产仍必须先 Fork。
 3. 新 Module 是否拥有解析、可见性、预算和解析结果语义，而 surface Adapter 只负责最终注入形态。
 
-任务当前未完成，等待用户确认以上约束后继续进入 Seam 位置、Adapter 形态和测试保留面的 grilling。
+## 文档更新
+
+已在 `CONTEXT.md` 的「对话 Composer（@ 引用 / 命令）」簇新增 **Composer 上下文解析（Composer Context Resolution）** 词条，明确它负责 `kind/id` 解释、owner-scoped + Fork-first 校验、平台 system/builtin 资源例外、版本化范式引用、inline/handle 策略、预算截断与命令 skill prompt 读取；各 surface 只负责把解析结果适配为 draw prompt、agent query 或 Doc Workbench Plan 字段。
+
+任务当前未完成，下一步继续进入 Seam 位置、Adapter 形态和测试保留面的 grilling。

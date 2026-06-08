@@ -100,6 +100,10 @@ _Avoid_: 输入框、textarea、MentionInput（旧实现标识符除外）、Cha
 **候选恒为 owner-scoped（原则规则，非 v1 妥协）**：`@` **只能引用「你自己拥有的资产」**（private+public ∪ Bucket 草稿）。别人的 public 资产**必须先 `Fork` 成自己的才能 `@`**——`@` 这条路**不走** Market「Reference（借指针）」。"浏览全部…"模态后续加的 Market 页，作用是「Fork 到我的资产」（fork 完进候选池才可 @），而非直接 @ 借来的指针。如此彻底斩断 composer 内的跨 owner 读权限 + reference 指针生命周期，引用语义稳定（上游改/删/转私有不影响你已 fork 的副本）。Fork/Reference 双轨仍存在于 Market 浏览层，只是**不延伸进 `@`**。
 _Avoid_: 裸 token（draw 旧实现，待迁移）、附件、提及、把 codeset 整库塞进 prompt、@ 别人 public 资产的借指针引用（必先 Fork）
 
+**Composer 上下文解析（Composer Context Resolution）**：
+后端把 composer 发出的结构化 `@` 引用与 `/` 命令，解析成某个 agent 表面本轮可消费上下文的过程。它拥有 **kind/id 解释、owner-scoped + Fork-first 校验、平台 system/builtin 资源例外、版本化范式引用、inline/handle 策略、预算截断、命令 skill prompt 读取** 等规则；各表面只把解析结果适配到自己的消费形态：Draw 注入绘图 prompt / user query，Cody 与 code-agent 注入 agent query，Doc Workbench 折叠进 Plan 字段。版本化范式的 `@` 引用 canonical 使用**版本 id**（如 `document_template_versions.id`），旧 template id 仅作为兼容输入处理。平台 `system` skill / writing paradigm / diagram paradigm 与 builtin diagram 是 Fork-first 的例外，可直接引用；第三方 public 资产仍必须先 Fork。
+_Avoid_: 各 surface 自己解释 `kind/id`、把候选菜单当上下文解析、把第三方 public 资产直接 `@` 成 Reference 指针、把 template id 当版本化范式的 canonical 引用 id
+
 **`/` 命令（Command / 能力调用）**：
 在 composer 上用 `/` **调用一个能力（动词）**——配置/触发本轮 agent 行为（蒸馏、重写、画图、联网搜……），与 `@`（挂名词资源）**正交**。**混合来源**：领域动词复用 **Skill** 系统（`skills` 表，按 `target_type`/engine/可见性上下文过滤——写一个 skill 即自动上 `/`），外加少量**纯 UI/转控内置命令**（`/clear` 清空、`/web` 联网开关、`/fullscreen` 等，非 skill）。**不另立与 Skill 并行的命令注册表。**
 **执行语义 = arm-the-turn（同 Claude Code / Codex 的 slash command 家族）**：选中领域命令**不立即发送**，而是在 composer 落一个常驻**模式 chip** + 用户照常打正文 + 结构化 `@` 槽（命令可声明**必需的 `@` kind**，如 `/蒸馏` 必带 `@文档`），按 Enter 才发出一条**普通 agent 对话轮**——后台把该 skill 的 `prompt` 拌进这一轮，回复可继续追问。内置转控命令选中即执行。**不是**把 skill 当结构化 run 直接调起（走 `execution_mode`/`steps` 的 launch 式留作后续按需，非 v1）。
