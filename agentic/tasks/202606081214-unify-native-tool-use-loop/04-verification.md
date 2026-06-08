@@ -50,12 +50,23 @@
 
 结论：除「extended thinking 端到端」属预存 dormant 特性、明确剔出范围外，streaming 生产路径达到或超过收敛前的 batch 路能力，且修复 2 个潜在 bug（并发安全、map 顺序）+ 1 个 batch 侧 bug（circuit-breaker break）。
 
-## 4. 冒烟验证（真实 deployed endpoint）
+## 4. 冒烟验证（真实 deployed endpoint）—— ✅ 已执行通过
 
-- 状态：**待执行**。`docker compose ps` 显示 live stack 未启动。
-- 计划：起 `deployments/docker-compose.yml` 栈（server 镜像含本改动）→ 配 `.api_key` → 经前端/agent endpoint 跑一轮真实 Cody/agent 对话 → 核对 SSE 事件序列（text_delta → tool_use_start → step_start → tool_result → session_done）+ 工具真执行 + 答案返回。
-- 纪律：绝不用模拟替代（memory `feedback_verify_real_not_simulate`）。
-- 风险提示：本改动翻转了「维护路径↔生产路径」，等价契约测试已在代码层守住 cutover；live 冒烟是集成层（真实流装配 + 前端事件消费）的最终证据，未跑前不宣称完全闭环。
+栈实际以 project `deployments` 在跑（server :8080，project 前缀 `/api/v1`）。重建带本改动的 server：
+`docker compose -f deployments/docker-compose.yml up -d --build server`（server healthy 确认）。
+
+**已固化为脚本** `scripts/agent-loop-smoke.sh`（幂等、绝不模拟、不回显凭证），实测 exit 0：
+
+- **路径 1（public advisor，无工具）**：43 条 `text_delta` → `session_done`。证明 streamingProducer 实时转发增量 + EndTurn 收尾。
+- **路径 2（authed agent ask，真实项目图谱）**：事件序列
+  `text_delta → tool_use_start → step_start → tool_use → step_complete → tool_result → tool_use_summary`（多轮）→ `session_done`。
+  - 证明 streamingProducer 从真实流装配 tool_use；共享循环体经 `PartitionToolCalls` 执行工具（多轮、单轮多工具均见）。
+  - **关键确认**：`tool_use_summary` 在 streaming 路径触发——这是收敛前 streaming 缺失、收敛后获得的能力，live 上验证到位。
+  - 同时覆盖到 max-steps 终止分支（某次问答工具调用过多触发「已达到最大步数限制」收尾）。
+
+LLM 凭证：server 自带——repo 根 `.api_key`（DeepSeek，provider=value 多行）经 compose 挂到 `/app/.api_key:ro`（docker-compose.yml:180）。冒烟脚本不碰凭证。
+
+纪律遵从：真实 endpoint、真实 LLM、真实 SSE，绝不模拟（memory `feedback_verify_real_not_simulate`）。
 
 ## 5. 监控观察点
 
@@ -66,5 +77,5 @@
 ## 6. 验证结论
 
 - 代码层 + 契约层：✅ 通过（构建、vet、单测、等价契约、能力对等表）。
-- 症状层（真实 endpoint 冒烟）：⏳ 待 stack-up 后执行。
-- 未达完全闭环前，05 标记「代码完成，待 live 冒烟」。
+- 症状层（真实 endpoint 冒烟）：✅ 通过（`scripts/agent-loop-smoke.sh` exit 0，两路径事件序列正确）。
+- **完全闭环达成**。

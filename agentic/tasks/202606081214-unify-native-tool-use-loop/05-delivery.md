@@ -4,7 +4,7 @@
 
 - Task ID: 202606081214-unify-native-tool-use-loop
 - 日期: 2026-06-08
-- 状态: **代码完成（code-complete），待 live 冒烟闭环**
+- 状态: **已闭环（code + 契约 + 真实 endpoint 冒烟全通过）**
 
 ## 1. 变更说明
 
@@ -31,10 +31,12 @@
 - ✅ 新旧等价契约测试（AC-5）
 - ✅ planner 零变化（AC-7）
 - ✅ 构建 / vet / 单测 / api 回归全绿
+- ✅ **AC-6 真实 deployed endpoint 冒烟**：重建 server 部署到现有栈，`scripts/agent-loop-smoke.sh` 两路径全绿（public EndTurn + authed 工具路径，含 tool_use_summary 在 streaming 上的新增确认）
+- ✅ 冒烟流程已固化为脚本，凭证位置已记档（见 `scripts/agent-loop-smoke.sh` 头注 + 本仓 `.api_key`）
 
 ## 3. 未完成项
 
-- ⏳ **AC-6 真实 deployed endpoint 冒烟**：live stack 未启动，待 stack-up 后跑一轮真实 agent 对话核对事件序列。这是唯一未闭环项。
+- 无（本任务范围内全部闭环）。
 
 ## 4. Follow-up（剔出本范围、记账）
 
@@ -42,6 +44,6 @@
 
 ## 5. 闭环结论
 
-- 代码层与契约层闭环：**是**。
-- 完整闭环（含症状级 live 冒烟）：**否，待执行 AC-6**。
-- 恢复上下文：S-6 任务在 TaskList 中 in_progress；起栈方式见 04 §4。
+- 代码层 + 契约层 + 症状层（真实 endpoint 冒烟）：**全部闭环**。
+- 回归冒烟：随时 `scripts/agent-loop-smoke.sh`（默认打 :8080，需栈在跑；带改动重建 server 见脚本头注）。
+- 凭证固化：LLM key = repo 根 `.api_key`（server 经 compose 挂载自带）；demo 账户默认 = `internal/config/config.go` 的 `DEMO_USER_*` envDefault。
