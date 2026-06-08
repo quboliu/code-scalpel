@@ -1008,35 +1008,14 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 
 	vars := buildSkillRuntimeVars(projectID, sessionID, deck, inputJSON, options)
 
-	var history []stepRecord
-	stepNum := 0
-
-	for _, planned := range strat.Steps {
-		if ctx.Err() != nil {
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("timed out after %d steps", stepNum), stepNum)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
-			return
-		}
-
-		stepNum++
-		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
-			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum-1)
-			return
-		}
-
-		// Expand template variables in args
-		args := expandTemplateVars(planned.ArgsTemplate, vars)
-
-		record := e.executeToolStep(ctx, sessionID, stepNum, planned.ToolName, args, planned.Description)
-		history = append(history, record)
-		if deck != nil && deck.Slug == projectProfileCardSkillSlug {
-			e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhaseTools)
-		}
-
-		// Accumulate step output for next steps (keyed by tool name)
-		if record.Status == "success" && record.Output != "" {
-			vars["step."+planned.ToolName] = record.Output
-		}
+	stepResult := e.runCardStrategySteps(ctx, cardStrategyStepParams{
+		SessionID: sessionID,
+		Skill:     deck,
+		Strategy:  strat,
+		Vars:      vars,
+	})
+	if !stepResult.Completed {
+		return
 	}
 
 	finalStatus = e.finalizeCardStrategyOutput(ctx, cardStrategyOutputParams{
@@ -1045,8 +1024,8 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		Strategy:  strat,
 		Skill:     deck,
 		Vars:      vars,
-		History:   history,
-		StepNum:   stepNum,
+		History:   stepResult.History,
+		StepNum:   stepResult.StepNum,
 	})
 }
 
