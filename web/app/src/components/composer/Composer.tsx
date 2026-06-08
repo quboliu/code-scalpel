@@ -12,6 +12,7 @@ import { detectComposerTrigger, removeComposerTriggerFragment } from './composer
 import type { ComposerTrigger } from './composerTriggers'
 import { useCandidates } from './useCandidates'
 import { useCommands } from './useCommands'
+import { useReferenceSelection } from './useReferenceSelection'
 import type {
     CommandConfig,
     ComposerCommand,
@@ -128,25 +129,17 @@ export function Composer({
         })
     }, [trigger, value, onChange])
 
-    const confirmReference = useCallback(
-        (ref: ComposerReference) => {
-            // Dedup by kind+id.
-            const exists = references.some((r) => r.kind === ref.kind && r.id === ref.id)
-            if (!exists) onReferencesChange([...references, ref])
-            stripTriggerFragment()
-            setTrigger(null)
-        },
-        [references, onReferencesChange, stripTriggerFragment],
-    )
+    const afterReferenceConfirm = useCallback(() => {
+        stripTriggerFragment()
+        setTrigger(null)
+    }, [stripTriggerFragment])
 
-    const selectReferenceCandidate = useCallback(
-        (index: number) => {
-            const c = candidates[index]
-            if (!c) return
-            confirmReference({ kind: c.kind, id: c.item.id, label: c.item.name })
-        },
-        [candidates, confirmReference],
-    )
+    const { confirmReference, selectReferenceCandidate, removeReference } = useReferenceSelection({
+        references,
+        candidates,
+        onReferencesChange,
+        onAfterConfirm: afterReferenceConfirm,
+    })
 
     const armCommand = useCallback(
         (row: CommandRow) => {
@@ -211,13 +204,6 @@ export function Composer({
             }
         },
         [trigger, activeCount, highlight, selectReferenceCandidate, selectCommandRow, onSubmit],
-    )
-
-    const removeReference = useCallback(
-        (ref: ComposerReference) => {
-            onReferencesChange(references.filter((r) => !(r.kind === ref.kind && r.id === ref.id)))
-        },
-        [references, onReferencesChange],
     )
 
     const isCompact = variant === 'compact'
