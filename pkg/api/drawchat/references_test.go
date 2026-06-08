@@ -2,17 +2,18 @@ package drawchat
 
 import (
 	"context"
-	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/composerctx"
 )
 
-// drainEvents 收集 channel 中的事件直到关闭。配合 resolveReferences 用。
 func drainEvents(ch <-chan ChatEvent) []ChatEvent {
 	var evs []ChatEvent
 	for e := range ch {
@@ -21,36 +22,6 @@ func drainEvents(ch <-chan ChatEvent) []ChatEvent {
 	return evs
 }
 
-// TestClipByBudget 覆盖按 rune 截断的预算逻辑（resolver 的载荷裁剪核心）。
-func TestClipByBudget(t *testing.T) {
-	cases := []struct {
-		name        string
-		in          string
-		perItem     int
-		remaining   int
-		wantLen     int
-		wantClipped bool
-	}{
-		{"未超限", "hello", 10, 100, 5, false},
-		{"超单条上限", "hello world", 5, 100, 5, true},
-		{"剩余额度更小", "hello world", 100, 3, 3, true},
-		{"剩余为0按单条上限", "hello", 3, 0, 3, true},
-		{"中文按rune截断", "你好世界你好", 3, 100, 3, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, clipped := clipByBudget(tc.in, tc.perItem, tc.remaining)
-			if clipped != tc.wantClipped {
-				t.Errorf("clipped=%v, want %v", clipped, tc.wantClipped)
-			}
-			if l := len([]rune(got)); l != tc.wantLen {
-				t.Errorf("rune len=%d, want %d (got=%q)", l, tc.wantLen, got)
-			}
-		})
-	}
-}
-
-// TestResolveReferences_Empty 验证空引用返回空串、不发事件。
 func TestResolveReferences_Empty(t *testing.T) {
 	svc := &Service{db: nil}
 	out := make(chan ChatEvent, 4)
@@ -66,18 +37,13 @@ func TestResolveReferences_Empty(t *testing.T) {
 	}
 }
 
-// TestResolveReferences_CodesetHandle 验证 codeset 引用走句柄分支：
-// owner 校验通过后只注 project_id 句柄，绝不 inline，并发 resolve_reference 事件。
-func TestResolveReferences_CodesetHandle(t *testing.T) {
-	db, mock, sqlDB := newMockedDB(t)
-	defer sqlDB.Close()
-
+func TestResolveReferences_CodesetHandleAndInspectorEvent(t *testing.T) {
+	db := setupDrawComposerDB(t)
 	userID := uuid.New()
 	projectID := uuid.New()
-
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "owner_id"}).
-			AddRow(projectID.String(), "我的仓库", userID.String()))
+	mustExecDrawComposer(t, db,
+		"INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)",
+		projectID, userID, "我的仓库")
 
 	svc := &Service{db: db}
 	out := make(chan ChatEvent, 8)
@@ -89,29 +55,42 @@ func TestResolveReferences_CodesetHandle(t *testing.T) {
 	}()
 	evs := drainEvents(out)
 
-	if !strings.Contains(got, "project_id="+projectID.String()) {
-		t.Errorf("codeset 应注 project_id 句柄，got %q", got)
+	if !strings.Contains(got, "project_id="+projectID.String()) ||
+		!strings.Contains(got, "未 inline") {
+		t.Fatalf("codeset 应注 project_id 句柄，got %q", got)
 	}
-	if !strings.Contains(got, "未 inline") {
-		t.Errorf("codeset 应标注未 inline，got %q", got)
-	}
-	if len(evs) != 1 || evs[0].Type != "agent.tool_use" {
-		t.Errorf("应发 1 个 agent.tool_use 事件，got %+v", evs)
-	}
+	assertResolveReferenceEvent(t, evs, "ref-0", RefKindCodeset, projectID.String(), "我的仓库")
 }
 
-// TestResolveReferences_OwnerDrop 验证非自有引用被丢弃（DB 查无 → error → 跳过），
-// 返回空串且不发事件（Fork-first 严校）。
-func TestResolveReferences_OwnerDrop(t *testing.T) {
-	db, mock, sqlDB := newMockedDB(t)
-	defer sqlDB.Close()
+func TestResolveReferences_BuiltinDiagramSetInline(t *testing.T) {
+	db := setupDrawComposerDB(t)
+	userID := uuid.New()
+	diagramID := uuid.New()
+	source := "flowchart LR\nBuiltin-->Visible"
+	mustExecDrawComposer(t, db,
+		"INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)",
+		diagramID, "平台内置图", source, nil, models.DiagramSourceBuiltin)
 
+	svc := &Service{db: db}
+	out := make(chan ChatEvent, 8)
+	var got string
+	go func() {
+		defer close(out)
+		got = svc.resolveReferences(context.Background(), userID,
+			[]Reference{{Kind: RefKindDiagramSet, ID: diagramID.String(), Label: "builtin"}}, out)
+	}()
+	evs := drainEvents(out)
+
+	if !strings.Contains(got, source) || !strings.Contains(got, "平台内置图") {
+		t.Fatalf("builtin diagram_set 应 inline 图源码，got %q", got)
+	}
+	assertResolveReferenceEvent(t, evs, "ref-0", RefKindDiagramSet, diagramID.String(), "builtin")
+}
+
+func TestResolveReferences_DroppedReferenceNoEvent(t *testing.T) {
+	db := setupDrawComposerDB(t)
 	userID := uuid.New()
 	otherDiagram := uuid.New()
-
-	// owner 不匹配 → 查无结果。
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "source", "owner_id"}))
 
 	svc := &Service{db: db}
 	out := make(chan ChatEvent, 8)
@@ -124,76 +103,156 @@ func TestResolveReferences_OwnerDrop(t *testing.T) {
 	evs := drainEvents(out)
 
 	if got != "" {
-		t.Errorf("非自有引用应被丢弃返回空串，got %q", got)
+		t.Fatalf("不可见引用应被丢弃返回空串，got %q", got)
 	}
 	if len(evs) != 0 {
-		t.Errorf("被丢弃的引用不应发事件，got %d", len(evs))
+		t.Fatalf("被丢弃的引用不应发事件，got %+v", evs)
 	}
 }
 
-// TestResolveReferences_DiagramSetInline 验证 diagram_set 引用 owner 校验通过后
-// inline 其图源码。
-func TestResolveReferences_DiagramSetInline(t *testing.T) {
-	db, mock, sqlDB := newMockedDB(t)
-	defer sqlDB.Close()
-
-	userID := uuid.New()
-	diagramID := uuid.New()
-	source := "graph TD; A-->B;"
-
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "source", "owner_id"}).
-			AddRow(diagramID.String(), "流程图", source, userID.String()))
-
-	svc := &Service{db: db}
+func TestRenderDrawReferenceContext_AdapterShapes(t *testing.T) {
+	docID := uuid.NewString()
+	emptyID := uuid.NewString()
+	omittedID := uuid.NewString()
+	projectID := uuid.NewString()
 	out := make(chan ChatEvent, 8)
-	var got string
-	go func() {
-		defer close(out)
-		got = svc.resolveReferences(context.Background(), userID,
-			[]Reference{{Kind: RefKindDiagramSet, ID: diagramID.String()}}, out)
-	}()
-	_ = drainEvents(out)
 
-	if !strings.Contains(got, source) {
-		t.Errorf("diagram_set 应 inline 图源码，got %q", got)
+	result := composerctx.Result{
+		Handles: []composerctx.HandleReference{{
+			Kind:    RefKindCodeset,
+			ID:      projectID,
+			InputID: projectID,
+			Title:   "Code Scalpel",
+			Name:    "project_id",
+			Value:   projectID,
+		}},
+		InlineBlocks: []composerctx.InlineBlock{
+			{
+				Kind:      RefKindDocument,
+				ID:        docID,
+				InputID:   docID,
+				Title:     "设计说明",
+				Body:      "正文",
+				Truncated: true,
+			},
+			{
+				Kind:    RefKindDiagramSet,
+				ID:      emptyID,
+				InputID: emptyID,
+				Title:   "空图",
+			},
+			{
+				Kind:       RefKindWritingParadigm,
+				ID:         omittedID,
+				InputID:    omittedID,
+				Title:      "长范式",
+				Omitted:    true,
+				OmitReason: composerctx.DropReasonBudgetExhausted,
+			},
+		},
 	}
-	if !strings.Contains(got, "流程图") {
-		t.Errorf("应含图集名称，got %q", got)
+
+	got := renderDrawReferenceContext(result, []Reference{
+		{Kind: RefKindDocument, ID: docID, Label: "doc"},
+		{Kind: RefKindCodeset, ID: projectID, Label: "repo"},
+		{Kind: RefKindDiagramSet, ID: emptyID, Label: "empty"},
+		{Kind: RefKindWritingParadigm, ID: omittedID, Label: "long"},
+	}, out)
+	close(out)
+	evs := drainEvents(out)
+
+	docIdx := strings.Index(got, "## [document] 设计说明")
+	handleIdx := strings.Index(got, "project_id="+projectID)
+	emptyIdx := strings.Index(got, "[diagram_set] 空图 —— （正文为空）")
+	omittedIdx := strings.Index(got, "[writing_paradigm] 长范式 —— （已达本轮引用注入总额上限，正文省略）")
+	if docIdx < 0 || handleIdx < 0 || emptyIdx < 0 || omittedIdx < 0 {
+		t.Fatalf("Draw Adapter 渲染缺少预期片段，got %q", got)
+	}
+	if !(docIdx < handleIdx && handleIdx < emptyIdx && emptyIdx < omittedIdx) {
+		t.Fatalf("Draw Adapter 应按 refs 顺序渲染，got %q", got)
+	}
+	if !strings.Contains(got, "…（正文超长，已截断）") {
+		t.Fatalf("截断标记缺失，got %q", got)
+	}
+	if len(evs) != 4 {
+		t.Fatalf("应为 4 条成功解析引用发 inspector event，got %+v", evs)
 	}
 }
 
-// TestLoadCommandSkillPrompt 验证 arm-the-turn：按 slug + 可见性载入命令 skill 的 prompt。
 func TestLoadCommandSkillPrompt(t *testing.T) {
-	db, mock, sqlDB := newMockedDB(t)
-	defer sqlDB.Close()
-
+	db := setupDrawComposerDB(t)
 	userID := uuid.New()
+	skillID := uuid.New()
 	wantPrompt := "蒸馏这篇文档的结构"
-
-	cols := []string{"id", "slug", "name", "prompt", "visibility", "status", "owner_id"}
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT`)).
-		WillReturnRows(sqlmock.NewRows(cols).
-			AddRow(uuid.New().String(), "distill", "蒸馏", wantPrompt,
-				models.SkillVisibilitySystem, models.SkillStatusActive, nil))
+	mustExecDrawComposer(t, db,
+		"INSERT INTO skills (id, slug, name, prompt, visibility, status, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		skillID, "distill", "蒸馏", wantPrompt,
+		models.SkillVisibilitySystem, models.SkillStatusActive, nil)
 
 	svc := &Service{db: db}
 	got := svc.loadCommandSkillPrompt(userID, "distill")
 	if got != wantPrompt {
-		t.Errorf("命令 skill prompt：want %q, got %q", wantPrompt, got)
+		t.Fatalf("命令 skill prompt：want %q, got %q", wantPrompt, got)
 	}
 }
 
-// TestLoadCommandSkillPrompt_NilDBOrEmptySlug 验证 nil DB / 空 slug 返回空串（不 panic）。
 func TestLoadCommandSkillPrompt_NilDBOrEmptySlug(t *testing.T) {
 	svc := &Service{db: nil}
 	if got := svc.loadCommandSkillPrompt(uuid.New(), "x"); got != "" {
-		t.Errorf("nil DB 应返回空串，got %q", got)
+		t.Fatalf("nil DB 应返回空串，got %q", got)
 	}
-	db, _, sqlDB := newMockedDB(t)
-	defer sqlDB.Close()
+	db := setupDrawComposerDB(t)
 	svc2 := &Service{db: db}
 	if got := svc2.loadCommandSkillPrompt(uuid.New(), "  "); got != "" {
-		t.Errorf("空 slug 应返回空串，got %q", got)
+		t.Fatalf("空 slug 应返回空串，got %q", got)
+	}
+}
+
+func setupDrawComposerDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
+		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text)`,
+		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text)`,
+	} {
+		mustExecDrawComposer(t, db, stmt)
+	}
+	return db
+}
+
+func mustExecDrawComposer(t *testing.T, db *gorm.DB, query string, args ...any) {
+	t.Helper()
+	if err := db.Exec(query, args...).Error; err != nil {
+		t.Fatalf("exec %q: %v", query, err)
+	}
+}
+
+func assertResolveReferenceEvent(t *testing.T, evs []ChatEvent, id, kind, refID, label string) {
+	t.Helper()
+	if len(evs) != 1 {
+		t.Fatalf("应发 1 个 agent.tool_use 事件，got %+v", evs)
+	}
+	if evs[0].Type != "agent.tool_use" {
+		t.Fatalf("事件类型 mismatch: %+v", evs[0])
+	}
+	data, ok := evs[0].Data.(map[string]any)
+	if !ok {
+		t.Fatalf("事件 data 类型 mismatch: %#v", evs[0].Data)
+	}
+	if data["id"] != id || data["name"] != "resolve_reference" {
+		t.Fatalf("事件 data mismatch: %#v", data)
+	}
+	args, ok := data["args"].(map[string]string)
+	if !ok {
+		t.Fatalf("事件 args 类型 mismatch: %#v", data["args"])
+	}
+	if args["kind"] != kind || args["id"] != refID || args["label"] != label {
+		t.Fatalf("事件 args mismatch: %#v", args)
 	}
 }
