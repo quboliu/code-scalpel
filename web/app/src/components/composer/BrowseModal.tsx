@@ -1,24 +1,25 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
     ArrowRight,
     AtSign,
-    BookOpen,
     CheckCircle2,
-    Code2,
-    FileText,
-    GitBranch,
     Image as ImageIcon,
     Layers3,
     Loader2,
-    PenTool,
     Search,
-    Sparkles,
     X,
 } from 'lucide-react'
-import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { GraphRenderer } from '@/components/graph-renderer'
 import { cn } from '@/lib/utils'
+import {
+    candidateSubtitle,
+    isRenderableDiagramEngine,
+    referenceKindDescription,
+    referenceKindIcon,
+    referenceKindLabel,
+} from './referencePresentation'
 import { useCandidates, type GroupedCandidate } from './useCandidates'
 import type { ComposerReference, ReferenceKindConfig } from './types'
 
@@ -98,9 +99,7 @@ export function BrowseModal({
         )
     }, [candidates])
 
-    const kindLabel = (k: ReferenceKindConfig['kind']) =>
-        referenceKinds.find((c) => c.kind === k)?.label ?? k
-    const activeKindLabel = activeKind ? kindLabel(activeKind) : title
+    const activeKindLabel = activeKind ? referenceKindLabel(referenceKinds, activeKind) : title
 
     const focused = useMemo(
         () => candidates.find((c) => keyOf(c) === focusKey) ?? null,
@@ -167,14 +166,14 @@ export function BrowseModal({
                                                 : 'border-slate-200 bg-white text-slate-500 group-hover:text-slate-800',
                                         )}
                                     >
-                                        {cfg.icon ?? kindFallbackIcon(cfg.kind)}
+                                        {referenceKindIcon(referenceKinds, cfg.kind)}
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-[13px] font-medium">
                                             {cfg.label}
                                         </span>
                                         <span className="block truncate text-[11px] text-slate-500">
-                                            {kindDescription(cfg.kind)}
+                                            {referenceKindDescription(cfg.kind)}
                                         </span>
                                     </span>
                                     {active ? (
@@ -241,7 +240,7 @@ export function BrowseModal({
                             ) : (
                                 candidates.map((c) => {
                                     const k = keyOf(c)
-                                    const sub = c.item.meta?.sub ?? c.item.meta?.engine
+                                    const sub = candidateSubtitle(c.item)
                                     const active = k === focusKey
                                     return (
                                         <button
@@ -257,14 +256,14 @@ export function BrowseModal({
                                                 onClose()
                                             }}
                                             className={cn(
-                                            'mb-1 flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-sm transition',
-                                            active
+                                                'mb-1 flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-sm transition',
+                                                active
                                                     ? 'border-emerald-200 bg-emerald-50 text-slate-950'
                                                     : 'border-transparent text-slate-700 hover:border-slate-200 hover:bg-slate-50',
                                             )}
                                         >
                                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
-                                                {kindFallbackIcon(c.kind)}
+                                                {referenceKindIcon(referenceKinds, c.kind)}
                                             </span>
                                             <span className="min-w-0 flex-1 py-0.5">
                                                 <span className="block truncate text-[13px] font-medium">
@@ -292,7 +291,8 @@ export function BrowseModal({
                         {focused ? (
                             <Preview
                                 candidate={focused}
-                                kindLabel={kindLabel(focused.kind)}
+                                kindLabel={referenceKindLabel(referenceKinds, focused.kind)}
+                                kindIcon={referenceKindIcon(referenceKinds, focused.kind)}
                                 noPreviewLabel={noPreviewLabel}
                                 insertLabel={insertLabel}
                                 wordsLabel={wordsLabel}
@@ -324,57 +324,10 @@ function truncate(s: string | undefined, n: number): string | undefined {
     return t.length > n ? `${t.slice(0, n)}…` : t
 }
 
-function kindFallbackIcon(kind: ReferenceKindConfig['kind']) {
-    switch (kind) {
-        case 'codeset':
-            return <Code2 className="h-4 w-4" />
-        case 'diagram_set':
-            return <GitBranch className="h-4 w-4" />
-        case 'document':
-            return <BookOpen className="h-4 w-4" />
-        case 'writing_paradigm':
-            return <PenTool className="h-4 w-4" />
-        case 'diagram_paradigm':
-            return <Sparkles className="h-4 w-4" />
-        case 'file':
-            return <FileText className="h-4 w-4" />
-        case 'symbol':
-            return <Layers3 className="h-4 w-4" />
-        default:
-            return <AtSign className="h-4 w-4" />
-    }
-}
-
-function kindDescription(kind: ReferenceKindConfig['kind']) {
-    switch (kind) {
-        case 'codeset':
-            return 'Project context'
-        case 'diagram_set':
-            return 'Rendered diagram'
-        case 'document':
-            return 'Markdown source'
-        case 'writing_paradigm':
-            return 'Writing pattern'
-        case 'diagram_paradigm':
-            return 'Diagram pattern'
-        case 'file':
-            return 'Repository file'
-        case 'symbol':
-            return 'Code symbol'
-        default:
-            return 'Reference'
-    }
-}
-
-const RENDERABLE_DIAGRAM_ENGINES = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
-
-export function isRenderableDiagramEngine(engine: unknown): engine is GraphEngine {
-    return typeof engine === 'string' && RENDERABLE_DIAGRAM_ENGINES.has(engine)
-}
-
 function Preview({
     candidate,
     kindLabel,
+    kindIcon,
     noPreviewLabel,
     insertLabel,
     wordsLabel,
@@ -382,6 +335,7 @@ function Preview({
 }: {
     candidate: GroupedCandidate
     kindLabel: string
+    kindIcon: ReactNode
     noPreviewLabel: string
     insertLabel: string
     wordsLabel: string
@@ -409,7 +363,7 @@ function Preview({
             <div className="border-b border-slate-200 bg-white px-4 py-3">
                 <div className="flex items-start gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-emerald-700">
-                        {kindFallbackIcon(kind)}
+                        {kindIcon}
                     </span>
                     <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">

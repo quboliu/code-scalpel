@@ -2,6 +2,7 @@
 
 import { AtSign, Slash } from 'lucide-react'
 import type { CommandRow } from './commandGroups'
+import { candidateSubtitle, referenceKindIcon, referenceKindLabel } from './referencePresentation'
 import type { ReferenceKindConfig } from './types'
 import type { GroupedCandidate } from './useCandidates'
 
@@ -58,10 +59,6 @@ export function MentionPopover(props: Props) {
 
 function renderReference(props: Extract<Props, { mode: 'reference' }>) {
     const { candidates, loading, highlight, onSelect, referenceKinds } = props
-    const kindLabel = (k: ReferenceKindConfig['kind']) =>
-        referenceKinds.find((c) => c.kind === k)?.label ?? k
-    const kindIcon = (k: ReferenceKindConfig['kind']) =>
-        referenceKinds.find((c) => c.kind === k)?.icon ?? <AtSign className="h-3.5 w-3.5 text-muted-foreground" />
 
     return (
         <>
@@ -72,12 +69,7 @@ function renderReference(props: Extract<Props, { mode: 'reference' }>) {
             ) : (
                 candidates.map((c, idx) => {
                     const active = idx === highlight
-                    const sub =
-                        c.item.meta?.sub ??
-                        c.item.meta?.engine ??
-                        (c.item.meta?.tags && c.item.meta.tags.length
-                            ? c.item.meta.tags.slice(0, 3).join(' · ')
-                            : undefined)
+                    const sub = candidateSubtitle(c.item)
                     return (
                         <button
                             key={`${c.kind}:${c.item.id}:${idx}`}
@@ -91,7 +83,9 @@ function renderReference(props: Extract<Props, { mode: 'reference' }>) {
                                 active ? 'bg-muted' : ''
                             }`}
                         >
-                            <span className="shrink-0">{kindIcon(c.kind)}</span>
+                            <span className="shrink-0">
+                                {referenceKindIcon(referenceKinds, c.kind, 'h-3.5 w-3.5 text-muted-foreground')}
+                            </span>
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate">{c.item.name}</span>
                                 {/* 焦点行紧凑预览：只在高亮行展开 sub，避免列表噪声 */}
@@ -100,7 +94,7 @@ function renderReference(props: Extract<Props, { mode: 'reference' }>) {
                                 ) : null}
                             </span>
                             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                                {kindLabel(c.kind)}
+                                {referenceKindLabel(referenceKinds, c.kind)}
                             </span>
                         </button>
                     )

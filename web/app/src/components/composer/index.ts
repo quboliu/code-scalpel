@@ -16,6 +16,15 @@ export {
     fetchProjectFileCandidates,
     fetchReferenceLabel,
 } from './candidateCatalog'
+export {
+    candidateSubtitle,
+    isRenderableDiagramEngine,
+    referenceKindDescription,
+    referenceKindFallbackIcon,
+    referenceKindIcon,
+    referenceKindLabel,
+    referenceKindTone,
+} from './referencePresentation'
 export type {
     ReferenceKind,
     ComposerReference,
