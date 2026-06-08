@@ -139,7 +139,7 @@ type CreatePlanRequest struct {
 	// References 是共享 Composer 发出的结构化 @ 引用（ADR 0015 §四 + 03 §A.2 冻结契约）。
 	// doc 表面只用 codeset / diagram_set / writing_paradigm 三种；CreatePlan 会把它们
 	// 折叠进上面的 SourceProjectIDs / DocumentTemplateVersionID / PlanJSON.diagram_set_ids
-	// （mergeReferencesIntoPlanReq），再走既有 owner 校验链。加法式向后兼容：老客户端
+	// （applyComposerContextToPlanReq），再走既有 owner 校验链。加法式向后兼容：老客户端
 	// 不传则行为不变。
 	References []Reference `json:"references,omitempty"`
 

@@ -2,96 +2,113 @@ package doccreation
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/glebarez/sqlite"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-// TestMergeReferencesIntoPlanReq 验证共享 Composer 的结构化 @ 引用按 kind 折叠进
-// CreatePlanRequest 既有字段（ADR 0015 切片 2 核心契约）。
-func TestMergeReferencesIntoPlanReq(t *testing.T) {
-	tpl := "11111111-1111-1111-1111-111111111111"
-	p1 := "22222222-2222-2222-2222-222222222222"
-	p2 := "33333333-3333-3333-3333-333333333333"
-	d1 := "44444444-4444-4444-4444-444444444444"
+func TestApplyComposerContextToPlanReq(t *testing.T) {
+	db := setupDocComposerDB(t)
+	svc := &Service{db: db}
+	userID := uuid.New()
+	p1 := uuid.New()
+	p2 := uuid.New()
+	d1 := uuid.New()
+	templateID := uuid.New()
+	versionID := uuid.New()
 
-	t.Run("三类引用各自折叠 + 与显式字段取并集去重", func(t *testing.T) {
-		req := CreatePlanRequest{
-			SourceProjectIDs: []string{p1},
-			PlanJSON:         json.RawMessage(`{"diagram_set_ids":["` + d1 + `"],"keep":"me"}`),
-			References: []Reference{
-				{Kind: RefKindCodeset, ID: p1}, // 与显式重复 → 去重
-				{Kind: RefKindCodeset, ID: p2},
-				{Kind: RefKindDiagramSet, ID: d1}, // 与 plan_json 重复 → 去重
-				{Kind: RefKindWritingParadigm, ID: tpl},
-			},
-		}
-		mergeReferencesIntoPlanReq(&req)
+	insertDocComposerProject(t, db, p1, userID, "显式项目")
+	insertDocComposerProject(t, db, p2, userID, "引用项目")
+	insertDocComposerDiagramSet(t, db, d1, userID, "图集", "graph TD;A-->B")
+	insertDocComposerTemplate(t, db, templateID, userID, versionID, "写作范式", "body")
 
-		if !reflect.DeepEqual(req.SourceProjectIDs, []string{p1, p2}) {
-			t.Fatalf("source_project_ids = %v, want [%s %s]", req.SourceProjectIDs, p1, p2)
-		}
-		if req.DocumentTemplateVersionID == nil || *req.DocumentTemplateVersionID != tpl {
-			t.Fatalf("document_template_version_id = %v, want %s", req.DocumentTemplateVersionID, tpl)
-		}
-		got := diagramSetIDsFromPlanJSON(string(req.PlanJSON))
-		if !reflect.DeepEqual(got, []string{d1}) {
-			t.Fatalf("plan_json.diagram_set_ids = %v, want [%s]", got, d1)
-		}
-		// 保留 plan_json 其它键
-		var payload map[string]any
-		if err := json.Unmarshal(req.PlanJSON, &payload); err != nil {
-			t.Fatalf("plan_json not valid json: %v", err)
-		}
-		if payload["keep"] != "me" {
-			t.Fatalf("plan_json lost sibling key: %v", payload)
-		}
-	})
+	req := CreatePlanRequest{
+		SourceProjectIDs: []string{p1.String()},
+		PlanJSON:         json.RawMessage(`{"diagram_set_ids":["` + d1.String() + `"],"keep":"me"}`),
+		References: []Reference{
+			{Kind: RefKindCodeset, ID: p1.String()},
+			{Kind: RefKindCodeset, ID: p2.String()},
+			{Kind: RefKindDiagramSet, ID: d1.String()},
+			{Kind: RefKindWritingParadigm, ID: templateID.String()}, // template id 兼容输入
+			{Kind: "diagram_paradigm", ID: uuid.NewString()},        // doc 表面不支持，丢弃
+		},
+	}
 
-	t.Run("无引用则不动 req", func(t *testing.T) {
-		req := CreatePlanRequest{SourceProjectIDs: []string{p1}, PlanJSON: json.RawMessage(`{}`)}
-		mergeReferencesIntoPlanReq(&req)
-		if !reflect.DeepEqual(req.SourceProjectIDs, []string{p1}) {
-			t.Fatalf("source_project_ids mutated: %v", req.SourceProjectIDs)
-		}
-		if req.DocumentTemplateVersionID != nil {
-			t.Fatalf("template version id should stay nil")
-		}
-	})
-
-	t.Run("未知 kind 被丢弃", func(t *testing.T) {
-		req := CreatePlanRequest{
-			References: []Reference{
-				{Kind: "diagram_paradigm", ID: tpl}, // doc 表面不支持
-				{Kind: "", ID: p1},                   // 空 kind
-				{Kind: RefKindCodeset, ID: ""},       // 空 id
-			},
-		}
-		mergeReferencesIntoPlanReq(&req)
-		if len(req.SourceProjectIDs) != 0 {
-			t.Fatalf("expected no project ids, got %v", req.SourceProjectIDs)
-		}
-		if req.DocumentTemplateVersionID != nil {
-			t.Fatalf("expected nil template version id")
-		}
-	})
-
-	t.Run("writing_paradigm 单选：最后一个胜出", func(t *testing.T) {
-		other := "55555555-5555-5555-5555-555555555555"
-		req := CreatePlanRequest{
-			References: []Reference{
-				{Kind: RefKindWritingParadigm, ID: tpl},
-				{Kind: RefKindWritingParadigm, ID: other},
-			},
-		}
-		mergeReferencesIntoPlanReq(&req)
-		if req.DocumentTemplateVersionID == nil || *req.DocumentTemplateVersionID != other {
-			t.Fatalf("document_template_version_id = %v, want %s", req.DocumentTemplateVersionID, other)
-		}
-	})
+	command, err := svc.applyComposerContextToPlanReq(userID, &req)
+	if err != nil {
+		t.Fatalf("applyComposerContextToPlanReq err: %v", err)
+	}
+	if command != nil {
+		t.Fatalf("unexpected command result: %+v", command)
+	}
+	if !reflect.DeepEqual(req.SourceProjectIDs, []string{p1.String(), p2.String()}) {
+		t.Fatalf("source_project_ids = %v, want [%s %s]", req.SourceProjectIDs, p1, p2)
+	}
+	if req.DocumentTemplateVersionID == nil || *req.DocumentTemplateVersionID != versionID.String() {
+		t.Fatalf("document_template_version_id = %v, want %s", req.DocumentTemplateVersionID, versionID)
+	}
+	got := diagramSetIDsFromPlanJSON(string(req.PlanJSON))
+	if !reflect.DeepEqual(got, []string{d1.String()}) {
+		t.Fatalf("plan_json.diagram_set_ids = %v, want [%s]", got, d1)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(req.PlanJSON, &payload); err != nil {
+		t.Fatalf("plan_json not valid json: %v", err)
+	}
+	if payload["keep"] != "me" {
+		t.Fatalf("plan_json lost sibling key: %v", payload)
+	}
 }
 
-// TestBuildGoalWithCommandPrompt 验证 / 命令 prompt 拌进 goal（arm-the-turn）。
+func TestApplyComposerContextToPlanReq_CommandPrompt(t *testing.T) {
+	db := setupDocComposerDB(t)
+	svc := &Service{db: db}
+	userID := uuid.New()
+	skillID := uuid.New()
+	wantPrompt := "你是蒸馏助手"
+	mustExecDocComposer(t, db,
+		"INSERT INTO skills (id, slug, name, prompt, visibility, status, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		skillID, "distill", "蒸馏", wantPrompt,
+		models.SkillVisibilitySystem, models.SkillStatusActive, nil)
+
+	req := CreatePlanRequest{Command: &CommandInvocation{SkillSlug: "distill"}}
+	command, err := svc.applyComposerContextToPlanReq(userID, &req)
+	if err != nil {
+		t.Fatalf("applyComposerContextToPlanReq err: %v", err)
+	}
+	if command == nil || command.Prompt != wantPrompt {
+		t.Fatalf("command = %+v, want prompt %q", command, wantPrompt)
+	}
+}
+
+func TestApplyComposerContextToPlanReq_DroppedSupportedReferenceErrors(t *testing.T) {
+	db := setupDocComposerDB(t)
+	svc := &Service{db: db}
+	userID := uuid.New()
+
+	req := CreatePlanRequest{
+		References: []Reference{{Kind: RefKindCodeset, ID: "not-a-uuid"}},
+	}
+	if _, err := svc.applyComposerContextToPlanReq(userID, &req); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("invalid codeset id err = %v, want ErrInvalidRequest", err)
+	}
+
+	req = CreatePlanRequest{
+		References: []Reference{{Kind: RefKindDiagramSet, ID: uuid.NewString()}},
+	}
+	if _, err := svc.applyComposerContextToPlanReq(userID, &req); !errors.Is(err, ErrDiagramSetNotFound) {
+		t.Fatalf("missing diagram_set err = %v, want ErrDiagramSetNotFound", err)
+	}
+}
+
 func TestBuildGoalWithCommandPrompt(t *testing.T) {
 	t.Run("空 prompt 原样返回 goal", func(t *testing.T) {
 		if got := buildGoalWithCommandPrompt("写一篇文章", "  "); got != "写一篇文章" {
@@ -107,4 +124,53 @@ func TestBuildGoalWithCommandPrompt(t *testing.T) {
 			t.Fatalf("goal missing command marker: %q", got)
 		}
 	})
+}
+
+func setupDocComposerDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
+		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text)`,
+		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, status text)`,
+		`CREATE TABLE document_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
+		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text)`,
+	} {
+		mustExecDocComposer(t, db, stmt)
+	}
+	return db
+}
+
+func insertDocComposerProject(t *testing.T, db *gorm.DB, id, userID uuid.UUID, name string) {
+	t.Helper()
+	mustExecDocComposer(t, db, "INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)", id, userID, name)
+}
+
+func insertDocComposerDiagramSet(t *testing.T, db *gorm.DB, id, userID uuid.UUID, name, source string) {
+	t.Helper()
+	mustExecDocComposer(t, db,
+		"INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)",
+		id, name, source, userID, models.DiagramSourceUser)
+}
+
+func insertDocComposerTemplate(t *testing.T, db *gorm.DB, templateID, userID, versionID uuid.UUID, name, body string) {
+	t.Helper()
+	mustExecDocComposer(t, db,
+		"INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)",
+		templateID, name, models.DocumentTemplateVisibilityPrivate, userID, versionID, models.DocumentTemplateStatusActive)
+	mustExecDocComposer(t, db,
+		"INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)",
+		versionID, templateID, body, 1, models.DocumentTemplateStatusActive)
+}
+
+func mustExecDocComposer(t *testing.T, db *gorm.DB, query string, args ...any) {
+	t.Helper()
+	if err := db.Exec(query, args...).Error; err != nil {
+		t.Fatalf("exec %q: %v", query, err)
+	}
 }

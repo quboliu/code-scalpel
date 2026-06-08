@@ -7,86 +7,109 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/composerctx"
 )
 
-// 结构化 @ 引用 + / 命令负载（ADR 0015 §四/§八 + 03 §A.2 冻结契约）。
-//
-// JSON 键与 drawchat.Reference / drawchat.CommandInvocation 一致（前后端全站统一）。
-// 这里是 **doc 表面专用** 的 dto + resolver（切片 2），刻意不复用 drawchat 的
-// resolver：drawchat 走「取正文限额 inline 进 system prompt」；doc 是 freeform 引擎、
-// 无独立 system prompt 入口，正确做法是把三类 ref 映射到既有 Plan 字段
-// （codeset→source_project_ids、writing_paradigm→document_template_version_id、
-// diagram_set→plan_json.diagram_set_ids），复用已 battle-tested 的 Plan 水合链。
-// 两者水合语义根本不同，且本切片禁止改 drawchat —— 故 doc-local，convergence 留 follow-up。
-type Reference struct {
-	Kind  string `json:"kind"`
-	ID    string `json:"id"`
-	Label string `json:"label,omitempty"`
-}
+// Reference 是结构化 @ 引用负载；JSON 键与 drawchat / agent 保持一致。
+type Reference = composerctx.Reference
 
 // CommandInvocation 是 / 命令的结构化负载（arm-the-turn）。SkillSlug 指向 skills
 // 表中的领域命令，后端把其 prompt 拌进本轮 goal（freeform 引擎只认 goal）。
 // Builtin 一般前端自处理（/clear 等），后端留扩展。
-type CommandInvocation struct {
-	SkillSlug string `json:"skill_slug,omitempty"`
-	Builtin   string `json:"builtin,omitempty"`
-}
+type CommandInvocation = composerctx.CommandInvocation
 
 // Reference kind 枚举（03 §A.1，与 drawchat 同字符串）。doc 表面只用前三种
 // （codeset / diagram_set / writing_paradigm），不含 diagram_paradigm / document。
 //
-// 注意（契约偏差，见 slice2-doc.md §3.3）：writing_paradigm 在 doc 表面其候选来自
-// /doc-creation/templates，返回的 id 即 **template version id**（与既有
-// DocContextValue.template.id 语义一致），直接映射到 document_template_version_id，
-// 不再走「template id → default version」二跳。
+// writing_paradigm 的 canonical id 是 document_template_versions.id；旧
+// document_templates.id 只作为兼容输入，由共享 Module 解析成实际版本 id。
 const (
-	RefKindCodeset         = "codeset"
-	RefKindDiagramSet      = "diagram_set"
-	RefKindWritingParadigm = "writing_paradigm"
+	RefKindCodeset         = composerctx.RefKindCodeset
+	RefKindDiagramSet      = composerctx.RefKindDiagramSet
+	RefKindWritingParadigm = composerctx.RefKindWritingParadigm
 )
 
-// applyReferencesToPlanReq 把本轮结构化 @ 引用按 kind 折叠进 CreatePlanRequest 的
-// 既有字段（加法式，与显式字段取并集；去重）。owner 校验复用 CreatePlan 后续既有的
-// validateSourceProjectIDs / validateTemplateVersion / validateDiagramSetIDsWithDB
-// （它们本就 owner-scoped + Fork-first），故此处只做无副作用的字段归并，不查库。
-//
-// 返回归并后的 (sourceProjectIDs, templateVersionID, diagramSetIDs)。调用方据此覆盖
-// req 对应字段后再走原有校验链。未知 kind 记日志后丢弃。
-func mergeReferencesIntoPlanReq(req *CreatePlanRequest) {
-	if len(req.References) == 0 {
-		return
+// applyComposerContextToPlanReq 是 Doc Workbench 的 Adapter：共享 Module 负责解析
+// @ / command，Doc 只把 PlanEffects 接回既有 CreatePlanRequest 字段。
+func (s *Service) applyComposerContextToPlanReq(userID uuid.UUID, req *CreatePlanRequest) (*composerctx.CommandResult, error) {
+	if req == nil {
+		return nil, nil
 	}
 
-	projectSet := newOrderedStringSet(req.SourceProjectIDs)
-	diagramSet := newOrderedStringSet(diagramSetIDsFromPlanJSON(string(plansafeRaw(req.PlanJSON))))
-	templateVersionID := strings.TrimSpace(deref(req.DocumentTemplateVersionID))
+	refs := supportedDocComposerReferences(req.References)
+	if len(refs) == 0 && !hasDocSkillCommand(req.Command) {
+		return nil, nil
+	}
 
-	for _, ref := range req.References {
+	result := composerctx.NewResolver(s.db).Resolve(userID, refs, req.Command)
+	if err := docComposerDroppedError(result.DroppedReferences); err != nil {
+		return nil, err
+	}
+	mergePlanEffectsIntoPlanReq(req, result.PlanEffects)
+	return result.Command, nil
+}
+
+func supportedDocComposerReferences(refs []Reference) []composerctx.Reference {
+	out := make([]composerctx.Reference, 0, len(refs))
+	for _, ref := range refs {
 		kind := strings.TrimSpace(ref.Kind)
 		id := strings.TrimSpace(ref.ID)
 		if kind == "" || id == "" {
 			continue
 		}
 		switch kind {
-		case RefKindCodeset:
-			projectSet.add(id)
-		case RefKindDiagramSet:
-			diagramSet.add(id)
-		case RefKindWritingParadigm:
-			// 单选语义：最后一个 writing_paradigm 引用胜出（与 DocContextTray 单选一致）。
-			templateVersionID = id
+		case RefKindCodeset, RefKindDiagramSet, RefKindWritingParadigm:
+			out = append(out, composerctx.Reference{Kind: kind, ID: id, Label: ref.Label})
 		default:
 			slog.Warn("doccreation: drop unsupported reference kind",
 				"kind", kind, "id", id)
 		}
 	}
+	return out
+}
 
-	req.SourceProjectIDs = projectSet.slice()
-	if templateVersionID != "" {
+func hasDocSkillCommand(command *CommandInvocation) bool {
+	return command != nil && strings.TrimSpace(command.SkillSlug) != ""
+}
+
+func docComposerDroppedError(drops []composerctx.DroppedReference) error {
+	for _, drop := range drops {
+		if drop.Reason == composerctx.DropReasonInvalidID || drop.Reason == composerctx.DropReasonDBUnavailable {
+			return ErrInvalidRequest
+		}
+		switch drop.Kind {
+		case RefKindCodeset:
+			return ErrProjectNotFound
+		case RefKindDiagramSet:
+			return ErrDiagramSetNotFound
+		case RefKindWritingParadigm:
+			return ErrTemplateNotFound
+		}
+	}
+	return nil
+}
+
+func mergePlanEffectsIntoPlanReq(req *CreatePlanRequest, effects composerctx.PlanEffects) {
+	if len(effects.SourceProjectIDs) > 0 {
+		projectSet := newOrderedStringSet(req.SourceProjectIDs)
+		for _, id := range effects.SourceProjectIDs {
+			projectSet.add(id)
+		}
+		req.SourceProjectIDs = projectSet.slice()
+	}
+
+	if effects.DocumentTemplateVersionID != "" {
+		templateVersionID := effects.DocumentTemplateVersionID
 		req.DocumentTemplateVersionID = &templateVersionID
 	}
-	req.PlanJSON = mergeDiagramSetIDsIntoPlanJSON(req.PlanJSON, diagramSet.slice())
+
+	if len(effects.DiagramSetIDs) > 0 {
+		diagramSet := newOrderedStringSet(diagramSetIDsFromPlanJSON(string(plansafeRaw(req.PlanJSON))))
+		for _, id := range effects.DiagramSetIDs {
+			diagramSet.add(id)
+		}
+		req.PlanJSON = mergeDiagramSetIDsIntoPlanJSON(req.PlanJSON, diagramSet.slice())
+	}
 }
 
 // mergeDiagramSetIDsIntoPlanJSON 把 diagram_set_ids 并回 plan_json（保留 plan_json
@@ -105,31 +128,6 @@ func mergeDiagramSetIDsIntoPlanJSON(raw json.RawMessage, ids []string) json.RawM
 		return raw
 	}
 	return merged
-}
-
-// loadCommandSkillPrompt 按 command.skill_slug 载入领域命令 skill 的 prompt
-// （arm-the-turn，ADR 0015 §八；镜像 drawchat.loadCommandSkillPrompt）。只接 active
-// 且对 userID 可见（system 或自有）的 skill，避免越权拉别人的私有 skill。
-// 查不到 / 无 prompt 返回空串。
-func (s *Service) loadCommandSkillPrompt(userID uuid.UUID, slug string) string {
-	if s.db == nil {
-		return ""
-	}
-	slug = strings.TrimSpace(slug)
-	if slug == "" {
-		return ""
-	}
-	var sk models.Skill
-	err := s.db.
-		Where("slug = ? AND status = ?", slug, models.SkillStatusActive).
-		Where("visibility = ? OR owner_id = ?", models.SkillVisibilitySystem, userID).
-		First(&sk).Error
-	if err != nil {
-		slog.Warn("doccreation: command skill not found or not visible",
-			"slug", slug, "user_id", userID, "error", err)
-		return ""
-	}
-	return strings.TrimSpace(sk.Prompt)
 }
 
 // buildGoalWithCommandPrompt 把领域命令 skill 的 prompt 以「命令指令」段拌进 goal。
@@ -177,13 +175,6 @@ func (s *orderedStringSet) slice() []string {
 		return nil
 	}
 	return s.order
-}
-
-func deref(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
 }
 
 // plansafeRaw 把可能为 nil 的 json.RawMessage 归一为非 nil（空时返回 "{}"）。
