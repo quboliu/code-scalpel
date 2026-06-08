@@ -11,6 +11,11 @@ export {
     useComposerKeyboardNavigation,
 } from './useComposerKeyboardNavigation'
 export {
+    initialComposerOverlayState,
+    reduceComposerOverlayState,
+    useComposerOverlayState,
+} from './useComposerOverlayState'
+export {
     appendComposerReference,
     candidateToComposerReference,
     removeComposerReference,
@@ -53,3 +58,4 @@ export type {
 } from './types'
 export type { ActiveComposerTrigger, ComposerTrigger } from './composerTriggers'
 export type { ComposerKeyboardMode } from './useComposerKeyboardNavigation'
+export type { ComposerOverlayAction, ComposerOverlayState } from './useComposerOverlayState'

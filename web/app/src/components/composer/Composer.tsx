@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { BrowseModal } from './BrowseModal'
@@ -8,9 +8,9 @@ import type { CommandRow } from './commandGroups'
 import { CommandChip } from './CommandChip'
 import { MentionPopover } from './MentionPopover'
 import { ReferenceTray } from './ReferenceTray'
-import { detectComposerTrigger, removeComposerTriggerFragment } from './composerTriggers'
-import type { ComposerTrigger } from './composerTriggers'
+import { removeComposerTriggerFragment } from './composerTriggers'
 import { useComposerKeyboardNavigation } from './useComposerKeyboardNavigation'
+import { useComposerOverlayState } from './useComposerOverlayState'
 import { useCandidates } from './useCandidates'
 import { useCommands } from './useCommands'
 import { useReferenceSelection } from './useReferenceSelection'
@@ -69,8 +69,14 @@ export function Composer({
 }: Props) {
     const { t } = useI18n()
     const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-    const [trigger, setTrigger] = useState<ComposerTrigger>(null)
-    const [browseOpen, setBrowseOpen] = useState(false)
+    const {
+        trigger,
+        browseOpen,
+        refreshTrigger,
+        closeTrigger,
+        openBrowseAll,
+        closeBrowseAll,
+    } = useComposerOverlayState()
 
     const engine = registry.skillCommandQuery?.engine
 
@@ -91,11 +97,6 @@ export function Composer({
         command,
         translate: t,
     })
-
-    // Re-scan caret → open / close / re-query the trigger popover.
-    const refreshTrigger = useCallback((text: string, caret: number) => {
-        setTrigger(detectComposerTrigger(text, caret))
-    }, [])
 
     const handleChange = useCallback(
         (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -124,8 +125,8 @@ export function Composer({
 
     const afterReferenceConfirm = useCallback(() => {
         stripTriggerFragment()
-        setTrigger(null)
-    }, [stripTriggerFragment])
+        closeTrigger()
+    }, [stripTriggerFragment, closeTrigger])
 
     const { confirmReference, selectReferenceCandidate, removeReference } = useReferenceSelection({
         references,
@@ -137,7 +138,7 @@ export function Composer({
     const armCommand = useCallback(
         (row: CommandRow) => {
             stripTriggerFragment()
-            setTrigger(null)
+            closeTrigger()
             if (row.source === 'builtin') {
                 const cfg: CommandConfig | undefined = registry.commands.find(
                     (c) => c.builtin === row.key.slice('builtin:'.length),
@@ -151,7 +152,7 @@ export function Composer({
                 onCommandChange({ skillSlug: row.key.slice('skill:'.length) })
             }
         },
-        [registry.commands, onCommandChange, stripTriggerFragment],
+        [registry.commands, onCommandChange, stripTriggerFragment, closeTrigger],
     )
 
     const selectCommandRow = useCallback(
@@ -168,7 +169,7 @@ export function Composer({
     const { highlight, handleKeyDown } = useComposerKeyboardNavigation({
         mode: keyboardMode,
         activeCount,
-        onClose: () => setTrigger(null),
+        onClose: closeTrigger,
         onSelectReference: selectReferenceCandidate,
         onSelectCommand: selectCommandRow,
         onSubmit,
@@ -218,10 +219,7 @@ export function Composer({
                         loading={candidatesLoading}
                         highlight={highlight}
                         onSelect={selectReferenceCandidate}
-                        onBrowseAll={() => {
-                            setBrowseOpen(true)
-                            setTrigger(null)
-                        }}
+                        onBrowseAll={openBrowseAll}
                         browseAllLabel={t('composer.browseAll')}
                         emptyLabel={t('composer.reference.empty')}
                         loadingLabel={t('composer.loading')}
@@ -241,7 +239,7 @@ export function Composer({
 
             <BrowseModal
                 open={browseOpen}
-                onClose={() => setBrowseOpen(false)}
+                onClose={closeBrowseAll}
                 referenceKinds={registry.referenceKinds}
                 engine={engine}
                 onPick={confirmReference}
