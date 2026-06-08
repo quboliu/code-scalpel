@@ -152,12 +152,15 @@ func TestRenderDrawReferenceContext_AdapterShapes(t *testing.T) {
 		},
 	}
 
-	got := renderDrawReferenceContext(result, []Reference{
+	refs := []Reference{
 		{Kind: RefKindDocument, ID: docID, Label: "doc"},
 		{Kind: RefKindCodeset, ID: projectID, Label: "repo"},
 		{Kind: RefKindDiagramSet, ID: emptyID, Label: "empty"},
 		{Kind: RefKindWritingParadigm, ID: omittedID, Label: "long"},
-	}, out)
+	}
+	projection := composerctx.ProjectReferenceContext(result, toComposerReferences(refs))
+	got := projection.Text
+	emitProjectedReferenceEvents(out, refs, projection.Inputs)
 	close(out)
 	evs := drainEvents(out)
 
@@ -179,7 +182,7 @@ func TestRenderDrawReferenceContext_AdapterShapes(t *testing.T) {
 	}
 }
 
-func TestLoadCommandSkillPrompt(t *testing.T) {
+func TestResolveComposerCommand(t *testing.T) {
 	db := setupDrawComposerDB(t)
 	userID := uuid.New()
 	skillID := uuid.New()
@@ -190,21 +193,21 @@ func TestLoadCommandSkillPrompt(t *testing.T) {
 		models.SkillVisibilitySystem, models.SkillStatusActive, nil)
 
 	svc := &Service{db: db}
-	got := svc.loadCommandSkillPrompt(userID, "distill")
-	if got != wantPrompt {
-		t.Fatalf("命令 skill prompt：want %q, got %q", wantPrompt, got)
+	got := svc.resolveComposerCommand(userID, &CommandInvocation{SkillSlug: "distill"})
+	if got == nil || got.Prompt != wantPrompt {
+		t.Fatalf("命令 skill prompt：want %q, got %+v", wantPrompt, got)
 	}
 }
 
-func TestLoadCommandSkillPrompt_NilDBOrEmptySlug(t *testing.T) {
+func TestResolveComposerCommand_NilDBOrEmptySlug(t *testing.T) {
 	svc := &Service{db: nil}
-	if got := svc.loadCommandSkillPrompt(uuid.New(), "x"); got != "" {
-		t.Fatalf("nil DB 应返回空串，got %q", got)
+	if got := svc.resolveComposerCommand(uuid.New(), &CommandInvocation{SkillSlug: "x"}); got != nil {
+		t.Fatalf("nil DB 应返回 nil，got %+v", got)
 	}
 	db := setupDrawComposerDB(t)
 	svc2 := &Service{db: db}
-	if got := svc2.loadCommandSkillPrompt(uuid.New(), "  "); got != "" {
-		t.Fatalf("空 slug 应返回空串，got %q", got)
+	if got := svc2.resolveComposerCommand(uuid.New(), &CommandInvocation{SkillSlug: "  "}); got != nil {
+		t.Fatalf("空 slug 应返回 nil，got %+v", got)
 	}
 }
 

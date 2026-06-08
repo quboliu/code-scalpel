@@ -100,7 +100,7 @@ func TestRenderReferenceContext_RendersAgentAdapterShapes(t *testing.T) {
 		},
 	}
 
-	got := renderReferenceContext(result, []Reference{
+	got := composerctx.RenderReferenceContext(result, []Reference{
 		{Kind: refKindDocument, ID: docID},
 		{Kind: refKindCodeset, ID: projectID},
 		{Kind: refKindDiagramSet, ID: emptyID},

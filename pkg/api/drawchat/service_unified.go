@@ -66,10 +66,8 @@ func (s *Service) WithAgentEngine(engine *agent.Engine) *Service {
 // provider.Complete path was retired in ADR 0016 Step 5).
 func (s *Service) buildDrawSystemPrompt(userID uuid.UUID, req Request) string {
 	systemPrompt := drawtools.PromptCommon + s.engineCheatsheetForRun(req.Engine)
-	if req.Command != nil {
-		if cmdPrompt := s.loadCommandSkillPrompt(userID, req.Command.SkillSlug); cmdPrompt != "" {
-			systemPrompt += "\n\n---\n本轮命令（/）指令：\n" + cmdPrompt + "\n---\n"
-		}
+	if command := s.resolveComposerCommand(userID, req.Command); command != nil {
+		systemPrompt += "\n\n---\n本轮命令（/）指令：\n" + command.Prompt + "\n---\n"
 	}
 	if strings.EqualFold(strings.TrimSpace(req.Engine), "excalidraw") && req.ChartType != "" {
 		if spec := drawtools.ExcalidrawChartSpec(req.ChartType); spec != "" {

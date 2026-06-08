@@ -2,7 +2,6 @@ package agent
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"strings"
 
@@ -38,7 +37,7 @@ func resolveReferenceContext(db *gorm.DB, userID uuid.UUID, refs []Reference) st
 	}
 	result := composerctx.NewResolver(db).Resolve(userID, refs, nil)
 	logDroppedComposerReferences(userID, result.DroppedReferences)
-	return renderReferenceContext(result, refs)
+	return composerctx.RenderReferenceContext(result, refs)
 }
 
 // composeAskQuery 把 @ 引用注入上下文 + / 命令 skill prompt 拌进本轮 user query
@@ -58,7 +57,7 @@ func composeAskQuery(db *gorm.DB, userID uuid.UUID, query string, refs []Referen
 		blocks = append(blocks, "【本轮命令指引（/"+result.Command.SkillSlug+"）】\n"+result.Command.Prompt)
 	}
 
-	if refCtx := renderReferenceContext(result, refs); refCtx != "" {
+	if refCtx := composerctx.RenderReferenceContext(result, refs); refCtx != "" {
 		blocks = append(blocks, "【本轮引用的资源（@）】\n"+refCtx)
 	}
 
@@ -79,100 +78,6 @@ func logDroppedComposerReferences(userID uuid.UUID, drops []composerctx.DroppedR
 			"kind", drop.Kind, "id", drop.ID, "label", drop.Label,
 			"user_id", userID, "reason", drop.Reason)
 	}
-}
-
-type referenceRenderKey struct {
-	kind string
-	id   string
-}
-
-func renderReferenceContext(result composerctx.Result, refs []Reference) string {
-	var b strings.Builder
-	handles := groupHandlesByReference(result.Handles)
-	blocks := groupBlocksByReference(result.InlineBlocks)
-
-	for _, ref := range refs {
-		key := referenceRenderKey{kind: strings.TrimSpace(ref.Kind), id: strings.TrimSpace(ref.ID)}
-		if key.kind == "" || key.id == "" {
-			continue
-		}
-		if queue := handles[key]; len(queue) > 0 {
-			appendHandleReference(&b, queue[0])
-			handles[key] = queue[1:]
-			continue
-		}
-		if queue := blocks[key]; len(queue) > 0 {
-			appendInlineBlock(&b, queue[0])
-			blocks[key] = queue[1:]
-		}
-	}
-
-	for _, handle := range result.Handles {
-		if handle.InputID == "" {
-			appendHandleReference(&b, handle)
-		}
-	}
-	for _, block := range result.InlineBlocks {
-		if block.InputID == "" {
-			appendInlineBlock(&b, block)
-		}
-	}
-
-	return strings.TrimSpace(b.String())
-}
-
-func groupHandlesByReference(handles []composerctx.HandleReference) map[referenceRenderKey][]composerctx.HandleReference {
-	out := make(map[referenceRenderKey][]composerctx.HandleReference, len(handles))
-	for _, handle := range handles {
-		key := referenceRenderKey{kind: handle.Kind, id: firstNonEmpty(handle.InputID, handle.ID)}
-		out[key] = append(out[key], handle)
-	}
-	return out
-}
-
-func groupBlocksByReference(blocks []composerctx.InlineBlock) map[referenceRenderKey][]composerctx.InlineBlock {
-	out := make(map[referenceRenderKey][]composerctx.InlineBlock, len(blocks))
-	for _, block := range blocks {
-		key := referenceRenderKey{kind: block.Kind, id: firstNonEmpty(block.InputID, block.ID)}
-		out[key] = append(out[key], block)
-	}
-	return out
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
-}
-
-func appendHandleReference(b *strings.Builder, handle composerctx.HandleReference) {
-	if handle.Name == "project_id" {
-		fmt.Fprintf(b, "- [%s] %s（project_id=%s）—— 大资源，未 inline；"+
-			"如需其代码内容请用 codeset 检索 / 图谱工具按需查询。\n", handle.Kind, handle.Title, handle.Value)
-		return
-	}
-	fmt.Fprintf(b, "- [%s] %s（%s=%s）—— 大资源，未 inline。\n", handle.Kind, handle.Title, handle.Name, handle.Value)
-}
-
-func appendInlineBlock(b *strings.Builder, block composerctx.InlineBlock) {
-	if block.Omitted {
-		fmt.Fprintf(b, "- [%s] %s —— （已达本轮引用注入总额上限，正文省略）\n", block.Kind, block.Title)
-		return
-	}
-	body := strings.TrimSpace(block.Body)
-	if body == "" {
-		fmt.Fprintf(b, "- [%s] %s —— （正文为空）\n", block.Kind, block.Title)
-		return
-	}
-	fmt.Fprintf(b, "\n## [%s] %s\n", block.Kind, block.Title)
-	b.WriteString(body)
-	if block.Truncated {
-		b.WriteString("\n…（正文超长，已截断）")
-	}
-	b.WriteString("\n")
 }
 
 type displayReferenceSummary struct {
