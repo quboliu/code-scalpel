@@ -976,15 +976,10 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	sessionStart := time.Now()
 	started := false
 	finalStatus := "failed"
+	profileCard := newProfileCardStrategyLifecycle(e, deck)
 	defer e.recordSessionMetrics(sessionStart, deck.Slug, "card", &started, &finalStatus)
 	defer func() {
-		if deck != nil && deck.Slug == projectProfileCardSkillSlug && finalStatus != "success" {
-			markCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if err := e.markProjectProfileCardFailed(markCtx, sessionID, projectID); err != nil {
-				slog.Error("agent: failed to mark profile card failed", "session_id", sessionID, "error", err)
-			}
-		}
+		profileCard.markFailedIfNeeded(sessionID, projectID, finalStatus)
 	}()
 
 	defer func() {
@@ -1001,31 +996,29 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		return
 	}
 	started = true
-	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
-		e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhaseTools)
-	}
+	profileCard.markToolsPhase(ctx, sessionID)
 	metrics.AgentSessionsInProgress.Inc()
 
 	vars := buildSkillRuntimeVars(projectID, sessionID, deck, inputJSON, options)
 
 	stepResult := e.runCardStrategySteps(ctx, cardStrategyStepParams{
-		SessionID: sessionID,
-		Skill:     deck,
-		Strategy:  strat,
-		Vars:      vars,
+		SessionID:   sessionID,
+		ProfileCard: profileCard,
+		Strategy:    strat,
+		Vars:        vars,
 	})
 	if !stepResult.Completed {
 		return
 	}
 
 	finalStatus = e.finalizeCardStrategyOutput(ctx, cardStrategyOutputParams{
-		SessionID: sessionID,
-		ProjectID: projectID,
-		Strategy:  strat,
-		Skill:     deck,
-		Vars:      vars,
-		History:   stepResult.History,
-		StepNum:   stepResult.StepNum,
+		SessionID:   sessionID,
+		ProjectID:   projectID,
+		Strategy:    strat,
+		ProfileCard: profileCard,
+		Vars:        vars,
+		History:     stepResult.History,
+		StepNum:     stepResult.StepNum,
 	})
 }
 

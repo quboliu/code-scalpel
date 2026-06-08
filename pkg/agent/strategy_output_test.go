@@ -25,7 +25,6 @@ func TestFinalizeCardStrategyOutputArtifactSkipsSynthesis(t *testing.T) {
 	status := engine.finalizeCardStrategyOutput(context.Background(), cardStrategyOutputParams{
 		SessionID: session.ID,
 		Strategy:  &Strategy{Description: "should not synthesize"},
-		Skill:     &skill,
 		Vars:      map[string]string{"output_language": "zh"},
 		StepNum:   3,
 	})
@@ -63,7 +62,6 @@ func TestFinalizeCardStrategyOutputReportSynthesizesAndSavesResult(t *testing.T)
 	status := engine.finalizeCardStrategyOutput(context.Background(), cardStrategyOutputParams{
 		SessionID: session.ID,
 		Strategy:  &Strategy{Description: "write report", Prompt: "extra prompt"},
-		Skill:     &skill,
 		Vars:      map[string]string{"output_language": "en"},
 		History: []stepRecord{
 			{Number: 1, ToolName: "list_packages", Status: "success", Output: `{"packages":["main"]}`},

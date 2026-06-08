@@ -5,15 +5,13 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-
-	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
 type cardStrategyStepParams struct {
-	SessionID uuid.UUID
-	Skill     *models.Skill
-	Strategy  *Strategy
-	Vars      map[string]string
+	SessionID   uuid.UUID
+	ProfileCard profileCardStrategyLifecycle
+	Strategy    *Strategy
+	Vars        map[string]string
 }
 
 type cardStrategyStepResult struct {
@@ -42,9 +40,7 @@ func (e *Engine) runCardStrategySteps(ctx context.Context, p cardStrategyStepPar
 		args := expandTemplateVars(planned.ArgsTemplate, p.Vars)
 		record := e.executeToolStep(ctx, p.SessionID, stepNum, planned.ToolName, args, planned.Description)
 		history = append(history, record)
-		if p.Skill != nil && p.Skill.Slug == projectProfileCardSkillSlug {
-			e.markProjectProfileCardPhase(ctx, p.SessionID, models.SpaceProfilePhaseTools)
-		}
+		p.ProfileCard.markToolsPhase(ctx, p.SessionID)
 		if record.Status == "success" && record.Output != "" {
 			p.Vars["step."+planned.ToolName] = record.Output
 		}

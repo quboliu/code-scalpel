@@ -25,7 +25,6 @@ func TestRunCardStrategyStepsAccumulatesStepOutputsIntoVars(t *testing.T) {
 
 	result := engine.runCardStrategySteps(context.Background(), cardStrategyStepParams{
 		SessionID: session.ID,
-		Skill:     &skill,
 		Strategy: &Strategy{Steps: []StrategyStep{
 			{ToolName: "first_tool", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
 			{ToolName: "second_tool", ArgsTemplate: `{"previous":{{step.first_tool}}}`},
@@ -62,7 +61,6 @@ func TestRunCardStrategyStepsStopsWhenSessionCancelled(t *testing.T) {
 
 	result := engine.runCardStrategySteps(context.Background(), cardStrategyStepParams{
 		SessionID: session.ID,
-		Skill:     &skill,
 		Strategy: &Strategy{Steps: []StrategyStep{
 			{ToolName: "first_tool", ArgsTemplate: `{}`},
 		}},
