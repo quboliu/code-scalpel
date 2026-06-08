@@ -22,4 +22,8 @@
 
 已在 `CONTEXT.md` 的「对话 Composer（@ 引用 / 命令）」簇新增 **Composer 上下文解析（Composer Context Resolution）** 词条，明确它负责 `kind/id` 解释、owner-scoped + Fork-first 校验、平台 system/builtin 资源例外、版本化范式引用、inline/handle 策略、预算截断与命令 skill prompt 读取；各 surface 只负责把解析结果适配为 draw prompt、agent query 或 Doc Workbench Plan 字段。
 
-任务当前未完成，下一步继续进入 Seam 位置、Adapter 形态和测试保留面的 grilling。
+## 已确认的 Seam
+
+用户已确认 Composer Context Resolution 的 Seam 放在后端共享 Module。前端 Composer 继续只负责候选、chip 和结构化负载；`drawchat`、Cody / code-agent、Doc Workbench 都作为 Adapter，不再各自解释 `kind/id`、可见性、预算或命令 Skill prompt。
+
+任务当前未完成，下一步继续确认解析结果形态：Module 是直接产出文本片段，还是产出结构化结果再由 Adapter 渲染。

@@ -32,3 +32,9 @@
 | 28 | `rg -n 'Composer 上下文解析|version id|system/builtin|版本 id|Fork-first' CONTEXT.md agentic/tasks/202606072257-composer-context-resolution-grill` | 验证新增词条与任务文档包含已确认约束 | 成功 |
 | 29 | `sed -n '94,112p' CONTEXT.md && sed -n '1,120p' agentic/tasks/202606072257-composer-context-resolution-grill/commands.md` | 复读新增词条和命令记录 | 成功 |
 | 30 | `git status --short --branch` | 查看工作区状态 | 当前在 `main`，`CONTEXT.md` 和本任务文档待提交 |
+| 31 | `sed -n '1,220p' /home/quboliu/.agents/skills/improve-codebase-architecture/INTERFACE-DESIGN.md` | 阅读具体 Interface 设计分支的触发条件，确认当前还不应进入具体签名设计 | 成功 |
+| 32 | `git status --short --branch` | 确认当前工作区状态 | 当前在 `main`，工作区干净 |
+| 33 | `apply_patch` | 新增 `03-design.md`，记录已确认 Seam 与下一轮解析结果形态问题；同步更新交付文档和命令记录 | 成功 |
+| 34 | `git diff --check` | 检查 Markdown 空白格式问题 | 成功，无空白格式错误 |
+| 35 | `sed -n '1,180p' agentic/tasks/202606072257-composer-context-resolution-grill/03-design.md && sed -n '1,120p' agentic/tasks/202606072257-composer-context-resolution-grill/05-delivery.md` | 复读方案设计与交付记录 | 成功 |
+| 36 | `git status --short --branch` | 查看工作区状态 | 当前在 `main`，本任务设计/交付/命令文档待提交 |
