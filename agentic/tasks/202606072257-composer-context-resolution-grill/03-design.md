@@ -26,17 +26,69 @@
    - 候选列表 fetcher 保持现状，不并入 Composer Context Resolution；本 Module 只处理已提交的 `{kind,id,label}` 与 `/` command。
    - 现有 drawchat / agent / doccreation 的 resolver unit tests 迁移成 Module Interface 测试，覆盖等价后删除旧浅测试。
 
-## 仍在 grilling 的问题
+6. **实现切片顺序**
+   - 先建立共享 Module 和 Module Interface 测试，但暂不迁 surface 调用。
+   - 再迁 Cody / code-agent，因为它们已经在 `pkg/agent` 内有最完整的 resolver 语义，且不需要 Draw SSE inspector 兼容。
+   - 然后迁 Draw，把 inspector event 留在 Draw Adapter 中，只从结构化结果派生 `resolve_reference` 事件。
+   - 最后迁 Doc Workbench，把结构化结果中的 Plan field effects 接回 `CreatePlanRequest`，保留原 Plan 校验链。
 
-下一步需要确认实现切片顺序：
+## 候选方案对比
 
-1. 先建立共享 Module 和 Module Interface 测试，但暂不迁 surface 调用。
-2. 再迁 Cody / code-agent，因为它们已经在 `pkg/agent` 内有最完整的 resolver 语义，且不需要 Draw SSE inspector 兼容。
-3. 然后迁 Draw，把 inspector event 留在 Draw Adapter 中，只从结构化结果派生 `resolve_reference` 事件。
-4. 最后迁 Doc Workbench，把结构化结果中的 Plan field effects 接回 `CreatePlanRequest`，保留原 Plan 校验链。
+1. **只抽公共字符串 resolver**
+   - 优点：迁移代码量小。
+   - 缺点：无法服务 Doc Workbench 的 Plan field effects，Deletion test 失败；删掉它后复杂度会重新散回各 surface。
+   - 结论：不采用。
 
-当前倾向：按 1→2→3→4 迁移。原因是先测试后迁调用可以锁住行为；Cody / code-agent 是当前语义最全的 Implementation，适合作为源；Draw 和 Doc 都有特殊 Adapter 行为，后迁更稳。
+2. **新增 DB-free repository Interface**
+   - 优点：理论上更容易替换存储。
+   - 缺点：当前可替换需求不真实，会引入大量浅 Adapter；用户已确认 `gorm.DB` 和 `internal/models` 可以作为 local-substitutable 依赖。
+   - 结论：不采用。
 
-## 暂不设计内容
+3. **新增后端共享 Module，直接依赖 GORM，返回结构化 Result**
+   - 优点：一个 Seam 同时覆盖 Cody / Draw / Doc 三种 Adapter；Interface 小，但 Implementation 集中处理版本、可见性、预算和 command prompt，具备 Depth。
+   - 缺点：第一切片会先新增未接线代码，需要靠 Module Interface 测试保证后续迁移价值。
+   - 结论：采用。
 
-本阶段不定义具体 Go Interface、不决定包名。等实现切片顺序确认后，再进入完整任务文档与代码实施。
+## 最终方案
+
+新增 `pkg/composerctx` Module。它接收 `gorm.DB`、`userID`、`[]Reference` 和可选 `CommandInvocation`，返回结构化 `Result`。本切片不接入现有调用链，只建立可测试的 Interface。
+
+`Result` 需要表达：
+
+- `InlineBlocks`：可直接注入上下文的资源正文，例如 diagram set source、document markdown、paradigm body、markdown file body。
+- `Handles`：不可 inline 的大资源句柄，例如 codeset 的 `project_id`。
+- `PlanEffects`：Doc Workbench Adapter 后续需要的字段效果，例如 `source_project_ids`、`diagram_set_ids`、`document_template_version_id`。
+- `Command`：按 `skill_slug` 解析出的可见 active skill prompt。
+- `DroppedReferences`：不可见、非法 id、未知 kind、预算耗尽等被丢弃或省略的引用原因。
+- `Budget`：单项预算、总预算、已使用字符数与是否触顶。
+
+## 解析规则
+
+- `codeset`：必须为当前用户自有 Project；输出 handle，并追加 `PlanEffects.SourceProjectIDs`。
+- `diagram_set`：允许当前用户自有或平台 builtin；输出 inline block，并追加 `PlanEffects.DiagramSetIDs`。
+- `document`：必须属于当前用户拥有的 DocumentCollection；输出 markdown inline block。
+- `writing_paradigm`：canonical id 为 `document_template_versions.id`；允许 current owner 或 system；旧 `document_templates.id` 只作为兼容输入，命中后返回实际 version id 到 `PlanEffects.DocumentTemplateVersionID`。
+- `diagram_paradigm`：canonical id 为 `diagram_template_versions.id`；允许 current owner 或 system；旧 `diagram_templates.id` 作为兼容输入。
+- `file`：支持 Project Space markdown file id，必须属于当前用户，输出当前版本正文。
+- `symbol`：当前后端没有统一可水合语义，本切片保留 kind 常量并以 unsupported dropped reference 表达，不伪造内容。
+- `/` command：只按 active 且 system 或 owner 可见的 `skill_slug` 读取 prompt；`builtin` 保留给 Adapter 或前端处理。
+
+## 实施切片
+
+1. 补齐本任务 A 级文档：需求、现状、方案、验证、交付与命令记录。
+2. 新增 `pkg/composerctx` 的类型与解析 Implementation。
+3. 新增 SQLite/GORM Module Interface 测试，覆盖关键 kind、可见性、版本兼容、预算和 command prompt。
+4. 跑新增 Module 测试与旧 `pkg/agent` resolver 测试，确认未影响现有 Implementation。
+5. 更新验证与交付文档，提交本切片。
+
+## 兼容性与回滚
+
+- 本切片不迁移调用链，因此运行时行为应保持不变。
+- 若发现设计不合适，回滚只需删除 `pkg/composerctx` 和新增测试；旧 resolver 仍是线上路径。
+- 后续迁移必须逐个 Adapter 接入，不能一次性删除旧 resolver。
+
+## 验证方案
+
+- `go test ./pkg/composerctx`
+- `go test ./pkg/agent`
+- `git diff --check`
