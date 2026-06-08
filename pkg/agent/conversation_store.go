@@ -196,12 +196,6 @@ func (s *ConversationStore) AppendMessage(
 	return &msg, nil
 }
 
-// LoadHistory walks the message tree from the conversation's current leaf back
-// along ParentID to the root, returning the chain in chronological (oldest →
-// newest) order. Each stored message is unmarshalled back into a []ContentBlock,
-// keeping the full trajectory (text / tool_use / tool_result) intact.
-//
-// Returns an empty slice (not an error) for a conversation with no messages.
 // isAllToolResult reports whether every block is a tool_result (and there is at
 // least one). Such a message is a tool_result carrier — persisted under role=user
 // but must replay as RoleTool to preserve tool_use↔tool_result pairing for the
@@ -218,40 +212,21 @@ func isAllToolResult(blocks []ContentBlock) bool {
 	return true
 }
 
-// LoadDisplayMessages walks the same leaf→root tree as LoadHistory and flattens
-// each unified Message into a display-shaped models.AdvisorMessage, preserving the
-// exact JSON the advisor history API has always returned ({id, conversation_id,
-// role, content, metadata, created_at}). This is the unified-store read path for
-// Cody history (ADR 0016 §一/二; task step 6a).
-//
-// Flattening rules — exact display parity with BOTH the legacy advisor_messages
-// table AND the live stream, each of which commits exactly ONE assistant bubble per
-// turn (the final answer = session.Result):
-//   - role=tool messages (tool_result carriers) are skipped — never shown as bubbles.
-//   - assistant messages whose text is empty (pure tool_use turns) are skipped.
-//   - content = ExtractText(blocks): the text blocks only.
-//   - CONSECUTIVE assistant bubbles (a turn's intermediate "let me check…" narration
-//     followed by the final answer) collapse to the LAST one — matching the live
-//     UI, which only commits data.result (the final assistant turn) per session_done.
-//     Without this, reloaded history would show extra intermediate bubbles the user
-//     never saw committed live (a parity regression, not a content loss).
-//
-// Returns an empty slice (not an error) for a conversation with no messages, so the
-// caller can fall back to the legacy table for not-yet-backfilled history.
-func (s *ConversationStore) LoadDisplayMessages(conversationID uuid.UUID) ([]models.AdvisorMessage, error) {
+// LoadMessageRows walks the message tree from the conversation's current leaf
+// back to the root and returns raw unified Message rows in chronological
+// (oldest → newest) order. It is intentionally surface-neutral: Cody / Draw / QA
+// display adapters decide how to project these rows for their UI.
+func (s *ConversationStore) LoadMessageRows(conversationID uuid.UUID) ([]models.Message, error) {
 	var conv models.Conversation
 	if err := s.db.First(&conv, "id = ?", conversationID).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return []models.AdvisorMessage{}, nil
-		}
 		return nil, err
 	}
 	if conv.LeafID == nil {
-		return []models.AdvisorMessage{}, nil
+		return []models.Message{}, nil
 	}
 
-	// Walk leaf→root, collecting display rows newest-first, then reverse.
-	var reversed []models.AdvisorMessage
+	// Walk leaf→root, collecting rows newest-first, then reverse.
+	var reversed []models.Message
 	cursor := conv.LeafID
 	for cursor != nil {
 		var row models.Message
@@ -263,77 +238,29 @@ func (s *ConversationStore) LoadDisplayMessages(conversationID uuid.UUID) ([]mod
 		}
 		cursor = row.ParentID
 
-		// Skip tool_result carriers (stored under role=user) and tool messages —
-		// they were never shown as bubbles in the legacy table.
-		if Role(row.Role) == RoleTool {
-			continue
-		}
-		var blocks []ContentBlock
-		if len(row.Content) > 0 {
-			if err := json.Unmarshal([]byte(row.Content), &blocks); err != nil {
-				return nil, err
-			}
-		}
-		if isAllToolResult(blocks) {
-			continue
-		}
-		text := ExtractText(blocks)
-		if text == "" {
-			// Pure tool_use assistant turn (no prose) — not a display bubble.
-			continue
-		}
-		metadata := "{}"
-		if Role(row.Role) == RoleUser {
-			text, metadata = displayTextAndMetadataFromComposedQuery(text)
-		}
-		// Collapse a turn's assistant bubbles to the final (newest) one. We walk
-		// newest→root, so the FIRST assistant of a consecutive run is the final
-		// answer; older intermediate-narration assistants in the same run (no user
-		// message between them) are dropped to match the live UI's one-bubble-per-turn
-		// commit. User bubbles are always kept (they break the run).
-		if Role(row.Role) == RoleAssistant && len(reversed) > 0 &&
-			Role(reversed[len(reversed)-1].Role) == RoleAssistant {
-			continue
-		}
-		reversed = append(reversed, models.AdvisorMessage{
-			ID:             row.ID,
-			ConversationID: row.ConversationID,
-			Role:           row.Role,
-			Content:        text,
-			Metadata:       metadata,
-			CreatedAt:      row.CreatedAt,
-		})
+		reversed = append(reversed, row)
 	}
 
-	out := make([]models.AdvisorMessage, len(reversed))
+	out := make([]models.Message, len(reversed))
 	for i, m := range reversed {
 		out[len(reversed)-1-i] = m
 	}
 	return out, nil
 }
 
+// LoadHistory walks the message tree from the conversation's current leaf back
+// along ParentID to the root, returning the chain in chronological (oldest →
+// newest) order. Each stored message is unmarshalled back into a []ContentBlock,
+// keeping the full trajectory (text / tool_use / tool_result) intact.
+//
+// Returns an empty slice (not an error) for a conversation with no messages.
 func (s *ConversationStore) LoadHistory(conversationID uuid.UUID) ([]Message, error) {
-	var conv models.Conversation
-	if err := s.db.First(&conv, "id = ?", conversationID).Error; err != nil {
+	rows, err := s.LoadMessageRows(conversationID)
+	if err != nil {
 		return nil, err
 	}
-	if conv.LeafID == nil {
-		return []Message{}, nil
-	}
-
-	// Walk from leaf to root following ParentID. Build the chain newest-first,
-	// then reverse to chronological order.
-	var reversed []Message
-	cursor := conv.LeafID
-	for cursor != nil {
-		var row models.Message
-		if err := s.db.First(&row, "id = ?", *cursor).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
-				break
-			}
-			return nil, err
-		}
-
+	history := make([]Message, 0, len(rows))
+	for _, row := range rows {
 		var blocks []ContentBlock
 		if len(row.Content) > 0 {
 			if err := json.Unmarshal([]byte(row.Content), &blocks); err != nil {
@@ -351,17 +278,10 @@ func (s *ConversationStore) LoadHistory(conversationID uuid.UUID) ([]Message, er
 		if role == RoleUser && isAllToolResult(blocks) {
 			role = RoleTool
 		}
-		reversed = append(reversed, Message{
+		history = append(history, Message{
 			Role:    role,
 			Content: blocks,
 		})
-		cursor = row.ParentID
-	}
-
-	// Reverse into chronological (oldest → newest) order.
-	history := make([]Message, len(reversed))
-	for i, m := range reversed {
-		history[len(reversed)-1-i] = m
 	}
 	return history, nil
 }

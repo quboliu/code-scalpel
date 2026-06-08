@@ -174,11 +174,10 @@ func (a *AdvisorEngine) ListConversations(userID uuid.UUID, limit int) ([]models
 
 // GetConversation returns a conversation with its messages.
 //
-// Read path (ADR 0016 §一/二): the unified conversation store is the single source of
-// truth — history is the full-fidelity tree flattened to display bubbles via
-// LoadDisplayMessages. The legacy advisor_messages table was dropped (Step 5) after a
-// coverage check confirmed every conversation was backfilled into the unified store,
-// so there is no longer a legacy fallback here.
+// Read path (ADR 0016 §一/二): the unified conversation store is the single
+// source of truth. Cody history is projected from full-fidelity Message rows by
+// the Cody display Adapter; the legacy advisor_messages table was dropped
+// (Step 5), so there is no longer a legacy fallback here.
 func (a *AdvisorEngine) GetConversation(userID, convID uuid.UUID) (*models.AdvisorConversation, []models.AdvisorMessage, error) {
 	store := a.engine.ConversationStore()
 
@@ -196,8 +195,9 @@ func (a *AdvisorEngine) GetConversation(userID, convID uuid.UUID) (*models.Advis
 	head := codyHeadToAdvisor(*uc)
 	conv := &head
 
-	// Messages: unified store is the sole source (advisor_messages table dropped, Step 5).
-	msgs, err := store.LoadDisplayMessages(convID)
+	// Messages: unified store is the sole source; Cody display projection owns
+	// the AdvisorMessage DTO shape.
+	msgs, err := LoadCodyDisplayMessages(store, convID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("load conversation history: %w", err)
 	}
