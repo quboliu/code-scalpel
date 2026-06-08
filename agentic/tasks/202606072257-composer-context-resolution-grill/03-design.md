@@ -21,16 +21,22 @@
    - Module 产出结构化解析结果，至少能表达 inline blocks、handle references、Plan field effects、command prompt、dropped references、budget metadata。
    - 各 Adapter 再把结构化结果渲染成 draw prompt / agent query / Doc Workbench Plan 字段。
 
+5. **依赖归属与测试保留面**
+   - 共享 Module 可以直接依赖 `gorm.DB` 和 `internal/models`，数据库查询按 local-substitutable 依赖处理，用 SQLite/GORM 测试覆盖。
+   - 候选列表 fetcher 保持现状，不并入 Composer Context Resolution；本 Module 只处理已提交的 `{kind,id,label}` 与 `/` command。
+   - 现有 drawchat / agent / doccreation 的 resolver unit tests 迁移成 Module Interface 测试，覆盖等价后删除旧浅测试。
+
 ## 仍在 grilling 的问题
 
-下一步需要确认依赖归属与测试保留面：
+下一步需要确认实现切片顺序：
 
-1. 共享 Module 是否可以直接依赖 `gorm.DB` 和 `internal/models`，把数据库查询视为 local-substitutable 依赖，用 SQLite/GORM 测试覆盖。
-2. 候选列表 fetcher 是否保持现状，不并入本 Module；本 Module 只处理已提交的 `{kind,id,label}` 和 `/` command。
-3. 现有 drawchat / agent / doccreation 的 resolver unit tests 是否迁移成 Module Interface 测试，旧浅测试在覆盖等价后删除。
+1. 先建立共享 Module 和 Module Interface 测试，但暂不迁 surface 调用。
+2. 再迁 Cody / code-agent，因为它们已经在 `pkg/agent` 内有最完整的 resolver 语义，且不需要 Draw SSE inspector 兼容。
+3. 然后迁 Draw，把 inspector event 留在 Draw Adapter 中，只从结构化结果派生 `resolve_reference` 事件。
+4. 最后迁 Doc Workbench，把结构化结果中的 Plan field effects 接回 `CreatePlanRequest`，保留原 Plan 校验链。
 
-当前倾向：1/2/3 都成立。原因是数据库查询当前都在同进程内，已有测试大量使用 GORM stand-in；候选菜单属于前端 registry 与已有列表端点，不是上下文解析；旧 resolver tests 若继续留在各 surface，会把 Implementation 差异永久化。
+当前倾向：按 1→2→3→4 迁移。原因是先测试后迁调用可以锁住行为；Cody / code-agent 是当前语义最全的 Implementation，适合作为源；Draw 和 Doc 都有特殊 Adapter 行为，后迁更稳。
 
 ## 暂不设计内容
 
-本阶段不定义具体 Go Interface、不决定包名、不写迁移切片。等依赖归属和测试保留面确认后，再进入实现顺序。
+本阶段不定义具体 Go Interface、不决定包名。等实现切片顺序确认后，再进入完整任务文档与代码实施。

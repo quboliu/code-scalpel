@@ -30,4 +30,8 @@
 
 用户已确认 Composer Context Resolution 必须产出结构化解析结果，不直接产出单一 prompt 文本。结构化结果至少要能表达 inline blocks、handle references、Plan field effects、command prompt、dropped references、budget metadata；各 Adapter 再渲染成 draw prompt、agent query 或 Doc Workbench Plan 字段。
 
-任务当前未完成，下一步继续确认依赖归属与测试保留面。
+## 已确认的依赖与测试策略
+
+用户已确认数据库查询归共享 Module，候选列表不并入，旧 resolver 测试迁移到新 Module Interface 测试后删除。数据库查询按 local-substitutable 依赖处理，用 SQLite/GORM 测试覆盖；候选菜单继续由前端 registry 与现有列表端点负责。
+
+任务当前未完成，下一步继续确认实现切片顺序。
