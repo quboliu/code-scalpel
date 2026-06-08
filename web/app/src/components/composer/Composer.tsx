@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { BrowseModal } from './BrowseModal'
@@ -10,6 +10,7 @@ import { MentionPopover } from './MentionPopover'
 import { ReferenceTray } from './ReferenceTray'
 import { detectComposerTrigger, removeComposerTriggerFragment } from './composerTriggers'
 import type { ComposerTrigger } from './composerTriggers'
+import { useComposerKeyboardNavigation } from './useComposerKeyboardNavigation'
 import { useCandidates } from './useCandidates'
 import { useCommands } from './useCommands'
 import { useReferenceSelection } from './useReferenceSelection'
@@ -69,7 +70,6 @@ export function Composer({
     const { t } = useI18n()
     const textareaRef = useRef<HTMLTextAreaElement | null>(null)
     const [trigger, setTrigger] = useState<ComposerTrigger>(null)
-    const [highlight, setHighlight] = useState(0)
     const [browseOpen, setBrowseOpen] = useState(false)
 
     const engine = registry.skillCommandQuery?.engine
@@ -91,13 +91,6 @@ export function Composer({
         command,
         translate: t,
     })
-
-    const activeCount = trigger?.type === '@' ? candidates.length : commandRows.length
-
-    // Clamp highlight when the active list length changes.
-    useEffect(() => {
-        setHighlight((h) => Math.min(Math.max(0, h), Math.max(0, activeCount - 1)))
-    }, [activeCount])
 
     // Re-scan caret → open / close / re-query the trigger popover.
     const refreshTrigger = useCallback((text: string, caret: number) => {
@@ -169,42 +162,17 @@ export function Composer({
         [commandRows, armCommand],
     )
 
-    const handleKeyDown = useCallback(
-        (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-            // IME composition guard: while composing CJK, Enter commits the
-            // candidate, not the message — never submit / navigate mid-compose.
-            if (e.nativeEvent.isComposing) return
-
-            if (trigger) {
-                if (e.key === 'ArrowDown') {
-                    e.preventDefault()
-                    setHighlight((h) => Math.min(h + 1, activeCount - 1))
-                    return
-                }
-                if (e.key === 'ArrowUp') {
-                    e.preventDefault()
-                    setHighlight((h) => Math.max(h - 1, 0))
-                    return
-                }
-                if (e.key === 'Escape') {
-                    e.preventDefault()
-                    setTrigger(null)
-                    return
-                }
-                if ((e.key === 'Enter' || e.key === 'Tab') && activeCount > 0) {
-                    e.preventDefault()
-                    if (trigger.type === '@') selectReferenceCandidate(highlight)
-                    else selectCommandRow(highlight)
-                    return
-                }
-            }
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                onSubmit()
-            }
-        },
-        [trigger, activeCount, highlight, selectReferenceCandidate, selectCommandRow, onSubmit],
-    )
+    const keyboardMode = trigger?.type ?? null
+    const activeCount =
+        keyboardMode === '@' ? candidates.length : keyboardMode === '/' ? commandRows.length : 0
+    const { highlight, handleKeyDown } = useComposerKeyboardNavigation({
+        mode: keyboardMode,
+        activeCount,
+        onClose: () => setTrigger(null),
+        onSelectReference: selectReferenceCandidate,
+        onSelectCommand: selectCommandRow,
+        onSubmit,
+    })
 
     const isCompact = variant === 'compact'
 

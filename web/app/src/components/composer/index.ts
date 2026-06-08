@@ -6,6 +6,11 @@ export { MentionPopover } from './MentionPopover'
 export { useCandidates } from './useCandidates'
 export { useCommands } from './useCommands'
 export {
+    clampComposerHighlight,
+    moveComposerHighlight,
+    useComposerKeyboardNavigation,
+} from './useComposerKeyboardNavigation'
+export {
     appendComposerReference,
     candidateToComposerReference,
     removeComposerReference,
@@ -47,3 +52,4 @@ export type {
     CandidateQuery,
 } from './types'
 export type { ActiveComposerTrigger, ComposerTrigger } from './composerTriggers'
+export type { ComposerKeyboardMode } from './useComposerKeyboardNavigation'
