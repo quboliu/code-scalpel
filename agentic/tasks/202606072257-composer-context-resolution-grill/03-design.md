@@ -16,15 +16,21 @@
    - 前端 Composer 仍只负责候选、chip、结构化 `{kind,id,label}` 负载。
    - `drawchat`、Cody / code-agent、Doc Workbench 都只做 Adapter，不再各自解释 `kind/id`、可见性、预算或命令 Skill prompt。
 
+4. **解析结果必须结构化**
+   - Composer Context Resolution 不直接产出单一 prompt 文本。
+   - Module 产出结构化解析结果，至少能表达 inline blocks、handle references、Plan field effects、command prompt、dropped references、budget metadata。
+   - 各 Adapter 再把结构化结果渲染成 draw prompt / agent query / Doc Workbench Plan 字段。
+
 ## 仍在 grilling 的问题
 
-下一步需要确认解析结果形态：
+下一步需要确认依赖归属与测试保留面：
 
-- 方案 A：Module 直接产出 prompt 文本片段，调用方把文本拼进 draw prompt / agent query / Plan goal。
-- 方案 B：Module 产出结构化解析结果，包含 inline blocks、handle references、Plan field effects、command prompt、dropped references、budget metadata；各 Adapter 再渲染到自己的消费形态。
+1. 共享 Module 是否可以直接依赖 `gorm.DB` 和 `internal/models`，把数据库查询视为 local-substitutable 依赖，用 SQLite/GORM 测试覆盖。
+2. 候选列表 fetcher 是否保持现状，不并入本 Module；本 Module 只处理已提交的 `{kind,id,label}` 和 `/` command。
+3. 现有 drawchat / agent / doccreation 的 resolver unit tests 是否迁移成 Module Interface 测试，旧浅测试在覆盖等价后删除。
 
-当前倾向是方案 B。原因是 Doc Workbench 并不消费纯文本，而是需要 Plan field effects；Draw 需要 inspector event；Cody 需要隐藏水合正文但保留用户可见 metadata。纯文本会把这些差异重新塞回调用方，Depth 不够。
+当前倾向：1/2/3 都成立。原因是数据库查询当前都在同进程内，已有测试大量使用 GORM stand-in；候选菜单属于前端 registry 与已有列表端点，不是上下文解析；旧 resolver tests 若继续留在各 surface，会把 Implementation 差异永久化。
 
 ## 暂不设计内容
 
-本阶段不定义具体 Go Interface、不决定包名、不写迁移切片。等解析结果形态确认后，再进入依赖分类、Adapter 形态、测试保留面与实现顺序。
+本阶段不定义具体 Go Interface、不决定包名、不写迁移切片。等依赖归属和测试保留面确认后，再进入实现顺序。

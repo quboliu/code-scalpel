@@ -26,4 +26,8 @@
 
 用户已确认 Composer Context Resolution 的 Seam 放在后端共享 Module。前端 Composer 继续只负责候选、chip 和结构化负载；`drawchat`、Cody / code-agent、Doc Workbench 都作为 Adapter，不再各自解释 `kind/id`、可见性、预算或命令 Skill prompt。
 
-任务当前未完成，下一步继续确认解析结果形态：Module 是直接产出文本片段，还是产出结构化结果再由 Adapter 渲染。
+## 已确认的解析结果形态
+
+用户已确认 Composer Context Resolution 必须产出结构化解析结果，不直接产出单一 prompt 文本。结构化结果至少要能表达 inline blocks、handle references、Plan field effects、command prompt、dropped references、budget metadata；各 Adapter 再渲染成 draw prompt、agent query 或 Doc Workbench Plan 字段。
+
+任务当前未完成，下一步继续确认依赖归属与测试保留面。

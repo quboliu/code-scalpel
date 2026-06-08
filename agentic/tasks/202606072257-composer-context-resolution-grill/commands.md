@@ -38,3 +38,11 @@
 | 34 | `git diff --check` | 检查 Markdown 空白格式问题 | 成功，无空白格式错误 |
 | 35 | `sed -n '1,180p' agentic/tasks/202606072257-composer-context-resolution-grill/03-design.md && sed -n '1,120p' agentic/tasks/202606072257-composer-context-resolution-grill/05-delivery.md` | 复读方案设计与交付记录 | 成功 |
 | 36 | `git status --short --branch` | 查看工作区状态 | 当前在 `main`，本任务设计/交付/命令文档待提交 |
+| 37 | `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/DEEPENING.md` | 阅读依赖分类和测试策略，准备进入依赖归属 grilling | 成功 |
+| 38 | `sed -n '1,220p' agentic/tasks/202606072257-composer-context-resolution-grill/03-design.md && sed -n '1,160p' agentic/tasks/202606072257-composer-context-resolution-grill/05-delivery.md` | 复读当前设计与交付状态 | 成功 |
+| 39 | `sed -n '1,220p' agentic/tasks/202606072257-composer-context-resolution-grill/commands.md` | 复读命令记录 | 成功 |
+| 40 | `git status --short --branch` | 查看工作区状态 | 当前在 `main`，工作区干净 |
+| 41 | `apply_patch` | 将结构化解析结果确认为设计约束，并推进下一轮依赖归属与测试保留面问题 | 成功 |
+| 42 | `git diff --check` | 检查 Markdown 空白格式问题 | 成功，无空白格式错误 |
+| 43 | `sed -n '1,220p' agentic/tasks/202606072257-composer-context-resolution-grill/03-design.md && sed -n '1,160p' agentic/tasks/202606072257-composer-context-resolution-grill/05-delivery.md` | 复读更新后的方案设计与交付记录 | 成功 |
+| 44 | `git status --short --branch` | 查看工作区状态 | 当前在 `main`，本任务设计/交付/命令文档待提交 |
