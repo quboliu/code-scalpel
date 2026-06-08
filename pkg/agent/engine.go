@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -287,8 +285,6 @@ func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skil
 		return uuid.Nil, fmt.Errorf("create skill session: %w", err)
 	}
 
-	allowedTools := ParseAllowedTools(skill)
-
 	switch skill.ExecutionMode {
 	case models.SkillModeFreeform:
 		goal := ""
@@ -297,17 +293,7 @@ func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skil
 				goal = g
 			}
 		}
-		// Inject the skill's role prompt so the freeform loop adopts it as the
-		// system prompt (parity with the former SkillDefinition path).
-		if options == nil {
-			options = map[string]string{}
-		}
-		options["skill_mode"] = "true"
-		options["skill_slug"] = skill.Slug
-		if skill.Prompt != "" {
-			options["skill_prompt"] = skill.Prompt
-		}
-		go e.executeFreeFormFiltered(context.Background(), session.ID, projectID.String(), goal, options, allowedTools)
+		go e.executeFreeForm(context.Background(), session.ID, projectID.String(), goal, prepareFreeformSkillOptions(options, skill))
 	default:
 		// Strategy mode: run the fixed pipeline with accumulated context.
 		go e.executeCardStrategy(context.Background(), session.ID, projectID.String(), strat, skill, inputJSON, options)
@@ -343,8 +329,6 @@ func (e *Engine) RunSkillGlobal(ctx context.Context, userID uuid.UUID, skill *mo
 		return uuid.Nil, fmt.Errorf("create skill session: %w", err)
 	}
 
-	allowedTools := ParseAllowedTools(skill)
-
 	switch skill.ExecutionMode {
 	case models.SkillModeFreeform:
 		goal := ""
@@ -353,15 +337,7 @@ func (e *Engine) RunSkillGlobal(ctx context.Context, userID uuid.UUID, skill *mo
 				goal = g
 			}
 		}
-		if options == nil {
-			options = map[string]string{}
-		}
-		options["skill_mode"] = "true"
-		options["skill_slug"] = skill.Slug
-		if skill.Prompt != "" {
-			options["skill_prompt"] = skill.Prompt
-		}
-		go e.executeFreeFormFiltered(context.Background(), session.ID, "", goal, options, allowedTools)
+		go e.executeFreeForm(context.Background(), session.ID, "", goal, prepareFreeformSkillOptions(options, skill))
 	default:
 		go e.executeCardStrategy(context.Background(), session.ID, "", strat, skill, inputJSON, options)
 	}
@@ -378,6 +354,43 @@ func (e *Engine) ListSkills() ([]models.Skill, error) {
 // (used by the / command context filtering — ADR 0015 §七 / 03 §A.4).
 func (e *Engine) ListSkillsFiltered(f SkillFilter) ([]models.Skill, error) {
 	return e.store.ListSkillsFiltered(f)
+}
+
+func prepareFreeformSkillOptions(options map[string]string, skill *models.Skill) map[string]string {
+	prepared := make(map[string]string, len(options)+4)
+	for k, v := range options {
+		prepared[k] = v
+	}
+	prepared["skill_mode"] = "true"
+	if skill == nil {
+		return prepared
+	}
+	prepared["skill_slug"] = skill.Slug
+	if skill.Prompt != "" {
+		prepared["skill_prompt"] = skill.Prompt
+	}
+	if _, pinned := prepared["skill_allowed_tools"]; !pinned {
+		if csv := skillAllowedToolsCSV(skill); csv != "" {
+			prepared["skill_allowed_tools"] = csv
+		}
+	}
+	return prepared
+}
+
+func skillAllowedToolsCSV(skill *models.Skill) string {
+	allowed := ParseAllowedTools(skill)
+	filtered := make([]string, 0, len(allowed))
+	for _, tool := range allowed {
+		tool = strings.TrimSpace(tool)
+		if tool == "" {
+			continue
+		}
+		if tool == "*" {
+			return ""
+		}
+		filtered = append(filtered, tool)
+	}
+	return strings.Join(filtered, ",")
 }
 
 // GetSkill returns a card deck by slug.
@@ -843,10 +856,10 @@ func (e *Engine) RunDrawChat(ctx context.Context, p DrawChatParams, options map[
 		options["skill_prompt"] = p.SystemPrompt
 	}
 	// skill_allowed_tools filters the loop's tool registry to the drawtools
-	// whitelist. We MUST route through executeFreeForm (→ loop.RunFreeForm, the
-	// store-backed streaming loop that carries conversation memory) rather than
-	// executeFreeFormFiltered (the legacy planner path, which has NO memory). The
-	// loop reads skill_allowed_tools to filter the registry it sends to the LLM.
+	// whitelist. We route through executeFreeForm (→ loop.RunFreeForm, the
+	// store-backed streaming loop that carries conversation memory) rather than a
+	// separate filtered executor path. The loop reads skill_allowed_tools to
+	// filter the registry it sends to the LLM.
 	if len(p.AllowedTools) > 0 {
 		options["skill_allowed_tools"] = strings.Join(p.AllowedTools, ",")
 	}
@@ -1149,160 +1162,6 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
 }
 
-// executeFreeFormFiltered runs a free-form ReAct loop with tool filtering.
-func (e *Engine) executeFreeFormFiltered(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string, allowedTools []string) {
-	// Create a filtered executor for this session
-	filteredExecutor := NewFilteredToolExecutor(e.executor, allowedTools)
-	e.executeFreeFormWithExecutor(ctx, sessionID, projectID, query, options, filteredExecutor)
-}
-
-// executeFreeFormWithExecutor is like executeFreeForm but with a custom executor.
-func (e *Engine) executeFreeFormWithExecutor(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string, executor ToolExecutor) {
-	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
-	defer cancel()
-	sessionStart := time.Now()
-	started := false
-	finalStatus := "failed"
-	defer e.recordSessionMetrics(sessionStart, "freeform", "card", &started, &finalStatus)
-
-	defer func() {
-		if r := recover(); r != nil {
-			slog.Error("agent: panic in executeFreeForm", "session_id", sessionID, "panic", r)
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("internal error (panic): %v", r), 0)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: fmt.Sprintf("internal error: %v", r)}})
-		}
-	}()
-
-	if err := e.store.SetRunning(sessionID); err != nil {
-		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
-		return
-	}
-	started = true
-	metrics.AgentSessionsInProgress.Inc()
-
-	maxSteps := e.cfg.MaxSteps
-	var history []stepRecord
-	availableTools := executor.ListToolInfos()
-	stepNum := 0
-	var totalPromptTokens, totalCompletionTokens int
-
-	for round := 0; round < maxSteps; round++ {
-		if cancelled, _ := e.store.IsCancelled(sessionID); cancelled {
-			_ = e.store.SetFailed(sessionID, "cancelled by user", stepNum)
-			return
-		}
-		if ctx.Err() != nil {
-			_ = e.store.SetFailed(sessionID, "execution timed out", stepNum)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
-			return
-		}
-
-		// Check token budget before planning
-		budgetAction := e.contextMgr.CheckBudget(totalPromptTokens, totalCompletionTokens)
-		if budgetAction == BudgetCritical {
-			slog.Info("agent: token budget critical, forcing synthesis", "session_id", sessionID)
-			break
-		}
-
-		budgetHint := e.contextMgr.FormatBudgetHint(budgetAction, totalPromptTokens, totalCompletionTokens)
-
-		action, err := e.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps, PlanNextOptions{
-			ContextMgr: e.contextMgr,
-			BudgetHint: budgetHint,
-		})
-		if err != nil {
-			slog.Error("agent: planner failed", "session_id", sessionID, "round", round, "error", err)
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("planner failed at round %d: %v", round, err), stepNum)
-			return
-		}
-
-		stepNum++
-		_ = e.store.RecordStep(sessionID, models.AgentStep{
-			StepNumber: stepNum,
-			StepType:   "reason",
-			Reasoning:  action.Reasoning,
-			Status:     "success",
-		})
-
-		if action.Done {
-			report, err := e.synthesizeWithEvaluation(ctx, query, history, "")
-			if err != nil {
-				_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
-				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-				return
-			}
-			finalStatus = "success"
-			_ = e.store.SetSuccess(sessionID, report, stepNum)
-			e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
-			return
-		}
-
-		// Think step: record thinking without calling any tool, does not consume a round
-		if action.Think != "" {
-			stepNum++
-			_ = e.store.RecordStep(sessionID, models.AgentStep{
-				StepNumber: stepNum,
-				StepType:   "think",
-				Reasoning:  action.Think,
-				Status:     "success",
-			})
-			e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-				StepNumber: stepNum,
-				StepType:   "think",
-				Status:     "success",
-				Output:     truncate(action.Think, 2000),
-			}})
-			history = append(history, stepRecord{
-				Number:   stepNum,
-				ToolName: "(think)",
-				Status:   "success",
-				Output:   action.Think,
-			})
-			round-- // Think does not count toward max rounds
-			continue
-		}
-
-		// Parallel tool calls
-		if len(action.Parallel) > 0 {
-			records := e.executeParallelToolsWithExecutor(ctx, sessionID, &stepNum, action.Parallel, action.Reasoning, executor)
-			history = append(history, records...)
-			continue
-		}
-
-		// Handle search_tools meta-tool locally
-		if action.ToolName == "search_tools" {
-			stepNum++
-			output := e.handleSearchTools(action.ToolArgs, availableTools)
-			e.recordSearchToolStep(sessionID, stepNum, action, output)
-			history = append(history, stepRecord{
-				Number: stepNum, ToolName: "search_tools", Status: "success", Output: output,
-			})
-			continue
-		}
-
-		stepNum++
-		argsJSON := string(action.ToolArgs)
-		record := e.executeToolStepWithExecutor(ctx, sessionID, stepNum, action.ToolName, argsJSON, action.Reasoning, executor)
-		history = append(history, record)
-	}
-
-	report, err := e.synthesizeWithEvaluation(ctx, query, history, "")
-	if err != nil {
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
-		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-		return
-	}
-	finalStatus = "success"
-	_ = e.store.SetSuccess(sessionID, report, stepNum)
-	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
-}
-
-// executeToolStepWithExecutor delegates to doExecuteToolStep.
-func (e *Engine) executeToolStepWithExecutor(ctx context.Context, sessionID uuid.UUID, stepNum int, toolName, argsJSON, reasoning string, executor ToolExecutor) stepRecord {
-	return e.doExecuteToolStep(ctx, sessionID, stepNum, toolName, argsJSON, reasoning, executor)
-}
-
 // expandTemplateVars replaces {{key}} placeholders in a template string with values from vars.
 func expandTemplateVars(template string, vars map[string]string) string {
 	result := template
@@ -1339,49 +1198,6 @@ func isTransientError(err error) bool {
 		strings.Contains(msg, "connection") ||
 		strings.Contains(msg, "EOF") ||
 		strings.Contains(msg, "reset by peer")
-}
-
-// executeParallelToolsWithExecutor runs multiple tools concurrently with a custom executor.
-func (e *Engine) executeParallelToolsWithExecutor(ctx context.Context, sessionID uuid.UUID, stepNum *int, calls []toolCall, reasoning string, executor ToolExecutor) []stepRecord {
-	maxParallel := e.cfg.MaxParallel
-	if maxParallel <= 0 {
-		maxParallel = 3
-	}
-	if len(calls) > maxParallel {
-		calls = calls[:maxParallel]
-	}
-
-	type indexedResult struct {
-		index  int
-		record stepRecord
-	}
-
-	// Assign step numbers atomically
-	var mu sync.Mutex
-	records := make([]stepRecord, len(calls))
-	stepNums := make([]int, len(calls))
-	for i := range calls {
-		*stepNum++
-		stepNums[i] = *stepNum
-	}
-
-	g, gCtx := errgroup.WithContext(ctx)
-	g.SetLimit(maxParallel)
-
-	for i, call := range calls {
-		i, call := i, call
-		sn := stepNums[i]
-		g.Go(func() error {
-			record := e.doExecuteToolStep(gCtx, sessionID, sn, call.ToolName, string(call.ToolArgs), reasoning, executor)
-			mu.Lock()
-			records[i] = record
-			mu.Unlock()
-			return nil
-		})
-	}
-	_ = g.Wait()
-
-	return records
 }
 
 // doExecuteToolStep is the core tool execution logic shared by serial and parallel paths.

@@ -60,6 +60,69 @@ func (m *mockExecutor) Execute(_ context.Context, toolName string, _ string) (st
 	return `{"result":"ok"}`, nil
 }
 
+func TestPrepareFreeformSkillOptions(t *testing.T) {
+	base := map[string]string{
+		"output_language":     "zh",
+		"skill_allowed_tools": "already_narrow",
+	}
+	skill := &models.Skill{
+		Slug:         "doc-global-agent",
+		Prompt:       "写作方法论",
+		AllowedTools: `["generate_with_template","persist_artifact"]`,
+	}
+
+	got := prepareFreeformSkillOptions(base, skill)
+
+	if got["skill_mode"] != "true" {
+		t.Fatalf("skill_mode = %q, want true", got["skill_mode"])
+	}
+	if got["skill_slug"] != skill.Slug {
+		t.Fatalf("skill_slug = %q, want %q", got["skill_slug"], skill.Slug)
+	}
+	if got["skill_prompt"] != skill.Prompt {
+		t.Fatalf("skill_prompt = %q, want %q", got["skill_prompt"], skill.Prompt)
+	}
+	if got["output_language"] != "zh" {
+		t.Fatalf("output_language = %q, want zh", got["output_language"])
+	}
+	if got["skill_allowed_tools"] != "already_narrow" {
+		t.Fatalf("skill_allowed_tools = %q, want caller-pinned value", got["skill_allowed_tools"])
+	}
+	if _, ok := base["skill_mode"]; ok {
+		t.Fatal("base options were mutated")
+	}
+}
+
+func TestPrepareFreeformSkillOptionsSetsAllowedTools(t *testing.T) {
+	skill := &models.Skill{
+		Slug:         "doc-global-agent",
+		AllowedTools: `[" generate_with_template ","persist_artifact",""]`,
+	}
+
+	got := prepareFreeformSkillOptions(nil, skill)
+
+	if got["skill_allowed_tools"] != "generate_with_template,persist_artifact" {
+		t.Fatalf("skill_allowed_tools = %q", got["skill_allowed_tools"])
+	}
+}
+
+func TestPrepareFreeformSkillOptionsWildcardDoesNotNarrowTools(t *testing.T) {
+	for _, allowedTools := range []string{`["*"]`, `["read_graph","*"]`, `[]`, `not-json`} {
+		t.Run(allowedTools, func(t *testing.T) {
+			skill := &models.Skill{
+				Slug:         "doc-global-agent",
+				AllowedTools: allowedTools,
+			}
+
+			got := prepareFreeformSkillOptions(nil, skill)
+
+			if _, ok := got["skill_allowed_tools"]; ok {
+				t.Fatalf("skill_allowed_tools should be absent for allowed_tools=%s", allowedTools)
+			}
+		})
+	}
+}
+
 func TestRunSkillGlobalCreatesSessionWithoutProject(t *testing.T) {
 	db := newTestDB(t)
 	store := NewSessionStore(db)

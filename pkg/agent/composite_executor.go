@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"fmt"
 )
 
 // CompositeToolExecutor combines Neo4j graph tools with generation pipeline tools
@@ -58,73 +57,4 @@ func (c *CompositeToolExecutor) ExecuteTyped(ctx context.Context, toolName strin
 		return nil, out, err
 	}
 	return c.neo4j.ExecuteTyped(ctx, toolName, argsJSON)
-}
-
-// FilteredToolExecutor wraps a ToolExecutor and restricts available tools to an allow list.
-type FilteredToolExecutor struct {
-	inner   ToolExecutor
-	allowed map[string]bool
-}
-
-// NewFilteredToolExecutor creates a filtered executor. If allowedTools contains "*", all tools pass.
-func NewFilteredToolExecutor(inner ToolExecutor, allowedTools []string) ToolExecutor {
-	if len(allowedTools) == 0 {
-		return inner
-	}
-	for _, t := range allowedTools {
-		if t == "*" {
-			return inner
-		}
-	}
-	allowed := make(map[string]bool, len(allowedTools))
-	for _, t := range allowedTools {
-		allowed[t] = true
-	}
-	return &FilteredToolExecutor{inner: inner, allowed: allowed}
-}
-
-// ListTools returns only allowed tool names.
-func (f *FilteredToolExecutor) ListTools() []string {
-	all := f.inner.ListTools()
-	filtered := make([]string, 0, len(all))
-	for _, name := range all {
-		if f.allowed[name] {
-			filtered = append(filtered, name)
-		}
-	}
-	return filtered
-}
-
-// ListToolInfos returns only allowed tool infos.
-func (f *FilteredToolExecutor) ListToolInfos() []ToolInfo {
-	all := f.inner.ListToolInfos()
-	filtered := make([]ToolInfo, 0, len(all))
-	for _, info := range all {
-		if f.allowed[info.Name] {
-			filtered = append(filtered, info)
-		}
-	}
-	return filtered
-}
-
-// Execute runs the tool only if it's in the allow list.
-func (f *FilteredToolExecutor) Execute(ctx context.Context, toolName string, argsJSON string) (string, error) {
-	if !f.allowed[toolName] {
-		return "", fmt.Errorf("tool %q not allowed in this card deck", toolName)
-	}
-	return f.inner.Execute(ctx, toolName, argsJSON)
-}
-
-// ExecuteTyped enforces the allow list, then forwards to the inner executor's typed
-// path when supported, falling back to Execute (nil typed result) otherwise.
-// Implements TypedToolExecutor.
-func (f *FilteredToolExecutor) ExecuteTyped(ctx context.Context, toolName string, argsJSON string) (any, string, error) {
-	if !f.allowed[toolName] {
-		return nil, "", fmt.Errorf("tool %q not allowed in this card deck", toolName)
-	}
-	if typed, ok := f.inner.(TypedToolExecutor); ok {
-		return typed.ExecuteTyped(ctx, toolName, argsJSON)
-	}
-	out, err := f.inner.Execute(ctx, toolName, argsJSON)
-	return nil, out, err
 }
