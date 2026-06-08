@@ -5,6 +5,7 @@ export { BrowseModal } from './BrowseModal'
 export { MentionPopover } from './MentionPopover'
 export { useCandidates } from './useCandidates'
 export { useCommands } from './useCommands'
+export { detectComposerTrigger, removeComposerTriggerFragment } from './composerTriggers'
 export {
     fetchCodesetCandidates,
     fetchDiagramSetCandidates,
@@ -39,3 +40,4 @@ export type {
     CandidateList,
     CandidateQuery,
 } from './types'
+export type { ActiveComposerTrigger, ComposerTrigger } from './composerTriggers'

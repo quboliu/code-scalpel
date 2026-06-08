@@ -8,6 +8,8 @@ import type { CommandRow } from './commandGroups'
 import { CommandChip } from './CommandChip'
 import { MentionPopover } from './MentionPopover'
 import { ReferenceTray } from './ReferenceTray'
+import { detectComposerTrigger, removeComposerTriggerFragment } from './composerTriggers'
+import type { ComposerTrigger } from './composerTriggers'
 import { useCandidates } from './useCandidates'
 import { useCommands } from './useCommands'
 import type {
@@ -48,11 +50,6 @@ type Props = {
     className?: string
 }
 
-type Trigger =
-    | { type: '@'; start: number; query: string }
-    | { type: '/'; start: number; query: string }
-    | null
-
 export function Composer({
     registry,
     value,
@@ -70,7 +67,7 @@ export function Composer({
 }: Props) {
     const { t } = useI18n()
     const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-    const [trigger, setTrigger] = useState<Trigger>(null)
+    const [trigger, setTrigger] = useState<ComposerTrigger>(null)
     const [highlight, setHighlight] = useState(0)
     const [browseOpen, setBrowseOpen] = useState(false)
 
@@ -103,29 +100,7 @@ export function Composer({
 
     // Re-scan caret → open / close / re-query the trigger popover.
     const refreshTrigger = useCallback((text: string, caret: number) => {
-        const before = text.slice(0, caret)
-        const atIdx = before.lastIndexOf('@')
-        const slashIdx = before.lastIndexOf('/')
-        const symIdx = Math.max(atIdx, slashIdx)
-        if (symIdx === -1) {
-            setTrigger(null)
-            return
-        }
-        // The trigger symbol must be at line start or preceded by whitespace —
-        // avoids treating "a/b" paths or emails ("foo@bar") as triggers.
-        const prevChar = symIdx > 0 ? before[symIdx - 1] : ''
-        if (prevChar && !/\s/.test(prevChar)) {
-            setTrigger(null)
-            return
-        }
-        const fragment = before.slice(symIdx + 1)
-        // Whitespace / separators terminate the fragment.
-        if (/[\s,，。;；]/.test(fragment)) {
-            setTrigger(null)
-            return
-        }
-        const type = symIdx === atIdx ? '@' : '/'
-        setTrigger({ type, start: symIdx, query: fragment })
+        setTrigger(detectComposerTrigger(text, caret))
     }, [])
 
     const handleChange = useCallback(
@@ -144,12 +119,12 @@ export function Composer({
         if (!trigger) return
         const el = textareaRef.current
         const caret = el?.selectionStart ?? value.length
-        const next = value.slice(0, trigger.start) + value.slice(caret)
-        onChange(next)
+        const next = removeComposerTriggerFragment(value, trigger, caret)
+        onChange(next.value)
         requestAnimationFrame(() => {
             if (!el) return
             el.focus()
-            el.setSelectionRange(trigger.start, trigger.start)
+            el.setSelectionRange(next.caret, next.caret)
         })
     }, [trigger, value, onChange])
 
