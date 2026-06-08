@@ -267,33 +267,16 @@ func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skil
 		return uuid.Nil, fmt.Errorf("parse skill: %w", err)
 	}
 
-	var sourceJobID *uuid.UUID
-	outputLanguage := ""
-	if parsed := parseInputJSON(inputJSON); parsed != nil {
-		if sjid, ok := parsed["source_job_id"].(string); ok {
-			if id, err := uuid.Parse(sjid); err == nil {
-				sourceJobID = &id
-			}
-		}
-		if lang, ok := parsed["output_language"].(string); ok {
-			outputLanguage = lang
-		}
-	}
+	runInput := parseSkillRunInput(inputJSON)
 
-	session, err := e.store.CreateCardSession(&pid, userID, skill, inputJSON, sourceJobID, outputLanguage)
+	session, err := e.store.CreateCardSession(&pid, userID, skill, inputJSON, runInput.SourceJobID, runInput.OutputLanguage)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create skill session: %w", err)
 	}
 
 	switch skill.ExecutionMode {
 	case models.SkillModeFreeform:
-		goal := ""
-		if parsed := parseInputJSON(inputJSON); parsed != nil {
-			if g, ok := parsed["goal"].(string); ok {
-				goal = g
-			}
-		}
-		go e.executeFreeForm(context.Background(), session.ID, projectID.String(), goal, prepareFreeformSkillOptions(options, skill))
+		go e.executeFreeForm(context.Background(), session.ID, projectID.String(), runInput.Goal, prepareFreeformSkillOptions(options, skill))
 	default:
 		// Strategy mode: run the fixed pipeline with accumulated context.
 		go e.executeCardStrategy(context.Background(), session.ID, projectID.String(), strat, skill, inputJSON, options)
@@ -311,33 +294,16 @@ func (e *Engine) RunSkillGlobal(ctx context.Context, userID uuid.UUID, skill *mo
 		return uuid.Nil, fmt.Errorf("parse skill: %w", err)
 	}
 
-	var sourceJobID *uuid.UUID
-	outputLanguage := ""
-	if parsed := parseInputJSON(inputJSON); parsed != nil {
-		if sjid, ok := parsed["source_job_id"].(string); ok {
-			if id, err := uuid.Parse(sjid); err == nil {
-				sourceJobID = &id
-			}
-		}
-		if lang, ok := parsed["output_language"].(string); ok {
-			outputLanguage = lang
-		}
-	}
+	runInput := parseSkillRunInput(inputJSON)
 
-	session, err := e.store.CreateCardSession(nil, userID, skill, inputJSON, sourceJobID, outputLanguage)
+	session, err := e.store.CreateCardSession(nil, userID, skill, inputJSON, runInput.SourceJobID, runInput.OutputLanguage)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create skill session: %w", err)
 	}
 
 	switch skill.ExecutionMode {
 	case models.SkillModeFreeform:
-		goal := ""
-		if parsed := parseInputJSON(inputJSON); parsed != nil {
-			if g, ok := parsed["goal"].(string); ok {
-				goal = g
-			}
-		}
-		go e.executeFreeForm(context.Background(), session.ID, "", goal, prepareFreeformSkillOptions(options, skill))
+		go e.executeFreeForm(context.Background(), session.ID, "", runInput.Goal, prepareFreeformSkillOptions(options, skill))
 	default:
 		go e.executeCardStrategy(context.Background(), session.ID, "", strat, skill, inputJSON, options)
 	}
@@ -354,6 +320,32 @@ func (e *Engine) ListSkills() ([]models.Skill, error) {
 // (used by the / command context filtering — ADR 0015 §七 / 03 §A.4).
 func (e *Engine) ListSkillsFiltered(f SkillFilter) ([]models.Skill, error) {
 	return e.store.ListSkillsFiltered(f)
+}
+
+type skillRunInput struct {
+	Goal           string
+	SourceJobID    *uuid.UUID
+	OutputLanguage string
+}
+
+func parseSkillRunInput(inputJSON string) skillRunInput {
+	var input skillRunInput
+	parsed := parseInputJSON(inputJSON)
+	if parsed == nil {
+		return input
+	}
+	if goal, ok := parsed["goal"].(string); ok {
+		input.Goal = goal
+	}
+	if lang, ok := parsed["output_language"].(string); ok {
+		input.OutputLanguage = lang
+	}
+	if rawSourceJobID, ok := parsed["source_job_id"].(string); ok {
+		if id, err := uuid.Parse(rawSourceJobID); err == nil {
+			input.SourceJobID = &id
+		}
+	}
+	return input
 }
 
 func prepareFreeformSkillOptions(options map[string]string, skill *models.Skill) map[string]string {

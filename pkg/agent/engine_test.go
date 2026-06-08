@@ -60,6 +60,44 @@ func (m *mockExecutor) Execute(_ context.Context, toolName string, _ string) (st
 	return `{"result":"ok"}`, nil
 }
 
+func TestParseSkillRunInput(t *testing.T) {
+	sourceJobID := uuid.New()
+
+	got := parseSkillRunInput(`{"goal":"写一份文档","source_job_id":"` + sourceJobID.String() + `","output_language":"zh"}`)
+
+	if got.Goal != "写一份文档" {
+		t.Fatalf("Goal = %q", got.Goal)
+	}
+	if got.SourceJobID == nil || *got.SourceJobID != sourceJobID {
+		t.Fatalf("SourceJobID = %v, want %s", got.SourceJobID, sourceJobID)
+	}
+	if got.OutputLanguage != "zh" {
+		t.Fatalf("OutputLanguage = %q, want zh", got.OutputLanguage)
+	}
+}
+
+func TestParseSkillRunInputZeroValueOnInvalidInput(t *testing.T) {
+	for _, inputJSON := range []string{
+		"",
+		"not-json",
+		`{"goal":123,"source_job_id":"not-uuid","output_language":true}`,
+	} {
+		t.Run(inputJSON, func(t *testing.T) {
+			got := parseSkillRunInput(inputJSON)
+
+			if got.Goal != "" {
+				t.Fatalf("Goal = %q, want empty", got.Goal)
+			}
+			if got.SourceJobID != nil {
+				t.Fatalf("SourceJobID = %v, want nil", got.SourceJobID)
+			}
+			if got.OutputLanguage != "" {
+				t.Fatalf("OutputLanguage = %q, want empty", got.OutputLanguage)
+			}
+		})
+	}
+}
+
 func TestPrepareFreeformSkillOptions(t *testing.T) {
 	base := map[string]string{
 		"output_language":     "zh",
