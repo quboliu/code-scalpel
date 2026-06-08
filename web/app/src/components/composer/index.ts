@@ -4,6 +4,7 @@ export { CommandChip } from './CommandChip'
 export { BrowseModal } from './BrowseModal'
 export { MentionPopover } from './MentionPopover'
 export { useCandidates } from './useCandidates'
+export { useCommands } from './useCommands'
 export {
     fetchCodesetCandidates,
     fetchDiagramSetCandidates,

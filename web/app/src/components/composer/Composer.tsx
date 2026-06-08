@@ -1,21 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
-import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { BrowseModal } from './BrowseModal'
-import { buildCommandRows, type CommandRow } from './commandGroups'
+import type { CommandRow } from './commandGroups'
 import { CommandChip } from './CommandChip'
 import { MentionPopover } from './MentionPopover'
 import { ReferenceTray } from './ReferenceTray'
 import { useCandidates } from './useCandidates'
+import { useCommands } from './useCommands'
 import type {
     CommandConfig,
     ComposerCommand,
     ComposerReference,
     ComposerRegistry,
-    SkillCommand,
 } from './types'
 
 /**
@@ -74,8 +73,6 @@ export function Composer({
     const [trigger, setTrigger] = useState<Trigger>(null)
     const [highlight, setHighlight] = useState(0)
     const [browseOpen, setBrowseOpen] = useState(false)
-    const [skillCommands, setSkillCommands] = useState<SkillCommand[]>([])
-    const [skillsLoading, setSkillsLoading] = useState(false)
 
     const engine = registry.skillCommandQuery?.engine
 
@@ -86,56 +83,16 @@ export function Composer({
         { engine, pageSize: 8 },
     )
 
-    // ── `/` skill commands: fetch once per registry/engine (§A.4) ───────────
-    const skillQuery = registry.skillCommandQuery
-    useEffect(() => {
-        if (!skillQuery) {
-            setSkillCommands([])
-            return
-        }
-        let cancelled = false
-        setSkillsLoading(true)
-        api.composer
-            .skillCommands({
-                target_type: skillQuery.targetType,
-                engine: skillQuery.engine,
-                scope: 'available',
-            })
-            .then((res) => {
-                if (cancelled) return
-                setSkillCommands(
-                    (res.skills ?? []).map((s) => ({
-                        slug: s.slug,
-                        name: s.slug,
-                        description: s.description || s.name,
-                        category: s.category,
-                        targetType: s.target_type,
-                    })),
-                )
-            })
-            .catch(() => {
-                if (!cancelled) setSkillCommands([])
-            })
-            .finally(() => {
-                if (!cancelled) setSkillsLoading(false)
-            })
-        return () => {
-            cancelled = true
-        }
-    }, [skillQuery])
-
-    // 内置 + skill 命令：按类别分组 + 页相关排序（共享 buildCommandRows，
-    // draw/doc/code/Cody 四表面同享，ADR 0015 §三-bis）。
-    const commandRows: CommandRow[] = useMemo(() => {
-        if (trigger?.type !== '/') return []
-        return buildCommandRows({
-            builtins: registry.commands,
-            skills: skillCommands,
-            query: trigger.query,
-            surfaceTarget: registry.skillCommandQuery?.targetType,
-            translate: t,
-        })
-    }, [trigger, registry.commands, registry.skillCommandQuery, skillCommands, t])
+    const {
+        commandRows,
+        commandLabel,
+        loading: commandsLoading,
+    } = useCommands({
+        registry,
+        query: trigger?.type === '/' ? trigger.query : null,
+        command,
+        translate: t,
+    })
 
     const activeCount = trigger?.type === '@' ? candidates.length : commandRows.length
 
@@ -288,17 +245,6 @@ export function Composer({
         [references, onReferencesChange],
     )
 
-    // Resolve the armed command's display name for the chip.
-    const commandLabel = useMemo(() => {
-        if (!command) return null
-        if (command.builtin) {
-            return registry.commands.find((c) => c.builtin === command.builtin)?.name ?? command.builtin
-        }
-        if (command.skillSlug) {
-            return skillCommands.find((s) => s.slug === command.skillSlug)?.name ?? command.skillSlug
-        }
-        return null
-    }, [command, registry.commands, skillCommands])
     const isCompact = variant === 'compact'
 
     return (
@@ -355,7 +301,7 @@ export function Composer({
                     <MentionPopover
                         mode="command"
                         commands={commandRows}
-                        loading={skillsLoading}
+                        loading={commandsLoading}
                         highlight={highlight}
                         onSelect={selectCommandRow}
                         emptyLabel={t('composer.command.empty')}
