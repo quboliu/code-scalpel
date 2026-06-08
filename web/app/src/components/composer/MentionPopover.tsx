@@ -2,7 +2,7 @@
 
 import { AtSign, Slash } from 'lucide-react'
 import type { CommandRow } from './commandGroups'
-import { candidateSubtitle, referenceKindIcon, referenceKindLabel } from './referencePresentation'
+import { candidateSubtitle, referenceKindPresentation } from './referencePresentation'
 import type { ReferenceKindConfig } from './types'
 import type { GroupedCandidate } from './useCandidates'
 
@@ -70,6 +70,9 @@ function renderReference(props: Extract<Props, { mode: 'reference' }>) {
                 candidates.map((c, idx) => {
                     const active = idx === highlight
                     const sub = candidateSubtitle(c.item)
+                    const presentation = referenceKindPresentation(referenceKinds, c.kind, {
+                        iconClassName: 'h-3.5 w-3.5 text-muted-foreground',
+                    })
                     return (
                         <button
                             key={`${c.kind}:${c.item.id}:${idx}`}
@@ -83,9 +86,7 @@ function renderReference(props: Extract<Props, { mode: 'reference' }>) {
                                 active ? 'bg-muted' : ''
                             }`}
                         >
-                            <span className="shrink-0">
-                                {referenceKindIcon(referenceKinds, c.kind, 'h-3.5 w-3.5 text-muted-foreground')}
-                            </span>
+                            <span className="shrink-0">{presentation.icon}</span>
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate">{c.item.name}</span>
                                 {/* 焦点行紧凑预览：只在高亮行展开 sub，避免列表噪声 */}
@@ -94,7 +95,7 @@ function renderReference(props: Extract<Props, { mode: 'reference' }>) {
                                 ) : null}
                             </span>
                             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                                {referenceKindLabel(referenceKinds, c.kind)}
+                                {presentation.label}
                             </span>
                         </button>
                     )

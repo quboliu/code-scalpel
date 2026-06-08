@@ -5,6 +5,18 @@ import { AtSign, BookOpen, Code2, FileText, GitBranch, Layers3, PenTool, Sparkle
 import type { GraphEngine } from '@/components/graph-renderer'
 import type { CandidateItem, ReferenceKind, ReferenceKindConfig } from './types'
 
+export type ReferenceKindPresentation = {
+    kind: ReferenceKind
+    label: string
+    description: string
+    tone: string
+    icon: ReactNode
+}
+
+type ReferenceKindPresentationOptions = {
+    iconClassName?: string
+}
+
 const REFERENCE_KIND_DESCRIPTIONS: Record<ReferenceKind, string> = {
     codeset: 'Project context',
     diagram_set: 'Rendered diagram',
@@ -43,6 +55,21 @@ export function referenceKindDescription(kind: ReferenceKind): string {
 
 export function referenceKindTone(kind: ReferenceKind): string {
     return REFERENCE_KIND_TONES[kind]
+}
+
+export function referenceKindPresentation(
+    referenceKinds: ReferenceKindConfig[],
+    kind: ReferenceKind,
+    options: ReferenceKindPresentationOptions = {},
+): ReferenceKindPresentation {
+    const iconClassName = options.iconClassName ?? 'h-4 w-4'
+    return {
+        kind,
+        label: referenceKindLabel(referenceKinds, kind),
+        description: referenceKindDescription(kind),
+        tone: referenceKindTone(kind),
+        icon: referenceKindIcon(referenceKinds, kind, iconClassName),
+    }
 }
 
 export function referenceKindIcon(

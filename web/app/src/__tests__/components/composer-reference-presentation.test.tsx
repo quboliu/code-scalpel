@@ -6,6 +6,7 @@ import {
     referenceKindDescription,
     referenceKindIcon,
     referenceKindLabel,
+    referenceKindPresentation,
     referenceKindTone,
 } from '@/components/composer/referencePresentation'
 import type { ReferenceKindConfig } from '@/components/composer'
@@ -42,6 +43,30 @@ describe('reference presentation catalog', () => {
         expect(renderToStaticMarkup(<>{referenceKindIcon(referenceKinds, 'file', 'h-3 w-3')}</>)).toContain(
             'h-3 w-3',
         )
+    })
+
+    it('resolves complete kind presentation from registry and shared fallbacks', () => {
+        const referenceKinds: ReferenceKindConfig[] = [
+            {
+                kind: 'codeset',
+                label: 'Codeset',
+                icon: <span data-kind="custom-icon" />,
+                fetch: async () => ({ items: [] }),
+            },
+        ]
+
+        const codeset = referenceKindPresentation(referenceKinds, 'codeset')
+        expect(codeset.kind).toBe('codeset')
+        expect(codeset.label).toBe('Codeset')
+        expect(codeset.description).toBe('Project context')
+        expect(codeset.tone).toContain('sky')
+        expect(renderToStaticMarkup(<>{codeset.icon}</>)).toContain('data-kind="custom-icon"')
+
+        const file = referenceKindPresentation(referenceKinds, 'file', { iconClassName: 'h-3 w-3' })
+        expect(file.label).toBe('file')
+        expect(file.description).toBe('Repository file')
+        expect(file.tone).toContain('slate')
+        expect(renderToStaticMarkup(<>{file.icon}</>)).toContain('h-3 w-3')
     })
 
     it('centralises candidate subtitle priority', () => {

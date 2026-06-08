@@ -16,9 +16,7 @@ import { cn } from '@/lib/utils'
 import {
     candidateSubtitle,
     isRenderableDiagramEngine,
-    referenceKindDescription,
-    referenceKindIcon,
-    referenceKindLabel,
+    referenceKindPresentation,
 } from './referencePresentation'
 import { useCandidates, type GroupedCandidate } from './useCandidates'
 import type { ComposerReference, ReferenceKindConfig } from './types'
@@ -99,12 +97,13 @@ export function BrowseModal({
         )
     }, [candidates])
 
-    const activeKindLabel = activeKind ? referenceKindLabel(referenceKinds, activeKind) : title
+    const activeKindLabel = activeKind ? referenceKindPresentation(referenceKinds, activeKind).label : title
 
     const focused = useMemo(
         () => candidates.find((c) => keyOf(c) === focusKey) ?? null,
         [candidates, focusKey],
     )
+    const focusedPresentation = focused ? referenceKindPresentation(referenceKinds, focused.kind) : null
 
     if (!open) return null
 
@@ -143,6 +142,7 @@ export function BrowseModal({
                         </div>
                         {referenceKinds.map((cfg) => {
                             const active = cfg.kind === activeKind
+                            const presentation = referenceKindPresentation(referenceKinds, cfg.kind)
                             return (
                                 <button
                                     key={cfg.kind}
@@ -166,14 +166,14 @@ export function BrowseModal({
                                                 : 'border-slate-200 bg-white text-slate-500 group-hover:text-slate-800',
                                         )}
                                     >
-                                        {referenceKindIcon(referenceKinds, cfg.kind)}
+                                        {presentation.icon}
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-[13px] font-medium">
-                                            {cfg.label}
+                                            {presentation.label}
                                         </span>
                                         <span className="block truncate text-[11px] text-slate-500">
-                                            {referenceKindDescription(cfg.kind)}
+                                            {presentation.description}
                                         </span>
                                     </span>
                                     {active ? (
@@ -242,6 +242,7 @@ export function BrowseModal({
                                     const k = keyOf(c)
                                     const sub = candidateSubtitle(c.item)
                                     const active = k === focusKey
+                                    const presentation = referenceKindPresentation(referenceKinds, c.kind)
                                     return (
                                         <button
                                             key={k}
@@ -263,7 +264,7 @@ export function BrowseModal({
                                             )}
                                         >
                                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
-                                                {referenceKindIcon(referenceKinds, c.kind)}
+                                                {presentation.icon}
                                             </span>
                                             <span className="min-w-0 flex-1 py-0.5">
                                                 <span className="block truncate text-[13px] font-medium">
@@ -288,11 +289,11 @@ export function BrowseModal({
                     </section>
 
                     <section className="min-h-0 flex-1 overflow-hidden bg-slate-50/70">
-                        {focused ? (
+                        {focused && focusedPresentation ? (
                             <Preview
                                 candidate={focused}
-                                kindLabel={referenceKindLabel(referenceKinds, focused.kind)}
-                                kindIcon={referenceKindIcon(referenceKinds, focused.kind)}
+                                kindLabel={focusedPresentation.label}
+                                kindIcon={focusedPresentation.icon}
                                 noPreviewLabel={noPreviewLabel}
                                 insertLabel={insertLabel}
                                 wordsLabel={wordsLabel}
