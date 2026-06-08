@@ -1,8 +1,12 @@
 'use client'
 
 import { FileText, FolderGit2, MessageSquarePlus, Workflow } from 'lucide-react'
-import { api } from '@/lib/api'
-import type { CandidateList, ComposerRegistry } from '@/components/composer'
+import {
+    fetchCodesetCandidates,
+    fetchDiagramSetCandidates,
+    fetchWritingParadigmCandidates,
+} from '@/components/composer'
+import type { ComposerRegistry } from '@/components/composer'
 
 /**
  * docRegistry —— doc 创作助手副栏（DocAiRail）的能力注册表（ADR 0015 §三 + 03 §B，切片 2）。
@@ -41,53 +45,21 @@ export function buildDocRegistry(opts: BuildOpts): ComposerRegistry {
                 kind: 'codeset',
                 label: labels.codeset,
                 icon: <FolderGit2 className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesCodeset({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.projects ?? []).map((p) => ({
-                            id: p.id,
-                            name: p.name,
-                            meta: { sub: p.language ?? undefined, description: p.description || undefined },
-                        })),
-                    }
-                },
+                fetch: fetchCodesetCandidates,
             },
             {
                 kind: 'diagram_set',
                 label: labels.diagramSet,
                 icon: <Workflow className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    // doc 表面不按 engine 过滤图集（可引用任意自有图集）。
-                    const res = await api.composer.candidatesDiagramSet({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.items ?? []).map((d) => ({
-                            id: d.id,
-                            name: d.name,
-                            meta: {
-                                engine: d.engine,
-                                thumbnail: d.thumbnail,
-                                source: d.source,
-                                description: d.summary || d.description,
-                            },
-                        })),
-                    }
-                },
+                // doc 表面不按 engine 过滤图集（可引用任意自有图集）。
+                fetch: fetchDiagramSetCandidates,
             },
             {
                 kind: 'writing_paradigm',
                 label: labels.writingParadigm,
                 icon: <FileText className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesWritingParadigm({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.templates ?? []).map((tpl) => ({
-                            // id = template version id（直接映射 document_template_version_id）
-                            id: tpl.id,
-                            name: `${tpl.template_name} v${tpl.version_no}`,
-                            meta: { preview: tpl.body_markdown },
-                        })),
-                    }
-                },
+                // id = template version id（直接映射 document_template_version_id）。
+                fetch: fetchWritingParadigmCandidates,
             },
         ],
         commands: [

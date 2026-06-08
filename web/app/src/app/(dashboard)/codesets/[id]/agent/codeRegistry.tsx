@@ -1,8 +1,13 @@
 'use client'
 
 import { FileCode2, FileText, Folder, Hash, Image as ImageIcon } from 'lucide-react'
-import { api } from '@/lib/api'
-import type { CandidateList, ComposerRegistry, ReferenceKindConfig } from '@/components/composer'
+import {
+    fetchCodesetCandidates,
+    fetchDiagramSetCandidates,
+    fetchProjectFileCandidates,
+    fetchProjectSymbolCandidates,
+} from '@/components/composer'
+import type { ComposerRegistry, ReferenceKindConfig } from '@/components/composer'
 
 /**
  * codeRegistry — the code-agent surface's capability registry for the shared
@@ -46,45 +51,13 @@ export function buildCodeRegistry(opts: BuildOpts): ComposerRegistry {
                   kind: 'symbol',
                   label: labels.symbol,
                   icon: <Hash className={iconCls} />,
-                  fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                      const res = await api.composer.candidatesSymbol({
-                          projectId,
-                          q,
-                          page_size: pageSize ?? 8,
-                      })
-                      return {
-                          items: (res.items ?? []).map((e) => ({
-                              id: e.element_id,
-                              name: e.name,
-                              meta: {
-                                  sub:
-                                      e.file && e.start_line
-                                          ? `${e.file}:${e.start_line}`
-                                          : e.qualified_name || undefined,
-                                  description: e.qualified_name,
-                              },
-                          })),
-                      }
-                  },
+                  fetch: (query) => fetchProjectSymbolCandidates(projectId, query),
               },
               {
                   kind: 'file',
                   label: labels.file,
                   icon: <FileText className={iconCls} />,
-                  fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                      const files = await api.composer.candidatesFile({
-                          projectId,
-                          q,
-                          page_size: pageSize ?? 8,
-                      })
-                      return {
-                          items: files.map((f) => ({
-                              id: f.path,
-                              name: f.name,
-                              meta: { sub: f.path },
-                          })),
-                      }
-                  },
+                  fetch: (query) => fetchProjectFileCandidates(projectId, query),
               },
           ]
         : []
@@ -95,36 +68,13 @@ export function buildCodeRegistry(opts: BuildOpts): ComposerRegistry {
                 kind: 'codeset',
                 label: labels.codeset,
                 icon: <Folder className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesCodeset({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.projects ?? []).map((p) => ({
-                            id: p.id,
-                            name: p.name,
-                            meta: { sub: p.language ?? undefined, description: p.description || undefined },
-                        })),
-                    }
-                },
+                fetch: fetchCodesetCandidates,
             },
             {
                 kind: 'diagram_set',
                 label: labels.diagramSet,
                 icon: <ImageIcon className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesDiagramSet({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.items ?? []).map((d) => ({
-                            id: d.id,
-                            name: d.name,
-                            meta: {
-                                engine: d.engine,
-                                thumbnail: d.thumbnail,
-                                source: d.source,
-                                description: d.summary || d.description,
-                            },
-                        })),
-                    }
-                },
+                fetch: fetchDiagramSetCandidates,
             },
             ...codeKinds,
         ],

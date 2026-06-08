@@ -1,8 +1,15 @@
 'use client'
 
 import { FileText, FolderGit2, Image as ImageIcon, MessageSquarePlus, Palette, Workflow } from 'lucide-react'
-import { api } from '@/lib/api'
-import type { CandidateList, ComposerRegistry, ReferenceKind } from '@/components/composer'
+import {
+    fetchCodesetCandidates,
+    fetchDiagramParadigmCandidates,
+    fetchDiagramSetWithBuiltinCandidates,
+    fetchDocumentCandidates,
+    fetchMyMarkdownFileCandidates,
+    fetchWritingParadigmCandidates,
+} from '@/components/composer'
+import type { ComposerRegistry } from '@/components/composer'
 
 /**
  * codyRegistry —— 全局总 agent Cody 的能力注册表（ADR 0015 §三-bis，切片 3）。
@@ -50,124 +57,41 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                 kind: 'codeset',
                 label: labels.codeset,
                 icon: <FolderGit2 className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesCodeset({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.projects ?? []).map((p) => ({
-                            id: p.id,
-                            name: p.name,
-                            meta: { sub: p.language ?? undefined, description: p.description || undefined },
-                        })),
-                    }
-                },
+                fetch: fetchCodesetCandidates,
             },
             {
                 kind: 'diagram_set',
                 label: labels.diagramSet,
                 icon: <ImageIcon className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    // Cody 不按 engine 过滤。除自有图集外，平台 builtin 图集是系统资源，
-                    // 与写作范式 system 候选同属可安全 @ 的平台内置上下文；不包含他人
-                    // published 图集，避免绕过 ADR 0015 Fork-first。
-                    const [mine, builtin] = await Promise.all([
-                        api.composer.candidatesDiagramSet({ q, page_size: pageSize ?? 8, scope: 'mine' }),
-                        api.composer.candidatesDiagramSet({
-                            q,
-                            page_size: pageSize ?? 8,
-                            scope: 'public',
-                            source_kind: 'builtin',
-                        }),
-                    ])
-                    const seen = new Set<string>()
-                    const rows = [...(mine.items ?? []), ...(builtin.items ?? [])].filter((d) => {
-                        if (seen.has(d.id)) return false
-                        seen.add(d.id)
-                        return true
-                    })
-                    return {
-                        items: rows.map((d) => ({
-                            id: d.id,
-                            name: d.name,
-                            meta: {
-                                engine: d.engine,
-                                thumbnail: d.thumbnail,
-                                source: d.source,
-                                description: d.summary || d.description,
-                            },
-                        })),
-                    }
-                },
+                // Cody 不按 engine 过滤。除自有图集外，平台 builtin 图集是系统资源；
+                // 不包含他人 published 图集，避免绕过 ADR 0015 Fork-first。
+                fetch: fetchDiagramSetWithBuiltinCandidates,
             },
             {
                 kind: 'file',
                 label: labels.file,
                 icon: <FileText className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.space.listMyFiles({
-                        kinds: 'markdown',
-                        q,
-                        page_size: pageSize ?? 8,
-                    })
-                    return {
-                        items: (res.items ?? []).map((f) => ({
-                            id: f.id,
-                            name: f.name,
-                            meta: {
-                                sub: `${f.project_name ?? f.project_id} · ${f.path}`,
-                                description: f.path,
-                                file_kind: f.file_kind,
-                                project_id: f.project_id,
-                            },
-                        })),
-                    }
-                },
+                fetch: fetchMyMarkdownFileCandidates,
             },
             {
                 kind: 'document',
                 label: labels.document,
                 icon: <FileText className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesDocument({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.documents ?? []).map((d) => ({
-                            id: d.id,
-                            name: d.title,
-                            meta: { preview: d.markdown, count: d.word_count },
-                        })),
-                    }
-                },
+                fetch: fetchDocumentCandidates,
             },
             {
                 kind: 'writing_paradigm',
                 label: labels.writingParadigm,
                 icon: <Workflow className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesWritingParadigm({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.templates ?? []).map((tpl) => ({
-                            // id = template version id（与 §A.1 一致）
-                            id: tpl.id,
-                            name: `${tpl.template_name} v${tpl.version_no}`,
-                            meta: { preview: tpl.body_markdown },
-                        })),
-                    }
-                },
+                // id = template version id（与 §A.1 一致）。
+                fetch: fetchWritingParadigmCandidates,
             },
             {
                 kind: 'diagram_paradigm',
                 label: labels.diagramParadigm,
                 icon: <Palette className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    // Cody 不限引擎——列全部自有/系统图范式。
-                    const res = await api.composer.candidatesDiagramParadigm({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.paradigms ?? []).map((p) => ({
-                            id: p.id,
-                            name: p.name,
-                            meta: { engine: p.engine, sub: p.description, description: p.description },
-                        })),
-                    }
-                },
+                // Cody 不限引擎——列全部自有/系统图范式。
+                fetch: fetchDiagramParadigmCandidates,
             },
         ],
         commands: [
@@ -181,40 +105,5 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
         ],
         // 全集 skill：空 target_type → 后端返回该用户跨类别全部可见 skill（§A.4 + §三-bis）。
         skillCommandQuery: { targetType: '' },
-    }
-}
-
-/** 候选 fetcher 映射表，供 Cody 给默认引用回填友好 label（按 kind 单条查名）。 */
-export async function fetchReferenceLabel(kind: ReferenceKind, id: string): Promise<string | null> {
-    try {
-        switch (kind) {
-            case 'codeset': {
-                const res = await api.composer.candidatesCodeset({ page_size: 50 })
-                return res.projects?.find((p) => p.id === id)?.name ?? null
-            }
-            case 'diagram_set': {
-                const [mine, builtin] = await Promise.all([
-                    api.composer.candidatesDiagramSet({ page_size: 50, scope: 'mine' }),
-                    api.composer.candidatesDiagramSet({
-                        page_size: 50,
-                        scope: 'public',
-                        source_kind: 'builtin',
-                    }),
-                ])
-                return [...(mine.items ?? []), ...(builtin.items ?? [])].find((d) => d.id === id)?.name ?? null
-            }
-            case 'document': {
-                const res = await api.composer.candidatesDocument({ page_size: 50 })
-                return res.documents?.find((d) => d.id === id)?.title ?? null
-            }
-            case 'file': {
-                const res = await api.space.listMyFiles({ kinds: 'markdown', page_size: 50 })
-                return res.items?.find((f) => f.id === id)?.name ?? null
-            }
-            default:
-                return null
-        }
-    } catch {
-        return null
     }
 }

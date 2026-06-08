@@ -1,8 +1,12 @@
 'use client'
 
 import { FileCode2, Folder, Image as ImageIcon, Zap } from 'lucide-react'
-import { api } from '@/lib/api'
-import type { CandidateList, ComposerRegistry } from '@/components/composer'
+import {
+    fetchCodesetCandidates,
+    fetchDiagramParadigmCandidates,
+    fetchDiagramSetCandidates,
+} from '@/components/composer'
+import type { ComposerRegistry } from '@/components/composer'
 
 /**
  * drawRegistry — the draw surface's capability registry for the shared Composer
@@ -44,59 +48,19 @@ export function buildDrawRegistry(opts: BuildOpts): ComposerRegistry {
                 kind: 'codeset',
                 label: labels.codeset,
                 icon: <Folder className={iconCls} />,
-                fetch: async ({ q, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesCodeset({ q, page_size: pageSize ?? 8 })
-                    return {
-                        items: (res.projects ?? []).map((p) => ({
-                            id: p.id,
-                            name: p.name,
-                            meta: { sub: p.language ?? undefined, description: p.description || undefined },
-                        })),
-                    }
-                },
+                fetch: fetchCodesetCandidates,
             },
             {
                 kind: 'diagram_set',
                 label: labels.diagramSet,
                 icon: <ImageIcon className={iconCls} />,
-                fetch: async ({ q, engine: eng, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesDiagramSet({
-                        q,
-                        engine: eng,
-                        page_size: pageSize ?? 8,
-                    })
-                    return {
-                        items: (res.items ?? []).map((d) => ({
-                            id: d.id,
-                            name: d.name,
-                            meta: {
-                                engine: d.engine,
-                                thumbnail: d.thumbnail,
-                                source: d.source,
-                                description: d.summary || d.description,
-                            },
-                        })),
-                    }
-                },
+                fetch: fetchDiagramSetCandidates,
             },
             {
                 kind: 'diagram_paradigm',
                 label: labels.diagramParadigm,
                 icon: <Zap className={iconCls} />,
-                fetch: async ({ q, engine: eng, pageSize }): Promise<CandidateList> => {
-                    const res = await api.composer.candidatesDiagramParadigm({
-                        q,
-                        engine: eng,
-                        page_size: pageSize ?? 8,
-                    })
-                    return {
-                        items: (res.paradigms ?? []).map((p) => ({
-                            id: p.id,
-                            name: p.name,
-                            meta: { engine: p.engine, sub: p.description, description: p.description },
-                        })),
-                    }
-                },
+                fetch: fetchDiagramParadigmCandidates,
             },
         ],
         commands: [

@@ -4,6 +4,18 @@ export { CommandChip } from './CommandChip'
 export { BrowseModal } from './BrowseModal'
 export { MentionPopover } from './MentionPopover'
 export { useCandidates } from './useCandidates'
+export {
+    fetchCodesetCandidates,
+    fetchDiagramSetCandidates,
+    fetchDiagramSetWithBuiltinCandidates,
+    fetchDocumentCandidates,
+    fetchWritingParadigmCandidates,
+    fetchDiagramParadigmCandidates,
+    fetchMyMarkdownFileCandidates,
+    fetchProjectSymbolCandidates,
+    fetchProjectFileCandidates,
+    fetchReferenceLabel,
+} from './candidateCatalog'
 export type {
     ReferenceKind,
     ComposerReference,
