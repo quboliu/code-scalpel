@@ -169,7 +169,7 @@ func TestAgentLoop_NativeUseSkillNarrowsSubsequentToolDefinitions(t *testing.T) 
 		config.AgentConfig{MaxSteps: 4, StepTimeout: 5 * time.Second, MaxTimeout: 30 * time.Second},
 	)
 
-	loop.runNativeToolUse(context.Background(), session.ID, session.ProjectID.String(), "use a skill", nil)
+	loop.runNativeLoop(context.Background(), &batchProducer{l: loop}, session.ID, session.ProjectID.String(), "use a skill", nil)
 
 	if len(llm.toolNames) != 2 {
 		t.Fatalf("LLM calls = %d, want 2", len(llm.toolNames))

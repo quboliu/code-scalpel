@@ -111,7 +111,7 @@ func TestAgentLoop_NativeToolUse_EndTurn(t *testing.T) {
 
 	// Run loop
 	ctx := context.Background()
-	loop.runNativeToolUse(ctx, session.ID, session.ProjectID.String(), "分析项目", nil)
+	loop.runNativeLoop(ctx, &batchProducer{l: loop}, session.ID, session.ProjectID.String(), "分析项目", nil)
 
 	// Verify session succeeded
 	s, err := store.GetSession(session.ID)
@@ -164,7 +164,7 @@ func TestAgentLoop_NativeToolUse_ToolCall(t *testing.T) {
 	defer events.Unsubscribe(session.ID, ch)
 
 	ctx := context.Background()
-	loop.runNativeToolUse(ctx, session.ID, session.ProjectID.String(), "分析 api 包", nil)
+	loop.runNativeLoop(ctx, &batchProducer{l: loop}, session.ID, session.ProjectID.String(), "分析 api 包", nil)
 
 	// Should have called LLM twice
 	if llm.chatCallCount != 2 {

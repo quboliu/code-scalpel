@@ -65,6 +65,7 @@ type pendingToolUse struct {
 type StreamAssembler struct {
 	textBuf    []byte
 	toolUses   map[string]*pendingToolUse
+	order      []string // tool_use IDs in arrival order — Result() must be deterministic
 	stopReason StopReason
 	usage      TokenUsage
 }
@@ -88,6 +89,9 @@ func (a *StreamAssembler) Feed(event StreamEvent) *pendingToolUse {
 		// but is not included in the final message content
 
 	case "tool_use_start":
+		if _, exists := a.toolUses[event.ToolUseID]; !exists {
+			a.order = append(a.order, event.ToolUseID)
+		}
 		a.toolUses[event.ToolUseID] = &pendingToolUse{
 			ID:   event.ToolUseID,
 			Name: event.ToolName,
@@ -135,7 +139,13 @@ func (a *StreamAssembler) Result() *ChatCompletionResult {
 		})
 	}
 
-	for _, tu := range a.toolUses {
+	// Iterate in arrival order, not map order — PartitionToolCalls grouping and the
+	// streaming/batch equivalence contract both depend on deterministic ordering.
+	for _, id := range a.order {
+		tu := a.toolUses[id]
+		if tu == nil {
+			continue
+		}
 		content = append(content, ContentBlock{
 			Type:      "tool_use",
 			ToolUseID: tu.ID,
