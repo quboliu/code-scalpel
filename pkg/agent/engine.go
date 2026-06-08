@@ -1039,78 +1039,15 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		}
 	}
 
-	// Handle output based on format
-	session, _ := e.store.GetSession(sessionID)
-	outputFormat := models.SkillOutputReport
-	if session != nil {
-		outputFormat = session.OutputFormat
-	}
-
-	if outputFormat == models.SkillOutputArtifact {
-		// For artifact output, the persist_artifact step already created the artifact.
-		// Just mark success without synthesis.
-		finalStatus = "success"
-		if err := e.store.SetSuccess(sessionID, "", stepNum); err != nil {
-			slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
-		}
-		e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success"}})
-		return
-	}
-
-	// For report output, synthesize as usual
-	if ctx.Err() != nil {
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("timed out before synthesis after %d steps", stepNum), stepNum)
-		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
-		return
-	}
-
-	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
-		e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhaseSynthesizing)
-	}
-	outputLanguage := vars["output_language"]
-	report, err := e.synthesizer.Synthesize(ctx, strat.Description, history, strat.Prompt, SynthesizeOptions{OutputLanguage: outputLanguage})
-	if err != nil {
-		slog.Error("agent: synthesis failed", "session_id", sessionID, "error", err)
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
-		e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-		return
-	}
-
-	if deck != nil && deck.Slug == projectProfileCardSkillSlug {
-		report = sanitizeProjectProfileCardMarkdown(report)
-		if err := validateProjectProfileCardMarkdown(report, outputLanguage); err != nil {
-			retryPrompt := buildProjectProfileCardRetryPrompt(strat.Prompt, outputLanguage, err)
-			report, err = e.synthesizer.Synthesize(ctx, strat.Description, history, retryPrompt, SynthesizeOptions{OutputLanguage: outputLanguage})
-			if err != nil {
-				slog.Error("agent: profile card synthesis retry failed", "session_id", sessionID, "error", err)
-				_ = e.store.SetFailed(sessionID, fmt.Sprintf("profile-card synthesis retry failed: %v", err), stepNum)
-				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-				return
-			}
-			report = sanitizeProjectProfileCardMarkdown(report)
-			if err := validateProjectProfileCardMarkdown(report, outputLanguage); err != nil {
-				slog.Error("agent: profile card validation failed", "session_id", sessionID, "error", err)
-				_ = e.store.SetFailed(sessionID, fmt.Sprintf("profile-card validation failed: %v", err), stepNum)
-				e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-				return
-			}
-		}
-		e.markProjectProfileCardPhase(ctx, sessionID, models.SpaceProfilePhasePersisting)
-		persistBase := context.WithoutCancel(ctx)
-		persistCtx, persistCancel := context.WithTimeout(persistBase, 15*time.Second)
-		defer persistCancel()
-		if err := e.persistProjectProfileCard(persistCtx, sessionID, projectID, report); err != nil {
-			slog.Error("agent: failed to persist profile card", "session_id", sessionID, "error", err)
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("profile-card persist failed: %v", err), stepNum)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-			return
-		}
-	}
-	finalStatus = "success"
-	if err := e.store.SetSuccess(sessionID, report, stepNum); err != nil {
-		slog.Error("agent: failed to save success", "session_id", sessionID, "error", err)
-	}
-	e.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
+	finalStatus = e.finalizeCardStrategyOutput(ctx, cardStrategyOutputParams{
+		SessionID: sessionID,
+		ProjectID: projectID,
+		Strategy:  strat,
+		Skill:     deck,
+		Vars:      vars,
+		History:   history,
+		StepNum:   stepNum,
+	})
 }
 
 // expandTemplateVars replaces {{key}} placeholders in a template string with values from vars.
