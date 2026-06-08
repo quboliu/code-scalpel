@@ -22,3 +22,8 @@
 | 18 | `git diff --cached --stat` | 查看暂存变更概要 | 成功 |
 | 19 | `git diff --cached --name-only` | 查看暂存文件清单 | 成功 |
 | 20 | `git diff --cached --check` | 检查暂存内容空白格式 | 成功 |
+| 21 | `git commit -m "docs(goal): 补充重构后的目标反思" -m "task: 202606080058-goal-refactor-reflection"` | 提交 `GOAL.md` 反思与任务文档 | 成功，提交 `dc5ca9f6` |
+| 22 | `git push origin main` | 推送本任务提交到远端 `main` | 成功，远端提示仓库地址已迁移但推送完成 |
+| 23 | `git status --short --branch` | 最终查看分支和同步状态 | 成功，当前为 `main...origin/main` |
+| 24 | `git log --oneline -8` | 复核最近提交链 | 成功，最近提交包含本次四个重构/文档闭环提交 |
+| 25 | `go test ./pkg/composerctx ./pkg/agent ./pkg/api/drawchat ./pkg/api/doccreation` | 对 Composer Context Resolution 及三个 Adapter 做最终聚焦验证 | 成功 |
