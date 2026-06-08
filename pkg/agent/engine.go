@@ -1006,48 +1006,7 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	}
 	metrics.AgentSessionsInProgress.Inc()
 
-	// Build template variable context from session input and card deck
-	vars := map[string]string{
-		"project_id": projectID,
-		"session_id": sessionID.String(),
-	}
-
-	// Parse input JSON for additional variables
-	if parsed := parseInputJSON(inputJSON); parsed != nil {
-		for _, key := range []string{"goal", "output_language", "source_job_id", "parent_artifact_id"} {
-			if v, ok := parsed[key].(string); ok && v != "" {
-				vars[key] = v
-			}
-		}
-	}
-
-	// task 202605191058: paper card runtime variables.
-	// diagram_set_id / diagram_set_version_id come from options (caller-provided
-	// at runCard time), with deck-level defaults as fallback.
-	// reference_document_ids is a comma-separated string for the
-	// generate_with_template tool's parseCommaSeparatedUUIDs helper.
-	if v, ok := options["diagram_set_id"]; ok && v != "" {
-		vars["diagram_set_id"] = v
-	} else if deck.DiagramSetID != nil {
-		vars["diagram_set_id"] = deck.DiagramSetID.String()
-	}
-	if v, ok := options["diagram_set_version_id"]; ok && v != "" {
-		vars["diagram_set_version_id"] = v
-	} else if deck.DiagramSetVersionID != nil {
-		vars["diagram_set_version_id"] = deck.DiagramSetVersionID.String()
-	}
-	if v, ok := options["reference_document_ids"]; ok {
-		vars["reference_document_ids"] = v
-	} else {
-		// Always set to empty string so {{reference_document_ids}} placeholder
-		// resolves cleanly when no documents are attached.
-		vars["reference_document_ids"] = ""
-	}
-
-	// Default output language
-	if _, ok := vars["output_language"]; !ok {
-		vars["output_language"] = "zh"
-	}
+	vars := buildSkillRuntimeVars(projectID, sessionID, deck, inputJSON, options)
 
 	var history []stepRecord
 	stepNum := 0
