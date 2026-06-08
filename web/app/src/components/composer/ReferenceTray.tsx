@@ -1,7 +1,7 @@
 'use client'
 
 import { X, type LucideIcon } from 'lucide-react'
-import { referenceKindIcon, referenceKindTone } from './referencePresentation'
+import { referenceKindPresentation } from './referencePresentation'
 import type { ComposerReference, ReferenceKindConfig } from './types'
 
 /**
@@ -24,27 +24,30 @@ export function ReferenceTray({ references, referenceKinds, onRemove }: Props) {
 
     return (
         <div className="flex flex-wrap gap-1.5">
-            {references.map((ref) => (
-                <span
-                    key={`${ref.kind}:${ref.id}`}
-                    className={`inline-flex max-w-[180px] items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${referenceKindTone(ref.kind)}`}
-                >
-                    <span className="shrink-0">
-                        {referenceKindIcon(referenceKinds, ref.kind, 'h-3 w-3')}
-                    </span>
-                    <span className="truncate" title={ref.label ?? ref.id}>
-                        {ref.label ?? ref.id}
-                    </span>
-                    <button
-                        type="button"
-                        aria-label="移除引用"
-                        onClick={() => onRemove(ref)}
-                        className="ml-0.5 shrink-0 opacity-60 hover:opacity-100"
+            {references.map((ref) => {
+                const presentation = referenceKindPresentation(referenceKinds, ref.kind, {
+                    iconClassName: 'h-3 w-3',
+                })
+                return (
+                    <span
+                        key={`${ref.kind}:${ref.id}`}
+                        className={`inline-flex max-w-[180px] items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${presentation.tone}`}
                     >
-                        <X className="h-3 w-3" />
-                    </button>
-                </span>
-            ))}
+                        <span className="shrink-0">{presentation.icon}</span>
+                        <span className="truncate" title={ref.label ?? ref.id}>
+                            {ref.label ?? ref.id}
+                        </span>
+                        <button
+                            type="button"
+                            aria-label="移除引用"
+                            onClick={() => onRemove(ref)}
+                            className="ml-0.5 shrink-0 opacity-60 hover:opacity-100"
+                        >
+                            <X className="h-3 w-3" />
+                        </button>
+                    </span>
+                )
+            })}
         </div>
     )
 }
