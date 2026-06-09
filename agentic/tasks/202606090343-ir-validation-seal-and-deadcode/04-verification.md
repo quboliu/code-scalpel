@@ -34,8 +34,32 @@
   test-only 间接依赖 `github.com/kylelemons/godebug v1.1.0 // indirect`，经
   `go mod tidy` 落入 go.mod/go.sum。已在 cache，无网络拉取。
 
-## 未做的 live 验证（交 host）
+## Host live 验证（2026-06-09，host 在 deployments 栈执行）
 
-- worktree 禁止跑 docker compose / live 栈，故 C 项 node-ID 去重的"真实样例 ingest
-  是否触发"未在 live 验证。warn-only 故意不 fail-closed，待 host 验证后再决定升级。
-  具体待验项见 05 §交付。
+worker 重建（含 validateIR/checkDuplicateNodeIDs），对 6 个语言样例项目 force=true
+重新 ingest（analyze 端点 language 枚举为 go/java/python/c/cpp/rust，**不含 typescript**）：
+
+| 语言 | 样例 | job 结果 |
+| --- | --- | --- |
+| go | prometheus | success（大仓，~600s）|
+| java | spring-core | success |
+| python | fastapi | success |
+| c | redis | success |
+| cpp | leveldb | success |
+| rust | tokio | success |
+
+- 全程 `codescalpel_graph_duplicate_node_ids_total = 0`（基线 0 → 终值 0）。
+- worker 日志无 `duplicate node id` 告警、无 `ir validation failed`。
+
+**结论**：
+1. validateIR 收口**正确且非破坏**——6 引擎合法 IR 无一被拒（全 success）。
+2. 这 6 个引擎在单个 AnalysisResult 内**不产生重复 node id**。
+
+## fail-closed 升级决策：暂不升级，保持 warn-only
+
+- **证据缺口**：TS 路径确实存在（zod 有 400 节点图谱 + 05-28 成功的 typescript ingest
+  job），但 analyze 端点不收 `typescript`，本轮无法重 ingest 验证 TS 的 dup 情况。
+- **决策**：把 `checkDuplicateNodeIDs` 升级为 `validateIR` 内 fail-closed 留作 follow-up，
+  **gated on TS 路径 dup 验证**。理由：贸然把 dup 设 fatal 可能在未验证的 TS ingest
+  路径上引入回归，违反"不在未验证路径上破坏功能"。warn-only + metric 已能观测，
+  升级是 1 行改动，安全可延。

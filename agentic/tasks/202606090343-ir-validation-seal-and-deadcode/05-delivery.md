@@ -52,8 +52,20 @@ legacy CLI IR 路径冒烟 exit 0。详见 04。
 2. 为单测断言 metric 值引入了 test-only 间接依赖 `kylelemons/godebug`（testutil 传递依赖）。
    若 host 不愿新增任何依赖，可改用直接读取 counter 的方式去掉 testutil。
 
+## Host live 验证结果（2026-06-09 补记，host 把关决策）
+
+1. host 已 review subagent diff 后 cherry-pick 到 main（e2fb80b8）。
+2. 决策点①（validateIR 前移到 ClearProject 之前）：host **批准**（纯改进，fail-before-destroy，强制集合不变）。
+3. 决策点②（godebug test-only 依赖）：host **接受**（test-only，testutil 惯用法）。
+4. live 验证：worker 重建后对 6 语言样例（go/java/python/c/cpp/rust）force 重 ingest 全 success，
+   `duplicate_node_ids_total` 恒 0，无 dup 告警、无 validation 失败 → validateIR 收口正确非破坏 +
+   这 6 引擎不产重复 node id。详见 04。
+5. **fail-closed 升级决策**：暂不升级，保持 warn-only。TS 路径确实存在（zod 有 400 节点图谱 +
+   历史 typescript ingest）但 analyze 端点不收 typescript、本轮未能重 ingest 验证 TS dup；
+   为不在未验证路径上引入回归，升级留 follow-up（gated on TS dup 验证，1 行改动）。
+
 ## 闭环结论
 
-A、C 已最小闭环并验证（代码层 + 单测 + CLI 冒烟）；B 经复核证伪前提后明确不做。
-C 的 fail-closed 升级为延期项，待 host live 栈症状级验证。本任务在 worktree 分支 commit，
-未 push、未碰 main。
+A（validateIR 收口）、C（dup warn-only + metric）已最小闭环 + **live 症状级验证通过**；
+B（删 pkg/ir）经复核证伪前提后明确不做。**任务闭环。** 唯一遗留：C 的 fail-closed
+升级为延期 follow-up，待 TS 路径 dup 验证。
