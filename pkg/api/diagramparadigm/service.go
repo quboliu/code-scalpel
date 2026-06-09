@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
@@ -156,9 +157,10 @@ func (s *Service) uniqueSlug(db *gorm.DB, base string) (string, error) {
 // q 可选过滤：非空时按名称模糊搜索（@diagram_paradigm 候选浮层用，ADR 0015 §A.3）。
 func (s *Service) ListParadigms(userID uuid.UUID, engine, q string) ([]ParadigmListItemResponse, int64, error) {
 	var templates []models.DiagramTemplate
+	visClause, visArgs := access.VisibleClause(userID, models.DiagramTemplateVisibilitySystem)
 	query := s.db.Model(&models.DiagramTemplate{}).
 		Where("status <> ?", models.DiagramTemplateStatusArchived).
-		Where("visibility = ? OR owner_id = ?", models.DiagramTemplateVisibilitySystem, userID)
+		Where(visClause, visArgs...)
 
 	if engine != "" {
 		query = query.Where("engine = ?", engine)

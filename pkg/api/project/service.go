@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 )
 
 var (
@@ -54,8 +55,8 @@ func (s *Service) GetByID(projectID, userID uuid.UUID) (*models.Project, error) 
 		return nil, err
 	}
 
-	// Check access: user must be owner or project must be public
-	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
+	// Check access: user must be owner or project must be public.
+	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
 
@@ -77,12 +78,13 @@ func (s *Service) ListWithQuery(userID uuid.UUID, page, pageSize int, includePub
 
 	query := s.db.Model(&models.Project{})
 
+	// Owner-scoped visibility (Fork-first): own assets, plus public ones when asked.
 	if includePublic {
-		// Show user's projects and all public projects
-		query = query.Where("owner_id = ? OR visibility = ?", userID, models.VisibilityPublic)
+		clause, args := access.VisibleClause(userID, models.VisibilityPublic)
+		query = query.Where(clause, args...)
 	} else {
-		// Show only user's projects
-		query = query.Where("owner_id = ?", userID)
+		clause, args := access.VisibleClause(userID)
+		query = query.Where(clause, args...)
 	}
 
 	if q = strings.TrimSpace(q); q != "" {
@@ -113,8 +115,8 @@ func (s *Service) Update(projectID, userID uuid.UUID, req UpdateProjectRequest) 
 		return nil, err
 	}
 
-	// Check ownership
-	if project.OwnerID != userID {
+	// Check ownership.
+	if !access.CanMutate(userID, &project.OwnerID) {
 		return nil, ErrNotAuthorized
 	}
 
@@ -154,8 +156,8 @@ func (s *Service) Delete(projectID, userID uuid.UUID) error {
 		return err
 	}
 
-	// Check ownership
-	if project.OwnerID != userID {
+	// Check ownership.
+	if !access.CanMutate(userID, &project.OwnerID) {
 		return ErrNotAuthorized
 	}
 
