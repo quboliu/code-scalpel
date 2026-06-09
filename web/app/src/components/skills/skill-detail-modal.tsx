@@ -28,7 +28,7 @@ type Mode = 'main' | 'copy'
 export function SkillDetailModal({ skill, projectName, onClose }: SkillDetailModalProps) {
     const queryClient = useQueryClient()
     const [mode, setMode] = useState<Mode>('main')
-    const isSystem = skill.visibility === 'system'
+    const isSystem = !skill.owner_id
 
     // 技能编辑器需要工具清单（步骤工具选择 / 工具白名单）。
     const { data: toolsData } = useQuery({

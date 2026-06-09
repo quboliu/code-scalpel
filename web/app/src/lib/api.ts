@@ -3923,7 +3923,7 @@ export interface DiagramParadigmTemplate {
     description?: string;
     /** engine 必填（engine-bound 硬维度，ADR 0014 §一） */
     engine: string;
-    visibility: 'system' | 'private' | 'public';
+    visibility: 'private' | 'public';
     owner_id?: string;
     default_version_id?: string;
     status: 'active' | 'draft' | 'archived';

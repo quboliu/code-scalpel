@@ -60,11 +60,11 @@ export default function DeckManagerPage() {
         },
     })
 
-    const systemDecks = decks.filter(d => d.visibility === 'system')
-    const customDecks = decks.filter(d => d.visibility !== 'system')
+    const systemDecks = decks.filter(d => !d.owner_id)
+    const customDecks = decks.filter(d => !!d.owner_id)
 
     const handleEdit = (deck: Skill) => {
-        if (deck.visibility === 'system') {
+        if (!deck.owner_id) {
             toast.error(t('agent.cannotEditSystem'))
             return
         }
@@ -77,7 +77,7 @@ export default function DeckManagerPage() {
     }
 
     const handleDelete = (deck: Skill) => {
-        if (deck.visibility === 'system') return
+        if (!deck.owner_id) return
         if (!confirm(t('agent.confirmDelete'))) return
         deleteMutation.mutate(deck.id)
     }
@@ -161,7 +161,7 @@ function DeckCard({ deck, t, onEdit, onCopy, onDelete, onRun }: {
     onEdit?: () => void; onCopy?: () => void; onDelete?: () => void; onRun?: () => void
 }) {
     const steps = parseSteps(deck)
-    const isSystem = deck.visibility === 'system'
+    const isSystem = !deck.owner_id
 
     const categoryColors: Record<string, string> = {
         analysis: 'bg-blue-100 text-blue-700',

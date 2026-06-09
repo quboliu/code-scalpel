@@ -28,7 +28,7 @@ const NAMESPACE_BADGE_COLORS: Record<SkillNamespace, string> = {
 
 function getSkillNamespace(skill: Skill): SkillNamespace {
     if (skill.namespace) return skill.namespace
-    return skill.visibility === 'system' ? 'system' : 'common'
+    return !skill.owner_id ? 'system' : 'common'
 }
 
 function filterButtonClass(active: boolean): string {

@@ -191,7 +191,7 @@ function ParadigmGalleryCard({
                             <h3 className="line-clamp-2 pt-0.5 text-[15px] font-semibold leading-snug text-foreground">
                                 {paradigm.name}
                             </h3>
-                            <Badge variant={paradigm.visibility === 'system' ? 'secondary' : 'outline'}>
+                            <Badge variant={!paradigm.owner_id ? 'secondary' : 'outline'}>
                                 {paradigm.visibility}
                             </Badge>
                         </div>

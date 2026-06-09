@@ -216,7 +216,7 @@ function DiagramParadigmGallery({
                             key={p.id}
                             paradigm={p}
                             onOpen={() => onOpen(p.id)}
-                            onFork={(p.visibility === 'public' || p.visibility === 'system') ? () => onFork(p) : undefined}
+                            onFork={p.visibility === 'public' ? () => onFork(p) : undefined}
                             isForking={forkingId === p.id}
                         />
                     ))}
@@ -261,7 +261,7 @@ function DiagramParadigmCard({
                                 <h3 className="line-clamp-2 pt-0.5 text-[15px] font-semibold leading-snug text-foreground">
                                     {paradigm.name}
                                 </h3>
-                                <Badge variant={paradigm.visibility === 'system' ? 'secondary' : 'outline'} className="shrink-0">
+                                <Badge variant={!paradigm.owner_id ? 'secondary' : 'outline'} className="shrink-0">
                                     {paradigm.visibility}
                                 </Badge>
                             </div>

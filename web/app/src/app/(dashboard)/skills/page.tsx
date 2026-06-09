@@ -406,7 +406,7 @@ function SkillCard({ skill, projectName, layout, onClick }: {
     const Icon = getCategoryIcon(skill.category)
     const catLabel = CATEGORY_LABELS[skill.category]?.label || skill.category
     const catTagColor = useMemo(() => tagColor(skill.category), [skill.category])
-    const isSystem = skill.visibility === 'system'
+    const isSystem = !skill.owner_id
 
     const steps = useMemo(() => {
         try {
