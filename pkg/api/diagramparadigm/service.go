@@ -93,10 +93,9 @@ func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID)
 		}
 		return nil, err
 	}
-	if t.Visibility == models.DiagramTemplateVisibilitySystem {
-		return nil, ErrForbidden
-	}
-	if t.OwnerID == nil || *t.OwnerID != userID {
+	// owner-only mutate（system/平台资产 owner_id=NULL 恒不可改）。原先的
+	// visibility==system 检查与 owner==nil 重复，统一走 access.CanMutate。
+	if !access.CanMutate(userID, t.OwnerID) {
 		return nil, ErrForbidden
 	}
 	return &t, nil

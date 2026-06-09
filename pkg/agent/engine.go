@@ -400,14 +400,14 @@ func (e *Engine) CreateSkill(deck *models.Skill) error {
 	return e.store.CreateSkill(deck)
 }
 
-// UpdateSkill updates a card deck.
-func (e *Engine) UpdateSkill(id uuid.UUID, updates map[string]any) error {
-	return e.store.UpdateSkill(id, updates)
+// UpdateSkill updates a card deck. actor must own it (owner-only; system decks immutable).
+func (e *Engine) UpdateSkill(id uuid.UUID, actor uuid.UUID, updates map[string]any) error {
+	return e.store.UpdateSkill(id, actor, updates)
 }
 
-// DeleteSkill archives a card deck.
-func (e *Engine) DeleteSkill(id uuid.UUID) error {
-	return e.store.DeleteSkill(id)
+// DeleteSkill archives a card deck. actor must own it (owner-only; system decks immutable).
+func (e *Engine) DeleteSkill(id uuid.UUID, actor uuid.UUID) error {
+	return e.store.DeleteSkill(id, actor)
 }
 
 // CopySkill copies a card deck. projectID, when non-nil, binds the copy to a

@@ -544,8 +544,9 @@ func (h *Handler) UpdateSkillHandler(c *gin.Context) {
 		}
 	}
 
-	if err := h.engine.UpdateSkill(id, updates); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	userID, _ := middleware.GetUserID(c)
+	if err := h.engine.UpdateSkill(id, userID, updates); err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -579,8 +580,9 @@ func (h *Handler) DeleteSkillHandler(c *gin.Context) {
 		return
 	}
 
-	if err := h.engine.DeleteSkill(id); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	userID, _ := middleware.GetUserID(c)
+	if err := h.engine.DeleteSkill(id, userID); err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "archived"})

@@ -264,26 +264,36 @@ func (s *SessionStore) GetSkillByID(id uuid.UUID) (*models.Skill, error) {
 	return &deck, nil
 }
 
-// UpdateSkill updates a card deck by ID. Rejects system-visibility decks.
-func (s *SessionStore) UpdateSkill(id uuid.UUID, updates map[string]any) error {
+// UpdateSkill updates a card deck by ID. Only the owner may edit; platform/
+// system decks (owner_id = NULL) are immutable. Authorization goes through
+// access.CanMutate so the rule lives in one place (fixes prior IDOR where any
+// authenticated user could edit another user's private skill).
+func (s *SessionStore) UpdateSkill(id uuid.UUID, actor uuid.UUID, updates map[string]any) error {
 	var deck models.Skill
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return err
 	}
-	if deck.Visibility == models.SkillVisibilitySystem {
-		return fmt.Errorf("cannot edit system card deck; copy it first")
+	if !access.CanMutate(actor, deck.OwnerID) {
+		if deck.OwnerID == nil {
+			return fmt.Errorf("cannot edit system card deck; copy it first")
+		}
+		return fmt.Errorf("not authorized to edit this card deck")
 	}
 	return s.db.Model(&deck).Updates(updates).Error
 }
 
-// DeleteSkill archives a card deck. Rejects system-visibility decks.
-func (s *SessionStore) DeleteSkill(id uuid.UUID) error {
+// DeleteSkill archives a card deck. Only the owner may delete; platform/system
+// decks (owner_id = NULL) are immutable. Same access.CanMutate gate as UpdateSkill.
+func (s *SessionStore) DeleteSkill(id uuid.UUID, actor uuid.UUID) error {
 	var deck models.Skill
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return err
 	}
-	if deck.Visibility == models.SkillVisibilitySystem {
-		return fmt.Errorf("cannot delete system card deck")
+	if !access.CanMutate(actor, deck.OwnerID) {
+		if deck.OwnerID == nil {
+			return fmt.Errorf("cannot delete system card deck")
+		}
+		return fmt.Errorf("not authorized to delete this card deck")
 	}
 	return s.db.Model(&deck).Update("status", models.SkillStatusArchived).Error
 }

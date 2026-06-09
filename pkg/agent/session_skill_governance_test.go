@@ -86,7 +86,7 @@ func TestUpdateSkillRejectsSystemVisibility(t *testing.T) {
 		t.Fatalf("seed source skill: %v", err)
 	}
 
-	err := store.UpdateSkill(source.ID, map[string]any{
+	err := store.UpdateSkill(source.ID, uuid.New(), map[string]any{
 		"name":      "Edited Doc Agent",
 		"namespace": models.SkillNamespaceCode,
 	})
@@ -106,5 +106,53 @@ func TestUpdateSkillRejectsSystemVisibility(t *testing.T) {
 	}
 	if stored.Namespace != models.SkillNamespaceDoc {
 		t.Fatalf("stored namespace = %q, want unchanged %q", stored.Namespace, models.SkillNamespaceDoc)
+	}
+}
+
+// TestUpdateSkillRejectsNonOwner 锁定 IDOR 修复：非 owner 不能改/删他人的私有 skill。
+// （此前 UpdateSkill/DeleteSkill 只挡 system、无 owner 校验，任意登录用户可越权改他人私有 skill。）
+func TestUpdateSkillRejectsNonOwner(t *testing.T) {
+	db := newTestDB(t)
+	store := NewSessionStore(db)
+	owner := uuid.New()
+	attacker := uuid.New()
+	private := models.Skill{
+		Slug:          "victim-private-skill",
+		Name:          "Victim Private",
+		Namespace:     models.SkillNamespaceCode,
+		Category:      models.SkillCategoryCustom,
+		TargetType:    models.SkillTargetCodeset,
+		ExecutionMode: models.SkillModeFreeform,
+		AllowedTools:  `[]`,
+		Steps:         `[]`,
+		Config:        `{}`,
+		OutputFormat:  models.SkillOutputReport,
+		Visibility:    models.SkillVisibilityPrivate,
+		OwnerID:       &owner,
+		Status:        models.SkillStatusActive,
+	}
+	if err := db.Create(&private).Error; err != nil {
+		t.Fatalf("seed private skill: %v", err)
+	}
+
+	// 攻击者改他人私有 skill → 必须被拒
+	if err := store.UpdateSkill(private.ID, attacker, map[string]any{"name": "HACKED"}); err == nil {
+		t.Fatal("UpdateSkill by non-owner = nil error, want rejection (IDOR)")
+	}
+	// 攻击者删他人私有 skill → 必须被拒
+	if err := store.DeleteSkill(private.ID, attacker); err == nil {
+		t.Fatal("DeleteSkill by non-owner = nil error, want rejection (IDOR)")
+	}
+	// owner 改自有 → 通过
+	if err := store.UpdateSkill(private.ID, owner, map[string]any{"name": "Owner Edit"}); err != nil {
+		t.Fatalf("UpdateSkill by owner failed: %v", err)
+	}
+
+	var stored models.Skill
+	if err := db.First(&stored, "id = ?", private.ID).Error; err != nil {
+		t.Fatalf("load skill: %v", err)
+	}
+	if stored.Name != "Owner Edit" {
+		t.Fatalf("stored name = %q, want \"Owner Edit\" (attacker must not have changed it)", stored.Name)
 	}
 }
