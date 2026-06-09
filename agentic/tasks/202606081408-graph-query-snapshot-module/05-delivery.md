@@ -4,36 +4,38 @@
 
 - Task ID: 202606081408-graph-query-snapshot-module
 - 日期: 2026-06-08
-- 状态: **S-0 + S-1 已闭环**；S-2+ 后续切片（任务整体进行中）
+- 状态: **核心闭环（S-1..S-4 全部 land + 验证）**；S-5 评估后延期为独立 follow-up
 
-## 1. 变更说明（本波 = 切片 S-0 + S-1）
+## 1. 变更说明（按切片）
 
-为图谱查询立缝（candidate #2 + #6 RAG 可测）。本波只做最小价值竖切：
+为图谱查询立一套读路径深模块缝（候选 #2 + #6），strangler 渐进、对等才 cutover：
 
-- 立 `pkg/graph/query` 深模块缝：`SearchReader` 角色接口 + `EntityHit` 域类型（只读/project 必填/降序/topK 写进契约）。
-- 两个 adapter（= 真 seam）：`neo4jstore.SearchAdapter`（prod，委托现有 client + 解码就近）/ `memstore.SearchFake`（test，BFS/canned 直出）。
-- `pkg/rag` 的 `HybridRetriever` 改依赖缝，弃具体 `*neo4j.Client`；4 处构造点包 adapter。
-- 头牌单测：RAG 三路 RRF 融合 + 项目隔离，**零 Neo4j**。
+| 切片 | 内容 | commit |
+| --- | --- | --- |
+| S-1 | `SearchReader` 缝 + neo4jstore/memstore；RAG 脱 Neo4j 可单测（头牌） | 69109db5 |
+| S-2 | `TraversalReader`+`InsightReader` 缝；graph_advanced 两工具脱裸 ExecuteRead | 66138a1d |
+| S-3 | `CFGReader` 缝；CFG 参数化 `$funcId`，灭字符串插值 + 死代码 | 8f607469 |
+| S-4 | `RawReader` 逃生口缝；5 调用方收口，ExecuteCypherQuery 仅剩 adapter 一处 | 9e534093 |
 
-设计取舍（grilling 已钉）：端口**形态化 + RawRead 逃生口**（memstore 自然好写、schema 改动波及锁 neo4jstore 一处）；Plan 直绑 irv1；角色接口按需引入；包落 `pkg/graph/query{,/neo4jstore,/memstore}`。详见 03 §5。
+最终缝形态（pkg/graph/query）：`SearchReader / TraversalReader / InsightReader / CFGReader / RawReader` 五个角色接口 + 域类型；两 adapter `neo4jstore`(prod) / `memstore`(test)。设计经 Design-It-Twice 四版对比 + grilling 钉死（端口形态化 + RawRead 逃生口；Plan 直绑 irv1；角色接口按需引入）。
 
-## 2. 已完成项
+## 2. 已完成项（核心摩擦全封）
 
-- ✅ AC-2 RAG 可测（头牌单测脱 Neo4j 通过）
-- ✅ 真 seam（neo4jstore + memstore 两 adapter，编译期 `var _ query.SearchReader` 断言）
-- ✅ 结构安全雏形：project 为必填参数、SearchReader 无写方法
-- ✅ 构建/vet/单测/api+agent 回归全绿
-- ✅ 真实 deployed endpoint：QA 走 RAG 子系统健康 + agent 冒烟无回归
+- ✅ **子图快照缝存在**：五个角色接口缝（候选 #2「无快照模块」解决）。
+- ✅ **Cypher 四处泄漏全封**：RAG(S-1) / agent graph_advanced 裸 ExecuteRead(S-2) / service.go CFG 字符串插值(S-3) / agent+mcp execute_cypher 逃生口(S-4)。
+- ✅ **RAG 可测**（候选 #6）：内存 fake 脱 Neo4j 单测。
+- ✅ **安全为结构保证雏形**：scope 必填参数、读接口无写方法、RawReader 单点只读校验、参数化灭注入。
+- ✅ 构建/vet/全量单测全绿；真实 endpoint 症状级冒烟全过（读路径/写拦截/参数化注入安全/统计/agent 回归）。
 
-## 3. 未完成项（后续切片，非本波缺陷）
+## 3. 延期项（独立 follow-up，非缺陷）
 
-- S-2：search/traversal 走 Plan；agent-tool + MCP 由 `Recipes()`/Capabilities 数据驱动塌缩三轴重复。
-- S-3：CFG/insight 迁移；封 service.go 字符串插值 CFG Cypher；逃生口收口到单一 RawReader。
-- S-4+：Layers（动态边）/Snapshot（版本）/跨项目按需开。
-- 环境限制：本部署无 embedding 凭证，向量腿 live 未强制（已在 04 §3 诚实记录）。
+- **S-5 Recipes 三轴塌缩**（agent-tool + MCP + HTTP 重复声明去重）：评估后延期。理由见 04 §5——面大（~20 工具 ×2 协议）、风险高（动生产 agent+MCP）、价值是去重非核心摩擦、无法自主对等验证 22 个 MCP 工具。应走独立 grilling + 逐动词等价。
+- **S-4+ 未来扩展**（Layers 动态边 / Snapshot 版本 / 跨项目）：按 03 设计为「按需开」——当前无消费者（GOAL 动态观测阶段未起），缝已留零默认扩展位，待真实消费者出现再做（不投机造死代码）。
+- **其余 ~20 个 delegator 图工具上缝**：它们是对 typed client 方法的安全委托（无裸 Cypher/无泄漏），上缝仅加测试性、价值低面大，并入 S-5 一并考量。
 
 ## 4. 闭环结论
 
-- S-0 + S-1：**代码 + 契约 + 单测 + 症状级冒烟全闭环**。
-- 恢复上下文：任务整体进行中，下一波从 S-2 起（traversal/Plan + 三轴塌缩）；缝与两 adapter 已就位，后续切片在其上扩。
-- 纪律：垂直切片、对等才 cutover、真实 endpoint 验证、凭证不落盘——均遵从。
+- 候选 #2（子图快照缝 + 封 Cypher 泄漏）+ #6（RAG 可测）：**达成并验证**。
+- 四切片各自 build+unit+commit+push，最后统一真实 endpoint 冒烟全绿。
+- 回归冒烟随时 `scripts/agent-loop-smoke.sh`；图查询缝在 `pkg/graph/query`，后续切片在其上扩。
+- 纪律遵从：垂直切片、对等才 cutover、真实验证、凭证不落盘；S-5/未来项诚实延期记账，不盲扫不糊弄。

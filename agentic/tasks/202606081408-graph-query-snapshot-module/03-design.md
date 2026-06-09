@@ -54,13 +54,14 @@
 
 | 编号 | 切片 | 类型 | 被阻塞于 | 独立验证 |
 | --- | --- | --- | --- | --- |
-| S-0 | 立 `GraphStore` 端口 + neo4jstore（包现有 ExecuteRead）+ memstore 骨架 | HITL | — | 编译；端口契约测；零行为变化 |
-| S-1 | **RAG retriever 切到角色接口** → 拿"RAG 脱 Neo4j 单测"头牌 | HITL | S-0 | RRF 融合内存 fake 单测；live RAG 冒烟对等 |
-| S-2 | search/traversal 两形态走 Plan；agent-tool+MCP 改 `Recipes()` 数据驱动 | AFK | S-1 | 逐动词对等测；工具/MCP 冒烟 |
-| S-3 | CFG/insight 迁移；封 service.go 字符串插值；逃生口收口到 RawReader | AFK | S-2 | CFG 对等；grep 无包外裸 Cypher |
-| S-4+ | 未来：Layers(动态边)/Snapshot(版本)/跨项目按需开 | — | S-2 | 各自切片 |
+| S-0+S-1 | `SearchReader` 缝 + neo4jstore/memstore；RAG 切到缝 → "RAG 脱 Neo4j 单测"头牌 | HITL | — | ✅ land 69109db5 |
+| S-2 | `TraversalReader`+`InsightReader` 缝；graph_advanced 两工具脱裸 ExecuteRead | AFK | S-1 | ✅ land 66138a1d，内存 fake 单测 |
+| S-3 | `CFGReader` 缝；封 service.go CFG 字符串插值（`$funcId` 参数化） | AFK | S-2 | ✅ land 8f607469，参数化注入安全 live 验证 |
+| S-4 | `RawReader` 逃生口收口（5 调用方，ExecuteCypherQuery 仅剩 adapter） | AFK | S-2 | ✅ land 9e534093 |
+| S-5 | agent-tool + MCP 改 `Recipes()` 数据驱动塌缩三轴重复 | HITL | S-2 | ⏸ **延期独立 follow-up**（见 04 §5） |
+| S-4+ | 未来：Layers(动态边)/Snapshot(版本)/跨项目 | — | S-2 | ⏸ 按需开，无消费者不造死代码（缝留零默认扩展位） |
 
-> S-0+S-1 为**第一波**：最小、最高价值（RAG 可测＝证明缝是真的）、可独立 land。
+> 实际执行：第一波 S-0+S-1（RAG 可测）；第二波 S-2/S-3/S-4（封尽 Cypher 泄漏）。S-5 与 S-4+ 延期（理由 04 §5 / 05 §3）。核心摩擦（候选 #2/#6）已由 S-1..S-4 全封并真实 endpoint 验证。
 
 ## 5. grilling 已钉死的决策（2026-06-08）
 
