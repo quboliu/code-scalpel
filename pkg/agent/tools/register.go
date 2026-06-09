@@ -42,7 +42,7 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, fileP
 	r.MustRegister(&GetGoroutineLaunchesTool{Client: client})
 	r.MustRegister(&SearchEntitiesTool{Client: client})
 	r.MustRegister(&GetSourceCodeTool{FileProvider: fileProvider})
-	r.MustRegister(&ExecuteCypherTool{Client: client})
+	r.MustRegister(&ExecuteCypherTool{Raw: neo4jstore.NewRawAdapter(client)})
 }
 
 // RegisterGenerationTools registers all generation pipeline tools.

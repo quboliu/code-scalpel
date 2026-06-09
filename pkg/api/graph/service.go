@@ -950,7 +950,7 @@ func (s *Service) ExecuteQuery(ctx context.Context, projectID, userID uuid.UUID,
 		return nil, err
 	}
 
-	result, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
+	result, err := neo4jstore.NewRawAdapter(s.neo4jClient).RawCypher(ctx, projectID.String(), cypher, 200)
 	if err != nil {
 		return nil, err
 	}
@@ -1011,7 +1011,7 @@ func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, quest
 	if result.Cypher != "" {
 		cypher := sanitizeGeneratedCypher(result.Cypher)
 		resp.Cypher = cypher
-		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
+		queryResult, err := neo4jstore.NewRawAdapter(s.neo4jClient).RawCypher(ctx, projectID.String(), cypher, 200)
 		if err != nil {
 			slog.Warn("RAG Cypher execution failed", "cypher", cypher, "error", err)
 			resp.Error = formatCypherError(err)
@@ -1061,7 +1061,7 @@ func (s *Service) askQuestionCypherOnly(ctx context.Context, projectID uuid.UUID
 	}
 
 	if cypher != "" {
-		queryResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, projectID.String(), cypher, 200)
+		queryResult, err := neo4jstore.NewRawAdapter(s.neo4jClient).RawCypher(ctx, projectID.String(), cypher, 200)
 		if err != nil {
 			slog.Warn("QA Cypher execution failed", "cypher", cypher, "error", err)
 			resp.Error = formatCypherError(err)

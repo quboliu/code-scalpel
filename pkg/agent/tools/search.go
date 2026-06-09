@@ -5,6 +5,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // --- SearchEntitiesTool ---
@@ -37,7 +38,7 @@ func (t *SearchEntitiesTool) Execute(ctx context.Context, args map[string]any) (
 
 // --- ExecuteCypherTool ---
 
-type ExecuteCypherTool struct{ Client *neo4jclient.Client }
+type ExecuteCypherTool struct{ Raw query.RawReader }
 
 func (t *ExecuteCypherTool) Name() string        { return "execute_cypher" }
 func (t *ExecuteCypherTool) Description() string  { return "执行自定义只读 Cypher 查询。当预定义工具无法满足分析需求时使用。查询中可用 $projectId 引用当前项目 ID。禁止写操作（CREATE/DELETE/SET 等）" }
@@ -63,5 +64,5 @@ func (t *ExecuteCypherTool) Execute(ctx context.Context, args map[string]any) (a
 	if maxRows > 200 {
 		maxRows = 200
 	}
-	return t.Client.ExecuteCypherQuery(ctx, getString(args, "project_id"), getString(args, "cypher"), maxRows)
+	return t.Raw.RawCypher(ctx, getString(args, "project_id"), getString(args, "cypher"), maxRows)
 }

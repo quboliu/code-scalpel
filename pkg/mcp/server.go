@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
@@ -358,7 +359,8 @@ func registerQueryTools(s *mcp.Server, client *neo4jclient.Client) {
 		Name:        "execute_cypher",
 		Description: "执行自定义的只读 Cypher 查询（高级用法，用于组合分析）。查询必须包含 project_id 过滤。",
 	}, makeHandler(client, func(ctx context.Context, c *neo4jclient.Client, args CypherArgs) (any, error) {
-		return c.ExecuteCypherQuery(ctx, args.ProjectID, args.Cypher, 200)
+		// Escape hatch routed through the single contained RawReader seam (S-4).
+		return neo4jstore.NewRawAdapter(c).RawCypher(ctx, args.ProjectID, args.Cypher, 200)
 	}))
 }
 
