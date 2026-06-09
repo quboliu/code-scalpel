@@ -65,6 +65,14 @@ test-canary:
 	@bash -c 'eval "$$(scripts/test-stack.sh env)"; go test -tags=integration -count=1 -run Canary -v ./tests/integration/...'; \
 		status=$$?; scripts/test-stack.sh down; exit $$status
 
+# 隔离全栈集成 e2e: 起一次性隔离全栈（数据依赖 + server + worker，server 自带 seed）→
+# 跑 tests/integration 全量（含 API e2e: asset_auth 等）→ 焚毁。自给自足、不依赖外部 deployed 栈，
+# 适合 CI nightly（test-system audit backlog 项3，task 202606091316）。
+test-stack-e2e:
+	@scripts/test-stack.sh up-full
+	@bash -c 'eval "$$(scripts/test-stack.sh env-full)"; go test -tags=integration -count=1 -timeout 10m ./tests/integration/...'; \
+		status=$$?; scripts/test-stack.sh down; exit $$status
+
 # E2E tests (requires full deployment + sample data)
 test-e2e:
 	@echo "Running E2E tests..."
