@@ -39,10 +39,10 @@ func SampleZIPPath() string {
 
 // Client wraps an http.Client with a JWT token and base URL.
 type Client struct {
-	Base   string
-	Token  string
-	HTTP   *http.Client
-	T      *testing.T
+	Base  string
+	Token string
+	HTTP  *http.Client
+	T     *testing.T
 }
 
 // NewClient creates a test client.
@@ -134,6 +134,21 @@ func (c *Client) Post(path string, body any, expectedStatus int) *http.Response 
 	if expectedStatus != 0 && resp.StatusCode != expectedStatus {
 		respBody, _ := io.ReadAll(resp.Body)
 		c.T.Fatalf("POST %s: expected %d, got %d: %s", path, expectedStatus, resp.StatusCode, respBody)
+	}
+	return resp
+}
+
+// Put sends a PUT request with JSON body. expectedStatus=0 skips status check.
+func (c *Client) Put(path string, body any, expectedStatus int) *http.Response {
+	c.T.Helper()
+	data, err := json.Marshal(body)
+	if err != nil {
+		c.T.Fatalf("marshal body: %v", err)
+	}
+	resp := c.Request("PUT", path, bytes.NewReader(data), "application/json")
+	if expectedStatus != 0 && resp.StatusCode != expectedStatus {
+		respBody, _ := io.ReadAll(resp.Body)
+		c.T.Fatalf("PUT %s: expected %d, got %d: %s", path, expectedStatus, resp.StatusCode, respBody)
 	}
 	return resp
 }
