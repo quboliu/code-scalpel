@@ -3,6 +3,7 @@ package tools
 import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 )
 
 // RegisterGraphTools registers all Neo4j-backed graph analysis tools.
@@ -15,9 +16,10 @@ func RegisterGraphTools(r *agent.ToolRegistry, client *neo4jclient.Client, fileP
 		r.MustRegister(&DiffFilesTool{Provider: fileProvider})
 	}
 
-	// Advanced graph tools
-	r.MustRegister(&GraphStatisticsTool{Client: client})
-	r.MustRegister(&FindAllPathsTool{Client: client})
+	// Advanced graph tools — routed through the pkg/graph/query seams (S-2),
+	// so their Cypher lives in neo4jstore and they are fake-testable.
+	r.MustRegister(&GraphStatisticsTool{Insights: neo4jstore.NewInsightAdapter(client)})
+	r.MustRegister(&FindAllPathsTool{Traversal: neo4jstore.NewTraversalAdapter(client)})
 
 	r.MustRegister(&ListPackagesTool{Client: client})
 	r.MustRegister(&ListPackageContentsTool{Client: client})

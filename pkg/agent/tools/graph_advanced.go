@@ -4,18 +4,21 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
-
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
-	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
+
+// graph_advanced tools depend on the pkg/graph/query seams (not a raw Neo4j client),
+// so their Cypher lives in the single neo4jstore author and they are unit-testable
+// with in-memory fakes — task 202606081408-graph-query-snapshot-module slice S-2.
+// (Previously these did raw ExecuteRead + hand-written / interpolated MATCH.)
 
 // ============================================================
 // GraphStatisticsTool — 图谱统计
 // ============================================================
 
 type GraphStatisticsTool struct {
-	Client *neo4jclient.Client
+	Insights query.InsightReader
 }
 
 func (t *GraphStatisticsTool) Name() string                 { return "graph_statistics" }
@@ -35,93 +38,36 @@ func (t *GraphStatisticsTool) Validate(args map[string]any) error { return requi
 func (t *GraphStatisticsTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	projectID := getString(args, "project_id")
 
-	// Get node counts by type
-	nodeResult, err := t.Client.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		result, err := tx.Run(ctx,
-			`MATCH (n {project_id: $pid})
-			 RETURN labels(n)[0] AS label, count(n) AS cnt
-			 ORDER BY cnt DESC`,
-			map[string]any{"pid": projectID})
-		if err != nil {
-			return nil, err
-		}
-		var stats []map[string]any
-		for result.Next(ctx) {
-			rec := result.Record()
-			label, _ := rec.Get("label")
-			cnt, _ := rec.Get("cnt")
-			stats = append(stats, map[string]any{"type": label, "count": cnt})
-		}
-		return stats, nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("node stats query failed: %w", err)
-	}
-
-	// Get edge counts by type
-	edgeResult, err := t.Client.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		result, err := tx.Run(ctx,
-			`MATCH (a {project_id: $pid})-[r]->(b {project_id: $pid})
-			 RETURN type(r) AS rel_type, count(r) AS cnt
-			 ORDER BY cnt DESC`,
-			map[string]any{"pid": projectID})
-		if err != nil {
-			return nil, err
-		}
-		var stats []map[string]any
-		for result.Next(ctx) {
-			rec := result.Record()
-			relType, _ := rec.Get("rel_type")
-			cnt, _ := rec.Get("cnt")
-			stats = append(stats, map[string]any{"type": relType, "count": cnt})
-		}
-		return stats, nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("edge stats query failed: %w", err)
-	}
-
-	// Get totals
-	totalResult, err := t.Client.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		result, err := tx.Run(ctx,
-			`MATCH (n {project_id: $pid})
-			 OPTIONAL MATCH (n)-[r]->({project_id: $pid})
-			 RETURN count(DISTINCT n) AS nodes, count(r) AS edges`,
-			map[string]any{"pid": projectID})
-		if err != nil {
-			return nil, err
-		}
-		if result.Next(ctx) {
-			rec := result.Record()
-			nodes, _ := rec.Get("nodes")
-			edges, _ := rec.Get("edges")
-			return map[string]any{"total_nodes": nodes, "total_edges": edges}, nil
-		}
-		return map[string]any{"total_nodes": 0, "total_edges": 0}, nil
-	})
+	stats, err := t.Insights.GraphStatistics(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
 
-	totals := totalResult.(map[string]any)
-	totalNodes := toInt(totals["total_nodes"])
-	totalEdges := toInt(totals["total_edges"])
-
+	// Derived metrics + output shaping stay in the tool (presentation); the query
+	// (counts) lives behind the seam.
 	density := 0.0
 	avgDegree := 0.0
-	if totalNodes > 1 {
-		density = float64(totalEdges) / float64(totalNodes*(totalNodes-1))
-		avgDegree = float64(totalEdges*2) / float64(totalNodes)
+	if stats.TotalNodes > 1 {
+		density = float64(stats.TotalEdges) / float64(stats.TotalNodes*(stats.TotalNodes-1))
+		avgDegree = float64(stats.TotalEdges*2) / float64(stats.TotalNodes)
 	}
 
 	return map[string]any{
-		"total_nodes":    totalNodes,
-		"total_edges":    totalEdges,
-		"density":        fmt.Sprintf("%.6f", density),
-		"avg_degree":     fmt.Sprintf("%.2f", avgDegree),
-		"nodes_by_type":  nodeResult,
-		"edges_by_type":  edgeResult,
+		"total_nodes":   stats.TotalNodes,
+		"total_edges":   stats.TotalEdges,
+		"density":       fmt.Sprintf("%.6f", density),
+		"avg_degree":    fmt.Sprintf("%.2f", avgDegree),
+		"nodes_by_type": typeCountsToMaps(stats.NodesByType),
+		"edges_by_type": typeCountsToMaps(stats.EdgesByType),
 	}, nil
+}
+
+func typeCountsToMaps(tcs []query.TypeCount) []map[string]any {
+	out := make([]map[string]any, 0, len(tcs))
+	for _, tc := range tcs {
+		out = append(out, map[string]any{"type": tc.Type, "count": tc.Count})
+	}
+	return out
 }
 
 // ============================================================
@@ -129,7 +75,7 @@ func (t *GraphStatisticsTool) Execute(ctx context.Context, args map[string]any) 
 // ============================================================
 
 type FindAllPathsTool struct {
-	Client *neo4jclient.Client
+	Traversal query.TraversalReader
 }
 
 func (t *FindAllPathsTool) Name() string                 { return "find_all_paths" }
@@ -165,69 +111,36 @@ func (t *FindAllPathsTool) Execute(ctx context.Context, args map[string]any) (an
 	maxDepth := getInt(args, "max_depth", 6)
 	limit := getInt(args, "limit", 10)
 
-	if maxDepth > 10 {
-		maxDepth = 10
-	}
-	if limit > 50 {
-		limit = 50
-	}
-
-	result, err := t.Client.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		query := fmt.Sprintf(
-			`MATCH (from {project_id: $pid}), (to {project_id: $pid})
-			 WHERE (from.id = $from OR from.qualified_name = $from)
-			   AND (to.id = $to OR to.qualified_name = $to)
-			 MATCH path = (from)-[*1..%d]->(to)
-			 RETURN [n IN nodes(path) | {id: n.id, name: n.name, type: labels(n)[0], qualified_name: n.qualified_name}] AS nodes,
-			        [r IN relationships(path) | type(r)] AS edge_types,
-			        length(path) AS depth
-			 ORDER BY depth ASC
-			 LIMIT $limit`, maxDepth)
-
-		rec, err := tx.Run(ctx, query, map[string]any{
-			"pid": projectID, "from": fromID, "to": toID, "limit": int64(limit),
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		var paths []map[string]any
-		for rec.Next(ctx) {
-			r := rec.Record()
-			nodes, _ := r.Get("nodes")
-			edgeTypes, _ := r.Get("edge_types")
-			depth, _ := r.Get("depth")
-			paths = append(paths, map[string]any{
-				"nodes":      nodes,
-				"edge_types": edgeTypes,
-				"depth":      depth,
-			})
-		}
-		return paths, nil
-	})
+	paths, err := t.Traversal.FindAllPaths(ctx, projectID, fromID, toID, maxDepth, limit)
 	if err != nil {
 		return nil, fmt.Errorf("path query failed: %w", err)
 	}
 
-	paths, _ := result.([]map[string]any)
+	out := make([]map[string]any, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, map[string]any{
+			"nodes":      pathNodesToMaps(p.Nodes),
+			"edge_types": p.EdgeTypes,
+			"depth":      p.Depth,
+		})
+	}
 	return map[string]any{
 		"from":       fromID,
 		"to":         toID,
-		"paths":      paths,
-		"path_count": len(paths),
-		"max_depth":  maxDepth,
+		"paths":      out,
+		"path_count": len(out),
 	}, nil
 }
 
-func toInt(v any) int {
-	switch n := v.(type) {
-	case int64:
-		return int(n)
-	case float64:
-		return int(n)
-	case int:
-		return n
-	default:
-		return 0
+func pathNodesToMaps(nodes []query.PathNode) []map[string]any {
+	out := make([]map[string]any, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, map[string]any{
+			"id":             n.ID,
+			"name":           n.Name,
+			"type":           n.Type,
+			"qualified_name": n.QualifiedName,
+		})
 	}
+	return out
 }
