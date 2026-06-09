@@ -61,3 +61,25 @@ func TestVisibleClause(t *testing.T) {
 		t.Errorf("owner-or-shared clause wrong: %q %v", sql, args)
 	}
 }
+
+func TestVisibleClauseCol(t *testing.T) {
+	actor := uuid.New()
+
+	// 无限定符 == VisibleClause（委托等价）
+	sql, args := VisibleClauseCol("", actor, "public")
+	if sql != "owner_id = ? OR visibility IN ?" || len(args) != 2 {
+		t.Errorf("empty-qualifier clause wrong: %q %v", sql, args)
+	}
+
+	// 表限定（JOIN 场景）
+	sql, args = VisibleClauseCol("projects", actor, "public")
+	if sql != "projects.owner_id = ? OR projects.visibility IN ?" || len(args) != 2 || args[0] != actor {
+		t.Errorf("qualified owner-or-shared clause wrong: %q %v", sql, args)
+	}
+
+	// 表别名 + 仅 owner（无 shared）
+	sql, args = VisibleClauseCol("t", actor)
+	if sql != "t.owner_id = ?" || len(args) != 1 || args[0] != actor {
+		t.Errorf("qualified owner-only clause wrong: %q %v", sql, args)
+	}
+}

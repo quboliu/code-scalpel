@@ -16,6 +16,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -294,7 +295,7 @@ func (s *Service) profileCardBaseQuery(ctx context.Context, userID uuid.UUID) *g
 	return s.db.WithContext(ctx).
 		Model(&models.ProjectSpaceProfileJob{}).
 		Joins("JOIN projects ON projects.id = project_space_profile_jobs.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic)
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic))
 }
 
 func (s *Service) profileCardStaleAfter() time.Duration {
@@ -307,7 +308,7 @@ func (s *Service) collectAgentBrief(ctx context.Context, userID uuid.UUID) (Agen
 
 	base := s.db.WithContext(ctx).Model(&models.AgentSession{}).
 		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic)
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic))
 
 	if err := base.Count(&total).Error; err != nil {
 		return AgentBrief{}, err
@@ -315,14 +316,14 @@ func (s *Service) collectAgentBrief(ctx context.Context, userID uuid.UUID) (Agen
 	base.Where("agent_sessions.status = ?", "running").Count(&active)
 	base2 := s.db.WithContext(ctx).Model(&models.AgentSession{}).
 		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic)).
 		Where("agent_sessions.status = ?", "success")
 	base2.Count(&success)
 
 	// Sum tokens
 	s.db.WithContext(ctx).Model(&models.AgentSession{}).
 		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic)).
 		Select("COALESCE(SUM(total_prompt_tokens + total_completion_tokens), 0)").
 		Scan(&totalTokens)
 
@@ -344,7 +345,7 @@ func (s *Service) collectAgentData(ctx context.Context, userID uuid.UUID) (*Agen
 	var sessions []models.AgentSession
 	err := s.db.WithContext(ctx).Model(&models.AgentSession{}).
 		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic)).
 		Preload("Project").
 		Order("agent_sessions.created_at DESC").
 		Find(&sessions).Error
@@ -428,7 +429,7 @@ func (s *Service) collectToolCallStats(ctx context.Context, userID uuid.UUID) ([
 			SUM(CASE WHEN agent_steps.status = 'failed' THEN 1 ELSE 0 END) as err_count`).
 		Joins("JOIN agent_sessions ON agent_sessions.id = agent_steps.session_id").
 		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic)).
 		Where("agent_steps.step_type = ?", "act").
 		Where("agent_steps.tool_name != ''").
 		Group("agent_steps.tool_name").
@@ -467,7 +468,7 @@ func (s *Service) collectWorkflowPatterns(ctx context.Context, userID uuid.UUID)
 		Select("agent_steps.session_id, agent_steps.tool_name").
 		Joins("JOIN agent_sessions ON agent_sessions.id = agent_steps.session_id").
 		Joins("LEFT JOIN projects ON projects.id = agent_sessions.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic)).
 		Where("agent_steps.step_type = ? AND agent_steps.tool_name != ''", "act").
 		Order("agent_steps.session_id, agent_steps.step_number").
 		Scan(&rows)
@@ -642,7 +643,7 @@ func (s *Service) collectGenerationData(ctx context.Context, userID uuid.UUID) (
 	err := s.db.WithContext(ctx).
 		Model(&models.GenerationRun{}).
 		Joins("JOIN projects ON projects.id = generation_runs.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic)).
 		Preload("Project").
 		Preload("DiagramSet").
 		Order("generation_runs.created_at DESC").
@@ -706,7 +707,7 @@ func (s *Service) countProjects(ctx context.Context, userID uuid.UUID) (int64, e
 	var total int64
 	if err := s.db.WithContext(ctx).
 		Model(&models.Project{}).
-		Where("owner_id = ? OR visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("", userID, models.VisibilityPublic)).
 		Distinct("id").
 		Count(&total).Error; err != nil {
 		return 0, err
@@ -719,7 +720,7 @@ func (s *Service) collectJobData(ctx context.Context, userID uuid.UUID) (Summary
 	err := s.db.WithContext(ctx).
 		Model(&models.Job{}).
 		Joins("JOIN projects ON projects.id = jobs.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic)).
 		Preload("Project").
 		Order("jobs.created_at DESC").
 		Find(&jobs).Error
@@ -943,7 +944,7 @@ func (s *Service) countArtifacts(ctx context.Context, userID uuid.UUID) (int64, 
 	err := s.db.WithContext(ctx).
 		Model(&models.GenerationArtifact{}).
 		Joins("JOIN projects ON projects.id = generation_artifacts.project_id").
-		Where("projects.owner_id = ? OR projects.visibility = ?", userID, models.VisibilityPublic).
+		Scopes(access.VisibleScope("projects", userID, models.VisibilityPublic)).
 		Count(&total).Error
 	if err != nil {
 		return 0, err

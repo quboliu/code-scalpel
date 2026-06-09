@@ -12,6 +12,7 @@ package access
 
 import (
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // CanRead reports whether actor may read an asset owned by owner (nil = platform
@@ -44,8 +45,35 @@ func CanMutate(actor uuid.UUID, owner *uuid.UUID) bool {
 //	VisibleClause(actor, "public")            → "owner_id = ? OR visibility IN ?"
 //	VisibleClause(actor)                      → "owner_id = ?"
 func VisibleClause(actor uuid.UUID, sharedValues ...any) (string, []any) {
-	if len(sharedValues) == 0 {
-		return "owner_id = ?", []any{actor}
+	return VisibleClauseCol("", actor, sharedValues...)
+}
+
+// VisibleClauseCol is VisibleClause with a table/alias qualifier on both
+// columns, for JOIN queries where bare owner_id / visibility would be
+// ambiguous. An empty qualifier yields the unqualified form (identical to
+// VisibleClause).
+//
+//	VisibleClauseCol("projects", actor, "public") → "projects.owner_id = ? OR projects.visibility IN ?"
+//	VisibleClauseCol("t", actor, "system")        → "t.owner_id = ? OR t.visibility IN ?"
+//	VisibleClauseCol("", actor)                    → "owner_id = ?"
+func VisibleClauseCol(qualifier string, actor uuid.UUID, sharedValues ...any) (string, []any) {
+	prefix := ""
+	if qualifier != "" {
+		prefix = qualifier + "."
 	}
-	return "owner_id = ? OR visibility IN ?", []any{actor, sharedValues}
+	if len(sharedValues) == 0 {
+		return prefix + "owner_id = ?", []any{actor}
+	}
+	return prefix + "owner_id = ? OR " + prefix + "visibility IN ?", []any{actor, sharedValues}
+}
+
+// VisibleScope returns a GORM scope applying the owner-scoped visibility
+// predicate, so call sites read `.Scopes(access.VisibleScope("projects", uid, "public"))`
+// instead of hand-spreading (clause, args). qualifier prefixes the columns for
+// JOIN queries ("" = unqualified).
+func VisibleScope(qualifier string, actor uuid.UUID, sharedValues ...any) func(*gorm.DB) *gorm.DB {
+	clause, args := VisibleClauseCol(qualifier, actor, sharedValues...)
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Where(clause, args...)
+	}
 }

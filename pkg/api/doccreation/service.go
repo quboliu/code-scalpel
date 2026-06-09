@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
@@ -2522,7 +2523,8 @@ func (s *Service) validateSourceProjectIDsWithDB(db *gorm.DB, userID uuid.UUID, 
 
 		var count int64
 		if err := db.Model(&models.Project{}).
-			Where("id = ? AND (owner_id = ? OR visibility = ?)", projectID, userID, models.VisibilityPublic).
+			Where("id = ?", projectID).
+			Scopes(access.VisibleScope("", userID, models.VisibilityPublic)).
 			Count(&count).Error; err != nil {
 			return nil, err
 		}
