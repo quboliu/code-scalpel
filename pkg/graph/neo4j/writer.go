@@ -10,6 +10,7 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
+	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
@@ -698,7 +699,7 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 		// 不是 SHACL 设计契约违规）。语义上"X 实现 X"、"X 继承 X"等无意义。和 orphan
 		// 同等处置：log + drop，避免让整次写图失败。CFG_* 例外（v1.1.1 修订后允许
 		// 自环作 loop back-edge）已经从 strong-edge 类移除。
-		if edgeConstraint, ok := edgeConstraints[edge.GetType()]; ok && edgeConstraint.StrongEdge && edge.GetSourceId() == edge.GetTargetId() {
+		if ircontract.IsStrongEdge(edge.GetType()) && edge.GetSourceId() == edge.GetTargetId() {
 			strongSelfLoop++
 			continue
 		}
@@ -727,12 +728,7 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 	cardDropped := map[irv1.EdgeType]int{}
 	afterCard := make([]*irv1.Edge, 0, len(result.GetEdges()))
 	for _, edge := range result.GetEdges() {
-		constraint, ok := edgeConstraints[edge.GetType()]
-		if !ok {
-			afterCard = append(afterCard, edge)
-			continue
-		}
-		if !strings.HasSuffix(constraint.Cardinality, oneToOneSuffix) {
+		if !ircontract.IsSourceOutDegreeStrictOne(edge.GetType()) {
 			afterCard = append(afterCard, edge)
 			continue
 		}
@@ -755,7 +751,7 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 
 	// 二次 ValidateBatchOutDegree 仅用于守 strong-edge self-loop（cardinality
 	// 已被上面 dedup，不会再 trigger）。
-	if err := ValidateBatchOutDegree(result.GetEdges()); err != nil {
+	if err := ircontract.ValidateBatchOutDegree(result.GetEdges()); err != nil {
 		return fmt.Errorf("invalid edge batch out-degree: %w", err)
 	}
 
@@ -782,7 +778,7 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 	for _, edge := range result.GetEdges() {
 		srcType := nodeIDToType[edge.GetSourceId()]
 		dstType := nodeIDToType[edge.GetTargetId()]
-		if err := ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
+		if err := ircontract.ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
 			mismatches[mismatchKey{edge.GetType(), srcType, dstType}]++
 			continue
 		}
@@ -814,8 +810,8 @@ func validateEdgeVocabulary(result *irv1.AnalysisResult) error {
 // 带前缀，可以从 ID 推断更精确的类型；但为简洁起见这里先用 edge target_types
 // 的优先级映射（精确推断作 v1.3 follow-up）。
 func pickStubTargetType(edge irv1.EdgeType) irv1.NodeType {
-	constraint, ok := edgeConstraints[edge]
-	if !ok || len(constraint.Targets) == 0 {
+	targets := ircontract.EdgeTargetTypes(edge)
+	if len(targets) == 0 {
 		return irv1.NodeType_NODE_TYPE_UNSPECIFIED
 	}
 	priority := []irv1.NodeType{
@@ -838,8 +834,8 @@ func pickStubTargetType(edge irv1.EdgeType) irv1.NodeType {
 		irv1.NodeType_NODE_TYPE_TYPE_PARAM,
 		irv1.NodeType_NODE_TYPE_FILE,
 	}
-	allowed := make(map[irv1.NodeType]bool, len(constraint.Targets))
-	for _, t := range constraint.Targets {
+	allowed := make(map[irv1.NodeType]bool, len(targets))
+	for _, t := range targets {
 		allowed[t] = true
 	}
 	for _, t := range priority {
@@ -847,7 +843,7 @@ func pickStubTargetType(edge irv1.EdgeType) irv1.NodeType {
 			return t
 		}
 	}
-	return constraint.Targets[0]
+	return targets[0]
 }
 
 // stubNodeName 从节点 ID 提取简洁名字（最后一段）。
@@ -1153,5 +1149,5 @@ func nodeTypeToLabel(nodeType irv1.NodeType) (string, error) {
 
 // edgeTypeToRelType converts an EdgeType to a Neo4j relationship type.
 func edgeTypeToRelType(edgeType irv1.EdgeType) string {
-	return RelationName(edgeType)
+	return ircontract.RelationName(edgeType)
 }

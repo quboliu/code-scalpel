@@ -16,6 +16,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 	driverneo4j "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -163,7 +164,7 @@ func buildWhiteList() map[string]struct{} {
 		}
 		enumTrimmed := strings.TrimPrefix(enumName, "EDGE_TYPE_")
 		whiteList[enumTrimmed] = struct{}{}
-		whiteList[neo4j.RelationName(irv1.EdgeType(raw))] = struct{}{}
+		whiteList[ircontract.RelationName(irv1.EdgeType(raw))] = struct{}{}
 	}
 	for oldName, newName := range legacyRelationNames {
 		whiteList[oldName] = struct{}{}

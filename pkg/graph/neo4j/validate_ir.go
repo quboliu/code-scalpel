@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
@@ -32,7 +33,7 @@ import (
 //   - node-ID 同结果内去重为 warn-only（见 checkDuplicateNodeIDs），不在此 fail-closed。
 func validateIR(result *irv1.AnalysisResult) error {
 	for _, node := range result.GetNodes() {
-		if err := ValidateNodeType(node.GetType()); err != nil {
+		if err := ircontract.ValidateNodeType(node.GetType()); err != nil {
 			return fmt.Errorf("invalid node type for node_id=%s: %w", node.GetId(), err)
 		}
 		if _, err := nodeTypeToLabel(node.GetType()); err != nil {
@@ -58,23 +59,17 @@ func validateIR(result *irv1.AnalysisResult) error {
 // 确认无误后，再由后续任务决定是否将去重升级为 fail-closed（在 validateIR 内
 // 返回 error）。
 func checkDuplicateNodeIDs(result *irv1.AnalysisResult) {
-	seen := make(map[string]int, len(result.GetNodes()))
-	for _, node := range result.GetNodes() {
-		seen[node.GetId()]++
+	// 单一 dup 检测来源 = ircontract.DuplicateNodeIDs（与测试契约共用）；
+	// 这里只承载写入门的 warn-only 策略 + metric（待 TS 路径验证后再决定升级 fail-closed）。
+	dup := ircontract.DuplicateNodeIDs(result)
+	for _, id := range dup {
+		slog.Warn("duplicate node id within analysis result (warn-only; not yet fail-closed)",
+			"node_id", id)
 	}
-	distinctDup := 0
-	for id, n := range seen {
-		if n > 1 {
-			distinctDup++
-			slog.Warn("duplicate node id within analysis result (warn-only; not yet fail-closed)",
-				"node_id", id,
-				"occurrences", n)
-		}
-	}
-	if distinctDup > 0 {
-		metrics.GraphDuplicateNodeIDsTotal.Add(float64(distinctDup))
+	if len(dup) > 0 {
+		metrics.GraphDuplicateNodeIDsTotal.Add(float64(len(dup)))
 		slog.Warn("analysis result contains duplicate node ids before write",
-			"distinct_duplicate_ids", distinctDup,
+			"distinct_duplicate_ids", len(dup),
 			"total_nodes", len(result.GetNodes()))
 	}
 }

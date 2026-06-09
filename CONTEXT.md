@@ -170,6 +170,15 @@ _Avoid_: Publish（那是私有→public 进 Market）；历史代码标识符 `
 
 ---
 
+### 语义分析产物（IR / 图谱）
+
+**IR（中间表示）**：多语言分析引擎产出的统一图谱中间表示（`proto/ir/v1` 的 `AnalysisResult` = nodes + edges，节点/边类型走 proto enum 词表，ADR-0001 为唯一真理源）。
+
+**IR 良构契约（IR well-formedness contract）**：判定一个 `AnalysisResult` 是否「良构」的单一规则集——词表合法性（NodeType/EdgeType 白名单 + domain/range + 出度基数）+ 结构不变量（node-id 非空/唯一、边无悬空、强边无自环）。实现在 `pkg/ircontract`（`CheckIRInvariants` 组合 + 原子校验 + `DuplicateNodeIDs` 单一检测），由**写入门**（`pkg/graph/neo4j` validateIR，按规则分 fatal/warn 策略 + 对 orphan 边做 normalize 而非拒绝，Go SSA 合成边必需）与**测试契约**（`tests/graphtest`，全部 fatal）共用同一检测——**检测单一来源，策略留在各消费者**。
+_Avoid_: 把「检测」逻辑在写入门与测试里各抄一份（历史曾分叉：dup-id warn-vs-fatal、dangling 查-vs-normalize）。
+
+---
+
 ## Relationships
 
 - **Cody** 有三种**形态（Form）**，由常驻全局组件的状态机驱动、`motion` 动画切换：`inline`（栖在 **Perch** 栖木上待机）/ `floating`（**Companion panel** 悬浮对话框）/ `fullscreen`（全屏深度态）。形态切换不走真路由（见 `docs/adr/0009`）；窄屏（<768px）`floating` 退化为底部 sheet。

@@ -1,32 +1,12 @@
 package graphtest
 
-import (
-	neo4jvocab "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
-	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
-)
+import "github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 
-// CanonicalRelationTypes 返回所有合法 Neo4j 关系名集合。
-//
-// 从 proto EdgeType 动态派生（不硬编码 N 项清单）——proto 新增边类型时自动纳入，
-// 避免「测试里写死 17/34 项、proto 演进后悄悄漂移」。
-// 用于断言「图谱中出现的 relation_type 必须 ⊆ 此集合」。
-func CanonicalRelationTypes() map[string]struct{} {
-	types := make(map[string]struct{}, len(irv1.EdgeType_name))
-	for raw, name := range irv1.EdgeType_name {
-		if raw == 0 || name == "EDGE_TYPE_UNSPECIFIED" {
-			continue
-		}
-		rel := neo4jvocab.RelationName(irv1.EdgeType(raw))
-		if rel == "" {
-			continue
-		}
-		types[rel] = struct{}{}
-	}
-	return types
-}
+// canonical 关系名集合的单一实现已下沉到 pkg/ircontract；这里保留薄委托以维持
+// graphtest 既有 API（被 graph.go 的 AssertRelationsCanonical 与既有测试消费）。
 
-// IsCanonicalRelation 报告关系名是否在 canonical 集合内。
-func IsCanonicalRelation(rel string) bool {
-	_, ok := CanonicalRelationTypes()[rel]
-	return ok
-}
+// CanonicalRelationTypes 返回所有合法关系名集合（委托 ircontract）。
+func CanonicalRelationTypes() map[string]struct{} { return ircontract.CanonicalRelationTypes() }
+
+// IsCanonicalRelation 报告关系名是否在 canonical 集合内（委托 ircontract）。
+func IsCanonicalRelation(rel string) bool { return ircontract.IsCanonicalRelation(rel) }

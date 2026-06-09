@@ -9,7 +9,7 @@ import (
 	"os"
 	"sort"
 
-	neo4jvocab "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -59,11 +59,11 @@ func main() {
 		if !srcOK || !dstOK {
 			continue // dangling endpoint will be caught by writer; skip here
 		}
-		if err := neo4jvocab.ValidateEdgeWithEndpoints(e.GetType(), src, dst); err != nil {
+		if err := ircontract.ValidateEdgeWithEndpoints(e.GetType(), src, dst); err != nil {
 			endpointViolations++
 		}
 	}
-	batchErr := neo4jvocab.ValidateBatchOutDegree(result.GetEdges())
+	batchErr := ircontract.ValidateBatchOutDegree(result.GetEdges())
 	fmt.Printf("\n# ADR validation\n")
 	fmt.Printf("endpoint_violations=%d\n", endpointViolations)
 	if batchErr != nil {

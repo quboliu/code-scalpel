@@ -1,4 +1,4 @@
-package neo4j
+package ircontract
 
 // vocab_constraint.go：SHACL-style 词表约束实施层
 //

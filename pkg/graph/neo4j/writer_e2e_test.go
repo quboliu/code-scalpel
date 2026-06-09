@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
@@ -198,13 +199,13 @@ func assertAnalysisVocabularyValid(t *testing.T, result *irv1.AnalysisResult) {
 	validationErrors := 0
 	for _, node := range result.GetNodes() {
 		nodeIDToType[node.GetId()] = node.GetType()
-		if err := ValidateNodeType(node.GetType()); err != nil {
+		if err := ircontract.ValidateNodeType(node.GetType()); err != nil {
 			t.Errorf("invalid node type node_id=%s type=%s: %v", node.GetId(), node.GetType(), err)
 			validationErrors++
 		}
 	}
 
-	if err := ValidateBatchOutDegree(result.GetEdges()); err != nil {
+	if err := ircontract.ValidateBatchOutDegree(result.GetEdges()); err != nil {
 		t.Errorf("invalid edge batch out-degree: %v", err)
 		validationErrors++
 	}
@@ -222,7 +223,7 @@ func assertAnalysisVocabularyValid(t *testing.T, result *irv1.AnalysisResult) {
 			validationErrors++
 			continue
 		}
-		if err := ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
+		if err := ircontract.ValidateEdgeWithEndpoints(edge.GetType(), srcType, dstType); err != nil {
 			t.Errorf("invalid edge source=%s target=%s type=%s: %v", edge.GetSourceId(), edge.GetTargetId(), edge.GetType(), err)
 			validationErrors++
 		}
@@ -260,10 +261,7 @@ func countWrittenEdges(t *testing.T, ctx context.Context, client *Client, projec
 func assertWrittenRelationTypesCanonical(t *testing.T, ctx context.Context, client *Client, projectID string) {
 	t.Helper()
 
-	allowed := make(map[string]struct{}, len(validEdgeTypes))
-	for edgeType := range validEdgeTypes {
-		allowed[RelationName(edgeType)] = struct{}{}
-	}
+	allowed := ircontract.CanonicalRelationTypes()
 
 	result, err := client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `

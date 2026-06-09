@@ -6,6 +6,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
@@ -72,7 +73,7 @@ func TestValidateIR_EquivalentToScatteredNodeGate(t *testing.T) {
 
 	for _, nt := range candidates {
 		// 收口前散落逻辑：先 ValidateNodeType，再 nodeTypeToLabel。
-		legacyAccept := ValidateNodeType(nt) == nil
+		legacyAccept := ircontract.ValidateNodeType(nt) == nil
 		if legacyAccept {
 			if _, err := nodeTypeToLabel(nt); err != nil {
 				legacyAccept = false
