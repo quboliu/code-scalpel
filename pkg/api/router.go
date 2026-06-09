@@ -51,6 +51,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
@@ -938,9 +939,12 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			// Wire agentic QA pipeline into graph service
 			// Reuses the same Neo4j tool executor for QA tool-use loop
 			embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
+			// SearchReader seam (task 202606081408 S-1): RAG depends on the query
+			// seam, not the concrete Neo4j client; one prod adapter reused below.
+			qaSearch := neo4jstore.NewSearchAdapter(r.neo4jClient)
 			var qaRetriever *rag.HybridRetriever
 			if embProvider != nil && embProvider.Available() {
-				qaRetriever = rag.NewHybridRetriever(r.neo4jClient, embProvider)
+				qaRetriever = rag.NewHybridRetriever(qaSearch, embProvider)
 			}
 
 			// hybrid_retrieve tool (ADR 0016 §十 零功能损失; 降级审查 #1+#2): expose the
@@ -953,9 +957,9 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			hybridRetriever := qaRetriever
 			if hybridRetriever == nil {
 				if embProvider != nil {
-					hybridRetriever = rag.NewHybridRetriever(r.neo4jClient, embProvider)
+					hybridRetriever = rag.NewHybridRetriever(qaSearch, embProvider)
 				} else {
-					hybridRetriever = rag.NewHybridRetriever(r.neo4jClient, nil)
+					hybridRetriever = rag.NewHybridRetriever(qaSearch, nil)
 				}
 			}
 			agenttools.RegisterHybridRetrieveTool(registry, hybridRetriever)

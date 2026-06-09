@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
-	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 // QueryAnalysis contains signals extracted from the user question.
@@ -98,15 +98,20 @@ type HybridRetrieveResult struct {
 }
 
 // HybridRetriever combines graph-based, vector-based, and keyword-based retrieval.
+// It depends on the query.SearchReader seam (not a concrete Neo4j client), so its
+// three-way fusion is unit-testable with an in-memory adapter — task
+// 202606081408-graph-query-snapshot-module slice S-1.
 type HybridRetriever struct {
-	neo4jClient       *neo4j.Client
+	graph             query.SearchReader
 	embeddingProvider generation.EmbeddingProvider
 }
 
-// NewHybridRetriever creates a retriever that combines graph, vector, and keyword search.
-func NewHybridRetriever(neo4jClient *neo4j.Client, embeddingProvider generation.EmbeddingProvider) *HybridRetriever {
+// NewHybridRetriever creates a retriever that combines graph, vector, and keyword
+// search over the given SearchReader seam. Production passes a Neo4j-backed adapter
+// (neo4jstore.NewSearchAdapter); tests pass an in-memory fake (memstore.SearchFake).
+func NewHybridRetriever(graph query.SearchReader, embeddingProvider generation.EmbeddingProvider) *HybridRetriever {
 	return &HybridRetriever{
-		neo4jClient:       neo4jClient,
+		graph:             graph,
 		embeddingProvider: embeddingProvider,
 	}
 }
@@ -139,7 +144,7 @@ func (r *HybridRetriever) Retrieve(ctx context.Context, projectID, query string,
 		if len(embeddings) == 0 {
 			return
 		}
-		vsResults, err := r.neo4jClient.VectorSearch(ctx, projectID, embeddings[0], topK)
+		vsResults, err := r.graph.VectorSearch(ctx, projectID, embeddings[0], topK)
 		if err != nil {
 			slog.Warn("vector search failed", "error", err)
 			return
@@ -169,7 +174,7 @@ func (r *HybridRetriever) Retrieve(ctx context.Context, projectID, query string,
 	go func() {
 		defer wg.Done()
 		start := time.Now()
-		ftResults, err := r.neo4jClient.FulltextSearch(ctx, projectID, qa.Keywords, topK)
+		ftResults, err := r.graph.FulltextSearch(ctx, projectID, qa.Keywords, topK)
 		if err != nil {
 			slog.Warn("fulltext search failed", "error", err)
 			return
@@ -204,7 +209,7 @@ func (r *HybridRetriever) Retrieve(ctx context.Context, projectID, query string,
 			topEntityIDs = append(topEntityIDs, vectorResults[i].EntityID)
 		}
 
-		neighbors, err := r.neo4jClient.GetNeighborEntities(ctx, projectID, topEntityIDs)
+		neighbors, err := r.graph.Neighbors(ctx, projectID, topEntityIDs)
 		if err != nil {
 			slog.Warn("neighbor expansion failed", "error", err)
 		} else {
