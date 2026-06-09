@@ -11,3 +11,9 @@
 | 7 | gofmt -w graph/generation service.go | 修 import 排序 | clean |
 | 8 | go build ./... | Slice 1a 构建验证 | BUILD_OK |
 | 9 | go vet（6 改动包）| 静态检查 | VET_DONE |
+| 10 | Edit access/policy.go + test | 1b：加 VisibleClauseCol/VisibleScope + 测试 | 通过 |
+| 11 | Edit observability×11 + doccreation×3 | 1b：Project 列表谓词收口 | build/vet/test 绿 |
+| 12 | Edit 7 文件×14 处 | 1c：system 系范式/技能列表谓词收口 | build/vet 绿，7 包 go test 绿 |
+| 13 | docker compose -p deployments up -d --build server | 部署验证 | server healthy |
+| 14 | curl 三态验证（admin+user2，jobs/graph/列表/paradigms）| live 症状级 | 全过（见 04）|
+| 15 | shred /tmp token | 清理凭证 | 完成 |
