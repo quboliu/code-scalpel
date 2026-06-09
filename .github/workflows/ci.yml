@@ -18,6 +18,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
       - uses: golangci/golangci-lint-action@v6
         with:
           version: latest
@@ -31,6 +32,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Run unit tests with coverage
         run: |
@@ -63,6 +65,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Run agent evaluation framework tests
         run: go test -v -count=1 ./tests/agent_evals/...
@@ -75,6 +78,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Build server
         run: go build -o /dev/null ./cmd/server
@@ -96,8 +100,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 18
-          cache: npm
-          cache-dependency-path: web/app/package-lock.json
+          # 自托管 runner 本机 npm 缓存持久化，GitHub 缓存服务多余（账单封顶时还会挂 post 步）。
 
       - name: Install dependencies
         run: npm ci
@@ -119,6 +122,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
       # 起一次性隔离依赖栈（PG/Neo4j/Redis/MinIO，tmpfs，端口偏移）。
       # 用与本地同一份 compose（单一依赖描述源，不维护 GHA services: 双轨）。
@@ -138,3 +142,8 @@ jobs:
       - name: Tear down test-deps stack
         if: always()
         run: scripts/test-stack.sh down
+
+      # 自托管 runner 磁盘有界回收：每次跑完压住 build cache/悬空镜像增长（保留热缓存提速）。
+      - name: Reclaim disk (self-hosted)
+        if: always()
+        run: bash deployments/ci/runner-gc.sh

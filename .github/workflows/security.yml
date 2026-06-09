@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Run go vet
         run: go vet ./...
@@ -68,3 +69,7 @@ jobs:
           format: table
           exit-code: 0
           severity: CRITICAL,HIGH
+
+      - name: Reclaim disk (self-hosted)
+        if: always()
+        run: bash deployments/ci/runner-gc.sh

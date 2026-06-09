@@ -58,8 +58,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # 自托管 runner 本机 build cache 持久化，type=gha（GitHub 缓存服务）多余且账单封顶时会挂。
+
+      - name: Reclaim disk (self-hosted)
+        if: always()
+        run: bash deployments/ci/runner-gc.sh
 
   create-release:
     name: Create GitHub Release

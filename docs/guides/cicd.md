@@ -105,6 +105,18 @@ push → GitHub 编排层(云,免费,UI/PR门禁/dependabot 不变) ──派活
 - 注意：arm64 自托管产 **arm64 镜像**（原 x86）；ghcr 镜像无内部消费方（部署本地 build），仅及
   假想外部 x86 拉取者。
 
+**配套调整（自托管特性使然）：**
+
+- **关闭 GitHub 缓存服务依赖**：`setup-go`/`setup-node` 的 `cache` 与 docker `cache-from/to: type=gha`
+  全部移除——自托管 runner 本机 Go/npm/docker 缓存**跨 run 原生持久化**，再传 GitHub 缓存服务多余；
+  且该服务也受账单封顶影响，会让 post 步挂起。改造前正是 `Post Run setup-go`（缓存上传）卡死。
+- **每次 CI 跑完有界回收磁盘**：产生 docker 产物的 job 末尾 `if: always()` 调
+  [`deployments/ci/runner-gc.sh`](../../deployments/ci/runner-gc.sh)——保留 ~20GB 热 build cache
+  供提速，清掉其余 + 悬空镜像 + 停止容器（绝不碰主栈在用资源/数据卷）。
+- **Docker Publish 改手动触发**：原「每次 push main」重建推送 3 个无消费方的 ghcr 镜像
+  （13 计费分钟/次，是吃满 2000 免费额度的最大单一浪费），改 `workflow_dispatch` 手动；tag 发布
+  仍由 `release.yml` 负责。
+
 ---
 
 ## 2. 设计原则
