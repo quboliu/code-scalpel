@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { PanelLeftOpen } from 'lucide-react'
+import { ChevronsRight } from 'lucide-react'
 import { BucketExplorer } from '@/components/workbench/BucketExplorer'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -54,7 +54,7 @@ export default function WorkbenchLayout({
                         title={t('workbench.explorer.expand')}
                         className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
                     >
-                        <PanelLeftOpen className="h-4 w-4" />
+                        <ChevronsRight className="h-4 w-4" />
                     </button>
                     <span
                         className="mt-3 select-none text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70"

@@ -19,8 +19,8 @@ import {
     BarChart3,
     CircleDot,
     ListTree,
-    PanelLeftClose,
-    PanelLeftOpen,
+    ChevronsLeft,
+    ChevronsRight,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, api, type Job, type SourceUnchangedConflict } from '@/lib/api'
@@ -323,7 +323,7 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
                         className="h-8 w-8 shrink-0"
                         onClick={() => setOutlineCollapsed((prev) => !prev)}
                     >
-                        {outlineCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                        {outlineCollapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
                     </Button>
                 </div>
 

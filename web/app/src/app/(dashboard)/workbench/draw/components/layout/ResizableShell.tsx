@@ -1,6 +1,6 @@
 'use client'
 
-import { PanelRightOpen } from 'lucide-react'
+import { ChevronsLeft } from 'lucide-react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 
 type Props = {
@@ -24,7 +24,7 @@ const DEFAULT_LAYOUT = {
  * 对齐 doc 的「画布主区 + 右侧 AI rail」。源码不再走浮窗常驻，code 引擎改用
  * CanvasArea 内的三态切换条（Preview / Source / Split）。
  *
- * AIChat 折叠时塌成右边缘 w-12 窄轨（PanelRightOpen + 竖排标题）。
+ * AIChat 折叠时塌成右边缘 w-12 窄轨（ChevronsLeft + 竖排标题）。
  * 折叠 / 全屏 / 持久化等动作交回 DrawShell；Shell 只负责 panel 拖拽 + 分割线。
  */
 export function ResizableShell({ main, chat, chatCollapsed = false, onChatExpand }: Props) {
@@ -40,7 +40,7 @@ export function ResizableShell({ main, chat, chatCollapsed = false, onChatExpand
                         onClick={onChatExpand}
                         className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
-                        <PanelRightOpen size={16} />
+                        <ChevronsLeft size={16} />
                     </button>
                     <span className="mt-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground [writing-mode:vertical-rl]">
                         AI Assistant

@@ -10,7 +10,7 @@ import {
     Image as ImageIcon,
     Link as LinkIcon,
     MessageSquarePlus,
-    PanelRightClose,
+    ChevronsRight,
     RotateCcw,
     SendHorizontal,
     User2,
@@ -166,7 +166,7 @@ export function AIChat({ engineId, source, onSourceChange, activeProjectId, onCo
                         onClick={onCollapse}
                         className="rounded-full border border-border/60 p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
-                        <PanelRightClose size={14} />
+                        <ChevronsRight size={14} />
                     </button>
                     <button
                         type="button"

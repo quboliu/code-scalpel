@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { AlertCircle, FileText, Network, PanelLeftClose, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, ChevronsLeft, FileText, Network, RefreshCw, Search } from 'lucide-react'
 import { api, type StudioAsset } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -146,7 +146,7 @@ export function BucketExplorer({ onCollapse }: { onCollapse?: () => void } = {})
                             title={t('workbench.explorer.collapse')}
                             className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
                         >
-                            <PanelLeftClose className="h-3.5 w-3.5" />
+                            <ChevronsLeft className="h-3.5 w-3.5" />
                         </button>
                     ) : null}
                 </div>
