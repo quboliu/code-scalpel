@@ -48,6 +48,12 @@ func (c *Client) WriteIR(ctx context.Context, projectID string, result *irv1.Ana
 }
 
 func (c *Client) WriteIRWithProgress(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
+	// 单一 fail-closed 校验入口（node-type 白名单 + label 映射）。放在 ClearProject
+	// 之前，使非法输入在任何破坏性清理前就 fail-fast，避免清空 project 后才报错。
+	if err := validateIR(result); err != nil {
+		return fmt.Errorf("ir validation failed: %w", err)
+	}
+
 	// Clear existing data for this project first
 	if err := c.ClearProject(ctx, projectID, report); err != nil {
 		return fmt.Errorf("failed to clear project: %w", err)
@@ -76,6 +82,11 @@ func (c *Client) WriteIRIncremental(ctx context.Context, projectID string, resul
 	processTime := time.Now()
 	processTimeStr := processTime.Format(time.RFC3339)
 	stats := &IncrementalWriteStats{}
+
+	// 单一 fail-closed 校验入口（与全量 WriteIR 路径共用），在三阶段写入前调用。
+	if err := validateIR(result); err != nil {
+		return stats, fmt.Errorf("ir validation failed: %w", err)
+	}
 
 	// Phase 1: Upsert nodes with temporal properties
 	slog.Info("incremental write: phase 1 — upsert nodes", "project_id", projectID, "node_count", len(result.GetNodes()))
@@ -115,9 +126,8 @@ type IncrementalWriteStats struct {
 func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1.AnalysisResult, processTime string, stats *IncrementalWriteStats, report func(WriteProgress)) error {
 	grouped := make(map[string][]map[string]any)
 	for _, node := range result.GetNodes() {
-		if err := ValidateNodeType(node.GetType()); err != nil {
-			return fmt.Errorf("invalid node type for node_id=%s: %w", node.GetId(), err)
-		}
+		// node-type 白名单与 label 映射的 fail-closed 校验已由 validateIR 在写入前
+		// 统一强制；这里仅需 label 映射（nodeTypeToLabel 保留防御性错误返回）。
 		label, err := nodeTypeToLabel(node.GetType())
 		if err != nil {
 			return fmt.Errorf("writer: %w", err)
@@ -481,9 +491,8 @@ func (c *Client) ClearProject(ctx context.Context, projectID string, report func
 func (c *Client) WriteNodes(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(WriteProgress)) error {
 	grouped := make(map[string][]map[string]any)
 	for _, node := range result.GetNodes() {
-		if err := ValidateNodeType(node.GetType()); err != nil {
-			return fmt.Errorf("invalid node type for node_id=%s: %w", node.GetId(), err)
-		}
+		// node-type 白名单与 label 映射的 fail-closed 校验已由 validateIR 在写入前
+		// 统一强制；这里仅需 label 映射（nodeTypeToLabel 保留防御性错误返回）。
 		label, err := nodeTypeToLabel(node.GetType())
 		if err != nil {
 			return fmt.Errorf("writer: %w", err)
