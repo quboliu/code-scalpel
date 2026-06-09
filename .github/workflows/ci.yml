@@ -42,14 +42,18 @@ jobs:
           name: coverage
           path: coverage.out
 
-      - name: Check coverage threshold
+      - name: Coverage ratchet (only goes up)
         run: |
           COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | tr -d '%')
-          echo "Total coverage: ${COVERAGE}%"
-          # Warn if coverage is below 10% (starting threshold, raise over time)
-          if (( $(echo "$COVERAGE < 10" | bc -l) )); then
-            echo "::warning::Coverage is below 10% (${COVERAGE}%)"
+          FLOOR=$(cat .github/coverage-floor 2>/dev/null || echo 0)
+          echo "Total coverage: ${COVERAGE}% (floor: ${FLOOR}%)"
+          # 棘轮：全仓 total 覆盖率不得跌破 floor（只升不降）。
+          # 提升覆盖后，把 .github/coverage-floor 上调到新水平即可永久锁定。
+          if awk "BEGIN{exit !(${COVERAGE} < ${FLOOR})}"; then
+            echo "::error::Coverage ${COVERAGE}% dropped below floor ${FLOOR}%. The ratchet only goes up — add tests or do not lower coverage."
+            exit 1
           fi
+          echo "::notice::Coverage ${COVERAGE}% >= floor ${FLOOR}%"
 
   agent-eval:
     name: Agent Eval Framework
@@ -106,3 +110,31 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  integration-deps:
+    name: Integration (dependency-backed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # 起一次性隔离依赖栈（PG/Neo4j/Redis/MinIO，tmpfs，端口偏移）。
+      # 用与本地同一份 compose（单一依赖描述源，不维护 GHA services: 双轨）。
+      - name: Start isolated test-deps stack
+        run: |
+          chmod +x scripts/test-stack.sh
+          scripts/test-stack.sh up
+
+      # 只需依赖（不需 API server）的 integration 测试：canary + graphtest 图谱层。
+      # fail-closed：依赖缺失见红（不 t.Skip），证明高层测试真正持续运行。
+      # 需要 server 的 e2e/mvp_gate 走 nightly 全栈（backlog），不在此 PR 门。
+      - name: Run dependency-backed integration tests
+        run: |
+          eval "$(scripts/test-stack.sh env)"
+          go test -tags=integration -count=1 -run 'Canary|GraphLayer|Migration' -v ./tests/integration/... ./tests/graphtest/...
+
+      - name: Tear down test-deps stack
+        if: always()
+        run: scripts/test-stack.sh down

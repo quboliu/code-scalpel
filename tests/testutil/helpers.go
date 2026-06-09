@@ -45,19 +45,26 @@ type Client struct {
 	T      *testing.T
 }
 
-// NewClient creates a test client. Skips the test if the API is unreachable.
+// NewClient creates a test client.
+//
+// fail-closed（03-design.md 全局原则）：
+//   - 先过 RequireTestStack 护栏——必须显式指向一次性测试栈，绝不静默连开发/生产主栈；
+//   - API 不可达时 t.Fatal 而非 t.Skip——被显式启用却连不上是真实失败，不许假绿。
+//
+// 历史行为（默认连 localhost:8080 主栈 + 不可达就 Skip）已废除：那会让 e2e 跑飞污染主库。
 func NewClient(t *testing.T) *Client {
 	t.Helper()
+	RequireTestStack(t)
 	base := APIBase()
 	c := &Client{
 		Base: base,
 		HTTP: &http.Client{Timeout: 30 * time.Second},
 		T:    t,
 	}
-	// Check API reachability
+	// Check API reachability (fail-closed)
 	resp, err := c.HTTP.Get(base[:len(base)-len("/api/v1")] + "/health")
 	if err != nil {
-		t.Skipf("API unreachable at %s: %v (is the server running?)", base, err)
+		t.Fatalf("API unreachable at %s (fail-closed; is the isolated full stack up?): %v", base, err)
 	}
 	resp.Body.Close()
 	return c

@@ -58,6 +58,13 @@ test-integration:
 	@echo "Running integration tests..."
 	TEST_INTEGRATION=1 go test -v -count=1 -timeout 5m ./tests/integration/...
 
+# Integration canary: 起一次性隔离依赖栈，跑 fail-closed canary，再焚毁栈。
+# 证明高层测试能真正起依赖并见红绿（test-system slice 0）。
+test-canary:
+	@scripts/test-stack.sh up
+	@bash -c 'eval "$$(scripts/test-stack.sh env)"; go test -tags=integration -count=1 -run Canary -v ./tests/integration/...'; \
+		status=$$?; scripts/test-stack.sh down; exit $$status
+
 # E2E tests (requires full deployment + sample data)
 test-e2e:
 	@echo "Running E2E tests..."
