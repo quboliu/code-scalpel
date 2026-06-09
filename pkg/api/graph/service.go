@@ -19,6 +19,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
@@ -1366,126 +1367,47 @@ func (s *Service) GetFunctionCFG(ctx context.Context, projectID, userID uuid.UUI
 		return nil, err
 	}
 
-	pid := projectID.String()
-
-	// Query all BasicBlock nodes for this function, plus CFG edges.
-	// Uses a single combined query for efficiency.
-	combinedCypher := `
-		MATCH (bb:BasicBlock:Entity {project_id: $pid})
-		WHERE bb.function_id = $funcId
-		RETURN 'block' AS kind, bb.id AS id, bb.name AS name,
-		       bb.comment AS comment, bb.is_entry AS is_entry,
-		       bb.is_exit AS is_exit, bb.complexity AS complexity,
-		       null AS source, null AS target, null AS rel_type
-		UNION ALL
-		MATCH (from:BasicBlock:Entity {project_id: $pid})-[r]->(to:BasicBlock:Entity {project_id: $pid})
-		WHERE from.function_id = $funcId AND to.function_id = $funcId
-		  AND type(r) IN ['CFG_NEXT', 'CFG_TRUE', 'CFG_FALSE']
-		RETURN 'edge' AS kind, null AS id, null AS name,
-		       null AS comment, null AS is_entry,
-		       null AS is_exit, null AS complexity,
-		       from.id AS source, to.id AS target, type(r) AS rel_type
-	`
-
-	result, err := s.neo4jClient.ExecuteCypherQuery(ctx, pid, combinedCypher, 5000)
+	// CFG query routed through the parameterized CFGReader seam (S-3): function_id
+	// is a BOUND parameter, not interpolated into Cypher (kills the former
+	// fmt.Sprintf-into-Cypher + hand-rolled quote escaping). Cypher now lives in
+	// neo4jstore, the single author.
+	data, err := neo4jstore.NewCFGAdapter(s.neo4jClient).FunctionCFG(ctx, projectID.String(), functionID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query CFG: %w", err)
+		return nil, err
 	}
-
-	// The query uses $projectId (injected by ExecuteCypherQuery) — we passed pid
-	// as the projectID parameter, but the query itself uses $pid. We need to use
-	// the raw ExecuteRead instead.
-	// Actually, ExecuteCypherQuery injects $projectId, not $pid.
-	// Let me use the proper parameter name.
-	_ = result // combined query approach replaced with two simpler queries below
-
-	// Embed function_id in Cypher (it's an internal node ID, not raw user input).
-	safeFuncID := strings.ReplaceAll(functionID, "'", "\\'")
-
-	blockCypher2 := fmt.Sprintf(`
-		MATCH (bb:BasicBlock:Entity {project_id: $projectId, function_id: '%s'})
-		RETURN bb.id AS id, bb.name AS name, bb.comment AS comment,
-		       bb.is_entry AS is_entry, bb.is_exit AS is_exit,
-		       bb.complexity AS complexity
-		ORDER BY bb.name
-	`, safeFuncID)
-
-	blockResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, pid, blockCypher2, 1000)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query CFG blocks: %w", err)
-	}
-
-	if len(blockResult.Rows) == 0 {
+	if len(data.Blocks) == 0 {
 		return nil, fmt.Errorf("no CFG data found for function %s", functionID)
 	}
 
-	// Parse block results.
-	colIdx := make(map[string]int)
-	for i, col := range blockResult.Columns {
-		colIdx[col] = i
-	}
-
-	blocks := make([]CFGBlock, 0, len(blockResult.Rows))
+	blocks := make([]CFGBlock, 0, len(data.Blocks))
 	complexity := 0
-
-	for _, row := range blockResult.Rows {
-		id := asString(row, colIdx["id"])
-		name := asString(row, colIdx["name"])
-		comment := asString(row, colIdx["comment"])
-		isEntry := asString(row, colIdx["is_entry"]) == "true"
-		isExit := asString(row, colIdx["is_exit"]) == "true"
-
-		if cplx := asString(row, colIdx["complexity"]); cplx != "" {
-			fmt.Sscanf(cplx, "%d", &complexity)
+	for _, b := range data.Blocks {
+		if b.Complexity != 0 {
+			complexity = b.Complexity
 		}
-
 		idx := 0
-		fmt.Sscanf(name, "BB%d", &idx)
-
+		fmt.Sscanf(b.Name, "BB%d", &idx)
 		blocks = append(blocks, CFGBlock{
-			ID:      id,
+			ID:      b.ID,
 			Index:   idx,
-			Comment: comment,
-			IsEntry: isEntry,
-			IsExit:  isExit,
+			Comment: b.Comment,
+			IsEntry: b.IsEntry,
+			IsExit:  b.IsExit,
 		})
 	}
 
-	// Query CFG edges.
-	edgeCypher := fmt.Sprintf(`
-		MATCH (from:BasicBlock:Entity {project_id: $projectId, function_id: '%s'})
-		      -[r]->(to:BasicBlock:Entity {project_id: $projectId, function_id: '%s'})
-		WHERE type(r) IN ['CFG_NEXT', 'CFG_TRUE', 'CFG_FALSE']
-		RETURN from.id AS source, to.id AS target, type(r) AS rel_type
-	`, safeFuncID, safeFuncID)
-
-	edgeResult, err := s.neo4jClient.ExecuteCypherQuery(ctx, pid, edgeCypher, 5000)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query CFG edges: %w", err)
-	}
-
-	edgeColIdx := make(map[string]int)
-	for i, col := range edgeResult.Columns {
-		edgeColIdx[col] = i
-	}
-
-	edges := make([]CFGEdge, 0, len(edgeResult.Rows))
-	for _, row := range edgeResult.Rows {
-		source := asString(row, edgeColIdx["source"])
-		target := asString(row, edgeColIdx["target"])
-		relType := asString(row, edgeColIdx["rel_type"])
-
+	edges := make([]CFGEdge, 0, len(data.Edges))
+	for _, e := range data.Edges {
 		branchType := "next"
-		switch relType {
+		switch e.RelType {
 		case "CFG_TRUE":
 			branchType = "true"
 		case "CFG_FALSE":
 			branchType = "false"
 		}
-
 		edges = append(edges, CFGEdge{
-			Source:     source,
-			Target:     target,
+			Source:     e.Source,
+			Target:     e.Target,
 			BranchType: branchType,
 		})
 	}
@@ -1499,10 +1421,3 @@ func (s *Service) GetFunctionCFG(ctx context.Context, projectID, userID uuid.UUI
 	}, nil
 }
 
-// asString extracts a string from a row by column index.
-func asString(row []any, idx int) string {
-	if idx < 0 || idx >= len(row) || row[idx] == nil {
-		return ""
-	}
-	return fmt.Sprint(row[idx])
-}
