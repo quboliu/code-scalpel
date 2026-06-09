@@ -15,7 +15,7 @@ env:
 jobs:
   release-images:
     name: Build & Push Release Images
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, arm64]
     strategy:
       matrix:
         include:
@@ -63,7 +63,7 @@ jobs:
 
   create-release:
     name: Create GitHub Release
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, arm64]
     needs: release-images
     steps:
       - uses: actions/checkout@v4

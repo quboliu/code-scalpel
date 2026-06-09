@@ -84,6 +84,27 @@
 - **版本发布一键完成**：只需推送 tag，自动完成镜像构建、版本标记和 Release 创建
 - **安全左移**：在 PR 阶段就进行漏洞扫描，而非部署后才发现
 
+### 执行层：本地自托管 Runner（2026-06 切换）
+
+**算力在本机，编排在 GitHub。** 自 2026-06 起，全部 workflow 的 `runs-on` 从计费的
+`ubuntu-latest`（GitHub 托管 runner）切到 `[self-hosted, linux, arm64]`（本机自托管 runner）。
+动机：账户 Actions 付款失败 / 超 spending limit → 托管 runner 被账户层拦截、job 无法启动。
+自托管 runner 在私有仓**免费、且不受 spending limit 限制**，即停止付费、其余照旧。
+
+```
+push → GitHub 编排层(云,免费,UI/PR门禁/dependabot 不变) ──派活──▶ 本机 runner(systemd 服务)
+                                                                  └─ 宿主原生跑 go/node/docker compose ──红绿回传
+```
+
+- 选**宿主机 runner（systemd）**而非容器化 runner：本项目 CI 是 compose 重度型
+  （`integration-deps` 起 docker compose 测试栈），宿主跑 compose/bind-mount/localhost 天然对，
+  无 DooD 体操，且 CI 环境 = 手动 `make test-stack-e2e` 环境。
+- **关机开机自动恢复**：systemd 开机自启 + runner 持久化注册自动重连，零手动步骤。
+- 搭建脚本 + 运维文档：[`deployments/ci/setup-runner.sh`](../../deployments/ci/setup-runner.sh) +
+  [`deployments/ci/README.md`](../../deployments/ci/README.md)（纳入仓库统一管理）。
+- 注意：arm64 自托管产 **arm64 镜像**（原 x86）；ghcr 镜像无内部消费方（部署本地 build），仅及
+  假想外部 x86 拉取者。
+
 ---
 
 ## 2. 设计原则
@@ -463,6 +484,10 @@ CI 中只运行**不需要外部依赖**的测试（单元测试和前端测试�
 │   │   ├── release.yml          ← tag v* 触发版本发布
 │   │   └── security.yml         ← 安全漏洞扫描（定时 + PR）
 │   └── dependabot.yml           ← 自动依赖更新配置
+├── deployments/
+│   └── ci/
+│       ├── setup-runner.sh      ← 本地自托管 runner 搭建脚本（幂等，token 不外露）
+│       └── README.md            ← 自托管 runner 架构/搭建/重启恢复/排错/卸载
 ├── .golangci.yml                ← Go 静态分析 linter 配置
 ├── Makefile                     ← 本地开发命令（包含 test-* targets）
 └── tests/

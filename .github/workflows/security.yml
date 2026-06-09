@@ -13,7 +13,7 @@ permissions:
 jobs:
   go-security:
     name: Go Security
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, arm64]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -31,7 +31,7 @@ jobs:
 
   frontend-security:
     name: Frontend Security
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, arm64]
     defaults:
       run:
         working-directory: web/app
@@ -52,7 +52,7 @@ jobs:
 
   docker-security:
     name: Docker Image Scan
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, arm64]
     if: github.event_name == 'schedule'
     steps:
       - uses: actions/checkout@v4
