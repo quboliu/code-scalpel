@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 )
 
 // SessionStore manages agent session persistence.
@@ -236,7 +237,7 @@ func (s *SessionStore) ListSkillsFiltered(f SkillFilter) ([]models.Skill, error)
 		query = query.Where("config->>'engine' = ?", strings.ToLower(eng))
 	}
 	if f.UserID != uuid.Nil {
-		query = query.Where("visibility = ? OR owner_id = ?", models.SkillVisibilitySystem, f.UserID)
+		query = query.Scopes(access.VisibleScope("", f.UserID, models.SkillVisibilitySystem))
 	}
 
 	var decks []models.Skill

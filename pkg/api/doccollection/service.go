@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
@@ -1394,7 +1395,7 @@ func (s *Service) findVisibleTemplateVersion(userID, versionID uuid.UUID) (*mode
 
 	var template models.DocumentTemplate
 	err := s.db.Where("id = ? AND status <> ?", version.TemplateID, models.DocumentTemplateStatusArchived).
-		Where("visibility = ? OR owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem)).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

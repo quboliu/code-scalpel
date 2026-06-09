@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
@@ -17,7 +18,7 @@ func (s *Service) ListParadigms(userID uuid.UUID) ([]ParadigmListItemResponse, i
 	var templates []models.DocumentTemplate
 	query := s.db.Model(&models.DocumentTemplate{}).
 		Where("status <> ?", models.DocumentTemplateStatusArchived).
-		Where("visibility = ? OR owner_id = ?", models.DocumentTemplateVisibilitySystem, userID)
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem))
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -265,7 +266,7 @@ func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 func (s *Service) findVisibleParadigmTemplate(userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
 	var template models.DocumentTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DocumentTemplateStatusArchived).
-		Where("visibility = ? OR owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem)).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

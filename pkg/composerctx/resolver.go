@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 )
 
 type Resolver struct {
@@ -152,7 +153,7 @@ func (r *Resolver) resolveCommand(userID uuid.UUID, command *CommandInvocation) 
 	var skill models.Skill
 	err := r.db.Select("slug", "prompt").
 		Where("slug = ? AND status = ?", slug, models.SkillStatusActive).
-		Where("visibility = ? OR owner_id = ?", models.SkillVisibilitySystem, userID).
+		Scopes(access.VisibleScope("", userID, models.SkillVisibilitySystem)).
 		First(&skill).Error
 	if err != nil {
 		return nil
@@ -230,7 +231,7 @@ func (r *Resolver) lookupWritingParadigm(userID uuid.UUID, rawID string) (inline
 	var tmpl models.DocumentTemplate
 	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "status").
 		Where("id = ? AND status = ?", id, models.DocumentTemplateStatusActive).
-		Where("visibility = ? OR owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem)).
 		First(&tmpl).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -251,7 +252,7 @@ func (r *Resolver) lookupWritingParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ?", id, models.DocumentTemplateStatusActive).
 		Where("t.status = ?", models.DocumentTemplateStatusActive).
-		Where("t.visibility = ? OR t.owner_id = ?", models.DocumentTemplateVisibilitySystem, userID).
+		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilitySystem)).
 		First(&version).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -308,7 +309,7 @@ func (r *Resolver) lookupDiagramParadigm(userID uuid.UUID, rawID string) (inline
 	var tmpl models.DiagramTemplate
 	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "status").
 		Where("id = ? AND status = ?", id, models.DiagramTemplateStatusActive).
-		Where("visibility = ? OR owner_id = ?", models.DiagramTemplateVisibilitySystem, userID).
+		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilitySystem)).
 		First(&tmpl).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -329,7 +330,7 @@ func (r *Resolver) lookupDiagramParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 		Joins("JOIN diagram_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ?", id, models.DiagramTemplateStatusActive).
 		Where("t.status = ?", models.DiagramTemplateStatusActive).
-		Where("t.visibility = ? OR t.owner_id = ?", models.DiagramTemplateVisibilitySystem, userID).
+		Scopes(access.VisibleScope("t", userID, models.DiagramTemplateVisibilitySystem)).
 		First(&version).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)

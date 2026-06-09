@@ -50,7 +50,7 @@ func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model s
 func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Where("visibility = ? OR owner_id = ?", models.DiagramTemplateVisibilitySystem, userID).
+		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilitySystem)).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -85,7 +85,7 @@ func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.Dia
 func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := db.Where("id = ? AND status = ?", templateID, models.DiagramTemplateStatusActive).
-		Where("visibility = ? OR owner_id = ?", models.DiagramTemplateVisibilitySystem, userID).
+		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilitySystem)).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
