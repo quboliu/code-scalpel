@@ -122,12 +122,61 @@ func (c *JavaConverter) ToIR(result interface{}) (*irv1.AnalysisResult, error) {
 		}
 	}
 
-	// Convert call graph edges
+	// Convert call graph edges.
+	//
+	// CallGraph 节点只携带 (ID, Function="<Class>.<Method>", Package)。方法节点 ID 形如
+	// method:<pkgPath>.<Class>.<Method>，而 pkgPath == node.Package，故 cgnode 可无损重建为
+	// 已声明的方法节点 ID。复刻 Go converter（pkg/analyzer/golang/ir_converter.go:365-423）的
+	// cgNodeToTarget 范式：先把每个 cgnode 映射到真实节点（命中既有则复用，否则补建合成节点），
+	// CALLS 边只对两端均解析成功者落边——彻底消除此前 cgnode:<id> 悬空边（被写图层 orphan-drop）。
 	if javaResult.CallGraph != nil {
+		declared := make(map[string]bool, len(ir.Nodes))
+		for _, n := range ir.Nodes {
+			declared[n.Id] = true
+		}
+		pkgNodeByPath := make(map[string]string, len(javaResult.Packages))
+		for _, pkg := range javaResult.Packages {
+			pkgNodeByPath[pkg.PkgPath] = fmt.Sprintf("pkg:%s", pkg.PkgPath)
+		}
+
+		cgNodeToTarget := make(map[int]string, len(javaResult.CallGraph.Nodes))
+		for _, node := range javaResult.CallGraph.Nodes {
+			if node.Function == "" {
+				continue
+			}
+			targetID := fmt.Sprintf("method:%s.%s", node.Package, node.Function)
+			if !declared[targetID] {
+				// Fallback：cgnode 指向未声明的方法（如跨包/库方法）——补建合成 METHOD 节点，
+				// 保证 CALLS 边不悬空（镜像 Go converter 的 fallback 分支）。
+				ir.Nodes = append(ir.Nodes, &irv1.Node{
+					Id:            targetID,
+					Type:          irv1.NodeType_NODE_TYPE_METHOD,
+					Name:          node.Function,
+					QualifiedName: node.Function,
+				})
+				nodeByType["METHOD"]++
+				declared[targetID] = true
+				if pkgNodeID, ok := pkgNodeByPath[node.Package]; ok {
+					ir.Edges = append(ir.Edges, &irv1.Edge{
+						SourceId: pkgNodeID,
+						TargetId: targetID,
+						Type:     irv1.EdgeType_EDGE_TYPE_CONTAINS,
+					})
+					edgeByType["CONTAINS"]++
+				}
+			}
+			cgNodeToTarget[node.ID] = targetID
+		}
+
 		for _, edge := range javaResult.CallGraph.Edges {
+			sourceID := cgNodeToTarget[edge.From]
+			targetID := cgNodeToTarget[edge.To]
+			if sourceID == "" || targetID == "" {
+				continue
+			}
 			ir.Edges = append(ir.Edges, &irv1.Edge{
-				SourceId:   fmt.Sprintf("cgnode:%d", edge.From),
-				TargetId:   fmt.Sprintf("cgnode:%d", edge.To),
+				SourceId:   sourceID,
+				TargetId:   targetID,
 				Type:       irv1.EdgeType_EDGE_TYPE_CALLS,
 				Properties: map[string]string{"position": edge.Position},
 			})

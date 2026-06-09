@@ -44,6 +44,13 @@ func TestJavaConverter_ToIR(t *testing.T) {
 			graphtest.MustHaveEdge(t, got, "Main", irv1.EdgeType_EDGE_TYPE_DEFINES, "Main.main")
 			graphtest.MustHaveEdge(t, got, "Main", irv1.EdgeType_EDGE_TYPE_DEFINES, "Main.helper")
 
+			// CALLS 边现在连到真实声明的方法节点（main → helper），不再是 cgnode:<id> 悬空边。
+			// AssertValidIR 上面已确认无 no_dangling_edge 违规。
+			graphtest.MustHaveEdge(t, got, "Main.main", irv1.EdgeType_EDGE_TYPE_CALLS, "Main.helper")
+			if count := graphtest.CountEdges(got, irv1.EdgeType_EDGE_TYPE_CALLS); count == 0 {
+				t.Fatal("expected at least one CALLS edge from the call graph")
+			}
+
 			if count := graphtest.CountNodes(got, irv1.NodeType_NODE_TYPE_CLASS); count == 0 {
 				t.Fatal("expected at least one CLASS node")
 			}
@@ -64,9 +71,10 @@ func minimalJavaAnalysisResult() *common.AnalysisResult {
 	const pkgPath = "com.example"
 
 	// This is the smallest realistic subset that exercises Java package,
-	// class, and method conversion. CallGraph is intentionally omitted:
-	// JavaConverter currently emits CALLS edges to cgnode:<id> endpoints
-	// without creating those nodes, which would fail AssertValidIR.
+	// class, and method conversion — now including a CallGraph (main → helper).
+	// JavaConverter maps cgnode IDs back to the declared method nodes via
+	// method:<Package>.<Function>, so CALLS edges connect real nodes and the
+	// result passes AssertValidIR (no dangling cgnode:<id> edges).
 	return &common.AnalysisResult{
 		Language: "java",
 		Packages: []*common.PackageInfo{
@@ -95,6 +103,15 @@ func minimalJavaAnalysisResult() *common.AnalysisResult {
 						},
 					},
 				},
+			},
+		},
+		CallGraph: &common.CallGraphInfo{
+			Nodes: []common.CallGraphNode{
+				{ID: 0, Function: "Main.main", Package: pkgPath},
+				{ID: 1, Function: "Main.helper", Package: pkgPath},
+			},
+			Edges: []common.CallGraphEdge{
+				{From: 0, To: 1, Position: "src/main/java/com/example/Main.java:5:3"},
 			},
 		},
 		Statistics: common.Statistics{
