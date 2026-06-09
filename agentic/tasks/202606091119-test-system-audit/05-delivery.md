@@ -36,6 +36,17 @@ stranded 在未合并的 `feat/complete-test-system` 分支上、且已陈旧 20
 2. 之后增量补 asset-auth/visibility/IDOR 的 e2e（该分支建于我本 session 改动之前，不含此域）。
 3. 把今日 ad-hoc 全栈检查固化进 tests/e2e 或 scripts/full-stack-smoke.sh，纳入 test-e2e。
 
+## 执行进度（2026-06-09）
+- ✅ 建议1：feat/complete-test-system 已 merge 进 main（87fed82c）+ skill 审查落地候选1（IR 良构契约收敛，commit 8b6a02fc）。
+- ✅ 建议2：asset-auth/IDOR e2e 已固化（tests/integration/asset_auth_test.go，commit c8a34046）——
+  TestAssetReadAuthorization（owner 200 / 非 owner 403 越权防线）+ TestSkillMutateIDOR（IDOR 全 403）+
+  testutil.Client 补 Put。对完整 deployments 栈跑全 PASS。调试纪律记录：toggle seed 可见性/自建临时项目
+  都会与 bootstrap reconciler/异步清理打架致 flaky（curl 反复证产品正确），故只断言确定性安全方向。
+- ⏳ 建议3（隔离全栈：test-deps.yml 加 server/worker，让 API e2e 进 CI/隔离 nightly）：**未做**。
+  设计文档自己 defer 的「全栈 nightly 独立大工程」（build server/worker image + 全套 env + seed + healthcheck）。
+  做对不 flaky 需专门一轮，不宜在长 session 尾巴半成品硬上 → 建议立独立 task。现状 asset-auth e2e 已可对
+  任意完整栈跑（CS_TEST_STACK=1 + TEST_API_BASE），仅缺隔离/CI 化。
+
 ## 方法论自省
 本审计我第一版结论"graphtest/棘轮不存在=错记忆"本身是只看 main 的武断断言，验证（查分支/commit）
 当场推翻——与本 session 反复印证的同一纪律：下结论前上到运行/查证产物，别只看一个面就拍板。
