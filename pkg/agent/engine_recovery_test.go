@@ -137,7 +137,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			Prompt:        "Synthesize a report.",
 			Config:        "{}",
 			OutputFormat:  "markdown_report",
-			Visibility:    "system",
+			Visibility:    models.SkillVisibilityPublic,
 			Status:        "active",
 		}
 		if err := db.Create(&sk).Error; err != nil {

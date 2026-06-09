@@ -190,7 +190,7 @@ func TestResolveComposerCommand(t *testing.T) {
 	mustExecDrawComposer(t, db,
 		"INSERT INTO skills (id, slug, name, prompt, visibility, status, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		skillID, "distill", "蒸馏", wantPrompt,
-		models.SkillVisibilitySystem, models.SkillStatusActive, nil)
+		models.SkillVisibilityPublic, models.SkillStatusActive, nil)
 
 	svc := &Service{db: db}
 	got := svc.resolveComposerCommand(userID, &CommandInvocation{SkillSlug: "distill"})

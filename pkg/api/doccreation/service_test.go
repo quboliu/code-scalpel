@@ -1400,7 +1400,7 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		Slug:       "tech-design",
 		Name:       "技术设计",
 		Tags:       "[]",
-		Visibility: models.DocumentTemplateVisibilitySystem,
+		Visibility: models.DocumentTemplateVisibilityPublic,
 		Status:     models.DocumentTemplateStatusActive,
 	}
 	templateVersion := models.DocumentTemplateVersion{

@@ -50,7 +50,7 @@ func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model s
 func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilityPublic)).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -68,8 +68,8 @@ func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.Dia
 func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Where("visibility IN ? OR owner_id = ?",
-			[]string{models.DiagramTemplateVisibilitySystem, models.DiagramTemplateVisibilityPublic},
+		Where("visibility = ? OR owner_id = ?",
+			models.DiagramTemplateVisibilityPublic,
 			userID).
 		First(&t).Error
 	if err != nil {
@@ -85,7 +85,7 @@ func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.Dia
 func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := db.Where("id = ? AND status = ?", templateID, models.DiagramTemplateStatusActive).
-		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilityPublic)).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -156,7 +156,7 @@ func (s *Service) uniqueSlug(db *gorm.DB, base string) (string, error) {
 // q 可选过滤：非空时按名称模糊搜索（@diagram_paradigm 候选浮层用，ADR 0015 §A.3）。
 func (s *Service) ListParadigms(userID uuid.UUID, engine, q string) ([]ParadigmListItemResponse, int64, error) {
 	var templates []models.DiagramTemplate
-	visClause, visArgs := access.VisibleClause(userID, models.DiagramTemplateVisibilitySystem)
+	visClause, visArgs := access.VisibleClause(userID, models.DiagramTemplateVisibilityPublic)
 	query := s.db.Model(&models.DiagramTemplate{}).
 		Where("status <> ?", models.DiagramTemplateStatusArchived).
 		Where(visClause, visArgs...)
@@ -348,7 +348,7 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 		}
 		return nil, err
 	}
-	if src.Visibility != models.DiagramTemplateVisibilityPublic && src.Visibility != models.DiagramTemplateVisibilitySystem {
+	if src.Visibility != models.DiagramTemplateVisibilityPublic {
 		// 对外不区分「无权限」和「不存在」，统一返回 NotFound（防信息泄漏）
 		return nil, ErrDiagramTemplateNotFound
 	}

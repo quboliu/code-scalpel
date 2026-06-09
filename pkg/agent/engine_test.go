@@ -183,7 +183,7 @@ func TestRunSkillGlobalCreatesSessionWithoutProject(t *testing.T) {
 		Steps:         "[]",
 		Config:        "{}",
 		OutputFormat:  models.SkillOutputReport,
-		Visibility:    models.SkillVisibilitySystem,
+		Visibility:    models.SkillVisibilityPublic,
 		Status:        models.SkillStatusActive,
 	}
 	if err := db.Create(&skill).Error; err != nil {

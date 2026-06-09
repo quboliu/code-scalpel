@@ -10,7 +10,7 @@ import (
 // engine 必填，决定范式的能力边界与防漂移声明。
 // 不复用 DocumentTemplate 表——图有 engine + 视觉维度，与文档行文方法论正交。
 const (
-	DiagramTemplateVisibilitySystem  = "system"
+	// 可见性二元收敛（ADR 0013 Slice 2b）：平台内置 = public + owner_id=NULL。
 	DiagramTemplateVisibilityPrivate = "private"
 	DiagramTemplateVisibilityPublic  = "public"
 
@@ -22,15 +22,15 @@ const (
 // DiagramTemplate 图范式头表。
 // engine 字段必填（engine-bound 是硬维度，图范式无引擎特化无意义）。
 type DiagramTemplate struct {
-	ID          uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	Slug        string     `gorm:"size:160;not null;uniqueIndex" json:"slug"`
-	Name        string     `gorm:"size:255;not null" json:"name"`
-	Description string     `gorm:"type:text" json:"description,omitempty"`
+	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	Slug        string    `gorm:"size:160;not null;uniqueIndex" json:"slug"`
+	Name        string    `gorm:"size:255;not null" json:"name"`
+	Description string    `gorm:"type:text" json:"description,omitempty"`
 	// Engine 是图范式的核心维度，必填；驱动选源校验（同引擎强校验）与防漂移声明。
 	// 取值与 DiagramSet.Engine 对齐（mermaid / graphviz / d2 / drawio 等）。
-	Engine      string     `gorm:"size:64;not null;index:idx_diagram_templates_engine" json:"engine"`
-	OwnerID     *uuid.UUID `gorm:"type:uuid;index" json:"owner_id,omitempty"`
-	Visibility  string     `gorm:"size:32;not null;default:'system';index" json:"visibility"`
+	Engine     string     `gorm:"size:64;not null;index:idx_diagram_templates_engine" json:"engine"`
+	OwnerID    *uuid.UUID `gorm:"type:uuid;index" json:"owner_id,omitempty"`
+	Visibility string     `gorm:"size:32;not null;default:'public';index" json:"visibility"`
 	// DefaultVersionID 指向当前默认版本，由 SetDefault 操作更新。
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`
 	// ForkedFromTemplateID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
@@ -47,7 +47,9 @@ func (DiagramTemplate) TableName() string { return "diagram_templates" }
 
 // DiagramTemplateVersion 存储图范式版本内容，内容为 body_markdown 真源（五分节）。
 // 五分节：① 画到什么程度（本引擎能力下）② 配色风格（本引擎）③ 结构/布局风格（本引擎）
-//         ④ 绑定引擎 + 能力边界/防漂移声明 ⑤ Agent 元信息。
+//
+//	④ 绑定引擎 + 能力边界/防漂移声明 ⑤ Agent 元信息。
+//
 // paradigm_json 为可选逃生窗，schema_version 做加法演进。
 type DiagramTemplateVersion struct {
 	ID         uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`

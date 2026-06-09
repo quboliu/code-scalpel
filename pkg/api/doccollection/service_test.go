@@ -573,7 +573,7 @@ func insertDocCollectionTestTemplate(t *testing.T, db *gorm.DB, id uuid.UUID, ow
 	t.Helper()
 
 	var owner any
-	visibility := models.DocumentTemplateVisibilitySystem
+	visibility := models.DocumentTemplateVisibilityPublic
 	if ownerID != nil {
 		owner = ownerID.String()
 		visibility = models.DocumentTemplateVisibilityPrivate

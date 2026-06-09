@@ -48,7 +48,7 @@ func TestEngineCheatsheetForRun_DBHit(t *testing.T) {
 			AddRow(
 				"00000000-0000-0000-0000-000000000001", // id
 				"draw-engine-mermaid",                  // slug
-				"Mermaid 引擎 Skill",                   // name
+				"Mermaid 引擎 Skill",                     // name
 				"",                                     // description
 				models.SkillNamespaceDraw,              // namespace
 				models.SkillCategoryGeneration,         // category
@@ -60,11 +60,11 @@ func TestEngineCheatsheetForRun_DBHit(t *testing.T) {
 				`{"engine":"mermaid"}`,                 // config
 				models.SkillOutputReport,               // output_format
 				"", "",                                 // model_provider, model_name
-				models.SkillVisibilitySystem,           // visibility
-				models.SkillStatusActive,               // status
-				"", "",                                 // icon, color
-				nil, nil,                               // created_at, updated_at
-				nil, nil, nil, nil,                     // diagram_set_id, diagram_set_version_id, owner_id, project_id
+				models.SkillVisibilityPublic, // visibility
+				models.SkillStatusActive,     // status
+				"", "",                       // icon, color
+				nil, nil, // created_at, updated_at
+				nil, nil, nil, nil, // diagram_set_id, diagram_set_version_id, owner_id, project_id
 			))
 
 	svc := &Service{db: db}

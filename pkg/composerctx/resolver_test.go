@@ -32,7 +32,7 @@ func TestResolverResolveStructuredResult(t *testing.T) {
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", versionID, templateID, "Write sharply.", 2, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO project_space_revisions (id, content_text) VALUES (?, ?)", revisionID, "space markdown")
 	mustExec(t, db, "INSERT INTO project_space_items (id, project_id, owner_id, name, path, item_type, file_kind, current_revision_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", fileID, projectID, userID, "README.md", "/README.md", models.SpaceItemTypeFile, models.SpaceFileKindMarkdown, revisionID)
-	mustExec(t, db, "INSERT INTO skills (id, slug, prompt, visibility, owner_id, status) VALUES (?, ?, ?, ?, ?, ?)", skillID, "distill", "Distill the useful parts.", models.SkillVisibilitySystem, nil, models.SkillStatusActive)
+	mustExec(t, db, "INSERT INTO skills (id, slug, prompt, visibility, owner_id, status) VALUES (?, ?, ?, ?, ?, ?)", skillID, "distill", "Distill the useful parts.", models.SkillVisibilityPublic, nil, models.SkillStatusActive)
 
 	got := NewResolver(db).Resolve(userID, []Reference{
 		{Kind: RefKindCodeset, ID: projectID.String(), Label: "repo"},
@@ -82,7 +82,7 @@ func TestResolverVisibilityAndPlatformExceptions(t *testing.T) {
 
 	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)", builtinDiagramID, "Builtin Flow", "flowchart LR", nil, models.DiagramSourceBuiltin)
 	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)", otherDiagramID, "Other Flow", "secret", otherUserID, models.DiagramSourceUser)
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)", systemTemplateID, "System PRD", models.DocumentTemplateVisibilitySystem, nil, systemVersionID, models.DocumentTemplateStatusActive)
+	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)", systemTemplateID, "System PRD", models.DocumentTemplateVisibilityPublic, nil, systemVersionID, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", systemVersionID, systemTemplateID, "system body", 1, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)", otherTemplateID, "Other PRD", models.DocumentTemplateVisibilityPrivate, otherUserID, otherVersionID, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", otherVersionID, otherTemplateID, "private body", 1, models.DocumentTemplateStatusActive)

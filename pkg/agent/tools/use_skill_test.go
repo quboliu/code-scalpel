@@ -51,13 +51,13 @@ func (f *fakeSkillProvider) ListSkillsFiltered(flt agent.SkillFilter) ([]models.
 		}
 		// scope: when a non-nil actor is given, return system + own private.
 		if flt.UserID != uuid.Nil {
-			if s.Visibility != models.SkillVisibilitySystem &&
+			if s.Visibility != models.SkillVisibilityPublic &&
 				(s.OwnerID == nil || *s.OwnerID != flt.UserID) {
 				continue
 			}
 		} else {
 			// no actor => system only (fail-closed).
-			if s.Visibility != models.SkillVisibilitySystem {
+			if s.Visibility != models.SkillVisibilityPublic {
 				continue
 			}
 		}
@@ -89,10 +89,10 @@ func sampleSkills(owner uuid.UUID) []models.Skill {
 		{
 			Slug: "architecture-review", Name: "架构评审", Description: "评审系统架构",
 			TargetType: models.SkillTargetCodeset, Category: models.SkillCategoryAnalysis,
-			ExecutionMode: models.SkillModeFreeform, Visibility: models.SkillVisibilitySystem,
-			Status: models.SkillStatusActive,
-			Prompt: "你是资深架构师，自主规划分析。",
-			Steps:  `[{"tool_name":"list_packages","description":"获取全局视图"},{"tool_name":"detect_circular_deps","description":"找循环依赖"}]`,
+			ExecutionMode: models.SkillModeFreeform, Visibility: models.SkillVisibilityPublic,
+			Status:       models.SkillStatusActive,
+			Prompt:       "你是资深架构师，自主规划分析。",
+			Steps:        `[{"tool_name":"list_packages","description":"获取全局视图"},{"tool_name":"detect_circular_deps","description":"找循环依赖"}]`,
 			AllowedTools: `["list_packages","detect_circular_deps"]`,
 		},
 		{

@@ -594,7 +594,7 @@ func distillTemplateVersion(templateID uuid.UUID, versionNo int, bodyMarkdown, p
 func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
 	var template models.DocumentTemplate
 	err := db.Where("id = ? AND status = ?", templateID, models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

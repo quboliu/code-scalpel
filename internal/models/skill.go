@@ -34,7 +34,7 @@ type Skill struct {
 	DiagramSetVersionID *uuid.UUID  `gorm:"type:uuid;column:diagram_set_version_id" json:"diagram_set_version_id,omitempty"`
 	ModelProvider       string      `gorm:"size:64" json:"model_provider,omitempty"`
 	ModelName           string      `gorm:"size:128" json:"model_name,omitempty"`
-	Visibility          string      `gorm:"size:32;not null;default:'system';index" json:"visibility"` // system, public, private
+	Visibility          string      `gorm:"size:32;not null;default:'public';index" json:"visibility"` // public, private（平台内置=public+owner=NULL）
 	OwnerID             *uuid.UUID  `gorm:"type:uuid" json:"owner_id,omitempty"`
 	Owner               *User       `gorm:"foreignKey:OwnerID" json:"-"`
 	// ProjectID 记录该技能副本所归属的代码集项目（projects.id）。
@@ -97,9 +97,9 @@ const (
 	SkillOutputArtifact = "artifact"
 )
 
-// Skill visibility.
+// Skill visibility（ADR 0013 Slice 2b 二元收敛：平台内置 = public + owner_id=NULL，
+// 不再用 magic "system" 值）。
 const (
-	SkillVisibilitySystem  = "system"
 	SkillVisibilityPublic  = "public"
 	SkillVisibilityPrivate = "private"
 )

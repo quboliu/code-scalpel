@@ -38,7 +38,7 @@ func TestComposeAskQuery_FoldsRefAndCommandThroughComposerContext(t *testing.T) 
 	mustExecAgentComposer(t, db,
 		"INSERT INTO skills (id, slug, name, prompt, visibility, status, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		skillID, "architecture_review", "架构审查", wantPrompt,
-		models.SkillVisibilitySystem, models.SkillStatusActive, nil)
+		models.SkillVisibilityPublic, models.SkillStatusActive, nil)
 
 	q := "帮我理一下整体架构"
 	got := composeAskQuery(db, userID, q,

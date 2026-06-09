@@ -25,7 +25,7 @@ func TestCopySkillInheritsDocumentNamespace(t *testing.T) {
 		Prompt:        "Create a document.",
 		Config:        `{"kind":"doc"}`,
 		OutputFormat:  models.SkillOutputArtifact,
-		Visibility:    models.SkillVisibilitySystem,
+		Visibility:    models.SkillVisibilityPublic,
 		Status:        models.SkillStatusActive,
 		Icon:          "file-text",
 		Color:         "blue",
@@ -79,7 +79,7 @@ func TestUpdateSkillRejectsSystemVisibility(t *testing.T) {
 		Steps:         `[]`,
 		Config:        `{}`,
 		OutputFormat:  models.SkillOutputArtifact,
-		Visibility:    models.SkillVisibilitySystem,
+		Visibility:    models.SkillVisibilityPublic,
 		Status:        models.SkillStatusActive,
 	}
 	if err := db.Create(&source).Error; err != nil {

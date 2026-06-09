@@ -103,7 +103,7 @@ func seedFinalizeSkill(t *testing.T, db *gorm.DB, outputFormat string) models.Sk
 		Steps:         "[]",
 		Config:        "{}",
 		OutputFormat:  outputFormat,
-		Visibility:    models.SkillVisibilitySystem,
+		Visibility:    models.SkillVisibilityPublic,
 		Status:        models.SkillStatusActive,
 	}
 	if err := db.Create(&skill).Error; err != nil {

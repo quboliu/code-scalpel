@@ -158,10 +158,10 @@ type marketFixtures struct {
 	privateSkill          uuid.UUID // private，不应出现
 	archivedSkill         uuid.UUID // archived，不应出现
 	// 图范式（Slice 4）
-	userAPublicParadigm   uuid.UUID // public → 应出现
-	userBPublicParadigm   uuid.UUID // public → 应出现
-	userAPrivateParadigm  uuid.UUID // private → 不应出现
-	systemParadigm        uuid.UUID // system → 暂不混入 market，不应出现
+	userAPublicParadigm  uuid.UUID // public → 应出现
+	userBPublicParadigm  uuid.UUID // public → 应出现
+	userAPrivateParadigm uuid.UUID // private → 不应出现
+	systemParadigm       uuid.UUID // system → 暂不混入 market，不应出现
 }
 
 func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketFixtures {
@@ -260,10 +260,10 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 	insertCodeset(f.userBPublicCodeset, userB, "UserB Public Repo", "public")
 	insertCodeset(f.userAPrivateCodeset, userA, "UserA Private Repo", "private")
 
-	insertSkill(f.systemSkill, "sys-skill", "System Skill", "system", "active")
+	insertSkill(f.systemSkill, "sys-skill", "System Skill", "public", "active")
 	insertSkill(f.publicSkill, "pub-skill", "Public Skill", "public", "active")
 	insertSkill(f.privateSkill, "priv-skill", "Private Skill", "private", "active")
-	insertSkill(f.archivedSkill, "arch-skill", "Archived Skill", "system", "archived")
+	insertSkill(f.archivedSkill, "arch-skill", "Archived Skill", "public", "archived")
 
 	// 图范式
 	insertParadigm := func(id, ownerID uuid.UUID, name, engine, visibility, status string) {
@@ -280,7 +280,7 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 	insertParadigm(f.userAPublicParadigm, userA, "UserA Public Mermaid Paradigm", "mermaid", "public", "active")
 	insertParadigm(f.userBPublicParadigm, userB, "UserB Public Graphviz Paradigm", "graphviz", "public", "active")
 	insertParadigm(f.userAPrivateParadigm, userA, "UserA Private Paradigm", "d2", "private", "active")
-	insertParadigm(f.systemParadigm, userA, "System D2 Paradigm", "d2", "system", "active")
+	insertParadigm(f.systemParadigm, userA, "System D2 Paradigm", "d2", "public", "active")
 
 	return f
 }

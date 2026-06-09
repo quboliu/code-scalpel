@@ -77,7 +77,7 @@ func TestApplyComposerContextToPlanReq_CommandPrompt(t *testing.T) {
 	mustExecDocComposer(t, db,
 		"INSERT INTO skills (id, slug, name, prompt, visibility, status, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		skillID, "distill", "蒸馏", wantPrompt,
-		models.SkillVisibilitySystem, models.SkillStatusActive, nil)
+		models.SkillVisibilityPublic, models.SkillStatusActive, nil)
 
 	req := CreatePlanRequest{Command: &CommandInvocation{SkillSlug: "distill"}}
 	command, err := svc.applyComposerContextToPlanReq(userID, &req)

@@ -68,8 +68,8 @@ func TestEngineSkills_NamespaceDraw(t *testing.T) {
 // TestEngineSkills_VisibilitySystem 所有引擎 skill 必须是 system 可见性。
 func TestEngineSkills_VisibilitySystem(t *testing.T) {
 	for _, sk := range engineSkills() {
-		if sk.Visibility != models.SkillVisibilitySystem {
-			t.Errorf("slug=%q: visibility=%q, want %q", sk.Slug, sk.Visibility, models.SkillVisibilitySystem)
+		if sk.Visibility != models.SkillVisibilityPublic {
+			t.Errorf("slug=%q: visibility=%q, want %q", sk.Slug, sk.Visibility, models.SkillVisibilityPublic)
 		}
 	}
 }

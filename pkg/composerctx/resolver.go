@@ -153,7 +153,7 @@ func (r *Resolver) resolveCommand(userID uuid.UUID, command *CommandInvocation) 
 	var skill models.Skill
 	err := r.db.Select("slug", "prompt").
 		Where("slug = ? AND status = ?", slug, models.SkillStatusActive).
-		Scopes(access.VisibleScope("", userID, models.SkillVisibilitySystem)).
+		Scopes(access.VisibleScope("", userID, models.SkillVisibilityPublic)).
 		First(&skill).Error
 	if err != nil {
 		return nil
@@ -231,7 +231,7 @@ func (r *Resolver) lookupWritingParadigm(userID uuid.UUID, rawID string) (inline
 	var tmpl models.DocumentTemplate
 	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "status").
 		Where("id = ? AND status = ?", id, models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
 		First(&tmpl).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -252,7 +252,7 @@ func (r *Resolver) lookupWritingParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ?", id, models.DocumentTemplateStatusActive).
 		Where("t.status = ?", models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilityPublic)).
 		First(&version).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -309,7 +309,7 @@ func (r *Resolver) lookupDiagramParadigm(userID uuid.UUID, rawID string) (inline
 	var tmpl models.DiagramTemplate
 	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "status").
 		Where("id = ? AND status = ?", id, models.DiagramTemplateStatusActive).
-		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilityPublic)).
 		First(&tmpl).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -330,7 +330,7 @@ func (r *Resolver) lookupDiagramParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 		Joins("JOIN diagram_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ?", id, models.DiagramTemplateStatusActive).
 		Where("t.status = ?", models.DiagramTemplateStatusActive).
-		Scopes(access.VisibleScope("t", userID, models.DiagramTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("t", userID, models.DiagramTemplateVisibilityPublic)).
 		First(&version).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)

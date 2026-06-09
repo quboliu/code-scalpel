@@ -182,7 +182,7 @@ func (s *Service) listPublicCodesets(filter ListAssetsFilter) ([]models.Project,
 // skill 的「标签」语义即 category；tag facet 在此映射到 category 列过滤。
 func (s *Service) listPublicSkills(filter ListAssetsFilter) ([]models.Skill, error) {
 	q := s.db.Model(&models.Skill{}).
-		Where("visibility IN ?", []string{models.SkillVisibilityPublic, models.SkillVisibilitySystem}).
+		Where("visibility = ?", models.SkillVisibilityPublic).
 		Where("status = ?", models.SkillStatusActive)
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
@@ -346,7 +346,7 @@ func (s *Service) listPublicDiagramParadigms(filter ListAssetsFilter) ([]models.
 	q := s.db.Model(&models.DiagramTemplate{}).
 		Where("visibility IN ?", []string{
 			models.DiagramTemplateVisibilityPublic,
-			models.DiagramTemplateVisibilitySystem,
+			models.DiagramTemplateVisibilityPublic,
 		}).
 		Where("status = ?", models.DiagramTemplateStatusActive)
 	if t := filter.Query; t != "" {

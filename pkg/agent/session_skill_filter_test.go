@@ -44,11 +44,11 @@ func TestListSkillsFiltered(t *testing.T) {
 	me := uuid.New()
 	other := uuid.New()
 
-	seedSkill(t, store, "draw-mermaid-sys", models.SkillTargetDraw, "mermaid", models.SkillVisibilitySystem, nil)
-	seedSkill(t, store, "draw-d2-sys", models.SkillTargetDraw, "d2", models.SkillVisibilitySystem, nil)
+	seedSkill(t, store, "draw-mermaid-sys", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPublic, nil)
+	seedSkill(t, store, "draw-d2-sys", models.SkillTargetDraw, "d2", models.SkillVisibilityPublic, nil)
 	seedSkill(t, store, "draw-mine", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPrivate, &me)
 	seedSkill(t, store, "draw-others", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPrivate, &other)
-	seedSkill(t, store, "doc-sys", models.SkillTargetDocument, "", models.SkillVisibilitySystem, nil)
+	seedSkill(t, store, "doc-sys", models.SkillTargetDocument, "", models.SkillVisibilityPublic, nil)
 
 	// newTestDB 预 seed 了若干 strategy skill（codeset target_type），不属于 draw，
 	// 故下面按 slug 集合断言而非绝对总数，避免与预置数据耦合。

@@ -1777,7 +1777,7 @@ func (s *Service) ListTemplates(userID uuid.UUID, q string) ([]templateVersionRe
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.status = ? AND t.status = ?", models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilitySystem))
+		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilityPublic))
 	if q = strings.TrimSpace(q); q != "" {
 		query = query.Where("LOWER(t.name) LIKE ?", "%"+strings.ToLower(q)+"%")
 	}
@@ -2572,7 +2572,7 @@ func (s *Service) findTemplateVersionWithDB(db *gorm.DB, userID, templateVersion
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ? AND t.status = ?", templateVersionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilityPublic)).
 		Scan(&record).Error
 	if err != nil {
 		return nil, err

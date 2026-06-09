@@ -18,7 +18,7 @@ func (s *Service) ListParadigms(userID uuid.UUID) ([]ParadigmListItemResponse, i
 	var templates []models.DocumentTemplate
 	query := s.db.Model(&models.DocumentTemplate{}).
 		Where("status <> ?", models.DocumentTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem))
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic))
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -266,7 +266,7 @@ func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 func (s *Service) findVisibleParadigmTemplate(userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
 	var template models.DocumentTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DocumentTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

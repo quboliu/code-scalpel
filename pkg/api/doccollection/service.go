@@ -1395,7 +1395,7 @@ func (s *Service) findVisibleTemplateVersion(userID, versionID uuid.UUID) (*mode
 
 	var template models.DocumentTemplate
 	err := s.db.Where("id = ? AND status <> ?", version.TemplateID, models.DocumentTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilitySystem)).
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

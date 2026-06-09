@@ -263,6 +263,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202606090513: 可见性词表收敛 system→public + 死档 project→private（ADR 0013 Slice 2b）。
+	if err := bootstrap.MigrateVisibilityCollapse(db); err != nil {
+		slog.Error("Failed to migrate visibility collapse", "error", err)
+		os.Exit(1)
+	}
+
 	if err := bootstrap.MigrateSpaceItemPathIndex(db); err != nil {
 		slog.Error("Failed to migrate project space item path unique index", "error", err)
 		os.Exit(1)

@@ -486,7 +486,7 @@ func TestListParadigmsEngineFilter(t *testing.T) {
 
 	// seed: mermaid（私有）
 	_, err := svc.CreateParadigm(userID, CreateParadigmRequest{
-		Name:  "Mermaid 流程图范式",
+		Name:   "Mermaid 流程图范式",
 		Engine: "mermaid",
 	})
 	if err != nil {
@@ -494,7 +494,7 @@ func TestListParadigmsEngineFilter(t *testing.T) {
 	}
 	// seed: graphviz（私有）
 	_, err = svc.CreateParadigm(userID, CreateParadigmRequest{
-		Name:  "Graphviz 依赖图范式",
+		Name:   "Graphviz 依赖图范式",
 		Engine: "graphviz",
 	})
 	if err != nil {
@@ -506,7 +506,7 @@ func TestListParadigmsEngineFilter(t *testing.T) {
 		Slug:       "system-d2-paradigm",
 		Name:       "D2 架构图范式（系统）",
 		Engine:     "d2",
-		Visibility: models.DiagramTemplateVisibilitySystem,
+		Visibility: models.DiagramTemplateVisibilityPublic,
 		Status:     models.DiagramTemplateStatusActive,
 	}
 	if err := db.Create(&d2Template).Error; err != nil {
@@ -690,7 +690,7 @@ func TestForkSystemParadigm(t *testing.T) {
 		Slug:       "system-d2-archi-" + uuid.New().String()[:6],
 		Name:       "D2 架构图范式（系统）",
 		Engine:     "d2",
-		Visibility: models.DiagramTemplateVisibilitySystem,
+		Visibility: models.DiagramTemplateVisibilityPublic,
 		Status:     models.DiagramTemplateStatusActive,
 	}
 	if err := db.Create(&systemTmpl).Error; err != nil {

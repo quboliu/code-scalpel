@@ -70,8 +70,8 @@ func TestIsSubPath(t *testing.T) {
 		{"a/b", "a/b", true},
 		{"a/b", "a/b/c", true},
 		{"a/b", "a/b/c/d", true},
-		{"a/b", "a/bc", false},  // bc is not under b
-		{"a", "abc", false},      // common prefix isn't enough
+		{"a/b", "a/bc", false}, // bc is not under b
+		{"a", "abc", false},    // common prefix isn't enough
 		{"a/b", "x/y", false},
 		{"", "anything", false},
 	}

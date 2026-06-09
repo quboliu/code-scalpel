@@ -121,14 +121,14 @@ func ensureSystemDocumentTemplate(db *gorm.DB, spec systemDocumentTemplateSpec) 
 			Description: spec.Description,
 			Category:    spec.Category,
 			Tags:        spec.Tags,
-			Visibility:  models.DocumentTemplateVisibilitySystem,
+			Visibility:  models.DocumentTemplateVisibilityPublic,
 			Status:      models.DocumentTemplateStatusActive,
 		}
 		if err := db.Create(&tmpl).Error; err != nil {
 			return err
 		}
 	} else {
-		if tmpl.Visibility != models.DocumentTemplateVisibilitySystem {
+		if tmpl.Visibility != models.DocumentTemplateVisibilityPublic {
 			return nil
 		}
 		if err := db.Model(&tmpl).Updates(map[string]any{

@@ -141,7 +141,7 @@ func (s *Service) loadEngineSkillPrompt(engineName string) string {
 			models.SkillTargetDraw,
 			strings.ToLower(strings.TrimSpace(engineName)),
 			models.SkillStatusActive,
-			models.SkillVisibilitySystem).
+			models.SkillVisibilityPublic).
 		First(&sk).Error
 	if err != nil {
 		return ""
@@ -204,4 +204,3 @@ func (s *Service) resolveMentions(ctx context.Context, userID uuid.UUID, msg str
 	}
 	return resolved
 }
-

@@ -7,9 +7,10 @@ import (
 )
 
 const (
-	DocumentTemplateVisibilitySystem  = "system"
+	// 可见性二元收敛（ADR 0013 Slice 2b）：平台内置 = public + owner_id=NULL，
+	// 不再用 magic "system" 值；旧 "project" 档端到端零消费已废弃。
+	DocumentTemplateVisibilityPublic  = "public"
 	DocumentTemplateVisibilityPrivate = "private"
-	DocumentTemplateVisibilityProject = "project"
 
 	DocumentTemplateStatusActive   = "active"
 	DocumentTemplateStatusDraft    = "draft"
@@ -57,7 +58,7 @@ type DocumentTemplate struct {
 	Description      string     `gorm:"type:text" json:"description,omitempty"`
 	Category         string     `gorm:"size:64;index" json:"category,omitempty"`
 	Tags             string     `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
-	Visibility       string     `gorm:"size:32;not null;default:'system';index" json:"visibility"`
+	Visibility       string     `gorm:"size:32;not null;default:'public';index" json:"visibility"`
 	OwnerID          *uuid.UUID `gorm:"type:uuid;index" json:"owner_id,omitempty"`
 	ScopeProjectID   *uuid.UUID `gorm:"type:uuid;index" json:"scope_project_id,omitempty"`
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`

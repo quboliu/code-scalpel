@@ -237,7 +237,7 @@ func (s *SessionStore) ListSkillsFiltered(f SkillFilter) ([]models.Skill, error)
 		query = query.Where("config->>'engine' = ?", strings.ToLower(eng))
 	}
 	if f.UserID != uuid.Nil {
-		query = query.Scopes(access.VisibleScope("", f.UserID, models.SkillVisibilitySystem))
+		query = query.Scopes(access.VisibleScope("", f.UserID, models.SkillVisibilityPublic))
 	}
 
 	var decks []models.Skill
