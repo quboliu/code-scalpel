@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	generationapi "github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -371,7 +372,7 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 		}
 		return nil, err
 	}
-	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
+	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrArtifactNotAuthorized
 	}
 	return &project, nil

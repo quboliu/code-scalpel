@@ -22,6 +22,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -330,7 +331,7 @@ func (s *Service) authorizeProject(projectID, userID uuid.UUID) (*models.Project
 		return nil, err
 	}
 
-	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
+	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
 

@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	"github.com/quboliu/code-scalpel/backend/pkg/cache"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
@@ -1181,7 +1182,7 @@ func (s *Service) authorizeProject(ctx context.Context, projectID, userID uuid.U
 		}
 		return &project, nil
 	}
-	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
+	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
 	return &project, nil

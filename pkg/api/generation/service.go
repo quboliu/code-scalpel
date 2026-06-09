@@ -11,25 +11,26 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 )
 
 var (
-	ErrGenerationRunNotFound                 = errors.New("generation run not found")
-	ErrGenerationArtifactNotFound            = errors.New("generation artifact not found")
-	ErrGenerationProjectNotFound             = errors.New("project not found")
-	ErrGenerationNotAuthorized               = errors.New("not authorized to access this generation run")
-	ErrGenerationRunNotCancellable           = errors.New("generation run is not cancellable")
-	ErrGenerationRunNotRetryable             = errors.New("generation run is not retryable")
-	ErrGenerationDiagramSetNotFound          = errors.New("diagram set not found")
-	ErrGenerationDiagramSetVersionNotFound   = errors.New("diagram set version not found")
-	ErrGenerationDiagramSetVersionMismatch   = errors.New("diagram set version does not belong to diagram set")
-	ErrGenerationReferenceDocumentNotFound   = errors.New("reference document not found")
-	ErrGenerationSourceJobNotFound           = errors.New("source analysis job not found")
-	ErrGenerationSourceJobRequired           = errors.New("successful source analysis job required")
-	ErrGenerationSourceJobNotSuccessful      = errors.New("source analysis job is not successful")
-	ErrGenerationSourceFingerprintMissing    = errors.New("source fingerprint missing")
-	ErrGenerationUnsupportedProvider         = errors.New("unsupported generation provider")
-	ErrInvalidJSONPayload                    = errors.New("invalid JSON payload")
+	ErrGenerationRunNotFound               = errors.New("generation run not found")
+	ErrGenerationArtifactNotFound          = errors.New("generation artifact not found")
+	ErrGenerationProjectNotFound           = errors.New("project not found")
+	ErrGenerationNotAuthorized             = errors.New("not authorized to access this generation run")
+	ErrGenerationRunNotCancellable         = errors.New("generation run is not cancellable")
+	ErrGenerationRunNotRetryable           = errors.New("generation run is not retryable")
+	ErrGenerationDiagramSetNotFound        = errors.New("diagram set not found")
+	ErrGenerationDiagramSetVersionNotFound = errors.New("diagram set version not found")
+	ErrGenerationDiagramSetVersionMismatch = errors.New("diagram set version does not belong to diagram set")
+	ErrGenerationReferenceDocumentNotFound = errors.New("reference document not found")
+	ErrGenerationSourceJobNotFound         = errors.New("source analysis job not found")
+	ErrGenerationSourceJobRequired         = errors.New("successful source analysis job required")
+	ErrGenerationSourceJobNotSuccessful    = errors.New("source analysis job is not successful")
+	ErrGenerationSourceFingerprintMissing  = errors.New("source fingerprint missing")
+	ErrGenerationUnsupportedProvider       = errors.New("unsupported generation provider")
+	ErrInvalidJSONPayload                  = errors.New("invalid JSON payload")
 )
 
 // Service handles generation run business logic.
@@ -390,7 +391,7 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 		}
 		return nil, err
 	}
-	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
+	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrGenerationNotAuthorized
 	}
 	return &project, nil

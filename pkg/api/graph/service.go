@@ -17,6 +17,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
@@ -32,11 +33,11 @@ var (
 
 // Service handles graph query business logic.
 type Service struct {
-	db              *gorm.DB
-	neo4jClient     *neo4j.Client
-	llmProvider     generation.CompletionProvider
-	llmModel        string
-	ragPipeline     *rag.Pipeline
+	db          *gorm.DB
+	neo4jClient *neo4j.Client
+	llmProvider generation.CompletionProvider
+	llmModel    string
+	ragPipeline *rag.Pipeline
 	// Unified-loop QA path (ADR 0016 §三/§七). The bespoke rag.AgentQAPipeline was
 	// retired (Step 5); the unified store-backed loop owns streaming QA, with a
 	// text-to-Cypher stream as the no-runner fallback.
@@ -519,7 +520,7 @@ func (s *Service) loadAccessibleProject(ctx context.Context, projectID, userID u
 		}
 		return nil, err
 	}
-	if project.OwnerID != userID && project.Visibility != models.VisibilityPublic {
+	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
 	return &project, nil
@@ -978,7 +979,6 @@ func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, 
 	return s.askQuestionCypherOnly(ctx, projectID, question, history)
 }
 
-
 // askQuestionRAG uses the full RAG pipeline for answering (fallback when agent not available).
 func (s *Service) askQuestionRAG(ctx context.Context, projectID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
 	result, err := s.ragPipeline.Answer(ctx, projectID.String(), question, history)
@@ -1260,7 +1260,6 @@ func extractAnswerFromResponse(content string) string {
 	return strings.TrimSpace(answer)
 }
 
-
 // sanitizeGeneratedCypher validates and normalizes LLM-generated Cypher before execution.
 // It enforces LIMIT to prevent runaway queries and formats Neo4j errors for users.
 func sanitizeGeneratedCypher(cypher string) string {
@@ -1420,4 +1419,3 @@ func (s *Service) GetFunctionCFG(ctx context.Context, projectID, userID uuid.UUI
 		Complexity:   complexity,
 	}, nil
 }
-
