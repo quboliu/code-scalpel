@@ -7,7 +7,9 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     ({ className, label, id, ...props }, ref) => {
-        const textareaId = id || React.useId()
+        // useId 必须无条件调用（hook 顺序稳定），再作为 id 缺省回退。
+        const generatedId = React.useId()
+        const textareaId = id || generatedId
 
         return (
             <div className="w-full">

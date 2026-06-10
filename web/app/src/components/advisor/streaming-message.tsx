@@ -12,8 +12,9 @@ interface StreamingMessageProps {
 
 // ChatGPT 式：无头像。思考时直接显 thinking，有文字则全宽纯文本输出。
 export function StreamingMessage({ stream, onRetry }: StreamingMessageProps) {
-    if (stream.status === 'idle' || stream.status === 'done') return null
+    // useI18n 必须在任何 early return 之前无条件调用（hook 顺序稳定）。
     const { t } = useI18n()
+    if (stream.status === 'idle' || stream.status === 'done') return null
 
     const hasText = stream.textDelta.length > 0
     const hasTools = stream.toolUses.size > 0

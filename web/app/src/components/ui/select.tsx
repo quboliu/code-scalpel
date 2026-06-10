@@ -7,7 +7,9 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
 
 const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     ({ className, label, id, children, ...props }, ref) => {
-        const selectId = id || React.useId()
+        // useId 必须无条件调用（hook 顺序稳定），再作为 id 缺省回退。
+        const generatedId = React.useId()
+        const selectId = id || generatedId
 
         return (
             <div className="w-full">

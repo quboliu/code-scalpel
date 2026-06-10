@@ -12,9 +12,11 @@ export const SPACE_HEADING_PREFIX = 'space-h-'
 // "Function components cannot be given refs" 警告，并让 Slate-react 的
 // 选区/光标/拖拽逻辑失去精确 DOM 引用，是 agy 终评第 4 题确认的阻塞项。
 function withProps<TProps extends Record<string, unknown>>(Component: any, props: TProps) {
-    return forwardRef<unknown, any>((childrenProps, ref) => (
+    const Wrapped = forwardRef<unknown, any>((childrenProps, ref) => (
         <Component ref={ref} {...childrenProps} {...props} />
     ))
+    Wrapped.displayName = 'WithProps'
+    return Wrapped
 }
 
 const GRAPH_ENGINES: Record<string, GraphEngine> = {

@@ -85,7 +85,6 @@ const PLUGINS = [
  * properly parsed: a single paragraph node whose text contains markdown
  * syntax (newlines + heading markers / list bullets / pipes).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function looksLikeUnparsedMarkdown(value: any): boolean {
     if (!Array.isArray(value) || value.length !== 1) return false
     const node = value[0]
@@ -207,7 +206,6 @@ export function PlateDocEditor({
     )
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function valueToPlainText(value: any[]): string {
     const lines: string[] = []
     const walk = (nodes: any[]) => {
