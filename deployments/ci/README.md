@@ -1,91 +1,97 @@
-# 本地自托管 CI Runner（方案 B：宿主机 systemd）
+# CI 总索引（Code Scalpel）
 
-把 GitHub Actions 的**算力**从计费托管 runner 切到本机 arm64，**停止付费、其余照旧**：
-编排层、`ci.yml` 逻辑、PR 门禁、Actions UI、dependabot 全不变，只是改在自己机器上跑。
+> 本目录（`deployments/ci/`）是**整套 CI/CD 的单一入口**。CI 的文件按工具约定散在 7 处
+> （GitHub 强制 `.github/`、golangci 默认根目录等，无法物理合并），本页是导航总图：
+> 每一块在哪、干啥、怎么改、怎么重建，从这里一处掌控全局。
 
-> 自托管 runner 在私有仓**免费**，且**不受账户 spending limit 限制**——即使账单红着也照跑绿。
-> 这正是绕开当前「付款失败→托管 runner 被拦」全红的办法。
+## 一、CI 全景地图（每一块在哪）
 
-## 架构
+| 位置 | 内容 | 职责 | 能否挪 |
+| --- | --- | --- | --- |
+| `.github/workflows/ci.yml` | 主 CI（6 job：Go Lint/Test/Build、Frontend Check、Integration、Agent Eval）| 每次 push/PR 的质量门 | ❌ GitHub 强制路径 |
+| `.github/workflows/docker-publish.yml` | 构建推送 3 个 ghcr 镜像 | **仅手动触发**（workflow_dispatch）| ❌ |
+| `.github/workflows/release.yml` | `v*` tag 发布镜像 + GitHub Release | tag 触发 | ❌ |
+| `.github/workflows/security.yml` | govulncheck / npm audit / trivy | schedule + PR | ❌ |
+| `.github/dependabot.yml` | 依赖更新策略（**security-only**）| 仅安全更新，例行版本更新已关 | ❌ GitHub 强制 |
+| `.github/coverage-floor` | 覆盖率棘轮阈值（只升不降）| Go Test job 用 | ❌ 与 workflow 绑 |
+| `deployments/ci/setup-runner.sh` | 自托管 runner 搭建脚本 | 下载/校验/注册 runner | ✅（本目录）|
+| `deployments/ci/runner-gc.sh` | CI 跑完有界回收磁盘 | docker 产物 job 末尾 `if:always()` 调用 | ✅（本目录）|
+| `deployments/ci/README.md` | **本文件——CI 总索引** | 导航 + 重建 checklist | ✅ |
+| `.golangci.yml` | golangci-lint v2 配置 | Go Lint job 用 | ⚠️ golangci 默认根目录 |
+| `scripts/test-stack.sh` | 隔离测试栈起停 | Integration job + 本地共用 | ⚠️ 非纯 CI |
+| `deployments/docker-compose.test-deps.yml` / `test-stack.yml` | 隔离依赖栈 / 全栈 overlay | Integration + 本地 e2e | ⚠️ 非纯 CI |
+| `Makefile` | `test-stack-e2e` 等 CI 目标 | 本地复现 CI | ⚠️ |
+| `docs/guides/cicd.md` | CI/CD 完整设计文档 | 深入说明 | ✅ |
 
-```
-push → GitHub 编排层(云,免费) ──派活──▶ 本机 self-hosted runner (systemd 服务)
-                                          └─ 跑 go/node/docker compose(宿主原生)──红绿回传 GitHub UI
-```
+## 二、核心事实（现状）
 
-选方案 B（宿主机 runner）而非容器化 runner（A）的原因：本项目 CI 是 **compose 重度型**
-（`integration-deps` job 用 `scripts/test-stack.sh` 起 docker compose 测试栈）。runner 跑在宿主时
-compose / bind-mount / 宿主端口 / localhost **天然对**，且 CI 环境 = 手动 `make test-stack-e2e`
-环境，保真度最高、无 DooD 体操。
+- **算力在本机自托管 runner**（停止付费）：GitHub 编排，本机 arm64 跑。私有仓自托管**免费、不占
+  2000 托管分钟额度、不受 spending-limit 限制**——账单红着也跑绿。`runs-on: [self-hosted, linux, arm64]`。
+- **方案 B（宿主机 systemd runner，非容器化）**：本项目 CI 是 compose 重度型（Integration 起 docker
+  compose 测试栈），宿主跑 compose/bind-mount/localhost 天然对、无 DooD，CI 环境 = 手动 `make test-stack-e2e`。
+- 工具链版本：**golangci-lint v2.12.2**（v1 末代 go1.24 构建拒 go1.25+ 项目）；CI **Node 20**（Node 18
+  缺 node:util styleText）。
 
-## 搭建（一次）
+## 三、🔴 自托管铁律：必须关掉所有 GitHub 缓存服务
+
+GitHub 缓存服务也受账单 spending-limit 影响，自托管上会让步骤**挂起/abort**；且本机缓存本就跨 run
+持久化，传 GitHub 缓存纯多余。**加任何用 `actions/cache` 的 step 都要关缓存**。已关的：
+
+- `setup-go` → `cache: false`
+- `setup-node` → 去掉 `cache: npm`
+- `docker/build-push-action` → 删 `cache-from/to: type=gha`
+- `golangci-lint-action` → `skip-cache: true`
+
+## 四、搭建 / 换机重建 checklist（零遗漏）
+
+换台机器或重建 CI，依次执行：
 
 ```bash
-# 1) 配置 runner（无需 sudo，token 自动 mint 且不外露）
+# 1) 前置：Docker 装好并开机自启（systemctl enable docker），用户在 docker 组、有 sudo、gh 已登录。
+
+# 2) 自托管 runner（配置无需 sudo；token 自动 mint 不外露）
 deployments/ci/setup-runner.sh
+cd ~/actions-runner && sudo ./svc.sh install "$USER" && sudo ./svc.sh start   # 需 sudo
 
-# 2) 安装并启动 systemd 服务（需 sudo，按脚本末尾提示亲跑）
-cd ~/actions-runner
-sudo ./svc.sh install "$USER"
-sudo ./svc.sh start
-```
+# 3) golangci-lint v2.12.2（CI 由 action 自动装；本地开发用）
+#    go install 若缺 ld，可下载预编译：
+curl -fsSL https://github.com/golangci/golangci-lint/releases/download/v2.12.2/golangci-lint-2.12.2-linux-arm64.tar.gz \
+  | tar xz -C /tmp --strip 1 && cp /tmp/golangci-lint ~/go/bin/
 
-默认安装到 `~/actions-runner`（**仓库外**，避免污染 + 凭证泄漏）。可用环境变量覆盖：
-`REPO` / `RUNNER_DIR` / `RUNNER_NAME` / `LABELS` / `RUNNER_VERSION`。
+# 4) ⚠️ GitHub 仓库 Settings（唯一无法进仓库的部分，必须手动/API 开）：
+gh api -X PUT repos/quboliu/code-scalpel/vulnerability-alerts          # Dependabot 漏洞告警
+gh api -X PUT repos/quboliu/code-scalpel/automated-security-fixes      # 自动安全修复 PR
 
-## 关机开机恢复（核心诉求）
-
-无需任何手动步骤：
-
-```
-开机 → systemd 启 docker(已 enabled) → systemd 启 runner 服务(svc.sh 已 enable)
-     → runner 复用持久化注册(~/actions-runner/.runner/.credentials)自动重连 GitHub → CI 就绪
-```
-
-- runner 服务由 systemd 托管，开机自启 + 崩溃自重启（与主栈 `unless-stopped` 等价）。
-- 注册凭证持久化在 `RUNNER_DIR`，重启复用，**不需重新 token**。
-- 唯一边角：若**正好在 job 跑到一半时关机**，那次 job 中断失败；机器再开 runner 自动回来，下次照常。
-
-## 验证
-
-```bash
-sudo ~/actions-runner/svc.sh status                       # active (running)
+# 5) 验证
+sudo ~/actions-runner/svc.sh status                                          # active (running)
 gh api repos/quboliu/code-scalpel/actions/runners --jq '.runners[]|{name,status}'  # online
-gh run list --limit 5                                     # 切换后 conclusion 转 success
 ```
 
-## 磁盘纪律（本机已知痛点）
+> **第 4 步是唯一进不了 git 仓库的东西**：GitHub 仓库 Settings 开关存在 GitHub 服务端，不是仓库文件。
+> 这两个安全开关务必重建时手动开（dependabot security-only 依赖它们才有意义）。
 
-CI 在本机 build server/worker/frontend 镜像会吃盘。**复用已配的 builder GC**（daemon.json 20GB
-上限自动回收），并定期巡检：
+## 五、关机开机恢复（已验证）
 
-```bash
-docker system df              # 看 build cache 增长
-docker builder prune -f       # 必要时手动回收（不要 docker system prune --volumes，会误删数据）
-```
+无需手动：开机 → systemd 启 docker → 启 runner 服务 → runner 复用持久化注册自动重连 → CI 就绪
+（实测开机 6s 后 online）。唯一边角：正好跑 job 到一半关机，那次 job 失败，再开机自动恢复。
 
-`_work`（runner 工作区/checkout）在 `RUNNER_DIR` 下，与仓库隔离。
-
-## 常用运维
+## 六、运维 / 磁盘 / 卸载
 
 ```bash
-sudo ~/actions-runner/svc.sh status|stop|start          # 服务起停
-journalctl -u 'actions.runner.*' -f                     # runner 日志
-```
+# 运维
+sudo ~/actions-runner/svc.sh status|stop|start
+journalctl -u 'actions.runner.*' -f
 
-## 卸载/回滚
+# 磁盘（CI build 镜像吃盘；runner-gc.sh 每次跑完有界回收 + daemon.json builder GC 20GB 上限）
+docker system df
+docker builder prune --keep-storage=20GB -f     # 不要 docker system prune --volumes（误删数据）
 
-```bash
+# 卸载/回滚
 cd ~/actions-runner
-sudo ./svc.sh stop && sudo ./svc.sh uninstall           # 移除 systemd 服务
+sudo ./svc.sh stop && sudo ./svc.sh uninstall
 ./config.sh remove --token "$(gh api -X POST repos/quboliu/code-scalpel/actions/runners/remove-token --jq .token)"
-rm -rf ~/actions-runner                                  # 删安装目录
-# 把 workflow 的 runs-on 改回 ubuntu-latest（账单恢复后用回托管）即可。
+rm -rf ~/actions-runner
+# workflow 的 runs-on 改回 ubuntu-latest 即用回 GitHub 托管（账单恢复后）。
 ```
 
-## workflow 侧改动
-
-4 个 workflow 的 `runs-on: ubuntu-latest` → `runs-on: [self-hosted, linux, arm64]`，
-匹配本 runner 的标签（`self-hosted` + `linux` + `arm64`）。其余逻辑不变。
-
-完整 CI/CD 设计见 [`docs/guides/cicd.md`](../../docs/guides/cicd.md)。
+完整 CI/CD 设计与各 job 细节见 [`docs/guides/cicd.md`](../../docs/guides/cicd.md)。
