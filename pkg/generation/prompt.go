@@ -75,7 +75,8 @@ func buildDeepSeekPrompts(execData *executionData, requestConfig map[string]any,
 	// Capped at 5 documents and 1500 chars/document to bound prompt size.
 	if len(execData.ReferenceDocuments) > 0 {
 		refs := make([]map[string]any, 0, len(execData.ReferenceDocuments))
-		for _, doc := range execData.ReferenceDocuments {
+		for i := range execData.ReferenceDocuments {
+			doc := &execData.ReferenceDocuments[i]
 			refs = append(refs, map[string]any{
 				"id":       doc.ID,
 				"title":    doc.Title,

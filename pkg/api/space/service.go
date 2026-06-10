@@ -936,7 +936,8 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 		}
 
 		oldToNewPath := make(map[string]string, len(subtree))
-		for _, item := range subtree {
+		for i := range subtree {
+			item := subtree[i]
 			if item.Path == fromPath {
 				oldToNewPath[item.Path] = toPath
 				continue
@@ -951,7 +952,8 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 
 		now := time.Now()
 		newPathToID := make(map[string]uuid.UUID, len(sorted))
-		for _, item := range sorted {
+		for i := range sorted {
+			item := sorted[i]
 			newPath := oldToNewPath[item.Path]
 			if newPath == "" {
 				return ErrInvalidPath
@@ -970,7 +972,8 @@ func (s *Service) RenameItem(ctx context.Context, projectID, userID uuid.UUID, r
 			newPathToID[newPath] = item.ID
 		}
 
-		for _, item := range sorted {
+		for i := range sorted {
+			item := sorted[i]
 			newPath := oldToNewPath[item.Path]
 			newParentPath := path.Dir(newPath)
 			var newParentID *uuid.UUID
@@ -1114,7 +1117,8 @@ func (s *Service) findItemForPath(ctx context.Context, tx *gorm.DB, projectID uu
 }
 
 func (s *Service) ensureNoSystemItems(items []models.ProjectSpaceItem) error {
-	for _, item := range items {
+	for i := range items {
+		item := items[i]
 		if isSystemItem(item) {
 			return ErrSpaceProtectedItem
 		}
@@ -1131,7 +1135,8 @@ func cascadeSoftDeleteRevisions(ctx context.Context, tx *gorm.DB, items []models
 		return nil
 	}
 	ids := make([]uuid.UUID, 0, len(items))
-	for _, it := range items {
+	for i := range items {
+		it := items[i]
 		if it.ItemType == models.SpaceItemTypeFile {
 			ids = append(ids, it.ID)
 		}

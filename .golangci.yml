@@ -1,60 +1,68 @@
+version: "2"
 run:
-  timeout: 5m
   modules-download-mode: readonly
-
 linters:
   enable:
-    # Default linters
-    - govet
-    - errcheck
-    - staticcheck
-    - unused
-    - gosimple
-    - ineffassign
-    - typecheck
-    # Additional quality checks
     - gocritic
-    - gofmt
     - misspell
-    - exportloopref
-
-linters-settings:
-  govet:
-    enable-all: true
-    disable:
-      - fieldalignment # too noisy for existing codebase
-      - shadow         # too noisy for existing codebase
-  errcheck:
-    check-type-assertions: false
-    check-blank: false
-  gocritic:
-    enabled-tags:
-      - diagnostic
-      - performance
-    disabled-checks:
-      - commentFormatting
-      - hugeParam
-  misspell:
-    locale: US
-
+  settings:
+    errcheck:
+      check-type-assertions: false
+      check-blank: false
+    gocritic:
+      disabled-checks:
+        - commentFormatting
+        - hugeParam
+      enabled-tags:
+        - diagnostic
+        - performance
+    govet:
+      disable:
+        - fieldalignment
+        - shadow
+      enable-all: true
+    misspell:
+      locale: US
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - linters:
+          - errcheck
+          - gocritic
+        path: _test\.go
+      - linters:
+          - errcheck
+          - govet
+          - staticcheck
+        path: \.pb\.go
+    paths:
+      - .tmp
+      - vendor
+      - 设计参照
+      - example
+      - verification_docs
+      - third_party$
+      - builtin$
+      - examples$
 issues:
-  exclude-dirs:
-    - .tmp
-    - vendor
-    - 设计参照
-    - example
-    - verification_docs
-  exclude-rules:
-    # Test files can be more relaxed
-    - path: _test\.go
-      linters:
-        - errcheck
-        - gocritic
-    # Generated files
-    - path: \.pb\.go
-      linters:
-        - govet
-        - errcheck
-        - staticcheck
   max-issues-per-linter: 50
   max-same-issues: 5
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    generated: lax
+    paths:
+      - .tmp
+      - vendor
+      - 设计参照
+      - example
+      - verification_docs
+      - third_party$
+      - builtin$
+      - examples$

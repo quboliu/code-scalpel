@@ -30,9 +30,9 @@ type ErrorResponse struct {
 
 // ListAssetsFilter is the normalized query for GET /studio/assets.
 type ListAssetsFilter struct {
-	Type     AssetType
-	Status   AssetStatus
-	Query    string
+	Type   AssetType
+	Status AssetStatus
+	Query  string
 	// LabelID, when non-nil, restricts results to assets carrying that label
 	// (owner-scoped). uuid.Nil means "no label filter".
 	LabelID  uuid.UUID
@@ -63,10 +63,10 @@ type ListAssetsResult struct {
 
 // AssetResponse is one Studio list item.
 type AssetResponse struct {
-	Kind                  string `json:"kind"`
-	ID                    string `json:"id"`
-	Title                 string `json:"title"`
-	Engine                string `json:"engine,omitempty"`
+	Kind                  string   `json:"kind"`
+	ID                    string   `json:"id"`
+	Title                 string   `json:"title"`
+	Engine                string   `json:"engine,omitempty"`
 	Status                string   `json:"status"`
 	HasUnpublishedChanges bool     `json:"has_unpublished_changes"`
 	LabelIDs              []string `json:"label_ids"`

@@ -288,7 +288,8 @@ func normalizeFindings(findings []Finding, text string) []Finding {
 	})
 	out := make([]Finding, 0, len(findings))
 	lastEnd := -1
-	for _, finding := range findings {
+	for i := range findings {
+		finding := findings[i]
 		if finding.StartOffset < 0 || finding.EndOffset > len(text) || finding.StartOffset >= finding.EndOffset {
 			continue
 		}
@@ -307,7 +308,8 @@ func applyRedactions(text string, findings []Finding) string {
 	}
 	var b strings.Builder
 	cursor := 0
-	for _, finding := range findings {
+	for i := range findings {
+		finding := findings[i]
 		if finding.StartOffset < cursor || finding.StartOffset > len(text) || finding.EndOffset > len(text) {
 			continue
 		}

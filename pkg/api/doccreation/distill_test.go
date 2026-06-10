@@ -14,40 +14,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
-const validDistilledParadigmJSON = `{
-  "guidance": "面向工程读者，用问题驱动方式拆出背景、取舍与可执行结论。",
-  "structure_paradigm": {
-    "summary": "先界定问题，再拆关键路径，最后给出约束下的行动方案。",
-    "progression": ["界定读者与问题", "拆解现状和冲突", "比较方案取舍", "沉淀可执行结论"],
-    "section_roles": [{"title":"问题界定","purpose":"让读者理解为什么现在要读","must_include":["背景","目标"],"avoid":["铺陈无关历史"]}]
-  },
-  "format_rules": {
-    "summary": "表达克制，标题直指主题，列表服务于比较和执行。",
-    "tone": ["务实", "清晰"],
-    "heading_style": "短标题",
-    "paragraph_style": "短段落",
-    "lists_tables": "关键取舍用列表",
-    "must": ["保留结论"],
-    "avoid": ["空泛口号"]
-  },
-  "reasoning_pattern": {
-    "summary": "从约束出发做因果和取舍推理。",
-    "claim_flow": ["提出主张", "给出证据", "说明取舍", "落到行动"],
-    "evidence_policy": ["优先使用源文档中的一手证据"],
-    "tradeoff_style": "明确收益和代价",
-    "counterargument_handling": "承认限制并给出边界"
-  },
-  "outline": {"enabled": false, "sections": []},
-  "agent_meta": {
-    "meta_version": 1,
-    "summary": "问题驱动的工程解释范式",
-    "applicability": {"use_when": ["需要解释复杂工程决策"], "avoid_when": ["纯情绪化随笔"]},
-    "priority": ["reasoning_pattern", "structure_paradigm", "format_rules", "outline"],
-    "constraints": {"must": ["先说问题"], "should": ["保留取舍"], "avoid": ["复制源事实"]},
-    "style_profile": {"tone": ["务实"], "format": ["短标题"], "evidence": ["一手证据"]}
-  }
-}`
-
 const validDistilledParadigmMarkdown = `# 工程解释范式
 
 ## 总纲

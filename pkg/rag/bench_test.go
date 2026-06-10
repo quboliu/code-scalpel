@@ -68,7 +68,7 @@ func generateGraphResults(n int) []RetrievalResult {
 			EntityType:    "Function",
 			Score:         0.5 - float64(i)*0.005,
 			Source:        "graph",
-			GraphDistance:  (i % 3) + 1,
+			GraphDistance: (i % 3) + 1,
 		}
 	}
 	return results

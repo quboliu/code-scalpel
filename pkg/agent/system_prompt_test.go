@@ -82,10 +82,10 @@ func TestSystemPromptBuilder_ToolsHint(t *testing.T) {
 func TestSystemPromptBuilder_GraphFirstSection(t *testing.T) {
 	builder := NewSystemPromptBuilder()
 	ctx := &PromptContext{
-		ProjectID:  "proj-123",
-		Model:      "claude-3",
-		ToolCount:  2,
-		ToolNames:  []string{"list_packages", "search_entities"},
+		ProjectID: "proj-123",
+		Model:     "claude-3",
+		ToolCount: 2,
+		ToolNames: []string{"list_packages", "search_entities"},
 	}
 
 	prompt := builder.Build(ctx)
@@ -105,11 +105,11 @@ func TestSystemPromptBuilder_GraphFirstSectionOrder(t *testing.T) {
 	builder := NewSystemPromptBuilder()
 
 	ctx := &PromptContext{
-		ProjectID:  "proj-graph-order",
-		Model:      "claude-3",
-		ToolCount:  2,
-		ToolNames:  []string{"list_packages", "search_entities"},
-		TotalTokens: 0,
+		ProjectID:     "proj-graph-order",
+		Model:         "claude-3",
+		ToolCount:     2,
+		ToolNames:     []string{"list_packages", "search_entities"},
+		TotalTokens:   0,
 		ContextWindow: 200000,
 	}
 
@@ -130,7 +130,7 @@ func TestSystemPromptBuilder_GraphFirstSectionOrder(t *testing.T) {
 		t.Fatal("prompt missing tool_usage section")
 	}
 
-	if !(workflowIndex < graphIndex && graphIndex < toolUsageIndex) {
+	if workflowIndex >= graphIndex || graphIndex >= toolUsageIndex {
 		t.Errorf("graph-first section should be between workflow and tool_usage, got workflow=%d graph=%d tool_usage=%d", workflowIndex, graphIndex, toolUsageIndex)
 	}
 }

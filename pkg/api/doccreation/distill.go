@@ -265,7 +265,7 @@ func (s *Service) autoSelectParadigmTurn(ctx context.Context, userID uuid.UUID, 
 		return nil, err
 	}
 	if truncated {
-		log.Printf("doccreation paradigm auto-select catalogue truncated: user_id=%s limit=%d", userID, docParadigmAutoSelectMaxDocuments)
+		log.Printf("doccreation paradigm auto-select catalog truncated: user_id=%s limit=%d", userID, docParadigmAutoSelectMaxDocuments)
 	}
 	if len(docs) == 0 {
 		return noParadigmSourceResponse(currentMarkdown, "没有可用于蒸馏的文档。请先创建或选择源文档后再试。"), nil
@@ -451,7 +451,8 @@ func buildParadigmRefineUserPrompt(currentMarkdown, message string) string {
 
 func buildParadigmAutoSelectUserPrompt(message string, docs []models.Document, truncated bool) string {
 	entries := make([]paradigmDocumentCatalogueEntry, 0, len(docs))
-	for _, doc := range docs {
+	for i := range docs {
+		doc := docs[i]
 		entries = append(entries, paradigmDocumentCatalogueEntry{
 			ID:        doc.ID.String(),
 			Title:     emptyAsUnset(doc.Title),
@@ -470,7 +471,7 @@ func buildParadigmAutoSelectUserPrompt(message string, docs []models.Document, t
 	b.WriteString(strings.TrimSpace(message))
 	b.WriteString("\n\n文档目录：\n")
 	if truncated {
-		b.WriteString(fmt.Sprintf("目录超过 %d 篇，仅提供最近更新的前 %d 篇。\n", docParadigmAutoSelectMaxDocuments, docParadigmAutoSelectMaxDocuments))
+		fmt.Fprintf(&b, "目录超过 %d 篇，仅提供最近更新的前 %d 篇。\n", docParadigmAutoSelectMaxDocuments, docParadigmAutoSelectMaxDocuments)
 	}
 	b.Write(catalogueJSON)
 	return b.String()
@@ -501,9 +502,10 @@ func parseParadigmAutoSelectOutput(raw string) ([]paradigmAutoSelectChoice, erro
 	return output.Selected, nil
 }
 
-func (s *Service) filterAutoSelectedDocuments(userID uuid.UUID, catalogue []models.Document, choices []paradigmAutoSelectChoice) ([]*models.Document, []ParadigmTurnSelectedSourceResponse, error) {
-	catalogueByID := make(map[uuid.UUID]models.Document, len(catalogue))
-	for _, doc := range catalogue {
+func (s *Service) filterAutoSelectedDocuments(userID uuid.UUID, catalog []models.Document, choices []paradigmAutoSelectChoice) ([]*models.Document, []ParadigmTurnSelectedSourceResponse, error) {
+	catalogueByID := make(map[uuid.UUID]models.Document, len(catalog))
+	for i := range catalog {
+		doc := catalog[i]
 		catalogueByID[doc.ID] = doc
 	}
 
@@ -621,7 +623,7 @@ func buildParadigmDistillUserPrompt(req DistillParadigmRequest, docs []*models.D
 	b.WriteString("\n\n")
 	attachmentBudget, bodyBudget := distillSourceBudgets(len(docs))
 	for i, doc := range docs {
-		b.WriteString(fmt.Sprintf("## 源文章 %d\n", i+1))
+		fmt.Fprintf(&b, "## 源文章 %d\n", i+1)
 		b.WriteString("document_id: ")
 		b.WriteString(doc.ID.String())
 		b.WriteString("\n标题: ")

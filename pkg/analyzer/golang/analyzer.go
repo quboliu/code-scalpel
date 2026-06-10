@@ -26,8 +26,6 @@ type AnalysisOptions struct {
 type SSAAnalyzer struct {
 	extensions []string
 	pattern    string
-	patterns   []string
-	env        []string
 	tests      bool
 	algorithm  CallGraphAlgorithm
 	version    string
@@ -286,8 +284,13 @@ func ensureGoTools(rootDir string) {
 	}
 
 	pkgDir := filepath.Join(rootDir, "pkg")
-	os.MkdirAll(pkgDir, 0o755)
-	os.Symlink(systemToolDir, toolDir)
+	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
+		slog.Warn("failed to create Go tool directory", "dir", pkgDir, "error", err)
+		return
+	}
+	if err := os.Symlink(systemToolDir, toolDir); err != nil && !os.IsExist(err) {
+		slog.Warn("failed to symlink Go tools", "target", systemToolDir, "link", toolDir, "error", err)
+	}
 }
 
 func hasGoMod(dir string) bool {

@@ -109,7 +109,8 @@ func (a *Analyzer) convertToCommonFormat(
 		}
 
 		// Add classes (as Structs in common format)
-		for _, class := range classes {
+		for i := range classes {
+			class := &classes[i]
 			if class.Package == pkgName {
 				typeInfo := common.TypeInfo{
 					Name:     class.Name,
@@ -130,7 +131,8 @@ func (a *Analyzer) convertToCommonFormat(
 		}
 
 		// Add interfaces
-		for _, iface := range interfaces {
+		for i := range interfaces {
+			iface := &interfaces[i]
 			if iface.Package == pkgName {
 				typeInfo := common.TypeInfo{
 					Name:     iface.Name,
@@ -158,7 +160,8 @@ func (a *Analyzer) convertToCommonFormat(
 	nodeID := 0
 
 	// Create nodes for all methods
-	for _, class := range classes {
+	for i := range classes {
+		class := &classes[i]
 		for _, method := range class.Methods {
 			key := fmt.Sprintf("%s.%s.%s", class.Package, class.Name, method.Name)
 			if _, exists := nodeMap[key]; !exists {
@@ -201,11 +204,11 @@ func (a *Analyzer) convertToCommonFormat(
 
 func countMethods(classes []ClassInfo, interfaces []InterfaceInfo) int {
 	count := 0
-	for _, class := range classes {
-		count += len(class.Methods)
+	for i := range classes {
+		count += len(classes[i].Methods)
 	}
-	for _, iface := range interfaces {
-		count += len(iface.Methods)
+	for i := range interfaces {
+		count += len(interfaces[i].Methods)
 	}
 	return count
 }

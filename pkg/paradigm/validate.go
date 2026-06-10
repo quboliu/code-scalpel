@@ -65,11 +65,12 @@ func Validate(p ParadigmDoc) error {
 	}
 	v.requireStringSlice("agent_meta.applicability.use_when", p.AgentMeta.Applicability.UseWhen)
 	v.requireStringSlice("agent_meta.applicability.avoid_when", p.AgentMeta.Applicability.AvoidWhen)
-	if p.AgentMeta.Priority == nil {
+	switch {
+	case p.AgentMeta.Priority == nil:
 		v.add("agent_meta.priority", "is required")
-	} else if len(p.AgentMeta.Priority) == 0 {
+	case len(p.AgentMeta.Priority) == 0:
 		v.add("agent_meta.priority", "must not be empty")
-	} else {
+	default:
 		seen := make(map[string]struct{}, len(p.AgentMeta.Priority))
 		for i, axis := range p.AgentMeta.Priority {
 			if !knownPriorityAxis(axis) {

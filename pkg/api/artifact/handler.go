@@ -63,8 +63,8 @@ func (h *Handler) ListArtifacts(c *gin.Context) {
 	}
 
 	responses := make([]ArtifactResponse, len(artifacts))
-	for i, artifact := range artifacts {
-		responses[i] = ToArtifactResponse(&artifact)
+	for i := range artifacts {
+		responses[i] = ToArtifactResponse(&artifacts[i])
 	}
 
 	c.JSON(http.StatusOK, ArtifactListResponse{

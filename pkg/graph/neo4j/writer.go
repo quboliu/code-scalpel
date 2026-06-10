@@ -116,7 +116,7 @@ func (c *Client) WriteIRIncremental(ctx context.Context, projectID string, resul
 	return stats, nil
 }
 
-// IncrementalWriteStats summarises the changes from an incremental write.
+// IncrementalWriteStats summarizes the changes from an incremental write.
 type IncrementalWriteStats struct {
 	NodesAdded    int64
 	NodesModified int64

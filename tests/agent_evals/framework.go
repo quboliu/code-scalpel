@@ -14,37 +14,37 @@ import (
 
 // EvalTask defines a single evaluation task with inputs and grading criteria.
 type EvalTask struct {
-	ID          string        `json:"id"`
-	Name        string        `json:"name"`
-	Category    string        `json:"category"`    // architecture, security, quality, freeform, edge
-	Description string        `json:"description"`
-	ProjectID   string        `json:"project_id"`  // Test project to analyze
-	Goal        string        `json:"goal"`         // User goal / query
-	Mode        string        `json:"mode"`         // strategy | freeform
-	Strategy    string        `json:"strategy,omitempty"` // Strategy name if mode=strategy
-	Graders     []GraderSpec  `json:"graders"`
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Category    string       `json:"category"` // architecture, security, quality, freeform, edge
+	Description string       `json:"description"`
+	ProjectID   string       `json:"project_id"`         // Test project to analyze
+	Goal        string       `json:"goal"`               // User goal / query
+	Mode        string       `json:"mode"`               // strategy | freeform
+	Strategy    string       `json:"strategy,omitempty"` // Strategy name if mode=strategy
+	Graders     []GraderSpec `json:"graders"`
 }
 
 // GraderSpec defines a grading criterion for an evaluation task.
 type GraderSpec struct {
-	Type       string  `json:"type"`       // "contains", "structure", "step_count", "tool_used", "no_error"
-	Target     string  `json:"target,omitempty"`    // What to check (e.g., substring, tool name)
-	Field      string  `json:"field,omitempty"`     // Which field to check (e.g., "result", "steps")
-	MinValue   float64 `json:"min_value,omitempty"` // Minimum numeric value
-	MaxValue   float64 `json:"max_value,omitempty"` // Maximum numeric value
-	Weight     float64 `json:"weight"`              // Weight in final score (0-1)
+	Type     string  `json:"type"`                // "contains", "structure", "step_count", "tool_used", "no_error"
+	Target   string  `json:"target,omitempty"`    // What to check (e.g., substring, tool name)
+	Field    string  `json:"field,omitempty"`     // Which field to check (e.g., "result", "steps")
+	MinValue float64 `json:"min_value,omitempty"` // Minimum numeric value
+	MaxValue float64 `json:"max_value,omitempty"` // Maximum numeric value
+	Weight   float64 `json:"weight"`              // Weight in final score (0-1)
 }
 
 // TrialResult holds the outcome of a single eval trial.
 type TrialResult struct {
-	TaskID     string         `json:"task_id"`
-	TrialNum   int            `json:"trial_num"`
-	Passed     bool           `json:"passed"`
-	Score      float64        `json:"score"`       // 0.0 - 1.0
-	Details    []GradeDetail  `json:"details"`
-	StepCount  int            `json:"step_count"`
-	DurationMs int            `json:"duration_ms"`
-	Error      string         `json:"error,omitempty"`
+	TaskID     string        `json:"task_id"`
+	TrialNum   int           `json:"trial_num"`
+	Passed     bool          `json:"passed"`
+	Score      float64       `json:"score"` // 0.0 - 1.0
+	Details    []GradeDetail `json:"details"`
+	StepCount  int           `json:"step_count"`
+	DurationMs int           `json:"duration_ms"`
+	Error      string        `json:"error,omitempty"`
 }
 
 // GradeDetail holds the result of a single grader.
@@ -59,22 +59,22 @@ type GradeDetail struct {
 
 // EvalMetrics holds aggregated evaluation metrics.
 type EvalMetrics struct {
-	TaskID       string             `json:"task_id"`
-	Trials       int                `json:"trials"`
-	PassAtK      map[int]float64    `json:"pass_at_k"`  // pass@1, pass@3, pass@5
-	PassExpK     map[int]float64    `json:"pass_exp_k"` // pass^1, pass^3, pass^5
-	AvgScore     float64            `json:"avg_score"`
-	AvgSteps     float64            `json:"avg_steps"`
-	AvgDuration  float64            `json:"avg_duration_ms"`
+	TaskID      string          `json:"task_id"`
+	Trials      int             `json:"trials"`
+	PassAtK     map[int]float64 `json:"pass_at_k"`  // pass@1, pass@3, pass@5
+	PassExpK    map[int]float64 `json:"pass_exp_k"` // pass^1, pass^3, pass^5
+	AvgScore    float64         `json:"avg_score"`
+	AvgSteps    float64         `json:"avg_steps"`
+	AvgDuration float64         `json:"avg_duration_ms"`
 }
 
 // AgentOutput represents the output from an agent session for grading.
 type AgentOutput struct {
-	Status    string   `json:"status"`
-	Result    string   `json:"result"`
-	StepCount int      `json:"step_count"`
-	Steps     []Step   `json:"steps"`
-	ErrorMsg  string   `json:"error_message,omitempty"`
+	Status    string `json:"status"`
+	Result    string `json:"result"`
+	StepCount int    `json:"step_count"`
+	Steps     []Step `json:"steps"`
+	ErrorMsg  string `json:"error_message,omitempty"`
 }
 
 // Step is a simplified step record for evaluation.

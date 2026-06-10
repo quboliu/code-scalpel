@@ -204,7 +204,8 @@ func IsBoundaryMessage(m agent.Message) bool {
 	if m.Role != agent.RoleSystem {
 		return false
 	}
-	for _, b := range m.Content {
+	for i := range m.Content {
+		b := m.Content[i]
 		if b.Type == BoundaryBlockType {
 			return true
 		}
@@ -250,7 +251,8 @@ func BoundaryToReplayMessages(history []agent.Message) []agent.Message {
 			continue
 		}
 		summary := ""
-		for _, b := range m.Content {
+		for i := range m.Content {
+			b := m.Content[i]
 			if b.Type == BoundaryBlockType {
 				summary = b.Text
 				break

@@ -99,7 +99,8 @@ func EnsureSystemDocumentTemplates(db *gorm.DB) error {
 	}
 
 	return db.Transaction(func(tx *gorm.DB) error {
-		for _, spec := range specs {
+		for i := range specs {
+			spec := specs[i]
 			if err := ensureSystemDocumentTemplate(tx, spec); err != nil {
 				return err
 			}

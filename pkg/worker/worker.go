@@ -217,7 +217,7 @@ func New(cfg Config) *Worker {
 	}
 }
 
-// Run starts the worker loop. It blocks until the context is cancelled.
+// Run starts the worker loop. It blocks until the context is canceled.
 func (w *Worker) Run(ctx context.Context) error {
 	w.logger.Info("worker starting",
 		"language", w.language,
@@ -318,11 +318,15 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 
 		// Check if we've exhausted retries
 		if job.Attempts >= queue.MaxAttempts {
-			w.queue.MarkFailed(ctx, job.ID.String(), fmt.Sprintf("max retries exceeded: %v", err))
+			if markErr := w.queue.MarkFailed(ctx, job.ID.String(), fmt.Sprintf("max retries exceeded: %v", err)); markErr != nil {
+				return true, fmt.Errorf("failed to mark job as failed: %w", markErr)
+			}
 		} else {
 			// Mark as pending for retry
 			metrics.JobRetries.WithLabelValues(w.language).Inc()
-			w.queue.UpdateStatus(ctx, job.ID.String(), models.JobStatusPending, err.Error())
+			if updateErr := w.queue.UpdateStatus(ctx, job.ID.String(), models.JobStatusPending, err.Error()); updateErr != nil {
+				return true, fmt.Errorf("failed to mark job pending for retry: %w", updateErr)
+			}
 		}
 		return true, nil
 	}
@@ -625,7 +629,9 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 	}
 
 	// Update progress: Starting
-	w.queue.UpdateProgress(ctx, job.ID.String(), 10)
+	if err := w.queue.UpdateProgress(ctx, job.ID.String(), 10); err != nil {
+		return fmt.Errorf("failed to update progress: %w", err)
+	}
 
 	// Step 1: Download source code from S3
 	tempDir, cleanup, err := w.downloadSource(ctx, job)
@@ -634,7 +640,9 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 	}
 	defer cleanup()
 
-	w.queue.UpdateProgress(ctx, job.ID.String(), 30)
+	if err := w.queue.UpdateProgress(ctx, job.ID.String(), 30); err != nil {
+		return fmt.Errorf("failed to update progress: %w", err)
+	}
 
 	// Step 2: Run analysis in sandbox
 	var result *irv1.AnalysisResult
@@ -660,7 +668,9 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 		return fmt.Errorf("analysis failed: %w", err)
 	}
 
-	w.queue.UpdateProgress(ctx, job.ID.String(), 70)
+	if err := w.queue.UpdateProgress(ctx, job.ID.String(), 70); err != nil {
+		return fmt.Errorf("failed to update progress: %w", err)
+	}
 
 	// Step 3: Store results in Neo4j
 	if w.graphWriteLimiter != nil {
@@ -706,7 +716,9 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 
 	// Use incremental write to preserve history and enable version diffing.
 	writeStats, err := w.neo4j.WriteIRIncremental(ctx, projectIDStr, result, func(progress neo4jclient.WriteProgress) {
-		w.queue.UpdateProgress(ctx, job.ID.String(), graphStageProgress(progress))
+		if err := w.queue.UpdateProgress(ctx, job.ID.String(), graphStageProgress(progress)); err != nil {
+			w.logger.Warn("failed to update graph write progress", "job_id", job.ID, "error", err)
+		}
 	})
 	if err != nil {
 		return fmt.Errorf("failed to write to Neo4j: %w", err)
@@ -735,7 +747,9 @@ func (w *Worker) executeJobLegacy(ctx context.Context, job *models.Job) error {
 		w.logger.Warn("failed to create snapshot metadata", "error", err)
 	}
 
-	w.queue.UpdateProgress(ctx, job.ID.String(), 100)
+	if err := w.queue.UpdateProgress(ctx, job.ID.String(), 100); err != nil {
+		return fmt.Errorf("failed to update progress: %w", err)
+	}
 
 	return nil
 }

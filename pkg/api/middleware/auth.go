@@ -79,7 +79,7 @@ func OptionalAuth(jwtConfig config.JWTConfig) gin.HandlerFunc {
 
 func parseBearerClaims(authHeader string, jwtConfig config.JWTConfig) (*Claims, string) {
 	parts := strings.SplitN(authHeader, " ", 2)
-	if len(parts) != 2 || strings.ToLower(parts[0]) != "bearer" {
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "bearer") {
 		return nil, "Authorization header format must be 'Bearer <token>'"
 	}
 

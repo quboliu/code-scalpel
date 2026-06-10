@@ -226,7 +226,8 @@ func agentMsgToGenMsg(m agent.Message) []generationruntime.ChatMessage {
 		msg := generationruntime.ChatMessage{Role: role}
 		var toolCalls []generationruntime.ToolCall
 		var textParts []string
-		for _, b := range m.Content {
+		for i := range m.Content {
+			b := m.Content[i]
 			switch b.Type {
 			case "text":
 				if b.Text != "" {
@@ -252,7 +253,8 @@ func agentMsgToGenMsg(m agent.Message) []generationruntime.ChatMessage {
 	case agent.RoleTool:
 		// Each tool_result block becomes its own ChatMessage with role=tool
 		var msgs []generationruntime.ChatMessage
-		for _, b := range m.Content {
+		for i := range m.Content {
+			b := m.Content[i]
 			if b.Type == "tool_result" {
 				msgs = append(msgs, generationruntime.ChatMessage{
 					Role:       "tool",
@@ -952,7 +954,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			// fused) to the unified QA loop. Built ALWAYS — even with no embedding creds —
 			// so the QA loop always has the capability; HybridRetriever.Retrieve gracefully
 			// skips the vector leg when the provider is unavailable (keyword + graph only),
-			// matching the legacy retriever's behaviour. Same neo4jClient + embProvider as
+			// matching the legacy retriever's behavior. Same neo4jClient + embProvider as
 			// the rag pipeline above: one retrieval implementation, reused, never rewritten.
 			hybridRetriever := qaRetriever
 			if hybridRetriever == nil {

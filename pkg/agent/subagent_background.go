@@ -14,7 +14,7 @@ type SubAgentMode string
 
 const (
 	SubAgentModeSync       SubAgentMode = "sync"       // block until done (existing behavior)
-	SubAgentModeBackground SubAgentMode = "background"  // run async, notify on completion
+	SubAgentModeBackground SubAgentMode = "background" // run async, notify on completion
 )
 
 // ExtendedSpawnOptions extends SpawnOptions with mode selection.

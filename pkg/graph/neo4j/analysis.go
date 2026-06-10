@@ -47,9 +47,9 @@ type CallerInfo struct {
 
 // CallPath is the result of a shortest-path query between two functions.
 type CallPath struct {
-	Found bool           `json:"found"`
+	Found bool            `json:"found"`
 	Path  []EntitySummary `json:"path"`
-	Depth int            `json:"depth"`
+	Depth int             `json:"depth"`
 }
 
 // ImportInfo describes import relationships for a package.
@@ -97,20 +97,20 @@ type WriteConflict struct {
 
 // CouplingInfo describes the coupling metrics for a package.
 type CouplingInfo struct {
-	PackagePath       string  `json:"package_path"`
-	AfferentCoupling  int     `json:"afferent_coupling"`
-	EfferentCoupling  int     `json:"efferent_coupling"`
-	Instability       float64 `json:"instability"`
+	PackagePath      string  `json:"package_path"`
+	AfferentCoupling int     `json:"afferent_coupling"`
+	EfferentCoupling int     `json:"efferent_coupling"`
+	Instability      float64 `json:"instability"`
 }
 
 // ImpactReport describes the impact of modifying a code entity.
 type ImpactReport struct {
-	DirectCallers      []EntitySummary `json:"direct_callers"`
-	TransitiveCallers  []CallerInfo    `json:"transitive_callers"`
-	Implementors       []EntitySummary `json:"implementors,omitempty"`
-	Readers            []EntitySummary `json:"readers,omitempty"`
-	Writers            []EntitySummary `json:"writers,omitempty"`
-	AffectedPackages   []string        `json:"affected_packages"`
+	DirectCallers     []EntitySummary `json:"direct_callers"`
+	TransitiveCallers []CallerInfo    `json:"transitive_callers"`
+	Implementors      []EntitySummary `json:"implementors,omitempty"`
+	Readers           []EntitySummary `json:"readers,omitempty"`
+	Writers           []EntitySummary `json:"writers,omitempty"`
+	AffectedPackages  []string        `json:"affected_packages"`
 }
 
 // EntityDetail is a comprehensive view of a single entity.
@@ -643,7 +643,8 @@ func (c *Client) AnalyzeImpact(ctx context.Context, projectID, entityID string, 
 
 	// Affected packages
 	pkgSet := make(map[string]bool)
-	for _, c := range report.DirectCallers {
+	for i := range report.DirectCallers {
+		c := report.DirectCallers[i]
 		if c.File != "" {
 			pkgSet[c.File] = true
 		}

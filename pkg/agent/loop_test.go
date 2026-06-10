@@ -59,8 +59,8 @@ func createTestSession(t *testing.T, store *SessionStore) *models.AgentSession {
 
 // mockChatLLM implements ChatCompletionProvider for testing native tool_use mode.
 type mockChatLLM struct {
-	mockLLM // embed for backward-compat methods
-	responses    []ChatCompletionResult
+	mockLLM       // embed for backward-compat methods
+	responses     []ChatCompletionResult
 	chatCallCount int
 }
 

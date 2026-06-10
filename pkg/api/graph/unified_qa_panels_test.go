@@ -366,7 +366,7 @@ func TestPanelFailedStepEmitsNoSourcesButRecordsPipeline(t *testing.T) {
 }
 
 // TestPanelHybridRetrieveBackfillsSourcesAndRetrievalRows asserts the hybrid_retrieve
-// typed result (*rag.HybridRetrieveResult) restores the legacy rag.Pipeline behaviour
+// typed result (*rag.HybridRetrieveResult) restores the legacy rag.Pipeline behavior
 // (零降级 #1+#2): its fused Results surface as retrieval sources, and its RetrievalMetadata
 // maps into the pipeline panel's 向量/关键词/图/RRF rows with the real hit counts + timings.
 func TestPanelHybridRetrieveBackfillsSourcesAndRetrievalRows(t *testing.T) {
@@ -437,7 +437,7 @@ func TestPanelHybridRetrieveBackfillsSourcesAndRetrievalRows(t *testing.T) {
 // TestPanelHybridRetrieveVectorUnavailableSkipsVectorRow asserts the embedding-unavailable
 // degradation (零降级 优雅退化): when the retriever skipped the vector leg (VectorHits == 0),
 // the pipeline omits the 向量语义检索 row but still shows keyword + graph + RRF — exactly the
-// legacy rag.Pipeline behaviour when no embedding creds are configured.
+// legacy rag.Pipeline behavior when no embedding creds are configured.
 func TestPanelHybridRetrieveVectorUnavailableSkipsVectorRow(t *testing.T) {
 	hybrid := &rag.HybridRetrieveResult{
 		Results: []rag.RetrievalResult{{EntityID: "k1", Name: "Foo", Source: "keyword"}},

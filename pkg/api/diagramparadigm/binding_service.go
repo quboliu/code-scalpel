@@ -115,10 +115,8 @@ func (s *Service) buildBindingResponse(t *models.DiagramTemplate, v *models.Diag
 	vr := toVersionResponse(v)
 
 	// CanUpgrade：默认版本存在且与当前绑定版本不同。
-	canUpgrade := false
-	if t.DefaultVersionID != nil && *t.DefaultVersionID != v.ID {
-		canUpgrade = true
-	}
+	canUpgrade := t.DefaultVersionID != nil && *t.DefaultVersionID != v.ID
+
 	return &DiagramParadigmBindingResponse{
 		Bound:          true,
 		BoundVersionID: v.ID.String(),
@@ -258,7 +256,7 @@ func (s *Service) UpgradeDiagramParadigmBinding(diagramSetID, userID uuid.UUID) 
 //   - err      DB / 查询错误
 func (s *Service) LoadBoundParadigmBody(diagramSetID uuid.UUID, engine string) (body string, engineOK bool, err error) {
 	var d models.DiagramSet
-	if err := s.db.Select("id, engine, bound_diagram_template_version_id, " +
+	if err := s.db.Select("id, engine, bound_diagram_template_version_id, "+
 		"bound_paradigm_body_snapshot, bound_paradigm_snapshot_engine").
 		First(&d, "id = ?", diagramSetID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

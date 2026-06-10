@@ -11,10 +11,12 @@ import (
 
 type AnalyzeImpactTool struct{ Client *neo4jclient.Client }
 
-func (t *AnalyzeImpactTool) Name() string        { return "analyze_impact" }
-func (t *AnalyzeImpactTool) Description() string  { return "分析修改指定实体后的影响范围，包括直接/间接调用者、接口实现者、字段读写者" }
-func (t *AnalyzeImpactTool) IsReadOnly() bool     { return true }
-func (t *AnalyzeImpactTool) IsConcurrencySafe() bool { return true }
+func (t *AnalyzeImpactTool) Name() string { return "analyze_impact" }
+func (t *AnalyzeImpactTool) Description() string {
+	return "分析修改指定实体后的影响范围，包括直接/间接调用者、接口实现者、字段读写者"
+}
+func (t *AnalyzeImpactTool) IsReadOnly() bool             { return true }
+func (t *AnalyzeImpactTool) IsConcurrencySafe() bool      { return true }
 func (t *AnalyzeImpactTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *AnalyzeImpactTool) Parameters() []agent.ToolParam {
@@ -26,7 +28,9 @@ func (t *AnalyzeImpactTool) Parameters() []agent.ToolParam {
 }
 
 func (t *AnalyzeImpactTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "entity_id")
 }
 
@@ -38,10 +42,12 @@ func (t *AnalyzeImpactTool) Execute(ctx context.Context, args map[string]any) (a
 
 type GetImplementationsTool struct{ Client *neo4jclient.Client }
 
-func (t *GetImplementationsTool) Name() string        { return "get_implementations" }
-func (t *GetImplementationsTool) Description() string  { return "查找实现了指定接口的所有类型" }
-func (t *GetImplementationsTool) IsReadOnly() bool     { return true }
-func (t *GetImplementationsTool) IsConcurrencySafe() bool { return true }
+func (t *GetImplementationsTool) Name() string { return "get_implementations" }
+func (t *GetImplementationsTool) Description() string {
+	return "查找实现了指定接口的所有类型"
+}
+func (t *GetImplementationsTool) IsReadOnly() bool             { return true }
+func (t *GetImplementationsTool) IsConcurrencySafe() bool      { return true }
 func (t *GetImplementationsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetImplementationsTool) Parameters() []agent.ToolParam {
@@ -52,7 +58,9 @@ func (t *GetImplementationsTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetImplementationsTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "interface_id")
 }
 
@@ -64,10 +72,10 @@ func (t *GetImplementationsTool) Execute(ctx context.Context, args map[string]an
 
 type GetInterfacesOfTool struct{ Client *neo4jclient.Client }
 
-func (t *GetInterfacesOfTool) Name() string        { return "get_interfaces_of" }
-func (t *GetInterfacesOfTool) Description() string  { return "查找指定类型实现的所有接口" }
-func (t *GetInterfacesOfTool) IsReadOnly() bool     { return true }
-func (t *GetInterfacesOfTool) IsConcurrencySafe() bool { return true }
+func (t *GetInterfacesOfTool) Name() string                 { return "get_interfaces_of" }
+func (t *GetInterfacesOfTool) Description() string          { return "查找指定类型实现的所有接口" }
+func (t *GetInterfacesOfTool) IsReadOnly() bool             { return true }
+func (t *GetInterfacesOfTool) IsConcurrencySafe() bool      { return true }
 func (t *GetInterfacesOfTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetInterfacesOfTool) Parameters() []agent.ToolParam {
@@ -78,7 +86,9 @@ func (t *GetInterfacesOfTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetInterfacesOfTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "type_id")
 }
 
@@ -90,10 +100,12 @@ func (t *GetInterfacesOfTool) Execute(ctx context.Context, args map[string]any) 
 
 type GetFieldAccessTool struct{ Client *neo4jclient.Client }
 
-func (t *GetFieldAccessTool) Name() string        { return "get_field_access" }
-func (t *GetFieldAccessTool) Description() string  { return "查询指定结构体字段被哪些函数读取或写入" }
-func (t *GetFieldAccessTool) IsReadOnly() bool     { return true }
-func (t *GetFieldAccessTool) IsConcurrencySafe() bool { return true }
+func (t *GetFieldAccessTool) Name() string { return "get_field_access" }
+func (t *GetFieldAccessTool) Description() string {
+	return "查询指定结构体字段被哪些函数读取或写入"
+}
+func (t *GetFieldAccessTool) IsReadOnly() bool             { return true }
+func (t *GetFieldAccessTool) IsConcurrencySafe() bool      { return true }
 func (t *GetFieldAccessTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetFieldAccessTool) Parameters() []agent.ToolParam {
@@ -104,7 +116,9 @@ func (t *GetFieldAccessTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetFieldAccessTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "field_id")
 }
 

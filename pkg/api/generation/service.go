@@ -185,7 +185,7 @@ func (s *Service) CancelRun(runID, userID uuid.UUID) (*models.GenerationRun, err
 	result := s.db.Model(&models.GenerationRun{}).
 		Where("id = ? AND status IN ?", run.ID, []string{"pending", "running"}).
 		Updates(map[string]any{
-			"status":        "cancelled",
+			"status":        "canceled",
 			"completed_at":  &now,
 			"error_message": "",
 		})
@@ -215,7 +215,7 @@ func (s *Service) RetryRun(runID, userID uuid.UUID) (*models.GenerationRun, erro
 	}
 
 	switch run.Status {
-	case "success", "failed", "cancelled":
+	case "success", "failed", "canceled":
 	default:
 		return nil, ErrGenerationRunNotRetryable
 	}

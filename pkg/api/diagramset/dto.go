@@ -87,7 +87,7 @@ type DiagramSetResponse struct {
 	ForkedFromDiagramSetID *string              `json:"forked_from_diagram_set_id,omitempty"`
 	Tags                   []DiagramTagResponse `json:"tags"`
 	CreatedAt              string               `json:"created_at"`
-	UpdatedAt string               `json:"updated_at"`
+	UpdatedAt              string               `json:"updated_at"`
 }
 
 // DiagramTagResponse mirrors models.DiagramTag, separating namespace so the

@@ -18,7 +18,9 @@ func main() {
 
 	http.HandleFunc("/render", handleRender)
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"status":"healthy"}`))
+		if _, err := w.Write([]byte(`{"status":"healthy"}`)); err != nil {
+			log.Printf("health response write failed: %v", err)
+		}
 	})
 
 	log.Printf("d2-renderer listening on :%s", port)
@@ -46,11 +48,16 @@ func handleRender(w http.ResponseWriter, r *http.Request) {
 	defer os.Remove(tmpIn.Name())
 
 	if _, err := tmpIn.Write(body); err != nil {
-		tmpIn.Close()
+		if closeErr := tmpIn.Close(); closeErr != nil {
+			log.Printf("temp file close after write failure: %v", closeErr)
+		}
 		http.Error(w, "failed to write temp file", http.StatusInternalServerError)
 		return
 	}
-	tmpIn.Close()
+	if err := tmpIn.Close(); err != nil {
+		http.Error(w, "failed to close temp file", http.StatusInternalServerError)
+		return
+	}
 
 	outPath := tmpIn.Name() + ".svg"
 	defer os.Remove(outPath)
@@ -72,5 +79,7 @@ func handleRender(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "image/svg+xml")
-	w.Write(svg)
+	if _, err := w.Write(svg); err != nil {
+		log.Printf("render response write failed: %v", err)
+	}
 }

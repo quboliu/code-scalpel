@@ -29,7 +29,6 @@ type SubAgent struct {
 	Result    string
 	Error     string
 
-	loop     *AgentLoop
 	registry *ToolRegistry
 }
 
@@ -144,11 +143,11 @@ type TaskBoard struct {
 
 // AgentTask represents a task on the shared board.
 type AgentTask struct {
-	ID          uuid.UUID      `json:"id"`
-	Description string         `json:"description"`
-	AssignedTo  *uuid.UUID     `json:"assigned_to,omitempty"`
-	Status      string         `json:"status"` // "pending", "in_progress", "done", "failed"
-	Result      string         `json:"result,omitempty"`
+	ID          uuid.UUID  `json:"id"`
+	Description string     `json:"description"`
+	AssignedTo  *uuid.UUID `json:"assigned_to,omitempty"`
+	Status      string     `json:"status"` // "pending", "in_progress", "done", "failed"
+	Result      string     `json:"result,omitempty"`
 }
 
 // NewTaskBoard creates an empty task board.

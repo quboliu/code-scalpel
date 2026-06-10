@@ -198,7 +198,7 @@ func (m *PersistMiddleware) After(_ context.Context, toolName string, args map[s
 
 	if err != nil {
 		step.Status = "failed"
-		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
+		step.ToolOutput = fmt.Sprintf(`{"error":%q}`, truncate(err.Error(), 500))
 	} else {
 		step.Status = "success"
 		// Marshal result to JSON string for storage

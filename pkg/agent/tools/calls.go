@@ -11,10 +11,12 @@ import (
 
 type GetCallersTool struct{ Client *neo4jclient.Client }
 
-func (t *GetCallersTool) Name() string        { return "get_callers" }
-func (t *GetCallersTool) Description() string  { return "查找调用指定函数/方法的所有上游调用者，支持多层递归" }
-func (t *GetCallersTool) IsReadOnly() bool     { return true }
-func (t *GetCallersTool) IsConcurrencySafe() bool { return true }
+func (t *GetCallersTool) Name() string { return "get_callers" }
+func (t *GetCallersTool) Description() string {
+	return "查找调用指定函数/方法的所有上游调用者，支持多层递归"
+}
+func (t *GetCallersTool) IsReadOnly() bool             { return true }
+func (t *GetCallersTool) IsConcurrencySafe() bool      { return true }
 func (t *GetCallersTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetCallersTool) Parameters() []agent.ToolParam {
@@ -26,7 +28,9 @@ func (t *GetCallersTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetCallersTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "function_id")
 }
 
@@ -38,10 +42,12 @@ func (t *GetCallersTool) Execute(ctx context.Context, args map[string]any) (any,
 
 type GetCalleesTool struct{ Client *neo4jclient.Client }
 
-func (t *GetCalleesTool) Name() string        { return "get_callees" }
-func (t *GetCalleesTool) Description() string  { return "查找指定函数/方法调用的所有下游被调用者，支持多层递归" }
-func (t *GetCalleesTool) IsReadOnly() bool     { return true }
-func (t *GetCalleesTool) IsConcurrencySafe() bool { return true }
+func (t *GetCalleesTool) Name() string { return "get_callees" }
+func (t *GetCalleesTool) Description() string {
+	return "查找指定函数/方法调用的所有下游被调用者，支持多层递归"
+}
+func (t *GetCalleesTool) IsReadOnly() bool             { return true }
+func (t *GetCalleesTool) IsConcurrencySafe() bool      { return true }
 func (t *GetCalleesTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetCalleesTool) Parameters() []agent.ToolParam {
@@ -53,7 +59,9 @@ func (t *GetCalleesTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetCalleesTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "function_id")
 }
 
@@ -65,10 +73,12 @@ func (t *GetCalleesTool) Execute(ctx context.Context, args map[string]any) (any,
 
 type GetCallPathTool struct{ Client *neo4jclient.Client }
 
-func (t *GetCallPathTool) Name() string        { return "get_call_path" }
-func (t *GetCallPathTool) Description() string  { return "查找两个函数之间的最短调用路径" }
-func (t *GetCallPathTool) IsReadOnly() bool     { return true }
-func (t *GetCallPathTool) IsConcurrencySafe() bool { return true }
+func (t *GetCallPathTool) Name() string { return "get_call_path" }
+func (t *GetCallPathTool) Description() string {
+	return "查找两个函数之间的最短调用路径"
+}
+func (t *GetCallPathTool) IsReadOnly() bool             { return true }
+func (t *GetCallPathTool) IsConcurrencySafe() bool      { return true }
 func (t *GetCallPathTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetCallPathTool) Parameters() []agent.ToolParam {
@@ -81,8 +91,12 @@ func (t *GetCallPathTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetCallPathTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
-	if err := requireString(args, "from_id"); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
+	if err := requireString(args, "from_id"); err != nil {
+		return err
+	}
 	return requireString(args, "to_id")
 }
 
@@ -94,10 +108,12 @@ func (t *GetCallPathTool) Execute(ctx context.Context, args map[string]any) (any
 
 type GetCallHotspotsTool struct{ Client *neo4jclient.Client }
 
-func (t *GetCallHotspotsTool) Name() string        { return "get_call_hotspots" }
-func (t *GetCallHotspotsTool) Description() string  { return "获取项目中被调用次数最多的函数/方法（调用热点），用于识别核心入口和关键依赖" }
-func (t *GetCallHotspotsTool) IsReadOnly() bool     { return true }
-func (t *GetCallHotspotsTool) IsConcurrencySafe() bool { return true }
+func (t *GetCallHotspotsTool) Name() string { return "get_call_hotspots" }
+func (t *GetCallHotspotsTool) Description() string {
+	return "获取项目中被调用次数最多的函数/方法（调用热点），用于识别核心入口和关键依赖"
+}
+func (t *GetCallHotspotsTool) IsReadOnly() bool             { return true }
+func (t *GetCallHotspotsTool) IsConcurrencySafe() bool      { return true }
 func (t *GetCallHotspotsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetCallHotspotsTool) Parameters() []agent.ToolParam {

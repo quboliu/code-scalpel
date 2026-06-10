@@ -17,7 +17,7 @@ const (
 
 var javaDemoCodesetSpec = demoCodesetSpec{
 	ProjectName: JavaDemoProjectName,
-	Description:  javaDemoDescription,
+	Description: javaDemoDescription,
 	Language:    javaDemoLanguage,
 	ArchiveFile: "spring-core-6.2.0.zip",
 	LogName:     "java",

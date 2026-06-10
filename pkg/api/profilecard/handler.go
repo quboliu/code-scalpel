@@ -69,7 +69,7 @@ func (h *Handler) Cancel(c *gin.Context) {
 		h.handleError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": "canceled"})
 }
 
 func parseProjectAndUser(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {

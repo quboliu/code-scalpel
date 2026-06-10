@@ -40,7 +40,7 @@ func (p *Processor) Start(ctx context.Context) {
 	go p.run(ctx)
 }
 
-// Run executes the generation loop until the context is cancelled.
+// Run executes the generation loop until the context is canceled.
 func (p *Processor) Run(ctx context.Context) {
 	p.run(ctx)
 }
@@ -85,7 +85,7 @@ func (p *Processor) processAvailable(ctx context.Context) {
 				metrics.GenerationRunDuration.WithLabelValues(provider).Observe(time.Since(startedAt).Seconds())
 				metrics.GenerationRunsProcessedTotal.WithLabelValues(statusCancelled, provider).Inc()
 				metrics.GenerationRunsInProgress.Dec()
-				slog.Info("generation run cancelled", "run_id", runID)
+				slog.Info("generation run canceled", "run_id", runID)
 				p.syncQueueDepth(ctx)
 				continue
 			}

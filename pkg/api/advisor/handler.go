@@ -180,7 +180,7 @@ func (h *Handler) StreamSession(c *gin.Context) {
 	c.Header("X-Accel-Buffering", "no")
 
 	// If already terminal, send final state
-	if session.Status == "success" || session.Status == "failed" || session.Status == "cancelled" {
+	if session.Status == "success" || session.Status == "failed" || session.Status == "canceled" {
 		writeSSE(c, "session_done", agent.SessionDoneData{
 			Status:   session.Status,
 			Result:   session.Result,
@@ -223,7 +223,7 @@ func (h *Handler) CancelSession(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": "canceled"})
 }
 
 func writeSSE(c *gin.Context, eventType string, data any) {
@@ -231,6 +231,6 @@ func writeSSE(c *gin.Context, eventType string, data any) {
 	if err != nil {
 		return
 	}
-	c.Writer.Write([]byte(fmt.Sprintf("event: %s\ndata: %s\n\n", eventType, string(jsonData))))
+	fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", eventType, string(jsonData))
 	c.Writer.Flush()
 }

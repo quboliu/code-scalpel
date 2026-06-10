@@ -112,8 +112,7 @@ func (a *RustAnalyzerAnalyzer) Analyze(ctx context.Context, rootDir string) (*ir
 			continue
 		}
 		file := fileNode(rustFile, rootDir, crateName)
-		result.Nodes = append(result.Nodes, file)
-		result.Nodes = append(result.Nodes, moduleNodeFromFile(rustFile, rootDir, crateName))
+		result.Nodes = append(result.Nodes, file, moduleNodeFromFile(rustFile, rootDir, crateName))
 		result.Nodes = append(result.Nodes, parseResult.Nodes...)
 		result.Edges = append(result.Edges, parseResult.Edges...)
 		result.Edges = append(result.Edges, containsEdges(parseResult.Nodes, file)...)

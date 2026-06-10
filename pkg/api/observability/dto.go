@@ -249,7 +249,7 @@ type GenerationSummary struct {
 	ActiveRuns     int64 `json:"active_runs"`
 	SuccessRuns    int64 `json:"success_runs"`
 	FailedRuns     int64 `json:"failed_runs"`
-	CancelledRuns  int64 `json:"cancelled_runs"`
+	CancelledRuns  int64 `json:"canceled_runs"`
 	ArtifactsTotal int64 `json:"artifacts_total"`
 }
 

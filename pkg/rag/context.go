@@ -38,11 +38,12 @@ func (a *ContextAssembler) Assemble(ctx context.Context, projectID string, resul
 	sb.WriteString("## 相关代码实体\n\n")
 
 	estimatedTokens := 0
-	for i, r := range results {
+	for i := range results {
+		r := results[i]
 		entry := formatResultEntry(i+1, r)
 		entryTokens := len(entry) / 3 // rough token estimate
 		if estimatedTokens+entryTokens > a.maxTokens {
-			sb.WriteString(fmt.Sprintf("\n（共 %d 个相关结果，因上下文长度限制仅展示前 %d 个）\n", len(results), i))
+			fmt.Fprintf(&sb, "\n（共 %d 个相关结果，因上下文长度限制仅展示前 %d 个）\n", len(results), i)
 			break
 		}
 		sb.WriteString(entry)
@@ -149,30 +150,30 @@ func (a *ContextAssembler) getParentSnippet(ctx context.Context, projectID, enti
 func formatResultEntry(rank int, r RetrievalResult) string {
 	var sb strings.Builder
 
-	sb.WriteString(fmt.Sprintf("### %d. %s: %s (相关度: %.2f)\n", rank, r.EntityType, r.Name, r.Score))
+	fmt.Fprintf(&sb, "### %d. %s: %s (相关度: %.2f)\n", rank, r.EntityType, r.Name, r.Score)
 
 	if r.File != "" {
 		if r.StartLine > 0 && r.EndLine > 0 {
-			sb.WriteString(fmt.Sprintf("文件: %s:%d-%d\n", r.File, r.StartLine, r.EndLine))
+			fmt.Fprintf(&sb, "文件: %s:%d-%d\n", r.File, r.StartLine, r.EndLine)
 		} else {
-			sb.WriteString(fmt.Sprintf("文件: %s\n", r.File))
+			fmt.Fprintf(&sb, "文件: %s\n", r.File)
 		}
 	}
 
 	if r.Signature != "" {
-		sb.WriteString(fmt.Sprintf("签名: %s\n", r.Signature))
+		fmt.Fprintf(&sb, "签名: %s\n", r.Signature)
 	}
 
 	if r.QualifiedName != "" {
-		sb.WriteString(fmt.Sprintf("全限定名: %s\n", r.QualifiedName))
+		fmt.Fprintf(&sb, "全限定名: %s\n", r.QualifiedName)
 	}
 
 	if r.PackageName != "" {
-		sb.WriteString(fmt.Sprintf("所属包: %s\n", r.PackageName))
+		fmt.Fprintf(&sb, "所属包: %s\n", r.PackageName)
 	}
 
 	if r.Relations != "" {
-		sb.WriteString(fmt.Sprintf("关系: %s\n", r.Relations))
+		fmt.Fprintf(&sb, "关系: %s\n", r.Relations)
 	}
 
 	if r.Snippet != "" {

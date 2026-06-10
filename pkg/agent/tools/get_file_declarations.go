@@ -9,10 +9,12 @@ import (
 
 type GetFileDeclarationsTool struct{ Client *neo4jclient.Client }
 
-func (t *GetFileDeclarationsTool) Name() string        { return "get_file_declarations" }
-func (t *GetFileDeclarationsTool) Description() string  { return "获取指定源文件中定义的所有代码实体" }
-func (t *GetFileDeclarationsTool) IsReadOnly() bool     { return true }
-func (t *GetFileDeclarationsTool) IsConcurrencySafe() bool { return true }
+func (t *GetFileDeclarationsTool) Name() string { return "get_file_declarations" }
+func (t *GetFileDeclarationsTool) Description() string {
+	return "获取指定源文件中定义的所有代码实体"
+}
+func (t *GetFileDeclarationsTool) IsReadOnly() bool             { return true }
+func (t *GetFileDeclarationsTool) IsConcurrencySafe() bool      { return true }
 func (t *GetFileDeclarationsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetFileDeclarationsTool) Parameters() []agent.ToolParam {
@@ -23,7 +25,9 @@ func (t *GetFileDeclarationsTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetFileDeclarationsTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "file")
 }
 

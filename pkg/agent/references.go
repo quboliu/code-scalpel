@@ -28,17 +28,6 @@ const (
 	refKindFile            = composerctx.RefKindFile
 )
 
-// resolveReferenceContext 是 Cody / code-agent 的 Adapter 辅助函数：共享 Module
-// 负责解析，pkg/agent 只把结构化结果渲染成旧 query 注入文本。
-func resolveReferenceContext(db *gorm.DB, userID uuid.UUID, refs []Reference) string {
-	if db == nil || len(refs) == 0 {
-		return ""
-	}
-	result := composerctx.NewResolver(db).Resolve(userID, refs, nil)
-	logDroppedComposerReferences(userID, result.DroppedReferences)
-	return composerctx.RenderReferenceContext(result, refs)
-}
-
 // composeAskQuery 把 @ 引用注入上下文 + / 命令 skill prompt 拌进本轮 user query
 // （arm-the-turn）。无注入则原样返回 query。注入块用清晰分隔标注，便于 LLM 区分
 // 「附加上下文」与「用户问题」。

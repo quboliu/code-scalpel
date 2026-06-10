@@ -143,4 +143,3 @@ func buildMinimalPlateContent(markdown string) string {
 	}
 	return string(b)
 }
-

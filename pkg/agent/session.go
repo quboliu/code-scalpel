@@ -106,7 +106,7 @@ func (s *SessionStore) UpdateTokenMetrics(id uuid.UUID, promptTokens, completion
 		}).Error
 }
 
-// SetCancelled transitions a session to cancelled.
+// SetCancelled transitions a session to canceled.
 func (s *SessionStore) SetCancelled(id uuid.UUID) error {
 	now := time.Now().UTC()
 	return s.db.Model(&models.AgentSession{}).
@@ -126,7 +126,7 @@ func (s *SessionStore) GetSession(id uuid.UUID) (*models.AgentSession, error) {
 	return &session, nil
 }
 
-// IsCancelled checks if a session has been cancelled.
+// IsCancelled checks if a session has been canceled.
 func (s *SessionStore) IsCancelled(id uuid.UUID) (bool, error) {
 	var session models.AgentSession
 	if err := s.db.Select("status").First(&session, "id = ?", id).Error; err != nil {
@@ -399,7 +399,8 @@ func (s *SessionStore) aggregateStepMetrics(sessionID uuid.UUID) stepAggregation
 	if err := s.db.Where("session_id = ? AND step_type = ?", sessionID, "act").Find(&steps).Error; err != nil {
 		return agg
 	}
-	for _, step := range steps {
+	for i := range steps {
+		step := steps[i]
 		agg.totalDurationMs += step.DurationMs
 		agg.totalToolCalls++
 		if step.Status == "failed" {

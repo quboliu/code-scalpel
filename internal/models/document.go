@@ -37,9 +37,9 @@ type Document struct {
 	// ProjectSpaceItem 提升而来，此字段记录溯源 SpaceItem 的 ID。
 	// task 202606012200-phase-c2-promote（Phase C2 按需提升）。
 	SourceSpaceItemID *uuid.UUID `gorm:"type:uuid;index" json:"source_space_item_id,omitempty"`
-	SortOrder            int        `gorm:"not null;default:0" json:"sort_order"`
-	WordCount            int        `gorm:"not null;default:0" json:"word_count"`
-	IsArchived           bool       `gorm:"not null;default:false;index" json:"is_archived"`
+	SortOrder         int        `gorm:"not null;default:0" json:"sort_order"`
+	WordCount         int        `gorm:"not null;default:0" json:"word_count"`
+	IsArchived        bool       `gorm:"not null;default:false;index" json:"is_archived"`
 	// Task 202605240500-doc-collections-pr2：置顶 doc 排在列表前
 	IsPinned  bool      `gorm:"not null;default:false;index" json:"is_pinned"`
 	CreatedBy uuid.UUID `gorm:"type:uuid;not null;index" json:"created_by"`

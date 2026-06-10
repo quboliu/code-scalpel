@@ -190,12 +190,12 @@ func (s *Service) AssetIDsForLabel(ownerID, labelID uuid.UUID) (diagramIDs, docI
 	if _, err = s.findOwnedLabel(ownerID, labelID); err != nil {
 		return nil, nil, err
 	}
-	if err = s.db.Model(&models.LabelDiagramSet{}).
+	if err := s.db.Model(&models.LabelDiagramSet{}).
 		Where("label_id = ?", labelID).
 		Pluck("diagram_set_id", &diagramIDs).Error; err != nil {
 		return nil, nil, err
 	}
-	if err = s.db.Model(&models.LabelDocument{}).
+	if err := s.db.Model(&models.LabelDocument{}).
 		Where("label_id = ?", labelID).
 		Pluck("document_id", &docIDs).Error; err != nil {
 		return nil, nil, err

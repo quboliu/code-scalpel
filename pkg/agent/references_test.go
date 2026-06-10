@@ -113,7 +113,7 @@ func TestRenderReferenceContext_RendersAgentAdapterShapes(t *testing.T) {
 	if docIdx < 0 || handleIdx < 0 || emptyIdx < 0 || omittedIdx < 0 {
 		t.Fatalf("Adapter 渲染缺少预期片段，got %q", got)
 	}
-	if !(docIdx < handleIdx && handleIdx < emptyIdx && emptyIdx < omittedIdx) {
+	if docIdx >= handleIdx || handleIdx >= emptyIdx || emptyIdx >= omittedIdx {
 		t.Fatalf("Adapter 应按 refs 顺序渲染，got %q", got)
 	}
 	if !strings.Contains(got, "…（正文超长，已截断）") {

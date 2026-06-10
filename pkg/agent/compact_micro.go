@@ -86,7 +86,8 @@ func (s *MicroCompactStrategy) Compact(_ context.Context, messages []Message) ([
 		age := totalRounds - roundIdx // 1 = most recent round
 
 		compacted := make([]ContentBlock, len(msg.Content))
-		for j, block := range msg.Content {
+		for j := range msg.Content {
+			block := msg.Content[j]
 			if block.Type != "tool_result" || block.IsError {
 				compacted[j] = block
 				continue

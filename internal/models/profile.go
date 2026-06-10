@@ -13,10 +13,10 @@ type ProfileUpload struct {
 	ProjectID uuid.UUID      `gorm:"type:uuid;not null;index" json:"project_id"`
 	Project   Project        `gorm:"foreignKey:ProjectID" json:"-"`
 	Name      string         `gorm:"not null;size:255" json:"name"`
-	Type      string         `gorm:"not null;size:32" json:"type"`       // cpu, heap, goroutine, allocs, etc.
-	Samples   int64          `gorm:"default:0" json:"samples"`           // total sample count
-	Duration  int64          `gorm:"default:0" json:"duration"`          // profile duration in nanoseconds
-	Hotspots  string         `gorm:"type:text" json:"hotspots"`          // JSON array of hotspot entries
+	Type      string         `gorm:"not null;size:32" json:"type"` // cpu, heap, goroutine, allocs, etc.
+	Samples   int64          `gorm:"default:0" json:"samples"`     // total sample count
+	Duration  int64          `gorm:"default:0" json:"duration"`    // profile duration in nanoseconds
+	Hotspots  string         `gorm:"type:text" json:"hotspots"`    // JSON array of hotspot entries
 	CreatedAt time.Time      `json:"created_at"`
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }

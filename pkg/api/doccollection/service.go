@@ -1085,7 +1085,8 @@ func (s *Service) ListExtractionWorkflows() []ExtractionWorkflowInfo {
 		Order("slug").Find(&skills)
 
 	out := make([]ExtractionWorkflowInfo, 0, len(skills))
-	for _, sk := range skills {
+	for i := range skills {
+		sk := &skills[i]
 		switch sk.Slug {
 		case ExtractionStructure, ExtractionFormat, ExtractionReasoning:
 		default:
@@ -1254,7 +1255,7 @@ func (s *Service) findOwnedDocumentWithDB(db *gorm.DB, documentID, userID uuid.U
 		return nil, err
 	}
 
-	// Defence in depth: confirm the parent collection is still owned by the user.
+	// Defense in depth: confirm the parent collection is still owned by the user.
 	var count int64
 	if err := db.Model(&models.DocumentCollection{}).
 		Where("id = ? AND owner_id = ?", doc.CollectionID, userID).
@@ -1378,7 +1379,8 @@ func (s *Service) loadPublishedRevisions(rows []models.Document) (map[uuid.UUID]
 		return nil, err
 	}
 	byID := make(map[uuid.UUID]models.DocumentRevision, len(revisions))
-	for _, revision := range revisions {
+	for i := range revisions {
+		revision := revisions[i]
 		byID[revision.ID] = revision
 	}
 	return byID, nil

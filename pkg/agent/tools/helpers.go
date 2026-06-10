@@ -111,14 +111,6 @@ func getStringFromMap(m map[string]any, key string) string {
 	return ""
 }
 
-func getBool(args map[string]any, key string, def bool) bool {
-	v, ok := args[key].(bool)
-	if !ok {
-		return def
-	}
-	return v
-}
-
 func timeNow() time.Time {
 	return time.Now().UTC()
 }

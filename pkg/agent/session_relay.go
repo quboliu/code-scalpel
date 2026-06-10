@@ -105,10 +105,11 @@ func (r *SessionRelay) Handoff(ctx context.Context, currentSessionID uuid.UUID) 
 func (r *SessionRelay) generateSummary(ctx context.Context, session *models.AgentSession, steps []models.AgentStep) (string, error) {
 	// Build step overview for the LLM
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("## 分析目标\n%s\n\n", extractGoal(session)))
-	sb.WriteString(fmt.Sprintf("## 已执行步骤（共 %d 步）\n\n", len(steps)))
+	fmt.Fprintf(&sb, "## 分析目标\n%s\n\n", extractGoal(session))
+	fmt.Fprintf(&sb, "## 已执行步骤（共 %d 步）\n\n", len(steps))
 
-	for _, step := range steps {
+	for i := range steps {
+		step := steps[i]
 		if step.StepType == "reason" {
 			continue // Skip reasoning-only steps for brevity
 		}
@@ -116,12 +117,12 @@ func (r *SessionRelay) generateSummary(ctx context.Context, session *models.Agen
 		if step.Status == "failed" {
 			status = "❌"
 		}
-		sb.WriteString(fmt.Sprintf("- %s **%s** (步骤 %d): ", status, step.ToolName, step.StepNumber))
+		fmt.Fprintf(&sb, "- %s **%s** (步骤 %d): ", status, step.ToolName, step.StepNumber)
 		if step.ToolOutput != "" {
 			sb.WriteString(truncate(step.ToolOutput, 200))
 		}
 		if step.Status == "failed" && step.ToolOutput != "" {
-			sb.WriteString(fmt.Sprintf(" [错误: %s]", truncate(step.ToolOutput, 100)))
+			fmt.Fprintf(&sb, " [错误: %s]", truncate(step.ToolOutput, 100))
 		}
 		sb.WriteString("\n")
 	}
@@ -147,16 +148,17 @@ func (r *SessionRelay) generateSummary(ctx context.Context, session *models.Agen
 // fallbackSummary generates a simple summary when LLM is unavailable.
 func (r *SessionRelay) fallbackSummary(session *models.AgentSession, steps []models.AgentStep) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("前序会话已执行 %d 步。", len(steps)))
+	fmt.Fprintf(&sb, "前序会话已执行 %d 步。", len(steps))
 
 	var tools []string
-	for _, step := range steps {
+	for i := range steps {
+		step := steps[i]
 		if step.StepType == "act" && step.Status == "success" {
 			tools = append(tools, step.ToolName)
 		}
 	}
 	if len(tools) > 0 {
-		sb.WriteString(fmt.Sprintf("已使用工具：%s。", strings.Join(tools, "、")))
+		fmt.Fprintf(&sb, "已使用工具：%s。", strings.Join(tools, "、"))
 	}
 	sb.WriteString("请继续未完成的分析。")
 	return sb.String()

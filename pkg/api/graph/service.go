@@ -485,7 +485,8 @@ func (s *Service) cleanupExpiredLocked(now time.Time) {
 		}
 		delete(s.graphCache, key)
 	}
-	for key, entry := range s.insightsCache {
+	for key := range s.insightsCache {
+		entry := s.insightsCache[key]
 		if entry.expiresAt.After(now) {
 			continue
 		}
@@ -503,7 +504,8 @@ func (s *Service) cleanupExpiredLocked(now time.Time) {
 		}
 		delete(s.catalogSummaryCache, key)
 	}
-	for key, entry := range s.entityRelCache {
+	for key := range s.entityRelCache {
+		entry := s.entityRelCache[key]
 		if entry.expiresAt.After(now) {
 			continue
 		}
@@ -1178,15 +1180,15 @@ func (s *Service) ExplainGraph(ctx context.Context, req ExplainRequest, tokenCb 
 
 	var sb strings.Builder
 	sb.WriteString("## Subgraph to Analyze\n\n")
-	sb.WriteString(fmt.Sprintf("### Nodes (%d)\n", len(req.Nodes)))
+	fmt.Fprintf(&sb, "### Nodes (%d)\n", len(req.Nodes))
 	for _, n := range req.Nodes {
 		pkg := n.Package
 		if pkg == "" {
 			pkg = "unknown"
 		}
-		sb.WriteString(fmt.Sprintf("- [%s] %s (package: %s)\n", n.Type, n.Name, pkg))
+		fmt.Fprintf(&sb, "- [%s] %s (package: %s)\n", n.Type, n.Name, pkg)
 	}
-	sb.WriteString(fmt.Sprintf("\n### Edges (%d)\n", len(req.Edges)))
+	fmt.Fprintf(&sb, "\n### Edges (%d)\n", len(req.Edges))
 	// Build name lookup
 	nameMap := make(map[string]string)
 	for _, n := range req.Nodes {
@@ -1201,7 +1203,7 @@ func (s *Service) ExplainGraph(ctx context.Context, req ExplainRequest, tokenCb 
 		if tgtName == "" {
 			tgtName = e.Target
 		}
-		sb.WriteString(fmt.Sprintf("- %s -[%s]-> %s\n", srcName, e.Type, tgtName))
+		fmt.Fprintf(&sb, "- %s -[%s]-> %s\n", srcName, e.Type, tgtName)
 	}
 
 	langInstr := "请用中文回答。"
@@ -1385,7 +1387,9 @@ func (s *Service) GetFunctionCFG(ctx context.Context, projectID, userID uuid.UUI
 			complexity = b.Complexity
 		}
 		idx := 0
-		fmt.Sscanf(b.Name, "BB%d", &idx)
+		if _, err := fmt.Sscanf(b.Name, "BB%d", &idx); err != nil {
+			idx = 0
+		}
 		blocks = append(blocks, CFGBlock{
 			ID:      b.ID,
 			Index:   idx,

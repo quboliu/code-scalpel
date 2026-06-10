@@ -435,11 +435,12 @@ func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projec
 	// batch difference isolated behind the roundProducer seam. Production providers
 	// (DeepSeek, Anthropic) stream, so streamingProducer is the live path;
 	// batchProducer covers tool_use-capable-but-non-streaming providers.
-	if l.SupportsStreaming() {
+	switch {
+	case l.SupportsStreaming():
 		l.runNativeLoop(ctx, &streamingProducer{l: l}, sessionID, projectID, query, options)
-	} else if l.SupportsNativeToolUse() {
+	case l.SupportsNativeToolUse():
 		l.runNativeLoop(ctx, &batchProducer{l: l}, sessionID, projectID, query, options)
-	} else {
+	default:
 		l.runPlannerBased(ctx, sessionID, projectID, query, options)
 	}
 }
@@ -644,18 +645,20 @@ func (l *AgentLoop) persistMessage(mc *convMemoryContext, role Role, content []C
 // prose and there is no pairing to break.
 func (l *AgentLoop) SummarizeHistory(ctx context.Context, history []Message, systemPrompt string) (string, error) {
 	var sb strings.Builder
-	for _, m := range history {
+	for i := range history {
+		m := history[i]
 		sb.WriteString("[")
 		sb.WriteString(string(m.Role))
 		sb.WriteString("] ")
-		for _, b := range m.Content {
+		for j := range m.Content {
+			b := m.Content[j]
 			switch b.Type {
 			case "text":
 				sb.WriteString(b.Text)
 			case "tool_use":
-				sb.WriteString(fmt.Sprintf("(调用工具 %s 参数 %s)", b.ToolName, truncate(string(b.Input), 500)))
+				fmt.Fprintf(&sb, "(调用工具 %s 参数 %s)", b.ToolName, truncate(string(b.Input), 500))
 			case "tool_result":
-				sb.WriteString(fmt.Sprintf("(工具结果 %s)", truncate(b.Content, 800)))
+				fmt.Fprintf(&sb, "(工具结果 %s)", truncate(b.Content, 800))
 			}
 			sb.WriteString(" ")
 		}
@@ -714,7 +717,7 @@ func (l *AgentLoop) executeNativeToolStepWithNum(ctx context.Context, sessionID 
 
 	isError := false
 	if execErr != nil {
-		output = fmt.Sprintf(`{"error":"%s"}`, truncate(execErr.Error(), 500))
+		output = fmt.Sprintf(`{"error":%q}`, truncate(execErr.Error(), 500))
 		isError = true
 		step.Status = "failed"
 		step.ToolOutput = output
@@ -777,8 +780,8 @@ func (l *AgentLoop) executeToolBatchConcurrent(ctx context.Context, sessionID uu
 	siblingAbort, cancelSiblings := parentAbort.SiblingGroup()
 	defer cancelSiblings()
 
-	for i, tu := range toolUses {
-		i, tu := i, tu
+	for i := range toolUses {
+		i, tu := i, toolUses[i]
 		sn := stepNums[i]
 		go func() {
 			sem <- struct{}{}
@@ -891,12 +894,15 @@ func (l *AgentLoop) dispatchTool(ctx context.Context, toolName, argsJSON string)
 postHooks:
 	// Run post-tool hooks
 	if l.hookMgr != nil && l.hookMgr.HasHooks() {
-		l.hookMgr.RunHooks(HookPostToolUse, HookContext{
+		if hookErr := l.hookMgr.RunHooks(HookPostToolUse, HookContext{
 			ToolName:   toolName,
 			Output:     output,
 			ResultSize: len(output),
 			IsError:    execErr != nil,
-		})
+		}); hookErr != nil && execErr == nil {
+			execErr = hookErr
+			output = strings.TrimSpace(output + "\n" + hookErr.Error())
+		}
 	}
 
 	return typed, output, execErr
@@ -931,8 +937,8 @@ func (l *AgentLoop) runPlannerBased(ctx context.Context, sessionID uuid.UUID, pr
 	}
 
 	for round := 0; round < maxSteps; round++ {
-		if cancelled, _ := l.store.IsCancelled(sessionID); cancelled {
-			_ = l.store.SetFailed(sessionID, "cancelled by user", stepNum)
+		if canceled, _ := l.store.IsCancelled(sessionID); canceled {
+			_ = l.store.SetFailed(sessionID, "canceled by user", stepNum)
 			return
 		}
 
@@ -1081,7 +1087,7 @@ func (l *AgentLoop) executeToolStepPB(ctx context.Context, sessionID uuid.UUID, 
 		record.Status = "failed"
 		record.Error = err.Error()
 		step.Status = "failed"
-		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
+		step.ToolOutput = fmt.Sprintf(`{"error":%q}`, truncate(err.Error(), 500))
 		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "failed").Inc()
 		metrics.AgentToolErrorsTotal.WithLabelValues(toolName).Inc()
 	} else {
@@ -1128,17 +1134,6 @@ func (l *AgentLoop) executeParallelToolsPB(ctx context.Context, sessionID uuid.U
 	}
 
 	return records
-}
-
-// buildNativeSystemPrompt is kept for backward compatibility.
-// New code uses l.promptBuilder.Build() directly.
-func (l *AgentLoop) buildNativeSystemPrompt(projectID string) string {
-	return l.promptBuilder.Build(&PromptContext{
-		ProjectID: projectID,
-		Model:     l.model,
-		ToolNames: l.registry.Names(),
-		ToolCount: l.registry.Len(),
-	})
 }
 
 // extractMemoriesAsync asynchronously extracts memorable findings from a session result

@@ -190,4 +190,3 @@ func (pl *PayloadListener) listenOnce(ctx context.Context, handler func(payload 
 		}
 	}
 }
-

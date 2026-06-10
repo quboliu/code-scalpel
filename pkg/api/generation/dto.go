@@ -13,43 +13,43 @@ import (
 // diagram_set_version_id; reference_document_ids is the D3 doc-as-context list
 // (up to 5 documents attached as supplementary prompt context).
 type CreateGenerationRunRequest struct {
-	Mode                  string          `json:"mode" binding:"required,oneof=document diagram"`
-	TargetKind            string          `json:"target_kind" binding:"required,min=1,max=64"`
-	DiagramSetID          string          `json:"diagram_set_id" binding:"required,uuid"`
-	DiagramSetVersionID   string          `json:"diagram_set_version_id" binding:"required,uuid"`
-	ReferenceDocumentIDs  []string        `json:"reference_document_ids" binding:"omitempty,max=5,dive,uuid"`
-	SourceJobID           *string         `json:"source_job_id" binding:"omitempty,uuid"`
-	OutputLanguage        string          `json:"output_language" binding:"omitempty,oneof=zh en"`
-	ModelProvider         string          `json:"model_provider" binding:"omitempty,max=64"`
-	ModelName             string          `json:"model_name" binding:"omitempty,max=128"`
-	RequestConfig         json.RawMessage `json:"request_config"`
+	Mode                 string          `json:"mode" binding:"required,oneof=document diagram"`
+	TargetKind           string          `json:"target_kind" binding:"required,min=1,max=64"`
+	DiagramSetID         string          `json:"diagram_set_id" binding:"required,uuid"`
+	DiagramSetVersionID  string          `json:"diagram_set_version_id" binding:"required,uuid"`
+	ReferenceDocumentIDs []string        `json:"reference_document_ids" binding:"omitempty,max=5,dive,uuid"`
+	SourceJobID          *string         `json:"source_job_id" binding:"omitempty,uuid"`
+	OutputLanguage       string          `json:"output_language" binding:"omitempty,oneof=zh en"`
+	ModelProvider        string          `json:"model_provider" binding:"omitempty,max=64"`
+	ModelName            string          `json:"model_name" binding:"omitempty,max=128"`
+	RequestConfig        json.RawMessage `json:"request_config"`
 }
 
 // GenerationRunResponse represents a generation run in API responses.
 type GenerationRunResponse struct {
-	ID                    string                        `json:"id"`
-	ProjectID             string                        `json:"project_id"`
-	RequestedBy           string                        `json:"requested_by"`
-	Mode                  string                        `json:"mode"`
-	TargetKind            string                        `json:"target_kind"`
-	Status                string                        `json:"status"`
-	DiagramSetID          string                        `json:"diagram_set_id"`
-	DiagramSetVersionID   string                        `json:"diagram_set_version_id"`
-	ReferenceDocumentIDs  []string                      `json:"reference_document_ids,omitempty"`
-	SourceJobID           *string                       `json:"source_job_id,omitempty"`
-	SourceFingerprint     string                        `json:"source_fingerprint"`
-	ModelProvider         string                        `json:"model_provider,omitempty"`
-	ModelName             string                        `json:"model_name,omitempty"`
-	OutputLanguage        string                        `json:"output_language"`
-	RequestConfig         json.RawMessage               `json:"request_config"`
-	ContextPlan           json.RawMessage               `json:"context_plan"`
-	ErrorMessage          string                        `json:"error_message,omitempty"`
-	StartedAt             *string                       `json:"started_at,omitempty"`
-	CompletedAt           *string                       `json:"completed_at,omitempty"`
-	CreatedAt             string                        `json:"created_at"`
-	UpdatedAt             string                        `json:"updated_at"`
-	DiagramSet            *GenerationDiagramSetSummary  `json:"diagram_set,omitempty"`
-	SourceJob             *GenerationSourceJobSummary   `json:"source_job,omitempty"`
+	ID                   string                       `json:"id"`
+	ProjectID            string                       `json:"project_id"`
+	RequestedBy          string                       `json:"requested_by"`
+	Mode                 string                       `json:"mode"`
+	TargetKind           string                       `json:"target_kind"`
+	Status               string                       `json:"status"`
+	DiagramSetID         string                       `json:"diagram_set_id"`
+	DiagramSetVersionID  string                       `json:"diagram_set_version_id"`
+	ReferenceDocumentIDs []string                     `json:"reference_document_ids,omitempty"`
+	SourceJobID          *string                      `json:"source_job_id,omitempty"`
+	SourceFingerprint    string                       `json:"source_fingerprint"`
+	ModelProvider        string                       `json:"model_provider,omitempty"`
+	ModelName            string                       `json:"model_name,omitempty"`
+	OutputLanguage       string                       `json:"output_language"`
+	RequestConfig        json.RawMessage              `json:"request_config"`
+	ContextPlan          json.RawMessage              `json:"context_plan"`
+	ErrorMessage         string                       `json:"error_message,omitempty"`
+	StartedAt            *string                      `json:"started_at,omitempty"`
+	CompletedAt          *string                      `json:"completed_at,omitempty"`
+	CreatedAt            string                       `json:"created_at"`
+	UpdatedAt            string                       `json:"updated_at"`
+	DiagramSet           *GenerationDiagramSetSummary `json:"diagram_set,omitempty"`
+	SourceJob            *GenerationSourceJobSummary  `json:"source_job,omitempty"`
 }
 
 // GenerationDiagramSetSummary is a compact diagram set summary embedded in run responses.

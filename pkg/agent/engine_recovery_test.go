@@ -175,7 +175,7 @@ func (p *panicLLM) Complete(_ context.Context, _ CompletionRequest) (*Completion
 	panic("test panic in LLM")
 }
 
-// slowLLM simulates a slow LLM that blocks until context is cancelled.
+// slowLLM simulates a slow LLM that blocks until context is canceled.
 type slowLLM struct{}
 
 func (s *slowLLM) Name() string    { return "slow-llm" }
@@ -194,7 +194,7 @@ func (e *errorLLM) Complete(_ context.Context, _ CompletionRequest) (*Completion
 	return nil, errors.New("LLM unavailable")
 }
 
-// slowExecutor blocks until context is cancelled.
+// slowExecutor blocks until context is canceled.
 type slowExecutor struct{}
 
 func (s *slowExecutor) ListTools() []string { return []string{"slow_tool"} }
@@ -539,7 +539,7 @@ func TestCancelSession(t *testing.T) {
 		t.Fatalf("GetSession: %v", err)
 	}
 
-	// Should be cancelled
+	// Should be canceled
 	if s.Status != models.AgentStatusCancelled {
 		t.Logf("status after cancel: %s (may need more time)", s.Status)
 	}

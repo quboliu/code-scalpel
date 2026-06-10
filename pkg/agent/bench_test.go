@@ -161,11 +161,11 @@ type benchTool struct {
 	concurrent bool
 }
 
-func (t *benchTool) Name() string                                          { return t.name }
-func (t *benchTool) Description() string                                   { return "bench tool" }
-func (t *benchTool) Parameters() []ToolParam                               { return nil }
-func (t *benchTool) IsReadOnly() bool                                      { return true }
-func (t *benchTool) IsConcurrencySafe() bool                               { return t.concurrent }
-func (t *benchTool) Category() ToolCategory                                { return ToolCategoryMeta }
-func (t *benchTool) Validate(map[string]any) error                         { return nil }
-func (t *benchTool) Execute(context.Context, map[string]any) (any, error)  { return "", nil }
+func (t *benchTool) Name() string                                         { return t.name }
+func (t *benchTool) Description() string                                  { return "bench tool" }
+func (t *benchTool) Parameters() []ToolParam                              { return nil }
+func (t *benchTool) IsReadOnly() bool                                     { return true }
+func (t *benchTool) IsConcurrencySafe() bool                              { return t.concurrent }
+func (t *benchTool) Category() ToolCategory                               { return ToolCategoryMeta }
+func (t *benchTool) Validate(map[string]any) error                        { return nil }
+func (t *benchTool) Execute(context.Context, map[string]any) (any, error) { return "", nil }

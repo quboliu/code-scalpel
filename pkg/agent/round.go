@@ -207,8 +207,8 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 			relevantMemories = append(relevantMemories, globalMem...)
 		}
 		if len(relevantMemories) > 0 {
-			for _, m := range relevantMemories {
-				_ = l.memoryStore.Touch(m.ID)
+			for i := range relevantMemories {
+				_ = l.memoryStore.Touch(relevantMemories[i].ID)
 			}
 			l.events.emit(sessionID, Event{Type: "memory_recall", Data: map[string]any{
 				"count": len(relevantMemories), "memories": relevantMemories,
@@ -226,8 +226,8 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 			rebuildToolDefinitions()
 		}
 
-		if cancelled, _ := l.store.IsCancelled(sessionID); cancelled {
-			_ = l.store.SetFailed(sessionID, "cancelled by user", stepNum)
+		if canceled, _ := l.store.IsCancelled(sessionID); canceled {
+			_ = l.store.SetFailed(sessionID, "canceled by user", stepNum)
 			return
 		}
 		if ctx.Err() != nil {
@@ -352,7 +352,8 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 
 			// tool_search meta-tool: inject discovered definitions into the live set.
 			if len(deferredNames) > 0 {
-				for _, tu := range toolUses {
+				for i := range toolUses {
+					tu := toolUses[i]
 					if tu.ToolName == "tool_search" {
 						var searchArgs map[string]any
 						_ = json.Unmarshal(tu.Input, &searchArgs)
@@ -370,7 +371,8 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 					}
 				}
 				var filtered []ContentBlock
-				for _, tu := range toolUses {
+				for i := range toolUses {
+					tu := toolUses[i]
 					if tu.ToolName != "tool_search" {
 						filtered = append(filtered, tu)
 					}
@@ -390,7 +392,8 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 					blocks := l.executeToolBatchConcurrent(ctx, sessionID, &stepNum, batch.Calls)
 					allResultBlocks = append(allResultBlocks, blocks...)
 				} else {
-					for _, tu := range batch.Calls {
+					for i := range batch.Calls {
+						tu := batch.Calls[i]
 						block := l.executeNativeToolStep(ctx, sessionID, &stepNum, tu)
 						allResultBlocks = append(allResultBlocks, block)
 					}
@@ -400,12 +403,14 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 			// Batch-level result budget (per-tool budget already applied inside
 			// executeNativeToolStepWithNum) — a secondary cap on aggregate size.
 			totalChars := 0
-			for _, b := range allResultBlocks {
+			for i := range allResultBlocks {
+				b := allResultBlocks[i]
 				totalChars += len(b.Content)
 			}
 			if l.resultMgr.limits.MaxPerMessageChars > 0 && totalChars > l.resultMgr.limits.MaxPerMessageChars {
 				entries := make([]toolResultEntry, len(allResultBlocks))
-				for i, b := range allResultBlocks {
+				for i := range allResultBlocks {
+					b := allResultBlocks[i]
 					entries[i] = toolResultEntry{ToolUseID: b.ToolUseIDRef, ToolName: "", Output: b.Content}
 				}
 				entries = l.resultMgr.ProcessBatch(sessionID, entries)
@@ -419,7 +424,8 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 
 			// Tool use summary for frontend display.
 			var summarySteps []StepCompleteData
-			for _, b := range allResultBlocks {
+			for i := range allResultBlocks {
+				b := allResultBlocks[i]
 				status := "success"
 				if b.IsError {
 					status = "failed"

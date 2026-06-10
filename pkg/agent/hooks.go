@@ -26,9 +26,9 @@ const (
 type HookAction string
 
 const (
-	HookActionLog  HookAction = "log"   // log a message
+	HookActionLog   HookAction = "log"   // log a message
 	HookActionShell HookAction = "shell" // run a shell command
-	HookActionDeny HookAction = "deny"  // block the tool execution
+	HookActionDeny  HookAction = "deny"  // block the tool execution
 )
 
 // HookConfig defines a single hook rule.

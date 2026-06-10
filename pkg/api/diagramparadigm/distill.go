@@ -331,8 +331,9 @@ func buildDistillUserPrompt(req DistillParadigmRequest, diagrams []models.Diagra
 		}
 	}
 
-	for i, d := range diagrams {
-		b.WriteString(fmt.Sprintf("## 源图 %d\n", i+1))
+	for i := range diagrams {
+		d := &diagrams[i]
+		fmt.Fprintf(&b, "## 源图 %d\n", i+1)
 		b.WriteString("diagram_id: ")
 		b.WriteString(d.ID.String())
 		b.WriteString("\n名称: ")

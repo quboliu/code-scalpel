@@ -45,7 +45,7 @@ type Runner struct {
 }
 
 // Run loops forever, draining the backlog one batch at a time. Stops
-// cleanly when ctx is cancelled. On per-row errors, increments the
+// cleanly when ctx is canceled. On per-row errors, increments the
 // backfill-errors metric and continues with the next batch (one bad
 // blob shouldn't stall the migration).
 func (r *Runner) Run(ctx context.Context) error {

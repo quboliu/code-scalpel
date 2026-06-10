@@ -12,14 +12,16 @@ type mockSafetyTool struct {
 	category ToolCategory
 }
 
-func (t *mockSafetyTool) Name() string                                             { return t.name }
-func (t *mockSafetyTool) Description() string                                      { return "" }
-func (t *mockSafetyTool) Parameters() []ToolParam                                  { return nil }
-func (t *mockSafetyTool) IsReadOnly() bool                                         { return t.readOnly }
-func (t *mockSafetyTool) IsConcurrencySafe() bool                                  { return true }
-func (t *mockSafetyTool) Category() ToolCategory                                   { return t.category }
-func (t *mockSafetyTool) Validate(args map[string]any) error                       { return nil }
-func (t *mockSafetyTool) Execute(ctx context.Context, args map[string]any) (any, error) { return nil, nil }
+func (t *mockSafetyTool) Name() string                       { return t.name }
+func (t *mockSafetyTool) Description() string                { return "" }
+func (t *mockSafetyTool) Parameters() []ToolParam            { return nil }
+func (t *mockSafetyTool) IsReadOnly() bool                   { return t.readOnly }
+func (t *mockSafetyTool) IsConcurrencySafe() bool            { return true }
+func (t *mockSafetyTool) Category() ToolCategory             { return t.category }
+func (t *mockSafetyTool) Validate(args map[string]any) error { return nil }
+func (t *mockSafetyTool) Execute(ctx context.Context, args map[string]any) (any, error) {
+	return nil, nil
+}
 
 func TestSafetyClassifier_ReadOnlyIsNone(t *testing.T) {
 	sc := NewSafetyClassifier()

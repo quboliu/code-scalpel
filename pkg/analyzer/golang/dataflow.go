@@ -54,7 +54,7 @@ func extractDataFlow(prog *ssa.Program, pkgs []*packages.Package) *DataFlowInfo 
 		})
 	}
 
-	// Iterate all functions in analysed packages.
+	// Iterate all functions in analyzed packages.
 	for _, pkg := range prog.AllPackages() {
 		if pkg.Pkg == nil {
 			continue

@@ -5,7 +5,7 @@ import "github.com/quboliu/code-scalpel/backend/internal/models"
 
 // AnalysisOptions holds optional analysis configuration.
 type AnalysisOptions struct {
-	Algorithm    string `json:"algorithm,omitempty"`      // cha, rta, static, vta
+	Algorithm    string `json:"algorithm,omitempty"` // cha, rta, static, vta
 	FilterStdlib bool   `json:"filter_stdlib,omitempty"`
 }
 

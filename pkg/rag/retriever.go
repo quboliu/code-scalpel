@@ -214,11 +214,11 @@ func (r *HybridRetriever) Retrieve(ctx context.Context, projectID, query string,
 			slog.Warn("neighbor expansion failed", "error", err)
 		} else {
 			seen := make(map[string]bool)
-			for _, vr := range vectorResults {
-				seen[vr.EntityID] = true
+			for i := range vectorResults {
+				seen[vectorResults[i].EntityID] = true
 			}
-			for _, kr := range keywordResults {
-				seen[kr.EntityID] = true
+			for i := range keywordResults {
+				seen[keywordResults[i].EntityID] = true
 			}
 
 			for sourceID, neighborIDs := range neighbors {

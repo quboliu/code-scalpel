@@ -39,7 +39,8 @@ func LoadCodyDisplayMessages(store *ConversationStore, conversationID uuid.UUID)
 //     metadata for chips.
 func ProjectCodyDisplayMessages(rows []models.Message) ([]models.AdvisorMessage, error) {
 	out := make([]models.AdvisorMessage, 0, len(rows))
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		role := Role(row.Role)
 		if role == RoleTool {
 			continue

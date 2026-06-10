@@ -28,11 +28,11 @@ var generationToolNames = map[string]bool{
 
 // GenerationToolExecutor provides generation pipeline steps as agent tools.
 type GenerationToolExecutor struct {
-	db       *gorm.DB
-	s3       *s3client.Client
-	llm      generation.CompletionProvider
-	cfg      config.GenerationConfig
-	store    *SessionStore
+	db    *gorm.DB
+	s3    *s3client.Client
+	llm   generation.CompletionProvider
+	cfg   config.GenerationConfig
+	store *SessionStore
 }
 
 // NewGenerationToolExecutor creates a new generation tool executor.
@@ -273,8 +273,8 @@ func (g *GenerationToolExecutor) execGenerateWithTemplate(ctx context.Context, a
 
 		title, summary := generation.ExportedBuildArtifactIdentity(execData, requestConfig, false)
 		meta := map[string]any{
-			"engine":        selection.Engine,
-			"deterministic": false,
+			"engine":         selection.Engine,
+			"deterministic":  false,
 			"model_provider": completion.Provider,
 			"model_name":     completion.Model,
 			"finish_reason":  completion.FinishReason,

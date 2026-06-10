@@ -270,7 +270,6 @@ func TestStrategyArgsTemplate(t *testing.T) {
 	// Builtin strategies now live in the `skills` table; this test exercises
 	// only the {{project_id}} substitution, so a hand-built Strategy suffices.
 	s := &Strategy{
-		Name: "architecture_review",
 		Steps: []StrategyStep{
 			{ToolName: "list_packages", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
 			{ToolName: "get_complexity_report", ArgsTemplate: `{"project_id":"{{project_id}}","min_complexity":10}`},

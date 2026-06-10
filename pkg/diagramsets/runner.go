@@ -48,7 +48,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 	return &Runner{cfg: cfg}
 }
 
-// Run blocks until ctx is cancelled. Two tickers run in parallel: the work
+// Run blocks until ctx is canceled. Two tickers run in parallel: the work
 // poll claims pending jobs in batches; the recovery poll re-pends rows whose
 // processing lock is stale (e.g. after a hard restart mid-job).
 func (r *Runner) Run(ctx context.Context) {
@@ -90,9 +90,10 @@ func (r *Runner) drainOnce(ctx context.Context, logger *slog.Logger) {
 		logger.Warn("dequeue failed", "error", err)
 		return
 	}
-	for _, j := range jobs {
+	for i := range jobs {
+		j := jobs[i]
 		if ctx.Err() != nil {
-			// Process started but context cancelled — mark failed so the row
+			// Process started but context canceled — mark failed so the row
 			// is visible as "not in flight" rather than dangling at processing.
 			_ = r.cfg.Queue.MarkFailed(j.ID, ctx.Err())
 			continue

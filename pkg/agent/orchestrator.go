@@ -33,10 +33,10 @@ type SubTaskResult struct {
 
 // OrchestrateRequest is the input for an orchestrated multi-agent analysis.
 type OrchestrateRequest struct {
-	ProjectID   uuid.UUID `json:"project_id"`
-	UserID      uuid.UUID `json:"user_id"`
-	Goal        string    `json:"goal"`
-	MaxWorkers  int       `json:"max_workers,omitempty"` // max parallel sub-sessions (default 3)
+	ProjectID  uuid.UUID `json:"project_id"`
+	UserID     uuid.UUID `json:"user_id"`
+	Goal       string    `json:"goal"`
+	MaxWorkers int       `json:"max_workers,omitempty"` // max parallel sub-sessions (default 3)
 }
 
 // OrchestrateResult holds the aggregated output from orchestration.
@@ -199,7 +199,7 @@ func (o *Orchestrator) executeSubTask(ctx context.Context, projectID, userID uui
 	for {
 		select {
 		case <-ctx.Done():
-			result.Error = "context cancelled"
+			result.Error = "context canceled"
 			return result
 		case <-deadline:
 			result.Error = "sub-task timed out"
@@ -214,7 +214,7 @@ func (o *Orchestrator) executeSubTask(ctx context.Context, projectID, userID uui
 				result.Status = "success"
 				result.Summary = condenseSummary(session.Result)
 				return result
-			case "failed", "cancelled":
+			case "failed", "canceled":
 				result.Status = string(session.Status)
 				result.Error = session.ErrorMsg
 				return result
@@ -234,17 +234,17 @@ func condenseSummary(report string) string {
 
 func (o *Orchestrator) aggregate(ctx context.Context, goal string, results []SubTaskResult) (string, error) {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("## 综合分析目标\n%s\n\n", goal))
+	fmt.Fprintf(&sb, "## 综合分析目标\n%s\n\n", goal)
 	sb.WriteString("## 各维度分析结果\n\n")
 
 	successCount := 0
 	for _, r := range results {
-		sb.WriteString(fmt.Sprintf("### 子任务: %s (状态: %s)\n", r.TaskID, r.Status))
+		fmt.Fprintf(&sb, "### 子任务: %s (状态: %s)\n", r.TaskID, r.Status)
 		if r.Status == "success" {
 			sb.WriteString(r.Summary)
 			successCount++
 		} else {
-			sb.WriteString(fmt.Sprintf("执行失败: %s", r.Error))
+			fmt.Fprintf(&sb, "执行失败: %s", r.Error)
 		}
 		sb.WriteString("\n\n")
 	}

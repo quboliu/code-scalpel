@@ -52,7 +52,8 @@ func BackfillAdvisorToUnified(db *gorm.DB) error {
 	}
 
 	migrated := 0
-	for _, lc := range legacy {
+	for i := range legacy {
+		lc := legacy[i]
 		if err := backfillOneAdvisorConversation(db, lc); err != nil {
 			// Log and continue: one bad conversation must not block server startup
 			// or the rest of the backfill. The advisor read path still falls back to
@@ -164,7 +165,8 @@ func backfillOneAdvisorConversation(db *gorm.DB, lc models.AdvisorConversation) 
 
 		var parentID *uuid.UUID
 		var lastID *uuid.UUID
-		for _, m := range msgs {
+		for i := range msgs {
+			m := msgs[i]
 			if m.Content == "" {
 				continue // empty assistant placeholder
 			}

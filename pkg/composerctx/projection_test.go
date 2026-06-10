@@ -64,7 +64,7 @@ func TestProjectReferenceContext_RendersInInputOrderAndReportsProjectedInputs(t 
 	if docIdx < 0 || handleIdx < 0 || emptyIdx < 0 || omittedIdx < 0 {
 		t.Fatalf("projection missing expected fragments: %q", got)
 	}
-	if !(docIdx < handleIdx && handleIdx < emptyIdx && emptyIdx < omittedIdx) {
+	if docIdx >= handleIdx || handleIdx >= emptyIdx || emptyIdx >= omittedIdx {
 		t.Fatalf("projection should follow input order: %q", got)
 	}
 	if !strings.Contains(got, "…（正文超长，已截断）") {

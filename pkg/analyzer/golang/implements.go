@@ -16,10 +16,10 @@ type ImplementsEdge struct {
 	ViaPointer  bool   // true if only *T (not T) satisfies the interface
 }
 
-// extractImplements checks all named types in the analysed packages against
+// extractImplements checks all named types in the analyzed packages against
 // all interfaces in those packages and emits IMPLEMENTS edges.
 func extractImplements(pkgs []*packages.Package) []ImplementsEdge {
-	// Collect all interfaces and all concrete named types from analysed packages.
+	// Collect all interfaces and all concrete named types from analyzed packages.
 	type namedInfo struct {
 		obj   *types.TypeName
 		named *types.Named

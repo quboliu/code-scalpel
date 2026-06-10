@@ -151,9 +151,10 @@ func (s *Service) decorateLabels(userID uuid.UUID, assets []Asset) error {
 			continue
 		}
 		var ids []uuid.UUID
-		if assets[i].Kind == AssetTypeDiagram {
+		switch assets[i].Kind {
+		case AssetTypeDiagram:
 			ids = diagMap[id]
-		} else if assets[i].Kind == AssetTypeDoc {
+		case AssetTypeDoc:
 			ids = docMap[id]
 		}
 		labelIDs := make([]string, 0, len(ids))

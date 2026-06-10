@@ -94,7 +94,8 @@ func (s *Service) Create(projectID, userID uuid.UUID, req CreateJobRequest) (*mo
 	if err == nil {
 		return nil, &ActiveJobConflictError{ExistingJob: existingJob}
 	}
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	// 上方已 return err==nil 分支，此处 err 必非 nil，原 err != nil 守卫恒真（govet nilness）。
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
 

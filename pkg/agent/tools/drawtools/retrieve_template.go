@@ -89,7 +89,8 @@ func (t *RetrieveTemplateTool) Execute(ctx context.Context, args map[string]any)
 		Final       float32            `json:"final"`
 	}
 	out := make([]slim, 0, len(matches))
-	for _, m := range matches {
+	for i := range matches {
+		m := &matches[i]
 		tags := make([]string, 0, len(m.Diagram.Tags))
 		for _, tg := range m.Diagram.Tags {
 			tags = append(tags, tg.Tag)

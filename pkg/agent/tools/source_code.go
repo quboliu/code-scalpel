@@ -19,10 +19,12 @@ type GetSourceCodeTool struct {
 	FileProvider FileContentProvider
 }
 
-func (t *GetSourceCodeTool) Name() string        { return "get_source_code" }
-func (t *GetSourceCodeTool) Description() string  { return "获取指定源文件的代码内容，可指定行号范围。用于查看函数的实际实现" }
-func (t *GetSourceCodeTool) IsReadOnly() bool     { return true }
-func (t *GetSourceCodeTool) IsConcurrencySafe() bool { return true }
+func (t *GetSourceCodeTool) Name() string { return "get_source_code" }
+func (t *GetSourceCodeTool) Description() string {
+	return "获取指定源文件的代码内容，可指定行号范围。用于查看函数的实际实现"
+}
+func (t *GetSourceCodeTool) IsReadOnly() bool             { return true }
+func (t *GetSourceCodeTool) IsConcurrencySafe() bool      { return true }
 func (t *GetSourceCodeTool) Category() agent.ToolCategory { return agent.ToolCategoryFile }
 
 func (t *GetSourceCodeTool) Parameters() []agent.ToolParam {
@@ -35,7 +37,9 @@ func (t *GetSourceCodeTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetSourceCodeTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "file")
 }
 
@@ -70,7 +74,7 @@ func (t *GetSourceCodeTool) Execute(ctx context.Context, args map[string]any) (a
 		}
 		var sb strings.Builder
 		for i := startLine - 1; i < endLine && i < len(lines); i++ {
-			sb.WriteString(fmt.Sprintf("%4d | %s\n", i+1, lines[i]))
+			fmt.Fprintf(&sb, "%4d | %s\n", i+1, lines[i])
 		}
 		content = sb.String()
 	} else if len(content) > 0 {
@@ -78,9 +82,9 @@ func (t *GetSourceCodeTool) Execute(ctx context.Context, args map[string]any) (a
 		if len(lines) > 200 {
 			var sb strings.Builder
 			for i := 0; i < 200; i++ {
-				sb.WriteString(fmt.Sprintf("%4d | %s\n", i+1, lines[i]))
+				fmt.Fprintf(&sb, "%4d | %s\n", i+1, lines[i])
 			}
-			sb.WriteString(fmt.Sprintf("... (共 %d 行，已截取前 200 行)\n", len(lines)))
+			fmt.Fprintf(&sb, "... (共 %d 行，已截取前 200 行)\n", len(lines))
 			content = sb.String()
 		}
 	}

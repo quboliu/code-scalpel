@@ -14,9 +14,9 @@ import (
 
 // CreateParadigmRequest 创建图范式请求。engine 必填。
 type CreateParadigmRequest struct {
-	Name         string `json:"name" binding:"required"`
-	Slug         string `json:"slug"`
-	Description  string `json:"description"`
+	Name        string `json:"name" binding:"required"`
+	Slug        string `json:"slug"`
+	Description string `json:"description"`
 	// Engine 必填（engine-bound 硬维度）。
 	Engine       string `json:"engine" binding:"required"`
 	BodyMarkdown string `json:"body_markdown"`
@@ -56,17 +56,17 @@ type ErrorResponse struct {
 
 // ParadigmTemplateResponse 图范式头表 DTO。
 type ParadigmTemplateResponse struct {
-	ID               string  `json:"id"`
-	Slug             string  `json:"slug"`
-	Name             string  `json:"name"`
-	Description      string  `json:"description,omitempty"`
-	Engine           string  `json:"engine"`
-	Visibility       string  `json:"visibility"`
-	OwnerID          string  `json:"owner_id,omitempty"`
-	DefaultVersionID string  `json:"default_version_id,omitempty"`
-	Status           string  `json:"status"`
-	CreatedAt        string  `json:"created_at"`
-	UpdatedAt        string  `json:"updated_at"`
+	ID               string `json:"id"`
+	Slug             string `json:"slug"`
+	Name             string `json:"name"`
+	Description      string `json:"description,omitempty"`
+	Engine           string `json:"engine"`
+	Visibility       string `json:"visibility"`
+	OwnerID          string `json:"owner_id,omitempty"`
+	DefaultVersionID string `json:"default_version_id,omitempty"`
+	Status           string `json:"status"`
+	CreatedAt        string `json:"created_at"`
+	UpdatedAt        string `json:"updated_at"`
 }
 
 // ParadigmVersionResponse 图范式版本 DTO。

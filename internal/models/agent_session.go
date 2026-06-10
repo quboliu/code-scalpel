@@ -14,24 +14,24 @@ const (
 	AgentStatusRunning   AgentStatus = "running"
 	AgentStatusSuccess   AgentStatus = "success"
 	AgentStatusFailed    AgentStatus = "failed"
-	AgentStatusCancelled AgentStatus = "cancelled"
+	AgentStatusCancelled AgentStatus = "canceled"
 	AgentStatusRelayed   AgentStatus = "relayed" // Handed off to a continuation session
 )
 
 // AgentSession represents an agent analysis session for a project.
 type AgentSession struct {
-	ID          uuid.UUID   `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	ProjectID   *uuid.UUID  `gorm:"type:uuid;index" json:"project_id"`
-	Project     *Project    `gorm:"foreignKey:ProjectID" json:"-"`
-	UserID      uuid.UUID   `gorm:"type:uuid;not null;index" json:"user_id"`
-	User        User        `gorm:"foreignKey:UserID" json:"-"`
-	TaskType    string      `gorm:"not null;size:20" json:"task_type"`     // analyze, ask, card
-	Strategy    string      `gorm:"size:50" json:"strategy,omitempty"`     // architecture_review, change_impact, onboarding, free, or skill slug
-	Input       string      `gorm:"type:text" json:"input,omitempty"`      // JSON: user input
-	Status      AgentStatus `gorm:"not null;size:20;default:'pending';index" json:"status"`
-	Result      string      `gorm:"type:text" json:"result,omitempty"`     // JSON: final result
-	ErrorMsg    string      `gorm:"type:text" json:"error_message,omitempty"`
-	StepCount   int         `gorm:"default:0" json:"step_count"`
+	ID        uuid.UUID   `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	ProjectID *uuid.UUID  `gorm:"type:uuid;index" json:"project_id"`
+	Project   *Project    `gorm:"foreignKey:ProjectID" json:"-"`
+	UserID    uuid.UUID   `gorm:"type:uuid;not null;index" json:"user_id"`
+	User      User        `gorm:"foreignKey:UserID" json:"-"`
+	TaskType  string      `gorm:"not null;size:20" json:"task_type"` // analyze, ask, card
+	Strategy  string      `gorm:"size:50" json:"strategy,omitempty"` // architecture_review, change_impact, onboarding, free, or skill slug
+	Input     string      `gorm:"type:text" json:"input,omitempty"`  // JSON: user input
+	Status    AgentStatus `gorm:"not null;size:20;default:'pending';index" json:"status"`
+	Result    string      `gorm:"type:text" json:"result,omitempty"` // JSON: final result
+	ErrorMsg  string      `gorm:"type:text" json:"error_message,omitempty"`
+	StepCount int         `gorm:"default:0" json:"step_count"`
 
 	// Aggregated metrics (populated on session completion)
 	TotalDurationMs       int `gorm:"default:0" json:"total_duration_ms"`
@@ -43,8 +43,8 @@ type AgentSession struct {
 	// Session relay (cross-session continuation)
 	ParentSessionID *uuid.UUID `gorm:"type:uuid;index" json:"parent_session_id,omitempty"`
 	RelayChainID    *uuid.UUID `gorm:"type:uuid;index" json:"relay_chain_id,omitempty"` // Groups all sessions in a relay chain
-	RelaySequence   int        `gorm:"default:0" json:"relay_sequence"`                  // Order within the chain (0 = first)
-	ProgressSummary string     `gorm:"type:text" json:"progress_summary,omitempty"`      // Handoff summary from previous session
+	RelaySequence   int        `gorm:"default:0" json:"relay_sequence"`                 // Order within the chain (0 = first)
+	ProgressSummary string     `gorm:"type:text" json:"progress_summary,omitempty"`     // Handoff summary from previous session
 
 	// Skill integration
 	SkillID        *uuid.UUID          `gorm:"type:uuid;index" json:"skill_id,omitempty"`

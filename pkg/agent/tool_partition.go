@@ -15,7 +15,8 @@ func PartitionToolCalls(toolUses []ContentBlock, registry *ToolRegistry) []toolC
 	var batches []toolCallBatch
 	var currentConcurrent []ContentBlock
 
-	for _, tu := range toolUses {
+	for i := range toolUses {
+		tu := toolUses[i]
 		tool, ok := registry.Get(tu.ToolName)
 		isSafe := ok && tool.IsConcurrencySafe()
 

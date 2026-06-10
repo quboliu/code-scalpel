@@ -24,9 +24,9 @@ func GenerateToolUseSummary(steps []StepCompleteData) string {
 		if step.Status == "failed" {
 			icon = "❌"
 		}
-		sb.WriteString(fmt.Sprintf("%s %s", icon, step.ToolName))
+		fmt.Fprintf(&sb, "%s %s", icon, step.ToolName)
 		if step.DurationMs > 0 {
-			sb.WriteString(fmt.Sprintf("(%dms)", step.DurationMs))
+			fmt.Fprintf(&sb, "(%dms)", step.DurationMs)
 		}
 	}
 

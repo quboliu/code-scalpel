@@ -4,7 +4,7 @@ import "context"
 
 // Message represents a single message in a conversation.
 type Message struct {
-	Role    string `json:"role"`    // "system", "user", "assistant"
+	Role    string `json:"role"` // "system", "user", "assistant"
 	Content string `json:"content"`
 }
 
@@ -60,7 +60,7 @@ type executionSelection struct {
 
 // ChatMessage supports all OpenAI message roles including tool calls and tool results.
 type ChatMessage struct {
-	Role       string     `json:"role"`                  // system, user, assistant, tool
+	Role       string     `json:"role"`                   // system, user, assistant, tool
 	Content    *string    `json:"content,omitempty"`      // nullable for tool_calls-only assistant messages
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`   // assistant's tool invocations
 	ToolCallID string     `json:"tool_call_id,omitempty"` // for role=tool responses

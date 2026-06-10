@@ -9,10 +9,12 @@ import (
 
 type ListPackageContentsTool struct{ Client *neo4jclient.Client }
 
-func (t *ListPackageContentsTool) Name() string        { return "list_package_contents" }
-func (t *ListPackageContentsTool) Description() string  { return "列出指定包内的所有声明（函数、结构体、接口等），可按类型过滤" }
-func (t *ListPackageContentsTool) IsReadOnly() bool     { return true }
-func (t *ListPackageContentsTool) IsConcurrencySafe() bool { return true }
+func (t *ListPackageContentsTool) Name() string { return "list_package_contents" }
+func (t *ListPackageContentsTool) Description() string {
+	return "列出指定包内的所有声明（函数、结构体、接口等），可按类型过滤"
+}
+func (t *ListPackageContentsTool) IsReadOnly() bool             { return true }
+func (t *ListPackageContentsTool) IsConcurrencySafe() bool      { return true }
 func (t *ListPackageContentsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *ListPackageContentsTool) Parameters() []agent.ToolParam {
@@ -24,7 +26,9 @@ func (t *ListPackageContentsTool) Parameters() []agent.ToolParam {
 }
 
 func (t *ListPackageContentsTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "package")
 }
 

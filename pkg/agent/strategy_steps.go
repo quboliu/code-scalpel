@@ -32,8 +32,8 @@ func (e *Engine) runCardStrategySteps(ctx context.Context, p cardStrategyStepPar
 		}
 
 		stepNum++
-		if cancelled, _ := e.store.IsCancelled(p.SessionID); cancelled {
-			_ = e.store.SetFailed(p.SessionID, "cancelled by user", stepNum-1)
+		if canceled, _ := e.store.IsCancelled(p.SessionID); canceled {
+			_ = e.store.SetFailed(p.SessionID, "canceled by user", stepNum-1)
 			return cardStrategyStepResult{History: history, StepNum: stepNum - 1, Completed: false}
 		}
 

@@ -43,18 +43,22 @@ var (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	flag.Parse()
 
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "读取配置失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	client, err := neo4j.NewClient(cfg.Neo4j)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "创建 Neo4j 客户端失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		if err := client.Close(context.Background()); err != nil {
@@ -66,7 +70,7 @@ func main() {
 	relationTypes, err := scanRelationTypes(ctx, client, *projectID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "扫描关系类型失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	whiteList := buildWhiteList()
@@ -75,32 +79,33 @@ func main() {
 	printReport(os.Stdout, relationTypes, unknown, *projectID)
 
 	if *dryRun {
-		return
+		return 0
 	}
 
 	rewriteMap, err := parseRewriteMap(*rewrite)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "解析重写映射失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	if len(rewriteMap) == 0 {
 		fmt.Fprintln(os.Stderr, "执行模式必须提供 --rewrite，例如 --rewrite CFG_TRUE_BRANCH=CFG_TRUE")
-		os.Exit(1)
+		return 1
 	}
 
 	if err := validateRewriteMap(rewriteMap); err != nil {
 		fmt.Fprintf(os.Stderr, "重写映射非法: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	if total, err := executeRewrite(ctx, client, *projectID, rewriteMap); err != nil {
 		fmt.Fprintf(os.Stderr, "执行重写失败: %v\n", err)
 		fmt.Fprintf(os.Stderr, "To roll back already-migrated relations, re-run with reversed mapping:\n")
 		fmt.Fprintf(os.Stderr, "  --rewrite %s\n", reverseRewriteSuggestion(rewriteMap))
-		os.Exit(1)
+		return 1
 	} else {
 		fmt.Printf("\n执行完成，已重写关系数：%d\n", total)
 	}
+	return 0
 }
 
 func printReport(w io.Writer, relationTypes []relationCount, unknown []relationCount, projectID string) {

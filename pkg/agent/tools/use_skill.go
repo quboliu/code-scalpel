@@ -84,7 +84,8 @@ func (t *ListSkillsTool) Execute(ctx context.Context, args map[string]any) (any,
 		ExecutionMode string `json:"execution_mode"`
 	}
 	out := make([]skillSummary, 0, len(skills))
-	for _, s := range skills {
+	for i := range skills {
+		s := &skills[i]
 		if categoryFilter != "" && s.Category != categoryFilter {
 			continue
 		}

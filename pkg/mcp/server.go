@@ -17,7 +17,7 @@ import (
 // Config holds MCP server configuration.
 type Config struct {
 	Neo4jURI      string
-	Neo4jUsername  string
+	Neo4jUsername string
 	Neo4jPassword string
 	Neo4jDatabase string
 }

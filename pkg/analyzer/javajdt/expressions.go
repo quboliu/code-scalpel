@@ -274,9 +274,7 @@ func parseWriteTargets(line string, method *irv1.Node, methodLocals, typeFields 
 
 func parseIdentifiers(line string) []string {
 	idents := make([]string, 0)
-	for _, ident := range reIdentifier.FindAllString(line, -1) {
-		idents = append(idents, ident)
-	}
+	idents = append(idents, reIdentifier.FindAllString(line, -1)...)
 	return idents
 }
 

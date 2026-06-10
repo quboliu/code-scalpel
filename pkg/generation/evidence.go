@@ -60,7 +60,8 @@ func evidenceCandidateCount(bundle *evidenceBundle) int {
 
 func (b evidenceBundle) promptPayload() []map[string]any {
 	items := make([]map[string]any, 0, len(b.Snippets))
-	for _, snippet := range b.Snippets {
+	for i := range b.Snippets {
+		snippet := b.Snippets[i]
 		items = append(items, map[string]any{
 			"file_path":    snippet.FilePath,
 			"title":        snippet.Title,

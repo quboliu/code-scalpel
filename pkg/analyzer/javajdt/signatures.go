@@ -367,10 +367,6 @@ func isPrimitive(t string) bool {
 	}
 }
 
-func knownStdShort(t string) bool {
-	return stdShortPackage(t) != ""
-}
-
 func stdShortPackage(t string) string {
 	switch t {
 	case "String", "Object", "Integer", "Long", "Boolean", "Byte", "Short", "Float", "Double",

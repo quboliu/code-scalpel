@@ -136,7 +136,8 @@ func (s *Service) RecoverStale(ctx context.Context) error {
 		Find(&jobs).Error; err != nil {
 		return err
 	}
-	for _, job := range jobs {
+	for i := range jobs {
+		job := jobs[i]
 		if err := s.failProfileJob(ctx, job.ID, job.SessionID, "profile-card generation interrupted or timed out"); err != nil {
 			slog.Warn("profile_card.stale_recover_failed", "profile_job_id", job.ID, "error", err)
 			continue
@@ -165,7 +166,8 @@ func (s *Service) RecoverStale(ctx context.Context) error {
 		Find(&sessions).Error; err != nil {
 		return err
 	}
-	for _, sess := range sessions {
+	for i := range sessions {
+		sess := sessions[i]
 		_ = s.db.WithContext(ctx).Model(&models.AgentSession{}).
 			Where("id = ?", sess.ID).
 			Updates(map[string]any{
@@ -195,7 +197,7 @@ func (s *Service) Cancel(ctx context.Context, projectID, userID, profileJobID uu
 	if job.SessionID != nil && s.runner != nil {
 		_ = s.runner.CancelSession(*job.SessionID)
 	}
-	return s.failProfileJob(ctx, job.ID, job.SessionID, "cancelled by user")
+	return s.failProfileJob(ctx, job.ID, job.SessionID, "canceled by user")
 }
 
 func (s *Service) prepareAttempt(ctx context.Context, project models.Project, latestJob models.Job, locale string, opts TriggerOptions) (*models.ProjectSpaceProfileJob, error) {

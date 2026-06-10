@@ -89,7 +89,7 @@ think 不计入工具调用步数，但请避免连续多次 think。
 func formatToolInfos(tools []ToolInfo) string {
 	var sb strings.Builder
 	for _, t := range tools {
-		sb.WriteString(fmt.Sprintf("### %s\n%s\n", t.Name, t.Description))
+		fmt.Fprintf(&sb, "### %s\n%s\n", t.Name, t.Description)
 		sb.WriteString("参数：")
 		for i, a := range t.Args {
 			if i > 0 {
@@ -99,11 +99,11 @@ func formatToolInfos(tools []ToolInfo) string {
 			if a.Required {
 				req = "必填"
 			}
-			sb.WriteString(fmt.Sprintf("%s(%s, %s, %s)", a.Name, a.Type, req, a.Description))
+			fmt.Fprintf(&sb, "%s(%s, %s, %s)", a.Name, a.Type, req, a.Description)
 		}
 		sb.WriteString("\n")
 		if t.Example != "" {
-			sb.WriteString(fmt.Sprintf("示例：%s\n", t.Example))
+			fmt.Fprintf(&sb, "示例：%s\n", t.Example)
 		}
 		sb.WriteString("\n")
 	}
@@ -151,22 +151,22 @@ func (p *Planner) PlanNext(ctx context.Context, projectID string, goal string, h
 		sb.WriteString("\n")
 	}
 
-	sb.WriteString(fmt.Sprintf("用户目标：%s\n\n项目 ID：%s\n\n", goal, projectID))
+	fmt.Fprintf(&sb, "用户目标：%s\n\n项目 ID：%s\n\n", goal, projectID)
 
 	if len(displayHistory) > 0 {
 		sb.WriteString("已执行的步骤：\n")
 		for _, step := range displayHistory {
-			sb.WriteString(fmt.Sprintf("\n--- 步骤 %d ---\n", step.Number))
-			sb.WriteString(fmt.Sprintf("工具：%s\n", step.ToolName))
-			sb.WriteString(fmt.Sprintf("状态：%s\n", step.Status))
+			fmt.Fprintf(&sb, "\n--- 步骤 %d ---\n", step.Number)
+			fmt.Fprintf(&sb, "工具：%s\n", step.ToolName)
+			fmt.Fprintf(&sb, "状态：%s\n", step.Status)
 			if step.Output != "" {
-				sb.WriteString(fmt.Sprintf("结果摘要：%s\n", step.Output))
+				fmt.Fprintf(&sb, "结果摘要：%s\n", step.Output)
 			}
 			if step.Error != "" {
-				sb.WriteString(fmt.Sprintf("错误：%s\n", step.Error))
+				fmt.Fprintf(&sb, "错误：%s\n", step.Error)
 			}
 		}
-		sb.WriteString(fmt.Sprintf("\n已执行 %d/%d 步。请决定下一步操作。\n", len(history), maxSteps))
+		fmt.Fprintf(&sb, "\n已执行 %d/%d 步。请决定下一步操作。\n", len(history), maxSteps)
 	} else {
 		sb.WriteString("尚未执行任何步骤。请决定第一步操作。\n")
 	}

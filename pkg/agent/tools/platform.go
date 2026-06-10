@@ -46,7 +46,8 @@ func (t *ListProjectsTool) Execute(ctx context.Context, args map[string]any) (an
 		CreatedAt string `json:"created_at"`
 	}
 	result := make([]projectSummary, len(projects))
-	for i, p := range projects {
+	for i := range projects {
+		p := &projects[i]
 		result[i] = projectSummary{
 			ID:        p.ID.String(),
 			Name:      p.Name,

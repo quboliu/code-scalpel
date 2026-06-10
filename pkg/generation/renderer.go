@@ -121,7 +121,8 @@ func buildContextItems(execData *executionData, requestConfig map[string]any, in
 		if err := appendItem("retrieval_bundle", "retrieval_bundle", "Retrieved Evidence Bundle", bundlePayload, nil); err != nil {
 			return nil, nil, err
 		}
-		for _, snippet := range evidence.Snippets {
+		for i := range evidence.Snippets {
+			snippet := evidence.Snippets[i]
 			score := snippet.Score
 			payload := map[string]any{
 				"file_path":    snippet.FilePath,
@@ -180,18 +181,18 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 	builder.WriteString("> This artifact was rendered by the deterministic fallback engine using stored project metadata and optional graph insight snapshots.\n\n")
 
 	builder.WriteString("## Run Metadata\n\n")
-	builder.WriteString(fmt.Sprintf("- Project: `%s`\n", execData.Project.Name))
-	builder.WriteString(fmt.Sprintf("- Mode: `%s`\n", execData.Run.Mode))
-	builder.WriteString(fmt.Sprintf("- Target Kind: `%s`\n", execData.Run.TargetKind))
-	builder.WriteString(fmt.Sprintf("- Output Language: `%s`\n", execData.Run.OutputLanguage))
-	builder.WriteString(fmt.Sprintf("- Template: `%s` (`%s`)\n", execData.DiagramSet.Name, templateSlug))
-	builder.WriteString(fmt.Sprintf("- Template Version: `%d`\n", execData.Version.VersionNo))
+	fmt.Fprintf(&builder, "- Project: `%s`\n", execData.Project.Name)
+	fmt.Fprintf(&builder, "- Mode: `%s`\n", execData.Run.Mode)
+	fmt.Fprintf(&builder, "- Target Kind: `%s`\n", execData.Run.TargetKind)
+	fmt.Fprintf(&builder, "- Output Language: `%s`\n", execData.Run.OutputLanguage)
+	fmt.Fprintf(&builder, "- Template: `%s` (`%s`)\n", execData.DiagramSet.Name, templateSlug)
+	fmt.Fprintf(&builder, "- Template Version: `%d`\n", execData.Version.VersionNo)
 	if len(execData.ReferenceDocuments) > 0 {
-		builder.WriteString(fmt.Sprintf("- Reference Documents: `%d`\n", len(execData.ReferenceDocuments)))
+		fmt.Fprintf(&builder, "- Reference Documents: `%d`\n", len(execData.ReferenceDocuments))
 	}
-	builder.WriteString(fmt.Sprintf("- Source Job: `%s`\n", execData.SourceJob.ID))
-	builder.WriteString(fmt.Sprintf("- Source Fingerprint: `%s`\n", execData.Run.SourceFingerprint))
-	builder.WriteString(fmt.Sprintf("- Execution Engine: `%s`\n", ruleBasedEngine))
+	fmt.Fprintf(&builder, "- Source Job: `%s`\n", execData.SourceJob.ID)
+	fmt.Fprintf(&builder, "- Source Fingerprint: `%s`\n", execData.Run.SourceFingerprint)
+	fmt.Fprintf(&builder, "- Execution Engine: `%s`\n", ruleBasedEngine)
 	builder.WriteString("\n")
 
 	if goal != "" || scopeNotes != "" {
@@ -209,26 +210,26 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 
 	builder.WriteString("## Template Basis\n\n")
 	if templateTitle != "" {
-		builder.WriteString(fmt.Sprintf("- Version Title: `%s`\n", templateTitle))
+		fmt.Fprintf(&builder, "- Version Title: `%s`\n", templateTitle)
 	}
 	if trimmed := truncateString(execData.Version.InstructionPrompt, 240); trimmed != "" {
-		builder.WriteString(fmt.Sprintf("- Instruction Prompt Excerpt: %s\n", trimmed))
+		fmt.Fprintf(&builder, "- Instruction Prompt Excerpt: %s\n", trimmed)
 	}
 	if trimmed := truncateString(execData.Version.TemplateBody, 240); trimmed != "" {
-		builder.WriteString(fmt.Sprintf("- Template Body Excerpt: %s\n", trimmed))
+		fmt.Fprintf(&builder, "- Template Body Excerpt: %s\n", trimmed)
 	}
 	builder.WriteString("\n")
 
 	builder.WriteString("## Source Analysis Snapshot\n\n")
-	builder.WriteString(fmt.Sprintf("- Language: `%s`\n", execData.SourceJob.Language))
+	fmt.Fprintf(&builder, "- Language: `%s`\n", execData.SourceJob.Language)
 	if execData.SourceJob.AnalyzerVersion != "" {
-		builder.WriteString(fmt.Sprintf("- Analyzer Version: `%s`\n", execData.SourceJob.AnalyzerVersion))
+		fmt.Fprintf(&builder, "- Analyzer Version: `%s`\n", execData.SourceJob.AnalyzerVersion)
 	}
 	if execData.SourceJob.CompletedAt != nil {
-		builder.WriteString(fmt.Sprintf("- Completed At: `%s`\n", execData.SourceJob.CompletedAt.UTC().Format(timeFormatMarkdown)))
+		fmt.Fprintf(&builder, "- Completed At: `%s`\n", execData.SourceJob.CompletedAt.UTC().Format(timeFormatMarkdown))
 	}
 	if insights != nil {
-		builder.WriteString(fmt.Sprintf("- Insight Snapshot Version: `%s`\n", insightVersion))
+		fmt.Fprintf(&builder, "- Insight Snapshot Version: `%s`\n", insightVersion)
 	}
 	builder.WriteString("\n")
 
@@ -236,13 +237,12 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 		builder.WriteString("## Graph Insight Summary\n\n")
 		builder.WriteString("| Packages | Functions | Methods | Calls | References |\n")
 		builder.WriteString("| --- | --- | --- | --- | --- |\n")
-		builder.WriteString(fmt.Sprintf("| %d | %d | %d | %d | %d |\n\n",
+		fmt.Fprintf(&builder, "| %d | %d | %d | %d | %d |\n\n",
 			insights.Summary.Packages,
 			insights.Summary.Functions,
 			insights.Summary.Methods,
 			insights.Summary.Calls,
-			insights.Summary.References,
-		))
+			insights.Summary.References)
 
 		writeHotspotSection(&builder, "Hot Packages", insights.HotPackages)
 		writeHotspotSection(&builder, "Hot Files", insights.HotFiles)
@@ -258,18 +258,19 @@ func renderDeterministicArtifact(execData *executionData, requestConfig map[stri
 	if evidence == nil || (evidence.Empty() && evidence.Error == "") {
 		builder.WriteString("No bounded source-code evidence excerpts were retrieved for this run.\n\n")
 	} else {
-		builder.WriteString(fmt.Sprintf("- Candidate Hits Considered: `%d`\n", evidence.CandidateHits))
-		builder.WriteString(fmt.Sprintf("- Evidence Snippets Selected: `%d`\n\n", len(evidence.Snippets)))
+		fmt.Fprintf(&builder, "- Candidate Hits Considered: `%d`\n", evidence.CandidateHits)
+		fmt.Fprintf(&builder, "- Evidence Snippets Selected: `%d`\n\n", len(evidence.Snippets))
 		if evidence.Error != "" {
-			builder.WriteString(fmt.Sprintf("- Retrieval Error: `%s`\n\n", evidence.Error))
+			fmt.Fprintf(&builder, "- Retrieval Error: `%s`\n\n", evidence.Error)
 		}
-		for _, snippet := range evidence.Snippets {
-			builder.WriteString(fmt.Sprintf("### `%s`\n\n", snippet.FilePath))
+		for i := range evidence.Snippets {
+			snippet := evidence.Snippets[i]
+			fmt.Fprintf(&builder, "### `%s`\n\n", snippet.FilePath)
 			if snippet.Reason != "" {
-				builder.WriteString(fmt.Sprintf("- Reason: %s\n", snippet.Reason))
+				fmt.Fprintf(&builder, "- Reason: %s\n", snippet.Reason)
 			}
-			builder.WriteString(fmt.Sprintf("- Lines: `%d-%d`\n", snippet.StartLine, snippet.EndLine))
-			builder.WriteString(fmt.Sprintf("- Score: `%.1f`\n\n", snippet.Score))
+			fmt.Fprintf(&builder, "- Lines: `%d-%d`\n", snippet.StartLine, snippet.EndLine)
+			fmt.Fprintf(&builder, "- Score: `%.1f`\n\n", snippet.Score)
 			builder.WriteString("```")
 			if snippet.Language != "" {
 				builder.WriteString(snippet.Language)
@@ -351,11 +352,11 @@ func writeHotspotSection(builder *strings.Builder, title string, items []graphHo
 	builder.WriteString(title)
 	builder.WriteString("\n\n")
 	for _, item := range limitHotspots(items, 5) {
-		builder.WriteString(fmt.Sprintf("- `%s`", item.Name))
+		fmt.Fprintf(builder, "- `%s`", item.Name)
 		if item.File != "" {
-			builder.WriteString(fmt.Sprintf(" in `%s`", item.File))
+			fmt.Fprintf(builder, " in `%s`", item.File)
 		}
-		builder.WriteString(fmt.Sprintf(" (score `%d`)\n", item.Score))
+		fmt.Fprintf(builder, " (score `%d`)\n", item.Score)
 	}
 	builder.WriteString("\n")
 }
@@ -368,7 +369,7 @@ func writeCallPairsSection(builder *strings.Builder, title string, items []graph
 	builder.WriteString(title)
 	builder.WriteString("\n\n")
 	for _, item := range limitCallPairs(items, 5) {
-		builder.WriteString(fmt.Sprintf("- `%s` -> `%s` (%d calls, score %d)\n", item.Source, item.Target, item.Calls, item.Score))
+		fmt.Fprintf(builder, "- `%s` -> `%s` (%d calls, score %d)\n", item.Source, item.Target, item.Calls, item.Score)
 	}
 	builder.WriteString("\n")
 }
@@ -381,7 +382,7 @@ func writeCycleSection(builder *strings.Builder, title string, items []graphCycl
 	builder.WriteString(title)
 	builder.WriteString("\n\n")
 	for _, item := range limitCycles(items, 5) {
-		builder.WriteString(fmt.Sprintf("- `%s` <-> `%s` (score %d)\n", item.Left, item.Right, item.Score))
+		fmt.Fprintf(builder, "- `%s` <-> `%s` (score %d)\n", item.Left, item.Right, item.Score)
 	}
 	builder.WriteString("\n")
 }

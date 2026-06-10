@@ -26,7 +26,7 @@ type ginDemoObjectStore interface {
 
 var ginDemoCodesetSpec = demoCodesetSpec{
 	ProjectName: GinDemoProjectName,
-	Description:  ginDemoDescription,
+	Description: ginDemoDescription,
 	Language:    ginDemoLanguage,
 	ArchiveFile: "prometheus-3.11.3.zip",
 	LogName:     "go",

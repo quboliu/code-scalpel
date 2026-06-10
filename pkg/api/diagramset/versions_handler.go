@@ -45,8 +45,8 @@ func (h *Handler) ListVersions(c *gin.Context) {
 	}
 
 	items := make([]DiagramSetVersionResponse, 0, len(versions))
-	for _, v := range versions {
-		items = append(items, versionToResponse(v))
+	for i := range versions {
+		items = append(items, versionToResponse(versions[i]))
 	}
 	c.JSON(http.StatusOK, ListDiagramSetVersionsResponse{
 		Versions: items,

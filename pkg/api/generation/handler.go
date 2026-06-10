@@ -107,8 +107,8 @@ func (h *Handler) ListRuns(c *gin.Context) {
 	}
 
 	responses := make([]GenerationRunResponse, len(runs))
-	for i, run := range runs {
-		responses[i] = ToGenerationRunResponse(&run)
+	for i := range runs {
+		responses[i] = ToGenerationRunResponse(&runs[i])
 	}
 
 	c.JSON(http.StatusOK, GenerationRunListResponse{
@@ -169,7 +169,7 @@ func (h *Handler) CancelRun(c *gin.Context) {
 		case errors.Is(err, ErrGenerationNotAuthorized):
 			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
 		case errors.Is(err, ErrGenerationRunNotCancellable):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "Generation run can only be cancelled while pending or running"})
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "Generation run can only be canceled while pending or running"})
 		default:
 			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to cancel generation run"})
 		}

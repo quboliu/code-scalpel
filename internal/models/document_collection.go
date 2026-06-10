@@ -7,7 +7,7 @@ import (
 )
 
 // DocumentCollection groups a set of documents owned by a user. It replaces
-// the "document template" concept in favour of per-user collections of
+// the "document template" concept in favor of per-user collections of
 // editable documents.
 type DocumentCollection struct {
 	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`

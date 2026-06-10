@@ -72,13 +72,13 @@ func buildAdvisorWorkflowSection(_ *PromptContext) string {
 func buildAdvisorEnvironmentSection(ctx *PromptContext) string {
 	var sb strings.Builder
 	sb.WriteString("# 环境信息\n\n")
-	sb.WriteString(fmt.Sprintf("- 分析模型：%s\n", ctx.Model))
-	sb.WriteString(fmt.Sprintf("- 可用工具数量：%d\n", ctx.ToolCount))
+	fmt.Fprintf(&sb, "- 分析模型：%s\n", ctx.Model)
+	fmt.Fprintf(&sb, "- 可用工具数量：%d\n", ctx.ToolCount)
 	sb.WriteString("- 运行模式：全局顾问（不绑定特定项目）\n")
 	sb.WriteString("- 当需要操作某个项目时，请先调用 list_projects 获取项目列表，然后使用 switch_project_context 切换上下文\n")
 
 	if ctx.ProjectID != "" {
-		sb.WriteString(fmt.Sprintf("- 当前已切换到项目：%s（可直接使用项目级工具）\n", ctx.ProjectID))
+		fmt.Fprintf(&sb, "- 当前已切换到项目：%s（可直接使用项目级工具）\n", ctx.ProjectID)
 	}
 
 	return sb.String()

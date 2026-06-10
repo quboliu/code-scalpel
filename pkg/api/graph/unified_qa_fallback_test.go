@@ -41,7 +41,7 @@ func (s stubConvResolver) GetOrCreateConversation(surface string, entityID *uuid
 // the cypher-only fallback. Here the fallback itself fails fast (no llmProvider wired), so
 // we assert the returned error is the *wrapped* fallback error — proving the fallback
 // branch was taken rather than the raw RunQA error being surfaced. This is the equivalent
-// migration of the legacy degrade-to-cypher-only behaviour (service.go:972-989).
+// migration of the legacy degrade-to-cypher-only behavior (service.go:972-989).
 func TestUnifiedQAFallsBackToCypherOnlyWhenLoopUnavailable(t *testing.T) {
 	convID := uuid.New()
 	svc := &Service{

@@ -135,8 +135,10 @@ func EstimateTokens(text string) int {
 // EstimateMessagesTokens estimates tokens for a message list.
 func EstimateMessagesTokens(messages []Message) int {
 	total := 0
-	for _, msg := range messages {
-		for _, block := range msg.Content {
+	for i := range messages {
+		msg := messages[i]
+		for j := range msg.Content {
+			block := msg.Content[j]
 			switch block.Type {
 			case "text":
 				total += EstimateTokens(block.Text)

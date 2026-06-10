@@ -86,20 +86,6 @@ func detectChartType(engine, source string) string {
 	return ""
 }
 
-var plantumlBlockHints = map[string]string{
-	"@startsequence":  "sequence",
-	"@startuml":       "",
-	"@startactivity":  "activity",
-	"@startclass":     "class",
-	"@startobject":    "object",
-	"@startcomponent": "component",
-	"@startusecase":   "usecase",
-	"@startstate":     "state",
-	"@startmindmap":   "mindmap",
-	"@startwbs":       "wbs",
-	"@startgantt":     "gantt",
-}
-
 var plantumlKeywordHints = []struct {
 	keyword string
 	tag     string

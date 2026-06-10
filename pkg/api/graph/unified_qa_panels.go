@@ -152,7 +152,8 @@ func (p *qaPanels) addHybridRetrieveResult(res *rag.HybridRetrieveResult, eventC
 
 	// Sources: the fused ranked results, de-duplicated against any graph-tool sources.
 	changed := false
-	for _, r := range res.Results {
+	for i := range res.Results {
+		r := res.Results[i]
 		key := firstNonEmpty(r.EntityID, r.QualifiedName, r.Name+"|"+r.File)
 		if p.addSourceRow(key, QASource{
 			Name:          r.Name,
@@ -215,7 +216,8 @@ func (p *qaPanels) recordRetrievalMetrics(meta *rag.RetrievalMetadata) {
 
 func (p *qaPanels) addEntitySummaries(items []neo4jclient.EntitySummary, eventCb rag.QAEventCallback) {
 	changed := false
-	for _, e := range items {
+	for i := range items {
+		e := items[i]
 		key := firstNonEmpty(e.ID, e.QualifiedName, e.Name+"|"+e.File)
 		if p.addSourceRow(key, QASource{
 			Name:          e.Name,

@@ -38,6 +38,10 @@ import (
 var version = "worker-v1"
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	// Setup structured logging
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
@@ -48,19 +52,17 @@ func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		logger.Error("failed to load configuration", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	mode := cfg.Worker.NormalizedMode()
 	if mode == "generation" {
-		runGenerationWorker(cfg, logger)
-		return
+		return runGenerationWorker(cfg, logger)
 	}
 	// task 202605240923-space-storage-m1-foundations (T9): Space backfill
 	// worker — migrates legacy revisions' ContentText into CAS blobs.
 	if mode == "space-backfill" {
-		runSpaceBackfillWorker(cfg, logger)
-		return
+		return runSpaceBackfillWorker(cfg, logger)
 	}
 
 	// Determine language from config or env
@@ -103,14 +105,14 @@ func main() {
 		// List supported languages
 		supported := strings.Join(analyzer.DefaultRegistry.Languages(), ", ")
 		logger.Info("supported languages", "languages", supported)
-		os.Exit(1)
+		return 1
 	}
 
 	// Connect to PostgreSQL
 	db, err := database.Connect(cfg.Database)
 	if err != nil {
 		logger.Error("failed to connect to PostgreSQL", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("connected to PostgreSQL")
 
@@ -118,9 +120,13 @@ func main() {
 	neo4j, err := neo4jclient.NewClient(cfg.Neo4j)
 	if err != nil {
 		logger.Error("failed to connect to Neo4j", "error", err)
-		os.Exit(1)
+		return 1
 	}
-	defer neo4j.Close(context.Background())
+	defer func() {
+		if err := neo4j.Close(context.Background()); err != nil {
+			logger.Warn("failed to close Neo4j client", "error", err)
+		}
+	}()
 	logger.Info("connected to Neo4j")
 
 	if err := neo4j.EnsureIndexes(context.Background()); err != nil {
@@ -131,13 +137,13 @@ func main() {
 	s3, err := s3client.NewClient(cfg.MinIO)
 	if err != nil {
 		logger.Error("failed to connect to MinIO", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	// Ensure bucket exists
 	if err := s3.EnsureBucket(context.Background()); err != nil {
 		logger.Error("failed to ensure S3 bucket", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("connected to MinIO", "bucket", s3.Bucket())
 
@@ -147,7 +153,7 @@ func main() {
 	sqlDB, err := db.DB()
 	if err != nil {
 		logger.Error("failed to get underlying PostgreSQL handle", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	graphWriteLimiter := coordination.NewGraphWriteLimiter(
@@ -210,26 +216,27 @@ func main() {
 	ctx := context.Background()
 	if err := w.Run(ctx); err != nil {
 		logger.Error("worker error", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	fmt.Println("Worker shutdown complete")
+	return 0
 }
 
-func runGenerationWorker(cfg *config.Config, logger *slog.Logger) {
+func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	logger.Info("starting generation worker", "version", version)
 
 	db, err := database.Connect(cfg.Database)
 	if err != nil {
 		logger.Error("failed to connect to PostgreSQL", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("connected to PostgreSQL")
 
 	s3, err := s3client.NewClient(cfg.MinIO)
 	if err != nil {
 		logger.Error("failed to create S3 client", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("connected to object storage")
 
@@ -256,6 +263,7 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) {
 	processor := generationruntime.NewProcessor(db, cfg.Generation, s3)
 	processor.Run(ctx)
 	logger.Info("generation worker shutdown complete")
+	return 0
 }
 
 // runSpaceBackfillWorker migrates legacy project_space_revisions rows
@@ -264,20 +272,20 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) {
 // loop; SIGTERM stops it cleanly between batches.
 //
 // task 202605240923-space-storage-m1-foundations (T9).
-func runSpaceBackfillWorker(cfg *config.Config, logger *slog.Logger) {
+func runSpaceBackfillWorker(cfg *config.Config, logger *slog.Logger) int {
 	logger.Info("starting space-backfill worker", "version", version)
 
 	db, err := database.Connect(cfg.Database)
 	if err != nil {
 		logger.Error("failed to connect to PostgreSQL", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("connected to PostgreSQL")
 
 	s3, err := s3client.NewClient(cfg.MinIO)
 	if err != nil {
 		logger.Error("failed to create S3 client", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("connected to object storage")
 
@@ -304,9 +312,10 @@ func runSpaceBackfillWorker(cfg *config.Config, logger *slog.Logger) {
 	runner := &spacebackfill.Runner{DB: db, S3: s3}
 	if err := runner.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("space-backfill worker error", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("space-backfill worker shutdown complete")
+	return 0
 }
 
 func newWorkerMetricsServer(port int, serviceName string, db *gorm.DB, neo4j *neo4jclient.Client, s3 *s3client.Client) *http.Server {
@@ -315,7 +324,7 @@ func newWorkerMetricsServer(port int, serviceName string, db *gorm.DB, neo4j *ne
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(fmt.Sprintf(`{"status":"healthy","service":"%s"}`, serviceName)))
+		_, _ = fmt.Fprintf(w, `{"status":"healthy","service":"%s"}`, serviceName)
 	})
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -339,7 +348,7 @@ func newWorkerMetricsServer(port int, serviceName string, db *gorm.DB, neo4j *ne
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(fmt.Sprintf(`{"status":"ready","service":"%s"}`, serviceName)))
+		_, _ = fmt.Fprintf(w, `{"status":"ready","service":"%s"}`, serviceName)
 	})
 
 	return &http.Server{

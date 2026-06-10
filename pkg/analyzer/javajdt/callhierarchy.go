@@ -56,7 +56,8 @@ func fetchOutgoingCalls(ctx context.Context, client *lsp.Client, javaFile string
 	}
 
 	var edges []*irv1.Edge
-	for _, item := range items {
+	for i := range items {
+		item := items[i]
 		rawOutgoing, err := client.Request(ctx, "callHierarchy/outgoingCalls", map[string]any{"item": item})
 		if err != nil {
 			log.Printf("javajdt: outgoingCalls %s %s: %v", javaFile, method.Id, err)
@@ -67,7 +68,8 @@ func fetchOutgoingCalls(ctx context.Context, client *lsp.Client, javaFile string
 			log.Printf("javajdt: decode outgoingCalls %s %s: %v", javaFile, method.Id, err)
 			continue
 		}
-		for _, call := range calls {
+		for i := range calls {
+			call := calls[i]
 			targetID := callTargetID(call.To)
 			if targetID == "" {
 				continue

@@ -86,10 +86,10 @@ func NewSafetyClassifier() *SafetyClassifier {
 // compileDangerPatterns returns compiled regexes for universal injection detection.
 func compileDangerPatterns() []*regexp.Regexp {
 	patterns := []string{
-		`(?i);\s*(drop|delete|truncate|alter)\s+`,    // SQL injection
-		`(?i)(rm\s+-rf|chmod\s+777|curl.*\|.*sh)`,    // Shell injection
-		`\.\./\.\./`,                                   // Path traversal
-		`(?i)(eval|exec|system)\s*\(`,                 // Code injection
+		`(?i);\s*(drop|delete|truncate|alter)\s+`, // SQL injection
+		`(?i)(rm\s+-rf|chmod\s+777|curl.*\|.*sh)`, // Shell injection
+		`\.\./\.\./`,                  // Path traversal
+		`(?i)(eval|exec|system)\s*\(`, // Code injection
 	}
 	var compiled []*regexp.Regexp
 	for _, p := range patterns {

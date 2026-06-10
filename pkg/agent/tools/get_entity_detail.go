@@ -9,10 +9,12 @@ import (
 
 type GetEntityDetailTool struct{ Client *neo4jclient.Client }
 
-func (t *GetEntityDetailTool) Name() string        { return "get_entity_detail" }
-func (t *GetEntityDetailTool) Description() string  { return "获取指定代码实体的完整详情，包括方法列表、字段、实现的接口、调用关系" }
-func (t *GetEntityDetailTool) IsReadOnly() bool     { return true }
-func (t *GetEntityDetailTool) IsConcurrencySafe() bool { return true }
+func (t *GetEntityDetailTool) Name() string { return "get_entity_detail" }
+func (t *GetEntityDetailTool) Description() string {
+	return "获取指定代码实体的完整详情，包括方法列表、字段、实现的接口、调用关系"
+}
+func (t *GetEntityDetailTool) IsReadOnly() bool             { return true }
+func (t *GetEntityDetailTool) IsConcurrencySafe() bool      { return true }
 func (t *GetEntityDetailTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetEntityDetailTool) Parameters() []agent.ToolParam {
@@ -23,7 +25,9 @@ func (t *GetEntityDetailTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetEntityDetailTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "entity_id")
 }
 

@@ -25,12 +25,12 @@ func NewEvaluator(llm CompletionProvider, model string) *Evaluator {
 
 // EvalResult holds the evaluation outcome.
 type EvalResult struct {
-	Score        float64 `json:"score"`        // 0.0 - 1.0
-	Passed       bool    `json:"passed"`       // score >= threshold
-	Completeness float64 `json:"completeness"` // covers all aspects of the goal
-	Accuracy     float64 `json:"accuracy"`     // conclusions supported by data
+	Score         float64 `json:"score"`         // 0.0 - 1.0
+	Passed        bool    `json:"passed"`        // score >= threshold
+	Completeness  float64 `json:"completeness"`  // covers all aspects of the goal
+	Accuracy      float64 `json:"accuracy"`      // conclusions supported by data
 	Actionability float64 `json:"actionability"` // recommendations are specific
-	Feedback     string  `json:"feedback"`     // improvement suggestions
+	Feedback      string  `json:"feedback"`      // improvement suggestions
 }
 
 const evaluatorSystemPrompt = `你是 Code Scalpel 分析报告的质量评估器。你的任务是客观评估一份代码分析报告的质量。
@@ -54,12 +54,12 @@ const evaluatorSystemPrompt = `你是 Code Scalpel 分析报告的质量评估�
 // Evaluate assesses the quality of a synthesized report.
 func (ev *Evaluator) Evaluate(ctx context.Context, goal string, report string, stepSummaries []string) (*EvalResult, error) {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("## 分析目标\n%s\n\n", goal))
-	sb.WriteString(fmt.Sprintf("## 待评估报告\n%s\n\n", report))
+	fmt.Fprintf(&sb, "## 分析目标\n%s\n\n", goal)
+	fmt.Fprintf(&sb, "## 待评估报告\n%s\n\n", report)
 	if len(stepSummaries) > 0 {
 		sb.WriteString("## 可用的分析数据（用于验证报告准确性）\n")
 		for i, s := range stepSummaries {
-			sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, truncate(s, 300)))
+			fmt.Fprintf(&sb, "%d. %s\n", i+1, truncate(s, 300))
 		}
 	}
 

@@ -17,7 +17,7 @@ import (
 
 // UnifiedQARunner is the slice of *agent.Engine the graph service needs to route
 // QA through the unified store-backed loop (ADR 0016 §三/§七, task step 2). Kept
-// as an interface so the graph package depends on a behaviour, not the concrete
+// as an interface so the graph package depends on a behavior, not the concrete
 // engine, and so the old rag.AgentQAPipeline path stays fully independent.
 type UnifiedQARunner interface {
 	// RunQA starts a QA turn on the unified loop and returns the session id.
@@ -51,7 +51,7 @@ func (s *Service) unifiedQAActive() bool {
 }
 
 // resolveQAConversation returns the real per-thread conversation UUID for this QA
-// turn. A supplied id is honoured (re-resolved to ensure it exists under scope); an
+// turn. A supplied id is honored (re-resolved to ensure it exists under scope); an
 // empty / unparseable id triggers a scope-keyed get-or-create so a fresh thread is
 // born and its id flows back to the client via the first SSE `conversation` event.
 func (s *Service) resolveQAConversation(projectID, userID uuid.UUID, conversationID string) (uuid.UUID, error) {
@@ -138,7 +138,7 @@ func (s *Service) relayUnifiedQAEvents(
 	// Guard against a session that finished before we subscribed: if it's already
 	// terminal, emit its final state and return.
 	if sess, err := s.unifiedQARunner.GetSession(sessionID); err == nil {
-		if sess.Status == "success" || sess.Status == "failed" || sess.Status == "cancelled" {
+		if sess.Status == "success" || sess.Status == "failed" || sess.Status == "canceled" {
 			s.emitTerminalQA(sess, tokenCb, eventCb)
 			return
 		}

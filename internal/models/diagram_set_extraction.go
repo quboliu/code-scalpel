@@ -12,10 +12,10 @@ import (
 // Three extraction types: "structure" (heading skeleton), "format" (styling
 // rules), "reasoning" (argument flow pattern).
 type DiagramSetExtraction struct {
-	ID                         uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	SourceDiagramSetID         uuid.UUID  `gorm:"type:uuid;not null;index:idx_dse_source" json:"source_diagram_set_id"`
-	SourceDiagramSetVersionID  uuid.UUID  `gorm:"type:uuid;not null;index:idx_dse_source" json:"source_diagram_set_version_id"`
-	SourceArtifactID           *uuid.UUID `gorm:"type:uuid" json:"source_artifact_id,omitempty"`
+	ID                        uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	SourceDiagramSetID        uuid.UUID  `gorm:"type:uuid;not null;index:idx_dse_source" json:"source_diagram_set_id"`
+	SourceDiagramSetVersionID uuid.UUID  `gorm:"type:uuid;not null;index:idx_dse_source" json:"source_diagram_set_version_id"`
+	SourceArtifactID          *uuid.UUID `gorm:"type:uuid" json:"source_artifact_id,omitempty"`
 
 	ExtractionType string `gorm:"type:varchar(32);not null" json:"extraction_type"`
 	Status         string `gorm:"type:varchar(32);not null;default:'pending'" json:"status"`

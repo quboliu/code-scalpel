@@ -31,7 +31,7 @@ func newMockedService(t *testing.T) (*Service, sqlmock.Sqlmock, *sql.DB) {
 		// AutoMigrate / version probe — sqlmock can't run them; skip.
 		PreferSimpleProtocol: true,
 	}), &gorm.Config{
-		Logger:               logger.Default.LogMode(logger.Silent),
+		Logger:                 logger.Default.LogMode(logger.Silent),
 		SkipDefaultTransaction: true,
 	})
 	if err != nil {

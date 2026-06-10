@@ -52,14 +52,14 @@ func (s *Synthesizer) Synthesize(ctx context.Context, goal string, history []ste
 	}
 
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("分析目标：%s\n\n", goal))
+	fmt.Fprintf(&sb, "分析目标：%s\n\n", goal)
 	sb.WriteString("分析数据：\n")
 
 	for _, step := range displayHistory {
 		if step.Status != "success" {
 			continue
 		}
-		sb.WriteString(fmt.Sprintf("\n### %s（步骤 %d）\n", step.ToolName, step.Number))
+		fmt.Fprintf(&sb, "\n### %s（步骤 %d）\n", step.ToolName, step.Number)
 		sb.WriteString(step.Output)
 		sb.WriteString("\n")
 	}

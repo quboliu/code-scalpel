@@ -101,12 +101,12 @@ type ProjectSpaceItem struct {
 	PathLtree string `gorm:"type:text" json:"path_ltree,omitempty"`
 	// task 202605240923-m1-T1: subtree change counter used as cache key version.
 	// Increments on any descendant mutation; do NOT add a unique index.
-	SubtreeVersion    int64          `gorm:"not null;default:0" json:"subtree_version"`
-	CreatedBy         uuid.UUID      `gorm:"type:uuid;not null" json:"created_by"`
-	UpdatedBy         uuid.UUID      `gorm:"type:uuid;not null" json:"updated_by"`
-	CreatedAt         time.Time      `json:"created_at"`
-	UpdatedAt         time.Time      `json:"updated_at"`
-	DeletedAt         gorm.DeletedAt `gorm:"index" json:"-"`
+	SubtreeVersion int64          `gorm:"not null;default:0" json:"subtree_version"`
+	CreatedBy      uuid.UUID      `gorm:"type:uuid;not null" json:"created_by"`
+	UpdatedBy      uuid.UUID      `gorm:"type:uuid;not null" json:"updated_by"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+	DeletedAt      gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (ProjectSpaceItem) TableName() string {
@@ -135,11 +135,11 @@ type ProjectSpaceRevision struct {
 	// task 202605240923-m1-T1: pointer to CAS blob row (nil during dual-write rollback path).
 	BlobID *uuid.UUID `gorm:"type:uuid;index" json:"blob_id,omitempty"`
 	// task 202605240923-m1-T1: previous revision in the version chain (Git-like CAS parent).
-	ParentRevisionID *uuid.UUID `gorm:"type:uuid;index" json:"parent_revision_id,omitempty"`
-	ChangeSummary    string     `gorm:"type:text" json:"change_summary,omitempty"`
-	CreatedBy      uuid.UUID        `gorm:"type:uuid;not null" json:"created_by"`
-	CreatedAt      time.Time        `json:"created_at"`
-	DeletedAt      gorm.DeletedAt   `gorm:"index" json:"-"`
+	ParentRevisionID *uuid.UUID     `gorm:"type:uuid;index" json:"parent_revision_id,omitempty"`
+	ChangeSummary    string         `gorm:"type:text" json:"change_summary,omitempty"`
+	CreatedBy        uuid.UUID      `gorm:"type:uuid;not null" json:"created_by"`
+	CreatedAt        time.Time      `json:"created_at"`
+	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (ProjectSpaceRevision) TableName() string {
@@ -213,7 +213,7 @@ type ProjectSpaceBlob struct {
 	MimeType     string    `gorm:"size:128" json:"mime_type,omitempty"`
 	StorageClass string    `gorm:"size:16;not null;default:'inline';index" json:"storage_class"`
 	InlineData   []byte    `gorm:"type:bytea" json:"-"`
-	ObjectKey string `gorm:"type:text" json:"object_key,omitempty"`
+	ObjectKey    string    `gorm:"type:text" json:"object_key,omitempty"`
 	// task 202605241104-FU bug fix: explicit column name. GORM's snake_case
 	// converter splits ObjectETag → "object_e_tag" (it sees ETag as a word
 	// boundary), but service code writes via map[string]any{"object_etag": …},

@@ -13,13 +13,13 @@ type ErrorResponse struct {
 }
 
 type SpaceNode struct {
-	ID       string      `json:"id,omitempty"`
-	Name     string      `json:"name"`
-	Path     string      `json:"path"`
-	Type     string      `json:"type"`
-	FileKind string      `json:"file_kind,omitempty"`
-	Size     int64       `json:"size,omitempty"`
-	Locale   string      `json:"locale,omitempty"`
+	ID       string `json:"id,omitempty"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Type     string `json:"type"`
+	FileKind string `json:"file_kind,omitempty"`
+	Size     int64  `json:"size,omitempty"`
+	Locale   string `json:"locale,omitempty"`
 	// 指针切片承载 children：buildTree 用 map[string]*SpaceNode 维护节点身份，
 	// 再用 append(parent.Children, node) 形成树。若改回 []SpaceNode（值切片），
 	// 祖父 append 时拿到的是节点副本，之后再往 nodes[parentPath] 加孙子，副本
@@ -92,7 +92,7 @@ type RenameItemRequest struct {
 }
 
 type DeleteItemRequest struct {
-	Path              string  `form:"path" binding:"required,min=1,max=2048"`
+	Path               string  `form:"path" binding:"required,min=1,max=2048"`
 	ExpectedRevisionID *string `form:"expected_revision_id" binding:"omitempty,uuid"`
 }
 
@@ -107,8 +107,8 @@ type DeleteItemResponse struct {
 
 type RenameItemResponse struct {
 	Item         SpaceItemResponse `json:"item"`
-	ChangedItems int64            `json:"changed_items"`
-	DryRun       bool             `json:"dry_run,omitempty"`
+	ChangedItems int64             `json:"changed_items"`
+	DryRun       bool              `json:"dry_run,omitempty"`
 }
 
 type CreateItemRequest struct {
@@ -226,21 +226,21 @@ type SpaceProfileStatusResponse struct {
 // 结构与 doccollection.DocumentResponse 保持一致，避免引入跨包依赖。
 // task 202606012200-phase-c2-promote
 type PromotedDocumentResponse struct {
-	ID                  string          `json:"id"`
-	CollectionID        string          `json:"collection_id"`
-	Title               string          `json:"title"`
-	Markdown            string          `json:"markdown,omitempty"`
-	WordCount           int             `json:"word_count"`
-	Tags                json.RawMessage `json:"tags"`
-	Content             json.RawMessage `json:"content"`
-	Attachments         json.RawMessage `json:"attachments"`
-	SourceSpaceItemID   *string         `json:"source_space_item_id,omitempty"`
-	IsArchived          bool            `json:"is_archived"`
-	IsPinned            bool            `json:"is_pinned"`
-	HasUnpublishedChanges bool          `json:"has_unpublished_changes"`
-	CreatedBy           string          `json:"created_by"`
-	CreatedAt           string          `json:"created_at"`
-	UpdatedAt           string          `json:"updated_at"`
+	ID                    string          `json:"id"`
+	CollectionID          string          `json:"collection_id"`
+	Title                 string          `json:"title"`
+	Markdown              string          `json:"markdown,omitempty"`
+	WordCount             int             `json:"word_count"`
+	Tags                  json.RawMessage `json:"tags"`
+	Content               json.RawMessage `json:"content"`
+	Attachments           json.RawMessage `json:"attachments"`
+	SourceSpaceItemID     *string         `json:"source_space_item_id,omitempty"`
+	IsArchived            bool            `json:"is_archived"`
+	IsPinned              bool            `json:"is_pinned"`
+	HasUnpublishedChanges bool            `json:"has_unpublished_changes"`
+	CreatedBy             string          `json:"created_by"`
+	CreatedAt             string          `json:"created_at"`
+	UpdatedAt             string          `json:"updated_at"`
 }
 
 // ToPromotedDocumentResponse 将 models.Document 转为 PromotedDocumentResponse。

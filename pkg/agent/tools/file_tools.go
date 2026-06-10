@@ -33,11 +33,13 @@ type ListFilesTool struct {
 	Provider FileTreeProvider
 }
 
-func (t *ListFilesTool) Name() string                    { return "list_files" }
-func (t *ListFilesTool) Description() string             { return "List files and directories in the project source tree. Supports directory filtering and glob patterns." }
-func (t *ListFilesTool) IsReadOnly() bool                { return true }
-func (t *ListFilesTool) IsConcurrencySafe() bool         { return true }
-func (t *ListFilesTool) Category() agent.ToolCategory    { return agent.ToolCategoryFile }
+func (t *ListFilesTool) Name() string { return "list_files" }
+func (t *ListFilesTool) Description() string {
+	return "List files and directories in the project source tree. Supports directory filtering and glob patterns."
+}
+func (t *ListFilesTool) IsReadOnly() bool             { return true }
+func (t *ListFilesTool) IsConcurrencySafe() bool      { return true }
+func (t *ListFilesTool) Category() agent.ToolCategory { return agent.ToolCategoryFile }
 
 func (t *ListFilesTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
@@ -98,11 +100,13 @@ type SearchInFilesTool struct {
 	Provider FileTreeProvider
 }
 
-func (t *SearchInFilesTool) Name() string                    { return "search_in_files" }
-func (t *SearchInFilesTool) Description() string             { return "Search for a regex pattern across all project source files. Returns matching lines with file path and line number." }
-func (t *SearchInFilesTool) IsReadOnly() bool                { return true }
-func (t *SearchInFilesTool) IsConcurrencySafe() bool         { return true }
-func (t *SearchInFilesTool) Category() agent.ToolCategory    { return agent.ToolCategoryFile }
+func (t *SearchInFilesTool) Name() string { return "search_in_files" }
+func (t *SearchInFilesTool) Description() string {
+	return "Search for a regex pattern across all project source files. Returns matching lines with file path and line number."
+}
+func (t *SearchInFilesTool) IsReadOnly() bool             { return true }
+func (t *SearchInFilesTool) IsConcurrencySafe() bool      { return true }
+func (t *SearchInFilesTool) Category() agent.ToolCategory { return agent.ToolCategoryFile }
 
 func (t *SearchInFilesTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
@@ -197,11 +201,13 @@ type DiffFilesTool struct {
 	Provider FileContentProvider
 }
 
-func (t *DiffFilesTool) Name() string                    { return "diff_files" }
-func (t *DiffFilesTool) Description() string             { return "Compare two source files and return a unified diff showing the differences." }
-func (t *DiffFilesTool) IsReadOnly() bool                { return true }
-func (t *DiffFilesTool) IsConcurrencySafe() bool         { return true }
-func (t *DiffFilesTool) Category() agent.ToolCategory    { return agent.ToolCategoryFile }
+func (t *DiffFilesTool) Name() string { return "diff_files" }
+func (t *DiffFilesTool) Description() string {
+	return "Compare two source files and return a unified diff showing the differences."
+}
+func (t *DiffFilesTool) IsReadOnly() bool             { return true }
+func (t *DiffFilesTool) IsConcurrencySafe() bool      { return true }
+func (t *DiffFilesTool) Category() agent.ToolCategory { return agent.ToolCategoryFile }
 
 func (t *DiffFilesTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
@@ -261,11 +267,13 @@ type GetFileMetadataTool struct {
 	Provider FileContentProvider
 }
 
-func (t *GetFileMetadataTool) Name() string                    { return "get_file_metadata" }
-func (t *GetFileMetadataTool) Description() string             { return "Get metadata for a source file including size, line count, and extension." }
-func (t *GetFileMetadataTool) IsReadOnly() bool                { return true }
-func (t *GetFileMetadataTool) IsConcurrencySafe() bool         { return true }
-func (t *GetFileMetadataTool) Category() agent.ToolCategory    { return agent.ToolCategoryFile }
+func (t *GetFileMetadataTool) Name() string { return "get_file_metadata" }
+func (t *GetFileMetadataTool) Description() string {
+	return "Get metadata for a source file including size, line count, and extension."
+}
+func (t *GetFileMetadataTool) IsReadOnly() bool             { return true }
+func (t *GetFileMetadataTool) IsConcurrencySafe() bool      { return true }
+func (t *GetFileMetadataTool) Category() agent.ToolCategory { return agent.ToolCategoryFile }
 
 func (t *GetFileMetadataTool) Parameters() []agent.ToolParam {
 	return []agent.ToolParam{
@@ -361,7 +369,7 @@ func langFromExt(ext string) string {
 func computeSimpleDiff(linesA, linesB []string, nameA, nameB string) string {
 	// Simple line-by-line comparison (not full LCS, but sufficient for agent use)
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("--- %s\n+++ %s\n", nameA, nameB))
+	fmt.Fprintf(&sb, "--- %s\n+++ %s\n", nameA, nameB)
 
 	maxLen := len(linesA)
 	if len(linesB) > maxLen {
@@ -381,10 +389,10 @@ func computeSimpleDiff(linesA, linesB []string, nameA, nameB string) string {
 		if lineA != lineB {
 			changed = true
 			if i < len(linesA) {
-				sb.WriteString(fmt.Sprintf("-%d: %s\n", i+1, truncateLine(lineA, 200)))
+				fmt.Fprintf(&sb, "-%d: %s\n", i+1, truncateLine(lineA, 200))
 			}
 			if i < len(linesB) {
-				sb.WriteString(fmt.Sprintf("+%d: %s\n", i+1, truncateLine(lineB, 200)))
+				fmt.Fprintf(&sb, "+%d: %s\n", i+1, truncateLine(lineB, 200))
 			}
 		}
 	}

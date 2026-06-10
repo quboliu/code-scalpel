@@ -28,7 +28,8 @@ func (s *SnipStrategy) Compact(_ context.Context, messages []Message) ([]Message
 		if msg.Role == RoleTool {
 			// Remove error results (the LLM already saw them)
 			var filtered []ContentBlock
-			for _, block := range msg.Content {
+			for i := range msg.Content {
+				block := msg.Content[i]
 				if block.Type == "tool_result" && block.IsError {
 					continue // Snip error results
 				}
@@ -50,8 +51,8 @@ func (s *SnipStrategy) Compact(_ context.Context, messages []Message) ([]Message
 // TruncateStrategy truncates old tool results while preserving recent ones.
 // This maps to the existing ContextManager.CompactHistory behavior.
 type TruncateStrategy struct {
-	KeepRecent  int // Number of recent message pairs to keep in full
-	MaxChars    int // Max chars for truncated tool results
+	KeepRecent int // Number of recent message pairs to keep in full
+	MaxChars   int // Max chars for truncated tool results
 }
 
 func (s *TruncateStrategy) Name() string { return "truncate" }
@@ -82,7 +83,8 @@ func (s *TruncateStrategy) Compact(_ context.Context, messages []Message) ([]Mes
 		// Older messages: truncate tool results
 		if msg.Role == RoleTool {
 			truncated := make([]ContentBlock, len(msg.Content))
-			for j, block := range msg.Content {
+			for j := range msg.Content {
+				block := msg.Content[j]
 				if block.Type == "tool_result" && len(block.Content) > maxChars {
 					truncated[j] = ContentBlock{
 						Type:         block.Type,
@@ -126,14 +128,16 @@ func (s *SummarizeStrategy) Compact(ctx context.Context, messages []Message) ([]
 	var sb strings.Builder
 	sb.WriteString("请简要总结以下对话历史中的关键发现和已完成的分析步骤。保留重要数据和结论，去掉冗余细节。\n\n")
 
-	for _, msg := range oldMessages {
-		sb.WriteString(fmt.Sprintf("[%s] ", msg.Role))
-		for _, block := range msg.Content {
+	for i := range oldMessages {
+		msg := oldMessages[i]
+		fmt.Fprintf(&sb, "[%s] ", msg.Role)
+		for j := range msg.Content {
+			block := msg.Content[j]
 			switch block.Type {
 			case "text":
 				sb.WriteString(block.Text)
 			case "tool_use":
-				sb.WriteString(fmt.Sprintf("调用工具 %s", block.ToolName))
+				fmt.Fprintf(&sb, "调用工具 %s", block.ToolName)
 			case "tool_result":
 				if len(block.Content) > 300 {
 					sb.WriteString(block.Content[:300] + "...")
@@ -170,8 +174,10 @@ func (s *SummarizeStrategy) Compact(ctx context.Context, messages []Message) ([]
 // This is a rough approximation (1 token ≈ 2 Chinese chars or 4 English chars).
 func MessageTokenEstimator(messages []Message) int {
 	totalChars := 0
-	for _, msg := range messages {
-		for _, block := range msg.Content {
+	for i := range messages {
+		msg := messages[i]
+		for j := range msg.Content {
+			block := msg.Content[j]
 			switch block.Type {
 			case "text":
 				totalChars += len(block.Text)

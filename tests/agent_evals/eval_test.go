@@ -154,8 +154,8 @@ func TestGradeToolUsed(t *testing.T) {
 	}{
 		{"list_packages", true},
 		{"search_entities", true},
-		{"get_callers", false},          // Failed, so not counted
-		{"detect_dead_code", false},      // Not used
+		{"get_callers", false},      // Failed, so not counted
+		{"detect_dead_code", false}, // Not used
 	}
 
 	for _, tt := range tests {

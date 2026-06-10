@@ -65,7 +65,7 @@ func readExampleArchive(filename string) ([]byte, error) {
 	return data, nil
 }
 
-// DemoCodesetSeedResult summarises what the deployment bootstrap changed.
+// DemoCodesetSeedResult summarizes what the deployment bootstrap changed.
 type DemoCodesetSeedResult struct {
 	ProjectID      uuid.UUID
 	ProjectCreated bool
@@ -158,7 +158,7 @@ func ensureDemoProject(db *gorm.DB, ownerID uuid.UUID, spec demoCodesetSpec) (*m
 		}
 		return &project, false, nil
 	}
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, false, err
 	}
 
@@ -217,7 +217,7 @@ func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store 
 	if err == nil {
 		return false, nil
 	}
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, err
 	}
 
@@ -238,7 +238,7 @@ func ensureDemoJob(ctx context.Context, db *gorm.DB, projectID uuid.UUID, store 
 	if err == nil {
 		return false, nil
 	}
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, err
 	}
 

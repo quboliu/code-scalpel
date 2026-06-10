@@ -22,10 +22,10 @@ const (
 	ruleBasedEngine = "rule-based"
 	statusSuccess   = "success"
 	statusFailed    = "failed"
-	statusCancelled = "cancelled"
+	statusCancelled = "canceled"
 )
 
-var ErrRunCancelled = errors.New("generation run cancelled")
+var ErrRunCancelled = errors.New("generation run canceled")
 
 // ptrStr safely dereferences a *string, returning "" for nil. Used because
 // DiagramSet.Slug is nullable.
@@ -169,8 +169,8 @@ func (o *Orchestrator) ExecuteRun(ctx context.Context, runID uuid.UUID) (runErr 
 			return ErrRunCancelled
 		}
 
-		for _, item := range contextItems {
-			if err := tx.Create(&item).Error; err != nil {
+		for i := range contextItems {
+			if err := tx.Create(&contextItems[i]).Error; err != nil {
 				return err
 			}
 		}
@@ -440,6 +440,12 @@ func (o *Orchestrator) generateArtifact(ctx context.Context, execData *execution
 	}
 
 	title, summary := buildArtifactIdentity(execData, requestConfig, false)
+	evidenceSnippetCount := 0
+	evidenceEnabled := false
+	if evidence != nil {
+		evidenceSnippetCount = len(evidence.Snippets)
+		evidenceEnabled = !evidence.Empty()
+	}
 	meta := map[string]any{
 		"engine":                     selection.Engine,
 		"deterministic":              false,
@@ -456,8 +462,8 @@ func (o *Orchestrator) generateArtifact(ctx context.Context, execData *execution
 		"source_fingerprint":         execData.Run.SourceFingerprint,
 		"insight_snapshot_available": insights != nil,
 		"insight_snapshot_version":   insightVersion,
-		"retrieval_evidence_count":   len(evidence.Snippets),
-		"retrieval_evidence_enabled": evidence != nil && !evidence.Empty(),
+		"retrieval_evidence_count":   evidenceSnippetCount,
+		"retrieval_evidence_enabled": evidenceEnabled,
 		"model_provider":             completion.Provider,
 		"model_name":                 completion.Model,
 		"finish_reason":              completion.FinishReason,

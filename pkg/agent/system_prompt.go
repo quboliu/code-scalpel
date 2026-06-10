@@ -9,19 +9,19 @@ import (
 )
 
 const (
-	SectionIdentity        = "identity"
-	SectionWorkflow        = "workflow"
-	SectionToolUsage       = "tool_usage"
-	SectionOutputFormat    = "output_format"
-	SectionSafety          = "safety"
-	SectionGraphFirst      = "graph_first"
-	SectionQAGuidance      = "qa_guidance"
-	SectionMemory          = "memory"
-	SectionEnvironment     = "environment"
-	SectionToolsHint       = "tools_hint"
-	SectionBudgetHint      = "budget_hint"
-	SectionRelayContext    = "relay_context"
-	SectionCustomPrompt    = "custom_prompt"
+	SectionIdentity     = "identity"
+	SectionWorkflow     = "workflow"
+	SectionToolUsage    = "tool_usage"
+	SectionOutputFormat = "output_format"
+	SectionSafety       = "safety"
+	SectionGraphFirst   = "graph_first"
+	SectionQAGuidance   = "qa_guidance"
+	SectionMemory       = "memory"
+	SectionEnvironment  = "environment"
+	SectionToolsHint    = "tools_hint"
+	SectionBudgetHint   = "budget_hint"
+	SectionRelayContext = "relay_context"
+	SectionCustomPrompt = "custom_prompt"
 )
 
 //go:embed prompts/graph_first.md
@@ -318,8 +318,9 @@ func buildMemorySection(ctx *PromptContext) string {
 	}
 	var sb strings.Builder
 	sb.WriteString("# 相关记忆\n\n以下是与当前分析相关的历史发现和模式，供参考：\n\n")
-	for i, m := range ctx.RelevantMemories {
-		sb.WriteString(fmt.Sprintf("%d. [%s] **%s**: %s\n", i+1, m.Type, m.Title, m.Content))
+	for i := range ctx.RelevantMemories {
+		m := ctx.RelevantMemories[i]
+		fmt.Fprintf(&sb, "%d. [%s] **%s**: %s\n", i+1, m.Type, m.Title, m.Content)
 	}
 	return sb.String()
 }

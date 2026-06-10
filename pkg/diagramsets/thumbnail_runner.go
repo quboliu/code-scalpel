@@ -72,7 +72,7 @@ func NewThumbnailRunner(cfg ThumbnailRunnerConfig) *ThumbnailRunner {
 	return &ThumbnailRunner{cfg: cfg, transientHits: map[uuid.UUID]int{}}
 }
 
-// Run reconciles `pending` rows until ctx is cancelled. It drains a backlog
+// Run reconciles `pending` rows until ctx is canceled. It drains a backlog
 // fast (loop again immediately after a full batch) then idles at Interval
 // once caught up — so the existing 143-row store backfills in a few minutes
 // and steady-state polling is cheap.

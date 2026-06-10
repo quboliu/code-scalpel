@@ -70,8 +70,8 @@ func (q *Queue) Dequeue(batch int) ([]models.DiagramIndexJob, error) {
 			return nil
 		}
 		ids := make([]uuid.UUID, len(rows))
-		for i, r := range rows {
-			ids[i] = r.ID
+		for i := range rows {
+			ids[i] = rows[i].ID
 		}
 		now := time.Now().UTC()
 		if err := tx.Model(&models.DiagramIndexJob{}).

@@ -182,8 +182,8 @@ func (h *Handler) ListByProject(c *gin.Context) {
 	}
 
 	responses := make([]JobResponse, len(jobs))
-	for i, j := range jobs {
-		responses[i] = ToResponse(&j)
+	for i := range jobs {
+		responses[i] = ToResponse(&jobs[i])
 	}
 
 	c.JSON(http.StatusOK, JobListResponse{

@@ -10,17 +10,17 @@ type BudgetAction int
 
 const (
 	BudgetOK       BudgetAction = iota // Normal execution
-	BudgetWarning                       // Trigger compaction, continue
-	BudgetCritical                      // Skip planner, go straight to synthesis
+	BudgetWarning                      // Trigger compaction, continue
+	BudgetCritical                     // Skip planner, go straight to synthesis
 )
 
 // highFreqTools are always loaded in the planner prompt regardless of total tool count.
 var highFreqTools = map[string]bool{
-	"list_packages":    true,
-	"search_entities":  true,
+	"list_packages":     true,
+	"search_entities":   true,
 	"get_entity_detail": true,
-	"get_callers":      true,
-	"execute_cypher":   true,
+	"get_callers":       true,
+	"execute_cypher":    true,
 }
 
 // progressiveToolThreshold: when total tools exceed this count,
@@ -53,13 +53,14 @@ func (cm *ContextManager) CompactHistory(history []stepRecord) []stepRecord {
 	cutoff := len(history) - 3
 
 	for i, step := range history {
-		if i >= cutoff {
+		switch {
+		case i >= cutoff:
 			// Recent 3 steps: keep full output
 			compacted[i] = step
-		} else if step.Status == "failed" {
+		case step.Status == "failed":
 			// Failed steps: always keep full error
 			compacted[i] = step
-		} else {
+		default:
 			// Older steps: compact output
 			compacted[i] = stepRecord{
 				Number:   step.Number,
@@ -93,11 +94,12 @@ func (cm *ContextManager) CompactHistoryForSynthesis(history []stepRecord) []ste
 	cutoff := len(history) - 5
 
 	for i, step := range history {
-		if i >= cutoff {
+		switch {
+		case i >= cutoff:
 			compacted[i] = step
-		} else if step.Status != "success" {
+		case step.Status != "success":
 			compacted[i] = step
-		} else {
+		default:
 			compacted[i] = stepRecord{
 				Number:   step.Number,
 				ToolName: step.ToolName,
@@ -186,9 +188,9 @@ func (cm *ContextManager) SearchTools(allTools []ToolInfo, query string) string 
 	}
 
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("找到 %d 个匹配工具：\n\n", len(matches)))
+	fmt.Fprintf(&sb, "找到 %d 个匹配工具：\n\n", len(matches))
 	for _, tool := range matches {
-		sb.WriteString(fmt.Sprintf("### %s\n%s\n", tool.Name, tool.Description))
+		fmt.Fprintf(&sb, "### %s\n%s\n", tool.Name, tool.Description)
 		sb.WriteString("参数：")
 		for i, a := range tool.Args {
 			if i > 0 {
@@ -198,7 +200,7 @@ func (cm *ContextManager) SearchTools(allTools []ToolInfo, query string) string 
 			if a.Required {
 				req = "必填"
 			}
-			sb.WriteString(fmt.Sprintf("%s(%s, %s, %s)", a.Name, a.Type, req, a.Description))
+			fmt.Fprintf(&sb, "%s(%s, %s, %s)", a.Name, a.Type, req, a.Description)
 		}
 		sb.WriteString("\n\n")
 	}

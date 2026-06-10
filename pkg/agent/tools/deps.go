@@ -11,10 +11,12 @@ import (
 
 type GetTransitiveDepsTool struct{ Client *neo4jclient.Client }
 
-func (t *GetTransitiveDepsTool) Name() string        { return "get_transitive_deps" }
-func (t *GetTransitiveDepsTool) Description() string  { return "获取指定包的传递性依赖（该包直接和间接导入的所有包）" }
-func (t *GetTransitiveDepsTool) IsReadOnly() bool     { return true }
-func (t *GetTransitiveDepsTool) IsConcurrencySafe() bool { return true }
+func (t *GetTransitiveDepsTool) Name() string { return "get_transitive_deps" }
+func (t *GetTransitiveDepsTool) Description() string {
+	return "获取指定包的传递性依赖（该包直接和间接导入的所有包）"
+}
+func (t *GetTransitiveDepsTool) IsReadOnly() bool             { return true }
+func (t *GetTransitiveDepsTool) IsConcurrencySafe() bool      { return true }
 func (t *GetTransitiveDepsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetTransitiveDepsTool) Parameters() []agent.ToolParam {
@@ -26,7 +28,9 @@ func (t *GetTransitiveDepsTool) Parameters() []agent.ToolParam {
 }
 
 func (t *GetTransitiveDepsTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "package")
 }
 
@@ -38,10 +42,12 @@ func (t *GetTransitiveDepsTool) Execute(ctx context.Context, args map[string]any
 
 type DetectCircularDepsTool struct{ Client *neo4jclient.Client }
 
-func (t *DetectCircularDepsTool) Name() string        { return "detect_circular_deps" }
-func (t *DetectCircularDepsTool) Description() string  { return "检测项目中所有包级别的循环依赖路径" }
-func (t *DetectCircularDepsTool) IsReadOnly() bool     { return true }
-func (t *DetectCircularDepsTool) IsConcurrencySafe() bool { return true }
+func (t *DetectCircularDepsTool) Name() string { return "detect_circular_deps" }
+func (t *DetectCircularDepsTool) Description() string {
+	return "检测项目中所有包级别的循环依赖路径"
+}
+func (t *DetectCircularDepsTool) IsReadOnly() bool             { return true }
+func (t *DetectCircularDepsTool) IsConcurrencySafe() bool      { return true }
 func (t *DetectCircularDepsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *DetectCircularDepsTool) Parameters() []agent.ToolParam {
@@ -60,10 +66,12 @@ func (t *DetectCircularDepsTool) Execute(ctx context.Context, args map[string]an
 
 type GetCouplingReportTool struct{ Client *neo4jclient.Client }
 
-func (t *GetCouplingReportTool) Name() string        { return "get_coupling_report" }
-func (t *GetCouplingReportTool) Description() string  { return "获取包级别的耦合度报告，包含传入/传出耦合和不稳定性指标" }
-func (t *GetCouplingReportTool) IsReadOnly() bool     { return true }
-func (t *GetCouplingReportTool) IsConcurrencySafe() bool { return true }
+func (t *GetCouplingReportTool) Name() string { return "get_coupling_report" }
+func (t *GetCouplingReportTool) Description() string {
+	return "获取包级别的耦合度报告，包含传入/传出耦合和不稳定性指标"
+}
+func (t *GetCouplingReportTool) IsReadOnly() bool             { return true }
+func (t *GetCouplingReportTool) IsConcurrencySafe() bool      { return true }
 func (t *GetCouplingReportTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetCouplingReportTool) Parameters() []agent.ToolParam {

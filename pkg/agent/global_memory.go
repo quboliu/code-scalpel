@@ -14,10 +14,10 @@ import (
 type GlobalMemoryType string
 
 const (
-	GlobalMemoryPreference GlobalMemoryType = "preference"     // user preferences
-	GlobalMemoryInsight    GlobalMemoryType = "insight"         // cross-project insights
-	GlobalMemoryNote       GlobalMemoryType = "note"            // general notes
-	GlobalMemoryContext    GlobalMemoryType = "context"          // conversation context
+	GlobalMemoryPreference GlobalMemoryType = "preference" // user preferences
+	GlobalMemoryInsight    GlobalMemoryType = "insight"    // cross-project insights
+	GlobalMemoryNote       GlobalMemoryType = "note"       // general notes
+	GlobalMemoryContext    GlobalMemoryType = "context"    // conversation context
 )
 
 // GlobalMemoryEntry is a user-level (not project-level) memory entry.
@@ -80,7 +80,8 @@ func (s *GlobalMemoryStore) Search(userID, query string, limit int) ([]GlobalMem
 
 	query = strings.ToLower(query)
 	var matches []GlobalMemoryEntry
-	for _, e := range all {
+	for i := range all {
+		e := all[i]
 		if strings.Contains(strings.ToLower(e.Title), query) ||
 			strings.Contains(strings.ToLower(e.Content), query) ||
 			containsAny(e.Tags, query) {

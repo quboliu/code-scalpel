@@ -785,7 +785,8 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 			Find(&versions).Error; err != nil {
 			return err
 		}
-		for _, v := range versions {
+		for i := range versions {
+			v := versions[i]
 			byKey[diagramVersionKey{diagramSetID: v.DiagramSetID, versionNo: v.VersionNo}] = v
 		}
 	}

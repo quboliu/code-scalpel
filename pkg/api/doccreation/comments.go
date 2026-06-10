@@ -31,7 +31,8 @@ func (s *Service) ListCommentThreads(userID, documentID uuid.UUID) ([]models.Doc
 	if err := s.db.Where("thread_id IN ?", threadIDs).Order("created_at ASC").Find(&comments).Error; err != nil {
 		return nil, nil, err
 	}
-	for _, comment := range comments {
+	for i := range comments {
+		comment := comments[i]
 		commentsByThread[comment.ThreadID] = append(commentsByThread[comment.ThreadID], comment)
 	}
 	return threads, commentsByThread, nil

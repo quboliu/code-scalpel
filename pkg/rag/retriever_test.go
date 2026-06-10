@@ -13,8 +13,8 @@ import (
 type fakeEmbedder struct{}
 
 func (fakeEmbedder) Name() string    { return "fake" }
-func (fakeEmbedder) Available() bool  { return true }
-func (fakeEmbedder) Dimensions() int  { return 3 }
+func (fakeEmbedder) Available() bool { return true }
+func (fakeEmbedder) Dimensions() int { return 3 }
 func (fakeEmbedder) Embed(_ context.Context, texts []string) ([][]float32, error) {
 	out := make([][]float32, len(texts))
 	for i := range texts {

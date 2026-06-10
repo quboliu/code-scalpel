@@ -166,8 +166,8 @@ func (a *AdvisorEngine) ListConversations(userID uuid.UUID, limit int) ([]models
 		return nil, fmt.Errorf("list conversations: %w", err)
 	}
 	out := make([]models.AdvisorConversation, len(convs))
-	for i, c := range convs {
-		out[i] = codyHeadToAdvisor(c)
+	for i := range convs {
+		out[i] = codyHeadToAdvisor(convs[i])
 	}
 	return out, nil
 }

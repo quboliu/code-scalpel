@@ -237,8 +237,8 @@ func (e *Engine) ListSessions(projectID uuid.UUID, limit int) ([]SessionResult, 
 		return nil, err
 	}
 	results := make([]SessionResult, len(sessions))
-	for i, s := range sessions {
-		results[i] = sessionToResult(s)
+	for i := range sessions {
+		results[i] = sessionToResult(sessions[i])
 	}
 	return results, nil
 }
@@ -250,8 +250,8 @@ func (e *Engine) ListActiveSessions(userID uuid.UUID) ([]SessionResult, error) {
 		return nil, err
 	}
 	results := make([]SessionResult, len(sessions))
-	for i, s := range sessions {
-		results[i] = sessionToResult(s)
+	for i := range sessions {
+		results[i] = sessionToResult(sessions[i])
 	}
 	return results, nil
 }
@@ -262,7 +262,7 @@ func (e *Engine) ListActiveSessions(userID uuid.UUID) ([]SessionResult, error) {
 // the skill's prompt as the system role and its allowed_tools as the filter.
 func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skill *models.Skill, inputJSON string, options map[string]string) (uuid.UUID, error) {
 	pid := projectID // copy for pointer
-	strat, err := SkillToStrategy(skill)
+	start, err := SkillToStrategy(skill)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("parse skill: %w", err)
 	}
@@ -279,7 +279,7 @@ func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skil
 		go e.executeFreeForm(context.Background(), session.ID, projectID.String(), runInput.Goal, prepareFreeformSkillOptions(options, skill))
 	default:
 		// Strategy mode: run the fixed pipeline with accumulated context.
-		go e.executeCardStrategy(context.Background(), session.ID, projectID.String(), strat, skill, inputJSON, options)
+		go e.executeCardStrategy(context.Background(), session.ID, projectID.String(), start, skill, inputJSON, options)
 	}
 
 	return session.ID, nil
@@ -289,7 +289,7 @@ func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skil
 // project. It is used by document-facing workflows such as Workbench Doc where
 // a plan may have zero, one or many source projects.
 func (e *Engine) RunSkillGlobal(ctx context.Context, userID uuid.UUID, skill *models.Skill, inputJSON string, options map[string]string) (uuid.UUID, error) {
-	strat, err := SkillToStrategy(skill)
+	start, err := SkillToStrategy(skill)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("parse skill: %w", err)
 	}
@@ -305,7 +305,7 @@ func (e *Engine) RunSkillGlobal(ctx context.Context, userID uuid.UUID, skill *mo
 	case models.SkillModeFreeform:
 		go e.executeFreeForm(context.Background(), session.ID, "", runInput.Goal, prepareFreeformSkillOptions(options, skill))
 	default:
-		go e.executeCardStrategy(context.Background(), session.ID, "", strat, skill, inputJSON, options)
+		go e.executeCardStrategy(context.Background(), session.ID, "", start, skill, inputJSON, options)
 	}
 
 	return session.ID, nil
@@ -522,7 +522,8 @@ func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, descripti
 	// Extract tool call steps
 	var strategySteps []StrategyStep
 	toolSet := make(map[string]bool)
-	for _, step := range steps {
+	for i := range steps {
+		step := steps[i]
 		if step.StepType != "act" || step.Status != "success" || step.ToolName == "" {
 			continue
 		}
@@ -894,7 +895,8 @@ func (e *Engine) GetSteps(sessionID uuid.UUID) ([]StepResult, error) {
 		return nil, err
 	}
 	results := make([]StepResult, len(steps))
-	for i, s := range steps {
+	for i := range steps {
+		s := steps[i]
 		results[i] = StepResult{
 			StepNumber:       s.StepNumber,
 			StepType:         s.StepType,
@@ -970,7 +972,7 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 }
 
 // executeCardStrategy runs a card deck strategy with accumulated step context and template variable expansion.
-func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, strat *Strategy, deck *models.Skill, inputJSON string, options map[string]string) {
+func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, start *Strategy, deck *models.Skill, inputJSON string, options map[string]string) {
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
 	sessionStart := time.Now()
@@ -1004,7 +1006,7 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	stepResult := e.runCardStrategySteps(ctx, cardStrategyStepParams{
 		SessionID:   sessionID,
 		ProfileCard: profileCard,
-		Strategy:    strat,
+		Strategy:    start,
 		Vars:        vars,
 	})
 	if !stepResult.Completed {
@@ -1014,7 +1016,7 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	finalStatus = e.finalizeCardStrategyOutput(ctx, cardStrategyOutputParams{
 		SessionID:   sessionID,
 		ProjectID:   projectID,
-		Strategy:    strat,
+		Strategy:    start,
 		ProfileCard: profileCard,
 		Vars:        vars,
 		History:     stepResult.History,
@@ -1114,7 +1116,7 @@ func (e *Engine) doExecuteToolStep(ctx context.Context, sessionID uuid.UUID, ste
 		record.Status = "failed"
 		record.Error = err.Error()
 		step.Status = "failed"
-		step.ToolOutput = fmt.Sprintf(`{"error":"%s"}`, truncate(err.Error(), 500))
+		step.ToolOutput = fmt.Sprintf(`{"error":%q}`, truncate(err.Error(), 500))
 		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "failed").Inc()
 		metrics.AgentToolErrorsTotal.WithLabelValues(toolName).Inc()
 	} else {
@@ -1146,90 +1148,6 @@ func (e *Engine) doExecuteToolStep(ctx context.Context, sessionID uuid.UUID, ste
 	}})
 
 	return record
-}
-
-// handleSearchTools processes a search_tools meta-tool call.
-func (e *Engine) handleSearchTools(argsRaw json.RawMessage, allTools []ToolInfo) string {
-	var searchQuery string
-	if argsRaw != nil {
-		var args map[string]any
-		if err := json.Unmarshal(argsRaw, &args); err == nil {
-			if q, ok := args["query"].(string); ok {
-				searchQuery = q
-			}
-		}
-	}
-	return e.contextMgr.SearchTools(allTools, searchQuery)
-}
-
-// recordSearchToolStep records a search_tools step in the DB and emits events.
-func (e *Engine) recordSearchToolStep(sessionID uuid.UUID, stepNum int, action *plannedAction, output string) {
-	_ = e.store.RecordStep(sessionID, models.AgentStep{
-		StepNumber: stepNum,
-		StepType:   "act",
-		ToolName:   "search_tools",
-		ToolInput:  string(action.ToolArgs),
-		ToolOutput: output,
-		Reasoning:  action.Reasoning,
-		Status:     "success",
-	})
-	e.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-		StepNumber: stepNum,
-		StepType:   "act",
-		ToolName:   "search_tools",
-		Status:     "success",
-		Output:     truncate(output, 2000),
-	}})
-}
-
-// synthesizeWithEvaluation runs synthesis with optional evaluator feedback loop.
-// If the evaluator is enabled and the report quality is below threshold,
-// it feeds the evaluation back into the synthesizer for up to maxRetries attempts.
-func (e *Engine) synthesizeWithEvaluation(ctx context.Context, goal string, history []stepRecord, extraPrompt string) (string, error) {
-	report, err := e.synthesizer.Synthesize(ctx, goal, history, extraPrompt, SynthesizeOptions{ContextMgr: e.contextMgr})
-	if err != nil {
-		return "", err
-	}
-
-	if e.evaluator == nil {
-		return report, nil
-	}
-
-	// Collect step summaries for the evaluator to verify against
-	var summaries []string
-	for _, s := range history {
-		if s.Status == "success" && s.Output != "" {
-			summaries = append(summaries, fmt.Sprintf("[%s] %s", s.ToolName, truncate(s.Output, 200)))
-		}
-	}
-
-	maxRetries := e.cfg.MaxEvalRetries
-	if maxRetries <= 0 {
-		maxRetries = 2
-	}
-
-	for attempt := 0; attempt < maxRetries; attempt++ {
-		eval, err := e.evaluator.Evaluate(ctx, goal, report, summaries)
-		if err != nil {
-			slog.Warn("agent: evaluator failed, using current report", "error", err, "attempt", attempt)
-			return report, nil // Don't fail on evaluator error
-		}
-
-		slog.Info("agent: evaluation result", "score", eval.Score, "attempt", attempt, "threshold", e.cfg.EvalThreshold)
-
-		if eval.Score >= e.cfg.EvalThreshold {
-			return report, nil
-		}
-
-		// Re-synthesize with evaluator feedback
-		feedbackPrompt := extraPrompt + "\n\n## 评估反馈（请根据以下反馈改进报告）\n" + eval.Feedback
-		report, err = e.synthesizer.Synthesize(ctx, goal, history, feedbackPrompt, SynthesizeOptions{ContextMgr: e.contextMgr})
-		if err != nil {
-			return "", err
-		}
-	}
-
-	return report, nil
 }
 
 // RunOrchestrate starts a multi-agent orchestrated analysis.

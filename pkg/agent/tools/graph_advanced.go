@@ -21,8 +21,10 @@ type GraphStatisticsTool struct {
 	Insights query.InsightReader
 }
 
-func (t *GraphStatisticsTool) Name() string                 { return "graph_statistics" }
-func (t *GraphStatisticsTool) Description() string          { return "Get knowledge graph statistics including node/edge counts by type, graph density, and average degree." }
+func (t *GraphStatisticsTool) Name() string { return "graph_statistics" }
+func (t *GraphStatisticsTool) Description() string {
+	return "Get knowledge graph statistics including node/edge counts by type, graph density, and average degree."
+}
 func (t *GraphStatisticsTool) IsReadOnly() bool             { return true }
 func (t *GraphStatisticsTool) IsConcurrencySafe() bool      { return true }
 func (t *GraphStatisticsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
@@ -78,8 +80,10 @@ type FindAllPathsTool struct {
 	Traversal query.TraversalReader
 }
 
-func (t *FindAllPathsTool) Name() string                 { return "find_all_paths" }
-func (t *FindAllPathsTool) Description() string          { return "Find all call paths between two code entities (not just shortest). Useful for complete impact analysis." }
+func (t *FindAllPathsTool) Name() string { return "find_all_paths" }
+func (t *FindAllPathsTool) Description() string {
+	return "Find all call paths between two code entities (not just shortest). Useful for complete impact analysis."
+}
 func (t *FindAllPathsTool) IsReadOnly() bool             { return true }
 func (t *FindAllPathsTool) IsConcurrencySafe() bool      { return true }
 func (t *FindAllPathsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }

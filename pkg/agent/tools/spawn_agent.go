@@ -34,8 +34,8 @@ func (t *SpawnAgentTool) Description() string {
 	return "启动一个子 Agent 来处理复杂的独立子任务。子 Agent 拥有独立的对话历史和工具集，" +
 		"适合需要多步推理的子问题。返回子 Agent 的分析结果。"
 }
-func (t *SpawnAgentTool) IsReadOnly() bool          { return true }
-func (t *SpawnAgentTool) IsConcurrencySafe() bool   { return true }
+func (t *SpawnAgentTool) IsReadOnly() bool             { return true }
+func (t *SpawnAgentTool) IsConcurrencySafe() bool      { return true }
 func (t *SpawnAgentTool) Category() agent.ToolCategory { return agent.ToolCategoryMeta }
 
 func (t *SpawnAgentTool) Parameters() []agent.ToolParam {

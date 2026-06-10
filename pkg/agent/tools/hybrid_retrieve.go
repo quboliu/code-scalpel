@@ -9,7 +9,7 @@ import (
 )
 
 // HybridRetrieveTool exposes the legacy RAG path's three-way hybrid retrieval
-// (vector semantic + fulltext keyword + graph neighbour expansion, fused via RRF)
+// (vector semantic + fulltext keyword + graph neighbor expansion, fused via RRF)
 // as a single unified-loop tool. It is a thin adapter: it does NOT re-implement any
 // retrieval or fusion logic — it delegates straight to rag.HybridRetriever.Retrieve,
 // the exact same call the legacy rag.Pipeline / agentQA path used. This restores the

@@ -56,32 +56,32 @@ func NewAnthropicClient(cfg AnthropicClientConfig) *AnthropicClient {
 	}
 }
 
-func (c *AnthropicClient) Name() string   { return "claude" }
+func (c *AnthropicClient) Name() string    { return "claude" }
 func (c *AnthropicClient) Available() bool { return c != nil && c.apiKey != "" }
 
 // --- Internal types (Anthropic Messages API) ---
 
 type anthropicRequest struct {
-	Model       string                 `json:"model"`
-	MaxTokens   int                    `json:"max_tokens"`
-	System      string                 `json:"system,omitempty"`
-	Messages    []anthropicMessage     `json:"messages"`
-	Tools       []anthropicTool        `json:"tools,omitempty"`
-	Stream      bool                   `json:"stream,omitempty"`
-	Temperature float64                `json:"temperature,omitempty"`
+	Model       string             `json:"model"`
+	MaxTokens   int                `json:"max_tokens"`
+	System      string             `json:"system,omitempty"`
+	Messages    []anthropicMessage `json:"messages"`
+	Tools       []anthropicTool    `json:"tools,omitempty"`
+	Stream      bool               `json:"stream,omitempty"`
+	Temperature float64            `json:"temperature,omitempty"`
 }
 
 type anthropicMessage struct {
-	Role    string                  `json:"role"`
-	Content json.RawMessage         `json:"content"` // string or []ContentBlock
+	Role    string          `json:"role"`
+	Content json.RawMessage `json:"content"` // string or []ContentBlock
 }
 
 type anthropicContentBlock struct {
-	Type      string          `json:"type"`                 // "text", "tool_use", "tool_result"
+	Type      string          `json:"type"` // "text", "tool_use", "tool_result"
 	Text      string          `json:"text,omitempty"`
-	ID        string          `json:"id,omitempty"`         // tool_use
-	Name      string          `json:"name,omitempty"`       // tool_use
-	Input     json.RawMessage `json:"input,omitempty"`      // tool_use
+	ID        string          `json:"id,omitempty"`          // tool_use
+	Name      string          `json:"name,omitempty"`        // tool_use
+	Input     json.RawMessage `json:"input,omitempty"`       // tool_use
 	ToolUseID string          `json:"tool_use_id,omitempty"` // tool_result
 	Content   string          `json:"content,omitempty"`     // tool_result (simplified)
 	IsError   bool            `json:"is_error,omitempty"`    // tool_result
@@ -94,13 +94,13 @@ type anthropicTool struct {
 }
 
 type anthropicResponse struct {
-	ID           string                  `json:"id"`
-	Type         string                  `json:"type"` // "message"
-	Role         string                  `json:"role"`
-	Content      []anthropicContentBlock `json:"content"`
-	Model        string                  `json:"model"`
-	StopReason   string                  `json:"stop_reason"` // "end_turn", "tool_use", "max_tokens"
-	Usage        anthropicUsage          `json:"usage"`
+	ID         string                  `json:"id"`
+	Type       string                  `json:"type"` // "message"
+	Role       string                  `json:"role"`
+	Content    []anthropicContentBlock `json:"content"`
+	Model      string                  `json:"model"`
+	StopReason string                  `json:"stop_reason"` // "end_turn", "tool_use", "max_tokens"
+	Usage      anthropicUsage          `json:"usage"`
 }
 
 type anthropicUsage struct {
@@ -130,7 +130,8 @@ func (c *AnthropicClient) Complete(ctx context.Context, req CompletionRequest) (
 	}
 
 	var text strings.Builder
-	for _, block := range resp.Content {
+	for i := range resp.Content {
+		block := resp.Content[i]
 		if block.Type == "text" {
 			text.WriteString(block.Text)
 		}
@@ -404,9 +405,7 @@ func (c *AnthropicClient) CompleteChatStreamEvents(ctx context.Context, req Chat
 							}
 						}
 					case "message_start":
-						if event.Message != nil && event.Message.Usage.InputTokens > 0 {
-							// Capture input tokens from message_start
-						}
+						// No-op: usage is emitted on content stop/finish events.
 					case "message_stop":
 						// Stream complete
 					}
@@ -551,7 +550,8 @@ func (c *AnthropicClient) responseToChat(resp *anthropicResponse) ChatMessage {
 	var textParts []string
 	var toolCalls []ToolCall
 
-	for _, block := range resp.Content {
+	for i := range resp.Content {
+		block := resp.Content[i]
 		switch block.Type {
 		case "text":
 			textParts = append(textParts, block.Text)

@@ -48,7 +48,7 @@ type ServerInfo struct {
 	Version string `json:"version,omitempty"`
 }
 
-// ServerCapabilities stores LSP server capabilities without modelling W3+ detail.
+// ServerCapabilities stores LSP server capabilities without modeling W3+ detail.
 type ServerCapabilities map[string]any
 
 func readMessage(r *bufio.Reader) (*Message, error) {

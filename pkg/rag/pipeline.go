@@ -144,7 +144,8 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 
 	// Build sources for response
 	sources := make([]RetrievalSource, 0, len(results))
-	for _, r := range results {
+	for i := range results {
+		r := results[i]
 		sources = append(sources, RetrievalSource{
 			Name:          r.Name,
 			QualifiedName: r.QualifiedName,
@@ -166,7 +167,6 @@ func (p *Pipeline) Answer(ctx context.Context, projectID, question string, histo
 			TotalTokens:      completion.Usage.TotalTokens,
 		}
 	}
-
 
 	return &AnswerResult{
 		Answer:  answer,

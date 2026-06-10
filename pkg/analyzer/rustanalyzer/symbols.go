@@ -14,16 +14,16 @@ import (
 )
 
 const (
-	lspKindFile          = 1
-	lspKindModule        = 2
-	lspKindClass         = 5
-	lspKindMethod        = 6
-	lspKindField         = 8
-	lspKindEnum          = 10
-	lspKindInterface     = 11
-	lspKindFunction      = 12
-	lspKindVariable      = 13
-	lspKindConstant      = 14
+	lspKindFile      = 1
+	lspKindModule    = 2
+	lspKindClass     = 5
+	lspKindMethod    = 6
+	lspKindField     = 8
+	lspKindEnum      = 10
+	lspKindInterface = 11
+	lspKindFunction  = 12
+	lspKindVariable  = 13
+	lspKindConstant  = 14
 	// lspKindOperator (19) 在 LSP 规范中是 Operator，rust-analyzer 借用它
 	// 表示 `impl` 块（包括 `impl X`、`impl Trait for X`、`impl<T> X<T>` 等）。
 	// 我们不为 impl 块本身建节点（它不是独立实体，是为 X 提供方法/常量的语法容器），
@@ -81,7 +81,8 @@ func parseDocumentSymbols(raw json.RawMessage, rustFile, rootDir, crateName stri
 
 	var walk func([]lspDocumentSymbol, string, int, irv1.NodeType)
 	walk = func(symbols []lspDocumentSymbol, parentID string, parentKind int, parentType irv1.NodeType) {
-		for _, symbol := range symbols {
+		for i := range symbols {
+			symbol := symbols[i]
 			// rust-analyzer 把 impl 块标 kind=19。我们不为它建节点，但解析
 			// `impl Trait for Type` / `impl Type` 把 Type 作 parent 传给子节点，
 			// 让 impl 内的 method/const/field 正确归属到 Type。对 `impl Trait for X`
@@ -286,9 +287,7 @@ func moduleNameFromPath(rustFile, rootDir string) string {
 	case "main":
 		return "main"
 	}
-	if strings.HasSuffix(rel, "/mod") {
-		rel = strings.TrimSuffix(rel, "/mod")
-	}
+	rel = strings.TrimSuffix(rel, "/mod")
 	if rel == "." || rel == "/" {
 		return ""
 	}

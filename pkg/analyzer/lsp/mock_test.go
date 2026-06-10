@@ -1,8 +1,6 @@
 package lsp
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,15 +14,6 @@ func newMockLSPServer(t *testing.T) (string, []string) {
 		t.Fatalf("write mock server: %v", err)
 	}
 	return "go", []string{"run", src}
-}
-
-func encodeMockMessage(t *testing.T, msg map[string]any) string {
-	t.Helper()
-	body, err := json.Marshal(msg)
-	if err != nil {
-		t.Fatalf("marshal mock message: %v", err)
-	}
-	return fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(body), body)
 }
 
 const mockLSPServerSource = `package main

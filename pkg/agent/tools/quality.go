@@ -11,10 +11,12 @@ import (
 
 type DetectWriteConflictsTool struct{ Client *neo4jclient.Client }
 
-func (t *DetectWriteConflictsTool) Name() string        { return "detect_write_conflicts" }
-func (t *DetectWriteConflictsTool) Description() string  { return "检测被多个函数同时写入的字段（潜在并发冲突风险点）" }
-func (t *DetectWriteConflictsTool) IsReadOnly() bool     { return true }
-func (t *DetectWriteConflictsTool) IsConcurrencySafe() bool { return true }
+func (t *DetectWriteConflictsTool) Name() string { return "detect_write_conflicts" }
+func (t *DetectWriteConflictsTool) Description() string {
+	return "检测被多个函数同时写入的字段（潜在并发冲突风险点）"
+}
+func (t *DetectWriteConflictsTool) IsReadOnly() bool             { return true }
+func (t *DetectWriteConflictsTool) IsConcurrencySafe() bool      { return true }
 func (t *DetectWriteConflictsTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *DetectWriteConflictsTool) Parameters() []agent.ToolParam {
@@ -33,10 +35,12 @@ func (t *DetectWriteConflictsTool) Execute(ctx context.Context, args map[string]
 
 type GetComplexityReportTool struct{ Client *neo4jclient.Client }
 
-func (t *GetComplexityReportTool) Name() string        { return "get_complexity_report" }
-func (t *GetComplexityReportTool) Description() string  { return "获取圈复杂度最高的函数排名，识别需要重构的复杂函数" }
-func (t *GetComplexityReportTool) IsReadOnly() bool     { return true }
-func (t *GetComplexityReportTool) IsConcurrencySafe() bool { return true }
+func (t *GetComplexityReportTool) Name() string { return "get_complexity_report" }
+func (t *GetComplexityReportTool) Description() string {
+	return "获取圈复杂度最高的函数排名，识别需要重构的复杂函数"
+}
+func (t *GetComplexityReportTool) IsReadOnly() bool             { return true }
+func (t *GetComplexityReportTool) IsConcurrencySafe() bool      { return true }
 func (t *GetComplexityReportTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetComplexityReportTool) Parameters() []agent.ToolParam {
@@ -57,10 +61,12 @@ func (t *GetComplexityReportTool) Execute(ctx context.Context, args map[string]a
 
 type DetectDeadCodeTool struct{ Client *neo4jclient.Client }
 
-func (t *DetectDeadCodeTool) Name() string        { return "detect_dead_code" }
-func (t *DetectDeadCodeTool) Description() string  { return "检测未被任何函数调用的导出函数（潜在死代码）" }
-func (t *DetectDeadCodeTool) IsReadOnly() bool     { return true }
-func (t *DetectDeadCodeTool) IsConcurrencySafe() bool { return true }
+func (t *DetectDeadCodeTool) Name() string { return "detect_dead_code" }
+func (t *DetectDeadCodeTool) Description() string {
+	return "检测未被任何函数调用的导出函数（潜在死代码）"
+}
+func (t *DetectDeadCodeTool) IsReadOnly() bool             { return true }
+func (t *DetectDeadCodeTool) IsConcurrencySafe() bool      { return true }
 func (t *DetectDeadCodeTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *DetectDeadCodeTool) Parameters() []agent.ToolParam {
@@ -80,10 +86,12 @@ func (t *DetectDeadCodeTool) Execute(ctx context.Context, args map[string]any) (
 
 type GetGoroutineLaunchesTool struct{ Client *neo4jclient.Client }
 
-func (t *GetGoroutineLaunchesTool) Name() string        { return "get_goroutine_launches" }
-func (t *GetGoroutineLaunchesTool) Description() string  { return "获取项目中所有 goroutine 启动点（go 语句）的位置和函数信息" }
-func (t *GetGoroutineLaunchesTool) IsReadOnly() bool     { return true }
-func (t *GetGoroutineLaunchesTool) IsConcurrencySafe() bool { return true }
+func (t *GetGoroutineLaunchesTool) Name() string { return "get_goroutine_launches" }
+func (t *GetGoroutineLaunchesTool) Description() string {
+	return "获取项目中所有 goroutine 启动点（go 语句）的位置和函数信息"
+}
+func (t *GetGoroutineLaunchesTool) IsReadOnly() bool             { return true }
+func (t *GetGoroutineLaunchesTool) IsConcurrencySafe() bool      { return true }
 func (t *GetGoroutineLaunchesTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *GetGoroutineLaunchesTool) Parameters() []agent.ToolParam {

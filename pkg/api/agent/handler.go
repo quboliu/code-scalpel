@@ -227,7 +227,7 @@ func (h *Handler) CancelSession(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+	c.JSON(http.StatusOK, gin.H{"status": "canceled"})
 }
 
 // ListActiveSessions returns all pending/running sessions for the current user.
@@ -263,7 +263,7 @@ func (h *Handler) StreamSession(c *gin.Context) {
 	c.Header("X-Accel-Buffering", "no")
 
 	// If session is already terminal, send final state and close
-	if session.Status == "success" || session.Status == "failed" || session.Status == "cancelled" {
+	if session.Status == "success" || session.Status == "failed" || session.Status == "canceled" {
 		writeSSE(c, "session_done", agent.SessionDoneData{
 			Status:   session.Status,
 			Result:   session.Result,
@@ -875,28 +875,17 @@ func (h *Handler) SearchMemories(c *gin.Context) {
 // GetStrategyHandler returns the details of a named strategy.
 func (h *Handler) GetStrategyHandler(c *gin.Context) {
 	name := c.Param("name")
-	strat, err := h.engine.GetStrategy(name)
+	start, err := h.engine.GetStrategy(name)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"name":        strat.Name,
-		"description": strat.Description,
-		"steps":       strat.Steps,
-		"prompt":      strat.Prompt,
+		"name":        start.Name,
+		"description": start.Description,
+		"steps":       start.Steps,
+		"prompt":      start.Prompt,
 	})
-}
-
-// maskAPIKey returns a masked version of an API key.
-func maskAPIKey(key string) string {
-	if len(key) > 8 {
-		return key[:4] + strings.Repeat("*", len(key)-8) + key[len(key)-4:]
-	}
-	if key != "" {
-		return "****"
-	}
-	return ""
 }
 
 // UpdateFlagHandler updates a single feature flag at runtime.

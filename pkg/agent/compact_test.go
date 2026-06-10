@@ -80,8 +80,8 @@ func TestTruncateStrategy(t *testing.T) {
 
 func TestMessageTokenEstimator(t *testing.T) {
 	messages := []Message{
-		TextMessage(RoleUser, "Hello world"),                    // 11 chars
-		TextMessage(RoleAssistant, strings.Repeat("a", 300)),  // 300 chars
+		TextMessage(RoleUser, "Hello world"),                 // 11 chars
+		TextMessage(RoleAssistant, strings.Repeat("a", 300)), // 300 chars
 	}
 
 	tokens := MessageTokenEstimator(messages)

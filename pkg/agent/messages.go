@@ -53,15 +53,16 @@ type ContentBlock struct {
 type StopReason string
 
 const (
-	StopReasonEndTurn   StopReason = "end_turn"    // LLM decided to stop
-	StopReasonToolUse   StopReason = "tool_use"    // LLM wants to call tools
-	StopReasonMaxTokens StopReason = "max_tokens"  // Hit token limit
+	StopReasonEndTurn   StopReason = "end_turn"   // LLM decided to stop
+	StopReasonToolUse   StopReason = "tool_use"   // LLM wants to call tools
+	StopReasonMaxTokens StopReason = "max_tokens" // Hit token limit
 )
 
 // ExtractText returns all text content blocks concatenated from a message.
 func ExtractText(blocks []ContentBlock) string {
 	var parts []string
-	for _, b := range blocks {
+	for i := range blocks {
+		b := blocks[i]
 		if b.Type == "text" && b.Text != "" {
 			parts = append(parts, b.Text)
 		}
@@ -79,7 +80,8 @@ func ExtractText(blocks []ContentBlock) string {
 // ExtractToolUses returns all tool_use blocks from content.
 func ExtractToolUses(blocks []ContentBlock) []ContentBlock {
 	var uses []ContentBlock
-	for _, b := range blocks {
+	for i := range blocks {
+		b := blocks[i]
 		if b.Type == "tool_use" {
 			uses = append(uses, b)
 		}

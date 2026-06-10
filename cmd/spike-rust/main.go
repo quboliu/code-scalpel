@@ -14,6 +14,10 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	var (
 		rootDir = flag.String("root", "/workspace/example/testdata/rust-spike", "rust source root")
 		outFile = flag.String("out", "", "snapshot output path (empty = stdout)")
@@ -33,25 +37,30 @@ func main() {
 	started := time.Now()
 	result, err := analyzer.Analyze(ctx, *rootDir)
 	if err != nil {
-		log.Fatalf("analyze failed: %v", err)
+		log.Printf("analyze failed: %v", err)
+		return 1
 	}
 	log.Printf("analyze finished: nodes=%d edges=%d in %v",
 		len(result.Nodes), len(result.Edges), time.Since(started))
 
 	payload, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
-		log.Fatalf("marshal failed: %v", err)
+		log.Printf("marshal failed: %v", err)
+		return 1
 	}
 
 	if *outFile == "" {
 		fmt.Println(string(payload))
-		return
+		return 0
 	}
 	if err := os.MkdirAll(filepath.Dir(*outFile), 0o755); err != nil {
-		log.Fatalf("mkdir output dir failed: %v", err)
+		log.Printf("mkdir output dir failed: %v", err)
+		return 1
 	}
 	if err := os.WriteFile(*outFile, payload, 0o644); err != nil {
-		log.Fatalf("write snapshot failed: %v", err)
+		log.Printf("write snapshot failed: %v", err)
+		return 1
 	}
 	log.Printf("snapshot saved: %s", *outFile)
+	return 0
 }

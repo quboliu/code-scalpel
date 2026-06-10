@@ -117,7 +117,7 @@ type PublishDocumentRequest struct {
 
 // RunExtractionRequest is the body for POST /documents/:id/extract.
 // type ∈ {"structure", "format", "reasoning"} — one of the predefined
-// agent workflows that analyse the document body and write the result
+// agent workflows that analyze the document body and write the result
 // into documents.attachments[type].
 type RunExtractionRequest struct {
 	Type string `json:"type" binding:"required"`

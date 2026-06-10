@@ -513,7 +513,8 @@ func buildReportDataSources(
 	}
 
 	seen := make(map[string]struct{})
-	for _, item := range contextItems {
+	for i := range contextItems {
+		item := &contextItems[i]
 		if item.SourceType == "source_file_excerpt" {
 			continue
 		}
@@ -625,7 +626,8 @@ func buildArtifactReportMarkdown(
 	if len(contextItems) == 0 {
 		b.WriteString("- None\n")
 	} else {
-		for _, item := range contextItems {
+		for i := range contextItems {
+			item := &contextItems[i]
 			fmt.Fprintf(&b, "- `%s` · `%s`", item.SourceType, item.SourceKey)
 			if strings.TrimSpace(item.Title) != "" {
 				fmt.Fprintf(&b, " · %s", item.Title)
@@ -824,7 +826,8 @@ func buildEvidenceCoverage(contextItems []models.GenerationContextItem) Artifact
 		Files: make([]ArtifactReportEvidenceFile, 0),
 	}
 
-	for _, item := range contextItems {
+	for i := range contextItems {
+		item := &contextItems[i]
 		switch item.SourceType {
 		case "retrieval_bundle":
 			payload, err := parseJSONStringMap(item.Payload)

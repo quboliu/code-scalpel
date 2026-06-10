@@ -145,7 +145,7 @@ func (s *ConversationStore) ListConversationsBySurface(surface string, userID uu
 // updates the conversation's LeafID to the new message and bumps LastMessageAt.
 //
 // content is the structured []ContentBlock (text / tool_use / tool_result) —
-// marshalled to JSON for storage, preserving tool_use↔tool_result pairing
+// marshaled to JSON for storage, preserving tool_use↔tool_result pairing
 // (ADR 0016 §二).
 func (s *ConversationStore) AppendMessage(
 	conversationID uuid.UUID,
@@ -204,7 +204,8 @@ func isAllToolResult(blocks []ContentBlock) bool {
 	if len(blocks) == 0 {
 		return false
 	}
-	for _, b := range blocks {
+	for i := range blocks {
+		b := blocks[i]
 		if b.Type != "tool_result" {
 			return false
 		}
@@ -242,8 +243,8 @@ func (s *ConversationStore) LoadMessageRows(conversationID uuid.UUID) ([]models.
 	}
 
 	out := make([]models.Message, len(reversed))
-	for i, m := range reversed {
-		out[len(reversed)-1-i] = m
+	for i := range reversed {
+		out[len(reversed)-1-i] = reversed[i]
 	}
 	return out, nil
 }
@@ -260,7 +261,8 @@ func (s *ConversationStore) LoadHistory(conversationID uuid.UUID) ([]Message, er
 		return nil, err
 	}
 	history := make([]Message, 0, len(rows))
-	for _, row := range rows {
+	for i := range rows {
+		row := rows[i]
 		var blocks []ContentBlock
 		if len(row.Content) > 0 {
 			if err := json.Unmarshal([]byte(row.Content), &blocks); err != nil {

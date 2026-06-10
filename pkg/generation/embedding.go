@@ -57,8 +57,8 @@ func NewOpenAIEmbeddingClient(cfg config.EmbeddingConfig) *OpenAIEmbeddingClient
 }
 
 func (c *OpenAIEmbeddingClient) Name() string    { return "openai" }
-func (c *OpenAIEmbeddingClient) Available() bool  { return c != nil && c.apiKey != "" }
-func (c *OpenAIEmbeddingClient) Dimensions() int  { return c.dimensions }
+func (c *OpenAIEmbeddingClient) Available() bool { return c != nil && c.apiKey != "" }
+func (c *OpenAIEmbeddingClient) Dimensions() int { return c.dimensions }
 
 // Embed generates embeddings for the given texts in a single batch.
 func (c *OpenAIEmbeddingClient) Embed(ctx context.Context, texts []string) ([][]float32, error) {

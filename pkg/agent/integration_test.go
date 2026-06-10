@@ -17,7 +17,7 @@ type integrationChatLLM struct {
 	toolCall bool
 }
 
-func (m *integrationChatLLM) Name() string         { return "integ-chat" }
+func (m *integrationChatLLM) Name() string          { return "integ-chat" }
 func (m *integrationChatLLM) Available() bool       { return true }
 func (m *integrationChatLLM) SupportsToolUse() bool { return true }
 
@@ -132,7 +132,7 @@ type integrationPromptCaptureChatLLM struct {
 	captured *string
 }
 
-func (m *integrationPromptCaptureChatLLM) Name() string         { return "capture-chat" }
+func (m *integrationPromptCaptureChatLLM) Name() string          { return "capture-chat" }
 func (m *integrationPromptCaptureChatLLM) Available() bool       { return true }
 func (m *integrationPromptCaptureChatLLM) SupportsToolUse() bool { return true }
 func (m *integrationPromptCaptureChatLLM) Complete(_ context.Context, req CompletionRequest) (*CompletionResult, error) {

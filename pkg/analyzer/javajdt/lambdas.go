@@ -93,9 +93,7 @@ func captureCandidates(method *irv1.Node, nodes []*irv1.Node, fieldsByOwner map[
 			out = append(out, node)
 		}
 	}
-	for _, field := range fieldsByOwner[method.Properties["parent_id"]] {
-		out = append(out, field)
-	}
+	out = append(out, fieldsByOwner[method.Properties["parent_id"]]...)
 	return out
 }
 

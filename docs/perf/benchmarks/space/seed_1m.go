@@ -34,6 +34,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -42,6 +43,10 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	dsn := flag.String("dsn", "postgres://postgres:postgres@localhost:5432/codescalpel?sslmode=disable", "PostgreSQL DSN")
 	projectIDStr := flag.String("project", "", "Project UUID to seed under (required)")
 	ownerIDStr := flag.String("owner", "", "Owner UUID (required)")
@@ -50,22 +55,30 @@ func main() {
 	flag.Parse()
 
 	if *projectIDStr == "" || *ownerIDStr == "" {
-		log.Fatal("both -project and -owner are required")
+		log.Print("both -project and -owner are required")
+		return 1
 	}
 	projectID, err := uuid.Parse(*projectIDStr)
 	if err != nil {
-		log.Fatalf("invalid -project: %v", err)
+		log.Printf("invalid -project: %v", err)
+		return 1
 	}
 	ownerID, err := uuid.Parse(*ownerIDStr)
 	if err != nil {
-		log.Fatalf("invalid -owner: %v", err)
+		log.Printf("invalid -owner: %v", err)
+		return 1
 	}
 
 	conn, err := pgx.Connect(context.Background(), *dsn)
 	if err != nil {
-		log.Fatalf("pgx connect: %v", err)
+		log.Printf("pgx connect: %v", err)
+		return 1
 	}
-	defer conn.Close(context.Background())
+	defer func() {
+		if err := conn.Close(context.Background()); err != nil {
+			log.Printf("pgx close: %v", err)
+		}
+	}()
 
 	log.Printf("seeding %d items under project %s …", *count, projectID)
 	start := time.Now()
@@ -77,7 +90,8 @@ func main() {
 		bucketIDs[i] = uuid.New()
 	}
 	if err := copyItems(conn, projectID, ownerID, bucketIDs, "", "", true); err != nil {
-		log.Fatalf("bucket COPY failed: %v", err)
+		log.Printf("bucket COPY failed: %v", err)
+		return 1
 	}
 	log.Printf("seeded %d bucket dirs in %s", *bucketCount, time.Since(start))
 
@@ -93,7 +107,8 @@ func main() {
 			parentLtree := "i" + strings.ReplaceAll(bucketID.String(), "-", "")
 			parentPath := fmt.Sprintf("bucket-%d", bucketIdx)
 			if err := copyItems(conn, projectID, ownerID, leafIDs, parentPath, parentLtree, false); err != nil {
-				log.Fatalf("leaf COPY failed at i=%d: %v", i, err)
+				log.Printf("leaf COPY failed at i=%d: %v", i, err)
+				return 1
 			}
 			leafIDs = leafIDs[:0]
 			if i%100_000 == 0 {
@@ -106,11 +121,13 @@ func main() {
 		// Flush trailing batch under bucket-0 — close enough for benchmark.
 		parentLtree := "i" + strings.ReplaceAll(bucketIDs[0].String(), "-", "")
 		if err := copyItems(conn, projectID, ownerID, leafIDs, "bucket-0", parentLtree, false); err != nil {
-			log.Fatalf("trailing COPY failed: %v", err)
+			log.Printf("trailing COPY failed: %v", err)
+			return 1
 		}
 	}
 	log.Printf("seeded %d leaf items in %s; total time %s", *count, time.Since(leafStart), time.Since(start))
 	log.Println("done. now run k6 (see benchmarks/space/k6_tree_and_content.js).")
+	return 0
 }
 
 // copyItems uses PostgreSQL COPY to bulk-insert a slice of items

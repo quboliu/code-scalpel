@@ -101,10 +101,11 @@ func insertSpaceFile(t *testing.T, db *gorm.DB, itemID, projectID, ownerID uuid.
 	t.Helper()
 	name := fileKind + "-" + itemID.String()[:8] + ".md"
 	ext := ".md"
-	if fileKind == models.SpaceFileKindGraphviz {
+	switch fileKind {
+	case models.SpaceFileKindGraphviz:
 		name = "graph-" + itemID.String()[:8] + ".dot"
 		ext = ".dot"
-	} else if fileKind == models.SpaceFileKindDrawio {
+	case models.SpaceFileKindDrawio:
 		name = "draw-" + itemID.String()[:8] + ".drawio"
 		ext = ".drawio"
 	}

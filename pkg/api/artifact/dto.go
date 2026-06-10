@@ -14,17 +14,17 @@ import (
 // task 202605191058: template_* fields renamed to diagram_set_* (templates →
 // diagram-sets fusion finalization).
 type ArtifactRunSummary struct {
-	ID                   string     `json:"id"`
-	Status               string     `json:"status"`
-	Mode                 string     `json:"mode"`
-	TargetKind           string     `json:"target_kind"`
-	DiagramSetID         string     `json:"diagram_set_id"`
-	DiagramSetName       string     `json:"diagram_set_name"`
-	DiagramSetSlug       string     `json:"diagram_set_slug,omitempty"`
-	DiagramSetVersionID  string     `json:"diagram_set_version_id"`
-	DiagramSetVersionNo  int        `json:"diagram_set_version_no"`
-	DiagramSetTitle      string     `json:"diagram_set_title,omitempty"`
-	CompletedAt          *time.Time `json:"completed_at,omitempty"`
+	ID                  string     `json:"id"`
+	Status              string     `json:"status"`
+	Mode                string     `json:"mode"`
+	TargetKind          string     `json:"target_kind"`
+	DiagramSetID        string     `json:"diagram_set_id"`
+	DiagramSetName      string     `json:"diagram_set_name"`
+	DiagramSetSlug      string     `json:"diagram_set_slug,omitempty"`
+	DiagramSetVersionID string     `json:"diagram_set_version_id"`
+	DiagramSetVersionNo int        `json:"diagram_set_version_no"`
+	DiagramSetTitle     string     `json:"diagram_set_title,omitempty"`
+	CompletedAt         *time.Time `json:"completed_at,omitempty"`
 }
 
 // ArtifactResponse represents a generation artifact.

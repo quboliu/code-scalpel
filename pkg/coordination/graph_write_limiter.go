@@ -40,7 +40,7 @@ func NewGraphWriteLimiter(db *sql.DB, namespace int64, maxSlots int, pollInterva
 	}
 }
 
-// Acquire blocks until a graph write slot is available or the context is cancelled.
+// Acquire blocks until a graph write slot is available or the context is canceled.
 func (l *GraphWriteLimiter) Acquire(ctx context.Context) (*GraphWritePermit, error) {
 	for {
 		conn, err := l.db.Conn(ctx)

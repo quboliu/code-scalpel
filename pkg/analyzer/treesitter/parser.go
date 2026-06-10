@@ -22,7 +22,9 @@ type Parser struct {
 // NewParser creates a new tree-sitter parser for the given language.
 func NewParser(lang *sitter.Language) *Parser {
 	parser := sitter.NewParser()
-	parser.SetLanguage(lang)
+	if err := parser.SetLanguage(lang); err != nil {
+		panic(fmt.Sprintf("set tree-sitter language: %v", err))
+	}
 	return &Parser{
 		parser: parser,
 		lang:   lang,

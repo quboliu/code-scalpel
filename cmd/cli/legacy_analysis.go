@@ -179,7 +179,7 @@ func runJavaAnalysis(dir, format, output string, indent bool) error {
 	analyzer := java.NewAnalyzer()
 	result, err := analyzer.Analyze(dir, "")
 	if err != nil {
-		return fmt.Errorf("Java analysis failed: %w", err)
+		return fmt.Errorf("java analysis failed: %w", err)
 	}
 
 	fmt.Fprintf(os.Stderr, "Java analysis complete!\n\n")

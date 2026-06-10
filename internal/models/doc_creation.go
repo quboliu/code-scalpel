@@ -38,7 +38,7 @@ const (
 	DocCreationPlanStatusDraft     = "draft"
 	DocCreationPlanStatusConfirmed = "confirmed"
 	DocCreationPlanStatusExecuted  = "executed"
-	DocCreationPlanStatusCancelled = "cancelled"
+	DocCreationPlanStatusCancelled = "canceled"
 
 	DocCreationWebPolicyOff  = "off"
 	DocCreationWebPolicyAsk  = "ask"

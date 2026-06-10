@@ -19,13 +19,15 @@ func RRFFuse3(vectorResults, keywordResults, graphResults []RetrievalResult) []R
 	resultMap := make(map[string]RetrievalResult)
 
 	// Score from vector results
-	for rank, r := range vectorResults {
+	for rank := range vectorResults {
+		r := vectorResults[rank]
 		scores[r.EntityID] += 1.0 / float64(rrfK+rank+1)
 		resultMap[r.EntityID] = r
 	}
 
 	// Score from keyword results (with exact match boost)
-	for rank, r := range keywordResults {
+	for rank := range keywordResults {
+		r := keywordResults[rank]
 		rrfScore := 1.0 / float64(rrfK+rank+1)
 		// 关键词精确匹配额外加权 1.3x
 		if r.Score > 1.0 || isExactKeywordMatch(r) {
@@ -41,7 +43,8 @@ func RRFFuse3(vectorResults, keywordResults, graphResults []RetrievalResult) []R
 	}
 
 	// Score from graph results
-	for rank, r := range graphResults {
+	for rank := range graphResults {
+		r := graphResults[rank]
 		scores[r.EntityID] += 1.0 / float64(rrfK+rank+1)
 		if existing, ok := resultMap[r.EntityID]; ok {
 			existing.Source = "hybrid"
@@ -66,7 +69,8 @@ func RRFFuse3(vectorResults, keywordResults, graphResults []RetrievalResult) []R
 
 	// Sort by fused score descending
 	fused := make([]RetrievalResult, 0, len(resultMap))
-	for id, r := range resultMap {
+	for id := range resultMap {
+		r := resultMap[id]
 		r.Score = scores[id]
 		if r.Source == "" {
 			r.Source = "hybrid"

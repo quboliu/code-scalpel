@@ -37,15 +37,15 @@ func extractTokenUsage(raw map[string]any) TokenUsage {
 
 // OpenAIClientConfig configures a generic OpenAI-compatible LLM client.
 type OpenAIClientConfig struct {
-	Name              string        // Provider identifier (e.g. "openai", "deepseek", "qwen")
-	BaseURL           string        // API base URL (e.g. "https://api.openai.com")
+	Name              string // Provider identifier (e.g. "openai", "deepseek", "qwen")
+	BaseURL           string // API base URL (e.g. "https://api.openai.com")
 	APIKey            string
-	Model             string        // Default model name
+	Model             string // Default model name
 	MaxTokens         int
 	Temperature       float64
 	Timeout           time.Duration
-	ContextWindowSize int           // For ProviderRegistry metadata
-	APIPath           string        // Override chat completions path (default: "/v1/chat/completions")
+	ContextWindowSize int    // For ProviderRegistry metadata
+	APIPath           string // Override chat completions path (default: "/v1/chat/completions")
 }
 
 // OpenAICompatibleClient calls any OpenAI-compatible Chat Completions API.
@@ -103,7 +103,7 @@ func NewOpenAICompatibleClient(cfg OpenAIClientConfig) *OpenAICompatibleClient {
 	}
 }
 
-func (c *OpenAICompatibleClient) Name() string   { return c.name }
+func (c *OpenAICompatibleClient) Name() string    { return c.name }
 func (c *OpenAICompatibleClient) Available() bool { return c != nil && c.apiKey != "" }
 func (c *OpenAICompatibleClient) Model() string   { return c.model }
 
@@ -114,13 +114,13 @@ func (c *OpenAICompatibleClient) chatURL() string {
 // --- Internal types (OpenAI-compatible JSON format) ---
 
 type oaiChatRequest struct {
-	Model       string            `json:"model"`
-	Messages    []oaiMessage      `json:"messages"`
-	Stream      bool              `json:"stream"`
-	MaxTokens   int               `json:"max_tokens,omitempty"`
-	Temperature float64           `json:"temperature,omitempty"`
-	Tools       []ToolDefinition  `json:"tools,omitempty"`
-	ToolChoice  any               `json:"tool_choice,omitempty"`
+	Model         string            `json:"model"`
+	Messages      []oaiMessage      `json:"messages"`
+	Stream        bool              `json:"stream"`
+	MaxTokens     int               `json:"max_tokens,omitempty"`
+	Temperature   float64           `json:"temperature,omitempty"`
+	Tools         []ToolDefinition  `json:"tools,omitempty"`
+	ToolChoice    any               `json:"tool_choice,omitempty"`
 	StreamOptions *oaiStreamOptions `json:"stream_options,omitempty"`
 }
 
@@ -149,9 +149,9 @@ type oaiFnCall struct {
 }
 
 type oaiChatResponse struct {
-	ID      string      `json:"id"`
-	Model   string      `json:"model"`
-	Choices []oaiChoice `json:"choices"`
+	ID      string         `json:"id"`
+	Model   string         `json:"model"`
+	Choices []oaiChoice    `json:"choices"`
 	Usage   map[string]any `json:"usage"`
 }
 
@@ -337,13 +337,13 @@ func (c *OpenAICompatibleClient) CompleteChatStreamEvents(ctx context.Context, r
 	}
 
 	payload := oaiChatRequest{
-		Model:       req.Model,
-		Messages:    msgs,
-		Stream:      true,
-		MaxTokens:   maxTokens,
-		Temperature: temperature,
-		Tools:       req.Tools,
-		ToolChoice:  req.ToolChoice,
+		Model:         req.Model,
+		Messages:      msgs,
+		Stream:        true,
+		MaxTokens:     maxTokens,
+		Temperature:   temperature,
+		Tools:         req.Tools,
+		ToolChoice:    req.ToolChoice,
 		StreamOptions: &oaiStreamOptions{IncludeUsage: true},
 	}
 

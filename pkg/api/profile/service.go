@@ -125,7 +125,8 @@ func (s *Service) ListProfiles(projectID string) ([]ProfileSummary, error) {
 	}
 
 	summaries := make([]ProfileSummary, len(records))
-	for i, r := range records {
+	for i := range records {
+		r := &records[i]
 		summaries[i] = ProfileSummary{
 			ID:        r.ID.String(),
 			Name:      r.Name,

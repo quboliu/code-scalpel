@@ -17,7 +17,7 @@ const (
 
 var rustDemoCodesetSpec = demoCodesetSpec{
 	ProjectName: RustDemoProjectName,
-	Description:  rustDemoDescription,
+	Description: rustDemoDescription,
 	Language:    rustDemoLanguage,
 	ArchiveFile: "tokio-1.41.0.zip",
 	LogName:     "rust",

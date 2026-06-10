@@ -358,7 +358,8 @@ func (s *Service) collectAgentData(ctx context.Context, userID uuid.UUID) (*Agen
 	summary.SessionsTotal = int64(len(sessions))
 	var totalDuration int64
 	var totalSteps int64
-	for _, sess := range sessions {
+	for i := range sessions {
+		sess := &sessions[i]
 		switch sess.Status {
 		case models.AgentStatusRunning:
 			summary.SessionsActive++
@@ -620,10 +621,10 @@ func (s *Service) collectWorkerPools(ctx context.Context) []WorkerPoolSnapshot {
 	result := make([]WorkerPoolSnapshot, 0, len(languages))
 
 	for _, language := range languages {
-		poolSize, okPool := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_size{language="%s"})`, language))
-		busy, okBusy := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_busy{language="%s"})`, language))
-		target, okTarget := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_target{language="%s"})`, language))
-		queueDepth, okQueue := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_job_queue_depth{language="%s"})`, language))
+		poolSize, okPool := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_size{language=%q})`, language))
+		busy, okBusy := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_busy{language=%q})`, language))
+		target, okTarget := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_pool_target{language=%q})`, language))
+		queueDepth, okQueue := s.queryPrometheusScalar(ctx, fmt.Sprintf(`sum(codescalpel_worker_job_queue_depth{language=%q})`, language))
 
 		result = append(result, WorkerPoolSnapshot{
 			Language:   language,
@@ -669,7 +670,7 @@ func (s *Service) collectGenerationData(ctx context.Context, userID uuid.UUID) (
 			summary.SuccessRuns++
 		case "failed":
 			summary.FailedRuns++
-		case "cancelled":
+		case "canceled":
 			summary.CancelledRuns++
 		}
 
@@ -847,11 +848,13 @@ func (s *Service) collectServiceStatuses(ctx context.Context) []ServiceStatus {
 		{Key: "api", Name: "API Server", Status: "up", Detail: "Current request served by API server"},
 	}
 
-	statuses = append(statuses, s.checkPostgres(ctx))
-	statuses = append(statuses, s.checkNeo4j(ctx))
-	statuses = append(statuses, s.checkMinIO(ctx))
-	statuses = append(statuses, s.checkPrometheus(ctx))
-	statuses = append(statuses, s.checkGenerationWorker(ctx))
+	statuses = append(statuses,
+		s.checkPostgres(ctx),
+		s.checkNeo4j(ctx),
+		s.checkMinIO(ctx),
+		s.checkPrometheus(ctx),
+		s.checkGenerationWorker(ctx),
+	)
 
 	return statuses
 }

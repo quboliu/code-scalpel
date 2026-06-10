@@ -153,7 +153,7 @@ func instrSummary(instr ssa.Instruction) string {
 	}
 }
 
-// extractAllCFGs extracts CFGs for all functions in the analysed packages.
+// extractAllCFGs extracts CFGs for all functions in the analyzed packages.
 // It builds funcID keys consistent with ToIR()'s naming convention so that
 // BasicBlock nodes can be linked to the right Function/Method node.
 func extractAllCFGs(prog *ssa.Program, pkgs []*packages.Package, result *AnalysisResult) []*CFGInfo {

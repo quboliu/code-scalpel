@@ -19,17 +19,17 @@ type AnalysisResult struct {
 
 // PackageInfo contains information about a single package
 type PackageInfo struct {
-	PkgPath    string
-	Name       string
-	Files      []string
-	Structs    []TypeInfo
-	Interfaces []TypeInfo
-	NamedTypes []NamedTypeInfo
+	PkgPath     string
+	Name        string
+	Files       []string
+	Structs     []TypeInfo
+	Interfaces  []TypeInfo
+	NamedTypes  []NamedTypeInfo
 	TypeAliases []TypeAliasInfo
-	Functions  []FunctionInfo
-	Variables  []VariableInfo
-	Constants  []ConstantInfo
-	Imports    []ImportInfo
+	Functions   []FunctionInfo
+	Variables   []VariableInfo
+	Constants   []ConstantInfo
+	Imports     []ImportInfo
 }
 
 // NamedTypeInfo contains information about a named type definition (type X int).
@@ -152,7 +152,7 @@ type Collector struct {
 	filterPrefixes []string
 }
 
-// CollectorOption configures optional Collector behaviour.
+// CollectorOption configures optional Collector behavior.
 type CollectorOption func(*Collector)
 
 // WithFilterPrefixes filters out call graph nodes whose package path starts with
@@ -471,13 +471,11 @@ func (c *Collector) collectCallGraphInfo() *CallGraphInfo {
 		node := c.cg.Nodes[fn]
 		nodeIDs[node] = nodeID
 
-		name := ""
-		if fn != nil {
-			name = fn.Name()
-		}
+		// fn 在上方 fn.Pkg 处已解引用，必非 nil，原 fn != nil 守卫恒真（govet nilness）。
+		name := fn.Name()
 
 		receiver := ""
-		if fn != nil && fn.Signature != nil && fn.Signature.Recv() != nil {
+		if fn.Signature != nil && fn.Signature.Recv() != nil {
 			receiver = fn.Signature.Recv().Type().String()
 		}
 
@@ -578,11 +576,13 @@ func underlyingKind(t types.Type) string {
 func resolveNamedType(t types.Type) (*types.Named, types.Type) {
 	switch tt := t.(type) {
 	case *types.Named:
-		return tt, tt.Underlying()
+		underlying := tt.Underlying()
+		return tt, underlying
 	case *types.Alias:
 		unaliased := types.Unalias(tt)
 		if named, ok := unaliased.(*types.Named); ok {
-			return named, named.Underlying()
+			underlying := named.Underlying()
+			return named, underlying
 		}
 		return nil, unaliased.Underlying()
 	default:

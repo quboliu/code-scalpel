@@ -12,10 +12,12 @@ import (
 
 type SearchEntitiesTool struct{ Client *neo4jclient.Client }
 
-func (t *SearchEntitiesTool) Name() string        { return "search_entities" }
-func (t *SearchEntitiesTool) Description() string  { return "按名字关键词模糊搜索代码实体（函数、结构体、接口等），用于查找目标实体的 ID" }
-func (t *SearchEntitiesTool) IsReadOnly() bool     { return true }
-func (t *SearchEntitiesTool) IsConcurrencySafe() bool { return true }
+func (t *SearchEntitiesTool) Name() string { return "search_entities" }
+func (t *SearchEntitiesTool) Description() string {
+	return "按名字关键词模糊搜索代码实体（函数、结构体、接口等），用于查找目标实体的 ID"
+}
+func (t *SearchEntitiesTool) IsReadOnly() bool             { return true }
+func (t *SearchEntitiesTool) IsConcurrencySafe() bool      { return true }
 func (t *SearchEntitiesTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *SearchEntitiesTool) Parameters() []agent.ToolParam {
@@ -28,7 +30,9 @@ func (t *SearchEntitiesTool) Parameters() []agent.ToolParam {
 }
 
 func (t *SearchEntitiesTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "keyword")
 }
 
@@ -40,10 +44,12 @@ func (t *SearchEntitiesTool) Execute(ctx context.Context, args map[string]any) (
 
 type ExecuteCypherTool struct{ Raw query.RawReader }
 
-func (t *ExecuteCypherTool) Name() string        { return "execute_cypher" }
-func (t *ExecuteCypherTool) Description() string  { return "执行自定义只读 Cypher 查询。当预定义工具无法满足分析需求时使用。查询中可用 $projectId 引用当前项目 ID。禁止写操作（CREATE/DELETE/SET 等）" }
-func (t *ExecuteCypherTool) IsReadOnly() bool     { return true }
-func (t *ExecuteCypherTool) IsConcurrencySafe() bool { return true }
+func (t *ExecuteCypherTool) Name() string { return "execute_cypher" }
+func (t *ExecuteCypherTool) Description() string {
+	return "执行自定义只读 Cypher 查询。当预定义工具无法满足分析需求时使用。查询中可用 $projectId 引用当前项目 ID。禁止写操作（CREATE/DELETE/SET 等）"
+}
+func (t *ExecuteCypherTool) IsReadOnly() bool             { return true }
+func (t *ExecuteCypherTool) IsConcurrencySafe() bool      { return true }
 func (t *ExecuteCypherTool) Category() agent.ToolCategory { return agent.ToolCategoryGraph }
 
 func (t *ExecuteCypherTool) Parameters() []agent.ToolParam {
@@ -55,7 +61,9 @@ func (t *ExecuteCypherTool) Parameters() []agent.ToolParam {
 }
 
 func (t *ExecuteCypherTool) Validate(args map[string]any) error {
-	if err := requireProjectID(args); err != nil { return err }
+	if err := requireProjectID(args); err != nil {
+		return err
+	}
 	return requireString(args, "cypher")
 }
 

@@ -171,7 +171,7 @@ type ProviderInfo struct {
 	Model             string `json:"model"`
 	Available         bool   `json:"available"`
 	SupportsToolUse   bool   `json:"supports_tool_use"`
-	SupportsStreaming  bool   `json:"supports_streaming"`
+	SupportsStreaming bool   `json:"supports_streaming"`
 	Priority          int    `json:"priority"`
 	ContextWindowSize int    `json:"context_window_size,omitempty"`
 }

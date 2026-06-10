@@ -90,7 +90,8 @@ func (s *FileMemoryStore) Search(projectID, query string, limit int) ([]MemoryEn
 
 	query = strings.ToLower(query)
 	var matches []MemoryEntry
-	for _, e := range all {
+	for i := range all {
+		e := all[i]
 		if strings.Contains(strings.ToLower(e.Title), query) ||
 			strings.Contains(strings.ToLower(e.Content), query) ||
 			containsAny(e.Tags, query) {

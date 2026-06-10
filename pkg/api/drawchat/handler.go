@@ -91,6 +91,6 @@ func writeSSE(c *gin.Context, ev ChatEvent) {
 	if err != nil {
 		return
 	}
-	_, _ = c.Writer.Write([]byte(fmt.Sprintf("event: %s\ndata: %s\n\n", ev.Type, string(payload))))
+	_, _ = fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", ev.Type, string(payload))
 	c.Writer.Flush()
 }

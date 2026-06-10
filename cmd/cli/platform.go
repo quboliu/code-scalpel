@@ -126,8 +126,8 @@ func (c *apiClient) doJSON(method, path string, query url.Values, body any, auth
 	}
 
 	if out == nil || resp.StatusCode == http.StatusNoContent {
-		io.Copy(io.Discard, resp.Body)
-		return nil
+		_, err := io.Copy(io.Discard, resp.Body)
+		return err
 	}
 
 	return json.NewDecoder(resp.Body).Decode(out)
@@ -927,7 +927,8 @@ func writeJSONFile(path string, v any) error {
 func printProjectsTable(projects []projectapi.ProjectResponse) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "ID\tNAME\tLANGUAGE\tVISIBILITY\tSOURCE\tUPDATED")
-	for _, p := range projects {
+	for i := range projects {
+		p := &projects[i]
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", p.ID, p.Name, emptyDash(p.Language), p.Visibility, p.SourceType, p.UpdatedAt)
 	}
 	w.Flush()
@@ -936,7 +937,8 @@ func printProjectsTable(projects []projectapi.ProjectResponse) {
 func printJobsTable(jobs []jobapi.JobResponse) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "ID\tLANGUAGE\tSTATUS\tPROGRESS\tATTEMPTS\tCREATED")
-	for _, j := range jobs {
+	for i := range jobs {
+		j := &jobs[i]
 		fmt.Fprintf(w, "%s\t%s\t%s\t%d%%\t%d\t%s\n", j.ID, j.Language, j.Status, j.Progress, j.Attempts, j.CreatedAt)
 	}
 	w.Flush()

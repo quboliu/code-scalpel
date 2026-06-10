@@ -54,7 +54,7 @@ func (Conversation) TableName() string {
 // Note: Content is stored as a JSON string (jsonb column) rather than a typed
 // []agent.ContentBlock to avoid an import cycle — pkg/agent imports
 // internal/models, so the inverse is forbidden. The ConversationStore in
-// pkg/agent owns the []agent.ContentBlock ⇄ JSON marshalling.
+// pkg/agent owns the []agent.ContentBlock ⇄ JSON marshaling.
 type Message struct {
 	ID             uuid.UUID    `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	ConversationID uuid.UUID    `gorm:"type:uuid;not null;index" json:"conversation_id"`

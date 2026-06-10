@@ -368,7 +368,7 @@ func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, qu
 	}
 
 	// Use a detached context with timeout so LLM calls survive SSE disconnects.
-	// c.Request.Context() is cancelled when the client disconnects, which would
+	// c.Request.Context() is canceled when the client disconnects, which would
 	// abort in-flight LLM API calls and cause "context canceled" errors.
 	streamCtx, streamCancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer streamCancel()

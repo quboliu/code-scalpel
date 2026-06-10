@@ -74,7 +74,8 @@ func parseDocumentSymbols(raw json.RawMessage, javaFile, rootDir string) (*Parse
 
 	var walk func([]lspDocumentSymbol, string, int, irv1.NodeType)
 	walk = func(symbols []lspDocumentSymbol, parentID string, parentKind int, parentType irv1.NodeType) {
-		for _, symbol := range symbols {
+		for i := range symbols {
+			symbol := symbols[i]
 			node := mapSymbolToNode(symbol, javaFile, result.PackageName, parentID)
 			if node == nil {
 				walk(symbol.Children, parentID, parentKind, parentType)

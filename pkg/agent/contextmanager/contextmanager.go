@@ -61,7 +61,8 @@ const charsPerToken = 3.5
 // necessary, never later, so we never overshoot the model's real window.
 func EstimateTokens(blocks []agent.ContentBlock) int {
 	chars := 0
-	for _, b := range blocks {
+	for i := range blocks {
+		b := blocks[i]
 		switch b.Type {
 		case "text":
 			chars += len(b.Text)
@@ -207,7 +208,8 @@ func allToolResults(blocks []agent.ContentBlock) bool {
 	if len(blocks) == 0 {
 		return false
 	}
-	for _, b := range blocks {
+	for i := range blocks {
+		b := blocks[i]
 		if b.Type != "tool_result" {
 			return false
 		}
@@ -223,7 +225,8 @@ func allToolResults(blocks []agent.ContentBlock) bool {
 // to the rest of the conversation.
 func ToLLMMessages(rows []models.Message) []agent.Message {
 	out := make([]agent.Message, 0, len(rows))
-	for _, r := range rows {
+	for i := range rows {
+		r := rows[i]
 		var blocks []agent.ContentBlock
 		if len(r.Content) > 0 {
 			if err := json.Unmarshal([]byte(r.Content), &blocks); err != nil {

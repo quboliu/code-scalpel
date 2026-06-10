@@ -1149,13 +1149,7 @@ func (h *Handler) SaveProposalDiagramAsset(c *gin.Context) {
 		Proposal:          toProposalResponse(proposal),
 		DiagramSet:        diagramsetapi.ToDiagramResponse(diagram),
 		DiagramSetVersion: diagramsetapi.ToVersionResponse(*version),
-		DiagramBlock: ProposalDiagramBlockResponse{
-			Index:        block.Index,
-			Title:        block.Title,
-			Engine:       block.Engine,
-			Source:       block.Source,
-			DiagramSetID: block.DiagramSetID,
-		},
+		DiagramBlock:      ProposalDiagramBlockResponse(block),
 	})
 }
 

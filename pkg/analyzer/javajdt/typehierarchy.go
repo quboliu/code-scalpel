@@ -73,7 +73,8 @@ func fetchTypeHierarchy(ctx context.Context, client *lsp.Client, javaFile string
 	}
 
 	edges := make([]*irv1.Edge, 0, len(supers))
-	for _, super := range supers {
+	for i := range supers {
+		super := supers[i]
 		edgeType, ok := typeHierarchyEdgeType(classNode.Type, super.Kind)
 		if !ok {
 			continue

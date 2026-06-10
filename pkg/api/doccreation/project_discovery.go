@@ -110,7 +110,8 @@ func discoveryStopword(token string) bool {
 
 func scoreDiscoveryProjects(projects []models.Project, keywords []string, limit int) []ProjectDiscoveryCandidate {
 	candidates := []ProjectDiscoveryCandidate{}
-	for _, project := range projects {
+	for i := range projects {
+		project := projects[i]
 		haystack := strings.ToLower(strings.Join([]string{
 			project.Name,
 			project.Description,
@@ -181,7 +182,8 @@ func planJSONWithProjectDiscovery(raw string, candidates []ProjectDiscoveryCandi
 		}
 	}
 	items := make([]map[string]any, len(candidates))
-	for i, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		items[i] = map[string]any{
 			"project_id": candidate.Project.ID.String(),
 			"name":       candidate.Project.Name,
@@ -205,7 +207,8 @@ func planJSONWithProjectDiscovery(raw string, candidates []ProjectDiscoveryCandi
 
 func toProjectDiscoveryCandidateResponses(candidates []ProjectDiscoveryCandidate) []ProjectDiscoveryCandidateResponse {
 	responses := make([]ProjectDiscoveryCandidateResponse, len(candidates))
-	for i, candidate := range candidates {
+	for i := range candidates {
+		candidate := candidates[i]
 		responses[i] = ProjectDiscoveryCandidateResponse{
 			ProjectID:   candidate.Project.ID.String(),
 			Name:        candidate.Project.Name,

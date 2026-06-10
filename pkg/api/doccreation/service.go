@@ -813,7 +813,8 @@ func synthesizeTraceGraph(userID uuid.UUID, proposal *models.DocumentChangePropo
 		CreatedAt:    createdAt,
 	}}
 
-	for i, step := range steps {
+	for i := range steps {
+		step := steps[i]
 		stepCreatedAt := step.CreatedAt
 		if stepCreatedAt.IsZero() {
 			stepCreatedAt = createdAt
@@ -1313,7 +1314,8 @@ func bestTemplateRecommendation(goal string, templates []templateVersionRecord) 
 	goal = strings.ToLower(goal)
 	best := templates[0]
 	bestScore := templateRecommendationScore(goal, best)
-	for _, template := range templates[1:] {
+	for i := 1; i < len(templates); i++ {
+		template := templates[i]
 		score := templateRecommendationScore(goal, template)
 		if score > bestScore {
 			best = template
@@ -1847,7 +1849,8 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 			body = redacted
 			dlpRun = run
 			dlpFindings = findings
-			for _, finding := range findings {
+			for i := range findings {
+				finding := findings[i]
 				removedMarkers = appendUniqueString(removedMarkers, "dlp_"+finding.FindingType)
 			}
 		}
@@ -2090,7 +2093,8 @@ func (s *Service) runAndPersistDLP(
 		return nil, nil, "", err
 	}
 	findings := make([]models.DLPFinding, 0, len(result.Scan.Findings))
-	for _, finding := range result.Scan.Findings {
+	for i := range result.Scan.Findings {
+		finding := result.Scan.Findings[i]
 		record := models.DLPFinding{
 			ID:              uuid.New(),
 			ScanRunID:       run.ID,
@@ -2117,7 +2121,8 @@ func (s *Service) runAndPersistDLP(
 
 func dlpSeverityCounts(findings []dlp.Finding) (int, int, int) {
 	high, medium, low := 0, 0, 0
-	for _, finding := range findings {
+	for i := range findings {
+		finding := findings[i]
 		switch finding.Severity {
 		case dlp.SeverityHigh:
 			high++
@@ -3573,21 +3578,6 @@ func diagramReferenceIDs(diagramRefs []diagramReference) []string {
 		}
 	}
 	return out
-}
-
-func diagramUsagesForDiagramSetIDs(diagramSetIDs []string) []map[string]any {
-	diagramSetIDs = cleanStringArray(diagramSetIDs)
-	if len(diagramSetIDs) == 0 {
-		return []map[string]any{}
-	}
-	usages := make([]map[string]any, 0, len(diagramSetIDs))
-	for _, diagramSetID := range diagramSetIDs {
-		usages = append(usages, map[string]any{
-			"diagram_set_id": diagramSetID,
-			"role":           "template_reference",
-		})
-	}
-	return usages
 }
 
 func diagramUsagesForDiagramReferences(diagramRefs []diagramReference) []map[string]any {

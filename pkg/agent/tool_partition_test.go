@@ -8,13 +8,13 @@ import (
 // mockConcurrentTool is a tool that declares itself concurrency-safe.
 type mockConcurrentTool struct{ name string }
 
-func (t *mockConcurrentTool) Name() string                                      { return t.name }
-func (t *mockConcurrentTool) Description() string                               { return "mock" }
-func (t *mockConcurrentTool) Parameters() []ToolParam                           { return nil }
-func (t *mockConcurrentTool) IsReadOnly() bool                                  { return true }
-func (t *mockConcurrentTool) IsConcurrencySafe() bool                           { return true }
-func (t *mockConcurrentTool) Category() ToolCategory                            { return ToolCategoryGraph }
-func (t *mockConcurrentTool) Validate(args map[string]any) error                { return nil }
+func (t *mockConcurrentTool) Name() string                       { return t.name }
+func (t *mockConcurrentTool) Description() string                { return "mock" }
+func (t *mockConcurrentTool) Parameters() []ToolParam            { return nil }
+func (t *mockConcurrentTool) IsReadOnly() bool                   { return true }
+func (t *mockConcurrentTool) IsConcurrencySafe() bool            { return true }
+func (t *mockConcurrentTool) Category() ToolCategory             { return ToolCategoryGraph }
+func (t *mockConcurrentTool) Validate(args map[string]any) error { return nil }
 func (t *mockConcurrentTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	return "ok", nil
 }
@@ -22,13 +22,13 @@ func (t *mockConcurrentTool) Execute(ctx context.Context, args map[string]any) (
 // mockSerialTool is a tool that is NOT concurrency-safe.
 type mockSerialTool struct{ name string }
 
-func (t *mockSerialTool) Name() string                                      { return t.name }
-func (t *mockSerialTool) Description() string                               { return "mock" }
-func (t *mockSerialTool) Parameters() []ToolParam                           { return nil }
-func (t *mockSerialTool) IsReadOnly() bool                                  { return false }
-func (t *mockSerialTool) IsConcurrencySafe() bool                           { return false }
-func (t *mockSerialTool) Category() ToolCategory                            { return ToolCategoryGraph }
-func (t *mockSerialTool) Validate(args map[string]any) error                { return nil }
+func (t *mockSerialTool) Name() string                       { return t.name }
+func (t *mockSerialTool) Description() string                { return "mock" }
+func (t *mockSerialTool) Parameters() []ToolParam            { return nil }
+func (t *mockSerialTool) IsReadOnly() bool                   { return false }
+func (t *mockSerialTool) IsConcurrencySafe() bool            { return false }
+func (t *mockSerialTool) Category() ToolCategory             { return ToolCategoryGraph }
+func (t *mockSerialTool) Validate(args map[string]any) error { return nil }
 func (t *mockSerialTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	return "ok", nil
 }

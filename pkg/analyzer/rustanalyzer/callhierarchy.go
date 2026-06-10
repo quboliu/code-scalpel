@@ -91,7 +91,8 @@ func fetchRustOutgoingCalls(ctx context.Context, client *lsp.Client, rustFile st
 	}
 
 	var edges []*irv1.Edge
-	for _, item := range items {
+	for i := range items {
+		item := items[i]
 		rawOutgoing, err := client.Request(ctx, "callHierarchy/outgoingCalls", map[string]any{"item": item})
 		if err != nil {
 			log.Printf("rustanalyzer: outgoingCalls %s %s: %v", rustFile, fn.Id, err)
@@ -102,7 +103,8 @@ func fetchRustOutgoingCalls(ctx context.Context, client *lsp.Client, rustFile st
 			log.Printf("rustanalyzer: decode outgoingCalls %s %s: %v", rustFile, fn.Id, err)
 			continue
 		}
-		for _, call := range calls {
+		for i := range calls {
+			call := calls[i]
 			targetID, isExternal := rustCallTargetID(call.To)
 			if targetID == "" {
 				continue

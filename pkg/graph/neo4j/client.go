@@ -93,12 +93,12 @@ func (c *Client) GetProjectGraph(ctx context.Context, projectID string, maxNodes
 			MATCH (n:Function) WHERE n.project_id = $projectId RETURN n, elementId(n) AS eid LIMIT $funcLimit
 		`
 		nodesResult, err := tx.Run(ctx, nodesQuery, map[string]any{
-			"projectId":  projectID,
-			"pkgLimit":   pkgLimit,
-			"ifaceLimit": ifaceLimit,
+			"projectId":   projectID,
+			"pkgLimit":    pkgLimit,
+			"ifaceLimit":  ifaceLimit,
 			"structLimit": structLimit,
 			"methodLimit": methodLimit,
-			"funcLimit":  funcLimit,
+			"funcLimit":   funcLimit,
 		})
 		if err != nil {
 			return nil, err
@@ -449,11 +449,6 @@ func (c *Client) VectorSearch(ctx context.Context, projectID string, queryEmbedd
 
 // WriteEmbeddings writes embedding vectors to Entity nodes in batches.
 func (c *Client) WriteEmbeddings(ctx context.Context, projectID string, embeddings map[string][]float32) error {
-	type row struct {
-		ID        string    `json:"id"`
-		Embedding []float32 `json:"embedding"`
-	}
-
 	rows := make([]map[string]any, 0, len(embeddings))
 	for entityID, emb := range embeddings {
 		rows = append(rows, map[string]any{
@@ -1048,35 +1043,6 @@ var crossPackageCallsQuery = fmt.Sprintf(`
 	LIMIT $limit
 `, entityPackageExpr("src"), entityPackageExpr("dst"))
 
-var cyclicPackagesQuery = fmt.Sprintf(`
-	MATCH (src:Entity)-[r:CALLS]->(dst:Entity)
-	WHERE src.project_id = $projectId
-		AND dst.project_id = $projectId
-	WITH %s AS source,
-	     %s AS target,
-	     count(r) AS calls
-	WHERE source <> target
-		AND source <> ''
-		AND target <> ''
-	ORDER BY calls DESC, source ASC, target ASC
-	LIMIT 120
-	WITH collect({source: source, target: target, calls: calls}) AS pairs
-	UNWIND pairs AS pair
-	UNWIND pairs AS reverse
-	WITH pair, reverse
-	WHERE pair.source = reverse.target
-		AND pair.target = reverse.source
-		AND pair.source < pair.target
-	RETURN
-		pair.source AS left,
-		pair.target AS right,
-		pair.calls AS calls_left,
-		reverse.calls AS calls_right,
-		pair.calls + reverse.calls AS score
-	ORDER BY score DESC, left ASC, right ASC
-	LIMIT $limit
-`, entityPackageExpr("src"), entityPackageExpr("dst"))
-
 func readInsightsSummary(ctx context.Context, tx neo4j.ManagedTransaction, projectID string) (GraphInsightsSummary, error) {
 	query := `
 		CALL {
@@ -1194,7 +1160,6 @@ func readFunctionMetrics(ctx context.Context, tx neo4j.ManagedTransaction, proje
 	return items, nil
 }
 
-
 func readCallPairs(ctx context.Context, tx neo4j.ManagedTransaction, query, projectID string, limit int) ([]CallPairItem, error) {
 	cursor, err := tx.Run(ctx, query, map[string]any{"projectId": projectID, "limit": limit})
 	if err != nil {
@@ -1208,28 +1173,6 @@ func readCallPairs(ctx context.Context, tx neo4j.ManagedTransaction, query, proj
 			Target: asString(record, "target"),
 			Calls:  asInt(record, "calls"),
 			Score:  asInt(record, "score"),
-		})
-	}
-	if err := cursor.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-func readCycles(ctx context.Context, tx neo4j.ManagedTransaction, query, projectID string, limit int) ([]CycleItem, error) {
-	cursor, err := tx.Run(ctx, query, map[string]any{"projectId": projectID, "limit": limit})
-	if err != nil {
-		return nil, err
-	}
-	items := make([]CycleItem, 0, limit)
-	for cursor.Next(ctx) {
-		record := cursor.Record()
-		items = append(items, CycleItem{
-			Left:       asString(record, "left"),
-			Right:      asString(record, "right"),
-			CallsLeft:  asInt(record, "calls_left"),
-			CallsRight: asInt(record, "calls_right"),
-			Score:      asInt(record, "score"),
 		})
 	}
 	if err := cursor.Err(); err != nil {
@@ -1591,7 +1534,6 @@ func entityLibraryExpr(packageExpr string) string {
 	END`, packageExpr, packageExpr, packageExpr, packageExpr, packageExpr)
 }
 
-
 type drilldownMeta struct {
 	Title    string
 	Subtitle string
@@ -1708,13 +1650,13 @@ type CatalogEntityDetail struct {
 
 // EntityRelation stores a single relationship row.
 type EntityRelation struct {
-	Direction          string
-	RelationType       string
-	TargetElementID    string
-	TargetName         string
+	Direction           string
+	RelationType        string
+	TargetElementID     string
+	TargetName          string
 	TargetQualifiedName string
-	TargetType         string
-	TargetFile         string
+	TargetType          string
+	TargetFile          string
 }
 
 // validEntityTypes is the allow-list of entity labels accepted by catalog queries.
@@ -1992,13 +1934,13 @@ func (c *Client) GetEntityRelations(ctx context.Context, projectID, elementID st
 		for relCursor.Next(ctx) {
 			rec := relCursor.Record()
 			relations = append(relations, EntityRelation{
-				Direction:          asString(rec, "direction"),
-				RelationType:       asString(rec, "relation_type"),
-				TargetElementID:    asString(rec, "target_eid"),
-				TargetName:         asString(rec, "target_name"),
+				Direction:           asString(rec, "direction"),
+				RelationType:        asString(rec, "relation_type"),
+				TargetElementID:     asString(rec, "target_eid"),
+				TargetName:          asString(rec, "target_name"),
 				TargetQualifiedName: asString(rec, "target_qname"),
-				TargetType:         asString(rec, "target_type"),
-				TargetFile:         asString(rec, "target_file"),
+				TargetType:          asString(rec, "target_type"),
+				TargetFile:          asString(rec, "target_file"),
 			})
 		}
 		if err := relCursor.Err(); err != nil {
@@ -2356,9 +2298,6 @@ func serializeCypherValue(val any) any {
 	}
 }
 
-// fileExpr returns a Cypher expression that normalizes the file property (strips ':' suffix).
-const fileExpr = `CASE WHEN toString(n.file) CONTAINS ':' THEN split(toString(n.file), ':')[0] ELSE toString(n.file) END`
-
 // FileGraphNode represents a node in a file-scoped graph.
 type FileGraphNode struct {
 	ID            string `json:"id"`
@@ -2668,7 +2607,7 @@ func (c *Client) GetGraphSchema(ctx context.Context, projectID string) (string, 
 			record := labelResult.Record()
 			labels, _ := record.Get("labels")
 			cnt, _ := record.Get("cnt")
-			sb.WriteString(fmt.Sprintf("- %v: %v 个\n", labels, cnt))
+			fmt.Fprintf(&sb, "- %v: %v 个\n", labels, cnt)
 		}
 
 		// Get relationship type counts
@@ -2689,7 +2628,7 @@ func (c *Client) GetGraphSchema(ctx context.Context, projectID string) (string, 
 			rel, _ := record.Get("rel")
 			tgt, _ := record.Get("tgt")
 			cnt, _ := record.Get("cnt")
-			sb.WriteString(fmt.Sprintf("- (%v)-[%v]->(%v): %v 条\n", src, rel, tgt, cnt))
+			fmt.Fprintf(&sb, "- (%v)-[%v]->(%v): %v 条\n", src, rel, tgt, cnt)
 		}
 
 		sb.WriteString("\n## 常用属性\n")
@@ -2748,7 +2687,7 @@ type PackageNodeData struct {
 // PackageEdgeData represents an aggregated inter-package call edge.
 type PackageEdgeData struct {
 	Source    string
-	Target   string
+	Target    string
 	CallCount int
 }
 
@@ -2827,7 +2766,7 @@ func (c *Client) GetPackageGraph(ctx context.Context, projectID string) (*Packag
 
 			edges = append(edges, PackageEdgeData{
 				Source:    fmt.Sprintf("%v", source),
-				Target:   fmt.Sprintf("%v", target),
+				Target:    fmt.Sprintf("%v", target),
 				CallCount: toInt(callCount),
 			})
 		}
@@ -2878,29 +2817,9 @@ func (c *Client) GetPackageStructure(ctx context.Context, projectID string, pack
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		// 1. Find entities in the package, count methods and in/out calls.
 		entitiesQuery := `
-			MATCH (p:Package)-[:CONTAINS|DEFINES]->(e)
-			WHERE p.project_id = $projectId
-				AND (p.qualified_name = $packageName OR p.name = $packageName)
-			WITH e, elementId(e) AS eid,
-				[l IN labels(e) WHERE l <> 'Entity'][0] AS entityType
-			OPTIONAL MATCH (e)-[:DEFINES|CONTAINS]->(m:Method)
-			WITH e, eid, entityType, count(m) AS methodCount
-			OPTIONAL MATCH ()-[:CALLS]->(e)
-			WITH e, eid, entityType, methodCount, count(*) AS inCalls
-			OPTIONAL MATCH (e)-[:CALLS]->()
-			RETURN eid, e.name AS name, entityType,
-				methodCount, inCalls, count(*) AS outCalls
-		`
-		// Note: The above query has a subtlety — the OPTIONAL MATCH for inCalls
-		// produces at least 1 row even with no matches (count = 0 if no calls,
-		// but actually count returns the matched rows). We handle this via count(*).
-		// However, when there are zero incoming calls, count(*) will still be 1
-		// due to how OPTIONAL MATCH works with subsequent WITH. To fix this, we
-		// use a corrected query that properly counts calls.
-		entitiesQuery = `
-			MATCH (p:Package)-[:CONTAINS|DEFINES]->(e)
-			WHERE p.project_id = $projectId
-				AND (p.qualified_name = $packageName OR p.name = $packageName)
+				MATCH (p:Package)-[:CONTAINS|DEFINES]->(e)
+				WHERE p.project_id = $projectId
+					AND (p.qualified_name = $packageName OR p.name = $packageName)
 			WITH e, elementId(e) AS eid,
 				[l IN labels(e) WHERE l <> 'Entity'][0] AS entityType
 			OPTIONAL MATCH (e)-[:DEFINES|CONTAINS]->(m:Method)
@@ -3014,4 +2933,3 @@ func (c *Client) GetPackageStructure(ctx context.Context, projectID string, pack
 
 	return result.(*PackageStructureData), nil
 }
-

@@ -10,8 +10,8 @@ type stubProvider struct {
 	name string
 }
 
-func (s *stubProvider) Name() string       { return s.name }
-func (s *stubProvider) Available() bool    { return true }
+func (s *stubProvider) Name() string    { return s.name }
+func (s *stubProvider) Available() bool { return true }
 func (s *stubProvider) Complete(ctx context.Context, req CompletionRequest) (*CompletionResult, error) {
 	return &CompletionResult{Content: "stub"}, nil
 }

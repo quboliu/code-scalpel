@@ -49,7 +49,7 @@ type AgentConfig struct {
 	MemoryBasePath string `env:"AGENT_MEMORY_PATH" envDefault:".code-scalpel/memories"` // Memory storage directory
 	// Unified Agent Harness (ADR 0016) cutover toggles. Strangler-fig: each
 	// surface keeps its legacy path until this flag routes it onto the unified
-	// store-backed loop. Default off so live behaviour is unchanged until cutover.
+	// store-backed loop. Default off so live behavior is unchanged until cutover.
 	UnifiedQAEnabled bool `env:"UNIFIED_QA_ENABLED" envDefault:"false"` // Route Graph QA through the unified loop (task step 2)
 }
 
@@ -478,9 +478,10 @@ func parseEndpoint(endpoint string, defaultSecure bool) (string, bool) {
 	}
 
 	secure := defaultSecure
-	if u.Scheme == "https" {
+	switch u.Scheme {
+	case "https":
 		secure = true
-	} else if u.Scheme == "http" {
+	case "http":
 		secure = false
 	}
 

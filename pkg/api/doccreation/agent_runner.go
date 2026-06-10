@@ -119,7 +119,7 @@ func (r *EngineDocAgentRunner) waitForSession(ctx context.Context, sessionID uui
 			case string(models.AgentStatusFailed):
 				return nil, fmt.Errorf("doc creation agent failed: %s", strings.TrimSpace(session.ErrorMsg))
 			case string(models.AgentStatusCancelled):
-				return nil, fmt.Errorf("doc creation agent was cancelled")
+				return nil, fmt.Errorf("doc creation agent was canceled")
 			case string(models.AgentStatusRelayed):
 				return nil, fmt.Errorf("doc creation agent relayed before producing a proposal")
 			}

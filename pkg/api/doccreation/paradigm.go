@@ -76,8 +76,8 @@ func (s *Service) ListBoundParadigmDocuments(userID, templateID uuid.UUID) ([]Bo
 		return []BoundParadigmDocumentResponse{}, 0, nil
 	}
 	versionIDs := make([]uuid.UUID, 0, len(versions))
-	for _, version := range versions {
-		versionIDs = append(versionIDs, version.ID)
+	for i := range versions {
+		versionIDs = append(versionIDs, versions[i].ID)
 	}
 
 	baseQuery := func() *gorm.DB {

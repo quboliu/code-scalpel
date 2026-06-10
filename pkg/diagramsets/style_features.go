@@ -64,10 +64,10 @@ func mermaidStyleFingerprint(source string) string {
 }
 
 var (
-	plantumlStartRe     = regexp.MustCompile(`(?m)^\s*@start(\w+)`)
-	plantumlSkinRe      = regexp.MustCompile(`(?m)^\s*skinparam\s+(\w+)`)
-	plantumlThemeRe     = regexp.MustCompile(`(?m)^\s*!theme\s+(\S+)`)
-	plantumlIncludeRe   = regexp.MustCompile(`(?m)^\s*!include\s+`)
+	plantumlStartRe   = regexp.MustCompile(`(?m)^\s*@start(\w+)`)
+	plantumlSkinRe    = regexp.MustCompile(`(?m)^\s*skinparam\s+(\w+)`)
+	plantumlThemeRe   = regexp.MustCompile(`(?m)^\s*!theme\s+(\S+)`)
+	plantumlIncludeRe = regexp.MustCompile(`(?m)^\s*!include\s+`)
 )
 
 func plantumlStyleFingerprint(source string) string {

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -57,13 +57,7 @@ func TestRenderGraphvizSVGBadSource(t *testing.T) {
 func TestRenderRoutesToBackendAndSanitizes(t *testing.T) {
 	// A stub render backend that returns an SVG carrying a <script> — Render
 	// must route to it and strip the active content.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "image/svg+xml")
-		_, _ = w.Write([]byte(`<svg><script>evil()</script><g/></svg>`))
-	}))
-	defer srv.Close()
-
-	tr := NewThumbnailRenderer(ThumbnailRendererConfig{D2URL: srv.URL})
+	tr := stubThumbnailRenderer(http.StatusOK, `<svg><script>evil()</script><g/></svg>`)
 	svg, err := tr.Render(context.Background(), "d2", "x: hello")
 	if err != nil {
 		t.Fatalf("Render(d2) failed: %v", err)
@@ -74,12 +68,7 @@ func TestRenderRoutesToBackendAndSanitizes(t *testing.T) {
 }
 
 func TestRenderTransientOn5xx(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "boom", http.StatusInternalServerError)
-	}))
-	defer srv.Close()
-
-	tr := NewThumbnailRenderer(ThumbnailRendererConfig{MermaidURL: srv.URL})
+	tr := stubThumbnailRenderer(http.StatusInternalServerError, "boom")
 	_, err := tr.Render(context.Background(), "mermaid", "graph TD; a-->b")
 	if err == nil {
 		t.Fatal("expected error on backend 5xx")
@@ -90,12 +79,7 @@ func TestRenderTransientOn5xx(t *testing.T) {
 }
 
 func TestRenderTerminalOn4xx(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "bad source", http.StatusBadRequest)
-	}))
-	defer srv.Close()
-
-	tr := NewThumbnailRenderer(ThumbnailRendererConfig{D2URL: srv.URL})
+	tr := stubThumbnailRenderer(http.StatusBadRequest, "bad source")
 	_, err := tr.Render(context.Background(), "d2", "broken")
 	if err == nil {
 		t.Fatal("expected error on backend 4xx")
@@ -106,15 +90,33 @@ func TestRenderTerminalOn4xx(t *testing.T) {
 }
 
 func TestRenderRejectsNonSVG(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("not an svg at all"))
-	}))
-	defer srv.Close()
-
-	tr := NewThumbnailRenderer(ThumbnailRendererConfig{D2URL: srv.URL})
+	tr := stubThumbnailRenderer(http.StatusOK, "not an svg at all")
 	if _, err := tr.Render(context.Background(), "d2", "x"); err == nil || !strings.Contains(err.Error(), "svg") {
 		t.Errorf("expected non-svg rejection, got: %v", err)
 	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func stubThumbnailRenderer(status int, body string) *ThumbnailRenderer {
+	tr := NewThumbnailRenderer(ThumbnailRendererConfig{
+		D2URL:      "http://renderer.test",
+		MermaidURL: "http://renderer.test",
+	})
+	tr.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: status,
+			Status:     http.StatusText(status),
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Request:    req,
+		}, nil
+	})}
+	return tr
 }
 
 func TestRenderEmptySource(t *testing.T) {

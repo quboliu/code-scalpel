@@ -169,4 +169,3 @@ func (m *ToolResultManager) persistToFile(sessionID uuid.UUID, toolUseID, output
 func (m *ToolResultManager) StorePath() string {
 	return m.storePath
 }
-

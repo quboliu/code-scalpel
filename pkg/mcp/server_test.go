@@ -63,8 +63,8 @@ func TestPlaybook_MentionsCardinalAntiPatterns(t *testing.T) {
 	p := Playbook()
 	// Anti-patterns 必含 v1.1 P0.3 graph-first 引导的核心点
 	mustHave := []string{
-		"grep 源码",     // §3.1
-		"provenance",   // §3.5 (P0.1 输出)
+		"grep 源码",    // §3.1
+		"provenance", // §3.5 (P0.1 输出)
 	}
 	for _, s := range mustHave {
 		if !strings.Contains(p, s) {

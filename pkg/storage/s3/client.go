@@ -150,15 +150,15 @@ func parseEndpoint(endpoint string, defaultSecure bool) (string, bool) {
 	}
 
 	secure := defaultSecure
-	if u.Scheme == "https" {
+	switch u.Scheme {
+	case "https":
 		secure = true
-	} else if u.Scheme == "http" {
+	case "http":
 		secure = false
 	}
 
 	return host, secure
 }
-
 
 // ObjectExists checks if an object exists.
 func (c *Client) ObjectExists(ctx context.Context, objectKey string) (bool, error) {

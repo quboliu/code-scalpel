@@ -116,7 +116,8 @@ func (h *Handler) ListDiagramSetBindingsHandler(c *gin.Context) {
 		return
 	}
 	items := make([]gin.H, 0, len(bindings))
-	for _, b := range bindings {
+	for i := range bindings {
+		b := bindings[i]
 		item := gin.H{
 			"id":             b.ID.String(),
 			"project_id":     b.ProjectID.String(),
