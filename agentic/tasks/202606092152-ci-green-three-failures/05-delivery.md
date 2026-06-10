@@ -23,8 +23,22 @@
 ## 已完成项
 3 个 slice 全部修复 + 验证 + 文档。codex 协作产出 lint 清零（task 202606092240），我 gatekeep 复验。
 
-## 待完成项
-push → CI 6 job 全绿终验（自托管 runner）。后续：dependabot PR 现可被绿 CI 验证后处理。
+## CI 终验（已闭环，2026-06-10）
+首轮 push（8a589343）4 绿 2 红，两红均自托管环境根因（非代码）：
+- Go Lint：golangci-lint-action@v7 默认用 GitHub 缓存服务，受账单封顶 → 16min 后 Error: aborted
+  （同 setup-go 缓存挂起根因）→ 加 `skip-cache: true`。
+- Frontend Test：CI Node 18 缺 node:util styleText（测试依赖需 20.12+）→ ci.yml+security.yml Node 18→20。
+- 第 4 个 commit f0a319cd。本地 node v22 验证：前端 lint 0 error / vitest 154 全绿 / next build OK。
+
+**run 27251690858（commit f0a319cd）= 6 job 全绿**：Go Lint / Go Test / Go Build / Frontend Check /
+Integration / Agent Eval 全 success。账单仍红 = 自托管绕开 spending-limit 封顶再次证实。**CI 完整恢复绿。**
+
+## 已闭环
+4 个 commit（0627b018 broadcaster / de46ad6a 前端 / 8a589343 lint / f0a319cd CI 环境）。三个预存失败
++ 两个自托管环境问题全部根本解修复，CI 6 job 全绿。
+
+## 后续（非本任务）
+dependabot PR（16 个）现可被绿 CI 验证后处理。
 
 ## 风险/回滚
 3 slice 独立可 revert。Slice 1 大 diff（200+ 文件，含 gofmt 重排）但经全单测验证无回归；
