@@ -42,6 +42,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
 	profilecardapi "github.com/quboliu/code-scalpel/backend/pkg/api/profilecard"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
+	routineapi "github.com/quboliu/code-scalpel/backend/pkg/api/routine"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	studioapi "github.com/quboliu/code-scalpel/backend/pkg/api/studio"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
@@ -55,6 +56,8 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
+	"github.com/quboliu/code-scalpel/backend/pkg/routine"
+	routinehandlers "github.com/quboliu/code-scalpel/backend/pkg/routine/handlers"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -466,6 +469,8 @@ type Router struct {
 	thumbnailRunner     *diagramsets.ThumbnailRunner
 	agentEngine         *agent.Engine
 	profileCardService  *profilecardapi.Service
+	routineService      *routine.Service
+	routineScheduler    *routine.Scheduler
 }
 
 // NewRouter creates a new Router with all dependencies.
@@ -938,6 +943,28 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			advisorHandler.RegisterRoutes(rg, authMiddleware)
 			advisorHandler.RegisterPublicRoutes(rg, publicAdvisorRateLimit)
 
+			// 定时例程（Routine）体系（task 202606100327, ADR 0017）。
+			// 调度器作为 server 后台 goroutine 运行（engine/launcher 在此进程内）。
+			routineHandlers := routine.NewHandlerRegistry()
+			routineHandlers.MustRegister(&routinehandlers.AutomationDigest{})
+			// agentic 例程未声明 toolset 时的 A 档安全默认 = 注册表里全部只读工具
+			// （写自己地盘类工具后续显式放开；例程管理工具永不在其中——防自我复制）。
+			toolReg := registry
+			readOnlyDefault := func() []string {
+				m := map[string]bool{}
+				for _, t := range toolReg.List() {
+					m[t.Name()] = t.IsReadOnly()
+				}
+				return routine.ReadOnlyNames(m)
+			}
+			routineDispatch := routine.NewRunDispatcher(r.db, routineHandlers, agentEngine, routine.HandlerDeps{DB: r.db}, readOnlyDefault)
+			r.routineService = routine.NewService(r.db, routineHandlers, routineDispatch)
+			r.routineScheduler = routine.NewScheduler(r.db, routineDispatch, slog.Default())
+			routineapi.NewHandler(r.routineService).RegisterRoutes(rg, authMiddleware)
+			// 例程管理工具只挂交互 Cody（registry 由 loop 按引用共享，引擎构造后再注册即生效）。
+			// Run 面用只读 allowlist，这些写工具非只读自动被排除——防自我复制（ADR 0017 决策五/六）。
+			agenttools.RegisterRoutineTools(registry, r.routineService)
+
 			// Wire agentic QA pipeline into graph service
 			// Reuses the same Neo4j tool executor for QA tool-use loop
 			embProvider := generationruntime.NewOpenAIEmbeddingClient(r.cfg.Embedding)
@@ -1011,6 +1038,10 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	}
 	if r.thumbnailRunner != nil {
 		go r.thumbnailRunner.Run(ctx)
+	}
+	// 定时例程调度循环（SKIP LOCKED 到点扫描 + 完成对账）。
+	if r.routineScheduler != nil {
+		go r.routineScheduler.Run(ctx)
 	}
 }
 

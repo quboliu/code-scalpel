@@ -803,6 +803,46 @@ func (e *Engine) RunAdvisorChatWithContext(ctx context.Context, userID uuid.UUID
 	return session.ID, nil
 }
 
+// ToolRegistry returns the engine's tool registry (used to derive the
+// read-only allowlist for unattended routine runs — ADR 0017 决策五 A 档).
+func (e *Engine) ToolRegistry() *ToolRegistry { return e.loop.registry }
+
+// RunRoutineAgentic launches a headless, unattended agentic routine run
+// (ADR 0017 决策五). It mirrors RunAdvisorChatWithContext but pins the
+// conversation scope to the "routine" surface + the routine entity (so a
+// routine's runs never mingle with the user's interactive Cody history), and
+// restricts the loop to the caller-supplied tool allowlist — the side-effect-A
+// guardrail that also makes self-replication impossible (routine-management
+// tools are never in the allowlist).
+//
+// conversationID is unique per run (no cross-run memory; each fire is isolated).
+func (e *Engine) RunRoutineAgentic(ctx context.Context, ownerID, routineID, conversationID uuid.UUID, query string, allowedTools []string, options map[string]string) (uuid.UUID, error) {
+	if options == nil {
+		options = make(map[string]string)
+	}
+	options["advisor_mode"] = "true"
+	options["surface"] = "routine"
+	options["entity_id"] = routineID.String()
+	options["user_id"] = ownerID.String()
+	options["conversation_id"] = conversationID.String()
+	options["trigger"] = "routine"
+	// Tool allowlist is mandatory for unattended runs — empty means "deny all
+	// side effects". The dispatcher supplies a read-only default when the
+	// routine declares no toolset.
+	options["skill_allowed_tools"] = strings.Join(allowedTools, ",")
+
+	session, err := e.store.CreateSession(nil, ownerID, "routine", "free", marshalJSON(map[string]any{
+		"query":   query,
+		"options": options,
+	}))
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create routine session: %w", err)
+	}
+
+	go e.executeFreeForm(context.Background(), session.ID, "", query, options)
+	return session.ID, nil
+}
+
 // DrawChatParams carries the per-turn inputs for the unified Draw surface
 // (ADR 0016 Step 1). It mirrors the legacy drawchat.Request fields the loop
 // needs, without coupling pkg/agent to the drawchat package.

@@ -76,10 +76,16 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
                 queryFn: () => api.agent.listActiveSessions(),
                 refetchInterval: liveInterval,
             },
+            {
+                // 定时例程运行（第 6 源，task 202606100327）。独立端点，不在 observability 限流器下。
+                queryKey: ['routine-recent-runs'],
+                queryFn: () => api.routines.recentRuns(50),
+                refetchInterval: snapshotInterval,
+            },
         ],
     })
 
-    const [overview, agent, profileCards, activeSessions] = results
+    const [overview, agent, profileCards, activeSessions, routineRuns] = results
 
     const tasks = useMemo<UnifiedTask[]>(() => {
         const out: UnifiedTask[] = []
@@ -213,6 +219,28 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
             }
         }
 
+        // 5b) 定时例程运行（task 202606100327）。「任务来源」双显：origin 徽标 + 来源例程名。
+        const ORIGIN_LABEL: Record<string, string> = { system: '预制', user: '我建', cody: 'Cody' }
+        for (const r of routineRuns.data?.runs ?? []) {
+            const status = normalizeStatus(r.status)
+            out.push({
+                kind: 'routine',
+                id: r.id,
+                status,
+                rawStatus: r.status,
+                createdAt: r.created_at,
+                createdAtMs: Date.parse(r.created_at) || undefined,
+                meta: [
+                    { label: '来源', value: `${ORIGIN_LABEL[r.routine_origin] ?? r.routine_origin}` },
+                    { label: '例程', value: r.routine_name },
+                    { label: '内核', value: r.routine_kind === 'agentic' ? 'AI' : '规则' },
+                    ...(r.trigger === 'manual' ? [{ label: '触发', value: '手动' }] : []),
+                ],
+                detailHref: `/tasks/routines/${r.routine_id}`,
+                canStop: false,
+            })
+        }
+
         // 6) 前端 QA / store 任务（仅运行中，且不与 backend agent session 重复）
         for (const fe of Object.values(storeTasks)) {
             if (fe.status !== 'running') continue
@@ -239,7 +267,7 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
         // 默认按创建时间倒序
         out.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
         return out
-    }, [overview.data, agent.data, profileCards.data, activeSessions.data, storeTasks, t])
+    }, [overview.data, agent.data, profileCards.data, activeSessions.data, routineRuns.data, storeTasks, t])
 
     const counts = useMemo(() => {
         const byKind = Object.fromEntries(TASK_KINDS.map((k) => [k, 0])) as Record<TaskKind, number>

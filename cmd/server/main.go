@@ -183,6 +183,9 @@ func main() {
 		// task 202606012100-phase-c-aggregation: 图范式 Slice 2（DiagramTemplate + version）
 		&models.DiagramTemplate{},
 		&models.DiagramTemplateVersion{},
+		// task 202606100327-cody-routine-scheduler（ADR 0017）：定时例程 + 运行
+		&models.Routine{},
+		&models.RoutineRun{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
