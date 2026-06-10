@@ -5,6 +5,7 @@ on:
     - cron: "0 8 * * 1" # Every Monday at 08:00 UTC
   pull_request:
     branches: [main]
+  workflow_dispatch: # 手动触发（验证安全修复用；push 到 main 不自动跑此 workflow）
 
 permissions:
   contents: read
