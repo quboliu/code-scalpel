@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -63,6 +64,7 @@ func (d *RunDispatcher) Dispatch(ctx context.Context, r *models.Routine, trigger
 		if len(allowed) == 0 && d.defaultTool != nil {
 			allowed = d.defaultTool() // A 档安全默认：只读工具
 		}
+		allowed = stripRoutineTools(allowed) // 纵深防御：无人值守 Run 绝不持有例程管理工具
 		convID := uuid.New() // 每 Run 隔离对话
 		sessionID, err := d.launcher.RunRoutineAgentic(ctx, r.UserID, r.ID, convID, r.Prompt, allowed, nil)
 		if err != nil {
@@ -152,6 +154,20 @@ func FinalizeRun(db *gorm.DB, run *models.RoutineRun, routineID uuid.UUID, statu
 		}
 		return tx.Model(&models.Routine{}).Where("id = ?", routineID).Updates(updates).Error
 	})
+}
+
+// stripRoutineTools 从工具 allowlist 中剔除任何例程管理工具（名字含 "routine"）。
+// 这是防自我复制的纵深防御：即便例程的 EnabledToolsets 被误配/被注入塞进 create_routine
+// 之类，无人值守的 Run 也永远拿不到——例程不能造例程（ADR 0017 决策五/六）。
+func stripRoutineTools(names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if strings.Contains(strings.ToLower(n), "routine") {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 func truncate(s string, n int) string {

@@ -961,6 +961,9 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			r.routineService = routine.NewService(r.db, routineHandlers, routineDispatch)
 			r.routineScheduler = routine.NewScheduler(r.db, routineDispatch, slog.Default())
 			routineapi.NewHandler(r.routineService).RegisterRoutes(rg, authMiddleware)
+			// 例程管理工具只挂交互 Cody（registry 由 loop 按引用共享，引擎构造后再注册即生效）。
+			// Run 面用只读 allowlist，这些写工具非只读自动被排除——防自我复制（ADR 0017 决策五/六）。
+			agenttools.RegisterRoutineTools(registry, r.routineService)
 
 			// Wire agentic QA pipeline into graph service
 			// Reuses the same Neo4j tool executor for QA tool-use loop
