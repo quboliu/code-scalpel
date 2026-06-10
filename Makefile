@@ -1,7 +1,7 @@
 # Code Scalpel Makefile
 # Build and development tasks for the static analysis platform
 
-.PHONY: all build build-cli build-server build-worker test lint clean help
+.PHONY: all build build-cli build-server build-worker test lint clean help sync-go-version
 .PHONY: run-server docker-up docker-down docker-logs migrate
 .PHONY: test-unit test-integration test-e2e test-all test-coverage test-frontend
 .PHONY: bench bench-pkg bench-baseline bench-compare bench-report
@@ -22,6 +22,11 @@ all: build
 # Build all binaries
 build: build-cli build-server build-worker
 	@echo "All binaries built successfully"
+
+# Go 版本单一来源：从 go.mod 同步到所有 Dockerfile 的 golang base 镜像。
+# 升级 go.mod 的 go 指令后跑此命令；CI 有 --check 漂移门禁防忘记。
+sync-go-version:
+	@bash scripts/sync-go-version.sh
 
 # Build CLI tool
 build-cli:
@@ -115,17 +120,17 @@ bench-pkg:
 # Save current benchmarks as baseline
 bench-baseline:
 	@echo "Saving benchmark baseline..."
-	@mkdir -p benchmarks/reporting .tmp
-	go test -bench=. -benchmem -count=5 -timeout=30m $(BENCH_PKGS) > benchmarks/reporting/baseline.txt 2>&1
-	@echo "Baseline saved to benchmarks/reporting/baseline.txt"
+	@mkdir -p docs/perf/benchmarks/reporting .tmp
+	go test -bench=. -benchmem -count=5 -timeout=30m $(BENCH_PKGS) > docs/perf/benchmarks/reporting/baseline.txt 2>&1
+	@echo "Baseline saved to docs/perf/benchmarks/reporting/baseline.txt"
 
 # Compare benchmarks against baseline
 bench-compare:
 	@echo "Comparing against baseline..."
-	@if [ ! -f benchmarks/reporting/baseline.txt ]; then echo "No baseline found. Run 'make bench-baseline' first."; exit 1; fi
+	@if [ ! -f docs/perf/benchmarks/reporting/baseline.txt ]; then echo "No baseline found. Run 'make bench-baseline' first."; exit 1; fi
 	@mkdir -p .tmp
 	go test -bench=. -benchmem -count=5 -timeout=20m $(BENCH_PKGS) > .tmp/bench_current.txt 2>&1
-	benchstat benchmarks/reporting/baseline.txt .tmp/bench_current.txt
+	benchstat docs/perf/benchmarks/reporting/baseline.txt .tmp/bench_current.txt
 
 # One-click benchmark + Markdown report
 bench-report:
@@ -150,58 +155,58 @@ bench-analyzer-profile:
 # Run integration benchmarks (requires infrastructure)
 bench-integration:
 	@echo "Running integration benchmarks..."
-	go test -bench=. -benchmem -tags=integration -count=1 -timeout=30m ./benchmarks/layer3_integration/...
+	go test -bench=. -benchmem -tags=integration -count=1 -timeout=30m ./docs/perf/benchmarks/layer3_integration/...
 
 # Run k6 load tests (requires running server + env vars)
 bench-load:
 	@echo "Running k6 load tests..."
-	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer2_load/scripts/mixed_workload.js
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} docs/perf/benchmarks/layer2_load/scripts/mixed_workload.js
 
 # Run k6 graph query load test
 bench-load-graph:
-	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer2_load/scripts/graph_queries.js
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} docs/perf/benchmarks/layer2_load/scripts/graph_queries.js
 
 # Capture pprof profiles from running server (requires -tags pprof build)
 bench-profile:
 	@echo "Capturing pprof profiles..."
-	@bash benchmarks/profiling/profile.sh
+	@bash docs/perf/benchmarks/profiling/profile.sh
 
 # Check for benchmark regressions (CI use)
 bench-regression:
-	@bash benchmarks/ci/bench_regression.sh
+	@bash docs/perf/benchmarks/ci/bench_regression.sh
 
-# === Layer 4: Capacity Discovery (see benchmarks/layer4_capacity/README.md) ===
+# === Layer 4: Capacity Discovery (see docs/perf/benchmarks/layer4_capacity/README.md) ===
 
 # Download the 5 OSS corpus repos and bundle as ZIP
 fetch-corpus:
-	@bash benchmarks/layer4_capacity/scripts/fetch-corpus.sh
+	@bash docs/perf/benchmarks/layer4_capacity/scripts/fetch-corpus.sh
 
 # Register test user + batch-create N projects/lang + real ZIP upload.
 # Writes .env.capacity (source before running k6 capacity-* targets).
 setup-projects:
-	@bash benchmarks/layer4_capacity/scripts/setup-projects.sh
+	@bash docs/perf/benchmarks/layer4_capacity/scripts/setup-projects.sh
 
 # Scenario A — Storage capacity (project upload ramp-up)
 capacity-A:
-	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer4_capacity/scripts/capacity_a_storage.js
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} docs/perf/benchmarks/layer4_capacity/scripts/capacity_a_storage.js
 
 # Scenario B — Single-language KG analysis concurrency (set LANGUAGE=go|java|rust)
 capacity-B:
 	@test -n "$(LANGUAGE)" || (echo "Usage: make capacity-B LANGUAGE=go|java|rust" && exit 2)
-	k6 run --env API_URL=$${API_URL:-http://localhost:8080} --env LANGUAGE=$(LANGUAGE) benchmarks/layer4_capacity/scripts/capacity_b_concurrency.js
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} --env LANGUAGE=$(LANGUAGE) docs/perf/benchmarks/layer4_capacity/scripts/capacity_b_concurrency.js
 
 # Scenario C — Multi-language mixed concurrency
 capacity-C:
-	k6 run --env API_URL=$${API_URL:-http://localhost:8080} benchmarks/layer4_capacity/scripts/capacity_c_mixed.js
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} docs/perf/benchmarks/layer4_capacity/scripts/capacity_c_mixed.js
 
 # Scenario D — Soak (long-duration stability; SOAK_HOURS defaults to 12)
 capacity-D:
-	k6 run --env API_URL=$${API_URL:-http://localhost:8080} --env SOAK_HOURS=$${SOAK_HOURS:-12} --env SOAK_TARGET_VUS=$${SOAK_TARGET_VUS:-4} benchmarks/layer4_capacity/scripts/capacity_d_soak.js
+	k6 run --env API_URL=$${API_URL:-http://localhost:8080} --env SOAK_HOURS=$${SOAK_HOURS:-12} --env SOAK_TARGET_VUS=$${SOAK_TARGET_VUS:-4} docs/perf/benchmarks/layer4_capacity/scripts/capacity_d_soak.js
 
 # Knee detection on an exported time-series CSV (ARGS for passing flags)
 detect-knee:
 	@test -n "$(ARGS)" || (echo "Usage: make detect-knee ARGS='--input run.csv --primary-col pending_jobs'" && exit 2)
-	python3 benchmarks/layer4_capacity/scripts/detect-knee.py $(ARGS)
+	python3 docs/perf/benchmarks/layer4_capacity/scripts/detect-knee.py $(ARGS)
 
 # Run linter
 lint:
