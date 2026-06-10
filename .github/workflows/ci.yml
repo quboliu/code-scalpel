@@ -20,10 +20,12 @@ jobs:
           go-version-file: go.mod
           cache: false
       # action@v7 + golangci-lint v2（v6 只装 v1，而 v1 末代用 go1.24 构建、拒绝 go1.25+ 项目）。
+      # skip-cache：自托管 runner 上 GitHub 缓存服务受账单封顶影响会 abort，本机缓存本就持久化（同 setup-go cache:false）。
       - uses: golangci/golangci-lint-action@v7
         with:
           version: v2.12.2
           args: --timeout=5m
+          skip-cache: true
 
   go-test:
     name: Go Test
@@ -100,7 +102,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 20
           # 自托管 runner 本机 npm 缓存持久化，GitHub 缓存服务多余（账单封顶时还会挂 post 步）。
 
       - name: Install dependencies
