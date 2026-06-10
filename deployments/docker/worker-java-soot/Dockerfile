@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.m2 \
 # ============================================================================
 # Stage 2: Go builder — 编译 worker binary
 # ============================================================================
-FROM golang:1.25.5-bookworm AS go-builder
+FROM golang:1.25.11-bookworm AS go-builder
 
 WORKDIR /app
 

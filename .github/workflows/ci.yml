@@ -88,6 +88,11 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      # 漂移门禁：Dockerfile golang base 必须与 go.mod 的 go 版本一致（防安全回归——
+      # go.mod 升补丁版而 Dockerfile 没跟会导致 build 失败或 shipped 二进制 stdlib 仍带 CVE）。
+      - name: Check Dockerfile go version sync
+        run: bash scripts/sync-go-version.sh --check
+
       - name: Build server
         run: go build -o /dev/null ./cmd/server
 

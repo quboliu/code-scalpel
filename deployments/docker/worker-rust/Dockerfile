@@ -16,7 +16,7 @@
 # ============================================================================
 # Stage 1: Builder — 编译 worker binary
 # ============================================================================
-FROM golang:1.25.5-bookworm AS builder
+FROM golang:1.25.11-bookworm AS builder
 
 WORKDIR /app
 

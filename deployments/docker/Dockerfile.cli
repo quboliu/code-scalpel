@@ -2,7 +2,7 @@
 # Used for running the CLI tool in a containerized environment
 
 # Stage 1: Builder
-FROM golang:1.25.5-bookworm AS builder
+FROM golang:1.25.11-bookworm AS builder
 
 WORKDIR /app
 
