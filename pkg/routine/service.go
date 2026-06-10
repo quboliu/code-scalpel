@@ -53,6 +53,14 @@ func NewService(db *gorm.DB, handlers *HandlerRegistry, dispatch Dispatcher) *Se
 // SetDispatcher 在 wiring 完成后注入执行后端（解决调度器与 service 的循环依赖）。
 func (s *Service) SetDispatcher(d Dispatcher) { s.dispatch = d }
 
+// ListHandlers 返回可选的预制 handler 描述（供 UI / Cody 挑选 handler 内核）。
+func (s *Service) ListHandlers() []HandlerSpec {
+	if s.handlers == nil {
+		return nil
+	}
+	return s.handlers.Specs()
+}
+
 // CreateInput 是创建/草案一条例程的入参。
 type CreateInput struct {
 	Name            string

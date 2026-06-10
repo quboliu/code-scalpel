@@ -85,6 +85,24 @@ func (r *HandlerRegistry) Get(key string) (Handler, bool) {
 	return h, ok
 }
 
+// HandlerSpec 是 handler 的可序列化描述（供 UI / Cody / API 列举可选内核）。
+type HandlerSpec struct {
+	Key         string      `json:"key"`
+	Title       string      `json:"title"`
+	Description string      `json:"description"`
+	Params      []ParamSpec `json:"params"`
+}
+
+// Specs 返回全部 handler 的 DTO 描述（按 key 排序）。
+func (r *HandlerRegistry) Specs() []HandlerSpec {
+	hs := r.List()
+	out := make([]HandlerSpec, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, HandlerSpec{Key: h.Key(), Title: h.Title(), Description: h.Description(), Params: h.ParamsSchema()})
+	}
+	return out
+}
+
 // List 返回按 key 排序的全部 handler（供 UI / Cody 列举可选内核）。
 func (r *HandlerRegistry) List() []Handler {
 	r.mu.RLock()

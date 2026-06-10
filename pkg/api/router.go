@@ -42,6 +42,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
 	profilecardapi "github.com/quboliu/code-scalpel/backend/pkg/api/profilecard"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
+	routineapi "github.com/quboliu/code-scalpel/backend/pkg/api/routine"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	studioapi "github.com/quboliu/code-scalpel/backend/pkg/api/studio"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
@@ -959,6 +960,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			routineDispatch := routine.NewRunDispatcher(r.db, routineHandlers, agentEngine, routine.HandlerDeps{DB: r.db}, readOnlyDefault)
 			r.routineService = routine.NewService(r.db, routineHandlers, routineDispatch)
 			r.routineScheduler = routine.NewScheduler(r.db, routineDispatch, slog.Default())
+			routineapi.NewHandler(r.routineService).RegisterRoutes(rg, authMiddleware)
 
 			// Wire agentic QA pipeline into graph service
 			// Reuses the same Neo4j tool executor for QA tool-use loop
