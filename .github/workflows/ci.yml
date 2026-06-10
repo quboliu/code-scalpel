@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# 单自托管 runner 串行：同一 ref 新 push 自动取消还在排队/跑的旧 run，避免密集提交堆长队列。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   go-lint:
     name: Go Lint

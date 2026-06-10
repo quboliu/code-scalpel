@@ -10,6 +10,11 @@ permissions:
   contents: read
   security-events: write
 
+# 同一 ref 新 run 取消旧 run（单自托管 runner 防排队堆积）。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   go-security:
     name: Go Security
