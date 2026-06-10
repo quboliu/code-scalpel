@@ -55,7 +55,7 @@ Makefile 里 `benchmarks/layer4_capacity/...` → `docs/perf/benchmarks/layer4_c
 6. run-suite.sh 串起来 + **smoke 验证**：`--scenarios bench --languages go` 或极小 A（1 项目/低 VU/短时）端到端跑通出报告 + 焚毁。**不跑完整容量基线（那是用户空闲时的事，机器现在忙）**。
 
 ## 验证方案
-逐切片验证（见上）；最终 smoke run 端到端 exit 0 + 出报告 + 栈焚毁干净。**完整基线由用户在机器空闲时跑**（ADR 0017）。
+逐切片验证（见上）；最终 smoke run 端到端 exit 0 + 出报告 + 栈焚毁干净。**完整基线由用户在机器空闲时跑**（ADR 0018）。
 
 ## 回滚
 纯新增（compose overlay + docs/perf/suite/ 脚本 + Makefile 路径修正）。删文件即回滚，不碰主栈/CI。

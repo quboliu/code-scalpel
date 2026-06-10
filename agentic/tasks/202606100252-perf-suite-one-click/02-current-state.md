@@ -24,5 +24,5 @@
 5. **拐点判定半手工**（离线导 CSV→detect-knee→人肉映射 ramp stage）。
 6. corpus.json 5 仓（urfave-cli/cobra/prometheus/dubbo/tokio）**未联网核对现存**。
 
-## 机器现状（硬约束，见 ADR 0017）
+## 机器现状（硬约束，见 ADR 0018）
 5 核 / 19GB / 290G free；此刻 = dev + CI 自托管 runner 在跑 + 21 容器主栈 Up。故 perf 必须走隔离栈 + 用户挑空闲时段。
