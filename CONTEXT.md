@@ -131,6 +131,22 @@ _Avoid_: 把"窗口截断"当"压缩"（截断丢史，压缩留摘要）、在 
 
 ---
 
+### 定时例程（Routine）—— 2026-06-10 grill 立项，参照 nousresearch/hermes-agent，待实现
+
+**例程（Routine）**：
+自包含、owner-scoped、可定时触发的**循环任务单元**——「和 Cody 对话添加自定义定时任务」落地的核心实体。**一条记录即全部**：跑什么（agentic `prompt`+`skills`，或纯规则 `script`）+ 何时跑（cron / interval / 一次性 + repeat 次数）+ 参数 + 属主 + 来源 + 状态（enabled/paused）。**扁平自包含**（决议：非「定义层+绑定层」两层；后续若出现「一能力被多人多套参数复用」强需求再升级）。「**预制**」例程 = 系统账户 seed 的几条记录（如 profile-card 持续进化），与用户建的同构，复用靠 **fork**（套 ADR 0013 资产模型）。**例程是「定时 + 归属」外壳，不是它内部跑的那个能力**——到点了它去跑一个 workflow-skill 或脚本，但它**自己不是 workflow**。
+_Avoid_: workflow（本仓已被 `/tack/workflows` 流程式 skill 与 observability「Common Workflows」序列统计**双占**，均指「步骤序列」，语义层级也不对）、任务/Task（监控页对所有 run 的统称，非单元）、定时任务（口语可，落文档用例程/Routine）、cron job（hermes 实现名，本产品用 Routine）
+
+**运行（Run）**：
+一个例程被触发执行的**一次实例**（定时到点或手动触发皆是）。落 `agent_session`（agentic 例程）或 job（脚本例程），显示在 `/tasks` 运行时监控（新增 `TaskKind=routine`）。输出留存可查。
+_Avoid_: 把例程本身当 run、把 run 当例程、把一次 Run 当成一个新例程
+
+**来源（Origin）**：
+一条例程**谁创建的**——三档：`system`（平台预制 / seed）/ `user`（用户在 UI 手动建）/ `cody`（用户与 Cody 对话生成）。即监控页要的「**任务来源**」筛选维度。
+_Avoid_: 把 Origin 理解为「跑哪个 workflow-skill」（那是内核选择，非来源）；与「来源 codeset / 来源项目」等既有「source」语义混用
+
+---
+
 ### 资产模型（Bucket / 资产模块 / Market）—— 2026-06-01 大改，取代旧「Studio 创作之家」
 
 > ⚠️ **取代关系**：旧 **Studio（创作之家 / 跨类型聚合归属）** 概念**作废**。语义拆成三块：草稿暂存 → **Bucket**；我的资产管理 → **资产模块**；社区公共 → **Market**。旧词 `Studio` / `Creative Asset`（作 Studio 聚合呈现概念）**不再使用**；已上线的 `/studio` 页、`studio` 后端、Label(S7) 按本模型重构（见 ADR 0013 修订）。
@@ -221,3 +237,4 @@ _Avoid_: 把「检测」逻辑在写入门与测试里各抄一份（历史曾�
 - **`/diagram-sets`、`/doc-collections` 语义反转（2026-06-01）**：Studio 期曾把它们改成「公共只读库」并上线（commit 494df21）；**新模型下它们退回「我的资产管理」（private/public），公共浏览移到 Market**。落地时 `scope=public` 只读那套要相应调整（仍可保留 publicScopeWhere 供 Market 复用）。
 - **统一资产模型为大重构（P 级，分期）**：现状 owner/可见性三套各表（见 Relationships「统一资产模型」条），收敛到一把 `{owner,visibility}` 梯子是 Phase 3+ 工程，远大于「合并两分支」。Bucket / Market / 资产模块双视图 / 混合存储 / 按需提升 / fork-reference 均见本文件相应词条与 ADR 0013。
 - **`content` JSONB 字段与 Plate 编辑器孤岛**：`documents.content`（JSONB，原为 Plate JSON 预留）与 `components/doc-collection/PlateEditor.tsx` 均存在但从未接线。Doc Workbench 改造决定**弃用 Plate、保留 markdown 为真源**（见 `docs/adr/0008-doc-workbench-obsidian-cursor.md`）；`content` 列暂保留不写入。
+- **「workflow」一词三重含义（2026-06-10 grill 厘清）**：① `/tack/workflows` 页 = **流程式 skill 展示**（带 `steps[]` 的技能视图，task 202605200632）；② observability `WorkflowPattern`（「Common Workflows」）= **被动挖掘的 top-N 工具调用序列**（`collectWorkflowPatterns`）；③ 口语里指**新做的定时任务**。前两者均指「步骤序列」，故新单元 canonical 改叫 **例程 / Routine**，绝不沿用 workflow，避免三撞车。skill 的 `ExecutionMode` 实际枚举是 `strategy`/`freeform`，并无名为 `workflow` 的模式（`/tack/workflows` 是给「有 steps 的 skill」贴的展示标签）。
