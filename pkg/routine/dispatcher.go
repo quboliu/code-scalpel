@@ -65,7 +65,7 @@ func (d *RunDispatcher) Dispatch(ctx context.Context, r *models.Routine, trigger
 			allowed = d.defaultTool() // A 档安全默认：只读工具
 		}
 		allowed = stripRoutineTools(allowed) // 纵深防御：无人值守 Run 绝不持有例程管理工具
-		convID := uuid.New() // 每 Run 隔离对话
+		convID := uuid.New()                 // 每 Run 隔离对话
 		sessionID, err := d.launcher.RunRoutineAgentic(ctx, r.UserID, r.ID, convID, r.Prompt, allowed, nil)
 		if err != nil {
 			d.finalize(run, r, models.RoutineRunFailed, "", "launch: "+err.Error())

@@ -82,8 +82,8 @@ func (h *AutomationDigest) Run(ctx context.Context, deps routine.HandlerDeps, in
 	}
 	if len(paused) > 0 {
 		b.WriteString("\n## ⚠️ 已熔断暂停的例程\n\n")
-		for _, r := range paused {
-			fmt.Fprintf(&b, "- 《%s》（连续失败 %d 次）\n", r.Name, r.ConsecutiveFailures)
+		for i := range paused {
+			fmt.Fprintf(&b, "- 《%s》（连续失败 %d 次）\n", paused[i].Name, paused[i].ConsecutiveFailures)
 		}
 		b.WriteString("\n建议检查这些例程的配置或暂时无需的可删除。\n")
 	}

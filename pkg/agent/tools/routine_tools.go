@@ -77,10 +77,10 @@ func (t *ListRoutineHandlersTool) Name() string { return "list_routine_handlers"
 func (t *ListRoutineHandlersTool) Description() string {
 	return "列出平台预制的确定性例程 handler（key/标题/说明/参数）。当用户想要一个'纯规则、非 AI'的定时任务时，用它挑一个 handler 再 create_routine(kind=handler)。"
 }
-func (t *ListRoutineHandlersTool) IsReadOnly() bool                  { return true }
-func (t *ListRoutineHandlersTool) IsConcurrencySafe() bool           { return true }
-func (t *ListRoutineHandlersTool) Category() agent.ToolCategory      { return agent.ToolCategoryPlatform }
-func (t *ListRoutineHandlersTool) Parameters() []agent.ToolParam     { return nil }
+func (t *ListRoutineHandlersTool) IsReadOnly() bool                   { return true }
+func (t *ListRoutineHandlersTool) IsConcurrencySafe() bool            { return true }
+func (t *ListRoutineHandlersTool) Category() agent.ToolCategory       { return agent.ToolCategoryPlatform }
+func (t *ListRoutineHandlersTool) Parameters() []agent.ToolParam      { return nil }
 func (t *ListRoutineHandlersTool) Validate(args map[string]any) error { return nil }
 func (t *ListRoutineHandlersTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	return map[string]any{"handlers": t.Routines.ListHandlers()}, nil
@@ -95,10 +95,10 @@ func (t *ListRoutinesTool) Name() string { return "list_routines" }
 func (t *ListRoutinesTool) Description() string {
 	return "列出当前用户的全部定时例程（id/名称/状态/调度/下次触发/连续失败数）。用户问'我有哪些定时任务'或要停/删某条前，先用它。"
 }
-func (t *ListRoutinesTool) IsReadOnly() bool                  { return true }
-func (t *ListRoutinesTool) IsConcurrencySafe() bool           { return true }
-func (t *ListRoutinesTool) Category() agent.ToolCategory      { return agent.ToolCategoryPlatform }
-func (t *ListRoutinesTool) Parameters() []agent.ToolParam     { return nil }
+func (t *ListRoutinesTool) IsReadOnly() bool                   { return true }
+func (t *ListRoutinesTool) IsConcurrencySafe() bool            { return true }
+func (t *ListRoutinesTool) Category() agent.ToolCategory       { return agent.ToolCategoryPlatform }
+func (t *ListRoutinesTool) Parameters() []agent.ToolParam      { return nil }
 func (t *ListRoutinesTool) Validate(args map[string]any) error { return nil }
 func (t *ListRoutinesTool) Execute(ctx context.Context, args map[string]any) (any, error) {
 	uid, err := routineActor(ctx)
@@ -114,7 +114,7 @@ func (t *ListRoutinesTool) Execute(ctx context.Context, args map[string]any) (an
 		r := &rs[i]
 		out = append(out, map[string]any{
 			"id": r.ID, "name": r.Name, "kind": r.Kind, "state": r.State,
-			"schedule": fmt.Sprintf("%s:%s", r.ScheduleKind, r.ScheduleExpr),
+			"schedule":    fmt.Sprintf("%s:%s", r.ScheduleKind, r.ScheduleExpr),
 			"next_run_at": r.NextRunAt, "consecutive_failures": r.ConsecutiveFailures,
 		})
 	}
@@ -216,12 +216,14 @@ func idParam() []agent.ToolParam {
 // PauseRoutineTool 暂停一条例程。
 type PauseRoutineTool struct{ Routines RoutineProvider }
 
-func (t *PauseRoutineTool) Name() string                  { return "pause_routine" }
-func (t *PauseRoutineTool) Description() string            { return "暂停一条定时例程（停止后续触发，保留配置与历史）。" }
-func (t *PauseRoutineTool) IsReadOnly() bool               { return false }
-func (t *PauseRoutineTool) IsConcurrencySafe() bool        { return false }
-func (t *PauseRoutineTool) Category() agent.ToolCategory   { return agent.ToolCategoryPlatform }
-func (t *PauseRoutineTool) Parameters() []agent.ToolParam  { return idParam() }
+func (t *PauseRoutineTool) Name() string { return "pause_routine" }
+func (t *PauseRoutineTool) Description() string {
+	return "暂停一条定时例程（停止后续触发，保留配置与历史）。"
+}
+func (t *PauseRoutineTool) IsReadOnly() bool              { return false }
+func (t *PauseRoutineTool) IsConcurrencySafe() bool       { return false }
+func (t *PauseRoutineTool) Category() agent.ToolCategory  { return agent.ToolCategoryPlatform }
+func (t *PauseRoutineTool) Parameters() []agent.ToolParam { return idParam() }
 func (t *PauseRoutineTool) Validate(args map[string]any) error {
 	_, err := routineIDArg(args)
 	return err
@@ -242,8 +244,10 @@ func (t *PauseRoutineTool) Execute(ctx context.Context, args map[string]any) (an
 // ResumeRoutineTool 恢复一条例程。
 type ResumeRoutineTool struct{ Routines RoutineProvider }
 
-func (t *ResumeRoutineTool) Name() string                 { return "resume_routine" }
-func (t *ResumeRoutineTool) Description() string           { return "恢复（重新启用）一条已暂停的定时例程，重算下次触发时间。" }
+func (t *ResumeRoutineTool) Name() string { return "resume_routine" }
+func (t *ResumeRoutineTool) Description() string {
+	return "恢复（重新启用）一条已暂停的定时例程，重算下次触发时间。"
+}
 func (t *ResumeRoutineTool) IsReadOnly() bool              { return false }
 func (t *ResumeRoutineTool) IsConcurrencySafe() bool       { return false }
 func (t *ResumeRoutineTool) Category() agent.ToolCategory  { return agent.ToolCategoryPlatform }
@@ -268,8 +272,10 @@ func (t *ResumeRoutineTool) Execute(ctx context.Context, args map[string]any) (a
 // DeleteRoutineTool 删除一条例程。
 type DeleteRoutineTool struct{ Routines RoutineProvider }
 
-func (t *DeleteRoutineTool) Name() string                 { return "delete_routine" }
-func (t *DeleteRoutineTool) Description() string           { return "删除一条定时例程。⚠️ 不可恢复，调用前请向用户确认。" }
+func (t *DeleteRoutineTool) Name() string { return "delete_routine" }
+func (t *DeleteRoutineTool) Description() string {
+	return "删除一条定时例程。⚠️ 不可恢复，调用前请向用户确认。"
+}
 func (t *DeleteRoutineTool) IsReadOnly() bool              { return false }
 func (t *DeleteRoutineTool) IsConcurrencySafe() bool       { return false }
 func (t *DeleteRoutineTool) Category() agent.ToolCategory  { return agent.ToolCategoryPlatform }
@@ -293,8 +299,10 @@ func (t *DeleteRoutineTool) Execute(ctx context.Context, args map[string]any) (a
 // TriggerRoutineNowTool 立即手动触发一次例程。
 type TriggerRoutineNowTool struct{ Routines RoutineProvider }
 
-func (t *TriggerRoutineNowTool) Name() string                 { return "trigger_routine_now" }
-func (t *TriggerRoutineNowTool) Description() string           { return "立即手动触发一条例程跑一次（不影响其正常调度）。" }
+func (t *TriggerRoutineNowTool) Name() string { return "trigger_routine_now" }
+func (t *TriggerRoutineNowTool) Description() string {
+	return "立即手动触发一条例程跑一次（不影响其正常调度）。"
+}
 func (t *TriggerRoutineNowTool) IsReadOnly() bool              { return false }
 func (t *TriggerRoutineNowTool) IsConcurrencySafe() bool       { return false }
 func (t *TriggerRoutineNowTool) Category() agent.ToolCategory  { return agent.ToolCategoryPlatform }

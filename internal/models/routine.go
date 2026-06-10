@@ -57,22 +57,22 @@ const SideEffectLevelA = "A"
 
 // Routine 定时例程主表。
 type Routine struct {
-	ID         uuid.UUID     `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	UserID     uuid.UUID     `gorm:"type:uuid;not null;index" json:"user_id"`
-	User       User          `gorm:"foreignKey:UserID" json:"-"`
-	Name       string        `gorm:"not null;size:255" json:"name"`
+	ID          uuid.UUID     `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	UserID      uuid.UUID     `gorm:"type:uuid;not null;index" json:"user_id"`
+	User        User          `gorm:"foreignKey:UserID" json:"-"`
+	Name        string        `gorm:"not null;size:255" json:"name"`
 	Description string        `gorm:"type:text" json:"description,omitempty"`
-	Origin     RoutineOrigin `gorm:"not null;size:16;index" json:"origin"`
-	Visibility string        `gorm:"not null;size:16;default:'private'" json:"visibility"`
-	ForkedFrom *uuid.UUID    `gorm:"type:uuid;index" json:"forked_from,omitempty"`
+	Origin      RoutineOrigin `gorm:"not null;size:16;index" json:"origin"`
+	Visibility  string        `gorm:"not null;size:16;default:'private'" json:"visibility"`
+	ForkedFrom  *uuid.UUID    `gorm:"type:uuid;index" json:"forked_from,omitempty"`
 
 	// 内核
 	Kind            RoutineKind `gorm:"not null;size:16" json:"kind"`
-	Prompt          string      `gorm:"type:text" json:"prompt,omitempty"`             // agentic
-	Skills          string      `gorm:"type:text" json:"skills,omitempty"`             // agentic: JSON []string of skill slugs
-	HandlerKey      string      `gorm:"size:64" json:"handler_key,omitempty"`          // handler
-	Params          string      `gorm:"type:text" json:"params,omitempty"`             // JSON object
-	EnabledToolsets string      `gorm:"type:text" json:"enabled_toolsets,omitempty"`   // JSON []string；Run toolset 限制
+	Prompt          string      `gorm:"type:text" json:"prompt,omitempty"`           // agentic
+	Skills          string      `gorm:"type:text" json:"skills,omitempty"`           // agentic: JSON []string of skill slugs
+	HandlerKey      string      `gorm:"size:64" json:"handler_key,omitempty"`        // handler
+	Params          string      `gorm:"type:text" json:"params,omitempty"`           // JSON object
+	EnabledToolsets string      `gorm:"type:text" json:"enabled_toolsets,omitempty"` // JSON []string；Run toolset 限制
 	SideEffectLevel string      `gorm:"not null;size:8;default:'A'" json:"side_effect_level"`
 	ProjectID       *uuid.UUID  `gorm:"type:uuid;index" json:"project_id,omitempty"` // 可选作用域项目
 
