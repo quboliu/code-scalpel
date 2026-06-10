@@ -1,0 +1,42 @@
+name: Nightly Full-Stack E2E
+
+# 每晚一次的全栈 e2e 回归：起隔离全栈（数据依赖 + server + worker，server 自带 seed）→
+# 跑 tests/integration 全量（含 asset_auth 的鉴权/IDOR e2e，打真 server :18080）→ 焚毁栈。
+# 给鉴权/IDOR 安全防线装每日守护——补 ci.yml 的 integration-deps（只跑依赖层、无 server）缺的那段「真 server e2e」。
+on:
+  schedule:
+    # UTC 07:00 = EDT(UTC-4) 03:00，用户凌晨低峰跑。
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-stack-e2e:
+    name: Full-Stack E2E (isolated stack)
+    runs-on: [self-hosted, linux, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          # 自托管铁律：GitHub 缓存服务受账单封顶会让步骤 abort；本机缓存本就持久化。
+          cache: false
+
+      # make test-stack-e2e = scripts/test-stack.sh up-full → go test -tags=integration 全量 → down。
+      # 正常路径（含测试失败）make 目标内部已 down；唯有 up-full 自身失败时 make 提前退出不 down，
+      # 由下方 if:always() 的兜底 down 焚毁，杜绝隔离栈残留。
+      - name: Run full-stack e2e
+        run: make test-stack-e2e
+
+      # 兜底：仅在 up-full 失败导致 make 未执行内部 down 时真正生效；
+      # 正常已 down 时再 down 是幂等 no-op（compose down 找不到栈即返回）。
+      - name: Tear down isolated stack (safety net)
+        if: always()
+        run: scripts/test-stack.sh down
+
+      # 自托管 runner 磁盘有界回收：跑完压住 build cache/悬空镜像增长（保留热缓存提速）。
+      - name: Reclaim disk (self-hosted)
+        if: always()
+        run: bash deployments/ci/runner-gc.sh

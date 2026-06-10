@@ -9,6 +9,7 @@
 | 位置 | 内容 | 职责 | 能否挪 |
 | --- | --- | --- | --- |
 | `.github/workflows/ci.yml` | 主 CI（6 job：Go Lint/Test/Build、Frontend Check、Integration、Agent Eval）| 每次 push/PR 的质量门 | ❌ GitHub 强制路径 |
+| `.github/workflows/nightly-e2e.yml` | 全栈 e2e（起 server+worker 隔离全栈跑 `make test-stack-e2e`，含 asset_auth 鉴权/IDOR e2e）| 每晚定时 + 手动；补 ci.yml integration-deps 缺的「真 server e2e」 | ❌ GitHub 强制路径 |
 | `.github/workflows/docker-publish.yml` | 构建推送 3 个 ghcr 镜像 | **仅手动触发**（workflow_dispatch）| ❌ |
 | `.github/workflows/release.yml` | `v*` tag 发布镜像 + GitHub Release | tag 触发 | ❌ |
 | `.github/workflows/security.yml` | govulncheck / npm audit / trivy | schedule + PR | ❌ |

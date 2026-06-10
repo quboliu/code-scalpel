@@ -75,7 +75,14 @@
 
    每周一 (自动) ───────────▶ dependabot ──────▶ 依赖更新 PR
    每周一 (自动) ───────────▶ security.yml ────▶ 定时安全扫描 + Trivy 镜像扫描
+   每晚 (自动) ─────────────▶ nightly-e2e.yml ─▶ 全栈 e2e 回归（鉴权/IDOR 每日守护）
 ```
+
+> **nightly-e2e.yml（每晚 EDT 03:00 / UTC 07:00 + 手动 `workflow_dispatch`）**：起隔离全栈
+> （数据依赖 + server + worker，server 自带 seed）跑 `make test-stack-e2e`——`tests/integration`
+> 全量，含 `asset_auth` 的鉴权/IDOR e2e 打真 server :18080。它补上 `ci.yml` 的 `integration-deps`
+> 缺的那段「真 server e2e」（PR 门只跑依赖层、无 server），给鉴权/IDOR 安全防线装每日回归守护。
+> 末尾 `if:always()` 兜底 down 焚毁隔离栈 + `runner-gc.sh` 有界回收磁盘。
 
 ### 核心理念
 
