@@ -9,7 +9,7 @@
 | 编译（go build ./...） | ✅ 全绿 |
 | 单元测试（pkg/routine） | ✅ 绿（schedule 解析 8 例 + stripRoutineTools 防自我复制 1 例） |
 | 前端类型检查（tsc --noEmit） | ✅ 0 error |
-| 症状级 live 验证（隔离栈真跑一条例程到点产生 Run） | ⏳ **未做**——这是交付前最后一道闸，见下「待执行 live 验证」 |
+| 症状级 live 验证（隔离栈真跑一条例程到点产生 Run） | ✅ **已通过**（2026-06-10，隔离全栈 18080，见下「live 验证结果」） |
 
 ## 已执行验证
 
@@ -24,7 +24,25 @@
 - **调度语义**：`0 9 * * *` @ Asia/Singapore，从当天 10:00 算得次日 09:00（不补跑当天已过点）；`*/15` 步进；dom+dow 并集（Vixie cron）；interval next + minGap；once 过期返零值。
 - **防自我复制**（安全关键）：`stripRoutineTools` 把 `create_routine`/`delete_routine`/`list_routine_handlers` 等含 "routine" 的工具从无人值守 Run 的 allowlist 中剔除——即便被误配/注入也挡。
 
-## 待执行 live 验证（隔离栈，交付前必做）
+## live 验证结果（2026-06-10，隔离全栈 `scripts/test-stack.sh up-full` @ 18080，用完即焚）
+
+全部症状级，真打隔离 API（非模拟），主栈未碰：
+
+| 步 | 验证点 | 结果 |
+|---|---|---|
+| 1 | `routines` 表存在（GET /routines → 200 []） | ✅ 迁移生效 |
+| 2 | GET /routines/handlers → automation_digest | ✅ |
+| 3 | 创建 handler 例程 → 返回 id + `next_run_at` 已算（创建+5min） | ✅ 调度计算 |
+| 4 | POST /routines/:id/trigger → Run，2s 后 GET runs = **success**，`output_summary` 是真实健康摘要 markdown | ✅ handler 端到端 + FinalizeRun |
+| 5 | **调度（非手动）触发**：等到 5min 到点，due-scan 自动 fire 一条 `scheduled/success` Run 并推进 next_run | ✅（162s 实测命中） |
+| 6 | 护栏：handler 1m→422、agentic 10m→422、未知 handler→422、坏 cron→400 | ✅ 四道全拦 |
+| 7 | agentic 例程 trigger → Run 带 session_id；DB 直查 `conversations.surface=routine`、`agent_sessions.task_type=routine` | ✅ 会话隔离（不混 Cody） |
+| 8 | agentic 会话失败（隔离栈无 LLM creds）→ **reconcile** 把 Run 收敛为 `failed` | ✅ 对账路径 |
+| — | 监控第 6 源 GET /routines/runs/recent → 含 routine_name + origin + status | ✅ 任务来源数据 |
+
+> 前端可视验证（puppeteer frontend-verify）未做——隔离全栈不含 frontend 服务；前端已 `tsc` 0 error 且其消费的 API 全部 live 验证通过，视觉冒烟留作部署后跟进。
+
+## 原始 live 验证清单（已按上表执行）
 
 > 走 `scripts/test-stack.sh` 一次性隔离栈（tmpfs + 端口偏移 + `CS_TEST_STACK=1` 护栏），**绝不碰主栈**（[[feedback_codex_no_live_stack]]）。前端隔离栈记得传 `NEXT_PUBLIC_API_URL` build-arg（[[deploy_isolated_frontend_next_public_buildarg]]）。
 
