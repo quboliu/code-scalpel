@@ -1,6 +1,6 @@
 'use client'
 
-import { Activity, Bot, Cpu, IdCard, MessageSquare, type LucideIcon } from 'lucide-react'
+import { Activity, Bot, Cpu, IdCard, MessageSquare, Repeat, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { type TaskKind, type NormalizedStatus, statusTone } from '@/lib/tasks/types'
@@ -38,6 +38,12 @@ export const KIND_META: Record<
         labelKey: 'tasks.kind.qa',
         tone: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
         dot: 'bg-teal-500',
+    },
+    routine: {
+        icon: Repeat,
+        labelKey: 'tasks.kind.routine',
+        tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+        dot: 'bg-emerald-500',
     },
 }
 
