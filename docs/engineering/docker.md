@@ -21,6 +21,24 @@
 - 同一镜像不同 tag（如 timescaledb 6 个版本）：只留正在用的，其余 rmi
 - 不要"留着以后说不定还用"—— 历史 6 个月数据：本仓库 zero 复用率，全部是死库存
 
+## worktree 内绝不落 root 卷（规避方案）
+
+**症状**：在某个 worktree 里跑过隔离/验证栈后，`git worktree remove` 报 `Permission denied`，目录删不掉。
+
+**根因**：容器以 root 跑 + compose 用了**仓库相对路径的 bind mount**（如 `./.data-cody/postgres`、`./deployments/.data`），于是 root 写出的文件落进 worktree 目录，非 root 的当前用户删不动。真实事故：删 `fix/doc-generation-chatty-output` worktree 时 `deployments/.data/server-memories` 是 root 所有，只能 `sudo rm -rf` 收尾。
+
+**规避（推荐 → 兜底）**：
+
+1. **数据别落 worktree**（最干净）——
+   - bind mount 从 `./.data*` 改成 docker **named volume**（落 `/var/lib/docker`，删 worktree 完全不受影响，清理走 `docker volume rm`）；
+   - 或 bind 到 **worktree 外绝对路径**（`/tmp/cs-stack-<name>`、`~/.cache/cs-stacks/<name>`），worktree 只放代码；
+   - 一次性验证栈**优先 `scripts/test-stack.sh`**（tmpfs，数据在内存、零落盘、零 root 文件）。
+2. **容器以宿主 UID 跑**（治「root 写」）—— compose 服务加 `user: "${UID}:${GID}"`，写出的文件归你所有。注意 postgres/minio 等需要 root 初始化或固定 uid 的镜像不一定吃这招，适合 app 容器，DB 类配合方案 1。
+3. **流程纪律** —— 删 worktree 前先 `docker compose -p <proj> -f <verify.yml> down -v` 停栈并删卷，再 `git worktree remove`。
+4. **兜底** —— 真留了 root 残留：`sudo rm -rf <worktree-dir>`。不作为常规手段。
+
+**遗留**：现有 `docker-compose.cody-verify.yml` / `studio-verify.yml` / `doctmpl-verify.yml` 等仍是 `./.data-*` 相对 bind，是这类事故的直接来源，待改造成 named volume（与 §测试体系「隔离栈用完即焚」一脉相承）。
+
 ## 定期巡检（每周或感觉变慢时）
 
 ```bash
