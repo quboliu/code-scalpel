@@ -1,7 +1,7 @@
 // 统一任务模型 — 把分析 jobs / 生成 runs / agent sessions / profile-card jobs /
 // 前端 QA 任务归一化到同一形状，供「任务中心」总览与全部任务视图共用。
 
-export type TaskKind = 'analysis' | 'generation' | 'agent' | 'profile-card' | 'qa'
+export type TaskKind = 'analysis' | 'generation' | 'agent' | 'profile-card' | 'routine' | 'qa'
 
 // 归一化后的状态，跨来源统一为这几类，便于统一筛选与配色。
 export type NormalizedStatus =
@@ -48,6 +48,7 @@ export const TASK_KINDS: TaskKind[] = [
     'generation',
     'agent',
     'profile-card',
+    'routine',
     'qa',
 ]
 

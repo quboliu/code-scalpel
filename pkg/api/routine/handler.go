@@ -32,6 +32,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	g.GET("", h.List)
 	g.POST("", h.Create)
 	g.GET("/handlers", h.ListHandlers)
+	g.GET("/runs/recent", h.ListRecentRuns)
 	g.GET("/:id", h.Get)
 	g.PATCH("/:id", h.Update)
 	g.DELETE("/:id", h.Delete)
@@ -98,6 +99,21 @@ func (h *Handler) List(c *gin.Context) {
 // ListHandlers 返回可选的预制 handler。
 func (h *Handler) ListHandlers(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"handlers": h.service.ListHandlers()})
+}
+
+// ListRecentRuns 返回 owner 跨全部例程的最近运行（监控页 /tasks/all 第 6 源）。
+func (h *Handler) ListRecentRuns(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	runs, err := h.service.ListRecentRuns(c.Request.Context(), userID, limit)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"runs": runs})
 }
 
 // Get 取一条例程。

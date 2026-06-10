@@ -315,6 +315,29 @@ func (s *Service) ListRuns(ctx context.Context, userID, routineID uuid.UUID, lim
 	return runs, err
 }
 
+// RunWithRoutine 是一条 Run 附带其来源例程信息（供监控页「任务来源」双显双筛）。
+type RunWithRoutine struct {
+	models.RoutineRun
+	RoutineName   string               `json:"routine_name"`
+	RoutineOrigin models.RoutineOrigin `json:"routine_origin"`
+	RoutineKind   models.RoutineKind   `json:"routine_kind"`
+}
+
+// ListRecentRuns 返回 owner 跨全部例程的最近运行（监控页 /tasks/all 第 6 源）。
+func (s *Service) ListRecentRuns(ctx context.Context, userID uuid.UUID, limit int) ([]RunWithRoutine, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	var out []RunWithRoutine
+	err := s.db.WithContext(ctx).
+		Table("routine_runs").
+		Select("routine_runs.*, routines.name AS routine_name, routines.origin AS routine_origin, routines.kind AS routine_kind").
+		Joins("JOIN routines ON routines.id = routine_runs.routine_id").
+		Where("routine_runs.user_id = ?", userID).
+		Order("routine_runs.created_at DESC").Limit(limit).Scan(&out).Error
+	return out, err
+}
+
 // --- 内部 ---
 
 func (s *Service) ownedRoutine(ctx context.Context, userID, id uuid.UUID) (*models.Routine, error) {

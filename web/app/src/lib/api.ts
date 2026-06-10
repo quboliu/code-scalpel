@@ -2026,6 +2026,86 @@ export async function fetchApiBlob(
     };
 }
 
+// 定时例程（Routine）类型 —— task 202606100327, ADR 0017
+export type RoutineKind = 'agentic' | 'handler'
+export type RoutineOrigin = 'system' | 'user' | 'cody'
+export type RoutineState = 'enabled' | 'paused' | 'completed'
+export type RoutineScheduleKind = 'cron' | 'interval' | 'once'
+export type RoutineRunStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'timeout'
+
+export interface Routine {
+    id: string
+    user_id: string
+    name: string
+    description?: string
+    origin: RoutineOrigin
+    visibility: string
+    forked_from?: string
+    kind: RoutineKind
+    prompt?: string
+    skills?: string
+    handler_key?: string
+    params?: string
+    side_effect_level: string
+    project_id?: string
+    schedule_kind: RoutineScheduleKind
+    schedule_expr: string
+    timezone: string
+    repeat_times?: number
+    repeat_done: number
+    state: RoutineState
+    next_run_at?: string
+    last_run_at?: string
+    consecutive_failures: number
+    created_at: string
+    updated_at: string
+}
+
+export interface RoutineRun {
+    id: string
+    routine_id: string
+    user_id: string
+    trigger: 'scheduled' | 'manual'
+    status: RoutineRunStatus
+    session_id?: string
+    job_id?: string
+    started_at?: string
+    completed_at?: string
+    duration_ms: number
+    error_message?: string
+    output_summary?: string
+    created_at: string
+}
+
+export interface RecentRoutineRun extends RoutineRun {
+    routine_name: string
+    routine_origin: RoutineOrigin
+    routine_kind: RoutineKind
+}
+
+export interface RoutineHandlerSpec {
+    key: string
+    title: string
+    description: string
+    params: { name: string; type: string; required: boolean; description: string; enum?: string[] }[]
+}
+
+export interface RoutineCreateBody {
+    name: string
+    description?: string
+    kind: RoutineKind
+    prompt?: string
+    skills?: string[]
+    handler_key?: string
+    params?: Record<string, unknown>
+    enabled_toolsets?: string[]
+    project_id?: string
+    schedule_kind: RoutineScheduleKind
+    schedule_expr: string
+    timezone?: string
+    repeat_times?: number
+}
+
 // API Client
 export const api = {
     auth: {
@@ -2478,6 +2558,24 @@ export const api = {
             fetchApi<DocumentItem>(`/space/my-files/${itemId}/promote`, {
                 method: 'POST',
             }),
+    },
+
+    // 定时例程（Routine）—— task 202606100327, ADR 0017
+    routines: {
+        list: () => fetchApi<{ routines: Routine[] }>('/routines'),
+        get: (id: string) => fetchApi<Routine>(`/routines/${id}`),
+        create: (body: RoutineCreateBody) =>
+            fetchApi<Routine>('/routines', { method: 'POST', body: JSON.stringify(body) }),
+        update: (id: string, body: Partial<RoutineCreateBody> & { state?: RoutineState }) =>
+            fetchApi<Routine>(`/routines/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+        remove: (id: string) => fetchApi<{ ok: boolean }>(`/routines/${id}`, { method: 'DELETE' }),
+        trigger: (id: string) => fetchApi<RoutineRun>(`/routines/${id}/trigger`, { method: 'POST' }),
+        fork: (id: string) => fetchApi<Routine>(`/routines/${id}/fork`, { method: 'POST' }),
+        runs: (id: string, limit = 50) =>
+            fetchApi<{ runs: RoutineRun[] }>(`/routines/${id}/runs?limit=${limit}`),
+        recentRuns: (limit = 50) =>
+            fetchApi<{ runs: RecentRoutineRun[] }>(`/routines/runs/recent?limit=${limit}`),
+        handlers: () => fetchApi<{ handlers: RoutineHandlerSpec[] }>('/routines/handlers'),
     },
 
     observability: {
