@@ -45,6 +45,61 @@ type HandlerResult struct {
 	Meta             map[string]any
 }
 
+type PublishedFile struct {
+	ID       uuid.UUID
+	Path     string
+	MimeType string
+	Size     int64
+}
+
+type SpacePublisher interface {
+	PublishMarkdown(ctx context.Context, projectID uuid.UUID, filePath string, content string, metadata map[string]any) (PublishedFile, error)
+	UploadFile(ctx context.Context, projectID uuid.UUID, filePath string, data []byte, mimeType string, metadata map[string]any) (PublishedFile, error)
+}
+
+type LexiconTermStore interface {
+	ListAllTerms(ctx context.Context, projectID uuid.UUID, analysisVersion string) ([]models.LexiconTerm, error)
+}
+
+type ProjectInfo struct {
+	ID          uuid.UUID
+	Name        string
+	Description string
+	Language    string
+	SourceURL   string
+}
+
+type ProjectInfoLoader interface {
+	LoadProjectInfo(ctx context.Context, projectID uuid.UUID) (ProjectInfo, error)
+}
+
+type TextGenerationProvider interface {
+	Name() string
+	Available() bool
+	Complete(ctx context.Context, req TextGenerationRequest) (TextGenerationResult, error)
+}
+
+type TextGenerationRequest struct {
+	Model        string
+	SystemPrompt string
+	UserPrompt   string
+}
+
+type TextGenerationResult struct {
+	Content string
+}
+
+type DiagramAsset struct {
+	ID      uuid.UUID
+	Version uuid.UUID
+	Name    string
+	Engine  string
+}
+
+type DiagramPublisher interface {
+	PublishDiagram(ctx context.Context, projectID uuid.UUID, name string, description string, engine string, source string, tags []string) (DiagramAsset, error)
+}
+
 type Handler interface {
 	Handle(ctx context.Context, run models.ArtifactRun) (HandlerResult, error)
 }

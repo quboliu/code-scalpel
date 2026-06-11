@@ -1692,6 +1692,75 @@ export interface ArtifactReportResponse {
     version_no: number;
 }
 
+export interface LexiconEvidence {
+    source: string;
+    node_id?: string;
+    file?: string;
+    start_line?: number;
+    end_line?: number;
+    anchor?: string;
+}
+
+export interface LexiconTerm {
+    id: string;
+    project_id: string;
+    analysis_version: string;
+    scope: 'project' | 'module' | 'file' | string;
+    scope_ref: string;
+    term: string;
+    definition: string;
+    aliases: string[];
+    domain?: string;
+    evidence: LexiconEvidence[];
+    candidate_count: number;
+    updated_at: string;
+}
+
+export interface LexiconExportFile {
+    space_item_id: string;
+    path: string;
+    mime_type?: string;
+    size?: number;
+}
+
+export interface LexiconListResponse {
+    terms: LexiconTerm[];
+    total: number;
+    page: number;
+    page_size: number;
+    facets: {
+        scopes: string[];
+        domains: string[];
+    };
+    exports: {
+        markdown?: LexiconExportFile;
+        csv?: LexiconExportFile;
+    };
+}
+
+export interface ArtifactTrackRun {
+    id: string;
+    project_id: string;
+    analysis_version: string;
+    track: 'enrich' | 'lexicon' | 'readme' | 'diagram' | string;
+    status: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | string;
+    attempt: number;
+    error_message?: string;
+    space_item_id?: string;
+    lexicon_term_count?: number;
+    artifact_meta: Record<string, unknown>;
+    started_at?: string;
+    finished_at?: string;
+    updated_at: string;
+}
+
+export interface ArtifactRunsResponse {
+    project_id: string;
+    analysis_version?: string;
+    overall_status: 'pending' | 'running' | 'succeeded' | 'failed' | 'partial' | string;
+    tracks: ArtifactTrackRun[];
+}
+
 export interface ObservabilitySummary {
     projects_total: number;
     jobs_total: number;
@@ -3322,6 +3391,35 @@ export const api = {
                 method: 'POST',
                 body: JSON.stringify(data || {}),
             }),
+
+        runs: (projectId: string, analysisVersion?: string) => {
+            const searchParams = new URLSearchParams({ view: 'runs' });
+            if (analysisVersion) searchParams.set('analysis_version', analysisVersion);
+            return fetchApi<ArtifactRunsResponse>(`/projects/${projectId}/artifacts?${searchParams.toString()}`);
+        },
+    },
+
+    lexicon: {
+        list: (projectId: string, params?: {
+            page?: number;
+            page_size?: number;
+            scope?: string;
+            scope_ref?: string;
+            domain?: string;
+            q?: string;
+            analysis_version?: string;
+        }) => {
+            const searchParams = new URLSearchParams();
+            if (params?.page) searchParams.set('page', String(params.page));
+            if (params?.page_size) searchParams.set('page_size', String(params.page_size));
+            if (params?.scope) searchParams.set('scope', params.scope);
+            if (params?.scope_ref) searchParams.set('scope_ref', params.scope_ref);
+            if (params?.domain) searchParams.set('domain', params.domain);
+            if (params?.q) searchParams.set('q', params.q);
+            if (params?.analysis_version) searchParams.set('analysis_version', params.analysis_version);
+            const query = searchParams.toString();
+            return fetchApi<LexiconListResponse>(`/projects/${projectId}/lexicon${query ? `?${query}` : ''}`);
+        },
     },
 
     profile: {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -23,7 +24,9 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/rustanalyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/typescript"
+	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
+	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
@@ -35,6 +38,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/worker"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var version = "worker-v1"
@@ -286,7 +290,7 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	generationProcessor := generationruntime.NewProcessor(db, cfg.Generation, s3)
 	generationProcessor.Start(ctx)
 
-	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, neo4jClient))
+	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, neo4jClient, s3))
 	artifactProcessor.Start(ctx)
 
 	<-ctx.Done()
@@ -317,7 +321,152 @@ func (a lexiconEngineAdapter) Build(ctx context.Context, projectID uuid.UUID, an
 	}, nil
 }
 
-func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jclient.Client) map[models.ArtifactTrack]artifact.Handler {
+type artifactSpacePublisher struct {
+	db    *gorm.DB
+	space *spaceapi.Service
+}
+
+func (p artifactSpacePublisher) projectOwner(ctx context.Context, projectID uuid.UUID) (uuid.UUID, error) {
+	var project models.Project
+	if err := p.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+		return uuid.Nil, err
+	}
+	return project.OwnerID, nil
+}
+
+func (p artifactSpacePublisher) PublishMarkdown(ctx context.Context, projectID uuid.UUID, filePath string, content string, metadata map[string]any) (artifact.PublishedFile, error) {
+	userID, err := p.projectOwner(ctx, projectID)
+	if err != nil {
+		return artifact.PublishedFile{}, err
+	}
+	item, _, err := p.space.PublishGeneratedMarkdown(ctx, projectID, userID, spaceapi.PublishGeneratedMarkdownRequest{
+		Path:          filePath,
+		Content:       content,
+		Visibility:    models.SpaceVisibilityProject,
+		Overwrite:     true,
+		ChangeSummary: "自动生成产物",
+		Metadata:      metadata,
+	})
+	if err != nil {
+		return artifact.PublishedFile{}, err
+	}
+	return artifact.PublishedFile{ID: item.ID, Path: item.Path, MimeType: item.MimeType, Size: int64(len([]byte(content)))}, nil
+}
+
+func (p artifactSpacePublisher) UploadFile(ctx context.Context, projectID uuid.UUID, filePath string, data []byte, mimeType string, metadata map[string]any) (artifact.PublishedFile, error) {
+	userID, err := p.projectOwner(ctx, projectID)
+	if err != nil {
+		return artifact.PublishedFile{}, err
+	}
+	item, _, err := p.space.UploadFile(ctx, projectID, userID, filePath, data, mimeType, models.SpaceVisibilityProject)
+	if err != nil {
+		return artifact.PublishedFile{}, err
+	}
+	return artifact.PublishedFile{ID: item.ID, Path: item.Path, MimeType: item.MimeType, Size: int64(len(data))}, nil
+}
+
+type artifactProjectLoader struct {
+	db *gorm.DB
+}
+
+func (l artifactProjectLoader) LoadProjectInfo(ctx context.Context, projectID uuid.UUID) (artifact.ProjectInfo, error) {
+	var project models.Project
+	if err := l.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+		return artifact.ProjectInfo{}, err
+	}
+	return artifact.ProjectInfo{
+		ID:          project.ID,
+		Name:        project.Name,
+		Description: project.Description,
+		Language:    project.Language,
+		SourceURL:   project.SourceURL,
+	}, nil
+}
+
+type artifactCompletionProvider struct {
+	inner generationruntime.CompletionProvider
+}
+
+func (p artifactCompletionProvider) Name() string {
+	if p.inner == nil {
+		return ""
+	}
+	return p.inner.Name()
+}
+
+func (p artifactCompletionProvider) Available() bool {
+	return p.inner != nil && p.inner.Available()
+}
+
+func (p artifactCompletionProvider) Complete(ctx context.Context, req artifact.TextGenerationRequest) (artifact.TextGenerationResult, error) {
+	if p.inner == nil {
+		return artifact.TextGenerationResult{}, fmt.Errorf("completion provider is not configured")
+	}
+	result, err := p.inner.Complete(ctx, generationruntime.CompletionRequest{
+		Model:        req.Model,
+		SystemPrompt: req.SystemPrompt,
+		UserPrompt:   req.UserPrompt,
+	})
+	if err != nil {
+		return artifact.TextGenerationResult{}, err
+	}
+	return artifact.TextGenerationResult{Content: result.Content}, nil
+}
+
+type artifactDiagramPublisher struct {
+	db  *gorm.DB
+	svc *diagramsetapi.Service
+}
+
+func (p artifactDiagramPublisher) PublishDiagram(ctx context.Context, projectID uuid.UUID, name string, description string, engine string, source string, tags []string) (artifact.DiagramAsset, error) {
+	var project models.Project
+	if err := p.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+		return artifact.DiagramAsset{}, err
+	}
+	tagInputs := make([]diagramsetapi.DiagramTagInput, 0, len(tags))
+	for _, tag := range tags {
+		tagInputs = append(tagInputs, diagramsetapi.DiagramTagInput{Tag: tag, Weight: 1})
+	}
+	diagram, err := p.svc.CreateAIGenerated(diagramsetapi.CreateDiagramSetRequest{
+		Name:        name,
+		Engine:      engine,
+		Source:      source,
+		Description: description,
+		Tags:        tagInputs,
+	}, project.OwnerID)
+	if err != nil {
+		return artifact.DiagramAsset{}, err
+	}
+	version, err := p.svc.CreateVersion(project.OwnerID, diagram.ID, diagramsetapi.CreateDiagramSetVersionRequest{
+		Title:             name,
+		SystemPrompt:      "Code Scalpel artifact diagram track",
+		InstructionPrompt: description,
+		ContentSchema:     json.RawMessage(`{}`),
+		TemplateBody:      source,
+		ContentJSON:       json.RawMessage(`{}`),
+		ThemeConfig:       json.RawMessage(`{}`),
+		ValidationRules:   json.RawMessage(`{}`),
+		IsDefault:         true,
+	})
+	if err != nil {
+		return artifact.DiagramAsset{}, err
+	}
+	binding := models.CodesetDiagramSet{
+		ProjectID:    projectID,
+		DiagramSetID: diagram.ID,
+		VersionID:    &version.ID,
+		UserID:       project.OwnerID,
+		BindingType:  "artifact",
+		Description:  description,
+		Tags:         `["artifact","architecture"]`,
+	}
+	if err := p.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&binding).Error; err != nil {
+		return artifact.DiagramAsset{}, err
+	}
+	return artifact.DiagramAsset{ID: diagram.ID, Version: version.ID, Name: diagram.Name, Engine: diagram.Engine}, nil
+}
+
+func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jclient.Client, s3 *s3client.Client) map[models.ArtifactTrack]artifact.Handler {
 	var embeddingGraph artifact.EmbeddingGraph
 	var lexiconGraph lexicon.GraphReader
 	if neo4jClient != nil {
@@ -329,12 +478,20 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 	llmProvider := generationruntime.NewDeepSeekClient(cfg.Generation)
 	lexiconModel := cfg.Generation.DefaultModelFor(cfg.Generation.ResolveProvider(""))
 	lexiconEngine := lexicon.NewEngine(db, lexiconGraph, llmProvider, lexiconModel)
+	lexiconStore := lexicon.NewStore(db)
+	spacePublisher := artifactSpacePublisher{
+		db:    db,
+		space: spaceapi.NewService(db, s3, nil),
+	}
+	projectLoader := artifactProjectLoader{db: db}
+	textProvider := artifactCompletionProvider{inner: llmProvider}
+	diagramPublisher := artifactDiagramPublisher{db: db, svc: diagramsetapi.NewService(db)}
 
 	return map[models.ArtifactTrack]artifact.Handler{
 		models.ArtifactTrackEnrich:  artifact.NewEnrichmentHandler(embeddingGraph, artifact.AdaptGenerationEmbeddingProvider(embeddingProvider), 2),
-		models.ArtifactTrackLexicon: artifact.NewLexiconHandler(lexiconEngineAdapter{engine: lexiconEngine}),
-		models.ArtifactTrackReadme:  artifact.StubHandler(models.ArtifactTrackReadme),
-		models.ArtifactTrackDiagram: artifact.StubHandler(models.ArtifactTrackDiagram),
+		models.ArtifactTrackLexicon: artifact.NewLexiconHandler(lexiconEngineAdapter{engine: lexiconEngine}).WithExports(lexiconStore, spacePublisher),
+		models.ArtifactTrackReadme:  artifact.NewReadmeHandler(projectLoader, textProvider, lexiconModel, spacePublisher),
+		models.ArtifactTrackDiagram: artifact.NewDiagramHandler(projectLoader, textProvider, lexiconModel, spacePublisher, diagramPublisher),
 	}
 }
 

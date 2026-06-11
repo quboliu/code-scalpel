@@ -16,8 +16,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	generationapi "github.com/quboliu/code-scalpel/backend/pkg/api/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -35,6 +35,16 @@ type ListArtifactsFilter struct {
 	PageSize int
 }
 
+type ListLexiconFilter struct {
+	AnalysisVersion string
+	Scope           string
+	ScopeRef        string
+	Domain          string
+	Query           string
+	Page            int
+	PageSize        int
+}
+
 // Service handles artifact read assets.
 type Service struct {
 	db                *gorm.DB
@@ -45,6 +55,113 @@ type Service struct {
 // NewService creates a new artifact service.
 func NewService(db *gorm.DB, generationService *generationapi.Service, s3 *s3client.Client) *Service {
 	return &Service{db: db, generationService: generationService, s3: s3}
+}
+
+func (s *Service) ListLexicon(projectID, userID uuid.UUID, filter ListLexiconFilter) (*LexiconListResponse, error) {
+	project, err := s.findProjectForRead(projectID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if filter.Page < 1 {
+		filter.Page = 1
+	}
+	if filter.PageSize < 1 {
+		filter.PageSize = 50
+	}
+	if filter.PageSize > 200 {
+		filter.PageSize = 200
+	}
+
+	query := s.db.Model(&models.LexiconTerm{}).Where("project_id = ?", project.ID)
+	if strings.TrimSpace(filter.AnalysisVersion) != "" {
+		query = query.Where("analysis_version = ?", strings.TrimSpace(filter.AnalysisVersion))
+	}
+	if strings.TrimSpace(filter.Scope) != "" {
+		query = query.Where("scope = ?", strings.TrimSpace(filter.Scope))
+	}
+	if strings.TrimSpace(filter.ScopeRef) != "" {
+		query = query.Where("scope_ref = ?", strings.TrimSpace(filter.ScopeRef))
+	}
+	if strings.TrimSpace(filter.Domain) != "" {
+		query = query.Where("domain = ?", strings.TrimSpace(filter.Domain))
+	}
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		like := "%" + strings.ToLower(q) + "%"
+		query = query.Where("LOWER(term) LIKE ? OR LOWER(definition) LIKE ? OR LOWER(aliases) LIKE ?", like, like, like)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, err
+	}
+
+	var terms []models.LexiconTerm
+	if err := query.Order("scope ASC, scope_ref ASC, term ASC").
+		Offset((filter.Page - 1) * filter.PageSize).
+		Limit(filter.PageSize).
+		Find(&terms).Error; err != nil {
+		return nil, err
+	}
+
+	scopes, domains, err := s.lexiconFacets(project.ID, filter.AnalysisVersion)
+	if err != nil {
+		return nil, err
+	}
+	exports, err := s.lexiconExports(project.ID, filter.AnalysisVersion)
+	if err != nil {
+		return nil, err
+	}
+
+	responses := make([]LexiconTermResponse, 0, len(terms))
+	for i := range terms {
+		responses = append(responses, toLexiconTermResponse(&terms[i]))
+	}
+	return &LexiconListResponse{
+		Terms:    responses,
+		Total:    total,
+		Page:     filter.Page,
+		PageSize: filter.PageSize,
+		Facets:   LexiconFacetResponse{Scopes: scopes, Domains: domains},
+		Exports:  exports,
+	}, nil
+}
+
+func (s *Service) GetArtifactRuns(projectID, userID uuid.UUID, analysisVersion string) (*ArtifactRunsResponse, error) {
+	project, err := s.findProjectForRead(projectID, userID)
+	if err != nil {
+		return nil, err
+	}
+	query := s.db.Model(&models.ArtifactRun{}).Where("project_id = ?", project.ID)
+	if strings.TrimSpace(analysisVersion) != "" {
+		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
+	} else {
+		var latest string
+		if err := s.db.Model(&models.ArtifactRun{}).
+			Where("project_id = ?", project.ID).
+			Order("created_at DESC").
+			Limit(1).
+			Pluck("analysis_version", &latest).Error; err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(latest) != "" {
+			query = query.Where("analysis_version = ?", latest)
+			analysisVersion = latest
+		}
+	}
+	var runs []models.ArtifactRun
+	if err := query.Order("track ASC").Find(&runs).Error; err != nil {
+		return nil, err
+	}
+	tracks := make([]ArtifactTrackRunResponse, 0, len(runs))
+	for i := range runs {
+		tracks = append(tracks, ToArtifactTrackRunResponse(&runs[i]))
+	}
+	return &ArtifactRunsResponse{
+		ProjectID:       project.ID.String(),
+		AnalysisVersion: analysisVersion,
+		OverallStatus:   overallArtifactStatus(runs),
+		Tracks:          tracks,
+	}, nil
 }
 
 // ListArtifacts lists project artifacts visible to the current user.
@@ -376,6 +493,147 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 		return nil, ErrArtifactNotAuthorized
 	}
 	return &project, nil
+}
+
+func (s *Service) lexiconFacets(projectID uuid.UUID, analysisVersion string) ([]string, []string, error) {
+	query := s.db.Model(&models.LexiconTerm{}).Where("project_id = ?", projectID)
+	if strings.TrimSpace(analysisVersion) != "" {
+		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
+	}
+	var scopes []string
+	if err := query.Distinct("scope").Where("scope <> ''").Order("scope ASC").Pluck("scope", &scopes).Error; err != nil {
+		return nil, nil, err
+	}
+	query = s.db.Model(&models.LexiconTerm{}).Where("project_id = ?", projectID)
+	if strings.TrimSpace(analysisVersion) != "" {
+		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
+	}
+	var domains []string
+	if err := query.Distinct("domain").Where("domain <> ''").Order("domain ASC").Pluck("domain", &domains).Error; err != nil {
+		return nil, nil, err
+	}
+	return scopes, domains, nil
+}
+
+func (s *Service) lexiconExports(projectID uuid.UUID, analysisVersion string) (LexiconExportsResponse, error) {
+	query := s.db.Model(&models.ArtifactRun{}).
+		Where("project_id = ? AND track = ?", projectID, models.ArtifactTrackLexicon).
+		Where("status = ?", models.ArtifactRunStatusSucceeded)
+	if strings.TrimSpace(analysisVersion) != "" {
+		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
+	}
+	var run models.ArtifactRun
+	if err := query.Order("finished_at DESC, updated_at DESC").First(&run).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return LexiconExportsResponse{}, nil
+		}
+		return LexiconExportsResponse{}, err
+	}
+	return parseLexiconExports(run.ArtifactMeta), nil
+}
+
+func parseLexiconExports(raw string) LexiconExportsResponse {
+	var payload struct {
+		Files map[string]struct {
+			SpaceItemID string  `json:"space_item_id"`
+			Path        string  `json:"path"`
+			MimeType    string  `json:"mime_type"`
+			Size        float64 `json:"size"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return LexiconExportsResponse{}
+	}
+	toFile := func(key string) *LexiconExportFileResponse {
+		item, ok := payload.Files[key]
+		if !ok || item.SpaceItemID == "" {
+			return nil
+		}
+		return &LexiconExportFileResponse{
+			SpaceItemID: item.SpaceItemID,
+			Path:        item.Path,
+			MimeType:    item.MimeType,
+			Size:        int64(item.Size),
+		}
+	}
+	return LexiconExportsResponse{
+		Markdown: toFile("markdown"),
+		CSV:      toFile("csv"),
+	}
+}
+
+func toLexiconTermResponse(term *models.LexiconTerm) LexiconTermResponse {
+	return LexiconTermResponse{
+		ID:              term.ID.String(),
+		ProjectID:       term.ProjectID.String(),
+		AnalysisVersion: term.AnalysisVersion,
+		Scope:           term.Scope,
+		ScopeRef:        term.ScopeRef,
+		Term:            term.Term,
+		Definition:      term.Definition,
+		Aliases:         parseStringSlice(term.Aliases),
+		Domain:          term.Domain,
+		Evidence:        parseEvidence(term.Evidence),
+		CandidateCount:  term.CandidateCount,
+		UpdatedAt:       term.UpdatedAt,
+	}
+}
+
+func parseStringSlice(raw string) []string {
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return []string{}
+	}
+	return out
+}
+
+func parseEvidence(raw string) []LexiconEvidenceResponse {
+	var out []LexiconEvidenceResponse
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return []LexiconEvidenceResponse{}
+	}
+	return out
+}
+
+func overallArtifactStatus(runs []models.ArtifactRun) string {
+	if len(runs) == 0 {
+		return "pending"
+	}
+	hasRunning := false
+	hasPending := false
+	hasFailed := false
+	hasSucceeded := false
+	hasSkipped := false
+	for _, run := range runs {
+		switch run.Status {
+		case models.ArtifactRunStatusRunning:
+			hasRunning = true
+		case models.ArtifactRunStatusPending:
+			hasPending = true
+		case models.ArtifactRunStatusFailed:
+			hasFailed = true
+		case models.ArtifactRunStatusSucceeded:
+			hasSucceeded = true
+		case models.ArtifactRunStatusSkipped:
+			hasSkipped = true
+		}
+	}
+	if hasRunning {
+		return "running"
+	}
+	if hasFailed && (hasSucceeded || hasSkipped || hasPending) {
+		return "partial"
+	}
+	if hasFailed {
+		return "failed"
+	}
+	if hasPending {
+		return "pending"
+	}
+	if hasSucceeded || hasSkipped {
+		return "succeeded"
+	}
+	return "pending"
 }
 
 func (s *Service) loadRunForReport(runID uuid.UUID) (*models.GenerationRun, error) {

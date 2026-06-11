@@ -56,12 +56,112 @@ type ArtifactListResponse struct {
 	PageSize  int                `json:"page_size"`
 }
 
+type LexiconEvidenceResponse struct {
+	Source    string `json:"source"`
+	NodeID    string `json:"node_id,omitempty"`
+	File      string `json:"file,omitempty"`
+	StartLine int    `json:"start_line,omitempty"`
+	EndLine   int    `json:"end_line,omitempty"`
+	Anchor    string `json:"anchor,omitempty"`
+}
+
+type LexiconTermResponse struct {
+	ID              string                    `json:"id"`
+	ProjectID       string                    `json:"project_id"`
+	AnalysisVersion string                    `json:"analysis_version"`
+	Scope           string                    `json:"scope"`
+	ScopeRef        string                    `json:"scope_ref"`
+	Term            string                    `json:"term"`
+	Definition      string                    `json:"definition"`
+	Aliases         []string                  `json:"aliases"`
+	Domain          string                    `json:"domain,omitempty"`
+	Evidence        []LexiconEvidenceResponse `json:"evidence"`
+	CandidateCount  int                       `json:"candidate_count"`
+	UpdatedAt       time.Time                 `json:"updated_at"`
+}
+
+type LexiconExportFileResponse struct {
+	SpaceItemID string `json:"space_item_id"`
+	Path        string `json:"path"`
+	MimeType    string `json:"mime_type,omitempty"`
+	Size        int64  `json:"size,omitempty"`
+}
+
+type LexiconExportsResponse struct {
+	Markdown *LexiconExportFileResponse `json:"markdown,omitempty"`
+	CSV      *LexiconExportFileResponse `json:"csv,omitempty"`
+}
+
+type LexiconFacetResponse struct {
+	Scopes  []string `json:"scopes"`
+	Domains []string `json:"domains"`
+}
+
+type LexiconListResponse struct {
+	Terms    []LexiconTermResponse  `json:"terms"`
+	Total    int64                  `json:"total"`
+	Page     int                    `json:"page"`
+	PageSize int                    `json:"page_size"`
+	Facets   LexiconFacetResponse   `json:"facets"`
+	Exports  LexiconExportsResponse `json:"exports"`
+}
+
+type ArtifactTrackRunResponse struct {
+	ID               string          `json:"id"`
+	ProjectID        string          `json:"project_id"`
+	AnalysisVersion  string          `json:"analysis_version"`
+	Track            string          `json:"track"`
+	Status           string          `json:"status"`
+	Attempt          int             `json:"attempt"`
+	ErrorMessage     string          `json:"error_message,omitempty"`
+	SpaceItemID      *string         `json:"space_item_id,omitempty"`
+	LexiconTermCount int             `json:"lexicon_term_count,omitempty"`
+	ArtifactMeta     json.RawMessage `json:"artifact_meta"`
+	StartedAt        *time.Time      `json:"started_at,omitempty"`
+	FinishedAt       *time.Time      `json:"finished_at,omitempty"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+}
+
+type ArtifactRunsResponse struct {
+	ProjectID       string                     `json:"project_id"`
+	AnalysisVersion string                     `json:"analysis_version,omitempty"`
+	OverallStatus   string                     `json:"overall_status"`
+	Tracks          []ArtifactTrackRunResponse `json:"tracks"`
+}
+
 // ArtifactLineageResponse represents one ordered artifact lineage chain.
 type ArtifactLineageResponse struct {
 	SelectedArtifactID string             `json:"selected_artifact_id"`
 	RootArtifactID     string             `json:"root_artifact_id"`
 	Artifacts          []ArtifactResponse `json:"artifacts"`
 	Total              int                `json:"total"`
+}
+
+func ToArtifactTrackRunResponse(run *models.ArtifactRun) ArtifactTrackRunResponse {
+	var spaceItemID *string
+	if run.SpaceItemID != nil {
+		value := run.SpaceItemID.String()
+		spaceItemID = &value
+	}
+	meta := json.RawMessage(run.ArtifactMeta)
+	if len(meta) == 0 || !json.Valid(meta) {
+		meta = json.RawMessage("{}")
+	}
+	return ArtifactTrackRunResponse{
+		ID:               run.ID.String(),
+		ProjectID:        run.ProjectID.String(),
+		AnalysisVersion:  run.AnalysisVersion,
+		Track:            string(run.Track),
+		Status:           string(run.Status),
+		Attempt:          run.Attempt,
+		ErrorMessage:     run.ErrorMessage,
+		SpaceItemID:      spaceItemID,
+		LexiconTermCount: run.LexiconTermCount,
+		ArtifactMeta:     meta,
+		StartedAt:        run.StartedAt,
+		FinishedAt:       run.FinishedAt,
+		UpdatedAt:        run.UpdatedAt,
+	}
 }
 
 // ArtifactContentResponse returns artifact body content.

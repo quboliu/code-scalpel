@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +20,90 @@ type Store struct {
 
 func NewStore(db *gorm.DB) *Store {
 	return &Store{db: db}
+}
+
+type ListFilter struct {
+	AnalysisVersion string
+	Scope           string
+	ScopeRef        string
+	Domain          string
+	Query           string
+	Page            int
+	PageSize        int
+}
+
+func (s *Store) ListTerms(ctx context.Context, projectID uuid.UUID, filter ListFilter) ([]models.LexiconTerm, int64, error) {
+	if s == nil || s.db == nil {
+		return nil, 0, fmt.Errorf("lexicon store database is not configured")
+	}
+	if filter.Page < 1 {
+		filter.Page = 1
+	}
+	if filter.PageSize < 1 {
+		filter.PageSize = 50
+	}
+	if filter.PageSize > 200 {
+		filter.PageSize = 200
+	}
+
+	query := s.db.WithContext(ctx).Model(&models.LexiconTerm{}).Where("project_id = ?", projectID)
+	if strings.TrimSpace(filter.AnalysisVersion) != "" {
+		query = query.Where("analysis_version = ?", strings.TrimSpace(filter.AnalysisVersion))
+	}
+	if strings.TrimSpace(filter.Scope) != "" {
+		query = query.Where("scope = ?", strings.TrimSpace(filter.Scope))
+	}
+	if strings.TrimSpace(filter.ScopeRef) != "" {
+		query = query.Where("scope_ref = ?", strings.TrimSpace(filter.ScopeRef))
+	}
+	if strings.TrimSpace(filter.Domain) != "" {
+		query = query.Where("domain = ?", strings.TrimSpace(filter.Domain))
+	}
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		like := "%" + strings.ToLower(q) + "%"
+		query = query.Where("LOWER(term) LIKE ? OR LOWER(definition) LIKE ? OR LOWER(aliases) LIKE ?", like, like, like)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var terms []models.LexiconTerm
+	err := query.Order("scope ASC, scope_ref ASC, term ASC").
+		Offset((filter.Page - 1) * filter.PageSize).
+		Limit(filter.PageSize).
+		Find(&terms).Error
+	return terms, total, err
+}
+
+func (s *Store) ListAllTerms(ctx context.Context, projectID uuid.UUID, analysisVersion string) ([]models.LexiconTerm, error) {
+	terms, _, err := s.ListTerms(ctx, projectID, ListFilter{
+		AnalysisVersion: analysisVersion,
+		Page:            1,
+		PageSize:        200,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(terms) < 200 {
+		return terms, nil
+	}
+	all := append([]models.LexiconTerm(nil), terms...)
+	for page := 2; ; page++ {
+		next, _, err := s.ListTerms(ctx, projectID, ListFilter{
+			AnalysisVersion: analysisVersion,
+			Page:            page,
+			PageSize:        200,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(next) == 0 {
+			break
+		}
+		all = append(all, next...)
+	}
+	return all, nil
 }
 
 func (s *Store) UpsertTerms(ctx context.Context, projectID uuid.UUID, analysisVersion string, terms []NormalizedTerm) (int, error) {

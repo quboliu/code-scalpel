@@ -1,0 +1,309 @@
+'use client'
+
+import Link from 'next/link'
+import { useMemo, useState } from 'react'
+import { useParams } from 'next/navigation'
+import { useQuery } from '@tanstack/react-query'
+import {
+    AlertCircle,
+    CheckCircle2,
+    Download,
+    ExternalLink,
+    FileText,
+    Loader2,
+    Search,
+    XCircle,
+} from 'lucide-react'
+import { api, type ArtifactTrackRun, type LexiconExportFile, type LexiconTerm } from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
+import { triggerBrowserDownload } from '../_components'
+
+const PAGE_SIZE = 50
+
+function statusClass(status: string) {
+    switch (status) {
+        case 'succeeded':
+            return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+        case 'running':
+            return 'border-sky-200 bg-sky-50 text-sky-700'
+        case 'failed':
+            return 'border-red-200 bg-red-50 text-red-700'
+        case 'partial':
+            return 'border-amber-200 bg-amber-50 text-amber-700'
+        case 'skipped':
+            return 'border-slate-200 bg-slate-50 text-slate-700'
+        default:
+            return 'border-muted bg-muted/60 text-muted-foreground'
+    }
+}
+
+function StatusIcon({ status }: { status: string }) {
+    if (status === 'running') return <Loader2 className="h-3.5 w-3.5 animate-spin" />
+    if (status === 'succeeded') return <CheckCircle2 className="h-3.5 w-3.5" />
+    if (status === 'failed') return <XCircle className="h-3.5 w-3.5" />
+    if (status === 'partial') return <AlertCircle className="h-3.5 w-3.5" />
+    return <FileText className="h-3.5 w-3.5" />
+}
+
+function ArtifactStatusBar({ runs, overall }: { runs: ArtifactTrackRun[]; overall: string }) {
+    const order = ['enrich', 'lexicon', 'readme', 'diagram']
+    const byTrack = new Map(runs.map((run) => [run.track, run]))
+    return (
+        <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="text-sm font-medium text-foreground">产物状态</div>
+                <Badge variant="outline" className={cn('border', statusClass(overall))}>{overall}</Badge>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {order.map((track) => {
+                    const run = byTrack.get(track)
+                    const status = run?.status || 'pending'
+                    return (
+                        <div key={track} className={cn('flex min-w-0 items-center justify-between rounded-md border px-3 py-2', statusClass(status))}>
+                            <div className="flex min-w-0 items-center gap-2">
+                                <StatusIcon status={status} />
+                                <span className="truncate text-sm font-medium">{track}</span>
+                            </div>
+                            <span className="shrink-0 text-xs tabular-nums">{status}</span>
+                        </div>
+                    )
+                })}
+            </div>
+        </div>
+    )
+}
+
+function ScopeTree({
+    terms,
+    selectedScopeRef,
+    onSelect,
+}: {
+    terms: LexiconTerm[]
+    selectedScopeRef: string
+    onSelect: (scopeRef: string) => void
+}) {
+    const groups = useMemo(() => {
+        const map = new Map<string, number>()
+        for (const term of terms) {
+            const key = term.scope_ref || term.scope
+            map.set(key, (map.get(key) || 0) + 1)
+        }
+        return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]))
+    }, [terms])
+
+    return (
+        <div className="rounded-md border border-border bg-background">
+            <button
+                type="button"
+                onClick={() => onSelect('')}
+                className={cn(
+                    'flex w-full items-center justify-between px-3 py-2 text-left text-sm',
+                    selectedScopeRef === '' ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                )}
+            >
+                <span>全部 scope</span>
+                <span className="text-xs tabular-nums">{terms.length}</span>
+            </button>
+            <div className="max-h-[420px] overflow-auto border-t border-border">
+                {groups.map(([scopeRef, count]) => (
+                    <button
+                        key={scopeRef}
+                        type="button"
+                        onClick={() => onSelect(scopeRef)}
+                        className={cn(
+                            'flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm',
+                            selectedScopeRef === scopeRef ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                        )}
+                    >
+                        <span className="min-w-0 truncate">{scopeRef}</span>
+                        <span className="shrink-0 text-xs tabular-nums">{count}</span>
+                    </button>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+function EvidenceLinks({ term, projectId }: { term: LexiconTerm; projectId: string }) {
+    const evidence = term.evidence.filter((item) => item.file)
+    if (evidence.length === 0) return <span className="text-muted-foreground">-</span>
+    return (
+        <div className="flex flex-wrap gap-1.5">
+            {evidence.slice(0, 3).map((item, index) => {
+                const href = `/codesets/${projectId}/files?path=${encodeURIComponent(item.file || '')}${item.start_line ? `&line=${item.start_line}` : ''}`
+                return (
+                    <Link
+                        key={`${item.file}-${item.start_line}-${index}`}
+                        href={href}
+                        className="inline-flex max-w-[220px] items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs text-foreground hover:bg-muted"
+                    >
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{item.file}{item.start_line ? `:${item.start_line}` : ''}</span>
+                    </Link>
+                )
+            })}
+        </div>
+    )
+}
+
+export default function CodesetLexiconPage() {
+    const params = useParams()
+    const projectId = params.id as string
+    const [page, setPage] = useState(1)
+    const [query, setQuery] = useState('')
+    const [domain, setDomain] = useState('')
+    const [scopeRef, setScopeRef] = useState('')
+
+    const lexiconQuery = useQuery({
+        queryKey: ['lexicon', projectId, page, query, domain, scopeRef],
+        queryFn: () => api.lexicon.list(projectId, {
+            page,
+            page_size: PAGE_SIZE,
+            q: query || undefined,
+            domain: domain || undefined,
+            scope_ref: scopeRef || undefined,
+        }),
+    })
+
+    const statusQuery = useQuery({
+        queryKey: ['artifact-runs', projectId],
+        queryFn: () => api.artifacts.runs(projectId),
+        refetchInterval: (query) => {
+            const data = query.state.data
+            return data?.overall_status === 'running' || data?.overall_status === 'pending' ? 5000 : false
+        },
+    })
+
+    const downloadExport = async (file: LexiconExportFile | undefined, filename: string) => {
+        if (!file?.path) return
+        const response = await api.space.content(projectId, file.path)
+        triggerBrowserDownload(new Blob([response.content], { type: file.mime_type || 'text/plain;charset=utf-8' }), filename)
+    }
+
+    const terms = lexiconQuery.data?.terms || []
+    const totalPages = Math.max(1, Math.ceil((lexiconQuery.data?.total || 0) / PAGE_SIZE))
+
+    return (
+        <div className="space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-normal text-foreground">术语册</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">项目术语、定义、别名、领域和源码证据。</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!lexiconQuery.data?.exports.markdown}
+                        onClick={() => downloadExport(lexiconQuery.data?.exports.markdown, 'lexicon.md')}
+                    >
+                        <Download className="mr-2 h-4 w-4" />
+                        MD
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!lexiconQuery.data?.exports.csv}
+                        onClick={() => downloadExport(lexiconQuery.data?.exports.csv, 'lexicon.csv')}
+                    >
+                        <Download className="mr-2 h-4 w-4" />
+                        CSV
+                    </Button>
+                </div>
+            </div>
+
+            {statusQuery.data ? (
+                <ArtifactStatusBar runs={statusQuery.data.tracks} overall={statusQuery.data.overall_status} />
+            ) : (
+                <Skeleton className="h-28 w-full rounded-md" />
+            )}
+
+            <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+                <aside className="space-y-3">
+                    <ScopeTree terms={terms} selectedScopeRef={scopeRef} onSelect={(value) => { setPage(1); setScopeRef(value) }} />
+                </aside>
+
+                <section className="min-w-0 space-y-3">
+                    <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-3 md:flex-row">
+                        <div className="relative min-w-0 flex-1">
+                            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                            <Input
+                                value={query}
+                                onChange={(event) => { setPage(1); setQuery(event.target.value) }}
+                                className="pl-9"
+                                placeholder="搜索 term、定义、别名"
+                            />
+                        </div>
+                        <select
+                            value={domain}
+                            onChange={(event) => { setPage(1); setDomain(event.target.value) }}
+                            className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                        >
+                            <option value="">全部 domain</option>
+                            {(lexiconQuery.data?.facets.domains || []).map((item) => (
+                                <option key={item} value={item}>{item}</option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="overflow-hidden rounded-md border border-border bg-background">
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[980px] text-sm">
+                                <thead className="bg-muted/60 text-xs text-muted-foreground">
+                                    <tr>
+                                        <th className="px-3 py-2 text-left font-medium">term</th>
+                                        <th className="px-3 py-2 text-left font-medium">定义</th>
+                                        <th className="px-3 py-2 text-left font-medium">别名</th>
+                                        <th className="px-3 py-2 text-left font-medium">domain</th>
+                                        <th className="px-3 py-2 text-left font-medium">scope</th>
+                                        <th className="px-3 py-2 text-left font-medium">evidence</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border">
+                                    {lexiconQuery.isLoading ? (
+                                        Array.from({ length: 6 }).map((_, index) => (
+                                            <tr key={index}>
+                                                <td className="px-3 py-3" colSpan={6}><Skeleton className="h-5 w-full" /></td>
+                                            </tr>
+                                        ))
+                                    ) : terms.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={6} className="px-3 py-10 text-center text-sm text-muted-foreground">暂无术语</td>
+                                        </tr>
+                                    ) : (
+                                        terms.map((term) => (
+                                            <tr key={term.id} className="align-top hover:bg-muted/30">
+                                                <td className="px-3 py-3 font-medium text-foreground">{term.term}</td>
+                                                <td className="max-w-[360px] px-3 py-3 text-foreground">{term.definition}</td>
+                                                <td className="px-3 py-3 text-muted-foreground">{term.aliases.join(', ') || '-'}</td>
+                                                <td className="px-3 py-3"><Badge variant="secondary">{term.domain || 'default'}</Badge></td>
+                                                <td className="px-3 py-3 text-muted-foreground">
+                                                    <div>{term.scope}</div>
+                                                    <div className="max-w-[200px] truncate text-xs">{term.scope_ref}</div>
+                                                </td>
+                                                <td className="px-3 py-3"><EvidenceLinks term={term} projectId={projectId} /></td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                        <span>{lexiconQuery.data?.total || 0} 条</span>
+                        <div className="flex items-center gap-2">
+                            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>上一页</Button>
+                            <span className="tabular-nums">{page} / {totalPages}</span>
+                            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>下一页</Button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    )
+}

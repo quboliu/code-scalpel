@@ -37,6 +37,11 @@ func (h *Handler) ListArtifacts(c *gin.Context) {
 		return
 	}
 
+	if c.Query("view") == "runs" {
+		h.listArtifactRuns(c, projectID, userID)
+		return
+	}
+
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
 	if page < 1 {
@@ -73,6 +78,60 @@ func (h *Handler) ListArtifacts(c *gin.Context) {
 		Page:      page,
 		PageSize:  pageSize,
 	})
+}
+
+func (h *Handler) listArtifactRuns(c *gin.Context, projectID, userID uuid.UUID) {
+	response, err := h.service.GetArtifactRuns(projectID, userID, c.Query("analysis_version"))
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactProjectNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list artifact runs"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+func (h *Handler) ListLexicon(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "50"))
+	response, err := h.service.ListLexicon(projectID, userID, ListLexiconFilter{
+		AnalysisVersion: c.Query("analysis_version"),
+		Scope:           c.Query("scope"),
+		ScopeRef:        c.Query("scope_ref"),
+		Domain:          c.Query("domain"),
+		Query:           c.Query("q"),
+		Page:            page,
+		PageSize:        pageSize,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactProjectNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to list lexicon"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 // GetArtifact handles artifact detail retrieval.
@@ -422,5 +481,6 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	projects.Use(authMiddleware)
 	{
 		projects.GET("/:id/artifacts", h.ListArtifacts)
+		projects.GET("/:id/lexicon", h.ListLexicon)
 	}
 }
