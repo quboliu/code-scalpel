@@ -17,6 +17,7 @@ import {
     type UpdateDiagramPayload,
 } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
 import { TagEditor } from './TagEditor'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 type Props = {
     diagram: DiagramSetRow | null
@@ -41,6 +42,7 @@ type Props = {
  */
 export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDeleted, readOnly = false }: Props) {
     const { t } = useI18n()
+    const currentUserId = useAuthStore((s) => s.user?.id)
     const [name, setName] = useState('')
     const [description, setDescription] = useState('')
     const [busy, setBusy] = useState(false)
@@ -96,8 +98,8 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
         }
     }
 
-    // Phase B 资产模型：per-diagram 发布到 Market(public) / 撤回(private)。
-    const isPublished = diagram.published_version_no != null
+    const canEdit = !readOnly && Boolean(currentUserId && diagram.owner_id === currentUserId && diagram.can_edit !== false)
+    const isPublished = diagram.visibility === 'public' && Boolean(diagram.published_version_id)
     const doPublish = async () => {
         setBusy(true)
         setError(null)
@@ -162,7 +164,7 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                                 onBlur={() => {
                                     if (!readOnly && name.trim() && name !== diagram.name) patch({ name: name.trim() })
                                 }}
-                                disabled={readOnly || busy || diagram.source_kind === 'builtin'}
+                                disabled={!canEdit || busy}
                                 className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
                             />
                         </div>
@@ -175,7 +177,7 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                                     if (!readOnly && description !== (diagram.description ?? ''))
                                         patch({ description })
                                 }}
-                                disabled={readOnly || busy || diagram.source_kind === 'builtin'}
+                                disabled={!canEdit || busy}
                                 rows={3}
                                 className="w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
                             />
@@ -183,7 +185,7 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                         <TagEditor
                             tags={diagram.tags}
                             onChange={(tags) => patch({ tags })}
-                            busy={readOnly || busy || diagram.source_kind === 'builtin'}
+                            busy={!canEdit || busy}
                         />
                     </div>
                     <div className="flex flex-col gap-2">
@@ -245,7 +247,7 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                             <Maximize2 size={12} /> {readOnly ? '查看详情' : '打开完整编辑器'}
                         </Link>
                         {/* Phase B：发布到 Market(public) / 撤回(private) —— 仅本人非 builtin 图。 */}
-                        {!readOnly && diagram.source_kind !== 'builtin' ? (
+                        {canEdit ? (
                             isPublished ? (
                                 <button
                                     type="button"
@@ -267,7 +269,7 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                             )
                         ) : null}
                         {/* 公共图库只读：重索引/删除等管理动作回 Studio，这里隐藏。 */}
-                        {!readOnly && (
+                        {canEdit && (
                             <button
                                 type="button"
                                 onClick={doReindex}
@@ -277,7 +279,7 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                                 <RefreshCcw size={12} /> 重新索引
                             </button>
                         )}
-                        {!readOnly && diagram.source_kind !== 'builtin' ? (
+                        {canEdit ? (
                             <button
                                 type="button"
                                 onClick={doDelete}

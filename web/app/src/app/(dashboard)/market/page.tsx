@@ -181,8 +181,8 @@ export default function MarketPage() {
                 }
                 toast.success(t('market.forkSuccess'))
                 setQuickLook(null)
-            } catch {
-                toast.error(t('market.forkError'))
+            } catch (err) {
+                toast.error(err instanceof Error && err.message ? err.message : t('market.forkError'))
             } finally {
                 setForkingId(null)
             }

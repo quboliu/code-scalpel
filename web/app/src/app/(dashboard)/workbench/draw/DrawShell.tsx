@@ -28,7 +28,7 @@ import { useLayoutPersistence } from './hooks/useLayoutPersistence'
  * （后续 commit 5 落地）。当前先保证「两栏 + Source 浮窗」主视觉成立。
  */
 type CurrentDiagramPublishState = {
-    publishedVersionNo: number | null
+    publishedVersionId: string | null
     hasUnpublishedChanges: boolean
     loading: boolean
     busy: boolean
@@ -43,11 +43,11 @@ function loadViewMode(): DrawViewMode {
 }
 
 function normalizeDiagramPublishState(data: {
-    published_version_no?: number | null
+    published_version_id?: string | null
     has_unpublished_changes?: boolean
-}): Pick<CurrentDiagramPublishState, 'publishedVersionNo' | 'hasUnpublishedChanges'> {
+}): Pick<CurrentDiagramPublishState, 'publishedVersionId' | 'hasUnpublishedChanges'> {
     return {
-        publishedVersionNo: data.published_version_no ?? null,
+        publishedVersionId: data.published_version_id ?? null,
         hasUnpublishedChanges: Boolean(data.has_unpublished_changes),
     }
 }
@@ -106,7 +106,7 @@ export default function DrawShell() {
     }, [effectiveSplit, setCollapsed])
 
     const [publicPublishState, setPublicPublishState] = useState<CurrentDiagramPublishState>({
-        publishedVersionNo: null,
+        publishedVersionId: null,
         hasUnpublishedChanges: false,
         loading: false,
         busy: false,
@@ -130,7 +130,7 @@ export default function DrawShell() {
         const id = draft.activeId
         if (!id) {
             setPublicPublishState({
-                publishedVersionNo: null,
+                publishedVersionId: null,
                 hasUnpublishedChanges: false,
                 loading: false,
                 busy: false,
@@ -140,7 +140,7 @@ export default function DrawShell() {
 
         let cancelled = false
         setPublicPublishState({
-            publishedVersionNo: null,
+            publishedVersionId: null,
             hasUnpublishedChanges: false,
             loading: true,
             busy: false,
@@ -378,7 +378,7 @@ function DrawPublishControl({
     onUnpublish: () => void
 }) {
     const { t } = useI18n()
-    const isPublished = state.publishedVersionNo !== null
+    const isPublished = state.publishedVersionId !== null
     const label = isPublished ? t('workbench.publish.publishedAction') : t('workbench.publish.publish')
 
     return (

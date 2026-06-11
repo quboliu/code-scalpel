@@ -10,8 +10,7 @@
  *
  * 与旧页面差别：
  *   · API 全部走 api.diagramSets.*（versions/createVersion）和 api.workspace.bindDiagramSet
- *   · builtin 行（source_kind=='builtin'）禁用"保存存档"和源码编辑，提示用户先「复制为我的」
- *     （复制流程在抽屉的"在 Draw 中打开"里走，此页不做）
+ *   · 写操作按 can_edit 隐藏；source_kind 只保留为来源 / builtin 徽标
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'

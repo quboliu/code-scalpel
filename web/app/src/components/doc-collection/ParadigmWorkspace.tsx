@@ -12,12 +12,14 @@ import {
     FileText,
     Layers3,
     Loader2,
+    Lock,
     MessageSquarePlus,
     Plus,
     Save,
     Search,
     Send,
     Sparkles,
+    UploadCloud,
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -38,6 +40,7 @@ import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DocCanvas, type CanvasViewMode } from '@/components/doc-workbench/DocCanvas'
 import { SourceDocumentPickerDialog } from '@/components/doc-collection/SourceDocumentPickerDialog'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 type WorkspaceState =
     | { view: 'gallery' }
@@ -92,13 +95,16 @@ function ParadigmGallery({
     onCreate: () => void
     onOpen: (templateId: string) => void
 }) {
+    const queryClient = useQueryClient()
+    const currentUserId = useAuthStore((s) => s.user?.id)
     const [search, setSearch] = useState('')
+    const [publishingId, setPublishingId] = useState<string | null>(null)
     const paradigmsQuery = useQuery({
         queryKey: ['doc-creation-paradigms'],
         queryFn: () => api.docCreation.paradigms.list(),
     })
 
-    const paradigms = paradigmsQuery.data?.paradigms ?? []
+    const paradigms = useMemo(() => paradigmsQuery.data?.paradigms ?? [], [paradigmsQuery.data?.paradigms])
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase()
         if (!q) return paradigms
@@ -112,6 +118,27 @@ function ParadigmGallery({
             )
         })
     }, [paradigms, search])
+
+    const togglePublish = async (paradigm: ParadigmListItem) => {
+        if (publishingId) return
+        const isPublished = isParadigmPublished(paradigm)
+        setPublishingId(paradigm.id)
+        try {
+            if (isPublished) {
+                await api.docCreation.paradigms.unpublish(paradigm.id)
+                toast.success(`已撤回「${paradigm.name}」`)
+            } else {
+                await api.docCreation.paradigms.publish(paradigm.id)
+                toast.success(`已发布「${paradigm.name}」`)
+            }
+            queryClient.invalidateQueries({ queryKey: ['doc-creation-paradigms'] })
+            queryClient.invalidateQueries({ queryKey: ['doc-creation-paradigm', paradigm.id] })
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : '发布状态更新失败')
+        } finally {
+            setPublishingId(null)
+        }
+    }
 
     return (
         <div className="space-y-5">
@@ -153,7 +180,14 @@ function ParadigmGallery({
             ) : (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {filtered.map((paradigm) => (
-                        <ParadigmGalleryCard key={paradigm.id} paradigm={paradigm} onOpen={() => onOpen(paradigm.id)} />
+                        <ParadigmGalleryCard
+                            key={paradigm.id}
+                            paradigm={paradigm}
+                            onOpen={() => onOpen(paradigm.id)}
+                            canPublish={Boolean(currentUserId && paradigm.owner_id === currentUserId)}
+                            isPublishing={publishingId === paradigm.id}
+                            onTogglePublish={() => togglePublish(paradigm)}
+                        />
                     ))}
                 </div>
             )}
@@ -164,22 +198,39 @@ function ParadigmGallery({
 function ParadigmGalleryCard({
     paradigm,
     onOpen,
+    canPublish,
+    isPublishing,
+    onTogglePublish,
 }: {
     paradigm: ParadigmListItem
     onOpen: () => void
+    canPublish: boolean
+    isPublishing: boolean
+    onTogglePublish: () => void
 }) {
     const summary =
         paradigmMarkdownSummary(paradigm.default_version?.body_markdown) ||
         paradigm.default_version?.paradigm?.guidance ||
         paradigm.description ||
         paradigm.slug
+    const published = isParadigmPublished(paradigm)
+    const hasUnpublishedChanges = hasParadigmUnpublishedChanges(paradigm)
 
     return (
-        <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
-            <button
-                type="button"
+        <article
+            role="button"
+            tabIndex={0}
+            onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onOpen()
+                }
+            }}
+            className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_1px_3px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-1 hover:border-border/90 hover:shadow-[0_8px_24px_rgba(0,0,0,0.12)] focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+            <div
                 onClick={onOpen}
-                className="flex h-full min-h-[180px] flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="flex h-full min-h-[180px] flex-col text-left outline-none"
             >
                 {/* 去封面色条，图标内联（左上中性图标块 + 标题同排） */}
                 <div className="flex flex-1 flex-col p-4">
@@ -191,8 +242,8 @@ function ParadigmGalleryCard({
                             <h3 className="line-clamp-2 pt-0.5 text-[15px] font-semibold leading-snug text-foreground">
                                 {paradigm.name}
                             </h3>
-                            <Badge variant={!paradigm.owner_id ? 'secondary' : 'outline'}>
-                                {paradigm.visibility}
+                            <Badge variant={published ? 'secondary' : 'outline'}>
+                                {published ? '已发布' : '草稿'}
                             </Badge>
                         </div>
                     </div>
@@ -203,10 +254,51 @@ function ParadigmGalleryCard({
                         <Badge variant="outline">v{paradigm.default_version?.version_no ?? '-'}</Badge>
                         <span>{paradigm.versions_count} 个版本</span>
                         <span>{paradigm.bound_documents_count} 篇绑定</span>
+                        {hasUnpublishedChanges ? (
+                            <span className="text-amber-600">有未发布修改</span>
+                        ) : null}
                     </div>
                 </div>
-            </button>
+            </div>
+            {canPublish ? (
+                <button
+                    type="button"
+                    disabled={isPublishing}
+                    onClick={(event) => {
+                        event.stopPropagation()
+                        onTogglePublish()
+                    }}
+                    className={
+                        published
+                            ? 'absolute right-2 top-2 inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/90 px-2 py-1 text-[11px] font-medium text-muted-foreground opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50'
+                            : 'absolute right-2 top-2 inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-50/95 px-2 py-1 text-[11px] font-medium text-emerald-700 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50'
+                    }
+                >
+                    {isPublishing ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : published ? (
+                        <Lock className="h-3 w-3" />
+                    ) : (
+                        <UploadCloud className="h-3 w-3" />
+                    )}
+                    {published ? '撤回' : '发布'}
+                </button>
+            ) : null}
         </article>
+    )
+}
+
+function isParadigmPublished(paradigm: Pick<ParadigmListItem, 'visibility' | 'published_version_id'>) {
+    return paradigm.visibility === 'public' && Boolean(paradigm.published_version_id)
+}
+
+function hasParadigmUnpublishedChanges(
+    paradigm: Pick<ParadigmListItem, 'default_version_id' | 'published_version_id'>,
+) {
+    return Boolean(
+        paradigm.published_version_id &&
+            paradigm.default_version_id &&
+            paradigm.published_version_id !== paradigm.default_version_id,
     )
 }
 

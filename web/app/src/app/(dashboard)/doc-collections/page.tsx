@@ -626,7 +626,7 @@ export default function DocCollectionsPage() {
                                         deleteMutation.mutate(doc.id)
                                     }
                                 }
-                                const isPublished = !!doc.published_revision_id
+                                const isPublished = doc.visibility === 'public'
                                 const onTogglePublish = () =>
                                     publishMutation.mutate({ id: doc.id, publish: !isPublished })
                                 if (viewMode === 'list') {

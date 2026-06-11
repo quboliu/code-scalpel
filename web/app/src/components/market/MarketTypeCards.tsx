@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import type { MarketAsset } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
+import type { DiagramSetRow } from '@/app/(dashboard)/workbench/draw/hooks/useDiagramSets'
 
 type CardProps = {
     asset: MarketAsset
@@ -217,7 +218,7 @@ export function MarketParadigmCard({ asset, onOpen, t }: CardProps) {
 }
 
 /** 把 MarketAsset 适配为 DiagramCard 需要的 DiagramSetRow（仅 grid 只读用途）。 */
-export function toDiagramSetRow(asset: MarketAsset) {
+export function toDiagramSetRow(asset: MarketAsset): DiagramSetRow {
     return {
         id: asset.id,
         name: asset.title,
@@ -226,6 +227,11 @@ export function toDiagramSetRow(asset: MarketAsset) {
         description: asset.description,
         thumbnail: asset.thumbnail,
         source_kind: (asset.source_kind as 'builtin' | 'user' | 'ai_generated') ?? 'user',
+        visibility: asset.visibility === 'private' ? 'private' : 'public',
+        owner_id: asset.owner_id,
+        published_version_id: asset.published_version_id,
+        forked_from_id: asset.forked_from_id,
+        can_edit: false,
         tags: (asset.tags ?? []).map((tag) => ({
             namespace: 'user' as const,
             tag,

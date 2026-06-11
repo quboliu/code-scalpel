@@ -21,11 +21,15 @@ export type DiagramSetRow = {
     thumbnail?: string
     author?: string
     source_kind: 'builtin' | 'user' | 'ai_generated'
+    visibility: 'private' | 'public'
+    owner_id?: string
     tags: { namespace: 'auto' | 'user'; tag: string; weight: number; locked: boolean }[]
-    // 可见性（Phase B 资产模型）：published_version_no 非空 = 已发布到 Market（public）。
     latest_version_no?: number
-    published_version_no?: number | null
+    published_version_id?: string | null
     has_unpublished_changes?: boolean
+    forked_from_id?: string | null
+    forked_from_version_id?: string | null
+    can_edit?: boolean
     created_at: string
     updated_at: string
 }

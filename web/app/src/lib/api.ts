@@ -3,6 +3,7 @@
 import type { ComposerReference, ComposerCommand } from '@/components/composer/types';
 
 const RAW_API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+export type AssetVisibility = 'private' | 'public';
 
 function normalizeApiBase(input: string) {
     const trimmed = input.replace(/\/+$/, '');
@@ -704,6 +705,8 @@ export interface DocumentCollection {
 export interface DocumentItem {
     id: string;
     collection_id: string;
+    owner_id: string;
+    visibility: AssetVisibility;
     parent_id?: string | null;
     title: string;
     icon?: string;
@@ -720,6 +723,8 @@ export interface DocumentItem {
     is_pinned?: boolean;
     published_revision_id?: string | null;
     has_unpublished_changes?: boolean;
+    forked_from_id?: string | null;
+    forked_from_version_id?: string | null;
     // 溯源：若本文档由 codeset space 文件懒接入而来，记录来源 SpaceItem ID（列表去重用）。
     source_space_item_id?: string | null;
     created_by: string;
@@ -904,6 +909,7 @@ export interface DocCreationDocumentTemplate {
     visibility: string;
     owner_id?: string;
     default_version_id?: string;
+    published_version_id?: string | null;
     status: string;
     created_at: string;
     updated_at: string;
@@ -1130,6 +1136,9 @@ export interface ParadigmTemplate {
     visibility: string;
     owner_id?: string;
     default_version_id?: string;
+    published_version_id?: string | null;
+    forked_from_id?: string | null;
+    forked_from_version_id?: string | null;
     status: string;
     created_at: string;
     updated_at: string;
@@ -1318,6 +1327,9 @@ export interface MarketAsset {
     source_kind?: string
     tags?: string[]
     visibility?: string
+    published_version_id?: string | null
+    forked_from_id?: string | null
+    forked_from_version_id?: string | null
     icon?: string
     color?: string
     category?: string
@@ -1348,6 +1360,7 @@ export interface MarketListAssetsResponse {
 
 export interface DocumentPublishState {
     id: string;
+    visibility?: AssetVisibility;
     published_revision_id?: string | null;
     has_unpublished_changes: boolean;
 }
@@ -1355,7 +1368,8 @@ export interface DocumentPublishState {
 export interface DiagramSetPublishState {
     id: string;
     latest_version_no?: number;
-    published_version_no?: number | null;
+    visibility?: AssetVisibility;
+    published_version_id?: string | null;
     has_unpublished_changes: boolean;
 }
 
@@ -1431,6 +1445,7 @@ export interface DocCreationProposalTrace {
 // templates → diagram-sets fusion M4 (task 202605182307)
 export interface DiagramSetDetail {
     id: string;
+    owner_id: string;
     name: string;
     engine: string;
     source: string;
@@ -1442,9 +1457,12 @@ export interface DiagramSetDetail {
     summary?: string;
     slug?: string;
     status?: string;
+    visibility: AssetVisibility;
     latest_version_no?: number;
-    published_version_no?: number | null;
+    published_version_id?: string | null;
     has_unpublished_changes?: boolean;
+    forked_from_id?: string | null;
+    forked_from_version_id?: string | null;
     // owner & non-builtin → may save/edit. Set by GET /diagrams/:id; the public
     // read-only detail page hides write affordances when false.
     can_edit?: boolean;
@@ -2035,12 +2053,12 @@ export type RoutineRunStatus = 'pending' | 'running' | 'success' | 'failed' | 's
 
 export interface Routine {
     id: string
-    user_id: string
+    owner_id: string
     name: string
     description?: string
     origin: RoutineOrigin
     visibility: string
-    forked_from?: string
+    forked_from_id?: string | null
     kind: RoutineKind
     prompt?: string
     skills?: string
@@ -3160,6 +3178,14 @@ export const api = {
                     method: 'POST',
                     body: JSON.stringify({ version_id: versionId }),
                 }),
+            publish: (id: string) =>
+                fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/publish`, {
+                    method: 'POST',
+                }),
+            unpublish: (id: string) =>
+                fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/unpublish`, {
+                    method: 'POST',
+                }),
             archive: (id: string) =>
                 fetchApi<void>(`/doc-creation/paradigms/${id}/archive`, { method: 'POST' }),
         },
@@ -3661,6 +3687,16 @@ export const api = {
                 body: JSON.stringify({ version_id: versionId }),
             }),
 
+        publish: (id: string) =>
+            fetchApi<DiagramParadigmDetail>(`/diagram-paradigms/${id}/publish`, {
+                method: 'POST',
+            }),
+
+        unpublish: (id: string) =>
+            fetchApi<DiagramParadigmDetail>(`/diagram-paradigms/${id}/unpublish`, {
+                method: 'POST',
+            }),
+
         archive: (id: string) =>
             fetchApi<void>(`/diagram-paradigms/${id}/archive`, { method: 'POST' }),
 
@@ -4024,6 +4060,9 @@ export interface DiagramParadigmTemplate {
     visibility: 'private' | 'public';
     owner_id?: string;
     default_version_id?: string;
+    published_version_id?: string | null;
+    forked_from_id?: string | null;
+    forked_from_version_id?: string | null;
     status: 'active' | 'draft' | 'archived';
     created_at: string;
     updated_at: string;
@@ -4038,6 +4077,9 @@ export interface DiagramParadigmListItem {
     visibility: string;
     owner_id?: string;
     default_version_id?: string;
+    published_version_id?: string | null;
+    forked_from_id?: string | null;
+    forked_from_version_id?: string | null;
     status: string;
     default_version?: DiagramParadigmVersion;
     versions_count: number;

@@ -120,7 +120,7 @@ export default function DocumentDetailPage() {
     // Studio task 202606010014：公共库点开会命中此页。非 owner（含匿名命中的
     // 已发布快照）渲染纯只读视图——隐藏编辑切换/标题输入/标签编辑/AI 建议/Agent
     // 模块（这些写操作后端本就 403，前端不再呈现入口）。owner 走下方完整编辑器。
-    const isOwner = !!currentUserId && doc.created_by === currentUserId
+    const isOwner = !!currentUserId && doc.owner_id === currentUserId
     if (!isOwner) {
         return (
             <div className="mx-auto max-w-[1280px] space-y-4 p-6">

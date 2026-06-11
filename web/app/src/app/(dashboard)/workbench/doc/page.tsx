@@ -20,6 +20,7 @@ import { DocPublishDialog } from '@/components/doc-workbench/DocPublishDialog'
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 type CurrentDocumentPublishState = {
+    visibility: 'private' | 'public'
     publishedRevisionId: string | null
     hasUnpublishedChanges: boolean
     loading: boolean
@@ -27,10 +28,12 @@ type CurrentDocumentPublishState = {
 }
 
 function normalizeDocumentPublishState(data: {
+    visibility?: 'private' | 'public'
     published_revision_id?: string | null
     has_unpublished_changes?: boolean
-}): Pick<CurrentDocumentPublishState, 'publishedRevisionId' | 'hasUnpublishedChanges'> {
+}): Pick<CurrentDocumentPublishState, 'visibility' | 'publishedRevisionId' | 'hasUnpublishedChanges'> {
     return {
+        visibility: data.visibility === 'public' ? 'public' : 'private',
         publishedRevisionId: data.published_revision_id ?? null,
         hasUnpublishedChanges: Boolean(data.has_unpublished_changes),
     }
@@ -47,6 +50,7 @@ export default function WorkbenchDocPage() {
     const [booting, setBooting] = useState(true)
     const [err, setErr] = useState<string | null>(null)
     const [publicPublishState, setPublicPublishState] = useState<CurrentDocumentPublishState>({
+        visibility: 'private',
         publishedRevisionId: null,
         hasUnpublishedChanges: false,
         loading: false,
@@ -90,6 +94,7 @@ export default function WorkbenchDocPage() {
             const seq = publishStateSeq.current + 1
             publishStateSeq.current = seq
             setPublicPublishState({
+                visibility: 'private',
                 publishedRevisionId: null,
                 hasUnpublishedChanges: false,
                 loading: true,
@@ -284,7 +289,7 @@ export default function WorkbenchDocPage() {
                 onNewDocument={() => void onNewDocument()}
                 onExportToSpace={() => setPublishOpen(true)}
                 publicPublishState={{
-                    isPublished: Boolean(publicPublishState.publishedRevisionId),
+                    isPublished: publicPublishState.visibility === 'public',
                     hasUnpublishedChanges: publicPublishState.hasUnpublishedChanges,
                     loading: publicPublishState.loading,
                     busy: publicPublishState.busy,

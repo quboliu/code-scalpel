@@ -7,12 +7,14 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Play, Pause, Trash2, Zap, AlertTriangle } from 'lucide-react'
+import { Plus, Play, Pause, Trash2, Zap, AlertTriangle, GitFork } from 'lucide-react'
+import { toast } from 'sonner'
 import { api, type Routine, type RoutineCreateBody, type RoutineHandlerSpec } from '@/lib/api'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 const ORIGIN_LABEL: Record<string, string> = { system: '预制', user: '我建', cody: 'Cody' }
 const ORIGIN_TONE: Record<string, string> = {
@@ -35,6 +37,7 @@ function fmtNext(s?: string): string {
 
 export default function RoutinesPage() {
     const qc = useQueryClient()
+    const currentUserId = useAuthStore((s) => s.user?.id)
     const [showCreate, setShowCreate] = useState(false)
 
     const { data, isLoading } = useQuery({
@@ -59,6 +62,16 @@ export default function RoutinesPage() {
     const remove = useMutation({
         mutationFn: (id: string) => api.routines.remove(id),
         onSuccess: invalidate,
+    })
+    const fork = useMutation({
+        mutationFn: (routine: Routine) => api.routines.fork(routine.id),
+        onSuccess: (forked) => {
+            invalidate()
+            toast.success(`已 fork「${forked.name}」`)
+        },
+        onError: (err) => {
+            toast.error(err instanceof Error && err.message ? err.message : 'fork 失败，请稍后再试')
+        },
     })
 
     return (
@@ -120,6 +133,17 @@ export default function RoutinesPage() {
                                     </div>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1">
+                                    {r.visibility === 'public' && currentUserId && r.owner_id !== currentUserId ? (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            title="Fork"
+                                            onClick={() => fork.mutate(r)}
+                                            disabled={fork.isPending}
+                                        >
+                                            <GitFork className="h-4 w-4" />
+                                        </Button>
+                                    ) : null}
                                     <Button variant="ghost" size="sm" title="立即触发" onClick={() => trigger.mutate(r.id)}>
                                         <Zap className="h-4 w-4" />
                                     </Button>
