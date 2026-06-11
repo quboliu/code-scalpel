@@ -69,7 +69,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	}
 
 	// ── Skills ────────────────────────────────────────────────────────────────
-	// visibility IN ('public', 'system') AND status = 'active'。
+	// visibility = 'public' AND status = 'active'。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeSkill {
 		rows, err := s.listPublicSkills(filter)
 		if err != nil {
@@ -81,9 +81,9 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	}
 
 	// ── Diagram Paradigms ─────────────────────────────────────────────────────
-	// visibility IN ('public','system')（ADR 0014 §一 Slice 4）。
-	// 平台 seed 的 system 图范式作为平台持有的 public 资产上架 Market，
-	// 与 builtin 图（diagramset.publicScopeWhere）、system skill（listPublicSkills）一致。
+	// visibility = 'public'（ADR 0014 §一 Slice 4，词表已收敛为 private/public 二元）。
+	// 平台 seed 的图范式作为平台账户持有的 public 资产上架 Market，
+	// 与 builtin 图（diagramset.publicScopeWhere）、public skill（listPublicSkills）一致。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagramParadigm {
 		rows, err := s.listPublicDiagramParadigms(filter)
 		if err != nil {
@@ -178,7 +178,7 @@ func (s *Service) listPublicCodesets(filter ListAssetsFilter) ([]models.Project,
 	return rows, nil
 }
 
-// listPublicSkills 返回 visibility IN (public, system) 且 status=active 的技能。
+// listPublicSkills 返回 visibility = 'public' 且 status=active 的技能。
 // skill 的「标签」语义即 category；tag facet 在此映射到 category 列过滤。
 func (s *Service) listPublicSkills(filter ListAssetsFilter) ([]models.Skill, error) {
 	q := s.db.Model(&models.Skill{}).
@@ -337,17 +337,14 @@ func skillToAsset(row *models.Skill) Asset {
 	}
 }
 
-// listPublicDiagramParadigms 返回 visibility IN ('public','system') 且 status='active' 的图范式。
-// ADR 0014 §一 Slice 4：图范式进 Market。与 listPublicSkills（system skill 同样上架）
-// 及 ForkParadigm（允许 fork public/system）对齐——平台 seed 的 system 图范式作为
-// 平台持有的 public 资产可被社区浏览/fork，不应在 Market 静默缺席。
+// listPublicDiagramParadigms 返回 visibility = 'public' 且 status='active' 的图范式。
+// ADR 0014 §一 Slice 4：图范式进 Market。词表已收敛为 private/public 二元，
+// 平台 seed 的图范式统一 migrate 为 public，作为平台账户持有的 public 资产可被社区
+// 浏览/fork，与 listPublicSkills 及 ForkParadigm（允许 fork public）对齐。
 // engine facet 在此应用（图范式 engine-bound 是硬维度）。
 func (s *Service) listPublicDiagramParadigms(filter ListAssetsFilter) ([]models.DiagramTemplate, error) {
 	q := s.db.Model(&models.DiagramTemplate{}).
-		Where("visibility IN ?", []string{
-			models.DiagramTemplateVisibilityPublic,
-			models.DiagramTemplateVisibilityPublic,
-		}).
+		Where("visibility = ?", models.DiagramTemplateVisibilityPublic).
 		Where("status = ?", models.DiagramTemplateStatusActive)
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")

@@ -92,7 +92,7 @@ func (s *Service) findOwnedDiagramSet(diagramSetID, userID uuid.UUID) (*models.D
 }
 
 // findVisibleTemplateVersionByID 查询绑定可见的图范式版本（含 template 头表）。
-// 可见条件经 bindVisibleTemplate：visibility IN (system,public) 或 owner=userID，
+// 可见条件经 bindVisibleTemplate：visibility = 'public' 或 owner=userID，
 // 且 status 未归档——即允许借用他人的 public 图范式（Reference 双轨）。
 func (s *Service) findVisibleTemplateVersionByID(userID, versionID uuid.UUID) (*models.DiagramTemplate, *models.DiagramTemplateVersion, error) {
 	var v models.DiagramTemplateVersion

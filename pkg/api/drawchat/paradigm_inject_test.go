@@ -50,7 +50,7 @@ func newParadigmTestDB(t *testing.T) *gorm.DB {
 			description text,
 			engine text not null,
 			owner_id text,
-			visibility text not null default 'system',
+			visibility text not null default 'public',
 			default_version_id text,
 			forked_from_template_id text,
 			status text not null default 'active',
