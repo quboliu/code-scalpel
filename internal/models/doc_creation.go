@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	// 可见性二元收敛（ADR 0013 Slice 2b）：平台内置 = public + owner_id=NULL，
+	// 可见性二元收敛：平台内置 = public + 平台账户持有，
 	// 不再用 magic "system" 值；旧 "project" 档端到端零消费已废弃。
 	DocumentTemplateVisibilityPublic  = "public"
 	DocumentTemplateVisibilityPrivate = "private"
@@ -52,20 +52,23 @@ const (
 
 // DocumentTemplate is a reusable, versioned Markdown template for Doc Creation.
 type DocumentTemplate struct {
-	ID               uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
-	Slug             string     `gorm:"size:160;not null;uniqueIndex" json:"slug"`
-	Name             string     `gorm:"size:255;not null" json:"name"`
-	Description      string     `gorm:"type:text" json:"description,omitempty"`
-	Category         string     `gorm:"size:64;index" json:"category,omitempty"`
-	Tags             string     `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
-	Visibility       string     `gorm:"size:32;not null;default:'public';index" json:"visibility"`
-	OwnerID          uuid.UUID  `gorm:"type:uuid;index" json:"owner_id"` // ADR 0019 S1：NOT NULL 收敛，builtin=平台账户持有
+	ID          uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
+	Slug        string    `gorm:"size:160;not null;uniqueIndex" json:"slug"`
+	Name        string    `gorm:"size:255;not null" json:"name"`
+	Description string    `gorm:"type:text" json:"description,omitempty"`
+	Category    string    `gorm:"size:64;index" json:"category,omitempty"`
+	Tags        string    `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
+	Visibility  string    `gorm:"size:32;not null;default:'public';index" json:"visibility"`
+	OwnerID     uuid.UUID `gorm:"type:uuid;index" json:"owner_id"` // ADR 0019 S1：NOT NULL 收敛，builtin=平台账户持有
 
-	ScopeProjectID   *uuid.UUID `gorm:"type:uuid;index" json:"scope_project_id,omitempty"`
+	ScopeProjectID *uuid.UUID `gorm:"type:uuid;index" json:"scope_project_id,omitempty"`
+	// DefaultVersionID points to the editable default draft frame.
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`
-	Status           string     `gorm:"size:32;not null;default:'active';index" json:"status"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	// PublishedVersionID points to the frozen public frame. NULL means unpublished.
+	PublishedVersionID *uuid.UUID `gorm:"type:uuid" json:"published_version_id,omitempty"`
+	Status             string     `gorm:"size:32;not null;default:'active';index" json:"status"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 func (DocumentTemplate) TableName() string { return "document_templates" }

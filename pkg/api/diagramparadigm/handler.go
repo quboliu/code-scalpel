@@ -31,6 +31,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		g.GET("/:id/versions", h.ListParadigmVersions)
 		g.POST("/:id/versions", h.CreateParadigmVersion)
 		g.POST("/:id/default-version", h.SetParadigmDefaultVersion)
+		g.POST("/:id/publish", h.PublishParadigm)
+		g.POST("/:id/unpublish", h.UnpublishParadigm)
 		g.POST("/:id/archive", h.ArchiveParadigm)
 		g.POST("/:id/fork", h.ForkParadigm)
 		g.POST("/distill", h.DistillParadigm)
@@ -188,6 +190,42 @@ func (h *Handler) ArchiveParadigm(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// PublishParadigm handles POST /diagram-paradigms/:id/publish.
+func (h *Handler) PublishParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	detail, err := h.service.PublishParadigm(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to publish diagram paradigm")
+		return
+	}
+	c.JSON(http.StatusOK, detail)
+}
+
+// UnpublishParadigm handles POST /diagram-paradigms/:id/unpublish.
+func (h *Handler) UnpublishParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	detail, err := h.service.UnpublishParadigm(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to unpublish diagram paradigm")
+		return
+	}
+	c.JSON(http.StatusOK, detail)
+}
+
 // ForkParadigm handles POST /diagram-paradigms/:id/fork.
 // 只允许 fork public/system 图范式；非 public 返回 404（防信息泄漏）。
 // 幂等：同一用户对同一源已 fork 则返回 409。
@@ -320,6 +358,8 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram paradigm not found"})
 	case errors.Is(err, ErrDiagramSetNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram set not found"})
+	case errors.Is(err, ErrPublishedVersionMissing):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Diagram paradigm has no version to publish", Details: err.Error()})
 	case errors.Is(err, ErrEngineMismatch):
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Engine mismatch", Details: err.Error()})
 	case errors.Is(err, ErrDistillLLMUnavailable):

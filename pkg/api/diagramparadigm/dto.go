@@ -56,17 +56,18 @@ type ErrorResponse struct {
 
 // ParadigmTemplateResponse 图范式头表 DTO。
 type ParadigmTemplateResponse struct {
-	ID               string `json:"id"`
-	Slug             string `json:"slug"`
-	Name             string `json:"name"`
-	Description      string `json:"description,omitempty"`
-	Engine           string `json:"engine"`
-	Visibility       string `json:"visibility"`
-	OwnerID          string `json:"owner_id,omitempty"`
-	DefaultVersionID string `json:"default_version_id,omitempty"`
-	Status           string `json:"status"`
-	CreatedAt        string `json:"created_at"`
-	UpdatedAt        string `json:"updated_at"`
+	ID                 string `json:"id"`
+	Slug               string `json:"slug"`
+	Name               string `json:"name"`
+	Description        string `json:"description,omitempty"`
+	Engine             string `json:"engine"`
+	Visibility         string `json:"visibility"`
+	OwnerID            string `json:"owner_id,omitempty"`
+	DefaultVersionID   string `json:"default_version_id,omitempty"`
+	PublishedVersionID string `json:"published_version_id,omitempty"`
+	Status             string `json:"status"`
+	CreatedAt          string `json:"created_at"`
+	UpdatedAt          string `json:"updated_at"`
 }
 
 // ParadigmVersionResponse 图范式版本 DTO。
@@ -85,19 +86,20 @@ type ParadigmVersionResponse struct {
 
 // ParadigmListItemResponse 列表条目 DTO（含默认版本概览）。
 type ParadigmListItemResponse struct {
-	ID               string                   `json:"id"`
-	Slug             string                   `json:"slug"`
-	Name             string                   `json:"name"`
-	Description      string                   `json:"description,omitempty"`
-	Engine           string                   `json:"engine"`
-	Visibility       string                   `json:"visibility"`
-	OwnerID          string                   `json:"owner_id,omitempty"`
-	DefaultVersionID string                   `json:"default_version_id,omitempty"`
-	Status           string                   `json:"status"`
-	DefaultVersion   *ParadigmVersionResponse `json:"default_version,omitempty"`
-	VersionsCount    int64                    `json:"versions_count"`
-	CreatedAt        string                   `json:"created_at"`
-	UpdatedAt        string                   `json:"updated_at"`
+	ID                 string                   `json:"id"`
+	Slug               string                   `json:"slug"`
+	Name               string                   `json:"name"`
+	Description        string                   `json:"description,omitempty"`
+	Engine             string                   `json:"engine"`
+	Visibility         string                   `json:"visibility"`
+	OwnerID            string                   `json:"owner_id,omitempty"`
+	DefaultVersionID   string                   `json:"default_version_id,omitempty"`
+	PublishedVersionID string                   `json:"published_version_id,omitempty"`
+	Status             string                   `json:"status"`
+	DefaultVersion     *ParadigmVersionResponse `json:"default_version,omitempty"`
+	VersionsCount      int64                    `json:"versions_count"`
+	CreatedAt          string                   `json:"created_at"`
+	UpdatedAt          string                   `json:"updated_at"`
 }
 
 // ParadigmDetailResponse 图范式详情 DTO（含版本列表）。
@@ -125,17 +127,18 @@ type DistillParadigmResponse struct {
 
 func toTemplateResponse(t *models.DiagramTemplate) ParadigmTemplateResponse {
 	return ParadigmTemplateResponse{
-		ID:               t.ID.String(),
-		Slug:             t.Slug,
-		Name:             t.Name,
-		Description:      t.Description,
-		Engine:           t.Engine,
-		Visibility:       t.Visibility,
-		OwnerID:          t.OwnerID.String(),
-		DefaultVersionID: uuidString(t.DefaultVersionID),
-		Status:           t.Status,
-		CreatedAt:        formatTime(t.CreatedAt),
-		UpdatedAt:        formatTime(t.UpdatedAt),
+		ID:                 t.ID.String(),
+		Slug:               t.Slug,
+		Name:               t.Name,
+		Description:        t.Description,
+		Engine:             t.Engine,
+		Visibility:         t.Visibility,
+		OwnerID:            t.OwnerID.String(),
+		DefaultVersionID:   uuidString(t.DefaultVersionID),
+		PublishedVersionID: uuidString(t.PublishedVersionID),
+		Status:             t.Status,
+		CreatedAt:          formatTime(t.CreatedAt),
+		UpdatedAt:          formatTime(t.UpdatedAt),
 	}
 }
 

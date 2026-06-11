@@ -340,6 +340,7 @@ func skillToAsset(row *models.Skill) Asset {
 func (s *Service) listPublicDiagramParadigms(filter ListAssetsFilter) ([]models.DiagramTemplate, error) {
 	q := s.db.Model(&models.DiagramTemplate{}).
 		Where("visibility = ?", models.DiagramTemplateVisibilityPublic).
+		Where("published_version_id IS NOT NULL").
 		Where("status = ?", models.DiagramTemplateStatusActive)
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")

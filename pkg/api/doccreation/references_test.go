@@ -137,7 +137,7 @@ func setupDocComposerDB(t *testing.T) *gorm.DB {
 	for _, stmt := range []string{
 		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
 		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text)`,
-		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, status text)`,
+		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, status text)`,
 		`CREATE TABLE document_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
 		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text)`,
 	} {
@@ -161,8 +161,8 @@ func insertDocComposerDiagramSet(t *testing.T, db *gorm.DB, id, userID uuid.UUID
 func insertDocComposerTemplate(t *testing.T, db *gorm.DB, templateID, userID, versionID uuid.UUID, name, body string) {
 	t.Helper()
 	mustExecDocComposer(t, db,
-		"INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)",
-		templateID, name, models.DocumentTemplateVisibilityPrivate, userID, versionID, models.DocumentTemplateStatusActive)
+		"INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		templateID, name, models.DocumentTemplateVisibilityPrivate, userID, versionID, nil, models.DocumentTemplateStatusActive)
 	mustExecDocComposer(t, db,
 		"INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)",
 		versionID, templateID, body, 1, models.DocumentTemplateStatusActive)

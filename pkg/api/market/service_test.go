@@ -37,6 +37,7 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			visibility text not null default 'public',
 			default_version_id text,
+			published_version_id text,
 			forked_from_template_id text,
 			status text not null default 'active',
 			created_at datetime,
@@ -268,10 +269,14 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 
 	// 图范式
 	insertParadigm := func(id, ownerID uuid.UUID, name, engine, visibility, status string) {
+		var publishedVersionID any
+		if visibility == "public" {
+			publishedVersionID = uuid.NewString()
+		}
 		if err := db.Exec(
-			`INSERT INTO diagram_templates (id,slug,name,engine,owner_id,visibility,status,created_at,updated_at)
-			 VALUES (?,?,?,?,?,?,?,?,?)`,
-			id.String(), "slug-"+id.String()[:8], name, engine, ownerID.String(), visibility, status,
+			`INSERT INTO diagram_templates (id,slug,name,engine,owner_id,visibility,published_version_id,status,created_at,updated_at)
+			 VALUES (?,?,?,?,?,?,?,?,?,?)`,
+			id.String(), "slug-"+id.String()[:8], name, engine, ownerID.String(), visibility, publishedVersionID, status,
 			base, base.Add(time.Hour),
 		).Error; err != nil {
 			t.Fatalf("insert paradigm %s: %v", name, err)

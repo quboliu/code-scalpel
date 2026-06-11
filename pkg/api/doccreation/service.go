@@ -27,27 +27,28 @@ const (
 )
 
 var (
-	ErrDocumentNotFound              = errors.New("doc creation document not found")
-	ErrForbidden                     = errors.New("doc creation forbidden")
-	ErrPlanNotFound                  = errors.New("doc creation plan not found")
-	ErrPresetNotFound                = errors.New("doc creation preset not found")
-	ErrProposalNotFound              = errors.New("doc creation proposal not found")
-	ErrRevisionNotFound              = errors.New("doc creation revision not found")
-	ErrTemplateNotFound              = errors.New("document template version not found")
-	ErrDocumentTemplateNotFound      = errors.New("document template not found")
-	ErrProjectNotFound               = errors.New("source project not found")
-	ErrDiagramSetNotFound            = errors.New("diagram set not found")
-	ErrInvalidRequest                = errors.New("invalid doc creation request")
-	ErrProposalConflict              = errors.New("document proposal base revision conflict")
-	ErrProposalFinalized             = errors.New("document proposal already finalized")
-	ErrSpacePublishUnavailable       = errors.New("space publisher unavailable")
-	ErrSpacePublishConflict          = errors.New("space publish target conflict")
-	ErrDiagramAssetUnavailable       = errors.New("diagram asset publisher unavailable")
-	ErrDiagramBlockNotFound          = errors.New("diagram block not found")
-	ErrWebSnapshotNotFound           = errors.New("web snapshot not found")
-	ErrParadigmDistillLLMUnavailable = errors.New("paradigm distiller llm unavailable")
-	ErrParadigmDistillLLMFailed      = errors.New("paradigm distiller llm failed")
-	ErrParadigmDistillInvalidOutput  = errors.New("paradigm distiller returned invalid output")
+	ErrDocumentNotFound               = errors.New("doc creation document not found")
+	ErrForbidden                      = errors.New("doc creation forbidden")
+	ErrPlanNotFound                   = errors.New("doc creation plan not found")
+	ErrPresetNotFound                 = errors.New("doc creation preset not found")
+	ErrProposalNotFound               = errors.New("doc creation proposal not found")
+	ErrRevisionNotFound               = errors.New("doc creation revision not found")
+	ErrTemplateNotFound               = errors.New("document template version not found")
+	ErrDocumentTemplateNotFound       = errors.New("document template not found")
+	ErrDocumentTemplatePublishMissing = errors.New("document template has no version to publish")
+	ErrProjectNotFound                = errors.New("source project not found")
+	ErrDiagramSetNotFound             = errors.New("diagram set not found")
+	ErrInvalidRequest                 = errors.New("invalid doc creation request")
+	ErrProposalConflict               = errors.New("document proposal base revision conflict")
+	ErrProposalFinalized              = errors.New("document proposal already finalized")
+	ErrSpacePublishUnavailable        = errors.New("space publisher unavailable")
+	ErrSpacePublishConflict           = errors.New("space publish target conflict")
+	ErrDiagramAssetUnavailable        = errors.New("diagram asset publisher unavailable")
+	ErrDiagramBlockNotFound           = errors.New("diagram block not found")
+	ErrWebSnapshotNotFound            = errors.New("web snapshot not found")
+	ErrParadigmDistillLLMUnavailable  = errors.New("paradigm distiller llm unavailable")
+	ErrParadigmDistillLLMFailed       = errors.New("paradigm distiller llm failed")
+	ErrParadigmDistillInvalidOutput   = errors.New("paradigm distiller returned invalid output")
 )
 
 var (
@@ -1781,7 +1782,8 @@ func (s *Service) ListTemplates(userID uuid.UUID, q string) ([]templateVersionRe
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.status = ? AND t.status = ?", models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilityPublic))
+		Where("t.owner_id = ? OR (t.visibility = ? AND t.published_version_id = v.id)",
+			userID, models.DocumentTemplateVisibilityPublic)
 	if q = strings.TrimSpace(q); q != "" {
 		query = query.Where("LOWER(t.name) LIKE ?", "%"+strings.ToLower(q)+"%")
 	}
@@ -2577,7 +2579,8 @@ func (s *Service) findTemplateVersionWithDB(db *gorm.DB, userID, templateVersion
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ? AND t.status = ?", templateVersionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilityPublic)).
+		Where("t.owner_id = ? OR (t.visibility = ? AND t.published_version_id = v.id)",
+			userID, models.DocumentTemplateVisibilityPublic).
 		Scan(&record).Error
 	if err != nil {
 		return nil, err

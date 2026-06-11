@@ -10,7 +10,7 @@ import (
 // engine 必填，决定范式的能力边界与防漂移声明。
 // 不复用 DocumentTemplate 表——图有 engine + 视觉维度，与文档行文方法论正交。
 const (
-	// 可见性二元收敛（ADR 0013 Slice 2b）：平台内置 = public + owner_id=NULL。
+	// 可见性二元收敛：平台内置 = public + 平台账户持有。
 	DiagramTemplateVisibilityPrivate = "private"
 	DiagramTemplateVisibilityPublic  = "public"
 
@@ -28,12 +28,14 @@ type DiagramTemplate struct {
 	Description string    `gorm:"type:text" json:"description,omitempty"`
 	// Engine 是图范式的核心维度，必填；驱动选源校验（同引擎强校验）与防漂移声明。
 	// 取值与 DiagramSet.Engine 对齐（mermaid / graphviz / d2 / drawio 等）。
-	Engine     string     `gorm:"size:64;not null;index:idx_diagram_templates_engine" json:"engine"`
-	OwnerID    uuid.UUID  `gorm:"type:uuid;index" json:"owner_id"` // ADR 0019 S1：NOT NULL 收敛，builtin=平台账户持有
+	Engine  string    `gorm:"size:64;not null;index:idx_diagram_templates_engine" json:"engine"`
+	OwnerID uuid.UUID `gorm:"type:uuid;index" json:"owner_id"` // ADR 0019 S1：NOT NULL 收敛，builtin=平台账户持有
 
-	Visibility string     `gorm:"size:32;not null;default:'public';index" json:"visibility"`
-	// DefaultVersionID 指向当前默认版本，由 SetDefault 操作更新。
+	Visibility string `gorm:"size:32;not null;default:'public';index" json:"visibility"`
+	// DefaultVersionID 指向编辑态默认版本，由 SetDefault 操作更新。
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`
+	// PublishedVersionID points to the frozen public frame. NULL means unpublished.
+	PublishedVersionID *uuid.UUID `gorm:"type:uuid" json:"published_version_id,omitempty"`
 	// ForkedFromTemplateID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
 	// NULL 表示非 fork（原创或蒸馏）；fork 时只写入，写后不可更改。
 	// Slice 4 market fork（ADR 0014 §一 §3）：只允许 fork public/system 图范式；

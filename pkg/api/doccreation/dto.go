@@ -456,17 +456,18 @@ type ProposalTraceResponse struct {
 }
 
 type DocumentTemplateResponse struct {
-	ID               string  `json:"id"`
-	Slug             string  `json:"slug"`
-	Name             string  `json:"name"`
-	Description      string  `json:"description,omitempty"`
-	Category         string  `json:"category,omitempty"`
-	Visibility       string  `json:"visibility"`
-	OwnerID          *string `json:"owner_id,omitempty"`
-	DefaultVersionID *string `json:"default_version_id,omitempty"`
-	Status           string  `json:"status"`
-	CreatedAt        string  `json:"created_at"`
-	UpdatedAt        string  `json:"updated_at"`
+	ID                 string  `json:"id"`
+	Slug               string  `json:"slug"`
+	Name               string  `json:"name"`
+	Description        string  `json:"description,omitempty"`
+	Category           string  `json:"category,omitempty"`
+	Visibility         string  `json:"visibility"`
+	OwnerID            *string `json:"owner_id,omitempty"`
+	DefaultVersionID   *string `json:"default_version_id,omitempty"`
+	PublishedVersionID *string `json:"published_version_id,omitempty"`
+	Status             string  `json:"status"`
+	CreatedAt          string  `json:"created_at"`
+	UpdatedAt          string  `json:"updated_at"`
 }
 
 type TemplateVersionResponse struct {
@@ -560,6 +561,7 @@ type ParadigmListItemResponse struct {
 	Visibility          string                   `json:"visibility"`
 	OwnerID             *string                  `json:"owner_id,omitempty"`
 	DefaultVersionID    *string                  `json:"default_version_id,omitempty"`
+	PublishedVersionID  *string                  `json:"published_version_id,omitempty"`
 	Status              string                   `json:"status"`
 	DefaultVersion      *ParadigmVersionResponse `json:"default_version,omitempty"`
 	VersionsCount       int64                    `json:"versions_count"`
@@ -1064,17 +1066,18 @@ func toDocumentTemplateResponse(t *models.DocumentTemplate) DocumentTemplateResp
 		return DocumentTemplateResponse{}
 	}
 	return DocumentTemplateResponse{
-		ID:               t.ID.String(),
-		Slug:             t.Slug,
-		Name:             t.Name,
-		Description:      t.Description,
-		Category:         t.Category,
-		Visibility:       t.Visibility,
-		OwnerID:          uuidString(&t.OwnerID),
-		DefaultVersionID: uuidString(t.DefaultVersionID),
-		Status:           t.Status,
-		CreatedAt:        formatTime(t.CreatedAt),
-		UpdatedAt:        formatTime(t.UpdatedAt),
+		ID:                 t.ID.String(),
+		Slug:               t.Slug,
+		Name:               t.Name,
+		Description:        t.Description,
+		Category:           t.Category,
+		Visibility:         t.Visibility,
+		OwnerID:            uuidString(&t.OwnerID),
+		DefaultVersionID:   uuidString(t.DefaultVersionID),
+		PublishedVersionID: uuidString(t.PublishedVersionID),
+		Status:             t.Status,
+		CreatedAt:          formatTime(t.CreatedAt),
+		UpdatedAt:          formatTime(t.UpdatedAt),
 	}
 }
 

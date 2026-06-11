@@ -47,6 +47,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			visibility text not null default 'public',
 			default_version_id text,
+			published_version_id text,
 			forked_from_template_id text,
 			status text not null default 'active',
 			created_at datetime,
@@ -507,11 +508,31 @@ func TestListParadigmsEngineFilter(t *testing.T) {
 		Slug:       "system-d2-paradigm",
 		Name:       "D2 架构图范式（系统）",
 		Engine:     "d2",
+		OwnerID:    uuid.New(),
 		Visibility: models.DiagramTemplateVisibilityPublic,
 		Status:     models.DiagramTemplateStatusActive,
 	}
 	if err := db.Create(&d2Template).Error; err != nil {
 		t.Fatalf("seed d2 system template: %v", err)
+	}
+	d2Version := models.DiagramTemplateVersion{
+		ID:            uuid.New(),
+		TemplateID:    d2Template.ID,
+		VersionNo:     1,
+		BodyMarkdown:  "# D2 public",
+		SchemaVersion: 0,
+		ParadigmJSON:  "{}",
+		SampleContext: "{}",
+		Status:        models.DiagramTemplateStatusActive,
+	}
+	if err := db.Create(&d2Version).Error; err != nil {
+		t.Fatalf("seed d2 system version: %v", err)
+	}
+	if err := db.Model(&d2Template).Updates(map[string]any{
+		"default_version_id":   d2Version.ID,
+		"published_version_id": d2Version.ID,
+	}).Error; err != nil {
+		t.Fatalf("publish d2 system template: %v", err)
 	}
 
 	// 无过滤：应回 3 个（mermaid + graphviz + d2）
@@ -595,6 +616,10 @@ func seedPublicTemplate(t *testing.T, db *gorm.DB, engine string) (models.Diagra
 		t.Fatalf("set default version: %v", err)
 	}
 	tmpl.DefaultVersionID = &ver.ID
+	if err := db.Model(&tmpl).Update("published_version_id", ver.ID).Error; err != nil {
+		t.Fatalf("set published version: %v", err)
+	}
+	tmpl.PublishedVersionID = &ver.ID
 	return tmpl, ver
 }
 
@@ -641,6 +666,88 @@ func TestForkPublicParadigmSucceeds(t *testing.T) {
 	}
 	if stored.ForkedFromTemplateID == nil || *stored.ForkedFromTemplateID != src.ID {
 		t.Fatalf("forked_from_template_id = %v, want %s", stored.ForkedFromTemplateID, src.ID)
+	}
+}
+
+func TestPublishThenDraftEditDoesNotChangePublicDiagramParadigm(t *testing.T) {
+	db := newTestDB(t)
+	ownerID := uuid.New()
+	consumerID := uuid.New()
+	svc := NewService(db)
+
+	created, err := svc.CreateParadigm(ownerID, CreateParadigmRequest{
+		Name:         "Stable Mermaid",
+		Engine:       "mermaid",
+		BodyMarkdown: "# published frame",
+	})
+	if err != nil {
+		t.Fatalf("CreateParadigm: %v", err)
+	}
+	templateID := uuid.MustParse(created.Template.ID)
+	published, err := svc.PublishParadigm(ownerID, templateID)
+	if err != nil {
+		t.Fatalf("PublishParadigm: %v", err)
+	}
+	publishedVersionID := published.Template.PublishedVersionID
+	if publishedVersionID == "" {
+		t.Fatal("published_version_id is empty after publish")
+	}
+
+	if _, err := svc.CreateParadigmVersion(ownerID, templateID, CreateParadigmVersionRequest{
+		BodyMarkdown: "# draft frame",
+		SetDefault:   true,
+	}); err != nil {
+		t.Fatalf("CreateParadigmVersion draft: %v", err)
+	}
+
+	ownerDetail, err := svc.GetParadigm(ownerID, templateID)
+	if err != nil {
+		t.Fatalf("owner GetParadigm: %v", err)
+	}
+	if len(ownerDetail.Versions) != 2 || ownerDetail.Template.DefaultVersionID == publishedVersionID {
+		t.Fatalf("owner detail did not expose editable draft state: %+v", ownerDetail)
+	}
+
+	publicDetail, err := svc.GetParadigm(consumerID, templateID)
+	if err != nil {
+		t.Fatalf("consumer GetParadigm: %v", err)
+	}
+	if len(publicDetail.Versions) != 1 || publicDetail.Versions[0].ID != publishedVersionID {
+		t.Fatalf("consumer versions = %+v, want only published %s", publicDetail.Versions, publishedVersionID)
+	}
+	if publicDetail.Versions[0].BodyMarkdown != "# published frame" {
+		t.Fatalf("consumer body = %q, want published frame", publicDetail.Versions[0].BodyMarkdown)
+	}
+
+	forked, err := svc.ForkParadigm(consumerID, templateID)
+	if err != nil {
+		t.Fatalf("ForkParadigm: %v", err)
+	}
+	if forked.Versions[0].BodyMarkdown != "# published frame" {
+		t.Fatalf("forked body = %q, want published frame", forked.Versions[0].BodyMarkdown)
+	}
+}
+
+func TestPublishDiagramParadigmWithoutVersionFails(t *testing.T) {
+	db := newTestDB(t)
+	userID := uuid.New()
+	svc := NewService(db)
+	tmpl := models.DiagramTemplate{
+		ID:         uuid.New(),
+		Slug:       "empty-" + uuid.NewString()[:6],
+		Name:       "Empty",
+		Engine:     "mermaid",
+		OwnerID:    userID,
+		Visibility: models.DiagramTemplateVisibilityPrivate,
+		Status:     models.DiagramTemplateStatusActive,
+	}
+	if err := db.Create(&tmpl).Error; err != nil {
+		t.Fatalf("seed empty template: %v", err)
+	}
+
+	_, err := svc.PublishParadigm(userID, tmpl.ID)
+	if !errors.Is(err, ErrPublishedVersionMissing) {
+		t.Fatalf("PublishParadigm err = %v, want ErrPublishedVersionMissing", err)
 	}
 }
 
@@ -691,11 +798,31 @@ func TestForkSystemParadigm(t *testing.T) {
 		Slug:       "system-d2-archi-" + uuid.New().String()[:6],
 		Name:       "D2 架构图范式（系统）",
 		Engine:     "d2",
+		OwnerID:    uuid.New(),
 		Visibility: models.DiagramTemplateVisibilityPublic,
 		Status:     models.DiagramTemplateStatusActive,
 	}
 	if err := db.Create(&systemTmpl).Error; err != nil {
 		t.Fatalf("seed system template: %v", err)
+	}
+	systemVer := models.DiagramTemplateVersion{
+		ID:            uuid.New(),
+		TemplateID:    systemTmpl.ID,
+		VersionNo:     1,
+		BodyMarkdown:  "# D2 system published",
+		SchemaVersion: 0,
+		ParadigmJSON:  "{}",
+		SampleContext: "{}",
+		Status:        models.DiagramTemplateStatusActive,
+	}
+	if err := db.Create(&systemVer).Error; err != nil {
+		t.Fatalf("seed system version: %v", err)
+	}
+	if err := db.Model(&systemTmpl).Updates(map[string]any{
+		"default_version_id":   systemVer.ID,
+		"published_version_id": systemVer.ID,
+	}).Error; err != nil {
+		t.Fatalf("publish system template: %v", err)
 	}
 
 	detail, err := svc.ForkParadigm(userID, systemTmpl.ID)

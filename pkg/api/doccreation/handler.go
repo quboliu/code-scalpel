@@ -82,6 +82,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		group.GET("/paradigms/:id/documents", h.ListParadigmDocuments)
 		group.POST("/paradigms/:id/versions", h.CreateParadigmVersion)
 		group.POST("/paradigms/:id/default-version", h.SetParadigmDefaultVersion)
+		group.POST("/paradigms/:id/publish", h.PublishParadigm)
+		group.POST("/paradigms/:id/unpublish", h.UnpublishParadigm)
 		group.POST("/paradigms/:id/archive", h.ArchiveParadigm)
 		group.POST("/paradigm-turn", h.ParadigmTurn)
 		group.POST("/distill", h.DistillParadigm)
@@ -987,6 +989,42 @@ func (h *Handler) ArchiveParadigm(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// PublishParadigm handles POST /doc-creation/paradigms/:id/publish.
+func (h *Handler) PublishParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	response, err := h.service.PublishParadigm(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to publish writing paradigm")
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// UnpublishParadigm handles POST /doc-creation/paradigms/:id/unpublish.
+func (h *Handler) UnpublishParadigm(c *gin.Context) {
+	userID, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	templateID, ok := parseIDParam(c, "id", "Invalid paradigm ID")
+	if !ok {
+		return
+	}
+	response, err := h.service.UnpublishParadigm(userID, templateID)
+	if err != nil {
+		writeServiceError(c, err, "Failed to unpublish writing paradigm")
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
 // ScanDraftDLP handles POST /doc-creation/drafts/:id/dlp-scan.
 func (h *Handler) ScanDraftDLP(c *gin.Context) {
 	userID, ok := currentUserID(c)
@@ -1171,6 +1209,8 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document template version not found"})
 	case errors.Is(err, ErrDocumentTemplateNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document template not found"})
+	case errors.Is(err, ErrDocumentTemplatePublishMissing):
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Document template has no version to publish", Details: err.Error()})
 	case errors.Is(err, ErrProjectNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source project not found"})
 	case errors.Is(err, ErrDiagramSetNotFound):

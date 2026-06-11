@@ -229,14 +229,18 @@ func (r *Resolver) lookupWritingParadigm(userID uuid.UUID, rawID string) (inline
 	}
 
 	var tmpl models.DocumentTemplate
-	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "status").
+	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "published_version_id", "status").
 		Where("id = ? AND status = ?", id, models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
+		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
+			userID, models.DocumentTemplateVisibilityPublic).
 		First(&tmpl).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
 	}
-	return r.defaultDocumentTemplateVersion(&tmpl)
+	if tmpl.OwnerID == userID {
+		return r.defaultDocumentTemplateVersion(&tmpl)
+	}
+	return r.publishedDocumentTemplateVersion(&tmpl)
 }
 
 func (r *Resolver) lookupWritingParadigmVersion(userID uuid.UUID, id uuid.UUID) (inlineRef, error) {
@@ -252,7 +256,8 @@ func (r *Resolver) lookupWritingParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ?", id, models.DocumentTemplateStatusActive).
 		Where("t.status = ?", models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("t", userID, models.DocumentTemplateVisibilityPublic)).
+		Where("t.owner_id = ? OR (t.visibility = ? AND t.published_version_id = v.id)",
+			userID, models.DocumentTemplateVisibilityPublic).
 		First(&version).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -260,6 +265,24 @@ func (r *Resolver) lookupWritingParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 	return inlineRef{
 		ID:    version.ID,
 		Title: fmt.Sprintf("%s v%d", version.Name, version.VersionNo),
+		Body:  version.BodyMarkdown,
+	}, nil
+}
+
+func (r *Resolver) publishedDocumentTemplateVersion(tmpl *models.DocumentTemplate) (inlineRef, error) {
+	if tmpl.PublishedVersionID == nil {
+		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, gorm.ErrRecordNotFound)
+	}
+	var version models.DocumentTemplateVersion
+	err := r.db.Select("id", "body_markdown", "version_no").
+		Where("id = ? AND template_id = ? AND status = ?", *tmpl.PublishedVersionID, tmpl.ID, models.DocumentTemplateStatusActive).
+		First(&version).Error
+	if err != nil {
+		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
+	}
+	return inlineRef{
+		ID:    version.ID,
+		Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
 		Body:  version.BodyMarkdown,
 	}, nil
 }
@@ -307,14 +330,18 @@ func (r *Resolver) lookupDiagramParadigm(userID uuid.UUID, rawID string) (inline
 	}
 
 	var tmpl models.DiagramTemplate
-	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "status").
+	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "published_version_id", "status").
 		Where("id = ? AND status = ?", id, models.DiagramTemplateStatusActive).
-		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilityPublic)).
+		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
+			userID, models.DiagramTemplateVisibilityPublic).
 		First(&tmpl).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
 	}
-	return r.defaultDiagramTemplateVersion(&tmpl)
+	if tmpl.OwnerID == userID {
+		return r.defaultDiagramTemplateVersion(&tmpl)
+	}
+	return r.publishedDiagramTemplateVersion(&tmpl)
 }
 
 func (r *Resolver) lookupDiagramParadigmVersion(userID uuid.UUID, id uuid.UUID) (inlineRef, error) {
@@ -330,7 +357,8 @@ func (r *Resolver) lookupDiagramParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 		Joins("JOIN diagram_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ?", id, models.DiagramTemplateStatusActive).
 		Where("t.status = ?", models.DiagramTemplateStatusActive).
-		Scopes(access.VisibleScope("t", userID, models.DiagramTemplateVisibilityPublic)).
+		Where("t.owner_id = ? OR (t.visibility = ? AND t.published_version_id = v.id)",
+			userID, models.DiagramTemplateVisibilityPublic).
 		First(&version).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -338,6 +366,24 @@ func (r *Resolver) lookupDiagramParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 	return inlineRef{
 		ID:    version.ID,
 		Title: fmt.Sprintf("%s v%d", version.Name, version.VersionNo),
+		Body:  version.BodyMarkdown,
+	}, nil
+}
+
+func (r *Resolver) publishedDiagramTemplateVersion(tmpl *models.DiagramTemplate) (inlineRef, error) {
+	if tmpl.PublishedVersionID == nil {
+		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, gorm.ErrRecordNotFound)
+	}
+	var version models.DiagramTemplateVersion
+	err := r.db.Select("id", "body_markdown", "version_no").
+		Where("id = ? AND template_id = ? AND status = ?", *tmpl.PublishedVersionID, tmpl.ID, models.DiagramTemplateStatusActive).
+		First(&version).Error
+	if err != nil {
+		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
+	}
+	return inlineRef{
+		ID:    version.ID,
+		Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
 		Body:  version.BodyMarkdown,
 	}, nil
 }

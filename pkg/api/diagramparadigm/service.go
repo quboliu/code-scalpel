@@ -25,6 +25,7 @@ var (
 	ErrDistillInvalidOutput    = errors.New("diagram paradigm distiller returned invalid output")
 	ErrForkSourceNotPublic     = errors.New("fork source must be a public or system diagram paradigm")
 	ErrForkAlreadyExists       = errors.New("you already have a fork of this diagram paradigm")
+	ErrPublishedVersionMissing = errors.New("diagram paradigm has no version to publish")
 )
 
 // Service 提供图范式 CRUD + 蒸馏能力。
@@ -46,11 +47,12 @@ func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model s
 	return s
 }
 
-// findVisibleTemplate 查询用户可见的图范式（system 或 owner_id 匹配，且未归档）。
+// findVisibleTemplate 查询用户可见的图范式（public 或 owner_id 匹配，且未归档）。
 func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilityPublic)).
+		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
+			userID, models.DiagramTemplateVisibilityPublic).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -61,16 +63,13 @@ func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.Dia
 	return &t, nil
 }
 
-// bindVisibleTemplate 查询「绑定/借用可见」的图范式：在 findVisibleTemplate 的
-// system/owner 之外，额外放开他人的 public 图范式（Reference 借用，ADR 0013 双轨）。
-// 仅用于 binding/load 读路径；不改 findVisibleTemplate（其它读路径语义不变），
-// 也不改 findMutableTemplate（借用只读跟随，不可编辑他人范式）。
+// bindVisibleTemplate 查询「绑定/借用可见」的图范式：owner 可读编辑态；
+// 他人的 public 范式必须已有 published_version_id（Reference 借用，ADR 0013 双轨）。
 func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Where("visibility = ? OR owner_id = ?",
-			models.DiagramTemplateVisibilityPublic,
-			userID).
+		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
+			userID, models.DiagramTemplateVisibilityPublic).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -79,6 +78,10 @@ func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.Dia
 		return nil, err
 	}
 	return &t, nil
+}
+
+func diagramTemplateOwnedBy(userID uuid.UUID, t *models.DiagramTemplate) bool {
+	return t != nil && t.OwnerID == userID
 }
 
 // findMutableTemplate 查询用户可变更的图范式（owner_id 匹配，且 status=active）。
@@ -132,6 +135,41 @@ func (s *Service) defaultTemplateVersion(t *models.DiagramTemplate) (*models.Dia
 	return &v, nil
 }
 
+// publishedTemplateVersion 查询公开消费版本。public 范式没有发布指针视为不可消费。
+func (s *Service) publishedTemplateVersion(t *models.DiagramTemplate) (*models.DiagramTemplateVersion, error) {
+	if t.PublishedVersionID == nil {
+		return nil, ErrPublishedVersionMissing
+	}
+	var v models.DiagramTemplateVersion
+	err := s.db.First(&v, "id = ? AND template_id = ? AND status = ?",
+		*t.PublishedVersionID, t.ID, models.DiagramTemplateStatusActive).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrPublishedVersionMissing
+		}
+		return nil, err
+	}
+	return &v, nil
+}
+
+func (s *Service) visibleTemplateVersions(userID uuid.UUID, t *models.DiagramTemplate) ([]models.DiagramTemplateVersion, error) {
+	if diagramTemplateOwnedBy(userID, t) {
+		return s.templateVersions(t.ID)
+	}
+	v, err := s.publishedTemplateVersion(t)
+	if err != nil {
+		return nil, err
+	}
+	return []models.DiagramTemplateVersion{*v}, nil
+}
+
+func (s *Service) listItemVersion(userID uuid.UUID, t *models.DiagramTemplate) (*models.DiagramTemplateVersion, error) {
+	if diagramTemplateOwnedBy(userID, t) {
+		return s.defaultTemplateVersion(t)
+	}
+	return s.publishedTemplateVersion(t)
+}
+
 // uniqueSlug 生成唯一 slug，避免冲突（最多尝试 10 次加数字后缀）。
 func (s *Service) uniqueSlug(db *gorm.DB, base string) (string, error) {
 	slug := slugify(base)
@@ -159,7 +197,8 @@ func (s *Service) ListParadigms(userID uuid.UUID, engine, q string) ([]ParadigmL
 	visClause, visArgs := access.VisibleClause(userID, models.DiagramTemplateVisibilityPublic)
 	query := s.db.Model(&models.DiagramTemplate{}).
 		Where("status <> ?", models.DiagramTemplateStatusArchived).
-		Where(visClause, visArgs...)
+		Where(visClause, visArgs...).
+		Where("owner_id = ? OR published_version_id IS NOT NULL", userID)
 
 	if engine != "" {
 		query = query.Where("engine = ?", engine)
@@ -193,7 +232,7 @@ func (s *Service) GetParadigm(userID, templateID uuid.UUID) (*ParadigmDetailResp
 	if err != nil {
 		return nil, err
 	}
-	vs, err := s.templateVersions(t.ID)
+	vs, err := s.visibleTemplateVersions(userID, t)
 	if err != nil {
 		return nil, err
 	}
@@ -319,6 +358,48 @@ func (s *Service) SetParadigmDefaultVersion(userID, templateID, versionID uuid.U
 	return s.GetParadigm(userID, templateID)
 }
 
+// PublishParadigm freezes the current default version as the public frame.
+func (s *Service) PublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetailResponse, error) {
+	t, err := s.findMutableTemplate(s.db, userID, templateID)
+	if err != nil {
+		return nil, err
+	}
+	if t.DefaultVersionID == nil {
+		return nil, ErrPublishedVersionMissing
+	}
+	var count int64
+	if err := s.db.Model(&models.DiagramTemplateVersion{}).
+		Where("id = ? AND template_id = ? AND status = ?", *t.DefaultVersionID, t.ID, models.DiagramTemplateStatusActive).
+		Count(&count).Error; err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return nil, ErrPublishedVersionMissing
+	}
+	if err := s.db.Model(t).Updates(map[string]any{
+		"visibility":           models.DiagramTemplateVisibilityPublic,
+		"published_version_id": *t.DefaultVersionID,
+	}).Error; err != nil {
+		return nil, err
+	}
+	return s.GetParadigm(userID, templateID)
+}
+
+// UnpublishParadigm removes the public frame and makes the template private.
+func (s *Service) UnpublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetailResponse, error) {
+	t, err := s.findMutableTemplate(s.db, userID, templateID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.db.Model(t).Updates(map[string]any{
+		"visibility":           models.DiagramTemplateVisibilityPrivate,
+		"published_version_id": nil,
+	}).Error; err != nil {
+		return nil, err
+	}
+	return s.GetParadigm(userID, templateID)
+}
+
 // ArchiveParadigm 归档图范式（软删除）。
 func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 	t, err := s.findMutableTemplate(s.db, userID, templateID)
@@ -348,7 +429,7 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 		}
 		return nil, err
 	}
-	if src.Visibility != models.DiagramTemplateVisibilityPublic {
+	if src.Visibility != models.DiagramTemplateVisibilityPublic || src.PublishedVersionID == nil {
 		// 对外不区分「无权限」和「不存在」，统一返回 NotFound（防信息泄漏）
 		return nil, ErrDiagramTemplateNotFound
 	}
@@ -365,8 +446,8 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 		return nil, ErrForkAlreadyExists
 	}
 
-	// 3. 读取源图范式的默认版本 body（无默认版本则留空）
-	srcDefV, err := s.defaultTemplateVersion(&src)
+	// 3. 读取源图范式的发布版本 body（无发布帧则拒绝，防草稿泄漏）
+	srcDefV, err := s.publishedTemplateVersion(&src)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +513,7 @@ func (s *Service) toListItem(userID uuid.UUID, t *models.DiagramTemplate) (Parad
 		Count(&versionCount).Error; err != nil {
 		return ParadigmListItemResponse{}, err
 	}
-	defV, err := s.defaultTemplateVersion(t)
+	defV, err := s.listItemVersion(userID, t)
 	if err != nil {
 		return ParadigmListItemResponse{}, err
 	}
@@ -442,18 +523,19 @@ func (s *Service) toListItem(userID uuid.UUID, t *models.DiagramTemplate) (Parad
 		defVR = &r
 	}
 	return ParadigmListItemResponse{
-		ID:               t.ID.String(),
-		Slug:             t.Slug,
-		Name:             t.Name,
-		Description:      t.Description,
-		Engine:           t.Engine,
-		Visibility:       t.Visibility,
-		OwnerID:          t.OwnerID.String(),
-		DefaultVersionID: uuidString(t.DefaultVersionID),
-		Status:           t.Status,
-		DefaultVersion:   defVR,
-		VersionsCount:    versionCount,
-		CreatedAt:        formatTime(t.CreatedAt),
-		UpdatedAt:        formatTime(t.UpdatedAt),
+		ID:                 t.ID.String(),
+		Slug:               t.Slug,
+		Name:               t.Name,
+		Description:        t.Description,
+		Engine:             t.Engine,
+		Visibility:         t.Visibility,
+		OwnerID:            t.OwnerID.String(),
+		DefaultVersionID:   uuidString(t.DefaultVersionID),
+		PublishedVersionID: uuidString(t.PublishedVersionID),
+		Status:             t.Status,
+		DefaultVersion:     defVR,
+		VersionsCount:      versionCount,
+		CreatedAt:          formatTime(t.CreatedAt),
+		UpdatedAt:          formatTime(t.UpdatedAt),
 	}, nil
 }

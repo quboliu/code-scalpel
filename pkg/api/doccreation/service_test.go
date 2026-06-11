@@ -1398,12 +1398,13 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		Slug:    CreationDraftsCollectionSlug,
 	}
 	template := models.DocumentTemplate{
-		ID:         templateID,
-		Slug:       "tech-design",
-		Name:       "技术设计",
-		Tags:       "[]",
-		Visibility: models.DocumentTemplateVisibilityPublic,
-		Status:     models.DocumentTemplateStatusActive,
+		ID:                 templateID,
+		Slug:               "tech-design",
+		Name:               "技术设计",
+		Tags:               "[]",
+		Visibility:         models.DocumentTemplateVisibilityPublic,
+		PublishedVersionID: &templateVersionID,
+		Status:             models.DocumentTemplateStatusActive,
 	}
 	templateVersion := models.DocumentTemplateVersion{
 		ID:              templateVersionID,
@@ -1895,6 +1896,7 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			scope_project_id text,
 			default_version_id text,
+			published_version_id text,
 			status text not null,
 			created_at datetime,
 			updated_at datetime

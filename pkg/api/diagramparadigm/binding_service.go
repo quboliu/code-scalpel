@@ -106,16 +106,26 @@ func (s *Service) findVisibleTemplateVersionByID(userID, versionID uuid.UUID) (*
 	if err != nil {
 		return nil, nil, err
 	}
+	if !diagramTemplateOwnedBy(userID, t) {
+		if t.PublishedVersionID == nil || *t.PublishedVersionID != v.ID {
+			return nil, nil, ErrDiagramTemplateNotFound
+		}
+	}
 	return t, &v, nil
 }
 
 // buildBindingResponse 构造绑定响应（可升级状态计算）。
-func (s *Service) buildBindingResponse(t *models.DiagramTemplate, v *models.DiagramTemplateVersion) *DiagramParadigmBindingResponse {
+func (s *Service) buildBindingResponse(userID uuid.UUID, t *models.DiagramTemplate, v *models.DiagramTemplateVersion) *DiagramParadigmBindingResponse {
 	tr := toTemplateResponse(t)
 	vr := toVersionResponse(v)
 
-	// CanUpgrade：默认版本存在且与当前绑定版本不同。
-	canUpgrade := t.DefaultVersionID != nil && *t.DefaultVersionID != v.ID
+	var targetVersionID *uuid.UUID
+	if diagramTemplateOwnedBy(userID, t) {
+		targetVersionID = t.DefaultVersionID
+	} else {
+		targetVersionID = t.PublishedVersionID
+	}
+	canUpgrade := targetVersionID != nil && *targetVersionID != v.ID
 
 	return &DiagramParadigmBindingResponse{
 		Bound:          true,
@@ -168,7 +178,7 @@ func (s *Service) GetDiagramParadigmBinding(diagramSetID, userID uuid.UUID) (*Di
 		}
 		return unboundDiagramParadigmBindingResponse(), nil
 	}
-	return s.buildBindingResponse(t, v), nil
+	return s.buildBindingResponse(userID, t, v), nil
 }
 
 // SetDiagramParadigmBinding 设置或解绑 DiagramSet 的图范式版本。
@@ -225,14 +235,20 @@ func (s *Service) UpgradeDiagramParadigmBinding(diagramSetID, userID uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	if t.DefaultVersionID == nil {
+	var targetVersionID *uuid.UUID
+	if diagramTemplateOwnedBy(userID, t) {
+		targetVersionID = t.DefaultVersionID
+	} else {
+		targetVersionID = t.PublishedVersionID
+	}
+	if targetVersionID == nil {
 		return nil, ErrBindingDefaultVersionMissing
 	}
 
-	// 取默认版本
+	// owner 升级到编辑态默认版本；借用 public 升级到发布帧。
 	var latestV models.DiagramTemplateVersion
 	if err := s.db.First(&latestV, "id = ? AND template_id = ? AND status = ?",
-		*t.DefaultVersionID, t.ID, models.DiagramTemplateStatusActive).Error; err != nil {
+		*targetVersionID, t.ID, models.DiagramTemplateStatusActive).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrBindingDefaultVersionMissing
 		}
@@ -256,7 +272,7 @@ func (s *Service) UpgradeDiagramParadigmBinding(diagramSetID, userID uuid.UUID) 
 //   - err      DB / 查询错误
 func (s *Service) LoadBoundParadigmBody(diagramSetID uuid.UUID, engine string) (body string, engineOK bool, err error) {
 	var d models.DiagramSet
-	if err := s.db.Select("id, engine, bound_diagram_template_version_id, "+
+	if err := s.db.Select("id, owner_id, engine, bound_diagram_template_version_id, "+
 		"bound_paradigm_body_snapshot, bound_paradigm_snapshot_engine").
 		First(&d, "id = ?", diagramSetID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -277,6 +293,13 @@ func (s *Service) LoadBoundParadigmBody(diagramSetID uuid.UUID, engine string) (
 			v.TemplateID, models.DiagramTemplateStatusArchived).Error; tErr == nil {
 			// 引擎一致性双重校验（DB 图引擎 + 请求引擎均须一致，防漂移）。
 			// 引擎漂移时既不注入也不走快照（快照引擎同源，仍会被拦）。
+			if t.OwnerID != d.OwnerID {
+				if t.Visibility != models.DiagramTemplateVisibilityPublic ||
+					t.PublishedVersionID == nil ||
+					*t.PublishedVersionID != v.ID {
+					return fallbackBoundParadigmSnapshot(&d, engine)
+				}
+			}
 			if !strings.EqualFold(strings.TrimSpace(d.Engine), strings.TrimSpace(t.Engine)) ||
 				!strings.EqualFold(strings.TrimSpace(engine), strings.TrimSpace(t.Engine)) {
 				return "", false, nil
@@ -287,6 +310,19 @@ func (s *Service) LoadBoundParadigmBody(diagramSetID uuid.UUID, engine string) (
 
 	// 兜底：live 上游不可见（借用的 public 范式被撤回 unpublish / 删除 / 归档）
 	// → 回落 body 快照（Reference 兜底，Q3），引擎仍须与请求 + 图一致。
+	snap := strings.TrimSpace(d.BoundParadigmBodySnapshot)
+	if snap == "" {
+		return "", false, nil
+	}
+	snapEngine := strings.TrimSpace(d.BoundParadigmSnapshotEngine)
+	if !strings.EqualFold(strings.TrimSpace(d.Engine), snapEngine) ||
+		!strings.EqualFold(strings.TrimSpace(engine), snapEngine) {
+		return "", false, nil
+	}
+	return snap, true, nil
+}
+
+func fallbackBoundParadigmSnapshot(d *models.DiagramSet, engine string) (string, bool, error) {
 	snap := strings.TrimSpace(d.BoundParadigmBodySnapshot)
 	if snap == "" {
 		return "", false, nil
@@ -313,6 +349,11 @@ func (s *Service) LoadParadigmVersionBody(versionID uuid.UUID, engine string) (b
 	if err := s.db.First(&t, "id = ? AND status <> ?",
 		v.TemplateID, models.DiagramTemplateStatusArchived).Error; err != nil {
 		return "", false, nil
+	}
+	if t.Visibility == models.DiagramTemplateVisibilityPublic {
+		if t.PublishedVersionID == nil || *t.PublishedVersionID != v.ID {
+			return "", false, nil
+		}
 	}
 
 	if !strings.EqualFold(strings.TrimSpace(engine), strings.TrimSpace(t.Engine)) {

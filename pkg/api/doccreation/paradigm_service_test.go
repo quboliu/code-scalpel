@@ -2,6 +2,7 @@ package doccreation
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -149,6 +150,89 @@ func TestManualParadigmLifecycleAndBoundDocuments(t *testing.T) {
 	}
 	if _, ok := byID[otherTemplateDocID.String()]; ok {
 		t.Fatalf("other template doc leaked into result: %+v", docs)
+	}
+}
+
+func TestPublishThenDraftEditDoesNotChangePublicWritingParadigm(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	ownerID := uuid.New()
+	consumerID := uuid.New()
+	svc := NewService(db)
+
+	created, err := svc.CreateParadigm(ownerID, CreateParadigmRequest{
+		Name:         "Decision Brief Stable",
+		BodyMarkdown: "published body",
+		Paradigm:     json.RawMessage(`{"guidance":"Published guidance.","agent_meta":{"summary":"Published"}}`),
+	})
+	if err != nil {
+		t.Fatalf("CreateParadigm: %v", err)
+	}
+	templateID := uuid.MustParse(created.Template.ID)
+	published, err := svc.PublishParadigm(ownerID, templateID)
+	if err != nil {
+		t.Fatalf("PublishParadigm: %v", err)
+	}
+	if published.Template.PublishedVersionID == nil {
+		t.Fatal("published_version_id is nil after publish")
+	}
+	publishedVersionID := *published.Template.PublishedVersionID
+
+	if _, err := svc.CreateParadigmVersion(ownerID, templateID, CreateParadigmVersionRequest{
+		BodyMarkdown: "draft body",
+		Paradigm:     json.RawMessage(`{"guidance":"Draft guidance.","agent_meta":{"summary":"Draft"}}`),
+		SetDefault:   true,
+	}); err != nil {
+		t.Fatalf("CreateParadigmVersion draft: %v", err)
+	}
+
+	ownerDetail, err := svc.GetParadigm(ownerID, templateID)
+	if err != nil {
+		t.Fatalf("owner GetParadigm: %v", err)
+	}
+	if len(ownerDetail.Versions) != 2 || ownerDetail.Template.DefaultVersionID == nil || *ownerDetail.Template.DefaultVersionID == publishedVersionID {
+		t.Fatalf("owner detail did not expose editable draft state: %+v", ownerDetail)
+	}
+
+	publicDetail, err := svc.GetParadigm(consumerID, templateID)
+	if err != nil {
+		t.Fatalf("consumer GetParadigm: %v", err)
+	}
+	if len(publicDetail.Versions) != 1 || publicDetail.Versions[0].ID != publishedVersionID {
+		t.Fatalf("consumer versions = %+v, want only published %s", publicDetail.Versions, publishedVersionID)
+	}
+	if publicDetail.Versions[0].Paradigm.AgentMeta.Summary != "Published" {
+		t.Fatalf("consumer summary = %q, want Published", publicDetail.Versions[0].Paradigm.AgentMeta.Summary)
+	}
+
+	templates, _, err := svc.ListTemplates(consumerID, "")
+	if err != nil {
+		t.Fatalf("ListTemplates consumer: %v", err)
+	}
+	if len(templates) != 1 || templates[0].ID.String() != publishedVersionID {
+		t.Fatalf("consumer templates = %+v, want only published %s", templates, publishedVersionID)
+	}
+}
+
+func TestPublishWritingParadigmWithoutVersionFails(t *testing.T) {
+	db := newDocCreationTestDB(t)
+	userID := uuid.New()
+	svc := NewService(db)
+	tmpl := models.DocumentTemplate{
+		ID:         uuid.New(),
+		Slug:       "empty-" + uuid.NewString()[:6],
+		Name:       "Empty",
+		Tags:       "[]",
+		Visibility: models.DocumentTemplateVisibilityPrivate,
+		OwnerID:    userID,
+		Status:     models.DocumentTemplateStatusActive,
+	}
+	if err := db.Create(&tmpl).Error; err != nil {
+		t.Fatalf("seed empty template: %v", err)
+	}
+
+	_, err := svc.PublishParadigm(userID, tmpl.ID)
+	if !errors.Is(err, ErrDocumentTemplatePublishMissing) {
+		t.Fatalf("PublishParadigm err = %v, want ErrDocumentTemplatePublishMissing", err)
 	}
 }
 

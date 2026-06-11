@@ -28,7 +28,7 @@ func TestResolverResolveStructuredResult(t *testing.T) {
 	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)", diagramID, "Flow", "graph TD;A-->B", userID, models.DiagramSourceUser)
 	mustExec(t, db, "INSERT INTO document_collections (id, owner_id) VALUES (?, ?)", collectionID, userID)
 	mustExec(t, db, "INSERT INTO documents (id, collection_id, title, markdown) VALUES (?, ?, ?, ?)", documentID, collectionID, "Brief", "# Brief")
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)", templateID, "PRD", models.DocumentTemplateVisibilityPrivate, userID, versionID, models.DocumentTemplateStatusActive)
+	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", templateID, "PRD", models.DocumentTemplateVisibilityPrivate, userID, versionID, nil, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", versionID, templateID, "Write sharply.", 2, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO project_space_revisions (id, content_text) VALUES (?, ?)", revisionID, "space markdown")
 	mustExec(t, db, "INSERT INTO project_space_items (id, project_id, owner_id, name, path, item_type, file_kind, current_revision_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", fileID, projectID, userID, "README.md", "/README.md", models.SpaceItemTypeFile, models.SpaceFileKindMarkdown, revisionID)
@@ -82,9 +82,9 @@ func TestResolverVisibilityAndPlatformExceptions(t *testing.T) {
 
 	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)", builtinDiagramID, "Builtin Flow", "flowchart LR", nil, models.DiagramSourceBuiltin)
 	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)", otherDiagramID, "Other Flow", "secret", otherUserID, models.DiagramSourceUser)
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)", systemTemplateID, "System PRD", models.DocumentTemplateVisibilityPublic, nil, systemVersionID, models.DocumentTemplateStatusActive)
+	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", systemTemplateID, "System PRD", models.DocumentTemplateVisibilityPublic, nil, systemVersionID, systemVersionID, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", systemVersionID, systemTemplateID, "system body", 1, models.DocumentTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)", otherTemplateID, "Other PRD", models.DocumentTemplateVisibilityPrivate, otherUserID, otherVersionID, models.DocumentTemplateStatusActive)
+	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", otherTemplateID, "Other PRD", models.DocumentTemplateVisibilityPrivate, otherUserID, otherVersionID, nil, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", otherVersionID, otherTemplateID, "private body", 1, models.DocumentTemplateStatusActive)
 
 	got := NewResolver(db).Resolve(userID, []Reference{
@@ -112,9 +112,9 @@ func TestResolverTemplateIDCompatibilityReturnsVersionID(t *testing.T) {
 	diagramTemplateID := uuid.New()
 	diagramVersionID := uuid.New()
 
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)", docTemplateID, "Spec", models.DocumentTemplateVisibilityPrivate, userID, docVersionID, models.DocumentTemplateStatusActive)
+	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", docTemplateID, "Spec", models.DocumentTemplateVisibilityPrivate, userID, docVersionID, nil, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", docVersionID, docTemplateID, "spec body", 3, models.DocumentTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO diagram_templates (id, name, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?)", diagramTemplateID, "Sketch", models.DiagramTemplateVisibilityPrivate, userID, diagramVersionID, models.DiagramTemplateStatusActive)
+	mustExec(t, db, "INSERT INTO diagram_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", diagramTemplateID, "Sketch", models.DiagramTemplateVisibilityPrivate, userID, diagramVersionID, nil, models.DiagramTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO diagram_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", diagramVersionID, diagramTemplateID, "diagram body", 4, models.DiagramTemplateStatusActive)
 
 	got := NewResolver(db).Resolve(userID, []Reference{
@@ -190,9 +190,9 @@ func setupResolverDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text)`,
 		`CREATE TABLE document_collections (id text primary key, owner_id text)`,
 		`CREATE TABLE documents (id text primary key, collection_id text, title text, markdown text)`,
-		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, status text)`,
+		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, status text)`,
 		`CREATE TABLE document_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
-		`CREATE TABLE diagram_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, status text)`,
+		`CREATE TABLE diagram_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, status text)`,
 		`CREATE TABLE diagram_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
 		`CREATE TABLE skills (id text primary key, slug text, prompt text, visibility text, owner_id text, status text)`,
 		`CREATE TABLE project_space_items (id text primary key, project_id text, owner_id text, name text, path text, item_type text, file_kind text, current_revision_id text, deleted_at datetime)`,

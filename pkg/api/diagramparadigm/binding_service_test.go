@@ -16,9 +16,11 @@ import (
 // makeParadigmPublic 将图范式置为 public（模拟作者发布到 Market）。
 func makeParadigmPublic(t *testing.T, svc *Service, templateID string) {
 	t.Helper()
-	if err := svc.db.Model(&models.DiagramTemplate{}).
-		Where("id = ?", templateID).
-		Update("visibility", models.DiagramTemplateVisibilityPublic).Error; err != nil {
+	var tmpl models.DiagramTemplate
+	if err := svc.db.First(&tmpl, "id = ?", templateID).Error; err != nil {
+		t.Fatalf("load template for publish: %v", err)
+	}
+	if _, err := svc.PublishParadigm(tmpl.OwnerID, tmpl.ID); err != nil {
 		t.Fatalf("makeParadigmPublic: %v", err)
 	}
 }
@@ -26,9 +28,11 @@ func makeParadigmPublic(t *testing.T, svc *Service, templateID string) {
 // withdrawParadigm 将图范式撤回为 private（模拟作者 unpublish）。
 func withdrawParadigm(t *testing.T, svc *Service, templateID string) {
 	t.Helper()
-	if err := svc.db.Model(&models.DiagramTemplate{}).
-		Where("id = ?", templateID).
-		Update("visibility", models.DiagramTemplateVisibilityPrivate).Error; err != nil {
+	var tmpl models.DiagramTemplate
+	if err := svc.db.First(&tmpl, "id = ?", templateID).Error; err != nil {
+		t.Fatalf("load template for unpublish: %v", err)
+	}
+	if _, err := svc.UnpublishParadigm(tmpl.OwnerID, tmpl.ID); err != nil {
 		t.Fatalf("withdrawParadigm: %v", err)
 	}
 }

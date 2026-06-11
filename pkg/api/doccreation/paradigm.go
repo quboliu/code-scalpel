@@ -18,7 +18,8 @@ func (s *Service) ListParadigms(userID uuid.UUID) ([]ParadigmListItemResponse, i
 	var templates []models.DocumentTemplate
 	query := s.db.Model(&models.DocumentTemplate{}).
 		Where("status <> ?", models.DocumentTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic))
+		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
+		Where("owner_id = ? OR published_version_id IS NOT NULL", userID)
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -44,7 +45,7 @@ func (s *Service) GetParadigm(userID, templateID uuid.UUID) (*ParadigmDetailResp
 	if err != nil {
 		return nil, err
 	}
-	versions, err := s.paradigmTemplateVersions(template.ID)
+	versions, err := s.visibleParadigmTemplateVersions(userID, template)
 	if err != nil {
 		return nil, err
 	}
@@ -254,6 +255,46 @@ func (s *Service) SetParadigmDefaultVersion(userID, templateID, versionID uuid.U
 	return s.GetParadigm(userID, templateID)
 }
 
+func (s *Service) PublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetailResponse, error) {
+	template, err := s.findMutableTemplate(s.db, userID, templateID)
+	if err != nil {
+		return nil, err
+	}
+	if template.DefaultVersionID == nil {
+		return nil, ErrDocumentTemplatePublishMissing
+	}
+	var count int64
+	if err := s.db.Model(&models.DocumentTemplateVersion{}).
+		Where("id = ? AND template_id = ? AND status = ?", *template.DefaultVersionID, template.ID, models.DocumentTemplateStatusActive).
+		Count(&count).Error; err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return nil, ErrDocumentTemplatePublishMissing
+	}
+	if err := s.db.Model(template).Updates(map[string]any{
+		"visibility":           models.DocumentTemplateVisibilityPublic,
+		"published_version_id": *template.DefaultVersionID,
+	}).Error; err != nil {
+		return nil, err
+	}
+	return s.GetParadigm(userID, templateID)
+}
+
+func (s *Service) UnpublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetailResponse, error) {
+	template, err := s.findMutableTemplate(s.db, userID, templateID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.db.Model(template).Updates(map[string]any{
+		"visibility":           models.DocumentTemplateVisibilityPrivate,
+		"published_version_id": nil,
+	}).Error; err != nil {
+		return nil, err
+	}
+	return s.GetParadigm(userID, templateID)
+}
+
 func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 	template, err := s.findMutableTemplate(s.db, userID, templateID)
 	if err != nil {
@@ -265,7 +306,8 @@ func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 func (s *Service) findVisibleParadigmTemplate(userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
 	var template models.DocumentTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DocumentTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
+		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
+			userID, models.DocumentTemplateVisibilityPublic).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -306,6 +348,43 @@ func (s *Service) defaultParadigmVersion(template *models.DocumentTemplate) (*mo
 	return &version, nil
 }
 
+func documentTemplateOwnedBy(userID uuid.UUID, template *models.DocumentTemplate) bool {
+	return template != nil && template.OwnerID == userID
+}
+
+func (s *Service) publishedParadigmVersion(template *models.DocumentTemplate) (*models.DocumentTemplateVersion, error) {
+	if template.PublishedVersionID == nil {
+		return nil, ErrDocumentTemplatePublishMissing
+	}
+	var version models.DocumentTemplateVersion
+	err := s.db.First(&version, "id = ? AND template_id = ? AND status = ?", *template.PublishedVersionID, template.ID, models.DocumentTemplateStatusActive).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrDocumentTemplatePublishMissing
+		}
+		return nil, err
+	}
+	return &version, nil
+}
+
+func (s *Service) visibleParadigmTemplateVersions(userID uuid.UUID, template *models.DocumentTemplate) ([]models.DocumentTemplateVersion, error) {
+	if documentTemplateOwnedBy(userID, template) {
+		return s.paradigmTemplateVersions(template.ID)
+	}
+	version, err := s.publishedParadigmVersion(template)
+	if err != nil {
+		return nil, err
+	}
+	return []models.DocumentTemplateVersion{*version}, nil
+}
+
+func (s *Service) paradigmListVersion(userID uuid.UUID, template *models.DocumentTemplate) (*models.DocumentTemplateVersion, error) {
+	if documentTemplateOwnedBy(userID, template) {
+		return s.defaultParadigmVersion(template)
+	}
+	return s.publishedParadigmVersion(template)
+}
+
 func (s *Service) toParadigmListItem(userID uuid.UUID, template *models.DocumentTemplate) (ParadigmListItemResponse, error) {
 	var versionCount int64
 	if err := s.db.Model(&models.DocumentTemplateVersion{}).
@@ -319,7 +398,7 @@ func (s *Service) toParadigmListItem(userID uuid.UUID, template *models.Document
 		return ParadigmListItemResponse{}, err
 	}
 
-	defaultVersion, err := s.defaultParadigmVersion(template)
+	defaultVersion, err := s.paradigmListVersion(userID, template)
 	if err != nil {
 		return ParadigmListItemResponse{}, err
 	}
@@ -341,6 +420,7 @@ func (s *Service) toParadigmListItem(userID uuid.UUID, template *models.Document
 		Visibility:          template.Visibility,
 		OwnerID:             uuidString(&template.OwnerID),
 		DefaultVersionID:    uuidString(template.DefaultVersionID),
+		PublishedVersionID:  uuidString(template.PublishedVersionID),
 		Status:              template.Status,
 		DefaultVersion:      defaultVersionResponse,
 		VersionsCount:       versionCount,
