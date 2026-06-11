@@ -53,9 +53,10 @@ type Service struct {
 	// db 用于按引擎查询引擎 skill（target_type=draw）。
 	// 可为 nil（nil 时自动 fallback 到 drawtools.EngineCheatsheet 硬编码）。
 	db *gorm.DB
-	// engine 是统一 Agent Harness 引擎（ADR 0016 Step 1）。非 nil 且本轮带真 UUID
-	// conversation_id 时，Run 路由进 store-backed 循环（工具化 ReAct + 跨轮记忆）；
-	// 否则回落旧单发 Complete 路径（strangler：live 现役 Draw 不破坏）。
+	// engine 是统一 Agent Harness 引擎（ADR 0016）。Run 一律走 runUnified 统一循环：
+	// 带真 UUID conversation_id 时为 store-backed 跨轮会话（工具化 ReAct + 跨轮记忆）；
+	// conversation_id 缺失/非 UUID 时以 nil convID 跑单轮（同一循环，工具可用）。
+	// 旧 provider.Complete 单发路径已于 ADR 0016 Step 5 删除（M0 清尾确认）。
 	engine *agent.Engine
 }
 
