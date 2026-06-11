@@ -298,6 +298,40 @@ var (
 		},
 		[]string{"language", "result"},
 	)
+
+	// GraphLayoutBuildDuration measures deterministic layout precompute latency.
+	GraphLayoutBuildDuration = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "layout_build_duration_seconds",
+			Help:      "Deterministic graph layout build duration in seconds",
+			Buckets:   []float64{0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600},
+		},
+		[]string{"result"},
+	)
+
+	// GraphLayoutNodeCount records the latest layout node count by result.
+	GraphLayoutNodeCount = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "layout_node_count",
+			Help:      "Latest deterministic layout node count",
+		},
+		[]string{"result"},
+	)
+
+	// GraphLayoutPrebuildTotal tracks background layout prebuild outcomes.
+	GraphLayoutPrebuildTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "graph",
+			Name:      "layout_prebuild_total",
+			Help:      "Graph layout background prebuild attempts by language and result",
+		},
+		[]string{"language", "result"},
+	)
 )
 
 // Storage Metrics

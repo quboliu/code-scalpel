@@ -200,6 +200,9 @@ func (c *Client) EnsureIndexes(ctx context.Context) error {
 		"CREATE INDEX idx_typeparam_project IF NOT EXISTS FOR (t:TypeParam) ON (t.project_id)",
 		"CREATE INDEX idx_entity_qualified_name IF NOT EXISTS FOR (n:Entity) ON (n.project_id, n.qualified_name)",
 		"CREATE INDEX idx_entity_file IF NOT EXISTS FOR (n:Entity) ON (n.project_id, n.file)",
+		"CREATE INDEX idx_entity_project_community IF NOT EXISTS FOR (n:Entity) ON (n.project_id, n.community_id)",
+		"CREATE INDEX idx_layout_community_project IF NOT EXISTS FOR (c:LayoutCommunity) ON (c.project_id, c.community_id)",
+		"CREATE INDEX idx_layout_community_version IF NOT EXISTS FOR (c:LayoutCommunity) ON (c.project_id, c.layout_version, c.community_id)",
 	}
 
 	for _, idx := range indexes {

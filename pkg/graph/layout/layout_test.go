@@ -1,0 +1,141 @@
+package layout
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"testing"
+)
+
+func TestComputeDeterministic(t *testing.T) {
+	g := syntheticGraph(200, 600)
+	var first *Result
+	for i := 0; i < 8; i++ {
+		got, err := Compute(context.Background(), g, Options{})
+		if err != nil {
+			t.Fatalf("Compute run %d: %v", i, err)
+		}
+		if i == 0 {
+			first = got
+			continue
+		}
+		if !reflect.DeepEqual(first.Nodes, got.Nodes) {
+			t.Fatalf("nodes differ on run %d", i)
+		}
+		if !reflect.DeepEqual(first.Communities, got.Communities) {
+			t.Fatalf("communities differ on run %d", i)
+		}
+		if !reflect.DeepEqual(first.Aggregates, got.Aggregates) {
+			t.Fatalf("aggregates differ on run %d", i)
+		}
+	}
+}
+
+func TestLouvainTieBreaksByLexicalNodeID(t *testing.T) {
+	got := DetectCommunities(
+		[]string{"pkg/a", "pkg/b", "pkg/c"},
+		[]WeightedEdge{
+			{Source: "pkg/a", Target: "pkg/b", Weight: 1},
+			{Source: "pkg/a", Target: "pkg/c", Weight: 1},
+		},
+		LouvainOptions{MaxPasses: 1},
+	)
+	if got.Assignment["pkg/a"] != got.Assignment["pkg/b"] {
+		t.Fatalf("pkg/a joined %q, want pkg/b community %q", got.Assignment["pkg/a"], got.Assignment["pkg/b"])
+	}
+}
+
+func TestSemanticClass(t *testing.T) {
+	cases := map[string]string{
+		"CONTAINS":       "structure",
+		"CALLS":          "call",
+		"IMPLEMENTS":     "type",
+		"READS":          "data_flow",
+		"CFG_TRUE":       "control_flow",
+		"unknown_custom": "other",
+	}
+	for in, want := range cases {
+		if got := SemanticClass(in); got != want {
+			t.Fatalf("SemanticClass(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func BenchmarkComputeSynthetic1e3(b *testing.B) { benchmarkSynthetic(b, 1_000, 3_000) }
+func BenchmarkComputeSynthetic1e4(b *testing.B) { benchmarkSynthetic(b, 10_000, 30_000) }
+func BenchmarkComputeSynthetic1e5(b *testing.B) { benchmarkSynthetic(b, 100_000, 300_000) }
+func BenchmarkLouvainSynthetic1e3(b *testing.B) { benchmarkLouvain(b, 1_000, 3_000) }
+func BenchmarkLouvainSynthetic1e4(b *testing.B) { benchmarkLouvain(b, 10_000, 30_000) }
+func BenchmarkLouvainSynthetic1e5(b *testing.B) { benchmarkLouvain(b, 100_000, 300_000) }
+
+func benchmarkSynthetic(b *testing.B, nodes, edges int) {
+	g := syntheticGraph(nodes, edges)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Compute(context.Background(), g, Options{}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func benchmarkLouvain(b *testing.B, nodes, edges int) {
+	ids := make([]string, nodes)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("pkg/%06d", i)
+	}
+	es := make([]WeightedEdge, 0, edges)
+	for i := 0; i < edges; i++ {
+		a := i % nodes
+		bb := (i*17 + 23) % nodes
+		if a == bb {
+			bb = (bb + 1) % nodes
+		}
+		es = append(es, WeightedEdge{Source: ids[a], Target: ids[bb], Weight: 1})
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = DetectCommunities(ids, es, LouvainOptions{})
+	}
+}
+
+func syntheticGraph(nodeCount, edgeCount int) Graph {
+	nodes := make([]Node, 0, nodeCount)
+	pkgCount := max(1, nodeCount/200)
+	fileCount := max(1, nodeCount/20)
+	for i := 0; i < pkgCount && len(nodes) < nodeCount; i++ {
+		id := fmt.Sprintf("pkg/%04d", i)
+		nodes = append(nodes, Node{ID: id, Kind: KindPackage, Name: id, QualifiedName: id, PackageID: id})
+	}
+	for i := 0; i < fileCount && len(nodes) < nodeCount; i++ {
+		pkg := fmt.Sprintf("pkg/%04d", i%pkgCount)
+		file := fmt.Sprintf("%s/file_%05d.go", pkg, i)
+		nodes = append(nodes, Node{ID: "file:" + file, Kind: KindFile, Name: file, PackageID: pkg, FileID: file, FilePath: file})
+	}
+	for i := len(nodes); i < nodeCount; i++ {
+		fileIdx := i % fileCount
+		pkg := fmt.Sprintf("pkg/%04d", fileIdx%pkgCount)
+		file := fmt.Sprintf("%s/file_%05d.go", pkg, fileIdx)
+		nodes = append(nodes, Node{
+			ID:            fmt.Sprintf("fn:%06d", i),
+			Kind:          KindFunction,
+			Name:          fmt.Sprintf("fn_%06d", i),
+			QualifiedName: fmt.Sprintf("%s.fn_%06d", pkg, i),
+			PackageID:     pkg,
+			FileID:        file,
+			FilePath:      file,
+		})
+	}
+	edges := make([]Edge, 0, edgeCount)
+	for i := 0; i < edgeCount; i++ {
+		src := nodes[i%len(nodes)].ID
+		dst := nodes[(i*31+7)%len(nodes)].ID
+		kind := "CALLS"
+		if i%5 == 0 {
+			kind = "CONTAINS"
+		}
+		edges = append(edges, Edge{SourceID: src, TargetID: dst, Kind: kind, Weight: 1})
+	}
+	return Graph{Nodes: nodes, Edges: edges}
+}

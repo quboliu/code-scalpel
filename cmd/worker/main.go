@@ -156,6 +156,7 @@ func run() int {
 		cfg.Worker.GraphWriteLockPollInterval,
 	)
 	insightsPrebuilder := graphapi.NewService(db, neo4j, cfg.Graph)
+	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB)
 
 	// Set build info metric
 	metrics.SetBuildInfo(version, fmt.Sprintf("worker-%s", lang))
@@ -198,6 +199,10 @@ func run() int {
 		InsightsBuildOnSuccess:   cfg.Graph.InsightsBuildOnSuccess,
 		InsightsBuildTimeout:     cfg.Graph.InsightsBuildTimeout,
 		InsightsBuildConcurrency: cfg.Graph.InsightsBuildConcurrency,
+		LayoutPrecomputer:        layoutPrecomputer,
+		LayoutBuildOnSuccess:     true,
+		LayoutBuildTimeout:       5 * time.Minute,
+		LayoutBuildConcurrency:   1,
 		QueueListener:            queueListener,
 		PoolMinWorkers:           cfg.Worker.PoolMinWorkers,
 		PoolMaxWorkers:           cfg.Worker.PoolMaxWorkers,

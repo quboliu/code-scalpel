@@ -55,6 +55,11 @@ type InsightsPrebuilder interface {
 	PrebuildProjectInsights(ctx context.Context, projectID uuid.UUID) error
 }
 
+// LayoutPrecomputer builds deterministic graph layout coordinates for a project.
+type LayoutPrecomputer interface {
+	ComputeProjectLayout(ctx context.Context, projectID uuid.UUID, analysisVersion string) error
+}
+
 type graphClient interface {
 	WriteIRIncremental(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error)
 	GetLatestSnapshotVersion(ctx context.Context, projectID string) (int, error)
@@ -79,6 +84,10 @@ type Worker struct {
 	insightsBuildOnSuccess bool
 	insightsBuildTimeout   time.Duration
 	insightsPrebuildSem    chan struct{}
+	layoutPrecomputer      LayoutPrecomputer
+	layoutBuildOnSuccess   bool
+	layoutBuildTimeout     time.Duration
+	layoutPrebuildSem      chan struct{}
 	embeddingGenerator     EmbeddingGenerator
 	queueListener          *queue.Listener
 	poolMinWorkers         int
@@ -131,6 +140,10 @@ type Config struct {
 	InsightsBuildOnSuccess   bool
 	InsightsBuildTimeout     time.Duration
 	InsightsBuildConcurrency int
+	LayoutPrecomputer        LayoutPrecomputer
+	LayoutBuildOnSuccess     bool
+	LayoutBuildTimeout       time.Duration
+	LayoutBuildConcurrency   int
 	EmbeddingGenerator       EmbeddingGenerator // Optional: auto-embed after analysis
 	QueueListener            *queue.Listener
 	PoolMinWorkers           int
@@ -171,6 +184,14 @@ func New(cfg Config) *Worker {
 	if insightsBuildConcurrency < 1 {
 		insightsBuildConcurrency = 1
 	}
+	layoutBuildTimeout := cfg.LayoutBuildTimeout
+	if layoutBuildTimeout <= 0 {
+		layoutBuildTimeout = 5 * time.Minute
+	}
+	layoutBuildConcurrency := cfg.LayoutBuildConcurrency
+	if layoutBuildConcurrency < 1 {
+		layoutBuildConcurrency = 1
+	}
 	workerCfg := cfg.WorkerConfig
 	if cfg.IncrementalEnabled {
 		workerCfg.IncrementalEnabled = true
@@ -207,6 +228,10 @@ func New(cfg Config) *Worker {
 		insightsBuildOnSuccess: cfg.InsightsBuildOnSuccess,
 		insightsBuildTimeout:   insightsBuildTimeout,
 		insightsPrebuildSem:    make(chan struct{}, insightsBuildConcurrency),
+		layoutPrecomputer:      cfg.LayoutPrecomputer,
+		layoutBuildOnSuccess:   cfg.LayoutBuildOnSuccess,
+		layoutBuildTimeout:     layoutBuildTimeout,
+		layoutPrebuildSem:      make(chan struct{}, layoutBuildConcurrency),
 		embeddingGenerator:     cfg.EmbeddingGenerator,
 		queueListener:          cfg.QueueListener,
 		poolMinWorkers:         poolMin,
@@ -335,10 +360,20 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	if err := w.queue.MarkSuccess(ctx, job.ID.String()); err != nil {
 		return true, fmt.Errorf("failed to mark job as success: %w", err)
 	}
+	completedJob := job
+	if refreshed, err := w.queue.GetJob(ctx, job.ID.String()); err != nil {
+		w.logger.Warn("failed to reload completed job for post-success hooks",
+			"job_id", job.ID,
+			"project_id", job.ProjectID,
+			"error", err)
+	} else {
+		completedJob = refreshed
+	}
 	// 通知 API Server 失效对应项目缓存
 	w.queue.NotifyJobCompleted(ctx, job.ProjectID.String())
-	w.triggerInsightsPrebuild(job)
-	w.triggerEmbeddingGeneration(job)
+	w.triggerInsightsPrebuild(completedJob)
+	w.triggerLayoutPrecompute(completedJob)
+	w.triggerEmbeddingGeneration(completedJob)
 
 	// Record success metrics
 	metrics.JobsProcessedTotal.WithLabelValues("success", w.language).Inc()
@@ -386,6 +421,64 @@ func (w *Worker) triggerInsightsPrebuild(job *models.Job) {
 			"project_id", projectID,
 			"language", w.language)
 	}(job.ID, job.ProjectID)
+}
+
+func (w *Worker) triggerLayoutPrecompute(job *models.Job) {
+	if !w.layoutBuildOnSuccess || w.layoutPrecomputer == nil {
+		return
+	}
+	version := jobAnalysisVersion(job)
+	if version == "" {
+		metrics.GraphLayoutPrebuildTotal.WithLabelValues(w.language, "skipped").Inc()
+		w.logger.Warn("skipping graph layout precompute because completed_at is missing",
+			"job_id", job.ID,
+			"project_id", job.ProjectID,
+			"language", w.language)
+		return
+	}
+
+	select {
+	case w.layoutPrebuildSem <- struct{}{}:
+	default:
+		metrics.GraphLayoutPrebuildTotal.WithLabelValues(w.language, "skipped").Inc()
+		w.logger.Info("skipping graph layout precompute due to concurrency limit",
+			"job_id", job.ID,
+			"project_id", job.ProjectID,
+			"language", w.language)
+		return
+	}
+
+	go func(jobID, projectID uuid.UUID, analysisVersion string) {
+		defer func() { <-w.layoutPrebuildSem }()
+
+		ctx, cancel := context.WithTimeout(context.Background(), w.layoutBuildTimeout)
+		defer cancel()
+
+		if err := w.layoutPrecomputer.ComputeProjectLayout(ctx, projectID, analysisVersion); err != nil {
+			metrics.GraphLayoutPrebuildTotal.WithLabelValues(w.language, "error").Inc()
+			w.logger.Warn("graph layout precompute failed",
+				"job_id", jobID,
+				"project_id", projectID,
+				"analysis_version", analysisVersion,
+				"language", w.language,
+				"error", err)
+			return
+		}
+
+		metrics.GraphLayoutPrebuildTotal.WithLabelValues(w.language, "success").Inc()
+		w.logger.Info("graph layout precompute completed",
+			"job_id", jobID,
+			"project_id", projectID,
+			"analysis_version", analysisVersion,
+			"language", w.language)
+	}(job.ID, job.ProjectID, version)
+}
+
+func jobAnalysisVersion(job *models.Job) string {
+	if job == nil || job.CompletedAt == nil {
+		return ""
+	}
+	return job.CompletedAt.UTC().Format(time.RFC3339Nano)
 }
 
 func (w *Worker) triggerEmbeddingGeneration(job *models.Job) {
