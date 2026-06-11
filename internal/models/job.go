@@ -28,6 +28,10 @@ type JobType string
 const (
 	JobTypeCodeAnalysis    JobType = "code_analysis"
 	JobTypeDiagramSetIndex JobType = "diagramset_index"
+	JobTypeArtifactEnrich  JobType = "artifact.enrich"
+	JobTypeArtifactLexicon JobType = "artifact.lexicon"
+	JobTypeArtifactReadme  JobType = "artifact.readme"
+	JobTypeArtifactDiagram JobType = "artifact.diagram"
 )
 
 // Job queue priority. Lower integer = higher priority. The indexer goroutine
@@ -36,6 +40,7 @@ const (
 const (
 	PriorityDefault         = 5
 	PriorityDiagramSetIndex = 9
+	PriorityArtifact        = 8
 )
 
 // Job represents an analysis job for a project.

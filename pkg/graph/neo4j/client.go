@@ -460,32 +460,16 @@ func (c *Client) WriteEmbeddings(ctx context.Context, projectID string, embeddin
 			"project_id": projectID,
 		})
 	}
+	sort.Slice(rows, func(i, j int) bool {
+		return fmt.Sprint(rows[i]["id"]) < fmt.Sprint(rows[j]["id"])
+	})
 
 	const batchSize = 100
-	for start := 0; start < len(rows); start += batchSize {
-		end := start + batchSize
-		if end > len(rows) {
-			end = len(rows)
-		}
-		batch := rows[start:end]
-
-		_, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-			result, err := tx.Run(ctx, `
+	return c.writeBatches(ctx, `
 				UNWIND $rows AS row
 				MATCH (n:Entity {id: row.id, project_id: row.project_id})
 				SET n.embedding = row.embedding
-			`, map[string]any{"rows": batch})
-			if err != nil {
-				return nil, err
-			}
-			_, err = result.Consume(ctx)
-			return nil, err
-		})
-		if err != nil {
-			return fmt.Errorf("write embeddings batch failed: %w", err)
-		}
-	}
-	return nil
+		`, rows, batchSize, nil)
 }
 
 // GetEntityTextsForEmbedding retrieves entity text representations for generating embeddings.

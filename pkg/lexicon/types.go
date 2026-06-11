@@ -1,0 +1,57 @@
+package lexicon
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/generation"
+)
+
+const (
+	DefaultCandidateLimit = 2000
+	DefaultBucketLimit    = 80
+)
+
+type Evidence struct {
+	Source    string `json:"source"`
+	NodeID    string `json:"node_id,omitempty"`
+	File      string `json:"file,omitempty"`
+	StartLine int    `json:"start_line,omitempty"`
+	EndLine   int    `json:"end_line,omitempty"`
+	Anchor    string `json:"anchor,omitempty"`
+}
+
+type Candidate struct {
+	Term       string     `json:"term"`
+	Scope      string     `json:"scope"`
+	ScopeRef   string     `json:"scope_ref"`
+	Kind       string     `json:"kind"`
+	DomainHint string     `json:"domain_hint,omitempty"`
+	Frequency  int        `json:"frequency"`
+	Evidence   []Evidence `json:"evidence"`
+}
+
+type NormalizedTerm struct {
+	Term           string     `json:"term"`
+	Scope          string     `json:"scope"`
+	ScopeRef       string     `json:"scope_ref"`
+	Definition     string     `json:"definition"`
+	Aliases        []string   `json:"aliases"`
+	Domain         string     `json:"domain"`
+	Evidence       []Evidence `json:"evidence"`
+	CandidateCount int        `json:"candidate_count"`
+}
+
+type GraphReader interface {
+	ListSymbolCandidates(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error)
+}
+
+type BuildResult struct {
+	TermCount      int
+	CandidateCount int
+	BucketCount    int
+	Provider       string
+}
+
+type CompletionProvider = generation.CompletionProvider

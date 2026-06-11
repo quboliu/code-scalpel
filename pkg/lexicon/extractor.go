@@ -1,0 +1,236 @@
+package lexicon
+
+import (
+	"context"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"github.com/quboliu/code-scalpel/backend/internal/models"
+)
+
+var (
+	tokenPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9_./:-]{2,79}`)
+	stopTerms    = map[string]bool{
+		"readme": true, "license": true, "copyright": true, "package": true,
+		"module": true, "function": true, "method": true, "class": true,
+		"struct": true, "interface": true, "project": true, "source": true,
+		"code": true, "file": true, "type": true, "value": true,
+	}
+)
+
+type Extractor struct {
+	db    *gorm.DB
+	graph GraphReader
+	limit int
+}
+
+func NewExtractor(db *gorm.DB, graph GraphReader) *Extractor {
+	return &Extractor{db: db, graph: graph, limit: DefaultCandidateLimit}
+}
+
+func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candidate, error) {
+	limit := e.limit
+	if limit <= 0 {
+		limit = DefaultCandidateLimit
+	}
+	merged := make(map[string]Candidate)
+
+	if e.graph != nil {
+		graphCandidates, err := e.graph.ListSymbolCandidates(ctx, projectID, limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range graphCandidates {
+			addCandidate(merged, candidate)
+		}
+	}
+
+	if e.db != nil {
+		readmeCandidates, err := e.extractReadmeTerms(ctx, projectID, limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range readmeCandidates {
+			addCandidate(merged, candidate)
+		}
+	}
+
+	result := make([]Candidate, 0, len(merged))
+	for _, candidate := range merged {
+		if !validTerm(candidate.Term) {
+			continue
+		}
+		if candidate.Frequency <= 0 {
+			candidate.Frequency = len(candidate.Evidence)
+		}
+		result = append(result, candidate)
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].Scope != result[j].Scope {
+			return result[i].Scope < result[j].Scope
+		}
+		if result[i].ScopeRef != result[j].ScopeRef {
+			return result[i].ScopeRef < result[j].ScopeRef
+		}
+		if result[i].Frequency != result[j].Frequency {
+			return result[i].Frequency > result[j].Frequency
+		}
+		return strings.ToLower(result[i].Term) < strings.ToLower(result[j].Term)
+	})
+	if len(result) > limit {
+		result = result[:limit]
+	}
+	return result, nil
+}
+
+func (e *Extractor) extractReadmeTerms(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error) {
+	type row struct {
+		Path        string
+		ContentText string
+	}
+	var rows []row
+	err := e.db.WithContext(ctx).Raw(`
+		SELECT i.path AS path, r.content_text AS content_text
+		FROM project_space_items i
+		JOIN project_space_revisions r ON r.id = i.current_revision_id
+		WHERE i.project_id = ?
+		  AND i.deleted_at IS NULL
+		  AND r.deleted_at IS NULL
+		  AND (lower(i.path) LIKE '%readme%' OR lower(i.name) LIKE '%readme%')
+		ORDER BY i.path
+		LIMIT ?
+	`, projectID, 20).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	frequencies := make(map[string]int)
+	evidence := make(map[string][]Evidence)
+	for _, row := range rows {
+		for _, token := range tokenPattern.FindAllString(row.ContentText, -1) {
+			term := normalizeTerm(token)
+			if !validTerm(term) || !looksLikeProperNoun(term) {
+				continue
+			}
+			frequencies[term]++
+			if len(evidence[term]) < 5 {
+				evidence[term] = append(evidence[term], Evidence{
+					Source: "readme",
+					File:   row.Path,
+					Anchor: term,
+				})
+			}
+		}
+	}
+
+	terms := make([]string, 0, len(frequencies))
+	for term := range frequencies {
+		terms = append(terms, term)
+	}
+	sort.Slice(terms, func(i, j int) bool {
+		if frequencies[terms[i]] != frequencies[terms[j]] {
+			return frequencies[terms[i]] > frequencies[terms[j]]
+		}
+		return strings.ToLower(terms[i]) < strings.ToLower(terms[j])
+	})
+	if len(terms) > limit/4 {
+		terms = terms[:limit/4]
+	}
+
+	candidates := make([]Candidate, 0, len(terms))
+	for _, term := range terms {
+		candidates = append(candidates, Candidate{
+			Term:       term,
+			Scope:      models.LexiconScopeProject,
+			ScopeRef:   "project",
+			Kind:       "readme_term",
+			DomainHint: "readme",
+			Frequency:  frequencies[term],
+			Evidence:   evidence[term],
+		})
+	}
+	return candidates, nil
+}
+
+func addCandidate(candidates map[string]Candidate, candidate Candidate) {
+	candidate.Term = normalizeTerm(candidate.Term)
+	if candidate.Scope == "" {
+		candidate.Scope = models.LexiconScopeProject
+	}
+	if candidate.ScopeRef == "" {
+		candidate.ScopeRef = "project"
+	}
+	key := strings.ToLower(candidate.Scope + "\x00" + candidate.ScopeRef + "\x00" + candidate.Term)
+	existing, ok := candidates[key]
+	if !ok {
+		if candidate.Frequency <= 0 {
+			candidate.Frequency = 1
+		}
+		candidates[key] = candidate
+		return
+	}
+	existing.Frequency += max(1, candidate.Frequency)
+	existing.Evidence = appendBoundedEvidence(existing.Evidence, candidate.Evidence, 8)
+	if existing.DomainHint == "" {
+		existing.DomainHint = candidate.DomainHint
+	}
+	candidates[key] = existing
+}
+
+func appendBoundedEvidence(dst, src []Evidence, limit int) []Evidence {
+	seen := make(map[string]bool, len(dst)+len(src))
+	out := make([]Evidence, 0, min(limit, len(dst)+len(src)))
+	for _, ev := range append(dst, src...) {
+		key := ev.Source + "\x00" + ev.NodeID + "\x00" + ev.File + "\x00" + ev.Anchor
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, ev)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
+
+func normalizeTerm(term string) string {
+	return strings.Trim(strings.TrimSpace(term), "`'\".,;:()[]{}<>")
+}
+
+func validTerm(term string) bool {
+	term = normalizeTerm(term)
+	if len(term) < 3 || len(term) > 80 {
+		return false
+	}
+	if stopTerms[strings.ToLower(term)] {
+		return false
+	}
+	hasLetter := false
+	for _, r := range term {
+		if unicode.IsLetter(r) {
+			hasLetter = true
+			continue
+		}
+		if unicode.IsDigit(r) || r == '_' || r == '-' || r == '.' || r == '/' || r == ':' {
+			continue
+		}
+		return false
+	}
+	return hasLetter
+}
+
+func looksLikeProperNoun(term string) bool {
+	if strings.ContainsAny(term, "_/.:") {
+		return true
+	}
+	for _, r := range term {
+		return unicode.IsUpper(r)
+	}
+	return false
+}

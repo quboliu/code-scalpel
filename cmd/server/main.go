@@ -122,6 +122,8 @@ func main() {
 		&models.User{},
 		&models.Project{},
 		&models.Job{},
+		&models.ArtifactRun{},
+		&models.LexiconTerm{},
 		&models.GraphInsightSnapshot{},
 		&models.DiagramSetCategory{},
 		&models.GenerationRun{},
@@ -216,7 +218,6 @@ func main() {
 	if err := bootstrap.DropAdvisorConversationsTable(db); err != nil {
 		slog.Warn("Failed to drop legacy advisor_conversations table", "error", err)
 	}
-
 
 	if err := bootstrap.MigrateDocumentPublishedRevision(db); err != nil {
 		slog.Error("Failed to migrate document published revision", "error", err)

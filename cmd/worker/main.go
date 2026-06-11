@@ -11,8 +11,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/database"
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/javajdt"
@@ -22,9 +24,11 @@ import (
 	_ "github.com/quboliu/code-scalpel/backend/pkg/analyzer/treesitter"
 	"github.com/quboliu/code-scalpel/backend/pkg/analyzer/typescript"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
+	"github.com/quboliu/code-scalpel/backend/pkg/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/lexicon"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
@@ -142,6 +146,7 @@ func run() int {
 
 	// Create task queue
 	taskQueue := queue.New(db)
+	artifactOrchestrator := artifact.NewOrchestrator(db, taskQueue)
 
 	sqlDB, err := db.DB()
 	if err != nil {
@@ -184,18 +189,22 @@ func run() int {
 
 	// Create and run worker
 	w := worker.New(worker.Config{
-		WorkerConfig:             cfg.Worker,
-		DB:                       db,
-		Queue:                    taskQueue,
-		S3:                       s3,
-		Neo4j:                    neo4j,
-		Analyzer:                 az,
-		EngineFlags:              engineFlags,
-		Registry:                 analyzer.DefaultRegistry,
-		SandboxConfig:            cfg.Sandbox,
-		Language:                 lang,
-		GraphWriteLimiter:        graphWriteLimiter,
-		InsightsPrebuilder:       insightsPrebuilder,
+		WorkerConfig:       cfg.Worker,
+		DB:                 db,
+		Queue:              taskQueue,
+		S3:                 s3,
+		Neo4j:              neo4j,
+		Analyzer:           az,
+		EngineFlags:        engineFlags,
+		Registry:           analyzer.DefaultRegistry,
+		SandboxConfig:      cfg.Sandbox,
+		Language:           lang,
+		GraphWriteLimiter:  graphWriteLimiter,
+		InsightsPrebuilder: insightsPrebuilder,
+		ArtifactDispatcher: artifactDispatchFunc(func(ctx context.Context, projectID uuid.UUID, analysisVersion string) error {
+			_, err := artifactOrchestrator.Dispatch(ctx, projectID, analysisVersion)
+			return err
+		}),
 		InsightsBuildOnSuccess:   cfg.Graph.InsightsBuildOnSuccess,
 		InsightsBuildTimeout:     cfg.Graph.InsightsBuildTimeout,
 		InsightsBuildConcurrency: cfg.Graph.InsightsBuildConcurrency,
@@ -238,9 +247,25 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	}
 	logger.Info("connected to object storage")
 
+	neo4jClient, err := neo4jclient.NewClient(cfg.Neo4j)
+	if err != nil {
+		logger.Warn("failed to connect to Neo4j; artifact graph tracks will fail until it is available", "error", err)
+		neo4jClient = nil
+	} else if err := neo4jClient.Ping(context.Background()); err != nil {
+		logger.Warn("Neo4j ping failed; artifact graph tracks will fail until it is available", "error", err)
+		neo4jClient = nil
+	} else {
+		defer func() {
+			if err := neo4jClient.Close(context.Background()); err != nil {
+				logger.Warn("failed to close Neo4j client", "error", err)
+			}
+		}()
+		logger.Info("connected to Neo4j for artifact processor")
+	}
+
 	metrics.SetBuildInfo(version, "worker-generation")
 
-	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, "code-scalpel-generation-worker", db, nil, s3)
+	metricsServer := newWorkerMetricsServer(cfg.Worker.MetricsPort, "code-scalpel-generation-worker", db, neo4jClient, s3)
 	go func() {
 		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("worker metrics server failed", "error", err)
@@ -258,10 +283,59 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	processor := generationruntime.NewProcessor(db, cfg.Generation, s3)
-	processor.Run(ctx)
+	generationProcessor := generationruntime.NewProcessor(db, cfg.Generation, s3)
+	generationProcessor.Start(ctx)
+
+	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, neo4jClient))
+	artifactProcessor.Start(ctx)
+
+	<-ctx.Done()
 	logger.Info("generation worker shutdown complete")
 	return 0
+}
+
+type artifactDispatchFunc func(ctx context.Context, projectID uuid.UUID, analysisVersion string) error
+
+func (f artifactDispatchFunc) Dispatch(ctx context.Context, projectID uuid.UUID, analysisVersion string) error {
+	return f(ctx, projectID, analysisVersion)
+}
+
+type lexiconEngineAdapter struct {
+	engine *lexicon.Engine
+}
+
+func (a lexiconEngineAdapter) Build(ctx context.Context, projectID uuid.UUID, analysisVersion string) (artifact.LexiconBuildResult, error) {
+	result, err := a.engine.Build(ctx, projectID, analysisVersion)
+	if err != nil {
+		return artifact.LexiconBuildResult{}, err
+	}
+	return artifact.LexiconBuildResult{
+		TermCount:      result.TermCount,
+		CandidateCount: result.CandidateCount,
+		BucketCount:    result.BucketCount,
+		Provider:       result.Provider,
+	}, nil
+}
+
+func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jclient.Client) map[models.ArtifactTrack]artifact.Handler {
+	var embeddingGraph artifact.EmbeddingGraph
+	var lexiconGraph lexicon.GraphReader
+	if neo4jClient != nil {
+		embeddingGraph = artifact.NewNeo4jEmbeddingGraph(neo4jClient)
+		lexiconGraph = lexicon.NewNeo4jGraphReader(neo4jClient)
+	}
+
+	embeddingProvider := generationruntime.NewOpenAIEmbeddingClient(cfg.Embedding)
+	llmProvider := generationruntime.NewDeepSeekClient(cfg.Generation)
+	lexiconModel := cfg.Generation.DefaultModelFor(cfg.Generation.ResolveProvider(""))
+	lexiconEngine := lexicon.NewEngine(db, lexiconGraph, llmProvider, lexiconModel)
+
+	return map[models.ArtifactTrack]artifact.Handler{
+		models.ArtifactTrackEnrich:  artifact.NewEnrichmentHandler(embeddingGraph, artifact.AdaptGenerationEmbeddingProvider(embeddingProvider), 2),
+		models.ArtifactTrackLexicon: artifact.NewLexiconHandler(lexiconEngineAdapter{engine: lexiconEngine}),
+		models.ArtifactTrackReadme:  artifact.StubHandler(models.ArtifactTrackReadme),
+		models.ArtifactTrackDiagram: artifact.StubHandler(models.ArtifactTrackDiagram),
+	}
 }
 
 func newWorkerMetricsServer(port int, serviceName string, db *gorm.DB, neo4j *neo4jclient.Client, s3 *s3client.Client) *http.Server {

@@ -149,6 +149,41 @@ var (
 	)
 )
 
+// Artifact Metrics
+var (
+	ArtifactTrackRunsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Subsystem: "artifact",
+			Name:      "track_runs_total",
+			Help:      "Total number of artifact track runs by track and status",
+		},
+		[]string{"track", "status"},
+	)
+
+	ArtifactTrackDurationSeconds = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "artifact",
+			Name:      "track_duration_seconds",
+			Help:      "Artifact track processing duration in seconds",
+			Buckets:   []float64{0.1, 0.5, 1, 5, 10, 30, 60, 120, 300, 600},
+		},
+		[]string{"track", "status"},
+	)
+
+	ArtifactTrackAttempts = promauto.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: "artifact",
+			Name:      "track_attempts",
+			Help:      "Artifact track attempts observed at terminal handling",
+			Buckets:   []float64{1, 2, 3, 5, 8},
+		},
+		[]string{"track", "status"},
+	)
+)
+
 // Generation Metrics
 var (
 	// GenerationRunsProcessedTotal counts completed generation runs.

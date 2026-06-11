@@ -64,6 +64,11 @@ type IncrementalLayoutPrecomputer interface {
 	ComputeProjectLayoutIncremental(ctx context.Context, projectID uuid.UUID, analysisVersion string, stats *neo4jclient.IncrementalWriteStats) error
 }
 
+// ArtifactDispatcher 在分析成功后派发四产物轨（ADR 0020）。
+type ArtifactDispatcher interface {
+	Dispatch(ctx context.Context, projectID uuid.UUID, analysisVersion string) error
+}
+
 type graphClient interface {
 	WriteIRIncremental(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error)
 	GetLatestSnapshotVersion(ctx context.Context, projectID string) (int, error)
@@ -85,6 +90,7 @@ type Worker struct {
 	language               string
 	graphWriteLimiter      *coordination.GraphWriteLimiter
 	insightsPrebuilder     InsightsPrebuilder
+	artifactDispatcher     ArtifactDispatcher
 	insightsBuildOnSuccess bool
 	insightsBuildTimeout   time.Duration
 	insightsPrebuildSem    chan struct{}
@@ -142,6 +148,7 @@ type Config struct {
 	Language                 string
 	GraphWriteLimiter        *coordination.GraphWriteLimiter
 	InsightsPrebuilder       InsightsPrebuilder
+	ArtifactDispatcher       ArtifactDispatcher
 	InsightsBuildOnSuccess   bool
 	InsightsBuildTimeout     time.Duration
 	InsightsBuildConcurrency int
@@ -230,6 +237,7 @@ func New(cfg Config) *Worker {
 		language:               cfg.Language,
 		graphWriteLimiter:      cfg.GraphWriteLimiter,
 		insightsPrebuilder:     cfg.InsightsPrebuilder,
+		artifactDispatcher:     cfg.ArtifactDispatcher,
 		insightsBuildOnSuccess: cfg.InsightsBuildOnSuccess,
 		insightsBuildTimeout:   insightsBuildTimeout,
 		insightsPrebuildSem:    make(chan struct{}, insightsBuildConcurrency),
@@ -378,6 +386,7 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	w.queue.NotifyJobCompleted(ctx, job.ProjectID.String())
 	w.triggerInsightsPrebuild(completedJob)
 	w.triggerLayoutPrecompute(completedJob)
+	w.triggerArtifactDispatch(completedJob)
 	w.triggerEmbeddingGeneration(completedJob)
 
 	// Record success metrics
@@ -499,6 +508,30 @@ func jobAnalysisVersion(job *models.Job) string {
 		return ""
 	}
 	return job.CompletedAt.UTC().Format(time.RFC3339Nano)
+}
+
+func (w *Worker) triggerArtifactDispatch(job *models.Job) {
+	if w.artifactDispatcher == nil {
+		return
+	}
+
+	go func(jobID, projectID uuid.UUID) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		if err := w.artifactDispatcher.Dispatch(ctx, projectID, jobID.String()); err != nil {
+			w.logger.Warn("artifact dispatch failed",
+				"job_id", jobID,
+				"project_id", projectID,
+				"analysis_version", jobID.String(),
+				"error", err)
+			return
+		}
+		w.logger.Info("artifact dispatch completed",
+			"job_id", jobID,
+			"project_id", projectID,
+			"analysis_version", jobID.String())
+	}(job.ID, job.ProjectID)
 }
 
 func (w *Worker) triggerEmbeddingGeneration(job *models.Job) {
