@@ -54,7 +54,8 @@ func newDiagramTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			category_id text,
 			latest_version_no integer,
-			published_version_no integer,
+			published_version_id text,
+			visibility text not null default 'private',
 			forked_from_diagram_set_id text,
 			bound_diagram_template_version_id text,
 			bound_paradigm_body_snapshot text,
@@ -124,8 +125,8 @@ func TestSaveDiagramCreatesBucketDraft(t *testing.T) {
 	if row.Status != "draft" {
 		t.Fatalf("status = %q, want draft", row.Status)
 	}
-	if row.PublishedVersionNo != nil {
-		t.Fatalf("published_version_no = %v, want nil (unpublished)", *row.PublishedVersionNo)
+	if row.PublishedVersionID != nil {
+		t.Fatalf("published_version_id = %v, want nil (unpublished)", *row.PublishedVersionID)
 	}
 	if row.SourceKind != models.DiagramSourceAIGenerated {
 		t.Fatalf("source_kind = %s, want ai_generated", row.SourceKind)

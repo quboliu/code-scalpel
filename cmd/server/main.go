@@ -217,10 +217,6 @@ func main() {
 		slog.Warn("Failed to drop legacy advisor_conversations table", "error", err)
 	}
 
-	if err := bootstrap.MigrateDiagramSetPublishedVersion(db); err != nil {
-		slog.Error("Failed to migrate diagram set published version", "error", err)
-		os.Exit(1)
-	}
 
 	if err := bootstrap.MigrateDocumentPublishedRevision(db); err != nil {
 		slog.Error("Failed to migrate document published revision", "error", err)

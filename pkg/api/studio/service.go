@@ -197,7 +197,7 @@ func normalizeListAssetsFilter(filter ListAssetsFilter) ListAssetsFilter {
 
 func diagramToAsset(row *models.DiagramSet) Asset {
 	status := AssetStatusDraft
-	if row.PublishedVersionNo != nil {
+	if row.PublishedVersionID != nil {
 		status = AssetStatusPublished
 	}
 	return Asset{

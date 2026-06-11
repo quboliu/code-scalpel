@@ -112,7 +112,6 @@ func ensureDefaultCollectionForMigration(db *gorm.DB, ownerID uuid.UUID) (*model
 		Slug:        "default",
 		Icon:        "📚",
 		Description: "内置文档集",
-		Visibility:  "private",
 	}
 	if err := db.Create(&collection).Error; err != nil {
 		var retry models.DocumentCollection

@@ -138,7 +138,8 @@ func newStudioTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			category_id text,
 			latest_version_no integer,
-			published_version_no integer,
+			published_version_id text,
+			visibility text not null default 'private',
 			created_at datetime,
 			updated_at datetime
 		)`,
@@ -176,6 +177,8 @@ func newStudioTestDB(t *testing.T) *gorm.DB {
 			collection_id text not null,
 			parent_id text,
 			created_by text not null,
+			owner_id text not null default '',
+			visibility text not null default 'private',
 			title text not null,
 			tags text,
 			content text,
@@ -266,11 +269,11 @@ func seedStudioAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) studioF
 	insertStudioDiagram(t, db, fixtures.userBDiagram, &userB, models.DiagramSourceUser, "Other User Flow", "flowchart TD\nX-->Y", true, "flowchart TD\nX-->Y", base, base.Add(5*time.Hour))
 	insertStudioDiagram(t, db, fixtures.builtinDiagram, nil, models.DiagramSourceBuiltin, "Builtin Flow", "flowchart TD\nB-->I", false, "", base, base.Add(6*time.Hour))
 
-	insertStudioDocument(t, db, fixtures.userADocumentPublished, collectionA, userA, "Published Article", "# Published v2", true, "# Published v1", false, base.Add(time.Hour), base.Add(2*time.Hour))
-	insertStudioDocument(t, db, fixtures.userADocumentDraft, collectionA, userA, "Roadmap Draft", "# Roadmap", false, "", false, base.Add(2*time.Hour), base.Add(4*time.Hour))
-	insertStudioDocument(t, db, fixtures.userBDocument, collectionB, userB, "Other User Article", "# Other", true, "# Other", false, base, base.Add(5*time.Hour))
-	insertStudioDocument(t, db, fixtures.userAArchivedDocument, collectionA, userA, "Archived Draft", "# Archived", false, "", true, base, base.Add(6*time.Hour))
-	insertStudioDocument(t, db, fixtures.userACreatedInBCollection, collectionB, userA, "Wrong Collection Owner", "# Wrong", false, "", false, base, base.Add(7*time.Hour))
+	insertStudioDocument(t, db, fixtures.userADocumentPublished, collectionA, userA, userA, "Published Article", "# Published v2", true, "# Published v1", false, base.Add(time.Hour), base.Add(2*time.Hour))
+	insertStudioDocument(t, db, fixtures.userADocumentDraft, collectionA, userA, userA, "Roadmap Draft", "# Roadmap", false, "", false, base.Add(2*time.Hour), base.Add(4*time.Hour))
+	insertStudioDocument(t, db, fixtures.userBDocument, collectionB, userB, userB, "Other User Article", "# Other", true, "# Other", false, base, base.Add(5*time.Hour))
+	insertStudioDocument(t, db, fixtures.userAArchivedDocument, collectionA, userA, userA, "Archived Draft", "# Archived", false, "", true, base, base.Add(6*time.Hour))
+	insertStudioDocument(t, db, fixtures.userACreatedInBCollection, collectionB, userA, userB, "Wrong Collection Owner", "# Wrong", false, "", false, base, base.Add(7*time.Hour))
 
 	return fixtures
 }
@@ -293,17 +296,20 @@ func insertStudioDiagram(t *testing.T, db *gorm.DB, id uuid.UUID, ownerID *uuid.
 	if ownerID != nil {
 		owner = ownerID.String()
 	}
-	var publishedVersionNo any
+	var publishedVersionID any
+	visibility := "private"
+	versionID := uuid.New().String()
 	if published {
-		publishedVersionNo = 1
+		publishedVersionID = versionID
+		visibility = "public"
 	}
 	if err := db.Exec(
 		`INSERT INTO diagram_sets (
 			id, name, engine, source, description, thumbnail, thumbnail_status, author,
-			source_kind, status, owner_id, latest_version_no, published_version_no, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			source_kind, status, owner_id, latest_version_no, published_version_id, visibility, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id.String(), name, "mermaid", source, "", "", string(models.ThumbnailPending), "", string(sourceKind),
-		"active", owner, 1, publishedVersionNo, createdAt, updatedAt,
+		"active", owner, 1, publishedVersionID, visibility, createdAt, updatedAt,
 	).Error; err != nil {
 		t.Fatalf("insert diagram: %v", err)
 	}
@@ -314,14 +320,14 @@ func insertStudioDiagram(t *testing.T, db *gorm.DB, id uuid.UUID, ownerID *uuid.
 				id, diagram_set_id, version_no, title, system_prompt, instruction_prompt, content_schema,
 				template_body, theme_config, validation_rules, is_default, created_at
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			uuid.New().String(), id.String(), 1, "v1", "", "", "{}", publishedSource, "{}", "{}", true, createdAt,
+			versionID, id.String(), 1, "v1", "", "", "{}", publishedSource, "{}", "{}", true, createdAt,
 		).Error; err != nil {
 			t.Fatalf("insert diagram version: %v", err)
 		}
 	}
 }
 
-func insertStudioDocument(t *testing.T, db *gorm.DB, id, collectionID, createdBy uuid.UUID, title, markdown string, published bool, publishedMarkdown string, archived bool, createdAt, updatedAt time.Time) {
+func insertStudioDocument(t *testing.T, db *gorm.DB, id, collectionID, createdBy, ownerID uuid.UUID, title, markdown string, published bool, publishedMarkdown string, archived bool, createdAt, updatedAt time.Time) {
 	t.Helper()
 
 	var publishedRevisionID any
@@ -331,10 +337,11 @@ func insertStudioDocument(t *testing.T, db *gorm.DB, id, collectionID, createdBy
 	}
 	if err := db.Exec(
 		`INSERT INTO documents (
-			id, collection_id, created_by, title, tags, content, markdown, framework, attachments,
+			id, collection_id, created_by, owner_id, visibility, title, tags, content, markdown, framework, attachments,
 			published_revision_id, sort_order, word_count, is_archived, is_pinned, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id.String(), collectionID.String(), createdBy.String(), title, "[]", "{}", markdown, "", "{}",
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id.String(), collectionID.String(), createdBy.String(), ownerID.String(),
+		map[bool]string{true: "public", false: "private"}[publishedRevisionID != nil], title, "[]", "{}", markdown, "", "{}",
 		publishedRevisionID, 0, len(markdown), archived, false, createdAt, updatedAt,
 	).Error; err != nil {
 		t.Fatalf("insert document: %v", err)
