@@ -60,6 +60,10 @@ type LayoutPrecomputer interface {
 	ComputeProjectLayout(ctx context.Context, projectID uuid.UUID, analysisVersion string) error
 }
 
+type IncrementalLayoutPrecomputer interface {
+	ComputeProjectLayoutIncremental(ctx context.Context, projectID uuid.UUID, analysisVersion string, stats *neo4jclient.IncrementalWriteStats) error
+}
+
 type graphClient interface {
 	WriteIRIncremental(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error)
 	GetLatestSnapshotVersion(ctx context.Context, projectID string) (int, error)
@@ -88,6 +92,7 @@ type Worker struct {
 	layoutBuildOnSuccess   bool
 	layoutBuildTimeout     time.Duration
 	layoutPrebuildSem      chan struct{}
+	layoutChangeStats      sync.Map
 	embeddingGenerator     EmbeddingGenerator
 	queueListener          *queue.Listener
 	poolMinWorkers         int
@@ -448,13 +453,28 @@ func (w *Worker) triggerLayoutPrecompute(job *models.Job) {
 		return
 	}
 
-	go func(jobID, projectID uuid.UUID, analysisVersion string) {
+	var writeStats *neo4jclient.IncrementalWriteStats
+	if v, ok := w.layoutChangeStats.LoadAndDelete(job.ID); ok {
+		writeStats, _ = v.(*neo4jclient.IncrementalWriteStats)
+	}
+
+	go func(jobID, projectID uuid.UUID, analysisVersion string, stats *neo4jclient.IncrementalWriteStats) {
 		defer func() { <-w.layoutPrebuildSem }()
 
 		ctx, cancel := context.WithTimeout(context.Background(), w.layoutBuildTimeout)
 		defer cancel()
 
-		if err := w.layoutPrecomputer.ComputeProjectLayout(ctx, projectID, analysisVersion); err != nil {
+		var err error
+		if stats != nil {
+			if incremental, ok := w.layoutPrecomputer.(IncrementalLayoutPrecomputer); ok {
+				err = incremental.ComputeProjectLayoutIncremental(ctx, projectID, analysisVersion, stats)
+			} else {
+				err = w.layoutPrecomputer.ComputeProjectLayout(ctx, projectID, analysisVersion)
+			}
+		} else {
+			err = w.layoutPrecomputer.ComputeProjectLayout(ctx, projectID, analysisVersion)
+		}
+		if err != nil {
 			metrics.GraphLayoutPrebuildTotal.WithLabelValues(w.language, "error").Inc()
 			w.logger.Warn("graph layout precompute failed",
 				"job_id", jobID,
@@ -471,7 +491,7 @@ func (w *Worker) triggerLayoutPrecompute(job *models.Job) {
 			"project_id", projectID,
 			"analysis_version", analysisVersion,
 			"language", w.language)
-	}(job.ID, job.ProjectID, version)
+	}(job.ID, job.ProjectID, version, writeStats)
 }
 
 func jobAnalysisVersion(job *models.Job) string {

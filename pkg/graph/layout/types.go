@@ -81,11 +81,12 @@ func (g Graph) ForEachEdge(ctx context.Context, yield func(Edge) error) error {
 }
 
 type Options struct {
-	CommunityGap float64
-	FileGap      float64
-	FileWidth    float64
-	SymbolWidth  float64
-	SymbolHeight float64
+	CommunityGap               float64
+	FileGap                    float64
+	FileWidth                  float64
+	SymbolWidth                float64
+	SymbolHeight               float64
+	StructuralPackageThreshold int
 }
 
 func (o Options) withDefaults() Options {
@@ -103,6 +104,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.SymbolHeight <= 0 {
 		o.SymbolHeight = 58
+	}
+	if o.StructuralPackageThreshold <= 0 {
+		o.StructuralPackageThreshold = 8
 	}
 	return o
 }
@@ -138,6 +142,18 @@ type Result struct {
 	Communities []Community
 	Aggregates  []CommunityEdgeAggregate
 	Stats       Stats
+}
+
+type IncrementalChangeSet struct {
+	AddedNodeIDs    []string
+	ModifiedNodeIDs []string
+	RemovedNodeIDs  []string
+}
+
+type IncrementalResult struct {
+	*Result
+	FullRecompute       bool
+	AffectedCommunities []string
 }
 
 type Stats struct {
@@ -188,6 +204,28 @@ func Compute(ctx context.Context, provider Provider, opts Options) (*Result, err
 			FileCount:      countFiles(nodes),
 			CommunityCount: len(communities),
 		},
+	}, nil
+}
+
+func ComputeIncremental(ctx context.Context, provider Provider, previous *Result, changes IncrementalChangeSet, opts Options) (*IncrementalResult, error) {
+	opts = opts.withDefaults()
+	current, err := Compute(ctx, provider, opts)
+	if err != nil {
+		return nil, err
+	}
+	if previous == nil || len(previous.Nodes) == 0 {
+		return &IncrementalResult{Result: current, FullRecompute: true}, nil
+	}
+	if structuralPackageDelta(previous.Communities, current.Communities) > opts.StructuralPackageThreshold {
+		return &IncrementalResult{Result: current, FullRecompute: true}, nil
+	}
+
+	affected := affectedCommunities(previous.Nodes, current.Nodes, changes)
+	composed := composeIncrementalResult(previous, current, affected)
+	return &IncrementalResult{
+		Result:              composed,
+		FullRecompute:       false,
+		AffectedCommunities: sortedSetKeys(affected),
 	}, nil
 }
 
@@ -529,6 +567,128 @@ func aggregateCommunityEdges(edges []Edge, positioned map[string]PositionedNode)
 		}
 		return out[i].SemanticClass < out[j].SemanticClass
 	})
+	return out
+}
+
+func structuralPackageDelta(previous, current []Community) int {
+	prev := packageSet(previous)
+	next := packageSet(current)
+	delta := 0
+	for pkg := range prev {
+		if !next[pkg] {
+			delta++
+		}
+	}
+	for pkg := range next {
+		if !prev[pkg] {
+			delta++
+		}
+	}
+	return delta
+}
+
+func packageSet(communities []Community) map[string]bool {
+	out := map[string]bool{}
+	for _, c := range communities {
+		for _, pkg := range c.PackageIDs {
+			out[pkg] = true
+		}
+	}
+	return out
+}
+
+func affectedCommunities(previous, current map[string]PositionedNode, changes IncrementalChangeSet) map[string]bool {
+	out := map[string]bool{}
+	mark := func(id string) {
+		if p, ok := previous[id]; ok && p.CommunityID != "" {
+			out[p.CommunityID] = true
+		}
+		if p, ok := current[id]; ok && p.CommunityID != "" {
+			out[p.CommunityID] = true
+		}
+	}
+	for _, id := range changes.AddedNodeIDs {
+		mark(id)
+	}
+	for _, id := range changes.ModifiedNodeIDs {
+		mark(id)
+	}
+	for _, id := range changes.RemovedNodeIDs {
+		mark(id)
+	}
+	return out
+}
+
+func composeIncrementalResult(previous, current *Result, affected map[string]bool) *Result {
+	prevCommunities := map[string]Community{}
+	for _, c := range previous.Communities {
+		prevCommunities[c.ID] = c
+	}
+	communities := make([]Community, 0, len(current.Communities))
+	anchorDelta := map[string][2]float64{}
+	for _, c := range current.Communities {
+		next := c
+		if prev, ok := prevCommunities[c.ID]; ok {
+			next.AnchorX = prev.AnchorX
+			next.AnchorY = prev.AnchorY
+			anchorDelta[c.ID] = [2]float64{prev.AnchorX - c.AnchorX, prev.AnchorY - c.AnchorY}
+		}
+		communities = append(communities, next)
+	}
+
+	nodes := make(map[string]PositionedNode, len(current.Nodes))
+	for id, cur := range current.Nodes {
+		prev, hasPrev := previous.Nodes[id]
+		stableCommunityID := cur.CommunityID
+		if hasPrev && prev.CommunityID != "" {
+			stableCommunityID = prev.CommunityID
+		}
+		if !affected[stableCommunityID] {
+			if hasPrev {
+				prev.FileID = cur.FileID
+				prev.PackageID = cur.PackageID
+				nodes[id] = prev
+				continue
+			}
+		}
+		if d, ok := anchorDelta[cur.CommunityID]; ok {
+			cur.X += d[0]
+			cur.Y += d[1]
+		}
+		nodes[id] = cur
+	}
+	communitySeen := map[string]bool{}
+	for _, c := range communities {
+		communitySeen[c.ID] = true
+	}
+	for _, c := range previous.Communities {
+		if communitySeen[c.ID] || affected[c.ID] {
+			continue
+		}
+		for _, n := range nodes {
+			if n.CommunityID == c.ID {
+				communities = append(communities, c)
+				communitySeen[c.ID] = true
+				break
+			}
+		}
+	}
+	sort.Slice(communities, func(i, j int) bool { return communities[i].ID < communities[j].ID })
+
+	return &Result{
+		Nodes:       nodes,
+		Communities: communities,
+		Aggregates:  current.Aggregates,
+		Stats:       current.Stats,
+	}
+}
+
+func sortedSetKeys(values map[string]bool) []string {
+	out := make([]string, 0, len(values))
+	for value := range values {
+		out = append(out, value)
+	}
+	sort.Strings(out)
 	return out
 }
 

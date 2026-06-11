@@ -108,6 +108,37 @@ func (h *Handler) GetProjectInsights(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// GetLayoutCommunities handles the L1 deterministic-map community view.
+func (h *Handler) GetLayoutCommunities(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	resp, err := h.service.GetLayoutCommunities(c.Request.Context(), projectID, userID)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get layout communities"})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 // GetInsightDrilldown handles retrieving incoming/outgoing drilldown for an insight item.
 func (h *Handler) GetInsightDrilldown(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
@@ -609,6 +640,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/catalog", h.GetCatalogEntities)
 		projects.GET("/:id/graph/insights/drilldown", h.GetInsightDrilldown)
 		projects.GET("/:id/graph/insights", h.GetProjectInsights)
+		projects.GET("/:id/graph/layout/communities", h.GetLayoutCommunities)
 		projects.GET("/:id/graph", h.GetProjectGraph)
 
 		// Analysis API

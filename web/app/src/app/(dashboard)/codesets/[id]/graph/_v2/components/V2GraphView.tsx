@@ -26,14 +26,17 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
+import type { LayoutCommunity, LayoutCommunityEdge } from '@/lib/api'
 import type { KGNode, KGEdge } from '../lib/types'
 import { kgNodeToCustomNodeData } from '../lib/kgNodeAdapter'
 import { applyElkLayout, NODE_WIDTH, NODE_HEIGHT, type ElkInput, type ElkInputNode } from '../lib/elkLayout'
 import { deriveGroups, type GraphGroup, type GraphViewMode, type GroupDerivation } from '../lib/graphGroup'
 import { deriveContainers, type DerivedContainer } from '../lib/containers'
+import { deterministicLane, semanticClass, type EdgeSpan } from '../lib/mapEdges'
 import CustomNode from './nodes/CustomNode'
 import ContainerNode from './nodes/ContainerNode'
 import LayerClusterNode from './nodes/LayerClusterNode'
+import DeterministicEdge from './edges/DeterministicEdge'
 
 const nodeTypes = {
     custom: CustomNode,
@@ -41,10 +44,15 @@ const nodeTypes = {
     'layer-cluster': LayerClusterNode,
 }
 
+const edgeTypes = {
+    deterministic: DeterministicEdge,
+}
+
 const LAYER_CLUSTER_WIDTH = 320
 const LAYER_CLUSTER_HEIGHT = 140
 const CONTAINER_FOLDED_W = 260
 const CONTAINER_FOLDED_H = 70
+const MAX_RENDERED_EDGES = 1000
 
 export type V2ViewMode = 'overview' | 'layer-detail'
 
@@ -64,6 +72,11 @@ interface V2GraphViewProps {
     onNodeContextMenu?: (e: { clientX: number; clientY: number; nodeId: string }) => void
     /** 派生的 group 列表给 LayerTabs 用 */
     onGroupsDerived?: (groups: GraphGroup[]) => void
+    graphVersion?: string
+    layoutVersion?: string
+    layoutCommunities?: LayoutCommunity[]
+    layoutCommunityEdges?: LayoutCommunityEdge[]
+    layoutFallback?: boolean
 }
 
 export function V2GraphView(props: V2GraphViewProps) {
@@ -87,18 +100,38 @@ function V2GraphInner({
     onCanvasClick,
     onNodeContextMenu,
     onGroupsDerived,
+    graphVersion,
+    layoutVersion,
+    layoutCommunities,
+    layoutCommunityEdges,
+    layoutFallback,
 }: V2GraphViewProps) {
     const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([])
     const [flowEdges, setFlowEdges, onEdgesChange] = useEdgesState<Edge>([])
     const [layoutPending, setLayoutPending] = useState(true)
     const { fitView } = useReactFlow()
+    const hasPrecomputedLayout = useMemo(() => {
+        if (!graphVersion || !layoutVersion || graphVersion !== layoutVersion) return false
+        return kgNodes.some((n) => typeof n.layoutX === 'number' && typeof n.layoutY === 'number')
+    }, [graphVersion, layoutVersion, kgNodes])
+    const shouldUsePrecomputed = hasPrecomputedLayout && !layoutFallback
 
     /** 步骤 1：按 viewMode 派生顶层分组（package or layer）—— 喂 overview 模式 + LayerTabs */
     const groupDerivation = useMemo<GroupDerivation>(() => deriveGroups(kgNodes, viewMode), [kgNodes, viewMode])
     useEffect(() => {
         if (!onGroupsDerived) return
+        if (shouldUsePrecomputed && layoutCommunities && layoutCommunities.length > 0) {
+            onGroupsDerived(layoutCommunities.map((c) => ({
+                id: c.id,
+                name: c.id,
+                description: `${c.node_count} nodes`,
+                accent: 'var(--color-accent, #d4a574)',
+                nodeIds: kgNodes.filter((n) => n.communityId === c.id).map((n) => n.id),
+            })))
+            return
+        }
         onGroupsDerived(groupDerivation.groups)
-    }, [groupDerivation, onGroupsDerived])
+    }, [groupDerivation, kgNodes, layoutCommunities, onGroupsDerived, shouldUsePrecomputed])
 
     /** 选中节点对应的邻居集合（含自身），用于"选中态高亮入出边 + dim 不相关节点" */
     const neighborhood = useMemo(() => {
@@ -121,6 +154,22 @@ function V2GraphInner({
     const buildResult = useMemo(() => {
         if (kgNodes.length === 0) return { rfNodes: [] as Node[], rfEdges: [] as Edge[], elkInput: null as ElkInput | null }
 
+        if (shouldUsePrecomputed && activeLayerId === null && layoutCommunities && layoutCommunities.length > 0) {
+            return buildL1Communities(layoutCommunities, layoutCommunityEdges ?? [], onLayerSelect)
+        }
+        if (shouldUsePrecomputed && activeLayerId !== null) {
+            return buildPrecomputedCommunityDetail(
+                activeLayerId,
+                kgNodes,
+                kgEdges,
+                expandedContainers,
+                selectedNodeId,
+                neighborhood,
+                onContainerToggle,
+                onNodeClick,
+            )
+        }
+
         if (activeLayerId === null) {
             // ── Overview 模式：每个 group 一个大盒子 ──
             return buildOverview(groupDerivation.groups, kgEdges, onLayerSelect)
@@ -134,15 +183,22 @@ function V2GraphInner({
         const groupEdges = kgEdges.filter((e) => groupNodeIdSet.has(e.source) && groupNodeIdSet.has(e.target))
 
         return buildLayerDetail(groupNodes, groupEdges, expandedContainers, selectedNodeId, neighborhood, onContainerToggle, onNodeClick)
-    }, [kgNodes, kgEdges, groupDerivation, activeLayerId, expandedContainers, selectedNodeId, neighborhood, onLayerSelect, onContainerToggle, onNodeClick])
+    }, [kgNodes, kgEdges, shouldUsePrecomputed, layoutCommunities, layoutCommunityEdges, groupDerivation, activeLayerId, expandedContainers, selectedNodeId, neighborhood, onLayerSelect, onContainerToggle, onNodeClick])
 
     /** 步骤 3：ELK 异步布局 → 回填位置 */
     useEffect(() => {
         let cancelled = false
-        if (buildResult.rfNodes.length === 0 || !buildResult.elkInput) {
+        if (buildResult.rfNodes.length === 0) {
             setFlowNodes([])
             setFlowEdges([])
             setLayoutPending(false)
+            return
+        }
+        if (!buildResult.elkInput) {
+            setFlowNodes(buildResult.rfNodes)
+            setFlowEdges(buildResult.rfEdges)
+            setLayoutPending(false)
+            requestAnimationFrame(() => fitView({ padding: 0.18, maxZoom: 1.4, duration: 320 }))
             return
         }
         setLayoutPending(true)
@@ -197,6 +253,7 @@ function V2GraphInner({
             return
         }
         if (node.type === 'layer-cluster') {
+            if (String(node.id).startsWith('overflow:')) return
             onLayerSelect((node.data as any).layerId)
             return
         }
@@ -220,10 +277,10 @@ function V2GraphInner({
 
     return (
         <div className="relative h-full w-full">
-            {layoutPending && (
+            {(layoutPending || !shouldUsePrecomputed) && (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
                     <div className="rounded-lg border border-border/40 bg-card/80 px-4 py-2 text-xs text-muted-foreground backdrop-blur">
-                        正在布局…
+                        {shouldUsePrecomputed ? '正在布局…' : '布局生成中，正在使用临时布局'}
                     </div>
                 </div>
             )}
@@ -236,6 +293,7 @@ function V2GraphInner({
                 onNodeClick={handleNodeClickRF}
                 onNodeContextMenu={handleNodeContextMenuRF}
                 nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
                 fitView
                 fitViewOptions={{ padding: 0.18, maxZoom: 1.4 }}
                 minZoom={0.1}
@@ -260,6 +318,227 @@ function V2GraphInner({
             </ReactFlow>
         </div>
     )
+}
+
+function buildL1Communities(
+    communities: LayoutCommunity[],
+    communityEdges: LayoutCommunityEdge[],
+    onLayerSelect: (id: string | null) => void,
+): { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput | null } {
+    const rfNodes: Node[] = communities.map((c) => ({
+        id: c.id,
+        type: 'layer-cluster',
+        position: { x: c.x, y: c.y },
+        style: { width: LAYER_CLUSTER_WIDTH, height: LAYER_CLUSTER_HEIGHT },
+        data: {
+            layerId: c.id,
+            name: c.id,
+            description: `${c.node_count} nodes`,
+            accent: 'var(--color-accent, #d4a574)',
+            childCount: c.node_count,
+            isActive: false,
+            onClick: onLayerSelect,
+        },
+    }))
+    const edges = capEdges(communityEdges, MAX_RENDERED_EDGES)
+    const rfEdges: Edge[] = edges.visible.map((e, i) => {
+        const semantic = semanticClass(e.semantic_class)
+        const weight = Math.min(8, Math.max(1.5, Math.log(e.edge_count + 1)))
+        return {
+            id: `l1-${e.community_a}-${e.community_b}-${e.semantic_class}-${i}`,
+            source: e.community_a,
+            target: e.community_b,
+            type: 'deterministic',
+            data: {
+                span: 'l1' satisfies EdgeSpan,
+                semantic,
+                lane: deterministicLane(e.community_a, e.community_b, e.semantic_class, i),
+                weight,
+                sourceId: e.community_a,
+                targetId: e.community_b,
+            },
+            label: e.edge_count > 1 ? `${e.edge_count}` : undefined,
+        }
+    })
+    if (edges.hidden > 0) {
+        rfNodes.push(overflowNode(`+${edges.hidden}`, communities))
+    }
+    return { rfNodes, rfEdges, elkInput: null }
+}
+
+function buildPrecomputedCommunityDetail(
+    communityId: string,
+    kgNodes: KGNode[],
+    kgEdges: KGEdge[],
+    expandedContainers: Set<string>,
+    selectedNodeId: string | null,
+    neighborhood: { neighbors: Set<string>; incidentEdgeKeys: Set<string> },
+    onContainerToggle: (id: string) => void,
+    onNodeClick?: (id: string) => void,
+): { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput | null } {
+    const communityNodes = kgNodes.filter((n) => n.communityId === communityId && typeof n.layoutX === 'number' && typeof n.layoutY === 'number')
+    const nodeMap = new Map(communityNodes.map((n) => [n.id, n]))
+    const communityNodeIds = new Set(nodeMap.keys())
+    const communityEdges = kgEdges.filter((e) => communityNodeIds.has(e.source) && communityNodeIds.has(e.target))
+    const files = groupNodesByFile(communityNodes)
+
+    const rfNodes: Node[] = []
+    const fileNodeIds = new Set<string>()
+    files.forEach((file, idx) => {
+        fileNodeIds.add(file.id)
+        rfNodes.push({
+            id: file.id,
+            type: 'container',
+            position: { x: file.x, y: file.y },
+            style: { width: CONTAINER_FOLDED_W, height: CONTAINER_FOLDED_H },
+            data: {
+                containerId: file.id,
+                name: file.name,
+                childCount: file.nodes.length,
+                strategy: 'folder',
+                colorIndex: idx,
+                isExpanded: expandedContainers.has(file.id),
+                hasSearchHits: false,
+                isDiffAffected: false,
+                onToggle: onContainerToggle,
+            },
+        })
+        if (!expandedContainers.has(file.id)) return
+        for (const n of file.nodes) {
+            if (n.type === 'File') continue
+            const isSelected = n.id === selectedNodeId
+            const isNeighbor = !isSelected && neighborhood.neighbors.has(n.id)
+            const isSelectionFaded = !!selectedNodeId && !isSelected && !isNeighbor
+            rfNodes.push({
+                id: n.id,
+                type: 'custom',
+                position: { x: n.layoutX ?? file.x, y: n.layoutY ?? file.y },
+                data: kgNodeToCustomNodeData(n, communityEdges, {
+                    isSelected,
+                    isNeighbor,
+                    isSelectionFaded,
+                    onNodeClick,
+                }),
+            })
+        }
+    })
+
+    const expandedNodeIds = new Set(rfNodes.filter((n) => n.type === 'custom').map((n) => n.id))
+    const fileByNodeId = new Map<string, string>()
+    files.forEach((file) => file.nodes.forEach((n) => fileByNodeId.set(n.id, file.id)))
+    const rawEdges: Edge[] = []
+    const aggregate = new Map<string, { source: string; target: string; label: string; count: number; semantic: ReturnType<typeof semanticClass> }>()
+
+    communityEdges.forEach((e, i) => {
+        const sourceFile = fileByNodeId.get(e.source)
+        const targetFile = fileByNodeId.get(e.target)
+        if (!sourceFile || !targetFile) return
+        if (expandedNodeIds.has(e.source) && expandedNodeIds.has(e.target) && sourceFile === targetFile) {
+            const semantic = semanticClass(e.label)
+            rawEdges.push({
+                id: `l3-${e.source}-${e.target}-${e.label}-${i}`,
+                source: e.source,
+                target: e.target,
+                type: 'deterministic',
+                data: {
+                    span: 'l3' satisfies EdgeSpan,
+                    semantic,
+                    lane: deterministicLane(e.source, e.target, e.label, i),
+                    sourceId: e.source,
+                    targetId: e.target,
+                },
+            })
+            return
+        }
+        if (sourceFile === targetFile || !fileNodeIds.has(sourceFile) || !fileNodeIds.has(targetFile)) return
+        const semantic = semanticClass(e.label)
+        const key = `${sourceFile}|${targetFile}|${semantic}`
+        const existing = aggregate.get(key)
+        if (existing) {
+            existing.count++
+        } else {
+            aggregate.set(key, { source: sourceFile, target: targetFile, label: e.label, count: 1, semantic })
+        }
+    })
+
+    Array.from(aggregate.values()).forEach((e, i) => {
+        rawEdges.push({
+            id: `l2-${e.source}-${e.target}-${e.semantic}-${i}`,
+            source: e.source,
+            target: e.target,
+            type: 'deterministic',
+            data: {
+                span: 'l2' satisfies EdgeSpan,
+                semantic: e.semantic,
+                lane: deterministicLane(e.source, e.target, e.label, i),
+                weight: Math.min(5, Math.max(1, Math.log(e.count + 1))),
+                sourceId: e.source,
+                targetId: e.target,
+            },
+            label: e.count > 1 ? `${e.count}` : undefined,
+        })
+    })
+
+    const capped = capEdges(rawEdges, MAX_RENDERED_EDGES)
+    if (capped.hidden > 0) {
+        rfNodes.push(overflowNode(`+${capped.hidden}`, files))
+    }
+    return { rfNodes, rfEdges: capped.visible, elkInput: null }
+}
+
+function groupNodesByFile(nodes: KGNode[]) {
+    const groups = new Map<string, KGNode[]>()
+    for (const n of nodes) {
+        const raw = n.raw || {}
+        const file = typeof raw.file === 'string' && raw.file.trim() ? raw.file.trim() : (n.type === 'File' ? n.label : `nofile:${n.package || 'unknown'}`)
+        const arr = groups.get(file) ?? []
+        arr.push(n)
+        groups.set(file, arr)
+    }
+    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([file, group]) => {
+        const positioned = group.filter((n) => typeof n.layoutX === 'number' && typeof n.layoutY === 'number')
+        const fileNode = positioned.find((n) => n.type === 'File')
+        const x = fileNode?.layoutX ?? average(positioned.map((n) => n.layoutX ?? 0))
+        const y = fileNode?.layoutY ?? average(positioned.map((n) => n.layoutY ?? 0))
+        return {
+            id: `file:${file}`,
+            name: file.split('/').pop() || file,
+            x,
+            y,
+            nodes: group.sort((a, b) => a.id.localeCompare(b.id)),
+        }
+    })
+}
+
+function average(values: number[]) {
+    if (values.length === 0) return 0
+    return values.reduce((sum, v) => sum + v, 0) / values.length
+}
+
+function capEdges<T>(edges: T[], maxEdges: number): { visible: T[]; hidden: number } {
+    if (edges.length <= maxEdges) return { visible: edges, hidden: 0 }
+    return { visible: edges.slice(0, maxEdges), hidden: edges.length - maxEdges }
+}
+
+function overflowNode(label: string, anchors: Array<{ x?: number; y?: number; X?: number; Y?: number }>): Node {
+    const last = anchors[anchors.length - 1]
+    const x = Number(last?.x ?? last?.X ?? 0) + 380
+    const y = Number(last?.y ?? last?.Y ?? 0)
+    return {
+        id: `overflow:${label}`,
+        type: 'layer-cluster',
+        position: { x, y },
+        style: { width: 180, height: 90 },
+        data: {
+            layerId: `overflow:${label}`,
+            name: label,
+            description: 'hidden edges',
+            accent: 'var(--color-muted-foreground, #94a3b8)',
+            childCount: 0,
+            isActive: false,
+            onClick: () => {},
+        },
+    }
 }
 
 /** Overview：N 个 LayerClusterNode 大盒子 + 跨组聚合边 */

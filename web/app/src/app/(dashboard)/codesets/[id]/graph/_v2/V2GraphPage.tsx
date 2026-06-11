@@ -112,6 +112,10 @@ export default function V2GraphPage() {
         queryKey: ['graph', projectId],
         queryFn: () => api.graph.get(projectId, 800),
     })
+    const { data: layoutData } = useQuery({
+        queryKey: ['graph-layout-communities', projectId],
+        queryFn: () => api.graph.communities(projectId),
+    })
 
     // ── B2 Bookmark ──
     const { data: bookmarksData, isLoading: bookmarksLoading, error: bookmarksError } = useQuery({
@@ -146,6 +150,10 @@ export default function V2GraphPage() {
                 package: pkg || 'unknown',
                 type: node.type,
                 raw: props,
+                layoutX: typeof node.layout_x === 'number' ? node.layout_x : undefined,
+                layoutY: typeof node.layout_y === 'number' ? node.layout_y : undefined,
+                communityId: node.community_id || undefined,
+                layoutVersion: node.layout_version || undefined,
             }
         })
     }, [graphData])
@@ -157,6 +165,11 @@ export default function V2GraphPage() {
             .filter(e => ids.has(e.source) && ids.has(e.target))
             .map(e => ({ source: e.source, target: e.target, label: e.type || 'calls' }))
     }, [graphData, allNodes])
+
+    const layoutReady = !!graphData?.graph_version
+        && !!graphData?.layout_version
+        && graphData.graph_version === graphData.layout_version
+        && allNodes.some(n => typeof n.layoutX === 'number' && typeof n.layoutY === 'number')
 
     const graphReady = allNodes.length > 0
 
@@ -550,6 +563,7 @@ export default function V2GraphPage() {
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                             <Badge variant="outline">{stats.totalNodes} {t('graph.totalNodes')}</Badge>
                             <Badge variant="outline">{stats.totalEdges} {t('graph.totalEdges')}</Badge>
+                            {!layoutReady && <Badge variant="outline">{locale === 'zh' ? '布局生成中' : 'Layout pending'}</Badge>}
                         </div>
                         <button
                             type="button"
@@ -668,6 +682,11 @@ export default function V2GraphPage() {
                                         onCanvasClick={handleCanvasClick}
                                         onNodeContextMenu={handleNodeContextMenu}
                                         onGroupsDerived={setV2Groups}
+                                        graphVersion={graphData?.graph_version}
+                                        layoutVersion={graphData?.layout_version}
+                                        layoutCommunities={layoutData?.communities}
+                                        layoutCommunityEdges={layoutData?.community_edges}
+                                        layoutFallback={!layoutReady}
                                     />
                                 ) : (
                                     <div className="absolute inset-0 flex items-center justify-center">

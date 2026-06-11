@@ -105,11 +105,12 @@ func (c *Client) WriteIRIncremental(ctx context.Context, projectID string, resul
 
 	// Phase 3: Detect deletions — mark nodes not touched in this run
 	slog.Info("incremental write: phase 3 — detect deletions", "project_id", projectID)
-	removed, err := c.detectDeletions(ctx, projectID, processTimeStr)
+	removedIDs, err := c.detectDeletions(ctx, projectID, processTimeStr)
 	if err != nil {
 		return stats, fmt.Errorf("phase 3 detect deletions: %w", err)
 	}
-	stats.NodesRemoved = int64(removed)
+	stats.RemovedNodeIDs = removedIDs
+	stats.NodesRemoved = int64(len(removedIDs))
 
 	emitWriteProgress(report, WriteProgress{Stage: WriteStageDetect, Completed: 1, Total: 1})
 
@@ -118,9 +119,12 @@ func (c *Client) WriteIRIncremental(ctx context.Context, projectID string, resul
 
 // IncrementalWriteStats summarizes the changes from an incremental write.
 type IncrementalWriteStats struct {
-	NodesAdded    int64
-	NodesModified int64
-	NodesRemoved  int64
+	NodesAdded      int64
+	NodesModified   int64
+	NodesRemoved    int64
+	AddedNodeIDs    []string
+	ModifiedNodeIDs []string
+	RemovedNodeIDs  []string
 }
 
 // upsertNodes merges nodes into the graph with temporal properties.
@@ -205,12 +209,14 @@ func (c *Client) upsertNodes(ctx context.Context, projectID string, result *irv1
 	}
 
 	// Count created and modified nodes
-	created, modified, err := c.countUpsertStats(ctx, projectID)
+	created, modified, addedIDs, modifiedIDs, err := c.collectUpsertStats(ctx, projectID)
 	if err != nil {
 		slog.Warn("failed to count upsert stats", "error", err)
 	} else {
 		stats.NodesAdded = created
 		stats.NodesModified = modified
+		stats.AddedNodeIDs = addedIDs
+		stats.ModifiedNodeIDs = modifiedIDs
 	}
 
 	// Clean up temporary markers
@@ -301,22 +307,23 @@ func (c *Client) recreateEdges(ctx context.Context, projectID string, result *ir
 // single transaction can blow past Neo4j's dbms.memory.transaction.total.max.
 // Each batch shrinks the match set (newly :Deleted nodes drop out), so it
 // converges to 0.
-func (c *Client) detectDeletions(ctx context.Context, projectID, processTime string) (int, error) {
-	total := 0
+func (c *Client) detectDeletions(ctx context.Context, projectID, processTime string) ([]string, error) {
+	var ids []string
 	for {
 		marked, err := c.detectDeletionsBatch(ctx, projectID, processTime, bulkMutationBatchSize)
 		if err != nil {
-			return total, err
+			return ids, err
 		}
-		if marked == 0 {
+		if len(marked) == 0 {
 			break
 		}
-		total += marked
+		ids = append(ids, marked...)
 	}
-	return total, nil
+	slices.Sort(ids)
+	return ids, nil
 }
 
-func (c *Client) detectDeletionsBatch(ctx context.Context, projectID, processTime string, limit int) (int, error) {
+func (c *Client) detectDeletionsBatch(ctx context.Context, projectID, processTime string, limit int) ([]string, error) {
 	result, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
 			MATCH (n:Entity {project_id: $projectId})
@@ -324,7 +331,8 @@ func (c *Client) detectDeletionsBatch(ctx context.Context, projectID, processTim
 			  AND n.last_updated <> datetime($processTime)
 			WITH n LIMIT $limit
 			SET n.valid_to = datetime($processTime), n:Deleted
-			RETURN count(n) AS removed
+			RETURN n.id AS id
+			ORDER BY id
 		`, map[string]any{
 			"projectId":   projectID,
 			"processTime": processTime,
@@ -333,52 +341,66 @@ func (c *Client) detectDeletionsBatch(ctx context.Context, projectID, processTim
 		if err != nil {
 			return nil, err
 		}
-		record, err := cursor.Single(ctx)
-		if err != nil {
+		ids := make([]string, 0)
+		for cursor.Next(ctx) {
+			ids = append(ids, getRecordString(cursor.Record(), "id"))
+		}
+		if err := cursor.Err(); err != nil {
 			return nil, err
 		}
-		v, _ := record.Get("removed")
-		switch val := v.(type) {
-		case int64:
-			return int(val), nil
-		case int:
-			return val, nil
-		default:
-			return 0, nil
-		}
+		return ids, nil
 	})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.(int), nil
+	return result.([]string), nil
 }
 
-// countUpsertStats counts created and modified nodes from upsert markers.
-func (c *Client) countUpsertStats(ctx context.Context, projectID string) (int64, int64, error) {
+// collectUpsertStats counts and lists created/modified nodes from upsert markers.
+func (c *Client) collectUpsertStats(ctx context.Context, projectID string) (int64, int64, []string, []string, error) {
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
 			MATCH (n:Entity {project_id: $projectId})
 			WHERE n._created = true OR n._modified = true
-			RETURN
-				count(CASE WHEN n._created = true THEN 1 END) AS created,
-				count(CASE WHEN n._modified = true THEN 1 END) AS modified
+			RETURN n.id AS id, n._created AS created, n._modified AS modified
+			ORDER BY id
 		`, map[string]any{"projectId": projectID})
 		if err != nil {
 			return nil, err
 		}
-		record, err := cursor.Single(ctx)
-		if err != nil {
+		addedIDs := make([]string, 0)
+		modifiedIDs := make([]string, 0)
+		for cursor.Next(ctx) {
+			r := cursor.Record()
+			id := getRecordString(r, "id")
+			if id == "" {
+				continue
+			}
+			if getRecordBool(r, "created") {
+				addedIDs = append(addedIDs, id)
+			}
+			if getRecordBool(r, "modified") {
+				modifiedIDs = append(modifiedIDs, id)
+			}
+		}
+		if err := cursor.Err(); err != nil {
 			return nil, err
 		}
-		c1, _ := record.Get("created")
-		c2, _ := record.Get("modified")
-		return [2]int64{toInt64(c1), toInt64(c2)}, nil
+		return upsertStatsResult{
+			addedIDs:    addedIDs,
+			modifiedIDs: modifiedIDs,
+		}, nil
 	})
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, nil, nil, err
 	}
-	counts := result.([2]int64)
-	return counts[0], counts[1], nil
+	stats := result.(upsertStatsResult)
+	return int64(len(stats.addedIDs)), int64(len(stats.modifiedIDs)), stats.addedIDs, stats.modifiedIDs, nil
+}
+
+type upsertStatsResult struct {
+	addedIDs    []string
+	modifiedIDs []string
 }
 
 // cleanupUpsertMarkers removes temporary _created/_modified markers. Batched in

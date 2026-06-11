@@ -30,6 +30,28 @@ type LayoutPrecomputer struct {
 	pollInterval time.Duration
 }
 
+type LayoutCommunitiesData struct {
+	LayoutVersion string
+	Communities   []LayoutCommunityData
+	Edges         []LayoutCommunityEdgeData
+}
+
+type LayoutCommunityData struct {
+	ID             string
+	X              float64
+	Y              float64
+	NodeCount      int
+	InternalWeight float64
+	ExternalWeight float64
+}
+
+type LayoutCommunityEdgeData struct {
+	CommunityA    string
+	CommunityB    string
+	SemanticClass string
+	EdgeCount     int
+}
+
 func NewLayoutPrecomputer(client *Client, db *sql.DB) *LayoutPrecomputer {
 	return &LayoutPrecomputer{
 		client:       client,
@@ -77,6 +99,62 @@ func (p *LayoutPrecomputer) ComputeProjectLayout(ctx context.Context, projectID 
 	if err := p.client.WriteLayout(ctx, projectID.String(), version, result); err != nil {
 		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 		return fmt.Errorf("write layout: %w", err)
+	}
+	metrics.GraphLayoutNodeCount.WithLabelValues("success").Set(float64(result.Stats.NodeCount))
+	metrics.GraphLayoutBuildDuration.WithLabelValues("success").Observe(time.Since(start).Seconds())
+	return nil
+}
+
+func (p *LayoutPrecomputer) ComputeProjectLayoutIncremental(ctx context.Context, projectID uuid.UUID, analysisVersion string, stats *IncrementalWriteStats) error {
+	if stats == nil {
+		return p.ComputeProjectLayout(ctx, projectID, analysisVersion)
+	}
+	if p == nil || p.client == nil {
+		return fmt.Errorf("layout precomputer is not configured")
+	}
+	version := strings.TrimSpace(analysisVersion)
+	if version == "" {
+		return fmt.Errorf("analysis version is empty")
+	}
+
+	start := time.Now()
+	var release func(context.Context) error
+	var err error
+	if p.db != nil {
+		release, err = p.acquireProjectLock(ctx, projectID)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if unlockErr := release(releaseCtx); unlockErr != nil {
+				slog.Warn("layout advisory lock release failed", "project_id", projectID, "error", unlockErr)
+			}
+		}()
+	}
+
+	previous, err := p.client.readExistingLayout(ctx, projectID.String())
+	if err != nil {
+		return fmt.Errorf("read existing layout: %w", err)
+	}
+	provider := &layoutProvider{
+		client:    p.client,
+		projectID: projectID.String(),
+		pageSize:  layoutReadPageSize,
+	}
+	result, err := layout.ComputeIncremental(ctx, provider, previous, layout.IncrementalChangeSet{
+		AddedNodeIDs:    stats.AddedNodeIDs,
+		ModifiedNodeIDs: stats.ModifiedNodeIDs,
+		RemovedNodeIDs:  stats.RemovedNodeIDs,
+	}, layout.Options{})
+	if err != nil {
+		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
+		return fmt.Errorf("compute incremental layout: %w", err)
+	}
+	if err := p.client.WriteLayout(ctx, projectID.String(), version, result.Result); err != nil {
+		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
+		return fmt.Errorf("write incremental layout: %w", err)
 	}
 	metrics.GraphLayoutNodeCount.WithLabelValues("success").Set(float64(result.Stats.NodeCount))
 	metrics.GraphLayoutBuildDuration.WithLabelValues("success").Observe(time.Since(start).Seconds())
@@ -331,6 +409,203 @@ func (c *Client) WriteLayout(ctx context.Context, projectID, version string, res
 	return nil
 }
 
+func (c *Client) GetLayoutCommunities(ctx context.Context, projectID string) (*LayoutCommunitiesData, error) {
+	version, err := c.latestLayoutCommunityVersion(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if version == "" {
+		return &LayoutCommunitiesData{}, nil
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		communityCursor, err := tx.Run(ctx, `
+			MATCH (c:LayoutCommunity {project_id: $projectId, layout_version: $version})
+			RETURN c.community_id AS id,
+			       c.anchor_x AS x,
+			       c.anchor_y AS y,
+			       c.node_count AS node_count,
+			       c.internal_weight AS internal_weight,
+			       c.external_weight AS external_weight
+			ORDER BY id
+		`, map[string]any{"projectId": projectID, "version": version})
+		if err != nil {
+			return nil, err
+		}
+		communities := make([]LayoutCommunityData, 0)
+		for communityCursor.Next(ctx) {
+			r := communityCursor.Record()
+			communities = append(communities, LayoutCommunityData{
+				ID:             getRecordString(r, "id"),
+				X:              getRecordFloat64(r, "x"),
+				Y:              getRecordFloat64(r, "y"),
+				NodeCount:      int(getRecordInt64(r, "node_count")),
+				InternalWeight: getRecordFloat64(r, "internal_weight"),
+				ExternalWeight: getRecordFloat64(r, "external_weight"),
+			})
+		}
+		if err := communityCursor.Err(); err != nil {
+			return nil, err
+		}
+
+		edgeCursor, err := tx.Run(ctx, `
+			MATCH (:LayoutCommunity {project_id: $projectId, layout_version: $version})-[r:LAYOUT_COMMUNITY_EDGE]->(:LayoutCommunity {project_id: $projectId, layout_version: $version})
+			RETURN r.community_a AS community_a,
+			       r.community_b AS community_b,
+			       r.semantic_class AS semantic_class,
+			       r.edge_count AS edge_count
+			ORDER BY community_a, community_b, semantic_class
+		`, map[string]any{"projectId": projectID, "version": version})
+		if err != nil {
+			return nil, err
+		}
+		edges := make([]LayoutCommunityEdgeData, 0)
+		for edgeCursor.Next(ctx) {
+			r := edgeCursor.Record()
+			edges = append(edges, LayoutCommunityEdgeData{
+				CommunityA:    getRecordString(r, "community_a"),
+				CommunityB:    getRecordString(r, "community_b"),
+				SemanticClass: getRecordString(r, "semantic_class"),
+				EdgeCount:     int(getRecordInt64(r, "edge_count")),
+			})
+		}
+		if err := edgeCursor.Err(); err != nil {
+			return nil, err
+		}
+		return &LayoutCommunitiesData{LayoutVersion: version, Communities: communities, Edges: edges}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*LayoutCommunitiesData), nil
+}
+
+func (c *Client) latestLayoutCommunityVersion(ctx context.Context, projectID string) (string, error) {
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (c:LayoutCommunity {project_id: $projectId})
+			RETURN c.layout_version AS version
+			ORDER BY version DESC
+			LIMIT 1
+		`, map[string]any{"projectId": projectID})
+		if err != nil {
+			return "", err
+		}
+		if cursor.Next(ctx) {
+			return getRecordString(cursor.Record(), "version"), nil
+		}
+		return "", cursor.Err()
+	})
+	if err != nil {
+		return "", err
+	}
+	return result.(string), nil
+}
+
+func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*layout.Result, error) {
+	version, err := c.latestLayoutCommunityVersion(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if version == "" {
+		return nil, nil
+	}
+	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		nodeCursor, err := tx.Run(ctx, `
+			MATCH (n:Entity {project_id: $projectId})
+			WHERE n.layout_version = $version
+			RETURN n.id AS id,
+			       n.layout_x AS x,
+			       n.layout_y AS y,
+			       n.community_id AS community_id,
+			       n.file AS file,
+			       properties(n) AS props
+			ORDER BY id
+		`, map[string]any{"projectId": projectID, "version": version})
+		if err != nil {
+			return nil, err
+		}
+		nodes := make(map[string]layout.PositionedNode)
+		packagesByCommunity := map[string]map[string]bool{}
+		for nodeCursor.Next(ctx) {
+			r := nodeCursor.Record()
+			id := getRecordString(r, "id")
+			if id == "" {
+				continue
+			}
+			communityID := getRecordString(r, "community_id")
+			props := getRecordMap(r, "props")
+			pkg := stringifyRecordValue(props["package"])
+			if pkg == "" {
+				pkg = stringifyRecordValue(props["package_path"])
+			}
+			file := getRecordString(r, "file")
+			nodes[id] = layout.PositionedNode{
+				ID:          id,
+				X:           getRecordFloat64(r, "x"),
+				Y:           getRecordFloat64(r, "y"),
+				CommunityID: communityID,
+				FileID:      file,
+				PackageID:   pkg,
+			}
+			if communityID != "" && pkg != "" {
+				if packagesByCommunity[communityID] == nil {
+					packagesByCommunity[communityID] = map[string]bool{}
+				}
+				packagesByCommunity[communityID][pkg] = true
+			}
+		}
+		if err := nodeCursor.Err(); err != nil {
+			return nil, err
+		}
+
+		communityCursor, err := tx.Run(ctx, `
+			MATCH (c:LayoutCommunity {project_id: $projectId, layout_version: $version})
+			RETURN c.community_id AS id,
+			       c.anchor_x AS x,
+			       c.anchor_y AS y,
+			       c.node_count AS node_count,
+			       c.internal_weight AS internal_weight,
+			       c.external_weight AS external_weight
+			ORDER BY id
+		`, map[string]any{"projectId": projectID, "version": version})
+		if err != nil {
+			return nil, err
+		}
+		communities := make([]layout.Community, 0)
+		for communityCursor.Next(ctx) {
+			r := communityCursor.Record()
+			id := getRecordString(r, "id")
+			pkgs := sortedMapKeys(packagesByCommunity[id])
+			communities = append(communities, layout.Community{
+				ID:             id,
+				AnchorX:        getRecordFloat64(r, "x"),
+				AnchorY:        getRecordFloat64(r, "y"),
+				PackageIDs:     pkgs,
+				NodeCount:      int(getRecordInt64(r, "node_count")),
+				InternalWeight: getRecordFloat64(r, "internal_weight"),
+				ExternalWeight: getRecordFloat64(r, "external_weight"),
+			})
+		}
+		if err := communityCursor.Err(); err != nil {
+			return nil, err
+		}
+		return &layout.Result{Nodes: nodes, Communities: communities}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*layout.Result), nil
+}
+
+func sortedMapKeys(values map[string]bool) []string {
+	out := make([]string, 0, len(values))
+	for value := range values {
+		out = append(out, value)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (c *Client) replaceCommunityAggregates(ctx context.Context, projectID, version string, result *layout.Result) error {
 	if _, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		cursor, err := tx.Run(ctx, `
@@ -425,6 +700,28 @@ func getRecordInt64(r *neo4j.Record, key string) int64 {
 	default:
 		return 0
 	}
+}
+
+func getRecordFloat64(r *neo4j.Record, key string) float64 {
+	v, _ := r.Get(key)
+	switch n := v.(type) {
+	case float64:
+		return n
+	case float32:
+		return float64(n)
+	case int64:
+		return float64(n)
+	case int:
+		return float64(n)
+	default:
+		return 0
+	}
+}
+
+func getRecordBool(r *neo4j.Record, key string) bool {
+	v, _ := r.Get(key)
+	b, _ := v.(bool)
+	return b
 }
 
 func getRecordMap(r *neo4j.Record, key string) map[string]any {

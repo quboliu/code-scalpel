@@ -5,12 +5,17 @@ export type KGNode = {
     package: string
     type?: string
     raw?: Record<string, unknown>
+    layoutX?: number
+    layoutY?: number
+    communityId?: string
+    layoutVersion?: string
 }
 
 export type KGEdge = {
     source: string
     target: string
     label: string
+    semanticClass?: string
 }
 
 export type GraphPayload = {

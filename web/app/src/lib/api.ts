@@ -90,6 +90,10 @@ export interface GraphNode {
     type: string;
     name: string;
     properties?: Record<string, unknown>;
+    layout_x?: number | null;
+    layout_y?: number | null;
+    community_id?: string;
+    layout_version?: string;
 }
 
 export interface GraphEdge {
@@ -104,6 +108,31 @@ export interface GraphData {
     edges: GraphEdge[];
     total_nodes: number;
     total_edges: number;
+    graph_version?: string;
+    layout_version?: string;
+}
+
+export interface LayoutCommunity {
+    id: string;
+    x: number;
+    y: number;
+    node_count: number;
+    internal_weight: number;
+    external_weight: number;
+}
+
+export interface LayoutCommunityEdge {
+    community_a: string;
+    community_b: string;
+    semantic_class: string;
+    edge_count: number;
+}
+
+export interface GraphLayoutCommunities {
+    graph_version: string;
+    layout_version: string;
+    communities: LayoutCommunity[];
+    community_edges: LayoutCommunityEdge[];
 }
 
 export interface CFGBlock {
@@ -2215,6 +2244,8 @@ export const api = {
     graph: {
         get: (projectId: string, maxNodes = 500) =>
             fetchApi<GraphData>(`/projects/${projectId}/graph?max_nodes=${maxNodes}`),
+        communities: (projectId: string) =>
+            fetchApi<GraphLayoutCommunities>(`/projects/${projectId}/graph/layout/communities`),
         insights: (projectId: string) =>
             fetchApi<GraphInsights>(`/projects/${projectId}/graph/insights`),
         drilldown: (projectId: string, params: { kind: string; id?: string; key?: string; target?: string }) => {

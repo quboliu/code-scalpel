@@ -24,12 +24,16 @@ import (
 type mockGraphClient struct {
 	writeCalls int
 	writeErr   error
+	writeStats *neo4jclient.IncrementalWriteStats
 }
 
 func (m *mockGraphClient) WriteIRIncremental(ctx context.Context, projectID string, result *irv1.AnalysisResult, report func(neo4jclient.WriteProgress)) (*neo4jclient.IncrementalWriteStats, error) {
 	m.writeCalls++
 	if m.writeErr != nil {
 		return nil, m.writeErr
+	}
+	if m.writeStats != nil {
+		return m.writeStats, nil
 	}
 	return &neo4jclient.IncrementalWriteStats{}, nil
 }
@@ -287,6 +291,28 @@ func TestAnalyzeWithFingerprintWriteFailureMarksRunFullFailed(t *testing.T) {
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("unmet expectations: %v", err)
+	}
+}
+
+func TestWriteIRIncrementalForRunStoresLayoutChangeStats(t *testing.T) {
+	stats := &neo4jclient.IncrementalWriteStats{AddedNodeIDs: []string{"n1"}}
+	graph := &mockGraphClient{writeStats: stats}
+	w := &Worker{
+		neo4j:    graph,
+		language: "go",
+		logger:   slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})),
+	}
+	job := testJob()
+
+	if err := w.writeIRIncrementalForRun(context.Background(), job, &irv1.AnalysisResult{Language: "go"}); err != nil {
+		t.Fatalf("writeIRIncrementalForRun() error = %v", err)
+	}
+	got, ok := w.layoutChangeStats.Load(job.ID)
+	if !ok {
+		t.Fatal("layout change stats not stored")
+	}
+	if got.(*neo4jclient.IncrementalWriteStats).AddedNodeIDs[0] != "n1" {
+		t.Fatalf("stored stats mismatch: %#v", got)
 	}
 }
 

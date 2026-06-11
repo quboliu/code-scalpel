@@ -40,8 +40,8 @@ type Service struct {
 	ragPipeline *rag.Pipeline
 	// Unified-loop QA path (ADR 0016 §三/§七). QA 已常开（S3 cutover）；
 	// 旧 unifiedQAEnabled 开关已删除。Runner 注入即生效。
-	unifiedQARunner UnifiedQARunner
-	qaConvStore     QAConversationResolver
+	unifiedQARunner     UnifiedQARunner
+	qaConvStore         QAConversationResolver
 	mu                  sync.Mutex
 	graphCache          map[string]graphCacheEntry
 	insightsCache       map[string]insightsCacheEntry
@@ -127,13 +127,55 @@ func (s *Service) GetProjectGraph(ctx context.Context, projectID, userID uuid.UU
 	}
 
 	response := GraphResponse{
-		Nodes:      graphData.Nodes,
-		Edges:      graphData.Edges,
-		TotalNodes: len(graphData.Nodes),
-		TotalEdges: len(graphData.Edges),
+		Nodes:         graphNodesFromNeo4j(graphData.Nodes),
+		Edges:         graphData.Edges,
+		TotalNodes:    len(graphData.Nodes),
+		TotalEdges:    len(graphData.Edges),
+		GraphVersion:  version,
+		LayoutVersion: layoutVersionFromNodes(graphData.Nodes),
 	}
 	s.setCachedGraph(cacheKey, response)
 	return &response, nil
+}
+
+func (s *Service) GetLayoutCommunities(ctx context.Context, projectID, userID uuid.UUID) (*LayoutCommunitiesResponse, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return nil, err
+	}
+	graphVersion, err := s.buildProjectVersion(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	data, err := s.neo4jClient.GetLayoutCommunities(ctx, projectID.String())
+	if err != nil {
+		return nil, err
+	}
+	communities := make([]LayoutCommunity, 0, len(data.Communities))
+	for _, c := range data.Communities {
+		communities = append(communities, LayoutCommunity{
+			ID:             c.ID,
+			X:              c.X,
+			Y:              c.Y,
+			NodeCount:      c.NodeCount,
+			InternalWeight: c.InternalWeight,
+			ExternalWeight: c.ExternalWeight,
+		})
+	}
+	edges := make([]LayoutCommunityEdge, 0, len(data.Edges))
+	for _, e := range data.Edges {
+		edges = append(edges, LayoutCommunityEdge{
+			CommunityA:    e.CommunityA,
+			CommunityB:    e.CommunityB,
+			SemanticClass: e.SemanticClass,
+			EdgeCount:     e.EdgeCount,
+		})
+	}
+	return &LayoutCommunitiesResponse{
+		GraphVersion:   graphVersion,
+		LayoutVersion:  data.LayoutVersion,
+		Communities:    communities,
+		CommunityEdges: edges,
+	}, nil
 }
 
 // GetPackageGraph retrieves the package-level graph for a project.
@@ -424,6 +466,75 @@ func (s *Service) setCachedGraph(key string, response GraphResponse) {
 	s.graphCache[key] = graphCacheEntry{
 		response:  response,
 		expiresAt: now.Add(graphCacheTTL),
+	}
+}
+
+func graphNodesFromNeo4j(nodes []neo4j.Node) []GraphNode {
+	out := make([]GraphNode, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, graphNodeFromNeo4j(n))
+	}
+	return out
+}
+
+func graphNodeFromNeo4j(n neo4j.Node) GraphNode {
+	props := n.Properties
+	x := floatPointerFromAny(props["layout_x"])
+	y := floatPointerFromAny(props["layout_y"])
+	return GraphNode{
+		ID:            n.ID,
+		Type:          n.Type,
+		Name:          n.Name,
+		Properties:    props,
+		LayoutX:       x,
+		LayoutY:       y,
+		CommunityID:   stringFromAny(props["community_id"]),
+		LayoutVersion: stringFromAny(props["layout_version"]),
+	}
+}
+
+func layoutVersionFromNodes(nodes []neo4j.Node) string {
+	version := ""
+	for _, n := range nodes {
+		v := stringFromAny(n.Properties["layout_version"])
+		if v > version {
+			version = v
+		}
+	}
+	return version
+}
+
+func floatPointerFromAny(v any) *float64 {
+	switch n := v.(type) {
+	case float64:
+		return &n
+	case float32:
+		f := float64(n)
+		return &f
+	case int:
+		f := float64(n)
+		return &f
+	case int64:
+		f := float64(n)
+		return &f
+	case json.Number:
+		if f, err := n.Float64(); err == nil {
+			return &f
+		}
+	}
+	return nil
+}
+
+func stringFromAny(v any) string {
+	switch value := v.(type) {
+	case string:
+		return value
+	case fmt.Stringer:
+		return value.String()
+	case nil:
+		return ""
+	default:
+		return fmt.Sprint(value)
 	}
 }
 

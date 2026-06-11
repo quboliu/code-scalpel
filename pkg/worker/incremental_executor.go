@@ -351,9 +351,12 @@ func (w *Worker) writeIRIncrementalForRun(ctx context.Context, job *models.Job, 
 		}()
 	}
 
-	_, err = w.neo4j.WriteIRIncremental(ctx, job.ProjectID.String(), ir, nil)
+	stats, err := w.neo4j.WriteIRIncremental(ctx, job.ProjectID.String(), ir, nil)
 	if err != nil {
 		return fmt.Errorf("failed to write to Neo4j: %w", err)
+	}
+	if stats != nil {
+		w.layoutChangeStats.Store(job.ID, stats)
 	}
 	return nil
 }

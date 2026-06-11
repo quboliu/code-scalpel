@@ -61,6 +61,41 @@ func TestSemanticClass(t *testing.T) {
 	}
 }
 
+func TestComputeIncrementalPreservesUnaffectedCommunityCoordinates(t *testing.T) {
+	previous := &Result{
+		Nodes: map[string]PositionedNode{
+			"a": {ID: "a", X: 10, Y: 20, CommunityID: "c0000", FileID: "a.go", PackageID: "pkg/a"},
+			"b": {ID: "b", X: 30, Y: 40, CommunityID: "c0000", FileID: "a.go", PackageID: "pkg/a"},
+			"c": {ID: "c", X: 500, Y: 600, CommunityID: "c0001", FileID: "c.go", PackageID: "pkg/c"},
+		},
+		Communities: []Community{
+			{ID: "c0000", AnchorX: 0, AnchorY: 0, PackageIDs: []string{"pkg/a"}, NodeCount: 2},
+			{ID: "c0001", AnchorX: 400, AnchorY: 500, PackageIDs: []string{"pkg/c"}, NodeCount: 1},
+		},
+	}
+	graph := Graph{
+		Nodes: []Node{
+			{ID: "a", Kind: KindFunction, PackageID: "pkg/a", FileID: "a.go"},
+			{ID: "b", Kind: KindFunction, PackageID: "pkg/a", FileID: "a.go"},
+			{ID: "c", Kind: KindFunction, PackageID: "pkg/c", FileID: "c.go"},
+			{ID: "d", Kind: KindFunction, PackageID: "pkg/a", FileID: "a.go"},
+		},
+		Edges: []Edge{{SourceID: "a", TargetID: "b", Kind: "CALLS"}, {SourceID: "c", TargetID: "a", Kind: "CALLS"}},
+	}
+	result, err := ComputeIncremental(context.Background(), graph, previous, IncrementalChangeSet{AddedNodeIDs: []string{"d"}}, Options{})
+	if err != nil {
+		t.Fatalf("ComputeIncremental() error = %v", err)
+	}
+	if result.FullRecompute {
+		t.Fatal("ComputeIncremental() full recompute = true, want local recompute")
+	}
+	got := result.Nodes["c"]
+	want := previous.Nodes["c"]
+	if got.X != want.X || got.Y != want.Y {
+		t.Fatalf("unaffected community coordinate changed: got (%v,%v), want (%v,%v)", got.X, got.Y, want.X, want.Y)
+	}
+}
+
 func BenchmarkComputeSynthetic1e3(b *testing.B) { benchmarkSynthetic(b, 1_000, 3_000) }
 func BenchmarkComputeSynthetic1e4(b *testing.B) { benchmarkSynthetic(b, 10_000, 30_000) }
 func BenchmarkComputeSynthetic1e5(b *testing.B) { benchmarkSynthetic(b, 100_000, 300_000) }

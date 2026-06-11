@@ -8,10 +8,50 @@ import (
 
 // GraphResponse represents graph data in API responses.
 type GraphResponse struct {
-	Nodes      []neo4j.Node `json:"nodes"`
-	Edges      []neo4j.Edge `json:"edges"`
-	TotalNodes int          `json:"total_nodes"`
-	TotalEdges int          `json:"total_edges"`
+	Nodes         []GraphNode  `json:"nodes"`
+	Edges         []neo4j.Edge `json:"edges"`
+	TotalNodes    int          `json:"total_nodes"`
+	TotalEdges    int          `json:"total_edges"`
+	GraphVersion  string       `json:"graph_version"`
+	LayoutVersion string       `json:"layout_version"`
+}
+
+// GraphNode is the public graph node DTO. Layout fields are promoted from
+// Neo4j properties so clients do not need to inspect storage-specific keys.
+type GraphNode struct {
+	ID            string         `json:"id"`
+	Type          string         `json:"type"`
+	Name          string         `json:"name"`
+	Properties    map[string]any `json:"properties,omitempty"`
+	LayoutX       *float64       `json:"layout_x"`
+	LayoutY       *float64       `json:"layout_y"`
+	CommunityID   string         `json:"community_id"`
+	LayoutVersion string         `json:"layout_version"`
+}
+
+// LayoutCommunitiesResponse is the L1 deterministic-map response derived from
+// LayoutCommunity nodes and aggregate relationships.
+type LayoutCommunitiesResponse struct {
+	GraphVersion   string                `json:"graph_version"`
+	LayoutVersion  string                `json:"layout_version"`
+	Communities    []LayoutCommunity     `json:"communities"`
+	CommunityEdges []LayoutCommunityEdge `json:"community_edges"`
+}
+
+type LayoutCommunity struct {
+	ID             string  `json:"id"`
+	X              float64 `json:"x"`
+	Y              float64 `json:"y"`
+	NodeCount      int     `json:"node_count"`
+	InternalWeight float64 `json:"internal_weight"`
+	ExternalWeight float64 `json:"external_weight"`
+}
+
+type LayoutCommunityEdge struct {
+	CommunityA    string `json:"community_a"`
+	CommunityB    string `json:"community_b"`
+	SemanticClass string `json:"semantic_class"`
+	EdgeCount     int    `json:"edge_count"`
 }
 
 // GraphInsightsResponse represents project-level graph insights.
