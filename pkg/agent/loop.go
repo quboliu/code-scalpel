@@ -280,7 +280,6 @@ type AgentLoop struct {
 	maxCompactFailure int
 	compactFailures   map[uuid.UUID]int
 	compactFailuresMu sync.Mutex
-
 }
 
 // SetConversationMemory injects the unified conversation store plus the windowing
@@ -918,7 +917,6 @@ func isPromptTooLongError(err error) bool {
 		strings.Contains(msg, "context_length_exceeded") ||
 		strings.Contains(msg, "maximum context length")
 }
-
 
 // extractMemoriesAsync asynchronously extracts memorable findings from a session result
 // and saves them to the memory store. Runs in a goroutine to not block the response.

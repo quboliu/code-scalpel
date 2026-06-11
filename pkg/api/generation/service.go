@@ -11,7 +11,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 var (
@@ -391,7 +391,7 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 		}
 		return nil, err
 	}
-	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
+	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrGenerationNotAuthorized
 	}
 	return &project, nil

@@ -1,4 +1,4 @@
-package forkguard
+package assets
 
 import (
 	"database/sql"
@@ -8,8 +8,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// Options describes the active-fork uniqueness predicate for one asset table.
-type Options struct {
+// ForkGuardOptions describes the active-fork uniqueness predicate for one
+// asset table.
+type ForkGuardOptions struct {
 	Table          string
 	OwnerColumn    string
 	ForkColumn     string
@@ -20,15 +21,9 @@ type Options struct {
 
 // ExistingActiveForkID returns the active fork id when ownerID already forked
 // srcID. Callers decide which domain error to wrap for their API surface.
-func ExistingActiveForkID(db *gorm.DB, opts Options, ownerID, srcID uuid.UUID) (*uuid.UUID, error) {
-	ownerColumn := opts.OwnerColumn
-	if ownerColumn == "" {
-		ownerColumn = "owner_id"
-	}
-	forkColumn := opts.ForkColumn
-	if forkColumn == "" {
-		forkColumn = "forked_from_id"
-	}
+func ExistingActiveForkID(db *gorm.DB, opts ForkGuardOptions, ownerID, srcID uuid.UUID) (*uuid.UUID, error) {
+	ownerColumn := firstNonEmpty(opts.OwnerColumn, DefaultOwnerColumn)
+	forkColumn := firstNonEmpty(opts.ForkColumn, "forked_from_id")
 
 	query := db.Table(opts.Table).
 		Select("id").

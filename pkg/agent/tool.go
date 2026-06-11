@@ -43,7 +43,7 @@ type Tool interface {
 	Execute(ctx context.Context, args map[string]any) (any, error)
 }
 
-// LLMAwareTool is an optional interface for tools that need LLM access.
+// LLMAwareTool is an optional interface for tools that need LLM assets.
 // Tools implementing this interface receive a provider from the Per-Tool
 // LLM routing system before each execution via dispatchTool.
 //

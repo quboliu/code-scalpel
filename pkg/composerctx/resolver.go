@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 type Resolver struct {
@@ -153,7 +153,7 @@ func (r *Resolver) resolveCommand(userID uuid.UUID, command *CommandInvocation) 
 	var skill models.Skill
 	err := r.db.Select("slug", "prompt").
 		Where("slug = ? AND status = ?", slug, models.SkillStatusActive).
-		Scopes(access.VisibleScope("", userID, models.SkillVisibilityPublic)).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.SkillVisibilityPublic}).Visible(userID).Gorm()).
 		First(&skill).Error
 	if err != nil {
 		return nil
@@ -172,7 +172,8 @@ func (r *Resolver) lookupOwnedProject(userID uuid.UUID, rawID string) (projectRe
 	}
 	var project models.Project
 	err = r.db.Select("id", "name", "owner_id").
-		Where("id = ? AND owner_id = ?", id, userID).
+		Where("id = ?", id).
+		Scopes(assets.Scope("").Own(userID).Gorm()).
 		First(&project).Error
 	if err != nil {
 		return projectRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -187,7 +188,8 @@ func (r *Resolver) lookupVisibleDiagramSet(userID uuid.UUID, rawID string) (inli
 	}
 	var diagram models.DiagramSet
 	err = r.db.Select("id", "name", "source", "owner_id", "source_kind").
-		Where("id = ? AND (owner_id = ? OR source_kind = ?)", id, userID, models.DiagramSourceBuiltin).
+		Where("id = ?", id).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
 		First(&diagram).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -208,8 +210,8 @@ func (r *Resolver) lookupOwnedDocument(userID uuid.UUID, rawID string) (inlineRe
 	var doc row
 	err = r.db.Table("documents").
 		Select("documents.id AS id, documents.title AS title, documents.markdown AS markdown").
-		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
-		Where("documents.id = ? AND dc.owner_id = ?", id, userID).
+		Where("documents.id = ?", id).
+		Scopes(assets.Scope("documents").Own(userID).Gorm()).
 		First(&doc).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -231,8 +233,7 @@ func (r *Resolver) lookupWritingParadigm(userID uuid.UUID, rawID string) (inline
 	var tmpl models.DocumentTemplate
 	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "published_version_id", "status").
 		Where("id = ? AND status = ?", id, models.DocumentTemplateStatusActive).
-		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
-			userID, models.DocumentTemplateVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
 		First(&tmpl).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -256,8 +257,7 @@ func (r *Resolver) lookupWritingParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ?", id, models.DocumentTemplateStatusActive).
 		Where("t.status = ?", models.DocumentTemplateStatusActive).
-		Where("t.owner_id = ? OR (t.visibility = ? AND t.published_version_id = v.id)",
-			userID, models.DocumentTemplateVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "t", PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedPointerEquals("v.id").Gorm()).
 		First(&version).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -332,8 +332,7 @@ func (r *Resolver) lookupDiagramParadigm(userID uuid.UUID, rawID string) (inline
 	var tmpl models.DiagramTemplate
 	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "published_version_id", "status").
 		Where("id = ? AND status = ?", id, models.DiagramTemplateStatusActive).
-		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
-			userID, models.DiagramTemplateVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
 		First(&tmpl).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
@@ -357,8 +356,7 @@ func (r *Resolver) lookupDiagramParadigmVersion(userID uuid.UUID, id uuid.UUID) 
 		Joins("JOIN diagram_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ?", id, models.DiagramTemplateStatusActive).
 		Where("t.status = ?", models.DiagramTemplateStatusActive).
-		Where("t.owner_id = ? OR (t.visibility = ? AND t.published_version_id = v.id)",
-			userID, models.DiagramTemplateVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "t", PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).PublishedPointerEquals("v.id").Gorm()).
 		First(&version).Error
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)

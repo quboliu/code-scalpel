@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/forkguard"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -111,24 +111,6 @@ func (s *Service) WithLogger(l *slog.Logger) *Service {
 	return s
 }
 
-func publicScopeWhere(tableAlias string) (string, []any) {
-	prefix := scopeColumnPrefix(tableAlias)
-	return prefix + "visibility = ?", []any{models.VisibilityPublic}
-}
-
-func visibleScopeWhere(userID uuid.UUID, tableAlias string) (string, []any) {
-	prefix := scopeColumnPrefix(tableAlias)
-	publicSQL, publicArgs := publicScopeWhere(tableAlias)
-	args := append([]any{}, publicArgs...)
-	args = append(args, userID)
-	return "(" + publicSQL + " OR " + prefix + "owner_id = ?)", args
-}
-
-func applyVisibleScope(query *gorm.DB, userID uuid.UUID, tableAlias string) *gorm.DB {
-	where, args := visibleScopeWhere(userID, tableAlias)
-	return query.Where(where, args...)
-}
-
 func isDiagramOwner(row *models.DiagramSet, userID uuid.UUID) bool {
 	return row.OwnerID == userID
 }
@@ -143,16 +125,6 @@ func canReadAllDiagramVersions(row *models.DiagramSet, userID uuid.UUID) bool {
 // page can hide save/edit affordances for non-owners.
 func CanEditDiagram(row *models.DiagramSet, userID uuid.UUID) bool {
 	return row.SourceKind != models.DiagramSourceBuiltin && isDiagramOwner(row, userID)
-}
-
-func scopeColumnPrefix(tableAlias string) string {
-	if tableAlias == "" {
-		return ""
-	}
-	if strings.HasSuffix(tableAlias, ".") {
-		return tableAlias
-	}
-	return tableAlias + "."
 }
 
 func (s *Service) getMutableDiagramSet(userID, id uuid.UUID, op string) (*models.DiagramSet, error) {
@@ -192,15 +164,17 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 	case "public":
 		// Public library (Market): visibility=public only — never the caller's
 		// own private drafts.
-		where, args := publicScopeWhere("")
-		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").Where(where, args...)
+		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").
+			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Public().Gorm())
 	case "mine":
 		// My assets (/diagram-sets module): the caller's own non-builtin diagrams
 		// — private drafts + published. Excludes builtin templates and others'.
 		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").
-			Where("owner_id = ? AND source_kind <> ?", userID, models.DiagramSourceBuiltin)
+			Scopes(assets.Scope("").Own(userID).Gorm()).
+			Where("source_kind <> ?", models.DiagramSourceBuiltin)
 	default:
-		query = applyVisibleScope(s.db.Model(&models.DiagramSet{}).Preload("Tags"), userID, "")
+		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").
+			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm())
 	}
 	if filter.Engine != "" {
 		query = query.Where("engine = ?", filter.Engine)
@@ -240,12 +214,12 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 }
 
 // ListOwnedForStudio returns the caller's own non-builtin diagrams for the
-// Studio aggregate view. It deliberately does not use visibleScopeWhere:
+// Studio aggregate view. It deliberately uses Own rather than Visible:
 // Studio is "my creations", not the public library, so builtin templates and
 // other users' published diagrams must stay out.
 func (s *Service) ListOwnedForStudio(userID uuid.UUID, filter StudioListFilter) ([]models.DiagramSet, error) {
 	query := s.db.Model(&models.DiagramSet{}).
-		Where("owner_id = ?", userID).
+		Scopes(assets.Scope("").Own(userID).Gorm()).
 		Where("source_kind <> ?", models.DiagramSourceBuiltin)
 
 	// Label filter: nil = no restriction; empty = no candidates → empty result.
@@ -280,7 +254,9 @@ func (s *Service) ListOwnedForStudio(userID uuid.UUID, filter StudioListFilter) 
 // Get returns one diagram by id with its tags preloaded.
 func (s *Service) Get(userID, id uuid.UUID) (*models.DiagramSet, error) {
 	var row models.DiagramSet
-	err := applyVisibleScope(s.db.Preload("Tags").Where("id = ?", id), userID, "").First(&row).Error
+	err := s.db.Preload("Tags").Where("id = ?", id).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
+		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
@@ -307,9 +283,10 @@ func (s *Service) ThumbnailRef(userID, id uuid.UUID) (string, error) {
 		// draft thumbnail from the last published source snapshot, so keep it
 		// to public rows without a published snapshot pointer until thumbnails
 		// are versioned.
-		query = query.Where("visibility = ? AND published_version_id IS NULL", models.VisibilityPublic)
+		query = query.Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Public().Gorm()).
+			Where("published_version_id IS NULL")
 	} else {
-		query = applyVisibleScope(query, userID, "")
+		query = query.Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm())
 	}
 	err := query.First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -416,7 +393,9 @@ func (s *Service) Delete(userID, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	res := s.db.Where("id = ? AND owner_id = ?", id, userID).Delete(&models.DiagramSet{})
+	res := s.db.Where("id = ?", id).
+		Scopes(assets.Scope("").Own(userID).Gorm()).
+		Delete(&models.DiagramSet{})
 	if res.Error != nil {
 		return res.Error
 	}
@@ -441,17 +420,18 @@ func (s *Service) Delete(userID, id uuid.UUID) error {
 //
 // TODO(market): codeset/skill/范式 fork 留 TODO，当前仅支持 diagram。
 func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
-	// 1. 取源行，必须满足 publicScopeWhere（visibility='public'）。
+	// 1. 取源行，必须满足统一 public scope。
 	var src models.DiagramSet
-	where, args := publicScopeWhere("")
-	err := s.db.Preload("Tags").Where("id = ?", srcID).Where(where, args...).First(&src).Error
+	err := s.db.Preload("Tags").Where("id = ?", srcID).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Public().Gorm()).
+		First(&src).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	if existingID, err := forkguard.ExistingActiveForkID(s.db, forkguard.Options{
+	if existingID, err := assets.ExistingActiveForkID(s.db, assets.ForkGuardOptions{
 		Table:          "diagram_sets",
 		StatusColumn:   "status",
 		InactiveStatus: "archived",
@@ -595,7 +575,8 @@ func (s *Service) Search(userID uuid.UUID, req SearchDiagramSetRequest) ([]Searc
 		idList = append(idList, id)
 	}
 	var rows []models.DiagramSet
-	query := applyVisibleScope(s.db.Preload("Tags").Where("id IN ?", idList), userID, "")
+	query := s.db.Preload("Tags").Where("id IN ?", idList).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm())
 	if err := query.Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -705,7 +686,7 @@ func (s *Service) vectorSearch(ctx context.Context, userID uuid.UUID, kind model
 func (s *Service) styleSearchByRef(ctx context.Context, userID, refID uuid.UUID, engine string, limit int) ([]vectorHit, error) {
 	_ = ctx
 	var ref models.DiagramEmbedding
-	scopeSQL, scopeArgs := visibleScopeWhere(userID, "ds")
+	scopeSQL, scopeArgs := assets.ScopeFor(assets.ScopeColumns{Table: "ds", PublicValue: models.VisibilityPublic}).Visible(userID).Clause()
 	err := s.db.Model(&models.DiagramEmbedding{}).
 		Joins("JOIN diagram_sets ds ON ds.id = diagram_embeddings.diagram_id").
 		Where("diagram_embeddings.diagram_id = ? AND diagram_embeddings.kind = ? AND diagram_embeddings.model = ?",
@@ -720,7 +701,7 @@ func (s *Service) styleSearchByRef(ctx context.Context, userID, refID uuid.UUID,
 
 func (s *Service) vectorSearchByVec(userID uuid.UUID, kind models.DiagramEmbeddingKind, qv pgvector.Vector, engine string, limit int) ([]vectorHit, error) {
 	var hits []vectorHit
-	scopeSQL, scopeArgs := visibleScopeWhere(userID, "ds")
+	scopeSQL, scopeArgs := assets.ScopeFor(assets.ScopeColumns{Table: "ds", PublicValue: models.VisibilityPublic}).Visible(userID).Clause()
 	sql := `
 SELECT de.diagram_id AS diagram_id,
        (de.vector <=> ?) AS distance

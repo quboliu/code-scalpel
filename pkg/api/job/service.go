@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -188,7 +188,7 @@ func (s *Service) GetByID(jobID, userID uuid.UUID) (*models.Job, error) {
 	}
 
 	// Check access: user must be owner or project must be public
-	if !access.CanRead(userID, &job.Project.OwnerID, job.Project.Visibility == models.VisibilityPublic) {
+	if !assets.CanRead(userID, job.Project.OwnerID, job.Project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
 
@@ -207,7 +207,7 @@ func (s *Service) ListByProject(projectID, userID uuid.UUID) ([]models.Job, erro
 	}
 
 	// Check access
-	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
+	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
 

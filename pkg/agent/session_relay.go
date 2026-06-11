@@ -183,4 +183,3 @@ func extractGoal(session *models.AgentSession) string {
 func parseJSON(s string, v any) error {
 	return json.Unmarshal([]byte(s), v)
 }
-

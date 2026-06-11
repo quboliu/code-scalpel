@@ -17,7 +17,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
@@ -520,7 +520,7 @@ func (s *Service) loadAccessibleProject(ctx context.Context, projectID, userID u
 		}
 		return nil, err
 	}
-	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
+	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrNotAuthorized
 	}
 	return &project, nil

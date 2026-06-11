@@ -1,6 +1,5 @@
 package agent
 
-
 // BudgetAction indicates what the engine should do based on token budget.
 type BudgetAction int
 
@@ -76,4 +75,3 @@ func (cm *ContextManager) CheckBudget(promptTokens, completionTokens int) Budget
 		return BudgetOK
 	}
 }
-

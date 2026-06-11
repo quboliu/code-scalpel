@@ -1423,6 +1423,8 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		Source:          "flowchart TD\nA-->B",
 		ThumbnailStatus: models.ThumbnailPending,
 		SourceKind:      models.DiagramSourceBuiltin,
+		OwnerID:         userID,
+		Visibility:      models.VisibilityPublic,
 		Status:          "active",
 		LatestVersionNo: 1,
 	}

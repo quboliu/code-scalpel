@@ -76,6 +76,8 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE documents (
 			id text primary key,
 			collection_id text not null,
+			owner_id text,
+			visibility text not null default 'private',
 			parent_id text,
 			created_by text not null,
 			title text not null,
@@ -213,10 +215,14 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 
 	insertDoc := func(id, createdBy uuid.UUID, title string, published bool) {
 		collID := uuid.New()
+		visibility := "private"
+		if published {
+			visibility = "public"
+		}
 		if err := db.Exec(
-			`INSERT INTO documents (id,collection_id,created_by,title,tags,content,markdown,framework,attachments,published_revision_id,sort_order,word_count,is_archived,is_pinned,created_at,updated_at)
-			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			id.String(), collID.String(), createdBy.String(), title, "[]", "{}", "# "+title, "", "{}",
+			`INSERT INTO documents (id,collection_id,owner_id,visibility,created_by,title,tags,content,markdown,framework,attachments,published_revision_id,sort_order,word_count,is_archived,is_pinned,created_at,updated_at)
+			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			id.String(), collID.String(), createdBy.String(), visibility, createdBy.String(), title, "[]", "{}", "# "+title, "", "{}",
 			func() any {
 				if published {
 					return uuid.New().String()

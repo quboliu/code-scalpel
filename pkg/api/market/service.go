@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // Service aggregates public assets from all users into the Market community view.
@@ -82,7 +83,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	// ── Diagram Paradigms ─────────────────────────────────────────────────────
 	// visibility = 'public'（ADR 0014 §一 Slice 4，词表已收敛为 private/public 二元）。
 	// 平台 seed 的图范式作为平台账户持有的 public 资产上架 Market，
-	// 与 builtin 图（diagramset.publicScopeWhere）、public skill（listPublicSkills）一致。
+	// 与 public 图、public skill 一致。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagramParadigm {
 		rows, err := s.listPublicDiagramParadigms(filter)
 		if err != nil {
@@ -121,7 +122,7 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 func (s *Service) listPublicDiagrams(filter ListAssetsFilter) ([]models.DiagramSet, error) {
 	q := s.db.Model(&models.DiagramSet{}).
 		Preload("Tags").
-		Where("visibility = ?", models.VisibilityPublic)
+		Scopes(assets.Scope("").Public().Gorm())
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
 	}
@@ -143,7 +144,10 @@ func (s *Service) listPublicDiagrams(filter ListAssetsFilter) ([]models.DiagramS
 // SQLite / PG 同构（不依赖各自的 JSON 函数）。
 func (s *Service) listPublicDocuments(filter ListAssetsFilter) ([]models.Document, error) {
 	q := s.db.Model(&models.Document{}).
-		Where("published_revision_id IS NOT NULL").
+		Scopes(assets.ScopeFor(assets.ScopeColumns{
+			PublishedPointer: "published_revision_id",
+			PublicValue:      models.DocumentVisibilityPublic,
+		}).Public().PublishedOnly().Gorm()).
 		Where("is_archived = ?", false)
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(title) LIKE ?", "%"+strings.ToLower(t)+"%")
@@ -162,7 +166,7 @@ func (s *Service) listPublicDocuments(filter ListAssetsFilter) ([]models.Documen
 // codeset 的「标签」语义即语言；tag facet 在此映射到 language 列过滤。
 func (s *Service) listPublicCodesets(filter ListAssetsFilter) ([]models.Project, error) {
 	q := s.db.Model(&models.Project{}).
-		Where("visibility = ?", models.VisibilityPublic)
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Public().Gorm())
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
 	}
@@ -180,7 +184,7 @@ func (s *Service) listPublicCodesets(filter ListAssetsFilter) ([]models.Project,
 // skill 的「标签」语义即 category；tag facet 在此映射到 category 列过滤。
 func (s *Service) listPublicSkills(filter ListAssetsFilter) ([]models.Skill, error) {
 	q := s.db.Model(&models.Skill{}).
-		Where("visibility = ?", models.SkillVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.SkillVisibilityPublic}).Public().Gorm()).
 		Where("status = ?", models.SkillStatusActive)
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
@@ -339,8 +343,7 @@ func skillToAsset(row *models.Skill) Asset {
 // engine facet 在此应用（图范式 engine-bound 是硬维度）。
 func (s *Service) listPublicDiagramParadigms(filter ListAssetsFilter) ([]models.DiagramTemplate, error) {
 	q := s.db.Model(&models.DiagramTemplate{}).
-		Where("visibility = ?", models.DiagramTemplateVisibilityPublic).
-		Where("published_version_id IS NOT NULL").
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Public().PublishedOnly().Gorm()).
 		Where("status = ?", models.DiagramTemplateStatusActive)
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")

@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
 
@@ -18,8 +18,7 @@ func (s *Service) ListParadigms(userID uuid.UUID) ([]ParadigmListItemResponse, i
 	var templates []models.DocumentTemplate
 	query := s.db.Model(&models.DocumentTemplate{}).
 		Where("status <> ?", models.DocumentTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
-		Where("owner_id = ? OR published_version_id IS NOT NULL", userID)
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm())
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -85,7 +84,7 @@ func (s *Service) ListBoundParadigmDocuments(userID, templateID uuid.UUID) ([]Bo
 		return s.db.Table("documents AS d").
 			Joins("JOIN document_template_versions AS v ON v.id = d.bound_template_version_id").
 			Where("d.bound_template_version_id IN ?", versionIDs).
-			Where("d.owner_id = ?", userID)
+			Scopes(assets.Scope("d").Own(userID).Gorm())
 	}
 
 	var total int64
@@ -260,22 +259,9 @@ func (s *Service) PublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetail
 	if err != nil {
 		return nil, err
 	}
-	if template.DefaultVersionID == nil {
-		return nil, ErrDocumentTemplatePublishMissing
-	}
-	var count int64
-	if err := s.db.Model(&models.DocumentTemplateVersion{}).
-		Where("id = ? AND template_id = ? AND status = ?", *template.DefaultVersionID, template.ID, models.DocumentTemplateStatusActive).
-		Count(&count).Error; err != nil {
-		return nil, err
-	}
-	if count == 0 {
-		return nil, ErrDocumentTemplatePublishMissing
-	}
-	if err := s.db.Model(template).Updates(map[string]any{
-		"visibility":           models.DocumentTemplateVisibilityPublic,
-		"published_version_id": *template.DefaultVersionID,
-	}).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		return assets.PublishPointer(tx, documentTemplatePublishConfig(), userID, template.ID)
+	}); err != nil {
 		return nil, err
 	}
 	return s.GetParadigm(userID, templateID)
@@ -286,13 +272,42 @@ func (s *Service) UnpublishParadigm(userID, templateID uuid.UUID) (*ParadigmDeta
 	if err != nil {
 		return nil, err
 	}
-	if err := s.db.Model(template).Updates(map[string]any{
-		"visibility":           models.DocumentTemplateVisibilityPrivate,
-		"published_version_id": nil,
-	}).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		return assets.UnpublishPointer(tx, documentTemplatePublishConfig(), userID, template.ID)
+	}); err != nil {
 		return nil, err
 	}
 	return s.GetParadigm(userID, templateID)
+}
+
+func documentTemplatePublishConfig() assets.PublishPointerConfig[models.DocumentTemplate] {
+	return assets.PublishPointerConfig[models.DocumentTemplate]{
+		Model:        &models.DocumentTemplate{},
+		PublicValue:  models.DocumentTemplateVisibilityPublic,
+		PrivateValue: models.DocumentTemplateVisibilityPrivate,
+		NotFound:     ErrDocumentTemplateNotFound,
+		AssetID: func(row *models.DocumentTemplate) uuid.UUID {
+			return row.ID
+		},
+		OwnerID: func(row *models.DocumentTemplate) uuid.UUID {
+			return row.OwnerID
+		},
+		Freeze: func(tx *gorm.DB, row *models.DocumentTemplate) (uuid.UUID, map[string]any, error) {
+			if row.DefaultVersionID == nil {
+				return uuid.Nil, nil, ErrDocumentTemplatePublishMissing
+			}
+			var count int64
+			if err := tx.Model(&models.DocumentTemplateVersion{}).
+				Where("id = ? AND template_id = ? AND status = ?", *row.DefaultVersionID, row.ID, models.DocumentTemplateStatusActive).
+				Count(&count).Error; err != nil {
+				return uuid.Nil, nil, err
+			}
+			if count == 0 {
+				return uuid.Nil, nil, ErrDocumentTemplatePublishMissing
+			}
+			return *row.DefaultVersionID, nil, nil
+		},
+	}
 }
 
 func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
@@ -306,8 +321,7 @@ func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 func (s *Service) findVisibleParadigmTemplate(userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
 	var template models.DocumentTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DocumentTemplateStatusArchived).
-		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
-			userID, models.DocumentTemplateVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -435,7 +449,7 @@ func (s *Service) countBoundParadigmDocuments(userID, templateID uuid.UUID) (int
 	err := s.db.Table("documents AS d").
 		Joins("JOIN document_template_versions AS v ON v.id = d.bound_template_version_id").
 		Where("v.template_id = ?", templateID).
-		Where("d.owner_id = ?", userID).
+		Scopes(assets.Scope("d").Own(userID).Gorm()).
 		Count(&total).Error
 	return total, err
 }

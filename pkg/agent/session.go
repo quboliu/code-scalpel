@@ -13,7 +13,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // SessionStore manages agent session persistence.
@@ -238,7 +238,7 @@ func (s *SessionStore) ListSkillsFiltered(f SkillFilter) ([]models.Skill, error)
 		query = query.Where("config->>'engine' = ?", strings.ToLower(eng))
 	}
 	if f.UserID != uuid.Nil {
-		query = query.Scopes(access.VisibleScope("", f.UserID, models.SkillVisibilityPublic))
+		query = query.Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.SkillVisibilityPublic}).Visible(f.UserID).Gorm())
 	}
 
 	var decks []models.Skill
@@ -267,14 +267,14 @@ func (s *SessionStore) GetSkillByID(id uuid.UUID) (*models.Skill, error) {
 
 // UpdateSkill updates a card deck by ID. Only the owner may edit; platform/
 // system decks (owner_id = NULL) are immutable. Authorization goes through
-// access.CanMutate so the rule lives in one place (fixes prior IDOR where any
+// assets.CanMutate so the rule lives in one place (fixes prior IDOR where any
 // authenticated user could edit another user's private skill).
 func (s *SessionStore) UpdateSkill(id uuid.UUID, actor uuid.UUID, updates map[string]any) error {
 	var deck models.Skill
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return err
 	}
-	if !access.CanMutate(actor, &deck.OwnerID) {
+	if !assets.CanMutate(actor, deck.OwnerID) {
 		if s.isPlatformOwned(deck.OwnerID) {
 			return fmt.Errorf("cannot edit system card deck; copy it first")
 		}
@@ -284,13 +284,13 @@ func (s *SessionStore) UpdateSkill(id uuid.UUID, actor uuid.UUID, updates map[st
 }
 
 // DeleteSkill archives a card deck. Only the owner may delete; platform/system
-// decks (owner_id = NULL) are immutable. Same access.CanMutate gate as UpdateSkill.
+// decks (owner_id = NULL) are immutable. Same assets.CanMutate gate as UpdateSkill.
 func (s *SessionStore) DeleteSkill(id uuid.UUID, actor uuid.UUID) error {
 	var deck models.Skill
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return err
 	}
-	if !access.CanMutate(actor, &deck.OwnerID) {
+	if !assets.CanMutate(actor, deck.OwnerID) {
 		if s.isPlatformOwned(deck.OwnerID) {
 			return fmt.Errorf("cannot delete system card deck")
 		}

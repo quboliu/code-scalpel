@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/forkguard"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // 配额 / 熔断默认值（ADR 0017 决策八）。
@@ -268,7 +268,7 @@ func (s *Service) Fork(ctx context.Context, userID, id uuid.UUID) (*models.Routi
 		return nil, err
 	}
 
-	existingID, err := forkguard.ExistingActiveForkID(s.db.WithContext(ctx), forkguard.Options{
+	existingID, err := assets.ExistingActiveForkID(s.db.WithContext(ctx), assets.ForkGuardOptions{
 		Table: "routines",
 	}, userID, id)
 	if err != nil {

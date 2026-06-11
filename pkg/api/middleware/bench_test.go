@@ -33,7 +33,7 @@ func BenchmarkRateLimiter_MultiKey(b *testing.B) {
 	}
 }
 
-// BenchmarkRateLimiter_Parallel measures lock contention under concurrent access.
+// BenchmarkRateLimiter_Parallel measures lock contention under concurrent assets.
 func BenchmarkRateLimiter_Parallel(b *testing.B) {
 	rl := NewRateLimiter("bench", 10000, 1000, nil)
 	keys := make([]string, 100)

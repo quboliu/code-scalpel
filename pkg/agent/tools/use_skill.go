@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // SkillProvider is the narrow read surface over the skills table that the
@@ -156,11 +158,12 @@ func (t *UseSkillTool) Execute(ctx context.Context, args map[string]any) (any, e
 	// fail-closed visibility: private skills are only disclosed to their owner.
 	// system / public skills are open. No actor => private skills are hidden so
 	// the LLM cannot harvest another user's private playbook by guessing slugs.
-	if skill.Visibility == models.SkillVisibilityPrivate {
-		actor, ok := agent.ActorUserIDFromContext(ctx)
-		if !ok || skill.OwnerID != actor {
-			return nil, fmt.Errorf("use_skill: skill not found: %s", slug)
-		}
+	actor, ok := agent.ActorUserIDFromContext(ctx)
+	if !ok {
+		actor = uuid.Nil
+	}
+	if !assets.CanRead(actor, skill.OwnerID, skill.Visibility == models.SkillVisibilityPublic) {
+		return nil, fmt.Errorf("use_skill: skill not found: %s", slug)
 	}
 
 	allowed := agent.ParseAllowedTools(skill)

@@ -25,9 +25,9 @@ func TestResolverResolveStructuredResult(t *testing.T) {
 	skillID := uuid.New()
 
 	mustExec(t, db, "INSERT INTO projects (id, owner_id, name) VALUES (?, ?, ?)", projectID, userID, "Code Scalpel")
-	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)", diagramID, "Flow", "graph TD;A-->B", userID, models.DiagramSourceUser)
+	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)", diagramID, "Flow", "graph TD;A-->B", userID, models.DiagramSourceUser, models.VisibilityPrivate)
 	mustExec(t, db, "INSERT INTO document_collections (id, owner_id) VALUES (?, ?)", collectionID, userID)
-	mustExec(t, db, "INSERT INTO documents (id, collection_id, title, markdown) VALUES (?, ?, ?, ?)", documentID, collectionID, "Brief", "# Brief")
+	mustExec(t, db, "INSERT INTO documents (id, collection_id, owner_id, title, markdown) VALUES (?, ?, ?, ?, ?)", documentID, collectionID, userID, "Brief", "# Brief")
 	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", templateID, "PRD", models.DocumentTemplateVisibilityPrivate, userID, versionID, nil, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", versionID, templateID, "Write sharply.", 2, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO project_space_revisions (id, content_text) VALUES (?, ?)", revisionID, "space markdown")
@@ -80,8 +80,8 @@ func TestResolverVisibilityAndPlatformExceptions(t *testing.T) {
 	otherTemplateID := uuid.New()
 	otherVersionID := uuid.New()
 
-	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)", builtinDiagramID, "Builtin Flow", "flowchart LR", nil, models.DiagramSourceBuiltin)
-	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)", otherDiagramID, "Other Flow", "secret", otherUserID, models.DiagramSourceUser)
+	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)", builtinDiagramID, "Builtin Flow", "flowchart LR", nil, models.DiagramSourceBuiltin, models.VisibilityPublic)
+	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)", otherDiagramID, "Other Flow", "secret", otherUserID, models.DiagramSourceUser, models.VisibilityPrivate)
 	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", systemTemplateID, "System PRD", models.DocumentTemplateVisibilityPublic, nil, systemVersionID, systemVersionID, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", systemVersionID, systemTemplateID, "system body", 1, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", otherTemplateID, "Other PRD", models.DocumentTemplateVisibilityPrivate, otherUserID, otherVersionID, nil, models.DocumentTemplateStatusActive)
@@ -150,9 +150,9 @@ func TestResolverBudgetMetadata(t *testing.T) {
 	doc3ID := uuid.New()
 
 	mustExec(t, db, "INSERT INTO document_collections (id, owner_id) VALUES (?, ?)", collectionID, userID)
-	mustExec(t, db, "INSERT INTO documents (id, collection_id, title, markdown) VALUES (?, ?, ?, ?)", doc1ID, collectionID, "Doc 1", "abcdef")
-	mustExec(t, db, "INSERT INTO documents (id, collection_id, title, markdown) VALUES (?, ?, ?, ?)", doc2ID, collectionID, "Doc 2", "ghijkl")
-	mustExec(t, db, "INSERT INTO documents (id, collection_id, title, markdown) VALUES (?, ?, ?, ?)", doc3ID, collectionID, "Doc 3", "mnopqr")
+	mustExec(t, db, "INSERT INTO documents (id, collection_id, owner_id, title, markdown) VALUES (?, ?, ?, ?, ?)", doc1ID, collectionID, userID, "Doc 1", "abcdef")
+	mustExec(t, db, "INSERT INTO documents (id, collection_id, owner_id, title, markdown) VALUES (?, ?, ?, ?, ?)", doc2ID, collectionID, userID, "Doc 2", "ghijkl")
+	mustExec(t, db, "INSERT INTO documents (id, collection_id, owner_id, title, markdown) VALUES (?, ?, ?, ?, ?)", doc3ID, collectionID, userID, "Doc 3", "mnopqr")
 
 	got := NewResolver(db, WithBudget(4, 6)).Resolve(userID, []Reference{
 		{Kind: RefKindDocument, ID: doc1ID.String()},
@@ -187,9 +187,9 @@ func setupResolverDB(t *testing.T) *gorm.DB {
 	}
 	stmts := []string{
 		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
-		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text)`,
+		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text, visibility text default 'private', published_version_id text)`,
 		`CREATE TABLE document_collections (id text primary key, owner_id text, forked_from_id text)`,
-		`CREATE TABLE documents (id text primary key, collection_id text, title text, markdown text)`,
+		`CREATE TABLE documents (id text primary key, collection_id text, owner_id text, title text, markdown text)`,
 		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, forked_from_id text, status text)`,
 		`CREATE TABLE document_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
 		`CREATE TABLE diagram_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, forked_from_id text, status text)`,

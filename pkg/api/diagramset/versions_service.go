@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // ErrInvalidJSONPayload signals that a JSON field could not be normalized.
@@ -158,7 +159,8 @@ func (s *Service) CreateVersion(
 		// 同步刷主表 source 为最新版本的 body（"latest 快照"语义），
 		// 同时更新 latest_version_no。行锁已持有，无竞态。
 		if err := tx.Model(&models.DiagramSet{}).
-			Where("id = ? AND owner_id = ?", diagramSetID, userID).
+			Where("id = ?", diagramSetID).
+			Scopes(assets.Scope("").Own(userID).Gorm()).
 			Updates(map[string]any{
 				"source":            req.TemplateBody,
 				"latest_version_no": nextVersionNo,

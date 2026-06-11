@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
@@ -596,7 +596,7 @@ func distillTemplateVersion(templateID uuid.UUID, versionNo int, bodyMarkdown, p
 func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DocumentTemplate, error) {
 	var template models.DocumentTemplate
 	err := db.Where("id = ? AND status = ?", templateID, models.DocumentTemplateStatusActive).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).Gorm()).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -605,8 +605,8 @@ func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID)
 		return nil, err
 	}
 	// owner-only mutate（system/平台资产 owner_id=NULL 恒不可改）。原先的
-	// visibility==system 检查与 owner==nil 重复，统一走 access.CanMutate。
-	if !access.CanMutate(userID, &template.OwnerID) {
+	// visibility==system 检查与 owner==nil 重复，统一走 assets.CanMutate。
+	if !assets.CanMutate(userID, template.OwnerID) {
 		return nil, ErrForbidden
 	}
 	return &template, nil

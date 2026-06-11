@@ -605,13 +605,14 @@ func insertDocCollectionTestTemplate(t *testing.T, db *gorm.DB, id uuid.UUID, ow
 		visibility = models.DocumentTemplateVisibilityPrivate
 	}
 	if err := db.Exec(
-		`INSERT INTO document_templates (id, slug, name, tags, visibility, owner_id, default_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO document_templates (id, slug, name, tags, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id.String(),
 		"test-template",
 		"Test Template",
 		"[]",
 		visibility,
 		owner,
+		defaultVersionID.String(),
 		defaultVersionID.String(),
 		models.DocumentTemplateStatusActive,
 	).Error; err != nil {

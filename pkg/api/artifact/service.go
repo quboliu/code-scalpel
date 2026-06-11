@@ -16,7 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	generationapi "github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -35,7 +35,7 @@ type ListArtifactsFilter struct {
 	PageSize int
 }
 
-// Service handles artifact read access.
+// Service handles artifact read assets.
 type Service struct {
 	db                *gorm.DB
 	generationService *generationapi.Service
@@ -372,7 +372,7 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 		}
 		return nil, err
 	}
-	if !access.CanRead(userID, &project.OwnerID, project.Visibility == models.VisibilityPublic) {
+	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
 		return nil, ErrArtifactNotAuthorized
 	}
 	return &project, nil

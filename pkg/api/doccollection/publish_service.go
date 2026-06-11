@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // Publish exposes the caller's current live document body through
@@ -31,7 +32,8 @@ func (s *Service) Publish(userID, documentID uuid.UUID, expectedRevisionID *uuid
 		}
 
 		res := tx.Model(&models.Document{}).
-			Where("id = ? AND owner_id = ?", locked.ID, userID).
+			Where("id = ?", locked.ID).
+			Scopes(assets.Scope("").Own(userID).Gorm()).
 			Updates(map[string]any{
 				"current_revision_id":   publishedRevisionID,
 				"published_revision_id": publishedRevisionID,
@@ -60,7 +62,8 @@ func (s *Service) Unpublish(userID, documentID uuid.UUID) (*models.Document, err
 			return err
 		}
 		res := tx.Model(&models.Document{}).
-			Where("id = ? AND owner_id = ?", locked.ID, userID).
+			Where("id = ?", locked.ID).
+			Scopes(assets.Scope("").Own(userID).Gorm()).
 			Updates(map[string]any{
 				"published_revision_id": nil,
 				"visibility":            models.DocumentVisibilityPrivate,
@@ -82,7 +85,9 @@ func (s *Service) Unpublish(userID, documentID uuid.UUID) (*models.Document, err
 func (s *Service) findOwnedDocumentForUpdate(tx *gorm.DB, documentID, userID uuid.UUID) (*models.Document, error) {
 	var doc models.Document
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		First(&doc, "id = ? AND owner_id = ?", documentID, userID).Error; err != nil {
+		Where("id = ?", documentID).
+		Scopes(assets.Scope("").Own(userID).Gorm()).
+		First(&doc).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
 		}

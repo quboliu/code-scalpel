@@ -68,8 +68,8 @@ func TestResolveReferences_BuiltinDiagramSetInline(t *testing.T) {
 	diagramID := uuid.New()
 	source := "flowchart LR\nBuiltin-->Visible"
 	mustExecDrawComposer(t, db,
-		"INSERT INTO diagram_sets (id, name, source, owner_id, source_kind) VALUES (?, ?, ?, ?, ?)",
-		diagramID, "平台内置图", source, nil, models.DiagramSourceBuiltin)
+		"INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)",
+		diagramID, "平台内置图", source, nil, models.DiagramSourceBuiltin, models.VisibilityPublic)
 
 	svc := &Service{db: db}
 	out := make(chan ChatEvent, 8)
@@ -221,7 +221,7 @@ func setupDrawComposerDB(t *testing.T) *gorm.DB {
 	}
 	for _, stmt := range []string{
 		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
-		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text)`,
+		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text, visibility text default 'private', published_version_id text)`,
 		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text, forked_from_id text)`,
 	} {
 		mustExecDrawComposer(t, db, stmt)

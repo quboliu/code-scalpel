@@ -191,7 +191,7 @@ func (a *CodyEngine) UnsubscribeSession(sessionID uuid.UUID, ch chan Event) {
 	a.engine.UnsubscribeSession(sessionID, ch)
 }
 
-// GlobalMemory returns the global memory store for API access.
+// GlobalMemory returns the global memory store for API assets.
 func (a *CodyEngine) GlobalMemory() *GlobalMemoryStore {
 	return a.globalMem
 }

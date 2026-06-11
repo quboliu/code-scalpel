@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 type ProjectDiscoveryCandidate struct {
@@ -69,9 +69,9 @@ func (s *Service) DiscoverPlanProjects(userID, planID uuid.UUID, req DiscoverPro
 
 func (s *Service) discoverableProjectsWithDB(tx *gorm.DB, userID uuid.UUID, includePublic bool) ([]models.Project, error) {
 	var projects []models.Project
-	query := tx.Model(&models.Project{}).Scopes(access.VisibleScope("", userID))
+	query := tx.Model(&models.Project{}).Scopes(assets.Scope("").Own(userID).Gorm())
 	if includePublic {
-		query = tx.Model(&models.Project{}).Scopes(access.VisibleScope("", userID, models.VisibilityPublic))
+		query = tx.Model(&models.Project{}).Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm())
 	}
 	if err := query.Order("updated_at DESC, created_at DESC").Find(&projects).Error; err != nil {
 		return nil, err

@@ -13,9 +13,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
@@ -157,7 +157,9 @@ func (s *Service) EnsureCreationDraftsCollection(userID uuid.UUID) (*models.Docu
 
 func (s *Service) ensureCreationDraftsCollection(db *gorm.DB, userID uuid.UUID) (*models.DocumentCollection, error) {
 	var existing models.DocumentCollection
-	err := db.Where("owner_id = ? AND slug = ?", userID, CreationDraftsCollectionSlug).First(&existing).Error
+	err := db.Scopes(assets.Scope("").Own(userID).Gorm()).
+		Where("slug = ?", CreationDraftsCollectionSlug).
+		First(&existing).Error
 	if err == nil {
 		return &existing, nil
 	}
@@ -174,7 +176,9 @@ func (s *Service) ensureCreationDraftsCollection(db *gorm.DB, userID uuid.UUID) 
 	}
 	if err := db.Create(&collection).Error; err != nil {
 		var retry models.DocumentCollection
-		if ferr := db.Where("owner_id = ? AND slug = ?", userID, CreationDraftsCollectionSlug).First(&retry).Error; ferr == nil {
+		if ferr := db.Scopes(assets.Scope("").Own(userID).Gorm()).
+			Where("slug = ?", CreationDraftsCollectionSlug).
+			First(&retry).Error; ferr == nil {
 			return &retry, nil
 		}
 		return nil, err
@@ -1782,8 +1786,7 @@ func (s *Service) ListTemplates(userID uuid.UUID, q string) ([]templateVersionRe
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.status = ? AND t.status = ?", models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Where("t.owner_id = ? OR (t.visibility = ? AND t.published_version_id = v.id)",
-			userID, models.DocumentTemplateVisibilityPublic)
+		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "t", PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedPointerEquals("v.id").Gorm())
 	if q = strings.TrimSpace(q); q != "" {
 		query = query.Where("LOWER(t.name) LIKE ?", "%"+strings.ToLower(q)+"%")
 	}
@@ -2326,7 +2329,9 @@ func (s *Service) findOwnedDocument(userID, documentID uuid.UUID) (*models.Docum
 
 func (s *Service) findOwnedDocumentWithDB(db *gorm.DB, userID, documentID uuid.UUID) (*models.Document, error) {
 	var doc models.Document
-	err := db.First(&doc, "id = ? AND owner_id = ?", documentID, userID).Error
+	err := db.Where("id = ?", documentID).
+		Scopes(assets.Scope("").Own(userID).Gorm()).
+		First(&doc).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
@@ -2531,7 +2536,7 @@ func (s *Service) validateSourceProjectIDsWithDB(db *gorm.DB, userID uuid.UUID, 
 		var count int64
 		if err := db.Model(&models.Project{}).
 			Where("id = ?", projectID).
-			Scopes(access.VisibleScope("", userID, models.VisibilityPublic)).
+			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
 			Count(&count).Error; err != nil {
 			return nil, err
 		}
@@ -2579,8 +2584,7 @@ func (s *Service) findTemplateVersionWithDB(db *gorm.DB, userID, templateVersion
 			v.sample_context, v.status, v.created_at, v.updated_at`).
 		Joins("JOIN document_templates t ON t.id = v.template_id").
 		Where("v.id = ? AND v.status = ? AND t.status = ?", templateVersionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		Where("t.owner_id = ? OR (t.visibility = ? AND t.published_version_id = v.id)",
-			userID, models.DocumentTemplateVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "t", PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedPointerEquals("v.id").Gorm()).
 		Scan(&record).Error
 	if err != nil {
 		return nil, err
@@ -2610,7 +2614,8 @@ func (s *Service) validateDiagramSetIDsWithDB(db *gorm.DB, userID uuid.UUID, raw
 
 		var count int64
 		err = db.Model(&models.DiagramSet{}).
-			Where("id = ? AND (source_kind = ? OR owner_id = ?)", diagramSetID, models.DiagramSourceBuiltin, userID).
+			Where("id = ?", diagramSetID).
+			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
 			Count(&count).Error
 		if err != nil {
 			return nil, err
@@ -2636,7 +2641,8 @@ func (s *Service) findDiagramReferencesWithDB(db *gorm.DB, userID uuid.UUID, raw
 		}
 		var row models.DiagramSet
 		err = db.Select("id", "name", "engine", "source", "source_kind", "latest_version_no").
-			Where("id = ? AND (source_kind = ? OR owner_id = ?)", diagramSetID, models.DiagramSourceBuiltin, userID).
+			Where("id = ?", diagramSetID).
+			Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
 			First(&row).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {

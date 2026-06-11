@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
 
 // Publish exposes the caller's current DiagramSet source through
@@ -39,7 +40,8 @@ func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.
 		}
 
 		res := tx.Model(&models.DiagramSet{}).
-			Where("id = ? AND owner_id = ?", id, userID).
+			Where("id = ?", id).
+			Scopes(assets.Scope("").Own(userID).Gorm()).
 			Updates(map[string]any{
 				"latest_version_no":    locked.LatestVersionNo,
 				"visibility":           models.VisibilityPublic,
@@ -78,7 +80,8 @@ func (s *Service) Unpublish(userID, id uuid.UUID) (*models.DiagramSet, error) {
 			return ErrNotFound
 		}
 		res := tx.Model(&models.DiagramSet{}).
-			Where("id = ? AND owner_id = ?", id, userID).
+			Where("id = ?", id).
+			Scopes(assets.Scope("").Own(userID).Gorm()).
 			Updates(map[string]any{
 				"visibility":           models.VisibilityPrivate,
 				"published_version_id": nil,

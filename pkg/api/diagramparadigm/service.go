@@ -11,8 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/forkguard"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
@@ -53,8 +52,7 @@ func (s *Service) WithLLM(provider generationruntime.CompletionProvider, model s
 func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
-			userID, models.DiagramTemplateVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -70,8 +68,7 @@ func (s *Service) findVisibleTemplate(userID, templateID uuid.UUID) (*models.Dia
 func (s *Service) bindVisibleTemplate(userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := s.db.Where("id = ? AND status <> ?", templateID, models.DiagramTemplateStatusArchived).
-		Where("owner_id = ? OR (visibility = ? AND published_version_id IS NOT NULL)",
-			userID, models.DiagramTemplateVisibilityPublic).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -90,7 +87,7 @@ func diagramTemplateOwnedBy(userID uuid.UUID, t *models.DiagramTemplate) bool {
 func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID) (*models.DiagramTemplate, error) {
 	var t models.DiagramTemplate
 	err := db.Where("id = ? AND status = ?", templateID, models.DiagramTemplateStatusActive).
-		Scopes(access.VisibleScope("", userID, models.DiagramTemplateVisibilityPublic)).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).Gorm()).
 		First(&t).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -99,8 +96,8 @@ func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID)
 		return nil, err
 	}
 	// owner-only mutate（system/平台资产 owner_id=NULL 恒不可改）。原先的
-	// visibility==system 检查与 owner==nil 重复，统一走 access.CanMutate。
-	if !access.CanMutate(userID, &t.OwnerID) {
+	// visibility==system 检查与 owner==nil 重复，统一走 assets.CanMutate。
+	if !assets.CanMutate(userID, t.OwnerID) {
 		return nil, ErrForbidden
 	}
 	return &t, nil
@@ -196,11 +193,9 @@ func (s *Service) uniqueSlug(db *gorm.DB, base string) (string, error) {
 // q 可选过滤：非空时按名称模糊搜索（@diagram_paradigm 候选浮层用，ADR 0015 §A.3）。
 func (s *Service) ListParadigms(userID uuid.UUID, engine, q string) ([]ParadigmListItemResponse, int64, error) {
 	var templates []models.DiagramTemplate
-	visClause, visArgs := access.VisibleClause(userID, models.DiagramTemplateVisibilityPublic)
 	query := s.db.Model(&models.DiagramTemplate{}).
 		Where("status <> ?", models.DiagramTemplateStatusArchived).
-		Where(visClause, visArgs...).
-		Where("owner_id = ? OR published_version_id IS NOT NULL", userID)
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm())
 
 	if engine != "" {
 		query = query.Where("engine = ?", engine)
@@ -366,22 +361,9 @@ func (s *Service) PublishParadigm(userID, templateID uuid.UUID) (*ParadigmDetail
 	if err != nil {
 		return nil, err
 	}
-	if t.DefaultVersionID == nil {
-		return nil, ErrPublishedVersionMissing
-	}
-	var count int64
-	if err := s.db.Model(&models.DiagramTemplateVersion{}).
-		Where("id = ? AND template_id = ? AND status = ?", *t.DefaultVersionID, t.ID, models.DiagramTemplateStatusActive).
-		Count(&count).Error; err != nil {
-		return nil, err
-	}
-	if count == 0 {
-		return nil, ErrPublishedVersionMissing
-	}
-	if err := s.db.Model(t).Updates(map[string]any{
-		"visibility":           models.DiagramTemplateVisibilityPublic,
-		"published_version_id": *t.DefaultVersionID,
-	}).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		return assets.PublishPointer(tx, diagramTemplatePublishConfig(), userID, t.ID)
+	}); err != nil {
 		return nil, err
 	}
 	return s.GetParadigm(userID, templateID)
@@ -393,13 +375,42 @@ func (s *Service) UnpublishParadigm(userID, templateID uuid.UUID) (*ParadigmDeta
 	if err != nil {
 		return nil, err
 	}
-	if err := s.db.Model(t).Updates(map[string]any{
-		"visibility":           models.DiagramTemplateVisibilityPrivate,
-		"published_version_id": nil,
-	}).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		return assets.UnpublishPointer(tx, diagramTemplatePublishConfig(), userID, t.ID)
+	}); err != nil {
 		return nil, err
 	}
 	return s.GetParadigm(userID, templateID)
+}
+
+func diagramTemplatePublishConfig() assets.PublishPointerConfig[models.DiagramTemplate] {
+	return assets.PublishPointerConfig[models.DiagramTemplate]{
+		Model:        &models.DiagramTemplate{},
+		PublicValue:  models.DiagramTemplateVisibilityPublic,
+		PrivateValue: models.DiagramTemplateVisibilityPrivate,
+		NotFound:     ErrDiagramTemplateNotFound,
+		AssetID: func(row *models.DiagramTemplate) uuid.UUID {
+			return row.ID
+		},
+		OwnerID: func(row *models.DiagramTemplate) uuid.UUID {
+			return row.OwnerID
+		},
+		Freeze: func(tx *gorm.DB, row *models.DiagramTemplate) (uuid.UUID, map[string]any, error) {
+			if row.DefaultVersionID == nil {
+				return uuid.Nil, nil, ErrPublishedVersionMissing
+			}
+			var count int64
+			if err := tx.Model(&models.DiagramTemplateVersion{}).
+				Where("id = ? AND template_id = ? AND status = ?", *row.DefaultVersionID, row.ID, models.DiagramTemplateStatusActive).
+				Count(&count).Error; err != nil {
+				return uuid.Nil, nil, err
+			}
+			if count == 0 {
+				return uuid.Nil, nil, ErrPublishedVersionMissing
+			}
+			return *row.DefaultVersionID, nil, nil
+		},
+	}
 }
 
 // ArchiveParadigm 归档图范式（软删除）。
@@ -437,7 +448,7 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 	}
 
 	// 2. 幂等检查：当前用户是否已 fork 过此源
-	existingID, err := forkguard.ExistingActiveForkID(s.db, forkguard.Options{
+	existingID, err := assets.ExistingActiveForkID(s.db, assets.ForkGuardOptions{
 		Table:          "diagram_templates",
 		StatusColumn:   "status",
 		InactiveStatus: models.DiagramTemplateStatusArchived,

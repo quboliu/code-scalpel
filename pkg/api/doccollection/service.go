@@ -14,8 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/forkguard"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
@@ -118,7 +117,7 @@ func (s *Service) ListCollections(userID uuid.UUID) ([]models.DocumentCollection
 	}
 
 	var collections []models.DocumentCollection
-	if err := s.db.Where("owner_id = ?", userID).
+	if err := s.db.Scopes(assets.Scope("").Own(userID).Gorm()).
 		Order("sort_order ASC, created_at ASC").
 		Find(&collections).Error; err != nil {
 		return nil, err
@@ -130,7 +129,8 @@ func (s *Service) ListCollections(userID uuid.UUID) ([]models.DocumentCollection
 // if missing. The default collection has slug "default" scoped per-user.
 func (s *Service) EnsureDefaultCollection(userID uuid.UUID) (*models.DocumentCollection, error) {
 	var existing models.DocumentCollection
-	err := s.db.Where("owner_id = ? AND slug = ?", userID, DefaultCollectionSlug).
+	err := s.db.Scopes(assets.Scope("").Own(userID).Gorm()).
+		Where("slug = ?", DefaultCollectionSlug).
 		First(&existing).Error
 	if err == nil {
 		return &existing, nil
@@ -149,7 +149,8 @@ func (s *Service) EnsureDefaultCollection(userID uuid.UUID) (*models.DocumentCol
 	if err := s.db.Create(&collection).Error; err != nil {
 		// Tolerate race: if another request created it in parallel, re-fetch.
 		var retry models.DocumentCollection
-		if ferr := s.db.Where("owner_id = ? AND slug = ?", userID, DefaultCollectionSlug).
+		if ferr := s.db.Scopes(assets.Scope("").Own(userID).Gorm()).
+			Where("slug = ?", DefaultCollectionSlug).
 			First(&retry).Error; ferr == nil {
 			return &retry, nil
 		}
@@ -287,7 +288,11 @@ func (s *Service) ListPublicDocuments(filter PublicDocumentListFilter) ([]models
 		filter.PageSize = 100
 	}
 
-	query := s.db.Model(&models.Document{}).Where("visibility = ?", models.DocumentVisibilityPublic)
+	query := s.db.Model(&models.Document{}).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{
+			PublishedPointer: "published_revision_id",
+			PublicValue:      models.DocumentVisibilityPublic,
+		}).Public().PublishedOnly().Gorm())
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		query = query.Where("LOWER(title) LIKE ?", "%"+strings.ToLower(q)+"%")
 	}
@@ -316,7 +321,7 @@ func (s *Service) ListPublicDocuments(filter PublicDocumentListFilter) ([]models
 func (s *Service) ListOwnedDocumentsForStudio(userID uuid.UUID, filter StudioDocumentListFilter) ([]models.Document, error) {
 	query := s.db.Table("documents").
 		Select("documents.*").
-		Where("documents.owner_id = ?", userID).
+		Scopes(assets.Scope("documents").Own(userID).Gorm()).
 		Where("documents.is_archived = ?", false)
 
 	// Label filter: nil = no restriction; empty = no candidates → empty result.
@@ -584,7 +589,8 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 	// 幂等 get-or-create：若该用户已从同一 SpaceItem 接入过未归档文档，直接返回它，
 	// 不再重复建副本（懒接入语义，task 202606050400 续作）。
 	var existing models.Document
-	err := s.db.Where("source_space_item_id = ? AND owner_id = ? AND is_archived = ?", spaceItemID, userID, false).
+	err := s.db.Where("source_space_item_id = ? AND is_archived = ?", spaceItemID, false).
+		Scopes(assets.Scope("").Own(userID).Gorm()).
 		Order("created_at ASC").
 		First(&existing).Error
 	if err == nil {
@@ -637,13 +643,18 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 func (s *Service) ForkDocument(userID, srcID uuid.UUID) (*models.Document, error) {
 	// 1. 取源文档，必须有 published_revision_id（公开已发布）。
 	var src models.Document
-	if err := s.db.First(&src, "id = ? AND visibility = ?", srcID, models.DocumentVisibilityPublic).Error; err != nil {
+	if err := s.db.Where("id = ?", srcID).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{
+			PublishedPointer: "published_revision_id",
+			PublicValue:      models.DocumentVisibilityPublic,
+		}).Public().PublishedOnly().Gorm()).
+		First(&src).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
 		}
 		return nil, err
 	}
-	if existingID, err := forkguard.ExistingActiveForkID(s.db, forkguard.Options{
+	if existingID, err := assets.ExistingActiveForkID(s.db, assets.ForkGuardOptions{
 		Table:          "documents",
 		ArchivedColumn: "is_archived",
 	}, userID, srcID); err != nil {
@@ -1246,7 +1257,9 @@ func (s *Service) DeleteDocument(documentID, userID uuid.UUID) error {
 
 func (s *Service) findOwnedCollection(collectionID, userID uuid.UUID) (*models.DocumentCollection, error) {
 	var collection models.DocumentCollection
-	if err := s.db.First(&collection, "id = ? AND owner_id = ?", collectionID, userID).Error; err != nil {
+	if err := s.db.Where("id = ?", collectionID).
+		Scopes(assets.Scope("").Own(userID).Gorm()).
+		First(&collection).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrCollectionNotFound
 		}
@@ -1261,7 +1274,9 @@ func (s *Service) findOwnedDocument(documentID, userID uuid.UUID) (*models.Docum
 
 func (s *Service) findOwnedDocumentWithDB(db *gorm.DB, documentID, userID uuid.UUID) (*models.Document, error) {
 	var doc models.Document
-	if err := db.First(&doc, "id = ? AND owner_id = ?", documentID, userID).Error; err != nil {
+	if err := db.Where("id = ?", documentID).
+		Scopes(assets.Scope("").Own(userID).Gorm()).
+		First(&doc).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
 		}
@@ -1288,7 +1303,12 @@ func (s *Service) findReadableDocument(documentID, userID uuid.UUID) (*models.Do
 
 func (s *Service) findPublishedDocumentForPublic(documentID uuid.UUID) (*models.Document, error) {
 	var doc models.Document
-	if err := s.db.First(&doc, "id = ? AND visibility = ?", documentID, models.DocumentVisibilityPublic).Error; err != nil {
+	if err := s.db.Where("id = ?", documentID).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{
+			PublishedPointer: "published_revision_id",
+			PublicValue:      models.DocumentVisibilityPublic,
+		}).Public().PublishedOnly().Gorm()).
+		First(&doc).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
 		}
@@ -1398,7 +1418,7 @@ func (s *Service) findVisibleTemplateVersion(userID, versionID uuid.UUID) (*mode
 
 	var template models.DocumentTemplate
 	err := s.db.Where("id = ? AND status <> ?", version.TemplateID, models.DocumentTemplateStatusArchived).
-		Scopes(access.VisibleScope("", userID, models.DocumentTemplateVisibilityPublic)).
+		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
 		First(&template).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -1472,7 +1492,8 @@ func (s *Service) resolveUniqueSlug(ownerID uuid.UUID, baseSlug string) (string,
 	for i := 2; i < 100; i++ {
 		var count int64
 		if err := s.db.Model(&models.DocumentCollection{}).
-			Where("owner_id = ? AND slug = ?", ownerID, candidate).
+			Scopes(assets.Scope("").Own(ownerID).Gorm()).
+			Where("slug = ?", candidate).
 			Count(&count).Error; err != nil {
 			return "", err
 		}
