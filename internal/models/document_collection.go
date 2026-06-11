@@ -16,7 +16,6 @@ type DocumentCollection struct {
 	Slug        string    `gorm:"size:255;not null;uniqueIndex:idx_doc_coll_owner_slug,priority:2" json:"slug"`
 	Icon        string    `gorm:"size:32" json:"icon,omitempty"`
 	Description string    `gorm:"type:text" json:"description,omitempty"`
-	Visibility  string    `gorm:"size:32;not null;default:'private';index" json:"visibility"`
 	SortOrder   int       `gorm:"not null;default:0" json:"sort_order"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`

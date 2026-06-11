@@ -83,9 +83,8 @@ func (s *Service) ListBoundParadigmDocuments(userID, templateID uuid.UUID) ([]Bo
 	baseQuery := func() *gorm.DB {
 		return s.db.Table("documents AS d").
 			Joins("JOIN document_template_versions AS v ON v.id = d.bound_template_version_id").
-			Joins("JOIN document_collections AS c ON c.id = d.collection_id").
 			Where("d.bound_template_version_id IN ?", versionIDs).
-			Where("d.created_by = ? AND c.owner_id = ?", userID, userID)
+			Where("d.owner_id = ?", userID)
 	}
 
 	var total int64
@@ -355,9 +354,8 @@ func (s *Service) countBoundParadigmDocuments(userID, templateID uuid.UUID) (int
 	var total int64
 	err := s.db.Table("documents AS d").
 		Joins("JOIN document_template_versions AS v ON v.id = d.bound_template_version_id").
-		Joins("JOIN document_collections AS c ON c.id = d.collection_id").
 		Where("v.template_id = ?", templateID).
-		Where("d.created_by = ? AND c.owner_id = ?", userID, userID).
+		Where("d.owner_id = ?", userID).
 		Count(&total).Error
 	return total, err
 }

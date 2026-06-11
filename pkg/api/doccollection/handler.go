@@ -271,8 +271,8 @@ func (h *Handler) CreateDocument(c *gin.Context) {
 // 扁平的、owner-scoped 的文档列表，供 @document 候选浮层用（ADR 0015 §A.3）。
 // 此前没有跨 collection 的扁平 document 列表端点（只有按 collection 分组的
 // GET /document-collections/:id/documents 和单篇 GET /documents/:id）；这里
-// 复用 ListOwnedDocumentsForStudio 的 owner 严校 + q 搜索（created_by AND
-// collection.owner_id 双重判定），绝不混入他人 public（Fork-first 原则）。
+// 复用 ListOwnedDocumentsForStudio 的 owner 严校 + q 搜索，绝不混入他人 public
+// （Fork-first 原则）。
 // ?q= 可选名称模糊搜索。
 func (h *Handler) ListOwnedDocuments(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)

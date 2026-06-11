@@ -167,12 +167,11 @@ func insertParadigmTestCollection(t *testing.T, db *gorm.DB, ownerID uuid.UUID) 
 	t.Helper()
 	id := uuid.New()
 	if err := db.Exec(
-		`INSERT INTO document_collections (id, owner_id, name, slug, visibility, sort_order) VALUES (?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO document_collections (id, owner_id, name, slug, sort_order) VALUES (?, ?, ?, ?, ?)`,
 		id.String(),
 		ownerID.String(),
 		"test collection",
 		"collection-"+id.String(),
-		"private",
 		0,
 	).Error; err != nil {
 		t.Fatalf("insert collection: %v", err)
@@ -183,9 +182,11 @@ func insertParadigmTestCollection(t *testing.T, db *gorm.DB, ownerID uuid.UUID) 
 func insertParadigmTestDocument(t *testing.T, db *gorm.DB, id, collectionID, userID uuid.UUID, title string, boundVersionID uuid.UUID) {
 	t.Helper()
 	if err := db.Exec(
-		`INSERT INTO documents (id, collection_id, created_by, title, tags, content, markdown, attachments, bound_template_version_id, sort_order, word_count, is_archived, is_pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO documents (id, collection_id, owner_id, visibility, created_by, title, tags, content, markdown, attachments, bound_template_version_id, sort_order, word_count, is_archived, is_pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id.String(),
 		collectionID.String(),
+		userID.String(),
+		models.DocumentVisibilityPrivate,
 		userID.String(),
 		title,
 		"[]",

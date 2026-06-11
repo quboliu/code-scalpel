@@ -142,7 +142,6 @@ func (s *Service) EnsureDefaultCollection(userID uuid.UUID) (*models.DocumentCol
 		Slug:        DefaultCollectionSlug,
 		Icon:        "📚",
 		Description: "内置文档集",
-		Visibility:  "private",
 	}
 	if err := s.db.Create(&collection).Error; err != nil {
 		// Tolerate race: if another request created it in parallel, re-fetch.
@@ -184,7 +183,6 @@ func (s *Service) CreateCollection(userID uuid.UUID, req CreateCollectionRequest
 		Slug:        slug,
 		Icon:        req.Icon,
 		Description: req.Description,
-		Visibility:  "private",
 	}
 
 	if err := s.db.Create(&collection).Error; err != nil {
@@ -286,7 +284,7 @@ func (s *Service) ListPublicDocuments(filter PublicDocumentListFilter) ([]models
 		filter.PageSize = 100
 	}
 
-	query := s.db.Model(&models.Document{}).Where("published_revision_id IS NOT NULL")
+	query := s.db.Model(&models.Document{}).Where("visibility = ?", models.DocumentVisibilityPublic)
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		query = query.Where("LOWER(title) LIKE ?", "%"+strings.ToLower(q)+"%")
 	}
@@ -311,14 +309,11 @@ func (s *Service) ListPublicDocuments(filter PublicDocumentListFilter) ([]models
 }
 
 // ListOwnedDocumentsForStudio returns the caller's own non-archived documents
-// across all owned collections. The owner predicate mirrors findOwnedDocument:
-// a document must be created_by the user and live in a collection owned by the
-// same user.
+// across all owned collections.
 func (s *Service) ListOwnedDocumentsForStudio(userID uuid.UUID, filter StudioDocumentListFilter) ([]models.Document, error) {
 	query := s.db.Table("documents").
 		Select("documents.*").
-		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
-		Where("documents.created_by = ? AND dc.owner_id = ?", userID, userID).
+		Where("documents.owner_id = ?", userID).
 		Where("documents.is_archived = ?", false)
 
 	// Label filter: nil = no restriction; empty = no candidates → empty result.
@@ -586,7 +581,7 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 	// 幂等 get-or-create：若该用户已从同一 SpaceItem 接入过未归档文档，直接返回它，
 	// 不再重复建副本（懒接入语义，task 202606050400 续作）。
 	var existing models.Document
-	err := s.db.Where("source_space_item_id = ? AND created_by = ? AND is_archived = ?", spaceItemID, userID, false).
+	err := s.db.Where("source_space_item_id = ? AND owner_id = ? AND is_archived = ?", spaceItemID, userID, false).
 		Order("created_at ASC").
 		First(&existing).Error
 	if err == nil {
@@ -614,6 +609,8 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 	}
 	doc := models.Document{
 		CollectionID:      defaultCol.ID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
 		Title:             strings.TrimSpace(title),
 		Tags:              "[]",
 		Content:           "{}",
@@ -637,7 +634,7 @@ func (s *Service) CreateFromSpaceFile(userID, spaceItemID uuid.UUID, title, mark
 func (s *Service) ForkDocument(userID, srcID uuid.UUID) (*models.Document, error) {
 	// 1. 取源文档，必须有 published_revision_id（公开已发布）。
 	var src models.Document
-	if err := s.db.First(&src, "id = ? AND published_revision_id IS NOT NULL", srcID).Error; err != nil {
+	if err := s.db.First(&src, "id = ? AND visibility = ?", srcID, models.DocumentVisibilityPublic).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
 		}
@@ -671,6 +668,8 @@ func (s *Service) ForkDocument(userID, srcID uuid.UUID) (*models.Document, error
 	forkTitle := src.Title + " (fork)"
 	newDoc := models.Document{
 		CollectionID:         defaultCol.ID,
+		OwnerID:              userID,
+		Visibility:           models.DocumentVisibilityPrivate,
 		Title:                forkTitle,
 		Icon:                 src.Icon,
 		Tags:                 src.Tags,
@@ -855,6 +854,8 @@ func (s *Service) CreateDocument(collectionID, userID uuid.UUID, req CreateDocum
 
 	doc := models.Document{
 		CollectionID: collection.ID,
+		OwnerID:      userID,
+		Visibility:   models.DocumentVisibilityPrivate,
 		ParentID:     parentID,
 		Title:        strings.TrimSpace(req.Title),
 		Icon:         req.Icon,
@@ -1248,22 +1249,11 @@ func (s *Service) findOwnedDocument(documentID, userID uuid.UUID) (*models.Docum
 
 func (s *Service) findOwnedDocumentWithDB(db *gorm.DB, documentID, userID uuid.UUID) (*models.Document, error) {
 	var doc models.Document
-	if err := db.First(&doc, "id = ? AND created_by = ?", documentID, userID).Error; err != nil {
+	if err := db.First(&doc, "id = ? AND owner_id = ?", documentID, userID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
 		}
 		return nil, err
-	}
-
-	// Defense in depth: confirm the parent collection is still owned by the user.
-	var count int64
-	if err := db.Model(&models.DocumentCollection{}).
-		Where("id = ? AND owner_id = ?", doc.CollectionID, userID).
-		Count(&count).Error; err != nil {
-		return nil, err
-	}
-	if count == 0 {
-		return nil, ErrDocumentNotFound
 	}
 	return &doc, nil
 }
@@ -1272,9 +1262,8 @@ func (s *Service) findReadableDocument(documentID, userID uuid.UUID) (*models.Do
 	var doc models.Document
 	err := s.db.Table("documents").
 		Select("documents.*").
-		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
 		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
-		Where("documents.id = ? AND ((documents.created_by = ? AND dc.owner_id = ?) OR dco.user_id IS NOT NULL)", documentID, userID, userID).
+		Where("documents.id = ? AND (documents.owner_id = ? OR dco.user_id IS NOT NULL)", documentID, userID).
 		First(&doc).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -1287,7 +1276,7 @@ func (s *Service) findReadableDocument(documentID, userID uuid.UUID) (*models.Do
 
 func (s *Service) findPublishedDocumentForPublic(documentID uuid.UUID) (*models.Document, error) {
 	var doc models.Document
-	if err := s.db.First(&doc, "id = ? AND published_revision_id IS NOT NULL", documentID).Error; err != nil {
+	if err := s.db.First(&doc, "id = ? AND visibility = ?", documentID, models.DocumentVisibilityPublic).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
 		}

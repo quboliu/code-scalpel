@@ -13,8 +13,8 @@ import (
 const docCreationSourceDocumentsMax = 500
 
 // ListSourceDocuments exposes the same readable document pool used by
-// paradigm auto-select: all non-archived documents in collections owned by the
-// user, plus documents shared with the user through document_collaborators.
+// paradigm auto-select: all non-archived documents owned by the user, plus
+// documents shared with the user through document_collaborators.
 func (s *Service) ListSourceDocuments(userID uuid.UUID) ([]SourceDocumentResponse, int64, error) {
 	docs, total, truncated, err := s.listSourceDocumentsRaw(userID, docCreationSourceDocumentsMax)
 	if err != nil {
@@ -56,9 +56,8 @@ func (s *Service) listSourceDocumentsRaw(userID uuid.UUID, limit int) ([]models.
 
 func (s *Service) sourceDocumentsQuery(userID uuid.UUID) *gorm.DB {
 	return s.db.Table("documents").
-		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
 		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
-		Where("documents.is_archived = false AND (dc.owner_id = ? OR dco.user_id IS NOT NULL)", userID)
+		Where("documents.is_archived = false AND (documents.owner_id = ? OR dco.user_id IS NOT NULL)", userID)
 }
 
 func toSourceDocumentResponse(doc models.Document) SourceDocumentResponse {

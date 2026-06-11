@@ -379,7 +379,6 @@ func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 			slug text not null,
 			icon text,
 			description text,
-			visibility text,
 			sort_order integer,
 			created_at datetime,
 			updated_at datetime
@@ -387,6 +386,8 @@ func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE documents (
 			id text primary key,
 			collection_id text not null,
+			owner_id text not null,
+			visibility text not null,
 			parent_id text,
 			created_by text not null,
 			title text not null,
@@ -478,12 +479,11 @@ func insertDocCollectionTestCollection(t *testing.T, db *gorm.DB, id, ownerID uu
 	t.Helper()
 
 	if err := db.Exec(
-		`INSERT INTO document_collections (id, owner_id, name, slug, visibility, sort_order) VALUES (?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO document_collections (id, owner_id, name, slug, sort_order) VALUES (?, ?, ?, ?, ?)`,
 		id.String(),
 		ownerID.String(),
 		"test collection",
 		slug,
-		"private",
 		0,
 	).Error; err != nil {
 		t.Fatalf("insert collection: %v", err)
@@ -499,9 +499,11 @@ func insertDocCollectionTestDocumentWithMarkdown(t *testing.T, db *gorm.DB, id, 
 	t.Helper()
 
 	if err := db.Exec(
-		`INSERT INTO documents (id, collection_id, created_by, title, tags, content, markdown, attachments, sort_order, word_count, is_archived, is_pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO documents (id, collection_id, owner_id, visibility, created_by, title, tags, content, markdown, attachments, sort_order, word_count, is_archived, is_pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id.String(),
 		collectionID.String(),
+		userID.String(),
+		models.DocumentVisibilityPrivate,
 		userID.String(),
 		"test document",
 		"[]",

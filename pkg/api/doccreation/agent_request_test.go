@@ -150,15 +150,16 @@ func TestPrepareDocAgentRequestUsesBoundTemplateWhenPlanHasNoTemplate(t *testing
 	versionID := uuid.New()
 
 	collection := models.DocumentCollection{
-		ID:         collectionID,
-		OwnerID:    userID,
-		Name:       "创作草稿",
-		Slug:       CreationDraftsCollectionSlug,
-		Visibility: "private",
+		ID:      collectionID,
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
 	}
 	doc := models.Document{
 		ID:                     docID,
 		CollectionID:           collectionID,
+		OwnerID:                userID,
+		Visibility:             models.DocumentVisibilityPrivate,
 		Title:                  "已有文档",
 		Tags:                   "[]",
 		Content:                "{}",

@@ -170,7 +170,6 @@ func (s *Service) ensureCreationDraftsCollection(db *gorm.DB, userID uuid.UUID) 
 		Slug:        CreationDraftsCollectionSlug,
 		Icon:        "✍️",
 		Description: "Workbench Doc 创作模式的草稿集合",
-		Visibility:  "private",
 	}
 	if err := db.Create(&collection).Error; err != nil {
 		var retry models.DocumentCollection
@@ -205,6 +204,8 @@ func (s *Service) CreateDocument(userID uuid.UUID, req CreateDocumentRequest) (*
 
 		doc = models.Document{
 			CollectionID: collection.ID,
+			OwnerID:      userID,
+			Visibility:   models.DocumentVisibilityPrivate,
 			Title:        truncateString(title, 512),
 			Tags:         normalizeTags(req.Tags),
 			Content:      content,
@@ -255,7 +256,6 @@ func (s *Service) ListDocuments(userID uuid.UUID) ([]models.Document, int64, err
 	var docs []models.Document
 	if err := s.db.Table("documents").
 		Select("DISTINCT documents.*").
-		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
 		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
 		Where("documents.is_archived = false AND (documents.collection_id = ? OR dco.user_id IS NOT NULL)", collection.ID).
 		Order("is_pinned DESC, updated_at DESC, created_at DESC").
@@ -451,6 +451,8 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 		}
 		doc = models.Document{
 			CollectionID:         collection.ID,
+			OwnerID:              userID,
+			Visibility:           models.DocumentVisibilityPrivate,
 			Title:                truncateString(cleanTitle, 512),
 			Tags:                 sourceDoc.Tags,
 			Content:              sourceRevision.ContentSnapshot,
@@ -2151,6 +2153,8 @@ func (s *Service) createDocumentInTx(tx *gorm.DB, userID uuid.UUID, req CreateDo
 	}
 	doc := models.Document{
 		CollectionID: collection.ID,
+		OwnerID:      userID,
+		Visibility:   models.DocumentVisibilityPrivate,
 		Title:        truncateString(title, 512),
 		Tags:         normalizeTags(req.Tags),
 		Content:      content,
@@ -2320,9 +2324,7 @@ func (s *Service) findOwnedDocument(userID, documentID uuid.UUID) (*models.Docum
 
 func (s *Service) findOwnedDocumentWithDB(db *gorm.DB, userID, documentID uuid.UUID) (*models.Document, error) {
 	var doc models.Document
-	err := db.Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
-		Where("documents.id = ? AND dc.owner_id = ?", documentID, userID).
-		First(&doc).Error
+	err := db.First(&doc, "id = ? AND owner_id = ?", documentID, userID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrDocumentNotFound
@@ -2340,9 +2342,8 @@ func (s *Service) findReadableDocumentWithDB(db *gorm.DB, userID, documentID uui
 	var doc models.Document
 	err := db.Table("documents").
 		Select("documents.*").
-		Joins("JOIN document_collections dc ON dc.id = documents.collection_id").
 		Joins("LEFT JOIN document_collaborators dco ON dco.document_id = documents.id AND dco.user_id = ?", userID).
-		Where("documents.id = ? AND (dc.owner_id = ? OR dco.user_id IS NOT NULL)", documentID, userID).
+		Where("documents.id = ? AND (documents.owner_id = ? OR dco.user_id IS NOT NULL)", documentID, userID).
 		First(&doc).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -2476,8 +2477,7 @@ func (s *Service) findOwnedProposal(userID, proposalID uuid.UUID) (*models.Docum
 func (s *Service) findOwnedProposalWithDB(db *gorm.DB, userID, proposalID uuid.UUID) (*models.DocumentChangeProposal, error) {
 	var proposal models.DocumentChangeProposal
 	err := db.Joins("JOIN documents d ON d.id = document_change_proposals.document_id").
-		Joins("JOIN document_collections dc ON dc.id = d.collection_id").
-		Where("document_change_proposals.id = ? AND dc.owner_id = ?", proposalID, userID).
+		Where("document_change_proposals.id = ? AND d.owner_id = ?", proposalID, userID).
 		First(&proposal).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

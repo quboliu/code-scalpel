@@ -320,11 +320,10 @@ func TestParadigmTurnRejectsEmptyMarkdown(t *testing.T) {
 func seedDistillSourceDocument(t *testing.T, db *gorm.DB, userID uuid.UUID, title string, boundVersionID uuid.UUID) models.Document {
 	t.Helper()
 	collection := models.DocumentCollection{
-		ID:         uuid.New(),
-		OwnerID:    userID,
-		Name:       "文档集",
-		Slug:       "distill-" + uuid.NewString(),
-		Visibility: "private",
+		ID:      uuid.New(),
+		OwnerID: userID,
+		Name:    "文档集",
+		Slug:    "distill-" + uuid.NewString(),
 	}
 	if err := db.Create(&collection).Error; err != nil {
 		t.Fatalf("create collection: %v", err)
@@ -332,6 +331,8 @@ func seedDistillSourceDocument(t *testing.T, db *gorm.DB, userID uuid.UUID, titl
 	doc := models.Document{
 		ID:                     uuid.New(),
 		CollectionID:           collection.ID,
+		OwnerID:                userID,
+		Visibility:             models.DocumentVisibilityPrivate,
 		Title:                  title,
 		Tags:                   "[]",
 		Content:                "{}",

@@ -147,15 +147,16 @@ func seedDocCreationProposalFixture(t *testing.T, db *gorm.DB, baseMarkdown, pat
 	proposalID := uuid.New()
 
 	collection := models.DocumentCollection{
-		ID:         collectionID,
-		OwnerID:    userID,
-		Name:       "创作草稿",
-		Slug:       CreationDraftsCollectionSlug,
-		Visibility: "private",
+		ID:      collectionID,
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
 	}
 	doc := models.Document{
 		ID:                docID,
 		CollectionID:      collectionID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
 		Title:             "结构化 Patch 文档",
 		Tags:              "[]",
 		Content:           "{}",
@@ -849,15 +850,16 @@ func TestGeneratePlanUsesDocAgentRunnerResult(t *testing.T) {
 	planID := uuid.New()
 
 	collection := models.DocumentCollection{
-		ID:         collectionID,
-		OwnerID:    userID,
-		Name:       "创作草稿",
-		Slug:       CreationDraftsCollectionSlug,
-		Visibility: "private",
+		ID:      collectionID,
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
 	}
 	doc := models.Document{
 		ID:                docID,
 		CollectionID:      collectionID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
 		Title:             "旧文档",
 		Tags:              "[]",
 		Content:           "{}",
@@ -978,15 +980,16 @@ func TestGeneratePlanStripsDocAgentConversationalPreamble(t *testing.T) {
 	planID := uuid.New()
 
 	collection := models.DocumentCollection{
-		ID:         collectionID,
-		OwnerID:    userID,
-		Name:       "创作草稿",
-		Slug:       CreationDraftsCollectionSlug,
-		Visibility: "private",
+		ID:      collectionID,
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
 	}
 	doc := models.Document{
 		ID:                docID,
 		CollectionID:      collectionID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
 		Title:             "待润色文档",
 		Tags:              "[]",
 		Content:           "{}",
@@ -1389,11 +1392,10 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		SourceType: models.SourceTypeZipUpload,
 	}
 	collection := models.DocumentCollection{
-		ID:         uuid.New(),
-		OwnerID:    userID,
-		Name:       "创作草稿",
-		Slug:       CreationDraftsCollectionSlug,
-		Visibility: "private",
+		ID:      uuid.New(),
+		OwnerID: userID,
+		Name:    "创作草稿",
+		Slug:    CreationDraftsCollectionSlug,
 	}
 	template := models.DocumentTemplate{
 		ID:         templateID,
@@ -1426,6 +1428,8 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 	doc := models.Document{
 		ID:                docID,
 		CollectionID:      collection.ID,
+		OwnerID:           userID,
+		Visibility:        models.DocumentVisibilityPrivate,
 		Title:             "设计文档",
 		Tags:              "[]",
 		Content:           "{}",
@@ -1744,11 +1748,10 @@ func TestListSourceDocumentsUsesAllReadableCollections(t *testing.T) {
 func seedSourceDocumentCollection(t *testing.T, db *gorm.DB, ownerID uuid.UUID, name string) models.DocumentCollection {
 	t.Helper()
 	collection := models.DocumentCollection{
-		ID:         uuid.New(),
-		OwnerID:    ownerID,
-		Name:       name,
-		Slug:       "source-" + uuid.NewString(),
-		Visibility: "private",
+		ID:      uuid.New(),
+		OwnerID: ownerID,
+		Name:    name,
+		Slug:    "source-" + uuid.NewString(),
 	}
 	if err := db.Create(&collection).Error; err != nil {
 		t.Fatalf("create source collection: %v", err)
@@ -1761,6 +1764,8 @@ func seedSourceDocument(t *testing.T, db *gorm.DB, createdBy, collectionID uuid.
 	doc := models.Document{
 		ID:           uuid.New(),
 		CollectionID: collectionID,
+		OwnerID:      createdBy,
+		Visibility:   models.DocumentVisibilityPrivate,
 		Title:        title,
 		Tags:         normalizeTags(tags),
 		Content:      "{}",
@@ -1875,7 +1880,6 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			slug text not null,
 			icon text,
 			description text,
-			visibility text not null,
 			sort_order integer,
 			created_at datetime,
 			updated_at datetime
@@ -1920,13 +1924,14 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 			thumbnail_status text not null,
 			author text,
 			source_kind text not null,
+			visibility text not null default 'private',
 			summary text,
 			slug text,
 			status text not null,
 			owner_id text,
 			category_id text,
 			latest_version_no integer not null,
-			published_version_no integer,
+			published_version_id text,
 			forked_from_diagram_set_id text,
 			bound_diagram_template_version_id text,
 			bound_paradigm_body_snapshot text,
@@ -1938,6 +1943,8 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE documents (
 			id text primary key,
 			collection_id text not null,
+			owner_id text not null,
+			visibility text not null,
 			parent_id text,
 			title text not null,
 			icon text,

@@ -37,7 +37,6 @@ type CollectionResponse struct {
 	Slug        string `json:"slug"`
 	Icon        string `json:"icon,omitempty"`
 	Description string `json:"description,omitempty"`
-	Visibility  string `json:"visibility"`
 	SortOrder   int    `json:"sort_order"`
 	CreatedAt   string `json:"created_at"`
 	UpdatedAt   string `json:"updated_at"`
@@ -170,6 +169,8 @@ type ListExtractionWorkflowsResponse struct {
 type DocumentResponse struct {
 	ID           string          `json:"id"`
 	CollectionID string          `json:"collection_id"`
+	OwnerID      string          `json:"owner_id"`
+	Visibility   string          `json:"visibility"`
 	ParentID     *string         `json:"parent_id,omitempty"`
 	Title        string          `json:"title"`
 	Icon         string          `json:"icon,omitempty"`
@@ -216,7 +217,6 @@ func ToCollectionResponse(c *models.DocumentCollection) CollectionResponse {
 		Slug:        c.Slug,
 		Icon:        c.Icon,
 		Description: c.Description,
-		Visibility:  c.Visibility,
 		SortOrder:   c.SortOrder,
 		CreatedAt:   c.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:   c.UpdatedAt.Format("2006-01-02T15:04:05Z"),
@@ -265,6 +265,8 @@ func ToDocumentResponse(d *models.Document) DocumentResponse {
 	return DocumentResponse{
 		ID:                    d.ID.String(),
 		CollectionID:          d.CollectionID.String(),
+		OwnerID:               d.OwnerID.String(),
+		Visibility:            d.Visibility,
 		ParentID:              parentID,
 		Title:                 d.Title,
 		Icon:                  d.Icon,
