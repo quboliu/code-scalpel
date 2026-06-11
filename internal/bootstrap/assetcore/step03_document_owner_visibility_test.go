@@ -110,23 +110,36 @@ func TestDocumentOwnerVisibilityMigrationBackfillsAndAsserts(t *testing.T) {
 	}
 }
 
-func TestDocumentOwnerVisibilityMigrationFailsClosedOnPublicSetMismatch(t *testing.T) {
+// AutoMigrate 先于 assetcore 跑时会按模型 default 把新列预填 'private'，
+// 已发布行也不例外（live 首次部署实际踩中）。回填必须无条件按
+// published_revision_id 推导，治愈预填值，而不是被防重条件跳过后由
+// 断言炸停。本测试固化「治愈」行为。
+func TestDocumentOwnerVisibilityMigrationHealsAutoMigratePresetVisibility(t *testing.T) {
 	db := newDocumentOwnerVisibilityTestDB(t)
 	collectionID := uuid.NewString()
+	docID := uuid.NewString()
 
 	mustExecAssetcore(t, db,
 		`ALTER TABLE documents ADD COLUMN owner_id text`)
 	mustExecAssetcore(t, db,
-		`ALTER TABLE documents ADD COLUMN visibility text`)
+		`ALTER TABLE documents ADD COLUMN visibility text DEFAULT 'private'`)
 	mustExecAssetcore(t, db,
 		`INSERT INTO document_collections (id, owner_id, visibility, name, slug) VALUES (?, ?, ?, ?, ?)`,
 		collectionID, uuid.NewString(), "private", "docs", "docs")
 	mustExecAssetcore(t, db,
-		`INSERT INTO documents (id, collection_id, created_by, published_revision_id, owner_id, visibility, title) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		uuid.NewString(), collectionID, uuid.NewString(), uuid.NewString(), uuid.NewString(), documentVisibilityPrivate, "wrong")
+		`INSERT INTO documents (id, collection_id, created_by, published_revision_id, visibility, title) VALUES (?, ?, ?, ?, ?, ?)`,
+		docID, collectionID, uuid.NewString(), uuid.NewString(), documentVisibilityPrivate, "preset-private-but-published")
 
-	if err := migrateDocumentOwnerVisibility(db, false); err == nil {
-		t.Fatal("migrateDocumentOwnerVisibility err = nil, want public set assertion failure")
+	if err := migrateDocumentOwnerVisibility(db, false); err != nil {
+		t.Fatalf("migrateDocumentOwnerVisibility err = %v, want healed migration to succeed", err)
+	}
+
+	var visibility string
+	if err := db.Table("documents").Where("id = ?", docID).Pluck("visibility", &visibility).Error; err != nil {
+		t.Fatalf("read visibility: %v", err)
+	}
+	if visibility != documentVisibilityPublic {
+		t.Fatalf("visibility = %q, want %q (published row healed to public)", visibility, documentVisibilityPublic)
 	}
 }
 

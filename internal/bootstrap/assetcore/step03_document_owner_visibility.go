@@ -67,7 +67,6 @@ func migrateDocumentOwnerVisibility(tx *gorm.DB, applyFinalDDL bool) error {
 			WHEN published_revision_id IS NOT NULL THEN ?
 			ELSE ?
 		END
-		WHERE visibility IS NULL OR visibility = ''
 	`, documentVisibilityPublic, documentVisibilityPrivate).Error; err != nil {
 		return fmt.Errorf("backfill documents.visibility: %w", err)
 	}

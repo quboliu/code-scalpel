@@ -65,7 +65,6 @@ func migrateDiagramSetVisibility(tx *gorm.DB, applyFinalDDL bool) error {
 			WHEN source_kind = ? OR %[1]s IS NOT NULL THEN ?
 			ELSE ?
 		END
-		WHERE visibility IS NULL OR visibility = ''
 	`, diagramSetOldPublishNoCol), "builtin", diagramSetVisibilityPublic, diagramSetVisibilityPrivate).Error; err != nil {
 		return fmt.Errorf("backfill diagram_sets.visibility: %w", err)
 	}
