@@ -1,6 +1,6 @@
 # ADR 0019：统一资产内核——owner / visibility / publish / fork 一把梯子
 
-- 状态：proposed（待用户拍板后实施）
+- 状态：accepted（2026-06-11 用户拍板）
 - 日期：2026-06-11
 - 级别：P（数据库结构 + 公共接口）
 - 上游：GOAL.md 基座 1（北极星）、v2 概设 D4（docs/design/v2-overall-design.md）、ADR 0013（资产模型语义）
