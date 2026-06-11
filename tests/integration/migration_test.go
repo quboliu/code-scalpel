@@ -168,8 +168,6 @@ func productionSchemaModels() []any {
 		&models.AgentTraceEdge{},
 		&models.DLPScanRun{},
 		&models.DLPFinding{},
-		&models.AdvisorConversation{},
-		&models.AdvisorMessage{},
 		&models.DocumentCollection{},
 		&models.Document{},
 		&models.DocumentTemplate{},

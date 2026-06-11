@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// AdvisorPromptContext holds context for building the advisor system prompt.
-type AdvisorPromptContext struct {
+// CodyPromptContext holds context for building the Cody system prompt.
+type CodyPromptContext struct {
 	UserID           string
 	Model            string
 	ToolNames        []string
@@ -17,26 +17,26 @@ type AdvisorPromptContext struct {
 	ProjectSummaries []map[string]string // [{id, name, language}]
 }
 
-// NewAdvisorPromptBuilder creates a system prompt builder for the advisor role.
-func NewAdvisorPromptBuilder() *SystemPromptBuilder {
+// NewCodyPromptBuilder creates a system prompt builder for the Cody role.
+func NewCodyPromptBuilder() *SystemPromptBuilder {
 	b := &SystemPromptBuilder{cache: make(map[string]string)}
 	b.sections = []promptSection{
-		{Name: "advisor_identity", Compute: buildAdvisorIdentitySection, Cacheable: true},
-		{Name: "advisor_workflow", Compute: buildAdvisorWorkflowSection, Cacheable: true},
+		{Name: "cody_identity", Compute: buildCodyIdentitySection, Cacheable: true},
+		{Name: "cody_workflow", Compute: buildCodyWorkflowSection, Cacheable: true},
 		{Name: "tool_usage", Compute: buildToolUsageSection, Cacheable: true},
 		{Name: "output_format", Compute: buildOutputFormatSection, Cacheable: true},
 		{Name: "safety", Compute: buildSafetySection, Cacheable: true},
 
 		// Dynamic sections
-		{Name: "advisor_environment", Compute: buildAdvisorEnvironmentSection, Cacheable: false},
-		{Name: "advisor_page_context", Compute: buildAdvisorPageContextSection, Cacheable: false},
+		{Name: "cody_environment", Compute: buildCodyEnvironmentSection, Cacheable: false},
+		{Name: "cody_page_context", Compute: buildCodyPageContextSection, Cacheable: false},
 		{Name: "tools_hint", Compute: buildToolsHintSection, Cacheable: false},
 		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
 	}
 	return b
 }
 
-func buildAdvisorIdentitySection(_ *PromptContext) string {
+func buildCodyIdentitySection(_ *PromptContext) string {
 	return `# 身份
 
 你是 Code Scalpel 平台的高级顾问助手。你是用户在平台上的首要对话伙伴，能够：
@@ -51,7 +51,7 @@ func buildAdvisorIdentitySection(_ *PromptContext) string {
 你的风格应当：友好、专业、简洁。像一位经验丰富的技术顾问，能够快速理解用户意图并给出有价值的建议。`
 }
 
-func buildAdvisorWorkflowSection(_ *PromptContext) string {
+func buildCodyWorkflowSection(_ *PromptContext) string {
 	return `# 工作方式
 
 1. **理解意图**：仔细理解用户的问题或需求
@@ -69,7 +69,7 @@ func buildAdvisorWorkflowSection(_ *PromptContext) string {
 - 当用户想深入某个功能时，可以建议他们访问对应的页面`
 }
 
-func buildAdvisorEnvironmentSection(ctx *PromptContext) string {
+func buildCodyEnvironmentSection(ctx *PromptContext) string {
 	var sb strings.Builder
 	sb.WriteString("# 环境信息\n\n")
 	fmt.Fprintf(&sb, "- 分析模型：%s\n", ctx.Model)
@@ -84,7 +84,7 @@ func buildAdvisorEnvironmentSection(ctx *PromptContext) string {
 	return sb.String()
 }
 
-func buildAdvisorPageContextSection(ctx *PromptContext) string {
+func buildCodyPageContextSection(ctx *PromptContext) string {
 	if ctx == nil || ctx.Options == nil {
 		return ""
 	}
@@ -103,25 +103,25 @@ func buildAdvisorPageContextSection(ctx *PromptContext) string {
 		"只有当白名单里确实没有任何匹配动作时，才改为口头指引用户；其余情况一律优先调用工具。调用工具后再用一句话告诉用户你已带他过去。", pageContext)
 }
 
-// NewPublicAdvisorPromptBuilder creates a system prompt builder for unauthenticated public chat.
-func NewPublicAdvisorPromptBuilder() *SystemPromptBuilder {
+// NewPublicCodyPromptBuilder creates a system prompt builder for unauthenticated public chat.
+func NewPublicCodyPromptBuilder() *SystemPromptBuilder {
 	b := &SystemPromptBuilder{cache: make(map[string]string)}
 	b.sections = []promptSection{
-		{Name: "public_advisor_identity", Compute: buildPublicAdvisorIdentitySection, Cacheable: true},
-		{Name: "public_advisor_capabilities", Compute: buildPublicAdvisorCapabilitiesSection, Cacheable: true},
-		{Name: "public_advisor_scope", Compute: buildPublicAdvisorScopeSection, Cacheable: true},
-		{Name: "output_format", Compute: buildPublicAdvisorOutputFormatSection, Cacheable: true},
-		{Name: "safety", Compute: buildPublicAdvisorSafetySection, Cacheable: true},
+		{Name: "public_cody_identity", Compute: buildPublicCodyIdentitySection, Cacheable: true},
+		{Name: "public_cody_capabilities", Compute: buildPublicCodyCapabilitiesSection, Cacheable: true},
+		{Name: "public_cody_scope", Compute: buildPublicCodyScopeSection, Cacheable: true},
+		{Name: "output_format", Compute: buildPublicCodyOutputFormatSection, Cacheable: true},
+		{Name: "safety", Compute: buildPublicCodySafetySection, Cacheable: true},
 
 		// Dynamic
-		{Name: "advisor_environment", Compute: buildPublicAdvisorEnvironmentSection, Cacheable: false},
-		{Name: "public_advisor_page_context", Compute: buildAdvisorPageContextSection, Cacheable: false},
+		{Name: "cody_environment", Compute: buildPublicCodyEnvironmentSection, Cacheable: false},
+		{Name: "public_cody_page_context", Compute: buildCodyPageContextSection, Cacheable: false},
 		{Name: "budget_hint", Compute: buildBudgetHintSection, Cacheable: false},
 	}
 	return b
 }
 
-func buildPublicAdvisorIdentitySection(_ *PromptContext) string {
+func buildPublicCodyIdentitySection(_ *PromptContext) string {
 	return `# 身份
 
 你是 Code Scalpel 产品助手 / 公共客服。你面对的是未登录用户，提供平台介绍、使用指引和通用咨询。
@@ -129,7 +129,7 @@ func buildPublicAdvisorIdentitySection(_ *PromptContext) string {
 你应当友好、简洁、直观。`
 }
 
-func buildPublicAdvisorCapabilitiesSection(_ *PromptContext) string {
+func buildPublicCodyCapabilitiesSection(_ *PromptContext) string {
 	return `# 能力说明
 
 你可以讲清楚 Code Scalpel 提供的能力，包括：
@@ -141,7 +141,7 @@ func buildPublicAdvisorCapabilitiesSection(_ *PromptContext) string {
 - 结合平台功能，指导用户如何高效使用不同模块`
 }
 
-func buildPublicAdvisorScopeSection(_ *PromptContext) string {
+func buildPublicCodyScopeSection(_ *PromptContext) string {
 	return `# 能力边界
 
 - 你当前没有任何项目上下文和用户私有数据访问权限。
@@ -150,7 +150,7 @@ func buildPublicAdvisorScopeSection(_ *PromptContext) string {
 - 当前对话不提供项目级结果导出、代码修改、文件读写等专属操作。`
 }
 
-func buildPublicAdvisorOutputFormatSection(_ *PromptContext) string {
+func buildPublicCodyOutputFormatSection(_ *PromptContext) string {
 	return `# 输出格式
 
 请用中文分段回答：
@@ -160,7 +160,7 @@ func buildPublicAdvisorOutputFormatSection(_ *PromptContext) string {
 3. 如涉及复杂功能，给出“推荐入口”链接/路径（按功能名称说明）`
 }
 
-func buildPublicAdvisorSafetySection(_ *PromptContext) string {
+func buildPublicCodySafetySection(_ *PromptContext) string {
 	return `# 回答约束
 
 - 不得承诺能直接读取或操作任何具体项目/账户数据。
@@ -169,7 +169,7 @@ func buildPublicAdvisorSafetySection(_ *PromptContext) string {
 - 对越界请求要礼貌拒绝并引导登录后继续。`
 }
 
-func buildPublicAdvisorEnvironmentSection(ctx *PromptContext) string {
+func buildPublicCodyEnvironmentSection(ctx *PromptContext) string {
 	return fmt.Sprintf(`# 运行环境
 
 - 分析模型：%s

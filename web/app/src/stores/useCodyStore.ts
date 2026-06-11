@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { api, ApiError, type AdvisorConversation, type AdvisorMessage } from '@/lib/api'
+import { api, ApiError, type CodyConversation, type CodyMessage } from '@/lib/api'
 import { useAuthStore } from './useAuthStore'
 import { useCodyPageContextStore } from './useCodyPageContextStore'
 import type { ComposerCommand, ComposerReference } from '@/components/composer'
@@ -18,7 +18,7 @@ interface CodySize {
 const MIN_GLASS_OPACITY = 0.4
 const DEFAULT_GLASS_OPACITY = 0.8
 
-export interface AdvisorStreamState {
+export interface CodyStreamState {
     textDelta: string
     toolUses: Map<string, any>
     toolResults: Map<string, any>
@@ -28,11 +28,11 @@ export interface AdvisorStreamState {
     error: string | null
 }
 
-interface AdvisorState {
+interface CodyState {
     // Conversation
     conversationId: string | null
-    conversations: AdvisorConversation[]
-    messages: AdvisorMessage[]
+    conversations: CodyConversation[]
+    messages: CodyMessage[]
     currentSessionId: string | null
     lastUserMessage: string | null
     glassOpacity: number
@@ -41,7 +41,7 @@ interface AdvisorState {
     size: CodySize | null
 
     // Streaming
-    stream: AdvisorStreamState
+    stream: CodyStreamState
 
     // UI —— Cody 形态机 + 悬浮位置
     // references/command 为切片 3（Cody）共享 Composer 的结构化 @ 引用 / 命令负载，
@@ -68,7 +68,7 @@ interface AdvisorState {
     cancelSession: () => Promise<void>
 }
 
-const initialStream: AdvisorStreamState = {
+const initialStream: CodyStreamState = {
     textDelta: '',
     toolUses: new Map(),
     toolResults: new Map(),
@@ -78,7 +78,7 @@ const initialStream: AdvisorStreamState = {
     error: null,
 }
 
-const DEFAULT_ADVISOR_SIZE: CodySize = {
+const DEFAULT_CODY_SIZE: CodySize = {
     barWidth: 640,
     panelWidth: 640,
     panelHeight: 560,
@@ -108,7 +108,7 @@ function buildDisplayMetadata(
     return Object.keys(meta).length > 0 ? JSON.stringify(meta) : '{}'
 }
 
-export const useAdvisorStore = create<AdvisorState>()(
+export const useCodyStore = create<CodyState>()(
     persist(
         (set, get) => {
             const sendMessageInternal = async (
@@ -136,7 +136,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                         : undefined
 
                 if (options?.appendUserMessage !== false) {
-                    const userMsg: AdvisorMessage = {
+                    const userMsg: CodyMessage = {
                         id: `temp-${Date.now()}`,
                         conversation_id: conversationId || '',
                         role: 'user',
@@ -161,7 +161,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                 })
 
                 try {
-                    // 页面感知：把当前页面上下文快照随请求带给 advisor，使 Cody 能答
+                    // 页面感知：把当前页面上下文快照随请求带给 Cody，使 Cody 能答
                     // 「当前页面」相关问题并触发页面动作（登录/公共链路都带）。
                     let pageContextJSON: string | undefined
                     try {
@@ -171,13 +171,13 @@ export const useAdvisorStore = create<AdvisorState>()(
                         pageContextJSON = undefined
                     }
 
-                    // 认证态分支：登录走 /advisor/chat（专属管家），未登录走
-                    // /advisor/public/chat（公共客服，无项目工具、不持久化会话）
+                    // 认证态分支：登录走 /cody/chat（专属管家），未登录走
+                    // /cody/public/chat（公共客服，无项目工具、不持久化会话）
                     const authed = useAuthStore.getState().isAuthenticated
                     let sessionId: string
                     let streamGen: AsyncGenerator<{ event: string; data: any }>
                     if (authed) {
-                        const resp = await api.advisor.chat({
+                        const resp = await api.cody.chat({
                             message: normalizedContent,
                             conversation_id: conversationId || undefined,
                             page_context: pageContextJSON,
@@ -190,9 +190,9 @@ export const useAdvisorStore = create<AdvisorState>()(
                             stream: { ...get().stream, status: 'streaming' },
                         })
                         sessionId = resp.session_id
-                        streamGen = api.advisor.stream(resp.session_id)
+                        streamGen = api.cody.stream(resp.session_id)
                     } else {
-                        const resp = await api.advisor.publicChat({
+                        const resp = await api.cody.publicChat({
                             message: normalizedContent,
                             page_context: pageContextJSON,
                             references: refsPayload,
@@ -203,7 +203,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                             stream: { ...get().stream, status: 'streaming' },
                         })
                         sessionId = resp.session_id
-                        streamGen = api.advisor.publicStream(resp.session_id)
+                        streamGen = api.cody.publicStream(resp.session_id)
                     }
 
                     // Stream SSE events
@@ -267,7 +267,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                                 newUses.set(data.tool_use_id || data.id, data)
                                 set({ stream: { ...get().stream, toolUses: newUses } })
 
-                                // 动作桥：advisor 调用 request_page_action 工具时，从
+                                // 动作桥：Cody 调用 request_page_action 工具时，从
                                 // tool_use 事件的 args 里取 action_id + params，交给
                                 // 页面上下文 store（Cody 组件在白名单校验后执行）。
                                 if (data.tool_name === 'request_page_action') {
@@ -299,7 +299,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                             }
                             case 'session_done': {
                                 const result = data.result || fullText
-                                const assistantMsg: AdvisorMessage = {
+                                const assistantMsg: CodyMessage = {
                                     id: `assistant-${Date.now()}`,
                                     conversation_id: get().conversationId || '',
                                     role: 'assistant',
@@ -331,7 +331,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                     // If stream ended without session_done, finalize
                     if (get().stream.status === 'streaming') {
                         if (fullText) {
-                            const assistantMsg: AdvisorMessage = {
+                            const assistantMsg: CodyMessage = {
                                 id: `assistant-${Date.now()}`,
                                 conversation_id: get().conversationId || '',
                                 role: 'assistant',
@@ -376,7 +376,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                     sendMessageInternal(content, { references, command }),
                 loadConversations: async () => {
                     try {
-                        const resp = await api.advisor.listConversations()
+                        const resp = await api.cody.listConversations()
                         set({ conversations: resp.conversations || [] })
                     } catch {
                         // Silently fail
@@ -385,7 +385,7 @@ export const useAdvisorStore = create<AdvisorState>()(
 
                 loadConversation: async (id: string) => {
                     try {
-                        const resp = await api.advisor.getConversation(id)
+                        const resp = await api.cody.getConversation(id)
                         const lastUserMessage =
                             resp.messages
                                 ?.slice()
@@ -424,12 +424,12 @@ export const useAdvisorStore = create<AdvisorState>()(
 
                 setSize: (size: Partial<CodySize>) =>
                     set((s) => {
-                        const base = s.size ?? DEFAULT_ADVISOR_SIZE
+                        const base = s.size ?? DEFAULT_CODY_SIZE
                         return {
                             size: {
-                                barWidth: size.barWidth ?? base.barWidth ?? DEFAULT_ADVISOR_SIZE.barWidth,
-                                panelWidth: size.panelWidth ?? base.panelWidth ?? DEFAULT_ADVISOR_SIZE.panelWidth,
-                                panelHeight: size.panelHeight ?? base.panelHeight ?? DEFAULT_ADVISOR_SIZE.panelHeight,
+                                barWidth: size.barWidth ?? base.barWidth ?? DEFAULT_CODY_SIZE.barWidth,
+                                panelWidth: size.panelWidth ?? base.panelWidth ?? DEFAULT_CODY_SIZE.panelWidth,
+                                panelHeight: size.panelHeight ?? base.panelHeight ?? DEFAULT_CODY_SIZE.panelHeight,
                             },
                         }
                     }),
@@ -438,7 +438,7 @@ export const useAdvisorStore = create<AdvisorState>()(
 
                 deleteConversation: async (id: string) => {
                     try {
-                        await api.advisor.deleteConversation(id)
+                        await api.cody.deleteConversation(id)
                         set((s) => ({
                             conversations: s.conversations.filter((c) => c.id !== id),
                             ...(s.conversationId === id
@@ -478,7 +478,7 @@ export const useAdvisorStore = create<AdvisorState>()(
                     const { conversationId, currentSessionId } = get()
                     if (conversationId && currentSessionId) {
                         try {
-                            await api.advisor.cancel(conversationId, currentSessionId)
+                            await api.cody.cancel(conversationId, currentSessionId)
                         } catch {
                             // Silently fail
                         }
@@ -491,7 +491,7 @@ export const useAdvisorStore = create<AdvisorState>()(
             }
         },
         {
-            name: 'advisor-storage',
+            name: 'cody-storage',
             partialize: (state) => ({
             conversationId: state.conversationId,
                 position: state.position,

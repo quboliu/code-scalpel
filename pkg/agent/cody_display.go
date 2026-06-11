@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -11,18 +12,30 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
+// CodyMessage is the display DTO for a single Cody conversation message.
+// It carries the human-readable content (Composer context stripped) and
+// display metadata for @ reference chips, matching the frontend's expected
+// JSON shape (id, conversation_id, role, content, metadata, created_at).
+type CodyMessage struct {
+	ID             uuid.UUID `json:"id"`
+	ConversationID uuid.UUID `json:"conversation_id"`
+	Role           string    `json:"role"`
+	Content        string    `json:"content"`
+	Metadata       string    `json:"metadata"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
 // LoadCodyDisplayMessages loads raw unified Message rows from the Conversation
-// store and projects them onto the legacy AdvisorMessage DTO used by Cody's
-// history API. Missing / empty conversations return an empty slice to preserve
-// the old advisor history read semantics.
-func LoadCodyDisplayMessages(store *ConversationStore, conversationID uuid.UUID) ([]models.AdvisorMessage, error) {
+// store and projects them onto the CodyMessage DTO used by Cody's history API.
+// Missing / empty conversations return an empty slice.
+func LoadCodyDisplayMessages(store *ConversationStore, conversationID uuid.UUID) ([]CodyMessage, error) {
 	if store == nil {
-		return []models.AdvisorMessage{}, nil
+		return []CodyMessage{}, nil
 	}
 	rows, err := store.LoadMessageRows(conversationID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return []models.AdvisorMessage{}, nil
+			return []CodyMessage{}, nil
 		}
 		return nil, err
 	}
@@ -37,8 +50,8 @@ func LoadCodyDisplayMessages(store *ConversationStore, conversationID uuid.UUID)
 //   - consecutive assistant bubbles collapse to the final assistant answer;
 //   - composed Composer context is hidden from the user bubble and summarized in
 //     metadata for chips.
-func ProjectCodyDisplayMessages(rows []models.Message) ([]models.AdvisorMessage, error) {
-	out := make([]models.AdvisorMessage, 0, len(rows))
+func ProjectCodyDisplayMessages(rows []models.Message) ([]CodyMessage, error) {
+	out := make([]CodyMessage, 0, len(rows))
 	for i := range rows {
 		row := &rows[i]
 		role := Role(row.Role)
@@ -65,7 +78,7 @@ func ProjectCodyDisplayMessages(rows []models.Message) ([]models.AdvisorMessage,
 			text, metadata = displayTextAndMetadataFromComposedQuery(text)
 		}
 
-		msg := models.AdvisorMessage{
+		msg := CodyMessage{
 			ID:             row.ID,
 			ConversationID: row.ConversationID,
 			Role:           row.Role,

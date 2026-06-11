@@ -59,7 +59,7 @@ func TestLoadCodyDisplayMessages_FlattensWithParity(t *testing.T) {
 		t.Fatalf("bubble[1] mismatch: %+v", msgs[1])
 	}
 	// JSON-shape parity: id + conversation_id + created_at must be populated so the
-	// frontend AdvisorMessage shape is preserved verbatim.
+	// frontend CodyMessage shape is preserved verbatim.
 	if msgs[1].ID == uuid.Nil || msgs[1].ConversationID != conv.ID || msgs[1].CreatedAt.IsZero() {
 		t.Fatalf("display row must carry id/conversation_id/created_at: %+v", msgs[1])
 	}

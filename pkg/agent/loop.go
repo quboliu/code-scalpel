@@ -470,7 +470,7 @@ func (l *AgentLoop) beginConversationMemory(options map[string]string) ([]Messag
 	if l.convStore == nil || l.windowFn == nil || l.toLLMFn == nil {
 		return nil, nil
 	}
-	// Conversation identity must be a real per-thread id (e.g. AdvisorConversation.ID).
+	// Conversation identity must be a real per-thread id (e.g. Conversation.ID).
 	// A non-UUID conversation_id (e.g. a legacy sentinel) has no thread identity →
 	// stay single-turn rather than collapse threads by coarse scope.
 	cid := options["conversation_id"]

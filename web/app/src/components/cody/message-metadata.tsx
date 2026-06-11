@@ -13,7 +13,7 @@ type DisplayCommand = {
     builtin?: string
 }
 
-export type AdvisorDisplayMetadata = {
+export type CodyDisplayMetadata = {
     references?: DisplayReference[]
     command?: DisplayCommand
 }
@@ -32,19 +32,19 @@ const TONE: Record<string, string> = {
         'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700/40 dark:bg-slate-950/30 dark:text-slate-300',
 }
 
-export function parseAdvisorDisplayMetadata(metadata?: string | null): AdvisorDisplayMetadata {
+export function parseCodyDisplayMetadata(metadata?: string | null): CodyDisplayMetadata {
     if (!metadata) return {}
     try {
         const parsed = JSON.parse(metadata)
         if (!parsed || typeof parsed !== 'object') return {}
-        return parsed as AdvisorDisplayMetadata
+        return parsed as CodyDisplayMetadata
     } catch {
         return {}
     }
 }
 
 export function formatReferenceList(metadata?: string | null) {
-    const refs = parseAdvisorDisplayMetadata(metadata).references ?? []
+    const refs = parseCodyDisplayMetadata(metadata).references ?? []
     return refs
         .map((ref) => ref.label?.trim())
         .filter((label): label is string => Boolean(label))
@@ -52,7 +52,7 @@ export function formatReferenceList(metadata?: string | null) {
 }
 
 export function MessageReferenceChips({ metadata }: { metadata?: string | null }) {
-    const refs = parseAdvisorDisplayMetadata(metadata).references ?? []
+    const refs = parseCodyDisplayMetadata(metadata).references ?? []
     const visible = refs.filter((ref) => ref.label?.trim())
     if (visible.length === 0) return null
 

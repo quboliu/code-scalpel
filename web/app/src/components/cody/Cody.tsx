@@ -10,26 +10,26 @@
  *
  * 交互：栖木点击 / Ctrl+` 出仓飞到屏幕正中横条 → Enter 向下展开会话 → 可全屏；
  * Esc/✕ 回收飞回栖木（最小化，会话保留）。非模态半透明、可拖（记位置）。
- * 后端走 store 复用的 /advisor/* SSE，本组件不碰后端。
+ * 后端走 store 复用的 /cody/* SSE，本组件不碰后端。
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion, useMotionValue, useDragControls, animate } from 'motion/react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, MessageSquare, Minimize2, Plus, Trash2 } from 'lucide-react'
-import { useAdvisorStore } from '@/stores/useAdvisorStore'
+import { useCodyStore } from '@/stores/useCodyStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
 import { useI18n } from '@/lib/i18n'
 import { resolveActionTarget, derivePrimaryReference } from '@/lib/cody/page-context'
 import { CodyParrot, type CodyState } from './CodyParrot'
-import { ChatMessage } from '@/components/advisor/chat-message'
-import { StreamingMessage } from '@/components/advisor/streaming-message'
+import { ChatMessage } from '@/components/cody/chat-message'
+import { StreamingMessage } from '@/components/cody/streaming-message'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { Composer, fetchReferenceLabel, type ComposerCommand, type ComposerReference } from '@/components/composer'
 import { buildCodyRegistry } from './codyRegistry'
-import { formatReferenceList, MessageReferenceChips } from '@/components/advisor/message-metadata'
-import type { AdvisorMessage } from '@/lib/api'
+import { formatReferenceList, MessageReferenceChips } from '@/components/cody/message-metadata'
+import type { CodyMessage } from '@/lib/api'
 
 const PERCH = { left: 210, top: 12 } // navbar 左区，让开「Code Scalpel」品牌字（实测 brand right≈183，留 ~27px gap）
 const INLINE_SIZE = 40
@@ -49,7 +49,7 @@ const clamp = (v: number, min: number, max: number) => {
     return Math.max(min, Math.min(max, v))
 }
 
-function formatConversationTranscript(messages: AdvisorMessage[], streamingText?: string) {
+function formatConversationTranscript(messages: CodyMessage[], streamingText?: string) {
     const rows = messages
         .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim())
         .map((m) => {
@@ -64,29 +64,29 @@ function formatConversationTranscript(messages: AdvisorMessage[], streamingText?
 }
 
 export function Cody() {
-    const form = useAdvisorStore((s) => s.form)
-    const position = useAdvisorStore((s) => s.position)
-    const messages = useAdvisorStore((s) => s.messages)
-    const stream = useAdvisorStore((s) => s.stream)
-    const conversationId = useAdvisorStore((s) => s.conversationId)
-    const conversations = useAdvisorStore((s) => s.conversations)
-    const sendMessage = useAdvisorStore((s) => s.sendMessage)
-    const cancelSession = useAdvisorStore((s) => s.cancelSession)
-    const retryLastMessage = useAdvisorStore((s) => s.retryLastMessage)
-    const loadConversation = useAdvisorStore((s) => s.loadConversation)
-    const loadConversations = useAdvisorStore((s) => s.loadConversations)
-    const newConversation = useAdvisorStore((s) => s.newConversation)
-    const deleteConversation = useAdvisorStore((s) => s.deleteConversation)
-    const summon = useAdvisorStore((s) => s.summon)
-    const recall = useAdvisorStore((s) => s.recall)
-    const expand = useAdvisorStore((s) => s.expand)
-    const collapse = useAdvisorStore((s) => s.collapse)
-    const toggleFullscreen = useAdvisorStore((s) => s.toggleFullscreen)
-    const setSize = useAdvisorStore((s) => s.setSize)
-    const size = useAdvisorStore((s) => s.size)
-    const setPosition = useAdvisorStore((s) => s.setPosition)
-    const glassOpacity = useAdvisorStore((s) => s.glassOpacity)
-    const setGlassOpacity = useAdvisorStore((s) => s.setGlassOpacity)
+    const form = useCodyStore((s) => s.form)
+    const position = useCodyStore((s) => s.position)
+    const messages = useCodyStore((s) => s.messages)
+    const stream = useCodyStore((s) => s.stream)
+    const conversationId = useCodyStore((s) => s.conversationId)
+    const conversations = useCodyStore((s) => s.conversations)
+    const sendMessage = useCodyStore((s) => s.sendMessage)
+    const cancelSession = useCodyStore((s) => s.cancelSession)
+    const retryLastMessage = useCodyStore((s) => s.retryLastMessage)
+    const loadConversation = useCodyStore((s) => s.loadConversation)
+    const loadConversations = useCodyStore((s) => s.loadConversations)
+    const newConversation = useCodyStore((s) => s.newConversation)
+    const deleteConversation = useCodyStore((s) => s.deleteConversation)
+    const summon = useCodyStore((s) => s.summon)
+    const recall = useCodyStore((s) => s.recall)
+    const expand = useCodyStore((s) => s.expand)
+    const collapse = useCodyStore((s) => s.collapse)
+    const toggleFullscreen = useCodyStore((s) => s.toggleFullscreen)
+    const setSize = useCodyStore((s) => s.setSize)
+    const size = useCodyStore((s) => s.size)
+    const setPosition = useCodyStore((s) => s.setPosition)
+    const glassOpacity = useCodyStore((s) => s.glassOpacity)
+    const setGlassOpacity = useCodyStore((s) => s.setGlassOpacity)
     const authed = useAuthStore((s) => s.isAuthenticated)
 
     // —— 页面感知 + 动作桥 ——
@@ -195,12 +195,12 @@ export function Cody() {
         return () => shell.removeEventListener('wheel', onWheel)
     }, [])
 
-    // 路由变化 → 同步当前页面上下文快照（供 sendMessage 携带给 advisor）
+    // 路由变化 → 同步当前页面上下文快照（供 sendMessage 携带给 Cody）
     useEffect(() => {
         syncPath(pathname || '/')
     }, [pathname, syncPath])
 
-    // 动作桥：消费 advisor 经 request_page_action 发来的 pendingAction。
+    // 动作桥：消费 Cody 经 request_page_action 发来的 pendingAction。
     // 安全边界：只执行当前页面 PageContext.actions 白名单内的动作，且第一阶段
     // 仅放行 navigate 类（纯前端路由跳转、无副作用）；click/custom 暂不执行。
     useEffect(() => {

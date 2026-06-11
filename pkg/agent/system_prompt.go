@@ -239,7 +239,7 @@ func buildGraphFirstSection(ctx *PromptContext) string {
 // only (Options["surface"]=="qa"). It is additive: any other surface gets "".
 //
 // Why it exists: QA routes through the default SystemPromptBuilder (RunQA sets no
-// skill_prompt/advisor_mode), whose default workflow is report-oriented. Without QA
+// skill_prompt/cody_mode), whose default workflow is report-oriented. Without QA
 // guidance the loop blindly fans out search_in_files / list_package_contents probes
 // (live: 44 tool calls, 33 search_in_files, 9 list_package_contents many null). This
 // block steers it toward the strong retriever first, forbids null-probe loops, and

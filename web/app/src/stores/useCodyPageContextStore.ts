@@ -5,7 +5,7 @@
  *
  * - 持有当前 PageContext 快照（由 Cody 组件根据 usePathname 同步写入）。
  * - 持有页面可选注入的动态资源（extraResources）。
- * - 动作桥：advisor 经 request_page_action 工具发来的动作落到 pendingAction，
+ * - 动作桥：Cody 经 request_page_action 工具发来的动作落到 pendingAction，
  *   Cody 组件在 React 上下文里消费并执行（router.push 等），执行后清空。
  *   store 本身不 import next/navigation，保持纯净。
  */
@@ -36,7 +36,7 @@ interface CodyPageContextState {
     setExtraResources: (resources: PageResource[]) => void
     /** 取当前快照（sendMessage 时序列化进请求）。 */
     getSnapshot: () => PageContext
-    /** 动作桥入口：advisor 请求执行某个页面动作。 */
+    /** 动作桥入口：Cody 请求执行某个页面动作。 */
     requestAction: (actionId: string, params?: Record<string, unknown>) => void
     /** Cody 消费完 pendingAction 后清空。 */
     clearPendingAction: () => void

@@ -3,12 +3,40 @@ package bootstrap
 import (
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
+
+// legacyAdvisorConversation is a local read-only struct for querying the
+// advisor_conversations table during backfill. The GORM model was removed
+// (internal/models/advisor.go deleted); this local copy covers the one
+// remaining read path that is guarded by HasTable and skipped once the table
+// is dropped.
+type legacyAdvisorConversation struct {
+	ID            uuid.UUID  `gorm:"column:id"`
+	UserID        uuid.UUID  `gorm:"column:user_id"`
+	Title         string     `gorm:"column:title"`
+	LastMessageAt *time.Time `gorm:"column:last_message_at"`
+	CreatedAt     time.Time  `gorm:"column:created_at"`
+}
+
+func (legacyAdvisorConversation) TableName() string { return "advisor_conversations" }
+
+// legacyAdvisorMessage is a local read-only struct for querying the
+// advisor_messages table during backfill.
+type legacyAdvisorMessage struct {
+	ID             uuid.UUID `gorm:"column:id"`
+	ConversationID uuid.UUID `gorm:"column:conversation_id"`
+	Role           string    `gorm:"column:role"`
+	Content        string    `gorm:"column:content"`
+	CreatedAt      time.Time `gorm:"column:created_at"`
+}
+
+func (legacyAdvisorMessage) TableName() string { return "advisor_messages" }
 
 // BackfillAdvisorToUnified migrates historical Cody (advisor) conversation history
 // from the legacy advisor_messages table into the unified conversation store
@@ -40,7 +68,7 @@ func BackfillAdvisorToUnified(db *gorm.DB) error {
 	// Candidate legacy conversations: those without a populated unified conversation.
 	// A unified Conversation with a non-nil leaf_id already has messages (via
 	// double-write or a prior backfill) → skip.
-	var legacy []models.AdvisorConversation
+	var legacy []legacyAdvisorConversation
 	if err := db.
 		Where(`id NOT IN (SELECT id FROM conversations WHERE leaf_id IS NOT NULL)`).
 		Find(&legacy).Error; err != nil {
@@ -132,8 +160,8 @@ func DropAdvisorConversationsTable(db *gorm.DB) error {
 	return nil
 }
 
-func backfillOneAdvisorConversation(db *gorm.DB, lc models.AdvisorConversation) error {
-	var msgs []models.AdvisorMessage
+func backfillOneAdvisorConversation(db *gorm.DB, lc legacyAdvisorConversation) error {
+	var msgs []legacyAdvisorMessage
 	if err := db.Where("conversation_id = ?", lc.ID).
 		Order("created_at ASC").
 		Find(&msgs).Error; err != nil {

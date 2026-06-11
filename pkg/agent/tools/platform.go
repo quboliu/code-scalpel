@@ -110,8 +110,8 @@ func (t *GetProjectSummaryTool) Execute(ctx context.Context, args map[string]any
 
 // --- SwitchProjectContextTool ---
 
-// SwitchProjectContextTool signals the advisor to set the current project context.
-// The actual context switch is handled by the advisor engine.
+// SwitchProjectContextTool signals Cody to set the current project context.
+// The actual context switch is handled by the Cody engine.
 type SwitchProjectContextTool struct {
 	DB *gorm.DB
 }

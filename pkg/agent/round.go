@@ -170,7 +170,7 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 
 	// Skill mode: filter tools to allowed set.
 	activeRegistry := l.registry
-	if _, isPublic := options["public_advisor_mode"]; isPublic {
+	if _, isPublic := options["public_cody_mode"]; isPublic {
 		activeRegistry = l.registry.Filter([]string{})
 	} else if allowedCSV, ok := options["skill_allowed_tools"]; ok && allowedCSV != "" {
 		allowed := strings.Split(allowedCSV, ",")
@@ -286,10 +286,10 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 			promptCtx.CustomPrompt = skillPrompt
 		}
 		promptBuilder := l.promptBuilder
-		if _, isPublicAdvisor := options["public_advisor_mode"]; isPublicAdvisor {
-			promptBuilder = NewPublicAdvisorPromptBuilder()
-		} else if _, isAdvisor := options["advisor_mode"]; isAdvisor {
-			promptBuilder = NewAdvisorPromptBuilder()
+		if _, isPublicCody := options["public_cody_mode"]; isPublicCody {
+			promptBuilder = NewPublicCodyPromptBuilder()
+		} else if _, isCody := options["cody_mode"]; isCody {
+			promptBuilder = NewCodyPromptBuilder()
 		} else if _, isSkill := options["skill_mode"]; isSkill {
 			promptBuilder = NewSkillPromptBuilder()
 		}

@@ -1,5 +1,5 @@
-// Package advisor provides HTTP handlers for the top-level advisor agent API.
-package advisor
+// Package cody provides HTTP handlers for the top-level Cody agent API.
+package cody
 
 import (
 	"encoding/json"
@@ -13,30 +13,30 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 )
 
-// Handler handles advisor-related HTTP requests.
+// Handler handles Cody-related HTTP requests.
 type Handler struct {
-	advisor *agent.AdvisorEngine
+	cody *agent.CodyEngine
 }
 
-// NewHandler creates a new advisor handler.
-func NewHandler(advisor *agent.AdvisorEngine) *Handler {
-	return &Handler{advisor: advisor}
+// NewHandler creates a new Cody handler.
+func NewHandler(cody *agent.CodyEngine) *Handler {
+	return &Handler{cody: cody}
 }
 
-// RegisterRoutes registers advisor routes on the given router group.
+// RegisterRoutes registers Cody routes on the given router group.
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
-	advisor := rg.Group("/advisor", authMiddleware)
-	advisor.POST("/chat", h.Chat)
-	advisor.GET("/conversations", h.ListConversations)
-	advisor.GET("/conversations/:id", h.GetConversation)
-	advisor.DELETE("/conversations/:id", h.DeleteConversation)
-	advisor.GET("/stream/:session_id", h.StreamSession)
-	advisor.POST("/conversations/:id/cancel/:session_id", h.CancelSession)
+	cody := rg.Group("/cody", authMiddleware)
+	cody.POST("/chat", h.Chat)
+	cody.GET("/conversations", h.ListConversations)
+	cody.GET("/conversations/:id", h.GetConversation)
+	cody.DELETE("/conversations/:id", h.DeleteConversation)
+	cody.GET("/stream/:session_id", h.StreamSession)
+	cody.POST("/conversations/:id/cancel/:session_id", h.CancelSession)
 }
 
-// RegisterPublicRoutes registers unauthenticated public advisor routes.
+// RegisterPublicRoutes registers unauthenticated public Cody routes.
 func (h *Handler) RegisterPublicRoutes(rg *gin.RouterGroup, rateLimit gin.HandlerFunc) {
-	pub := rg.Group("/advisor/public", rateLimit)
+	pub := rg.Group("/cody/public", rateLimit)
 	pub.POST("/chat", h.PublicChat)
 	pub.GET("/stream/:session_id", h.StreamSession)
 }
@@ -59,7 +59,7 @@ type publicChatRequest struct {
 	Command     *agent.CommandInvocation `json:"command,omitempty"`
 }
 
-// Chat sends a message to the advisor and starts an agent session.
+// Chat sends a message to Cody and starts an agent session.
 func (h *Handler) Chat(c *gin.Context) {
 	var req chatRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -79,7 +79,7 @@ func (h *Handler) Chat(c *gin.Context) {
 		convID = &id
 	}
 
-	sessionID, conversationID, err := h.advisor.Chat(c.Request.Context(), userID, convID, req.Message, req.PageContext, req.References, req.Command)
+	sessionID, conversationID, err := h.cody.Chat(c.Request.Context(), userID, convID, req.Message, req.PageContext, req.References, req.Command)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -92,7 +92,7 @@ func (h *Handler) Chat(c *gin.Context) {
 	})
 }
 
-// PublicChat sends a message to the public advisor.
+// PublicChat sends a message to the public Cody.
 func (h *Handler) PublicChat(c *gin.Context) {
 	var req publicChatRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -100,7 +100,7 @@ func (h *Handler) PublicChat(c *gin.Context) {
 		return
 	}
 
-	sessionID, err := h.advisor.PublicChat(c.Request.Context(), req.Message, req.PageContext, req.References, req.Command)
+	sessionID, err := h.cody.PublicChat(c.Request.Context(), req.Message, req.PageContext, req.References, req.Command)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -112,7 +112,7 @@ func (h *Handler) PublicChat(c *gin.Context) {
 // ListConversations returns recent conversations for the current user.
 func (h *Handler) ListConversations(c *gin.Context) {
 	userID, _ := middleware.GetUserID(c)
-	convs, err := h.advisor.ListConversations(userID, 50)
+	convs, err := h.cody.ListConversations(userID, 50)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -129,7 +129,7 @@ func (h *Handler) GetConversation(c *gin.Context) {
 		return
 	}
 
-	conv, msgs, err := h.advisor.GetConversation(userID, convID)
+	conv, msgs, err := h.cody.GetConversation(userID, convID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
@@ -150,14 +150,14 @@ func (h *Handler) DeleteConversation(c *gin.Context) {
 		return
 	}
 
-	if err := h.advisor.DeleteConversation(userID, convID); err != nil {
+	if err := h.cody.DeleteConversation(userID, convID); err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
-// StreamSession provides SSE streaming for an advisor session.
+// StreamSession provides SSE streaming for a Cody session.
 func (h *Handler) StreamSession(c *gin.Context) {
 	sessionID, err := uuid.Parse(c.Param("session_id"))
 	if err != nil {
@@ -166,7 +166,7 @@ func (h *Handler) StreamSession(c *gin.Context) {
 	}
 
 	// Check session exists
-	engine := h.advisor.Engine()
+	engine := h.cody.Engine()
 	session, err := engine.GetSession(sessionID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
@@ -190,8 +190,8 @@ func (h *Handler) StreamSession(c *gin.Context) {
 	}
 
 	// Subscribe to live events
-	ch := h.advisor.SubscribeSession(sessionID)
-	defer h.advisor.UnsubscribeSession(sessionID, ch)
+	ch := h.cody.SubscribeSession(sessionID)
+	defer h.cody.UnsubscribeSession(sessionID, ch)
 
 	ctx := c.Request.Context()
 	for {
@@ -210,7 +210,7 @@ func (h *Handler) StreamSession(c *gin.Context) {
 	}
 }
 
-// CancelSession cancels a running advisor session.
+// CancelSession cancels a running Cody session.
 func (h *Handler) CancelSession(c *gin.Context) {
 	sessionID, err := uuid.Parse(c.Param("session_id"))
 	if err != nil {
@@ -218,7 +218,7 @@ func (h *Handler) CancelSession(c *gin.Context) {
 		return
 	}
 
-	engine := h.advisor.Engine()
+	engine := h.cody.Engine()
 	if err := engine.CancelSession(sessionID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

@@ -22,7 +22,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/contextmanager"
 	agenttools "github.com/quboliu/code-scalpel/backend/pkg/agent/tools"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
-	advisorapi "github.com/quboliu/code-scalpel/backend/pkg/api/advisor"
+	codyapi "github.com/quboliu/code-scalpel/backend/pkg/api/cody"
 	agentapi "github.com/quboliu/code-scalpel/backend/pkg/api/agent"
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
@@ -523,7 +523,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	optionalAuthMiddleware := middleware.OptionalAuth(r.cfg.JWT)
 	publicAuthRateLimit := middleware.NewRateLimiter("auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
 	overviewRateLimit := middleware.NewRateLimiter("observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()
-	publicAdvisorRateLimit := middleware.NewRateLimiter("advisor_public", 0.2, 3, middleware.RateLimitByIP).Middleware()
+	publicCodyRateLimit := middleware.NewRateLimiter("cody_public", 0.2, 3, middleware.RateLimitByIP).Middleware()
 
 	// Create services
 	authService := auth.NewService(r.db, r.cfg.JWT)
@@ -929,7 +929,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation)
 			agentHandler.RegisterRoutes(rg, authMiddleware)
 
-			// Advisor (top-level global agent)
+			// Cody (top-level global agent)
 			globalMemStore := agent.NewGlobalMemoryStore(r.cfg.Agent.MemoryBasePath)
 			agenttools.RegisterPlatformTools(registry, &agenttools.PlatformDeps{
 				DB:        r.db,
@@ -938,10 +938,10 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				// store-backed skills table the `/` command surface reads.
 				Skills: sessionStore,
 			})
-			advisorEngine := agent.NewAdvisorEngine(agentEngine, r.db, globalMemStore)
-			advisorHandler := advisorapi.NewHandler(advisorEngine)
-			advisorHandler.RegisterRoutes(rg, authMiddleware)
-			advisorHandler.RegisterPublicRoutes(rg, publicAdvisorRateLimit)
+			codyEngine := agent.NewCodyEngine(agentEngine, r.db, globalMemStore)
+			codyHandler := codyapi.NewHandler(codyEngine)
+			codyHandler.RegisterRoutes(rg, authMiddleware)
+			codyHandler.RegisterPublicRoutes(rg, publicCodyRateLimit)
 
 			// 定时例程（Routine）体系（task 202606100327, ADR 0017）。
 			// 调度器作为 server 后台 goroutine 运行（engine/launcher 在此进程内）。

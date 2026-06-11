@@ -8,7 +8,7 @@ import (
 
 // Conversation is the unified, all-surface conversation root for the unified
 // Agent Harness (ADR 0016 §一/二/五). It supersedes the surface-specific
-// persistence (AdvisorConversation for Cody, front-end-only for Draw, none for
+// persistence (Conversation for Cody, front-end-only for Draw, none for
 // Ask) with a single session source of truth.
 //
 // Session identity mirrors Claude Code: a Conversation is a session (UUID id);

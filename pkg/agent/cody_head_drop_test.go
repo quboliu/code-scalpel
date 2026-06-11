@@ -6,13 +6,13 @@ import (
 	"github.com/google/uuid"
 )
 
-// newAdvisorEngineNoLegacyTable builds an AdvisorEngine whose only head store is the
+// newCodyEngineNoLegacyTable builds an CodyEngine whose only head store is the
 // unified ConversationStore, on a DB that has NO advisor_conversations table (mirroring
-// the post-Step-8 state where the legacy head table is dropped). It proves the advisor
+// the post-Step-8 state where the legacy head table is dropped). It proves the Cody
 // head read/write paths never touch advisor_conversations. We construct the struct
-// directly (not NewAdvisorEngine) to skip the public-user bootstrap, which needs a users
+// directly (not NewCodyEngine) to skip the public-user bootstrap, which needs a users
 // table the conversation test DB doesn't carry.
-func newAdvisorEngineNoLegacyTable(t *testing.T) (*AdvisorEngine, *ConversationStore) {
+func newCodyEngineNoLegacyTable(t *testing.T) (*CodyEngine, *ConversationStore) {
 	t.Helper()
 	db := newConversationTestDB(t) // creates conversations + conversation_messages only
 	store := NewConversationStore(db)
@@ -20,15 +20,15 @@ func newAdvisorEngineNoLegacyTable(t *testing.T) (*AdvisorEngine, *ConversationS
 	engine, _ := newIntegrationEngine(t, &integrationChatLLM{}, 50)
 	engine.SetConversationMemory(store, nil, nil) // wires ConversationStore(); closures unused on head paths
 
-	adv := &AdvisorEngine{engine: engine, db: db, globalMem: nil}
+	adv := &CodyEngine{engine: engine, db: db, globalMem: nil}
 	return adv, store
 }
 
-// TestAdvisorHead_NoLegacyTable_ListGetDelete is the Step-8 regression seam: with the
+// TestCodyHead_NoLegacyTable_ListGetDelete is the Step-8 regression seam: with the
 // legacy advisor_conversations table absent, the advisor List/Get/Delete head paths must
 // work purely off the unified store — no fallback query against a missing table.
-func TestAdvisorHead_NoLegacyTable_ListGetDelete(t *testing.T) {
-	adv, store := newAdvisorEngineNoLegacyTable(t)
+func TestCodyHead_NoLegacyTable_ListGetDelete(t *testing.T) {
+	adv, store := newCodyEngineNoLegacyTable(t)
 	userID := uuid.New()
 	convID := uuid.New()
 
@@ -83,12 +83,12 @@ func TestAdvisorHead_NoLegacyTable_ListGetDelete(t *testing.T) {
 	}
 }
 
-// TestAdvisorHead_NilStore_DegradesGracefully asserts that without a wired unified store
+// TestCodyHead_NilStore_DegradesGracefully asserts that without a wired unified store
 // (legacy single-turn mode) the head paths degrade without touching any legacy table:
 // List is empty, Get/Delete report not found — never a panic or a missing-table query.
-func TestAdvisorHead_NilStore_DegradesGracefully(t *testing.T) {
+func TestCodyHead_NilStore_DegradesGracefully(t *testing.T) {
 	engine, _ := newIntegrationEngine(t, &integrationChatLLM{}, 50) // no SetConversationMemory → ConversationStore()==nil
-	adv := &AdvisorEngine{engine: engine, db: nil, globalMem: nil}
+	adv := &CodyEngine{engine: engine, db: nil, globalMem: nil}
 	userID, convID := uuid.New(), uuid.New()
 
 	if convs, err := adv.ListConversations(userID, 50); err != nil || len(convs) != 0 {

@@ -63,7 +63,7 @@ func (s *ConversationStore) GetOrCreateConversation(surface string, entityID *uu
 }
 
 // GetOrCreateConversationByID is the IDENTITY-keyed get-or-create: the unified
-// Conversation shares the supplied thread id 1:1 (e.g. AdvisorConversation.ID for
+// Conversation shares the supplied thread id 1:1 (e.g. Conversation.ID for
 // Cody). Find by id; if absent, create WITH that id (+ surface/entity/user). This
 // preserves per-thread isolation — distinct threads → distinct rows — whereas the
 // scope-keyed GetOrCreateConversation would collapse every same-{surface,entity}

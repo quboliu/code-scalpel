@@ -7,11 +7,11 @@
  */
 
 import { useEffect } from 'react'
-import { useAdvisorStore } from '@/stores/useAdvisorStore'
+import { useCodyStore } from '@/stores/useCodyStore'
 
 export default function AssistantPage() {
-    const setForm = useAdvisorStore((s) => s.setForm)
-    const loadConversations = useAdvisorStore((s) => s.loadConversations)
+    const setForm = useCodyStore((s) => s.setForm)
+    const loadConversations = useCodyStore((s) => s.loadConversations)
 
     useEffect(() => {
         setForm('fullscreen')

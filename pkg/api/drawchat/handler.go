@@ -11,11 +11,11 @@ import (
 )
 
 // Handler exposes one POST endpoint: /api/v1/draw-agent/chat.
-// Unlike advisor (which is two-step: POST returns sessionID, GET streams),
+// Unlike Cody (which is two-step: POST returns sessionID, GET streams),
 // drawchat uses a single SSE response — simpler client code, no session table.
 //
 // If you later need session persistence (replay / resume) or multi-tab fanout,
-// upgrade to advisor's pattern. For now the V3 chat is purely live: one POST
+// upgrade to Cody's pattern. For now the V3 chat is purely live: one POST
 // = one stream = the user must stay connected.
 type Handler struct {
 	service *Service

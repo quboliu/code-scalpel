@@ -2,13 +2,13 @@
 
 import { memo } from 'react'
 import { Check, Copy } from 'lucide-react'
-import type { AdvisorMessage } from '@/lib/api'
+import type { CodyMessage } from '@/lib/api'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { useI18n } from '@/lib/i18n'
 import { MessageReferenceChips } from './message-metadata'
 
 interface ChatMessageProps {
-    message: AdvisorMessage
+    message: CodyMessage
     onCopy?: (text: string, id?: string) => void
     copied?: boolean
 }

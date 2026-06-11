@@ -15,7 +15,7 @@ type PlatformDeps struct {
 	Skills SkillProvider
 }
 
-// RegisterPlatformTools registers all platform-level tools for the advisor.
+// RegisterPlatformTools registers all platform-level tools for Cody.
 func RegisterPlatformTools(r *agent.ToolRegistry, deps *PlatformDeps) {
 	r.MustRegister(&ListProjectsTool{DB: deps.DB})
 	r.MustRegister(&GetProjectSummaryTool{DB: deps.DB})
@@ -27,7 +27,7 @@ func RegisterPlatformTools(r *agent.ToolRegistry, deps *PlatformDeps) {
 	}
 	// Progressive-disclosure skill tools (ADR 0016 §九 Q7): let the model
 	// discover and pull skill playbooks into context mid-loop. Registered onto
-	// the unified registry, so Cody/advisor (full registry) sees them
+	// the unified registry, so Cody (full registry) sees them
 	// automatically; the `/` arm-the-turn / RunSkill pre-selection paths are
 	// untouched and orthogonal.
 	if deps.Skills != nil {

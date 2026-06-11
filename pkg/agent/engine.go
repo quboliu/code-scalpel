@@ -168,7 +168,7 @@ func (e *Engine) SetConversationMemory(
 
 // ConversationStore returns the unified conversation store wired into the loop, or
 // nil if conversation memory was never wired (legacy single-turn mode). Used by the
-// advisor read path to source history from the unified store (ADR 0016, task step 6a).
+// Cody read path to source history from the unified store (ADR 0016, task step 6a).
 func (e *Engine) ConversationStore() *ConversationStore {
 	return e.loop.convStore
 }
@@ -761,28 +761,28 @@ func (e *Engine) RunQA(ctx context.Context, projectID, userID uuid.UUID, questio
 	return session.ID, nil
 }
 
-// RunAdvisorChat starts a global advisor chat session (no project binding).
-func (e *Engine) RunAdvisorChat(ctx context.Context, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
-	return e.RunAdvisorChatWithContext(ctx, userID, query, nil, nil, options)
+// RunCodyChat starts a global Cody chat session (no project binding).
+func (e *Engine) RunCodyChat(ctx context.Context, userID uuid.UUID, query string, options map[string]string) (uuid.UUID, error) {
+	return e.RunCodyChatWithContext(ctx, userID, query, nil, nil, options)
 }
 
-// RunAdvisorChatWithContext is RunAdvisorChat plus the shared Composer's structured
+// RunCodyChatWithContext is RunCodyChat plus the shared Composer's structured
 // `@` references and `/` command (ADR 0015 §三-bis / §四 / §八，切片 3 Cody). It
 // reuses the exact same owner-scoped, per-kind hydration as RunAskWithContext
 // (composeAskQuery → references.go) so Cody's resolver does not duplicate code-agent's.
-// refs/command may be nil (RunAdvisorChat delegates here with nil → no change).
-func (e *Engine) RunAdvisorChatWithContext(ctx context.Context, userID uuid.UUID, query string, refs []Reference, command *CommandInvocation, options map[string]string) (uuid.UUID, error) {
-	// Inject advisor mode marker so the loop uses the advisor prompt
+// refs/command may be nil (RunCodyChat delegates here with nil → no change).
+func (e *Engine) RunCodyChatWithContext(ctx context.Context, userID uuid.UUID, query string, refs []Reference, command *CommandInvocation, options map[string]string) (uuid.UUID, error) {
+	// Inject Cody mode marker so the loop uses the Cody prompt.
 	if options == nil {
 		options = make(map[string]string)
 	}
-	options["advisor_mode"] = "true"
+	options["cody_mode"] = "true"
 
 	// Conversation memory scope (ADR 0016 §五, task step 0c): Cody is the
 	// "cody" surface with no entity. user_id lets the loop resolve / persist the
-	// conversation. The public (anonymous) path passes public_advisor_mode and
+	// conversation. The public (anonymous) path passes public_cody_mode and
 	// never sets conversation_id, so it stays single-turn (gated off).
-	if _, isPublic := options["public_advisor_mode"]; !isPublic {
+	if _, isPublic := options["public_cody_mode"]; !isPublic {
 		options["surface"] = "cody"
 		options["user_id"] = userID.String()
 	}
@@ -798,7 +798,7 @@ func (e *Engine) RunAdvisorChatWithContext(ctx context.Context, userID uuid.UUID
 		"options": options,
 	})
 
-	session, err := e.store.CreateSession(nil, userID, "advisor", "free", inputJSON)
+	session, err := e.store.CreateSession(nil, userID, "cody", "free", inputJSON)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create session: %w", err)
 	}
@@ -813,7 +813,7 @@ func (e *Engine) RunAdvisorChatWithContext(ctx context.Context, userID uuid.UUID
 func (e *Engine) ToolRegistry() *ToolRegistry { return e.loop.registry }
 
 // RunRoutineAgentic launches a headless, unattended agentic routine run
-// (ADR 0017 决策五). It mirrors RunAdvisorChatWithContext but pins the
+// (ADR 0017 决策五). It mirrors RunCodyChatWithContext but pins the
 // conversation scope to the "routine" surface + the routine entity (so a
 // routine's runs never mingle with the user's interactive Cody history), and
 // restricts the loop to the caller-supplied tool allowlist — the side-effect-A
@@ -825,7 +825,7 @@ func (e *Engine) RunRoutineAgentic(ctx context.Context, ownerID, routineID, conv
 	if options == nil {
 		options = make(map[string]string)
 	}
-	options["advisor_mode"] = "true"
+	options["cody_mode"] = "true"
 	options["surface"] = "routine"
 	options["entity_id"] = routineID.String()
 	options["user_id"] = ownerID.String()

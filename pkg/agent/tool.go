@@ -81,7 +81,7 @@ const (
 	ToolCategoryFile       ToolCategory = "file"       // File operations
 	ToolCategoryMeta       ToolCategory = "meta"       // Meta tools (search_tools, etc.)
 	ToolCategoryGeneration ToolCategory = "generation" // Generation pipeline tools
-	ToolCategoryPlatform   ToolCategory = "platform"   // Platform-level tools (advisor)
+	ToolCategoryPlatform   ToolCategory = "platform"   // Platform-level tools (Cody)
 )
 
 // ToolToInfo converts a Tool to the legacy ToolInfo format for backward compatibility.

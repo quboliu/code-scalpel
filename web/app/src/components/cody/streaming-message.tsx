@@ -1,12 +1,12 @@
 'use client'
 
 import { Loader2, RefreshCw, Wrench } from 'lucide-react'
-import type { AdvisorStreamState } from '@/stores/useAdvisorStore'
+import type { CodyStreamState } from '@/stores/useCodyStore'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { useI18n } from '@/lib/i18n'
 
 interface StreamingMessageProps {
-    stream: AdvisorStreamState
+    stream: CodyStreamState
     onRetry?: () => void | Promise<void>
 }
 
