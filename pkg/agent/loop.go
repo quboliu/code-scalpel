@@ -222,16 +222,14 @@ func missingFromSet(names []string, set map[string]struct{}) []string {
 }
 
 // AgentLoop is the core execution loop for the agent engine.
-// It supports two modes:
-//   - Native tool_use mode: uses the LLM's built-in tool calling
-//   - Planner mode: uses a separate Planner LLM call (legacy/fallback)
-//
-// The mode is auto-selected based on the LLM provider's capabilities.
+// It uses the LLM's native tool_use: streaming producers (StreamingChatCompletionProvider)
+// take precedence; batch producers (ChatCompletionProvider) are used otherwise.
+// Providers that support neither are rejected at registration time.
 type AgentLoop struct {
 	llm        CompletionProvider
 	model      string
 	registry   *ToolRegistry
-	executor   ToolExecutor // Used by Planner mode for compatibility
+	executor   ToolExecutor // Fallback executor for unregistered tools
 	contextMgr *ContextManager
 	events     *broadcaster
 	store      *SessionStore
@@ -283,9 +281,6 @@ type AgentLoop struct {
 	compactFailures   map[uuid.UUID]int
 	compactFailuresMu sync.Mutex
 
-	// Planner mode components (fallback when LLM doesn't support tool_use)
-	planner     *Planner
-	synthesizer *Synthesizer
 }
 
 // SetConversationMemory injects the unified conversation store plus the windowing
@@ -378,8 +373,6 @@ func NewAgentLoop(
 		contextWindowMgr: NewContextWindowManager(cwCfg, tokenTracker, strategies),
 		resultMgr:        NewToolResultManager(resultLimits, storePath),
 		dispatcher:       dispatcher,
-		planner:          NewPlanner(llm, model),
-		synthesizer:      NewSynthesizer(llm, model),
 	}
 }
 
@@ -403,7 +396,9 @@ func (l *AgentLoop) SupportsStreaming() bool {
 }
 
 // RunFreeForm executes a free-form analysis session.
-// Auto-selects the best mode: streaming > native tool_use > planner.
+// Auto-selects the best execution mode: streaming tool_use > batch tool_use.
+// Providers that support neither are rejected at registration time; if somehow
+// a non-tool_use provider is passed, the session fails with a clear error.
 // effectiveMaxSteps returns the per-request step ceiling. A caller may tighten the
 // budget via options["max_steps"] (e.g. QA pins a smaller budget to curb tool-call
 // fan-out); the override only ever LOWERS the ceiling — values <=0, unparseable, or
@@ -441,7 +436,14 @@ func (l *AgentLoop) RunFreeForm(ctx context.Context, sessionID uuid.UUID, projec
 	case l.SupportsNativeToolUse():
 		l.runNativeLoop(ctx, &batchProducer{l: l}, sessionID, projectID, query, options)
 	default:
-		l.runPlannerBased(ctx, sessionID, projectID, query, options)
+		// Provider does not support tool_use. This should not happen after enforcement
+		// at registration time (provider_registry.go). Fail the session with a clear,
+		// actionable error — never silently degrade.
+		errMsg := fmt.Sprintf("provider %q 不支持 tool_use，已不受支持；请配置支持 native tool_use 的 LLM provider（如 Claude、DeepSeek）", l.llm.Name())
+		slog.Error("agent: provider does not support tool_use, rejecting session",
+			"session_id", sessionID, "provider", l.llm.Name())
+		_ = l.store.SetFailed(sessionID, errMsg, 0)
+		l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: errMsg}})
 	}
 }
 
@@ -917,224 +919,6 @@ func isPromptTooLongError(err error) bool {
 		strings.Contains(msg, "maximum context length")
 }
 
-// runPlannerBased is the legacy Planner-based ReAct loop.
-// It delegates to the existing executeFreeForm logic in engine.go.
-// This is a thin wrapper that keeps the same behavior as before.
-func (l *AgentLoop) runPlannerBased(ctx context.Context, sessionID uuid.UUID, projectID string, query string, options map[string]string) {
-	maxSteps := l.effectiveMaxSteps(options)
-	var history []stepRecord
-	availableTools := l.executor.ListToolInfos()
-	if _, isPublicAdvisor := options["public_advisor_mode"]; isPublicAdvisor {
-		availableTools = nil
-	}
-	stepNum := 0
-	var totalPromptTokens, totalCompletionTokens int
-
-	// Load relay context if this is a continuation session
-	var relayContext string
-	if sess, err := l.store.GetSession(sessionID); err == nil {
-		relayContext = BuildRelayContext(sess)
-	}
-
-	for round := 0; round < maxSteps; round++ {
-		if canceled, _ := l.store.IsCancelled(sessionID); canceled {
-			_ = l.store.SetFailed(sessionID, "canceled by user", stepNum)
-			return
-		}
-
-		if ctx.Err() != nil {
-			_ = l.store.SetFailed(sessionID, "execution timed out", stepNum)
-			l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
-			return
-		}
-
-		budgetAction := l.contextMgr.CheckBudget(totalPromptTokens, totalCompletionTokens)
-		if budgetAction == BudgetCritical {
-			slog.Info("agent: token budget critical, forcing synthesis", "session_id", sessionID)
-			break
-		}
-
-		budgetHint := l.contextMgr.FormatBudgetHint(budgetAction, totalPromptTokens, totalCompletionTokens)
-
-		action, err := l.planner.PlanNext(ctx, projectID, query, history, availableTools, maxSteps, PlanNextOptions{
-			ContextMgr:   l.contextMgr,
-			BudgetHint:   budgetHint,
-			RelayContext: relayContext,
-		})
-		if err != nil {
-			slog.Error("agent: planner failed", "session_id", sessionID, "round", round, "error", err)
-			_ = l.store.SetFailed(sessionID, fmt.Sprintf("planner failed at round %d: %v", round, err), stepNum)
-			return
-		}
-
-		stepNum++
-		_ = l.store.RecordStep(sessionID, models.AgentStep{
-			StepNumber: stepNum,
-			StepType:   "reason",
-			Reasoning:  action.Reasoning,
-			Status:     "success",
-		})
-
-		if action.Done {
-			report, err := l.synthesizer.Synthesize(ctx, query, history, "")
-			if err != nil {
-				_ = l.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed: %v", err), stepNum)
-				l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-				return
-			}
-			_ = l.store.SetSuccess(sessionID, report, stepNum)
-			l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
-			return
-		}
-
-		// Think step
-		if action.Think != "" {
-			stepNum++
-			_ = l.store.RecordStep(sessionID, models.AgentStep{
-				StepNumber: stepNum,
-				StepType:   "think",
-				Reasoning:  action.Think,
-				Status:     "success",
-			})
-			l.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-				StepNumber: stepNum, StepType: "think", Status: "success",
-				Output: truncate(action.Think, 2000),
-			}})
-			history = append(history, stepRecord{
-				Number: stepNum, ToolName: "(think)", Status: "success", Output: action.Think,
-			})
-			round--
-			continue
-		}
-
-		// Parallel tool calls
-		if len(action.Parallel) > 0 {
-			records := l.executeParallelToolsPB(ctx, sessionID, &stepNum, action.Parallel, action.Reasoning)
-			history = append(history, records...)
-			continue
-		}
-
-		// search_tools meta-tool
-		if action.ToolName == "search_tools" {
-			stepNum++
-			var queryStr string
-			if len(action.ToolArgs) > 0 {
-				var argsMap map[string]any
-				if json.Unmarshal(action.ToolArgs, &argsMap) == nil {
-					queryStr, _ = argsMap["query"].(string)
-				}
-			}
-			output := l.contextMgr.SearchTools(availableTools, queryStr)
-			_ = l.store.RecordStep(sessionID, models.AgentStep{
-				StepNumber: stepNum, StepType: "act", ToolName: "search_tools",
-				ToolInput: string(action.ToolArgs), ToolOutput: output,
-				Reasoning: action.Reasoning, Status: "success",
-			})
-			history = append(history, stepRecord{
-				Number: stepNum, ToolName: "search_tools", Status: "success", Output: output,
-			})
-			continue
-		}
-
-		// Single tool execution
-		stepNum++
-		argsJSON := string(action.ToolArgs)
-		record := l.executeToolStepPB(ctx, sessionID, stepNum, action.ToolName, argsJSON, action.Reasoning)
-		history = append(history, record)
-	}
-
-	// Max rounds — synthesize
-	report, err := l.synthesizer.Synthesize(ctx, query, history, "")
-	if err != nil {
-		_ = l.store.SetFailed(sessionID, fmt.Sprintf("synthesis failed after max steps: %v", err), stepNum)
-		l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-		return
-	}
-	_ = l.store.SetSuccess(sessionID, report, stepNum)
-	l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
-}
-
-// executeToolStepPB runs a single tool step for Planner-Based mode.
-func (l *AgentLoop) executeToolStepPB(ctx context.Context, sessionID uuid.UUID, stepNum int, toolName, argsJSON, reasoning string) stepRecord {
-	l.events.emit(sessionID, Event{Type: "step_start", Data: StepStartData{
-		StepNumber: stepNum, StepType: "act", ToolName: toolName, Reasoning: reasoning,
-	}})
-
-	stepCtx, stepCancel := context.WithTimeout(ctx, l.cfg.StepTimeout)
-	defer stepCancel()
-
-	start := time.Now()
-	output, err := l.executor.Execute(stepCtx, toolName, argsJSON)
-
-	if err != nil && isTransientError(err) {
-		slog.Warn("agent: transient tool error, retrying once", "tool", toolName, "error", err)
-		retryCtx, retryCancel := context.WithTimeout(ctx, l.cfg.StepTimeout)
-		output, err = l.executor.Execute(retryCtx, toolName, argsJSON)
-		retryCancel()
-	}
-
-	duration := time.Since(start)
-	metrics.AgentToolCallDuration.WithLabelValues(toolName).Observe(duration.Seconds())
-
-	record := stepRecord{Number: stepNum, ToolName: toolName}
-	step := models.AgentStep{
-		StepNumber: stepNum, StepType: "act", ToolName: toolName,
-		ToolInput: argsJSON, Reasoning: reasoning,
-		DurationMs: int(duration.Milliseconds()),
-	}
-
-	if err != nil {
-		record.Status = "failed"
-		record.Error = err.Error()
-		step.Status = "failed"
-		step.ToolOutput = fmt.Sprintf(`{"error":%q}`, truncate(err.Error(), 500))
-		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "failed").Inc()
-		metrics.AgentToolErrorsTotal.WithLabelValues(toolName).Inc()
-	} else {
-		record.Status = "success"
-		record.Output = output
-		step.Status = "success"
-		step.ToolOutput = output
-		metrics.AgentToolCallsTotal.WithLabelValues(toolName, "success").Inc()
-	}
-
-	_ = l.store.RecordStep(sessionID, step)
-	l.events.emit(sessionID, Event{Type: "step_complete", Data: StepCompleteData{
-		StepNumber: stepNum, StepType: "act", ToolName: toolName,
-		Status: record.Status, DurationMs: int(duration.Milliseconds()),
-		Output: truncate(record.Output, 2000),
-	}})
-
-	return record
-}
-
-// executeParallelToolsPB runs multiple tools concurrently in Planner-Based mode.
-func (l *AgentLoop) executeParallelToolsPB(ctx context.Context, sessionID uuid.UUID, stepNum *int, calls []toolCall, reasoning string) []stepRecord {
-	records := make([]stepRecord, len(calls))
-
-	type result struct {
-		index  int
-		record stepRecord
-	}
-	ch := make(chan result, len(calls))
-
-	for i, call := range calls {
-		i, call := i, call
-		*stepNum++
-		sn := *stepNum
-		go func() {
-			r := l.executeToolStepPB(ctx, sessionID, sn, call.ToolName, string(call.ToolArgs), reasoning)
-			ch <- result{index: i, record: r}
-		}()
-	}
-
-	for range calls {
-		res := <-ch
-		records[res.index] = res.record
-	}
-
-	return records
-}
 
 // extractMemoriesAsync asynchronously extracts memorable findings from a session result
 // and saves them to the memory store. Runs in a goroutine to not block the response.

@@ -709,7 +709,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if llmModel == "" {
 					llmModel = "deepseek-chat"
 				}
-				_ = providerRegistry.Register(agent.ProviderEntry{
+				registerLLMProvider(providerRegistry, agent.ProviderEntry{
 					Name: "deepseek", Provider: agentLLMAdapter{dsClient},
 					Model: llmModel, ContextWindowSize: 128_000,
 				})
@@ -727,7 +727,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if firstLLMProvider == nil {
 					firstLLMProvider = c
 				}
-				_ = providerRegistry.Register(agent.ProviderEntry{
+				registerLLMProvider(providerRegistry, agent.ProviderEntry{
 					Name: "openai", Provider: agentLLMAdapter{c},
 					Model: r.cfg.Generation.OpenAIModel, ContextWindowSize: 128_000,
 				})
@@ -745,7 +745,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if firstLLMProvider == nil {
 					firstLLMProvider = c
 				}
-				_ = providerRegistry.Register(agent.ProviderEntry{
+				registerLLMProvider(providerRegistry, agent.ProviderEntry{
 					Name: "claude", Provider: agentLLMAdapter{c},
 					Model: r.cfg.Generation.ClaudeModel, ContextWindowSize: 200_000,
 				})
@@ -763,7 +763,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if firstLLMProvider == nil {
 					firstLLMProvider = c
 				}
-				_ = providerRegistry.Register(agent.ProviderEntry{
+				registerLLMProvider(providerRegistry, agent.ProviderEntry{
 					Name: "qwen", Provider: agentLLMAdapter{c},
 					Model: r.cfg.Generation.QwenModel, ContextWindowSize: 128_000,
 				})
@@ -781,7 +781,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if firstLLMProvider == nil {
 					firstLLMProvider = c
 				}
-				_ = providerRegistry.Register(agent.ProviderEntry{
+				registerLLMProvider(providerRegistry, agent.ProviderEntry{
 					Name: "minimax", Provider: agentLLMAdapter{c},
 					Model: r.cfg.Generation.MiniMaxModel, ContextWindowSize: 128_000,
 				})
@@ -799,7 +799,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if firstLLMProvider == nil {
 					firstLLMProvider = c
 				}
-				_ = providerRegistry.Register(agent.ProviderEntry{
+				registerLLMProvider(providerRegistry, agent.ProviderEntry{
 					Name: "glm", Provider: agentLLMAdapter{c},
 					Model: r.cfg.Generation.GLMModel, ContextWindowSize: 128_000,
 				})
@@ -822,7 +822,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 				if firstLLMProvider == nil {
 					firstLLMProvider = c
 				}
-				_ = providerRegistry.Register(agent.ProviderEntry{
+				registerLLMProvider(providerRegistry, agent.ProviderEntry{
 					Name: name, Provider: agentLLMAdapter{c},
 					Model:             r.cfg.Generation.CustomLLMModel,
 					ContextWindowSize: r.cfg.Generation.CustomLLMCtxSize,
@@ -1172,4 +1172,13 @@ func (r *Router) proxyD2(c *gin.Context) {
 
 	svg, _ := io.ReadAll(resp.Body)
 	c.Data(resp.StatusCode, "image/svg+xml", svg)
+}
+
+// registerLLMProvider 注册 LLM provider 并对失败响亮报错（v2 D1：不支持
+// tool_use 的 provider 在注册阶段被 ProviderRegistry 硬性拒绝，绝不静默
+// 丢弃——配置了某个 provider 却注册失败属于部署级错误，必须在日志可见）。
+func registerLLMProvider(reg *agent.ProviderRegistry, entry agent.ProviderEntry) {
+	if err := reg.Register(entry); err != nil {
+		slog.Error("LLM provider 注册被拒绝", "provider", entry.Name, "error", err)
+	}
 }

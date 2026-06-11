@@ -24,18 +24,6 @@ func (e *ToolExecutionError) Error() string {
 func (e *ToolExecutionError) IsTransient() bool { return e.Transient }
 func (e *ToolExecutionError) Unwrap() error     { return e.Cause }
 
-// PlanningError wraps a planner failure.
-type PlanningError struct {
-	Cause error
-	Raw   string // LLM raw output for debugging
-}
-
-func (e *PlanningError) Error() string {
-	return fmt.Sprintf("planning failed: %v", e.Cause)
-}
-
-func (e *PlanningError) Unwrap() error { return e.Cause }
-
 // SynthesisError wraps a synthesis failure.
 type SynthesisError struct {
 	Cause error

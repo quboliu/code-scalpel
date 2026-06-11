@@ -2,10 +2,12 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
-// stubProvider is a minimal CompletionProvider for testing.
+// stubProvider is a minimal CompletionProvider (no ChatCompletionProvider).
+// Used only to verify that Register rejects non-tool_use providers.
 type stubProvider struct {
 	name string
 }
@@ -16,12 +18,31 @@ func (s *stubProvider) Complete(ctx context.Context, req CompletionRequest) (*Co
 	return &CompletionResult{Content: "stub"}, nil
 }
 
+// stubChatProvider is a ChatCompletionProvider (SupportsToolUse=true) for testing.
+// All existing registry tests use this instead of stubProvider.
+type stubChatProvider struct {
+	name string
+}
+
+func (s *stubChatProvider) Name() string    { return s.name }
+func (s *stubChatProvider) Available() bool { return true }
+func (s *stubChatProvider) Complete(ctx context.Context, req CompletionRequest) (*CompletionResult, error) {
+	return &CompletionResult{Content: "stub"}, nil
+}
+func (s *stubChatProvider) ChatComplete(ctx context.Context, req ChatCompletionRequest) (*ChatCompletionResult, error) {
+	return &ChatCompletionResult{
+		Content:    []ContentBlock{{Type: "text", Text: "stub"}},
+		StopReason: StopReasonEndTurn,
+	}, nil
+}
+func (s *stubChatProvider) SupportsToolUse() bool { return true }
+
 func TestProviderRegistry_RegisterAndGet(t *testing.T) {
 	reg := NewProviderRegistry()
 
 	err := reg.Register(ProviderEntry{
 		Name:     "test-provider",
-		Provider: &stubProvider{name: "test-provider"},
+		Provider: &stubChatProvider{name: "test-provider"},
 		Model:    "test-model",
 		Priority: 0,
 	})
@@ -43,7 +64,7 @@ func TestProviderRegistry_RegisterAndGet(t *testing.T) {
 
 func TestProviderRegistry_DuplicateRegister(t *testing.T) {
 	reg := NewProviderRegistry()
-	p := &stubProvider{name: "dup"}
+	p := &stubChatProvider{name: "dup"}
 	_ = reg.Register(ProviderEntry{Name: "dup", Provider: p, Model: "m"})
 	err := reg.Register(ProviderEntry{Name: "dup", Provider: p, Model: "m"})
 	if err == nil {
@@ -54,10 +75,10 @@ func TestProviderRegistry_DuplicateRegister(t *testing.T) {
 func TestProviderRegistry_AutoDefault(t *testing.T) {
 	reg := NewProviderRegistry()
 	_ = reg.Register(ProviderEntry{
-		Name: "first", Provider: &stubProvider{name: "first"}, Model: "m1",
+		Name: "first", Provider: &stubChatProvider{name: "first"}, Model: "m1",
 	})
 	_ = reg.Register(ProviderEntry{
-		Name: "second", Provider: &stubProvider{name: "second"}, Model: "m2",
+		Name: "second", Provider: &stubChatProvider{name: "second"}, Model: "m2",
 	})
 
 	if reg.Default() != "first" {
@@ -68,14 +89,14 @@ func TestProviderRegistry_AutoDefault(t *testing.T) {
 func TestProviderRegistry_ForComponent(t *testing.T) {
 	reg := NewProviderRegistry()
 	_ = reg.Register(ProviderEntry{
-		Name: "default-p", Provider: &stubProvider{name: "default-p"}, Model: "m1",
+		Name: "default-p", Provider: &stubChatProvider{name: "default-p"}, Model: "m1",
 	})
 	_ = reg.Register(ProviderEntry{
-		Name: "special-p", Provider: &stubProvider{name: "special-p"}, Model: "m2",
+		Name: "special-p", Provider: &stubChatProvider{name: "special-p"}, Model: "m2",
 	})
 
 	// No binding → returns default
-	entry, err := reg.ForComponent(ComponentPlanner)
+	entry, err := reg.ForComponent(ComponentSynthesizer)
 	if err != nil {
 		t.Fatalf("ForComponent failed: %v", err)
 	}
@@ -84,11 +105,11 @@ func TestProviderRegistry_ForComponent(t *testing.T) {
 	}
 
 	// Set explicit binding
-	err = reg.SetBinding(ComponentPlanner, "special-p")
+	err = reg.SetBinding(ComponentSynthesizer, "special-p")
 	if err != nil {
 		t.Fatalf("SetBinding failed: %v", err)
 	}
-	entry, err = reg.ForComponent(ComponentPlanner)
+	entry, err = reg.ForComponent(ComponentSynthesizer)
 	if err != nil {
 		t.Fatalf("ForComponent after binding failed: %v", err)
 	}
@@ -117,10 +138,10 @@ func TestProviderRegistry_SetBindingNotRegistered(t *testing.T) {
 func TestProviderRegistry_Bindings(t *testing.T) {
 	reg := NewProviderRegistry()
 	_ = reg.Register(ProviderEntry{
-		Name: "p1", Provider: &stubProvider{name: "p1"}, Model: "m1",
+		Name: "p1", Provider: &stubChatProvider{name: "p1"}, Model: "m1",
 	})
 	_ = reg.Register(ProviderEntry{
-		Name: "p2", Provider: &stubProvider{name: "p2"}, Model: "m2",
+		Name: "p2", Provider: &stubChatProvider{name: "p2"}, Model: "m2",
 	})
 	_ = reg.SetBinding(ComponentSynthesizer, "p2")
 
@@ -136,10 +157,10 @@ func TestProviderRegistry_Bindings(t *testing.T) {
 func TestProviderRegistry_List(t *testing.T) {
 	reg := NewProviderRegistry()
 	_ = reg.Register(ProviderEntry{
-		Name: "a", Provider: &stubProvider{name: "a"}, Model: "m",
+		Name: "a", Provider: &stubChatProvider{name: "a"}, Model: "m",
 	})
 	_ = reg.Register(ProviderEntry{
-		Name: "b", Provider: &stubProvider{name: "b"}, Model: "m",
+		Name: "b", Provider: &stubChatProvider{name: "b"}, Model: "m",
 	})
 
 	list := reg.List()
@@ -154,7 +175,7 @@ func TestProviderRegistry_Len(t *testing.T) {
 		t.Errorf("expected 0, got %d", reg.Len())
 	}
 	_ = reg.Register(ProviderEntry{
-		Name: "x", Provider: &stubProvider{name: "x"}, Model: "m",
+		Name: "x", Provider: &stubChatProvider{name: "x"}, Model: "m",
 	})
 	if reg.Len() != 1 {
 		t.Errorf("expected 1, got %d", reg.Len())
@@ -163,7 +184,7 @@ func TestProviderRegistry_Len(t *testing.T) {
 
 func TestProviderRegistry_EmptyName(t *testing.T) {
 	reg := NewProviderRegistry()
-	err := reg.Register(ProviderEntry{Provider: &stubProvider{name: "x"}, Model: "m"})
+	err := reg.Register(ProviderEntry{Provider: &stubChatProvider{name: "x"}, Model: "m"})
 	if err == nil {
 		t.Fatal("expected error for empty name")
 	}
@@ -182,10 +203,10 @@ func TestProviderRegistry_NilProvider(t *testing.T) {
 func TestProviderRegistry_ForTool(t *testing.T) {
 	reg := NewProviderRegistry()
 	_ = reg.Register(ProviderEntry{
-		Name: "default-p", Provider: &stubProvider{name: "default-p"}, Model: "m1",
+		Name: "default-p", Provider: &stubChatProvider{name: "default-p"}, Model: "m1",
 	})
 	_ = reg.Register(ProviderEntry{
-		Name: "gen-p", Provider: &stubProvider{name: "gen-p"}, Model: "m2",
+		Name: "gen-p", Provider: &stubChatProvider{name: "gen-p"}, Model: "m2",
 	})
 
 	// No route → returns default
@@ -231,10 +252,10 @@ func TestProviderRegistry_SetToolRouteNotRegistered(t *testing.T) {
 func TestProviderRegistry_RemoveToolRoute(t *testing.T) {
 	reg := NewProviderRegistry()
 	_ = reg.Register(ProviderEntry{
-		Name: "p1", Provider: &stubProvider{name: "p1"}, Model: "m1",
+		Name: "p1", Provider: &stubChatProvider{name: "p1"}, Model: "m1",
 	})
 	_ = reg.Register(ProviderEntry{
-		Name: "p2", Provider: &stubProvider{name: "p2"}, Model: "m2",
+		Name: "p2", Provider: &stubChatProvider{name: "p2"}, Model: "m2",
 	})
 	_ = reg.SetToolRoute("my_tool", "p2")
 
@@ -249,7 +270,7 @@ func TestProviderRegistry_RemoveToolRoute(t *testing.T) {
 func TestProviderRegistry_ToolRoutes(t *testing.T) {
 	reg := NewProviderRegistry()
 	_ = reg.Register(ProviderEntry{
-		Name: "p1", Provider: &stubProvider{name: "p1"}, Model: "m1",
+		Name: "p1", Provider: &stubChatProvider{name: "p1"}, Model: "m1",
 	})
 	_ = reg.SetToolRoute("tool_a", "p1")
 	_ = reg.SetToolRoute("tool_b", "p1")
@@ -260,5 +281,28 @@ func TestProviderRegistry_ToolRoutes(t *testing.T) {
 	}
 	if routes["tool_a"] != "p1" {
 		t.Errorf("expected tool_a → p1, got %q", routes["tool_a"])
+	}
+}
+
+// TestProviderRegistry_Register_RejectsNonToolUseProvider verifies that providers
+// which only implement CompletionProvider (no ChatCompletionProvider / SupportsToolUse)
+// are rejected at registration time with a clear error message.
+func TestProviderRegistry_Register_RejectsNonToolUseProvider(t *testing.T) {
+	reg := NewProviderRegistry()
+	// stubProvider only implements CompletionProvider — no ChatComplete / SupportsToolUse.
+	err := reg.Register(ProviderEntry{
+		Name:     "legacy-provider",
+		Provider: &stubProvider{name: "legacy-provider"},
+		Model:    "legacy-model",
+	})
+	if err == nil {
+		t.Fatal("expected error when registering a provider without tool_use support")
+	}
+	if !strings.Contains(err.Error(), "不支持 tool_use") {
+		t.Errorf("error message should mention '不支持 tool_use', got: %s", err.Error())
+	}
+	// The registry must remain empty — the rejected provider must not be accessible.
+	if reg.Len() != 0 {
+		t.Errorf("registry should be empty after rejection, got %d providers", reg.Len())
 	}
 }

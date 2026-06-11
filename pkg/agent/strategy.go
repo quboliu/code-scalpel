@@ -15,9 +15,7 @@ import (
 type Strategy struct {
 	Name        string
 	Description string
-	// Steps is an ordered list of tool calls to execute. The planner uses
-	// these as guidance; it may add, skip or reorder steps based on
-	// intermediate results.
+	// Steps is an ordered list of tool calls to execute in strategy mode.
 	Steps []StrategyStep
 	// Prompt is appended to the synthesizer system prompt.
 	Prompt string

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -199,12 +200,23 @@ func TestAgentLoop_NativeToolUse_ToolCall(t *testing.T) {
 	}
 }
 
-func TestAgentLoop_FallbackToPlanner(t *testing.T) {
-	// Non-ChatCompletionProvider should fallback to planner mode
-	llm := &mockLLM{responses: []string{
-		`{"done": true, "reasoning": "no data needed"}`,
-		"简要分析报告",
-	}}
+// noToolUseLLM is a plain CompletionProvider without ChatCompletionProvider support.
+// It is used to test the defensive error path in RunFreeForm when a non-tool_use
+// provider somehow bypasses registration enforcement (direct loop construction).
+type noToolUseLLM struct{}
+
+func (n *noToolUseLLM) Name() string    { return "no-tool-use-llm" }
+func (n *noToolUseLLM) Available() bool { return true }
+func (n *noToolUseLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionResult, error) {
+	return &CompletionResult{Content: "ok"}, nil
+}
+
+func TestAgentLoop_RunFreeForm_RequiresToolUse(t *testing.T) {
+	// A provider that only implements CompletionProvider (no ChatCompletionProvider)
+	// must cause RunFreeForm to fail the session with a clear error message
+	// containing "不支持 tool_use". This tests the defensive fallback that guards
+	// against bypassing the registration-time enforcement.
+	llm := &noToolUseLLM{}
 
 	store := newTestSessionStore(t)
 	executor := &mockExecutor{results: map[string]string{}}
@@ -216,20 +228,26 @@ func TestAgentLoop_FallbackToPlanner(t *testing.T) {
 	loop := NewAgentLoop(llm, "test-model", registry, executor, store, events, contextMgr, cfg)
 
 	if loop.SupportsNativeToolUse() {
-		t.Fatal("plain mockLLM should not support native tool_use")
+		t.Fatal("noToolUseLLM must not support native tool_use")
+	}
+	if loop.SupportsStreaming() {
+		t.Fatal("noToolUseLLM must not support streaming")
 	}
 
 	session := createTestSession(t, store)
 	_ = store.SetRunning(session.ID)
 
 	ctx := context.Background()
-	loop.runPlannerBased(ctx, session.ID, session.ProjectID.String(), "快速分析", nil)
+	loop.RunFreeForm(ctx, session.ID, session.ProjectID.String(), "test query", nil)
 
 	s, err := store.GetSession(session.ID)
 	if err != nil {
 		t.Fatalf("get session: %v", err)
 	}
-	if s.Status != "success" {
-		t.Errorf("expected status=success, got %s (error: %s)", s.Status, s.ErrorMsg)
+	if s.Status != "failed" {
+		t.Errorf("expected status=failed, got %s", s.Status)
+	}
+	if !strings.Contains(s.ErrorMsg, "不支持 tool_use") {
+		t.Errorf("error message should contain '不支持 tool_use', got: %s", s.ErrorMsg)
 	}
 }

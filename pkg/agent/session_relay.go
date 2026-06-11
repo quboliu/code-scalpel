@@ -184,21 +184,3 @@ func parseJSON(s string, v any) error {
 	return json.Unmarshal([]byte(s), v)
 }
 
-// BuildRelayContext returns the context string to inject into the planner
-// prompt for a continuation session.
-func BuildRelayContext(session *models.AgentSession) string {
-	if session.ProgressSummary == "" || session.RelaySequence == 0 {
-		return ""
-	}
-
-	return fmt.Sprintf(`你是一个代码分析 Agent 的接力会话（第 %d 棒）。
-
-## 前序工作摘要
-%s
-
-## 注意事项
-- 不要重复前序会话已完成的分析
-- 优先处理前序会话标记为"未完成"的项目
-- 如果需要验证前序结论，可以有针对性地重新查询
-`, session.RelaySequence+1, session.ProgressSummary)
-}

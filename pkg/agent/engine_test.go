@@ -11,7 +11,9 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-// mockLLM is a test double for CompletionProvider.
+// mockLLM is a test double for ChatCompletionProvider.
+// It implements both CompletionProvider and ChatCompletionProvider so it can be
+// registered in a ProviderRegistry (which now requires tool_use support).
 type mockLLM struct {
 	responses []string
 	callCount int
@@ -31,6 +33,22 @@ func (m *mockLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionR
 		Content:  m.responses[idx],
 	}, nil
 }
+
+// ChatComplete returns the next response as a text end_turn block.
+func (m *mockLLM) ChatComplete(_ context.Context, _ ChatCompletionRequest) (*ChatCompletionResult, error) {
+	idx := m.callCount
+	if idx >= len(m.responses) {
+		idx = len(m.responses) - 1
+	}
+	m.callCount++
+	return &ChatCompletionResult{
+		Content:    []ContentBlock{{Type: "text", Text: m.responses[idx]}},
+		StopReason: StopReasonEndTurn,
+	}, nil
+}
+
+// SupportsToolUse reports that this mock supports native tool_use.
+func (m *mockLLM) SupportsToolUse() bool { return true }
 
 // mockExecutor is a test double for ToolExecutor.
 type mockExecutor struct {
@@ -210,59 +228,6 @@ func TestRunSkillGlobalCreatesSessionWithoutProject(t *testing.T) {
 	}
 	if session.Strategy != skill.Slug {
 		t.Fatalf("strategy = %q, want %q", session.Strategy, skill.Slug)
-	}
-}
-
-func TestParsePlannerResponse(t *testing.T) {
-	tests := []struct {
-		name    string
-		input   string
-		wantErr bool
-		done    bool
-		tool    string
-	}{
-		{
-			name:  "normal action",
-			input: `{"done":false,"tool_name":"list_packages","tool_args":"{\"project_id\":\"abc\"}","reasoning":"first step"}`,
-			done:  false,
-			tool:  "list_packages",
-		},
-		{
-			name:  "done",
-			input: `{"done":true,"reasoning":"all done"}`,
-			done:  true,
-		},
-		{
-			name:  "markdown wrapped",
-			input: "```json\n{\"done\":true,\"reasoning\":\"done\"}\n```",
-			done:  true,
-		},
-		{
-			name:    "garbage",
-			input:   "not json at all",
-			wantErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			action, err := parsePlannerResponse(tt.input)
-			if tt.wantErr {
-				if err == nil {
-					t.Fatal("expected error")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if action.Done != tt.done {
-				t.Errorf("done: got %v, want %v", action.Done, tt.done)
-			}
-			if action.ToolName != tt.tool {
-				t.Errorf("tool: got %q, want %q", action.ToolName, tt.tool)
-			}
-		})
 	}
 }
 

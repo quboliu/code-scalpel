@@ -109,7 +109,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			diagram_set_version_id TEXT,
 			model_provider TEXT DEFAULT '',
 			model_name TEXT DEFAULT '',
-			visibility TEXT NOT NULL DEFAULT 'system',
+			visibility TEXT NOT NULL DEFAULT 'public',
 			owner_id TEXT,
 			project_id TEXT,
 			status TEXT NOT NULL DEFAULT 'active',
@@ -166,7 +166,8 @@ func (p *panicExecutor) Execute(_ context.Context, _ string, _ string) (string, 
 	panic("test panic in executor")
 }
 
-// panicLLM panics on Complete.
+// panicLLM panics on both Complete and ChatComplete.
+// It implements ChatCompletionProvider so it can be registered (tool_use required).
 type panicLLM struct{}
 
 func (p *panicLLM) Name() string    { return "panic-llm" }
@@ -174,8 +175,13 @@ func (p *panicLLM) Available() bool { return true }
 func (p *panicLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionResult, error) {
 	panic("test panic in LLM")
 }
+func (p *panicLLM) ChatComplete(_ context.Context, _ ChatCompletionRequest) (*ChatCompletionResult, error) {
+	panic("test panic in LLM (chat)")
+}
+func (p *panicLLM) SupportsToolUse() bool { return true }
 
 // slowLLM simulates a slow LLM that blocks until context is canceled.
+// It implements ChatCompletionProvider so it can be registered (tool_use required).
 type slowLLM struct{}
 
 func (s *slowLLM) Name() string    { return "slow-llm" }
@@ -184,8 +190,14 @@ func (s *slowLLM) Complete(ctx context.Context, _ CompletionRequest) (*Completio
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
+func (s *slowLLM) ChatComplete(ctx context.Context, _ ChatCompletionRequest) (*ChatCompletionResult, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+func (s *slowLLM) SupportsToolUse() bool { return true }
 
-// errorLLM always returns an error.
+// errorLLM always returns an error on both Complete and ChatComplete.
+// It implements ChatCompletionProvider so it can be registered (tool_use required).
 type errorLLM struct{}
 
 func (e *errorLLM) Name() string    { return "error-llm" }
@@ -193,6 +205,10 @@ func (e *errorLLM) Available() bool { return true }
 func (e *errorLLM) Complete(_ context.Context, _ CompletionRequest) (*CompletionResult, error) {
 	return nil, errors.New("LLM unavailable")
 }
+func (e *errorLLM) ChatComplete(_ context.Context, _ ChatCompletionRequest) (*ChatCompletionResult, error) {
+	return nil, errors.New("LLM unavailable")
+}
+func (e *errorLLM) SupportsToolUse() bool { return true }
 
 // slowExecutor blocks until context is canceled.
 type slowExecutor struct{}

@@ -50,7 +50,6 @@ func sessionToResult(s models.AgentSession) SessionResult {
 
 // Engine is the ReAct-based analysis engine.
 type Engine struct {
-	planner      *Planner
 	executor     ToolExecutor
 	synthesizer  *Synthesizer
 	evaluator    *Evaluator
@@ -59,7 +58,7 @@ type Engine struct {
 	cfg          config.AgentConfig
 	events       *broadcaster
 	contextMgr   *ContextManager
-	loop         *AgentLoop // Unified agent loop (native tool_use + Planner fallback)
+	loop         *AgentLoop // Unified agent loop (native tool_use via streaming or batch)
 	featureFlags *FeatureFlags
 	hookMgr      *HookManager
 	memoryStore  MemoryStore
@@ -80,7 +79,7 @@ func NewEngine(llm CompletionProvider, model string, executor ToolExecutor, stor
 }
 
 // NewEngineWithRegistry creates an engine with multiple LLM providers.
-// Each sub-component (AgentLoop, Planner, Synthesizer, Evaluator, SessionRelay)
+// Each sub-component (AgentLoop, Synthesizer, Evaluator, SessionRelay)
 // resolves its own provider from the registry via per-component bindings.
 func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, store *SessionStore, cfg config.AgentConfig) *Engine {
 	events := newBroadcaster()
@@ -109,7 +108,6 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 
 	// Resolve per-component providers from registry
 	loopEntry, _ := registry.ForComponent(ComponentLoop)
-	plannerEntry, _ := registry.ForComponent(ComponentPlanner)
 	synthEntry, _ := registry.ForComponent(ComponentSynthesizer)
 	relayEntry, _ := registry.ForComponent(ComponentRelay)
 
@@ -130,7 +128,6 @@ func NewEngineWithRegistry(registry *ProviderRegistry, executor ToolExecutor, st
 	}
 
 	e := &Engine{
-		planner:      NewPlanner(plannerEntry.Provider, plannerEntry.Model),
 		executor:     executor,
 		synthesizer:  NewSynthesizer(synthEntry.Provider, synthEntry.Model),
 		relay:        NewSessionRelay(store, relayEntry.Provider, relayEntry.Model),
@@ -579,6 +576,14 @@ func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, descripti
 	return deck, nil
 }
 
+// truncate shortens a string to maxLen characters, appending "..." if truncated.
+func truncate(s string, maxLen int) string {
+	if len(s) <= maxLen {
+		return s
+	}
+	return s[:maxLen] + "..."
+}
+
 // retemplatize replaces actual UUIDs in tool args with template placeholders.
 func retemplatize(argsJSON, projectID, sessionID string) string {
 	result := argsJSON
@@ -992,9 +997,8 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 	metrics.AgentSessionsInProgress.Inc()
 
 	// Delegate to the unified AgentLoop which handles:
-	// - Native tool_use mode (when LLM supports ChatCompletionProvider)
-	// - Streaming mode (when LLM supports StreamingChatCompletionProvider)
-	// - Planner fallback mode (legacy)
+	// - Streaming tool_use mode (when LLM supports StreamingChatCompletionProvider)
+	// - Batch tool_use mode (when LLM supports ChatCompletionProvider)
 	// All P0-P3 enhancements (context window management, tool result budget,
 	// system prompt builder, concurrent execution, etc.) are in the loop.
 	e.loop.RunFreeForm(ctx, sessionID, projectID, query, options)
@@ -1192,7 +1196,8 @@ func (e *Engine) doExecuteToolStep(ctx context.Context, sessionID uuid.UUID, ste
 
 // RunOrchestrate starts a multi-agent orchestrated analysis.
 func (e *Engine) RunOrchestrate(ctx context.Context, projectID, userID uuid.UUID, goal string, maxWorkers int) (*OrchestrateResult, error) {
-	orchestrator := NewOrchestrator(e, e.planner.llm, e.planner.model)
+	loopEntry, _ := e.registry.ForComponent(ComponentLoop)
+	orchestrator := NewOrchestrator(e, loopEntry.Provider, loopEntry.Model)
 	return orchestrator.Run(ctx, OrchestrateRequest{
 		ProjectID:  projectID,
 		UserID:     userID,

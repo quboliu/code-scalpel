@@ -5,14 +5,13 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 // ToolInfo describes a tool available to the agent, including its parameters
-// and usage example. This allows the LLM planner to make informed tool selections.
+// and usage example.
 type ToolInfo struct {
 	Name        string        `json:"name"`
 	Description string        `json:"description"`
@@ -142,10 +141,10 @@ type StepResult struct {
 // ChatCompletionProvider extends CompletionProvider with multi-turn
 // conversation support and native tool_use capabilities.
 //
-// When SupportsToolUse() returns true, the agent loop uses the LLM's
-// native tool calling (Claude tool_use, OpenAI function calling) instead
-// of the custom Planner. This eliminates the extra LLM call per step
-// and leverages the provider's trained tool selection.
+// All registered providers must implement this interface with SupportsToolUse()
+// returning true. Non-tool_use providers are rejected at registration time
+// (provider_registry.go) and will cause RunFreeForm to fail the session
+// with a clear error if somehow bypassed.
 type ChatCompletionProvider interface {
 	CompletionProvider // Backward compatible
 
@@ -153,8 +152,7 @@ type ChatCompletionProvider interface {
 	ChatComplete(ctx context.Context, req ChatCompletionRequest) (*ChatCompletionResult, error)
 
 	// SupportsToolUse returns true if this provider supports native tool_use.
-	// When true, the agent loop uses native tool_use mode.
-	// When false, it falls back to the Planner-based ReAct loop.
+	// Providers that return false are rejected at registration time.
 	SupportsToolUse() bool
 }
 
@@ -190,23 +188,12 @@ type ChatCompletionResult struct {
 	CompletionTokens int
 }
 
-// plannedAction is what the LLM planner decides as the next step.
-// The planner can choose one of four actions:
-//   - Done=true: stop and synthesize
-//   - Think non-empty: record a thinking step without calling any tool
-//   - Parallel non-empty: execute multiple independent tools in parallel
-//   - ToolName non-empty: execute a single tool
-type plannedAction struct {
-	Done      bool            `json:"done"`
-	Think     string          `json:"think,omitempty"`
-	Parallel  []toolCall      `json:"parallel,omitempty"`
-	ToolName  string          `json:"tool_name,omitempty"`
-	ToolArgs  json.RawMessage `json:"tool_args,omitempty"`
-	Reasoning string          `json:"reasoning"`
-}
-
-// toolCall represents a single tool invocation within a parallel batch.
-type toolCall struct {
-	ToolName string          `json:"tool_name"`
-	ToolArgs json.RawMessage `json:"tool_args"`
+// stepRecord is a simplified step history entry used by the strategy pipeline
+// and synthesizer for compaction and report generation.
+type stepRecord struct {
+	Number   int
+	ToolName string
+	Status   string
+	Output   string
+	Error    string
 }

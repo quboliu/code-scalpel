@@ -8,7 +8,6 @@ import (
 // Component name constants for provider bindings.
 const (
 	ComponentLoop        = "loop"
-	ComponentPlanner     = "planner"
 	ComponentSynthesizer = "synthesizer"
 	ComponentEvaluator   = "evaluator"
 	ComponentRelay       = "relay"
@@ -16,8 +15,7 @@ const (
 
 // AllComponents lists all bindable engine components.
 var AllComponents = []string{
-	ComponentLoop, ComponentPlanner, ComponentSynthesizer,
-	ComponentEvaluator, ComponentRelay,
+	ComponentLoop, ComponentSynthesizer, ComponentEvaluator, ComponentRelay,
 }
 
 // ProviderEntry is a registered LLM provider with metadata.
@@ -47,13 +45,25 @@ func NewProviderRegistry() *ProviderRegistry {
 	}
 }
 
-// Register adds a provider to the registry. Returns error if name is duplicate.
+// Register adds a provider to the registry.
+// Returns an error if the name is duplicate, the provider is nil, or the
+// provider does not implement ChatCompletionProvider with SupportsToolUse()=true.
+// tool_use support is a hard requirement: non-tool_use providers cannot be
+// registered because there is no longer a non-tool_use execution path (M0 D1).
 func (r *ProviderRegistry) Register(entry ProviderEntry) error {
 	if entry.Name == "" {
 		return fmt.Errorf("provider name must not be empty")
 	}
 	if entry.Provider == nil {
 		return fmt.Errorf("provider instance must not be nil")
+	}
+	// Hard requirement: provider must support native tool_use.
+	// Providers that only implement CompletionProvider (no ChatComplete / SupportsToolUse)
+	// are rejected here, before they can be wired into any component.
+	chatP, ok := entry.Provider.(ChatCompletionProvider)
+	if !ok || !chatP.SupportsToolUse() {
+		return fmt.Errorf("provider %q (model: %s) 不支持 tool_use，已不受支持；请配置支持 native tool_use 的 LLM provider（如 Claude、DeepSeek）",
+			entry.Name, entry.Model)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
