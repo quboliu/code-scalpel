@@ -998,7 +998,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			// (graph-query tool set, surface='qa', per-thread memory), with a
 			// text-to-Cypher stream as the no-runner fallback. qaRetriever above still
 			// backs the hybrid_retrieve tool the unified loop uses.
-			graphService.SetUnifiedQARunner(agentEngine, convStore, r.cfg.Agent.UnifiedQAEnabled)
+			graphService.SetUnifiedQARunner(agentEngine, convStore)
 		}
 	}
 

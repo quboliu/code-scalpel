@@ -348,23 +348,22 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// askQuestionSSE handles the SSE streaming variant of QA with agentic tool-use events.
+// askQuestionSSE handles the SSE streaming variant of QA via the unified agent loop.
+// Runner 未注入（Neo4j/LLM 未配置的部署形态）时返回明确错误（ADR 0016 §三/§七 S3 cutover）。
 func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, question, conversationID string, history []generation.Message) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 
-	// Event callback: streams thinking/tool events to frontend
-	eventCb := func(event rag.QAEvent) {
-		writeSSEEvent(c, event.Type, event.Data)
+	if !h.service.unifiedQAActive() {
+		writeSSEEvent(c, "error", map[string]string{"error": "QA service not available: agent runner not configured"})
+		return
 	}
 
-	// Token callback: streams answer tokens to frontend
-	tokenCb := func(content string, done bool) {
-		if content != "" {
-			writeSSEEvent(c, "delta", map[string]string{"content": content})
-		}
+	// Event callback: streams tool/answer/panel events to frontend.
+	eventCb := func(event rag.QAEvent) {
+		writeSSEEvent(c, event.Type, event.Data)
 	}
 
 	// Use a detached context with timeout so LLM calls survive SSE disconnects.
@@ -373,28 +372,10 @@ func (h *Handler) askQuestionSSE(c *gin.Context, projectID, userID uuid.UUID, qu
 	streamCtx, streamCancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer streamCancel()
 
-	// Unified-loop QA path (ADR 0016 §三/§七, task step 2). Strangler: only when
-	// the runner is wired AND the feature flag is on. The relay emits the same QA
-	// SSE shape (conversation / tool_start / tool_result / delta / done / error)
-	// and also a leading `conversation` event carrying the thread id. We pass a nil
-	// tokenCb so deltas are not double-emitted (the relay already emits `delta`).
-	// Unified loop is the streaming QA path (ADR 0016). The bespoke
-	// rag.AgentQAPipeline streaming path was retired (Step 5); when the unified
-	// runner isn't wired (or the flag is off), degrade to the dedicated
-	// text-to-Cypher stream rather than the deleted agentic pipeline.
-	if h.service.unifiedQAActive() {
-		_, uerr := h.service.AskQuestionStreamUnified(streamCtx, projectID, userID, question, conversationID, nil, eventCb)
-		if uerr != nil {
-			writeSSEEvent(c, "error", map[string]string{"error": uerr.Error()})
-		}
-		return
+	_, uerr := h.service.AskQuestionStreamUnified(streamCtx, projectID, userID, question, conversationID, nil, eventCb)
+	if uerr != nil {
+		writeSSEEvent(c, "error", map[string]string{"error": uerr.Error()})
 	}
-
-	if err := h.service.askQuestionCypherOnlyStream(streamCtx, projectID, question, tokenCb, eventCb); err != nil {
-		writeSSEEvent(c, "error", map[string]string{"error": err.Error()})
-		return
-	}
-	writeSSEEvent(c, "done", map[string]any{})
 }
 
 func writeSSEEvent(c *gin.Context, event string, data any) {

@@ -38,12 +38,10 @@ type Service struct {
 	llmProvider generation.CompletionProvider
 	llmModel    string
 	ragPipeline *rag.Pipeline
-	// Unified-loop QA path (ADR 0016 §三/§七). The bespoke rag.AgentQAPipeline was
-	// retired (Step 5); the unified store-backed loop owns streaming QA, with a
-	// text-to-Cypher stream as the no-runner fallback.
-	unifiedQARunner     UnifiedQARunner
-	qaConvStore         QAConversationResolver
-	unifiedQAEnabled    bool
+	// Unified-loop QA path (ADR 0016 §三/§七). QA 已常开（S3 cutover）；
+	// 旧 unifiedQAEnabled 开关已删除。Runner 注入即生效。
+	unifiedQARunner UnifiedQARunner
+	qaConvStore     QAConversationResolver
 	mu                  sync.Mutex
 	graphCache          map[string]graphCacheEntry
 	insightsCache       map[string]insightsCacheEntry

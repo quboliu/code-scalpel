@@ -45,9 +45,8 @@ func (s stubConvResolver) GetOrCreateConversation(surface string, entityID *uuid
 func TestUnifiedQAFallsBackToCypherOnlyWhenLoopUnavailable(t *testing.T) {
 	convID := uuid.New()
 	svc := &Service{
-		unifiedQARunner:  failingRunner{},
-		qaConvStore:      stubConvResolver{id: convID},
-		unifiedQAEnabled: true,
+		unifiedQARunner: failingRunner{},
+		qaConvStore:     stubConvResolver{id: convID},
 		// llmProvider intentionally nil → askQuestionCypherOnly returns
 		// "LLM provider is not configured" before touching neo4j.
 	}

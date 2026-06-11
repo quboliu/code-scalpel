@@ -35,19 +35,16 @@ type QAConversationResolver interface {
 	GetOrCreateConversation(surface string, entityID *uuid.UUID, userID uuid.UUID) (*models.Conversation, error)
 }
 
-// SetUnifiedQARunner wires the unified-loop QA path (additive, strangler). When
-// set AND the per-request/flag toggle is on, QA routes through the unified loop;
-// otherwise the legacy rag.AgentQAPipeline still serves every request. enabled is
-// the default gate (env UNIFIED_QA_ENABLED); a request may also opt in explicitly.
-func (s *Service) SetUnifiedQARunner(runner UnifiedQARunner, convStore QAConversationResolver, enabled bool) {
+// SetUnifiedQARunner wires the unified-loop QA path. Runner 注入即生效；
+// 旧 strangler 开关已随 S3 cutover 删除（ADR 0016 §三/§七）。
+func (s *Service) SetUnifiedQARunner(runner UnifiedQARunner, convStore QAConversationResolver) {
 	s.unifiedQARunner = runner
 	s.qaConvStore = convStore
-	s.unifiedQAEnabled = enabled
 }
 
-// unifiedQAActive reports whether the unified loop should serve this QA request.
+// unifiedQAActive 报告 unified loop 是否已就位（runner + 会话 store 均已注入）。
 func (s *Service) unifiedQAActive() bool {
-	return s.unifiedQARunner != nil && s.qaConvStore != nil && s.unifiedQAEnabled
+	return s.unifiedQARunner != nil && s.qaConvStore != nil
 }
 
 // resolveQAConversation returns the real per-thread conversation UUID for this QA
