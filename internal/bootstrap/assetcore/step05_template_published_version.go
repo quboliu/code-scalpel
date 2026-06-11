@@ -36,10 +36,10 @@ func migrateTemplatePublishedVersion(tx *gorm.DB, applyFinalDDL bool) error {
 }
 
 func migrateTemplatePublishedVersionTable(tx *gorm.DB, table string, applyFinalDDL bool) error {
-	if tx.Migrator().HasColumn(table, "published_version_id") {
-		return assertTemplatePublishedVersionConverged(tx, table)
-	}
-
+	// 列已存在不代表已迁移：AutoMigrate 先于 assetcore 跑、会按模型预建
+	// published_version_id 列（live 首次部署实际踩中）。回填本身幂等
+	// （仅填 public 且指针为 NULL 的行），防重由 registry 记录表负责，
+	// 故无条件执行，绝不以 HasColumn 当作"已收敛"信号早退。
 	beforeRows, err := CountRows(tx, table)
 	if err != nil {
 		return err
