@@ -65,7 +65,7 @@ func (h *AutomationDigest) Run(ctx context.Context, deps routine.HandlerDeps, in
 	// 当前处于熔断暂停（连续失败）的例程清单。
 	var paused []models.Routine
 	if err := deps.DB.WithContext(ctx).
-		Where("user_id = ? AND state = ? AND consecutive_failures > 0", in.OwnerID, models.RoutineStatePaused).
+		Where("owner_id = ? AND state = ? AND consecutive_failures > 0", in.OwnerID, models.RoutineStatePaused).
 		Order("consecutive_failures DESC").Limit(20).Find(&paused).Error; err != nil {
 		return "", fmt.Errorf("list paused: %w", err)
 	}

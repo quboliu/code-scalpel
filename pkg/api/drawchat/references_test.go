@@ -222,7 +222,7 @@ func setupDrawComposerDB(t *testing.T) *gorm.DB {
 	for _, stmt := range []string{
 		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
 		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text)`,
-		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text)`,
+		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text, forked_from_id text)`,
 	} {
 		mustExecDrawComposer(t, db, stmt)
 	}

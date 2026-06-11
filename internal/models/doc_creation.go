@@ -66,6 +66,7 @@ type DocumentTemplate struct {
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`
 	// PublishedVersionID points to the frozen public frame. NULL means unpublished.
 	PublishedVersionID *uuid.UUID `gorm:"type:uuid" json:"published_version_id,omitempty"`
+	ForkedFromID       *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_id,omitempty"`
 	Status             string     `gorm:"size:32;not null;default:'active';index" json:"status"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`

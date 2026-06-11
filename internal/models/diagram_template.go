@@ -36,14 +36,14 @@ type DiagramTemplate struct {
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`
 	// PublishedVersionID points to the frozen public frame. NULL means unpublished.
 	PublishedVersionID *uuid.UUID `gorm:"type:uuid" json:"published_version_id,omitempty"`
-	// ForkedFromTemplateID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
+	// ForkedFromID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
 	// NULL 表示非 fork（原创或蒸馏）；fork 时只写入，写后不可更改。
 	// Slice 4 market fork（ADR 0014 §一 §3）：只允许 fork public/system 图范式；
 	// 同引擎复制默认版本 body 为 v1，新建 owned private 图范式。
-	ForkedFromTemplateID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_templates_forked_from" json:"forked_from_template_id,omitempty"`
-	Status               string     `gorm:"size:32;not null;default:'active';index" json:"status"`
-	CreatedAt            time.Time  `json:"created_at"`
-	UpdatedAt            time.Time  `json:"updated_at"`
+	ForkedFromID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_templates_forked_from" json:"forked_from_id,omitempty"`
+	Status       string     `gorm:"size:32;not null;default:'active';index" json:"status"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 func (DiagramTemplate) TableName() string { return "diagram_templates" }

@@ -56,7 +56,7 @@ func newDiagramTestDB(t *testing.T) *gorm.DB {
 			latest_version_no integer,
 			published_version_id text,
 			visibility text not null default 'private',
-			forked_from_diagram_set_id text,
+			forked_from_id text,
 			bound_diagram_template_version_id text,
 			bound_paradigm_body_snapshot text,
 			bound_paradigm_snapshot_engine text,

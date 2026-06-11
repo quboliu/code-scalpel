@@ -3,6 +3,7 @@ package diagramset
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/forkguard"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
@@ -22,8 +24,9 @@ var (
 	// source_kind='builtin' DiagramSet (Update / Delete / CreateVersion).
 	// 03-design.md §1 归一化规则 #5 "builtin 不可编辑"在 service 层的强制点。
 	// (task 202605190202)
-	ErrBuiltinReadOnly = errors.New("builtin diagram is read-only")
-	ErrVersionConflict = errors.New("diagram version conflict")
+	ErrBuiltinReadOnly   = errors.New("builtin diagram is read-only")
+	ErrVersionConflict   = errors.New("diagram version conflict")
+	ErrForkAlreadyExists = errors.New("diagram set fork already exists")
 )
 
 // ListFilter holds the supported list / search filters at the SQL layer.
@@ -448,6 +451,15 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 	if err != nil {
 		return nil, err
 	}
+	if existingID, err := forkguard.ExistingActiveForkID(s.db, forkguard.Options{
+		Table:          "diagram_sets",
+		StatusColumn:   "status",
+		InactiveStatus: "archived",
+	}, userID, srcID); err != nil {
+		return nil, err
+	} else if existingID != nil {
+		return nil, fmt.Errorf("%w: existing fork %s", ErrForkAlreadyExists, existingID.String())
+	}
 
 	// 2. 取发布快照内容（非 owner 读已发布快照，对 builtin 直接读 source）。
 	//    fork 时保存公开呈现的内容，而非 owner 草稿。
@@ -463,17 +475,17 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 	// 3. 新建 fork 行：私有草稿，owner=userID，血缘=srcID。
 	forkName := src.Name + " (fork)"
 	newRow := models.DiagramSet{
-		Name:                   forkName,
-		Engine:                 src.Engine,
-		Source:                 forkSource,
-		Description:            src.Description,
-		ThumbnailStatus:        models.ThumbnailPending,
-		Author:                 userID.String(),
-		SourceKind:             models.DiagramSourceUser,
-		Visibility:             models.VisibilityPrivate,
-		Status:                 "draft",
-		OwnerID:                userID,
-		ForkedFromDiagramSetID: &srcID,
+		Name:            forkName,
+		Engine:          src.Engine,
+		Source:          forkSource,
+		Description:     src.Description,
+		ThumbnailStatus: models.ThumbnailPending,
+		Author:          userID.String(),
+		SourceKind:      models.DiagramSourceUser,
+		Visibility:      models.VisibilityPrivate,
+		Status:          "draft",
+		OwnerID:         userID,
+		ForkedFromID:    &srcID,
 	}
 	if err := s.db.Create(&newRow).Error; err != nil {
 		return nil, err

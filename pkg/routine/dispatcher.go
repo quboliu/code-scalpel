@@ -45,7 +45,7 @@ func (d *RunDispatcher) Dispatch(ctx context.Context, r *models.Routine, trigger
 	now := d.now()
 	run := &models.RoutineRun{
 		RoutineID: r.ID,
-		UserID:    r.UserID,
+		UserID:    r.OwnerID,
 		Trigger:   trigger,
 		Status:    models.RoutineRunPending,
 		StartedAt: &now,
@@ -66,7 +66,7 @@ func (d *RunDispatcher) Dispatch(ctx context.Context, r *models.Routine, trigger
 		}
 		allowed = stripRoutineTools(allowed) // 纵深防御：无人值守 Run 绝不持有例程管理工具
 		convID := uuid.New()                 // 每 Run 隔离对话
-		sessionID, err := d.launcher.RunRoutineAgentic(ctx, r.UserID, r.ID, convID, r.Prompt, allowed, nil)
+		sessionID, err := d.launcher.RunRoutineAgentic(ctx, r.OwnerID, r.ID, convID, r.Prompt, allowed, nil)
 		if err != nil {
 			d.finalize(run, r, models.RoutineRunFailed, "", "launch: "+err.Error())
 			return run, nil
@@ -101,7 +101,7 @@ func (d *RunDispatcher) runHandler(r *models.Routine, run *models.RoutineRun) {
 			}
 		}()
 		return h.Run(ctx, d.deps, HandlerInput{
-			OwnerID:   r.UserID,
+			OwnerID:   r.OwnerID,
 			ProjectID: r.ProjectID,
 			RoutineID: r.ID,
 			RunID:     run.ID,

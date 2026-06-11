@@ -38,7 +38,7 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 			visibility text not null default 'public',
 			default_version_id text,
 			published_version_id text,
-			forked_from_template_id text,
+			forked_from_id text,
 			status text not null default 'active',
 			created_at datetime,
 			updated_at datetime
@@ -126,6 +126,7 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 			model_name text,
 			visibility text not null default 'public',
 			owner_id text,
+			forked_from_id text,
 			project_id text,
 			status text not null default 'active',
 			icon text,

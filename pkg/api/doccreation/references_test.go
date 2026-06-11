@@ -137,9 +137,9 @@ func setupDocComposerDB(t *testing.T) *gorm.DB {
 	for _, stmt := range []string{
 		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
 		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text)`,
-		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, status text)`,
+		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, forked_from_id text, status text)`,
 		`CREATE TABLE document_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
-		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text)`,
+		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text, forked_from_id text)`,
 	} {
 		mustExecDocComposer(t, db, stmt)
 	}

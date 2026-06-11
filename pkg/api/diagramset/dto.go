@@ -84,11 +84,11 @@ type DiagramSetResponse struct {
 	// (owner & non-builtin). Set by the Get handler; the read-only public
 	// /diagram-sets/[id] page hides save/edit affordances when false.
 	CanEdit bool `json:"can_edit"`
-	// ForkedFromDiagramSetID 记 fork 血缘（Market fork 产生的副本指向源图）。
-	ForkedFromDiagramSetID *string              `json:"forked_from_diagram_set_id,omitempty"`
-	Tags                   []DiagramTagResponse `json:"tags"`
-	CreatedAt              string               `json:"created_at"`
-	UpdatedAt              string               `json:"updated_at"`
+	// ForkedFromID 记 fork 血缘（Market fork 产生的副本指向源图）。
+	ForkedFromID *string              `json:"forked_from_id,omitempty"`
+	Tags         []DiagramTagResponse `json:"tags"`
+	CreatedAt    string               `json:"created_at"`
+	UpdatedAt    string               `json:"updated_at"`
 }
 
 // DiagramTagResponse mirrors models.DiagramTag, separating namespace so the
@@ -175,9 +175,9 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 		CreatedAt:             d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:             d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 	}
-	if d.ForkedFromDiagramSetID != nil {
-		s := d.ForkedFromDiagramSetID.String()
-		resp.ForkedFromDiagramSetID = &s
+	if d.ForkedFromID != nil {
+		s := d.ForkedFromID.String()
+		resp.ForkedFromID = &s
 	}
 	return resp
 }

@@ -100,10 +100,10 @@ type DiagramSet struct {
 	// PublishedVersionID points to the frozen public frame. NULL means unpublished.
 	PublishedVersionID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_published_version" json:"published_version_id,omitempty"`
 
-	// ForkedFromDiagramSetID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
+	// ForkedFromID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
 	// NULL 表示非 fork（原创或直接创建）。只在 fork 时写入，写后不可更改。
 	// task 202606012000-phase-b-asset-modules（market fork 功能）。
-	ForkedFromDiagramSetID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_forked_from" json:"forked_from_diagram_set_id,omitempty"`
+	ForkedFromID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_forked_from" json:"forked_from_id,omitempty"`
 
 	// BoundDiagramTemplateVersionID 绑定的图范式版本 ID（ADR 0014 §一 §6）。
 	// NULL 表示未绑定；绑定时强校验引擎一致（DiagramSet.Engine == DiagramTemplate.Engine）。

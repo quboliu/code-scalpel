@@ -86,7 +86,7 @@ func (s *Scheduler) fireOne(ctx context.Context, r *models.Routine, now time.Tim
 		Count(&active)
 	if active > 0 {
 		s.db.WithContext(ctx).Create(&models.RoutineRun{
-			RoutineID: r.ID, UserID: r.UserID, Trigger: models.RoutineTriggerScheduled,
+			RoutineID: r.ID, UserID: r.OwnerID, Trigger: models.RoutineTriggerScheduled,
 			Status: models.RoutineRunSkipped, OutputSummary: "上次运行未完成，本次跳过（重叠）",
 		})
 	} else {

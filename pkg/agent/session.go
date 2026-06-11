@@ -364,6 +364,7 @@ func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, o
 		ModelName:           source.ModelName,
 		Visibility:          models.SkillVisibilityPrivate,
 		OwnerID:             ownerID,
+		ForkedFromID:        &source.ID,
 		ProjectID:           projectID,
 		Status:              models.SkillStatusActive,
 		Icon:                source.Icon,

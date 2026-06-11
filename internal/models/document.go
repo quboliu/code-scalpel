@@ -40,8 +40,8 @@ type Document struct {
 	PublishedRevisionID *uuid.UUID `gorm:"type:uuid;index:idx_documents_published_revision" json:"published_revision_id,omitempty"`
 	// Fork source fields support "save old revision as new document" without
 	// introducing same-document branching.
-	ForkedFromDocumentID *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_document_id,omitempty"`
-	ForkedFromRevisionID *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_revision_id,omitempty"`
+	ForkedFromID        *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_id,omitempty"`
+	ForkedFromVersionID *uuid.UUID `gorm:"type:uuid;index" json:"forked_from_version_id,omitempty"`
 	// SourceSpaceItemID 是按需提升（promote）语义：若本 Document 是从某个
 	// ProjectSpaceItem 提升而来，此字段记录溯源 SpaceItem 的 ID。
 	// task 202606012200-phase-c2-promote（Phase C2 按需提升）。

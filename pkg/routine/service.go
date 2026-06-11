@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/forkguard"
 )
 
 // 配额 / 熔断默认值（ADR 0017 决策八）。
@@ -23,11 +24,12 @@ const (
 
 // 领域错误。
 var (
-	ErrNotFound        = errors.New("routine not found")
-	ErrForbidden       = errors.New("routine not owned by user")
-	ErrQuotaExceeded   = errors.New("active routine quota exceeded")
-	ErrIntervalTooFast = errors.New("schedule interval below minimum for kind")
-	ErrUnknownHandler  = errors.New("unknown handler_key")
+	ErrNotFound          = errors.New("routine not found")
+	ErrForbidden         = errors.New("routine not owned by user")
+	ErrQuotaExceeded     = errors.New("active routine quota exceeded")
+	ErrIntervalTooFast   = errors.New("schedule interval below minimum for kind")
+	ErrUnknownHandler    = errors.New("unknown handler_key")
+	ErrForkAlreadyExists = errors.New("routine fork already exists")
 )
 
 // Dispatcher 把一次 Run 派活到执行后端（agentic→agent_session / handler→jobs）。
@@ -98,7 +100,7 @@ func (s *Service) Create(ctx context.Context, ownerID uuid.UUID, in CreateInput)
 		tz = "UTC"
 	}
 	r := &models.Routine{
-		UserID:          ownerID,
+		OwnerID:         ownerID,
 		Name:            in.Name,
 		Description:     in.Description,
 		Origin:          in.Origin,
@@ -138,7 +140,7 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (*models.Routin
 		}
 		return nil, err
 	}
-	if r.UserID != userID && r.Visibility != models.RoutineVisibilityPublic {
+	if r.OwnerID != userID && r.Visibility != models.RoutineVisibilityPublic {
 		return nil, ErrForbidden
 	}
 	return &r, nil
@@ -147,7 +149,7 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (*models.Routin
 // List 返回 owner 自己的全部例程（按创建时间倒序）。
 func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]models.Routine, error) {
 	var rs []models.Routine
-	err := s.db.WithContext(ctx).Where("user_id = ?", userID).Order("created_at DESC").Find(&rs).Error
+	err := s.db.WithContext(ctx).Where("owner_id = ?", userID).Order("created_at DESC").Find(&rs).Error
 	return rs, err
 }
 
@@ -257,32 +259,37 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 
 // Fork 把一条 public 预制（或他人 public）例程复刻成 userID 名下的 private 副本（ADR 0013 fork 语义）。
 func (s *Service) Fork(ctx context.Context, userID, id uuid.UUID) (*models.Routine, error) {
-	src, err := s.Get(ctx, userID, id)
+	var src models.Routine
+	if err := s.db.WithContext(ctx).
+		First(&src, "id = ? AND visibility = ?", id, models.RoutineVisibilityPublic).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+
+	existingID, err := forkguard.ExistingActiveForkID(s.db.WithContext(ctx), forkguard.Options{
+		Table: "routines",
+	}, userID, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkActiveQuota(ctx, userID); err != nil {
-		return nil, err
+	if existingID != nil {
+		return nil, fmt.Errorf("%w: existing fork %s", ErrForkAlreadyExists, existingID.String())
 	}
-	sched, err := ParseSchedule(src.ScheduleKind, src.ScheduleExpr, src.Timezone)
-	if err != nil {
-		return nil, err
-	}
-	dup := *src
+
+	dup := src
 	dup.ID = uuid.Nil
-	dup.UserID = userID
+	dup.OwnerID = userID
 	dup.Origin = models.RoutineOriginUser
 	dup.Visibility = models.RoutineVisibilityPrivate
-	dup.ForkedFrom = &src.ID
-	dup.State = models.RoutineStateEnabled
+	dup.ForkedFromID = &src.ID
+	dup.State = models.RoutineStatePaused
 	dup.ConsecutiveFailures = 0
 	dup.LastRunAt = nil
+	dup.NextRunAt = nil
 	dup.CreatedAt = time.Time{}
 	dup.UpdatedAt = time.Time{}
-	next := sched.NextRun(s.now())
-	if !next.IsZero() {
-		dup.NextRunAt = &next
-	}
 	if err := s.db.WithContext(ctx).Create(&dup).Error; err != nil {
 		return nil, err
 	}
@@ -348,7 +355,7 @@ func (s *Service) ownedRoutine(ctx context.Context, userID, id uuid.UUID) (*mode
 		}
 		return nil, err
 	}
-	if r.UserID != userID {
+	if r.OwnerID != userID {
 		return nil, ErrForbidden
 	}
 	return &r, nil
@@ -392,7 +399,7 @@ func (s *Service) validateSchedule(kind models.RoutineKind, sk models.RoutineSch
 func (s *Service) checkActiveQuota(ctx context.Context, userID uuid.UUID) error {
 	var count int64
 	if err := s.db.WithContext(ctx).Model(&models.Routine{}).
-		Where("user_id = ? AND state = ?", userID, models.RoutineStateEnabled).
+		Where("owner_id = ? AND state = ?", userID, models.RoutineStateEnabled).
 		Count(&count).Error; err != nil {
 		return err
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/forkguard"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigm"
 )
@@ -40,6 +41,8 @@ var (
 	ErrProtectedCollection = errors.New("document collection is protected")
 	// ErrVersionConflict is returned when publish sees a stale expected revision.
 	ErrVersionConflict = errors.New("document revision conflict")
+	// ErrForkAlreadyExists is returned when owner already has an active fork of the same source.
+	ErrForkAlreadyExists = errors.New("document fork already exists")
 	// ErrTemplateVersionNotFound is returned when a requested template version is missing or not visible.
 	ErrTemplateVersionNotFound = errors.New("document template version not found")
 	// ErrDocumentTemplateNotBound is returned when a document has no current template binding.
@@ -640,6 +643,14 @@ func (s *Service) ForkDocument(userID, srcID uuid.UUID) (*models.Document, error
 		}
 		return nil, err
 	}
+	if existingID, err := forkguard.ExistingActiveForkID(s.db, forkguard.Options{
+		Table:          "documents",
+		ArchivedColumn: "is_archived",
+	}, userID, srcID); err != nil {
+		return nil, err
+	} else if existingID != nil {
+		return nil, fmt.Errorf("%w: existing fork %s", ErrForkAlreadyExists, existingID.String())
+	}
 
 	// 2. 取发布快照（markdown/content）供 fork 副本初始化。
 	var publishedMarkdown string
@@ -667,17 +678,18 @@ func (s *Service) ForkDocument(userID, srcID uuid.UUID) (*models.Document, error
 	// 4. 建 fork 副本：私有（published_revision_id=NULL），血缘=srcID。
 	forkTitle := src.Title + " (fork)"
 	newDoc := models.Document{
-		CollectionID:         defaultCol.ID,
-		OwnerID:              userID,
-		Visibility:           models.DocumentVisibilityPrivate,
-		Title:                forkTitle,
-		Icon:                 src.Icon,
-		Tags:                 src.Tags,
-		Content:              publishedContent,
-		Markdown:             publishedMarkdown,
-		WordCount:            computeWordCount(publishedMarkdown),
-		CreatedBy:            userID,
-		ForkedFromDocumentID: &srcID,
+		CollectionID:        defaultCol.ID,
+		OwnerID:             userID,
+		Visibility:          models.DocumentVisibilityPrivate,
+		Title:               forkTitle,
+		Icon:                src.Icon,
+		Tags:                src.Tags,
+		Content:             publishedContent,
+		Markdown:            publishedMarkdown,
+		WordCount:           computeWordCount(publishedMarkdown),
+		CreatedBy:           userID,
+		ForkedFromID:        &srcID,
+		ForkedFromVersionID: src.PublishedRevisionID,
 	}
 	if err := s.db.Create(&newDoc).Error; err != nil {
 		return nil, err

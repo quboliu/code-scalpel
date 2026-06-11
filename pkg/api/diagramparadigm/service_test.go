@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -48,7 +49,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			visibility text not null default 'public',
 			default_version_id text,
 			published_version_id text,
-			forked_from_template_id text,
+			forked_from_id text,
 			status text not null default 'active',
 			created_at datetime,
 			updated_at datetime
@@ -85,7 +86,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			latest_version_no integer not null default 1,
 			published_version_id text,
 			visibility text not null default 'private',
-			forked_from_diagram_set_id text,
+			forked_from_id text,
 			bound_diagram_template_version_id text,
 			bound_paradigm_body_snapshot text,
 			bound_paradigm_snapshot_engine text,
@@ -113,6 +114,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			model_name text,
 			visibility text not null default 'public',
 			owner_id text,
+			forked_from_id text,
 			project_id text,
 			status text not null default 'active',
 			icon text,
@@ -659,13 +661,13 @@ func TestForkPublicParadigmSucceeds(t *testing.T) {
 		t.Fatalf("body = %q, want %q", detail.Versions[0].BodyMarkdown, srcVer.BodyMarkdown)
 	}
 
-	// 验证 DB 中的 ForkedFromTemplateID
+	// 验证 DB 中的 ForkedFromID
 	var stored models.DiagramTemplate
 	if err := db.First(&stored, "id = ?", uuid.MustParse(detail.Template.ID)).Error; err != nil {
 		t.Fatalf("reload template: %v", err)
 	}
-	if stored.ForkedFromTemplateID == nil || *stored.ForkedFromTemplateID != src.ID {
-		t.Fatalf("forked_from_template_id = %v, want %s", stored.ForkedFromTemplateID, src.ID)
+	if stored.ForkedFromID == nil || *stored.ForkedFromID != src.ID {
+		t.Fatalf("forked_from_id = %v, want %s", stored.ForkedFromID, src.ID)
 	}
 }
 
@@ -776,14 +778,18 @@ func TestForkIdempotent(t *testing.T) {
 	src, _ := seedPublicTemplate(t, db, "graphviz")
 
 	// 第一次 fork 成功
-	if _, err := svc.ForkParadigm(userID, src.ID); err != nil {
+	forked, err := svc.ForkParadigm(userID, src.ID)
+	if err != nil {
 		t.Fatalf("first fork: %v", err)
 	}
 
 	// 第二次应返回 ErrForkAlreadyExists
-	_, err := svc.ForkParadigm(userID, src.ID)
+	_, err = svc.ForkParadigm(userID, src.ID)
 	if !errors.Is(err, ErrForkAlreadyExists) {
 		t.Fatalf("second fork err = %v, want ErrForkAlreadyExists", err)
+	}
+	if !strings.Contains(err.Error(), forked.Template.ID) {
+		t.Fatalf("second fork err = %v, want existing fork id %s", err, forked.Template.ID)
 	}
 }
 

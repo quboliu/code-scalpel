@@ -249,6 +249,8 @@ func (h *Handler) fail(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, routine.ErrForbidden):
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	case errors.Is(err, routine.ErrForkAlreadyExists):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, routine.ErrQuotaExceeded), errors.Is(err, routine.ErrIntervalTooFast),
 		errors.Is(err, routine.ErrUnknownHandler):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})

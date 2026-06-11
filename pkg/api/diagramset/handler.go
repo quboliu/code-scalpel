@@ -421,6 +421,10 @@ func (h *Handler) Fork(c *gin.Context) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Diagram not found or not public"})
 			return
 		}
+		if errors.Is(err, ErrForkAlreadyExists) {
+			c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to fork diagram"})
 		return
 	}

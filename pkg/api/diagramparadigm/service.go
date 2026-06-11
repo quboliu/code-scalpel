@@ -4,6 +4,7 @@ package diagramparadigm
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
+	"github.com/quboliu/code-scalpel/backend/pkg/api/forkguard"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
@@ -417,7 +419,7 @@ func (s *Service) ArchiveParadigm(userID, templateID uuid.UUID) error {
 //  1. 只允许 fork public 或 system 图范式；非 public→ErrForkSourceNotPublic（对外呈现 404 防信息泄漏）。
 //  2. 幂等：同一用户对同一源图范式只能 fork 一次（重复请求返回 ErrForkAlreadyExists）。
 //  3. 新建 owned private 图范式，engine 与源相同；默认版本 body 拷贝源的默认版本（无版本时留空）。
-//  4. ForkedFromTemplateID 记录血缘，写后不可更改。
+//  4. ForkedFromID 记录血缘，写后不可更改。
 func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetailResponse, error) {
 	// 1. 查源图范式（必须是 public 或 system，且 active）
 	var src models.DiagramTemplate
@@ -435,15 +437,16 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 	}
 
 	// 2. 幂等检查：当前用户是否已 fork 过此源
-	var existingCount int64
-	if err := s.db.Model(&models.DiagramTemplate{}).
-		Where("forked_from_template_id = ? AND owner_id = ? AND status <> ?",
-			srcTemplateID, userID, models.DiagramTemplateStatusArchived).
-		Count(&existingCount).Error; err != nil {
+	existingID, err := forkguard.ExistingActiveForkID(s.db, forkguard.Options{
+		Table:          "diagram_templates",
+		StatusColumn:   "status",
+		InactiveStatus: models.DiagramTemplateStatusArchived,
+	}, userID, srcTemplateID)
+	if err != nil {
 		return nil, err
 	}
-	if existingCount > 0 {
-		return nil, ErrForkAlreadyExists
+	if existingID != nil {
+		return nil, fmt.Errorf("%w: existing fork %s", ErrForkAlreadyExists, existingID.String())
 	}
 
 	// 3. 读取源图范式的发布版本 body（无发布帧则拒绝，防草稿泄漏）
@@ -465,15 +468,15 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 			return err
 		}
 		newT := models.DiagramTemplate{
-			ID:                   uuid.New(),
-			Slug:                 slug,
-			Name:                 forkName,
-			Description:          src.Description,
-			Engine:               src.Engine, // engine 必须与源相同（ADR 0014 §一 §3 同引擎约束）
-			OwnerID:              userID,
-			Visibility:           models.DiagramTemplateVisibilityPrivate,
-			Status:               models.DiagramTemplateStatusActive,
-			ForkedFromTemplateID: &srcTemplateID,
+			ID:           uuid.New(),
+			Slug:         slug,
+			Name:         forkName,
+			Description:  src.Description,
+			Engine:       src.Engine, // engine 必须与源相同（ADR 0014 §一 §3 同引擎约束）
+			OwnerID:      userID,
+			Visibility:   models.DiagramTemplateVisibilityPrivate,
+			Status:       models.DiagramTemplateStatusActive,
+			ForkedFromID: &srcTemplateID,
 		}
 		if err := tx.Create(&newT).Error; err != nil {
 			return err

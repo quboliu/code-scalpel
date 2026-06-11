@@ -451,18 +451,18 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 			cleanTitle = sourceDoc.Title
 		}
 		doc = models.Document{
-			CollectionID:         collection.ID,
-			OwnerID:              userID,
-			Visibility:           models.DocumentVisibilityPrivate,
-			Title:                truncateString(cleanTitle, 512),
-			Tags:                 sourceDoc.Tags,
-			Content:              sourceRevision.ContentSnapshot,
-			Markdown:             sourceRevision.MarkdownSnapshot,
-			Attachments:          "{}",
-			ForkedFromDocumentID: &sourceDoc.ID,
-			ForkedFromRevisionID: &sourceRevision.ID,
-			WordCount:            computeWordCount(sourceRevision.MarkdownSnapshot),
-			CreatedBy:            userID,
+			CollectionID:        collection.ID,
+			OwnerID:             userID,
+			Visibility:          models.DocumentVisibilityPrivate,
+			Title:               truncateString(cleanTitle, 512),
+			Tags:                sourceDoc.Tags,
+			Content:             sourceRevision.ContentSnapshot,
+			Markdown:            sourceRevision.MarkdownSnapshot,
+			Attachments:         "{}",
+			ForkedFromID:        &sourceDoc.ID,
+			ForkedFromVersionID: &sourceRevision.ID,
+			WordCount:           computeWordCount(sourceRevision.MarkdownSnapshot),
+			CreatedBy:           userID,
 		}
 		if err := tx.Create(&doc).Error; err != nil {
 			return err

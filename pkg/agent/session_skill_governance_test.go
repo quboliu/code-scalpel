@@ -56,6 +56,9 @@ func TestCopySkillInheritsDocumentNamespace(t *testing.T) {
 	if copied.OwnerID != ownerID {
 		t.Fatalf("copied owner_id = %v, want %s", copied.OwnerID, ownerID)
 	}
+	if copied.ForkedFromID == nil || *copied.ForkedFromID != source.ID {
+		t.Fatalf("copied forked_from_id = %v, want %s", copied.ForkedFromID, source.ID)
+	}
 
 	var stored models.Skill
 	if err := db.First(&stored, "id = ?", copied.ID).Error; err != nil {
@@ -63,6 +66,9 @@ func TestCopySkillInheritsDocumentNamespace(t *testing.T) {
 	}
 	if stored.Namespace != models.SkillNamespaceDoc {
 		t.Fatalf("stored copied namespace = %q, want %q", stored.Namespace, models.SkillNamespaceDoc)
+	}
+	if stored.ForkedFromID == nil || *stored.ForkedFromID != source.ID {
+		t.Fatalf("stored copied forked_from_id = %v, want %s", stored.ForkedFromID, source.ID)
 	}
 }
 

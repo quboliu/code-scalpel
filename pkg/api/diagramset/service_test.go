@@ -3,6 +3,7 @@ package diagramset
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -643,8 +644,8 @@ func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
 	if forked.OwnerID != forkUserID {
 		t.Fatalf("fork owner_id = %v, want %s", forked.OwnerID, forkUserID)
 	}
-	if forked.ForkedFromDiagramSetID == nil || *forked.ForkedFromDiagramSetID != src.ID {
-		t.Fatalf("fork forked_from = %v, want %s", forked.ForkedFromDiagramSetID, src.ID)
+	if forked.ForkedFromID == nil || *forked.ForkedFromID != src.ID {
+		t.Fatalf("fork forked_from = %v, want %s", forked.ForkedFromID, src.ID)
 	}
 	if forked.SourceKind != models.DiagramSourceUser {
 		t.Fatalf("fork source_kind = %s, want user", forked.SourceKind)
@@ -660,6 +661,13 @@ func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
 	}
 	if forked.Source != "flowchart TD\nA-->B" {
 		t.Fatalf("fork source = %q, want published snapshot", forked.Source)
+	}
+	_, err = svc.Fork(forkUserID, src.ID)
+	if !errors.Is(err, ErrForkAlreadyExists) {
+		t.Fatalf("second Fork err = %v, want ErrForkAlreadyExists", err)
+	}
+	if !strings.Contains(err.Error(), forked.ID.String()) {
+		t.Fatalf("second Fork err = %v, want existing fork id %s", err, forked.ID)
 	}
 }
 
@@ -685,8 +693,8 @@ func TestForkBuiltinDiagramCreatesPrivateCopy(t *testing.T) {
 	if forked.SourceKind != models.DiagramSourceUser {
 		t.Fatalf("fork source_kind = %s, want user", forked.SourceKind)
 	}
-	if forked.ForkedFromDiagramSetID == nil || *forked.ForkedFromDiagramSetID != builtin.ID {
-		t.Fatalf("fork forked_from = %v, want %s", forked.ForkedFromDiagramSetID, builtin.ID)
+	if forked.ForkedFromID == nil || *forked.ForkedFromID != builtin.ID {
+		t.Fatalf("fork forked_from = %v, want %s", forked.ForkedFromID, builtin.ID)
 	}
 	if forked.Visibility != models.VisibilityPrivate {
 		t.Fatalf("fork visibility = %s, want private", forked.Visibility)
@@ -756,7 +764,7 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 			category_id text,
 			latest_version_no integer,
 			published_version_id text,
-			forked_from_diagram_set_id text,
+			forked_from_id text,
 			bound_diagram_template_version_id text,
 			bound_paradigm_body_snapshot text,
 			bound_paradigm_snapshot_engine text,

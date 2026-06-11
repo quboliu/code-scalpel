@@ -35,9 +35,10 @@ type Skill struct {
 	ModelProvider       string      `gorm:"size:64" json:"model_provider,omitempty"`
 	ModelName           string      `gorm:"size:128" json:"model_name,omitempty"`
 	Visibility          string      `gorm:"size:32;not null;default:'public';index" json:"visibility"` // public, private（平台内置=public+owner=NULL）
-	OwnerID             uuid.UUID   `gorm:"type:uuid" json:"owner_id"` // ADR 0019 S1：NOT NULL 收敛，builtin=平台账户持有
+	OwnerID             uuid.UUID   `gorm:"type:uuid" json:"owner_id"`                                 // ADR 0019 S1：NOT NULL 收敛，builtin=平台账户持有
+	ForkedFromID        *uuid.UUID  `gorm:"type:uuid;index" json:"forked_from_id,omitempty"`
 
-	Owner               *User       `gorm:"foreignKey:OwnerID" json:"-"`
+	Owner *User `gorm:"foreignKey:OwnerID" json:"-"`
 	// ProjectID 记录该技能副本所归属的代码集项目（projects.id）。
 	// 由「把内置技能复制到项目」动作写入；NULL 表示内置技能或无项目归属的全局技能。
 	// 仅作归属标记与编辑入口判定，不参与可见性过滤；故只建索引、不加硬外键约束。

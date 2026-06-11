@@ -836,6 +836,8 @@ func (h *Handler) ForkDocument(c *gin.Context) {
 		switch {
 		case errors.Is(err, ErrDocumentNotFound):
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document not found or not public"})
+		case errors.Is(err, ErrForkAlreadyExists):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
 		default:
 			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to fork document"})
 		}

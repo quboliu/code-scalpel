@@ -112,6 +112,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			model_name TEXT DEFAULT '',
 			visibility TEXT NOT NULL DEFAULT 'public',
 			owner_id TEXT,
+			forked_from_id TEXT,
 			project_id TEXT,
 			status TEXT NOT NULL DEFAULT 'active',
 			icon TEXT DEFAULT '',

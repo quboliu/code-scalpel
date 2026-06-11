@@ -3,6 +3,8 @@ package doccollection
 import (
 	"database/sql"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -329,8 +331,11 @@ func TestForkPublishedDocumentCreatesPrivateCopy(t *testing.T) {
 	if forked.CreatedBy != forkUserID {
 		t.Fatalf("fork created_by = %v, want %s", forked.CreatedBy, forkUserID)
 	}
-	if forked.ForkedFromDocumentID == nil || *forked.ForkedFromDocumentID != documentID {
-		t.Fatalf("fork forked_from_document_id = %v, want %s", forked.ForkedFromDocumentID, documentID)
+	if forked.ForkedFromID == nil || *forked.ForkedFromID != documentID {
+		t.Fatalf("fork forked_from_id = %v, want %s", forked.ForkedFromID, documentID)
+	}
+	if forked.ForkedFromVersionID == nil {
+		t.Fatal("fork forked_from_version_id = nil, want published revision id")
 	}
 	if forked.PublishedRevisionID != nil {
 		t.Fatalf("fork published_revision_id = %v, want nil (private)", forked.PublishedRevisionID)
@@ -340,6 +345,13 @@ func TestForkPublishedDocumentCreatesPrivateCopy(t *testing.T) {
 	}
 	if forked.Markdown != publishedMarkdown {
 		t.Fatalf("fork markdown = %q, want published snapshot", forked.Markdown)
+	}
+	_, err = svc.ForkDocument(forkUserID, documentID)
+	if !errors.Is(err, ErrForkAlreadyExists) {
+		t.Fatalf("second ForkDocument err = %v, want ErrForkAlreadyExists", err)
+	}
+	if !strings.Contains(err.Error(), forked.ID.String()) {
+		t.Fatalf("second ForkDocument err = %v, want existing fork id %s", err, forked.ID)
 	}
 }
 
@@ -370,6 +382,16 @@ func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	db.Callback().Create().Before("gorm:create").Register("doccollection_generate_uuid", func(tx *gorm.DB) {
+		if tx.Statement.ReflectValue.IsValid() && tx.Statement.ReflectValue.Kind() == reflect.Struct {
+			idField := tx.Statement.ReflectValue.FieldByName("ID")
+			if idField.IsValid() && idField.Type() == reflect.TypeOf(uuid.UUID{}) {
+				if idField.Interface().(uuid.UUID) == uuid.Nil {
+					idField.Set(reflect.ValueOf(uuid.New()))
+				}
+			}
+		}
+	})
 
 	stmts := []string{
 		`CREATE TABLE document_collections (
@@ -400,8 +422,8 @@ func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 			current_revision_id text,
 			published_revision_id text,
 			bound_template_version_id text,
-			forked_from_document_id text,
-			forked_from_revision_id text,
+			forked_from_id text,
+			forked_from_version_id text,
 			source_space_item_id text,
 			sort_order integer,
 			word_count integer,
@@ -447,6 +469,8 @@ func newDocCollectionTestDB(t *testing.T) *gorm.DB {
 			owner_id text,
 			scope_project_id text,
 			default_version_id text,
+			published_version_id text,
+			forked_from_id text,
 			status text not null,
 			created_at datetime,
 			updated_at datetime
