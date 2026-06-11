@@ -33,7 +33,7 @@ type ListFilter struct {
 	Query      string   // matched against name / description with ILIKE
 	SourceKind string   // optional: "builtin" / "user" / "ai_generated"
 	// Scope selects the visibility window. "public" restricts to the public
-	// library (builtin OR published) and excludes the caller's own private
+	// library (visibility='public') and excludes the caller's own private
 	// drafts; any other value keeps the default visible scope (public OR the
 	// caller's own). The public scope backs the read-only /diagram-sets library
 	// page; the draw-library modal and other callers leave Scope empty.
@@ -110,7 +110,7 @@ func (s *Service) WithLogger(l *slog.Logger) *Service {
 
 func publicScopeWhere(tableAlias string) (string, []any) {
 	prefix := scopeColumnPrefix(tableAlias)
-	return "(" + prefix + "source_kind = ? OR " + prefix + "published_version_no IS NOT NULL)", []any{models.DiagramSourceBuiltin}
+	return prefix + "visibility = ?", []any{models.VisibilityPublic}
 }
 
 func visibleScopeWhere(userID uuid.UUID, tableAlias string) (string, []any) {
@@ -187,7 +187,7 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 	var query *gorm.DB
 	switch filter.Scope {
 	case "public":
-		// Public library (Market): builtin OR published only — never the caller's
+		// Public library (Market): visibility=public only — never the caller's
 		// own private drafts.
 		where, args := publicScopeWhere("")
 		query = s.db.Model(&models.DiagramSet{}).Preload("Tags").Where(where, args...)
@@ -259,9 +259,9 @@ func (s *Service) ListOwnedForStudio(userID uuid.UUID, filter StudioListFilter) 
 
 	switch filter.Status {
 	case "draft":
-		query = query.Where("published_version_no IS NULL")
+		query = query.Where("published_version_id IS NULL")
 	case "published":
-		query = query.Where("published_version_no IS NOT NULL")
+		query = query.Where("published_version_id IS NOT NULL")
 	}
 
 	var rows []models.DiagramSet
@@ -302,8 +302,9 @@ func (s *Service) ThumbnailRef(userID, id uuid.UUID) (string, error) {
 	if userID == uuid.Nil {
 		// The unauthenticated <img> proxy has no way to distinguish an owner
 		// draft thumbnail from the last published source snapshot, so keep it
-		// builtin-only until thumbnails are versioned.
-		query = query.Where("source_kind = ?", models.DiagramSourceBuiltin)
+		// to public rows without a published snapshot pointer until thumbnails
+		// are versioned.
+		query = query.Where("visibility = ? AND published_version_id IS NULL", models.VisibilityPublic)
 	} else {
 		query = applyVisibleScope(query, userID, "")
 	}
@@ -343,6 +344,7 @@ func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.
 		ThumbnailStatus: models.ThumbnailPending,
 		Author:          userID.String(),
 		SourceKind:      sourceKind,
+		Visibility:      models.VisibilityPrivate,
 		Status:          "draft",
 		OwnerID:         userID,
 	}
@@ -430,13 +432,13 @@ func (s *Service) Delete(userID, id uuid.UUID) error {
 }
 
 // Fork 在 userID 名下创建一个 srcID 的 fork 副本。
-// 安全判定：srcID 必须是 public 资产（builtin 或 published_version_no IS NOT NULL），
+// 安全判定：srcID 必须是 public 资产（visibility='public'），
 // 否则返回 ErrNotFound（既对外屏蔽存在性，也防止 fork 私有资产）。
 // fork 者可以 fork 自己的已发布资产；fork 后断开上游联动（forked_from 仅记血缘）。
 //
 // TODO(market): codeset/skill/范式 fork 留 TODO，当前仅支持 diagram。
 func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
-	// 1. 取源行，必须满足 publicScopeWhere（builtin OR published）。
+	// 1. 取源行，必须满足 publicScopeWhere（visibility='public'）。
 	var src models.DiagramSet
 	where, args := publicScopeWhere("")
 	err := s.db.Preload("Tags").Where("id = ?", srcID).Where(where, args...).First(&src).Error
@@ -450,9 +452,9 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 	// 2. 取发布快照内容（非 owner 读已发布快照，对 builtin 直接读 source）。
 	//    fork 时保存公开呈现的内容，而非 owner 草稿。
 	forkSource := src.Source
-	if src.SourceKind != models.DiagramSourceBuiltin && src.PublishedVersionNo != nil {
+	if src.PublishedVersionID != nil {
 		var ver models.DiagramSetVersion
-		if e := s.db.Where("diagram_set_id = ? AND version_no = ?", src.ID, *src.PublishedVersionNo).
+		if e := s.db.Where("id = ? AND diagram_set_id = ?", *src.PublishedVersionID, src.ID).
 			First(&ver).Error; e == nil {
 			forkSource = ver.TemplateBody
 		}
@@ -468,6 +470,7 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 		ThumbnailStatus:        models.ThumbnailPending,
 		Author:                 userID.String(),
 		SourceKind:             models.DiagramSourceUser,
+		Visibility:             models.VisibilityPrivate,
 		Status:                 "draft",
 		OwnerID:                userID,
 		ForkedFromDiagramSetID: &srcID,
@@ -749,11 +752,6 @@ func sortMatchesDesc(m []SearchMatch) {
 	}
 }
 
-type diagramVersionKey struct {
-	diagramSetID uuid.UUID
-	versionNo    int
-}
-
 func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []models.DiagramSet) error {
 	if len(rows) == 0 {
 		return nil
@@ -761,33 +759,31 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 
 	// 收集所有「已发布」行的版本（owner + 非 owner 都要）：非 owner 用于把 source 覆盖为
 	// 发布快照；owner 用于按内容算 has_unpublished_changes（发布版 body vs 当前 source）。
-	ids := make([]uuid.UUID, 0)
-	versionNos := make([]int, 0)
-	seen := map[diagramVersionKey]struct{}{}
+	versionIDs := make([]uuid.UUID, 0)
+	seen := map[uuid.UUID]struct{}{}
 	for i := range rows {
 		row := &rows[i]
-		if row.SourceKind == models.DiagramSourceBuiltin || row.PublishedVersionNo == nil {
+		if row.PublishedVersionID == nil {
 			continue
 		}
-		key := diagramVersionKey{diagramSetID: row.ID, versionNo: *row.PublishedVersionNo}
-		if _, ok := seen[key]; ok {
+		versionID := *row.PublishedVersionID
+		if _, ok := seen[versionID]; ok {
 			continue
 		}
-		seen[key] = struct{}{}
-		ids = append(ids, row.ID)
-		versionNos = append(versionNos, *row.PublishedVersionNo)
+		seen[versionID] = struct{}{}
+		versionIDs = append(versionIDs, versionID)
 	}
 
-	byKey := make(map[diagramVersionKey]models.DiagramSetVersion)
-	if len(ids) > 0 {
+	byID := make(map[uuid.UUID]models.DiagramSetVersion)
+	if len(versionIDs) > 0 {
 		var versions []models.DiagramSetVersion
-		if err := s.db.Where("diagram_set_id IN ? AND version_no IN ?", ids, versionNos).
+		if err := s.db.Where("id IN ?", versionIDs).
 			Find(&versions).Error; err != nil {
 			return err
 		}
 		for i := range versions {
 			v := versions[i]
-			byKey[diagramVersionKey{diagramSetID: v.DiagramSetID, versionNo: v.VersionNo}] = v
+			byID[v.ID] = v
 		}
 	}
 
@@ -799,13 +795,12 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 			continue
 		}
 		owner := isDiagramOwner(row, userID)
-		if row.PublishedVersionNo == nil {
+		if row.PublishedVersionID == nil {
 			// 未发布：owner 视角即「有未发布内容」；非 owner 本就看不到该行。
 			row.HasUnpublishedChanges = owner
 			continue
 		}
-		key := diagramVersionKey{diagramSetID: row.ID, versionNo: *row.PublishedVersionNo}
-		version, ok := byKey[key]
+		version, ok := byID[*row.PublishedVersionID]
 		if !ok {
 			return errors.New("published diagram version not found")
 		}

@@ -60,13 +60,14 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 			thumbnail_status text not null,
 			author text,
 			source_kind text not null,
+			visibility text not null default 'private',
 			summary text,
 			slug text,
 			status text,
 			owner_id text,
 			category_id text,
 			latest_version_no integer,
-			published_version_no integer,
+			published_version_id text,
 			has_unpublished_changes boolean not null default 0,
 			created_at datetime,
 			updated_at datetime
@@ -194,14 +195,14 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 		if owner != nil {
 			o = owner.String()
 		}
-		var pvn any
-		if published {
-			pvn = 1
+		visibility := "private"
+		if sourceKind == "builtin" || published {
+			visibility = "public"
 		}
 		if err := db.Exec(
-			`INSERT INTO diagram_sets (id,name,engine,source,description,thumbnail,thumbnail_status,author,source_kind,owner_id,latest_version_no,published_version_no,has_unpublished_changes,created_at,updated_at)
-			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			id.String(), name, "mermaid", "A-->B", "", "", "pending", "", sourceKind, o, 1, pvn, false,
+			`INSERT INTO diagram_sets (id,name,engine,source,description,thumbnail,thumbnail_status,author,source_kind,visibility,owner_id,latest_version_no,published_version_id,has_unpublished_changes,created_at,updated_at)
+			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			id.String(), name, "mermaid", "A-->B", "", "", "pending", "", sourceKind, visibility, o, 1, nil, false,
 			base, base.Add(time.Hour),
 		).Error; err != nil {
 			t.Fatalf("insert diagram %s: %v", name, err)

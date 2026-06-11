@@ -72,13 +72,14 @@ type DiagramSetResponse struct {
 	// (e.g. "/diagrams/<id>/thumbnail?v=<ts>"), populated only when the
 	// thumbnail has been rendered (ThumbnailStatus == ready). Empty otherwise,
 	// so the frontend falls back to client-side rendering. (task 202605210841)
-	Thumbnail             string `json:"thumbnail,omitempty"`
-	ThumbnailStatus       string `json:"thumbnail_status,omitempty"`
-	Author                string `json:"author,omitempty"`
-	SourceKind            string `json:"source_kind"`
-	LatestVersionNo       int    `json:"latest_version_no"`
-	PublishedVersionNo    *int   `json:"published_version_no"`
-	HasUnpublishedChanges bool   `json:"has_unpublished_changes"`
+	Thumbnail             string  `json:"thumbnail,omitempty"`
+	ThumbnailStatus       string  `json:"thumbnail_status,omitempty"`
+	Author                string  `json:"author,omitempty"`
+	SourceKind            string  `json:"source_kind"`
+	Visibility            string  `json:"visibility"`
+	LatestVersionNo       int     `json:"latest_version_no"`
+	PublishedVersionID    *string `json:"published_version_id"`
+	HasUnpublishedChanges bool    `json:"has_unpublished_changes"`
 	// CanEdit reports whether the requesting user may mutate this diagram
 	// (owner & non-builtin). Set by the Get handler; the read-only public
 	// /diagram-sets/[id] page hides save/edit affordances when false.
@@ -151,6 +152,11 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 	// has_unpublished_changes 由 service 的 applyPublishedSnapshotsForViewer 按内容比对算好
 	// （owner-only；公共/非 owner 恒 false）。不再用 latest_version_no 判定（Update 不 bump 版本号会失灵）。
 	hasUnpublishedChanges := d.HasUnpublishedChanges
+	var publishedVersionID *string
+	if d.PublishedVersionID != nil {
+		s := d.PublishedVersionID.String()
+		publishedVersionID = &s
+	}
 	resp := DiagramSetResponse{
 		ID:                    d.ID.String(),
 		Name:                  d.Name,
@@ -161,8 +167,9 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 		ThumbnailStatus:       string(d.ThumbnailStatus),
 		Author:                d.Author,
 		SourceKind:            string(d.SourceKind),
+		Visibility:            string(d.Visibility),
 		LatestVersionNo:       d.LatestVersionNo,
-		PublishedVersionNo:    d.PublishedVersionNo,
+		PublishedVersionID:    publishedVersionID,
 		HasUnpublishedChanges: hasUnpublishedChanges,
 		Tags:                  tags,
 		CreatedAt:             d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),

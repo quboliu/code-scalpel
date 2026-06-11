@@ -72,7 +72,9 @@ type DiagramSet struct {
 	// flips them to 'ready' or 'failed'. Indexed for the reconciler scan.
 	ThumbnailStatus DiagramThumbnailStatus `gorm:"size:16;not null;default:'pending';index:idx_diagram_sets_thumb_status" json:"thumbnail_status,omitempty"`
 	Author          string                 `gorm:"size:255" json:"author,omitempty"`
-	SourceKind      DiagramSourceKind      `gorm:"size:32;not null;default:'user';index:idx_diagram_sets_source_kind" json:"source_kind"`
+	// SourceKind is only a provenance marker (builtin / user / ai_generated).
+	// ADR 0019 S3: it must not participate in visibility decisions.
+	SourceKind DiagramSourceKind `gorm:"size:32;not null;default:'user';index:idx_diagram_sets_source_kind" json:"source_kind"`
 
 	// merge: short list-card summary (≤200 chars; falls back to first line of Description)
 	Summary string `gorm:"type:text" json:"summary,omitempty"`
@@ -87,14 +89,16 @@ type DiagramSet struct {
 	// （废除 owner_id NULL 表 builtin 的旧语义）。NOT NULL 约束由 assetcore 迁移加，
 	// 故 gorm tag 不写 not null（避免 AutoMigrate 在回填前对存量 NULL 报错）。
 	OwnerID uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_owner" json:"owner_id"`
+	// Visibility is the sole community visibility flag for DiagramSet.
+	// source_kind is provenance only and must not be used for visibility.
+	Visibility Visibility `gorm:"size:16;not null;default:'private';index:idx_diagram_sets_visibility" json:"visibility"`
 	// merge: category grouping for browsing UIs
 	CategoryID *uuid.UUID          `gorm:"type:uuid;index:idx_diagram_sets_category" json:"category_id,omitempty"`
 	Category   *DiagramSetCategory `gorm:"foreignKey:CategoryID" json:"-"`
 	// merge: pointer to latest version_no in diagram_set_versions
 	LatestVersionNo int `gorm:"not null;default:1" json:"latest_version_no"`
-	// Studio publish pointer: NULL means private/unpublished for user-owned diagrams.
-	// Builtin diagrams remain public via source_kind and do not need this pointer.
-	PublishedVersionNo *int `gorm:"index:idx_diagram_sets_published_version" json:"published_version_no,omitempty"`
+	// PublishedVersionID points to the frozen public frame. NULL means unpublished.
+	PublishedVersionID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_published_version" json:"published_version_id,omitempty"`
 
 	// ForkedFromDiagramSetID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
 	// NULL 表示非 fork（原创或直接创建）。只在 fork 时写入，写后不可更改。

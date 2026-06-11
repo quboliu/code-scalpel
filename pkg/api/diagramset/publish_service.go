@@ -11,7 +11,7 @@ import (
 )
 
 // Publish exposes the caller's current DiagramSet source through
-// published_version_no. It snapshots the main-table source first when the
+// published_version_id. It snapshots the main-table source first when the
 // latest version row does not already carry that exact body.
 func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.DiagramSet, error) {
 	err := s.db.Transaction(func(tx *gorm.DB) error {
@@ -33,7 +33,7 @@ func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.
 			return ErrVersionConflict
 		}
 
-		publishedVersionNo, err := ensureCurrentDiagramSourceVersion(tx, &locked, userID)
+		publishedVersion, err := ensureCurrentDiagramSourceVersion(tx, &locked, userID)
 		if err != nil {
 			return err
 		}
@@ -42,7 +42,8 @@ func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.
 			Where("id = ? AND owner_id = ?", id, userID).
 			Updates(map[string]any{
 				"latest_version_no":    locked.LatestVersionNo,
-				"published_version_no": publishedVersionNo,
+				"visibility":           models.VisibilityPublic,
+				"published_version_id": publishedVersion.ID,
 			})
 		if res.Error != nil {
 			return res.Error
@@ -78,7 +79,10 @@ func (s *Service) Unpublish(userID, id uuid.UUID) (*models.DiagramSet, error) {
 		}
 		res := tx.Model(&models.DiagramSet{}).
 			Where("id = ? AND owner_id = ?", id, userID).
-			Update("published_version_no", nil)
+			Updates(map[string]any{
+				"visibility":           models.VisibilityPrivate,
+				"published_version_id": nil,
+			})
 		if res.Error != nil {
 			return res.Error
 		}
@@ -93,16 +97,16 @@ func (s *Service) Unpublish(userID, id uuid.UUID) (*models.DiagramSet, error) {
 	return s.Get(userID, id)
 }
 
-func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, userID uuid.UUID) (int, error) {
+func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, userID uuid.UUID) (*models.DiagramSetVersion, error) {
 	if row.LatestVersionNo > 0 {
 		var latest models.DiagramSetVersion
 		err := tx.Where("diagram_set_id = ? AND version_no = ?", row.ID, row.LatestVersionNo).
 			First(&latest).Error
 		if err == nil && latest.TemplateBody == row.Source {
-			return latest.VersionNo, nil
+			return &latest, nil
 		}
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return 0, err
+			return nil, err
 		}
 	}
 
@@ -111,7 +115,7 @@ func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, user
 		Where("diagram_set_id = ?", row.ID).
 		Select("COALESCE(MAX(version_no), 0)").
 		Scan(&maxVersionNo).Error; err != nil {
-		return 0, err
+		return nil, err
 	}
 
 	nextVersionNo := maxVersionNo + 1
@@ -126,7 +130,7 @@ func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, user
 		if err := tx.Model(&models.DiagramSetVersion{}).
 			Where("diagram_set_id = ?", row.ID).
 			Update("is_default", false).Error; err != nil {
-			return 0, err
+			return nil, err
 		}
 	}
 
@@ -142,8 +146,8 @@ func ensureCurrentDiagramSourceVersion(tx *gorm.DB, row *models.DiagramSet, user
 		CreatedBy:       &userID,
 	}
 	if err := tx.Create(&version).Error; err != nil {
-		return 0, err
+		return nil, err
 	}
 	row.LatestVersionNo = nextVersionNo
-	return nextVersionNo, nil
+	return &version, nil
 }

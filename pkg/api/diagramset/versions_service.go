@@ -25,10 +25,10 @@ func (s *Service) ListVersions(userID, diagramSetID uuid.UUID) ([]models.Diagram
 	}
 	query := s.db.Where("diagram_set_id = ?", diagramSetID)
 	if !canReadAllDiagramVersions(diagram, userID) {
-		if diagram.PublishedVersionNo == nil {
+		if diagram.PublishedVersionID == nil {
 			return nil, ErrNotFound
 		}
-		query = query.Where("version_no = ?", *diagram.PublishedVersionNo)
+		query = query.Where("id = ?", *diagram.PublishedVersionID)
 	}
 	var versions []models.DiagramSetVersion
 	if err := query.
@@ -51,7 +51,7 @@ func (s *Service) GetVersion(userID, diagramSetID, versionID uuid.UUID) (*models
 		return nil, err
 	}
 	if !canReadAllDiagramVersions(diagram, userID) {
-		if diagram.PublishedVersionNo == nil || v.VersionNo != *diagram.PublishedVersionNo {
+		if diagram.PublishedVersionID == nil || v.ID != *diagram.PublishedVersionID {
 			return nil, ErrNotFound
 		}
 	}

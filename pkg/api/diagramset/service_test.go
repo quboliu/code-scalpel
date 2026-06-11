@@ -32,6 +32,9 @@ func TestCreateSetsOwnerID(t *testing.T) {
 	if diagram.OwnerID != userID {
 		t.Fatalf("owner_id = %v, want %s", diagram.OwnerID, userID)
 	}
+	if diagram.Visibility != models.VisibilityPrivate {
+		t.Fatalf("visibility = %s, want private", diagram.Visibility)
+	}
 	if diagram.Status != "draft" {
 		t.Fatalf("status = %q, want draft", diagram.Status)
 	}
@@ -300,8 +303,11 @@ func TestPublishServesPublishedSnapshotToNonOwner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
-	if published.PublishedVersionNo == nil {
-		t.Fatalf("published_version_no is nil, want version pointer")
+	if published.Visibility != models.VisibilityPublic {
+		t.Fatalf("visibility = %s, want public after publish", published.Visibility)
+	}
+	if published.PublishedVersionID == nil {
+		t.Fatalf("published_version_id is nil, want version pointer")
 	}
 	if ToDiagramResponse(published).HasUnpublishedChanges {
 		t.Fatalf("published diagram should not have unpublished changes")
@@ -430,8 +436,11 @@ func TestUnpublishHidesDiagramFromNonOwner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Unpublish: %v", err)
 	}
-	if unpublished.PublishedVersionNo != nil {
-		t.Fatalf("published_version_no = %v, want nil after unpublish", unpublished.PublishedVersionNo)
+	if unpublished.Visibility != models.VisibilityPrivate {
+		t.Fatalf("visibility = %s, want private after unpublish", unpublished.Visibility)
+	}
+	if unpublished.PublishedVersionID != nil {
+		t.Fatalf("published_version_id = %v, want nil after unpublish", unpublished.PublishedVersionID)
 	}
 
 	if _, err := svc.Get(otherID, diagram.ID); !errors.Is(err, ErrNotFound) {
@@ -640,8 +649,11 @@ func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
 	if forked.SourceKind != models.DiagramSourceUser {
 		t.Fatalf("fork source_kind = %s, want user", forked.SourceKind)
 	}
-	if forked.PublishedVersionNo != nil {
-		t.Fatalf("fork published_version_no = %v, want nil (private)", forked.PublishedVersionNo)
+	if forked.Visibility != models.VisibilityPrivate {
+		t.Fatalf("fork visibility = %s, want private", forked.Visibility)
+	}
+	if forked.PublishedVersionID != nil {
+		t.Fatalf("fork published_version_id = %v, want nil (private)", forked.PublishedVersionID)
 	}
 	if forked.ID == src.ID {
 		t.Fatalf("fork id must differ from source id")
@@ -676,8 +688,11 @@ func TestForkBuiltinDiagramCreatesPrivateCopy(t *testing.T) {
 	if forked.ForkedFromDiagramSetID == nil || *forked.ForkedFromDiagramSetID != builtin.ID {
 		t.Fatalf("fork forked_from = %v, want %s", forked.ForkedFromDiagramSetID, builtin.ID)
 	}
-	if forked.PublishedVersionNo != nil {
-		t.Fatalf("fork published_version_no = %v, want nil (private)", forked.PublishedVersionNo)
+	if forked.Visibility != models.VisibilityPrivate {
+		t.Fatalf("fork visibility = %s, want private", forked.Visibility)
+	}
+	if forked.PublishedVersionID != nil {
+		t.Fatalf("fork published_version_id = %v, want nil (private)", forked.PublishedVersionID)
 	}
 }
 
@@ -733,13 +748,14 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 			thumbnail_status text not null,
 			author text,
 			source_kind text not null,
+			visibility text not null default 'private',
 			summary text,
 			slug text,
 			status text,
 			owner_id text,
 			category_id text,
 			latest_version_no integer,
-			published_version_no integer,
+			published_version_id text,
 			forked_from_diagram_set_id text,
 			bound_diagram_template_version_id text,
 			bound_paradigm_body_snapshot text,
@@ -792,6 +808,13 @@ func containsDiagramID(rows []models.DiagramSet, id uuid.UUID) bool {
 
 func createDiagramSetForTest(t *testing.T, db *gorm.DB, row models.DiagramSet) models.DiagramSet {
 	t.Helper()
+	if row.Visibility == "" {
+		if row.SourceKind == models.DiagramSourceBuiltin {
+			row.Visibility = models.VisibilityPublic
+		} else {
+			row.Visibility = models.VisibilityPrivate
+		}
+	}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatalf("create diagram set fixture: %v", err)
 	}

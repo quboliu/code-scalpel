@@ -31,9 +31,8 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	assets := make([]Asset, 0)
 
 	// ── Diagrams ──────────────────────────────────────────────────────────────
-	// Market 展示所有 public 图集：平台 seed 的 builtin 示例库 + 用户已发布图集。
-	// ADR 0013 R2：builtin = public 且平台账户持有，公共浏览统一落在 Market（不单列
-	// 一档「公共只读库」）。谓词与 diagramset.publicScopeWhere 同构。
+	// Market 展示所有 visibility=public 图集：平台 seed 的 builtin 示例库 + 用户已发布图集。
+	// ADR 0019 S3：source_kind 仅为来源标记，不参与可见性判定。
 	if filter.Type == AssetTypeAll || filter.Type == AssetTypeDiagram {
 		rows, err := s.listPublicDiagrams(filter)
 		if err != nil {
@@ -116,14 +115,13 @@ func (s *Service) ListAssets(filter ListAssetsFilter) (ListAssetsResult, error) 
 	}, nil
 }
 
-// listPublicDiagrams 返回所有 public 图集：平台 seed 的 builtin 示例库 + 用户已发布图集。
-// 谓词与 diagramset.publicScopeWhere 同构（builtin OR published_version_no IS NOT NULL），
-// 使 Market 成为公共图集的统一浏览入口（ADR 0013 R2）。
+// listPublicDiagrams 返回所有 visibility=public 图集。
+// 使 Market 成为公共图集的统一浏览入口（ADR 0013 R2 / ADR 0019 S3）。
 // Preload Tags 以便富预览卡渲染 tag chips；engine / tag facet 过滤在此应用。
 func (s *Service) listPublicDiagrams(filter ListAssetsFilter) ([]models.DiagramSet, error) {
 	q := s.db.Model(&models.DiagramSet{}).
 		Preload("Tags").
-		Where("source_kind = ? OR published_version_no IS NOT NULL", models.DiagramSourceBuiltin)
+		Where("visibility = ?", models.VisibilityPublic)
 	if t := filter.Query; t != "" {
 		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
 	}
