@@ -127,7 +127,7 @@ func applyVisibleScope(query *gorm.DB, userID uuid.UUID, tableAlias string) *gor
 }
 
 func isDiagramOwner(row *models.DiagramSet, userID uuid.UUID) bool {
-	return row.OwnerID != nil && *row.OwnerID == userID
+	return row.OwnerID == userID
 }
 
 func canReadAllDiagramVersions(row *models.DiagramSet, userID uuid.UUID) bool {
@@ -164,7 +164,7 @@ func (s *Service) getMutableDiagramSet(userID, id uuid.UUID, op string) (*models
 		s.logger.Warn("attempted to mutate builtin diagram", "op", op, "id", id)
 		return nil, ErrBuiltinReadOnly
 	}
-	if row.OwnerID == nil || *row.OwnerID != userID {
+	if row.OwnerID != userID {
 		return nil, ErrNotFound
 	}
 	return &row, nil
@@ -344,7 +344,7 @@ func (s *Service) createWithSourceKind(req CreateDiagramSetRequest, userID uuid.
 		Author:          userID.String(),
 		SourceKind:      sourceKind,
 		Status:          "draft",
-		OwnerID:         &userID,
+		OwnerID:         userID,
 	}
 	if err := s.db.Create(&row).Error; err != nil {
 		return nil, err
@@ -469,7 +469,7 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 		Author:                 userID.String(),
 		SourceKind:             models.DiagramSourceUser,
 		Status:                 "draft",
-		OwnerID:                &userID,
+		OwnerID:                userID,
 		ForkedFromDiagramSetID: &srcID,
 	}
 	if err := s.db.Create(&newRow).Error; err != nil {

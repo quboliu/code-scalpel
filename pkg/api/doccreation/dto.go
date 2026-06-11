@@ -1070,7 +1070,7 @@ func toDocumentTemplateResponse(t *models.DocumentTemplate) DocumentTemplateResp
 		Description:      t.Description,
 		Category:         t.Category,
 		Visibility:       t.Visibility,
-		OwnerID:          uuidString(t.OwnerID),
+		OwnerID:          uuidString(&t.OwnerID),
 		DefaultVersionID: uuidString(t.DefaultVersionID),
 		Status:           t.Status,
 		CreatedAt:        formatTime(t.CreatedAt),

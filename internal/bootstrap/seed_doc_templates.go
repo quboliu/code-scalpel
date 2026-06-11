@@ -2,9 +2,12 @@ package bootstrap
 
 import (
 	"errors"
+	"fmt"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
@@ -98,10 +101,16 @@ func EnsureSystemDocumentTemplates(db *gorm.DB) error {
 		},
 	}
 
+	// ADR 0019 S1：builtin = 平台账户持有（owner_id NOT NULL）。
+	platformID, err := assetcore.PlatformOwnerID(db)
+	if err != nil {
+		return fmt.Errorf("seed system document templates: %w", err)
+	}
+
 	return db.Transaction(func(tx *gorm.DB) error {
 		for i := range specs {
 			spec := specs[i]
-			if err := ensureSystemDocumentTemplate(tx, spec); err != nil {
+			if err := ensureSystemDocumentTemplate(tx, spec, platformID); err != nil {
 				return err
 			}
 		}
@@ -109,7 +118,7 @@ func EnsureSystemDocumentTemplates(db *gorm.DB) error {
 	})
 }
 
-func ensureSystemDocumentTemplate(db *gorm.DB, spec systemDocumentTemplateSpec) error {
+func ensureSystemDocumentTemplate(db *gorm.DB, spec systemDocumentTemplateSpec, platformID uuid.UUID) error {
 	var tmpl models.DocumentTemplate
 	err := db.Where("slug = ?", spec.Slug).First(&tmpl).Error
 	if err != nil {
@@ -124,6 +133,7 @@ func ensureSystemDocumentTemplate(db *gorm.DB, spec systemDocumentTemplateSpec) 
 			Tags:        spec.Tags,
 			Visibility:  models.DocumentTemplateVisibilityPublic,
 			Status:      models.DocumentTemplateStatusActive,
+			OwnerID:     platformID,
 		}
 		if err := db.Create(&tmpl).Error; err != nil {
 			return err

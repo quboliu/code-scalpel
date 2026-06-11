@@ -52,7 +52,7 @@ func (f *fakeSkillProvider) ListSkillsFiltered(flt agent.SkillFilter) ([]models.
 		// scope: when a non-nil actor is given, return system + own private.
 		if flt.UserID != uuid.Nil {
 			if s.Visibility != models.SkillVisibilityPublic &&
-				(s.OwnerID == nil || *s.OwnerID != flt.UserID) {
+				s.OwnerID != flt.UserID {
 				continue
 			}
 		} else {
@@ -82,7 +82,7 @@ func (e fakeErr) Error() string { return string(e) }
 
 const errNotFound = fakeErr("not found")
 
-func ownerID(id uuid.UUID) *uuid.UUID { return &id }
+func ownerID(id uuid.UUID) uuid.UUID { return id }
 
 func sampleSkills(owner uuid.UUID) []models.Skill {
 	return []models.Skill{

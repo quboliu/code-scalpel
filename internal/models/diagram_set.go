@@ -83,8 +83,10 @@ type DiagramSet struct {
 	Slug *string `gorm:"size:255;uniqueIndex:idx_diagram_sets_slug;default:NULL" json:"slug,omitempty"`
 	// merge: lifecycle status. builtin defaults to 'active'; user-created start 'draft'
 	Status string `gorm:"size:32;not null;default:'active';index:idx_diagram_sets_status" json:"status"`
-	// merge: real ownership FK (nullable for builtin)
-	OwnerID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_owner" json:"owner_id,omitempty"`
+	// merge: real ownership FK. ADR 0019 S1：owner NOT NULL 收敛，builtin = 平台账户持有
+	// （废除 owner_id NULL 表 builtin 的旧语义）。NOT NULL 约束由 assetcore 迁移加，
+	// 故 gorm tag 不写 not null（避免 AutoMigrate 在回填前对存量 NULL 报错）。
+	OwnerID uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_owner" json:"owner_id"`
 	// merge: category grouping for browsing UIs
 	CategoryID *uuid.UUID          `gorm:"type:uuid;index:idx_diagram_sets_category" json:"category_id,omitempty"`
 	Category   *DiagramSetCategory `gorm:"foreignKey:CategoryID" json:"-"`

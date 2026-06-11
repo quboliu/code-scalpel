@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
@@ -52,7 +53,7 @@ func TestCopySkillInheritsDocumentNamespace(t *testing.T) {
 	if copied.Category != models.SkillCategoryCustom {
 		t.Fatalf("copied category = %q, want %q", copied.Category, models.SkillCategoryCustom)
 	}
-	if copied.OwnerID == nil || *copied.OwnerID != ownerID {
+	if copied.OwnerID != ownerID {
 		t.Fatalf("copied owner_id = %v, want %s", copied.OwnerID, ownerID)
 	}
 
@@ -68,6 +69,11 @@ func TestCopySkillInheritsDocumentNamespace(t *testing.T) {
 func TestUpdateSkillRejectsSystemVisibility(t *testing.T) {
 	db := newTestDB(t)
 	store := NewSessionStore(db)
+	// ADR 0019 S1：system/builtin skill = 平台账户持有（替代旧 owner_id NULL 语义）。
+	platformID, err := assetcore.PlatformOwnerID(db)
+	if err != nil {
+		t.Fatalf("platform owner id: %v", err)
+	}
 	source := models.Skill{
 		Slug:          "readonly-doc-agent",
 		Name:          "Readonly Doc Agent",
@@ -81,12 +87,13 @@ func TestUpdateSkillRejectsSystemVisibility(t *testing.T) {
 		OutputFormat:  models.SkillOutputArtifact,
 		Visibility:    models.SkillVisibilityPublic,
 		Status:        models.SkillStatusActive,
+		OwnerID:       platformID,
 	}
 	if err := db.Create(&source).Error; err != nil {
 		t.Fatalf("seed source skill: %v", err)
 	}
 
-	err := store.UpdateSkill(source.ID, uuid.New(), map[string]any{
+	err = store.UpdateSkill(source.ID, uuid.New(), map[string]any{
 		"name":      "Edited Doc Agent",
 		"namespace": models.SkillNamespaceCode,
 	})
@@ -128,7 +135,7 @@ func TestUpdateSkillRejectsNonOwner(t *testing.T) {
 		Config:        `{}`,
 		OutputFormat:  models.SkillOutputReport,
 		Visibility:    models.SkillVisibilityPrivate,
-		OwnerID:       &owner,
+		OwnerID:       owner,
 		Status:        models.SkillStatusActive,
 	}
 	if err := db.Create(&private).Error; err != nil {

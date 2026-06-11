@@ -53,7 +53,7 @@ func TestSetBinding_SameEngine_Success(t *testing.T) {
 	versionID := paradigm.Versions[0].ID
 
 	// 创建一个 mermaid 图
-	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &userID)
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", userID)
 
 	// 绑定
 	resp, err := svc.SetDiagramParadigmBinding(diagramSet.ID, userID, DiagramParadigmBindingRequest{
@@ -88,7 +88,7 @@ func TestSetBinding_CrossEngine_400(t *testing.T) {
 	versionID := paradigm.Versions[0].ID
 
 	// mermaid 图（引擎不一致）
-	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &userID)
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", userID)
 
 	_, err = svc.SetDiagramParadigmBinding(diagramSet.ID, userID, DiagramParadigmBindingRequest{
 		ParadigmVersionID: &versionID,
@@ -115,7 +115,7 @@ func TestSetBinding_OtherUserDiagram_NotFound(t *testing.T) {
 	}
 	versionID := paradigm.Versions[0].ID
 
-	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &ownerID)
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", ownerID)
 
 	_, err = svc.SetDiagramParadigmBinding(diagramSet.ID, attackerID, DiagramParadigmBindingRequest{
 		ParadigmVersionID: &versionID,
@@ -140,7 +140,7 @@ func TestSetBinding_Unbind(t *testing.T) {
 		t.Fatalf("CreateParadigm: %v", err)
 	}
 	versionID := paradigm.Versions[0].ID
-	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &userID)
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", userID)
 
 	// 先绑定
 	if _, err := svc.SetDiagramParadigmBinding(diagramSet.ID, userID, DiagramParadigmBindingRequest{
@@ -184,7 +184,7 @@ func TestSetBinding_BorrowOtherUserPublic_Success(t *testing.T) {
 	versionID := paradigm.Versions[0].ID
 
 	// 借用者把作者的 public 范式绑到自己的同引擎图
-	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &borrowerID)
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", borrowerID)
 	resp, err := svc.SetDiagramParadigmBinding(diagramSet.ID, borrowerID, DiagramParadigmBindingRequest{
 		ParadigmVersionID: &versionID,
 	})
@@ -226,7 +226,7 @@ func TestSetBinding_BorrowOtherUserPrivate_NotFound(t *testing.T) {
 	// 不发布，保持 private
 	versionID := paradigm.Versions[0].ID
 
-	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &borrowerID)
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", borrowerID)
 	_, err = svc.SetDiagramParadigmBinding(diagramSet.ID, borrowerID, DiagramParadigmBindingRequest{
 		ParadigmVersionID: &versionID,
 	})
@@ -255,7 +255,7 @@ func TestBinding_UpstreamWithdrawn_SnapshotFallback(t *testing.T) {
 	makeParadigmPublic(t, svc, paradigm.Template.ID)
 	versionID := paradigm.Versions[0].ID
 
-	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", &borrowerID)
+	diagramSet := seedDiagramSet(t, db, "mermaid", "graph LR; A-->B", borrowerID)
 	if _, err := svc.SetDiagramParadigmBinding(diagramSet.ID, borrowerID, DiagramParadigmBindingRequest{
 		ParadigmVersionID: &versionID,
 	}); err != nil {

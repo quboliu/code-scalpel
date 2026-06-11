@@ -267,10 +267,10 @@ func diagramUserTags(row *models.DiagramSet) []string {
 }
 
 func diagramToAsset(row *models.DiagramSet) Asset {
-	ownerID := ""
-	if row.OwnerID != nil {
-		ownerID = row.OwnerID.String()
-	}
+	// ADR 0019 S1：owner 已 NOT NULL（builtin=平台账户持有），直接输出。原先 nil→""
+	// 仅是 nullable owner 的产物；现与 codesetToAsset 一致输出真实 owner uuid，前端
+	// "是否我的"判定（owner == 当前用户）行为不变。
+	ownerID := row.OwnerID.String()
 	return Asset{
 		Kind:        AssetTypeDiagram,
 		ID:          row.ID.String(),
@@ -317,10 +317,7 @@ func codesetToAsset(row *models.Project) Asset {
 }
 
 func skillToAsset(row *models.Skill) Asset {
-	ownerID := ""
-	if row.OwnerID != nil {
-		ownerID = row.OwnerID.String()
-	}
+	ownerID := row.OwnerID.String() // ADR 0019 S1：owner NOT NULL，直接输出（见 diagramToAsset 注释）
 	return Asset{
 		Kind:        AssetTypeSkill,
 		ID:          row.ID.String(),
@@ -360,10 +357,7 @@ func (s *Service) listPublicDiagramParadigms(filter ListAssetsFilter) ([]models.
 }
 
 func diagramParadigmToAsset(row *models.DiagramTemplate) Asset {
-	ownerID := ""
-	if row.OwnerID != nil {
-		ownerID = row.OwnerID.String()
-	}
+	ownerID := row.OwnerID.String() // ADR 0019 S1：owner NOT NULL，直接输出（见 diagramToAsset 注释）
 	return Asset{
 		Kind:        AssetTypeDiagramParadigm,
 		ID:          row.ID.String(),

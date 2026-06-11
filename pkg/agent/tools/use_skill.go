@@ -158,7 +158,7 @@ func (t *UseSkillTool) Execute(ctx context.Context, args map[string]any) (any, e
 	// the LLM cannot harvest another user's private playbook by guessing slugs.
 	if skill.Visibility == models.SkillVisibilityPrivate {
 		actor, ok := agent.ActorUserIDFromContext(ctx)
-		if !ok || skill.OwnerID == nil || *skill.OwnerID != actor {
+		if !ok || skill.OwnerID != actor {
 			return nil, fmt.Errorf("use_skill: skill not found: %s", slug)
 		}
 	}

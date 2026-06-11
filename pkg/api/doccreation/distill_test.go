@@ -89,7 +89,7 @@ func TestDistillParadigmCreatesPrivateTemplateWithoutChangingSourceBinding(t *te
 	if !result.CreatedTemplate {
 		t.Fatalf("CreatedTemplate = false, want true")
 	}
-	if result.Template.Visibility != models.DocumentTemplateVisibilityPrivate || result.Template.OwnerID == nil || *result.Template.OwnerID != userID {
+	if result.Template.Visibility != models.DocumentTemplateVisibilityPrivate || result.Template.OwnerID != userID {
 		t.Fatalf("unexpected template ownership: %+v", result.Template)
 	}
 	if result.Template.DefaultVersionID == nil || *result.Template.DefaultVersionID != result.Version.ID {
@@ -354,7 +354,7 @@ func seedDistillTargetTemplate(t *testing.T, db *gorm.DB, userID uuid.UUID) (mod
 		Name:       "已有范式模板",
 		Tags:       "[]",
 		Visibility: models.DocumentTemplateVisibilityPrivate,
-		OwnerID:    &userID,
+		OwnerID:    userID,
 		Status:     models.DocumentTemplateStatusActive,
 	}
 	version := models.DocumentTemplateVersion{

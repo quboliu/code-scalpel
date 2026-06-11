@@ -109,7 +109,7 @@ func (f *fakeDiagramAssetPublisher) CreateAIGenerated(req diagramsetapi.CreateDi
 		Engine:     req.Engine,
 		Source:     req.Source,
 		SourceKind: models.DiagramSourceAIGenerated,
-		OwnerID:    &userID,
+		OwnerID:    userID,
 	}, nil
 }
 
@@ -457,7 +457,7 @@ func TestCreateTemplateFromDraftSanitizesWorkbenchProvenance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTemplateFromDraft: %v", err)
 	}
-	if template.Visibility != models.DocumentTemplateVisibilityPrivate || template.OwnerID == nil || *template.OwnerID != fixture.UserID {
+	if template.Visibility != models.DocumentTemplateVisibilityPrivate || template.OwnerID != fixture.UserID {
 		t.Fatalf("unexpected template ownership: %+v", template)
 	}
 	if template.DefaultVersionID == nil || *template.DefaultVersionID != version.ID {
@@ -499,7 +499,7 @@ func TestCreatePlanAddsTemplateRecommendation(t *testing.T) {
 		Name:       "PRD",
 		Tags:       "[]",
 		Visibility: models.DocumentTemplateVisibilityPrivate,
-		OwnerID:    &userID,
+		OwnerID:    userID,
 		Status:     models.DocumentTemplateStatusActive,
 	}
 	version := models.DocumentTemplateVersion{
@@ -1540,7 +1540,7 @@ func TestSaveProposalDiagramAssetUsesProposalDiagramBlock(t *testing.T) {
 	if len(publisher.createReq.Tags) != 3 {
 		t.Fatalf("expected default tags plus user tag, got %+v", publisher.createReq.Tags)
 	}
-	if diagram.SourceKind != models.DiagramSourceAIGenerated || diagram.OwnerID == nil || *diagram.OwnerID != fixture.UserID {
+	if diagram.SourceKind != models.DiagramSourceAIGenerated || diagram.OwnerID != fixture.UserID {
 		t.Fatalf("diagram provenance = source_kind %s owner %v", diagram.SourceKind, diagram.OwnerID)
 	}
 	if version.TemplateBody != publisher.createReq.Source || publisher.versionReq.TemplateBody != publisher.createReq.Source {

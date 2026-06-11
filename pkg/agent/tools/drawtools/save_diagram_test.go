@@ -118,7 +118,7 @@ func TestSaveDiagramCreatesBucketDraft(t *testing.T) {
 	if err := db.First(&row, "id = ?", id).Error; err != nil {
 		t.Fatalf("load saved row: %v", err)
 	}
-	if row.OwnerID == nil || *row.OwnerID != userID {
+	if row.OwnerID != userID {
 		t.Fatalf("owner_id = %v, want %s", row.OwnerID, userID)
 	}
 	if row.Status != "draft" {

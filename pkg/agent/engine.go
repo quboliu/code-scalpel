@@ -566,7 +566,7 @@ func (e *Engine) SessionToDeck(sessionID uuid.UUID, name, slug string, descripti
 		Prompt:        session.Result, // Use the session's synthesis result as prompt hint
 		OutputFormat:  session.OutputFormat,
 		Visibility:    models.SkillVisibilityPrivate,
-		OwnerID:       &ownerID,
+		OwnerID:       ownerID,
 		Status:        models.SkillStatusActive,
 	}
 

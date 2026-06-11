@@ -1869,7 +1869,7 @@ func (s *Service) CreateTemplateFromDraft(ctx context.Context, userID, documentI
 			Category:    "workbench-doc",
 			Tags:        normalizeTags(append([]string{"workbench-doc", "generated-template"}, req.Tags...)),
 			Visibility:  models.DocumentTemplateVisibilityPrivate,
-			OwnerID:     &userID,
+			OwnerID:     userID,
 			Status:      models.DocumentTemplateStatusActive,
 		}
 		if err := tx.Create(&template).Error; err != nil {

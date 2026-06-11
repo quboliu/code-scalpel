@@ -115,7 +115,7 @@ func (s *Service) CreateVersion(
 		if locked.SourceKind == models.DiagramSourceBuiltin {
 			return ErrBuiltinReadOnly
 		}
-		if locked.OwnerID == nil || *locked.OwnerID != userID {
+		if locked.OwnerID != userID {
 			return ErrNotFound
 		}
 

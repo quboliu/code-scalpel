@@ -173,7 +173,7 @@ func TestPrepareDocAgentRequestUsesBoundTemplateWhenPlanHasNoTemplate(t *testing
 		Name:       "绑定范式",
 		Tags:       "[]",
 		Visibility: models.DocumentTemplateVisibilityPrivate,
-		OwnerID:    &userID,
+		OwnerID:    userID,
 		Status:     models.DocumentTemplateStatusActive,
 	}
 	version := models.DocumentTemplateVersion{

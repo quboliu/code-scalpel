@@ -29,7 +29,8 @@ type DiagramTemplate struct {
 	// Engine 是图范式的核心维度，必填；驱动选源校验（同引擎强校验）与防漂移声明。
 	// 取值与 DiagramSet.Engine 对齐（mermaid / graphviz / d2 / drawio 等）。
 	Engine     string     `gorm:"size:64;not null;index:idx_diagram_templates_engine" json:"engine"`
-	OwnerID    *uuid.UUID `gorm:"type:uuid;index" json:"owner_id,omitempty"`
+	OwnerID    uuid.UUID  `gorm:"type:uuid;index" json:"owner_id"` // ADR 0019 S1：NOT NULL 收敛，builtin=平台账户持有
+
 	Visibility string     `gorm:"size:32;not null;default:'public';index" json:"visibility"`
 	// DefaultVersionID 指向当前默认版本，由 SetDefault 操作更新。
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`

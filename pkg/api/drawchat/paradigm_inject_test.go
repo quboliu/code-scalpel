@@ -112,7 +112,7 @@ func seedParadigmWithVersion(t *testing.T, db *gorm.DB, engine, body string, own
 		Slug:       "test-" + engine + "-" + uuid.New().String()[:8],
 		Name:       "测试范式 " + engine,
 		Engine:     engine,
-		OwnerID:    &ownerID,
+		OwnerID:    ownerID,
 		Visibility: models.DiagramTemplateVisibilityPrivate,
 		Status:     models.DiagramTemplateStatusActive,
 	}

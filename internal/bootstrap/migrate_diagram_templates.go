@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
@@ -58,6 +59,12 @@ func EnsureBuiltinDiagramSetsFromTemplates(db *gorm.DB) error {
 		return errors.New("db is nil")
 	}
 
+	// ADR 0019 S1：builtin = 平台账户持有（owner_id NOT NULL）。
+	platformID, err := assetcore.PlatformOwnerID(db)
+	if err != nil {
+		return fmt.Errorf("seed builtin diagram sets: %w", err)
+	}
+
 	totalCreated := 0
 	for _, spec := range diagSpecs {
 		entries, err := spec.FS.ReadDir(spec.Dir)
@@ -96,6 +103,7 @@ func EnsureBuiltinDiagramSetsFromTemplates(db *gorm.DB) error {
 				Description: fmt.Sprintf("内置样例（来自 %s）", spec.Dir),
 				SourceKind:  models.DiagramSourceBuiltin,
 				Author:      "system",
+				OwnerID:     platformID,
 			}
 			if err := db.Create(&row).Error; err != nil {
 				slog.Warn("插入 builtin diagram 失败", "name", name, "error", err)

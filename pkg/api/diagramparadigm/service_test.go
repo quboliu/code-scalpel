@@ -153,7 +153,7 @@ func (f *fakeLLM) Complete(_ context.Context, req generationruntime.CompletionRe
 
 // ---------- seed helpers ----------
 
-func seedDiagramSet(t *testing.T, db *gorm.DB, engine, source string, ownerID *uuid.UUID) models.DiagramSet {
+func seedDiagramSet(t *testing.T, db *gorm.DB, engine, source string, ownerID uuid.UUID) models.DiagramSet {
 	t.Helper()
 	d := models.DiagramSet{
 		ID:         uuid.New(),
@@ -177,7 +177,7 @@ func seedDiagramTemplate(t *testing.T, db *gorm.DB, engine string, ownerID uuid.
 		Slug:       "test-paradigm-" + engine,
 		Name:       "测试图范式 " + engine,
 		Engine:     engine,
-		OwnerID:    &ownerID,
+		OwnerID:    ownerID,
 		Visibility: models.DiagramTemplateVisibilityPrivate,
 		Status:     models.DiagramTemplateStatusActive,
 	}
@@ -314,7 +314,7 @@ func TestDistillRejectsCrossEngineSource(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
 	// 目标 engine = mermaid，源图 engine = graphviz → 应 400
-	srcGraphviz := seedDiagramSet(t, db, "graphviz", "digraph G { A -> B }", &userID)
+	srcGraphviz := seedDiagramSet(t, db, "graphviz", "digraph G { A -> B }", userID)
 	svc := NewService(db)
 
 	_, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
@@ -330,8 +330,8 @@ func TestDistillRejectsCrossEngineSource(t *testing.T) {
 func TestDistillRejectsMixedEngineSource(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	srcMermaid := seedDiagramSet(t, db, "mermaid", "graph LR; A --> B", &userID)
-	srcGraphviz := seedDiagramSet(t, db, "graphviz", "digraph G { A -> B }", &userID)
+	srcMermaid := seedDiagramSet(t, db, "mermaid", "graph LR; A --> B", userID)
+	srcGraphviz := seedDiagramSet(t, db, "graphviz", "digraph G { A -> B }", userID)
 	svc := NewService(db)
 
 	_, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
@@ -348,8 +348,8 @@ func TestDistillRejectsMixedEngineSource(t *testing.T) {
 func TestDistillSameEngineCreatesNewTemplate(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	src1 := seedDiagramSet(t, db, "mermaid", "graph LR\n  A --> B\n  B --> C", &userID)
-	src2 := seedDiagramSet(t, db, "mermaid", "flowchart TD\n  A[开始] --> B[处理]", &userID)
+	src1 := seedDiagramSet(t, db, "mermaid", "graph LR\n  A --> B\n  B --> C", userID)
+	src2 := seedDiagramSet(t, db, "mermaid", "flowchart TD\n  A[开始] --> B[处理]", userID)
 
 	candidateMarkdown := "# Mermaid 流程图范式\n## 画到什么程度（本引擎能力下）\n聚焦核心流程节点"
 	provider := &fakeLLM{content: candidateMarkdown, available: true}
@@ -373,7 +373,7 @@ func TestDistillSameEngineCreatesNewTemplate(t *testing.T) {
 	if result.Template.Visibility != models.DiagramTemplateVisibilityPrivate {
 		t.Fatalf("visibility = %q, want private", result.Template.Visibility)
 	}
-	if result.Template.OwnerID == nil || *result.Template.OwnerID != userID {
+	if result.Template.OwnerID != userID {
 		t.Fatalf("unexpected owner: %v", result.Template.OwnerID)
 	}
 	if result.Template.DefaultVersionID == nil || *result.Template.DefaultVersionID != result.Version.ID {
@@ -408,7 +408,7 @@ func TestDistillSameEngineCreatesNewTemplate(t *testing.T) {
 func TestDistillAddsVersionToExistingTemplate(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	src := seedDiagramSet(t, db, "mermaid", "graph LR; A --> B", &userID)
+	src := seedDiagramSet(t, db, "mermaid", "graph LR; A --> B", userID)
 	tmpl, v1 := seedDiagramTemplate(t, db, "mermaid", userID)
 
 	provider := &fakeLLM{content: "# Mermaid v2\n## 画到什么程度（本引擎能力下）\n更新版", available: true}
@@ -445,7 +445,7 @@ func TestDistillAddsVersionToExistingTemplate(t *testing.T) {
 func TestDistillWithoutLLMUsesStub(t *testing.T) {
 	db := newTestDB(t)
 	userID := uuid.New()
-	src := seedDiagramSet(t, db, "d2", "x -> y", &userID)
+	src := seedDiagramSet(t, db, "d2", "x -> y", userID)
 	svc := NewService(db) // 不注入 LLM
 
 	result, err := svc.DistillParadigm(context.Background(), userID, DistillParadigmRequest{
@@ -569,7 +569,7 @@ func seedPublicTemplate(t *testing.T, db *gorm.DB, engine string) (models.Diagra
 		Slug:       "public-paradigm-" + engine + "-" + uuid.New().String()[:6],
 		Name:       "Public Paradigm " + engine,
 		Engine:     engine,
-		OwnerID:    &ownerID,
+		OwnerID:    ownerID,
 		Visibility: models.DiagramTemplateVisibilityPublic,
 		Status:     models.DiagramTemplateStatusActive,
 	}

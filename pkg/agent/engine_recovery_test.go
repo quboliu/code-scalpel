@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
@@ -118,10 +119,26 @@ func newTestDB(t *testing.T) *gorm.DB {
 			created_at DATETIME,
 			updated_at DATETIME
 		)`,
+		// ADR 0019 S1：平台账户表 + builtin/system 资产 owner 收敛到平台账户。
+		// isPlatformOwned 按 email 查 users，故测试库需有 users 表 + 平台账户行。
+		`CREATE TABLE IF NOT EXISTS users (
+			id TEXT PRIMARY KEY,
+			email TEXT NOT NULL,
+			password_hash TEXT NOT NULL DEFAULT '',
+			display_name TEXT NOT NULL DEFAULT '',
+			created_at DATETIME,
+			updated_at DATETIME,
+			deleted_at DATETIME
+		)`,
 	} {
 		if err := db.Exec(ddl).Error; err != nil {
 			t.Fatalf("create table: %v", err)
 		}
+	}
+	// 种平台系统账户（ADR 0019 S1），供 isPlatformOwned 解析 builtin owner。
+	platform := models.User{Email: assetcore.PlatformAccountEmail, DisplayName: assetcore.PlatformAccountDisplayName}
+	if err := db.Create(&platform).Error; err != nil {
+		t.Fatalf("seed platform account: %v", err)
 	}
 	// Seed the two strategy skills the recovery tests drive RunAnalyze with.
 	// Builtin strategies now live in the `skills` table, not a Go registry.

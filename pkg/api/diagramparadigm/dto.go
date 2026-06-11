@@ -131,7 +131,7 @@ func toTemplateResponse(t *models.DiagramTemplate) ParadigmTemplateResponse {
 		Description:      t.Description,
 		Engine:           t.Engine,
 		Visibility:       t.Visibility,
-		OwnerID:          uuidString(t.OwnerID),
+		OwnerID:          t.OwnerID.String(),
 		DefaultVersionID: uuidString(t.DefaultVersionID),
 		Status:           t.Status,
 		CreatedAt:        formatTime(t.CreatedAt),

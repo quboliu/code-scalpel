@@ -2,10 +2,12 @@ package bootstrap
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
@@ -41,6 +43,13 @@ func EnsureSystemSkills(db *gorm.DB) error {
 			"gen-%", models.SkillVisibilityPublic, []string{"paper"}).
 		Update("status", models.SkillStatusArchived)
 
+	// ADR 0019 S1：builtin skill = 平台账户持有（废除 owner_id NULL 旧语义）。owner 现
+	// 为 NOT NULL，新建行必须带平台 owner，否则会落零值 uuid 破坏 builtin 不变式。
+	platformID, err := assetcore.PlatformOwnerID(db)
+	if err != nil {
+		return fmt.Errorf("seed system skills: %w", err)
+	}
+
 	var all []models.Skill
 	all = append(all, builtinSkills()...)
 	all = append(all, skillMarkdownSkills()...)
@@ -49,6 +58,7 @@ func EnsureSystemSkills(db *gorm.DB) error {
 	all = append(all, engineSkills()...) // 引擎 skill（target_type=draw），ADR 0014 §二
 
 	for i := range all {
+		all[i].OwnerID = platformID
 		upsertSystemSkill(db, all[i])
 	}
 	return nil

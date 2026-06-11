@@ -95,7 +95,7 @@ func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID)
 	}
 	// owner-only mutate（system/平台资产 owner_id=NULL 恒不可改）。原先的
 	// visibility==system 检查与 owner==nil 重复，统一走 access.CanMutate。
-	if !access.CanMutate(userID, t.OwnerID) {
+	if !access.CanMutate(userID, &t.OwnerID) {
 		return nil, ErrForbidden
 	}
 	return &t, nil
@@ -225,7 +225,7 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 			Name:        truncateString(req.Name, 255),
 			Description: req.Description,
 			Engine:      req.Engine,
-			OwnerID:     &userID,
+			OwnerID:     userID,
 			Visibility:  models.DiagramTemplateVisibilityPrivate,
 			Status:      models.DiagramTemplateStatusActive,
 		}
@@ -389,7 +389,7 @@ func (s *Service) ForkParadigm(userID, srcTemplateID uuid.UUID) (*ParadigmDetail
 			Name:                 forkName,
 			Description:          src.Description,
 			Engine:               src.Engine, // engine 必须与源相同（ADR 0014 §一 §3 同引擎约束）
-			OwnerID:              &userID,
+			OwnerID:              userID,
 			Visibility:           models.DiagramTemplateVisibilityPrivate,
 			Status:               models.DiagramTemplateStatusActive,
 			ForkedFromTemplateID: &srcTemplateID,
@@ -448,7 +448,7 @@ func (s *Service) toListItem(userID uuid.UUID, t *models.DiagramTemplate) (Parad
 		Description:      t.Description,
 		Engine:           t.Engine,
 		Visibility:       t.Visibility,
-		OwnerID:          uuidString(t.OwnerID),
+		OwnerID:          t.OwnerID.String(),
 		DefaultVersionID: uuidString(t.DefaultVersionID),
 		Status:           t.Status,
 		DefaultVersion:   defVR,

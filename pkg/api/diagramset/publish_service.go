@@ -26,7 +26,7 @@ func (s *Service) Publish(userID, id uuid.UUID, expectedVersionNo int) (*models.
 		if locked.SourceKind == models.DiagramSourceBuiltin {
 			return ErrBuiltinReadOnly
 		}
-		if locked.OwnerID == nil || *locked.OwnerID != userID {
+		if locked.OwnerID != userID {
 			return ErrNotFound
 		}
 		if locked.LatestVersionNo != expectedVersionNo {
@@ -73,7 +73,7 @@ func (s *Service) Unpublish(userID, id uuid.UUID) (*models.DiagramSet, error) {
 		if locked.SourceKind == models.DiagramSourceBuiltin {
 			return ErrBuiltinReadOnly
 		}
-		if locked.OwnerID == nil || *locked.OwnerID != userID {
+		if locked.OwnerID != userID {
 			return ErrNotFound
 		}
 		res := tx.Model(&models.DiagramSet{}).

@@ -161,7 +161,7 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 			Name:        truncateString(name, 255),
 			Description: strings.TrimSpace(req.Goal),
 			Engine:      req.Engine,
-			OwnerID:     &userID,
+			OwnerID:     userID,
 			Visibility:  models.DiagramTemplateVisibilityPrivate,
 			Status:      models.DiagramTemplateStatusActive,
 		}

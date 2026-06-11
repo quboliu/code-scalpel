@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/quboliu/code-scalpel/backend/internal/bootstrap"
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -292,6 +293,15 @@ func main() {
 	// Runs after AutoMigrate so the (now removed) models cannot recreate them.
 	if err := bootstrap.DropLegacyTemplateTables(db); err != nil {
 		slog.Error("Failed to drop legacy template tables", "error", err)
+		os.Exit(1)
+	}
+
+	// task 202606110845-m1-asset-core-adr（ADR 0019）S1：统一资产内核地基。
+	// 平台系统账户 + 四张资产表 owner_id NOT NULL 收敛。必须在 AutoMigrate 之后、
+	// builtin 资产 seed 之前运行（seed 创建的 builtin 行需取平台账户作 owner）。
+	// 任一步骤或对等断言失败即 fail-closed 拒绝启动，不带病服务。
+	if err := assetcore.Run(db); err != nil {
+		slog.Error("Failed to run asset-core migrations", "error", err)
 		os.Exit(1)
 	}
 

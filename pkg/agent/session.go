@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/access"
 )
@@ -273,8 +274,8 @@ func (s *SessionStore) UpdateSkill(id uuid.UUID, actor uuid.UUID, updates map[st
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return err
 	}
-	if !access.CanMutate(actor, deck.OwnerID) {
-		if deck.OwnerID == nil {
+	if !access.CanMutate(actor, &deck.OwnerID) {
+		if s.isPlatformOwned(deck.OwnerID) {
 			return fmt.Errorf("cannot edit system card deck; copy it first")
 		}
 		return fmt.Errorf("not authorized to edit this card deck")
@@ -289,13 +290,25 @@ func (s *SessionStore) DeleteSkill(id uuid.UUID, actor uuid.UUID) error {
 	if err := s.db.First(&deck, "id = ?", id).Error; err != nil {
 		return err
 	}
-	if !access.CanMutate(actor, deck.OwnerID) {
-		if deck.OwnerID == nil {
+	if !access.CanMutate(actor, &deck.OwnerID) {
+		if s.isPlatformOwned(deck.OwnerID) {
 			return fmt.Errorf("cannot delete system card deck")
 		}
 		return fmt.Errorf("not authorized to delete this card deck")
 	}
 	return s.db.Model(&deck).Update("status", models.SkillStatusArchived).Error
+}
+
+// isPlatformOwned reports whether owner is the platform system account — the
+// ADR 0019 S1 replacement for the retired "owner_id IS NULL = builtin" semantic.
+// On platform lookup failure it returns false (the caller then yields the generic
+// "not authorized" message, never a false "system deck" claim).
+func (s *SessionStore) isPlatformOwned(owner uuid.UUID) bool {
+	platformID, err := assetcore.PlatformOwnerID(s.db)
+	if err != nil {
+		return false
+	}
+	return owner == platformID
 }
 
 // CopySkill creates a deep copy of a card deck with custom category and private visibility.
@@ -350,7 +363,7 @@ func (s *SessionStore) CopySkill(id uuid.UUID, newName string, newSlug string, o
 		ModelProvider:       source.ModelProvider,
 		ModelName:           source.ModelName,
 		Visibility:          models.SkillVisibilityPrivate,
-		OwnerID:             &ownerID,
+		OwnerID:             ownerID,
 		ProjectID:           projectID,
 		Status:              models.SkillStatusActive,
 		Icon:                source.Icon,

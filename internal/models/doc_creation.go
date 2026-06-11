@@ -59,7 +59,8 @@ type DocumentTemplate struct {
 	Category         string     `gorm:"size:64;index" json:"category,omitempty"`
 	Tags             string     `gorm:"type:jsonb;not null;default:'[]'" json:"tags"`
 	Visibility       string     `gorm:"size:32;not null;default:'public';index" json:"visibility"`
-	OwnerID          *uuid.UUID `gorm:"type:uuid;index" json:"owner_id,omitempty"`
+	OwnerID          uuid.UUID  `gorm:"type:uuid;index" json:"owner_id"` // ADR 0019 S1：NOT NULL 收敛，builtin=平台账户持有
+
 	ScopeProjectID   *uuid.UUID `gorm:"type:uuid;index" json:"scope_project_id,omitempty"`
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`
 	Status           string     `gorm:"size:32;not null;default:'active';index" json:"status"`

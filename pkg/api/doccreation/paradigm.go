@@ -152,7 +152,7 @@ func (s *Service) CreateParadigm(userID uuid.UUID, req CreateParadigmRequest) (*
 			Category:    "workbench-doc",
 			Tags:        normalizeTags([]string{"workbench-doc", "manual-paradigm"}),
 			Visibility:  models.DocumentTemplateVisibilityPrivate,
-			OwnerID:     &userID,
+			OwnerID:     userID,
 			Status:      models.DocumentTemplateStatusActive,
 		}
 		if err := tx.Create(&template).Error; err != nil {
@@ -340,7 +340,7 @@ func (s *Service) toParadigmListItem(userID uuid.UUID, template *models.Document
 		Description:         template.Description,
 		Category:            template.Category,
 		Visibility:          template.Visibility,
-		OwnerID:             uuidString(template.OwnerID),
+		OwnerID:             uuidString(&template.OwnerID),
 		DefaultVersionID:    uuidString(template.DefaultVersionID),
 		Status:              template.Status,
 		DefaultVersion:      defaultVersionResponse,

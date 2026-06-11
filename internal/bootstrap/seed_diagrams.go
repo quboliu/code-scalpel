@@ -7,6 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
@@ -88,6 +89,12 @@ func EnsureSystemDiagrams(db *gorm.DB) error {
 		return errors.New("db is nil")
 	}
 
+	// ADR 0019 S1：builtin = 平台账户持有（owner_id NOT NULL）。
+	platformID, err := assetcore.PlatformOwnerID(db)
+	if err != nil {
+		return fmt.Errorf("seed system diagrams: %w", err)
+	}
+
 	created := 0
 	for _, d := range builtinDiagrams {
 		var existing models.DiagramSet
@@ -107,6 +114,7 @@ func EnsureSystemDiagrams(db *gorm.DB) error {
 			Description: d.Description,
 			SourceKind:  models.DiagramSourceBuiltin,
 			Author:      "system",
+			OwnerID:     platformID,
 		}
 		if err := db.Create(&row).Error; err != nil {
 			return fmt.Errorf("insert builtin diagram %q: %w", d.Name, err)

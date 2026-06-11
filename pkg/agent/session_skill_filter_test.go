@@ -9,7 +9,7 @@ import (
 )
 
 // seedSkill 是 ListSkillsFiltered 测试用的便捷 seeder。
-func seedSkill(t *testing.T, store *SessionStore, slug, targetType, engine, visibility string, owner *uuid.UUID) {
+func seedSkill(t *testing.T, store *SessionStore, slug, targetType, engine, visibility string, owner uuid.UUID) {
 	t.Helper()
 	cfg := "{}"
 	if engine != "" {
@@ -44,11 +44,11 @@ func TestListSkillsFiltered(t *testing.T) {
 	me := uuid.New()
 	other := uuid.New()
 
-	seedSkill(t, store, "draw-mermaid-sys", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPublic, nil)
-	seedSkill(t, store, "draw-d2-sys", models.SkillTargetDraw, "d2", models.SkillVisibilityPublic, nil)
-	seedSkill(t, store, "draw-mine", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPrivate, &me)
-	seedSkill(t, store, "draw-others", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPrivate, &other)
-	seedSkill(t, store, "doc-sys", models.SkillTargetDocument, "", models.SkillVisibilityPublic, nil)
+	seedSkill(t, store, "draw-mermaid-sys", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPublic, uuid.Nil)
+	seedSkill(t, store, "draw-d2-sys", models.SkillTargetDraw, "d2", models.SkillVisibilityPublic, uuid.Nil)
+	seedSkill(t, store, "draw-mine", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPrivate, me)
+	seedSkill(t, store, "draw-others", models.SkillTargetDraw, "mermaid", models.SkillVisibilityPrivate, other)
+	seedSkill(t, store, "doc-sys", models.SkillTargetDocument, "", models.SkillVisibilityPublic, uuid.Nil)
 
 	// newTestDB 预 seed 了若干 strategy skill（codeset target_type），不属于 draw，
 	// 故下面按 slug 集合断言而非绝对总数，避免与预置数据耦合。

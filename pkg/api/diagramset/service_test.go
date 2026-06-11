@@ -29,7 +29,7 @@ func TestCreateSetsOwnerID(t *testing.T) {
 	if diagram.SourceKind != models.DiagramSourceUser {
 		t.Fatalf("source_kind = %s, want user", diagram.SourceKind)
 	}
-	if diagram.OwnerID == nil || *diagram.OwnerID != userID {
+	if diagram.OwnerID != userID {
 		t.Fatalf("owner_id = %v, want %s", diagram.OwnerID, userID)
 	}
 	if diagram.Status != "draft" {
@@ -53,7 +53,7 @@ func TestCreateAIGeneratedSetsSourceKindAndOwnerID(t *testing.T) {
 	if diagram.SourceKind != models.DiagramSourceAIGenerated {
 		t.Fatalf("source_kind = %s, want ai_generated", diagram.SourceKind)
 	}
-	if diagram.OwnerID == nil || *diagram.OwnerID != userID {
+	if diagram.OwnerID != userID {
 		t.Fatalf("owner_id = %v, want %s", diagram.OwnerID, userID)
 	}
 }
@@ -139,7 +139,7 @@ func TestThumbnailRefScopesReadyThumbnails(t *testing.T) {
 		Thumbnail:       "diagram-thumbnails/owner.svg",
 		ThumbnailStatus: models.ThumbnailReady,
 		SourceKind:      models.DiagramSourceUser,
-		OwnerID:         &ownerID,
+		OwnerID:         ownerID,
 		Status:          "draft",
 	})
 	aiDiagram := createDiagramSetForTest(t, db, models.DiagramSet{
@@ -149,7 +149,7 @@ func TestThumbnailRefScopesReadyThumbnails(t *testing.T) {
 		Thumbnail:       "diagram-thumbnails/ai.svg",
 		ThumbnailStatus: models.ThumbnailReady,
 		SourceKind:      models.DiagramSourceAIGenerated,
-		OwnerID:         &ownerID,
+		OwnerID:         ownerID,
 		Status:          "draft",
 	})
 
@@ -631,7 +631,7 @@ func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Fork: %v", err)
 	}
-	if forked.OwnerID == nil || *forked.OwnerID != forkUserID {
+	if forked.OwnerID != forkUserID {
 		t.Fatalf("fork owner_id = %v, want %s", forked.OwnerID, forkUserID)
 	}
 	if forked.ForkedFromDiagramSetID == nil || *forked.ForkedFromDiagramSetID != src.ID {

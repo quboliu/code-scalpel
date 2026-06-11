@@ -173,7 +173,7 @@ func (s *Service) DistillParadigm(ctx context.Context, userID uuid.UUID, req Dis
 			Category:    "workbench-doc",
 			Tags:        normalizeTags([]string{"workbench-doc", "distilled-paradigm"}),
 			Visibility:  models.DocumentTemplateVisibilityPrivate,
-			OwnerID:     &userID,
+			OwnerID:     userID,
 			Status:      models.DocumentTemplateStatusActive,
 		}
 		if err := tx.Create(&template).Error; err != nil {
@@ -606,7 +606,7 @@ func (s *Service) findMutableTemplate(db *gorm.DB, userID, templateID uuid.UUID)
 	}
 	// owner-only mutate（system/平台资产 owner_id=NULL 恒不可改）。原先的
 	// visibility==system 检查与 owner==nil 重复，统一走 access.CanMutate。
-	if !access.CanMutate(userID, template.OwnerID) {
+	if !access.CanMutate(userID, &template.OwnerID) {
 		return nil, ErrForbidden
 	}
 	return &template, nil

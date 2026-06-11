@@ -414,7 +414,7 @@ func (s *Service) findVisibleDiagramSet(diagramSetID, userID uuid.UUID) (*models
 	if ds.SourceKind == models.DiagramSourceBuiltin {
 		return &ds, nil
 	}
-	if ds.OwnerID != nil && *ds.OwnerID == userID {
+	if ds.OwnerID == userID {
 		return &ds, nil
 	}
 	return nil, ErrGenerationDiagramSetNotFound

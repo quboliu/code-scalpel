@@ -85,7 +85,7 @@ func (s *Service) findOwnedDiagramSet(diagramSetID, userID uuid.UUID) (*models.D
 	if d.SourceKind == models.DiagramSourceBuiltin {
 		return nil, ErrDiagramSetNotOwned
 	}
-	if d.OwnerID == nil || *d.OwnerID != userID {
+	if d.OwnerID != userID {
 		return nil, ErrDiagramSetNotOwned
 	}
 	return &d, nil
