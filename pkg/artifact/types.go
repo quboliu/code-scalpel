@@ -266,18 +266,19 @@ type LexiconEngine interface {
 }
 
 type LexiconBuildResult struct {
-	TermCount            int
-	CandidateCount       int
-	BucketCount          int
-	Provider             string
-	DroppedTermCount     int
-	DroppedTermReasons   map[string]int
-	ConceptTermCount     int
-	SymbolTermCount      int
-	SymbolCandidateCount int
-	SymbolModuleCount    int
-	SymbolFileCount      int
-	SymbolTruncatedCount int
+	TermCount              int
+	CandidateCount         int
+	BucketCount            int
+	Provider               string
+	DroppedTermCount       int
+	DroppedTermReasons     map[string]int
+	ConceptTermCount       int
+	SymbolTermCount        int
+	SymbolCandidateCount   int
+	SymbolModuleCount      int
+	SymbolFileCount        int
+	SymbolTruncatedCount   int
+	SymbolTruncationNotice string
 }
 
 type lexiconEngineFunc func(ctx context.Context, projectID uuid.UUID, analysisVersion string) (LexiconBuildResult, error)

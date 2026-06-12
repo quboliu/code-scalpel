@@ -44,7 +44,12 @@ func (s stubConvResolver) GetOrCreateConversation(surface string, entityID *uuid
 // migration of the legacy degrade-to-cypher-only behavior (service.go:972-989).
 func TestUnifiedQAFallsBackToCypherOnlyWhenLoopUnavailable(t *testing.T) {
 	convID := uuid.New()
+	projectID := uuid.New()
+	userID := uuid.New()
+	db := newLayoutRebuildTestDB(t)
+	insertLayoutRebuildProject(t, db, projectID, userID)
 	svc := &Service{
+		db:              db,
 		unifiedQARunner: failingRunner{},
 		qaConvStore:     stubConvResolver{id: convID},
 		// llmProvider intentionally nil → askQuestionCypherOnly returns
@@ -54,7 +59,7 @@ func TestUnifiedQAFallsBackToCypherOnlyWhenLoopUnavailable(t *testing.T) {
 	var events []rag.QAEvent
 	cb := func(e rag.QAEvent) { events = append(events, e) }
 
-	_, err := svc.AskQuestionStreamUnified(context.Background(), uuid.New(), uuid.New(), "what calls Foo?", "", nil, cb)
+	_, err := svc.AskQuestionStreamUnified(context.Background(), projectID, userID, "what calls Foo?", "", nil, cb)
 	if err == nil {
 		t.Fatal("expected wrapped fallback error when both loop and fallback fail")
 	}

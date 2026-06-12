@@ -239,10 +239,11 @@ func (h *LexiconHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"bucket_count":    result.BucketCount,
 			"provider":        result.Provider,
 			"symbol_glossary": map[string]any{
-				"candidate_count": result.SymbolCandidateCount,
-				"module_count":    result.SymbolModuleCount,
-				"file_count":      result.SymbolFileCount,
-				"truncated_count": result.SymbolTruncatedCount,
+				"candidate_count":   result.SymbolCandidateCount,
+				"module_count":      result.SymbolModuleCount,
+				"file_count":        result.SymbolFileCount,
+				"truncated_count":   result.SymbolTruncatedCount,
+				"truncation_notice": result.SymbolTruncationNotice,
 			},
 			"lexicon_quality": map[string]any{
 				"dropped_term_count":   result.DroppedTermCount,

@@ -1170,8 +1170,16 @@ func (s *Service) ExecuteQuery(ctx context.Context, projectID, userID uuid.UUID,
 	}, nil
 }
 
-// AskQuestion handles LLM-based Q&A using the RAG pipeline (if available) or fallback text-to-Cypher.
+// AskQuestion handles LLM-based Q&A using the unified loop when available,
+// otherwise the RAG pipeline (if available) or fallback text-to-Cypher.
 func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, question string, history []generation.Message) (*QAResponse, error) {
+	return s.AskQuestionWithConversation(ctx, projectID, userID, question, "", history)
+}
+
+func (s *Service) AskQuestionWithConversation(ctx context.Context, projectID, userID uuid.UUID, question, conversationID string, history []generation.Message) (*QAResponse, error) {
+	if s.unifiedQAActive() {
+		return s.askQuestionUnifiedJSON(ctx, projectID, userID, question, conversationID)
+	}
 	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
 		return nil, err
 	}
@@ -1183,6 +1191,124 @@ func (s *Service) AskQuestion(ctx context.Context, projectID, userID uuid.UUID, 
 		return s.askQuestionRAG(ctx, projectID, question, history)
 	}
 	return s.askQuestionCypherOnly(ctx, projectID, question, history)
+}
+
+func (s *Service) askQuestionUnifiedJSON(ctx context.Context, projectID, userID uuid.UUID, question, conversationID string) (*QAResponse, error) {
+	resp := &QAResponse{}
+	eventCb := func(event rag.QAEvent) {
+		switch event.Type {
+		case "conversation":
+			if cid, ok := eventDataString(event.Data, "conversation_id"); ok {
+				resp.ConversationID = cid
+			}
+		case "delta":
+			if content, ok := eventDataString(event.Data, "content"); ok {
+				resp.Answer += content
+			}
+		case "done":
+			foldQADone(resp, event.Data)
+		case "retrieval":
+			foldQARetrieval(resp, event.Data)
+		case "graph":
+			foldQAGraph(resp, event.Data)
+		case "pipeline":
+			foldQAPipeline(resp, event.Data)
+		case "error":
+			if msg, ok := eventDataString(event.Data, "error"); ok {
+				resp.Error = msg
+			}
+		}
+	}
+	if _, err := s.AskQuestionStreamUnified(ctx, projectID, userID, question, conversationID, nil, eventCb); err != nil {
+		return nil, err
+	}
+	if resp.Error != "" && resp.Answer == "" && resp.Cypher == "" && len(resp.Columns) == 0 {
+		return nil, errors.New(resp.Error)
+	}
+	return resp, nil
+}
+
+func eventDataString(data any, key string) (string, bool) {
+	if m, ok := data.(map[string]string); ok {
+		v := strings.TrimSpace(m[key])
+		return v, v != ""
+	}
+	if m, ok := data.(map[string]any); ok {
+		v, ok := m[key].(string)
+		v = strings.TrimSpace(v)
+		return v, ok && v != ""
+	}
+	return "", false
+}
+
+func foldQADone(resp *QAResponse, data any) {
+	m, ok := data.(map[string]any)
+	if !ok {
+		return
+	}
+	if v, ok := m["cypher"].(string); ok {
+		resp.Cypher = v
+	}
+	if v, ok := m["error"].(string); ok {
+		resp.Error = v
+	}
+	if v, ok := intFromAny(m["total_rows"]); ok {
+		resp.TotalRows = v
+	}
+	if raw, ok := m["columns"]; ok {
+		_ = decodeJSONShape(raw, &resp.Columns)
+	}
+	if raw, ok := m["rows"]; ok {
+		_ = decodeJSONShape(raw, &resp.Rows)
+	}
+}
+
+func foldQARetrieval(resp *QAResponse, data any) {
+	m, ok := data.(map[string]any)
+	if !ok {
+		return
+	}
+	if raw, ok := m["sources"]; ok {
+		_ = decodeJSONShape(raw, &resp.Sources)
+	}
+}
+
+func foldQAGraph(resp *QAResponse, data any) {
+	var graph QAGraphData
+	if err := decodeJSONShape(data, &graph); err == nil && len(graph.Nodes) > 0 {
+		resp.Graph = &graph
+	}
+}
+
+func foldQAPipeline(resp *QAResponse, data any) {
+	var pipeline rag.PipelineMetadata
+	if err := decodeJSONShape(data, &pipeline); err == nil {
+		resp.Pipeline = &pipeline
+	}
+}
+
+func intFromAny(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case float64:
+		return int(n), true
+	case json.Number:
+		i, err := n.Int64()
+		return int(i), err == nil
+	default:
+		return 0, false
+	}
+}
+
+func decodeJSONShape(in any, out any) error {
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
 }
 
 // askQuestionRAG uses the full RAG pipeline for answering (fallback when agent not available).

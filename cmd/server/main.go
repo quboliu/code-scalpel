@@ -337,7 +337,16 @@ func main() {
 		slog.Error("Memory index migration failed", "error", err)
 		os.Exit(1)
 	}
-	if result, err := memorycore.NewStore(db, nil).ImportLegacyGlobal(context.Background(), cfg.Agent.MemoryBasePath); err != nil {
+	platformOwnerID, err := assetcore.PlatformOwnerID(db)
+	if err != nil {
+		slog.Error("Failed to load platform owner for memory migration", "error", err)
+		os.Exit(1)
+	}
+	if err := bootstrap.CleanupLegacyGlobalMemoryOwner(db); err != nil {
+		slog.Error("Legacy global memory owner cleanup failed", "error", err)
+		os.Exit(1)
+	}
+	if result, err := memorycore.NewStore(db, nil).ImportLegacyGlobal(context.Background(), cfg.Agent.MemoryBasePath, platformOwnerID); err != nil {
 		slog.Error("Legacy memory import failed", "error", err, "files", result.Files, "imported", result.Imported, "existing", result.Existing)
 		os.Exit(1)
 	} else if result.Files > 0 {
