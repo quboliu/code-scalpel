@@ -35,7 +35,7 @@ type DiagramTemplate struct {
 	// DefaultVersionID 指向编辑态默认版本，由 SetDefault 操作更新。
 	DefaultVersionID *uuid.UUID `gorm:"type:uuid" json:"default_version_id,omitempty"`
 	// PublishedVersionID points to the frozen public frame. NULL means unpublished.
-	PublishedVersionID *uuid.UUID `gorm:"type:uuid" json:"published_version_id,omitempty"`
+	PublishedVersionID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_templates_published_version" json:"published_version_id,omitempty"`
 	// ForkedFromID 记录 fork 血缘：fork 后断开上游联动，不做双向同步。
 	// NULL 表示非 fork（原创或蒸馏）；fork 时只写入，写后不可更改。
 	// Slice 4 market fork（ADR 0014 §一 §3）：只允许 fork public/system 图范式；

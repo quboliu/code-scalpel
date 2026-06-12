@@ -484,6 +484,17 @@ func OwnerIDFromLegacyString(raw string) uuid.UUID {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("code-scalpel:memory-owner:"+raw))
 }
 
+func OwnerIDFromLegacyStringWithPlatform(raw string, platformOwnerID uuid.UUID) (uuid.UUID, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "global" {
+		if platformOwnerID == uuid.Nil {
+			return uuid.Nil, errors.New("platform owner id is required for legacy global memory import")
+		}
+		return platformOwnerID, nil
+	}
+	return OwnerIDFromLegacyString(trimmed), nil
+}
+
 func metaImportKeyWhere(db *gorm.DB, key string) (string, []any) {
 	if db != nil && db.Dialector.Name() == "postgres" {
 		return "meta->>'import_key' = ?", []any{key}
@@ -491,7 +502,7 @@ func metaImportKeyWhere(db *gorm.DB, key string) (string, []any) {
 	return "meta LIKE ?", []any{"%\"import_key\":\"" + key + "\"%"}
 }
 
-func (s *Store) ImportLegacyGlobal(ctx context.Context, basePath string) (ImportResult, error) {
+func (s *Store) ImportLegacyGlobal(ctx context.Context, basePath string, platformOwnerID uuid.UUID) (ImportResult, error) {
 	var result ImportResult
 	root := filepath.Join(basePath, "global")
 	users, err := os.ReadDir(root)
@@ -515,7 +526,7 @@ func (s *Store) ImportLegacyGlobal(ctx context.Context, basePath string) (Import
 				continue
 			}
 			result.Files++
-			imported, err := s.importLegacyFile(ctx, filepath.Join(root, userKey, file.Name()), userKey, file.Name())
+			imported, err := s.importLegacyFile(ctx, filepath.Join(root, userKey, file.Name()), userKey, file.Name(), platformOwnerID)
 			if err != nil {
 				return result, err
 			}
@@ -532,7 +543,7 @@ func (s *Store) ImportLegacyGlobal(ctx context.Context, basePath string) (Import
 	return result, nil
 }
 
-func (s *Store) importLegacyFile(ctx context.Context, path, userKey, fileName string) (bool, error) {
+func (s *Store) importLegacyFile(ctx context.Context, path, userKey, fileName string, platformOwnerID uuid.UUID) (bool, error) {
 	importKey := userKey + "/" + fileName
 	where, args := metaImportKeyWhere(s.db, importKey)
 	var count int64
@@ -558,11 +569,15 @@ func (s *Store) importLegacyFile(ctx context.Context, path, userKey, fileName st
 	if lastUsed.IsZero() {
 		lastUsed = created
 	}
+	ownerID, err := OwnerIDFromLegacyStringWithPlatform(userKey, platformOwnerID)
+	if err != nil {
+		return false, fmt.Errorf("resolve legacy memory owner %s: %w", importKey, err)
+	}
 	id := uuid.NewSHA1(uuid.NameSpaceOID, []byte("code-scalpel:legacy-memory:"+importKey))
 	mem := Memory{
 		ID:         id,
 		Scope:      ScopeUser,
-		OwnerID:    OwnerIDFromLegacyString(userKey),
+		OwnerID:    ownerID,
 		Kind:       normalizeKind(legacy.Type),
 		Title:      legacy.Title,
 		Content:    legacy.Content,

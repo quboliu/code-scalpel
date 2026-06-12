@@ -2,6 +2,8 @@ package lexicon
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -21,6 +23,13 @@ func NewEngine(db *gorm.DB, graph GraphReader, provider CompletionProvider, mode
 		annotator:  NewSymbolAnnotator(SymbolGlossaryOptions{}),
 		store:      NewStore(db),
 	}
+}
+
+func (e *Engine) WithSymbolGlossaryOptions(options SymbolGlossaryOptions) *Engine {
+	if e != nil {
+		e.annotator = NewSymbolAnnotator(options)
+	}
+	return e
 }
 
 func (e *Engine) WithSourceFileProvider(provider SourceFileProvider) *Engine {
@@ -62,18 +71,30 @@ func (e *Engine) Build(ctx context.Context, projectID uuid.UUID, analysisVersion
 	if err != nil {
 		return BuildResult{}, err
 	}
+	truncationNotice := ""
+	if symbolStats.TruncatedCount > 0 {
+		truncationNotice = fmt.Sprintf("符号册已按配置截断：跳过 %d 条候选（file_limit=%d, term_limit=%d）。",
+			symbolStats.TruncatedCount, e.annotator.options.FileLimit, e.annotator.options.TermLimit)
+		slog.Warn("lexicon symbol glossary truncated",
+			"project_id", projectID,
+			"analysis_version", analysisVersion,
+			"truncated_count", symbolStats.TruncatedCount,
+			"file_limit", e.annotator.options.FileLimit,
+			"term_limit", e.annotator.options.TermLimit)
+	}
 	return BuildResult{
-		TermCount:            written + symbolWritten,
-		CandidateCount:       len(moduleCandidates) + len(projectCandidates),
-		BucketCount:          moduleBucketCount + projectBucketCount,
-		Provider:             e.normalizer.ProviderName(),
-		DroppedTermCount:     quality.DroppedTermCount,
-		DroppedTermReasons:   quality.DroppedTermReasons,
-		ConceptTermCount:     written,
-		SymbolTermCount:      symbolWritten,
-		SymbolCandidateCount: symbolStats.CandidateCount,
-		SymbolModuleCount:    symbolStats.ModuleCount,
-		SymbolFileCount:      symbolStats.FileCount,
-		SymbolTruncatedCount: symbolStats.TruncatedCount,
+		TermCount:              written + symbolWritten,
+		CandidateCount:         len(moduleCandidates) + len(projectCandidates),
+		BucketCount:            moduleBucketCount + projectBucketCount,
+		Provider:               e.normalizer.ProviderName(),
+		DroppedTermCount:       quality.DroppedTermCount,
+		DroppedTermReasons:     quality.DroppedTermReasons,
+		ConceptTermCount:       written,
+		SymbolTermCount:        symbolWritten,
+		SymbolCandidateCount:   symbolStats.CandidateCount,
+		SymbolModuleCount:      symbolStats.ModuleCount,
+		SymbolFileCount:        symbolStats.FileCount,
+		SymbolTruncatedCount:   symbolStats.TruncatedCount,
+		SymbolTruncationNotice: truncationNotice,
 	}, nil
 }

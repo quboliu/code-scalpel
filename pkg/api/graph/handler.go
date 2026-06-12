@@ -400,7 +400,7 @@ func (h *Handler) AskQuestion(c *gin.Context) {
 
 	qaCtx, qaCancel := context.WithTimeout(c.Request.Context(), 5*time.Minute)
 	defer qaCancel()
-	resp, err := h.service.AskQuestion(qaCtx, projectID, userID, req.Question, history)
+	resp, err := h.service.AskQuestionWithConversation(qaCtx, projectID, userID, req.Question, req.ConversationID, history)
 	if err != nil {
 		if errors.Is(err, ErrProjectNotFound) {
 			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})

@@ -350,18 +350,19 @@ func (a lexiconEngineAdapter) Build(ctx context.Context, projectID uuid.UUID, an
 		return artifact.LexiconBuildResult{}, err
 	}
 	return artifact.LexiconBuildResult{
-		TermCount:            result.TermCount,
-		CandidateCount:       result.CandidateCount,
-		BucketCount:          result.BucketCount,
-		Provider:             result.Provider,
-		DroppedTermCount:     result.DroppedTermCount,
-		DroppedTermReasons:   result.DroppedTermReasons,
-		ConceptTermCount:     result.ConceptTermCount,
-		SymbolTermCount:      result.SymbolTermCount,
-		SymbolCandidateCount: result.SymbolCandidateCount,
-		SymbolModuleCount:    result.SymbolModuleCount,
-		SymbolFileCount:      result.SymbolFileCount,
-		SymbolTruncatedCount: result.SymbolTruncatedCount,
+		TermCount:              result.TermCount,
+		CandidateCount:         result.CandidateCount,
+		BucketCount:            result.BucketCount,
+		Provider:               result.Provider,
+		DroppedTermCount:       result.DroppedTermCount,
+		DroppedTermReasons:     result.DroppedTermReasons,
+		ConceptTermCount:       result.ConceptTermCount,
+		SymbolTermCount:        result.SymbolTermCount,
+		SymbolCandidateCount:   result.SymbolCandidateCount,
+		SymbolModuleCount:      result.SymbolModuleCount,
+		SymbolFileCount:        result.SymbolFileCount,
+		SymbolTruncatedCount:   result.SymbolTruncatedCount,
+		SymbolTruncationNotice: result.SymbolTruncationNotice,
 	}, nil
 }
 
@@ -521,7 +522,11 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 	embeddingProvider := generationruntime.NewOpenAIEmbeddingClient(cfg.Embedding)
 	llmProvider := generationruntime.NewDeepSeekClient(cfg.Generation)
 	lexiconModel := cfg.Generation.DefaultModelFor(cfg.Generation.ResolveProvider(""))
-	lexiconEngine := lexicon.NewEngine(db, lexiconGraph, llmProvider, lexiconModel)
+	lexiconEngine := lexicon.NewEngine(db, lexiconGraph, llmProvider, lexiconModel).
+		WithSymbolGlossaryOptions(lexicon.SymbolGlossaryOptions{
+			FileLimit: cfg.Worker.LexiconSymbolFileLimit,
+			TermLimit: cfg.Worker.LexiconSymbolTermLimit,
+		})
 	if s3 != nil {
 		lexiconEngine.WithSourceFileProvider(lexiconSourceFileProvider{svc: filesapi.NewService(db, s3)})
 	}

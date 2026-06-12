@@ -183,6 +183,8 @@ type WorkerConfig struct {
 	RustEngine                 bool          `env:"CS_RUST_ENGINE" envDefault:"false"`
 	TypescriptEngine           bool          `env:"CS_TYPESCRIPT_ENGINE" envDefault:"false"`
 	JoernEngine                bool          `env:"CS_JOERN_ENGINE" envDefault:"false"`
+	LexiconSymbolFileLimit     int           `env:"LEXICON_SYMBOL_FILE_LIMIT" envDefault:"400"`
+	LexiconSymbolTermLimit     int           `env:"LEXICON_SYMBOL_TERM_LIMIT" envDefault:"1200"`
 }
 
 // ServerConfig holds HTTP server configuration.

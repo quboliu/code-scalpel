@@ -87,6 +87,9 @@ func (s *Service) AskQuestionStreamUnified(
 	tokenCb generation.StreamCallback,
 	eventCb rag.QAEventCallback,
 ) (uuid.UUID, error) {
+	if _, err := s.loadAccessibleProject(ctx, projectID, userID); err != nil {
+		return uuid.Nil, err
+	}
 	convID, err := s.resolveQAConversation(projectID, userID, conversationID)
 	if err != nil {
 		return uuid.Nil, err

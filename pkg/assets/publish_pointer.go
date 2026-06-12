@@ -62,15 +62,20 @@ func PublishPointer[T any](tx *gorm.DB, cfg PublishPointerConfig[T], userID, id 
 	if err := updatePublishPointerRow(tx, cfg, userID, cfg.AssetID(row), updates); err != nil {
 		return err
 	}
+	payload, err := events.NewAssetPublishedPayload(
+		cfg.AssetID(row).String(),
+		userID.String(),
+		cfg.publicValue(),
+		versionID.String(),
+		time.Now(),
+	).Map()
+	if err != nil {
+		slog.Default().Warn("asset.published payload build failed", "asset_id", cfg.AssetID(row), "error", err)
+		return nil
+	}
 	events.PublishBestEffort(context.Background(), eventPublisher, slog.Default(), events.Event{
-		Type: events.TypeAssetPublished,
-		Payload: map[string]any{
-			"asset_id":             cfg.AssetID(row).String(),
-			"owner_id":             userID.String(),
-			"visibility":           cfg.publicValue(),
-			"published_version_id": versionID.String(),
-			"published_at":         time.Now().UTC().Format(time.RFC3339Nano),
-		},
+		Type:    events.TypeAssetPublished,
+		Payload: payload,
 	})
 	return nil
 }

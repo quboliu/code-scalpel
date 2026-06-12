@@ -235,15 +235,16 @@ type QARequest struct {
 
 // QAResponse is the response for LLM Q&A.
 type QAResponse struct {
-	Answer    string                `json:"answer"`
-	Cypher    string                `json:"cypher"`
-	Columns   []string              `json:"columns,omitempty"`
-	Rows      [][]any               `json:"rows,omitempty"`
-	TotalRows int                   `json:"total_rows"`
-	Error     string                `json:"error,omitempty"`
-	Sources   []QASource            `json:"sources,omitempty"`
-	Pipeline  *rag.PipelineMetadata `json:"pipeline,omitempty"`
-	Graph     *QAGraphData          `json:"graph,omitempty"`
+	Answer         string                `json:"answer"`
+	Cypher         string                `json:"cypher"`
+	ConversationID string                `json:"conversation_id,omitempty"`
+	Columns        []string              `json:"columns,omitempty"`
+	Rows           [][]any               `json:"rows,omitempty"`
+	TotalRows      int                   `json:"total_rows"`
+	Error          string                `json:"error,omitempty"`
+	Sources        []QASource            `json:"sources,omitempty"`
+	Pipeline       *rag.PipelineMetadata `json:"pipeline,omitempty"`
+	Graph          *QAGraphData          `json:"graph,omitempty"`
 }
 
 // QAGraphData contains graph nodes and edges extracted from QA query results,

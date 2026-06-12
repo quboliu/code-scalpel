@@ -210,14 +210,14 @@ func TestImportLegacyGlobalIdempotent(t *testing.T) {
 		t.Fatalf("write legacy file: %v", err)
 	}
 
-	first, err := store.ImportLegacyGlobal(ctx, base)
+	first, err := store.ImportLegacyGlobal(ctx, base, uuid.Nil)
 	if err != nil {
 		t.Fatalf("first import: %v", err)
 	}
 	if first.Files != 1 || first.Imported != 1 || first.Existing != 0 {
 		t.Fatalf("first import result = %+v", first)
 	}
-	second, err := store.ImportLegacyGlobal(ctx, base)
+	second, err := store.ImportLegacyGlobal(ctx, base, uuid.Nil)
 	if err != nil {
 		t.Fatalf("second import: %v", err)
 	}
@@ -243,8 +243,49 @@ func TestImportLegacyGlobalFailsClosedOnBadJSON(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "bad.json"), []byte("{"), 0o644); err != nil {
 		t.Fatalf("write bad legacy file: %v", err)
 	}
-	if _, err := store.ImportLegacyGlobal(context.Background(), base); err == nil {
+	if _, err := store.ImportLegacyGlobal(context.Background(), base, uuid.Nil); err == nil {
 		t.Fatalf("bad legacy JSON must fail closed")
+	}
+}
+
+func TestImportLegacyGlobalAssignsGlobalDirToPlatformOwner(t *testing.T) {
+	store, db := newTestStore(t, nil)
+	ctx := context.Background()
+	base := t.TempDir()
+	dir := filepath.Join(base, "global", "global")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir legacy dir: %v", err)
+	}
+	payload := map[string]any{
+		"id":         "global-1",
+		"type":       "note",
+		"user_id":    "global",
+		"title":      "平台记忆",
+		"content":    "平台默认偏好",
+		"created_at": time.Now().UTC(),
+	}
+	data, _ := json.Marshal(payload)
+	if err := os.WriteFile(filepath.Join(dir, "global-1.json"), data, 0o644); err != nil {
+		t.Fatalf("write legacy file: %v", err)
+	}
+
+	platformOwnerID := uuid.New()
+	result, err := store.ImportLegacyGlobal(ctx, base, platformOwnerID)
+	if err != nil {
+		t.Fatalf("import global legacy memory: %v", err)
+	}
+	if result.Imported != 1 {
+		t.Fatalf("imported = %d, want 1", result.Imported)
+	}
+	var row models.Memory
+	if err := db.First(&row).Error; err != nil {
+		t.Fatalf("load imported memory: %v", err)
+	}
+	if row.OwnerID != platformOwnerID {
+		t.Fatalf("owner_id = %s, want platform owner %s", row.OwnerID, platformOwnerID)
+	}
+	if row.OwnerID == OwnerIDFromLegacyString("global") {
+		t.Fatalf("owner_id still uses legacy global pseudo owner %s", row.OwnerID)
 	}
 }
 
