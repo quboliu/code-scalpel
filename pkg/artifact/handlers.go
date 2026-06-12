@@ -302,6 +302,8 @@ func StubHandler(track models.ArtifactTrack) Handler {
 type ReadmeHandler struct {
 	projects  ProjectInfoLoader
 	structure ProjectStructureLoader
+	evidence  ProjectEvidenceLoader
+	paradigms ParadigmLoader
 	provider  TextGenerationProvider
 	model     string
 	publisher SpacePublisher
@@ -313,6 +315,16 @@ func NewReadmeHandler(projects ProjectInfoLoader, provider TextGenerationProvide
 
 func (h *ReadmeHandler) WithProjectStructure(loader ProjectStructureLoader) *ReadmeHandler {
 	h.structure = loader
+	return h
+}
+
+func (h *ReadmeHandler) WithProjectEvidence(loader ProjectEvidenceLoader) *ReadmeHandler {
+	h.evidence = loader
+	return h
+}
+
+func (h *ReadmeHandler) WithParadigmLoader(loader ParadigmLoader) *ReadmeHandler {
+	h.paradigms = loader
 	return h
 }
 
@@ -330,17 +342,21 @@ func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (Han
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("load project info: %w", err)
 	}
-	structure := ProjectStructure{}
-	if h.structure != nil {
-		structure, err = h.structure.LoadProjectStructure(ctx, run.ProjectID)
-		if err != nil {
-			return HandlerResult{}, fmt.Errorf("load project structure: %w", err)
-		}
+	evidence, err := h.loadEvidence(ctx, run.ProjectID)
+	if err != nil {
+		return HandlerResult{}, err
+	}
+	if err := ensureProjectEvidence(evidence, run.Track); err != nil {
+		return HandlerResult{}, err
+	}
+	paradigm, err := loadReadmeParadigm(ctx, h.paradigms, run)
+	if err != nil {
+		return HandlerResult{}, err
 	}
 	result, err := h.provider.Complete(ctx, TextGenerationRequest{
 		Model:        h.model,
 		SystemPrompt: "你是 Code Scalpel 的项目导读写作代理。输出新加坡中文 Markdown，克制、准确、面向工程读者；不要编造代码事实。",
-		UserPrompt:   buildReadmePrompt(project, run.AnalysisVersion, structure),
+		UserPrompt:   buildReadmePrompt(project, run.AnalysisVersion, evidence, paradigm),
 	})
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("generate readme artifact: %w", err)
@@ -372,6 +388,12 @@ func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (Han
 			"provider":  h.provider.Name(),
 			"model":     h.model,
 			"word_hint": len([]rune(content)),
+			"evidence":  evidenceMeta(evidence),
+			"paradigm":  paradigmMeta(paradigm),
+			"harness": map[string]any{
+				"mode":   "direct_completion",
+				"reason": "artifact readme is a single-shot background generation fed by deterministic evidence",
+			},
 			"files": map[string]any{
 				"markdown": map[string]any{
 					"space_item_id": file.ID.String(),
@@ -388,7 +410,25 @@ func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (Han
 	}, nil
 }
 
-func buildReadmePrompt(project ProjectInfo, analysisVersion string, structure ProjectStructure) string {
+func (h *ReadmeHandler) loadEvidence(ctx context.Context, projectID uuid.UUID) (ProjectEvidence, error) {
+	if h.evidence != nil {
+		evidence, err := h.evidence.LoadProjectEvidence(ctx, projectID)
+		if err != nil {
+			return ProjectEvidence{}, fmt.Errorf("load project evidence: %w", err)
+		}
+		return evidence, nil
+	}
+	if h.structure != nil {
+		structure, err := h.structure.LoadProjectStructure(ctx, projectID)
+		if err != nil {
+			return ProjectEvidence{}, fmt.Errorf("load project structure: %w", err)
+		}
+		return evidenceFromStructure(structure), nil
+	}
+	return ProjectEvidence{}, fmt.Errorf("readme project evidence loader is not configured")
+}
+
+func buildReadmePrompt(project ProjectInfo, analysisVersion string, evidence ProjectEvidence, paradigm ArtifactParadigm) string {
 	return fmt.Sprintf(`请为代码项目生成一篇「项目导读」。
 
 项目名称：%s
@@ -397,14 +437,18 @@ func buildReadmePrompt(project ProjectInfo, analysisVersion string, structure Pr
 来源：%s
 分析版本：%s
 
-真实项目结构：
+确定性图谱证据：
+%s
+
+写作范式：
 %s
 
 约束：
-- 只允许引用上方结构中存在的路径；不要编造 cmd、pkg、配置文件或脚本路径。
-- 如果入口、配置或模块未在当前结构中确认，请写“未在当前结构中确认”。
+- 只允许引用上方图谱证据中存在的路径、包、函数、调用或统计；不要编造 cmd、pkg、配置文件或脚本路径。
+- 如果入口、配置、运行方式或模块职责未在当前证据中确认，请写“未在当前证据中确认”。
+- 范式只决定写法，不得覆盖事实证据。
 - 结构必须包含：项目定位、主要模块、运行/阅读入口、术语与后续阅读建议。`,
-		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectStructure(structure))
+		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectEvidence(evidence), strings.TrimSpace(paradigm.Body))
 }
 
 func formatProjectStructure(structure ProjectStructure) string {
@@ -447,6 +491,8 @@ func formatProjectStructure(structure ProjectStructure) string {
 
 type DiagramHandler struct {
 	projects  ProjectInfoLoader
+	evidence  ProjectEvidenceLoader
+	paradigms ParadigmLoader
 	provider  TextGenerationProvider
 	model     string
 	publisher SpacePublisher
@@ -455,6 +501,16 @@ type DiagramHandler struct {
 
 func NewDiagramHandler(projects ProjectInfoLoader, provider TextGenerationProvider, model string, publisher SpacePublisher, diagrams DiagramPublisher) *DiagramHandler {
 	return &DiagramHandler{projects: projects, provider: provider, model: model, publisher: publisher, diagrams: diagrams}
+}
+
+func (h *DiagramHandler) WithProjectEvidence(loader ProjectEvidenceLoader) *DiagramHandler {
+	h.evidence = loader
+	return h
+}
+
+func (h *DiagramHandler) WithParadigmLoader(loader ParadigmLoader) *DiagramHandler {
+	h.paradigms = loader
+	return h
 }
 
 func (h *DiagramHandler) Handle(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
@@ -471,17 +527,22 @@ func (h *DiagramHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("load project info: %w", err)
 	}
+	evidence, err := h.loadEvidence(ctx, run.ProjectID)
+	if err != nil {
+		return HandlerResult{}, err
+	}
+	if err := ensureProjectEvidence(evidence, run.Track); err != nil {
+		return HandlerResult{}, err
+	}
+	const engine = "mermaid"
+	paradigm, err := loadDiagramParadigm(ctx, h.paradigms, run, engine)
+	if err != nil {
+		return HandlerResult{}, err
+	}
 	result, err := h.provider.Complete(ctx, TextGenerationRequest{
 		Model:        h.model,
 		SystemPrompt: "你是 Code Scalpel 的 Draw Agent。只输出 mermaid flowchart 源码，使用项目事实能支持的高层架构，不编造具体调用关系。",
-		UserPrompt: fmt.Sprintf(`为以下代码项目生成一张架构总览图，使用 mermaid flowchart TD。
-
-项目名称：%s
-项目描述：%s
-主要语言：%s
-来源：%s
-分析版本：%s`,
-			project.Name, project.Description, project.Language, project.SourceURL, run.AnalysisVersion),
+		UserPrompt:   buildDiagramPrompt(project, run.AnalysisVersion, evidence, paradigm),
 	})
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("generate diagram artifact: %w", err)
@@ -512,6 +573,12 @@ func (h *DiagramHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 		Meta: map[string]any{
 			"provider": h.provider.Name(),
 			"model":    h.model,
+			"evidence": evidenceMeta(evidence),
+			"paradigm": paradigmMeta(paradigm),
+			"harness": map[string]any{
+				"mode":   "direct_completion",
+				"reason": "artifact diagram is a single-shot background generation fed by deterministic evidence",
+			},
 			"diagram": map[string]any{
 				"diagram_set_id":         asset.ID.String(),
 				"diagram_set_version_id": asset.Version.String(),
@@ -532,6 +599,40 @@ func (h *DiagramHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			},
 		},
 	}, nil
+}
+
+func (h *DiagramHandler) loadEvidence(ctx context.Context, projectID uuid.UUID) (ProjectEvidence, error) {
+	if h.evidence == nil {
+		return ProjectEvidence{}, fmt.Errorf("diagram project evidence loader is not configured")
+	}
+	evidence, err := h.evidence.LoadProjectEvidence(ctx, projectID)
+	if err != nil {
+		return ProjectEvidence{}, fmt.Errorf("load project evidence: %w", err)
+	}
+	return evidence, nil
+}
+
+func buildDiagramPrompt(project ProjectInfo, analysisVersion string, evidence ProjectEvidence, paradigm ArtifactParadigm) string {
+	return fmt.Sprintf(`为以下代码项目生成一张架构总览图，使用 mermaid flowchart TD。
+
+项目名称：%s
+项目描述：%s
+主要语言：%s
+来源：%s
+分析版本：%s
+
+确定性图谱证据：
+%s
+
+图示范式：
+%s
+
+约束：
+- 只输出 Mermaid flowchart 源码，不要解释文字。
+- 只允许画证据中出现的包、模块和关系；不要编造服务、数据库、消息队列、外部系统或调用方向。
+- 证据不足时用“未确认”节点表达缺口，不要补全不存在的关系。
+- 范式只决定图的组织方式和表达风格，不得覆盖事实证据。`,
+		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectEvidence(evidence), strings.TrimSpace(paradigm.Body))
 }
 
 var mermaidFencePattern = regexp.MustCompile("(?is)```(?:mermaid)?\\s*(.*?)```")

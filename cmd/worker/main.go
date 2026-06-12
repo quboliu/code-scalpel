@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -457,6 +458,199 @@ func (p artifactCompletionProvider) Complete(ctx context.Context, req artifact.T
 	return artifact.TextGenerationResult{Content: result.Content}, nil
 }
 
+type artifactParadigmLoader struct {
+	db *gorm.DB
+}
+
+func (l artifactParadigmLoader) LoadWritingParadigm(ctx context.Context, projectID uuid.UUID, ref string) (artifact.ArtifactParadigm, error) {
+	id, err := uuid.Parse(strings.TrimSpace(ref))
+	if err != nil {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("invalid writing paradigm id: %w", err)
+	}
+	ownerID, err := l.projectOwner(ctx, projectID)
+	if err != nil {
+		return artifact.ArtifactParadigm{}, err
+	}
+	if p, ok, err := l.loadWritingParadigmVersion(ctx, ownerID, id); err != nil || ok {
+		return p, err
+	}
+	return l.loadWritingParadigmTemplate(ctx, ownerID, id)
+}
+
+func (l artifactParadigmLoader) LoadDiagramParadigm(ctx context.Context, projectID uuid.UUID, ref string, engine string) (artifact.ArtifactParadigm, error) {
+	id, err := uuid.Parse(strings.TrimSpace(ref))
+	if err != nil {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("invalid diagram paradigm id: %w", err)
+	}
+	ownerID, err := l.projectOwner(ctx, projectID)
+	if err != nil {
+		return artifact.ArtifactParadigm{}, err
+	}
+	if p, ok, err := l.loadDiagramParadigmVersion(ctx, ownerID, id, engine); err != nil || ok {
+		return p, err
+	}
+	return l.loadDiagramParadigmTemplate(ctx, ownerID, id, engine)
+}
+
+func (l artifactParadigmLoader) projectOwner(ctx context.Context, projectID uuid.UUID) (uuid.UUID, error) {
+	var project models.Project
+	if err := l.db.WithContext(ctx).Select("id", "owner_id").First(&project, "id = ?", projectID).Error; err != nil {
+		return uuid.Nil, fmt.Errorf("load project owner for paradigm visibility: %w", err)
+	}
+	return project.OwnerID, nil
+}
+
+func (l artifactParadigmLoader) loadWritingParadigmVersion(ctx context.Context, ownerID uuid.UUID, versionID uuid.UUID) (artifact.ArtifactParadigm, bool, error) {
+	type row struct {
+		ID                 uuid.UUID
+		Name               string
+		BodyMarkdown       string
+		VersionNo          int
+		OwnerID            uuid.UUID
+		Visibility         string
+		PublishedVersionID *uuid.UUID
+	}
+	var r row
+	err := l.db.WithContext(ctx).Table("document_template_versions v").
+		Select("v.id, t.name, v.body_markdown, v.version_no, t.owner_id, t.visibility, t.published_version_id").
+		Joins("JOIN document_templates t ON t.id = v.template_id").
+		Where("v.id = ? AND v.status = ? AND t.status = ?", versionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
+		First(&r).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return artifact.ArtifactParadigm{}, false, nil
+	}
+	if err != nil {
+		return artifact.ArtifactParadigm{}, false, err
+	}
+	if r.OwnerID != ownerID {
+		if r.Visibility != models.DocumentTemplateVisibilityPublic || r.PublishedVersionID == nil || *r.PublishedVersionID != r.ID {
+			return artifact.ArtifactParadigm{}, true, fmt.Errorf("writing paradigm %s is not visible to project owner", versionID)
+		}
+	}
+	return artifact.ArtifactParadigm{
+		ID:    r.ID.String(),
+		Title: fmt.Sprintf("%s v%d", r.Name, r.VersionNo),
+		Body:  strings.TrimSpace(r.BodyMarkdown),
+	}, true, nil
+}
+
+func (l artifactParadigmLoader) loadWritingParadigmTemplate(ctx context.Context, ownerID uuid.UUID, templateID uuid.UUID) (artifact.ArtifactParadigm, error) {
+	var tmpl models.DocumentTemplate
+	if err := l.db.WithContext(ctx).
+		Where("id = ? AND status = ?", templateID, models.DocumentTemplateStatusActive).
+		First(&tmpl).Error; err != nil {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm not found or not visible")
+	}
+	var versionID *uuid.UUID
+	if tmpl.OwnerID == ownerID {
+		versionID = tmpl.DefaultVersionID
+	} else if tmpl.Visibility == models.DocumentTemplateVisibilityPublic {
+		versionID = tmpl.PublishedVersionID
+	} else {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm %s is not visible to project owner", templateID)
+	}
+	if versionID != nil {
+		p, ok, err := l.loadWritingParadigmVersion(ctx, ownerID, *versionID)
+		if err != nil || ok {
+			return p, err
+		}
+	}
+	var version models.DocumentTemplateVersion
+	if tmpl.OwnerID != ownerID {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm %s has no published version", templateID)
+	}
+	if err := l.db.WithContext(ctx).Select("id", "body_markdown", "version_no").
+		Where("template_id = ? AND status = ?", tmpl.ID, models.DocumentTemplateStatusActive).
+		Order("version_no DESC").
+		First(&version).Error; err != nil {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm %s has no active version: %w", templateID, err)
+	}
+	return artifact.ArtifactParadigm{
+		ID:    version.ID.String(),
+		Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
+		Body:  strings.TrimSpace(version.BodyMarkdown),
+	}, nil
+}
+
+func (l artifactParadigmLoader) loadDiagramParadigmVersion(ctx context.Context, ownerID uuid.UUID, versionID uuid.UUID, engine string) (artifact.ArtifactParadigm, bool, error) {
+	type row struct {
+		ID                 uuid.UUID
+		Name               string
+		BodyMarkdown       string
+		VersionNo          int
+		Engine             string
+		OwnerID            uuid.UUID
+		Visibility         string
+		PublishedVersionID *uuid.UUID
+	}
+	var r row
+	err := l.db.WithContext(ctx).Table("diagram_template_versions v").
+		Select("v.id, t.name, v.body_markdown, v.version_no, t.engine, t.owner_id, t.visibility, t.published_version_id").
+		Joins("JOIN diagram_templates t ON t.id = v.template_id").
+		Where("v.id = ? AND v.status = ? AND t.status = ?", versionID, models.DiagramTemplateStatusActive, models.DiagramTemplateStatusActive).
+		First(&r).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return artifact.ArtifactParadigm{}, false, nil
+	}
+	if err != nil {
+		return artifact.ArtifactParadigm{}, false, err
+	}
+	if !strings.EqualFold(strings.TrimSpace(engine), strings.TrimSpace(r.Engine)) {
+		return artifact.ArtifactParadigm{}, true, fmt.Errorf("diagram paradigm %s engine mismatch: got %s want %s", versionID, r.Engine, engine)
+	}
+	if r.OwnerID != ownerID {
+		if r.Visibility != models.DiagramTemplateVisibilityPublic || r.PublishedVersionID == nil || *r.PublishedVersionID != r.ID {
+			return artifact.ArtifactParadigm{}, true, fmt.Errorf("diagram paradigm %s is not visible to project owner", versionID)
+		}
+	}
+	return artifact.ArtifactParadigm{
+		ID:    r.ID.String(),
+		Title: fmt.Sprintf("%s v%d", r.Name, r.VersionNo),
+		Body:  strings.TrimSpace(r.BodyMarkdown),
+	}, true, nil
+}
+
+func (l artifactParadigmLoader) loadDiagramParadigmTemplate(ctx context.Context, ownerID uuid.UUID, templateID uuid.UUID, engine string) (artifact.ArtifactParadigm, error) {
+	var tmpl models.DiagramTemplate
+	if err := l.db.WithContext(ctx).
+		Where("id = ? AND status = ?", templateID, models.DiagramTemplateStatusActive).
+		First(&tmpl).Error; err != nil {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm not found or not visible")
+	}
+	if !strings.EqualFold(strings.TrimSpace(engine), strings.TrimSpace(tmpl.Engine)) {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s engine mismatch: got %s want %s", templateID, tmpl.Engine, engine)
+	}
+	var versionID *uuid.UUID
+	if tmpl.OwnerID == ownerID {
+		versionID = tmpl.DefaultVersionID
+	} else if tmpl.Visibility == models.DiagramTemplateVisibilityPublic {
+		versionID = tmpl.PublishedVersionID
+	} else {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s is not visible to project owner", templateID)
+	}
+	if versionID != nil {
+		p, ok, err := l.loadDiagramParadigmVersion(ctx, ownerID, *versionID, engine)
+		if err != nil || ok {
+			return p, err
+		}
+	}
+	var version models.DiagramTemplateVersion
+	if tmpl.OwnerID != ownerID {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s has no published version", templateID)
+	}
+	if err := l.db.WithContext(ctx).Select("id", "body_markdown", "version_no").
+		Where("template_id = ? AND status = ?", tmpl.ID, models.DiagramTemplateStatusActive).
+		Order("version_no DESC").
+		First(&version).Error; err != nil {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s has no active version: %w", templateID, err)
+	}
+	return artifact.ArtifactParadigm{
+		ID:    version.ID.String(),
+		Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
+		Body:  strings.TrimSpace(version.BodyMarkdown),
+	}, nil
+}
+
 type artifactDiagramPublisher struct {
 	db  *gorm.DB
 	svc *diagramsetapi.Service
@@ -531,15 +725,20 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 		space: spaceapi.NewService(db, s3, nil),
 	}
 	projectLoader := artifactProjectLoader{db: db}
-	projectStructure := artifact.NewNeo4jProjectStructureLoader(neo4jClient)
+	projectEvidence := artifact.NewNeo4jProjectStructureLoader(neo4jClient)
 	textProvider := artifactCompletionProvider{inner: llmProvider}
 	diagramPublisher := artifactDiagramPublisher{db: db, svc: diagramsetapi.NewService(db)}
+	paradigmLoader := artifactParadigmLoader{db: db}
 
 	return map[models.ArtifactTrack]artifact.Handler{
 		models.ArtifactTrackEnrich:  artifact.NewEnrichmentHandler(embeddingGraph, artifact.AdaptGenerationEmbeddingProvider(embeddingProvider), 2),
 		models.ArtifactTrackLexicon: artifact.NewLexiconHandler(lexiconEngineAdapter{engine: lexiconEngine}).WithExports(lexiconStore, spacePublisher),
-		models.ArtifactTrackReadme:  artifact.NewReadmeHandler(projectLoader, textProvider, lexiconModel, spacePublisher).WithProjectStructure(projectStructure),
-		models.ArtifactTrackDiagram: artifact.NewDiagramHandler(projectLoader, textProvider, lexiconModel, spacePublisher, diagramPublisher),
+		models.ArtifactTrackReadme: artifact.NewReadmeHandler(projectLoader, textProvider, lexiconModel, spacePublisher).
+			WithProjectEvidence(projectEvidence).
+			WithParadigmLoader(paradigmLoader),
+		models.ArtifactTrackDiagram: artifact.NewDiagramHandler(projectLoader, textProvider, lexiconModel, spacePublisher, diagramPublisher).
+			WithProjectEvidence(projectEvidence).
+			WithParadigmLoader(paradigmLoader),
 	}
 }
 

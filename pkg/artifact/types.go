@@ -88,6 +88,65 @@ type ProjectStructureLoader interface {
 	LoadProjectStructure(ctx context.Context, projectID uuid.UUID) (ProjectStructure, error)
 }
 
+type ProjectEvidence struct {
+	Packages          []PackageEvidence
+	PackageRelations  []PackageRelationEvidence
+	HotPackages       []HotspotEvidence
+	HotFunctions      []HotspotEvidence
+	CrossPackageCalls []PackageRelationEvidence
+	Summary           GraphEvidenceSummary
+	Truncated         bool
+}
+
+type GraphEvidenceSummary struct {
+	Packages   int
+	Functions  int
+	Methods    int
+	Calls      int
+	References int
+}
+
+type PackageEvidence struct {
+	Path          string
+	Name          string
+	FileCount     int
+	TypeCount     int
+	FunctionCount int
+}
+
+type PackageRelationEvidence struct {
+	Source string
+	Target string
+	Count  int
+	Kind   string
+}
+
+type HotspotEvidence struct {
+	Name          string
+	QualifiedName string
+	File          string
+	NodeType      string
+	Count         int
+	IncomingCalls int
+	OutgoingCalls int
+}
+
+type ProjectEvidenceLoader interface {
+	LoadProjectEvidence(ctx context.Context, projectID uuid.UUID) (ProjectEvidence, error)
+}
+
+type ArtifactParadigm struct {
+	ID      string
+	Title   string
+	Body    string
+	Default bool
+}
+
+type ParadigmLoader interface {
+	LoadWritingParadigm(ctx context.Context, projectID uuid.UUID, ref string) (ArtifactParadigm, error)
+	LoadDiagramParadigm(ctx context.Context, projectID uuid.UUID, ref string, engine string) (ArtifactParadigm, error)
+}
+
 type TextGenerationProvider interface {
 	Name() string
 	Available() bool
