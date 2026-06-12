@@ -135,6 +135,10 @@ export interface GraphLayoutCommunities {
     community_edges: LayoutCommunityEdge[];
 }
 
+export interface GraphLayoutRebuildResponse {
+    status: 'started' | 'already_running' | string;
+}
+
 export interface CFGBlock {
     id: string;
     index: number;
@@ -1766,6 +1770,30 @@ export interface ArtifactRunsResponse {
     tracks: ArtifactTrackRun[];
 }
 
+export interface ArtifactProductStatusItem {
+    key: 'knowledge_graph' | 'profile' | 'lexicon' | 'diagram' | string;
+    label: string;
+    status: 'missing' | 'generating' | 'success' | 'failed' | string;
+    status_label: string;
+    detail?: string;
+    error_message?: string;
+    track?: string;
+    run_status?: string;
+    graph_version?: string;
+    layout_version?: string;
+    analysis_job_id?: string;
+    analysis_version?: string;
+    can_rerun: boolean;
+    updated_at?: string;
+    run?: ArtifactTrackRun;
+}
+
+export interface ArtifactProductStatusResponse {
+    project_id: string;
+    items: ArtifactProductStatusItem[];
+    updated_at: string;
+}
+
 export interface ObservabilitySummary {
     projects_total: number;
     jobs_total: number;
@@ -2344,6 +2372,10 @@ export const api = {
             fetchApi<GraphData>(`/projects/${projectId}/graph?max_nodes=${maxNodes}`),
         communities: (projectId: string) =>
             fetchApi<GraphLayoutCommunities>(`/projects/${projectId}/graph/layout/communities`),
+        rebuildLayout: (projectId: string) =>
+            fetchApi<GraphLayoutRebuildResponse>(`/projects/${projectId}/graph/layout/rebuild`, {
+                method: 'POST',
+            }),
         insights: (projectId: string) =>
             fetchApi<GraphInsights>(`/projects/${projectId}/graph/insights`),
         drilldown: (projectId: string, params: { kind: string; id?: string; key?: string; target?: string }) => {
@@ -3420,6 +3452,8 @@ export const api = {
             if (analysisVersion) searchParams.set('analysis_version', analysisVersion);
             return fetchApi<ArtifactRunsResponse>(`/projects/${projectId}/artifacts?${searchParams.toString()}`);
         },
+        status: (projectId: string) =>
+            fetchApi<ArtifactProductStatusResponse>(`/projects/${projectId}/artifacts/status`),
         rerunTrack: (projectId: string, track: string) =>
             fetchApi<{ dispatched: boolean; run: ArtifactTrackRun }>(`/projects/${projectId}/artifacts/tracks/${track}/rerun`, {
                 method: 'POST',

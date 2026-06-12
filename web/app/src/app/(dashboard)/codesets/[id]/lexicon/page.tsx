@@ -3,19 +3,13 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
-    AlertCircle,
-    CheckCircle2,
     Download,
     ExternalLink,
-    FileText,
-    Loader2,
     Search,
-    XCircle,
 } from 'lucide-react'
-import { ApiError, api, type ArtifactTrackRun, type LexiconExportFile, type LexiconTerm } from '@/lib/api'
-import { toast } from 'sonner'
+import { api, type LexiconExportFile, type LexiconTerm } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -40,93 +34,6 @@ const SCOPE_LABELS: Record<ScopeLevel, string> = {
     project: '项目级',
     module: '模块级',
     file: '文件级',
-}
-
-function statusClass(status: string) {
-    switch (status) {
-        case 'succeeded':
-            return 'border-emerald-200 bg-emerald-50 text-emerald-700'
-        case 'running':
-            return 'border-sky-200 bg-sky-50 text-sky-700'
-        case 'failed':
-            return 'border-red-200 bg-red-50 text-red-700'
-        case 'partial':
-            return 'border-amber-200 bg-amber-50 text-amber-700'
-        case 'skipped':
-            return 'border-slate-200 bg-slate-50 text-slate-700'
-        default:
-            return 'border-muted bg-muted/60 text-muted-foreground'
-    }
-}
-
-function StatusIcon({ status }: { status: string }) {
-    if (status === 'running') return <Loader2 className="h-3.5 w-3.5 animate-spin" />
-    if (status === 'succeeded') return <CheckCircle2 className="h-3.5 w-3.5" />
-    if (status === 'failed') return <XCircle className="h-3.5 w-3.5" />
-    if (status === 'partial') return <AlertCircle className="h-3.5 w-3.5" />
-    return <FileText className="h-3.5 w-3.5" />
-}
-
-const TRACK_ORDER = ['enrich', 'lexicon', 'profile', 'diagram']
-const TRACK_LABEL: Record<string, string> = {
-    enrich: '语义增强',
-    lexicon: '术语册',
-    profile: '项目画像',
-    diagram: '架构图',
-}
-
-function ArtifactStatusBar({ runs, overall, projectId }: { runs: ArtifactTrackRun[]; overall: string; projectId: string }) {
-    const queryClient = useQueryClient()
-    const byTrack = new Map(runs.map((run) => [run.track, run]))
-
-    const rerunMutation = useMutation({
-        mutationFn: (track: string) => api.artifacts.rerunTrack(projectId, track),
-        onSuccess: (_data, track) => {
-            queryClient.invalidateQueries({ queryKey: ['artifact-runs', projectId] })
-            toast.success(`${TRACK_LABEL[track] ?? track} 重跑已触发`)
-        },
-        onError: (err, track) => {
-            if (err instanceof ApiError && err.status === 409) {
-                toast.info(`${TRACK_LABEL[track] ?? track}：该轨已在运行`)
-            } else {
-                toast.error(err instanceof Error ? err.message : '重跑触发失败')
-            }
-        },
-    })
-
-    return (
-        <div className="rounded-md border border-border bg-background p-3">
-            <div className="mb-3 flex items-center justify-between gap-3">
-                <div className="text-sm font-medium text-foreground">产物状态</div>
-                <Badge variant="outline" className={cn('border', statusClass(overall))}>{overall}</Badge>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {TRACK_ORDER.map((track) => {
-                    const run = byTrack.get(track)
-                    const status = run?.status || 'pending'
-                    const isActive = status === 'running' || status === 'pending'
-                    return (
-                        <div key={track} className={cn('flex min-w-0 items-center justify-between rounded-md border px-3 py-2', statusClass(status))}>
-                            <div className="flex min-w-0 items-center gap-2">
-                                <StatusIcon status={status} />
-                                <span className="truncate text-sm font-medium">{TRACK_LABEL[track] ?? track}</span>
-                            </div>
-                            <button
-                                onClick={() => rerunMutation.mutate(track)}
-                                disabled={isActive || rerunMutation.isPending}
-                                title="重跑"
-                                className="shrink-0 ml-1 rounded px-1.5 py-0.5 text-xs font-medium transition-colors hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                                {rerunMutation.isPending && rerunMutation.variables === track ? (
-                                    <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : '重跑'}
-                            </button>
-                        </div>
-                    )
-                })}
-            </div>
-        </div>
-    )
 }
 
 function ScopeTree({
@@ -283,15 +190,6 @@ export default function CodesetLexiconPage() {
         }),
     })
 
-    const statusQuery = useQuery({
-        queryKey: ['artifact-runs', projectId],
-        queryFn: () => api.artifacts.runs(projectId),
-        refetchInterval: (query) => {
-            const data = query.state.data
-            return data?.overall_status === 'running' || data?.overall_status === 'pending' ? 5000 : false
-        },
-    })
-
     const downloadExport = async (file: LexiconExportFile | undefined, filename: string) => {
         if (!file?.path) return
         const response = await api.space.content(projectId, file.path)
@@ -339,12 +237,6 @@ export default function CodesetLexiconPage() {
                     </Button>
                 </div>
             </div>
-
-            {statusQuery.data ? (
-                <ArtifactStatusBar runs={statusQuery.data.tracks} overall={statusQuery.data.overall_status} projectId={projectId} />
-            ) : (
-                <Skeleton className="h-28 w-full rounded-md" />
-            )}
 
             <Tabs
                 value={entryKind}
