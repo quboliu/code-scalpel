@@ -161,6 +161,64 @@ func TestEngineBuildAllowsEmptyGraphEmptyLexicon(t *testing.T) {
 	require.Equal(t, 0, result.TermCount)
 }
 
+func TestExtractorFiltersStdlibAndNormalizesSandboxPaths(t *testing.T) {
+	db := testLexiconDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	itemID := uuid.New()
+	revisionID := uuid.New()
+	require.NoError(t, db.Exec(
+		`INSERT INTO project_space_revisions(id, item_id, project_id, content_text) VALUES (?, ?, ?, ?)`,
+		revisionID, itemID, projectID, "module github.com/quboliu/code-scalpel/backend\n\ngo 1.25\n",
+	).Error)
+	require.NoError(t, db.Exec(
+		`INSERT INTO project_space_items(id, project_id, path, name, current_revision_id) VALUES (?, ?, ?, ?, ?)`,
+		itemID, projectID, "go.mod", "go.mod", revisionID,
+	).Error)
+
+	graph := fakeGraphReader{nodeCount: 3, candidates: []Candidate{
+		{
+			Term:     "md5",
+			Scope:    models.LexiconScopeModule,
+			ScopeRef: "crypto/md5",
+			Kind:     "package",
+			Evidence: []Evidence{{Source: "graph", NodeID: "pkg:crypto/md5", Anchor: "crypto/md5"}},
+		},
+		{
+			Term:     "agent",
+			Scope:    models.LexiconScopeModule,
+			ScopeRef: "github.com/quboliu/code-scalpel/backend/pkg/agent",
+			Kind:     "package",
+			Evidence: []Evidence{{Source: "graph", NodeID: "pkg:github.com/quboliu/code-scalpel/backend/pkg/agent", Anchor: "github.com/quboliu/code-scalpel/backend/pkg/agent"}},
+		},
+		{
+			Term:     "Engine",
+			Scope:    models.LexiconScopeModule,
+			ScopeRef: "/tmp/job-123/source/pkg/agent",
+			Kind:     "struct",
+			Evidence: []Evidence{{
+				Source: "graph",
+				NodeID: "struct:github.com/quboliu/code-scalpel/backend/pkg/agent.Engine",
+				File:   "/tmp/job-123/source/pkg/agent/engine.go:12:3",
+				Anchor: "github.com/quboliu/code-scalpel/backend/pkg/agent.Engine",
+			}},
+		},
+	}}
+
+	candidates, err := NewExtractor(db, graph).Extract(ctx, projectID)
+	require.NoError(t, err)
+	require.Len(t, candidates, 2)
+	for _, candidate := range candidates {
+		if candidate.ScopeRef == "crypto/md5" || candidate.Term == "md5" {
+			t.Fatalf("stdlib candidate leaked into lexicon candidates: %#v", candidates)
+		}
+		if candidate.Term == "Engine" {
+			require.Equal(t, "pkg/agent", candidate.ScopeRef)
+			require.Equal(t, "pkg/agent/engine.go", candidate.Evidence[0].File)
+		}
+	}
+}
+
 func TestStoreUpsertTermsDifferentially(t *testing.T) {
 	db := testLexiconDB(t)
 	ctx := context.Background()
@@ -217,16 +275,66 @@ func TestStoreUpsertTermsDifferentially(t *testing.T) {
 	require.Equal(t, "v2", term.LastSeenVersion)
 }
 
+func TestStoreUpsertTermsRejectsEmptyEvidence(t *testing.T) {
+	db := testLexiconDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	store := NewStore(db)
+
+	written, err := store.UpsertTerms(ctx, projectID, "v1", []NormalizedTerm{
+		{
+			Term:           "Phantom",
+			Scope:          models.LexiconScopeProject,
+			ScopeRef:       "project",
+			Definition:     "无证据词条",
+			Domain:         "project",
+			CandidateCount: 1,
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 0, written)
+
+	var count int64
+	require.NoError(t, db.Model(&models.LexiconTerm{}).Count(&count).Error)
+	require.Equal(t, int64(0), count)
+}
+
 func TestNormalizerUsesProviderBucketResponse(t *testing.T) {
 	provider := &fakeCompletionProvider{content: `{"terms":[{"term":"ArtifactRun","scope":"project","scope_ref":"project","definition":"产物轨运行登记","aliases":["artifact run"],"domain":"pipeline","candidate_count":1,"evidence":[{"source":"graph","node_id":"n1"}]}]}`}
-	terms, buckets, err := NewNormalizer(provider, "fake-model").Normalize(context.Background(), []Candidate{
-		{Term: "ArtifactRun", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
+	terms, buckets, quality, err := NewNormalizer(provider, "fake-model").Normalize(context.Background(), []Candidate{
+		{Term: "ArtifactRun", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n1", Anchor: "ArtifactRun"}}},
 	})
 	require.NoError(t, err)
 	require.Equal(t, 1, buckets)
+	require.Equal(t, 0, quality.DroppedTermCount)
 	require.Len(t, terms, 1)
 	require.Equal(t, "ArtifactRun", terms[0].Term)
 	require.Equal(t, "pipeline", terms[0].Domain)
+}
+
+func TestNormalizerRejectsTermsWithoutCandidateEvidence(t *testing.T) {
+	provider := &fakeCompletionProvider{content: `{"terms":[
+		{"term":"ArtifactRun","scope":"project","scope_ref":"project","definition":"产物轨运行登记","domain":"readme","candidate_count":1,"evidence":[{"source":"graph","node_id":"n1"}]},
+		{"term":"PhantomPipeline","scope":"project","scope_ref":"project","definition":"候选外实体","domain":"analysis","candidate_count":1,"evidence":[]},
+		{"term":"cmd/scalpel","scope":"project","scope_ref":"project","definition":"不存在目录","domain":"readme","candidate_count":1,"evidence":[{"source":"readme","file":"cmd/scalpel","anchor":"cmd/scalpel"}]}
+	]}`}
+	terms, _, quality, err := NewNormalizer(provider, "fake-model").Normalize(context.Background(), []Candidate{
+		{
+			Term:       "ArtifactRun",
+			Scope:      models.LexiconScopeProject,
+			ScopeRef:   "project",
+			DomainHint: "artifact",
+			Frequency:  1,
+			Evidence:   []Evidence{{Source: "graph", NodeID: "n1", File: "pkg/artifact/processor.go", Anchor: "ArtifactRun"}},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, terms, 1)
+	require.Equal(t, "ArtifactRun", terms[0].Term)
+	require.Equal(t, "artifact", terms[0].Domain)
+	require.Equal(t, 2, quality.DroppedTermCount)
+	require.Equal(t, 1, quality.DroppedTermReasons["empty_evidence"])
+	require.Equal(t, 1, quality.DroppedTermReasons["unanchored_evidence"])
 }
 
 type fakeGraphReader struct {
@@ -313,19 +421,20 @@ func TestParseNormalizedTermsClassifiesNonJSONResponse(t *testing.T) {
 func TestNormalizerSplitsTruncatedBucketDeterministically(t *testing.T) {
 	provider := &fakeCompletionProvider{contents: []string{
 		`{"terms":[{"term":"CandidateOne","definition":"截断"}`,
-		`{"terms":[{"term":"CandidateOne","scope":"project","scope_ref":"project","definition":"一号候选"},{"term":"CandidateTwo","scope":"project","scope_ref":"project","definition":"二号候选"}]}`,
-		`{"terms":[{"term":"CandidateThree","scope":"project","scope_ref":"project","definition":"三号候选"},{"term":"CandidateFour","scope":"project","scope_ref":"project","definition":"四号候选"}]}`,
+		`{"terms":[{"term":"CandidateFour","scope":"project","scope_ref":"project","definition":"四号候选","evidence":[{"source":"graph","node_id":"n4"}]},{"term":"CandidateOne","scope":"project","scope_ref":"project","definition":"一号候选","evidence":[{"source":"graph","node_id":"n1"}]}]}`,
+		`{"terms":[{"term":"CandidateThree","scope":"project","scope_ref":"project","definition":"三号候选","evidence":[{"source":"graph","node_id":"n3"}]},{"term":"CandidateTwo","scope":"project","scope_ref":"project","definition":"二号候选","evidence":[{"source":"graph","node_id":"n2"}]}]}`,
 	}}
 	normalizer := NewNormalizer(provider, "fake-model")
 	normalizer.bucketLimit = 4
-	terms, buckets, err := normalizer.Normalize(context.Background(), []Candidate{
-		{Term: "CandidateOne", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
-		{Term: "CandidateTwo", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
-		{Term: "CandidateThree", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
-		{Term: "CandidateFour", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1},
+	terms, buckets, quality, err := normalizer.Normalize(context.Background(), []Candidate{
+		{Term: "CandidateOne", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n1", Anchor: "CandidateOne"}}},
+		{Term: "CandidateTwo", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n2", Anchor: "CandidateTwo"}}},
+		{Term: "CandidateThree", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n3", Anchor: "CandidateThree"}}},
+		{Term: "CandidateFour", Scope: models.LexiconScopeProject, ScopeRef: "project", Frequency: 1, Evidence: []Evidence{{Source: "graph", NodeID: "n4", Anchor: "CandidateFour"}}},
 	})
 	require.NoError(t, err)
 	require.Equal(t, 3, buckets)
+	require.Equal(t, 0, quality.DroppedTermCount)
 	require.Len(t, terms, 4)
 	require.Len(t, provider.requests, 3)
 	for i, req := range provider.requests {

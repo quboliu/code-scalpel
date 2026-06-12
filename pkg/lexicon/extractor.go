@@ -43,6 +43,7 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 		return nil, fmt.Errorf("lexicon graph is not configured")
 	}
 	merged := make(map[string]Candidate)
+	boundary := loadProjectBoundary(ctx, e.db, projectID)
 
 	graphNodeCount, err := e.graph.CountProjectNodes(ctx, projectID)
 	if err != nil {
@@ -52,8 +53,14 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 	if err != nil {
 		return nil, err
 	}
+	if boundary.RootModule == "" {
+		boundary = inferBoundaryFromCandidates(graphCandidates)
+	}
 	for _, candidate := range graphCandidates {
-		addCandidate(merged, candidate)
+		normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
+		if ok {
+			addCandidate(merged, normalized)
+		}
 	}
 
 	if e.db != nil {
@@ -62,7 +69,10 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 			return nil, err
 		}
 		for _, candidate := range readmeCandidates {
-			addCandidate(merged, candidate)
+			normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
+			if ok {
+				addCandidate(merged, normalized)
+			}
 		}
 	}
 
@@ -130,7 +140,7 @@ func (e *Extractor) extractReadmeTerms(ctx context.Context, projectID uuid.UUID,
 			if len(evidence[term]) < 5 {
 				evidence[term] = append(evidence[term], Evidence{
 					Source: "readme",
-					File:   row.Path,
+					File:   normalizeProjectPath(row.Path),
 					Anchor: term,
 				})
 			}
@@ -158,7 +168,7 @@ func (e *Extractor) extractReadmeTerms(ctx context.Context, projectID uuid.UUID,
 			Scope:      models.LexiconScopeProject,
 			ScopeRef:   "project",
 			Kind:       "readme_term",
-			DomainHint: "readme",
+			DomainHint: "project",
 			Frequency:  frequencies[term],
 			Evidence:   evidence[term],
 		})

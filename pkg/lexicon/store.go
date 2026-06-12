@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"strings"
 	"time"
 
@@ -117,6 +118,20 @@ func (s *Store) UpsertTerms(ctx context.Context, projectID uuid.UUID, analysisVe
 	now := time.Now().UTC()
 	rows := make([]models.LexiconTerm, 0, len(terms))
 	for _, term := range terms {
+		term.Evidence = normalizeTermEvidence(term.Evidence)
+		if len(term.Evidence) == 0 {
+			continue
+		}
+		term.ScopeRef = normalizeScopeRef(term.ScopeRef)
+		if term.Scope == models.LexiconScopeModule {
+			if file := firstProjectEvidenceFile(term.Evidence); file != "" {
+				dir := path.Dir(file)
+				if dir == "." || dir == "/" {
+					dir = "project"
+				}
+				term.ScopeRef = dir
+			}
+		}
 		aliases, err := json.Marshal(term.Aliases)
 		if err != nil {
 			return 0, err
@@ -142,6 +157,9 @@ func (s *Store) UpsertTerms(ctx context.Context, projectID uuid.UUID, analysisVe
 			CreatedAt:        now,
 			UpdatedAt:        now,
 		})
+	}
+	if len(rows) == 0 {
+		return 0, nil
 	}
 
 	err := s.db.WithContext(ctx).Clauses(clause.OnConflict{

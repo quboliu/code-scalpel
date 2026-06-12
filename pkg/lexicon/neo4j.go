@@ -65,6 +65,7 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 				continue
 			}
 			file := recordString(record, "file")
+			file = normalizeProjectPath(file)
 			qname := recordString(record, "qname")
 			scope, scopeRef := symbolScope(file, qname)
 			kind := strings.ToLower(recordString(record, "kind"))

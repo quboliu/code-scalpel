@@ -200,6 +200,10 @@ func (h *LexiconHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 			"candidate_count": result.CandidateCount,
 			"bucket_count":    result.BucketCount,
 			"provider":        result.Provider,
+			"lexicon_quality": map[string]any{
+				"dropped_term_count":   result.DroppedTermCount,
+				"dropped_term_reasons": result.DroppedTermReasons,
+			},
 			"files": map[string]any{
 				"markdown": map[string]any{
 					"space_item_id": mdFile.ID.String(),

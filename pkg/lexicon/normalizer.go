@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 
@@ -67,22 +68,24 @@ func (n *Normalizer) ProviderName() string {
 	return n.provider.Name()
 }
 
-func (n *Normalizer) Normalize(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, error) {
+func (n *Normalizer) Normalize(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, QualityStats, error) {
 	if len(candidates) == 0 {
-		return nil, 0, nil
+		return nil, 0, QualityStats{}, nil
 	}
 	if n == nil || n.provider == nil || !n.provider.Available() {
-		return nil, 0, fmt.Errorf("lexicon LLM provider is not configured")
+		return nil, 0, QualityStats{}, fmt.Errorf("lexicon LLM provider is not configured")
 	}
 	buckets := bucketCandidates(candidates, safeBucketLimit(n.bucketLimit))
 	terms := make([]NormalizedTerm, 0, len(candidates))
 	bucketCount := 0
+	var quality QualityStats
 	for _, bucket := range buckets {
-		normalized, processed, err := n.normalizeBucketWithSplit(ctx, bucket)
+		normalized, processed, stats, err := n.normalizeBucketWithSplit(ctx, bucket)
 		bucketCount += processed
 		if err != nil {
-			return nil, bucketCount, err
+			return nil, bucketCount, quality, err
 		}
+		quality.Merge(stats)
 		terms = append(terms, normalized...)
 	}
 	sort.Slice(terms, func(i, j int) bool {
@@ -94,33 +97,35 @@ func (n *Normalizer) Normalize(ctx context.Context, candidates []Candidate) ([]N
 		}
 		return strings.ToLower(terms[i].Term) < strings.ToLower(terms[j].Term)
 	})
-	return terms, bucketCount, nil
+	return terms, bucketCount, quality, nil
 }
 
-func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, error) {
-	terms, err := n.normalizeBucket(ctx, candidates)
+func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, QualityStats, error) {
+	terms, stats, err := n.normalizeBucket(ctx, candidates)
 	if err == nil {
-		return terms, 1, nil
+		return terms, 1, stats, nil
 	}
 	if len(candidates) <= 1 || !isTruncatedLexiconParseError(err) {
-		return nil, 1, err
+		return nil, 1, QualityStats{}, err
 	}
 	mid := len(candidates) / 2
-	left, leftCount, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid])
+	left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid])
 	if leftErr != nil {
-		return nil, 1 + leftCount, leftErr
+		return nil, 1 + leftCount, leftStats, leftErr
 	}
-	right, rightCount, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:])
+	right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:])
 	if rightErr != nil {
-		return nil, 1 + leftCount + rightCount, rightErr
+		leftStats.Merge(rightStats)
+		return nil, 1 + leftCount + rightCount, leftStats, rightErr
 	}
-	return append(left, right...), 1 + leftCount + rightCount, nil
+	leftStats.Merge(rightStats)
+	return append(left, right...), 1 + leftCount + rightCount, leftStats, nil
 }
 
-func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, error) {
+func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, QualityStats, error) {
 	payload, err := json.MarshalIndent(candidates, "", "  ")
 	if err != nil {
-		return nil, err
+		return nil, QualityStats{}, err
 	}
 	result, err := n.provider.Complete(ctx, generation.CompletionRequest{
 		Model:        n.model,
@@ -129,23 +134,34 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 		MaxTokens:    estimateNormalizationMaxTokens(len(candidates)),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("lexicon normalization LLM call failed: %w", err)
+		return nil, QualityStats{}, fmt.Errorf("lexicon normalization LLM call failed: %w", err)
 	}
 	if result == nil {
-		return nil, fmt.Errorf("lexicon normalization LLM call failed: empty result")
+		return nil, QualityStats{}, fmt.Errorf("lexicon normalization LLM call failed: empty result")
 	}
 	terms, err := parseNormalizedTerms(result.Content)
 	if err != nil {
-		return nil, err
+		return nil, QualityStats{}, err
 	}
 	candidateByTerm := map[string]Candidate{}
 	for _, candidate := range candidates {
 		candidateByTerm[strings.ToLower(candidate.Term)] = candidate
 	}
+	anchors := newCandidateEvidenceIndex(candidates)
 	out := make([]NormalizedTerm, 0, len(terms))
+	var quality QualityStats
 	for _, term := range terms {
 		term.Term = normalizeTerm(term.Term)
 		if !validTerm(term.Term) || strings.TrimSpace(term.Definition) == "" {
+			continue
+		}
+		term.Evidence = normalizeTermEvidence(term.Evidence)
+		if len(term.Evidence) == 0 {
+			quality.AddDrop("empty_evidence")
+			continue
+		}
+		if !anchors.matchesAny(term.Evidence) {
+			quality.AddDrop("unanchored_evidence")
 			continue
 		}
 		if term.Scope == "" {
@@ -154,19 +170,106 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 		if term.ScopeRef == "" {
 			term.ScopeRef = "project"
 		}
+		term.ScopeRef = normalizeScopeRef(term.ScopeRef)
+		if term.Scope == models.LexiconScopeModule {
+			if file := firstProjectEvidenceFile(term.Evidence); file != "" {
+				dir := path.Dir(file)
+				if dir == "." || dir == "/" {
+					dir = "project"
+				}
+				term.ScopeRef = dir
+			}
+		}
 		if term.CandidateCount <= 0 {
 			term.CandidateCount = 1
 		}
-		if len(term.Evidence) == 0 {
-			if candidate, ok := candidateByTerm[strings.ToLower(term.Term)]; ok {
-				term.Evidence = candidate.Evidence
-				term.CandidateCount = max(term.CandidateCount, candidate.Frequency)
-			}
+		if candidate, ok := candidateByTerm[strings.ToLower(term.Term)]; ok {
+			term.CandidateCount = max(term.CandidateCount, candidate.Frequency)
 		}
+		term.Domain = normalizeDomain(term.Domain, term.Term, candidateByTerm)
 		term.Aliases = normalizeAliases(term.Aliases)
 		out = append(out, term)
 	}
-	return out, nil
+	return out, quality, nil
+}
+
+type candidateEvidenceIndex struct {
+	nodeIDs map[string]bool
+	files   map[string]bool
+	anchors map[string]bool
+	sources map[string]bool
+}
+
+func newCandidateEvidenceIndex(candidates []Candidate) candidateEvidenceIndex {
+	index := candidateEvidenceIndex{
+		nodeIDs: map[string]bool{},
+		files:   map[string]bool{},
+		anchors: map[string]bool{},
+		sources: map[string]bool{},
+	}
+	for _, candidate := range candidates {
+		index.anchors[strings.ToLower(normalizeTerm(candidate.Term))] = true
+		for _, ev := range candidate.Evidence {
+			if ev.NodeID != "" {
+				index.nodeIDs[ev.NodeID] = true
+			}
+			if file := normalizeProjectPath(ev.File); file != "" {
+				index.files[file] = true
+			}
+			if ev.Anchor != "" {
+				index.anchors[strings.ToLower(normalizeTerm(ev.Anchor))] = true
+			}
+			if ev.Source != "" {
+				index.sources[ev.Source] = true
+			}
+		}
+	}
+	return index
+}
+
+func (i candidateEvidenceIndex) matchesAny(evidence []Evidence) bool {
+	for _, ev := range evidence {
+		if ev.NodeID != "" && i.nodeIDs[ev.NodeID] {
+			return true
+		}
+		file := normalizeProjectPath(ev.File)
+		anchor := strings.ToLower(normalizeTerm(ev.Anchor))
+		if file != "" && i.files[file] {
+			if anchor == "" || i.anchors[anchor] {
+				return true
+			}
+		}
+		if anchor != "" && i.anchors[anchor] {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeTermEvidence(evidence []Evidence) []Evidence {
+	out := make([]Evidence, 0, len(evidence))
+	for _, ev := range evidence {
+		ev.Source = strings.TrimSpace(ev.Source)
+		ev.NodeID = strings.TrimSpace(ev.NodeID)
+		ev.File = normalizeProjectPath(ev.File)
+		ev.Anchor = normalizeTerm(ev.Anchor)
+		if ev.Source == "" && ev.NodeID == "" && ev.File == "" && ev.Anchor == "" {
+			continue
+		}
+		out = append(out, ev)
+	}
+	return out
+}
+
+func normalizeDomain(domain string, term string, candidates map[string]Candidate) string {
+	domain = strings.TrimSpace(strings.ToLower(domain))
+	if domain == "" || domain == "readme" || domain == "readme_term" {
+		if candidate, ok := candidates[strings.ToLower(term)]; ok && candidate.DomainHint != "" && candidate.DomainHint != "readme" {
+			return strings.TrimSpace(strings.ToLower(candidate.DomainHint))
+		}
+		return "project"
+	}
+	return domain
 }
 
 func parseNormalizedTerms(content string) ([]NormalizedTerm, error) {

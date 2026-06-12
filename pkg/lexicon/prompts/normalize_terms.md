@@ -3,11 +3,13 @@
 硬性要求：
 - 只输出 JSON，不要 markdown，不要解释。
 - 输出结构为 {"terms":[...]}。
-- 每个 term 必须来自候选或候选的清晰别名，不要发明无 evidence 的术语。
+- 每个 term 必须来自给定候选或候选的清晰别名；禁止引入候选之外的实体名、目录名、包名或模块名。
+- 每个 term 必须保留至少一条来自候选的 evidence；evidence 的 node_id、file 或 anchor 必须能对应输入候选。没有 evidence 或无法对应候选的词条不要输出。
 - definition 使用简洁中文，说明该术语在本项目中的含义。
 - 保留 scope、scope_ref 和 evidence，便于回溯。
 - 合并大小写、缩写、同义词；aliases 放被合并的别名。
-- 低价值通用词、语言关键字、普通文件名不得输出。
+- domain 是领域分类，不是来源。来源已经在 evidence.source 中表达；不要把 domain 写成 readme。建议取值包括 analysis、graph、agent、storage、api、infra、artifact、lexicon、project。
+- 低价值通用词、语言关键字、普通文件名、候选外目录不得输出。
 
 JSON schema:
 {

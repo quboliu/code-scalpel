@@ -314,10 +314,12 @@ func (a lexiconEngineAdapter) Build(ctx context.Context, projectID uuid.UUID, an
 		return artifact.LexiconBuildResult{}, err
 	}
 	return artifact.LexiconBuildResult{
-		TermCount:      result.TermCount,
-		CandidateCount: result.CandidateCount,
-		BucketCount:    result.BucketCount,
-		Provider:       result.Provider,
+		TermCount:          result.TermCount,
+		CandidateCount:     result.CandidateCount,
+		BucketCount:        result.BucketCount,
+		Provider:           result.Provider,
+		DroppedTermCount:   result.DroppedTermCount,
+		DroppedTermReasons: result.DroppedTermReasons,
 	}, nil
 }
 

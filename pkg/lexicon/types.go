@@ -49,10 +49,41 @@ type GraphReader interface {
 }
 
 type BuildResult struct {
-	TermCount      int
-	CandidateCount int
-	BucketCount    int
-	Provider       string
+	TermCount          int
+	CandidateCount     int
+	BucketCount        int
+	Provider           string
+	DroppedTermCount   int
+	DroppedTermReasons map[string]int
+}
+
+type QualityStats struct {
+	DroppedTermCount   int
+	DroppedTermReasons map[string]int
+}
+
+func (s *QualityStats) AddDrop(reason string) {
+	if reason == "" {
+		reason = "unknown"
+	}
+	s.DroppedTermCount++
+	if s.DroppedTermReasons == nil {
+		s.DroppedTermReasons = map[string]int{}
+	}
+	s.DroppedTermReasons[reason]++
+}
+
+func (s *QualityStats) Merge(other QualityStats) {
+	s.DroppedTermCount += other.DroppedTermCount
+	if len(other.DroppedTermReasons) == 0 {
+		return
+	}
+	if s.DroppedTermReasons == nil {
+		s.DroppedTermReasons = map[string]int{}
+	}
+	for reason, count := range other.DroppedTermReasons {
+		s.DroppedTermReasons[reason] += count
+	}
 }
 
 type CompletionProvider = generation.CompletionProvider

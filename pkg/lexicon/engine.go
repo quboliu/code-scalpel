@@ -26,7 +26,7 @@ func (e *Engine) Build(ctx context.Context, projectID uuid.UUID, analysisVersion
 	if err != nil {
 		return BuildResult{}, err
 	}
-	terms, bucketCount, err := e.normalizer.Normalize(ctx, candidates)
+	terms, bucketCount, quality, err := e.normalizer.Normalize(ctx, candidates)
 	if err != nil {
 		return BuildResult{}, err
 	}
@@ -35,9 +35,11 @@ func (e *Engine) Build(ctx context.Context, projectID uuid.UUID, analysisVersion
 		return BuildResult{}, err
 	}
 	return BuildResult{
-		TermCount:      written,
-		CandidateCount: len(candidates),
-		BucketCount:    bucketCount,
-		Provider:       e.normalizer.ProviderName(),
+		TermCount:          written,
+		CandidateCount:     len(candidates),
+		BucketCount:        bucketCount,
+		Provider:           e.normalizer.ProviderName(),
+		DroppedTermCount:   quality.DroppedTermCount,
+		DroppedTermReasons: quality.DroppedTermReasons,
 	}, nil
 }
