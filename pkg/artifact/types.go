@@ -74,6 +74,20 @@ type ProjectInfoLoader interface {
 	LoadProjectInfo(ctx context.Context, projectID uuid.UUID) (ProjectInfo, error)
 }
 
+type ProjectStructurePath struct {
+	Path string
+	Kind string
+}
+
+type ProjectStructure struct {
+	Paths     []ProjectStructurePath
+	Truncated bool
+}
+
+type ProjectStructureLoader interface {
+	LoadProjectStructure(ctx context.Context, projectID uuid.UUID) (ProjectStructure, error)
+}
+
 type TextGenerationProvider interface {
 	Name() string
 	Available() bool

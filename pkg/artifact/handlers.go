@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -300,6 +301,7 @@ func StubHandler(track models.ArtifactTrack) Handler {
 
 type ReadmeHandler struct {
 	projects  ProjectInfoLoader
+	structure ProjectStructureLoader
 	provider  TextGenerationProvider
 	model     string
 	publisher SpacePublisher
@@ -307,6 +309,11 @@ type ReadmeHandler struct {
 
 func NewReadmeHandler(projects ProjectInfoLoader, provider TextGenerationProvider, model string, publisher SpacePublisher) *ReadmeHandler {
 	return &ReadmeHandler{projects: projects, provider: provider, model: model, publisher: publisher}
+}
+
+func (h *ReadmeHandler) WithProjectStructure(loader ProjectStructureLoader) *ReadmeHandler {
+	h.structure = loader
+	return h
 }
 
 func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
@@ -323,19 +330,17 @@ func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (Han
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("load project info: %w", err)
 	}
+	structure := ProjectStructure{}
+	if h.structure != nil {
+		structure, err = h.structure.LoadProjectStructure(ctx, run.ProjectID)
+		if err != nil {
+			return HandlerResult{}, fmt.Errorf("load project structure: %w", err)
+		}
+	}
 	result, err := h.provider.Complete(ctx, TextGenerationRequest{
 		Model:        h.model,
 		SystemPrompt: "你是 Code Scalpel 的项目导读写作代理。输出新加坡中文 Markdown，克制、准确、面向工程读者；不要编造代码事实。",
-		UserPrompt: fmt.Sprintf(`请为代码项目生成一篇「项目导读」。
-
-项目名称：%s
-项目描述：%s
-主要语言：%s
-来源：%s
-分析版本：%s
-
-结构必须包含：项目定位、主要模块、运行/阅读入口、术语与后续阅读建议。`,
-			project.Name, project.Description, project.Language, project.SourceURL, run.AnalysisVersion),
+		UserPrompt:   buildReadmePrompt(project, run.AnalysisVersion, structure),
 	})
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("generate readme artifact: %w", err)
@@ -381,6 +386,63 @@ func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (Han
 			},
 		},
 	}, nil
+}
+
+func buildReadmePrompt(project ProjectInfo, analysisVersion string, structure ProjectStructure) string {
+	return fmt.Sprintf(`请为代码项目生成一篇「项目导读」。
+
+项目名称：%s
+项目描述：%s
+主要语言：%s
+来源：%s
+分析版本：%s
+
+真实项目结构：
+%s
+
+约束：
+- 只允许引用上方结构中存在的路径；不要编造 cmd、pkg、配置文件或脚本路径。
+- 如果入口、配置或模块未在当前结构中确认，请写“未在当前结构中确认”。
+- 结构必须包含：项目定位、主要模块、运行/阅读入口、术语与后续阅读建议。`,
+		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectStructure(structure))
+}
+
+func formatProjectStructure(structure ProjectStructure) string {
+	if len(structure.Paths) == 0 {
+		return "- 未在当前结构中确认"
+	}
+	paths := append([]ProjectStructurePath(nil), structure.Paths...)
+	sort.SliceStable(paths, func(i, j int) bool {
+		if paths[i].Path != paths[j].Path {
+			return paths[i].Path < paths[j].Path
+		}
+		return paths[i].Kind < paths[j].Kind
+	})
+	const limit = 80
+	if len(paths) > limit {
+		paths = paths[:limit]
+		structure.Truncated = true
+	}
+	var b strings.Builder
+	for _, item := range paths {
+		itemPath := strings.TrimSpace(item.Path)
+		if itemPath == "" {
+			continue
+		}
+		kind := strings.TrimSpace(item.Kind)
+		if kind == "" {
+			kind = "path"
+		}
+		fmt.Fprintf(&b, "- %s (%s)\n", itemPath, kind)
+	}
+	if structure.Truncated {
+		b.WriteString("- ...（结构列表已截断）\n")
+	}
+	out := strings.TrimSpace(b.String())
+	if out == "" {
+		return "- 未在当前结构中确认"
+	}
+	return out
 }
 
 type DiagramHandler struct {

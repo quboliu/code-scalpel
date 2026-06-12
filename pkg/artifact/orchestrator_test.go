@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -264,6 +265,50 @@ func TestLexiconHandlerPublishesConceptAndSymbolExports(t *testing.T) {
 	}
 }
 
+func TestReadmeHandlerPromptIncludesProjectStructure(t *testing.T) {
+	projectID := uuid.New()
+	provider := &fakeTextGenerationProvider{content: "# 项目导读\n\n真实导读"}
+	publisher := &fakeSpacePublisher{}
+	handler := NewReadmeHandler(
+		fakeProjectInfoLoader{project: ProjectInfo{
+			ID:          projectID,
+			Name:        "Code Scalpel",
+			Description: "代码分析工作台",
+			Language:    "Go",
+			SourceURL:   "https://example.invalid/code-scalpel",
+		}},
+		provider,
+		"fake-model",
+		publisher,
+	).WithProjectStructure(fakeProjectStructureLoader{structure: ProjectStructure{
+		Paths: []ProjectStructurePath{
+			{Path: "cmd/worker", Kind: "directory"},
+			{Path: "pkg/artifact", Kind: "directory"},
+			{Path: "pkg/lexicon/extractor.go", Kind: "file"},
+		},
+		Truncated: false,
+	}})
+
+	result, err := handler.Handle(context.Background(), models.ArtifactRun{
+		ID:              uuid.New(),
+		ProjectID:       projectID,
+		AnalysisVersion: "analysis-readme",
+		Track:           models.ArtifactTrackReadme,
+		Status:          models.ArtifactRunStatusPending,
+	})
+	require.NoError(t, err)
+	require.Equal(t, models.ArtifactRunStatusSucceeded, result.Status)
+	if len(provider.requests) != 1 {
+		t.Fatalf("expected one generation request, got %d", len(provider.requests))
+	}
+	prompt := provider.requests[0].UserPrompt
+	for _, want := range []string{"真实项目结构", "cmd/worker", "pkg/artifact", "pkg/lexicon/extractor.go", "只允许引用上方结构中存在的路径"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("readme prompt missing %q:\n%s", want, prompt)
+		}
+	}
+}
+
 type fakeEmbeddingGraph struct {
 	pages        [][]EmbeddingCandidate
 	ensureCalled bool
@@ -319,6 +364,46 @@ func (p *fakeEmbeddingProvider) Embed(ctx context.Context, texts []string) ([][]
 }
 
 var _ generation.EmbeddingProvider = (*fakeEmbeddingProvider)(nil)
+
+type fakeProjectInfoLoader struct {
+	project ProjectInfo
+	err     error
+}
+
+func (l fakeProjectInfoLoader) LoadProjectInfo(ctx context.Context, projectID uuid.UUID) (ProjectInfo, error) {
+	if l.err != nil {
+		return ProjectInfo{}, l.err
+	}
+	project := l.project
+	if project.ID == uuid.Nil {
+		project.ID = projectID
+	}
+	return project, nil
+}
+
+type fakeProjectStructureLoader struct {
+	structure ProjectStructure
+	err       error
+}
+
+func (l fakeProjectStructureLoader) LoadProjectStructure(ctx context.Context, projectID uuid.UUID) (ProjectStructure, error) {
+	if l.err != nil {
+		return ProjectStructure{}, l.err
+	}
+	return l.structure, nil
+}
+
+type fakeTextGenerationProvider struct {
+	content  string
+	requests []TextGenerationRequest
+}
+
+func (p *fakeTextGenerationProvider) Name() string    { return "fake-text" }
+func (p *fakeTextGenerationProvider) Available() bool { return true }
+func (p *fakeTextGenerationProvider) Complete(ctx context.Context, req TextGenerationRequest) (TextGenerationResult, error) {
+	p.requests = append(p.requests, req)
+	return TextGenerationResult{Content: p.content}, nil
+}
 
 type fakeLexiconTermStore struct {
 	termsByKind map[string][]models.LexiconTerm

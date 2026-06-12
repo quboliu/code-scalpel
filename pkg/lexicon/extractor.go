@@ -157,6 +157,10 @@ func (e *Extractor) extractReadmeTerms(ctx context.Context, projectID uuid.UUID,
 		WHERE i.project_id = ?
 		  AND i.deleted_at IS NULL
 		  AND r.deleted_at IS NULL
+		  AND lower(i.path) NOT LIKE 'artifacts/%'
+		  AND lower(i.path) NOT LIKE '/artifacts/%'
+		  AND COALESCE(i.source_kind, '') NOT IN ('generated', 'system')
+		  AND COALESCE(i.profile_role, '') = ''
 		  AND (lower(i.path) LIKE '%readme%' OR lower(i.name) LIKE '%readme%')
 		ORDER BY i.path
 		LIMIT ?

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
@@ -19,6 +20,62 @@ func NewNeo4jEmbeddingGraph(client *neo4jclient.Client) *Neo4jEmbeddingGraph {
 		return nil
 	}
 	return &Neo4jEmbeddingGraph{client: client}
+}
+
+type Neo4jProjectStructureLoader struct {
+	client *neo4jclient.Client
+	limit  int
+}
+
+func NewNeo4jProjectStructureLoader(client *neo4jclient.Client) *Neo4jProjectStructureLoader {
+	if client == nil {
+		return nil
+	}
+	return &Neo4jProjectStructureLoader{client: client, limit: 80}
+}
+
+func (l *Neo4jProjectStructureLoader) LoadProjectStructure(ctx context.Context, projectID uuid.UUID) (ProjectStructure, error) {
+	if l == nil || l.client == nil {
+		return ProjectStructure{}, fmt.Errorf("neo4j client is not configured")
+	}
+	limit := l.limit
+	if limit <= 0 {
+		limit = 80
+	}
+	packages, err := l.client.ListPackages(ctx, projectID.String(), "")
+	if err != nil {
+		return ProjectStructure{}, err
+	}
+	seen := make(map[string]bool, len(packages))
+	paths := make([]ProjectStructurePath, 0, min(limit, len(packages)))
+	truncated := false
+	for _, pkg := range packages {
+		pkgPath := normalizeGraphPackagePath(pkg.Path)
+		if pkgPath == "" || seen[pkgPath] {
+			continue
+		}
+		seen[pkgPath] = true
+		if len(paths) >= limit {
+			truncated = true
+			break
+		}
+		paths = append(paths, ProjectStructurePath{Path: pkgPath, Kind: "package"})
+	}
+	return ProjectStructure{Paths: paths, Truncated: truncated}, nil
+}
+
+func normalizeGraphPackagePath(pkgPath string) string {
+	value := strings.Trim(strings.TrimSpace(pkgPath), "`\"'")
+	if value == "" {
+		return ""
+	}
+	value = strings.ReplaceAll(value, `\`, "/")
+	for _, marker := range []string{"/cmd/", "/pkg/", "/internal/", "/api/", "/app/", "/src/"} {
+		if idx := strings.Index(value, marker); idx >= 0 {
+			return strings.Trim(value[idx+1:], "/")
+		}
+	}
+	return strings.Trim(value, "/")
 }
 
 func (g *Neo4jEmbeddingGraph) EnsureVectorIndex(ctx context.Context, dimensions int) error {

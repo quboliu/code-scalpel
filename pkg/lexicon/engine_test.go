@@ -57,6 +57,8 @@ func testLexiconDB(t *testing.T) *gorm.DB {
 			project_id text NOT NULL,
 			path text NOT NULL,
 			name text NOT NULL,
+			source_kind text NOT NULL DEFAULT 'manual',
+			profile_role text,
 			current_revision_id text,
 			deleted_at datetime
 		)
@@ -123,6 +125,49 @@ func TestExtractorIsDeterministic(t *testing.T) {
 	require.GreaterOrEqual(t, len(first), 3)
 	require.Equal(t, "pkg/a", first[0].ScopeRef)
 	require.Equal(t, "AlphaService", first[0].Term)
+}
+
+func TestExtractorIgnoresGeneratedArtifactReadmeCandidates(t *testing.T) {
+	db := testLexiconDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+
+	insertReadme := func(itemID, revisionID uuid.UUID, filePath, name, sourceKind, content string) {
+		t.Helper()
+		require.NoError(t, db.Exec(
+			`INSERT INTO project_space_revisions(id, item_id, project_id, content_text) VALUES (?, ?, ?, ?)`,
+			revisionID, itemID, projectID, content,
+		).Error)
+		require.NoError(t, db.Exec(
+			`INSERT INTO project_space_items(id, project_id, path, name, source_kind, current_revision_id) VALUES (?, ?, ?, ?, ?, ?)`,
+			itemID, projectID, filePath, name, sourceKind, revisionID,
+		).Error)
+	}
+
+	insertReadme(uuid.New(), uuid.New(), "README.md", "README.md", models.SpaceSourceManual, "CodeScalpel GraphRAG")
+	insertReadme(uuid.New(), uuid.New(), "artifacts/analysis-7/readme/project-readme.md", "project-readme.md", models.SpaceSourceGenerated, "PhantomPipeline cmd/scalpel pkg/pipeline scalpel.yaml")
+
+	graph := fakeGraphReader{nodeCount: 1, candidates: []Candidate{{
+		Term:      "ArtifactRun",
+		Scope:     models.LexiconScopeModule,
+		ScopeRef:  "pkg/artifact",
+		Kind:      "struct",
+		Frequency: 1,
+		Evidence:  []Evidence{{Source: "graph", NodeID: "n1", File: "pkg/artifact/handlers.go", Anchor: "ArtifactRun"}},
+	}}}
+	candidates, err := NewExtractor(db, graph).Extract(ctx, projectID)
+	require.NoError(t, err)
+
+	for _, candidate := range candidates {
+		if candidate.Term == "PhantomPipeline" || candidate.Term == "cmd/scalpel" || candidate.Term == "pkg/pipeline" || candidate.Term == "scalpel.yaml" {
+			t.Fatalf("generated artifact README leaked into lexicon candidates: %#v", candidates)
+		}
+		for _, ev := range candidate.Evidence {
+			if strings.HasPrefix(ev.File, "artifacts/") {
+				t.Fatalf("generated artifact README leaked into candidate evidence: %#v", candidates)
+			}
+		}
+	}
 }
 
 func TestEngineBuildFailsWhenGraphIsNotConfigured(t *testing.T) {

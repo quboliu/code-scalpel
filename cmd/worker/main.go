@@ -492,13 +492,14 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 		space: spaceapi.NewService(db, s3, nil),
 	}
 	projectLoader := artifactProjectLoader{db: db}
+	projectStructure := artifact.NewNeo4jProjectStructureLoader(neo4jClient)
 	textProvider := artifactCompletionProvider{inner: llmProvider}
 	diagramPublisher := artifactDiagramPublisher{db: db, svc: diagramsetapi.NewService(db)}
 
 	return map[models.ArtifactTrack]artifact.Handler{
 		models.ArtifactTrackEnrich:  artifact.NewEnrichmentHandler(embeddingGraph, artifact.AdaptGenerationEmbeddingProvider(embeddingProvider), 2),
 		models.ArtifactTrackLexicon: artifact.NewLexiconHandler(lexiconEngineAdapter{engine: lexiconEngine}).WithExports(lexiconStore, spacePublisher),
-		models.ArtifactTrackReadme:  artifact.NewReadmeHandler(projectLoader, textProvider, lexiconModel, spacePublisher),
+		models.ArtifactTrackReadme:  artifact.NewReadmeHandler(projectLoader, textProvider, lexiconModel, spacePublisher).WithProjectStructure(projectStructure),
 		models.ArtifactTrackDiagram: artifact.NewDiagramHandler(projectLoader, textProvider, lexiconModel, spacePublisher, diagramPublisher),
 	}
 }
