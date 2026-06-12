@@ -283,6 +283,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202606121148-profile-card-unification: readme 文轨更名 profile（与 Profile
+	// Card 合一），迁移 artifact_runs.track 与 jobs.job_type 历史值。
+	if err := bootstrap.MigrateArtifactReadmeToProfile(db); err != nil {
+		slog.Error("Failed to migrate artifact readme track to profile", "error", err)
+		os.Exit(1)
+	}
+
 	// task 202606090513: 可见性词表收敛 system→public + 死档 project→private（ADR 0013 Slice 2b）。
 	if err := bootstrap.MigrateVisibilityCollapse(db); err != nil {
 		slog.Error("Failed to migrate visibility collapse", "error", err)

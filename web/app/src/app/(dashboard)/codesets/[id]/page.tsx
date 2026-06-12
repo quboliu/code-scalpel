@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import {
     Activity,
+    AlertCircle,
     CheckCircle2,
     ChevronDown,
     ChevronRight,
@@ -19,11 +20,12 @@ import {
     BarChart3,
     CircleDot,
     ListTree,
+    RefreshCw,
     ChevronsLeft,
     ChevronsRight,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError, api, type Job, type SourceUnchangedConflict } from '@/lib/api'
+import { ApiError, api, type ArtifactProductStatusItem, type Job, type SourceUnchangedConflict } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -39,7 +41,7 @@ import {
 } from './space/_hooks/use-stored-padding'
 
 // task 202605242355-profile-card-share-padding: 共享 SpaceShell 的
-// things-fullwidth 体系，让 Profile Card 与 Space 编辑器视觉一致；
+// things-fullwidth 体系，让项目画像与 Space 编辑器视觉一致；
 // 用户在 Space 拖滑块改的 padding 切到本页也生效。
 const PROFILE_PROSE_CLASS = 'things-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
@@ -118,6 +120,161 @@ function StatCard({ icon, label, value, color }: {
     )
 }
 
+function productStatusClass(status: string) {
+    switch (status) {
+        case 'success':
+            return 'border-emerald-200 bg-emerald-50 text-emerald-800'
+        case 'generating':
+            return 'border-sky-200 bg-sky-50 text-sky-800'
+        case 'failed':
+            return 'border-red-200 bg-red-50 text-red-700'
+        default:
+            return 'border-slate-200 bg-slate-50 text-slate-700'
+    }
+}
+
+function ProductStatusIcon({ status }: { status: string }) {
+    if (status === 'success') return <CheckCircle2 className="h-4 w-4" />
+    if (status === 'failed') return <XCircle className="h-4 w-4" />
+    if (status === 'generating') return <Loader2 className="h-4 w-4 animate-spin" />
+    return <AlertCircle className="h-4 w-4" />
+}
+
+function ArtifactProductStatusGrid({
+    projectId,
+    items,
+    loading,
+    onProfileRerun,
+}: {
+    projectId: string
+    items: ArtifactProductStatusItem[]
+    loading: boolean
+    onProfileRerun?: () => void
+}) {
+    const queryClient = useQueryClient()
+
+    const layoutMutation = useMutation({
+        mutationFn: () => api.graph.rebuildLayout(projectId),
+        onSuccess: (resp) => {
+            queryClient.invalidateQueries({ queryKey: ['artifact-product-status', projectId] })
+            toast.success(resp.status === 'already_running' ? '知识图谱布局已在生成中' : '知识图谱布局重建已触发')
+        },
+        onError: (err) => {
+            toast.error(err instanceof Error ? err.message : '知识图谱重跑失败')
+        },
+    })
+
+    const trackMutation = useMutation({
+        mutationFn: (track: string) => api.artifacts.rerunTrack(projectId, track),
+        onSuccess: (_data, track) => {
+            queryClient.invalidateQueries({ queryKey: ['artifact-product-status', projectId] })
+            if (track === 'profile') {
+                onProfileRerun?.()
+            }
+            toast.success(`${trackProductLabel(track)} 重跑已触发`)
+        },
+        onError: (err, track) => {
+            if (err instanceof ApiError && err.status === 409) {
+                toast.info(`${trackProductLabel(track)} 已在生成中`)
+            } else {
+                toast.error(err instanceof Error ? err.message : '重跑触发失败')
+            }
+        },
+    })
+
+    if (loading) {
+        return (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, index) => (
+                    <Skeleton key={index} className="h-[132px] rounded-lg" />
+                ))}
+            </div>
+        )
+    }
+
+    return (
+        <section className="space-y-3">
+            <div className="flex items-center gap-2">
+                <ListTree className="h-4 w-4 text-muted-foreground" />
+                <h2 className="text-sm font-semibold text-foreground">产物状态</h2>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {items.map((item) => {
+                    const isGraph = item.key === 'knowledge_graph'
+                    const isPending = isGraph
+                        ? layoutMutation.isPending
+                        : trackMutation.isPending && trackMutation.variables === item.track
+                    const disabled = isPending || !item.can_rerun
+                    return (
+                        <div key={item.key} className={cn('flex min-h-[132px] flex-col justify-between rounded-lg border p-3.5', productStatusClass(item.status))}>
+                            <div className="min-w-0 space-y-2">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <ProductStatusIcon status={item.status} />
+                                        <span className="truncate text-sm font-semibold">{item.label}</span>
+                                    </div>
+                                    <Badge variant="outline" className="shrink-0 border-current bg-background/60 text-[11px]">
+                                        {item.status_label}
+                                    </Badge>
+                                </div>
+                                {item.detail ? (
+                                    <p className="line-clamp-2 text-xs leading-5 opacity-85" title={item.detail}>
+                                        {item.detail}
+                                    </p>
+                                ) : null}
+                                {item.error_message ? (
+                                    <p className="line-clamp-1 text-xs font-medium text-red-700" title={item.error_message}>
+                                        {item.error_message}
+                                    </p>
+                                ) : null}
+                                {isGraph && (item.graph_version || item.layout_version) ? (
+                                    <p className="truncate font-mono text-[11px] opacity-70" title={`graph=${item.graph_version || '-'} layout=${item.layout_version || '-'}`}>
+                                        graph {shortVersion(item.graph_version)} / layout {shortVersion(item.layout_version)}
+                                    </p>
+                                ) : null}
+                            </div>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={disabled}
+                                onClick={() => {
+                                    if (isGraph) {
+                                        layoutMutation.mutate()
+                                    } else if (item.track) {
+                                        trackMutation.mutate(item.track)
+                                    }
+                                }}
+                                className="mt-3 h-8 justify-center gap-1.5 bg-background/70"
+                            >
+                                {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                                重跑
+                            </Button>
+                        </div>
+                    )
+                })}
+            </div>
+        </section>
+    )
+}
+
+function trackProductLabel(track: string) {
+    switch (track) {
+        case 'profile':
+            return 'Profile Card'
+        case 'lexicon':
+            return '术语册'
+        case 'diagram':
+            return '架构图'
+        default:
+            return track
+    }
+}
+
+function shortVersion(value?: string) {
+    if (!value) return '-'
+    return value.length > 12 ? value.slice(0, 12) : value
+}
+
 function ProfileCardReader({ markdown, locale }: { markdown: string; locale: string }) {
     const headings = useMemo(() => extractMarkdownHeadings(markdown, PROFILE_HEADING_PREFIX), [markdown])
     const outlineTree = useMemo(() => buildOutlineTree(headings), [headings])
@@ -126,7 +283,7 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
     const [activeId, setActiveId] = useState('')
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
     // task 202605242355-profile-card-share-padding: 读 SpaceShell 写的同一
-    // localStorage key，让 Profile Card 自动 mirror 用户在 Space 设的边距。
+    // localStorage key，让项目画像自动 mirror 用户在 Space 设的边距。
     // 同 tab 内切回本页 mount 时重读；其他 tab 改的话靠 storage event 同步。
     const paddingX = useStoredEditorPaddingX(SPACE_EDITOR_PADDING_X_DEFAULT)
     const profileBodyStyle = useMemo(
@@ -371,6 +528,15 @@ export default function ProjectDetailPage() {
         refetchInterval: (query) => query.state.data?.status?.status === 'generating' ? 3000 : false,
     })
 
+    const { data: artifactStatus, isLoading: artifactStatusLoading } = useQuery({
+        queryKey: ['artifact-product-status', projectId],
+        queryFn: () => api.artifacts.status(projectId),
+        refetchInterval: (query) => {
+            const data = query.state.data
+            return data?.items.some((item) => item.status === 'generating') ? 5000 : false
+        },
+    })
+
     const jobs = jobsData?.jobs || []
 
     const stats = useMemo(() => {
@@ -399,15 +565,18 @@ export default function ProjectDetailPage() {
     })
 
     const profileCardMutation = useMutation({
-        mutationFn: () => api.space.regenerateProfileCard(projectId, { force: true }),
+        mutationFn: () => api.artifacts.rerunTrack(projectId, 'profile'),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['space-profile-card', projectId, locale] })
-            queryClient.invalidateQueries({ queryKey: ['observability-profile-cards'] })
-            queryClient.invalidateQueries({ queryKey: ['observability-summary'] })
-            toast.success(locale === 'zh' ? 'Profile Card 生成已触发' : 'Profile Card generation started')
+            queryClient.invalidateQueries({ queryKey: ['artifact-product-status', projectId] })
+            toast.success(locale === 'zh' ? '项目画像生成已触发' : 'Profile generation started')
         },
         onError: (err) => {
-            toast.error(err instanceof Error ? err.message : 'Failed to start Profile Card generation')
+            if (err instanceof ApiError && err.status === 409) {
+                toast.info(locale === 'zh' ? '画像正在生成中' : 'Profile is already generating')
+            } else {
+                toast.error(err instanceof Error ? err.message : 'Failed to start Profile generation')
+            }
         },
     })
 
@@ -580,12 +749,19 @@ export default function ProjectDetailPage() {
                 />
             </div>
 
+            <ArtifactProductStatusGrid
+                projectId={projectId}
+                items={artifactStatus?.items || []}
+                loading={artifactStatusLoading}
+                onProfileRerun={() => queryClient.invalidateQueries({ queryKey: ['space-profile-card', projectId, locale] })}
+            />
+
             {hasAnalysis && (
                 <div>
                     <div className="mb-3 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <Library className="h-4 w-4 text-muted-foreground" />
-                            <h2 className="text-sm font-semibold text-foreground">Profile Card</h2>
+                            <h2 className="text-sm font-semibold text-foreground">{locale === 'zh' ? '项目画像' : 'Profile'}</h2>
                         </div>
                         <div className="flex items-center gap-2">
                             <Button
@@ -603,7 +779,7 @@ export default function ProjectDetailPage() {
                                 {profileCard?.found ? (locale === 'zh' ? '重新生成' : 'Regenerate') : (locale === 'zh' ? '生成' : 'Generate')}
                             </Button>
                             <Link
-                                href={`/codesets/${projectId}/space?path=${encodeURIComponent(profileCard?.item?.path || 'profile-card.md')}`}
+                                href={profileCard?.item?.path ? `/codesets/${projectId}/space?path=${encodeURIComponent(profileCard.item.path)}` : `/codesets/${projectId}/space`}
                                 className="text-xs font-medium text-muted-foreground hover:text-foreground"
                             >
                                 Space
@@ -622,15 +798,12 @@ export default function ProjectDetailPage() {
                                     </div>
                                     <p>
                                         {profileCard?.status?.status === 'generating'
-                                            ? (locale === 'zh' ? 'Profile Card 正在生成，可在 Tasks 中查看进度。' : 'Profile Card is being generated. Track it in Tasks.')
-                                            : (locale === 'zh' ? '尚未生成 Profile Card，可手动触发一次。' : 'No Profile Card yet. You can trigger one manually.')}
+                                            ? (locale === 'zh' ? '项目画像正在生成，可在产物状态中查看进度。' : 'Profile is being generated. Track it in artifact status.')
+                                            : (locale === 'zh' ? '尚未生成项目画像，可手动触发一次。' : 'No Profile yet. You can trigger one manually.')}
                                     </p>
                                     {profileCard?.status?.error_message && (
                                         <p className="text-destructive">{profileCard.status.error_message}</p>
                                     )}
-                                    <Link href="/tasks/all?kind=profile-card" className="text-xs font-medium text-primary hover:underline">
-                                        {locale === 'zh' ? '打开 Tasks 观测页' : 'Open Tasks observability'}
-                                    </Link>
                                 </div>
                             )}
                         </CardContent>

@@ -96,6 +96,34 @@ func (h *Handler) listArtifactRuns(c *gin.Context, projectID, userID uuid.UUID) 
 	c.JSON(http.StatusOK, response)
 }
 
+func (h *Handler) GetProductStatus(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	response, err := h.service.GetProductStatus(c.Request.Context(), projectID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrArtifactProjectNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to get artifact status"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
 func (h *Handler) ListLexicon(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
 	if !ok {
@@ -482,6 +510,44 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	projects.Use(authMiddleware)
 	{
 		projects.GET("/:id/artifacts", h.ListArtifacts)
+		projects.GET("/:id/artifacts/status", h.GetProductStatus)
 		projects.GET("/:id/lexicon", h.ListLexicon)
+		// 手动重跑某一产物轨（task 202606121148）。track ∈ enrich|lexicon|profile|diagram。
+		projects.POST("/:id/artifacts/tracks/:track/rerun", h.RerunArtifactTrack)
 	}
+}
+
+// RerunArtifactTrack 手动重跑某一产物轨；owner 鉴权，冲突时返回 409。
+func (h *Handler) RerunArtifactTrack(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+	resp, dispatched, err := h.service.RerunTrack(c.Request.Context(), projectID, userID, c.Param("track"))
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrRerunBadTrack):
+			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Unknown artifact track"})
+		case errors.Is(err, ErrRerunUnavailable):
+			c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Artifact rerun is unavailable"})
+		case errors.Is(err, ErrRerunNoAnalysis):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "No analysis version is available to rerun"})
+		case errors.Is(err, ErrRerunInFlight):
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "Artifact track is already running or queued"})
+		case errors.Is(err, ErrArtifactProjectNotFound):
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+		case errors.Is(err, ErrArtifactNotAuthorized):
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+		default:
+			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to rerun artifact track"})
+		}
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"dispatched": dispatched, "run": resp})
 }

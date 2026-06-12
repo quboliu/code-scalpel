@@ -210,8 +210,8 @@ func artifactJobType(track models.ArtifactTrack) (models.JobType, error) {
 		return models.JobTypeArtifactEnrich, nil
 	case models.ArtifactTrackLexicon:
 		return models.JobTypeArtifactLexicon, nil
-	case models.ArtifactTrackReadme:
-		return models.JobTypeArtifactReadme, nil
+	case models.ArtifactTrackProfile:
+		return models.JobTypeArtifactProfile, nil
 	case models.ArtifactTrackDiagram:
 		return models.JobTypeArtifactDiagram, nil
 	default:

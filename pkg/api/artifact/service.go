@@ -48,9 +48,11 @@ type ListLexiconFilter struct {
 
 // Service handles artifact read assets.
 type Service struct {
-	db                *gorm.DB
-	generationService *generationapi.Service
-	s3                *s3client.Client
+	db                   *gorm.DB
+	generationService    *generationapi.Service
+	s3                   *s3client.Client
+	orchestrator         TrackRerunner
+	layoutStatusProvider GraphLayoutStatusProvider
 }
 
 // NewService creates a new artifact service.

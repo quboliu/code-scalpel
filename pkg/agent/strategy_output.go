@@ -11,13 +11,12 @@ import (
 )
 
 type cardStrategyOutputParams struct {
-	SessionID   uuid.UUID
-	ProjectID   string
-	Strategy    *Strategy
-	ProfileCard profileCardStrategyLifecycle
-	Vars        map[string]string
-	History     []stepRecord
-	StepNum     int
+	SessionID uuid.UUID
+	ProjectID string
+	Strategy  *Strategy
+	Vars      map[string]string
+	History   []stepRecord
+	StepNum   int
 }
 
 func (e *Engine) finalizeCardStrategyOutput(ctx context.Context, p cardStrategyOutputParams) string {
@@ -40,27 +39,12 @@ func (e *Engine) finalizeCardStrategyOutput(ctx context.Context, p cardStrategyO
 		return "failed"
 	}
 
-	p.ProfileCard.markSynthesizingPhase(ctx, p.SessionID)
 	outputLanguage := p.Vars["output_language"]
 	report, err := e.synthesizer.Synthesize(ctx, p.Strategy.Description, p.History, p.Strategy.Prompt, SynthesizeOptions{OutputLanguage: outputLanguage})
 	if err != nil {
 		slog.Error("agent: synthesis failed", "session_id", p.SessionID, "error", err)
 		_ = e.store.SetFailed(p.SessionID, fmt.Sprintf("synthesis failed: %v", err), p.StepNum)
 		e.events.emit(p.SessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-		return "failed"
-	}
-
-	var ok bool
-	report, ok = p.ProfileCard.finalizeReport(ctx, profileCardStrategyReportParams{
-		SessionID:      p.SessionID,
-		ProjectID:      p.ProjectID,
-		Strategy:       p.Strategy,
-		History:        p.History,
-		StepNum:        p.StepNum,
-		Report:         report,
-		OutputLanguage: outputLanguage,
-	})
-	if !ok {
 		return "failed"
 	}
 

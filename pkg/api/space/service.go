@@ -1063,35 +1063,106 @@ func (s *Service) GetProfileStatus(ctx context.Context, projectID, userID uuid.U
 	if _, err := s.authorizeProject(ctx, projectID, userID, false); err != nil {
 		return nil, err
 	}
-	var group models.ProjectSpaceProfileGroup
-	err := s.db.WithContext(ctx).
-		Where("project_id = ? AND profile_role = ?", projectID, models.SpaceProfileRoleProject).
-		First(&group).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	run, item, rev, err := s.latestProfileArtifact(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if run == nil {
 		return nil, nil
 	}
-	return &group, err
+	group := profileGroupFromArtifactRun(projectID, *run, item, rev)
+	return &group, nil
 }
 
 func (s *Service) GetProfileCard(ctx context.Context, projectID, userID uuid.UUID, lang string) (*models.ProjectSpaceProfileGroup, *models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
-	group, err := s.GetProfileStatus(ctx, projectID, userID)
+	if _, err := s.authorizeProject(ctx, projectID, userID, false); err != nil {
+		return nil, nil, nil, err
+	}
+	run, item, rev, err := s.latestProfileArtifact(ctx, projectID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	paths := []string{"profile-card.md", "profile-card.en.md"}
-	if lang == "en" {
-		paths = []string{"profile-card.en.md", "profile-card.md"}
+	if run == nil {
+		return nil, nil, nil, nil
 	}
-	for _, p := range paths {
-		item, rev, err := s.GetContent(ctx, projectID, userID, p)
-		if err == nil {
-			return group, item, rev, nil
-		}
-		if !errors.Is(err, ErrItemNotFound) {
-			return group, nil, nil, err
-		}
+	group := profileGroupFromArtifactRun(projectID, *run, item, rev)
+	if run.Status != models.ArtifactRunStatusSucceeded || item == nil {
+		return &group, nil, nil, nil
 	}
-	return group, nil, nil, nil
+	loadedItem, loadedRev, err := s.GetContent(ctx, projectID, userID, item.Path)
+	if err != nil {
+		return &group, nil, nil, err
+	}
+	return &group, loadedItem, loadedRev, nil
+}
+
+func (s *Service) latestProfileArtifact(ctx context.Context, projectID uuid.UUID) (*models.ArtifactRun, *models.ProjectSpaceItem, *models.ProjectSpaceRevision, error) {
+	var run models.ArtifactRun
+	err := s.db.WithContext(ctx).
+		Where("project_id = ? AND track = ?", projectID, models.ArtifactTrackProfile).
+		Order("created_at DESC").
+		First(&run).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if run.SpaceItemID == nil {
+		return &run, nil, nil, nil
+	}
+	var item models.ProjectSpaceItem
+	if err := s.db.WithContext(ctx).
+		Where("id = ? AND project_id = ? AND deleted_at IS NULL", *run.SpaceItemID, projectID).
+		First(&item).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return &run, nil, nil, nil
+		}
+		return nil, nil, nil, err
+	}
+	if item.CurrentRevisionID == nil {
+		return &run, &item, nil, nil
+	}
+	var rev models.ProjectSpaceRevision
+	if err := s.db.WithContext(ctx).
+		Where("id = ? AND project_id = ? AND deleted_at IS NULL", *item.CurrentRevisionID, projectID).
+		First(&rev).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return &run, &item, nil, nil
+		}
+		return nil, nil, nil, err
+	}
+	return &run, &item, &rev, nil
+}
+
+func profileGroupFromArtifactRun(projectID uuid.UUID, run models.ArtifactRun, item *models.ProjectSpaceItem, rev *models.ProjectSpaceRevision) models.ProjectSpaceProfileGroup {
+	status := models.SpaceProfileStatusMissing
+	switch run.Status {
+	case models.ArtifactRunStatusPending, models.ArtifactRunStatusRunning:
+		status = models.SpaceProfileStatusGenerating
+	case models.ArtifactRunStatusSucceeded:
+		status = models.SpaceProfileStatusReady
+	case models.ArtifactRunStatusFailed:
+		status = models.SpaceProfileStatusFailed
+	}
+	group := models.ProjectSpaceProfileGroup{
+		ID:                run.ID,
+		ProjectID:         projectID,
+		ProfileRole:       models.SpaceProfileRoleProject,
+		Status:            status,
+		TranslationStatus: models.SpaceTranslationFresh,
+		ErrorMessage:      run.ErrorMessage,
+		GeneratedAt:       run.FinishedAt,
+		CreatedAt:         run.CreatedAt,
+		UpdatedAt:         run.UpdatedAt,
+	}
+	if item != nil {
+		group.ZhItemID = &item.ID
+	}
+	if rev != nil {
+		group.ZhRevisionID = &rev.ID
+	}
+	return group
 }
 
 func (s *Service) findSubtreeItemsByPath(ctx context.Context, tx *gorm.DB, projectID uuid.UUID, dirPath string) ([]models.ProjectSpaceItem, error) {

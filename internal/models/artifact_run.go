@@ -11,7 +11,10 @@ type ArtifactTrack string
 const (
 	ArtifactTrackEnrich  ArtifactTrack = "enrich"
 	ArtifactTrackLexicon ArtifactTrack = "lexicon"
-	ArtifactTrackReadme  ArtifactTrack = "readme"
+	// ArtifactTrackProfile 是「项目画像」轨（原 readme 轨更名，task 202606121148）。
+	// 与 Profile Card 合一为单一管线；命名与作者自带 README 区分，强调基于源码
+	// 事实的解剖报告。DB 历史值 'readme' 由 MigrateArtifactReadmeToProfile 迁移。
+	ArtifactTrackProfile ArtifactTrack = "profile"
 	ArtifactTrackDiagram ArtifactTrack = "diagram"
 )
 

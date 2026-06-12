@@ -300,7 +300,10 @@ func StubHandler(track models.ArtifactTrack) Handler {
 	})
 }
 
-type ReadmeHandler struct {
+// ProfileHandler 生成「项目画像」文档（原 readme 轨更名，task 202606121148）。
+// 与 Profile Card 合一：两段式（确定性图谱证据 → 范式注入 → LLM 生成），零证据
+// fail-closed；产物即概览页 Profile 视图的内容本体。
+type ProfileHandler struct {
 	projects  ProjectInfoLoader
 	structure ProjectStructureLoader
 	evidence  ProjectEvidenceLoader
@@ -310,34 +313,34 @@ type ReadmeHandler struct {
 	publisher SpacePublisher
 }
 
-func NewReadmeHandler(projects ProjectInfoLoader, provider TextGenerationProvider, model string, publisher SpacePublisher) *ReadmeHandler {
-	return &ReadmeHandler{projects: projects, provider: provider, model: model, publisher: publisher}
+func NewProfileHandler(projects ProjectInfoLoader, provider TextGenerationProvider, model string, publisher SpacePublisher) *ProfileHandler {
+	return &ProfileHandler{projects: projects, provider: provider, model: model, publisher: publisher}
 }
 
-func (h *ReadmeHandler) WithProjectStructure(loader ProjectStructureLoader) *ReadmeHandler {
+func (h *ProfileHandler) WithProjectStructure(loader ProjectStructureLoader) *ProfileHandler {
 	h.structure = loader
 	return h
 }
 
-func (h *ReadmeHandler) WithProjectEvidence(loader ProjectEvidenceLoader) *ReadmeHandler {
+func (h *ProfileHandler) WithProjectEvidence(loader ProjectEvidenceLoader) *ProfileHandler {
 	h.evidence = loader
 	return h
 }
 
-func (h *ReadmeHandler) WithParadigmLoader(loader ParadigmLoader) *ReadmeHandler {
+func (h *ProfileHandler) WithParadigmLoader(loader ParadigmLoader) *ProfileHandler {
 	h.paradigms = loader
 	return h
 }
 
-func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
+func (h *ProfileHandler) Handle(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
 	if run.Status == models.ArtifactRunStatusSucceeded {
 		return HandlerResult{Status: models.ArtifactRunStatusSkipped, Meta: map[string]any{"reason": "already_succeeded"}}, nil
 	}
 	if h == nil || h.projects == nil || h.publisher == nil {
-		return HandlerResult{}, fmt.Errorf("readme artifact dependencies are not configured")
+		return HandlerResult{}, fmt.Errorf("profile artifact dependencies are not configured")
 	}
 	if h.provider == nil || !h.provider.Available() {
-		return HandlerResult{}, fmt.Errorf("readme generation provider is not configured")
+		return HandlerResult{}, fmt.Errorf("profile generation provider is not configured")
 	}
 	project, err := h.projects.LoadProjectInfo(ctx, run.ProjectID)
 	if err != nil {
@@ -350,42 +353,42 @@ func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (Han
 	if err := ensureProjectEvidence(evidence, run.Track); err != nil {
 		return HandlerResult{}, err
 	}
-	paradigm, err := loadReadmeParadigm(ctx, h.paradigms, run)
+	paradigm, err := loadProfileParadigm(ctx, h.paradigms, run)
 	if err != nil {
 		return HandlerResult{}, err
 	}
 	result, err := h.provider.Complete(ctx, TextGenerationRequest{
 		Model:        h.model,
-		SystemPrompt: "你是 Code Scalpel 的项目导读写作代理。输出新加坡中文 Markdown，克制、准确、面向工程读者；不要编造代码事实。",
-		UserPrompt:   buildReadmePrompt(project, run.AnalysisVersion, evidence, paradigm),
+		SystemPrompt: "你是 Code Scalpel 的项目画像写作代理。项目画像是基于源码事实的解剖报告（体检报告），区别于作者自带的 README 自述。输出新加坡中文 Markdown，克制、准确、面向工程读者；只依据给定图谱证据，不要编造代码事实。",
+		UserPrompt:   buildProfilePrompt(project, run.AnalysisVersion, evidence, paradigm),
 	})
 	if err != nil {
-		return HandlerResult{}, fmt.Errorf("generate readme artifact: %w", err)
+		return HandlerResult{}, fmt.Errorf("generate profile artifact: %w", err)
 	}
 	content := strings.TrimSpace(result.Content)
 	if content == "" {
-		return HandlerResult{}, fmt.Errorf("readme generation returned empty content")
+		return HandlerResult{}, fmt.Errorf("profile generation returned empty content")
 	}
 	if !strings.HasPrefix(content, "#") {
-		content = "# 项目导读\n\n" + content
+		content = "# 项目画像\n\n" + content
 	}
-	file, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join("artifacts", run.AnalysisVersion, "readme", "project-readme.md"), content, map[string]any{
+	file, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join("artifacts", run.AnalysisVersion, "profile", "project-profile.md"), content, map[string]any{
 		"artifact_run_id":  run.ID.String(),
 		"analysis_version": run.AnalysisVersion,
 		"track":            string(run.Track),
 		"generator":        h.provider.Name(),
 	})
 	if err != nil {
-		return HandlerResult{}, fmt.Errorf("publish project readme: %w", err)
+		return HandlerResult{}, fmt.Errorf("publish project profile: %w", err)
 	}
 	if file.ID == uuid.Nil {
-		return HandlerResult{}, fmt.Errorf("readme export did not return Space file ID")
+		return HandlerResult{}, fmt.Errorf("profile export did not return Space file ID")
 	}
 	return HandlerResult{
 		Status:      models.ArtifactRunStatusSucceeded,
 		SpaceItemID: &file.ID,
 		Meta: map[string]any{
-			"title":     "项目导读",
+			"title":     "项目画像",
 			"provider":  h.provider.Name(),
 			"model":     h.model,
 			"word_hint": len([]rune(content)),
@@ -393,7 +396,7 @@ func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (Han
 			"paradigm":  paradigmMeta(paradigm),
 			"harness": map[string]any{
 				"mode":   "direct_completion",
-				"reason": "artifact readme is a single-shot background generation fed by deterministic evidence",
+				"reason": "artifact profile is a single-shot background generation fed by deterministic evidence",
 			},
 			"files": map[string]any{
 				"markdown": map[string]any{
@@ -404,14 +407,14 @@ func (h *ReadmeHandler) Handle(ctx context.Context, run models.ArtifactRun) (Han
 				},
 			},
 			"structured": map[string]any{
-				"kind":  "project_readme",
-				"title": "项目导读",
+				"kind":  "project_profile",
+				"title": "项目画像",
 			},
 		},
 	}, nil
 }
 
-func (h *ReadmeHandler) loadEvidence(ctx context.Context, projectID uuid.UUID) (ProjectEvidence, error) {
+func (h *ProfileHandler) loadEvidence(ctx context.Context, projectID uuid.UUID) (ProjectEvidence, error) {
 	if h.evidence != nil {
 		evidence, err := h.evidence.LoadProjectEvidence(ctx, projectID)
 		if err != nil {
@@ -426,11 +429,14 @@ func (h *ReadmeHandler) loadEvidence(ctx context.Context, projectID uuid.UUID) (
 		}
 		return evidenceFromStructure(structure), nil
 	}
-	return ProjectEvidence{}, fmt.Errorf("readme project evidence loader is not configured")
+	return ProjectEvidence{}, fmt.Errorf("profile project evidence loader is not configured")
 }
 
-func buildReadmePrompt(project ProjectInfo, analysisVersion string, evidence ProjectEvidence, paradigm ArtifactParadigm) string {
-	return fmt.Sprintf(`请为代码项目生成一篇「项目导读」。
+func buildProfilePrompt(project ProjectInfo, analysisVersion string, evidence ProjectEvidence, paradigm ArtifactParadigm) string {
+	return fmt.Sprintf(`请为代码项目生成一篇「项目画像」。
+
+项目画像是基于源码事实的解剖报告（体检报告），区别于作者自带的 README 自述：
+它从图谱证据出发，客观刻画结构、热点、耦合、复杂度与维护风险，供工程读者快速进入代码。
 
 项目名称：%s
 项目描述：%s
@@ -445,10 +451,11 @@ func buildReadmePrompt(project ProjectInfo, analysisVersion string, evidence Pro
 %s
 
 约束：
-- 只允许引用上方图谱证据中存在的路径、包、函数、调用或统计；不要编造 cmd、pkg、配置文件或脚本路径。
+- 只允许引用上方图谱证据中存在的路径、包、函数、调用、耦合或复杂度统计；不要编造 cmd、pkg、配置文件或脚本路径。
 - 如果入口、配置、运行方式或模块职责未在当前证据中确认，请写“未在当前证据中确认”。
 - 范式只决定写法，不得覆盖事实证据。
-- 结构必须包含：项目定位、主要模块、运行/阅读入口、术语与后续阅读建议。`,
+- 结构必须包含：项目定位与适用场景、主要模块与结构地图、核心运行链路与关键入口、重要包/函数与调用热点、模块耦合与复杂度及维护风险、新人阅读路线、可继续深挖的问题清单。
+- 「模块耦合、复杂度与维护风险」一节须基于上方耦合（afferent/efferent/instability）与高复杂度函数证据给出判断；证据为空时写“未在当前证据中确认”。`,
 		project.Name, project.Description, project.Language, project.SourceURL, analysisVersion, formatProjectEvidence(evidence), strings.TrimSpace(paradigm.Body))
 }
 

@@ -1,6 +1,8 @@
 package artifact
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
 )
 
 func newArtifactAPITestDB(t *testing.T) *gorm.DB {
@@ -30,6 +33,27 @@ func newArtifactAPITestDB(t *testing.T) *gorm.DB {
 			created_at datetime,
 			updated_at datetime,
 			deleted_at datetime
+		)
+	`)
+	mustExecArtifactTest(t, db, `
+		CREATE TABLE jobs (
+			id text PRIMARY KEY,
+			project_id text NOT NULL,
+			status text NOT NULL,
+			job_type text NOT NULL,
+			priority integer NOT NULL DEFAULT 5,
+			language text NOT NULL,
+			commit_hash text,
+			analyzer_version text,
+			progress integer,
+			options text,
+			error_message text,
+			attempts integer,
+			locked_at datetime,
+			started_at datetime,
+			completed_at datetime,
+			created_at datetime,
+			updated_at datetime
 		)
 	`)
 	mustExecArtifactTest(t, db, `
@@ -69,6 +93,22 @@ func newArtifactAPITestDB(t *testing.T) *gorm.DB {
 			artifact_meta text NOT NULL DEFAULT '{}',
 			started_at datetime,
 			finished_at datetime,
+			created_at datetime,
+			updated_at datetime
+		)
+	`)
+	mustExecArtifactTest(t, db, `
+		CREATE TABLE analysis_runs (
+			id text PRIMARY KEY,
+			project_id text NOT NULL,
+			job_id text NOT NULL,
+			source_version text NOT NULL,
+			update_decision text NOT NULL DEFAULT 'pending',
+			graph_write_status text NOT NULL DEFAULT 'pending',
+			started_at datetime,
+			completed_at datetime,
+			fingerprints_saved_at datetime,
+			error_message text,
 			created_at datetime,
 			updated_at datetime
 		)
@@ -236,6 +276,133 @@ func TestGetArtifactRunsReturnsPartial(t *testing.T) {
 	}
 }
 
+type fakeGraphLayoutStatusProvider struct {
+	graphVersion  string
+	layoutVersion string
+	err           error
+}
+
+func (f fakeGraphLayoutStatusProvider) GetLayoutCommunities(ctx context.Context, projectID, userID uuid.UUID) (*graphapi.LayoutCommunitiesResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &graphapi.LayoutCommunitiesResponse{
+		GraphVersion:  f.graphVersion,
+		LayoutVersion: f.layoutVersion,
+	}, nil
+}
+
+func TestGetProductStatusReturnsOverviewItems(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	projectID := uuid.New()
+	now := time.Now().UTC()
+	if err := db.Create(&models.Project{
+		ID:         projectID,
+		OwnerID:    userID,
+		Name:       "Code Scalpel",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeGitURL,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	analysisJob := models.Job{
+		ID:          uuid.New(),
+		ProjectID:   projectID,
+		Status:      models.JobStatusSuccess,
+		JobType:     models.JobTypeCodeAnalysis,
+		Language:    "go",
+		CompletedAt: &now,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	if err := db.Create(&analysisJob).Error; err != nil {
+		t.Fatalf("insert job: %v", err)
+	}
+	if err := db.Create(&models.AnalysisRun{
+		ID:               uuid.New(),
+		ProjectID:        projectID,
+		JobID:            analysisJob.ID,
+		SourceVersion:    "src",
+		GraphWriteStatus: models.AnalysisRunGraphWriteStatusCompleted,
+		StartedAt:        now,
+		CompletedAt:      &now,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}).Error; err != nil {
+		t.Fatalf("insert analysis run: %v", err)
+	}
+	runs := []models.ArtifactRun{
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: analysisJob.ID.String(), Track: models.ArtifactTrackEnrich, Status: models.ArtifactRunStatusFailed, ErrorMessage: "neo4j unavailable", ArtifactMeta: `{}`, CreatedAt: now, UpdatedAt: now},
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: analysisJob.ID.String(), Track: models.ArtifactTrackProfile, Status: models.ArtifactRunStatusSucceeded, ArtifactMeta: `{}`, CreatedAt: now, UpdatedAt: now},
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: analysisJob.ID.String(), Track: models.ArtifactTrackLexicon, Status: models.ArtifactRunStatusRunning, ArtifactMeta: `{}`, CreatedAt: now, UpdatedAt: now},
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: analysisJob.ID.String(), Track: models.ArtifactTrackDiagram, Status: models.ArtifactRunStatusFailed, ErrorMessage: "provider down", ArtifactMeta: `{}`, CreatedAt: now, UpdatedAt: now},
+	}
+	if err := db.Create(&runs).Error; err != nil {
+		t.Fatalf("insert runs: %v", err)
+	}
+
+	got, err := NewService(db, nil, nil).
+		WithGraphLayoutStatusProvider(fakeGraphLayoutStatusProvider{graphVersion: "v2", layoutVersion: "v1"}).
+		GetProductStatus(context.Background(), projectID, userID)
+	if err != nil {
+		t.Fatalf("GetProductStatus: %v", err)
+	}
+	if len(got.Items) != 4 {
+		t.Fatalf("items len = %d, want 4", len(got.Items))
+	}
+	if got.Items[0].Key != "knowledge_graph" || got.Items[0].Status != "generating" {
+		t.Fatalf("graph item = %#v, want generating knowledge graph", got.Items[0])
+	}
+	if got.Items[0].GraphVersion != "v2" || got.Items[0].LayoutVersion != "v1" {
+		t.Fatalf("graph versions = %q/%q, want v2/v1", got.Items[0].GraphVersion, got.Items[0].LayoutVersion)
+	}
+	if got.Items[0].Detail == "" || !strings.Contains(got.Items[0].Detail, "语义增强失败") {
+		t.Fatalf("graph detail missing enrich failure: %q", got.Items[0].Detail)
+	}
+	if got.Items[1].Key != "profile" || got.Items[1].Status != "success" {
+		t.Fatalf("profile item = %#v, want success", got.Items[1])
+	}
+	if got.Items[2].Key != "lexicon" || got.Items[2].Status != "generating" || got.Items[2].CanRerun {
+		t.Fatalf("lexicon item = %#v, want generating and not rerunnable", got.Items[2])
+	}
+	if got.Items[3].Key != "diagram" || got.Items[3].Status != "failed" || got.Items[3].ErrorMessage != "provider down" {
+		t.Fatalf("diagram item = %#v, want failed provider down", got.Items[3])
+	}
+}
+
+func TestGetProductStatusFailsWhenLatestAnalysisFailed(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	projectID := uuid.New()
+	now := time.Now().UTC()
+	if err := db.Create(&models.Project{ID: projectID, OwnerID: userID, Name: "Code Scalpel", Visibility: models.VisibilityPrivate, SourceType: models.SourceTypeGitURL, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	if err := db.Create(&models.Job{
+		ID:           uuid.New(),
+		ProjectID:    projectID,
+		Status:       models.JobStatusFailed,
+		JobType:      models.JobTypeCodeAnalysis,
+		Language:     "go",
+		ErrorMessage: "parse failed",
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}).Error; err != nil {
+		t.Fatalf("insert job: %v", err)
+	}
+
+	got, err := NewService(db, nil, nil).GetProductStatus(context.Background(), projectID, userID)
+	if err != nil {
+		t.Fatalf("GetProductStatus: %v", err)
+	}
+	if got.Items[0].Status != "failed" || got.Items[0].ErrorMessage != "parse failed" {
+		t.Fatalf("graph item = %#v, want failed parse failed", got.Items[0])
+	}
+}
+
 func TestListLexiconRejectsUnauthorizedProject(t *testing.T) {
 	db := newArtifactAPITestDB(t)
 	projectID := uuid.New()
@@ -251,6 +418,117 @@ func TestListLexiconRejectsUnauthorizedProject(t *testing.T) {
 		t.Fatalf("insert project: %v", err)
 	}
 	_, err := NewService(db, nil, nil).ListLexicon(projectID, uuid.New(), ListLexiconFilter{})
+	if err != ErrArtifactNotAuthorized {
+		t.Fatalf("err = %v, want ErrArtifactNotAuthorized", err)
+	}
+}
+
+type fakeTrackRerunner struct {
+	called          bool
+	analysisVersion string
+	track           models.ArtifactTrack
+	run             models.ArtifactRun
+}
+
+func (f *fakeTrackRerunner) RerunTrack(ctx context.Context, projectID uuid.UUID, analysisVersion string, track models.ArtifactTrack) (models.ArtifactRun, bool, error) {
+	f.called = true
+	f.analysisVersion = analysisVersion
+	f.track = track
+	if f.run.ID == uuid.Nil {
+		f.run = models.ArtifactRun{
+			ID:              uuid.New(),
+			ProjectID:       projectID,
+			AnalysisVersion: analysisVersion,
+			Track:           track,
+			Status:          models.ArtifactRunStatusPending,
+			ArtifactMeta:    `{}`,
+			UpdatedAt:       time.Now().UTC(),
+		}
+	}
+	return f.run, true, nil
+}
+
+func TestRerunTrackUsesLatestSuccessfulAnalysisJob(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	projectID := uuid.New()
+	now := time.Now().UTC()
+	if err := db.Create(&models.Project{
+		ID:         projectID,
+		OwnerID:    userID,
+		Name:       "Code Scalpel",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeGitURL,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	olderDone := now.Add(-time.Hour)
+	newerDone := now
+	older := models.Job{ID: uuid.New(), ProjectID: projectID, Status: models.JobStatusSuccess, JobType: models.JobTypeCodeAnalysis, Language: "go", CompletedAt: &olderDone, CreatedAt: olderDone, UpdatedAt: olderDone}
+	newer := models.Job{ID: uuid.New(), ProjectID: projectID, Status: models.JobStatusSuccess, JobType: models.JobTypeCodeAnalysis, Language: "go", CompletedAt: &newerDone, CreatedAt: newerDone, UpdatedAt: newerDone}
+	artifactJob := models.Job{ID: uuid.New(), ProjectID: projectID, Status: models.JobStatusSuccess, JobType: models.JobTypeArtifactProfile, Language: "generation", CompletedAt: &newerDone, CreatedAt: newerDone.Add(time.Minute), UpdatedAt: newerDone.Add(time.Minute)}
+	if err := db.Create(&[]models.Job{older, newer, artifactJob}).Error; err != nil {
+		t.Fatalf("insert jobs: %v", err)
+	}
+
+	rerunner := &fakeTrackRerunner{}
+	resp, dispatched, err := NewService(db, nil, nil).WithOrchestrator(rerunner).RerunTrack(context.Background(), projectID, userID, "profile")
+	if err != nil {
+		t.Fatalf("RerunTrack: %v", err)
+	}
+	if !dispatched || resp == nil {
+		t.Fatalf("expected dispatched response")
+	}
+	if !rerunner.called || rerunner.analysisVersion != newer.ID.String() || rerunner.track != models.ArtifactTrackProfile {
+		t.Fatalf("rerunner called=%v version=%q track=%q, want %s/profile", rerunner.called, rerunner.analysisVersion, rerunner.track, newer.ID)
+	}
+}
+
+func TestRerunTrackRejectsInFlightRun(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	projectID := uuid.New()
+	now := time.Now().UTC()
+	if err := db.Create(&models.Project{ID: projectID, OwnerID: userID, Name: "Code Scalpel", Visibility: models.VisibilityPrivate, SourceType: models.SourceTypeGitURL, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	analysisJob := models.Job{ID: uuid.New(), ProjectID: projectID, Status: models.JobStatusSuccess, JobType: models.JobTypeCodeAnalysis, Language: "go", CompletedAt: &now, CreatedAt: now, UpdatedAt: now}
+	if err := db.Create(&analysisJob).Error; err != nil {
+		t.Fatalf("insert job: %v", err)
+	}
+	if err := db.Create(&models.ArtifactRun{
+		ID:              uuid.New(),
+		ProjectID:       projectID,
+		AnalysisVersion: analysisJob.ID.String(),
+		Track:           models.ArtifactTrackProfile,
+		Status:          models.ArtifactRunStatusRunning,
+		ArtifactMeta:    `{}`,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}).Error; err != nil {
+		t.Fatalf("insert run: %v", err)
+	}
+	rerunner := &fakeTrackRerunner{}
+	_, _, err := NewService(db, nil, nil).WithOrchestrator(rerunner).RerunTrack(context.Background(), projectID, userID, "profile")
+	if err != ErrRerunInFlight {
+		t.Fatalf("err = %v, want ErrRerunInFlight", err)
+	}
+	if rerunner.called {
+		t.Fatalf("rerunner should not be called for in-flight run")
+	}
+}
+
+func TestRerunTrackRejectsNonOwner(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	ownerID := uuid.New()
+	projectID := uuid.New()
+	now := time.Now().UTC()
+	if err := db.Create(&models.Project{ID: projectID, OwnerID: ownerID, Name: "Code Scalpel", Visibility: models.VisibilityPrivate, SourceType: models.SourceTypeGitURL, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	_, _, err := NewService(db, nil, nil).WithOrchestrator(&fakeTrackRerunner{}).RerunTrack(context.Background(), projectID, uuid.New(), "profile")
 	if err != ErrArtifactNotAuthorized {
 		t.Fatalf("err = %v, want ErrArtifactNotAuthorized", err)
 	}

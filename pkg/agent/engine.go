@@ -1024,11 +1024,7 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	sessionStart := time.Now()
 	started := false
 	finalStatus := "failed"
-	profileCard := newProfileCardStrategyLifecycle(e, deck)
 	defer e.recordSessionMetrics(sessionStart, deck.Slug, "card", &started, &finalStatus)
-	defer func() {
-		profileCard.markFailedIfNeeded(sessionID, projectID, finalStatus)
-	}()
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -1044,29 +1040,26 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		return
 	}
 	started = true
-	profileCard.markToolsPhase(ctx, sessionID)
 	metrics.AgentSessionsInProgress.Inc()
 
 	vars := buildSkillRuntimeVars(projectID, sessionID, deck, inputJSON, options)
 
 	stepResult := e.runCardStrategySteps(ctx, cardStrategyStepParams{
-		SessionID:   sessionID,
-		ProfileCard: profileCard,
-		Strategy:    start,
-		Vars:        vars,
+		SessionID: sessionID,
+		Strategy:  start,
+		Vars:      vars,
 	})
 	if !stepResult.Completed {
 		return
 	}
 
 	finalStatus = e.finalizeCardStrategyOutput(ctx, cardStrategyOutputParams{
-		SessionID:   sessionID,
-		ProjectID:   projectID,
-		Strategy:    start,
-		ProfileCard: profileCard,
-		Vars:        vars,
-		History:     stepResult.History,
-		StepNum:     stepResult.StepNum,
+		SessionID: sessionID,
+		ProjectID: projectID,
+		Strategy:  start,
+		Vars:      vars,
+		History:   stepResult.History,
+		StepNum:   stepResult.StepNum,
 	})
 }
 

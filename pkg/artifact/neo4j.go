@@ -176,6 +176,47 @@ func (l *Neo4jProjectStructureLoader) LoadProjectEvidence(ctx context.Context, p
 		}
 	}
 
+	// 模块耦合证据（还原旧 Profile Card 的 get_coupling_report）。
+	couplings, err := l.client.GetCouplingReport(ctx, projectIDString)
+	if err != nil {
+		return ProjectEvidence{}, fmt.Errorf("get coupling report: %w", err)
+	}
+	const couplingLimit = 40
+	for _, ci := range couplings {
+		pkg := normalizeGraphPackagePath(ci.PackagePath)
+		if pkg == "" {
+			continue
+		}
+		if len(evidence.Coupling) >= couplingLimit {
+			evidence.Truncated = true
+			break
+		}
+		evidence.Coupling = append(evidence.Coupling, CouplingEvidence{
+			Package:     pkg,
+			Afferent:    ci.AfferentCoupling,
+			Efferent:    ci.EfferentCoupling,
+			Instability: ci.Instability,
+		})
+	}
+
+	// 复杂度证据（还原旧 Profile Card 的 get_complexity_report，min_complexity=8）。
+	complexities, err := l.client.GetComplexityReport(ctx, projectIDString, 8, 40)
+	if err != nil {
+		return ProjectEvidence{}, fmt.Errorf("get complexity report: %w", err)
+	}
+	for _, ce := range complexities {
+		name := strings.TrimSpace(ce.Name)
+		if name == "" {
+			continue
+		}
+		evidence.Complexity = append(evidence.Complexity, ComplexityEvidence{
+			Name:       name,
+			File:       strings.TrimSpace(ce.File),
+			StartLine:  ce.StartLine,
+			Complexity: ce.Count,
+		})
+	}
+
 	if evidence.Summary.Packages == 0 {
 		evidence.Summary.Packages = len(evidence.Packages)
 	}

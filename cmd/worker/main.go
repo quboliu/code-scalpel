@@ -741,7 +741,7 @@ func buildArtifactHandlers(db *gorm.DB, cfg *config.Config, neo4jClient *neo4jcl
 	return map[models.ArtifactTrack]artifact.Handler{
 		models.ArtifactTrackEnrich:  artifact.NewEnrichmentHandler(embeddingGraph, artifact.AdaptGenerationEmbeddingProvider(embeddingProvider), 2),
 		models.ArtifactTrackLexicon: artifact.NewLexiconHandler(lexiconEngineAdapter{engine: lexiconEngine}).WithExports(lexiconStore, spacePublisher),
-		models.ArtifactTrackReadme: artifact.NewReadmeHandler(projectLoader, textProvider, lexiconModel, spacePublisher).
+		models.ArtifactTrackProfile: artifact.NewProfileHandler(projectLoader, textProvider, lexiconModel, spacePublisher).
 			WithProjectEvidence(projectEvidence).
 			WithParadigmLoader(paradigmLoader),
 		models.ArtifactTrackDiagram: artifact.NewDiagramHandler(projectLoader, textProvider, lexiconModel, spacePublisher, diagramPublisher).

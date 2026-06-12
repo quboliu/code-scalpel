@@ -30,7 +30,7 @@ const (
 	JobTypeDiagramSetIndex JobType = "diagramset_index"
 	JobTypeArtifactEnrich  JobType = "artifact.enrich"
 	JobTypeArtifactLexicon JobType = "artifact.lexicon"
-	JobTypeArtifactReadme  JobType = "artifact.readme"
+	JobTypeArtifactProfile JobType = "artifact.profile"
 	JobTypeArtifactDiagram JobType = "artifact.diagram"
 	JobTypeHookExecute     JobType = "hook.execute"
 )

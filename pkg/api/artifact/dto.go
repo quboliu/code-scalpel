@@ -134,6 +134,30 @@ type ArtifactRunsResponse struct {
 	Tracks          []ArtifactTrackRunResponse `json:"tracks"`
 }
 
+type ArtifactProductStatusItemResponse struct {
+	Key             string                    `json:"key"`
+	Label           string                    `json:"label"`
+	Status          string                    `json:"status"`
+	StatusLabel     string                    `json:"status_label"`
+	Detail          string                    `json:"detail,omitempty"`
+	ErrorMessage    string                    `json:"error_message,omitempty"`
+	Track           string                    `json:"track,omitempty"`
+	RunStatus       string                    `json:"run_status,omitempty"`
+	GraphVersion    string                    `json:"graph_version,omitempty"`
+	LayoutVersion   string                    `json:"layout_version,omitempty"`
+	AnalysisJobID   string                    `json:"analysis_job_id,omitempty"`
+	AnalysisVersion string                    `json:"analysis_version,omitempty"`
+	CanRerun        bool                      `json:"can_rerun"`
+	UpdatedAt       *time.Time                `json:"updated_at,omitempty"`
+	Run             *ArtifactTrackRunResponse `json:"run,omitempty"`
+}
+
+type ArtifactProductStatusResponse struct {
+	ProjectID string                              `json:"project_id"`
+	Items     []ArtifactProductStatusItemResponse `json:"items"`
+	UpdatedAt time.Time                           `json:"updated_at"`
+}
+
 // ArtifactLineageResponse represents one ordered artifact lineage chain.
 type ArtifactLineageResponse struct {
 	SelectedArtifactID string             `json:"selected_artifact_id"`
