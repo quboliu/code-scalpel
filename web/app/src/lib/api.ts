@@ -1940,15 +1940,26 @@ export interface WorkflowPattern {
     count: number;
 }
 
+export type MemoryScope = 'user' | 'project'
+export type MemoryKind = 'preference' | 'insight' | 'correction' | 'conclusion' | 'note'
+export type MemorySource = 'auto' | 'confirmed'
+
 export interface AgentMemoryEntry {
     id: string;
-    type: string;
+    type?: string;
+    scope?: MemoryScope;
+    owner_id?: string;
+    project_id?: string;
+    kind?: MemoryKind;
     title: string;
     content: string;
-    project_id: string;
+    source?: MemorySource;
+    meta?: Record<string, unknown>;
     tags?: string[];
     created_at: string;
-    last_used: string;
+    updated_at?: string;
+    last_used?: string;
+    last_used_at?: string;
     use_count: number;
 }
 
@@ -2225,6 +2236,19 @@ export interface RoutineCreateBody {
     schedule_expr: string
     timezone?: string
     repeat_times?: number
+}
+
+export interface Hook {
+    id: string
+    owner_id: string
+    event_type: string
+    filter: string
+    target: 'script' | 'skill'
+    target_id: string
+    enabled: boolean
+    last_triggered_at?: string
+    created_at: string
+    updated_at: string
 }
 
 // API Client
@@ -2699,6 +2723,12 @@ export const api = {
         recentRuns: (limit = 50) =>
             fetchApi<{ runs: RecentRoutineRun[] }>(`/routines/runs/recent?limit=${limit}`),
         handlers: () => fetchApi<{ handlers: RoutineHandlerSpec[] }>('/routines/handlers'),
+    },
+
+    hooks: {
+        list: () => fetchApi<{ hooks: Hook[] }>('/hooks'),
+        update: (id: string, body: Partial<Pick<Hook, 'event_type' | 'target' | 'target_id' | 'enabled'>> & { filter?: Record<string, unknown> }) =>
+            fetchApi<Hook>(`/hooks/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
     },
 
     observability: {
@@ -3609,8 +3639,22 @@ export const api = {
                 method: 'PUT', body: JSON.stringify({ key, value }),
             }),
 
-        listAllMemories: () =>
-            fetchApi<{ memories: AgentMemoryEntry[] }>('/agent/memory'),
+        listAllMemories: (params?: { scope?: MemoryScope | 'all'; kind?: MemoryKind | 'all'; source?: MemorySource | 'all'; project_id?: string; limit?: number }) => {
+            const search = new URLSearchParams()
+            if (params?.scope && params.scope !== 'all') search.set('scope', params.scope)
+            if (params?.kind && params.kind !== 'all') search.set('kind', params.kind)
+            if (params?.source && params.source !== 'all') search.set('source', params.source)
+            if (params?.project_id) search.set('project_id', params.project_id)
+            if (params?.limit) search.set('limit', String(params.limit))
+            const query = search.toString()
+            return fetchApi<{ memories: AgentMemoryEntry[] }>(`/agent/memory${query ? `?${query}` : ''}`)
+        },
+
+        promoteMemory: (memoryId: string) =>
+            fetchApi<{ status: string }>(`/agent/memory/${memoryId}/promote`, { method: 'POST' }),
+
+        deleteAnyMemory: (memoryId: string) =>
+            fetchApi<{ status: string }>(`/agent/memory/${memoryId}`, { method: 'DELETE' }),
 
         getStrategy: (name: string) =>
             fetchApi<AgentStrategyDetail>(`/agent/strategies/${name}`),

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,12 +16,14 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
+	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 )
 
 // Handler handles agent-related HTTP requests.
 type Handler struct {
 	engine *agent.Engine
 	genCfg config.GenerationConfig
+	memory *memorycore.Store
 }
 
 // NewHandler creates a new agent handler.
@@ -29,6 +32,11 @@ func NewHandler(engine *agent.Engine, genCfg ...config.GenerationConfig) *Handle
 	if len(genCfg) > 0 {
 		h.genCfg = genCfg[0]
 	}
+	return h
+}
+
+func (h *Handler) WithMemoryStore(store *memorycore.Store) *Handler {
+	h.memory = store
 	return h
 }
 
@@ -80,6 +88,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 	rg.GET("/agent/config", authMiddleware, h.GetConfigHandler)
 	rg.PUT("/agent/flags", authMiddleware, h.UpdateFlagHandler)
 	rg.GET("/agent/memory", authMiddleware, h.ListAllMemoriesHandler)
+	rg.POST("/agent/memory/:memory_id/promote", authMiddleware, h.PromoteMemory)
+	rg.DELETE("/agent/memory/:memory_id", authMiddleware, h.DeleteAnyMemory)
 	rg.GET("/agent/strategies/:name", authMiddleware, h.GetStrategyHandler)
 
 	// Multi-LLM provider endpoints
@@ -757,6 +767,22 @@ type createMemoryRequest struct {
 	Tags    []string `json:"tags,omitempty"`
 }
 
+type pgMemoryResponse struct {
+	ID         string         `json:"id"`
+	Scope      string         `json:"scope"`
+	OwnerID    string         `json:"owner_id"`
+	ProjectID  string         `json:"project_id,omitempty"`
+	Kind       string         `json:"kind"`
+	Title      string         `json:"title"`
+	Content    string         `json:"content"`
+	Source     string         `json:"source"`
+	Meta       map[string]any `json:"meta,omitempty"`
+	LastUsedAt time.Time      `json:"last_used_at"`
+	UseCount   int            `json:"use_count"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
 // CreateMemory saves a new memory entry.
 func (h *Handler) CreateMemory(c *gin.Context) {
 	projectID := c.Param("id")
@@ -793,6 +819,48 @@ func (h *Handler) DeleteMemory(c *gin.Context) {
 	userID, _ := middleware.GetUserID(c)
 	if err := h.engine.DeleteMemory(c.Request.Context(), userID, memoryID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
+func (h *Handler) PromoteMemory(c *gin.Context) {
+	if h.memory == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "memory store not enabled"})
+		return
+	}
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(c.Param("memory_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid memory id"})
+		return
+	}
+	if err := h.memory.Promote(c.Request.Context(), userID, id); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "promoted"})
+}
+
+func (h *Handler) DeleteAnyMemory(c *gin.Context) {
+	if h.memory == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "memory store not enabled"})
+		return
+	}
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(c.Param("memory_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid memory id"})
+		return
+	}
+	if err := h.memory.Delete(c.Request.Context(), userID, id); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
@@ -846,6 +914,50 @@ func (h *Handler) GetConfigHandler(c *gin.Context) {
 // ListAllMemoriesHandler returns memories across all projects.
 func (h *Handler) ListAllMemoriesHandler(c *gin.Context) {
 	userID, _ := middleware.GetUserID(c)
+	if h.memory != nil {
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		if limit <= 0 || limit > 500 {
+			limit = 100
+		}
+		scope := memorycore.Scope(c.Query("scope"))
+		if scope == "" {
+			memories, err := h.memory.ListAll(c.Request.Context(), userID, limit)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"memories": pgMemoryResponses(memories)})
+			return
+		}
+		q := memorycore.Query{
+			OwnerID: userID,
+			Scope:   scope,
+			Kind:    memorycore.Kind(c.Query("kind")),
+			Limit:   limit,
+		}
+		if projectRaw := strings.TrimSpace(c.Query("project_id")); projectRaw != "" {
+			if projectID, err := uuid.Parse(projectRaw); err == nil && projectID != uuid.Nil {
+				q.ProjectID = &projectID
+			}
+		}
+		memories, err := h.memory.List(c.Request.Context(), q)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		source := strings.TrimSpace(c.Query("source"))
+		if source != "" {
+			filtered := memories[:0]
+			for _, mem := range memories {
+				if string(mem.Source) == source {
+					filtered = append(filtered, mem)
+				}
+			}
+			memories = filtered
+		}
+		c.JSON(http.StatusOK, gin.H{"memories": pgMemoryResponses(memories)})
+		return
+	}
 	memories, err := h.engine.ListAllMemories(c.Request.Context(), userID)
 	if err != nil {
 		// Memory store may not be enabled — return empty list
@@ -856,6 +968,32 @@ func (h *Handler) ListAllMemoriesHandler(c *gin.Context) {
 		memories = []agent.MemoryEntry{}
 	}
 	c.JSON(http.StatusOK, gin.H{"memories": memories})
+}
+
+func pgMemoryResponses(memories []memorycore.Memory) []pgMemoryResponse {
+	out := make([]pgMemoryResponse, len(memories))
+	for i, mem := range memories {
+		projectID := ""
+		if mem.ProjectID != nil {
+			projectID = mem.ProjectID.String()
+		}
+		out[i] = pgMemoryResponse{
+			ID:         mem.ID.String(),
+			Scope:      string(mem.Scope),
+			OwnerID:    mem.OwnerID.String(),
+			ProjectID:  projectID,
+			Kind:       string(mem.Kind),
+			Title:      mem.Title,
+			Content:    mem.Content,
+			Source:     string(mem.Source),
+			Meta:       mem.Meta,
+			LastUsedAt: mem.LastUsedAt,
+			UseCount:   mem.UseCount,
+			CreatedAt:  mem.CreatedAt,
+			UpdatedAt:  mem.UpdatedAt,
+		}
+	}
+	return out
 }
 
 // SearchMemories searches memories across projects by keyword.

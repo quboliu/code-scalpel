@@ -17,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/contextmanager"
@@ -946,7 +947,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			// 才启用；否则 drawChatService 回落旧单发路径（strangler，不破坏现役 Draw）。
 			drawChatService.WithAgentEngine(agentEngine)
 			docCreationService.WithDocAgentRunner(doccreationapi.NewEngineDocAgentRunner(agentEngine, r.cfg.Agent.MaxTimeout))
-			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation)
+			agentHandler := agentapi.NewHandler(agentEngine, r.cfg.Generation).WithMemoryStore(memoryStore)
 			agentHandler.RegisterRoutes(rg, authMiddleware)
 
 			// Cody (top-level global agent)
@@ -966,6 +967,13 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 			// 调度器作为 server 后台 goroutine 运行（engine/launcher 在此进程内）。
 			routineHandlers := routine.NewHandlerRegistry()
 			routineHandlers.MustRegister(&routinehandlers.AutomationDigest{})
+			routineHandlers.MustRegister(&routinehandlers.LexiconRefresh{})
+			routineHandlers.MustRegister(&routinehandlers.HealthDigest{})
+			if platformID, err := assetcore.PlatformOwnerID(r.db); err != nil {
+				slog.Error("failed to resolve platform owner for routine seeds", "error", err)
+			} else if err := routinehandlers.EnsureSystemSeeds(context.Background(), r.db, platformID); err != nil {
+				slog.Error("failed to seed system routines", "error", err)
+			}
 			// agentic 例程未声明 toolset 时的 A 档安全默认 = 注册表里全部只读工具
 			// （写自己地盘类工具后续显式放开；例程管理工具永不在其中——防自我复制）。
 			toolReg := registry

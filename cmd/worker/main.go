@@ -298,7 +298,9 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	generationProcessor.Start(ctx)
 
 	eventPublisher := events.NewPublisher(db)
-	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, neo4jClient, s3)).WithEventPublisher(eventPublisher)
+	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, neo4jClient, s3)).
+		WithEventPublisher(eventPublisher).
+		WithMemoryStore(memorycore.NewStore(db, nil))
 	artifactProcessor.Start(ctx)
 
 	scriptService := scripts.NewService(db)

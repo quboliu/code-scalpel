@@ -15,6 +15,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
+	memstore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 )
@@ -26,6 +27,7 @@ type Processor struct {
 	handlers     map[models.ArtifactTrack]Handler
 	pollInterval time.Duration
 	publisher    events.Publisher
+	conclusions  *ConclusionMemoryWriter
 }
 
 func NewProcessor(db *gorm.DB, handlers map[models.ArtifactTrack]Handler) *Processor {
@@ -38,6 +40,11 @@ func NewProcessor(db *gorm.DB, handlers map[models.ArtifactTrack]Handler) *Proce
 
 func (p *Processor) WithEventPublisher(publisher events.Publisher) *Processor {
 	p.publisher = publisher
+	return p
+}
+
+func (p *Processor) WithMemoryStore(memory *memstore.Store) *Processor {
+	p.conclusions = NewConclusionMemoryWriter(p.db, memory)
 	return p
 }
 
@@ -179,6 +186,15 @@ func (p *Processor) processJob(ctx context.Context, job models.Job) error {
 	metrics.ArtifactTrackRunsTotal.WithLabelValues(string(track), string(result.Status)).Inc()
 	metrics.ArtifactTrackAttempts.WithLabelValues(string(track), string(result.Status)).Observe(float64(job.Attempts))
 	run.Status = result.Status
+	if result.Status == models.ArtifactRunStatusSucceeded && p.conclusions != nil {
+		if _, err := p.conclusions.WriteIfComplete(ctx, run.ProjectID, run.AnalysisVersion); err != nil {
+			slog.Error("artifact conclusion memory write failed",
+				"artifact_run_id", run.ID,
+				"project_id", run.ProjectID,
+				"analysis_version", run.AnalysisVersion,
+				"error", err)
+		}
+	}
 	p.publishTrackFinished(ctx, run, job, result.Status)
 	slog.Info("artifact job completed",
 		"job_id", job.ID,

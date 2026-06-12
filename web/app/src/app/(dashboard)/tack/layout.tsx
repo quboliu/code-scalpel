@@ -19,6 +19,7 @@ export default function TackLayout({
         { href: '/tack/skills', label: t('tack.tabSkills') },
         { href: '/tack/workflows', label: t('tack.tabWorkflows') },
         { href: '/tack/memory', label: t('tack.tabMemory') },
+        { href: '/tack/hooks', label: 'Hooks' },
         { href: '/tack/llm', label: t('tack.tabLLM') },
     ]
 

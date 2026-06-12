@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { Wrench, Zap, GitBranch, Brain, Settings } from 'lucide-react'
+import { Wrench, Zap, GitBranch, Brain, Settings, Webhook } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -35,6 +35,11 @@ export default function TackOverview() {
         queryFn: () => api.agent.getConfig(),
     })
 
+    const { data: hooksData } = useQuery({
+        queryKey: ['tack-hooks-overview'],
+        queryFn: () => api.hooks.list(),
+    })
+
     const workflows = (decksData?.skills ?? []).filter((d: any) => d.execution_mode === 'strategy')
 
     const cards = [
@@ -65,10 +70,18 @@ export default function TackOverview() {
         {
             href: '/tack/memory',
             icon: Brain,
-            iconColor: 'text-purple-600',
-            bgColor: 'bg-purple-50',
+            iconColor: 'text-fuchsia-600',
+            bgColor: 'bg-fuchsia-50',
             title: t('tack.tabMemory'),
             stat: `${memoryData?.memories?.length ?? 0} entries`,
+        },
+        {
+            href: '/tack/hooks',
+            icon: Webhook,
+            iconColor: 'text-cyan-600',
+            bgColor: 'bg-cyan-50',
+            title: 'Hooks',
+            stat: `${hooksData?.hooks?.length ?? 0} hooks`,
         },
         {
             href: '/tack/llm',
@@ -81,7 +94,7 @@ export default function TackOverview() {
     ]
 
     return (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
             {cards.map((card) => (
                 <Link key={card.href} href={card.href}>
                     <Card className="transition-shadow hover:shadow-md cursor-pointer h-full">

@@ -6,11 +6,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
+	memstore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"gorm.io/gorm"
 )
 
@@ -156,6 +158,88 @@ func TestProcessorIsolatesTrackFailure(t *testing.T) {
 	require.Equal(t, models.ArtifactRunStatusSkipped, runs[models.ArtifactTrackReadme].Status)
 	require.Equal(t, models.ArtifactRunStatusSkipped, runs[models.ArtifactTrackDiagram].Status)
 	require.Equal(t, 3, runs[models.ArtifactTrackLexicon].Attempt)
+}
+
+func TestConclusionMemoryWriterWritesOnceWhenAllTracksSucceeded(t *testing.T) {
+	db := testArtifactDB(t)
+	createConclusionMemoryTestTables(t, db)
+	ctx := context.Background()
+	ownerID := uuid.New()
+	projectID := uuid.New()
+	require.NoError(t, db.Create(&models.Project{
+		ID:         projectID,
+		OwnerID:    ownerID,
+		Name:       "Code Scalpel",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeGitURL,
+		CreatedAt:  time.Now().UTC(),
+		UpdatedAt:  time.Now().UTC(),
+	}).Error)
+
+	version := "analysis-conclusion"
+	for _, run := range []models.ArtifactRun{
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackEnrich, Status: models.ArtifactRunStatusSucceeded, ArtifactMeta: `{"embedded_count":42,"page_count":3}`},
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackLexicon, Status: models.ArtifactRunStatusSucceeded, LexiconTermCount: 12, ArtifactMeta: `{"term_count":12,"concept_count":7,"symbol_count":5}`},
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackReadme, Status: models.ArtifactRunStatusSucceeded, ArtifactMeta: `{}`},
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackDiagram, Status: models.ArtifactRunStatusSucceeded, ArtifactMeta: `{}`},
+	} {
+		require.NoError(t, db.Create(&run).Error)
+	}
+
+	writer := NewConclusionMemoryWriter(db, memstore.NewStore(db, nil))
+	wrote, err := writer.WriteIfComplete(ctx, projectID, version)
+	require.NoError(t, err)
+	require.True(t, wrote)
+	wrote, err = writer.WriteIfComplete(ctx, projectID, version)
+	require.NoError(t, err)
+	require.False(t, wrote)
+
+	var memories []models.Memory
+	require.NoError(t, db.Find(&memories).Error)
+	require.Len(t, memories, 1)
+	if memories[0].Scope != string(memstore.ScopeProject) || memories[0].Kind != string(memstore.KindConclusion) || memories[0].Source != string(memstore.SourceAuto) {
+		t.Fatalf("unexpected memory row: %+v", memories[0])
+	}
+	if !strings.Contains(memories[0].Content, "lexicon") || !strings.Contains(memories[0].Content, "concept_count=7") || !strings.Contains(memories[0].Content, "embedded_count=42") {
+		t.Fatalf("conclusion content missing counts:\n%s", memories[0].Content)
+	}
+}
+
+func createConclusionMemoryTestTables(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, db.Exec(`
+		CREATE TABLE projects (
+			id text PRIMARY KEY,
+			owner_id text NOT NULL,
+			name text NOT NULL,
+			description text,
+			visibility text NOT NULL,
+			source_type text NOT NULL,
+			source_url text,
+			language text,
+			created_at datetime,
+			updated_at datetime,
+			deleted_at datetime
+		)
+	`).Error)
+	require.NoError(t, db.Exec(`
+		CREATE TABLE memories (
+			id text PRIMARY KEY,
+			scope text NOT NULL,
+			owner_id text NOT NULL,
+			project_id text,
+			kind text NOT NULL,
+			title text NOT NULL,
+			content text NOT NULL,
+			source text NOT NULL DEFAULT 'auto',
+			embedding vector,
+			meta text NOT NULL DEFAULT '{}',
+			last_used_at datetime NOT NULL,
+			use_count integer NOT NULL DEFAULT 0,
+			created_at datetime,
+			updated_at datetime
+		)
+	`).Error)
 }
 
 func TestEnrichmentHandlerBatchesEmbeddingsAndWrites(t *testing.T) {

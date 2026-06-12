@@ -157,7 +157,7 @@ export function MemoryPanel({ projectId }: MemoryPanelProps) {
                 ) : (
                     <div className="space-y-2">
                         {memories.map(m => {
-                            const ti = typeInfo(m.type)
+                            const ti = typeInfo(m.type ?? 'entity_note')
                             return (
                                 <div key={m.id} className="group rounded-lg border bg-white p-3 hover:shadow-sm transition-shadow">
                                     <div className="flex items-start justify-between gap-2">
