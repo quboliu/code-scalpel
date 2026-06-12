@@ -31,14 +31,24 @@ func (e *Engine) WithSourceFileProvider(provider SourceFileProvider) *Engine {
 }
 
 func (e *Engine) Build(ctx context.Context, projectID uuid.UUID, analysisVersion string) (BuildResult, error) {
-	candidates, err := e.extractor.Extract(ctx, projectID)
+	moduleCandidates, err := e.extractor.ExtractModuleConceptCandidates(ctx, projectID)
 	if err != nil {
 		return BuildResult{}, err
 	}
-	terms, bucketCount, quality, err := e.normalizer.Normalize(ctx, candidates)
+	moduleTerms, moduleBucketCount, quality, err := e.normalizer.Normalize(ctx, moduleCandidates)
 	if err != nil {
 		return BuildResult{}, err
 	}
+	projectCandidates, err := e.extractor.BuildProjectConceptCandidates(ctx, projectID, moduleTerms)
+	if err != nil {
+		return BuildResult{}, err
+	}
+	projectTerms, projectBucketCount, projectQuality, err := e.normalizer.NormalizeProject(ctx, projectCandidates)
+	if err != nil {
+		return BuildResult{}, err
+	}
+	quality.Merge(projectQuality)
+	terms := append(moduleTerms, projectTerms...)
 	written, err := e.store.UpsertConceptTerms(ctx, projectID, analysisVersion, terms)
 	if err != nil {
 		return BuildResult{}, err
@@ -54,8 +64,8 @@ func (e *Engine) Build(ctx context.Context, projectID uuid.UUID, analysisVersion
 	}
 	return BuildResult{
 		TermCount:            written + symbolWritten,
-		CandidateCount:       len(candidates),
-		BucketCount:          bucketCount,
+		CandidateCount:       len(moduleCandidates) + len(projectCandidates),
+		BucketCount:          moduleBucketCount + projectBucketCount,
 		Provider:             e.normalizer.ProviderName(),
 		DroppedTermCount:     quality.DroppedTermCount,
 		DroppedTermReasons:   quality.DroppedTermReasons,

@@ -122,6 +122,74 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 	return result, nil
 }
 
+func (e *Extractor) ExtractModuleConceptCandidates(ctx context.Context, projectID uuid.UUID) ([]Candidate, error) {
+	limit := e.limit
+	if limit <= 0 {
+		limit = DefaultCandidateLimit
+	}
+	if e.graph == nil {
+		return nil, fmt.Errorf("lexicon graph is not configured")
+	}
+	boundary := loadProjectBoundary(ctx, e.db, projectID)
+	graphNodeCount, err := e.graph.CountProjectNodes(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	graphCandidates, err := e.graph.ListSymbolCandidates(ctx, projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	if boundary.RootModule == "" {
+		boundary = inferBoundaryFromCandidates(graphCandidates)
+	}
+	merged := make(map[string]Candidate)
+	for _, candidate := range graphCandidates {
+		normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
+		if !ok || normalized.Scope == models.LexiconScopeProject {
+			continue
+		}
+		addCandidate(merged, normalized)
+	}
+	result := sortedValidCandidates(merged, limit)
+	if len(result) == 0 && graphNodeCount > 0 {
+		return nil, fmt.Errorf("lexicon candidate extraction returned zero candidates for non-empty graph: graph_nodes=%d candidates=0; check lexicon filters or graph query", graphNodeCount)
+	}
+	return result, nil
+}
+
+func (e *Extractor) BuildProjectConceptCandidates(ctx context.Context, projectID uuid.UUID, moduleTerms []NormalizedTerm) ([]Candidate, error) {
+	if e.graph == nil {
+		return nil, fmt.Errorf("lexicon graph is not configured")
+	}
+	topology, err := e.graph.ProjectTopology(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	merged := make(map[string]Candidate)
+	for _, candidate := range topologyCandidates(topology) {
+		addCandidate(merged, candidate)
+	}
+	for _, candidate := range moduleConceptCandidates(moduleTerms) {
+		addCandidate(merged, candidate)
+	}
+	if e.sourceFiles != nil && len(merged) > 0 {
+		readmeCandidates, err := e.extractSourceReadmeTerms(ctx, projectID, e.limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range readmeCandidates {
+			candidate.Kind = "source_readme_background"
+			candidate.DomainHint = "project"
+			candidate.Usage = "补充背景：源码 README 中出现的项目叙述，只能辅助理解，不能作为项目级术语主锚。"
+			for i := range candidate.Evidence {
+				candidate.Evidence[i].Source = "source_readme"
+			}
+			addCandidate(merged, candidate)
+		}
+	}
+	return sortedValidCandidates(merged, e.limit), nil
+}
+
 func (e *Extractor) ExtractSymbols(ctx context.Context, projectID uuid.UUID) ([]Candidate, error) {
 	if e.graph == nil {
 		return nil, fmt.Errorf("lexicon graph is not configured")
@@ -153,6 +221,109 @@ func (e *Extractor) ExtractSymbols(ctx context.Context, projectID uuid.UUID) ([]
 	}
 	sort.Slice(result, compareCandidates(result))
 	return result, nil
+}
+
+func sortedValidCandidates(merged map[string]Candidate, limit int) []Candidate {
+	result := make([]Candidate, 0, len(merged))
+	for _, candidate := range merged {
+		if !validTerm(candidate.Term) {
+			continue
+		}
+		if candidate.Frequency <= 0 {
+			candidate.Frequency = len(candidate.Evidence)
+		}
+		result = append(result, candidate)
+	}
+	sort.Slice(result, compareCandidates(result))
+	if limit > 0 && len(result) > limit {
+		result = result[:limit]
+	}
+	return result
+}
+
+func topologyCandidates(topology ProjectTopology) []Candidate {
+	candidates := make([]Candidate, 0, len(topology.Packages)+len(topology.Edges))
+	for _, pkg := range topology.Packages {
+		scopeRef := normalizeScopeRef(pkg.ScopeRef)
+		if scopeRef == "" || scopeRef == "project" {
+			continue
+		}
+		term := "包拓扑 " + scopeRef
+		nodeID := pkg.NodeID
+		if nodeID == "" {
+			nodeID = "package:" + scopeRef
+		}
+		candidates = append(candidates, Candidate{
+			Term:       term,
+			Scope:      models.LexiconScopeProject,
+			ScopeRef:   "project",
+			Kind:       "project_topology_package",
+			DomainHint: "architecture",
+			Frequency:  max(1, pkg.NodeCount+pkg.SymbolCount),
+			Usage:      fmt.Sprintf("包 %s 包含 %d 个图谱节点、%d 个文件、%d 个符号。", scopeRef, pkg.NodeCount, pkg.FileCount, pkg.SymbolCount),
+			Evidence: []Evidence{{
+				Source: "graph_topology",
+				NodeID: nodeID,
+				File:   scopeRef,
+				Anchor: scopeRef,
+			}},
+		})
+	}
+	for _, edge := range topology.Edges {
+		from := normalizeScopeRef(edge.From)
+		to := normalizeScopeRef(edge.To)
+		if from == "" || to == "" || from == to {
+			continue
+		}
+		kind := strings.TrimSpace(edge.Kind)
+		if kind == "" {
+			kind = "dependency"
+		}
+		term := fmt.Sprintf("包间%s %s -> %s", kind, from, to)
+		candidates = append(candidates, Candidate{
+			Term:       term,
+			Scope:      models.LexiconScopeProject,
+			ScopeRef:   "project",
+			Kind:       "project_topology_edge",
+			DomainHint: "architecture",
+			Frequency:  max(1, edge.Count),
+			Usage:      fmt.Sprintf("图谱显示 %s 到 %s 存在 %d 条%s关系。", from, to, edge.Count, kind),
+			Evidence: []Evidence{{
+				Source: "graph_topology",
+				NodeID: "edge:" + from + "->" + to + ":" + kind,
+				File:   from,
+				Anchor: from + " -> " + to,
+			}},
+		})
+	}
+	return candidates
+}
+
+func moduleConceptCandidates(terms []NormalizedTerm) []Candidate {
+	candidates := make([]Candidate, 0, len(terms))
+	for _, term := range terms {
+		if term.Scope != models.LexiconScopeModule || term.ScopeRef == "" || term.ScopeRef == "project" {
+			continue
+		}
+		scopeRef := normalizeScopeRef(term.ScopeRef)
+		candidates = append(candidates, Candidate{
+			Term:       term.Term,
+			Scope:      models.LexiconScopeProject,
+			ScopeRef:   "project",
+			Kind:       "module_concept",
+			DomainHint: term.Domain,
+			Frequency:  max(1, term.CandidateCount),
+			Category:   term.Category,
+			Definition: term.Definition,
+			Usage:      fmt.Sprintf("模块 %s 已蒸馏概念：%s", scopeRef, term.Usage),
+			Evidence: []Evidence{{
+				Source: "module_concept",
+				File:   scopeRef,
+				Anchor: term.Term,
+			}},
+		})
+	}
+	return candidates
 }
 
 func compareCandidates(candidates []Candidate) func(i, j int) bool {

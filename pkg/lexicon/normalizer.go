@@ -57,6 +57,10 @@ type Normalizer struct {
 	bucketLimit int
 }
 
+type normalizeOptions struct {
+	projectLevel bool
+}
+
 func NewNormalizer(provider CompletionProvider, model string) *Normalizer {
 	return &Normalizer{provider: provider, model: model, bucketLimit: DefaultBucketLimit}
 }
@@ -69,6 +73,14 @@ func (n *Normalizer) ProviderName() string {
 }
 
 func (n *Normalizer) Normalize(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, QualityStats, error) {
+	return n.normalize(ctx, candidates, normalizeOptions{})
+}
+
+func (n *Normalizer) NormalizeProject(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, QualityStats, error) {
+	return n.normalize(ctx, candidates, normalizeOptions{projectLevel: true})
+}
+
+func (n *Normalizer) normalize(ctx context.Context, candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, int, QualityStats, error) {
 	if len(candidates) == 0 {
 		return nil, 0, QualityStats{}, nil
 	}
@@ -80,7 +92,7 @@ func (n *Normalizer) Normalize(ctx context.Context, candidates []Candidate) ([]N
 	bucketCount := 0
 	var quality QualityStats
 	for _, bucket := range buckets {
-		normalized, processed, stats, err := n.normalizeBucketWithSplit(ctx, bucket)
+		normalized, processed, stats, err := n.normalizeBucketWithSplit(ctx, bucket, options)
 		bucketCount += processed
 		if err != nil {
 			return nil, bucketCount, quality, err
@@ -100,8 +112,8 @@ func (n *Normalizer) Normalize(ctx context.Context, candidates []Candidate) ([]N
 	return terms, bucketCount, quality, nil
 }
 
-func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, int, QualityStats, error) {
-	terms, stats, err := n.normalizeBucket(ctx, candidates)
+func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, int, QualityStats, error) {
+	terms, stats, err := n.normalizeBucket(ctx, candidates, options)
 	if err == nil {
 		return terms, 1, stats, nil
 	}
@@ -109,11 +121,11 @@ func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []
 		return nil, 1, QualityStats{}, err
 	}
 	mid := len(candidates) / 2
-	left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid])
+	left, leftCount, leftStats, leftErr := n.normalizeBucketWithSplit(ctx, candidates[:mid], options)
 	if leftErr != nil {
 		return nil, 1 + leftCount, leftStats, leftErr
 	}
-	right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:])
+	right, rightCount, rightStats, rightErr := n.normalizeBucketWithSplit(ctx, candidates[mid:], options)
 	if rightErr != nil {
 		leftStats.Merge(rightStats)
 		return nil, 1 + leftCount + rightCount, leftStats, rightErr
@@ -122,15 +134,19 @@ func (n *Normalizer) normalizeBucketWithSplit(ctx context.Context, candidates []
 	return append(left, right...), 1 + leftCount + rightCount, leftStats, nil
 }
 
-func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate) ([]NormalizedTerm, QualityStats, error) {
+func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate, options normalizeOptions) ([]NormalizedTerm, QualityStats, error) {
 	payload, err := json.MarshalIndent(candidates, "", "  ")
 	if err != nil {
 		return nil, QualityStats{}, err
 	}
+	userPrompt := "请归一以下术语候选，只返回 JSON。\n\n" + string(payload)
+	if options.projectLevel {
+		userPrompt = "请归一以下项目级术语候选，只返回 JSON。输入由三类材料组成：graph_topology 为包级拓扑事实，module_concept 为本轮已蒸馏模块级概念，source_readme 仅为补充背景。项目级词条必须从结构事实归纳架构风格、贯穿性方法论、核心领域概念；禁止引用输入之外的路径或实体。\n\n" + string(payload)
+	}
 	result, err := n.provider.Complete(ctx, generation.CompletionRequest{
 		Model:        n.model,
 		SystemPrompt: normalizePromptTemplate,
-		UserPrompt:   "请归一以下术语候选，只返回 JSON。\n\n" + string(payload),
+		UserPrompt:   userPrompt,
 		MaxTokens:    estimateNormalizationMaxTokens(len(candidates)),
 	})
 	if err != nil {
@@ -148,6 +164,7 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 		candidateByTerm[strings.ToLower(candidate.Term)] = candidate
 	}
 	anchors := newCandidateEvidenceIndex(candidates)
+	structuralAnchors := newProjectStructuralEvidenceIndex(candidates)
 	out := make([]NormalizedTerm, 0, len(terms))
 	var quality QualityStats
 	for _, term := range terms {
@@ -175,6 +192,14 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 		if !anchors.matchesAny(term.Evidence) {
 			quality.AddDrop("unanchored_evidence")
 			continue
+		}
+		if options.projectLevel {
+			term.Scope = models.LexiconScopeProject
+			term.ScopeRef = "project"
+			if !structuralAnchors.matchesAnyWithSource(term.Evidence) {
+				quality.AddDrop("missing_project_structural_evidence")
+				continue
+			}
 		}
 		if term.Scope == "" {
 			term.Scope = models.LexiconScopeProject
@@ -239,8 +264,68 @@ func newCandidateEvidenceIndex(candidates []Candidate) candidateEvidenceIndex {
 	return index
 }
 
+func newProjectStructuralEvidenceIndex(candidates []Candidate) candidateEvidenceIndex {
+	index := candidateEvidenceIndex{
+		nodeIDs: map[string]bool{},
+		files:   map[string]bool{},
+		anchors: map[string]bool{},
+		sources: map[string]bool{},
+	}
+	for _, candidate := range candidates {
+		structural := false
+		for _, ev := range candidate.Evidence {
+			if ev.Source == "graph_topology" || ev.Source == "module_concept" {
+				structural = true
+				break
+			}
+		}
+		if !structural {
+			continue
+		}
+		index.anchors[strings.ToLower(normalizeTerm(candidate.Term))] = true
+		for _, ev := range candidate.Evidence {
+			if ev.Source != "graph_topology" && ev.Source != "module_concept" {
+				continue
+			}
+			if ev.NodeID != "" {
+				index.nodeIDs[ev.NodeID] = true
+			}
+			if file := normalizeProjectPath(ev.File); file != "" {
+				index.files[file] = true
+			}
+			if ev.Anchor != "" {
+				index.anchors[strings.ToLower(normalizeTerm(ev.Anchor))] = true
+			}
+			index.sources[ev.Source] = true
+		}
+	}
+	return index
+}
+
 func (i candidateEvidenceIndex) matchesAny(evidence []Evidence) bool {
 	for _, ev := range evidence {
+		if ev.NodeID != "" && i.nodeIDs[ev.NodeID] {
+			return true
+		}
+		file := normalizeProjectPath(ev.File)
+		anchor := strings.ToLower(normalizeTerm(ev.Anchor))
+		if file != "" && i.files[file] {
+			if anchor == "" || i.anchors[anchor] {
+				return true
+			}
+		}
+		if anchor != "" && i.anchors[anchor] {
+			return true
+		}
+	}
+	return false
+}
+
+func (i candidateEvidenceIndex) matchesAnyWithSource(evidence []Evidence) bool {
+	for _, ev := range evidence {
+		if ev.Source == "" || !i.sources[ev.Source] {
+			continue
+		}
 		if ev.NodeID != "" && i.nodeIDs[ev.NodeID] {
 			return true
 		}
@@ -262,6 +347,9 @@ func normalizeTermEvidence(evidence []Evidence) []Evidence {
 	out := make([]Evidence, 0, len(evidence))
 	for _, ev := range evidence {
 		ev.Source = strings.TrimSpace(ev.Source)
+		if ev.Source == "readme" {
+			ev.Source = "source_readme"
+		}
 		ev.NodeID = strings.TrimSpace(ev.NodeID)
 		ev.File = normalizeProjectPath(ev.File)
 		ev.Anchor = normalizeTerm(ev.Anchor)
