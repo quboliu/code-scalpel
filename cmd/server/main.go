@@ -133,6 +133,7 @@ func main() {
 		&models.User{},
 		&models.Project{},
 		&models.Job{},
+		&models.AnalysisRun{},
 		&models.ArtifactRun{},
 		&models.LexiconTerm{},
 		&models.GraphInsightSnapshot{},
