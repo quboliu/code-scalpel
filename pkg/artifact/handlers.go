@@ -154,20 +154,35 @@ func (h *LexiconHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if h.store == nil || h.publisher == nil {
 		return HandlerResult{}, fmt.Errorf("lexicon export dependencies are not configured")
 	}
-	terms, err := h.store.ListAllTerms(ctx, run.ProjectID, run.AnalysisVersion)
+	conceptTerms, err := h.store.ListAllTermsByKind(ctx, run.ProjectID, run.AnalysisVersion, models.LexiconEntryKindConcept)
 	if err != nil {
-		return HandlerResult{}, fmt.Errorf("list lexicon terms for export: %w", err)
+		return HandlerResult{}, fmt.Errorf("list concept lexicon terms for export: %w", err)
 	}
-	if len(terms) == 0 && result.TermCount > 0 {
-		return HandlerResult{}, fmt.Errorf("lexicon export found no terms after build wrote %d", result.TermCount)
+	if len(conceptTerms) == 0 && result.ConceptTermCount > 0 {
+		return HandlerResult{}, fmt.Errorf("lexicon export found no concept terms after build wrote %d", result.ConceptTermCount)
 	}
-	md, err := lexicon.ExportMarkdown(terms)
+	symbolTerms, err := h.store.ListAllTermsByKind(ctx, run.ProjectID, run.AnalysisVersion, models.LexiconEntryKindSymbol)
+	if err != nil {
+		return HandlerResult{}, fmt.Errorf("list symbol lexicon terms for export: %w", err)
+	}
+	if len(symbolTerms) == 0 && result.SymbolTermCount > 0 {
+		return HandlerResult{}, fmt.Errorf("lexicon export found no symbol terms after build wrote %d", result.SymbolTermCount)
+	}
+	md, err := lexicon.ExportMarkdown(conceptTerms)
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("render lexicon markdown: %w", err)
 	}
-	csvBytes, err := lexicon.ExportCSV(terms)
+	csvBytes, err := lexicon.ExportCSV(conceptTerms)
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("render lexicon csv: %w", err)
+	}
+	symbolsMD, err := lexicon.ExportSymbolsMarkdown(symbolTerms)
+	if err != nil {
+		return HandlerResult{}, fmt.Errorf("render symbols markdown: %w", err)
+	}
+	symbolsCSV, err := lexicon.ExportSymbolsCSV(symbolTerms)
+	if err != nil {
+		return HandlerResult{}, fmt.Errorf("render symbols csv: %w", err)
 	}
 	baseDir := path.Join("artifacts", run.AnalysisVersion, "lexicon")
 	mdFile, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join(baseDir, "lexicon.md"), md, map[string]any{
@@ -188,18 +203,46 @@ func (h *LexiconHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 	if err != nil {
 		return HandlerResult{}, fmt.Errorf("publish lexicon.csv: %w", err)
 	}
-	if mdFile.ID == uuid.Nil || csvFile.ID == uuid.Nil {
-		return HandlerResult{}, fmt.Errorf("lexicon export did not return both Space file IDs")
+	symbolsMDFile, err := h.publisher.PublishMarkdown(ctx, run.ProjectID, path.Join(baseDir, "symbols.md"), symbolsMD, map[string]any{
+		"artifact_run_id":  run.ID.String(),
+		"analysis_version": run.AnalysisVersion,
+		"track":            string(run.Track),
+		"format":           "markdown",
+		"entry_kind":       models.LexiconEntryKindSymbol,
+	})
+	if err != nil {
+		return HandlerResult{}, fmt.Errorf("publish symbols.md: %w", err)
+	}
+	symbolsCSVFile, err := h.publisher.UploadFile(ctx, run.ProjectID, path.Join(baseDir, "symbols.csv"), symbolsCSV, "text/csv; charset=utf-8", map[string]any{
+		"artifact_run_id":  run.ID.String(),
+		"analysis_version": run.AnalysisVersion,
+		"track":            string(run.Track),
+		"format":           "csv",
+		"entry_kind":       models.LexiconEntryKindSymbol,
+	})
+	if err != nil {
+		return HandlerResult{}, fmt.Errorf("publish symbols.csv: %w", err)
+	}
+	if mdFile.ID == uuid.Nil || csvFile.ID == uuid.Nil || symbolsMDFile.ID == uuid.Nil || symbolsCSVFile.ID == uuid.Nil {
+		return HandlerResult{}, fmt.Errorf("lexicon export did not return all Space file IDs")
 	}
 	return HandlerResult{
 		Status:           models.ArtifactRunStatusSucceeded,
 		SpaceItemID:      &mdFile.ID,
-		LexiconTermCount: len(terms),
+		LexiconTermCount: len(conceptTerms) + len(symbolTerms),
 		Meta: map[string]any{
-			"term_count":      len(terms),
+			"term_count":      len(conceptTerms) + len(symbolTerms),
+			"concept_count":   len(conceptTerms),
+			"symbol_count":    len(symbolTerms),
 			"candidate_count": result.CandidateCount,
 			"bucket_count":    result.BucketCount,
 			"provider":        result.Provider,
+			"symbol_glossary": map[string]any{
+				"candidate_count": result.SymbolCandidateCount,
+				"module_count":    result.SymbolModuleCount,
+				"file_count":      result.SymbolFileCount,
+				"truncated_count": result.SymbolTruncatedCount,
+			},
 			"lexicon_quality": map[string]any{
 				"dropped_term_count":   result.DroppedTermCount,
 				"dropped_term_reasons": result.DroppedTermReasons,
@@ -217,10 +260,22 @@ func (h *LexiconHandler) Handle(ctx context.Context, run models.ArtifactRun) (Ha
 					"mime_type":     csvFile.MimeType,
 					"size":          csvFile.Size,
 				},
+				"symbols_markdown": map[string]any{
+					"space_item_id": symbolsMDFile.ID.String(),
+					"path":          symbolsMDFile.Path,
+					"mime_type":     symbolsMDFile.MimeType,
+					"size":          symbolsMDFile.Size,
+				},
+				"symbols_csv": map[string]any{
+					"space_item_id": symbolsCSVFile.ID.String(),
+					"path":          symbolsCSVFile.Path,
+					"mime_type":     symbolsCSVFile.MimeType,
+					"size":          symbolsCSVFile.Size,
+				},
 			},
 			"structured": map[string]any{
 				"table": "lexicon_terms",
-				"count": len(terms),
+				"count": len(conceptTerms) + len(symbolTerms),
 			},
 		},
 	}, nil

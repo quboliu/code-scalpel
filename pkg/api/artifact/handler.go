@@ -113,6 +113,7 @@ func (h *Handler) ListLexicon(c *gin.Context) {
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "50"))
 	response, err := h.service.ListLexicon(projectID, userID, ListLexiconFilter{
 		AnalysisVersion: c.Query("analysis_version"),
+		EntryKind:       c.Query("entry_kind"),
 		Scope:           c.Query("scope"),
 		ScopeRef:        c.Query("scope_ref"),
 		Domain:          c.Query("domain"),

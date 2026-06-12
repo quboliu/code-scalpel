@@ -152,7 +152,19 @@ func (n *Normalizer) normalizeBucket(ctx context.Context, candidates []Candidate
 	var quality QualityStats
 	for _, term := range terms {
 		term.Term = normalizeTerm(term.Term)
-		if !validTerm(term.Term) || strings.TrimSpace(term.Definition) == "" {
+		term.Definition = strings.TrimSpace(term.Definition)
+		term.Usage = strings.TrimSpace(term.Usage)
+		if !validTerm(term.Term) || term.Definition == "" {
+			continue
+		}
+		category, ok := normalizeCategory(term.Category)
+		if !ok {
+			quality.AddDrop("invalid_category")
+			continue
+		}
+		term.Category = category
+		if term.Usage == "" {
+			quality.AddDrop("missing_usage")
 			continue
 		}
 		term.Evidence = normalizeTermEvidence(term.Evidence)
@@ -495,4 +507,18 @@ func normalizeAliases(aliases []string) []string {
 		return strings.ToLower(out[i]) < strings.ToLower(out[j])
 	})
 	return out
+}
+
+func normalizeCategory(category string) (string, bool) {
+	category = strings.TrimSpace(strings.ToLower(category))
+	switch category {
+	case models.LexiconCategoryConcept,
+		models.LexiconCategoryMethod,
+		models.LexiconCategoryState,
+		models.LexiconCategoryMethodology,
+		models.LexiconCategoryPattern:
+		return category, true
+	default:
+		return "", false
+	}
 }

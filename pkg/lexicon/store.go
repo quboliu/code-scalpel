@@ -25,6 +25,7 @@ func NewStore(db *gorm.DB) *Store {
 
 type ListFilter struct {
 	AnalysisVersion string
+	EntryKind       string
 	Scope           string
 	ScopeRef        string
 	Domain          string
@@ -51,6 +52,9 @@ func (s *Store) ListTerms(ctx context.Context, projectID uuid.UUID, filter ListF
 	if strings.TrimSpace(filter.AnalysisVersion) != "" {
 		query = query.Where("analysis_version = ?", strings.TrimSpace(filter.AnalysisVersion))
 	}
+	if kind := normalizeEntryKind(filter.EntryKind); kind != "" {
+		query = query.Where("entry_kind = ?", kind)
+	}
 	if strings.TrimSpace(filter.Scope) != "" {
 		query = query.Where("scope = ?", strings.TrimSpace(filter.Scope))
 	}
@@ -62,7 +66,7 @@ func (s *Store) ListTerms(ctx context.Context, projectID uuid.UUID, filter ListF
 	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		like := "%" + strings.ToLower(q) + "%"
-		query = query.Where("LOWER(term) LIKE ? OR LOWER(definition) LIKE ? OR LOWER(aliases) LIKE ?", like, like, like)
+		query = query.Where("LOWER(term) LIKE ? OR LOWER(category) LIKE ? OR LOWER(definition) LIKE ? OR LOWER(usage) LIKE ? OR LOWER(aliases) LIKE ?", like, like, like, like, like)
 	}
 
 	var total int64
@@ -78,8 +82,13 @@ func (s *Store) ListTerms(ctx context.Context, projectID uuid.UUID, filter ListF
 }
 
 func (s *Store) ListAllTerms(ctx context.Context, projectID uuid.UUID, analysisVersion string) ([]models.LexiconTerm, error) {
+	return s.ListAllTermsByKind(ctx, projectID, analysisVersion, "")
+}
+
+func (s *Store) ListAllTermsByKind(ctx context.Context, projectID uuid.UUID, analysisVersion string, entryKind string) ([]models.LexiconTerm, error) {
 	terms, _, err := s.ListTerms(ctx, projectID, ListFilter{
 		AnalysisVersion: analysisVersion,
+		EntryKind:       entryKind,
 		Page:            1,
 		PageSize:        200,
 	})
@@ -93,6 +102,7 @@ func (s *Store) ListAllTerms(ctx context.Context, projectID uuid.UUID, analysisV
 	for page := 2; ; page++ {
 		next, _, err := s.ListTerms(ctx, projectID, ListFilter{
 			AnalysisVersion: analysisVersion,
+			EntryKind:       entryKind,
 			Page:            page,
 			PageSize:        200,
 		})
@@ -108,19 +118,46 @@ func (s *Store) ListAllTerms(ctx context.Context, projectID uuid.UUID, analysisV
 }
 
 func (s *Store) UpsertTerms(ctx context.Context, projectID uuid.UUID, analysisVersion string, terms []NormalizedTerm) (int, error) {
+	return s.UpsertConceptTerms(ctx, projectID, analysisVersion, terms)
+}
+
+func (s *Store) UpsertConceptTerms(ctx context.Context, projectID uuid.UUID, analysisVersion string, terms []NormalizedTerm) (int, error) {
+	return s.upsertTermsByKind(ctx, projectID, analysisVersion, models.LexiconEntryKindConcept, terms)
+}
+
+func (s *Store) UpsertSymbolTerms(ctx context.Context, projectID uuid.UUID, analysisVersion string, terms []NormalizedTerm) (int, error) {
+	return s.upsertTermsByKind(ctx, projectID, analysisVersion, models.LexiconEntryKindSymbol, terms)
+}
+
+func (s *Store) upsertTermsByKind(ctx context.Context, projectID uuid.UUID, analysisVersion string, entryKind string, terms []NormalizedTerm) (int, error) {
 	if s == nil || s.db == nil {
 		return 0, fmt.Errorf("lexicon store database is not configured")
 	}
-	if len(terms) == 0 {
-		return 0, nil
+	entryKind = normalizeEntryKind(entryKind)
+	if entryKind == "" {
+		entryKind = models.LexiconEntryKindConcept
 	}
 
 	now := time.Now().UTC()
 	rows := make([]models.LexiconTerm, 0, len(terms))
 	for _, term := range terms {
+		term.EntryKind = entryKind
 		term.Evidence = normalizeTermEvidence(term.Evidence)
 		if len(term.Evidence) == 0 {
 			continue
+		}
+		category := strings.TrimSpace(term.Category)
+		usage := strings.TrimSpace(term.Usage)
+		if entryKind == models.LexiconEntryKindConcept {
+			normalizedCategory, ok := normalizeCategory(term.Category)
+			if !ok || usage == "" {
+				continue
+			}
+			category = normalizedCategory
+		} else {
+			if strings.TrimSpace(term.Definition) == "" {
+				continue
+			}
 		}
 		term.ScopeRef = normalizeScopeRef(term.ScopeRef)
 		if term.Scope == models.LexiconScopeModule {
@@ -144,10 +181,13 @@ func (s *Store) UpsertTerms(ctx context.Context, projectID uuid.UUID, analysisVe
 			ID:               uuid.New(),
 			ProjectID:        projectID,
 			AnalysisVersion:  analysisVersion,
+			EntryKind:        entryKind,
 			Scope:            term.Scope,
 			ScopeRef:         term.ScopeRef,
 			Term:             term.Term,
+			Category:         category,
 			Definition:       term.Definition,
+			Usage:            usage,
 			Aliases:          string(aliases),
 			Domain:           term.Domain,
 			Evidence:         string(evidence),
@@ -158,30 +198,50 @@ func (s *Store) UpsertTerms(ctx context.Context, projectID uuid.UUID, analysisVe
 			UpdatedAt:        now,
 		})
 	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-
-	err := s.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns: []clause.Column{
-			{Name: "project_id"},
-			{Name: "scope"},
-			{Name: "scope_ref"},
-			{Name: "term"},
-		},
-		DoUpdates: clause.Assignments(map[string]any{
-			"analysis_version":  gorm.Expr("excluded.analysis_version"),
-			"definition":        gorm.Expr("excluded.definition"),
-			"aliases":           gorm.Expr("excluded.aliases"),
-			"domain":            gorm.Expr("excluded.domain"),
-			"evidence":          gorm.Expr("excluded.evidence"),
-			"candidate_count":   gorm.Expr("excluded.candidate_count"),
-			"last_seen_version": gorm.Expr("excluded.last_seen_version"),
-			"updated_at":        now,
-		}),
-	}).CreateInBatches(rows, 200).Error
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("project_id = ? AND entry_kind = ? AND analysis_version = ?", projectID, entryKind, analysisVersion).Delete(&models.LexiconTerm{}).Error; err != nil {
+			return err
+		}
+		if len(rows) > 0 {
+			if err := tx.Clauses(clause.OnConflict{
+				Columns: []clause.Column{
+					{Name: "project_id"},
+					{Name: "entry_kind"},
+					{Name: "scope"},
+					{Name: "scope_ref"},
+					{Name: "term"},
+				},
+				DoUpdates: clause.Assignments(map[string]any{
+					"analysis_version":  gorm.Expr("excluded.analysis_version"),
+					"category":          gorm.Expr("excluded.category"),
+					"definition":        gorm.Expr("excluded.definition"),
+					"usage":             gorm.Expr("excluded.usage"),
+					"aliases":           gorm.Expr("excluded.aliases"),
+					"domain":            gorm.Expr("excluded.domain"),
+					"evidence":          gorm.Expr("excluded.evidence"),
+					"candidate_count":   gorm.Expr("excluded.candidate_count"),
+					"last_seen_version": gorm.Expr("excluded.last_seen_version"),
+					"updated_at":        now,
+				}),
+			}).CreateInBatches(rows, 200).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Where("project_id = ? AND entry_kind = ? AND analysis_version <> ?", projectID, entryKind, analysisVersion).Delete(&models.LexiconTerm{}).Error
+	})
 	if err != nil {
 		return 0, err
 	}
 	return len(rows), nil
+}
+
+func normalizeEntryKind(kind string) string {
+	switch strings.TrimSpace(strings.ToLower(kind)) {
+	case models.LexiconEntryKindConcept:
+		return models.LexiconEntryKindConcept
+	case models.LexiconEntryKindSymbol:
+		return models.LexiconEntryKindSymbol
+	default:
+		return ""
+	}
 }

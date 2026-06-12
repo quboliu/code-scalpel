@@ -86,18 +86,7 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 		}
 		result = append(result, candidate)
 	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Scope != result[j].Scope {
-			return result[i].Scope < result[j].Scope
-		}
-		if result[i].ScopeRef != result[j].ScopeRef {
-			return result[i].ScopeRef < result[j].ScopeRef
-		}
-		if result[i].Frequency != result[j].Frequency {
-			return result[i].Frequency > result[j].Frequency
-		}
-		return strings.ToLower(result[i].Term) < strings.ToLower(result[j].Term)
-	})
+	sort.Slice(result, compareCandidates(result))
 	if len(result) > limit {
 		result = result[:limit]
 	}
@@ -105,6 +94,54 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 		return nil, fmt.Errorf("lexicon candidate extraction returned zero candidates for non-empty graph: graph_nodes=%d candidates=0; check lexicon filters or graph query", graphNodeCount)
 	}
 	return result, nil
+}
+
+func (e *Extractor) ExtractSymbols(ctx context.Context, projectID uuid.UUID) ([]Candidate, error) {
+	if e.graph == nil {
+		return nil, fmt.Errorf("lexicon graph is not configured")
+	}
+	graphCandidates, err := e.graph.ListSymbolCandidates(ctx, projectID, 0)
+	if err != nil {
+		return nil, err
+	}
+	boundary := loadProjectBoundary(ctx, e.db, projectID)
+	if boundary.RootModule == "" {
+		boundary = inferBoundaryFromCandidates(graphCandidates)
+	}
+	merged := make(map[string]Candidate)
+	for _, candidate := range graphCandidates {
+		normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
+		if ok {
+			addCandidate(merged, normalized)
+		}
+	}
+	result := make([]Candidate, 0, len(merged))
+	for _, candidate := range merged {
+		if !validTerm(candidate.Term) {
+			continue
+		}
+		if candidate.Frequency <= 0 {
+			candidate.Frequency = len(candidate.Evidence)
+		}
+		result = append(result, candidate)
+	}
+	sort.Slice(result, compareCandidates(result))
+	return result, nil
+}
+
+func compareCandidates(candidates []Candidate) func(i, j int) bool {
+	return func(i, j int) bool {
+		if candidates[i].Scope != candidates[j].Scope {
+			return candidates[i].Scope < candidates[j].Scope
+		}
+		if candidates[i].ScopeRef != candidates[j].ScopeRef {
+			return candidates[i].ScopeRef < candidates[j].ScopeRef
+		}
+		if candidates[i].Frequency != candidates[j].Frequency {
+			return candidates[i].Frequency > candidates[j].Frequency
+		}
+		return strings.ToLower(candidates[i].Term) < strings.ToLower(candidates[j].Term)
+	}
 }
 
 func (e *Extractor) extractReadmeTerms(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error) {
@@ -236,7 +273,7 @@ func validTerm(term string) bool {
 			hasLetter = true
 			continue
 		}
-		if unicode.IsDigit(r) || r == '_' || r == '-' || r == '.' || r == '/' || r == ':' {
+		if unicode.IsDigit(r) || unicode.IsSpace(r) || r == '_' || r == '-' || r == '.' || r == '/' || r == ':' {
 			continue
 		}
 		return false
