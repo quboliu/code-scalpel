@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -24,14 +25,26 @@ var (
 	}
 )
 
+const (
+	sourceReadmeMaxBytes = 64 * 1024
+	sourceDocsMaxFiles   = 8
+	spaceDocMaxFiles     = 20
+)
+
 type Extractor struct {
-	db    *gorm.DB
-	graph GraphReader
-	limit int
+	db          *gorm.DB
+	graph       GraphReader
+	limit       int
+	sourceFiles SourceFileProvider
 }
 
 func NewExtractor(db *gorm.DB, graph GraphReader) *Extractor {
 	return &Extractor{db: db, graph: graph, limit: DefaultCandidateLimit}
+}
+
+func (e *Extractor) WithSourceFileProvider(provider SourceFileProvider) *Extractor {
+	e.sourceFiles = provider
+	return e
 }
 
 func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candidate, error) {
@@ -63,8 +76,21 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 		}
 	}
 
+	if e.sourceFiles != nil {
+		readmeCandidates, err := e.extractSourceReadmeTerms(ctx, projectID, limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range readmeCandidates {
+			normalized, ok := normalizeCandidateForBoundary(candidate, boundary)
+			if ok {
+				addCandidate(merged, normalized)
+			}
+		}
+	}
+
 	if e.db != nil {
-		readmeCandidates, err := e.extractReadmeTerms(ctx, projectID, limit)
+		readmeCandidates, err := e.extractSpaceDocTerms(ctx, projectID, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -144,7 +170,88 @@ func compareCandidates(candidates []Candidate) func(i, j int) bool {
 	}
 }
 
-func (e *Extractor) extractReadmeTerms(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error) {
+func (e *Extractor) extractSourceReadmeTerms(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error) {
+	files, _, _, err := e.sourceFiles.ListProjectFiles(ctx, projectID.String())
+	if err != nil {
+		return nil, err
+	}
+
+	selected := selectSourceReadmeFiles(files)
+	docs := make([]readmeDoc, 0, len(selected))
+	for _, file := range selected {
+		content, err := e.sourceFiles.GetContentByProjectID(ctx, projectID.String(), file.Path)
+		if err != nil {
+			return nil, err
+		}
+		docs = append(docs, readmeDoc{
+			Path:    file.Path,
+			Content: truncateStringBytes(content, sourceReadmeMaxBytes),
+			Source:  "source_readme",
+		})
+	}
+	return extractReadmeCandidatesFromDocs(docs, limit)
+}
+
+func selectSourceReadmeFiles(files []SourceFileEntry) []SourceFileEntry {
+	var rootReadme *SourceFileEntry
+	docs := make([]SourceFileEntry, 0, sourceDocsMaxFiles)
+	for _, file := range files {
+		if file.IsDir {
+			continue
+		}
+		clean := normalizeProjectPath(file.Path)
+		lower := strings.ToLower(clean)
+		switch {
+		case !strings.Contains(clean, "/") && lower == "readme.md":
+			copy := file
+			copy.Path = clean
+			rootReadme = &copy
+		case isTopLevelDocsMarkdown(lower):
+			copy := file
+			copy.Path = clean
+			docs = append(docs, copy)
+		}
+	}
+	sort.Slice(docs, func(i, j int) bool {
+		return strings.ToLower(docs[i].Path) < strings.ToLower(docs[j].Path)
+	})
+	if len(docs) > sourceDocsMaxFiles {
+		docs = docs[:sourceDocsMaxFiles]
+	}
+	selected := make([]SourceFileEntry, 0, 1+len(docs))
+	if rootReadme != nil {
+		selected = append(selected, *rootReadme)
+	}
+	selected = append(selected, docs...)
+	return selected
+}
+
+func isTopLevelDocsMarkdown(lowerPath string) bool {
+	if !strings.HasPrefix(lowerPath, "docs/") || !strings.HasSuffix(lowerPath, ".md") {
+		return false
+	}
+	rest := strings.TrimPrefix(lowerPath, "docs/")
+	return rest != "" && !strings.Contains(rest, "/")
+}
+
+func truncateStringBytes(content string, maxBytes int) string {
+	if maxBytes <= 0 || len(content) <= maxBytes {
+		return content
+	}
+	truncated := content[:maxBytes]
+	for !utf8.ValidString(truncated) && len(truncated) > 0 {
+		truncated = truncated[:len(truncated)-1]
+	}
+	return truncated
+}
+
+type readmeDoc struct {
+	Path    string
+	Content string
+	Source  string
+}
+
+func (e *Extractor) extractSpaceDocTerms(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error) {
 	type row struct {
 		Path        string
 		ContentText string
@@ -164,15 +271,27 @@ func (e *Extractor) extractReadmeTerms(ctx context.Context, projectID uuid.UUID,
 		  AND (lower(i.path) LIKE '%readme%' OR lower(i.name) LIKE '%readme%')
 		ORDER BY i.path
 		LIMIT ?
-	`, projectID, 20).Scan(&rows).Error
+	`, projectID, spaceDocMaxFiles).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
 
+	docs := make([]readmeDoc, 0, len(rows))
+	for _, row := range rows {
+		docs = append(docs, readmeDoc{
+			Path:    row.Path,
+			Content: row.ContentText,
+			Source:  "space_doc",
+		})
+	}
+	return extractReadmeCandidatesFromDocs(docs, limit)
+}
+
+func extractReadmeCandidatesFromDocs(docs []readmeDoc, limit int) ([]Candidate, error) {
 	frequencies := make(map[string]int)
 	evidence := make(map[string][]Evidence)
-	for _, row := range rows {
-		for _, token := range tokenPattern.FindAllString(row.ContentText, -1) {
+	for _, doc := range docs {
+		for _, token := range tokenPattern.FindAllString(doc.Content, -1) {
 			term := normalizeTerm(token)
 			if !validTerm(term) || !looksLikeProperNoun(term) {
 				continue
@@ -180,8 +299,8 @@ func (e *Extractor) extractReadmeTerms(ctx context.Context, projectID uuid.UUID,
 			frequencies[term]++
 			if len(evidence[term]) < 5 {
 				evidence[term] = append(evidence[term], Evidence{
-					Source: "readme",
-					File:   normalizeProjectPath(row.Path),
+					Source: doc.Source,
+					File:   normalizeProjectPath(doc.Path),
 					Anchor: term,
 				})
 			}

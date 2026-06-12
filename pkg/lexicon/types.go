@@ -15,6 +15,18 @@ const (
 	DefaultSymbolTermLimit = 1200
 )
 
+type SourceFileEntry struct {
+	Path  string
+	Name  string
+	IsDir bool
+	Size  int64
+}
+
+type SourceFileProvider interface {
+	ListProjectFiles(ctx context.Context, projectID string) ([]SourceFileEntry, int, int, error)
+	GetContentByProjectID(ctx context.Context, projectID, filePath string) (string, error)
+}
+
 type Evidence struct {
 	Source    string `json:"source"`
 	NodeID    string `json:"node_id,omitempty"`

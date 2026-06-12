@@ -170,6 +170,81 @@ func TestExtractorIgnoresGeneratedArtifactReadmeCandidates(t *testing.T) {
 	}
 }
 
+func TestExtractorUsesSourceReadmeCandidates(t *testing.T) {
+	db := testLexiconDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	source := &fakeSourceFileProvider{
+		files: []SourceFileEntry{{Path: "README.md", Name: "README.md", Size: 128}},
+		content: map[string]string{
+			"README.md": "CodeScalpel GraphRAG ArtifactPipeline",
+		},
+	}
+
+	candidates, err := NewExtractor(db, fakeGraphReader{nodeCount: 1}).WithSourceFileProvider(source).Extract(ctx, projectID)
+	require.NoError(t, err)
+
+	found := false
+	for _, candidate := range candidates {
+		if candidate.Term != "ArtifactPipeline" {
+			continue
+		}
+		found = true
+		require.Equal(t, models.LexiconScopeProject, candidate.Scope)
+		require.Equal(t, "project", candidate.ScopeRef)
+		require.Len(t, candidate.Evidence, 1)
+		require.Equal(t, "source_readme", candidate.Evidence[0].Source)
+		require.Equal(t, "README.md", candidate.Evidence[0].File)
+	}
+	if !found {
+		t.Fatalf("source README term was not extracted: %#v", candidates)
+	}
+}
+
+func TestExtractorCollectsTopLevelDocsWithLimits(t *testing.T) {
+	db := testLexiconDB(t)
+	ctx := context.Background()
+	projectID := uuid.New()
+	files := []SourceFileEntry{
+		{Path: "README.md", Name: "README.md", Size: 128},
+		{Path: "docs/nested/deep.md", Name: "deep.md", Size: 128},
+	}
+	content := map[string]string{
+		"README.md":           "BeforeLimitConcept " + strings.Repeat("x", sourceReadmeMaxBytes) + " AfterLimitConcept",
+		"docs/nested/deep.md": "NestedDocConcept",
+	}
+	for i := 0; i < sourceDocsMaxFiles+2; i++ {
+		p := "docs/doc" + string(rune('a'+i)) + ".md"
+		files = append(files, SourceFileEntry{Path: p, Name: "doc.md", Size: 128})
+		content[p] = "DocConcept" + string(rune('A'+i))
+	}
+	source := &fakeSourceFileProvider{files: files, content: content}
+
+	candidates, err := NewExtractor(db, fakeGraphReader{nodeCount: 1}).WithSourceFileProvider(source).Extract(ctx, projectID)
+	require.NoError(t, err)
+
+	terms := map[string]Candidate{}
+	docEvidenceFiles := map[string]bool{}
+	for _, candidate := range candidates {
+		terms[candidate.Term] = candidate
+		for _, ev := range candidate.Evidence {
+			if ev.Source == "source_readme" && strings.HasPrefix(ev.File, "docs/") {
+				docEvidenceFiles[ev.File] = true
+			}
+		}
+	}
+	if _, ok := terms["BeforeLimitConcept"]; !ok {
+		t.Fatalf("README content before byte limit was not extracted: %#v", candidates)
+	}
+	if _, ok := terms["AfterLimitConcept"]; ok {
+		t.Fatalf("README content after byte limit was extracted: %#v", candidates)
+	}
+	if _, ok := terms["NestedDocConcept"]; ok {
+		t.Fatalf("nested docs file should not be extracted: %#v", candidates)
+	}
+	require.Equal(t, sourceDocsMaxFiles, len(docEvidenceFiles))
+}
+
 func TestEngineBuildFailsWhenGraphIsNotConfigured(t *testing.T) {
 	db := testLexiconDB(t)
 	_, err := NewEngine(db, nil, &fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
@@ -623,6 +698,23 @@ func (f fakeGraphReader) CountProjectNodes(ctx context.Context, projectID uuid.U
 		return 0, f.countErr
 	}
 	return f.nodeCount, nil
+}
+
+type fakeSourceFileProvider struct {
+	files   []SourceFileEntry
+	content map[string]string
+}
+
+func (f *fakeSourceFileProvider) ListProjectFiles(ctx context.Context, projectID string) ([]SourceFileEntry, int, int, error) {
+	return append([]SourceFileEntry(nil), f.files...), len(f.files), 0, nil
+}
+
+func (f *fakeSourceFileProvider) GetContentByProjectID(ctx context.Context, projectID, filePath string) (string, error) {
+	content, ok := f.content[filePath]
+	if !ok {
+		return "", errors.New("source file not found")
+	}
+	return content, nil
 }
 
 type fakeCompletionProvider struct {

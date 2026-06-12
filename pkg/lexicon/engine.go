@@ -23,6 +23,13 @@ func NewEngine(db *gorm.DB, graph GraphReader, provider CompletionProvider, mode
 	}
 }
 
+func (e *Engine) WithSourceFileProvider(provider SourceFileProvider) *Engine {
+	if e != nil && e.extractor != nil {
+		e.extractor.WithSourceFileProvider(provider)
+	}
+	return e
+}
+
 func (e *Engine) Build(ctx context.Context, projectID uuid.UUID, analysisVersion string) (BuildResult, error) {
 	candidates, err := e.extractor.Extract(ctx, projectID)
 	if err != nil {
