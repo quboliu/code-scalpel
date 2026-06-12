@@ -1,59 +1,18 @@
-# 04 验证记录：Profile Card 与文轨合一
+# 04 验证：Profile Card 合一 + 概览页产物状态
 
-## 后端相关包测试
+## 构建/单测
+go build ./... 与 pkg/artifact、pkg/api/artifact、pkg/api/space、internal/bootstrap 全绿（worktree 与合并后 main 各跑一次）。前端 npm run build 通过。
 
-命令：
+## live 症状级验证（主栈 :8080/:3000，dogfood 项目）
+- 迁移：jobs 7 行 readme→profile；artifact_runs track 分布 enrich/profile/lexicon/diagram 各 7，readme 归零。
+- 修复 1（验证中发现）：analysis_runs 表从未建过（AutoMigrate 漏注册），状态接口 42P01 → 补注册后部署，接口 200。单测假绿原因：SQLite AutoMigrate 自建表。
+- 状态聚合：四格 knowledge_graph(generating，布局落后判定正确)/profile/lexicon/diagram(success)。
+- 手动重跑 API：POST /artifacts/tracks/profile/rerun 一次成功，run 复位重生成 succeeded；meta 含 evidence(80 包/耦合/热点/调用统计)、harness.mode、project-profile.md——新证据管线 live 实证。
+- 概览页截图：产物状态四格 + 每格重跑按钮 + Profile 画像渲染（大纲/Regenerate），console 0。
+- 术语册页旧状态条已移除，术语册功能保留。
 
-```bash
-GOCACHE=/tmp/go-cache go test ./pkg/api/artifact ./internal/bootstrap ./pkg/api/space ./pkg/artifact ./pkg/agent ./pkg/lexicon
-```
-
-结果：通过。
-
-覆盖点：
-
-- rerun API service：owner 鉴权、in-flight 冲突、最新成功 code analysis job 版本选择。
-- readme→profile 迁移：重复执行两次后历史值全部收敛到 profile，新值不重复改坏。
-- space profile 读取：相关包编译通过，旧 profilecard 包删除后无悬空引用。
-- artifact profile handler：项目画像 prompt 与证据包测试通过。
-
-## 全量 Go build
-
-命令：
-
-```bash
-GOCACHE=/tmp/go-cache go build ./...
-```
-
-结果：通过。
-
-首次执行暴露 `pkg/api/router.go` 删除旧自动订阅后残留未使用 `uuid` import；已修正后重跑通过。
-
-## 前端 build
-
-命令：
-
-```bash
-cd web/app && npm run build
-```
-
-结果：通过。Next.js build 完成，只有既有 ESLint warnings（hooks dependency / img / aria 等），无本次新增阻断错误。
-
-## 残留搜索
-
-命令：
-
-```bash
-rg -n "profilecard|profile-card/regenerate|profile-card/cancel|project_profile_card|ArtifactTrackReadme|JobTypeArtifactReadme|project-readme|artifacts/.*/readme|artifact\.readme|项目导读" cmd internal pkg web/app/src docs/adr/0020-artifact-pipeline-and-lexicon.md -S
-```
-
-结果：
-
-- 未发现旧 `/profile-card/regenerate` 或 `/cancel` 代码路由。
-- 未发现 `ArtifactTrackReadme` / `JobTypeArtifactReadme` 类型残留。
-- `artifact.readme` 仅存在于迁移代码与迁移单测中，用于识别历史数据。
-- 作者 README / `source_readme` 术语册背景通道仍保留，属于允许范围。
-
-## 未执行项
-
-按用户纪律，本次未执行 `git commit`、`git push`、docker、compose、dev server、live 栈或线上症状级验证。
+## 验证中登记的新打磨项
+1. scripts 配方 rerun_artifact_track 裸 INSERT 撞 uq_artifact_runs_identity，应统一 orchestrator 复位语义（15:48 hook 链实证）。
+2. hook 执行与项目解耦（asset.published 无 project_id 永远不触发 hook；jobs.project_id NOT NULL 钉死）。
+3. 术语册符号注解写 Neo4j 顶高 graph_version，逼布局白重算，语义需重审。
+4. documents/diagrams 等旧发布路径不走 PublishPointer、不发 asset.published 事件。

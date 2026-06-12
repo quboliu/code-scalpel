@@ -1,30 +1,14 @@
-# 05 交付总结：Profile Card 与文轨合一
+# 05 交付：Profile Card 与文轨合一——已闭环
 
-本次接力已闭环完成「readme 文轨与老 Profile Card 合一」的代码侧收口。
+## 变更
+- readme 概念退役：轨道/job_type/handler/文件名/文案全链路更名 profile，幂等迁移落库（live 已执行）。
+- 唯一管线：两段式证据管线（确定性图谱证据 + 范式注入 + fail-closed）；profilecard 旧 agent 生成链整体删除（regenerate/cancel、lifecycle、profile-card.md、旧 skill seed）。
+- Space 读最新 profile 产物，状态透传；四轨手动重跑 API（owner 鉴权/版本选择/in-flight 冲突拒绝）。
+- 概览页产物状态四格（知识图谱=分析+布局双齐、Profile Card、术语册、架构图；enrich 退出用户视野、失败并入图谱细节）+ 每格重跑；术语册页旧状态条移除。
+- ADR 0020 增补合一决策节。
 
-## 实施内容
-
-1. 完成旧 agent 生成链删除：移除 `pkg/api/profilecard/`、旧 regenerate/cancel 路由、API 侧自动订阅触发、agent profile-card 专用 lifecycle、`profile-card.md` 持久化逻辑与旧 `project_profile_card` seed skill。
-2. Profile 展示改为读取最新 `artifact_runs(track=profile)` 对应 Space Markdown；pending/running 映射为 generating，failed 透传 error，succeeded 读取发布的 `project-profile.md`。
-3. 接通 `POST /projects/:id/artifacts/tracks/:track/rerun`：API router 注入 artifact orchestrator；service 校验 owner、解析轨道、取最新成功 `code_analysis` job 作为版本、pending/running 时返回冲突。
-4. 保留并加强功能零丢失证据：旧 Profile Card 的耦合与复杂度报告已并入 `pkg/artifact` 确定性证据包，项目画像 prompt 明确要求输出模块耦合、复杂度与维护风险。
-5. 增加幂等迁移单测与 rerun 单测；更新 ADR 0020 增补节，说明文轨更名 profile 并与 Profile Card 合一。
-6. 前端概览页 Profile 区块接新 rerun API，术语册状态条每轨可重跑，文案统一向「项目画像」收敛。
-
-## 修正前任问题
-
-- 修正 rerun API 未注入 orchestrator 导致不可用的问题。
-- 修正 rerun 版本来源错误：从最新 artifact run 改为最新成功代码分析 job。
-- 修正旧 `pkg/api/profilecard` 仍可触发 agent 生成的问题。
-- 修正 Space Profile 仍读根目录 `profile-card.md` 的问题。
-- 修正文档与测试中的产物旧路径残留。
-
-## 验证结果
-
-- `GOCACHE=/tmp/go-cache go test ./pkg/api/artifact ./internal/bootstrap ./pkg/api/space ./pkg/artifact ./pkg/agent ./pkg/lexicon`：通过。
-- `GOCACHE=/tmp/go-cache go build ./...`：通过。
-- `cd web/app && npm run build`：通过，仅有既有 ESLint warnings。
+## 执行方式
+Opus 起头（用户指定）→ 额度告急移交 codex 接力（修正 rerun orchestrator 未注入、版本选择错误两处前任 bug）→ 状态条单独一趟 codex → Claude 审/commit/部署/验收。
 
 ## 闭环结论
-
-本任务代码与文档侧已闭环。未进行提交、推送、docker/compose、dev server 或 live 验证，符合用户限制。
+全部目标达成，live 症状级验证通过（04 文档）。验证中额外根修 1 个缺表 bug，登记 4 个打磨项进池子。
