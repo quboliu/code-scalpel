@@ -142,6 +142,7 @@ EngineSelector 旁有 ExportMenu，按引擎能力暴露 SVG / PNG / PDF；大�
 | `EMBEDDING_API_KEY` | （空） | Embedding key |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | Embedding 模型名 |
 | `EMBEDDING_DIMENSIONS` | `1536` | 向量维度（同时控制 pgvector 列宽，启动期自动 ALTER） |
+| `EMBEDDING_SEND_DIMENSIONS` | `false` | 是否把 `EMBEDDING_DIMENSIONS` 作为上游 `dimensions` 参数发送；仅 `text-embedding-3-*` 支持，固定维度模型保持 `false` |
 
 凭证安全：**不要 cat 整个文件当 key**——`code-scalpel/.api_key` 是 `<provider>=<value>` 多行格式：
 ```bash
@@ -165,6 +166,8 @@ DRAW_AI_API_KEY="$(awk -F= '$1==\"DEEPSEEK\" {print $2}' .api_key | tr -d '\r\n 
 2. 重启 server：启动期 `ensureVectorDim` 会把 `diagram_embeddings.vector` 列宽自动 ALTER 到新 dim（仅当表为空时；非空表会 fatal 退出，需先 `TRUNCATE diagram_embeddings` 或 dump 备份）
 3. 把现存 `diagram_index_jobs` 重置为 pending：`UPDATE diagram_index_jobs SET status='pending', completed_at=NULL, attempts=0`
 4. runner 自动重跑，30s 内 6 条 builtin embedding 应当全部成功
+
+`EMBEDDING_DIMENSIONS` 是本系统期望向量长度，客户端会校验上游返回向量长度是否一致。默认不会把它发送给上游；只有 OpenAI `text-embedding-3-small` / `text-embedding-3-large` 需要请求降维时，才设置 `EMBEDDING_SEND_DIMENSIONS=true`。SiliconFlow `BAAI/bge-m3` 等固定维度模型必须保持默认 `false`。
 
 启动日志会打印 `Vector column dim aligned, from=<旧>, to=<新>`（首次切换）或 `already aligned`（无变化）。`EMBEDDING_DIMENSIONS` 超出 `[1, 16000]` 时 server 启动 fatal。
 

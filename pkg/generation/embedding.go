@@ -23,11 +23,12 @@ type EmbeddingProvider interface {
 
 // OpenAIEmbeddingClient calls an OpenAI-compatible embeddings API.
 type OpenAIEmbeddingClient struct {
-	baseURL    string
-	apiKey     string
-	model      string
-	dimensions int
-	httpClient *http.Client
+	baseURL        string
+	apiKey         string
+	model          string
+	dimensions     int
+	sendDimensions bool
+	httpClient     *http.Client
 }
 
 // NewOpenAIEmbeddingClient creates an embedding client from config.
@@ -48,11 +49,12 @@ func NewOpenAIEmbeddingClient(cfg config.EmbeddingConfig) *OpenAIEmbeddingClient
 		dims = 1536
 	}
 	return &OpenAIEmbeddingClient{
-		baseURL:    baseURL,
-		apiKey:     strings.TrimSpace(cfg.APIKey),
-		model:      model,
-		dimensions: dims,
-		httpClient: &http.Client{Timeout: 60 * time.Second},
+		baseURL:        baseURL,
+		apiKey:         strings.TrimSpace(cfg.APIKey),
+		model:          model,
+		dimensions:     dims,
+		sendDimensions: cfg.SendDimensions && supportsEmbeddingDimensions(model),
+		httpClient:     &http.Client{Timeout: 60 * time.Second},
 	}
 }
 
@@ -70,9 +72,11 @@ func (c *OpenAIEmbeddingClient) Embed(ctx context.Context, texts []string) ([][]
 	}
 
 	payload := openAIEmbeddingRequest{
-		Model:      c.model,
-		Input:      texts,
-		Dimensions: c.dimensions,
+		Model: c.model,
+		Input: texts,
+	}
+	if c.sendDimensions {
+		payload.Dimensions = &c.dimensions
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -106,18 +110,41 @@ func (c *OpenAIEmbeddingClient) Embed(ctx context.Context, texts []string) ([][]
 	}
 
 	results := make([][]float32, len(texts))
+	seen := make([]bool, len(texts))
 	for _, item := range parsed.Data {
-		if item.Index < len(results) {
-			results[item.Index] = item.Embedding
+		if item.Index < 0 || item.Index >= len(results) {
+			return nil, fmt.Errorf("embedding response index out of range: index=%d texts=%d", item.Index, len(texts))
+		}
+		if seen[item.Index] {
+			return nil, fmt.Errorf("embedding response duplicate index: index=%d", item.Index)
+		}
+		if got := len(item.Embedding); got != c.dimensions {
+			return nil, fmt.Errorf("embedding response dimension mismatch: model=%s index=%d got=%d want=%d", c.model, item.Index, got, c.dimensions)
+		}
+		results[item.Index] = item.Embedding
+		seen[item.Index] = true
+	}
+	for idx, ok := range seen {
+		if !ok {
+			return nil, fmt.Errorf("embedding response missing index: index=%d", idx)
 		}
 	}
 	return results, nil
 }
 
+func supportsEmbeddingDimensions(model string) bool {
+	switch strings.ToLower(strings.TrimSpace(model)) {
+	case "text-embedding-3-small", "text-embedding-3-large":
+		return true
+	default:
+		return false
+	}
+}
+
 type openAIEmbeddingRequest struct {
 	Model      string   `json:"model"`
 	Input      []string `json:"input"`
-	Dimensions int      `json:"dimensions,omitempty"`
+	Dimensions *int     `json:"dimensions,omitempty"`
 }
 
 type openAIEmbeddingResponse struct {
