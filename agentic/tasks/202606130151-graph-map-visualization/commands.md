@@ -12,3 +12,15 @@
 | 8 | `go test ./pkg/worker/ ./pkg/api/graph/ ./pkg/graph/...` | 回归 | 全绿 |
 | 9 | `go test ./tests/graphtest/ -run TestLayoutContract` | graphtest 契约（D10 道路零穿楼/节点零重叠 fail-closed） | 通过 |
 | 10 | `gofmt -w` + `golangci-lint run`（layout/neo4j/graphtest） | 格式 + lint（gocritic performance 在 CI 启用） | 修掉 rangeValCopy×7 + ineffassign×1；仅剩 main 既有死代码 toInt64（非本次引入） |
+
+## S2 瓦片产线 + 分发 API
+
+| 序号 | 命令/工具 | 用途说明 | 执行结果 |
+| --- | --- | --- | --- |
+| S2-1 | `protoc --go_out=. --go_opt=module=... -I proto proto/map/v1/tile.proto` | 生成 map tile proto（无 buf，沿用 protoc 管线） | 通过，产出 proto/map/v1/tile.pb.go |
+| S2-2 | `go build ./...` | 全仓编译（含 maptile 包 + models + 两处 wiring + AutoMigrate） | 通过 |
+| S2-3 | `go vet ./pkg/graph/... ./pkg/api/graph/... ./internal/models/... ./proto/map/...` | 静态检查 | 通过 |
+| S2-4 | `go test ./pkg/graph/maptile/` | 瓦片产线单测（manifest/tiles 内容、确定性、街道零穿楼契约、store 原子切版本 + 旧版回收） | 通过 |
+| S2-5 | `go test ./pkg/graph/layout/` | 债 1 几何复用 merge + 债 2 街道避让 + 负向契约 | 通过 |
+| S2-6 | `go test ./pkg/api/graph/` | API 测试（manifest/tiles 鉴权、404、ETag/304、坏参 400、非 owner 403） | 通过 |
+| S2-7 | `go test ./pkg/graph/... ./pkg/api/graph/... ./tests/graphtest/` | 回归 | 全绿 |

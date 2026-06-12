@@ -18,3 +18,12 @@ func AssertLayoutContract(t *testing.T, result *layout.Result, tol float64) {
 		t.Fatalf("layout contract violated: %v", err)
 	}
 }
+
+// AssertStreetsClearBuildings 断言瓦片产线物化的区内街道段满足「街道零穿楼」契约
+// （ADR 0023 / 设计 D10，S2 扩展）：每条街道仅允许穿过自己两端文件街区。fail-closed。
+func AssertStreetsClearBuildings(t *testing.T, streets []layout.MaterializedStreet, blocks []layout.FileBlock, tol float64) {
+	t.Helper()
+	if err := layout.ValidateStreetsClearBuildings(streets, blocks, tol); err != nil {
+		t.Fatalf("street contract violated: %v", err)
+	}
+}

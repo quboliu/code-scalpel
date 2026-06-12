@@ -680,6 +680,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/insights", h.GetProjectInsights)
 		projects.POST("/:id/graph/layout/rebuild", h.RebuildProjectLayout)
 		projects.GET("/:id/graph/layout/communities", h.GetLayoutCommunities)
+		// 地图瓦片分发（ADR 0023 / 设计 D6）：manifest + 批量瓦片。
+		projects.GET("/:id/graph/map/manifest", h.GetMapManifestHandler)
+		projects.GET("/:id/graph/map/tiles", h.GetMapTilesHandler)
 		projects.GET("/:id/graph", h.GetProjectGraph)
 
 		// Analysis API

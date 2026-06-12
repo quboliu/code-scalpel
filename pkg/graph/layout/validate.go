@@ -100,6 +100,41 @@ func validateRoadsClearBuildings(trunks []Trunk, communities []Community, tol fl
 	return nil
 }
 
+// ValidateStreetsClearBuildings 断言产线物化的区内街道段不穿过非端点文件街区
+// （D10 街道级零穿楼，S2 扩展契约）。每条街道仅允许穿过自己两端所属文件的街区。
+// fail-closed：返回首个违例。供瓦片产线物化时调用 + graphtest 契约消费。
+func ValidateStreetsClearBuildings(streets []MaterializedStreet, blocks []FileBlock, tol float64) error {
+	if tol < 0 {
+		tol = 0
+	}
+	byComm := map[string][]FileBlock{}
+	for _, b := range blocks {
+		byComm[b.CommunityID] = append(byComm[b.CommunityID], b)
+	}
+	for _, st := range streets {
+		pts := st.Polyline.Points
+		if len(pts) < 2 {
+			continue
+		}
+		for _, b := range byComm[st.CommunityID] {
+			if b.FileID == st.FromFile || b.FileID == st.ToFile {
+				continue // 端点自身街区允许进出
+			}
+			box := shrink(b.Rect, tol)
+			if box.W <= 0 || box.H <= 0 {
+				continue
+			}
+			for i := 0; i+1 < len(pts); i++ {
+				if segmentIntersectsRect(pts[i], pts[i+1], box) {
+					return fmt.Errorf("layout: 区内街道穿过街区 community=%s file=%s (street %s->%s)",
+						st.CommunityID, b.FileID, st.FromFile, st.ToFile)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // shrink 把矩形四周内缩 tol（用于容差比较，避免边贴边误判为重叠/穿越）。
 func shrink(r Rect, tol float64) Rect {
 	return Rect{X: r.X + tol, Y: r.Y + tol, W: r.W - 2*tol, H: r.H - 2*tol}

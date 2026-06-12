@@ -14,6 +14,7 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
@@ -29,6 +30,9 @@ type LayoutPrecomputer struct {
 	db           *sql.DB
 	pollInterval time.Duration
 	options      layout.Options
+	// tileStore 非 nil 时，布局写盘后产整套地图瓦片并原子切版本（D6）。
+	tileStore *maptile.Store
+	tileOpts  maptile.Options
 }
 
 type LayoutPrecomputerOption func(*LayoutPrecomputer)
@@ -75,6 +79,44 @@ func WithLayoutOptions(options layout.Options) LayoutPrecomputerOption {
 	}
 }
 
+// WithTileStore 接入地图瓦片产线（D6）：布局写盘后产瓦片并原子切版本。
+func WithTileStore(store *maptile.Store, opts maptile.Options) LayoutPrecomputerOption {
+	return func(p *LayoutPrecomputer) {
+		p.tileStore = store
+		p.tileOpts = opts
+	}
+}
+
+// produceTiles 在布局写盘后产整套地图瓦片 + manifest，原子切版本、回收旧版（D6）。
+// 瓦片是几何派生物，失败不回滚已落盘的布局——记 warn，等下次布局重产。边流式
+// 二次扫描后聚合到文件级再物化街道，控大图成本。
+func (p *LayoutPrecomputer) produceTiles(ctx context.Context, projectID uuid.UUID, version string, result *layout.Result) {
+	if p.tileStore == nil || result == nil {
+		return
+	}
+	start := time.Now()
+	provider := &layoutProvider{client: p.client, projectID: projectID.String(), pageSize: layoutReadPageSize}
+	out, err := maptile.Build(maptile.BuildInput{
+		ProjectID:     projectID.String(),
+		LayoutVersion: version,
+		Result:        result,
+		LayoutOpts:    p.options,
+		Opts:          p.tileOpts,
+	}, func(yield func(layout.Edge) error) error {
+		return provider.ForEachEdge(ctx, yield)
+	})
+	if err != nil {
+		slog.Warn("map tile build failed", "project_id", projectID, "version", version, "error", err)
+		return
+	}
+	if err := p.tileStore.SaveBuild(ctx, projectID, out); err != nil {
+		slog.Warn("map tile save failed", "project_id", projectID, "version", version, "error", err)
+		return
+	}
+	slog.Info("map tiles produced", "project_id", projectID, "version", version,
+		"tiles", len(out.Tiles), "duration", time.Since(start).String())
+}
+
 func (p *LayoutPrecomputer) ComputeProjectLayout(ctx context.Context, projectID uuid.UUID, analysisVersion string) error {
 	if p == nil || p.client == nil {
 		return fmt.Errorf("layout precomputer is not configured")
@@ -115,6 +157,7 @@ func (p *LayoutPrecomputer) ComputeProjectLayout(ctx context.Context, projectID 
 		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 		return fmt.Errorf("write layout: %w", err)
 	}
+	p.produceTiles(ctx, projectID, version, result)
 	metrics.GraphLayoutNodeCount.WithLabelValues("success").Set(float64(result.Stats.NodeCount))
 	metrics.GraphLayoutBuildDuration.WithLabelValues("success").Observe(time.Since(start).Seconds())
 	return nil
@@ -184,6 +227,7 @@ func (p *LayoutPrecomputer) ComputeProjectLayoutIncremental(ctx context.Context,
 		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 		return fmt.Errorf("write incremental layout: %w", err)
 	}
+	p.produceTiles(ctx, projectID, version, result.Result)
 	metrics.GraphLayoutNodeCount.WithLabelValues("success").Set(float64(result.Stats.NodeCount))
 	metrics.GraphLayoutBuildDuration.WithLabelValues("success").Observe(time.Since(start).Seconds())
 	return nil
@@ -424,13 +468,18 @@ func (c *Client) WriteLayout(ctx context.Context, projectID, version string, res
 			"community_id": n.CommunityID,
 			"version":      version,
 			"level":        int64(n.Level),
+			"block_x":      float64(0),
+			"block_y":      float64(0),
 			"block_w":      float64(0),
 			"block_h":      float64(0),
 			"area_tier":    int64(0),
 		}
-		// 文件节点带上其街区矩形宽高 + 面积档位。
+		// 文件节点带上其街区矩形左上角 + 宽高 + 面积档位。block_x/y 显式持久化，
+		// 供增量档 readExistingLayout 精确重建 Blocks（S1 债 1 的几何复用前提）。
 		if n.Level == layout.LevelFile {
 			if b, ok := blockByFile[n.FileID]; ok {
+				row["block_x"] = b.Rect.X
+				row["block_y"] = b.Rect.Y
 				row["block_w"] = b.Rect.W
 				row["block_h"] = b.Rect.H
 				row["area_tier"] = int64(b.AreaTier)
@@ -450,6 +499,8 @@ func (c *Client) WriteLayout(ctx context.Context, projectID, version string, res
 		    n.layout_version = row.version,
 		    n.layout_affecting_version = row.version,
 		    n.layout_level = row.level,
+		    n.layout_block_x = row.block_x,
+		    n.layout_block_y = row.block_y,
 		    n.layout_w = row.block_w,
 		    n.layout_h = row.block_h,
 		    n.layout_area_tier = row.area_tier
@@ -574,6 +625,12 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 			       n.layout_y AS y,
 			       n.community_id AS community_id,
 			       n.file AS file,
+			       n.layout_level AS level,
+			       n.layout_block_x AS block_x,
+			       n.layout_block_y AS block_y,
+			       n.layout_w AS block_w,
+			       n.layout_h AS block_h,
+			       n.layout_area_tier AS area_tier,
 			       properties(n) AS props
 			ORDER BY id
 		`, map[string]any{"projectId": projectID, "version": version})
@@ -582,6 +639,7 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 		}
 		nodes := make(map[string]layout.PositionedNode)
 		packagesByCommunity := map[string]map[string]bool{}
+		blocks := make([]layout.FileBlock, 0)
 		for nodeCursor.Next(ctx) {
 			r := nodeCursor.Record()
 			id := getRecordString(r, "id")
@@ -595,6 +653,7 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 				pkg = stringifyRecordValue(props["package_path"])
 			}
 			file := getRecordString(r, "file")
+			level := layout.LayoutLevel(getRecordInt64(r, "level"))
 			nodes[id] = layout.PositionedNode{
 				ID:          id,
 				X:           getRecordFloat64(r, "x"),
@@ -602,6 +661,30 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 				CommunityID: communityID,
 				FileID:      file,
 				PackageID:   pkg,
+				Level:       level,
+			}
+			// 文件级节点重建其街区矩形（S1 债 1：增量档冻结社区复用 previous 几何）。
+			if level == layout.LevelFile {
+				blockW := getRecordFloat64(r, "block_w")
+				blockH := getRecordFloat64(r, "block_h")
+				if blockW > 0 && blockH > 0 {
+					rect := layout.Rect{
+						X: getRecordFloat64(r, "block_x"),
+						Y: getRecordFloat64(r, "block_y"),
+						W: blockW,
+						H: blockH,
+					}
+					blocks = append(blocks, layout.FileBlock{
+						FileID:          file,
+						CommunityID:     communityID,
+						PackageID:       pkg,
+						Rect:            rect,
+						SymbolCount:     0,
+						AreaTier:        int(getRecordInt64(r, "area_tier")),
+						InteriorAnchorX: rect.CenterX(),
+						InteriorAnchorY: rect.CenterY(),
+					})
+				}
 			}
 			if communityID != "" && pkg != "" {
 				if packagesByCommunity[communityID] == nil {
@@ -613,6 +696,12 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 		if err := nodeCursor.Err(); err != nil {
 			return nil, err
 		}
+		sort.Slice(blocks, func(i, j int) bool {
+			if blocks[i].CommunityID != blocks[j].CommunityID {
+				return blocks[i].CommunityID < blocks[j].CommunityID
+			}
+			return blocks[i].FileID < blocks[j].FileID
+		})
 
 		communityCursor, err := tx.Run(ctx, `
 			MATCH (c:LayoutCommunity {project_id: $projectId, layout_version: $version})
@@ -621,7 +710,11 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 			       c.anchor_y AS y,
 			       c.node_count AS node_count,
 			       c.internal_weight AS internal_weight,
-			       c.external_weight AS external_weight
+			       c.external_weight AS external_weight,
+			       c.bounds_x AS bounds_x,
+			       c.bounds_y AS bounds_y,
+			       c.bounds_w AS bounds_w,
+			       c.bounds_h AS bounds_h
 			ORDER BY id
 		`, map[string]any{"projectId": projectID, "version": version})
 		if err != nil {
@@ -640,17 +733,94 @@ func (c *Client) readExistingLayout(ctx context.Context, projectID string) (*lay
 				NodeCount:      int(getRecordInt64(r, "node_count")),
 				InternalWeight: getRecordFloat64(r, "internal_weight"),
 				ExternalWeight: getRecordFloat64(r, "external_weight"),
+				Bounds: layout.Rect{
+					X: getRecordFloat64(r, "bounds_x"),
+					Y: getRecordFloat64(r, "bounds_y"),
+					W: getRecordFloat64(r, "bounds_w"),
+					H: getRecordFloat64(r, "bounds_h"),
+				},
 			})
 		}
 		if err := communityCursor.Err(); err != nil {
 			return nil, err
 		}
-		return &layout.Result{Nodes: nodes, Communities: communities}, nil
+
+		trunks, err := readLayoutTrunks(ctx, tx, projectID, version)
+		if err != nil {
+			return nil, err
+		}
+		return &layout.Result{Nodes: nodes, Communities: communities, Blocks: blocks, Trunks: trunks}, nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result.(*layout.Result), nil
+}
+
+// readLayoutTrunks 回读某版本的共享干道几何（S1 债 1 的增量复用前提）。
+func readLayoutTrunks(ctx context.Context, tx neo4j.ManagedTransaction, projectID, version string) ([]layout.Trunk, error) {
+	cursor, err := tx.Run(ctx, `
+		MATCH (t:LayoutTrunk {project_id: $projectId, layout_version: $version})
+		RETURN t.trunk_id AS trunk_id,
+		       t.community_a AS community_a,
+		       t.community_b AS community_b,
+		       t.points AS points,
+		       t.corner_radius AS corner_radius,
+		       t.total_flow AS total_flow,
+		       t.width AS width,
+		       t.dominant_class AS dominant_class,
+		       t.port_ax AS port_ax,
+		       t.port_ay AS port_ay,
+		       t.port_bx AS port_bx,
+		       t.port_by AS port_by
+		ORDER BY trunk_id
+	`, map[string]any{"projectId": projectID, "version": version})
+	if err != nil {
+		return nil, err
+	}
+	trunks := make([]layout.Trunk, 0)
+	for cursor.Next(ctx) {
+		r := cursor.Record()
+		flat := getRecordFloatSlice(r, "points")
+		pts := make([][2]float64, 0, len(flat)/2)
+		for i := 0; i+1 < len(flat); i += 2 {
+			pts = append(pts, [2]float64{flat[i], flat[i+1]})
+		}
+		trunks = append(trunks, layout.Trunk{
+			ID:            getRecordString(r, "trunk_id"),
+			CommunityA:    getRecordString(r, "community_a"),
+			CommunityB:    getRecordString(r, "community_b"),
+			Geometry:      layout.Polyline{Points: pts, CornerRadius: getRecordFloat64(r, "corner_radius")},
+			TotalFlow:     int(getRecordInt64(r, "total_flow")),
+			Width:         getRecordFloat64(r, "width"),
+			DominantClass: getRecordString(r, "dominant_class"),
+			PortA:         [2]float64{getRecordFloat64(r, "port_ax"), getRecordFloat64(r, "port_ay")},
+			PortB:         [2]float64{getRecordFloat64(r, "port_bx"), getRecordFloat64(r, "port_by")},
+		})
+	}
+	return trunks, cursor.Err()
+}
+
+func getRecordFloatSlice(r *neo4j.Record, key string) []float64 {
+	v, _ := r.Get(key)
+	arr, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]float64, 0, len(arr))
+	for _, e := range arr {
+		switch n := e.(type) {
+		case float64:
+			out = append(out, n)
+		case float32:
+			out = append(out, float64(n))
+		case int64:
+			out = append(out, float64(n))
+		case int:
+			out = append(out, float64(n))
+		}
+	}
+	return out
 }
 
 func sortedMapKeys(values map[string]bool) []string {

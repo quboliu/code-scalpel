@@ -34,6 +34,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	graphlayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	"github.com/quboliu/code-scalpel/backend/pkg/lexicon"
@@ -173,10 +174,14 @@ func run() int {
 		cfg.Worker.GraphWriteLockPollInterval,
 	)
 	insightsPrebuilder := graphapi.NewService(db, neo4j, cfg.Graph)
-	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB, neo4jclient.WithLayoutOptions(graphlayout.Options{
-		StructuralPackageThreshold: cfg.Graph.LayoutStructuralPackageThreshold,
-		GridResolution:             cfg.Graph.LayoutGridResolution,
-	}))
+	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB,
+		neo4jclient.WithLayoutOptions(graphlayout.Options{
+			StructuralPackageThreshold: cfg.Graph.LayoutStructuralPackageThreshold,
+			GridResolution:             cfg.Graph.LayoutGridResolution,
+		}),
+		// 布局写盘后产整套地图瓦片并原子切版本（ADR 0023 / 设计 D6）。
+		neo4jclient.WithTileStore(maptile.NewStore(db), maptile.Options{}),
+	)
 
 	// Set build info metric
 	metrics.SetBuildInfo(version, fmt.Sprintf("worker-%s", lang))

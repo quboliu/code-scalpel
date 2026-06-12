@@ -19,6 +19,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/generation"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/maptile"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
@@ -65,6 +66,7 @@ type Service struct {
 	layoutPrecomputer    layoutPrecomputer
 	layoutRebuildRunning map[uuid.UUID]struct{}
 	layoutRebuildTimeout time.Duration
+	mapTileStore         *maptile.Store
 }
 
 // NewService creates a new graph service.
@@ -95,6 +97,9 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		prewarmProjects:      prewarmProjects,
 		layoutRebuildRunning: make(map[uuid.UUID]struct{}),
 		layoutRebuildTimeout: defaultLayoutRebuildTimeout,
+	}
+	if db != nil {
+		svc.mapTileStore = maptile.NewStore(db)
 	}
 	if len(genCfg) > 0 {
 		ds := generation.NewDeepSeekClient(genCfg[0])

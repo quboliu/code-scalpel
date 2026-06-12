@@ -1,0 +1,131 @@
+// Protocol Buffer definition for Code Scalpel graph map tiles (ADR 0023 / 设计 D6).
+// 列式数组载荷：前端解码后近零转换灌 deck.gl typed array。Neo4j 只管图语义，
+// 几何/瓦片全部在 PG bytea 里走本 schema 序列化。
+syntax = "proto3";
+
+package codescalpel.map.v1;
+
+option go_package = "github.com/quboliu/code-scalpel/backend/proto/map/v1;mapv1";
+
+// GridParams 描述一层 LOD 的空间网格切分参数（D6）。瓦片按 cell_x/cell_y 索引。
+message GridParams {
+    double origin_x = 1;  // 网格原点世界坐标 X
+    double origin_y = 2;  // 网格原点世界坐标 Y
+    double cell_size = 3; // 每个 cell 的世界宽高（正方形）
+    int32 cols = 4;
+    int32 rows = 5;
+}
+
+// WorldBounds 是整图世界坐标外接框。
+message WorldBounds {
+    double min_x = 1;
+    double min_y = 2;
+    double max_x = 3;
+    double max_y = 4;
+}
+
+// LodThresholds 是相机换档阈值（D7），按「文件街区屏幕像素宽」判定。
+message LodThresholds {
+    double z1_max_px = 1; // < 此值画 z1
+    double z2_min_px = 2; // [z2_min, z2_max] 画 z2
+    double z2_max_px = 3; // > 此值为 z3 预留
+}
+
+// TrunkLine 是一条社区间共享干道几何（D5），列式点序列 [x0,y0,x1,y1,...]。
+message TrunkLine {
+    string id = 1;
+    repeated double points = 2;
+    double width = 3;
+    string dominant_class = 4;
+    int32 total_flow = 5;
+    double corner_radius = 6;
+    string community_a = 7;
+    string community_b = 8;
+}
+
+// LowClarityLayer 是 z0/z1 全量低清层（D8）：社区色块 + 干道。随 manifest 永驻内存。
+message LowClarityLayer {
+    repeated string community_id = 1;
+    repeated double community_x = 2; // 地块左上角 X（列式）
+    repeated double community_y = 3;
+    repeated double community_w = 4;
+    repeated double community_h = 5;
+    repeated int32 community_node_count = 6;
+    repeated TrunkLine trunks = 10;
+}
+
+// CellIndex 列出某一 LOD 下实际产出（非空）的瓦片坐标，供前端预取环按需取。
+message CellIndex {
+    int32 lod = 1;
+    repeated int32 cell_x = 2;
+    repeated int32 cell_y = 3;
+}
+
+// LabelSet 是某档预计算的标签布点（D7：重要度排序 + 碰撞消解）。列式。
+message LabelSet {
+    repeated double x = 1;
+    repeated double y = 2;
+    repeated string text = 3;
+    repeated int32 importance = 4; // 重要度档（越大越重要）
+    repeated int32 min_lod = 5;    // 该标签可见的最小 LOD
+}
+
+// MapManifest 是一张地图的总清单（D6）：版本、网格、世界框、换档阈值、
+// z1 低清永驻层、各 LOD 的非空瓦片索引、社区级标签。
+message MapManifest {
+    string project_id = 1;
+    string layout_version = 2;
+    WorldBounds bounds = 3;
+    LodThresholds thresholds = 4;
+    repeated int32 lods = 5;                  // 可用 LOD 值（如 [0,1,2]）
+    map<int32, GridParams> grids = 6;         // 每个 LOD 的网格参数
+    repeated CellIndex cell_index = 7;        // 每个 LOD 的非空瓦片
+    LowClarityLayer low_clarity = 8;          // z0/z1 永驻层
+    LabelSet community_labels = 9;            // 社区级标签（z0/z1 常驻）
+    int32 node_count = 10;
+    int32 file_count = 11;
+    int32 community_count = 12;
+}
+
+// NodeColumns 是瓦片内的地块（z1 社区地块 / z2 文件街区）列式数组。
+message NodeColumns {
+    repeated string id = 1;
+    repeated double x = 2; // 地块左上角 X
+    repeated double y = 3;
+    repeated double w = 4;
+    repeated double h = 5;
+    repeated int32 area_tier = 6;  // 面积量化档 1..5
+    repeated string community_id = 7;
+    repeated int32 level = 8;       // LayoutLevel
+    repeated int32 symbol_count = 9;
+}
+
+// RoadColumns 是瓦片内物化道路的列式数组。所有折线点拼接进 points，
+// offset[i]..offset[i+1] 是第 i 条路的点对区间（offset 长度 = 道路数 + 1）。
+message RoadColumns {
+    repeated double points = 1;     // [x0,y0,x1,y1,...] 全部道路拼接
+    repeated int32 offset = 2;      // 每条路在 points 里的起始「点」下标（非 float 下标）
+    repeated double width = 3;
+    repeated int32 road_type = 4;   // 0=street 1=ramp 2=trunk
+    repeated int32 corner_tier = 5;
+    repeated string semantic_class = 6;
+}
+
+// MapTileBatch 是批量取瓦片接口（GET .../map/tiles?lod=&cells=）的响应封装。
+message MapTileBatch {
+    string project_id = 1;
+    string layout_version = 2;
+    repeated MapTile tiles = 3;
+}
+
+// MapTile 是单个空间瓦片（D6）。列式载荷，前端解码近零转换。
+message MapTile {
+    string project_id = 1;
+    string layout_version = 2;
+    int32 lod = 3;
+    int32 cell_x = 4;
+    int32 cell_y = 5;
+    NodeColumns nodes = 6;
+    RoadColumns roads = 7;
+    LabelSet labels = 8;
+}

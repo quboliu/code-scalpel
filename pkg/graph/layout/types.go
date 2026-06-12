@@ -671,6 +671,11 @@ func composeIncrementalResult(previous, current *Result, affected map[string]boo
 			next.AnchorX = prev.AnchorX
 			next.AnchorY = prev.AnchorY
 			anchorDelta[c.ID] = [2]float64{prev.AnchorX - c.AnchorX, prev.AnchorY - c.AnchorY}
+			// 冻结社区（非受影响）的地块 Bounds 也复用 previous，保证瓦片按
+			// layout_version 重产时几何一致（S1 债 1）。受影响社区取 current 新几何。
+			if !affected[c.ID] && prev.Bounds.W > 0 {
+				next.Bounds = prev.Bounds
+			}
 		}
 		communities = append(communities, next)
 	}
@@ -719,11 +724,60 @@ func composeIncrementalResult(previous, current *Result, affected map[string]boo
 		Communities: communities,
 		Aggregates:  current.Aggregates,
 		Stats:       current.Stats,
-		// Blocks/Trunks 取 current 的全量几何（S1 尚不渲染、S2 瓦片按 layout_version
-		// 重产）；非受影响社区的节点坐标仍按 M7 行为冻结为 previous，保持地标稳定。
-		Blocks: current.Blocks,
-		Trunks: current.Trunks,
+		// Blocks/Trunks 按社区分治复用（S1 债 1）：受影响社区取 current 新几何，
+		// 冻结社区复用 previous 几何，保证 S2 瓦片按 layout_version 重产时冻结区
+		// 街区/干道与节点坐标一致，地标稳定。previous 几何由 readExistingLayout 回灌。
+		Blocks: mergeBlocksByCommunity(previous.Blocks, current.Blocks, affected),
+		Trunks: mergeTrunksByCommunity(previous.Trunks, current.Trunks, affected),
 	}
+}
+
+// mergeBlocksByCommunity 按社区复用街区几何：受影响社区用 current，冻结社区用
+// previous（按 FileID 对齐）。previous 缺失时回退 current（理论上冻结社区文件必在
+// previous）。输出按 (community, file) 排序，确定性。
+func mergeBlocksByCommunity(previous, current []FileBlock, affected map[string]bool) []FileBlock {
+	prevByFile := make(map[string]FileBlock, len(previous))
+	for _, b := range previous {
+		prevByFile[b.FileID] = b
+	}
+	out := make([]FileBlock, 0, len(current))
+	for _, b := range current {
+		if !affected[b.CommunityID] {
+			if pb, ok := prevByFile[b.FileID]; ok {
+				out = append(out, pb)
+				continue
+			}
+		}
+		out = append(out, b)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CommunityID != out[j].CommunityID {
+			return out[i].CommunityID < out[j].CommunityID
+		}
+		return out[i].FileID < out[j].FileID
+	})
+	return out
+}
+
+// mergeTrunksByCommunity 按端点社区复用干道几何：任一端社区受影响则取 current
+// （需重新路由），两端都冻结则复用 previous。输出按 Trunk.ID 排序，确定性。
+func mergeTrunksByCommunity(previous, current []Trunk, affected map[string]bool) []Trunk {
+	prevByID := make(map[string]Trunk, len(previous))
+	for _, t := range previous {
+		prevByID[t.ID] = t
+	}
+	out := make([]Trunk, 0, len(current))
+	for _, t := range current {
+		if !affected[t.CommunityA] && !affected[t.CommunityB] {
+			if pt, ok := prevByID[t.ID]; ok {
+				out = append(out, pt)
+				continue
+			}
+		}
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 func sortedSetKeys(values map[string]bool) []string {

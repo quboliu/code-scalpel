@@ -206,6 +206,10 @@ func main() {
 		&models.EventSubscription{},
 		&models.Script{},
 		&models.Hook{},
+		// task 202606130151-graph-map-visualization（ADR 0023）：地图瓦片 + manifest + 版本指针
+		&models.GraphMapTile{},
+		&models.GraphMapManifest{},
+		&models.GraphMapVersion{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
