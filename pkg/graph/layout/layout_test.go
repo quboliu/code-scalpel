@@ -96,7 +96,9 @@ func TestComputeIncrementalPreservesUnaffectedCommunityCoordinates(t *testing.T)
 	}
 }
 
-func TestComputeIncrementalStructuralPackageThresholdIsConfigurable(t *testing.T) {
+// 包结构增量在 D9 重定义为「局部档」（只重排受影响社区），不再升为全图重排；
+// 全图重排改由社区映射重合度 < 阈值触发（见 TestRelayoutTierFullRedrawOnLowOverlap）。
+func TestComputeIncrementalStructuralPackageThresholdDrivesLocalTier(t *testing.T) {
 	previous := &Result{
 		Nodes: map[string]PositionedNode{
 			"a": {ID: "a", X: 10, Y: 20, CommunityID: "c0000", FileID: "a.go", PackageID: "pkg/a"},
@@ -122,8 +124,11 @@ func TestComputeIncrementalStructuralPackageThresholdIsConfigurable(t *testing.T
 	if err != nil {
 		t.Fatalf("ComputeIncremental(low threshold) error = %v", err)
 	}
-	if !lowThreshold.FullRecompute {
-		t.Fatal("ComputeIncremental(low threshold) full recompute = false, want true")
+	if lowThreshold.FullRecompute {
+		t.Fatal("包结构增量不应触发全图重排（D9 局部档）")
+	}
+	if lowThreshold.Decision.Tier != TierAffectedCommunity {
+		t.Fatalf("低阈值档位 = %v, want TierAffectedCommunity", lowThreshold.Decision.Tier)
 	}
 
 	defaultThreshold, err := ComputeIncremental(context.Background(), graph, previous, changes, Options{StructuralPackageThreshold: 8})
@@ -132,6 +137,50 @@ func TestComputeIncrementalStructuralPackageThresholdIsConfigurable(t *testing.T
 	}
 	if defaultThreshold.FullRecompute {
 		t.Fatal("ComputeIncremental(default threshold) full recompute = true, want local recompute")
+	}
+}
+
+// D9：diff 为空 → 零动作，返回 previous 原物、Tier=None。
+func TestRelayoutTierNoneOnEmptyDiff(t *testing.T) {
+	previous := &Result{
+		Nodes:       map[string]PositionedNode{"a": {ID: "a", X: 1, Y: 2, CommunityID: "c0000", PackageID: "pkg/a"}},
+		Communities: []Community{{ID: "c0000", PackageIDs: []string{"pkg/a"}, NodeCount: 1}},
+	}
+	graph := Graph{Nodes: []Node{{ID: "a", Kind: KindFunction, PackageID: "pkg/a", FileID: "a.go"}}}
+	res, err := ComputeIncremental(context.Background(), graph, previous, IncrementalChangeSet{}, Options{})
+	if err != nil {
+		t.Fatalf("ComputeIncremental error = %v", err)
+	}
+	if res.Decision.Tier != TierNone {
+		t.Fatalf("空 diff 档位 = %v, want TierNone", res.Decision.Tier)
+	}
+	if res.Result != previous {
+		t.Fatal("空 diff 应原样返回 previous，不得重算")
+	}
+}
+
+// D9：社区映射重合度 < 阈值 → 全图重排 + 重绘事件标记。
+func TestRelayoutTierFullRedrawOnLowOverlap(t *testing.T) {
+	previous := []Community{
+		{ID: "c0000", PackageIDs: []string{"pkg/a", "pkg/b", "pkg/c", "pkg/d"}},
+		{ID: "c0001", PackageIDs: []string{"pkg/e", "pkg/f"}},
+	}
+	current := []Community{
+		{ID: "c0000", PackageIDs: []string{"pkg/a"}},
+		{ID: "c0001", PackageIDs: []string{"pkg/x", "pkg/y", "pkg/z"}},
+	}
+	overlap := communityMappingOverlap(previous, current)
+	if overlap >= 0.7 {
+		t.Fatalf("构造的重合度 = %v, 期望 < 0.7", overlap)
+	}
+	decision := DecideRelayout(
+		IncrementalChangeSet{AddedNodeIDs: []string{"n1"}},
+		&Result{Nodes: map[string]PositionedNode{"x": {}}, Communities: previous},
+		&Result{Communities: current},
+		Options{},
+	)
+	if decision.Tier != TierFullRedraw || !decision.RedrawEvent {
+		t.Fatalf("低重合度判定 = %+v, want TierFullRedraw + RedrawEvent", decision)
 	}
 }
 

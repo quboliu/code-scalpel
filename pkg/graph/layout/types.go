@@ -87,6 +87,20 @@ type Options struct {
 	SymbolWidth                float64
 	SymbolHeight               float64
 	StructuralPackageThreshold int
+	// StreetGutter：街区之间预留的街道宽度（D3），也是路由器街道走廊宽度。
+	StreetGutter float64
+	// CommunityMargin：社区地块内容外的边距（D3）。
+	CommunityMargin float64
+	// AreaSlack：社区地块面积余量比例（D3，默认 0.2 = 20%）。
+	AreaSlack float64
+	// GridResolution：路由网格分辨率（世界单位/格，D4 大图成本可配）。
+	GridResolution float64
+	// TurnPenalty：A* 转弯惩罚（D4）。
+	TurnPenalty float64
+	// CornerRadius：折线固定圆角档（D4 输出格式）。
+	CornerRadius float64
+	// RedrawOverlapThreshold：社区映射重合度低于此值触发全图重绘（D9，默认 0.7）。
+	RedrawOverlapThreshold float64
 }
 
 func (o Options) withDefaults() Options {
@@ -108,7 +122,56 @@ func (o Options) withDefaults() Options {
 	if o.StructuralPackageThreshold <= 0 {
 		o.StructuralPackageThreshold = 8
 	}
+	if o.StreetGutter <= 0 {
+		o.StreetGutter = 96
+	}
+	if o.CommunityMargin <= 0 {
+		o.CommunityMargin = 240
+	}
+	if o.AreaSlack <= 0 {
+		o.AreaSlack = 0.2
+	}
+	if o.GridResolution <= 0 {
+		o.GridResolution = 64
+	}
+	if o.TurnPenalty <= 0 {
+		o.TurnPenalty = 1.5
+	}
+	if o.CornerRadius <= 0 {
+		o.CornerRadius = 24
+	}
+	if o.RedrawOverlapThreshold <= 0 {
+		o.RedrawOverlapThreshold = 0.7
+	}
 	return o
+}
+
+// LayoutLevel 标记节点在地图 LOD 体系中的归属层（D1）。
+// z3（符号内部）首期不算坐标不渲染，但 schema 预留。
+type LayoutLevel int
+
+const (
+	LevelCommunity LayoutLevel = 0 // z0/z1：城市轮廓 / 城区（包）
+	LevelFile      LayoutLevel = 2 // z2：街区（文件）
+	LevelSymbol    LayoutLevel = 3 // z3：建筑内部（符号），首期预留
+)
+
+// Rect 是世界坐标系下的轴对齐矩形（左上角 X/Y + 宽高）。
+type Rect struct {
+	X float64
+	Y float64
+	W float64
+	H float64
+}
+
+func (r Rect) Right() float64   { return r.X + r.W }
+func (r Rect) Bottom() float64  { return r.Y + r.H }
+func (r Rect) CenterX() float64 { return r.X + r.W/2 }
+func (r Rect) CenterY() float64 { return r.Y + r.H/2 }
+
+// overlaps 判定两矩形是否有正面积相交（边贴边不算重叠）。
+func (r Rect) overlaps(o Rect) bool {
+	return r.X < o.Right() && o.X < r.Right() && r.Y < o.Bottom() && o.Y < r.Bottom()
 }
 
 type PositionedNode struct {
@@ -118,6 +181,8 @@ type PositionedNode struct {
 	CommunityID string
 	FileID      string
 	PackageID   string
+	// Level：节点所属 LOD 层（D1）。符号节点为 LevelSymbol（首期预留）。
+	Level LayoutLevel
 }
 
 type Community struct {
@@ -128,6 +193,23 @@ type Community struct {
 	NodeCount      int
 	InternalWeight float64
 	ExternalWeight float64
+	// Bounds：内容驱动撑出的社区地块边界（D3 第 2 步）。AnchorX/Y 为地块中心。
+	Bounds Rect
+}
+
+// FileBlock 是社区地块内的一个「街区」（一个文件），squarified treemap 排出。
+// 面积按符号数加权后 5 档量化（D3），位置为世界坐标矩形。
+type FileBlock struct {
+	FileID      string
+	CommunityID string
+	PackageID   string
+	Rect        Rect
+	SymbolCount int
+	// AreaTier：面积量化档位 1..5（D3 稳定性，跨档才触发重排）。
+	AreaTier int
+	// InteriorAnchorX/Y：z3 文件地块内部展开锚点（首期预留，零迁移）。
+	InteriorAnchorX float64
+	InteriorAnchorY float64
 }
 
 type CommunityEdgeAggregate struct {
@@ -142,6 +224,56 @@ type Result struct {
 	Communities []Community
 	Aggregates  []CommunityEdgeAggregate
 	Stats       Stats
+	// Blocks：文件街区矩形（D3），按 FileID 排序确定性。
+	Blocks []FileBlock
+	// Trunks：社区对共享干道几何（D5），按 ID 排序确定性。
+	Trunks []Trunk
+}
+
+// RoadSegmentKind 是三段式道路（D5）的分段类型。
+type RoadSegmentKind string
+
+const (
+	SegStreet RoadSegmentKind = "street" // 区内街道段
+	SegRamp   RoadSegmentKind = "ramp"   // 匝道（街道接入干道）
+	SegTrunk  RoadSegmentKind = "trunk"  // 干道（共享几何，引用 Trunk）
+)
+
+// Polyline 是 8 方向量化折线 + 固定圆角档（D4 输出格式）。
+type Polyline struct {
+	Points       [][2]float64
+	CornerRadius float64
+}
+
+// Trunk 是同一对社区间所有跨区边聚合出的一条共享干道几何（D5）。
+// 粗细 ∝ 总流量；两端为固定匝道口（PortA/PortB）。
+type Trunk struct {
+	ID            string // "<communityA>|<communityB>"，A<B 字典序
+	CommunityA    string
+	CommunityB    string
+	Geometry      Polyline
+	TotalFlow     int     // 跨区边总条数
+	Width         float64 // 粗细 ∝ 流量
+	DominantClass string  // 主导语义类
+	PortA         [2]float64
+	PortB         [2]float64
+}
+
+// RoadSegmentRef 是一条文件级边固化路径的一段引用（D5：存分段引用，不存整条折线）。
+type RoadSegmentRef struct {
+	Kind     RoadSegmentKind
+	TrunkID  string   // Kind==SegTrunk 时引用 Trunk.ID
+	Polyline Polyline // Kind==SegStreet/SegRamp 时内联短折线
+}
+
+// EdgeRoute 是一条文件级边的固化路径（D5）。区内边只有街道段；跨区边为
+// 街道→匝道→干道引用→匝道→街道五段。整条折线由 ComposeRoute 按需组装。
+type EdgeRoute struct {
+	SourceID       string
+	TargetID       string
+	SemanticClass  string
+	CrossCommunity bool
+	Segments       []RoadSegmentRef
 }
 
 type IncrementalChangeSet struct {
@@ -154,6 +286,9 @@ type IncrementalResult struct {
 	*Result
 	FullRecompute       bool
 	AffectedCommunities []string
+	// Decision：diff 驱动的重排判定（D9）。Tier==TierNone 表示零动作，
+	// 调用方应跳过写盘、不顶高 layout_affecting_version。
+	Decision RelayoutDecision
 }
 
 type Stats struct {
@@ -190,13 +325,18 @@ func Compute(ctx context.Context, provider Provider, opts Options) (*Result, err
 	}
 
 	communities := buildCommunities(nodes, edges, packageCommunity, opts)
-	positioned := layoutNodes(nodes, communities, nodeCommunity, opts)
-	aggregates := aggregateCommunityEdges(edges, positioned)
+	// 两级嵌套 cartogram（D3）：自内向外定面积，覆盖 buildCommunities 的方阵锚点。
+	cart := cartogramLayout(nodes, communities, nodeCommunity, edges, opts)
+	aggregates := aggregateCommunityEdges(edges, cart.Nodes)
+	// 网格 A* 路由（D4/D5）：在 cartogram 几何上铺干道网络。
+	trunks := routeTrunks(cart, aggregates, opts)
 
 	return &Result{
-		Nodes:       positioned,
-		Communities: communities,
+		Nodes:       cart.Nodes,
+		Communities: cart.Communities,
 		Aggregates:  aggregates,
+		Blocks:      cart.Blocks,
+		Trunks:      trunks,
 		Stats: Stats{
 			NodeCount:      len(nodes),
 			EdgeCount:      len(edges),
@@ -209,24 +349,38 @@ func Compute(ctx context.Context, provider Provider, opts Options) (*Result, err
 
 func ComputeIncremental(ctx context.Context, provider Provider, previous *Result, changes IncrementalChangeSet, opts Options) (*IncrementalResult, error) {
 	opts = opts.withDefaults()
+
+	// D9 前提：先算 diff 再决定档位，diff 为空就什么都不做（零动作，不重算）。
+	if previous != nil && len(previous.Nodes) > 0 && isEmptyChangeSet(changes) {
+		return &IncrementalResult{
+			Result:        previous,
+			FullRecompute: false,
+			Decision:      RelayoutDecision{Tier: TierNone, Reason: "diff 为空，零动作"},
+		}, nil
+	}
+
 	current, err := Compute(ctx, provider, opts)
 	if err != nil {
 		return nil, err
 	}
-	if previous == nil || len(previous.Nodes) == 0 {
-		return &IncrementalResult{Result: current, FullRecompute: true}, nil
-	}
-	if structuralPackageDelta(previous.Communities, current.Communities) > opts.StructuralPackageThreshold {
-		return &IncrementalResult{Result: current, FullRecompute: true}, nil
-	}
 
-	affected := affectedCommunities(previous.Nodes, current.Nodes, changes)
-	composed := composeIncrementalResult(previous, current, affected)
-	return &IncrementalResult{
-		Result:              composed,
-		FullRecompute:       false,
-		AffectedCommunities: sortedSetKeys(affected),
-	}, nil
+	decision := DecideRelayout(changes, previous, current, opts)
+	switch decision.Tier {
+	case TierNone:
+		// 兜底：理论上已被上面的空 diff 分支拦截。
+		return &IncrementalResult{Result: previous, FullRecompute: false, Decision: decision}, nil
+	case TierFullRedraw:
+		return &IncrementalResult{Result: current, FullRecompute: true, Decision: decision}, nil
+	default:
+		affected := affectedCommunities(previous.Nodes, current.Nodes, changes)
+		composed := composeIncrementalResult(previous, current, affected)
+		return &IncrementalResult{
+			Result:              composed,
+			FullRecompute:       false,
+			AffectedCommunities: sortedSetKeys(affected),
+			Decision:            decision,
+		}, nil
+	}
 }
 
 func readGraph(ctx context.Context, provider Provider) (map[string]Node, []Edge, error) {
@@ -417,121 +571,6 @@ func buildCommunities(nodes map[string]Node, edges []Edge, packageCommunity map[
 	return out
 }
 
-func layoutNodes(nodes map[string]Node, communities []Community, nodeCommunity map[string]string, opts Options) map[string]PositionedNode {
-	communityByID := map[string]Community{}
-	for _, c := range communities {
-		communityByID[c.ID] = c
-	}
-	filesByCommunity := map[string]map[string][]Node{}
-	packagesByCommunity := map[string][]Node{}
-	for _, n := range nodes {
-		commID := nodeCommunity[n.ID]
-		switch n.Kind {
-		case KindPackage, KindModule:
-			packagesByCommunity[commID] = append(packagesByCommunity[commID], n)
-		default:
-			if filesByCommunity[commID] == nil {
-				filesByCommunity[commID] = map[string][]Node{}
-			}
-			filesByCommunity[commID][canonicalFile(n)] = append(filesByCommunity[commID][canonicalFile(n)], n)
-		}
-	}
-
-	out := make(map[string]PositionedNode, len(nodes))
-	for _, comm := range communities {
-		pkgs := packagesByCommunity[comm.ID]
-		sortNodes(pkgs)
-		for i, n := range pkgs {
-			out[n.ID] = PositionedNode{
-				ID:          n.ID,
-				X:           comm.AnchorX + float64(i%8)*180,
-				Y:           comm.AnchorY - 180 - float64(i/8)*88,
-				CommunityID: comm.ID,
-				FileID:      n.FileID,
-				PackageID:   canonicalPackage(n),
-			}
-		}
-
-		fileIDs := make([]string, 0, len(filesByCommunity[comm.ID]))
-		for fileID := range filesByCommunity[comm.ID] {
-			fileIDs = append(fileIDs, fileID)
-		}
-		sort.Strings(fileIDs)
-		type rect struct {
-			fileID string
-			nodes  []Node
-			x, y   float64
-			w, h   float64
-		}
-		rects := make([]rect, 0, len(fileIDs))
-		totalArea := 0.0
-		for _, fileID := range fileIDs {
-			ns := filesByCommunity[comm.ID][fileID]
-			sortNodes(ns)
-			symbols := filterNonFile(ns)
-			cols := int(math.Ceil(math.Sqrt(float64(max(1, len(symbols))))))
-			w := math.Max(opts.FileWidth, float64(cols)*opts.SymbolWidth+48)
-			rows := int(math.Ceil(float64(max(1, len(symbols))) / float64(max(1, cols))))
-			h := 86 + float64(rows)*opts.SymbolHeight
-			rects = append(rects, rect{fileID: fileID, nodes: ns, w: w, h: h})
-			totalArea += w * h
-		}
-		shelfWidth := math.Max(1200, math.Sqrt(totalArea)*1.35)
-		x, y, shelfH := 0.0, 0.0, 0.0
-		for i := range rects {
-			if x > 0 && x+rects[i].w > shelfWidth {
-				x = 0
-				y += shelfH + opts.FileGap
-				shelfH = 0
-			}
-			rects[i].x = comm.AnchorX + x
-			rects[i].y = comm.AnchorY + y
-			x += rects[i].w + opts.FileGap
-			shelfH = math.Max(shelfH, rects[i].h)
-		}
-		for _, r := range rects {
-			layoutFileRect(out, nodeCommunity, r.nodes, r.x, r.y, r.w, opts)
-		}
-	}
-	return out
-}
-
-func layoutFileRect(out map[string]PositionedNode, nodeCommunity map[string]string, nodes []Node, x, y, w float64, opts Options) {
-	sortNodes(nodes)
-	fileNodes := make([]Node, 0, 1)
-	symbols := make([]Node, 0, len(nodes))
-	for _, n := range nodes {
-		if n.Kind == KindFile {
-			fileNodes = append(fileNodes, n)
-		} else {
-			symbols = append(symbols, n)
-		}
-	}
-	for i, n := range fileNodes {
-		out[n.ID] = PositionedNode{
-			ID:          n.ID,
-			X:           x + w/2 + float64(i)*24,
-			Y:           y + 28,
-			CommunityID: nodeCommunity[n.ID],
-			FileID:      canonicalFile(n),
-			PackageID:   canonicalPackage(n),
-		}
-	}
-	cols := int(math.Max(1, math.Floor((w-48)/opts.SymbolWidth)))
-	for i, n := range symbols {
-		col := i % cols
-		row := i / cols
-		out[n.ID] = PositionedNode{
-			ID:          n.ID,
-			X:           x + 24 + float64(col)*opts.SymbolWidth,
-			Y:           y + 76 + float64(row)*opts.SymbolHeight,
-			CommunityID: nodeCommunity[n.ID],
-			FileID:      canonicalFile(n),
-			PackageID:   canonicalPackage(n),
-		}
-	}
-}
-
 func aggregateCommunityEdges(edges []Edge, positioned map[string]PositionedNode) []CommunityEdgeAggregate {
 	counts := map[[3]string]int{}
 	for _, e := range edges {
@@ -680,6 +719,10 @@ func composeIncrementalResult(previous, current *Result, affected map[string]boo
 		Communities: communities,
 		Aggregates:  current.Aggregates,
 		Stats:       current.Stats,
+		// Blocks/Trunks 取 current 的全量几何（S1 尚不渲染、S2 瓦片按 layout_version
+		// 重产）；非受影响社区的节点坐标仍按 M7 行为冻结为 previous，保持地标稳定。
+		Blocks: current.Blocks,
+		Trunks: current.Trunks,
 	}
 }
 
@@ -810,16 +853,6 @@ func displayName(n Node) string {
 		return n.Name
 	}
 	return n.ID
-}
-
-func filterNonFile(nodes []Node) []Node {
-	out := make([]Node, 0, len(nodes))
-	for _, n := range nodes {
-		if n.Kind != KindFile {
-			out = append(out, n)
-		}
-	}
-	return out
 }
 
 func containsString(values []string, target string) bool {
