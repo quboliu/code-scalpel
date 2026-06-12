@@ -25,6 +25,7 @@ export default function DeterministicEdge({
     const edgeData = (data || {}) as DeterministicEdgeData
     const semantic = edgeData.semantic || 'other'
     const spec = styleForSemantic(semantic, edgeData.weight || 1)
+    const isL1 = edgeData.span === 'l1'
     const path = edgePath({
         sourceX,
         sourceY,
@@ -44,7 +45,7 @@ export default function DeterministicEdge({
                 stroke: spec.color,
                 strokeWidth: selected ? spec.width + 1 : spec.width,
                 strokeDasharray: spec.dash,
-                opacity: selected ? 0.95 : 0.72,
+                opacity: selected ? 0.95 : (isL1 ? 0.86 : 0.72),
             }}
         />
     )

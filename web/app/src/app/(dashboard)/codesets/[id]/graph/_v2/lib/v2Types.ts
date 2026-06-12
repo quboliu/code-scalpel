@@ -38,6 +38,10 @@ export interface LayerClusterData extends Record<string, unknown> {
     layerId: string
     name: string
     description: string
+    variant?: 'layer' | 'community'
+    metricLabel?: string
+    actionLabel?: string
+    weightLabel?: string
     accent: string
     childCount: number
     isActive: boolean

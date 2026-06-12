@@ -53,6 +53,17 @@ const LAYER_CLUSTER_HEIGHT = 140
 const CONTAINER_FOLDED_W = 260
 const CONTAINER_FOLDED_H = 70
 const MAX_RENDERED_EDGES = 1000
+const L1_TARGET_AREA_PER_COMMUNITY = 30000
+const L1_MIN_WORLD_WIDTH = 1400
+const L1_MIN_WORLD_HEIGHT = 900
+const L1_RATIO_MIN = 0.55
+const L1_RATIO_MAX = 2.4
+const L1_CARD_ASPECT = 2.05
+const L1_CARD_MIN_AREA = 210 * 96
+const L1_CARD_MAX_AREA = 420 * 190
+
+type FitMode = 'l1' | 'detail' | 'overview'
+type BuildResult = { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput | null; fitMode: FitMode }
 
 export type V2ViewMode = 'overview' | 'layer-detail'
 
@@ -151,8 +162,8 @@ function V2GraphInner({
     }, [selectedNodeId, kgEdges])
 
     /** 步骤 2：根据 viewMode 算出本帧要渲染的 (RF nodes, RF edges) */
-    const buildResult = useMemo(() => {
-        if (kgNodes.length === 0) return { rfNodes: [] as Node[], rfEdges: [] as Edge[], elkInput: null as ElkInput | null }
+    const buildResult = useMemo<BuildResult>(() => {
+        if (kgNodes.length === 0) return { rfNodes: [], rfEdges: [], elkInput: null, fitMode: 'overview' }
 
         if (shouldUsePrecomputed && activeLayerId === null && layoutCommunities && layoutCommunities.length > 0) {
             return buildL1Communities(layoutCommunities, layoutCommunityEdges ?? [], onLayerSelect)
@@ -177,7 +188,7 @@ function V2GraphInner({
 
         // ── Group detail 模式 ──
         const inGroup = groupDerivation.groups.find((g) => g.id === activeLayerId)
-        if (!inGroup) return { rfNodes: [], rfEdges: [], elkInput: null }
+        if (!inGroup) return { rfNodes: [], rfEdges: [], elkInput: null, fitMode: 'detail' }
         const groupNodeIdSet = new Set(inGroup.nodeIds)
         const groupNodes = kgNodes.filter((n) => groupNodeIdSet.has(n.id))
         const groupEdges = kgEdges.filter((e) => groupNodeIdSet.has(e.source) && groupNodeIdSet.has(e.target))
@@ -186,6 +197,18 @@ function V2GraphInner({
     }, [kgNodes, kgEdges, shouldUsePrecomputed, layoutCommunities, layoutCommunityEdges, groupDerivation, activeLayerId, expandedContainers, selectedNodeId, neighborhood, onLayerSelect, onContainerToggle, onNodeClick])
 
     /** 步骤 3：ELK 异步布局 → 回填位置 */
+    const fitCurrentView = useCallback((fitNodes: Node[], fitMode: FitMode) => {
+        const options = fitOptionsForMode(fitMode)
+        const nodes = fitNodes
+            .filter((n) => !String(n.id).startsWith('overflow:'))
+            .map((n) => ({ id: n.id }))
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                void fitView({ ...options, nodes: nodes.length > 0 ? nodes : undefined })
+            })
+        })
+    }, [fitView])
+
     useEffect(() => {
         let cancelled = false
         if (buildResult.rfNodes.length === 0) {
@@ -198,7 +221,7 @@ function V2GraphInner({
             setFlowNodes(buildResult.rfNodes)
             setFlowEdges(buildResult.rfEdges)
             setLayoutPending(false)
-            requestAnimationFrame(() => fitView({ padding: 0.18, maxZoom: 1.4, duration: 320 }))
+            fitCurrentView(buildResult.rfNodes, buildResult.fitMode)
             return
         }
         setLayoutPending(true)
@@ -222,8 +245,7 @@ function V2GraphInner({
                 setFlowNodes(positioned)
                 setFlowEdges(buildResult.rfEdges)
                 setLayoutPending(false)
-                // 切换视图时 fitView
-                requestAnimationFrame(() => fitView({ padding: 0.18, maxZoom: 1.4, duration: 320 }))
+                fitCurrentView(positioned, buildResult.fitMode)
             } catch (err) {
                 console.error('[V2GraphView] ELK layout failed:', err)
                 // 兜底网格
@@ -239,7 +261,7 @@ function V2GraphInner({
         })()
 
         return () => { cancelled = true }
-    }, [buildResult, setFlowNodes, setFlowEdges, fitView])
+    }, [buildResult, setFlowNodes, setFlowEdges, fitCurrentView])
 
     const handlePaneClick = useCallback(() => {
         onCanvasClick?.()
@@ -295,8 +317,8 @@ function V2GraphInner({
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
                 fitView
-                fitViewOptions={{ padding: 0.18, maxZoom: 1.4 }}
-                minZoom={0.1}
+                fitViewOptions={fitOptionsForMode(buildResult.fitMode)}
+                minZoom={0.08}
                 maxZoom={2.5}
                 proOptions={{ hideAttribution: true }}
             >
@@ -324,26 +346,38 @@ function buildL1Communities(
     communities: LayoutCommunity[],
     communityEdges: LayoutCommunityEdge[],
     onLayerSelect: (id: string | null) => void,
-): { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput | null } {
-    const rfNodes: Node[] = communities.map((c) => ({
-        id: c.id,
-        type: 'layer-cluster',
-        position: { x: c.x, y: c.y },
-        style: { width: LAYER_CLUSTER_WIDTH, height: LAYER_CLUSTER_HEIGHT },
-        data: {
-            layerId: c.id,
-            name: c.id,
-            description: `${c.node_count} nodes`,
-            accent: 'var(--color-accent, #d4a574)',
-            childCount: c.node_count,
-            isActive: false,
-            onClick: onLayerSelect,
-        },
-    }))
-    const edges = capEdges(communityEdges, MAX_RENDERED_EDGES)
+): BuildResult {
+    const positions = normalizeCommunityPositions(communities)
+    const sizeForCommunity = makeCommunitySizeScale(communities)
+    const rfNodes: Node[] = communities.map((c, i) => {
+        const size = sizeForCommunity(c.node_count)
+        const position = positions.get(c.id) ?? { x: i * (size.width + 80), y: 0 }
+        return {
+            id: c.id,
+            type: 'layer-cluster',
+            position,
+            width: size.width,
+            height: size.height,
+            style: { width: size.width, height: size.height },
+            data: {
+                layerId: c.id,
+                name: c.id,
+                description: `${c.node_count.toLocaleString()} nodes`,
+                variant: 'community',
+                metricLabel: 'nodes',
+                actionLabel: 'Open L2',
+                weightLabel: edgeWeightLabel(c),
+                accent: communityAccent(i),
+                childCount: c.node_count,
+                isActive: false,
+                onClick: onLayerSelect,
+            },
+        }
+    })
+    const edges = capEdges([...communityEdges].sort((a, b) => b.edge_count - a.edge_count), MAX_RENDERED_EDGES)
     const rfEdges: Edge[] = edges.visible.map((e, i) => {
         const semantic = semanticClass(e.semantic_class)
-        const weight = Math.min(8, Math.max(1.5, Math.log(e.edge_count + 1)))
+        const weight = Math.min(9.5, Math.max(2.25, Math.log(e.edge_count + 1)))
         return {
             id: `l1-${e.community_a}-${e.community_b}-${e.semantic_class}-${i}`,
             source: e.community_a,
@@ -361,9 +395,9 @@ function buildL1Communities(
         }
     })
     if (edges.hidden > 0) {
-        rfNodes.push(overflowNode(`+${edges.hidden}`, communities))
+        rfNodes.push(overflowNode(`+${edges.hidden}`, Array.from(positions.values())))
     }
-    return { rfNodes, rfEdges, elkInput: null }
+    return { rfNodes, rfEdges, elkInput: null, fitMode: 'l1' }
 }
 
 function buildPrecomputedCommunityDetail(
@@ -375,7 +409,7 @@ function buildPrecomputedCommunityDetail(
     neighborhood: { neighbors: Set<string>; incidentEdgeKeys: Set<string> },
     onContainerToggle: (id: string) => void,
     onNodeClick?: (id: string) => void,
-): { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput | null } {
+): BuildResult {
     const communityNodes = kgNodes.filter((n) => n.communityId === communityId && typeof n.layoutX === 'number' && typeof n.layoutY === 'number')
     const nodeMap = new Map(communityNodes.map((n) => [n.id, n]))
     const communityNodeIds = new Set(nodeMap.keys())
@@ -390,6 +424,8 @@ function buildPrecomputedCommunityDetail(
             id: file.id,
             type: 'container',
             position: { x: file.x, y: file.y },
+            width: CONTAINER_FOLDED_W,
+            height: CONTAINER_FOLDED_H,
             style: { width: CONTAINER_FOLDED_W, height: CONTAINER_FOLDED_H },
             data: {
                 containerId: file.id,
@@ -483,7 +519,100 @@ function buildPrecomputedCommunityDetail(
     if (capped.hidden > 0) {
         rfNodes.push(overflowNode(`+${capped.hidden}`, files))
     }
-    return { rfNodes, rfEdges: capped.visible, elkInput: null }
+    return { rfNodes, rfEdges: capped.visible, elkInput: null, fitMode: 'detail' }
+}
+
+function normalizeCommunityPositions(communities: LayoutCommunity[]): Map<string, { x: number; y: number }> {
+    if (communities.length === 0) return new Map()
+    if (communities.length === 1) return new Map([[communities[0].id, { x: 0, y: 0 }]])
+
+    const xs = communities.map((c) => c.x).filter(Number.isFinite)
+    const ys = communities.map((c) => c.y).filter(Number.isFinite)
+    if (xs.length !== communities.length || ys.length !== communities.length) {
+        return gridCommunityPositions(communities)
+    }
+
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+    const sourceW = maxX - minX
+    const sourceH = maxY - minY
+    if (sourceW <= 0 || sourceH <= 0) return gridCommunityPositions(communities)
+
+    const rawRatio = sourceW / sourceH
+    const targetRatio = clamp(rawRatio, L1_RATIO_MIN, L1_RATIO_MAX)
+    const targetArea = Math.max(
+        L1_MIN_WORLD_WIDTH * L1_MIN_WORLD_HEIGHT,
+        communities.length * L1_TARGET_AREA_PER_COMMUNITY,
+    )
+    const targetW = Math.max(L1_MIN_WORLD_WIDTH, Math.sqrt(targetArea * targetRatio))
+    const targetH = Math.max(L1_MIN_WORLD_HEIGHT, targetW / targetRatio)
+
+    const scaleX = targetW / sourceW
+    const scaleY = targetH / sourceH
+    const result = new Map<string, { x: number; y: number }>()
+    for (const c of communities) {
+        result.set(c.id, {
+            x: (c.x - minX) * scaleX,
+            y: (c.y - minY) * scaleY,
+        })
+    }
+    return result
+}
+
+function gridCommunityPositions(communities: LayoutCommunity[]): Map<string, { x: number; y: number }> {
+    const cols = Math.ceil(Math.sqrt(communities.length * 1.6))
+    const gapX = 260
+    const gapY = 160
+    const result = new Map<string, { x: number; y: number }>()
+    communities.forEach((c, i) => {
+        result.set(c.id, {
+            x: (i % cols) * gapX,
+            y: Math.floor(i / cols) * gapY,
+        })
+    })
+    return result
+}
+
+function makeCommunitySizeScale(communities: LayoutCommunity[]): (nodeCount: number) => { width: number; height: number } {
+    const logs = communities.map((c) => Math.log1p(Math.max(1, c.node_count)))
+    const minLog = Math.min(...logs)
+    const maxLog = Math.max(...logs)
+    const spread = maxLog - minLog
+    return (nodeCount) => {
+        const t = spread > 0 ? (Math.log1p(Math.max(1, nodeCount)) - minLog) / spread : 0.45
+        const area = L1_CARD_MIN_AREA + (L1_CARD_MAX_AREA - L1_CARD_MIN_AREA) * t
+        const width = Math.round(Math.sqrt(area * L1_CARD_ASPECT))
+        const height = Math.round(width / L1_CARD_ASPECT)
+        return { width, height }
+    }
+}
+
+function edgeWeightLabel(c: LayoutCommunity): string {
+    const external = Math.round(c.external_weight)
+    if (external > 0) return `${external.toLocaleString()} external`
+    const internal = Math.round(c.internal_weight)
+    return internal > 0 ? `${internal.toLocaleString()} internal` : 'precomputed'
+}
+
+function communityAccent(index: number): string {
+    const palette = ['#d4a574', '#7ba4c9', '#5a9e6f', '#a78bfa', '#fdba74', '#7dd3fc', '#fda4af', '#6ee7b7']
+    return palette[index % palette.length]
+}
+
+function clamp(value: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, value))
+}
+
+function fitOptionsForMode(mode: FitMode) {
+    if (mode === 'l1') {
+        return { padding: 0.22, minZoom: 0.16, maxZoom: 0.9, duration: 520, interpolate: 'smooth' as const }
+    }
+    if (mode === 'detail') {
+        return { padding: 0.2, minZoom: 0.1, maxZoom: 1.2, duration: 420, interpolate: 'smooth' as const }
+    }
+    return { padding: 0.18, minZoom: 0.1, maxZoom: 1.4, duration: 320, interpolate: 'smooth' as const }
 }
 
 function groupNodesByFile(nodes: KGNode[]) {
@@ -546,7 +675,7 @@ function buildOverview(
     groups: GraphGroup[],
     kgEdges: KGEdge[],
     onLayerSelect: (id: string | null) => void,
-): { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput } {
+): BuildResult {
     const nodeIdToLayer = new Map<string, string>()
     for (const g of groups) {
         for (const id of g.nodeIds) nodeIdToLayer.set(id, g.id)
@@ -608,7 +737,7 @@ function buildOverview(
         },
     }
 
-    return { rfNodes, rfEdges, elkInput }
+    return { rfNodes, rfEdges, elkInput, fitMode: 'overview' }
 }
 
 /** Layer detail：本层内的节点按 container 聚合，container 默认折叠，展开后嵌套子节点 */
@@ -620,7 +749,7 @@ function buildLayerDetail(
     neighborhood: { neighbors: Set<string>; incidentEdgeKeys: Set<string> },
     onContainerToggle: (id: string) => void,
     onNodeClick?: (id: string) => void,
-): { rfNodes: Node[]; rfEdges: Edge[]; elkInput: ElkInput } {
+): BuildResult {
     const { containers, ungrouped } = deriveContainers(layerNodes, layerEdges)
     const nodeMap = new Map(layerNodes.map((n) => [n.id, n]))
 
@@ -640,6 +769,8 @@ function buildLayerDetail(
                 id: c.id,
                 type: 'container',
                 position: { x: 0, y: 0 },
+                width: CONTAINER_FOLDED_W,
+                height: CONTAINER_FOLDED_H,
                 style: { width: CONTAINER_FOLDED_W, height: CONTAINER_FOLDED_H },
                 data: {
                     containerId: c.id,
@@ -766,5 +897,5 @@ function buildLayerDetail(
         },
     }
 
-    return { rfNodes, rfEdges, elkInput }
+    return { rfNodes, rfEdges, elkInput, fitMode: 'detail' }
 }
