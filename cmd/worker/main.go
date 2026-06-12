@@ -175,6 +175,7 @@ func run() int {
 	insightsPrebuilder := graphapi.NewService(db, neo4j, cfg.Graph)
 	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB, neo4jclient.WithLayoutOptions(graphlayout.Options{
 		StructuralPackageThreshold: cfg.Graph.LayoutStructuralPackageThreshold,
+		GridResolution:             cfg.Graph.LayoutGridResolution,
 	}))
 
 	// Set build info metric

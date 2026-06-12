@@ -167,6 +167,19 @@ func (p *LayoutPrecomputer) ComputeProjectLayoutIncremental(ctx context.Context,
 		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 		return fmt.Errorf("compute incremental layout: %w", err)
 	}
+	// D9 零动作档：diff 为空 → 不写盘、不顶高 layout_affecting_version。
+	// 纯注解写入（未来上图）走独立 annotation_version 路径，永不进此函数。
+	if result.Decision.Tier == layout.TierNone {
+		slog.Info("layout incremental: zero action (empty diff)",
+			"project_id", projectID, "reason", result.Decision.Reason)
+		metrics.GraphLayoutBuildDuration.WithLabelValues("success").Observe(time.Since(start).Seconds())
+		return nil
+	}
+	if result.Decision.RedrawEvent {
+		slog.Warn("layout incremental: full redraw (structural change)",
+			"project_id", projectID, "overlap", result.Decision.Overlap,
+			"reason", result.Decision.Reason)
+	}
 	if err := p.client.WriteLayout(ctx, projectID.String(), version, result.Result); err != nil {
 		metrics.GraphLayoutBuildDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 		return fmt.Errorf("write incremental layout: %w", err)
@@ -397,28 +410,56 @@ func (c *Client) WriteLayout(ctx context.Context, projectID, version string, res
 	if result == nil {
 		return fmt.Errorf("layout result is nil")
 	}
+	// 街区几何按 FileID 索引，挂到该文件的 file 节点上（D3：z2 街区尺寸/档位）。
+	blockByFile := make(map[string]layout.FileBlock, len(result.Blocks))
+	for _, b := range result.Blocks {
+		blockByFile[b.FileID] = b
+	}
 	rows := make([]map[string]any, 0, len(result.Nodes))
 	for _, n := range result.Nodes {
-		rows = append(rows, map[string]any{
+		row := map[string]any{
 			"id":           n.ID,
 			"x":            n.X,
 			"y":            n.Y,
 			"community_id": n.CommunityID,
 			"version":      version,
-		})
+			"level":        int64(n.Level),
+			"block_w":      float64(0),
+			"block_h":      float64(0),
+			"area_tier":    int64(0),
+		}
+		// 文件节点带上其街区矩形宽高 + 面积档位。
+		if n.Level == layout.LevelFile {
+			if b, ok := blockByFile[n.FileID]; ok {
+				row["block_w"] = b.Rect.W
+				row["block_h"] = b.Rect.H
+				row["area_tier"] = int64(b.AreaTier)
+			}
+		}
+		rows = append(rows, row)
 	}
 	sortLayoutRows(rows)
+	// layout_version 与 layout_affecting_version 同写：当前两者一致（几何变化才进
+	// WriteLayout）；拆分语义见 layout/version.go——纯注解写入永不触达此处。
 	if err := c.writeBatches(ctx, `
 		UNWIND $rows AS row
 		MATCH (n:Entity {project_id: $projectId, id: row.id})
 		SET n.layout_x = row.x,
 		    n.layout_y = row.y,
 		    n.community_id = row.community_id,
-		    n.layout_version = row.version
+		    n.layout_version = row.version,
+		    n.layout_affecting_version = row.version,
+		    n.layout_level = row.level,
+		    n.layout_w = row.block_w,
+		    n.layout_h = row.block_h,
+		    n.layout_area_tier = row.area_tier
 	`, rows, layoutWriteBatchSize, nil, map[string]any{"projectId": projectID}); err != nil {
 		return err
 	}
 	if err := c.replaceCommunityAggregates(ctx, projectID, version, result); err != nil {
+		return err
+	}
+	if err := c.replaceTrunks(ctx, projectID, version, result); err != nil {
 		return err
 	}
 	return nil
@@ -645,6 +686,10 @@ func (c *Client) replaceCommunityAggregates(ctx context.Context, projectID, vers
 			"node_count":      c.NodeCount,
 			"internal_weight": c.InternalWeight,
 			"external_weight": c.ExternalWeight,
+			"bounds_x":        c.Bounds.X,
+			"bounds_y":        c.Bounds.Y,
+			"bounds_w":        c.Bounds.W,
+			"bounds_h":        c.Bounds.H,
 		})
 	}
 	if err := c.writeBatches(ctx, `
@@ -658,7 +703,11 @@ func (c *Client) replaceCommunityAggregates(ctx context.Context, projectID, vers
 		    c.anchor_y = row.anchor_y,
 		    c.node_count = row.node_count,
 		    c.internal_weight = row.internal_weight,
-		    c.external_weight = row.external_weight
+		    c.external_weight = row.external_weight,
+		    c.bounds_x = row.bounds_x,
+		    c.bounds_y = row.bounds_y,
+		    c.bounds_w = row.bounds_w,
+		    c.bounds_h = row.bounds_h
 	`, communityRows, layoutAggregateBatchSize, nil, map[string]any{
 		"projectId": projectID,
 		"version":   version,
@@ -694,6 +743,72 @@ func (c *Client) replaceCommunityAggregates(ctx context.Context, projectID, vers
 		    r.community_b = row.community_b,
 		    r.edge_count = row.edge_count
 	`, aggregateRows, layoutAggregateBatchSize, nil, map[string]any{
+		"projectId": projectID,
+		"version":   version,
+	})
+}
+
+// replaceTrunks 原子重建社区间共享干道网络（D5）。旧 layout_version 的 LayoutTrunk
+// 整体清除后写入新版。几何折线扁平化为 [x0,y0,x1,y1,...] float 列表存储。
+func (c *Client) replaceTrunks(ctx context.Context, projectID, version string, result *layout.Result) error {
+	if _, err := c.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		cursor, err := tx.Run(ctx, `
+			MATCH (t:LayoutTrunk {project_id: $projectId})
+			DETACH DELETE t
+		`, map[string]any{"projectId": projectID})
+		if err != nil {
+			return nil, err
+		}
+		_, err = cursor.Consume(ctx)
+		return nil, err
+	}); err != nil {
+		return err
+	}
+
+	rows := make([]map[string]any, 0, len(result.Trunks))
+	for ti := range result.Trunks {
+		t := &result.Trunks[ti]
+		pts := make([]float64, 0, len(t.Geometry.Points)*2)
+		for _, p := range t.Geometry.Points {
+			pts = append(pts, p[0], p[1])
+		}
+		rows = append(rows, map[string]any{
+			"trunk_id":       t.ID,
+			"community_a":    t.CommunityA,
+			"community_b":    t.CommunityB,
+			"points":         pts,
+			"corner_radius":  t.Geometry.CornerRadius,
+			"total_flow":     t.TotalFlow,
+			"width":          t.Width,
+			"dominant_class": t.DominantClass,
+			"port_ax":        t.PortA[0],
+			"port_ay":        t.PortA[1],
+			"port_bx":        t.PortB[0],
+			"port_by":        t.PortB[1],
+		})
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return c.writeBatches(ctx, `
+		UNWIND $rows AS row
+		MERGE (t:LayoutTrunk {
+			project_id: $projectId,
+			layout_version: $version,
+			trunk_id: row.trunk_id
+		})
+		SET t.community_a = row.community_a,
+		    t.community_b = row.community_b,
+		    t.points = row.points,
+		    t.corner_radius = row.corner_radius,
+		    t.total_flow = row.total_flow,
+		    t.width = row.width,
+		    t.dominant_class = row.dominant_class,
+		    t.port_ax = row.port_ax,
+		    t.port_ay = row.port_ay,
+		    t.port_bx = row.port_bx,
+		    t.port_by = row.port_by
+	`, rows, layoutAggregateBatchSize, nil, map[string]any{
 		"projectId": projectID,
 		"version":   version,
 	})

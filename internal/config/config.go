@@ -157,6 +157,9 @@ type GraphConfig struct {
 	InsightsBuildTimeout             time.Duration `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_TIMEOUT" envDefault:"45s"`
 	InsightsBuildConcurrency         int           `env:"GRAPH_INSIGHTS_BUILD_ON_SUCCESS_CONCURRENCY" envDefault:"1"`
 	LayoutStructuralPackageThreshold int           `env:"GRAPH_LAYOUT_STRUCTURAL_PACKAGE_THRESHOLD" envDefault:"8"`
+	// LayoutGridResolution：地图路由网格分辨率（世界单位/格）。越大越省算力、
+	// 路径越粗（D4 大图成本可配）。<=0 走 layout 包默认（64）。
+	LayoutGridResolution float64 `env:"GRAPH_LAYOUT_GRID_RESOLUTION" envDefault:"0"`
 }
 
 // DemoUserConfig holds optional built-in bootstrap account settings.

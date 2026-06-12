@@ -541,6 +541,7 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		} else {
 			graphService.WithLayoutPrecomputer(neo4jClient.NewLayoutPrecomputer(r.neo4jClient, sqlDB, neo4jClient.WithLayoutOptions(graphlayout.Options{
 				StructuralPackageThreshold: r.cfg.Graph.LayoutStructuralPackageThreshold,
+				GridResolution:             r.cfg.Graph.LayoutGridResolution,
 			})))
 		}
 	}
