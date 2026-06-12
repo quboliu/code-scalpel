@@ -1,11 +1,16 @@
 package assets
 
 import (
+	"context"
 	"errors"
+	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/quboliu/code-scalpel/backend/pkg/events"
 )
 
 // PublishPointerConfig is the shared skeleton for versioned publish/unpublish
@@ -25,6 +30,12 @@ type PublishPointerConfig[T any] struct {
 	OwnerID                func(*T) uuid.UUID
 	Freeze                 func(*gorm.DB, *T) (uuid.UUID, map[string]any, error)
 	BeforeUnpublish        func(*gorm.DB, *T) (map[string]any, error)
+}
+
+var eventPublisher events.Publisher
+
+func SetEventPublisher(publisher events.Publisher) {
+	eventPublisher = publisher
 }
 
 // PublishPointer locks an asset row, verifies ownership, freezes the public
@@ -48,7 +59,20 @@ func PublishPointer[T any](tx *gorm.DB, cfg PublishPointerConfig[T], userID, id 
 	for k, v := range extraUpdates {
 		updates[k] = v
 	}
-	return updatePublishPointerRow(tx, cfg, userID, cfg.AssetID(row), updates)
+	if err := updatePublishPointerRow(tx, cfg, userID, cfg.AssetID(row), updates); err != nil {
+		return err
+	}
+	events.PublishBestEffort(context.Background(), eventPublisher, slog.Default(), events.Event{
+		Type: events.TypeAssetPublished,
+		Payload: map[string]any{
+			"asset_id":             cfg.AssetID(row).String(),
+			"owner_id":             userID.String(),
+			"visibility":           cfg.publicValue(),
+			"published_version_id": versionID.String(),
+			"published_at":         time.Now().UTC().Format(time.RFC3339Nano),
+		},
+	})
+	return nil
 }
 
 // UnpublishPointer locks an asset row, verifies ownership and clears the

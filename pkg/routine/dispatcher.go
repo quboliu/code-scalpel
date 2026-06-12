@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/events"
 )
 
 // AgentLauncher 是 agentic 例程内核的启动器（由 pkg/agent.Engine 实现）。
@@ -22,6 +23,12 @@ type AgentLauncher interface {
 // ReadOnlyToolNamesFunc 返回当前注册表里全部只读工具名——agentic 例程未声明
 // toolset 时的安全默认（A 档：只读优先，写自己地盘类后续显式放开）。
 type ReadOnlyToolNamesFunc func() []string
+
+var eventPublisher events.Publisher
+
+func SetEventPublisher(publisher events.Publisher) {
+	eventPublisher = publisher
+}
 
 // RunDispatcher 实现 Service.Dispatcher：把一次触发派活到执行后端。
 //   - agentic → engine.RunRoutineAgentic（隔离 session），完成由 reconcile 轮询回写
@@ -127,6 +134,7 @@ func FinalizeRun(db *gorm.DB, run *models.RoutineRun, routineID uuid.UUID, statu
 	if run.StartedAt != nil {
 		dur = int(now.Sub(*run.StartedAt).Milliseconds())
 	}
+	var projectID *uuid.UUID
 	_ = db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&models.RoutineRun{}).Where("id = ?", run.ID).Updates(map[string]any{
 			"status":         status,
@@ -141,6 +149,7 @@ func FinalizeRun(db *gorm.DB, run *models.RoutineRun, routineID uuid.UUID, statu
 		if err := tx.First(&r, "id = ?", routineID).Error; err != nil {
 			return err
 		}
+		projectID = r.ProjectID
 		updates := map[string]any{"last_run_at": now}
 		switch status {
 		case models.RoutineRunSuccess:
@@ -153,6 +162,20 @@ func FinalizeRun(db *gorm.DB, run *models.RoutineRun, routineID uuid.UUID, statu
 			}
 		}
 		return tx.Model(&models.Routine{}).Where("id = ?", routineID).Updates(updates).Error
+	})
+	payload := map[string]any{
+		"routine_id":     routineID.String(),
+		"routine_run_id": run.ID.String(),
+		"owner_id":       run.UserID.String(),
+		"status":         string(status),
+		"completed_at":   now.UTC().Format(time.RFC3339Nano),
+	}
+	if projectID != nil {
+		payload["project_id"] = projectID.String()
+	}
+	events.PublishBestEffort(context.Background(), eventPublisher, nil, events.Event{
+		Type:    events.TypeRoutineRunFinished,
+		Payload: payload,
 	})
 }
 

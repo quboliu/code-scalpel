@@ -32,6 +32,7 @@ const (
 	JobTypeArtifactLexicon JobType = "artifact.lexicon"
 	JobTypeArtifactReadme  JobType = "artifact.readme"
 	JobTypeArtifactDiagram JobType = "artifact.diagram"
+	JobTypeHookExecute     JobType = "hook.execute"
 )
 
 // Job queue priority. Lower integer = higher priority. The indexer goroutine
@@ -41,6 +42,7 @@ const (
 	PriorityDefault         = 5
 	PriorityDiagramSetIndex = 9
 	PriorityArtifact        = 8
+	PriorityHookExecute     = 7
 )
 
 // Job represents an analysis job for a project.

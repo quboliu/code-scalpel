@@ -30,11 +30,15 @@ import (
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
+	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	"github.com/quboliu/code-scalpel/backend/pkg/lexicon"
+	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
+	"github.com/quboliu/code-scalpel/backend/pkg/scripts"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 	"github.com/quboliu/code-scalpel/backend/pkg/worker"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -152,6 +156,7 @@ func run() int {
 	// Create task queue
 	taskQueue := queue.New(db)
 	artifactOrchestrator := artifact.NewOrchestrator(db, taskQueue)
+	eventPublisher := events.NewPublisher(db)
 
 	sqlDB, err := db.DB()
 	if err != nil {
@@ -210,6 +215,7 @@ func run() int {
 			_, err := artifactOrchestrator.Dispatch(ctx, projectID, analysisVersion)
 			return err
 		}),
+		EventPublisher:           eventPublisher,
 		InsightsBuildOnSuccess:   cfg.Graph.InsightsBuildOnSuccess,
 		InsightsBuildTimeout:     cfg.Graph.InsightsBuildTimeout,
 		InsightsBuildConcurrency: cfg.Graph.InsightsBuildConcurrency,
@@ -291,12 +297,39 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	generationProcessor := generationruntime.NewProcessor(db, cfg.Generation, s3)
 	generationProcessor.Start(ctx)
 
-	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, neo4jClient, s3))
+	eventPublisher := events.NewPublisher(db)
+	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, neo4jClient, s3)).WithEventPublisher(eventPublisher)
 	artifactProcessor.Start(ctx)
+
+	scriptService := scripts.NewService(db)
+	scriptExecutor := scripts.NewExecutor(scripts.NewDefaultRunner(db, memorycore.NewStore(db, nil)))
+	hookProcessor := hooks.NewProcessor(db, scriptService, scriptExecutor)
+	hookProcessor.Start(ctx)
+	startHookEventConsumer(ctx, db, logger)
 
 	<-ctx.Done()
 	logger.Info("generation worker shutdown complete")
 	return 0
+}
+
+func startHookEventConsumer(ctx context.Context, db *gorm.DB, logger *slog.Logger) {
+	consumer := events.NewConsumer(db)
+	dispatcher := hooks.NewDispatcher(db, hooks.DispatcherConfig{Logger: logger})
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			_, err := consumer.ConsumeBatch(ctx, "hooks.dispatcher.v1", 100, dispatcher.HandleEvents)
+			if err != nil {
+				logger.Warn("hook event consumer failed", "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
 }
 
 type artifactDispatchFunc func(ctx context.Context, projectID uuid.UUID, analysisVersion string) error

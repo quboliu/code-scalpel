@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 )
@@ -24,6 +25,7 @@ type Processor struct {
 	db           *gorm.DB
 	handlers     map[models.ArtifactTrack]Handler
 	pollInterval time.Duration
+	publisher    events.Publisher
 }
 
 func NewProcessor(db *gorm.DB, handlers map[models.ArtifactTrack]Handler) *Processor {
@@ -32,6 +34,11 @@ func NewProcessor(db *gorm.DB, handlers map[models.ArtifactTrack]Handler) *Proce
 		handlers:     handlers,
 		pollInterval: defaultPollInterval,
 	}
+}
+
+func (p *Processor) WithEventPublisher(publisher events.Publisher) *Processor {
+	p.publisher = publisher
+	return p
 }
 
 func (p *Processor) Start(ctx context.Context) {
@@ -149,6 +156,9 @@ func (p *Processor) processJob(ctx context.Context, job models.Job) error {
 		if updateErr := p.markRunFailed(ctx, run.ID, job.Attempts, err); updateErr != nil {
 			err = errors.Join(err, updateErr)
 		}
+		if job.Attempts >= queue.MaxAttempts {
+			p.publishTrackFinished(ctx, run, job, models.ArtifactRunStatusFailed)
+		}
 		return p.retryOrFailJob(ctx, job, err)
 	}
 
@@ -168,6 +178,8 @@ func (p *Processor) processJob(ctx context.Context, job models.Job) error {
 	metrics.ArtifactTrackDurationSeconds.WithLabelValues(string(track), string(result.Status)).Observe(time.Since(started).Seconds())
 	metrics.ArtifactTrackRunsTotal.WithLabelValues(string(track), string(result.Status)).Inc()
 	metrics.ArtifactTrackAttempts.WithLabelValues(string(track), string(result.Status)).Observe(float64(job.Attempts))
+	run.Status = result.Status
+	p.publishTrackFinished(ctx, run, job, result.Status)
 	slog.Info("artifact job completed",
 		"job_id", job.ID,
 		"artifact_run_id", run.ID,
@@ -175,6 +187,22 @@ func (p *Processor) processJob(ctx context.Context, job models.Job) error {
 		"status", result.Status,
 		"attempt", job.Attempts)
 	return nil
+}
+
+func (p *Processor) publishTrackFinished(ctx context.Context, run models.ArtifactRun, job models.Job, status models.ArtifactRunStatus) {
+	payload := map[string]any{
+		"artifact_run_id":  run.ID.String(),
+		"job_id":           job.ID.String(),
+		"project_id":       run.ProjectID.String(),
+		"analysis_version": run.AnalysisVersion,
+		"track":            string(run.Track),
+		"status":           string(status),
+		"attempt":          job.Attempts,
+	}
+	events.PublishBestEffort(ctx, p.publisher, slog.Default(), events.Event{
+		Type:    events.TypeArtifactTrackFinished,
+		Payload: payload,
+	})
 }
 
 func (p *Processor) markRunRunning(ctx context.Context, runID uuid.UUID, attempt int) error {

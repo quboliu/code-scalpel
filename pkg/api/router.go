@@ -34,6 +34,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/graph"
+	hookapi "github.com/quboliu/code-scalpel/backend/pkg/api/hookapi"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/job"
 	labelapi "github.com/quboliu/code-scalpel/backend/pkg/api/label"
 	marketapi "github.com/quboliu/code-scalpel/backend/pkg/api/market"
@@ -43,6 +44,7 @@ import (
 	profilecardapi "github.com/quboliu/code-scalpel/backend/pkg/api/profilecard"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	routineapi "github.com/quboliu/code-scalpel/backend/pkg/api/routine"
+	scriptassetapi "github.com/quboliu/code-scalpel/backend/pkg/api/scriptasset"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	studioapi "github.com/quboliu/code-scalpel/backend/pkg/api/studio"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
@@ -53,12 +55,14 @@ import (
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	neo4jClient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
+	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/routine"
 	routinehandlers "github.com/quboliu/code-scalpel/backend/pkg/routine/handlers"
+	"github.com/quboliu/code-scalpel/backend/pkg/scripts"
 	s3Client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 )
 
@@ -627,6 +631,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	generationService := generation.NewService(r.db, r.cfg.Generation)
 	profileService := profile.NewService(r.db)
 	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client)
+	scriptService := scripts.NewService(r.db)
+	hookService := hooks.NewService(r.db)
 	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
 	// payloads to MinIO instead of cramming them into project_space_revisions.
 	// task 202605241104-FU1: pass cache for tree/content read-through.
@@ -659,6 +665,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	generationHandler := generation.NewHandler(generationService)
 	profileHandler := profile.NewHandler(profileService)
 	artifactHandler := artifactapi.NewHandler(artifactService)
+	scriptHandler := scriptassetapi.NewHandler(scriptService)
+	hookHandler := hookapi.NewHandler(hookService)
 	spaceHandler := spaceapi.NewHandler(spaceService).WithCollab(spaceCollabService)
 
 	// Register routes
@@ -695,6 +703,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	generationHandler.RegisterRoutes(rg, authMiddleware)
 	profileHandler.RegisterRoutes(rg, authMiddleware)
 	artifactHandler.RegisterRoutes(rg, authMiddleware)
+	scriptHandler.RegisterRoutes(rg, authMiddleware)
+	hookHandler.RegisterRoutes(rg, authMiddleware)
 	spaceHandler.RegisterRoutes(rg, authMiddleware)
 
 	// Workspace (codeset-template bindings)

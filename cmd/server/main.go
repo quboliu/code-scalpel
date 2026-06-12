@@ -28,9 +28,12 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/api"
+	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 	"github.com/quboliu/code-scalpel/backend/pkg/cache"
+	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
+	"github.com/quboliu/code-scalpel/backend/pkg/routine"
 	"github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 
 	"gorm.io/gorm"
@@ -198,11 +201,18 @@ func main() {
 		&models.Routine{},
 		&models.RoutineRun{},
 		&models.Memory{},
+		&models.PlatformEvent{},
+		&models.EventSubscription{},
+		&models.Script{},
+		&models.Hook{},
 	); err != nil {
 		slog.Error("Failed to migrate database", "error", err)
 		os.Exit(1)
 	}
 	slog.Info("Database migration completed")
+	eventPublisher := events.NewPublisher(db)
+	assets.SetEventPublisher(eventPublisher)
+	routine.SetEventPublisher(eventPublisher)
 
 	// task 202606030517-cody-conversation-memory step 6b: backfill legacy Cody
 	// (advisor_messages) history into the unified conversation store. Idempotent +

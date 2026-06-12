@@ -20,6 +20,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	analyzerpkg "github.com/quboliu/code-scalpel/backend/pkg/analyzer"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
+	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
@@ -91,6 +92,7 @@ type Worker struct {
 	graphWriteLimiter      *coordination.GraphWriteLimiter
 	insightsPrebuilder     InsightsPrebuilder
 	artifactDispatcher     ArtifactDispatcher
+	eventPublisher         events.Publisher
 	insightsBuildOnSuccess bool
 	insightsBuildTimeout   time.Duration
 	insightsPrebuildSem    chan struct{}
@@ -149,6 +151,7 @@ type Config struct {
 	GraphWriteLimiter        *coordination.GraphWriteLimiter
 	InsightsPrebuilder       InsightsPrebuilder
 	ArtifactDispatcher       ArtifactDispatcher
+	EventPublisher           events.Publisher
 	InsightsBuildOnSuccess   bool
 	InsightsBuildTimeout     time.Duration
 	InsightsBuildConcurrency int
@@ -238,6 +241,7 @@ func New(cfg Config) *Worker {
 		graphWriteLimiter:      cfg.GraphWriteLimiter,
 		insightsPrebuilder:     cfg.InsightsPrebuilder,
 		artifactDispatcher:     cfg.ArtifactDispatcher,
+		eventPublisher:         cfg.EventPublisher,
 		insightsBuildOnSuccess: cfg.InsightsBuildOnSuccess,
 		insightsBuildTimeout:   insightsBuildTimeout,
 		insightsPrebuildSem:    make(chan struct{}, insightsBuildConcurrency),
@@ -384,6 +388,7 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 	}
 	// 通知 API Server 失效对应项目缓存
 	w.queue.NotifyJobCompleted(ctx, job.ProjectID.String())
+	w.publishAnalysisCompleted(completedJob)
 	w.triggerInsightsPrebuild(completedJob)
 	w.triggerLayoutPrecompute(completedJob)
 	w.triggerArtifactDispatch(completedJob)
@@ -395,6 +400,25 @@ func (w *Worker) processNextJob(ctx context.Context) (bool, error) {
 
 	w.logger.Info("job completed successfully", "job_id", job.ID)
 	return true, nil
+}
+
+func (w *Worker) publishAnalysisCompleted(job *models.Job) {
+	if job == nil {
+		return
+	}
+	payload := map[string]any{
+		"job_id":     job.ID.String(),
+		"project_id": job.ProjectID.String(),
+		"language":   job.Language,
+		"job_type":   string(job.JobType),
+	}
+	if job.CompletedAt != nil {
+		payload["completed_at"] = job.CompletedAt.UTC().Format(time.RFC3339Nano)
+	}
+	events.PublishBestEffort(context.Background(), w.eventPublisher, w.logger, events.Event{
+		Type:    events.TypeAnalysisCompleted,
+		Payload: payload,
+	})
 }
 
 func (w *Worker) triggerInsightsPrebuild(job *models.Job) {
