@@ -2,6 +2,7 @@ package lexicon
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -38,16 +39,21 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 	if limit <= 0 {
 		limit = DefaultCandidateLimit
 	}
+	if e.graph == nil {
+		return nil, fmt.Errorf("lexicon graph is not configured")
+	}
 	merged := make(map[string]Candidate)
 
-	if e.graph != nil {
-		graphCandidates, err := e.graph.ListSymbolCandidates(ctx, projectID, limit)
-		if err != nil {
-			return nil, err
-		}
-		for _, candidate := range graphCandidates {
-			addCandidate(merged, candidate)
-		}
+	graphNodeCount, err := e.graph.CountProjectNodes(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	graphCandidates, err := e.graph.ListSymbolCandidates(ctx, projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	for _, candidate := range graphCandidates {
+		addCandidate(merged, candidate)
 	}
 
 	if e.db != nil {
@@ -84,6 +90,9 @@ func (e *Extractor) Extract(ctx context.Context, projectID uuid.UUID) ([]Candida
 	})
 	if len(result) > limit {
 		result = result[:limit]
+	}
+	if len(result) == 0 && graphNodeCount > 0 {
+		return nil, fmt.Errorf("lexicon candidate extraction returned zero candidates for non-empty graph: graph_nodes=%d candidates=0; check lexicon filters or graph query", graphNodeCount)
 	}
 	return result, nil
 }

@@ -14,6 +14,7 @@ const (
 	SpaceFileKindMarkdown   = "markdown"
 	SpaceFileKindCSV        = "csv"
 	SpaceFileKindGraphviz   = "graphviz"
+	SpaceFileKindMermaid    = "mermaid"
 	SpaceFileKindDrawio     = "drawio"
 	SpaceFileKindExcalidraw = "excalidraw"
 	SpaceFileKindD2         = "d2"

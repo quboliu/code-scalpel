@@ -2,7 +2,9 @@ package lexicon
 
 import (
 	"context"
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -109,7 +111,7 @@ func TestExtractorIsDeterministic(t *testing.T) {
 	graph := fakeGraphReader{candidates: []Candidate{
 		{Term: "ZetaService", Scope: models.LexiconScopeModule, ScopeRef: "pkg/z", Kind: "class", Frequency: 1},
 		{Term: "AlphaService", Scope: models.LexiconScopeModule, ScopeRef: "pkg/a", Kind: "class", Frequency: 1},
-	}}
+	}, nodeCount: 2}
 	first, err := NewExtractor(db, graph).Extract(ctx, projectID)
 	require.NoError(t, err)
 	second, err := NewExtractor(db, graph).Extract(ctx, projectID)
@@ -118,6 +120,45 @@ func TestExtractorIsDeterministic(t *testing.T) {
 	require.GreaterOrEqual(t, len(first), 3)
 	require.Equal(t, "pkg/a", first[0].ScopeRef)
 	require.Equal(t, "AlphaService", first[0].Term)
+}
+
+func TestEngineBuildFailsWhenGraphIsNotConfigured(t *testing.T) {
+	db := testLexiconDB(t)
+	_, err := NewEngine(db, nil, fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
+	if err == nil {
+		t.Fatal("expected nil graph to fail, got nil")
+	}
+	if !strings.Contains(err.Error(), "lexicon graph is not configured") {
+		t.Fatalf("expected graph configuration error, got %v", err)
+	}
+}
+
+func TestEngineBuildPropagatesGraphAvailabilityError(t *testing.T) {
+	db := testLexiconDB(t)
+	graphErr := errors.New("neo4j unavailable")
+	_, err := NewEngine(db, fakeGraphReader{countErr: graphErr}, fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
+	if !errors.Is(err, graphErr) {
+		t.Fatalf("expected graph availability error, got %v", err)
+	}
+}
+
+func TestEngineBuildFailsWhenNonEmptyGraphYieldsZeroCandidates(t *testing.T) {
+	db := testLexiconDB(t)
+	_, err := NewEngine(db, fakeGraphReader{nodeCount: 79441}, fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
+	if err == nil {
+		t.Fatal("expected non-empty graph with zero candidates to fail, got nil")
+	}
+	if !strings.Contains(err.Error(), "graph_nodes=79441") || !strings.Contains(err.Error(), "candidates=0") {
+		t.Fatalf("expected diagnostic counts in error, got %v", err)
+	}
+}
+
+func TestEngineBuildAllowsEmptyGraphEmptyLexicon(t *testing.T) {
+	db := testLexiconDB(t)
+	result, err := NewEngine(db, fakeGraphReader{nodeCount: 0}, fakeCompletionProvider{}, "fake-model").Build(context.Background(), uuid.New(), "v1")
+	require.NoError(t, err)
+	require.Equal(t, 0, result.CandidateCount)
+	require.Equal(t, 0, result.TermCount)
 }
 
 func TestStoreUpsertTermsDifferentially(t *testing.T) {
@@ -190,10 +231,23 @@ func TestNormalizerUsesProviderBucketResponse(t *testing.T) {
 
 type fakeGraphReader struct {
 	candidates []Candidate
+	nodeCount  int
+	countErr   error
+	listErr    error
 }
 
 func (f fakeGraphReader) ListSymbolCandidates(ctx context.Context, projectID uuid.UUID, limit int) ([]Candidate, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
 	return append([]Candidate(nil), f.candidates...), nil
+}
+
+func (f fakeGraphReader) CountProjectNodes(ctx context.Context, projectID uuid.UUID) (int, error) {
+	if f.countErr != nil {
+		return 0, f.countErr
+	}
+	return f.nodeCount, nil
 }
 
 type fakeCompletionProvider struct {
