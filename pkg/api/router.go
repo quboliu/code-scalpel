@@ -22,10 +22,10 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/contextmanager"
 	agenttools "github.com/quboliu/code-scalpel/backend/pkg/agent/tools"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
-	codyapi "github.com/quboliu/code-scalpel/backend/pkg/api/cody"
 	agentapi "github.com/quboliu/code-scalpel/backend/pkg/api/agent"
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
+	codyapi "github.com/quboliu/code-scalpel/backend/pkg/api/cody"
 	diagramparadigmapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
@@ -531,6 +531,13 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	jobService := job.NewService(r.db, r.s3Client)
 	observabilityService := observability.NewService(r.db, r.cfg.Observability, r.neo4jClient, r.s3Client)
 	graphService := graph.NewService(r.db, r.neo4jClient, r.cfg.Graph, r.cfg.Generation)
+	if r.neo4jClient != nil {
+		if sqlDB, err := r.db.DB(); err != nil {
+			slog.Warn("failed to unwrap postgres DB for layout rebuild precomputer", "error", err)
+		} else {
+			graphService.WithLayoutPrecomputer(neo4jClient.NewLayoutPrecomputer(r.neo4jClient, sqlDB))
+		}
+	}
 	r.graphSvc = graphService
 	filesService := files.NewService(r.db, r.s3Client)
 

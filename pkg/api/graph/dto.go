@@ -38,6 +38,17 @@ type LayoutCommunitiesResponse struct {
 	CommunityEdges []LayoutCommunityEdge `json:"community_edges"`
 }
 
+type LayoutRebuildStatus string
+
+const (
+	LayoutRebuildStarted        LayoutRebuildStatus = "started"
+	LayoutRebuildAlreadyRunning LayoutRebuildStatus = "already_running"
+)
+
+type LayoutRebuildResponse struct {
+	Status LayoutRebuildStatus `json:"status"`
+}
+
 type LayoutCommunity struct {
 	ID             string  `json:"id"`
 	X              float64 `json:"x"`
