@@ -37,10 +37,13 @@ func newArtifactAPITestDB(t *testing.T) *gorm.DB {
 			id text PRIMARY KEY,
 			project_id text NOT NULL,
 			analysis_version text NOT NULL,
+			entry_kind text NOT NULL DEFAULT 'concept',
 			scope text NOT NULL,
 			scope_ref text NOT NULL,
 			term text NOT NULL,
+			category text NOT NULL DEFAULT 'concept',
 			definition text NOT NULL,
+			usage text NOT NULL DEFAULT '',
 			aliases text NOT NULL,
 			domain text,
 			evidence text NOT NULL,
@@ -101,10 +104,13 @@ func TestListLexiconFiltersAndReturnsExports(t *testing.T) {
 			ID:               uuid.New(),
 			ProjectID:        projectID,
 			AnalysisVersion:  "analysis-1",
+			EntryKind:        models.LexiconEntryKindConcept,
 			Scope:            models.LexiconScopeModule,
 			ScopeRef:         "pkg/artifact",
 			Term:             "ArtifactRun",
+			Category:         models.LexiconCategoryPattern,
 			Definition:       "四轨产物运行记录",
+			Usage:            "artifact_runs 记录四轨状态，lexicon 轨发布结构化词条和 Space 文件",
 			Aliases:          `["run"]`,
 			Domain:           "artifact",
 			Evidence:         `[{"file":"pkg/artifact/processor.go","start_line":12}]`,
@@ -118,10 +124,13 @@ func TestListLexiconFiltersAndReturnsExports(t *testing.T) {
 			ID:               uuid.New(),
 			ProjectID:        projectID,
 			AnalysisVersion:  "analysis-1",
+			EntryKind:        models.LexiconEntryKindSymbol,
 			Scope:            models.LexiconScopeFile,
 			ScopeRef:         "pkg/api/router.go",
 			Term:             "Router",
+			Category:         models.LexiconCategoryConcept,
 			Definition:       "HTTP 路由注册",
+			Usage:            "router 将项目 API path 绑定到 handler",
 			Aliases:          `[]`,
 			Domain:           "api",
 			Evidence:         `[]`,
@@ -139,7 +148,7 @@ func TestListLexiconFiltersAndReturnsExports(t *testing.T) {
 		AnalysisVersion: "analysis-1",
 		Track:           models.ArtifactTrackLexicon,
 		Status:          models.ArtifactRunStatusSucceeded,
-		ArtifactMeta:    `{"files":{"markdown":{"space_item_id":"11111111-1111-1111-1111-111111111111","path":"artifacts/analysis-1/lexicon/lexicon.md","mime_type":"text/markdown","size":123},"csv":{"space_item_id":"22222222-2222-2222-2222-222222222222","path":"artifacts/analysis-1/lexicon/lexicon.csv","mime_type":"text/csv","size":45}}}`,
+		ArtifactMeta:    `{"files":{"markdown":{"space_item_id":"11111111-1111-1111-1111-111111111111","path":"artifacts/analysis-1/lexicon/lexicon.md","mime_type":"text/markdown","size":123},"csv":{"space_item_id":"22222222-2222-2222-2222-222222222222","path":"artifacts/analysis-1/lexicon/lexicon.csv","mime_type":"text/csv","size":45},"symbols_markdown":{"space_item_id":"33333333-3333-3333-3333-333333333333","path":"artifacts/analysis-1/lexicon/symbols.md","mime_type":"text/markdown","size":67},"symbols_csv":{"space_item_id":"44444444-4444-4444-4444-444444444444","path":"artifacts/analysis-1/lexicon/symbols.csv","mime_type":"text/csv","size":22}}}`,
 		CreatedAt:       now,
 		UpdatedAt:       now,
 		FinishedAt:      &now,
@@ -150,6 +159,7 @@ func TestListLexiconFiltersAndReturnsExports(t *testing.T) {
 	got, err := NewService(db, nil, nil).ListLexicon(projectID, userID, ListLexiconFilter{
 		AnalysisVersion: "analysis-1",
 		Domain:          "artifact",
+		EntryKind:       models.LexiconEntryKindConcept,
 		Query:           "run",
 		Page:            1,
 		PageSize:        10,
@@ -163,11 +173,30 @@ func TestListLexiconFiltersAndReturnsExports(t *testing.T) {
 	if got.Terms[0].Term != "ArtifactRun" || len(got.Terms[0].Evidence) != 1 {
 		t.Fatalf("unexpected term response: %#v", got.Terms[0])
 	}
+	if got.Terms[0].Category != models.LexiconCategoryPattern || got.Terms[0].Usage == "" {
+		t.Fatalf("term response missing category/usage: %#v", got.Terms[0])
+	}
 	if got.Exports.Markdown == nil || got.Exports.CSV == nil {
 		t.Fatalf("exports missing: %#v", got.Exports)
 	}
 	if got.Exports.CSV.Path != "artifacts/analysis-1/lexicon/lexicon.csv" {
 		t.Fatalf("csv path = %q", got.Exports.CSV.Path)
+	}
+
+	symbols, err := NewService(db, nil, nil).ListLexicon(projectID, userID, ListLexiconFilter{
+		AnalysisVersion: "analysis-1",
+		EntryKind:       models.LexiconEntryKindSymbol,
+		Page:            1,
+		PageSize:        10,
+	})
+	if err != nil {
+		t.Fatalf("ListLexicon symbols: %v", err)
+	}
+	if symbols.Total != 1 || symbols.Terms[0].EntryKind != models.LexiconEntryKindSymbol {
+		t.Fatalf("unexpected symbols response: %#v", symbols)
+	}
+	if symbols.Exports.SymbolsMarkdown == nil || symbols.Exports.SymbolsCSV == nil {
+		t.Fatalf("symbol exports missing: %#v", symbols.Exports)
 	}
 }
 

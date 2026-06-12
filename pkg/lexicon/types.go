@@ -9,8 +9,10 @@ import (
 )
 
 const (
-	DefaultCandidateLimit = 2000
-	DefaultBucketLimit    = 80
+	DefaultCandidateLimit  = 2000
+	DefaultBucketLimit     = 80
+	DefaultSymbolFileLimit = 400
+	DefaultSymbolTermLimit = 1200
 )
 
 type Evidence struct {
@@ -29,14 +31,18 @@ type Candidate struct {
 	Kind       string     `json:"kind"`
 	DomainHint string     `json:"domain_hint,omitempty"`
 	Frequency  int        `json:"frequency"`
+	Exported   bool       `json:"exported,omitempty"`
 	Evidence   []Evidence `json:"evidence"`
 }
 
 type NormalizedTerm struct {
+	EntryKind      string     `json:"entry_kind,omitempty"`
 	Term           string     `json:"term"`
 	Scope          string     `json:"scope"`
 	ScopeRef       string     `json:"scope_ref"`
+	Category       string     `json:"category"`
 	Definition     string     `json:"definition"`
+	Usage          string     `json:"usage"`
 	Aliases        []string   `json:"aliases"`
 	Domain         string     `json:"domain"`
 	Evidence       []Evidence `json:"evidence"`
@@ -49,10 +55,47 @@ type GraphReader interface {
 }
 
 type BuildResult struct {
-	TermCount      int
-	CandidateCount int
-	BucketCount    int
-	Provider       string
+	TermCount            int
+	CandidateCount       int
+	BucketCount          int
+	Provider             string
+	DroppedTermCount     int
+	DroppedTermReasons   map[string]int
+	ConceptTermCount     int
+	SymbolTermCount      int
+	SymbolCandidateCount int
+	SymbolModuleCount    int
+	SymbolFileCount      int
+	SymbolTruncatedCount int
+}
+
+type QualityStats struct {
+	DroppedTermCount   int
+	DroppedTermReasons map[string]int
+}
+
+func (s *QualityStats) AddDrop(reason string) {
+	if reason == "" {
+		reason = "unknown"
+	}
+	s.DroppedTermCount++
+	if s.DroppedTermReasons == nil {
+		s.DroppedTermReasons = map[string]int{}
+	}
+	s.DroppedTermReasons[reason]++
+}
+
+func (s *QualityStats) Merge(other QualityStats) {
+	s.DroppedTermCount += other.DroppedTermCount
+	if len(other.DroppedTermReasons) == 0 {
+		return
+	}
+	if s.DroppedTermReasons == nil {
+		s.DroppedTermReasons = map[string]int{}
+	}
+	for reason, count := range other.DroppedTermReasons {
+		s.DroppedTermReasons[reason] += count
+	}
 }
 
 type CompletionProvider = generation.CompletionProvider

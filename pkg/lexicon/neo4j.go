@@ -29,11 +29,8 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 	if r == nil || r.client == nil {
 		return nil, fmt.Errorf("neo4j client is not configured")
 	}
-	if limit <= 0 {
-		limit = DefaultCandidateLimit
-	}
 	result, err := r.client.ExecuteRead(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
-		cursor, err := tx.Run(ctx, `
+		query := `
 			MATCH (n:Entity {project_id: $projectId})
 			WHERE NOT n:Deleted
 			  AND any(l IN labels(n) WHERE l IN [
@@ -44,13 +41,18 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 			  ])
 			RETURN n.id AS id, n.name AS name, n.qualified_name AS qname,
 			       n.file AS file, n.start_line AS start_line, n.end_line AS end_line,
+			       n.exported AS exported,
 			       [l IN labels(n) WHERE l <> 'Entity' AND l <> 'Deleted' | l][0] AS kind
 			ORDER BY kind, qname, name, id
-			LIMIT $limit
-		`, map[string]any{
+		`
+		params := map[string]any{
 			"projectId": projectID.String(),
-			"limit":     limit,
-		})
+		}
+		if limit > 0 {
+			query += "\nLIMIT $limit"
+			params["limit"] = limit
+		}
+		cursor, err := tx.Run(ctx, query, params)
 		if err != nil {
 			return nil, err
 		}
@@ -65,6 +67,7 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 				continue
 			}
 			file := recordString(record, "file")
+			file = normalizeProjectPath(file)
 			qname := recordString(record, "qname")
 			scope, scopeRef := symbolScope(file, qname)
 			kind := strings.ToLower(recordString(record, "kind"))
@@ -75,6 +78,7 @@ func (r *Neo4jGraphReader) ListSymbolCandidates(ctx context.Context, projectID u
 				Kind:       kind,
 				DomainHint: kind,
 				Frequency:  1,
+				Exported:   recordBool(record, "exported"),
 				Evidence: []Evidence{{
 					Source:    "graph",
 					NodeID:    recordString(record, "id"),
@@ -168,5 +172,20 @@ func recordInt(record *neo4jdriver.Record, key string) int {
 		return int(n)
 	default:
 		return 0
+	}
+}
+
+func recordBool(record *neo4jdriver.Record, key string) bool {
+	value, ok := record.Get(key)
+	if !ok || value == nil {
+		return false
+	}
+	switch b := value.(type) {
+	case bool:
+		return b
+	case string:
+		return strings.EqualFold(b, "true") || strings.EqualFold(b, "public") || strings.EqualFold(b, "exported")
+	default:
+		return false
 	}
 }

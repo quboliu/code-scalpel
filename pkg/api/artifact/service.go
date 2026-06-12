@@ -37,6 +37,7 @@ type ListArtifactsFilter struct {
 
 type ListLexiconFilter struct {
 	AnalysisVersion string
+	EntryKind       string
 	Scope           string
 	ScopeRef        string
 	Domain          string
@@ -76,6 +77,9 @@ func (s *Service) ListLexicon(projectID, userID uuid.UUID, filter ListLexiconFil
 	if strings.TrimSpace(filter.AnalysisVersion) != "" {
 		query = query.Where("analysis_version = ?", strings.TrimSpace(filter.AnalysisVersion))
 	}
+	if kind := normalizeLexiconEntryKind(filter.EntryKind); kind != "" {
+		query = query.Where("entry_kind = ?", kind)
+	}
 	if strings.TrimSpace(filter.Scope) != "" {
 		query = query.Where("scope = ?", strings.TrimSpace(filter.Scope))
 	}
@@ -87,7 +91,7 @@ func (s *Service) ListLexicon(projectID, userID uuid.UUID, filter ListLexiconFil
 	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		like := "%" + strings.ToLower(q) + "%"
-		query = query.Where("LOWER(term) LIKE ? OR LOWER(definition) LIKE ? OR LOWER(aliases) LIKE ?", like, like, like)
+		query = query.Where("LOWER(term) LIKE ? OR LOWER(category) LIKE ? OR LOWER(definition) LIKE ? OR LOWER(usage) LIKE ? OR LOWER(aliases) LIKE ?", like, like, like, like, like)
 	}
 
 	var total int64
@@ -103,7 +107,7 @@ func (s *Service) ListLexicon(projectID, userID uuid.UUID, filter ListLexiconFil
 		return nil, err
 	}
 
-	scopes, domains, err := s.lexiconFacets(project.ID, filter.AnalysisVersion)
+	scopes, domains, err := s.lexiconFacets(project.ID, filter.AnalysisVersion, filter.EntryKind)
 	if err != nil {
 		return nil, err
 	}
@@ -495,10 +499,13 @@ func (s *Service) findProjectForRead(projectID, userID uuid.UUID) (*models.Proje
 	return &project, nil
 }
 
-func (s *Service) lexiconFacets(projectID uuid.UUID, analysisVersion string) ([]string, []string, error) {
+func (s *Service) lexiconFacets(projectID uuid.UUID, analysisVersion string, entryKind string) ([]string, []string, error) {
 	query := s.db.Model(&models.LexiconTerm{}).Where("project_id = ?", projectID)
 	if strings.TrimSpace(analysisVersion) != "" {
 		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
+	}
+	if kind := normalizeLexiconEntryKind(entryKind); kind != "" {
+		query = query.Where("entry_kind = ?", kind)
 	}
 	var scopes []string
 	if err := query.Distinct("scope").Where("scope <> ''").Order("scope ASC").Pluck("scope", &scopes).Error; err != nil {
@@ -507,6 +514,9 @@ func (s *Service) lexiconFacets(projectID uuid.UUID, analysisVersion string) ([]
 	query = s.db.Model(&models.LexiconTerm{}).Where("project_id = ?", projectID)
 	if strings.TrimSpace(analysisVersion) != "" {
 		query = query.Where("analysis_version = ?", strings.TrimSpace(analysisVersion))
+	}
+	if kind := normalizeLexiconEntryKind(entryKind); kind != "" {
+		query = query.Where("entry_kind = ?", kind)
 	}
 	var domains []string
 	if err := query.Distinct("domain").Where("domain <> ''").Order("domain ASC").Pluck("domain", &domains).Error; err != nil {
@@ -557,25 +567,45 @@ func parseLexiconExports(raw string) LexiconExportsResponse {
 		}
 	}
 	return LexiconExportsResponse{
-		Markdown: toFile("markdown"),
-		CSV:      toFile("csv"),
+		Markdown:        toFile("markdown"),
+		CSV:             toFile("csv"),
+		SymbolsMarkdown: toFile("symbols_markdown"),
+		SymbolsCSV:      toFile("symbols_csv"),
 	}
 }
 
 func toLexiconTermResponse(term *models.LexiconTerm) LexiconTermResponse {
+	entryKind := term.EntryKind
+	if entryKind == "" {
+		entryKind = models.LexiconEntryKindConcept
+	}
 	return LexiconTermResponse{
 		ID:              term.ID.String(),
 		ProjectID:       term.ProjectID.String(),
 		AnalysisVersion: term.AnalysisVersion,
+		EntryKind:       entryKind,
 		Scope:           term.Scope,
 		ScopeRef:        term.ScopeRef,
 		Term:            term.Term,
+		Category:        term.Category,
 		Definition:      term.Definition,
+		Usage:           term.Usage,
 		Aliases:         parseStringSlice(term.Aliases),
 		Domain:          term.Domain,
 		Evidence:        parseEvidence(term.Evidence),
 		CandidateCount:  term.CandidateCount,
 		UpdatedAt:       term.UpdatedAt,
+	}
+}
+
+func normalizeLexiconEntryKind(kind string) string {
+	switch strings.TrimSpace(strings.ToLower(kind)) {
+	case models.LexiconEntryKindConcept:
+		return models.LexiconEntryKindConcept
+	case models.LexiconEntryKindSymbol:
+		return models.LexiconEntryKindSymbol
+	default:
+		return ""
 	}
 }
 

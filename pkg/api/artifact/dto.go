@@ -69,10 +69,13 @@ type LexiconTermResponse struct {
 	ID              string                    `json:"id"`
 	ProjectID       string                    `json:"project_id"`
 	AnalysisVersion string                    `json:"analysis_version"`
+	EntryKind       string                    `json:"entry_kind"`
 	Scope           string                    `json:"scope"`
 	ScopeRef        string                    `json:"scope_ref"`
 	Term            string                    `json:"term"`
+	Category        string                    `json:"category"`
 	Definition      string                    `json:"definition"`
+	Usage           string                    `json:"usage"`
 	Aliases         []string                  `json:"aliases"`
 	Domain          string                    `json:"domain,omitempty"`
 	Evidence        []LexiconEvidenceResponse `json:"evidence"`
@@ -88,8 +91,10 @@ type LexiconExportFileResponse struct {
 }
 
 type LexiconExportsResponse struct {
-	Markdown *LexiconExportFileResponse `json:"markdown,omitempty"`
-	CSV      *LexiconExportFileResponse `json:"csv,omitempty"`
+	Markdown        *LexiconExportFileResponse `json:"markdown,omitempty"`
+	CSV             *LexiconExportFileResponse `json:"csv,omitempty"`
+	SymbolsMarkdown *LexiconExportFileResponse `json:"symbols_markdown,omitempty"`
+	SymbolsCSV      *LexiconExportFileResponse `json:"symbols_csv,omitempty"`
 }
 
 type LexiconFacetResponse struct {

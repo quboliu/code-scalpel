@@ -1705,10 +1705,13 @@ export interface LexiconTerm {
     id: string;
     project_id: string;
     analysis_version: string;
+    entry_kind: 'concept' | 'symbol' | string;
     scope: 'project' | 'module' | 'file' | string;
     scope_ref: string;
     term: string;
+    category: 'concept' | 'method' | 'state' | 'methodology' | 'pattern' | string;
     definition: string;
+    usage: string;
     aliases: string[];
     domain?: string;
     evidence: LexiconEvidence[];
@@ -1735,6 +1738,8 @@ export interface LexiconListResponse {
     exports: {
         markdown?: LexiconExportFile;
         csv?: LexiconExportFile;
+        symbols_markdown?: LexiconExportFile;
+        symbols_csv?: LexiconExportFile;
     };
 }
 
@@ -3406,6 +3411,7 @@ export const api = {
             scope?: string;
             scope_ref?: string;
             domain?: string;
+            entry_kind?: 'concept' | 'symbol' | string;
             q?: string;
             analysis_version?: string;
         }) => {
@@ -3415,6 +3421,7 @@ export const api = {
             if (params?.scope) searchParams.set('scope', params.scope);
             if (params?.scope_ref) searchParams.set('scope_ref', params.scope_ref);
             if (params?.domain) searchParams.set('domain', params.domain);
+            if (params?.entry_kind) searchParams.set('entry_kind', params.entry_kind);
             if (params?.q) searchParams.set('q', params.q);
             if (params?.analysis_version) searchParams.set('analysis_version', params.analysis_version);
             const query = searchParams.toString();

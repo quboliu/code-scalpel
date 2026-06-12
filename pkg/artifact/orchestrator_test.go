@@ -185,6 +185,85 @@ func TestEnrichmentHandlerBatchesEmbeddingsAndWrites(t *testing.T) {
 	require.Equal(t, 3, graph.totalWritten())
 }
 
+func TestLexiconHandlerPublishesConceptAndSymbolExports(t *testing.T) {
+	projectID := uuid.New()
+	run := models.ArtifactRun{
+		ID:              uuid.New(),
+		ProjectID:       projectID,
+		AnalysisVersion: "analysis-lexicon",
+		Track:           models.ArtifactTrackLexicon,
+		Status:          models.ArtifactRunStatusPending,
+	}
+	store := &fakeLexiconTermStore{
+		termsByKind: map[string][]models.LexiconTerm{
+			models.LexiconEntryKindConcept: {
+				{
+					ID:              uuid.New(),
+					ProjectID:       projectID,
+					AnalysisVersion: "analysis-lexicon",
+					EntryKind:       models.LexiconEntryKindConcept,
+					Scope:           models.LexiconScopeProject,
+					ScopeRef:        "project",
+					Term:            "ArtifactRun",
+					Category:        models.LexiconCategoryPattern,
+					Definition:      "产物轨运行登记",
+					Usage:           "artifact_runs 记录产物轨状态",
+					Aliases:         `[]`,
+					Domain:          "artifact",
+					Evidence:        `[{"source":"graph","node_id":"n1"}]`,
+				},
+			},
+			models.LexiconEntryKindSymbol: {
+				{
+					ID:              uuid.New(),
+					ProjectID:       projectID,
+					AnalysisVersion: "analysis-lexicon",
+					EntryKind:       models.LexiconEntryKindSymbol,
+					Scope:           models.LexiconScopeFile,
+					ScopeRef:        "pkg/artifact/handlers.go",
+					Term:            "LexiconHandler",
+					Definition:      "struct LexiconHandler 是 pkg/artifact/handlers.go 中的导出实现符号。",
+					Aliases:         `[]`,
+					Domain:          "symbol",
+					Evidence:        `[{"source":"graph","file":"pkg/artifact/handlers.go","start_line":127}]`,
+				},
+			},
+		},
+	}
+	publisher := &fakeSpacePublisher{}
+	handler := NewLexiconHandler(lexiconEngineFunc(func(ctx context.Context, projectID uuid.UUID, analysisVersion string) (LexiconBuildResult, error) {
+		return LexiconBuildResult{
+			TermCount:            2,
+			ConceptTermCount:     1,
+			SymbolTermCount:      1,
+			SymbolCandidateCount: 1,
+			SymbolModuleCount:    1,
+			SymbolFileCount:      1,
+		}, nil
+	})).WithExports(store, publisher)
+
+	result, err := handler.Handle(context.Background(), run)
+	require.NoError(t, err)
+	require.Equal(t, models.ArtifactRunStatusSucceeded, result.Status)
+	require.Equal(t, 2, result.LexiconTermCount)
+	require.Len(t, publisher.paths, 4)
+	wantPaths := map[string]bool{
+		"artifacts/analysis-lexicon/lexicon/lexicon.md":  true,
+		"artifacts/analysis-lexicon/lexicon/lexicon.csv": true,
+		"artifacts/analysis-lexicon/lexicon/symbols.md":  true,
+		"artifacts/analysis-lexicon/lexicon/symbols.csv": true,
+	}
+	for _, got := range publisher.paths {
+		if !wantPaths[got] {
+			t.Fatalf("unexpected published path %q in %#v", got, publisher.paths)
+		}
+	}
+	files := result.Meta["files"].(map[string]any)
+	if files["symbols_markdown"] == nil || files["symbols_csv"] == nil {
+		t.Fatalf("symbol exports missing from meta: %#v", result.Meta)
+	}
+}
+
 type fakeEmbeddingGraph struct {
 	pages        [][]EmbeddingCandidate
 	ensureCalled bool
@@ -240,3 +319,33 @@ func (p *fakeEmbeddingProvider) Embed(ctx context.Context, texts []string) ([][]
 }
 
 var _ generation.EmbeddingProvider = (*fakeEmbeddingProvider)(nil)
+
+type fakeLexiconTermStore struct {
+	termsByKind map[string][]models.LexiconTerm
+}
+
+func (s *fakeLexiconTermStore) ListAllTerms(ctx context.Context, projectID uuid.UUID, analysisVersion string) ([]models.LexiconTerm, error) {
+	out := []models.LexiconTerm{}
+	for _, terms := range s.termsByKind {
+		out = append(out, terms...)
+	}
+	return out, nil
+}
+
+func (s *fakeLexiconTermStore) ListAllTermsByKind(ctx context.Context, projectID uuid.UUID, analysisVersion string, entryKind string) ([]models.LexiconTerm, error) {
+	return append([]models.LexiconTerm(nil), s.termsByKind[entryKind]...), nil
+}
+
+type fakeSpacePublisher struct {
+	paths []string
+}
+
+func (p *fakeSpacePublisher) PublishMarkdown(ctx context.Context, projectID uuid.UUID, filePath string, content string, metadata map[string]any) (PublishedFile, error) {
+	p.paths = append(p.paths, filePath)
+	return PublishedFile{ID: uuid.New(), Path: filePath, MimeType: "text/markdown", Size: int64(len(content))}, nil
+}
+
+func (p *fakeSpacePublisher) UploadFile(ctx context.Context, projectID uuid.UUID, filePath string, data []byte, mimeType string, metadata map[string]any) (PublishedFile, error) {
+	p.paths = append(p.paths, filePath)
+	return PublishedFile{ID: uuid.New(), Path: filePath, MimeType: mimeType, Size: int64(len(data))}, nil
+}

@@ -10,6 +10,7 @@ import (
 type Engine struct {
 	extractor  *Extractor
 	normalizer *Normalizer
+	annotator  *SymbolAnnotator
 	store      *Store
 }
 
@@ -17,6 +18,7 @@ func NewEngine(db *gorm.DB, graph GraphReader, provider CompletionProvider, mode
 	return &Engine{
 		extractor:  NewExtractor(db, graph),
 		normalizer: NewNormalizer(provider, model),
+		annotator:  NewSymbolAnnotator(SymbolGlossaryOptions{}),
 		store:      NewStore(db),
 	}
 }
@@ -26,18 +28,35 @@ func (e *Engine) Build(ctx context.Context, projectID uuid.UUID, analysisVersion
 	if err != nil {
 		return BuildResult{}, err
 	}
-	terms, bucketCount, err := e.normalizer.Normalize(ctx, candidates)
+	terms, bucketCount, quality, err := e.normalizer.Normalize(ctx, candidates)
 	if err != nil {
 		return BuildResult{}, err
 	}
-	written, err := e.store.UpsertTerms(ctx, projectID, analysisVersion, terms)
+	written, err := e.store.UpsertConceptTerms(ctx, projectID, analysisVersion, terms)
+	if err != nil {
+		return BuildResult{}, err
+	}
+	symbolCandidates, err := e.extractor.ExtractSymbols(ctx, projectID)
+	if err != nil {
+		return BuildResult{}, err
+	}
+	symbols, symbolStats := e.annotator.Annotate(symbolCandidates)
+	symbolWritten, err := e.store.UpsertSymbolTerms(ctx, projectID, analysisVersion, symbols)
 	if err != nil {
 		return BuildResult{}, err
 	}
 	return BuildResult{
-		TermCount:      written,
-		CandidateCount: len(candidates),
-		BucketCount:    bucketCount,
-		Provider:       e.normalizer.ProviderName(),
+		TermCount:            written + symbolWritten,
+		CandidateCount:       len(candidates),
+		BucketCount:          bucketCount,
+		Provider:             e.normalizer.ProviderName(),
+		DroppedTermCount:     quality.DroppedTermCount,
+		DroppedTermReasons:   quality.DroppedTermReasons,
+		ConceptTermCount:     written,
+		SymbolTermCount:      symbolWritten,
+		SymbolCandidateCount: symbolStats.CandidateCount,
+		SymbolModuleCount:    symbolStats.ModuleCount,
+		SymbolFileCount:      symbolStats.FileCount,
+		SymbolTruncatedCount: symbolStats.TruncatedCount,
 	}, nil
 }

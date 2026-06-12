@@ -117,6 +117,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// task 202606112224-m2-lexicon-symbol-glossary: split lexicon rows into
+	// concept and symbol domains before AutoMigrate reconciles the model index.
+	if err := bootstrap.MigrateLexiconEntryKind(db); err != nil {
+		slog.Error("Failed to migrate lexicon entry_kind", "error", err)
+		os.Exit(1)
+	}
+
 	// Auto-migrate database schema
 	if err := db.AutoMigrate(
 		&models.User{},

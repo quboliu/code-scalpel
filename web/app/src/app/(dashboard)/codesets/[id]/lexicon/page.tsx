@@ -19,10 +19,12 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { triggerBrowserDownload } from '../_components'
 
 const PAGE_SIZE = 50
+type EntryKind = 'concept' | 'symbol'
 
 function statusClass(status: string) {
     switch (status) {
@@ -157,14 +159,16 @@ export default function CodesetLexiconPage() {
     const [query, setQuery] = useState('')
     const [domain, setDomain] = useState('')
     const [scopeRef, setScopeRef] = useState('')
+    const [entryKind, setEntryKind] = useState<EntryKind>('concept')
 
     const lexiconQuery = useQuery({
-        queryKey: ['lexicon', projectId, page, query, domain, scopeRef],
+        queryKey: ['lexicon', projectId, entryKind, page, query, domain, scopeRef],
         queryFn: () => api.lexicon.list(projectId, {
             page,
             page_size: PAGE_SIZE,
+            entry_kind: entryKind,
             q: query || undefined,
-            domain: domain || undefined,
+            domain: entryKind === 'concept' ? domain || undefined : undefined,
             scope_ref: scopeRef || undefined,
         }),
     })
@@ -186,20 +190,25 @@ export default function CodesetLexiconPage() {
 
     const terms = lexiconQuery.data?.terms || []
     const totalPages = Math.max(1, Math.ceil((lexiconQuery.data?.total || 0) / PAGE_SIZE))
+    const isConceptTab = entryKind === 'concept'
+    const exportMarkdown = isConceptTab ? lexiconQuery.data?.exports.markdown : lexiconQuery.data?.exports.symbols_markdown
+    const exportCSV = isConceptTab ? lexiconQuery.data?.exports.csv : lexiconQuery.data?.exports.symbols_csv
+    const markdownFilename = isConceptTab ? 'lexicon.md' : 'symbols.md'
+    const csvFilename = isConceptTab ? 'lexicon.csv' : 'symbols.csv'
 
     return (
         <div className="space-y-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-normal text-foreground">术语册</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">项目术语、定义、别名、领域和源码证据。</p>
+                    <p className="mt-1 text-sm text-muted-foreground">项目概念术语、实现符号注解和源码证据。</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button
                         variant="outline"
                         size="sm"
-                        disabled={!lexiconQuery.data?.exports.markdown}
-                        onClick={() => downloadExport(lexiconQuery.data?.exports.markdown, 'lexicon.md')}
+                        disabled={!exportMarkdown}
+                        onClick={() => downloadExport(exportMarkdown, markdownFilename)}
                     >
                         <Download className="mr-2 h-4 w-4" />
                         MD
@@ -207,8 +216,8 @@ export default function CodesetLexiconPage() {
                     <Button
                         variant="outline"
                         size="sm"
-                        disabled={!lexiconQuery.data?.exports.csv}
-                        onClick={() => downloadExport(lexiconQuery.data?.exports.csv, 'lexicon.csv')}
+                        disabled={!exportCSV}
+                        onClick={() => downloadExport(exportCSV, csvFilename)}
                     >
                         <Download className="mr-2 h-4 w-4" />
                         CSV
@@ -221,6 +230,21 @@ export default function CodesetLexiconPage() {
             ) : (
                 <Skeleton className="h-28 w-full rounded-md" />
             )}
+
+            <Tabs
+                value={entryKind}
+                onValueChange={(value) => {
+                    setEntryKind(value as EntryKind)
+                    setPage(1)
+                    setDomain('')
+                    setScopeRef('')
+                }}
+            >
+                <TabsList>
+                    <TabsTrigger value="concept">概念术语</TabsTrigger>
+                    <TabsTrigger value="symbol">符号册</TabsTrigger>
+                </TabsList>
+            </Tabs>
 
             <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
                 <aside className="space-y-3">
@@ -235,57 +259,87 @@ export default function CodesetLexiconPage() {
                                 value={query}
                                 onChange={(event) => { setPage(1); setQuery(event.target.value) }}
                                 className="pl-9"
-                                placeholder="搜索 term、定义、别名"
+                                placeholder={isConceptTab ? '搜索 term、类型、定义、体现、别名' : '搜索符号、定义、路径'}
                             />
                         </div>
-                        <select
-                            value={domain}
-                            onChange={(event) => { setPage(1); setDomain(event.target.value) }}
-                            className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
-                        >
-                            <option value="">全部 domain</option>
-                            {(lexiconQuery.data?.facets.domains || []).map((item) => (
-                                <option key={item} value={item}>{item}</option>
-                            ))}
-                        </select>
+                        {isConceptTab ? (
+                            <select
+                                value={domain}
+                                onChange={(event) => { setPage(1); setDomain(event.target.value) }}
+                                className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                            >
+                                <option value="">全部 domain</option>
+                                {(lexiconQuery.data?.facets.domains || []).map((item) => (
+                                    <option key={item} value={item}>{item}</option>
+                                ))}
+                            </select>
+                        ) : null}
                     </div>
 
                     <div className="overflow-hidden rounded-md border border-border bg-background">
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[980px] text-sm">
+                            <table className={cn('w-full text-sm', isConceptTab ? 'min-w-[1320px]' : 'min-w-[920px]')}>
                                 <thead className="bg-muted/60 text-xs text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 text-left font-medium">term</th>
-                                        <th className="px-3 py-2 text-left font-medium">定义</th>
-                                        <th className="px-3 py-2 text-left font-medium">别名</th>
-                                        <th className="px-3 py-2 text-left font-medium">domain</th>
-                                        <th className="px-3 py-2 text-left font-medium">scope</th>
-                                        <th className="px-3 py-2 text-left font-medium">evidence</th>
-                                    </tr>
+                                    {isConceptTab ? (
+                                        <tr>
+                                            <th className="px-3 py-2 text-left font-medium">term</th>
+                                            <th className="px-3 py-2 text-left font-medium">category</th>
+                                            <th className="px-3 py-2 text-left font-medium">定义</th>
+                                            <th className="px-3 py-2 text-left font-medium">本项目体现</th>
+                                            <th className="px-3 py-2 text-left font-medium">别名</th>
+                                            <th className="px-3 py-2 text-left font-medium">domain</th>
+                                            <th className="px-3 py-2 text-left font-medium">scope</th>
+                                            <th className="px-3 py-2 text-left font-medium">evidence</th>
+                                        </tr>
+                                    ) : (
+                                        <tr>
+                                            <th className="px-3 py-2 text-left font-medium">符号</th>
+                                            <th className="px-3 py-2 text-left font-medium">scope_ref</th>
+                                            <th className="px-3 py-2 text-left font-medium">定义</th>
+                                            <th className="px-3 py-2 text-left font-medium">scope</th>
+                                            <th className="px-3 py-2 text-left font-medium">evidence</th>
+                                        </tr>
+                                    )}
                                 </thead>
                                 <tbody className="divide-y divide-border">
                                     {lexiconQuery.isLoading ? (
                                         Array.from({ length: 6 }).map((_, index) => (
                                             <tr key={index}>
-                                                <td className="px-3 py-3" colSpan={6}><Skeleton className="h-5 w-full" /></td>
+                                                <td className="px-3 py-3" colSpan={isConceptTab ? 8 : 5}><Skeleton className="h-5 w-full" /></td>
                                             </tr>
                                         ))
                                     ) : terms.length === 0 ? (
                                         <tr>
-                                            <td colSpan={6} className="px-3 py-10 text-center text-sm text-muted-foreground">暂无术语</td>
+                                            <td colSpan={isConceptTab ? 8 : 5} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                                                {isConceptTab ? '暂无术语' : '暂无符号'}
+                                            </td>
                                         </tr>
                                     ) : (
                                         terms.map((term) => (
                                             <tr key={term.id} className="align-top hover:bg-muted/30">
-                                                <td className="px-3 py-3 font-medium text-foreground">{term.term}</td>
-                                                <td className="max-w-[360px] px-3 py-3 text-foreground">{term.definition}</td>
-                                                <td className="px-3 py-3 text-muted-foreground">{term.aliases.join(', ') || '-'}</td>
-                                                <td className="px-3 py-3"><Badge variant="secondary">{term.domain || 'default'}</Badge></td>
-                                                <td className="px-3 py-3 text-muted-foreground">
-                                                    <div>{term.scope}</div>
-                                                    <div className="max-w-[200px] truncate text-xs">{term.scope_ref}</div>
-                                                </td>
-                                                <td className="px-3 py-3"><EvidenceLinks term={term} projectId={projectId} /></td>
+                                                {isConceptTab ? (
+                                                    <>
+                                                        <td className="px-3 py-3 font-medium text-foreground">{term.term}</td>
+                                                        <td className="px-3 py-3"><Badge variant="outline">{term.category || 'concept'}</Badge></td>
+                                                        <td className="max-w-[300px] px-3 py-3 text-foreground">{term.definition}</td>
+                                                        <td className="max-w-[420px] px-3 py-3 text-foreground">{term.usage || '-'}</td>
+                                                        <td className="px-3 py-3 text-muted-foreground">{term.aliases.join(', ') || '-'}</td>
+                                                        <td className="px-3 py-3"><Badge variant="secondary">{term.domain || 'default'}</Badge></td>
+                                                        <td className="px-3 py-3 text-muted-foreground">
+                                                            <div>{term.scope}</div>
+                                                            <div className="max-w-[200px] truncate text-xs">{term.scope_ref}</div>
+                                                        </td>
+                                                        <td className="px-3 py-3"><EvidenceLinks term={term} projectId={projectId} /></td>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <td className="px-3 py-3 font-medium text-foreground">{term.term}</td>
+                                                        <td className="max-w-[280px] px-3 py-3 text-muted-foreground">{term.scope_ref}</td>
+                                                        <td className="max-w-[420px] px-3 py-3 text-foreground">{term.definition}</td>
+                                                        <td className="px-3 py-3 text-muted-foreground">{term.scope}</td>
+                                                        <td className="px-3 py-3"><EvidenceLinks term={term} projectId={projectId} /></td>
+                                                    </>
+                                                )}
                                             </tr>
                                         ))
                                     )}
