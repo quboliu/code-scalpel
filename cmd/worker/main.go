@@ -32,6 +32,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
+	graphlayout "github.com/quboliu/code-scalpel/backend/pkg/graph/layout"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/hooks"
 	"github.com/quboliu/code-scalpel/backend/pkg/lexicon"
@@ -171,7 +172,9 @@ func run() int {
 		cfg.Worker.GraphWriteLockPollInterval,
 	)
 	insightsPrebuilder := graphapi.NewService(db, neo4j, cfg.Graph)
-	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB)
+	layoutPrecomputer := neo4jclient.NewLayoutPrecomputer(neo4j, sqlDB, neo4jclient.WithLayoutOptions(graphlayout.Options{
+		StructuralPackageThreshold: cfg.Graph.LayoutStructuralPackageThreshold,
+	}))
 
 	// Set build info metric
 	metrics.SetBuildInfo(version, fmt.Sprintf("worker-%s", lang))
