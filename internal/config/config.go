@@ -52,11 +52,12 @@ type AgentConfig struct {
 
 // EmbeddingConfig holds embedding provider settings for RAG.
 type EmbeddingConfig struct {
-	Provider   string `env:"EMBEDDING_PROVIDER" envDefault:"openai"`
-	Model      string `env:"EMBEDDING_MODEL" envDefault:"text-embedding-3-small"`
-	BaseURL    string `env:"EMBEDDING_BASE_URL" envDefault:"https://api.openai.com/v1"`
-	APIKey     string `env:"EMBEDDING_API_KEY" envDefault:""`
-	Dimensions int    `env:"EMBEDDING_DIMENSIONS" envDefault:"1536"`
+	Provider       string `env:"EMBEDDING_PROVIDER" envDefault:"openai"`
+	Model          string `env:"EMBEDDING_MODEL" envDefault:"text-embedding-3-small"`
+	BaseURL        string `env:"EMBEDDING_BASE_URL" envDefault:"https://api.openai.com/v1"`
+	APIKey         string `env:"EMBEDDING_API_KEY" envDefault:""`
+	Dimensions     int    `env:"EMBEDDING_DIMENSIONS" envDefault:"1536"`
+	SendDimensions bool   `env:"EMBEDDING_SEND_DIMENSIONS" envDefault:"false"`
 }
 
 // Validate ensures Dimensions is a sane pgvector column width.
