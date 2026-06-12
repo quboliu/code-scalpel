@@ -1747,7 +1747,7 @@ export interface ArtifactTrackRun {
     id: string;
     project_id: string;
     analysis_version: string;
-    track: 'enrich' | 'lexicon' | 'readme' | 'diagram' | string;
+    track: 'enrich' | 'lexicon' | 'profile' | 'diagram' | string;
     status: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | string;
     attempt: number;
     error_message?: string;
@@ -2662,18 +2662,6 @@ export const api = {
         profileStatus: (projectId: string) =>
             fetchApi<SpaceProfileStatus>(`/projects/${projectId}/space/profile-card/status`),
 
-        regenerateProfileCard: (projectId: string, data: { force?: boolean } = { force: true }) =>
-            fetchApi<SpaceProfileTriggerResponse>(`/projects/${projectId}/space/profile-card/regenerate`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-
-        cancelProfileCard: (projectId: string, profileJobId: string) =>
-            fetchApi<{ status: string }>(`/projects/${projectId}/space/profile-card/cancel`, {
-                method: 'POST',
-                body: JSON.stringify({ profile_job_id: profileJobId }),
-            }),
-
         /**
          * Phase C1（只读汇聚）：列当前登录用户跨所有项目的 Space 文件。
          * GET /space/my-files?kinds=markdown&q=...&page=1&page_size=20
@@ -3432,6 +3420,10 @@ export const api = {
             if (analysisVersion) searchParams.set('analysis_version', analysisVersion);
             return fetchApi<ArtifactRunsResponse>(`/projects/${projectId}/artifacts?${searchParams.toString()}`);
         },
+        rerunTrack: (projectId: string, track: string) =>
+            fetchApi<{ dispatched: boolean; run: ArtifactTrackRun }>(`/projects/${projectId}/artifacts/tracks/${track}/rerun`, {
+                method: 'POST',
+            }),
     },
 
     lexicon: {

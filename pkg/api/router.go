@@ -10,10 +10,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"runtime/debug"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
 
@@ -42,7 +40,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/middleware"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/observability"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/profile"
-	profilecardapi "github.com/quboliu/code-scalpel/backend/pkg/api/profilecard"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/project"
 	routineapi "github.com/quboliu/code-scalpel/backend/pkg/api/routine"
 	scriptassetapi "github.com/quboliu/code-scalpel/backend/pkg/api/scriptasset"
@@ -50,6 +47,7 @@ import (
 	studioapi "github.com/quboliu/code-scalpel/backend/pkg/api/studio"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/upload"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
+	artifactcore "github.com/quboliu/code-scalpel/backend/pkg/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/cache"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
@@ -475,7 +473,6 @@ type Router struct {
 	diagramRunner       *diagramsets.Runner
 	thumbnailRunner     *diagramsets.ThumbnailRunner
 	agentEngine         *agent.Engine
-	profileCardService  *profilecardapi.Service
 	routineService      *routine.Service
 	routineScheduler    *routine.Scheduler
 }
@@ -634,7 +631,8 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 	}
 	generationService := generation.NewService(r.db, r.cfg.Generation)
 	profileService := profile.NewService(r.db)
-	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client)
+	artifactOrchestrator := artifactcore.NewOrchestrator(r.db, queue.New(r.db))
+	artifactService := artifactapi.NewService(r.db, generationService, r.s3Client).WithOrchestrator(artifactOrchestrator)
 	scriptService := scripts.NewService(r.db)
 	hookService := hooks.NewService(r.db)
 	// task 202605240923-m1-T3: pass s3 so CAS blob routing can route large
@@ -1032,14 +1030,6 @@ func (r *Router) registerV1Routes(rg *gin.RouterGroup) {
 		}
 	}
 
-	var profileCardRunner profilecardapi.AgentRunner
-	if r.agentEngine != nil {
-		profileCardRunner = r.agentEngine
-	}
-	r.profileCardService = profilecardapi.NewService(r.db, profileCardRunner, r.cfg.Agent.MaxTimeout)
-	profileCardHandler := profilecardapi.NewHandler(r.profileCardService)
-	profileCardHandler.RegisterRoutes(rg, authMiddleware)
-
 	// Diagram renderer proxies
 	rg.POST("/render/plantuml", authMiddleware, r.proxyPlantUML)
 	rg.POST("/render/d2", authMiddleware, r.proxyD2)
@@ -1055,14 +1045,6 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	if r.generationProcessor != nil && r.cfg.Generation.RunsInAPI() {
 		r.generationProcessor.Start(ctx)
 	}
-	if r.profileCardService != nil {
-		if err := r.profileCardService.RecoverStale(ctx); err != nil {
-			slog.Warn("profile card stale recovery failed", "error", err)
-		}
-	}
-	if r.agentEngine != nil && r.profileCardService != nil {
-		r.subscribeProfileCardGeneration(ctx)
-	}
 	if r.diagramRunner != nil {
 		go r.diagramRunner.Run(ctx)
 	}
@@ -1073,32 +1055,6 @@ func (r *Router) StartBackgroundTasks(ctx context.Context) {
 	if r.routineScheduler != nil {
 		go r.routineScheduler.Run(ctx)
 	}
-}
-
-func (r *Router) subscribeProfileCardGeneration(ctx context.Context) {
-	pl := queue.NewPayloadListener(r.cfg.Database.DSN(), queue.JobCompletedChannel)
-	go func() {
-		defer func() {
-			if err := recover(); err != nil {
-				slog.Error("profile_card.auto_trigger_panic", "panic", err, "stack", string(debug.Stack()))
-			}
-		}()
-		pl.Listen(ctx, func(projectID string) {
-			defer func() {
-				if err := recover(); err != nil {
-					slog.Error("profile_card.auto_trigger_callback_panic", "project_id", projectID, "panic", err, "stack", string(debug.Stack()))
-				}
-			}()
-			pid, err := uuid.Parse(projectID)
-			if err != nil {
-				slog.Warn("profile card auto-generation trigger received invalid project id", "project_id", projectID, "error", err)
-				return
-			}
-			if _, err := r.profileCardService.TriggerAuto(ctx, pid); err != nil {
-				slog.Warn("profile card auto-generation trigger failed", "project_id", projectID, "error", err)
-			}
-		})
-	}()
 }
 
 // healthCheck returns the health status of the server.

@@ -272,46 +272,6 @@ func builtinSkills() []models.Skill {
 			Color:        "green",
 		},
 		{
-			Slug:          "project_profile_card",
-			Name:          "项目 Profile Card",
-			Description:   "生成项目级深度画像文章：项目定位、架构布局、核心模块、调用热点、复杂度、风险和阅读路线",
-			Category:      models.SkillCategoryGeneration,
-			TargetType:    models.SkillTargetCodeset,
-			ExecutionMode: models.SkillModeStrategy,
-			AllowedTools:  mustJSON([]string{"list_packages", "get_call_hotspots", "get_coupling_report", "get_complexity_report"}),
-			Steps: mustJSON([]strategyStepJSON{
-				{ToolName: "list_packages", Description: "获取项目包结构总览", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
-				{ToolName: "get_call_hotspots", Description: "识别核心函数和调用热点", ArgsTemplate: `{"project_id":"{{project_id}}","limit":30}`},
-				{ToolName: "get_coupling_report", Description: "分析模块耦合关系", ArgsTemplate: `{"project_id":"{{project_id}}"}`},
-				{ToolName: "get_complexity_report", Description: "识别高复杂度区域", ArgsTemplate: `{"project_id":"{{project_id}}","min_complexity":8,"limit":40}`},
-			}),
-			Prompt: `你是一位负责自动调研代码项目的资深技术作者。请基于工具结果生成一篇项目 Profile Card Markdown 文章，目标是达到 Code Wiki 风格的深度和可读性。
-
-文章必须包含：
-1. 项目一句话定位和适用场景
-2. 项目整体结构和模块地图
-3. 核心运行链路和关键入口
-4. 重要包、函数和调用热点
-5. 模块耦合、复杂度和维护风险
-6. 新人阅读路线
-7. 可继续深挖的问题清单
-
-写作要求：
-- 默认使用中文输出；如果运行参数明确要求英文，则使用英文输出。
-- 不要编造工具结果中没有证据支持的事实；对推断必须标注“推断”。
-- 仅输出最终 Markdown 正文，第一段必须是正式文档内容，推荐第一行直接使用一级标题。
-- 不要输出任何对话式前缀、执行说明、致谢、确认语或总结性包装语；禁止写“好的”“遵照您的指示”“以下是”“这是根据您提供的分析数据生成的”等内容。
-- 不要使用 Markdown 代码围栏包裹全文。
-- 当 output_language 为 zh 时，除代码标识符、包名、函数名、路径和引用原文外，所有标题、段落、表格字段和建议必须使用中文，适合直接保存为 profile-card.md。
-- 当 output_language 为 en 时，除代码标识符、包名、函数名、路径和引用原文外，所有标题、段落、表格字段和建议必须使用英文，适合直接保存为 profile-card.en.md；不要写中文说明。
-- 结构使用 Markdown 标题、表格和列表，内容要适合直接保存为 Space 文件。`,
-			OutputFormat: models.SkillOutputReport,
-			Visibility:   models.SkillVisibilityPublic,
-			Status:       models.SkillStatusActive,
-			Icon:         "Library",
-			Color:        "teal",
-		},
-		{
 			Slug:          "security_scan",
 			Name:          "并发安全检查",
 			Description:   "并发安全与依赖结构检查：goroutine 启动点、字段写冲突、循环依赖、高复杂度函数",

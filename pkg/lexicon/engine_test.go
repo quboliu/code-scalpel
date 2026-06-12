@@ -127,12 +127,12 @@ func TestExtractorIsDeterministic(t *testing.T) {
 	require.Equal(t, "AlphaService", first[0].Term)
 }
 
-func TestExtractorIgnoresGeneratedArtifactReadmeCandidates(t *testing.T) {
+func TestExtractorIgnoresGeneratedArtifactProfileCandidates(t *testing.T) {
 	db := testLexiconDB(t)
 	ctx := context.Background()
 	projectID := uuid.New()
 
-	insertReadme := func(itemID, revisionID uuid.UUID, filePath, name, sourceKind, content string) {
+	insertSourceDoc := func(itemID, revisionID uuid.UUID, filePath, name, sourceKind, content string) {
 		t.Helper()
 		require.NoError(t, db.Exec(
 			`INSERT INTO project_space_revisions(id, item_id, project_id, content_text) VALUES (?, ?, ?, ?)`,
@@ -144,8 +144,8 @@ func TestExtractorIgnoresGeneratedArtifactReadmeCandidates(t *testing.T) {
 		).Error)
 	}
 
-	insertReadme(uuid.New(), uuid.New(), "README.md", "README.md", models.SpaceSourceManual, "CodeScalpel GraphRAG")
-	insertReadme(uuid.New(), uuid.New(), "artifacts/analysis-7/readme/project-readme.md", "project-readme.md", models.SpaceSourceGenerated, "PhantomPipeline cmd/scalpel pkg/pipeline scalpel.yaml")
+	insertSourceDoc(uuid.New(), uuid.New(), "README.md", "README.md", models.SpaceSourceManual, "CodeScalpel GraphRAG")
+	insertSourceDoc(uuid.New(), uuid.New(), "artifacts/analysis-7/profile/project-profile.md", "project-profile.md", models.SpaceSourceGenerated, "PhantomPipeline cmd/scalpel pkg/pipeline scalpel.yaml")
 
 	graph := fakeGraphReader{nodeCount: 1, candidates: []Candidate{{
 		Term:      "ArtifactRun",
@@ -160,11 +160,11 @@ func TestExtractorIgnoresGeneratedArtifactReadmeCandidates(t *testing.T) {
 
 	for _, candidate := range candidates {
 		if candidate.Term == "PhantomPipeline" || candidate.Term == "cmd/scalpel" || candidate.Term == "pkg/pipeline" || candidate.Term == "scalpel.yaml" {
-			t.Fatalf("generated artifact README leaked into lexicon candidates: %#v", candidates)
+			t.Fatalf("generated artifact profile leaked into lexicon candidates: %#v", candidates)
 		}
 		for _, ev := range candidate.Evidence {
 			if strings.HasPrefix(ev.File, "artifacts/") {
-				t.Fatalf("generated artifact README leaked into candidate evidence: %#v", candidates)
+				t.Fatalf("generated artifact profile leaked into candidate evidence: %#v", candidates)
 			}
 		}
 	}

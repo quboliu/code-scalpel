@@ -1,6 +1,7 @@
 package artifact
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -30,6 +31,27 @@ func newArtifactAPITestDB(t *testing.T) *gorm.DB {
 			created_at datetime,
 			updated_at datetime,
 			deleted_at datetime
+		)
+	`)
+	mustExecArtifactTest(t, db, `
+		CREATE TABLE jobs (
+			id text PRIMARY KEY,
+			project_id text NOT NULL,
+			status text NOT NULL,
+			job_type text NOT NULL,
+			priority integer NOT NULL DEFAULT 5,
+			language text NOT NULL,
+			commit_hash text,
+			analyzer_version text,
+			progress integer,
+			options text,
+			error_message text,
+			attempts integer,
+			locked_at datetime,
+			started_at datetime,
+			completed_at datetime,
+			created_at datetime,
+			updated_at datetime
 		)
 	`)
 	mustExecArtifactTest(t, db, `
@@ -251,6 +273,117 @@ func TestListLexiconRejectsUnauthorizedProject(t *testing.T) {
 		t.Fatalf("insert project: %v", err)
 	}
 	_, err := NewService(db, nil, nil).ListLexicon(projectID, uuid.New(), ListLexiconFilter{})
+	if err != ErrArtifactNotAuthorized {
+		t.Fatalf("err = %v, want ErrArtifactNotAuthorized", err)
+	}
+}
+
+type fakeTrackRerunner struct {
+	called          bool
+	analysisVersion string
+	track           models.ArtifactTrack
+	run             models.ArtifactRun
+}
+
+func (f *fakeTrackRerunner) RerunTrack(ctx context.Context, projectID uuid.UUID, analysisVersion string, track models.ArtifactTrack) (models.ArtifactRun, bool, error) {
+	f.called = true
+	f.analysisVersion = analysisVersion
+	f.track = track
+	if f.run.ID == uuid.Nil {
+		f.run = models.ArtifactRun{
+			ID:              uuid.New(),
+			ProjectID:       projectID,
+			AnalysisVersion: analysisVersion,
+			Track:           track,
+			Status:          models.ArtifactRunStatusPending,
+			ArtifactMeta:    `{}`,
+			UpdatedAt:       time.Now().UTC(),
+		}
+	}
+	return f.run, true, nil
+}
+
+func TestRerunTrackUsesLatestSuccessfulAnalysisJob(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	projectID := uuid.New()
+	now := time.Now().UTC()
+	if err := db.Create(&models.Project{
+		ID:         projectID,
+		OwnerID:    userID,
+		Name:       "Code Scalpel",
+		Visibility: models.VisibilityPrivate,
+		SourceType: models.SourceTypeGitURL,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	olderDone := now.Add(-time.Hour)
+	newerDone := now
+	older := models.Job{ID: uuid.New(), ProjectID: projectID, Status: models.JobStatusSuccess, JobType: models.JobTypeCodeAnalysis, Language: "go", CompletedAt: &olderDone, CreatedAt: olderDone, UpdatedAt: olderDone}
+	newer := models.Job{ID: uuid.New(), ProjectID: projectID, Status: models.JobStatusSuccess, JobType: models.JobTypeCodeAnalysis, Language: "go", CompletedAt: &newerDone, CreatedAt: newerDone, UpdatedAt: newerDone}
+	artifactJob := models.Job{ID: uuid.New(), ProjectID: projectID, Status: models.JobStatusSuccess, JobType: models.JobTypeArtifactProfile, Language: "generation", CompletedAt: &newerDone, CreatedAt: newerDone.Add(time.Minute), UpdatedAt: newerDone.Add(time.Minute)}
+	if err := db.Create(&[]models.Job{older, newer, artifactJob}).Error; err != nil {
+		t.Fatalf("insert jobs: %v", err)
+	}
+
+	rerunner := &fakeTrackRerunner{}
+	resp, dispatched, err := NewService(db, nil, nil).WithOrchestrator(rerunner).RerunTrack(context.Background(), projectID, userID, "profile")
+	if err != nil {
+		t.Fatalf("RerunTrack: %v", err)
+	}
+	if !dispatched || resp == nil {
+		t.Fatalf("expected dispatched response")
+	}
+	if !rerunner.called || rerunner.analysisVersion != newer.ID.String() || rerunner.track != models.ArtifactTrackProfile {
+		t.Fatalf("rerunner called=%v version=%q track=%q, want %s/profile", rerunner.called, rerunner.analysisVersion, rerunner.track, newer.ID)
+	}
+}
+
+func TestRerunTrackRejectsInFlightRun(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	userID := uuid.New()
+	projectID := uuid.New()
+	now := time.Now().UTC()
+	if err := db.Create(&models.Project{ID: projectID, OwnerID: userID, Name: "Code Scalpel", Visibility: models.VisibilityPrivate, SourceType: models.SourceTypeGitURL, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	analysisJob := models.Job{ID: uuid.New(), ProjectID: projectID, Status: models.JobStatusSuccess, JobType: models.JobTypeCodeAnalysis, Language: "go", CompletedAt: &now, CreatedAt: now, UpdatedAt: now}
+	if err := db.Create(&analysisJob).Error; err != nil {
+		t.Fatalf("insert job: %v", err)
+	}
+	if err := db.Create(&models.ArtifactRun{
+		ID:              uuid.New(),
+		ProjectID:       projectID,
+		AnalysisVersion: analysisJob.ID.String(),
+		Track:           models.ArtifactTrackProfile,
+		Status:          models.ArtifactRunStatusRunning,
+		ArtifactMeta:    `{}`,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}).Error; err != nil {
+		t.Fatalf("insert run: %v", err)
+	}
+	rerunner := &fakeTrackRerunner{}
+	_, _, err := NewService(db, nil, nil).WithOrchestrator(rerunner).RerunTrack(context.Background(), projectID, userID, "profile")
+	if err != ErrRerunInFlight {
+		t.Fatalf("err = %v, want ErrRerunInFlight", err)
+	}
+	if rerunner.called {
+		t.Fatalf("rerunner should not be called for in-flight run")
+	}
+}
+
+func TestRerunTrackRejectsNonOwner(t *testing.T) {
+	db := newArtifactAPITestDB(t)
+	ownerID := uuid.New()
+	projectID := uuid.New()
+	now := time.Now().UTC()
+	if err := db.Create(&models.Project{ID: projectID, OwnerID: ownerID, Name: "Code Scalpel", Visibility: models.VisibilityPrivate, SourceType: models.SourceTypeGitURL, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	_, _, err := NewService(db, nil, nil).WithOrchestrator(&fakeTrackRerunner{}).RerunTrack(context.Background(), projectID, uuid.New(), "profile")
 	if err != ErrArtifactNotAuthorized {
 		t.Fatalf("err = %v, want ErrArtifactNotAuthorized", err)
 	}

@@ -51,6 +51,7 @@ type Service struct {
 	db                *gorm.DB
 	generationService *generationapi.Service
 	s3                *s3client.Client
+	orchestrator      TrackRerunner
 }
 
 // NewService creates a new artifact service.

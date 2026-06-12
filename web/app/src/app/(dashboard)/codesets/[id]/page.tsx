@@ -39,7 +39,7 @@ import {
 } from './space/_hooks/use-stored-padding'
 
 // task 202605242355-profile-card-share-padding: 共享 SpaceShell 的
-// things-fullwidth 体系，让 Profile Card 与 Space 编辑器视觉一致；
+// things-fullwidth 体系，让项目画像与 Space 编辑器视觉一致；
 // 用户在 Space 拖滑块改的 padding 切到本页也生效。
 const PROFILE_PROSE_CLASS = 'things-fullwidth prose prose-sm dark:prose-invert max-w-none prose-pre:bg-muted prose-pre:text-foreground'
 const PROFILE_HEADING_PREFIX = 'profile-card-heading-'
@@ -126,7 +126,7 @@ function ProfileCardReader({ markdown, locale }: { markdown: string; locale: str
     const [activeId, setActiveId] = useState('')
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
     // task 202605242355-profile-card-share-padding: 读 SpaceShell 写的同一
-    // localStorage key，让 Profile Card 自动 mirror 用户在 Space 设的边距。
+    // localStorage key，让项目画像自动 mirror 用户在 Space 设的边距。
     // 同 tab 内切回本页 mount 时重读；其他 tab 改的话靠 storage event 同步。
     const paddingX = useStoredEditorPaddingX(SPACE_EDITOR_PADDING_X_DEFAULT)
     const profileBodyStyle = useMemo(
@@ -399,15 +399,17 @@ export default function ProjectDetailPage() {
     })
 
     const profileCardMutation = useMutation({
-        mutationFn: () => api.space.regenerateProfileCard(projectId, { force: true }),
+        mutationFn: () => api.artifacts.rerunTrack(projectId, 'profile'),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['space-profile-card', projectId, locale] })
-            queryClient.invalidateQueries({ queryKey: ['observability-profile-cards'] })
-            queryClient.invalidateQueries({ queryKey: ['observability-summary'] })
-            toast.success(locale === 'zh' ? 'Profile Card 生成已触发' : 'Profile Card generation started')
+            toast.success(locale === 'zh' ? '项目画像生成已触发' : 'Profile generation started')
         },
         onError: (err) => {
-            toast.error(err instanceof Error ? err.message : 'Failed to start Profile Card generation')
+            if (err instanceof ApiError && err.status === 409) {
+                toast.info(locale === 'zh' ? '画像正在生成中' : 'Profile is already generating')
+            } else {
+                toast.error(err instanceof Error ? err.message : 'Failed to start Profile generation')
+            }
         },
     })
 
@@ -585,7 +587,7 @@ export default function ProjectDetailPage() {
                     <div className="mb-3 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <Library className="h-4 w-4 text-muted-foreground" />
-                            <h2 className="text-sm font-semibold text-foreground">Profile Card</h2>
+                            <h2 className="text-sm font-semibold text-foreground">{locale === 'zh' ? '项目画像' : 'Profile'}</h2>
                         </div>
                         <div className="flex items-center gap-2">
                             <Button
@@ -603,7 +605,7 @@ export default function ProjectDetailPage() {
                                 {profileCard?.found ? (locale === 'zh' ? '重新生成' : 'Regenerate') : (locale === 'zh' ? '生成' : 'Generate')}
                             </Button>
                             <Link
-                                href={`/codesets/${projectId}/space?path=${encodeURIComponent(profileCard?.item?.path || 'profile-card.md')}`}
+                                href={profileCard?.item?.path ? `/codesets/${projectId}/space?path=${encodeURIComponent(profileCard.item.path)}` : `/codesets/${projectId}/space`}
                                 className="text-xs font-medium text-muted-foreground hover:text-foreground"
                             >
                                 Space
@@ -622,15 +624,12 @@ export default function ProjectDetailPage() {
                                     </div>
                                     <p>
                                         {profileCard?.status?.status === 'generating'
-                                            ? (locale === 'zh' ? 'Profile Card 正在生成，可在 Tasks 中查看进度。' : 'Profile Card is being generated. Track it in Tasks.')
-                                            : (locale === 'zh' ? '尚未生成 Profile Card，可手动触发一次。' : 'No Profile Card yet. You can trigger one manually.')}
+                                            ? (locale === 'zh' ? '项目画像正在生成，可在产物状态中查看进度。' : 'Profile is being generated. Track it in artifact status.')
+                                            : (locale === 'zh' ? '尚未生成项目画像，可手动触发一次。' : 'No Profile yet. You can trigger one manually.')}
                                     </p>
                                     {profileCard?.status?.error_message && (
                                         <p className="text-destructive">{profileCard.status.error_message}</p>
                                     )}
-                                    <Link href="/tasks/all?kind=profile-card" className="text-xs font-medium text-primary hover:underline">
-                                        {locale === 'zh' ? '打开 Tasks 观测页' : 'Open Tasks observability'}
-                                    </Link>
                                 </div>
                             )}
                         </CardContent>

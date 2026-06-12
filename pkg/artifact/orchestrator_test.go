@@ -142,7 +142,7 @@ func TestProcessorIsolatesTrackFailure(t *testing.T) {
 		models.ArtifactTrackLexicon: HandlerFunc(func(ctx context.Context, run models.ArtifactRun) (HandlerResult, error) {
 			return HandlerResult{}, errors.New("lexicon provider down")
 		}),
-		models.ArtifactTrackReadme:  StubHandler(models.ArtifactTrackReadme),
+		models.ArtifactTrackProfile:  StubHandler(models.ArtifactTrackProfile),
 		models.ArtifactTrackDiagram: StubHandler(models.ArtifactTrackDiagram),
 	})
 	processor.processAvailable(ctx)
@@ -155,7 +155,7 @@ func TestProcessorIsolatesTrackFailure(t *testing.T) {
 	}
 	require.Equal(t, models.ArtifactRunStatusSucceeded, runs[models.ArtifactTrackEnrich].Status)
 	require.Equal(t, models.ArtifactRunStatusFailed, runs[models.ArtifactTrackLexicon].Status)
-	require.Equal(t, models.ArtifactRunStatusSkipped, runs[models.ArtifactTrackReadme].Status)
+	require.Equal(t, models.ArtifactRunStatusSkipped, runs[models.ArtifactTrackProfile].Status)
 	require.Equal(t, models.ArtifactRunStatusSkipped, runs[models.ArtifactTrackDiagram].Status)
 	require.Equal(t, 3, runs[models.ArtifactTrackLexicon].Attempt)
 }
@@ -180,7 +180,7 @@ func TestConclusionMemoryWriterWritesOnceWhenAllTracksSucceeded(t *testing.T) {
 	for _, run := range []models.ArtifactRun{
 		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackEnrich, Status: models.ArtifactRunStatusSucceeded, ArtifactMeta: `{"embedded_count":42,"page_count":3}`},
 		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackLexicon, Status: models.ArtifactRunStatusSucceeded, LexiconTermCount: 12, ArtifactMeta: `{"term_count":12,"concept_count":7,"symbol_count":5}`},
-		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackReadme, Status: models.ArtifactRunStatusSucceeded, ArtifactMeta: `{}`},
+		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackProfile, Status: models.ArtifactRunStatusSucceeded, ArtifactMeta: `{}`},
 		{ID: uuid.New(), ProjectID: projectID, AnalysisVersion: version, Track: models.ArtifactTrackDiagram, Status: models.ArtifactRunStatusSucceeded, ArtifactMeta: `{}`},
 	} {
 		require.NoError(t, db.Create(&run).Error)
@@ -349,11 +349,11 @@ func TestLexiconHandlerPublishesConceptAndSymbolExports(t *testing.T) {
 	}
 }
 
-func TestReadmeHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testing.T) {
+func TestProfileHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testing.T) {
 	projectID := uuid.New()
-	provider := &fakeTextGenerationProvider{content: "# 项目导读\n\n真实导读"}
+	provider := &fakeTextGenerationProvider{content: "# 项目画像\n\n真实导读"}
 	publisher := &fakeSpacePublisher{}
-	handler := NewReadmeHandler(
+	handler := NewProfileHandler(
 		fakeProjectInfoLoader{project: ProjectInfo{
 			ID:          projectID,
 			Name:        "Code Scalpel",
@@ -379,8 +379,8 @@ func TestReadmeHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testing
 	result, err := handler.Handle(context.Background(), models.ArtifactRun{
 		ID:              uuid.New(),
 		ProjectID:       projectID,
-		AnalysisVersion: "analysis-readme",
-		Track:           models.ArtifactTrackReadme,
+		AnalysisVersion: "analysis-profile",
+		Track:           models.ArtifactTrackProfile,
 		Status:          models.ArtifactRunStatusPending,
 	})
 	require.NoError(t, err)
@@ -389,19 +389,19 @@ func TestReadmeHandlerPromptIncludesProjectEvidenceAndDefaultParadigm(t *testing
 		t.Fatalf("expected one generation request, got %d", len(provider.requests))
 	}
 	prompt := provider.requests[0].UserPrompt
-	for _, want := range []string{"确定性图谱证据", "包拓扑（来自 ListPackages）", "cmd/worker", "pkg/artifact", "cmd/worker -> pkg/artifact", "默认项目导读范式", "只允许引用上方图谱证据中存在的路径"} {
+	for _, want := range []string{"确定性图谱证据", "包拓扑（来自 ListPackages）", "cmd/worker", "pkg/artifact", "cmd/worker -> pkg/artifact", "默认项目画像范式", "只允许引用上方图谱证据中存在的路径"} {
 		if !strings.Contains(prompt, want) {
-			t.Fatalf("readme prompt missing %q:\n%s", want, prompt)
+			t.Fatalf("profile prompt missing %q:\n%s", want, prompt)
 		}
 	}
 	meta := result.Meta["evidence"].(map[string]any)
 	require.Equal(t, 3, meta["package_count"])
 }
 
-func TestReadmeHandlerFailsClosedOnZeroEvidence(t *testing.T) {
+func TestProfileHandlerFailsClosedOnZeroEvidence(t *testing.T) {
 	projectID := uuid.New()
-	provider := &fakeTextGenerationProvider{content: "# 项目导读\n\n不应生成"}
-	handler := NewReadmeHandler(
+	provider := &fakeTextGenerationProvider{content: "# 项目画像\n\n不应生成"}
+	handler := NewProfileHandler(
 		fakeProjectInfoLoader{project: ProjectInfo{ID: projectID, Name: "Empty"}},
 		provider,
 		"fake-model",
@@ -412,7 +412,7 @@ func TestReadmeHandlerFailsClosedOnZeroEvidence(t *testing.T) {
 		ID:              uuid.New(),
 		ProjectID:       projectID,
 		AnalysisVersion: "analysis-empty",
-		Track:           models.ArtifactTrackReadme,
+		Track:           models.ArtifactTrackProfile,
 		Status:          models.ArtifactRunStatusPending,
 	})
 	if err == nil || !strings.Contains(err.Error(), "zero graph evidence") {

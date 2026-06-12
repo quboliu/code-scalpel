@@ -303,14 +303,8 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
                     queryClient.invalidateQueries({ queryKey: ['active-sessions'] })
                     return true
                 case 'profile-card':
-                    if (!task.projectId) return false
-                    api.space
-                        .cancelProfileCard(task.projectId, task.id)
-                        .catch(() => {})
-                        .finally(() => {
-                            queryClient.invalidateQueries({ queryKey: ['observability-profile-cards'] })
-                        })
-                    return true
+                    // cancel endpoint removed; profile-card tasks are no longer stoppable from the client
+                    return false
                 case 'qa':
                     cancelStoreTask(task.id)
                     return true

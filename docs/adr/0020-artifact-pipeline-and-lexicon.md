@@ -23,7 +23,7 @@ analysis job 成功（worker，既有触发点）
   └→ pkg/artifact Orchestrator.Dispatch(projectID, analysisVersion)
        ├─ enrichment 轨：job(artifact.enrich)    —— 节点 embedding 补写（智能层衍生物）
        ├─ 册 轨：     job(artifact.lexicon)      —— 概念抽取→LLM 归一→三级映射→md+csv
-       ├─ 文 轨：     job(artifact.readme)       —— 解读报告（统一 Harness + 默认写作范式）
+       ├─ 文 轨：     job(artifact.profile)      —— 项目画像（源码事实解剖报告）
        └─ 表 轨：     job(artifact.diagram)      —— 架构图（draw agent + 引擎 skill）
        （图 轨 = 既有图谱浏览 + insights 预计算，已存在，登记进同一 ArtifactRun 视图）
 产物注册（强制双形态）：Space 文件（人读）+ 结构化行/查询 API（机器），缺一不得登记完成
@@ -53,7 +53,15 @@ analysis job 成功（worker，既有触发点）
 
 ### 3. 文 / 表轨
 
-走统一 Harness 既有能力：文轨 = doc 生成 agent + 平台默认写作范式（产出「项目导读」一篇，绑定项目 Space）；表轨 = draw agent + 引擎 skill（产出架构总览图一张入项目图集）。v1 目标是「真实引擎、可用质量、全自动」，质量打磨靠范式迭代，不在本 ADR 内卷。
+走统一 Harness 既有能力：文轨 = profile 轨 + 平台默认写作范式（产出「项目画像」一篇，绑定项目 Space）；表轨 = draw agent + 引擎 skill（产出架构总览图一张入项目图集）。v1 目标是「真实引擎、可用质量、全自动」，质量打磨靠范式迭代，不在本 ADR 内卷。
+
+### 4. 文轨更名 profile 并与 Profile Card 合一（2026-06-12 增补）
+
+原 M2 文轨命名为 `readme`，这会与项目作者自带的 README 自述混淆。自本增补起，产物意义上的文轨统一更名为 `profile`：`artifact_runs.track=profile`、`jobs.job_type=artifact.profile`、导出路径 `artifacts/<analysis_version>/profile/project-profile.md`，中文产品文案统一为「项目画像」。
+
+Profile Card 不再是一条独立 agent 会话生成链。概览页 Profile 区块的内容本体改为最新 `profile` 轨产出的 Markdown；生成中、失败、缺失等状态直接来自 `artifact_runs(profile)`。旧链路中的结构化能力不丢失：耦合报告与复杂度报告并入 `pkg/artifact` 的确定性证据包，再由项目画像范式要求在「模块耦合、复杂度与维护风险」章节中呈现。
+
+手动刷新统一走产物轨重跑接口：`POST /projects/:id/artifacts/tracks/:track/rerun`。接口只允许 owner 触发，取最新成功代码分析 job 作为 `analysis_version`，若同项目、同版本、同轨已 pending/running，则返回冲突并拒绝重复入队。旧 `/projects/:id/space/profile-card/regenerate` 与 `/cancel` 生成入口退役。
 
 ## 四、三高设计（硬性章节）
 

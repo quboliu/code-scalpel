@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
     AlertCircle,
     CheckCircle2,
@@ -14,7 +14,8 @@ import {
     Search,
     XCircle,
 } from 'lucide-react'
-import { api, type ArtifactTrackRun, type LexiconExportFile, type LexiconTerm } from '@/lib/api'
+import { ApiError, api, type ArtifactTrackRun, type LexiconExportFile, type LexiconTerm } from '@/lib/api'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -66,9 +67,33 @@ function StatusIcon({ status }: { status: string }) {
     return <FileText className="h-3.5 w-3.5" />
 }
 
-function ArtifactStatusBar({ runs, overall }: { runs: ArtifactTrackRun[]; overall: string }) {
-    const order = ['enrich', 'lexicon', 'readme', 'diagram']
+const TRACK_ORDER = ['enrich', 'lexicon', 'profile', 'diagram']
+const TRACK_LABEL: Record<string, string> = {
+    enrich: '语义增强',
+    lexicon: '术语册',
+    profile: '项目画像',
+    diagram: '架构图',
+}
+
+function ArtifactStatusBar({ runs, overall, projectId }: { runs: ArtifactTrackRun[]; overall: string; projectId: string }) {
+    const queryClient = useQueryClient()
     const byTrack = new Map(runs.map((run) => [run.track, run]))
+
+    const rerunMutation = useMutation({
+        mutationFn: (track: string) => api.artifacts.rerunTrack(projectId, track),
+        onSuccess: (_data, track) => {
+            queryClient.invalidateQueries({ queryKey: ['artifact-runs', projectId] })
+            toast.success(`${TRACK_LABEL[track] ?? track} 重跑已触发`)
+        },
+        onError: (err, track) => {
+            if (err instanceof ApiError && err.status === 409) {
+                toast.info(`${TRACK_LABEL[track] ?? track}：该轨已在运行`)
+            } else {
+                toast.error(err instanceof Error ? err.message : '重跑触发失败')
+            }
+        },
+    })
+
     return (
         <div className="rounded-md border border-border bg-background p-3">
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -76,16 +101,26 @@ function ArtifactStatusBar({ runs, overall }: { runs: ArtifactTrackRun[]; overal
                 <Badge variant="outline" className={cn('border', statusClass(overall))}>{overall}</Badge>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {order.map((track) => {
+                {TRACK_ORDER.map((track) => {
                     const run = byTrack.get(track)
                     const status = run?.status || 'pending'
+                    const isActive = status === 'running' || status === 'pending'
                     return (
                         <div key={track} className={cn('flex min-w-0 items-center justify-between rounded-md border px-3 py-2', statusClass(status))}>
                             <div className="flex min-w-0 items-center gap-2">
                                 <StatusIcon status={status} />
-                                <span className="truncate text-sm font-medium">{track}</span>
+                                <span className="truncate text-sm font-medium">{TRACK_LABEL[track] ?? track}</span>
                             </div>
-                            <span className="shrink-0 text-xs tabular-nums">{status}</span>
+                            <button
+                                onClick={() => rerunMutation.mutate(track)}
+                                disabled={isActive || rerunMutation.isPending}
+                                title="重跑"
+                                className="shrink-0 ml-1 rounded px-1.5 py-0.5 text-xs font-medium transition-colors hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                {rerunMutation.isPending && rerunMutation.variables === track ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : '重跑'}
+                            </button>
                         </div>
                     )
                 })}
@@ -306,7 +341,7 @@ export default function CodesetLexiconPage() {
             </div>
 
             {statusQuery.data ? (
-                <ArtifactStatusBar runs={statusQuery.data.tracks} overall={statusQuery.data.overall_status} />
+                <ArtifactStatusBar runs={statusQuery.data.tracks} overall={statusQuery.data.overall_status} projectId={projectId} />
             ) : (
                 <Skeleton className="h-28 w-full rounded-md" />
             )}

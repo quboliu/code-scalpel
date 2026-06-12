@@ -22,7 +22,7 @@ const (
 var AllTracks = []models.ArtifactTrack{
 	models.ArtifactTrackEnrich,
 	models.ArtifactTrackLexicon,
-	models.ArtifactTrackReadme,
+	models.ArtifactTrackProfile,
 	models.ArtifactTrackDiagram,
 }
 
@@ -94,8 +94,29 @@ type ProjectEvidence struct {
 	HotPackages       []HotspotEvidence
 	HotFunctions      []HotspotEvidence
 	CrossPackageCalls []PackageRelationEvidence
-	Summary           GraphEvidenceSummary
-	Truncated         bool
+	// Coupling 与 Complexity 在 Profile Card 合一时并入证据包（task 202606121148），
+	// 还原旧 Profile Card 的 get_coupling_report / get_complexity_report 信息量，
+	// 让画像能写「模块耦合」与「复杂度 / 维护风险」两节而不丢功能。
+	Coupling   []CouplingEvidence
+	Complexity []ComplexityEvidence
+	Summary    GraphEvidenceSummary
+	Truncated  bool
+}
+
+// CouplingEvidence 是单个包的耦合度量（afferent/efferent/instability）。
+type CouplingEvidence struct {
+	Package     string
+	Afferent    int
+	Efferent    int
+	Instability float64
+}
+
+// ComplexityEvidence 是单个高复杂度函数的圈复杂度证据。
+type ComplexityEvidence struct {
+	Name       string
+	File       string
+	StartLine  int
+	Complexity int
 }
 
 type GraphEvidenceSummary struct {
@@ -194,8 +215,8 @@ func jobTypeForTrack(track models.ArtifactTrack) (models.JobType, error) {
 		return models.JobTypeArtifactEnrich, nil
 	case models.ArtifactTrackLexicon:
 		return models.JobTypeArtifactLexicon, nil
-	case models.ArtifactTrackReadme:
-		return models.JobTypeArtifactReadme, nil
+	case models.ArtifactTrackProfile:
+		return models.JobTypeArtifactProfile, nil
 	case models.ArtifactTrackDiagram:
 		return models.JobTypeArtifactDiagram, nil
 	default:
@@ -209,8 +230,8 @@ func trackForJobType(jobType models.JobType) (models.ArtifactTrack, error) {
 		return models.ArtifactTrackEnrich, nil
 	case models.JobTypeArtifactLexicon:
 		return models.ArtifactTrackLexicon, nil
-	case models.JobTypeArtifactReadme:
-		return models.ArtifactTrackReadme, nil
+	case models.JobTypeArtifactProfile:
+		return models.ArtifactTrackProfile, nil
 	case models.JobTypeArtifactDiagram:
 		return models.ArtifactTrackDiagram, nil
 	default:

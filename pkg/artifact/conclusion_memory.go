@@ -134,7 +134,7 @@ func keyCountsForTrack(track models.ArtifactTrack, run models.ArtifactRun, meta 
 			fmt.Sprintf("embedded_count=%d", intFromMeta(meta, "embedded_count", 0)),
 			fmt.Sprintf("page_count=%d", intFromMeta(meta, "page_count", 0)),
 		}
-	case models.ArtifactTrackReadme, models.ArtifactTrackDiagram:
+	case models.ArtifactTrackProfile, models.ArtifactTrackDiagram:
 		if run.SpaceItemID != nil {
 			return []string{"space_item_id=" + run.SpaceItemID.String()}
 		}

@@ -323,7 +323,7 @@ func artifactJobTypes() []models.JobType {
 	return []models.JobType{
 		models.JobTypeArtifactEnrich,
 		models.JobTypeArtifactLexicon,
-		models.JobTypeArtifactReadme,
+		models.JobTypeArtifactProfile,
 		models.JobTypeArtifactDiagram,
 	}
 }
