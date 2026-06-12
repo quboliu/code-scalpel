@@ -139,6 +139,44 @@ func (h *Handler) GetLayoutCommunities(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+func (h *Handler) RebuildProjectLayout(c *gin.Context) {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "Unauthorized"})
+		return
+	}
+
+	projectID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid project ID"})
+		return
+	}
+
+	status, err := h.service.RebuildProjectLayout(c.Request.Context(), projectID, userID)
+	if err != nil {
+		if errors.Is(err, ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, ErrorResponse{Error: "Project not found"})
+			return
+		}
+		if errors.Is(err, ErrNotAuthorized) {
+			c.JSON(http.StatusForbidden, ErrorResponse{Error: "Access denied"})
+			return
+		}
+		if errors.Is(err, ErrNoSuccessfulAnalysisForLayout) {
+			c.JSON(http.StatusConflict, ErrorResponse{Error: "A successful analysis job is required before rebuilding layout"})
+			return
+		}
+		if errors.Is(err, ErrLayoutPrecomputerUnavailable) {
+			c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Layout precomputer unavailable"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "Failed to rebuild layout"})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, LayoutRebuildResponse{Status: status})
+}
+
 // GetInsightDrilldown handles retrieving incoming/outgoing drilldown for an insight item.
 func (h *Handler) GetInsightDrilldown(c *gin.Context) {
 	userID, ok := middleware.GetUserID(c)
@@ -640,6 +678,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 		projects.GET("/:id/graph/catalog", h.GetCatalogEntities)
 		projects.GET("/:id/graph/insights/drilldown", h.GetInsightDrilldown)
 		projects.GET("/:id/graph/insights", h.GetProjectInsights)
+		projects.POST("/:id/graph/layout/rebuild", h.RebuildProjectLayout)
 		projects.GET("/:id/graph/layout/communities", h.GetLayoutCommunities)
 		projects.GET("/:id/graph", h.GetProjectGraph)
 

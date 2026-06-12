@@ -27,9 +27,17 @@ import (
 )
 
 var (
-	ErrProjectNotFound = errors.New("project not found")
-	ErrNotAuthorized   = errors.New("not authorized to access this project")
+	ErrProjectNotFound               = errors.New("project not found")
+	ErrNotAuthorized                 = errors.New("not authorized to access this project")
+	ErrLayoutPrecomputerUnavailable  = errors.New("layout precomputer unavailable")
+	ErrNoSuccessfulAnalysisForLayout = errors.New("successful analysis required for layout rebuild")
 )
+
+const defaultLayoutRebuildTimeout = 5 * time.Minute
+
+type layoutPrecomputer interface {
+	ComputeProjectLayout(ctx context.Context, projectID uuid.UUID, analysisVersion string) error
+}
 
 // Service handles graph query business logic.
 type Service struct {
@@ -40,20 +48,23 @@ type Service struct {
 	ragPipeline *rag.Pipeline
 	// Unified-loop QA path (ADR 0016 §三/§七). QA 已常开（S3 cutover）；
 	// 旧 unifiedQAEnabled 开关已删除。Runner 注入即生效。
-	unifiedQARunner     UnifiedQARunner
-	qaConvStore         QAConversationResolver
-	mu                  sync.Mutex
-	graphCache          map[string]graphCacheEntry
-	insightsCache       map[string]insightsCacheEntry
-	drilldownCache      map[string]drilldownCacheEntry
-	catalogSummaryCache map[string]catalogSummaryCacheEntry
-	entityRelCache      map[string]entityRelCacheEntry
-	lastCacheCleanup    time.Time
-	insightsTTL         time.Duration
-	prewarmEnabled      bool
-	prewarmInterval     time.Duration
-	prewarmProjects     int
-	snapshotGroup       singleflight.Group
+	unifiedQARunner      UnifiedQARunner
+	qaConvStore          QAConversationResolver
+	mu                   sync.Mutex
+	graphCache           map[string]graphCacheEntry
+	insightsCache        map[string]insightsCacheEntry
+	drilldownCache       map[string]drilldownCacheEntry
+	catalogSummaryCache  map[string]catalogSummaryCacheEntry
+	entityRelCache       map[string]entityRelCacheEntry
+	lastCacheCleanup     time.Time
+	insightsTTL          time.Duration
+	prewarmEnabled       bool
+	prewarmInterval      time.Duration
+	prewarmProjects      int
+	snapshotGroup        singleflight.Group
+	layoutPrecomputer    layoutPrecomputer
+	layoutRebuildRunning map[uuid.UUID]struct{}
+	layoutRebuildTimeout time.Duration
 }
 
 // NewService creates a new graph service.
@@ -71,17 +82,19 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		prewarmProjects = 3
 	}
 	svc := &Service{
-		db:                  db,
-		neo4jClient:         neo4jClient,
-		graphCache:          make(map[string]graphCacheEntry),
-		insightsCache:       make(map[string]insightsCacheEntry),
-		drilldownCache:      make(map[string]drilldownCacheEntry),
-		catalogSummaryCache: make(map[string]catalogSummaryCacheEntry),
-		entityRelCache:      make(map[string]entityRelCacheEntry),
-		insightsTTL:         ttl,
-		prewarmEnabled:      cfg.InsightsPrewarmEnabled,
-		prewarmInterval:     prewarmInterval,
-		prewarmProjects:     prewarmProjects,
+		db:                   db,
+		neo4jClient:          neo4jClient,
+		graphCache:           make(map[string]graphCacheEntry),
+		insightsCache:        make(map[string]insightsCacheEntry),
+		drilldownCache:       make(map[string]drilldownCacheEntry),
+		catalogSummaryCache:  make(map[string]catalogSummaryCacheEntry),
+		entityRelCache:       make(map[string]entityRelCacheEntry),
+		insightsTTL:          ttl,
+		prewarmEnabled:       cfg.InsightsPrewarmEnabled,
+		prewarmInterval:      prewarmInterval,
+		prewarmProjects:      prewarmProjects,
+		layoutRebuildRunning: make(map[uuid.UUID]struct{}),
+		layoutRebuildTimeout: defaultLayoutRebuildTimeout,
 	}
 	if len(genCfg) > 0 {
 		ds := generation.NewDeepSeekClient(genCfg[0])
@@ -94,6 +107,13 @@ func NewService(db *gorm.DB, neo4jClient *neo4j.Client, cfg config.GraphConfig, 
 		}
 	}
 	return svc
+}
+
+// WithLayoutPrecomputer wires the management rebuild endpoint to the same
+// Neo4j-backed precomputer used by the worker success hook.
+func (s *Service) WithLayoutPrecomputer(precomputer layoutPrecomputer) *Service {
+	s.layoutPrecomputer = precomputer
+	return s
 }
 
 // SetRAGPipeline injects the RAG pipeline after construction (avoids circular dependencies).
@@ -176,6 +196,28 @@ func (s *Service) GetLayoutCommunities(ctx context.Context, projectID, userID uu
 		Communities:    communities,
 		CommunityEdges: edges,
 	}, nil
+}
+
+func (s *Service) RebuildProjectLayout(ctx context.Context, projectID, userID uuid.UUID) (LayoutRebuildStatus, error) {
+	if _, err := s.loadOwnedProject(ctx, projectID, userID); err != nil {
+		return "", err
+	}
+	if s.layoutPrecomputer == nil {
+		return "", ErrLayoutPrecomputerUnavailable
+	}
+	version, err := s.buildProjectVersion(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if version == "none" {
+		return "", ErrNoSuccessfulAnalysisForLayout
+	}
+	if !s.markLayoutRebuildRunning(projectID) {
+		return LayoutRebuildAlreadyRunning, nil
+	}
+
+	go s.runLayoutRebuild(projectID, version)
+	return LayoutRebuildStarted, nil
 }
 
 // GetPackageGraph retrieves the package-level graph for a project.
@@ -446,6 +488,45 @@ func (s *Service) buildProjectVersion(ctx context.Context, projectID uuid.UUID) 
 	return version, nil
 }
 
+func (s *Service) markLayoutRebuildRunning(projectID uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.layoutRebuildRunning[projectID]; ok {
+		return false
+	}
+	s.layoutRebuildRunning[projectID] = struct{}{}
+	return true
+}
+
+func (s *Service) clearLayoutRebuildRunning(projectID uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.layoutRebuildRunning, projectID)
+}
+
+func (s *Service) runLayoutRebuild(projectID uuid.UUID, analysisVersion string) {
+	defer s.clearLayoutRebuildRunning(projectID)
+
+	timeout := s.layoutRebuildTimeout
+	if timeout <= 0 {
+		timeout = defaultLayoutRebuildTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	if err := s.layoutPrecomputer.ComputeProjectLayout(ctx, projectID, analysisVersion); err != nil {
+		slog.Warn("manual graph layout rebuild failed",
+			"project_id", projectID,
+			"analysis_version", analysisVersion,
+			"error", err)
+		return
+	}
+	s.InvalidateProjectCaches(projectID.String())
+	slog.Info("manual graph layout rebuild completed",
+		"project_id", projectID,
+		"analysis_version", analysisVersion)
+}
+
 func (s *Service) getCachedGraph(key string) (GraphResponse, bool) {
 	now := time.Now()
 	s.mu.Lock()
@@ -632,6 +713,20 @@ func (s *Service) loadAccessibleProject(ctx context.Context, projectID, userID u
 		return nil, err
 	}
 	if !assets.CanRead(userID, project.OwnerID, project.Visibility == models.VisibilityPublic) {
+		return nil, ErrNotAuthorized
+	}
+	return &project, nil
+}
+
+func (s *Service) loadOwnedProject(ctx context.Context, projectID, userID uuid.UUID) (*models.Project, error) {
+	var project models.Project
+	if err := s.db.WithContext(ctx).First(&project, "id = ?", projectID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrProjectNotFound
+		}
+		return nil, err
+	}
+	if project.OwnerID != userID {
 		return nil, ErrNotAuthorized
 	}
 	return &project, nil
